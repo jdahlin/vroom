@@ -1,0 +1,242 @@
+/*
+ * lower.h: a checked crate lowered to VIR and data (codegen/gen.h,
+ * object.h).
+ *
+ * CrateLowering keeps the functions still to be made: the crate's own, then
+ * each instance something calls.  FunctionLowering makes one, from the
+ * syntax tree the checker has just annotated for that instance.
+ *
+ * A value is lowered by its type's Form: a scalar is a VIR value; anything
+ * larger, a reference to a slice or str (its address and length) included,
+ * is the address of memory that holds it, which nobody else writes to; a
+ * type without bytes is nothing.
+ */
+#ifndef VCC_FRONTEND_RUST_LOWER_H
+#define VCC_FRONTEND_RUST_LOWER_H
+
+#include "checker.h"
+#include "object.h"
+
+namespace rust
+{
+
+using codegen::gen::Binary;
+using codegen::gen::Compare;
+using codegen::gen::FunctionBuilder;
+using codegen::gen::Label;
+using codegen::gen::Passing;
+using codegen::gen::Scalar;
+using codegen::gen::Signature;
+using codegen::gen::Value;
+
+enum class Form : uint8_t { Nothing, Scalar, Memory };
+
+/* the scalar a type of Form::Scalar is */
+Scalar scalar_of(const Type &t);
+
+/* the Rust v0 symbol name of an instance, and of a static
+   (mangle.cpp) */
+void mangle_function(Program &program, Type *definition, OwnedArray<char> &out);
+void mangle_static(Program &program, const Constant &c, OwnedArray<char> &out);
+
+class CrateLowering
+{
+  public:
+    CrateLowering(Program &of, ObjectUnit &to)
+        : program(of), object(to), checker(of)
+    {
+    }
+    /* false: errors were reported */
+    bool run();
+
+    Form form_of(Type *t);
+    /* the symbol of an instance, which is made if it is not yet */
+    Symbol function_symbol(Type *definition);
+    Symbol static_symbol(Constant &c);
+    /* a promoted constant's memory (reference.destructors.scope.const-
+       promotion), or 0: e is none */
+    Symbol promoted(const Expression &e, Type *t);
+    /* a constant checked, for its value to be lowered */
+    bool ready(Constant &c);
+
+    /* how t is passed or returned; its form is Memory */
+    Passing passing_of(Type *t, bool is_result);
+    void add_parameter(Signature &signature, Type *t, bool is_unnamed);
+    void add_result(Signature &signature, Type *t);
+
+    Program &program;
+    ObjectUnit &object;
+
+  private:
+    void scalar_fields(Type *t, uint64_t at,
+                       OwnedArray<codegen::gen::Field> &out);
+    bool write_static(const Expression &e, Type *t, uint64_t at,
+                      StaticData &out);
+    bool write_static_value(const Expression &e, Type *t, uint64_t at,
+                            StaticData &out);
+    bool write_fields(const Expression &e, Type *t, uint64_t at,
+                      StaticData &out);
+    static void write_bytes(StaticData &out, uint64_t at, uint64_t bits,
+                            uint64_t size);
+    void lower_main();
+
+    Checker checker;
+    OwnedArray<Type *> pending;
+    uint32_t promoted_count = 0;
+};
+
+/* memory: where it is, and how many elements a slice or str there has */
+struct Reached {
+    Value address;
+    Value length;
+};
+
+struct LoopTarget {
+    const Expression *loop = nullptr;
+    Label next, end;
+    /* where a loop's value goes, if it has one */
+    Type *type = nullptr;
+    Value result;
+    LoopTarget *outer = nullptr;
+};
+
+class FunctionLowering
+{
+  public:
+    FunctionLowering(CrateLowering &of, Type *definition, Symbol symbol,
+                     FunctionBuilder &builder)
+        : crate(of), program(of.program), unit(of.program.unit),
+          types(of.program.types), instance(definition), self(symbol),
+          b(builder)
+    {
+    }
+    void run(const SignatureTypes &signature);
+
+  private:
+    /* ---- values in memory (lower.cpp) ---- */
+    Form form_of(Type *t)
+    {
+        return crate.form_of(t);
+    }
+    static Value zero_of(Scalar s, FunctionBuilder &b);
+    Value slot_of(Type *t);
+    /* t's value at address: loaded, or the address itself */
+    Value load(Type *t, Value address);
+    void store(Type *t, Value address, Value v);
+    Value load_scalar(Scalar s, Value address);
+    void store_scalar(Scalar s, Value address, Value v);
+    /* the address of memory with t's value v in it */
+    Value spill(Type *t, Value v);
+    /* a value of t where control does not come */
+    Value anything(Type *t, Value into);
+    Value size_constant(uint64_t n);
+    /* a reference to a slice or str: its two words */
+    Value make_fat(Value address, Value length, Value into);
+    Reached open_fat(Value fat);
+    Value text(const char *s);
+    Value text(List<uint8_t> s);
+    Value reference_to(const Reached &at, Value into);
+
+    /* ---- expressions (lower-expressions.cpp) ---- */
+    /* e's value, its coercion done.  into: where a value of Form::Memory
+       is to be made; it is returned then */
+    Value evaluate(Expression *e, Value into = {});
+    Value evaluate_kind(Expression *e, Value into);
+    Reached reach(Expression *e);
+    Reached reach_place(Expression *e);
+    /* what e, a reference or a place, leads to through `peeled` references;
+       t: the type there */
+    Reached reach_through(Expression *e, uint32_t peeled, Type *&t);
+    Value borrow(Expression *e, bool is_mutable, Value into);
+    Value evaluate_path(Expression *e, Value into);
+    Value evaluate_constant(Constant &c, Type *t, Value into);
+    Value evaluate_number(const Expression *e);
+    Value evaluate_parts(Expression *e, Value into);
+    Value evaluate_struct(Expression *e, Value into);
+    Value evaluate_repeat(Expression *e, Value into);
+    Value evaluate_range(Expression *e, Value into);
+    Value evaluate_assign(Expression *e);
+    Value evaluate_compound(Expression *e);
+    Value evaluate_binary(Expression *e, Value into);
+    Value evaluate_unary(Expression *e, Value into);
+    Value evaluate_cast(Expression *e);
+    void set_tag(Type *t, const Variant &v, Value address);
+    Reached reach_index(Expression *e);
+
+    /* ---- arithmetic (lower-arithmetic.cpp) ---- */
+    Value arithmetic(Operator op, Type *t, Value x, Value y, Type *amount,
+                     Location at);
+    Value integer_arithmetic(Binary op, Type *t, Value x, Value y,
+                             Value *overflows);
+    Value divide(Operator op, Type *t, Value x, Value y, Location at);
+    Value shift(Operator op, Type *t, Value x, Value y, Type *amount,
+                Location at);
+    Value float_to_integer(Value v, const Type &from, const Type &to);
+    Value equals(Type *t, Value x, Value y);
+    Value compares(Operator op, Type *t, Value x, Value y);
+    void panic_if(Value condition, Location at, const char *message);
+    Value place_text(Location at);
+
+    /* ---- control flow (lower-control.cpp) ---- */
+    Value evaluate_block(const Block *block, Value into);
+    void condition(Expression *e, Label yes, Label no);
+    Value evaluate_if(Expression *e, Value into);
+    Value evaluate_match(Expression *e, Value into);
+    Value evaluate_loop(Expression *e, Value into);
+    void lower_for(Expression *e);
+    void lower_for_range(Expression *e);
+    void lower_for_elements(Expression *e);
+    void lower_for_iterator(Expression *e);
+    Value evaluate_jump(Expression *e);
+    Value evaluate_try(Expression *e, Value into);
+    void return_value(Value v);
+    void open_loop(LoopTarget &target, const Expression *e);
+    void lower_body(LoopTarget &target, const Expression *e);
+
+    /* ---- patterns (lower-patterns.cpp) ---- */
+    /* binds p's variables to what is at address, of type t, or goes to no */
+    void match_pattern(Pattern *p, Type *t, Value address, Label no);
+    /* ... which matches everything */
+    void match_all(Pattern *p, Type *t, Value address);
+    void bind(Pattern *p, Type *t, Value address);
+    Value local_slot(Local *local);
+    void test(Value condition, Label no);
+    /* the variant of the enum at address */
+    Value load_tag(Type *t, Value address);
+
+    /* ---- calls (lower-calls.cpp) ---- */
+    Value call(Value callee, List<Type *> parameters, Type *returned,
+               const Value *arguments, Value into,
+               const OwnedArray<Expression *> *unnamed);
+    /* an instance by its definition, arguments as its parameters' values */
+    Value call_function(Type *definition, const Value *arguments, Value into);
+    Value call_prelude(const char *name, const Value *arguments,
+                       Value into = {});
+    Value evaluate_call(Expression *e, Value into);
+    Value evaluate_method_call(Expression *e, Value into);
+    Value intrinsic(Type *definition, const Value *arguments, Value into);
+    Value equal_parts(Type *t, Value x, Value y);
+    void clone_parts(Type *t, Value from, Value into);
+    void format_parts(Type *t, Value x, Value formatter);
+    void format_field(Type *t, Value address, Value formatter);
+    void write_text(Value formatter, const char *s);
+    void write_name(Value formatter, Name name);
+    Value evaluate_macro(Expression *e, Value into);
+    void format_pieces(const Expression *e, const OwnedArray<Value> &arguments,
+                       Value formatter);
+    void assertion(Expression *e);
+
+    CrateLowering &crate;
+    Program &program;
+    Unit &unit;
+    TypeTable &types;
+    Type *instance;
+    Symbol self;
+    FunctionBuilder &b;
+    Type *result = nullptr;
+    Value result_address;
+    LoopTarget *loops = nullptr;
+};
+
+} // namespace rust
+#endif

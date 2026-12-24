@@ -164,6 +164,7 @@ struct Job {
     /* C++: cxx is the standard's year (98 .. 26), 0 for C; cxx_given: -std=c++NN seen */
     int cxx, cxx_given, cxx_libcxx, no_exceptions, no_rtti,
         no_standard_cxx_includes;
+    int rust; /* a Rust crate (frontend/rust): -x rust or a .rs file */
     int c_exceptions; /* C: -fexceptions (clang: off by default; C++ uses no_exceptions) */
     int trigraphs, standard, strict_standard, allow_implicit_int,
         allow_implicit_function, gnu89_inline, vcc_kernel,

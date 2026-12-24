@@ -1,0 +1,171 @@
+/*
+ * types.h: the types of a crate, each made once, and the unknown ones that
+ * inference finds (reference.types, .type-layout).
+ *
+ * A type without unknown parts is unique: two are the same type if their
+ * pointers are equal.  One with an unknown part is unique only once resolve()
+ * has replaced each unknown by what it stands for.
+ */
+#ifndef VCC_FRONTEND_RUST_TYPES_H
+#define VCC_FRONTEND_RUST_TYPES_H
+
+#include "syntax.h"
+#include "unit.h"
+
+namespace rust
+{
+
+/* a variant's fields as laid out */
+struct FieldLayout {
+    Type *type = nullptr;
+    uint64_t offset = 0;
+};
+
+struct Layout {
+    uint64_t size = 0;
+    uint32_t align = 1;
+    /* a tuple's or struct's fields; an enum's variants in order */
+    List<List<FieldLayout>> variants;
+};
+
+struct Type {
+    enum class Kind : uint8_t {
+        Bool,
+        Character,
+        Integer,
+        Float,
+        Str,
+        Never,
+        Tuple, /* arguments; none: () */
+        Array,
+        Slice,
+        Reference,
+        Pointer,
+        Adt,        /* of arguments */
+        Function,   /* a fn pointer: arguments to element */
+        Definition, /* the type of a function's name: its instance for the
+                       arguments (its impl's, then its own; a trait's
+                       function: Self, then its own) */
+        Unknown,
+    };
+    enum class Unknown : uint8_t { Any, Integer, Float };
+    Kind kind = Kind::Never;
+    bool is_signed = false;
+    bool is_size = false; /* isize, usize */
+    bool is_mutable = false;
+    uint8_t bits = 0;
+    Unknown unknown = Unknown::Any;
+    bool has_unknown = false;
+    uint64_t length = 0;
+    Type *element = nullptr;
+    List<Type *> arguments;
+    Adt *adt = nullptr;
+    Function *function = nullptr;
+    /* what an unknown was found to be */
+    Type *found = nullptr;
+
+    Type *next_of_hash = nullptr;
+    Layout *layout = nullptr;
+    bool is_laying_out = false;
+    /* a definition's symbol in the object (lower-crate.cpp) */
+    uint32_t symbol = 0;
+
+    bool is(Kind k) const
+    {
+        return kind == k;
+    }
+    bool is_unit() const
+    {
+        return kind == Kind::Tuple && arguments.empty();
+    }
+    bool is_unsized() const
+    {
+        return kind == Kind::Str || kind == Kind::Slice;
+    }
+    bool is_number() const
+    {
+        return kind == Kind::Integer || kind == Kind::Float ||
+               (kind == Kind::Unknown && unknown != Unknown::Any);
+    }
+    bool is_integral() const
+    {
+        return kind == Kind::Integer ||
+               (kind == Kind::Unknown && unknown == Unknown::Integer);
+    }
+};
+
+/* an integer type's least and greatest value, as its bits in 64 */
+uint64_t integer_least(const Type &type);
+uint64_t integer_greatest(const Type &type);
+
+class TypeTable
+{
+  public:
+    explicit TypeTable(Unit &crate_unit);
+
+    Type *boolean, *character, *str, *never, *unit_type;
+    Type *i32, *u8, *u32, *isize, *usize, *f32, *f64;
+
+    Type *integer(uint8_t bits, bool is_signed, bool is_size = false);
+    /* bool, u8, f64, str, ...; null: not a type's name */
+    Type *named(Name name);
+    Type *tuple(List<Type *> elements);
+    Type *array(Type *element, uint64_t length);
+    Type *slice(Type *element);
+    Type *reference(Type *element, bool is_mutable);
+    Type *pointer(Type *element, bool is_mutable);
+    Type *adt(Adt *of, List<Type *> arguments);
+    Type *function(List<Type *> parameters, Type *result);
+    Type *definition(Function *of, List<Type *> arguments);
+    Type *unknown(Type::Unknown kind = Type::Unknown::Any);
+
+    /* t, or what it was found to be, as far as its outermost part */
+    static Type *known(Type *t);
+    /* t with everything found put in.  defaults: a number nothing decides is
+       an i32 or f64 (reference.expressions.literal) */
+    Type *resolve(Type *t, bool defaults);
+    /* makes a and b the same type by finding their unknowns; false: they
+       differ (some may have been found) */
+    bool unify(Type *a, Type *b);
+    /* what was found since a mark is unknown again */
+    size_t mark() const
+    {
+        return trail.size();
+    }
+    void undo(size_t to);
+
+    void spell(Type *t, OwnedArray<char> &out);
+
+  private:
+    Type *make(const Type &from);
+    void bind(Type *variable, Type *to);
+    bool contains(Type *t, const Type *variable);
+    void write(OwnedArray<char> &out, const char *text);
+    void write_list(List<Type *> list, OwnedArray<char> &out);
+
+    Unit &unit;
+    static constexpr size_t bucket_count = 1024;
+    List<Type *> buckets;
+    OwnedArray<Type *> trail;
+};
+
+/* a type's text for a message, freed with it */
+class Spelled
+{
+  public:
+    Spelled(TypeTable &types, Type *t)
+    {
+        types.spell(types.resolve(t, false), text);
+        text.append('\0');
+    }
+    const char *c_str() const
+    {
+        return text.data();
+    }
+
+  private:
+    OwnedArray<char> text;
+};
+
+} // namespace rust
+#endif

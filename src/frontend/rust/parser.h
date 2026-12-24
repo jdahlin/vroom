@@ -1,0 +1,131 @@
+/*
+ * parser.h: the recursive descent parser of one source text
+ * (reference.items, .statements, .expressions, .patterns, .types), in
+ * parse-items.cpp, parse-expressions.cpp and parse-types.cpp.
+ *
+ * The first syntax error ends the parse: fail() reports it and goes to the
+ * last token, End, at which every loop here stops.  So each function returns
+ * a node, never null, and its caller need not ask.
+ */
+#ifndef VCC_FRONTEND_RUST_PARSER_H
+#define VCC_FRONTEND_RUST_PARSER_H
+
+#include "unit.h"
+
+namespace rust
+{
+
+struct Attributes {
+    uint32_t derives = 0;
+    bool keeps_name = false;
+};
+
+class Parser
+{
+  public:
+    Parser(Unit &crate_unit, const OwnedArray<Token> &from, bool prelude)
+        : unit(crate_unit), tokens(from), in_prelude(prelude)
+    {
+        current = tokens[0];
+    }
+    void crate();
+
+  private:
+    /* ---- tokens ---- */
+    bool at(TokenKind kind) const
+    {
+        return current.kind == kind;
+    }
+    const Token &ahead(uint32_t n) const;
+    void advance();
+    bool take(TokenKind kind);
+    void expect(TokenKind kind);
+    /* the first half of `>>`, `&&`, `||`, `>=` taken as one token */
+    void split(TokenKind rest);
+    bool take_greater();
+    void fail(const char *wanted);
+    void unsupported(const char *what);
+    Name identifier();
+    bool at_word(const char *word) const;
+
+    /* ---- items ---- */
+    Attributes attributes();
+    void inner_attributes();
+    void skip_attribute_arguments();
+    void item();
+    Function *function(bool in_block);
+    void function_parameters(Function *f);
+    void self_parameter(OwnedArray<Parameter> &out);
+    void structure(const Attributes &given);
+    void enumeration(const Attributes &given);
+    void variant_fields(Variant &v);
+    void constant(bool is_public, const Attributes &given);
+    Alias *alias(bool declared_only);
+    void use_declaration();
+    void variant_imports();
+    void use_tree();
+    bool drop_modules(OwnedArray<PathSegment> &segments);
+    void trait();
+    void implementation();
+    void external_block();
+    List<Generic> generics();
+    void bounds(List<Path *> &out);
+    void where_clause(List<Generic> &of);
+
+    /* ---- types and patterns ---- */
+    TypeSyntax *type();
+    Path *path(bool in_expression);
+    PathSegment segment(bool in_expression);
+    void generic_arguments(PathSegment &s);
+    Pattern *pattern();
+    Pattern *pattern_alternative();
+    Pattern *pattern_path();
+    Pattern *pattern_literal();
+    void range_end(Pattern *p);
+    bool at_pattern_literal() const;
+    void field_patterns(Pattern *p, TokenKind end);
+
+    /* ---- expressions ---- */
+    Expression *make(Expression::Kind kind, Location where);
+    Expression *expression();
+    /* no `Name { }`: a condition's, a scrutinee's */
+    Expression *expression_before_block();
+    Expression *binary(uint32_t least);
+    Expression *unary();
+    Expression *postfix(Expression *e);
+    Expression *primary();
+    Expression *path_expression();
+    Expression *struct_literal(Path *of);
+    Expression *parenthesized();
+    Expression *array();
+    Expression *if_expression();
+    Expression *condition();
+    Expression *loop_expression(Name label);
+    Expression *match_expression();
+    Expression *block_expression();
+    Expression *jump();
+    Expression *macro_call(Path *name);
+    Expression *format_arguments(Expression *call);
+    Expression *panic_with(Expression *call, const char *text);
+    Block *block();
+    void statement(OwnedArray<Statement> &out, Expression *&tail);
+    void let_statement(OwnedArray<Statement> &out);
+
+    Unit &unit;
+    const OwnedArray<Token> &tokens;
+    bool in_prelude;
+    Token current;
+    uint32_t position = 0;
+    bool failed = false;
+    bool no_struct = false;
+    uint32_t depth = 0;
+};
+
+/* a format string's pieces (alloc::fmt), its arguments' names added to
+   `arguments` as paths where `{name}` is none of `names` */
+List<FormatPiece> parse_format(Unit &unit, const Token &string,
+                               const OwnedArray<Name> &names,
+                               OwnedArray<Expression *> &arguments);
+
+} // namespace rust
+#endif

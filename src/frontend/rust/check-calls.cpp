@@ -1,0 +1,352 @@
+/*
+ * check-calls.cpp: what a path stands for, and calls
+ * (reference.expressions.path, .call, .method-call; .names.preludes).
+ */
+#include "checker.h"
+
+namespace rust
+{
+
+/* ---- paths ---- */
+
+/* f with its impl's arguments and the ones its path gives, or unknowns */
+Type *Checker::instance_of(Function *f, List<Type *> outer,
+                           const PathSegment &s)
+{
+    OwnedArray<Type *> arguments;
+    for (Type *argument : outer)
+        arguments.append(argument);
+    if (s.has_arguments && s.arguments.count != f->generics.count)
+        unit.error(s.at, "E0107",
+                   "`%.*s` takes %u generic arguments but %u were supplied",
+                   unit.length_of(s.name), unit.text_of(s.name),
+                   f->generics.count, s.arguments.count);
+    for (uint32_t i = 0; i < f->generics.count; i++) {
+        if (i < s.arguments.count)
+            arguments.append(program.convert(*s.arguments[i], environment));
+        else
+            arguments.append(types.unknown());
+    }
+    return types.definition(f, unit.pool.list(arguments));
+}
+
+/* e is v of the struct or enum `of`: its value, or the function of its
+   fields that is called */
+Type *Checker::use_variant(Expression *e, Variant *v, Type *of, bool is_called)
+{
+    e->variant = v;
+    if (v->shape == Variant::Shape::Named)
+        unit.error(e->at, "E0533",
+                   "expected value, found struct variant `%.*s`",
+                   unit.length_of(v->name), unit.text_of(v->name));
+    else if (v->shape == Variant::Shape::Tuple && !is_called)
+        unit.unsupported(e->at, "a constructor as a function value");
+    return of;
+}
+
+static SelfMode mode_of(const Function &f)
+{
+    const TypeSyntax &t = *f.parameters[0].type;
+    if (t.kind != TypeSyntax::Kind::Reference)
+        return SelfMode::Value;
+    if (t.is_mutable)
+        return SelfMode::MutableReference;
+    return SelfMode::Reference;
+}
+
+/* the function s names of type `of`: of its own impls, else of a trait it
+   implements; as a method, one that takes self by `mode` */
+Type *Checker::find_associated(Type *of, const PathSegment &s, SelfMode mode)
+{
+    Function *first = unit.entry(s.name).first_method;
+    for (Function *f = first; f; f = f->same_name) {
+        if (mode != SelfMode::Any && (!f->has_self || mode_of(*f) != mode))
+            continue;
+        List<Type *> arguments;
+        if (f->impl && program.match_self(*f->impl, of, arguments))
+            return instance_of(f, arguments, s);
+    }
+    /* of several traits' (Display::fmt, Debug::fmt) the one whose impl or
+       default this is written in: which are in scope is not known */
+    Function *chosen = nullptr;
+    for (Function *f = first; f; f = f->same_name) {
+        if (mode != SelfMode::Any && (!f->has_self || mode_of(*f) != mode))
+            continue;
+        FoundImpl found;
+        if (!f->trait || !program.find_impl(*f->trait, of, true, found))
+            continue;
+        if (!chosen || f->trait == environment.trait)
+            chosen = f;
+    }
+    if (chosen)
+        return instance_of(chosen, {.items = &of, .count = 1}, s);
+    return nullptr;
+}
+
+/* A::b: a variant, a number such as u8::MAX, or a function */
+Type *Checker::check_associated(Expression *e, bool is_called, Type *expected)
+{
+    const Path &path = *e->path;
+    const PathSegment &last = path.last();
+    Type *of = program.type_of_path(path, path.segments.count - 1, environment);
+    if (!of) {
+        const PathSegment &first = path.segments[path.segments.count - 2];
+        Trait *trait = program.trait_named(first.name);
+        if (!trait) {
+            unit.error(first.at, "E0433",
+                       "failed to resolve: use of undeclared type or module "
+                       "`%.*s`",
+                       unit.length_of(first.name), unit.text_of(first.name));
+            return types.unknown();
+        }
+        for (Function *f : trait->functions)
+            if (f->name == last.name) {
+                Type *self = types.unknown();
+                return instance_of(f, {.items = &self, .count = 1}, last);
+            }
+        unit.error(last.at, "E0576", "cannot find `%.*s` in trait `%.*s`",
+                   unit.length_of(last.name), unit.text_of(last.name),
+                   unit.length_of(first.name), unit.text_of(first.name));
+        return types.unknown();
+    }
+    of = TypeTable::known(of);
+    if (of->is(Type::Kind::Adt) && of->adt->is_enum)
+        for (Variant &v : of->adt->variants)
+            if (v.name == last.name) {
+                size_t mark = types.mark();
+                if (expected && !types.unify(of, expected))
+                    types.undo(mark);
+                return use_variant(e, &v, of, is_called);
+            }
+    Type *t = nullptr;
+    if (program.known_number(of, last.name, t, e->value, e->floating)) {
+        e->is_known = true;
+        return t;
+    }
+    if (!of->is(Type::Kind::Unknown))
+        if (Type *found = find_associated(of, last, SelfMode::Any))
+            return found;
+    Spelled spelled(types, of);
+    unit.error(last.at, "E0599",
+               "no variant, function or constant named `%.*s` found for type "
+               "`%s`",
+               unit.length_of(last.name), unit.text_of(last.name),
+               spelled.c_str());
+    return types.unknown();
+}
+
+Type *Checker::check_path(Expression *e, bool is_called, Type *expected)
+{
+    const Path &path = *e->path;
+    if (path.segments.count > 1 || path.of)
+        return check_associated(e, is_called, expected);
+    const PathSegment &s = path.segments[0];
+    if (Local *local = find_local(s.name)) {
+        e->local = local;
+        return local->type;
+    }
+    if (Function *f = program.item_named(s.name, &Definitions::function))
+        return instance_of(f, {}, s);
+    if (Constant *c = program.item_named(s.name, &Definitions::constant)) {
+        e->constant = c;
+        if (c->is_static && (c->is_mutable || c->is_external))
+            require_unsafe(e->at, "use of mutable or extern static");
+        return program.constant_type(*c);
+    }
+    Type *of = nullptr;
+    Variant *v = variant_of_path(path, of);
+    if (v) {
+        size_t mark = types.mark();
+        if (expected && !types.unify(of, expected))
+            types.undo(mark);
+        return use_variant(e, v, of, is_called);
+    }
+    const char *code = "E0425";
+    if (unit.is_named(s.name, "self"))
+        code = "E0424";
+    unit.error(s.at, code, "cannot find value `%.*s` in this scope",
+               unit.length_of(s.name), unit.text_of(s.name));
+    return types.unknown();
+}
+
+/* ---- calls ---- */
+
+/* e's arguments for a function's parameters from the first-th on */
+void Checker::check_arguments(Expression *e, List<Type *> parameters,
+                              uint32_t first, bool is_variadic)
+{
+    uint32_t wanted = parameters.count - first;
+    if (e->items.count < wanted || (e->items.count > wanted && !is_variadic))
+        unit.error(e->at, "E0061",
+                   "this function takes %u arguments but %u were supplied",
+                   wanted, e->items.count);
+    for (uint32_t i = 0; i < e->items.count; i++) {
+        if (i < wanted)
+            demand(e->items[i], parameters[first + i]);
+        else
+            check(e->items[i], nullptr);
+    }
+}
+
+/* Some(x): a tuple variant or struct from its fields */
+Type *Checker::check_variant_call(Expression *e, Type *expected)
+{
+    const Variant &v = *e->left->variant;
+    Type *of = e->left->type;
+    if (expected) {
+        size_t mark = types.mark();
+        if (!types.unify(of, expected))
+            types.undo(mark);
+    }
+    e->variant = e->left->variant;
+    if (v.shape == Variant::Shape::Unit) {
+        unit.error(e->at, "E0618", "expected function, found unit variant");
+        return of;
+    }
+    OwnedArray<Type *> fields;
+    for (uint32_t i = 0; i < v.fields.count; i++)
+        fields.append(program.field_type(of, v, i));
+    check_arguments(e, unit.pool.list(fields), 0, false);
+    return of;
+}
+
+Type *Checker::check_call(Expression *e, Type *expected)
+{
+    Expression *callee = e->left;
+    if (callee->kind == Expression::Kind::Path) {
+        expressions.append(callee);
+        callee->adjustment = Adjustment::None;
+        callee->adjusted = nullptr;
+        callee->callee = nullptr;
+        callee->local = nullptr;
+        callee->constant = nullptr;
+        callee->variant = nullptr;
+        callee->is_known = false;
+        callee->type = check_path(callee, true, nullptr);
+        if (callee->variant)
+            return check_variant_call(e, expected);
+    } else {
+        check(callee, nullptr);
+    }
+    Type *t = TypeTable::known(callee->type);
+    if (t->is(Type::Kind::Definition)) {
+        e->callee = t;
+        if (t->function->is_unsafe)
+            require_unsafe(e->at, "call to unsafe function");
+        SignatureTypes signature = program.signature_of(t);
+        check_arguments(e, signature.parameters, 0, t->function->is_variadic);
+        return signature.result;
+    }
+    if (t->is(Type::Kind::Function)) {
+        check_arguments(e, t->arguments, 0, false);
+        return t->element;
+    }
+    for (Expression *item : e->items)
+        check(item, nullptr);
+    if (!t->is(Type::Kind::Unknown)) {
+        Spelled spelled(types, t);
+        unit.error(e->at, "E0618", "expected function, found `%s`",
+                   spelled.c_str());
+    }
+    return types.unknown();
+}
+
+/* the method e calls on a receiver, looked for at each type the receiver
+   dereferences to: as it is, borrowed, borrowed as mutable
+   (reference.expressions.method.candidate-receivers) */
+Type *Checker::find_method(Expression *e, Type *receiver)
+{
+    const PathSegment &s = *e->method;
+    Type *t = receiver;
+    for (;;) {
+        t = TypeTable::known(t);
+        e->borrows = e->borrows_mutable = false;
+        if (Type *found = find_associated(t, s, SelfMode::Value))
+            return found;
+        bool is_reference = t->is(Type::Kind::Reference);
+        /* (a `self: &T` takes a &T as it is) */
+        if (is_reference) {
+            Type *of = TypeTable::known(t->element);
+            e->borrows = true;
+            e->peeled++;
+            if (Type *found = find_associated(of, s, SelfMode::Reference))
+                return found;
+            e->borrows_mutable = true;
+            if (t->is_mutable)
+                if (Type *found =
+                        find_associated(of, s, SelfMode::MutableReference))
+                    return found;
+            e->peeled--;
+        }
+        e->borrows = true;
+        e->borrows_mutable = false;
+        if (Type *found = find_associated(t, s, SelfMode::Reference))
+            return found;
+        e->borrows_mutable = true;
+        if (Type *found = find_associated(t, s, SelfMode::MutableReference))
+            return found;
+        if (is_reference) {
+            t = t->element;
+            e->peeled++;
+        } else if (t->is(Type::Kind::Array)) {
+            t = types.slice(t->element);
+            e->unsizes = true;
+        } else {
+            return nullptr;
+        }
+    }
+}
+
+Type *Checker::check_method_call(Expression *e)
+{
+    Type *receiver = TypeTable::known(check(e->left, nullptr));
+    e->peeled = 0;
+    e->borrows = e->borrows_mutable = e->unsizes = false;
+    uint32_t count = 0;
+    Type *of = peel(receiver, count);
+    Type *found = nullptr;
+    bool is_open = of->is(Type::Kind::Unknown);
+    if (!is_open || of->unknown != Type::Unknown::Any)
+        found = find_method(e, receiver);
+    if (!found || (is_open && found->function->impl)) {
+        for (Expression *item : e->items)
+            check(item, nullptr);
+        Spelled spelled(types, of);
+        if (found)
+            unit.error(e->at, "E0689",
+                       "can't call method `%.*s` on ambiguous numeric type "
+                       "`%s`",
+                       unit.length_of(e->name), unit.text_of(e->name),
+                       spelled.c_str());
+        else if (is_open && of->unknown == Type::Unknown::Any)
+            unit.error(e->at, "E0282", "type annotations needed");
+        else
+            unit.error(e->at, "E0599",
+                       "no method named `%.*s` found for type `%s`",
+                       unit.length_of(e->name), unit.text_of(e->name),
+                       spelled.c_str());
+        return types.unknown();
+    }
+    e->callee = found;
+    if (found->function->is_unsafe)
+        require_unsafe(e->at, "call to unsafe method");
+    if (e->borrows_mutable) {
+        Type *through = receiver;
+        bool is_mutable = true;
+        for (uint32_t i = 0; i < e->peeled; i++) {
+            is_mutable = is_mutable && through->is_mutable;
+            through = TypeTable::known(through->element);
+        }
+        if (!e->peeled && is_place(e->left))
+            require_mutable(e->left, e->left->at);
+        else if (!is_mutable)
+            unit.error(e->left->at, "E0596",
+                       "cannot borrow this as mutable, as it is behind a `&` "
+                       "reference");
+    }
+    SignatureTypes signature = program.signature_of(found);
+    check_arguments(e, signature.parameters, 1, false);
+    return signature.result;
+}
+
+} // namespace rust

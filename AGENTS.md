@@ -225,7 +225,8 @@ Major directories have a `README.md`; update it when what it says changes.
   - `diag/`: the diagnostics engine (records, text styles, JSON, SARIF,
     HTML; ids in `diagnostic-ids.inc`).
   - `frontend/`: the language side, from bytes to a typed AST
-    (`cplusplus/` is C++, `c/` is C).
+    (`cplusplus/` is C++, `c/` is C, `rust/` a first subset of Rust, for fun:
+    `doc/PLAN-rust.md`; `v++ x.rs -o x`, tests `vtest rust-run`, `rust-fail`).
     - `lex/`: SIMD lexer and token cache (`bin/lextest/` drives it).
     - `pp/`: preprocessor (pull model, clang-exact expansion), its generated
       tables (`ppdata*.inc` via `tools/gen-ppdata.sh`) and the

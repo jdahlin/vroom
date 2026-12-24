@@ -1,0 +1,51 @@
+/*
+ * object.h: the object being made: its symbols, functions' bodies as VIR and
+ * data as bytes, in the code generator's unit (frontend/c/ast-builder.h).
+ */
+#ifndef VCC_FRONTEND_RUST_OBJECT_H
+#define VCC_FRONTEND_RUST_OBJECT_H
+
+#include "codegen/gen.h"
+#include "frontend/c/ast-builder.h"
+#include "syntax.h"
+
+namespace rust
+{
+
+/* the code generator's number of a symbol; 0: none */
+using Symbol = uint32_t;
+
+/* the bytes of a static and the addresses in them */
+struct StaticData {
+    OwnedArray<uint8_t> bytes;
+    OwnedArray<cc::RawRelocation> addresses;
+};
+
+class ObjectUnit
+{
+  public:
+    explicit ObjectUnit(cc::Context &of) : unit(of)
+    {
+    }
+    vir::Target target() const;
+    bool is_windows() const;
+    /* -O0: overflow is checked, as rustc's debug builds do */
+    bool is_unoptimized() const;
+
+    Symbol define_function(const OwnedArray<char> &name, bool is_global);
+    Symbol declare_function(const OwnedArray<char> &name);
+    void function_body(Symbol function, const vir::Function &body,
+                       const codegen::gen::NamedBlocks &named);
+    /* a string literal's bytes */
+    Symbol string(List<uint8_t> text);
+    Symbol define_data(const OwnedArray<char> &name, const StaticData &data,
+                       uint32_t align, bool is_global, bool is_constant);
+    Symbol declare_data(const OwnedArray<char> &name, uint64_t size,
+                        uint32_t align);
+
+  private:
+    cc::Context &unit;
+};
+
+} // namespace rust
+#endif

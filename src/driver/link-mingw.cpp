@@ -84,9 +84,9 @@ bool link_option_takes_value(const char *a)
 
 bool link_is_source(const char *a)
 {
-    static constexpr std::array extensions{".c",   ".S",   ".s",  ".i",
-                                           ".ii",  ".cc",  ".cp", ".cpp",
-                                           ".cxx", ".c++", ".C",  ".sx"};
+    static constexpr std::array extensions{".c",  ".S",  ".s",   ".i",   ".ii",
+                                           ".cc", ".cp", ".cpp", ".cxx", ".c++",
+                                           ".C",  ".sx", ".rs"};
 
     if (!strcmp(a, "-"))
         return true;

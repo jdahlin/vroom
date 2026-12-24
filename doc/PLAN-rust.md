@@ -1,0 +1,99 @@
+# Rust front end
+
+`src/frontend/rust/` compiles Rust to VIR with the shared
+`codegen::gen::FunctionBuilder`, as `v++ x.rs -o x`, `-c` or `-S`.  It is a
+hobby project in the spirit of gccrs, not part of any release gate.
+
+## Decisions
+
+- **Reuse Rust's own library.**  The goal is to compile the `core` (then
+  `alloc` and `std`) sources that rustc ships, not to write another one.
+  `prelude.cpp` is a stand-in so that programs could run before that; it does
+  not grow, and goes file by file.
+- **Library version 1.49**, the one gccrs works against: later ones use more
+  unstable language (const traits, `rustc_intrinsic`, more specialization).
+  `https://static.rust-lang.org/dist/rust-src-1.49.0.tar.gz`, SHA-256
+  `474a0fd0c1da720eb9fa701c73ced702a7599eb265333a18c1b25feeb9566f8e`.  It is
+  MIT or Apache-2.0; it is fetched, not copied into the tree.
+- **Not rustc's compiled `libcore.rlib`**: generic functions are in its
+  metadata as serialized MIR, in a format private to each rustc build.
+- **VIR is extended only when a complete feature is blocked on it.**  Nothing
+  has been so far.
+
+## How it works
+
+Tokens, a syntax tree, items by name (`unit.cpp`), then for each function
+that is used and each set of generic arguments: checked (`checker.h`, results
+kept in the tree) and lowered at once (`lower.h`).  So a generic function's
+body is checked only when it is instantiated, like a C++ template.
+
+- Structs are laid out in declaration order, enums as a tag and the fields
+  (no niches: `Option<&T>` is 16 bytes).
+- Overflow panics at `-O0` and wraps from `-O1`, as rustc's debug and release
+  builds.  Bounds and division are always checked.  A panic writes its message
+  to stderr and exits with 101, without unwinding.
+- Symbols are mangled by the v0 scheme, without back references or a crate
+  hash.
+
+## What works
+
+Functions, structs, tuples, enums, arrays, slices, `str`, references, raw
+pointers, function pointers, statics and constants; `match` with
+exhaustiveness, `if let` chains, `let else`, `?`, labelled loops, `for` over
+iterators; generics, traits with default methods and associated types,
+operator traits, `derive` of `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`;
+`println!` and the like with their options, `assert!`, `panic!`, `matches!`.
+
+**Not checked: moves and borrows.**  A program rustc rejects for either
+compiles here.
+
+Refused with an error at the construct: modules, `macro_rules!`, closures,
+generic traits, `impl Trait`, `dyn Trait`, associated constants, const
+generics, `<T as Trait>::`, slice patterns, 128-bit integers, `Drop`, and
+everything on the heap (`String`, `Vec`, `Box`).
+
+## Steps
+
+What 1.49's `core` (85,270 lines) uses, counted by pattern:
+
+| Construct | Uses | Files |
+|---|---|---|
+| `const fn` | 373 | 38 |
+| `?Sized` | 286 | 35 |
+| 128-bit integers | 261 | 24 |
+| closures (`F: Fn..`) | 216 | 29 |
+| `macro_rules!` | 172 | 40 |
+| `mod` | 132 | 33 |
+| lang items | 120 | 41 |
+| `impl Trait` | 107 | 7 |
+| `dyn` | 82 | 17 |
+| associated constants | 64 | 11 |
+| const generics | 63 | 6 |
+| generic traits | 58 | 21 |
+| `<T as Trait>` | 50 | 15 |
+| specialization | 48 | 10 |
+
+- **R0** (done): the subset above on the stand-in library.
+- **R1**: modules, visibility and `use` with real paths, several files per
+  crate; `cfg` and the attributes `core` has.  The module-dropping in
+  `Parser::drop_modules` goes.
+- **R2**: `macro_rules!`.
+- **R3**: generic traits, associated constants, `<T as Trait>`, `?Sized`,
+  lang items in place of names known to `program.cpp`.  Then `marker.rs`,
+  `clone.rs`, `cmp.rs`, `default.rs` and `ops/arith.rs` replace the stand-in's
+  traits.
+- **R4**: closures and the `Fn` traits; `option.rs`, `result.rs`, `mem`,
+  `ptr`, and the iterators.
+- **R5**: `const fn` evaluation, const generics, 128-bit integers; `num`,
+  `slice`, `str`, `char`.
+- **R6**: `dyn`, `fmt::Arguments`; `fmt`.  `prelude.cpp` is deleted.
+- **R7**: `Drop`, `alloc` (`Box`, `Vec`, `String`) on `malloc`, then what of
+  `std` is worth having.  Move and borrow checking is a project of its own.
+
+## Tests
+
+`vtest rust-run -O N` (`src/test/rust/run`): programs with their output and
+exit status, at every level with VIR's verifier on.  `vtest rust-fail`
+(`src/test/rust/fail`): diagnostics.  The expected output of every program was
+compared once, by hand, with rustc 1.101 nightly's; the tests run no other
+compiler.
