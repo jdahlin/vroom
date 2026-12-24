@@ -539,6 +539,12 @@ bool clamped_sub_match(State *state, uint32_t q, uint32_t *m, uint32_t *w)
            info_get(state, *w)->kind == Kind::Inv;
 }
 
+bool defined_in_loop(const State *state, uint32_t v)
+{
+    const uint32_t b = state->block_of[v];
+    return b != VIR_BLOCK_NONE && state->in_loop[b];
+}
+
 /* the kind of an add, sub or ptradd */
 void classify_additive(State *state, const vir::Insn &in, uint32_t q,
                        Operands &o, bool allinv, Info *r)
@@ -548,6 +554,14 @@ void classify_additive(State *state, const vir::Insn &in, uint32_t q,
         if (in.op == vir::Op::Sub)
             s = -1;
         bool rep = info_combine(r, o[0], o[1], s);
+        /* (two invariants of their own, a row's start and where this loop begins in it: together
+           they are what q is in the first round) */
+        if (!rep && !allinv && in.type != vir::Type::Ptr &&
+            o[0]->has_object == Object::None &&
+            o[1]->has_object == Object::None) {
+            r->term_value = q, r->term_factor = 1, r->constant = 0;
+            rep = true;
+        }
         bool ex = rep && o[0]->is_exact && o[1]->is_exact &&
                   (in.type != vir::Type::I32 ||
                    ((in.flags & vir::VirInsnFlagNsw) && !o[0]->is_unsigned &&
@@ -1085,7 +1099,8 @@ bool insn_classify(State *state, uint32_t q)
             I2p: /* an address computed as an integer: its invariant term is the object */
             if (info_is_linear(o[0]) && o[0]->is_exact &&
                 (o[0]->has_object != Object::None ||
-                 (o[0]->term_value && o[0]->term_factor == 1))) {
+                 (o[0]->term_value && o[0]->term_factor == 1 &&
+                  !defined_in_loop(state, o[0]->term_value)))) {
                 r = *o[0];
                 r.use_count = 0,
                 r.entry_value = r.body_value = r.first_lane_value = r.lanes = 0;
