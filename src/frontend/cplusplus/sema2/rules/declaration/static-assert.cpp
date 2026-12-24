@@ -160,8 +160,18 @@ DeclarationRules::static_assert_kept(StaticAssertDeclaration written)
        templated entity's definition the assertion, failed or not, waits for
        an instantiation */
     if (analysed->is_type_dependent() || analysed->is_value_dependent() ||
-        context.in_template())
-        return Optional<Expression>(*analysed);
+        context.in_template()) {
+        if (context.in_template() || context.scope().kind() == ScopeKind::Class)
+            return Optional<Expression>(*analysed);
+        /* [expr.prim.req]/5: an invalid requirement, of no template: made
+           again, it is false */
+        Substitution again(context, analysed->where());
+        analysed = again.expression(*analysed);
+        if (!analysed)
+            return analysed.failure();
+        if (analysed->is_type_dependent() || analysed->is_value_dependent())
+            return Optional<Expression>(*analysed);
+    }
     if (Checked held = static_assert_holds(written, *analysed); !held) {
         if (!context.is_trapping() &&
             TemplateRules(context).explained_by_assignment(*analysed))

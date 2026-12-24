@@ -331,9 +331,6 @@ entity_attributes(Context &context, SyntaxElement leading,
                 effects, before_declarator, meaning);
             !checked)
             return checked.failure();
-    if (!meaning.function && effects.symbol.asks(SymbolRequest::Unavailable))
-        return context.not_yet(effects.at, "ext:gnu_attributes",
-                               "an unavailable variable, data member or type");
     if (meaning.function && (effects.symbol.init_priority ||
                              effects.symbol.asks(SymbolRequest::NoDestroy)))
         return context.ill_formed(effects.at, "ext:gnu_attributes",
@@ -795,6 +792,9 @@ Checked DeclarationRules::array_element(SyntaxElement bracket, Type element)
     if (Checked checked = no_deduced_class(bracket, element, "array of");
         !checked)
         return checked.failure();
+    if (element.is_decltype_auto())
+        return context.ill_formed(bracket, "dcl.spec.auto",
+                                  "cannot form array of 'decltype(auto)'");
     if (element.as_reference())
         return context.ill_formed(bracket, "dcl.array",
                                   "an array of references");
@@ -967,6 +967,11 @@ DeclarationRules::ptr_operator(syntax::PtrOperator written, Type operand,
         formed = "reference to";
     if (Checked checked = no_deduced_class(written, operand, formed); !checked)
         return checked.failure();
+    /* [dcl.type.auto.deduct]/5: "If the placeholder is the decltype(auto)
+       type-specifier, T shall be the placeholder alone." */
+    if (operand.is_decltype_auto())
+        return context.ill_formed(written, "dcl.type.auto.deduct",
+                                  "cannot form {} 'decltype(auto)'", formed);
     if (operand.as_reference()) {
         if (!reference)
             return context.ill_formed(written, "dcl.ref",

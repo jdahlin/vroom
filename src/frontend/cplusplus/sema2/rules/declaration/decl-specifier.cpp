@@ -23,6 +23,7 @@
 #include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
 #include "../class/access.h"
+#include "../overload/enable-if.h"
 #include "../../model/namespace.h"
 
 #include <array>
@@ -567,6 +568,11 @@ Analysed<Type> DeclarationRules::specified_type(
                                       "'auto' cannot be combined with a "
                                       "type-specifier");
         Type base = Type::placeholder();
+        if (decltype_auto && !(cv == CvQualifiers()))
+            return context.ill_formed(specifiers->placeholder,
+                                      "dcl.type.auto.deduct",
+                                      "'decltype(auto)' cannot be combined "
+                                      "with other type specifiers");
         if (decltype_auto)
             base = context.decltype_auto();
         if (specifiers->type_constraint && specifiers->constrains) {
@@ -1074,6 +1080,11 @@ Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier,
             AccessRules(context).injected_unambiguous(identifier, *looked_up);
         !one)
         return one.failure();
+    if (found->as_class())
+        if (Checked usable =
+                available(context, context.location(identifier), *found);
+            !usable)
+            return usable.failure();
     return found_type(identifier, *found, alias);
 }
 
@@ -1254,11 +1265,14 @@ Analysed<Type> DeclarationRules::type_named_in(
     if (named->dependent) {
         /* [temp.res]/5, /6: elsewhere in a function body it names no
            type (clang's words) */
-        if (!in_context.typename_ && !context.typename_implied &&
-            context.enclosing_return_type())
+        if (!in_context.typename_ &&
+            (needs_typename ||
+             (!context.typename_implied && context.enclosing_return_type())))
             return context.ill_formed(identifier, "temp.res",
                                       "missing 'typename' prior to dependent "
-                                      "type name");
+                                      "type name '{}::{}'",
+                                      *named->dependent,
+                                      context.name(identifier));
         Optional<SpecializationIndex> arguments;
         if (template_id) {
             auto given =

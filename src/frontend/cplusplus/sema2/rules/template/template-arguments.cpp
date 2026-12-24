@@ -977,8 +977,9 @@ DeclarationRules::template_id_type(SimpleTemplateId written, Template of,
     SimpleTemplateIdTemplateId id = written.template_id();
     if (of.templated() != DeclarationKind::Class &&
         of.templated() != DeclarationKind::TypeAlias)
-        return context.not_yet(written, "temp.names",
-                               "a template-id of a variable template");
+        return context.ill_formed(
+            written, "temp.names",
+            "template name refers to non-type template '{}'", Declaration(of));
     ScratchFrame<SyntaxElement> items(context.scratch);
     template_argument_items(id.arguments(), &items);
     ScratchFrame<TemplateArgument> analysed(context.scratch);

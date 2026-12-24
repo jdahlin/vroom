@@ -71,13 +71,24 @@ static Checked is_direct_base(Context &context, Location at, Class of,
 Checked DeclarationRules::member_using_declaration(UsingDeclaration written,
                                                    MemberAccessGiven access)
 {
-    if (written.attribute_specifier_seq())
-        return context.not_yet(written.attribute_specifier_seq(),
-                               "namespace.udecl",
-                               "an attribute of a using-declaration");
+    if (Checked checked =
+            attributes(context, syntax::using_leading_attributes(written),
+                       AttributeSubject::Declared);
+        !checked)
+        return checked;
+    using_attribute_extension(context,
+                              syntax::using_leading_attributes(written));
     ScratchFrame<syntax::ListedUsing> declarators(context.scratch);
     syntax::using_declarators(written, &declarators);
     Checked result = done;
+    for (syntax::ListedUsing d : declarators)
+        for (uint32_t i = 0; i < d.attribute_count; i++) {
+            using_attribute_extension(context, d.attributes[i]);
+            if (Checked read = attributes(context, d.attributes[i],
+                                          AttributeSubject::Declared);
+                !read)
+                return read;
+        }
     for (syntax::ListedUsing d : declarators)
         if (Checked declared =
                 member_using_declarator(d.written, access, d.pack);

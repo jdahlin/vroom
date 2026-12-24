@@ -62,6 +62,32 @@ Optional<Function> DeclarationRules::earlier_function(Scope target, Name name,
     return earlier;
 }
 
+static const char *constexpr_spelling(ConstexprKind kind)
+{
+    switch (kind) {
+    case ConstexprKind::Constexpr:
+        return "constexpr";
+    case ConstexprKind::Consteval:
+        return "consteval";
+    default:
+        return "non-constexpr";
+    }
+}
+
+Checked same_constexpr(Context &context, SyntaxElement id, Function earlier,
+                       ConstexprKind written)
+{
+    ConstexprKind before = earlier.constexpr_kind();
+    if (before == written)
+        return done;
+    Failed failed = context.ill_formed(
+        id, "dcl.constexpr", "{} declaration of '{}' follows {} declaration",
+        constexpr_spelling(written), Declaration(earlier),
+        constexpr_spelling(before));
+    context.note(earlier.where(), "previous declaration is here");
+    return failed;
+}
+
 Checked DeclarationRules::redeclares(SyntaxElement id, Function earlier,
                                      Type returns, ParameterList parameters,
                                      ConstexprKind constexpr_)
@@ -77,13 +103,8 @@ Checked DeclarationRules::redeclares(SyntaxElement id, Function earlier,
         context.note(earlier.where(), "previous declaration is here");
         return failed;
     }
-    /* [dcl.constexpr]/1: "If any declaration of a function or function
-       template has a constexpr or consteval specifier, then all its
-       declarations shall contain the same specifier." */
-    if (earlier.constexpr_kind() != constexpr_)
-        return context.ill_formed(id, "dcl.constexpr",
-                                  "a redeclaration that differs in "
-                                  "constexpr or consteval");
+    if (Checked same = same_constexpr(context, id, earlier, constexpr_); !same)
+        return same;
     /* [basic.link]/11: the types of its declarations are identical */
     return same_exception_specification(id, earlier, parameters);
 }

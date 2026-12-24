@@ -515,6 +515,9 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
                                   "when declaring a function");
     if (Checked checked = not_mutable(specifiers, meaning->id); !checked)
         return checked.failure();
+    Restore<bool> unavailable(
+        context.within.unavailable,
+        meaning->effects.symbol.asks(SymbolRequest::Unavailable));
     /* [ext:gnu_attributes]: the destructor is not used */
     Restore<bool> omitted(destruction_omitted, meaning->effects.symbol.asks(
                                                    SymbolRequest::NoDestroy));
@@ -1051,13 +1054,10 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
             return context.ill_formed(id, "over.load",
                                       "functions that differ only in their "
                                       "return type cannot be overloaded");
-        /* [dcl.constexpr]/1: "If any declaration of a function or function
-           template has a constexpr or consteval specifier, then all its
-           declarations shall contain the same specifier." */
-        if (function->constexpr_kind() != constexpr_.kind)
-            return context.ill_formed(id, "dcl.constexpr",
-                                      "a redeclaration that differs in "
-                                      "constexpr or consteval");
+        if (Checked same =
+                same_constexpr(context, id, *function, constexpr_.kind);
+            !same)
+            return same.failure();
         /* [dcl.fct]/8: "the exception specification ... are part of the
            function type"; [basic.link]/11: "the types specified by all
            declarations referring to a given variable or function shall be
@@ -1105,10 +1105,10 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
             return context.ill_formed(id, "over.load",
                                       "functions that differ only in their "
                                       "return type cannot be overloaded");
-        if (hidden->constexpr_kind() != constexpr_.kind)
-            return context.ill_formed(id, "dcl.constexpr",
-                                      "a redeclaration that differs in "
-                                      "constexpr or consteval");
+        if (Checked same =
+                same_constexpr(context, id, *hidden, constexpr_.kind);
+            !same)
+            return same.failure();
         if (static_)
             return context.ill_formed(id, "dcl.stc",
                                       "a static declaration after a "
@@ -1545,8 +1545,10 @@ DeclarationRules::variable_defined(SyntaxElement id, Type type,
                 TemplateRules(context).complete(type, context.location(id));
             !made)
             return made.failure();
+    bool bound_to_come = initializer && type.is_array_of_unknown_bound() &&
+                         type.element_type().is_complete();
     if (defines && !type.is_complete() && !type.is_instantiation_dependent() &&
-        !(initializer && type.as_array()))
+        !bound_to_come)
         return incomplete_variable(id, type);
     if (Checked checked = not_abstract(context, context.location(id), type,
                                        AbstractUse::Variable);

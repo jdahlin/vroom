@@ -109,11 +109,29 @@ void DeclarationRules::befriend_class_template(
     if (!parameters.empty() && parameters[0].position.depth != found.depth())
         context.equivalent_depths = Context::Depths{
             .a = found.depth(), .b = parameters[0].position.depth};
-    if (same_template_head(found, parameters) != Equivalence::Same ||
-        TemplateRules(context).equivalent(found.constraints(), constraints) !=
-            Equivalence::Same) {
+    if (same_template_head(found, parameters) != Equivalence::Same) {
+        (void)other_template_head(id, found, parameters);
+        return;
+    }
+    Equivalence same =
+        TemplateRules(context).equivalent(found.constraints(), constraints);
+    if (same == Equivalence::Unknown) {
         context.not_yet(id, "temp.over.link",
-                        "a friend declaration with another template-head");
+                        "a friend declaration whose requires-clause has this "
+                        "dependent expression");
+        return;
+    }
+    /* ([impl.clang]: in a class template a member template's is compared for
+       each specialization of the class) */
+    if (same == Equivalence::Different &&
+        !(befriending.is_pattern() &&
+          found.scope().kind() == ScopeKind::Class)) {
+        Location clause = context.location(id);
+        if (constraints.requires_clause)
+            clause = constraints.requires_clause->where();
+        context.ill_formed(clause, "temp.over.link",
+                           "requires clause differs in template "
+                           "redeclaration");
         return;
     }
     context.befriend(befriending, found);

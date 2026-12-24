@@ -131,6 +131,9 @@ class EnumerationDefinition
     void finish();
 
   private:
+    /* [ext:gnu_attributes] packed: "the smallest integral type" that holds
+       its values is the underlying one */
+    bool is_packed() const;
     Analysed<EnumeratorValue> initialized(Expression analysed,
                                           Location initializer) const;
     Analysed<EnumeratorValue> increment(Location id,
@@ -666,16 +669,38 @@ EnumerationDefinition::initialized(Expression analysed,
         return value;
     /* [expr.const]/10: "integral conversions other than narrowing
        conversions" ([dcl.init.list]/7.4: a value that does not fit) */
-    if (!representable(context, value, *fixed))
+    if (!representable(context, value, *fixed)) {
+        /* (clang says both of an instantiation's) */
+        if (context.instantiating &&
+            context.width(*fixed) < context.width(value.type))
+            context.warning(
+                initializer, "constant-conversion",
+                "implicit conversion from '{}' to '{}' changes value from {} "
+                "to {}",
+                type, Type::fundamental(*fixed),
+                context.shown_integer(value.value, value.type),
+                context.shown_integer(
+                    context.converted_value(value.value, value.type, *fixed)
+                        .value,
+                    *fixed));
         return context.ill_formed(
             initializer, "dcl.init.list",
             "enumerator value evaluates to {}, which cannot be narrowed to "
             "type '{}'",
             context.shown_integer(value.value, value.type),
             Type::fundamental(*fixed));
+    }
     OperationValue converted =
         context.converted_value(value.value, value.type, *fixed);
     return EnumeratorValue{.value = converted.value, .type = *fixed};
+}
+
+bool EnumerationDefinition::is_packed() const
+{
+    if (enumeration.symbol_attributes().packed)
+        return true;
+    auto from = Declaration(enumeration).instantiated_from();
+    return from && from->symbol_attributes().packed;
 }
 
 /* [dcl.enum]/7: "For an enumeration whose underlying type is not fixed,
@@ -711,7 +736,20 @@ void EnumerationDefinition::finish()
     unsigned long_long_width = context.width(FundamentalType::LongLongInt);
     FundamentalType underlying = FundamentalType::Int;
     FundamentalType promotion = FundamentalType::Int;
-    if (negative_bits) {
+    unsigned char_width = context.width(FundamentalType::SignedChar);
+    unsigned short_width = context.width(FundamentalType::ShortInt);
+    bool packed = is_packed();
+    if (packed && negative_bits && negative_bits <= char_width &&
+        positive_bits < char_width) {
+        underlying = FundamentalType::SignedChar;
+    } else if (packed && negative_bits && negative_bits <= short_width &&
+               positive_bits < short_width) {
+        underlying = FundamentalType::ShortInt;
+    } else if (packed && !negative_bits && positive_bits <= char_width) {
+        underlying = FundamentalType::UnsignedChar;
+    } else if (packed && !negative_bits && positive_bits <= short_width) {
+        underlying = FundamentalType::UnsignedShortInt;
+    } else if (negative_bits) {
         if (negative_bits <= int_width && positive_bits < int_width)
             underlying = FundamentalType::Int;
         else if (negative_bits <= long_width && positive_bits < long_width)
@@ -785,6 +823,7 @@ Analysed<FundamentalType> DeclarationRules::enum_base(SyntaxElement base,
             return FundamentalType::Int;
         return FundamentalType::None;
     }
+    Restore<bool> typed(needs_typename, true);
     auto type = decl_specifier_seq(EnumBase(base).type_specifier_seq(), false);
     if (!type)
         return type.failure();
@@ -838,10 +877,17 @@ DeclarationRules::enumeration_head(const syntax::EnumHeadParts &head,
     /* [dcl.enum]/2: "The optional attribute-specifier-seq in the
        enum-head and the opaque-enum-declaration appertains to the
        enumeration" */
-    if (Checked checked =
-            attributes(context, head.attributes, AttributeSubject::Enumeration);
+    AttributeEffects effects;
+    if (Checked checked = attributes(context, head.attributes,
+                                     AttributeSubject::Enumeration, effects);
         !checked)
         return checked.failure();
+    SymbolAttributes others = effects.symbol.without_visibility();
+    others.packed = false;
+    others.take_back(SymbolRequest::Imported);
+    if (!(others == SymbolAttributes()))
+        if (Checked checked = no_effects(context, effects); !checked)
+            return checked.failure();
     if (head.qualified)
         return context.not_yet(head.name, "dcl.enum",
                                "an enum-head-name with a "
@@ -858,9 +904,13 @@ DeclarationRules::enumeration_head(const syntax::EnumHeadParts &head,
     if (*fixed != FundamentalType::None)
         promotion = ConversionRules(context).promoted(*fixed);
     /* an unnamed enumeration has no name to redeclare */
-    if (!head.name)
-        return context.declare_enumeration(where, Name(0), head.scoped, *fixed,
-                                           promotion);
+    if (!head.name) {
+        Enumeration made = context.declare_enumeration(
+            where, Name(0), head.scoped, *fixed, promotion);
+        if (effects.symbol.packed)
+            made.add_symbol_attributes(context, {.packed = true});
+        return made;
+    }
     Name name = context.name(head.name);
     auto previous = context.scope().find(name);
     /* [basic.scope.hiding]/2: another name of the scope hides the
@@ -875,16 +925,11 @@ DeclarationRules::enumeration_head(const syntax::EnumHeadParts &head,
                                                        *fixed, promotion);
         if (dependent)
             context.depend_on_base(made, *dependent);
+        if (effects.symbol.packed)
+            made.add_symbol_attributes(context, {.packed = true});
         return made;
     }
     auto earlier = previous->as_enumeration();
-    /* (clang notes no instantiation at the error of a value the
-       substituted base cannot represent, which is not told apart) */
-    if (defining && dependent && context.scope().kind() == ScopeKind::Class)
-        return context.not_yet(head.name, "dcl.enum",
-                               "a member enumeration of a dependent "
-                               "enum-base declared, then defined, in its "
-                               "class");
     /* [dcl.typedef]/7: "a class or enumeration shall not be declared with
        the same name as a typedef-name that is declared in that scope and
        refers to a type other than the class or enumeration itself" */

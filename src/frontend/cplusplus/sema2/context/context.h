@@ -125,6 +125,9 @@ struct OperandState {
     /* [class.mem]/10, [expr.prim.this]/2: the class whose default member
        initializer is being analysed, where `this` is of it */
     Optional<Class> initializer_class;
+    /* [ext:gnu_attributes]: the initializer of an unavailable declaration
+       is, where others may be used */
+    bool unavailable = false;
     /* the place a default argument's builtins name where it is not
        the diagnostics' of the call: where a callee that is no member access
        begins, the parenthesis of an object's call, the type-id of a

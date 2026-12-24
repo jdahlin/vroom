@@ -9,6 +9,7 @@
  * member types come with the rest of [class.static].
  */
 #include "expressions.h"
+#include "../overload/enable-if.h"
 #include "lambda.h"
 #include "../../context/specializations.h"
 #include "../overload/overloaded-address.h"
@@ -493,6 +494,11 @@ ExpressionRules::member_expression(const MemberLookup &member)
         return property_node(member.place, *property, member.object);
     }
     auto data_member = member.found.first()->as_data_member();
+    if (!member.found.first()->as_function())
+        if (Checked usable =
+                available(context, member.place, *member.found.first());
+            !usable)
+            return usable.failure();
     if (data_member)
         if (Checked checked = AccessRules(context).accessible(
                 member.place, *data_member, *member.object.type().as_class(),

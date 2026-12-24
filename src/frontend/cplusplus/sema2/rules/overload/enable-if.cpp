@@ -375,22 +375,26 @@ Checked EnableIfRules::addressable(Location at, Function f)
     return failed;
 }
 
-Checked available(Context &context, Location at, Function f)
+Checked available(Context &context, Location at, Declaration used)
 {
-    if (!f.asks(SymbolRequest::Unavailable))
+    if (!used.asks(SymbolRequest::Unavailable) || context.within.unavailable)
         return done;
     if (auto in = context.enclosing_function();
         in && in->asks(SymbolRequest::Unavailable))
         return done;
+    for (Optional<Scope> s = context.scope(); s; s = s->enclosing())
+        if (auto owner = s->owner(); owner && owner->as_class() &&
+                                     owner->asks(SymbolRequest::Unavailable))
+            return done;
     /* (whether it makes a substitution fail) */
     if (context.is_trapping())
         return context.not_yet(at, "ext:gnu_attributes",
-                               "an unavailable function in a substitution");
+                               "an unavailable declaration in a substitution");
     /* (clang names a constructor by its class) */
-    Name name = f.name();
-    if (f.is_constructor())
-        name = Declaration(*f.object_class()).name();
-    Optional<Name> message = f.unavailable_message();
+    Name name = used.name();
+    if (auto f = used.as_function(); f && f->is_constructor())
+        name = Declaration(*f->object_class()).name();
+    Optional<Name> message = used.unavailable_message();
     Optional<Failed> failed;
     if (message)
         failed = context.ill_formed(at, "ext:gnu_attributes",
@@ -398,8 +402,8 @@ Checked available(Context &context, Location at, Function f)
     else
         failed = context.ill_formed(at, "ext:gnu_attributes",
                                     "'{}' is unavailable", name);
-    context.note(f.where(), "'{}' has been explicitly marked unavailable here",
-                 name);
+    context.note(used.where(),
+                 "'{}' has been explicitly marked unavailable here", name);
     return *failed;
 }
 

@@ -539,6 +539,7 @@ class Function : public Declaration
     /* [class.static.mfct]: a static member */
     /* [temp.expl.spec]/14: an explicit specialization's own inline */
     void declare_inline(Context &context, bool inline_);
+    void declare_constexpr(Context &context, ConstexprKind kind);
     void mark_static_member(Context &context);
     /* [class.virtual]/1: virtual, a member of `of` (its slot in the
        virtual table is given when the class is complete); /4: final;

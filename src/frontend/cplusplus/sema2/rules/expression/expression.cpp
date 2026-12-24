@@ -429,6 +429,10 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
                                       "default argument references parameter "
                                       "'{}'",
                                       variable->name());
+        if (Checked usable =
+                available(context, context.location(identifier), *variable);
+            !usable)
+            return usable.failure();
         if (Checked checked = LocalClassRules(context).named(
                 context.location(identifier), *variable);
             !checked)

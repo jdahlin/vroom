@@ -46,6 +46,7 @@ Checked LambdaRules::body(LambdaExpression written, LambdaBody &lambda,
 {
     Restore<uint32_t> evaluated(context.within.unevaluated, 0);
     Restore<bool> no_condition(context.within.constant_condition, false);
+    Restore<bool> available_only(context.within.unavailable, false);
     Restore<Optional<LambdaBody &>> within(context.lambda_body, lambda);
     auto member_defined = context.nesting.member_defined;
     FunctionScope scope(context, returns, context.parameter_list(parameters),
@@ -457,6 +458,8 @@ DeclarationRules::lambda_parameters(LambdaDeclarator written,
     Scope region = context.parameter_region();
     EnteredScope in(context, region);
     Restore<DeclaratorOf> of(declarator_of, DeclaratorOf::Other);
+    /* [temp.res]/5.2.4: "parameter-declaration in a lambda-declarator" */
+    Restore<bool> implied(context.typename_implied, true);
     auto parameters = parameter_clause(SyntaxRef(written), list);
     if (!parameters)
         return parameters;

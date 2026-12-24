@@ -3185,6 +3185,11 @@ bool Class::has_nontrivial_destructor() const
     return record().nontrivial_destructor;
 }
 
+bool Class::lacks_subobject() const
+{
+    return record().lacks_subobject;
+}
+
 bool Class::is_destroyed_elsewhere() const
 {
     auto provided = provided_destructor();

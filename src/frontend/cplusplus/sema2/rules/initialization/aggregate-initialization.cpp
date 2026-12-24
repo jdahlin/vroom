@@ -488,6 +488,23 @@ InitializationRules::aggregate_class(Class c, ListCursor &cursor, bool elided)
             return context.not_yet(clause.where(), "dcl.init.aggr",
                                    "several designators of an anonymous "
                                    "union's member");
+        /* [impl.clang]: the object made before would not be destroyed */
+        if (nested && given[position] && !parts[position] &&
+            given[position]->kind() == ExpressionKind::Call) {
+            Type made = element_type(elements[position]);
+            auto of = made.as_class();
+            if (of && of->has_nontrivial_destructor()) {
+                Failed failed = context.ill_formed(
+                    clause.where(), "dcl.init.aggr",
+                    "initializer would partially override prior "
+                    "initialization of object of type '{}' with non-trivial "
+                    "destruction",
+                    made);
+                context.note(given[position]->where(),
+                             "previous initialization is here");
+                return failed;
+            }
+        }
         /* (an element designated in part and as a whole) */
         if (given[position] && (nested || parts[position]))
             return context.not_yet(clause.where(), "dcl.init.aggr",

@@ -89,8 +89,8 @@ static Checked static_outside_class(Context &context,
 static Checked template_default_arguments(Context &context,
                                           const DeclaratorMeaning &meaning,
                                           Optional<Template> earlier);
-static Checked template_redeclared(Context &context, Template declared,
-                                   Function pattern,
+static Checked template_redeclared(Context &context, SyntaxElement id,
+                                   Template declared, Function pattern,
                                    const DeclSpecifiers &specifiers,
                                    bool first);
 
@@ -635,8 +635,8 @@ Checked DeclarationRules::explicit_instantiation(ExplicitInstantiation written)
         /* [temp.explicit]/2: it has no function-body */
         [&](FunctionDefinition f) {
             result = context.ill_formed(f, "temp.explicit",
-                                        "an explicit instantiation cannot "
-                                        "have a definition");
+                                        "explicit template instantiation "
+                                        "cannot have a definition");
         },
         [&](syntax::Declaration other) {
             result = context.not_yet(other, "temp.explicit",
@@ -701,6 +701,14 @@ Checked DeclarationRules::explicit_instantiation(ExplicitInstantiation written)
             }
             if (!list) {
                 auto c = type->as_class();
+                /* [temp.explicit]/2: "a template class name": [impl.clang]
+                   an enumeration is no template */
+                if (type->as_enumeration()) {
+                    result = context.ill_formed(
+                        d, "temp.explicit",
+                        "explicit instantiation of non-templated type");
+                    return;
+                }
                 if (!c) {
                     result = context.not_yet(d, "temp.explicit",
                                              "this explicit-instantiation");
@@ -1519,8 +1527,8 @@ void DeclarationRules::templated_simple_declaration(
         bool first = !declared->pattern();
         Function pattern = function_pattern(*declared, *meaning,
                                             specifiers.constexpr_.kind, false);
-        if (!template_redeclared(context, *declared, pattern, specifiers,
-                                 first))
+        if (!template_redeclared(context, meaning->id, *declared, pattern,
+                                 specifiers, first))
             return;
         /* [dcl.inline]/2: and so each specialization */
         if (specifiers.inline_)
@@ -1641,14 +1649,12 @@ DeclarationRules::function_template_storage(const DeclSpecifiers &specifiers)
    internal linkage, as its specializations; [dcl.stc]/6: each declaration
    of it implies the same (one without static keeps the first's);
    [dcl.constexpr]/1: and the same constexpr or consteval */
-static Checked template_redeclared(Context &context, Template declared,
-                                   Function pattern,
+static Checked template_redeclared(Context &context, SyntaxElement id,
+                                   Template declared, Function pattern,
                                    const DeclSpecifiers &specifiers, bool first)
 {
     if (!first && pattern.constexpr_kind() != specifiers.constexpr_.kind)
-        return context.ill_formed(pattern.where(), "dcl.constexpr",
-                                  "a redeclaration that differs in "
-                                  "constexpr or consteval");
+        return same_constexpr(context, id, pattern, specifiers.constexpr_.kind);
     if (specifiers.storage.kind != StorageClass::Static ||
         pattern.has_internal_linkage())
         return done;
@@ -2104,7 +2110,8 @@ void DeclarationRules::function_template_definition(
     bool first = !declared->pattern();
     Function pattern =
         function_pattern(*declared, *meaning, specifiers.constexpr_.kind, true);
-    if (!template_redeclared(context, *declared, pattern, specifiers, first))
+    if (!template_redeclared(context, meaning->id, *declared, pattern,
+                             specifiers, first))
         return;
     /* [dcl.inline]/2: and so each specialization */
     if (specifiers.inline_)
@@ -2458,19 +2465,16 @@ Analysed<Template> DeclarationRules::function_template_named(
                                    "overloaded");
         /* ([impl.clang]: clang hides it too when the heads differ in
            length alone, against [namespace.udecl]/14: GH58571) */
+        bool hides = false;
         if (equivalence == Equivalence::Different && it.entry().is_using() &&
             around.kind() == ScopeKind::Class &&
             t->parameter_count() != parameters.size()) {
             auto pattern = t->pattern();
-            if (pattern && pattern->as_function() &&
-                pattern->as_function()->parameters() ==
-                    context.parameter_list(meaning.parameters))
-                return context.not_yet(
-                    id, "namespace.udecl",
-                    "a member template beside a using-declaration's of the "
-                    "same parameters and another template-head length");
+            hides = pattern && pattern->as_function() &&
+                    pattern->as_function()->parameters() ==
+                        context.parameter_list(meaning.parameters);
         }
-        if (equivalence == Equivalence::Different) {
+        if (equivalence == Equivalence::Different && !hides) {
             if (Checked checked =
                     template_overloads_by_object(id, *t, meaning, parameters);
                 !checked)

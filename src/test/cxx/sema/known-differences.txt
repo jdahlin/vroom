@@ -30,3 +30,11 @@ CXX/drs/cwg10xx.cpp:159 [conv.fpint], CWG1094: a floating-point value converted 
 CXX/drs/cwg10xx.cpp:160 [conv.fpint], CWG1094: a floating-point value converted to an enumeration of fixed underlying type bool is converted to bool; the test expects no error (clang 24), clang 23 truncates the value first
 CXX/drs/cwg10xx.cpp:161 [conv.fpint], CWG1094: a floating-point value converted to an enumeration of fixed underlying type bool is converted to bool; the test expects no error (clang 24), clang 23 truncates the value first
 CXX/drs/cwg10xx.cpp:162 [conv.fpint], CWG1094: a floating-point value converted to an enumeration of fixed underlying type bool is converted to bool; the test expects no error (clang 24), clang 23 truncates the value first
+SemaCXX/builtin_vectorelements.cpp:46 the test expects "argument to __builtin_vectorelements must be of vector type" for a name whose declaration is ill-formed; clang 23 says nothing more of it
+SemaCXX/builtin_vectorelements.cpp:49 the test (GH216997) expects "argument to __builtin_vectorelements must be of vector type" for a reference type, which clang 23 accepts
+SemaCXX/builtin_vectorelements.cpp:50 as line 49
+SemaCXX/builtin_vectorelements.cpp:51 as line 49
+SemaCXX/builtin_vectorelements.cpp:54 as line 49
+SemaCXX/builtin_vectorelements.cpp:58 as line 49
+SemaCXX/builtin-type-order.cpp:82 clang 23 has no __builtin_type_order: the call of the function whose static_assert uses it is no constant expression where the parse keeps its body as tokens
+SemaCXX/member-enum-declarations.cpp:85 the note "in instantiation of template class" S3<char>: clang gives it with the -Wconstant-conversion warning of line 83, before the error, so its record does not list it with the error

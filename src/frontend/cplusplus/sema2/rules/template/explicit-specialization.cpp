@@ -45,6 +45,9 @@ DeclarationRules::explicit_specialization(ExplicitSpecialization written,
 {
     Checked result = done;
     Restore<uint32_t> one_more(specialization_heads, specialization_heads + 1);
+    Restore<SyntaxElement> outermost(specialization_head, specialization_head);
+    if (!specialization_head)
+        specialization_head = written;
     SyntaxElement declared = syntax::specialized_declaration(written);
     /* (in a class) */
     if (MemberSimpleDeclaration::accepts(declared.kind())) {
@@ -136,8 +139,9 @@ Checked DeclarationRules::template_headers(Scope member_of, bool templated,
                                   "template specialization requires "
                                   "'template<>'");
     if (specialization_heads > needed)
-        return context.ill_formed(at, "temp.expl.spec",
-                                  "extraneous 'template<>'");
+        return context.ill_formed(specialization_head, "temp.expl.spec",
+                                  "extraneous template parameter list in "
+                                  "template specialization");
     return done;
 }
 
@@ -675,6 +679,10 @@ DeclarationRules::specialized_function(const DeclaratorMeaning &meaning,
                                   "instantiation",
                                   Declaration(*chosen));
     if (chosen->explicitly() == Explicitly::Specialized) {
+        if (Checked same = same_constexpr(context, id, *chosen,
+                                          specifiers.constexpr_.kind);
+            !same)
+            return same.failure();
         if (specifiers.inline_)
             Function(*chosen).mark_inline(context);
         return *chosen;
@@ -682,10 +690,7 @@ DeclarationRules::specialized_function(const DeclaratorMeaning &meaning,
     /* one declared before (a member with its class, a template's by a
        call's overload resolution) has its template's properties, made
        before this declaration's (/14) */
-    if (chosen->constexpr_kind() != own.constexpr_kind)
-        return context.not_yet(id, "temp.expl.spec",
-                               "an explicit specialization that is constexpr "
-                               "where its template is not");
+    Function(*chosen).declare_constexpr(context, own.constexpr_kind);
     Function(*chosen).declare_inline(
         context, own.inline_ || own.constexpr_kind != ConstexprKind::None);
     Specializations(context).explicitly(*chosen, Explicitly::Specialized);
@@ -979,6 +984,13 @@ DeclarationRules::named_specialization(
         Optional<SpecializationDeclared> with;
         if (!best)
             with = own;
+        /* [temp.expl.spec]/12: a member's cv-qualifiers and ref-qualifier are
+           of its type */
+        auto pattern = t.pattern();
+        if (pattern && pattern->as_function() &&
+            !(pattern->as_function()->parameters().object_qualifiers() ==
+              declared.object_qualifiers()))
+            continue;
         auto made = templates.declared_specialization(t, meaning.type, declared,
                                                       given.span(), with);
         if (!made)

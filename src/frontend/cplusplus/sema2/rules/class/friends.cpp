@@ -368,6 +368,16 @@ void DeclarationRules::friend_member(SyntaxElement written, SyntaxElement id,
     context.drop_parameters(meaning->parameters);
     if (!chosen)
         return;
+    SyntaxElement destroyed =
+        syntax::destructor_declarator_id(meaning->id).identifier();
+    auto owner = region->owner();
+    if (!*chosen && destroyed && owner &&
+        context.name(destroyed) != owner->name()) {
+        context.ill_formed(id, "class.dtor",
+                           "expected the class name after '~' to name the "
+                           "enclosing class");
+        return;
+    }
     if (!*chosen) {
         if (!befriends_implicit_member(id, *meaning, *region,
                                        flags.constexpr_.kind))
@@ -502,11 +512,13 @@ Analysed<Optional<Function>> DeclarationRules::befriend_named(
         DestructorTypeId destructor = syntax::destructor_declarator_id(name);
         if (destructor)
             class_name = destructor.identifier();
-        if ((meaning.names_constructor || destructor) && owner &&
+        if (destructor && owner && context.name(class_name) != owner->name())
+            return Optional<Function>();
+        if (meaning.names_constructor && owner &&
             context.name(class_name) != owner->name())
             return context.not_yet(id, "class.friend",
-                                   "a friend constructor or destructor of a "
-                                   "class not named by its own name");
+                                   "a friend constructor of a class not "
+                                   "named by its own name");
         /* [special]/1: implicitly declared, now that they are named */
         if (meaning.names_constructor && owner->as_class() &&
             owner->as_class()->is_defined())

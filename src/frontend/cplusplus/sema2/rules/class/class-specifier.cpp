@@ -107,6 +107,8 @@ Checked DeclarationRules::class_attributes(syntax::ClassSpecifier written,
     rest.nullable = false;
     rest.abi_tag = none_value;
     rest.take_back(SymbolRequest::Excluded);
+    rest.take_back(SymbolRequest::Unavailable);
+    rest.unavailable_message = none_value;
     if (!(rest == SymbolAttributes()))
         return no_effects(context, effects);
     SyntaxElement among = class_among;
@@ -432,6 +434,15 @@ DeclarationRules::member_class_definition(syntax::ClassSpecifier written,
         syntax::qualified_class_head_name(
             ClassHeadName(written.class_head().class_head_name()));
     SyntaxElement id = qualified.class_name;
+    SyntaxElement head = written.class_head().class_head_name();
+    /* (`template class X<int> {}`: clang's words) */
+    if (instantiating && (SimpleTemplateId::accepts(head.kind()) ||
+                          (id && syntax::is_template_id(id))))
+        return context.ill_formed(id, "temp.expl.spec",
+                                  "explicit template instantiation cannot "
+                                  "have a definition; if this definition is "
+                                  "meant to be an explicit specialization, "
+                                  "add '<>' after the 'template' keyword");
     if (!id || !id.is_identifier())
         return context.not_yet(written.class_head(), "class.pre",
                                "this class-head-name");
@@ -1086,6 +1097,8 @@ Checked DeclarationRules::add_base_class(
                          Declaration(*base));
         return made.failure();
     }
+    if (!base->is_defined() || base->lacks_subobject())
+        derived.mark_lacking(context);
     if (!base->is_defined())
         return context.ill_formed(named_at, "class.derived",
                                   "base class has incomplete type");
@@ -1678,7 +1691,10 @@ void DeclarationRules::member_declarator(SyntaxElement member,
     SymbolAttributes asked = meaning->effects.symbol;
     bool overlapping = asked.no_unique_address;
     asked.no_unique_address = false;
-    if (!(asked.without_alignment() == SymbolAttributes()) &&
+    SymbolAttributes others = asked.without_alignment();
+    others.take_back(SymbolRequest::Unavailable);
+    others.unavailable_message = none_value;
+    if (!(others == SymbolAttributes()) &&
         !no_effects(context, meaning->effects))
         return;
     /* [dcl.spec.auto]/6: "A program that uses a placeholder type in a context not
@@ -1702,6 +1718,8 @@ void DeclarationRules::member_declarator(SyntaxElement member,
         if (!strict_enough(context, context.location(meaning->effects.at),
                            asked, type))
             return;
+        member_declared->add_symbol_attributes(context, asked);
+    } else if (member_declared && asked.asks(SymbolRequest::Unavailable)) {
         member_declared->add_symbol_attributes(context, asked);
     }
     if (member_declared && overlapping)
@@ -2516,10 +2534,16 @@ Analysed<DataMember> DeclarationRules::data_member(SyntaxElement id, Type type,
        whose members' classes are defined with it complete) */
     bool own = element.as_class() &&
                context.scope().owner() == Declaration(*element.as_class());
-    if (!object.is_complete() &&
-        (own || (!object.is_instantiation_dependent() && !around)))
+    bool incomplete =
+        !object.is_complete() &&
+        (own || (!object.is_instantiation_dependent() && !around));
+    auto of = context.scope().owner()->as_class();
+    if (auto c = element.as_class();
+        of && (incomplete || (c && c->lacks_subobject())))
+        Class(*of).mark_lacking(context);
+    if (incomplete)
         return context.ill_formed(id, "class.mem",
-                                  "a data member of an incomplete type");
+                                  "field has incomplete type '{}'", object);
     if (Checked checked = not_abstract(context, context.location(id), type,
                                        AbstractUse::DataMember);
         !checked)

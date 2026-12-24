@@ -1457,6 +1457,11 @@ class DeclarationRules
     /* [temp.expl.spec]/17: the "template <>" of the explicit specialization
        being analysed (none: an explicit instantiation) */
     uint32_t specialization_heads = 0;
+    /* [temp.res]/5: the specifiers analysed are in no context where a
+       dependent qualified name is taken for a type */
+    bool needs_typename = false;
+    /* ... the outermost of them */
+    SyntaxElement specialization_head;
     /* ... and a member template of a class template's specialization is
        being declared by it */
     bool specializing_member_template = false;
@@ -1543,5 +1548,15 @@ class DeclarationRules
     function_default_arguments(const OwnedArray<DeferredDefault> &pending,
                                uint32_t first);
 };
+
+/* [ext:clang_using_declarator_attributes]: an attribute-specifier-seq of a
+   using-declaration, which the standard's grammar has none of */
+void using_attribute_extension(Context &context, SyntaxElement written);
+
+/* [dcl.constexpr]/1: "If any declaration of a function or function template
+   has a constexpr or consteval specifier, then all its declarations shall
+   contain the same specifier." (clang's words) */
+Checked same_constexpr(Context &context, SyntaxElement id, Function earlier,
+                       ConstexprKind written);
 
 } // namespace cplusplus::sema2

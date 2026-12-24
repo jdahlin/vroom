@@ -41,6 +41,16 @@ Analysed<Statement> StatementRules::statement(syntax::Statement written)
                         context.name(untyped.first),
                         context.name(untyped.name));
             }
+            /* [temp.names]/2: "name lookup finds ... one or more functions":
+               the name is a template's, and the `<` begins its arguments */
+            if (SyntaxElement name = syntax::name_before_less(s)) {
+                auto found =
+                    NameLookup(context).unqualified(context.name(name), name);
+                if (!found)
+                    return found.failure();
+                if (found->first() && found->first()->as_function())
+                    return context.ill_formed(s, "temp.names", "expected '>'");
+            }
             /* (the parser's error) */
             if (context.after_syntax_errors && syntax::in_error(s))
                 return Failed{Failure::Diagnosed};

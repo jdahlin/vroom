@@ -22,8 +22,19 @@
 namespace cplusplus::sema2
 {
 
+void using_attribute_extension(Context &context, SyntaxElement written)
+{
+    if (written && syntax::lists_standard_attribute(written))
+        context.extension_warning(context.location(written),
+                                  "cxx-attribute-extension",
+                                  "ISO C++ does not allow an attribute list "
+                                  "to appear here");
+}
+
 Checked DeclarationRules::using_declaration(UsingDeclaration written)
 {
+    using_attribute_extension(context,
+                              syntax::using_leading_attributes(written));
     if (Checked checked =
             attributes(context, syntax::using_leading_attributes(written),
                        AttributeSubject::Declared);
@@ -47,6 +58,8 @@ Checked DeclarationRules::using_declaration(UsingDeclaration written)
         }
         AttributeEffects effects;
         Checked read = done;
+        for (uint32_t i = 0; i < listed.attribute_count; i++)
+            using_attribute_extension(context, listed.attributes[i]);
         for (uint32_t i = 0; i < listed.attribute_count; i++)
             if (Checked one = attributes(context, listed.attributes[i],
                                          AttributeSubject::Declared, effects);

@@ -1398,6 +1398,21 @@ inline bool is_attribute_element(SyntaxElement e)
                              e.kind() == SyntaxKind::GnuAttributeSpecifier);
 }
 
+/* [dcl.attr.grammar]/1: whether an attribute-specifier-seq in double square
+   brackets lists an attribute (`[[]]` does not) */
+inline bool lists_standard_attribute(SyntaxElement e)
+{
+    if (e.is_token())
+        return !e.is(PreprocessingOpOrPunc::LeftBracket) &&
+               !e.is(PreprocessingOpOrPunc::RightBracket);
+    if (e.kind() == SyntaxKind::GnuAttributeSpecifier)
+        return false;
+    bool found = false;
+    for (SyntaxElement part : e.elements())
+        found = found || lists_standard_attribute(part);
+    return found;
+}
+
 /* [namespace.udecl]/1: the attribute-specifier-seq before `using` ({}:
    none; those after a using-declarator are its own) */
 inline SyntaxElement using_leading_attributes(SyntaxRef declaration)
@@ -1975,6 +1990,23 @@ inline UntypedDeclaration untyped_declaration(SyntaxElement written)
     }
     return found;
 }
+/* [temp.names]/3: the name before a `<` that begins a statement the parse
+   kept as tokens ({}: it begins otherwise) */
+inline SyntaxElement name_before_less(SyntaxElement written)
+{
+    if (!written.is(SyntaxKind::Unparsed))
+        return {};
+    SyntaxRef kept(written);
+    uint32_t first = kept.first_token().index();
+    if (first + 1 >= kept.end_token().index())
+        return {};
+    SyntaxElement name = SyntaxElement::from_token(TokenIndex(first));
+    SyntaxElement less = SyntaxElement::from_token(TokenIndex(first + 1));
+    if (!name.is_identifier() || !less.is(PreprocessingOpOrPunc::Less))
+        return {};
+    return name;
+}
+
 /* [ext:gnu_statement_expressions]: the last statement of `written` when it
    is an expression-statement with an expression */
 inline Optional<ExpressionStatement>

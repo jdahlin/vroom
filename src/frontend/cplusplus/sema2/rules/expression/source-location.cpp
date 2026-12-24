@@ -283,6 +283,33 @@ SourceLocationRules::string(Location written, const char *text, size_t length)
         made_string_literal(context, written, text, length));
 }
 
+/* the members __builtin_source_location gives values to, and no other */
+static bool holds_location(Context &context, Class implementation)
+{
+    Type text = context.pointer_to(
+        Type::fundamental(FundamentalType::Char).qualified({.const_ = true}));
+    uint32_t members = 0;
+    for (Declaration d : implementation.members()) {
+        auto member = d.as_data_member();
+        if (!member)
+            continue;
+        members++;
+        Name name = member->name();
+        if (name == context.name_of("_M_file_name") ||
+            name == context.name_of("_M_function_name")) {
+            if (!(member->type() == text))
+                return false;
+        } else if (name == context.name_of("_M_line") ||
+                   name == context.name_of("_M_column")) {
+            if (!member->type().is_integral())
+                return false;
+        } else {
+            return false;
+        }
+    }
+    return members == 4 && implementation.is_standard_layout();
+}
+
 /* std::source_location::__impl, which clang asks to be defined before */
 Analysed<Class> SourceLocationRules::implementation_class(Location written)
 {
@@ -311,6 +338,13 @@ Analysed<Class> SourceLocationRules::implementation_class(Location written)
             written, "ext.clang",
             "'std::source_location::__impl' must be defined before "
             "'__builtin_source_location' is called");
+    if (!holds_location(context, *found))
+        return context.ill_formed(
+            written, "ext:clang_source_location",
+            "'std::source_location::__impl' must be standard-layout and have "
+            "only two 'const char *' fields '_M_file_name' and "
+            "'_M_function_name', and two integral fields '_M_line' and "
+            "'_M_column'");
     return *found;
 }
 

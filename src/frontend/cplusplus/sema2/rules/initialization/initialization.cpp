@@ -107,6 +107,10 @@ InitializationRules::direct_initialize(Type destination, Location at,
     /* [temp.inst]/2: an object of the class is initialized */
     if (Checked made = complete(destination); !made)
         return made.failure();
+    if (auto c = destination.element_type().as_class();
+        c && c->lacks_subobject() &&
+        entity.kind == InitializedEntity::Kind::Variable)
+        return Failed{Failure::Diagnosed};
     /* [temp.dep.expr]: T(args) of a dependent T, made at instantiation */
     auto form = DependentConstruct::Parenthesized;
     if (entity.kind == InitializedEntity::Kind::Base)

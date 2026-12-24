@@ -1328,7 +1328,13 @@ Analysed<uint32_t> alignment_value(Context &context, Location at,
     if (!std::has_single_bit(bytes))
         return context.ill_formed(at, "dcl.align",
                                   "requested alignment is not a power of 2");
-    if (bytes > (1u << 28))
+    /* /2: "if the constant expression does not evaluate to an alignment
+       value ... that is supported by the implementation": clang's ELF limit */
+    if (bytes > uint64_t{1} << 32)
+        return context.ill_formed(at, "dcl.align",
+                                  "requested alignment must be 4294967296 "
+                                  "bytes or smaller");
+    if (bytes > uint64_t{1} << 31)
         return context.not_yet(at, "dcl.align", "an alignment this large");
     return static_cast<uint32_t>(bytes);
 }
