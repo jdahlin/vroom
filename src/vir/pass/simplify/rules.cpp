@@ -1555,6 +1555,9 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
     case vir::Op::Vinsert:
         rewritten = lanes_simplify(state, q, r);
         break;
+    case vir::Op::X86:
+        rewritten = mask_choice_simplify(state, q, r);
+        break;
     case vir::Op::Vjoin:
     case vir::Op::Vhalf:
         rewritten = halves_simplify(state, q, r);
@@ -1655,6 +1658,8 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
     case vir::Op::Ashr:
         if (vir::type_is_vector(in.type)) {
             zero_lanes_simplify(state, in, r);
+            if (*r == q)
+                rewritten = mask_choice_simplify(state, q, r);
             break;
         }
         if ((value_integer_constant(state, in.b, &k) && !k) ||
@@ -1694,6 +1699,10 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
             rewritten = mul_add_distribute(state, q, in);
         break;
     case vir::Op::And: {
+        if (vir::type_is_vector(in.type)) {
+            rewritten = mask_choice_simplify(state, q, r);
+            break;
+        }
         if (!value_integer_constant(state, in.b, &k))
             break;
         if (k == -1 || (in.type == vir::Type::I32 &&

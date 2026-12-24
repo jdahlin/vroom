@@ -101,6 +101,13 @@ VPRIV void x64_vir_simd_emit(X64VirContext *context, const char *op, int d,
                              int a, int b)
 {
     char s[160];
+
+    if (context->avx && d != a && x64_vex_three_operands(op)) {
+        snprintf(s, sizeof s, "\tv%s\t%%xmm%d, %%xmm%d, %%xmm%d\n", op,
+                 b - Xmm0, a - Xmm0, d - Xmm0);
+        x64_vir_text_append(context, s);
+        return;
+    }
     /* A three-address noncommutative operation may overwrite its second source. */
     int out = 0;
     if (d == b && d != a) {
@@ -123,6 +130,12 @@ VPRIV void x64_vir_simd_memory_emit(X64VirContext *context, const char *op,
                                     int d, int a, const char *memory)
 {
     std::array<char, 160> text = {};
+    if (context->avx && d != a && x64_vex_three_operands(op)) {
+        snprintf(text.data(), sizeof text, "\tv%s\t%s, %%xmm%d, %%xmm%d\n", op,
+                 memory, a - Xmm0, d - Xmm0);
+        x64_vir_text_append(context, text.data());
+        return;
+    }
     x64_mov(context->context, d, a);
     snprintf(text.data(), sizeof text, "\t%s\t%s, %%xmm%d\n", op, memory,
              d - Xmm0);

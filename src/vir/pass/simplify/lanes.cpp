@@ -97,6 +97,72 @@ uint32_t rebuilt_vector(const State *state, uint32_t q)
     return whole;
 }
 
+/* the bitwise operation a vector instruction is, in x86's code or VIR's own */
+enum class Bitwise : uint8_t { None, And, Or, Xor, Not };
+
+Bitwise bitwise_of(const State *state, const vir::Insn &in)
+{
+    if (!vir::type_is_vector(in.type))
+        return Bitwise::None;
+    if (in.op == vir::Op::And)
+        return Bitwise::And;
+    if (in.op == vir::Op::Or)
+        return Bitwise::Or;
+    if (in.op == vir::Op::Xor)
+        return Bitwise::Xor;
+    if (in.op == vir::Op::Not)
+        return Bitwise::Not;
+    if (in.op != vir::Op::X86 || !state->bitwise.known)
+        return Bitwise::None;
+    if (in.c == state->bitwise.op_and)
+        return Bitwise::And;
+    if (in.c == state->bitwise.op_or)
+        return Bitwise::Or;
+    if (in.c == state->bitwise.op_xor)
+        return Bitwise::Xor;
+    return Bitwise::None;
+}
+
+/* whether every bit of v is `bit` */
+bool bits_all(const State *state, uint32_t v, int64_t bit)
+{
+    int64_t k = 0;
+    const vir::Insn &in = state->f->insns[whole_of(state, v)];
+
+    return in.op == vir::Op::Vsplat &&
+           value_integer_constant(state, state->resolve(in.a), &k) && k == bit;
+}
+
+/* the vector of which v is the complement, 0: none */
+uint32_t complement_of(const State *state, uint32_t v)
+{
+    const vir::Insn &in = state->f->insns[whole_of(state, v)];
+    const Bitwise operation = bitwise_of(state, in);
+
+    if (operation == Bitwise::Not)
+        return whole_of(state, in.a);
+    if (operation == Bitwise::Xor && bits_all(state, in.b, -1))
+        return whole_of(state, in.a);
+    if (operation == Bitwise::Xor && bits_all(state, in.a, -1))
+        return whole_of(state, in.b);
+    return 0;
+}
+
+/* whether v is `value & ~mask`; the value */
+bool clear_side(const State *state, uint32_t v, uint32_t mask, uint32_t *value)
+{
+    const vir::Insn &in = state->f->insns[v];
+
+    if (bitwise_of(state, in) != Bitwise::And)
+        return false;
+    if (complement_of(state, in.a) == mask) {
+        *value = state->resolve(in.b);
+        return true;
+    }
+    *value = state->resolve(in.a);
+    return complement_of(state, in.b) == mask;
+}
+
 } // namespace
 
 /* a half of two joined halves is that half; the halves of one vector joined are the vector */
@@ -157,6 +223,64 @@ bool lanes_simplify(State *state, uint32_t q, uint32_t *r)
     use_count_increment(state, from.a);
     f->insns[q].a = from.a;
     return true;
+}
+
+/* bits and'ed with none are none, and those and'ed with all or or'ed with none themselves; and
+   `(t & mask) | (e & ~mask)` is one choice by the mask's bits.  Each side read here alone:
+   otherwise it is computed all the same. */
+bool mask_choice_simplify(State *state, uint32_t q, uint32_t *r)
+{
+    const vir::Insn in = state->f->insns[q];
+    const Bitwise operation = bitwise_of(state, in);
+
+    if (operation != Bitwise::And && operation != Bitwise::Or)
+        return false;
+    const std::array<uint32_t, 2> side = {state->resolve(in.a),
+                                          state->resolve(in.b)};
+    for (uint32_t s = 0; s < 2; s++) {
+        uint32_t left = 0;
+        if (operation == Bitwise::And && bits_all(state, side[s], 0))
+            left = side[s];
+        else if ((operation == Bitwise::And && bits_all(state, side[s], -1)) ||
+                 (operation == Bitwise::Or && bits_all(state, side[s], 0)))
+            left = side[1 - s];
+        if (!left || state->f->insns[left].type != in.type)
+            continue;
+        *r = left;
+        return false;
+    }
+    if (operation != Bitwise::Or || in.type == vir::Type::I16x8 ||
+        state->use_counts[side[0]] != 1 || state->use_counts[side[1]] != 1)
+        return false;
+    for (uint32_t s = 0; s < 2; s++) {
+        const vir::Insn set = state->f->insns[side[s]];
+        if (bitwise_of(state, set) != Bitwise::And)
+            continue;
+        const std::array<uint32_t, 2> of = {state->resolve(set.a),
+                                            state->resolve(set.b)};
+        for (uint32_t m = 0; m < 2; m++) {
+            const uint32_t mask = of[m], kept = of[1 - m];
+            uint32_t clear = 0;
+            if (!clear_side(state, side[1 - s], whole_of(state, mask),
+                            &clear) ||
+                state->f->insns[mask].type != in.type ||
+                state->f->insns[kept].type != in.type ||
+                state->f->insns[clear].type != in.type)
+                continue;
+            use_count_increment(state, mask);
+            use_count_increment(state, kept);
+            use_count_increment(state, clear);
+            use_count_decrement(state, in.a);
+            use_count_decrement(state, in.b);
+            state->f->insns[q] = {.op = vir::Op::Vbitsel,
+                                  .type = in.type,
+                                  .a = mask,
+                                  .b = kept,
+                                  .c = clear};
+            return true;
+        }
+    }
+    return false;
 }
 
 } // namespace vir::simplify

@@ -314,6 +314,7 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s);
 /* a raw record's shift field: its text is the user's inline asm */
 enum { X64RawUser = 1 };
 VPRIV void x64_vex_rewrite(common::Tbuf *b, size_t from);
+VPRIV bool x64_vex_three_operands(const char *text);
 /* fp.c: long double loaded to st(0), st(0) stored and popped */
 
 VPRIV void x64_label_name_append(common::Tbuf *b, uint32_t s, uint32_t l);

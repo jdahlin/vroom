@@ -823,6 +823,8 @@ static bool virbuild_pass_vir_run(CodegenContext *e, const VirbuildPass *p)
     ctx.calls_sqrt = !e->unit->options->opt && !ctx.no_math_errno;
     ctx.aligned_accesses = e->unit->options->strict_align;
     ctx.ccmp = static_cast<uint8_t>(e->unit->options->vir_aid.ccmp);
+    if (e->vir_builder->f.target == vir::Target::X8664linux)
+        ctx.x86_operator_code = x64_x86_operator_code;
     /* -fvectorize, -fhoist-loop-constants; neither with -mgeneral-regs-only */
     if (p->flags & VirbuildPassFlagVectorGate) {
         if (e->unit->options->general_regs_only)
@@ -831,8 +833,6 @@ static bool virbuild_pass_vir_run(CodegenContext *e, const VirbuildPass *p)
         ctx.no_hoist_loop_constants = !on->hoist_loop_constants;
         ctx.symbol_owns_storage = virbuild_symbol_owns_storage;
         ctx.symbol_data = e->compile_context;
-        if (e->vir_builder->f.target == vir::Target::X8664linux)
-            ctx.x86_operator_code = x64_x86_operator_code;
         if (on->vectorize && e->unit->options->vir_aid.vectorize_report)
             ctx.vectorize_report =
                 virbuild_function_name(e, name.data(), sizeof name);

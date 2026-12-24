@@ -122,6 +122,15 @@ void state_init(State *state, vir::Function *f, const vir::PassContext *ctx)
     state->f = f;
     state->host = ctx->simplify_host;
     state->x64 = f->target == vir::Target::X8664linux;
+    if (ctx->x86_operator_code) {
+        thread_local BitwiseCodes codes; /* (looked up by name: once) */
+        if (!codes.known)
+            codes = {.known = true,
+                     .op_and = ctx->x86_operator_code("pand"),
+                     .op_or = ctx->x86_operator_code("por"),
+                     .op_xor = ctx->x86_operator_code("pxor")};
+        state->bitwise = codes;
+    }
     state->value_count = n;
     state->block_of = a->block_of, state->forward = a->forward,
     state->next = a->next;

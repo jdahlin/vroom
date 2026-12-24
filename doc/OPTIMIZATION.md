@@ -186,6 +186,9 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    in a loop that moves it along); then the second
    promotion (`promote-again`, `vir/pass/slot-promotion.cpp`, its rules in
    `vir/alias.cpp`).
+   `simplify` makes a choice written with a mask, `(t & m) | (e & ~m)`, one `vbitsel` (the mask's
+   complement and three operations otherwise), and an `and` where one side is zero, at every
+   vector width (`vir/pass/simplify/lanes.cpp`, `mask_choice_simplify`).
    On x86-64 `lane-moves` (`vir/pass/lane-moves.cpp`), in front of `pair-loads` and again after
    `join-blocks`, follows each byte of a private slot back to the vector it is from: a vector
    put together of the lanes of one or two others is one shuffle (`vshuffle`), not a store of

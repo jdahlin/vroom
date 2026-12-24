@@ -2520,12 +2520,32 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             x64_vir_text_append(context, text.data());
             return;
         }
-        snprintf(text.data(), sizeof text,
-                 "\tmovaps %%xmm%d, %%xmm14\n\tmovaps %%xmm%d, %%xmm15\n"
-                 "\tpand %%xmm%d, %%xmm14\n\tpandn %%xmm%d, %%xmm15\n\tpor "
-                 "%%xmm14, %%xmm15\n\tmovaps %%xmm15, %%xmm%d\n",
-                 a - Xmm0, a - Xmm0, c - Xmm0,
-                 x64_vir_register_number(p[2]) - Xmm0, d - Xmm0);
+        if (context->avx) {
+            snprintf(text.data(), sizeof text,
+                     "\tvpand\t%%xmm%d, %%xmm%d, %%xmm14\n"
+                     "\tvpandn\t%%xmm%d, %%xmm%d, %%xmm%d\n"
+                     "\tvpor\t%%xmm14, %%xmm%d, %%xmm%d\n",
+                     set, mask, clear, mask, into, into, into);
+        } else if (into == mask) {
+            snprintf(text.data(), sizeof text,
+                     "\tmovaps\t%%xmm%d, %%xmm14\n"
+                     "\tpand\t%%xmm%d, %%xmm14\n"
+                     "\tpandn\t%%xmm%d, %%xmm%d\n"
+                     "\tpor\t%%xmm14, %%xmm%d\n",
+                     set, mask, clear, into, into);
+        } else {
+            /* clear ^ ((set ^ clear) & mask), made in the result's register, or beside it
+               where that holds clear */
+            int made = into, last = clear;
+            if (into == clear)
+                made = 14, last = 14;
+            x64_mov(e, Xmm0 + made, Xmm0 + set);
+            snprintf(text.data(), sizeof text,
+                     "\tpxor\t%%xmm%d, %%xmm%d\n"
+                     "\tpand\t%%xmm%d, %%xmm%d\n"
+                     "\tpxor\t%%xmm%d, %%xmm%d\n",
+                     clear, made, mask, made, last, into);
+        }
         x64_vir_text_append(context, text.data());
         return;
     }
