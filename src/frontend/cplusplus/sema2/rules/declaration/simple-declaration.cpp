@@ -1741,7 +1741,9 @@ Analysed<Type> DeclarationRules::variable_bound(const ObjectDeclaration &object,
     return type;
 }
 
-/* whether the declaration may be of an object or reference of `type` */
+/* whether the declaration may be of an object or reference of `type`: what
+   its storage class does not allow is reported, and a class `type` is
+   instantiated, whose object this defines */
 Checked DeclarationRules::object_type(const ObjectDeclaration &object,
                                       Type type)
 {
@@ -1792,7 +1794,8 @@ Checked DeclarationRules::object_type(const ObjectDeclaration &object,
 /* [depr.static.constexpr]/1: "For compatibility with prior C++
    International Standards, a constexpr static data member may be
    redundantly redeclared outside the class with no initializer": the
-   member, when the declaration is one */
+   member, when the declaration is one, defined outside its class from here on
+   (unless `inline`) */
 Analysed<Optional<Variable>>
 DeclarationRules::redundant_redeclaration(const ObjectDeclaration &object,
                                           Type type)
@@ -1849,7 +1852,8 @@ Checked DeclarationRules::initializer_required(const ObjectDeclaration &object,
 }
 
 /* [basic.link], [basic.scope.declarative]/4: the variable the declaration
-   declares again, or none when it introduces its name */
+   declares again, made visible here when only a block-scope declaration has
+   named it, or none when it introduces its name */
 Analysed<Optional<Variable>>
 DeclarationRules::earlier_variable(const ObjectDeclaration &object)
 {
@@ -1958,8 +1962,9 @@ DeclarationRules::first_declared(const ObjectDeclaration &object, Type type)
         duration = StorageDuration::Automatic;
     /* [basic.link]/3.2: "a non-template variable of non-volatile
        const-qualified type" has internal linkage, unless declared extern,
-       inline or in a module interface unit; a static data member is of its class's linkage, not of
-       static's: [basic.link]/5, in its class or defined out of it */
+       inline or in a module interface unit; a static data member is of its
+       class's linkage, not of static's: [basic.link]/5, in its class or
+       defined out of it */
     bool const_internal = type.is_const() && !type.is_volatile() &&
                           !object.extern_ && !object.inline_ &&
                           context.const_is_internal();

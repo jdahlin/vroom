@@ -12,6 +12,7 @@
 #include "../class/access.h"
 #include "../class/member-lookup.h"
 #include "../class/special-members.h"
+#include "../overload/candidate-functions.h"
 #include "../overload/overload-resolution.h"
 #include "../template/templates.h"
 #include "../initialization/initialization.h"
@@ -359,28 +360,18 @@ Analysed<Expression> ExpressionRules::class_assignment(Location at,
         return found.failure();
     OverloadResolution resolution(context, at, name, operands);
     resolution.operands();
-    TemplateRules templates(context);
-    for (Declaration d : found->found)
-        resolution.foresee(d);
-    for (auto it = found->found.begin(); it != found->found.end(); ++it) {
-        Declaration d = *it;
-        if (auto t = d.as_template()) {
-            if (!resolution.deduces_templates())
-                continue;
-            auto candidate = templates.call_candidate(*t, arguments);
-            if (!candidate)
-                return candidate.failure();
-            if (*candidate)
-                resolution.consider(**candidate,
-                                    it.entry().using_introduction());
-            continue;
-        }
-        resolution.consider(*d.as_function(), it.entry().using_introduction());
-    }
+    if (Checked considered = CandidateFunctions(context, arguments, left)
+                                 .consider(resolution, found->found);
+        !considered)
+        return considered.failure();
     OverloadResolution::Attempt attempt(resolution);
     auto best = resolution.best_viable_function(attempt);
     if (!best)
         return best.failure();
+    /* P0847R7: the object is its first argument, as an operand of a
+       non-member function */
+    if (best->has_explicit_object())
+        return operator_call(at, *best, operands, attempt.sequences, false);
     AccessRules access(context);
     if (!base_of || !access.subobject_member_usable(*base_of, *best, true))
         if (Checked checked = access.accessible(at, *best); !checked)
