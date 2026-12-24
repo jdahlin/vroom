@@ -110,6 +110,9 @@ by its effect, whoever found it and however sure it is.
   `struct C { static constexpr auto k = [](int x) { return x + 1; }; };` and `template <class T> struct Q { static inline auto s =
   [](T x) { return x; }; };` give local members and closures called `$_N`; clang has the weak `_ZN1C1kE`,
   `_ZNK1C1kMUliE_clEi`, `_ZN1QIiE1sE`.  The first analysis is right.  *Validate:* `cxx/abi/shared_entities` with `-fsema2`.
+- [ ] **R24-125 [R] C++: an ABI tag of a variable is missing from the name of a closure in its initializer**:
+  `[[gnu::abi_tag("t3")]] inline int iv = ret([] { return 1; });` names the closure `2ivM...`; clang has `2ivB2t3M...`.
+  *Validate:* `cxx/mangle/closure-member-initializer.cpp`.
 - [ ] **R24-112 [R] C++, first analysis: refused or not emitted, clang accepts.**
   `struct S { template <class T> static inline D a; };` without an initializer is never emitted (link error);
   `template int s<int>;` of a variable template declared static is refused; so is a friend defined in its class with a
