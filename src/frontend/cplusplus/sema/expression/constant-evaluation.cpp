@@ -2251,8 +2251,7 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
            class with a constructor ([dcl.init]/8) runs that constructor,
            which is not this */
         if (zero && init != zero_fill &&
-            ((c.details().first_constructor &&
-              !c_class->constructs_nothing()) ||
+            ((c_class->has_constructors() && !c_class->constructs_nothing()) ||
              has_default_member_initializer(*c_class)))
             return CONST_UNKNOWN;
     }

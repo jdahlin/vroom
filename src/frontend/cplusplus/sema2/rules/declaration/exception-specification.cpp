@@ -247,6 +247,7 @@ ExpressionRules::exception_specification(Location at, Expression argument,
     if (!prvalue)
         return prvalue.failure();
     Type type = prvalue->type();
+    ConstantExpressionRules(context).constant_evaluated(*prvalue);
     auto value = initialization.constant_value(*prvalue);
     if (!value)
         return value.failure();

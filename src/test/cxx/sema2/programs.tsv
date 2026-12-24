@@ -479,6 +479,7 @@ class.copy.elision-template-constructor	compiles
 class.copy.elision-thrown-variable-moved	compiles
 class.copy.elision.object-keeps-its-address	compiles
 class.ctor-in-const-aggregate	compiles
+class.default.ctor-access-of-constructor-template	compiles
 class.default.ctor-base-constructor-template-no-copy	compiles
 class.default.ctor-deleted-new-and-copy-only	compiles
 class.default.ctor-implicit-with-base	compiles
@@ -867,6 +868,7 @@ dcl.init-parenthesized-constructor-template-only	compiles
 dcl.init-value-braces-implicit	compiles
 dcl.init-zeroed-array-element	compiles
 dcl.init.aggr-constructible-array-member	compiles
+dcl.init.aggr-default-constructor-template	compiles
 dcl.init.aggr-designated-argument	compiles
 dcl.init.aggr-empty-aggregate-not-a-candidate	compiles
 dcl.init.aggr-empty-overlapping-member-copy	compiles
@@ -1160,6 +1162,7 @@ expr.cond-constant-operands-condition-symbols	compiles
 expr.cond-converting-constructor-template	compiles
 expr.cond-noexcept-function-lvalues	compiles
 expr.const-addr-specialization-lambda	compiles
+expr.const-address-of-immediate-function	compiles
 expr.const-address-offset-const-variable	compiles
 expr.const-atomic-member-initializer	compiles
 expr.const-call-through-pointer	compiles
@@ -1170,6 +1173,7 @@ expr.const-ellipsis-call	compiles
 expr.const-empty-local-object-in-constant-call	compiles
 expr.const-generic-lambda	compiles
 expr.const-immediate-constructor-nontrivial	compiles
+expr.const-immediate-default-construction	compiles
 expr.const-immediate-invocation-of-class-type	compiles
 expr.const-indirect-base-operator	compiles
 expr.const-inherited-constructor-member-of-template	compiles
@@ -1207,6 +1211,7 @@ expr.mptr.oper-representation	compiles
 expr.new-array-list	compiles
 expr.new-array-value-initialized	compiles
 expr.new-class-template-deduction	compiles
+expr.new-default-constructor-template	compiles
 expr.new-placement-and-rtti	compiles
 expr.prim.fold-class-operands	compiles
 expr.prim.fold-comma-class	compiles

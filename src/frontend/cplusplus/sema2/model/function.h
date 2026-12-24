@@ -277,6 +277,10 @@ class ParameterList
     /* [over.match.viable]/2.3: the arguments a call must give: those
        before the trailing default arguments */
     [[nodiscard]] uint32_t required() const;
+    /* [class.default.ctor]/1: "each parameter that is not a function
+       parameter pack has a default argument (including the case of a
+       constructor with no parameters)" */
+    [[nodiscard]] bool needs_no_argument() const;
     /* "... with the ellipsis" */
     [[nodiscard]] bool variadic() const
     {

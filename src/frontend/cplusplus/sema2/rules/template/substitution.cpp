@@ -619,11 +619,14 @@ void Substitution::mark_objects(Expression pattern, Expression made)
 Analysed<Expression> Substitution::expression(Expression pattern)
 {
     auto made = place(pattern);
+    bool named_again = made && *made == pattern &&
+                       made->kind() == ExpressionKind::Name &&
+                       made->named().as_function();
     if (made && !made->is_value_dependent() &&
-        (made->kind() == ExpressionKind::Call ||
+        (named_again || made->kind() == ExpressionKind::Call ||
          made->kind() == ExpressionKind::MemberCall ||
          made->kind() == ExpressionKind::Construct ||
-         made->kind() == ExpressionKind::AddressOf)) {
+         made->kind() == ExpressionKind::ValueInitialize)) {
         made = used_again(context, *made, *made == pattern);
         if (!made)
             return made;
