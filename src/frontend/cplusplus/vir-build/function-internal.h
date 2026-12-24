@@ -915,6 +915,13 @@ class Emitter
     void vector_splat(const Address &x, QualifiedType t, Value v);
     bool vector_unary(const Address &x, QualifiedType t,
                       PreprocessingOpOrPunc op, SemanticIndex operand);
+    bool vector_select(const Address &x, QualifiedType t,
+                       const SemanticNode &n);
+    bool lanes_are_masks(const SemanticNode &n) const;
+    bool vector_select_registers(const Address &x, Address mask,
+                                 QualifiedType mask_type,
+                                 Optional<Compare> chosen, Scalar lane,
+                                 const Address &first, const Address &second);
     bool vector_builtin(const Address &x, QualifiedType t,
                         const SemanticNode &n);
     Value scalar_builtin(const SemanticNode &n, Scalar s);

@@ -62518,6 +62518,7 @@ E	103:38-103:41	lvalue	unsigned short
 E	104:36-104:38	lvalue	unsigned int
 E	105:36-105:40	lvalue	int
 E	124:17-124:107	lvalue	const bool
+E	125:17-125:113	lvalue	const bool
 E	128:67-128:81	-
 E	128:84-128:107	-
 E	131:68-131:84	-
@@ -99502,6 +99503,7 @@ E	110:38-110:41	lvalue	unsigned short
 E	111:36-111:38	lvalue	unsigned int
 E	112:36-112:40	lvalue	int
 E	131:17-131:107	lvalue	const bool
+E	132:17-132:113	lvalue	const bool
 E	135:67-135:81	-
 E	135:84-135:107	-
 E	138:68-138:84	-
