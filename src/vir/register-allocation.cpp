@@ -2736,6 +2736,14 @@ static bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i,
                       (h & 0xff) == byte[0] && ax.dmark[ops[0]] != i &&
                       ax.regval[byte[0]] == ops[0] && fm;
 
+            /* the second operand of a commutative instruction dies too */
+            const bool swaps = !xc &&
+                               (fx.flags & vir::VirConstraintFlagCommutative) &&
+                               n >= 2 && byte[1] != vir::VirRegisterNone &&
+                               ax.dmark[ops[1]] == i && ops[1] != ops[0] &&
+                               !ax.regval[byte[1]] &&
+                               vir::alloc_register_may_hold(a, byte[1], i);
+
             if (hx) {
                 r = static_cast<int>(h & 0xff);
             } else if (hm) {
@@ -2744,15 +2752,13 @@ static bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i,
 
                 vir::alloc_register_displace(a, byte[0], keep.data(), i);
                 r = byte[0];
-            } else if (!xc && byte[0] != vir::VirRegisterNone &&
+            } else if (!(swaps && (h & VIR_ALLOC_HINT_REGISTER) &&
+                         (h & 0xff) == byte[1]) &&
+                       !xc && byte[0] != vir::VirRegisterNone &&
                        ax.dmark[ops[0]] == i && !ax.regval[byte[0]] &&
                        vir::alloc_register_may_hold(a, byte[0], i))
                 r = byte[0];
-            else if (!xc && (fx.flags & vir::VirConstraintFlagCommutative) &&
-                     n >= 2 && byte[1] != vir::VirRegisterNone &&
-                     ax.dmark[ops[1]] == i && ops[1] != ops[0] &&
-                     !ax.regval[byte[1]] &&
-                     vir::alloc_register_may_hold(a, byte[1], i)) {
+            else if (swaps) {
                 vir::alloc_edit_add(a, i, vir::VirEditSwap,
                                     vir::VirRegisterNone, vir::VirRegisterNone,
                                     i);

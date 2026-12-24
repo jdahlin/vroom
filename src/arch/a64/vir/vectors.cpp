@@ -63,9 +63,10 @@ VPRIV bool a64_vir_vector_lower(A64VirContext *context, const vir::Insn *in,
     case vir::Op::Bitcast:
         if (!vir::type_is_vector(in->type))
             return false;
-        A64_VIR_VECTOR_WORD3(
-            0x4ea01c00u, a64_vir_operand_float_register(context, 0),
-            a64_vir_operand_float_register(context, 0), vd); /* mov v.16b */
+        if (a64_vir_operand_float_register(context, 0) != vd)
+            A64_VIR_VECTOR_WORD3(
+                0x4ea01c00u, a64_vir_operand_float_register(context, 0),
+                a64_vir_operand_float_register(context, 0), vd); /* mov v.16b */
         return true;
     case vir::Op::Load:
         if (!vir::type_is_vector(in->type))

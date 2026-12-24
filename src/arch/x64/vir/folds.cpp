@@ -221,6 +221,8 @@ VPRIV bool x64_vir_fold_edits_check(X64VirContext *context, uint32_t b,
     for (uint32_t k = lo; k < end && context->allocation->edit[k].pos == pos;
          k++) {
         const vir::Edit *edit = &context->allocation->edit[k];
+        if (edit->kind == vir::VirEditSwap)
+            continue; /* (writes no register) */
         if (keep == X64RegisterNone ||
             (edit->kind != vir::VirEditRematerialize &&
              edit->kind != vir::VirEditReload) ||
@@ -251,6 +253,8 @@ static bool x64_vir_edits_spare(X64VirContext *context, uint32_t b,
     for (uint32_t k = lo; k < end && context->allocation->edit[k].pos == pos;
          k++) {
         const vir::Edit *edit = &context->allocation->edit[k];
+        if (edit->kind == vir::VirEditSwap)
+            continue;
         int dst = x64_vir_register_number(edit->dst);
 
         if ((edit->kind != vir::VirEditRematerialize &&
@@ -261,13 +265,17 @@ static bool x64_vir_edits_spare(X64VirContext *context, uint32_t b,
     return true;
 }
 
-static bool x64_vir_vector_commutes(const char *mnemonic)
+VPRIV bool x64_vir_vector_commutes(const char *mnemonic)
 {
     static const auto commutative = std::to_array<const char *const>(
-        {"paddb",   "paddw",  "paddd",  "paddq",  "pand",   "por",
-         "pxor",    "pmullw", "pminsw", "pmaxsw", "pmulhw", "pmulhuw",
-         "pmaddwd", "addps",  "addpd",  "mulps",  "mulpd",  "pmulld",
-         "pminsd",  "pmaxsd", "pminud", "pmaxud"});
+        {"paddb",   "paddw",   "paddd",   "paddq",   "pand",    "por",
+         "pxor",    "pmullw",  "pminsw",  "pmaxsw",  "pmulhw",  "pmulhuw",
+         "pmaddwd", "addps",   "addpd",   "mulps",   "mulpd",   "pmulld",
+         "pminsd",  "pmaxsd",  "pminud",  "pmaxud",  "pminub",  "pmaxub",
+         "pminuw",  "pmaxuw",  "pminsb",  "pmaxsb",  "pmuludq", "pmuldq",
+         "pavgb",   "pavgw",   "psadbw",  "paddsb",  "paddsw",  "paddusb",
+         "paddusw", "pcmpeqb", "pcmpeqw", "pcmpeqd", "pcmpeqq", "pmulhrsw",
+         "andps",   "andpd",   "orps",    "orpd",    "xorps",   "xorpd"});
 
     for (const char *name : commutative)
         if (!strcmp(mnemonic, name))

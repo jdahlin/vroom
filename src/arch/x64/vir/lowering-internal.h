@@ -254,6 +254,7 @@ VPRIV void x64_vir_simd_memory_emit(X64VirContext *context, const char *op,
                                     int d, int a, const char *memory);
 /* SSE2's instruction for one of VIR's operators on a vector of 16 bytes, "": none */
 VPRIV const char *x64_vir_vector_mnemonic(const vir::Insn &in);
+VPRIV bool x64_vir_vector_commutes(const char *mnemonic);
 /* (memory: the second operand's place, instead of b) */
 VPRIV void x64_vir_x86_emit(X64VirContext *context, uint32_t code, int d, int a,
                             int b, const char *memory);

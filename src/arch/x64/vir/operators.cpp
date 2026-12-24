@@ -449,7 +449,7 @@ bool add_reassociate(Operators &operators, uint32_t q)
    bytes of a vector hold, is set */
 bool within_mask(const vir::Function *f, uint32_t v, uint64_t mask)
 {
-    const vir::Insn &in = f->insns[v];
+    const vir::Insn &in = f->insns[bits_of(f, v)];
     const uint32_t count = in.c >> 16 & 0xff;
     uint64_t left = 0;
 
@@ -467,7 +467,7 @@ bool within_mask(const vir::Function *f, uint32_t v, uint64_t mask)
     return !(left & ~mask);
 }
 
-/* pand with all ones, or with all that a shift leaves: the other operand (a shift by a constant
+/* pand or a vector's `and` with all ones, or with all that a shift leaves: the other operand (a shift by a constant
    ANDs its mask of the counts in range) */
 bool all_ones_and(Operators &operators, uint32_t q)
 {
@@ -475,7 +475,7 @@ bool all_ones_and(Operators &operators, uint32_t q)
     const vir::Insn &in = f->insns[q];
     int64_t k = 0;
 
-    if (!x64_x86_operator_is(in.c, "pand"))
+    if (in.op == vir::Op::X86 && !x64_x86_operator_is(in.c, "pand"))
         return false;
     for (int side = 0; side < 2; side++) {
         uint32_t mask = in.b, kept = in.a;
@@ -1044,12 +1044,18 @@ static bool operators_combine(vir::Function *f, bool sse41, uint64_t *changes)
             lane_minmax_combine(operators, q))
             changed++;
     for (uint32_t q = f->constant_count; q < f->insn_count; q++)
-        if (f->insns[q].op == vir::Op::X86 &&
-            (minmax_combine(operators, q) || add_reassociate(operators, q) ||
-             all_ones_and(operators, q) || zeros_joined(operators, q) ||
-             shift_immediate(operators, q) || shift_by_zero(operators, q) ||
-             low_lane_reenter(operators, q) || lanes_again(operators, q) ||
-             float_broadcast(operators, q)))
+        if (f->insns[q].op == vir::Op::And &&
+            vir::type_is_vector(f->insns[q].type)) {
+            if (all_ones_and(operators, q))
+                changed++;
+        } else if (f->insns[q].op == vir::Op::X86 &&
+                   (minmax_combine(operators, q) ||
+                    add_reassociate(operators, q) ||
+                    all_ones_and(operators, q) || zeros_joined(operators, q) ||
+                    shift_immediate(operators, q) ||
+                    shift_by_zero(operators, q) ||
+                    low_lane_reenter(operators, q) ||
+                    lanes_again(operators, q) || float_broadcast(operators, q)))
             changed++;
     if (!vir::cfg_build(
             f)) /* (commutative_swap asks who goes to a loop's header) */

@@ -108,6 +108,8 @@ VPRIV void x64_vir_simd_emit(X64VirContext *context, const char *op, int d,
         x64_vir_text_append(context, s);
         return;
     }
+    if (d == b && d != a && x64_vir_vector_commutes(op))
+        std::swap(a, b); /* (VirEditSwap: b dies here, and a lives on) */
     /* A three-address noncommutative operation may overwrite its second source. */
     int out = 0;
     if (d == b && d != a) {
@@ -872,6 +874,8 @@ static void x64_vir_exchange(X64VirContext *context, uint8_t tmp, uint8_t d,
 
 VPRIV void vx_edit(X64VirContext *context, const vir::Edit *x)
 {
+    if (x->kind == vir::VirEditSwap)
+        return; /* the emitters see it by the result's register */
     unsigned bit = 0;
     if (x->kind == vir::VirEditReload) {
         bit = 0;
