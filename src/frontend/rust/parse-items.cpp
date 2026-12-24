@@ -94,13 +94,14 @@ Attributes Parser::attributes()
         } else if (unit.is_named(name, "no_mangle")) {
             given.keeps_name = true;
         } else if (unit.is_named(name, "repr")) {
-            /* (every struct is laid out as C's: layout_of) */
+            /* (every struct is laid out as C's: layout.cpp) */
             expect(TokenKind::LeftParenthesis);
             if (!at_word("C")) {
                 unsupported("this representation");
                 return given;
             }
             advance();
+            given.is_c = true;
             expect(TokenKind::RightParenthesis);
         } else {
             bool known = false;
@@ -426,6 +427,7 @@ void Parser::enumeration(const Attributes &given)
     a->in_prelude = in_prelude;
     a->derives = given.derives;
     a->is_enum = true;
+    a->is_c = given.is_c;
     a->at = current.at;
     a->name = identifier();
     a->generics = generics();

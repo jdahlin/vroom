@@ -235,8 +235,7 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
         clone_parts(t, arguments[0], into);
         return load(t, into);
     case Intrinsic::FormatParts:
-        format_parts(t, arguments[0], arguments[1]);
-        return {};
+        return format_parts(t, arguments[0], arguments[1]);
     case Intrinsic::None:
     case Intrinsic::Count:
         break;
@@ -360,28 +359,46 @@ void FunctionLowering::write_name(Value formatter, Name name)
     call_prelude("__write", arguments.data());
 }
 
-void FunctionLowering::format_field(Type *t, Value address, Value formatter)
+void FunctionLowering::format_value(Function *f, Type *t, Value address,
+                                    Value formatter, Label failed)
 {
     std::array<Value, 2> arguments = {address, formatter};
-    Function *fmt = program.debug_trait->functions[0];
-    call_function(types.definition(fmt, {.items = &t, .count = 1}),
-                  arguments.data(), {});
+    Type *definition = types.definition(f, {.items = &t, .count = 1});
+    Value made = call_function(definition, arguments.data(), {});
+    /* enum Result { Ok(T), Err(E) } */
+    Label good = b.label();
+    b.branch_if(load_tag(program.signature_of(definition).result, made), failed,
+                good);
+    b.place(good);
+}
+
+void FunctionLowering::format_field(Type *t, Value address, Value formatter,
+                                    Label failed)
+{
+    format_value(program.debug_trait->functions[0], t, address, formatter,
+                 failed);
 }
 
 /* Name, Name(a, b), Name { x: a, y: b }, (a, b) */
-void FunctionLowering::format_parts(Type *t, Value x, Value formatter)
+Value FunctionLowering::format_parts(Type *t, Value x, Value formatter)
 {
+    Value made = slot_of(types.boolean);
+    store_scalar(Scalar::Bool, made, b.integer(vir::Type::I32, 0));
+    Label end = b.label(), failed = b.label();
     if (t->is(Type::Kind::Array)) {
         format_field(types.slice(t->element),
-                     make_fat(x, size_constant(t->length), {}), formatter);
-        return;
+                     make_fat(x, size_constant(t->length), {}), formatter,
+                     failed);
+        store_scalar(Scalar::Bool, made, b.integer(vir::Type::I32, 1));
+        b.branch(failed);
+        b.place(failed);
+        return load_scalar(Scalar::Bool, made);
     }
     const Layout &layout = program.layout_of(t);
     bool is_tuple = t->is(Type::Kind::Tuple);
     Value tag;
     if (!is_tuple && t->adt->is_enum && layout.size)
         tag = load_tag(t, x);
-    Label end = b.label();
     for (uint32_t n = 0; n < layout.variants.count; n++) {
         const List<FieldLayout> &fields = layout.variants[n];
         const Variant *v = nullptr;
@@ -409,7 +426,7 @@ void FunctionLowering::format_parts(Type *t, Value x, Value formatter)
             }
             format_field(fields[i].type,
                          b.offset(x, static_cast<int64_t>(fields[i].offset)),
-                         formatter);
+                         formatter, failed);
         }
         if (is_tuple && fields.count == 1)
             write_text(formatter, ",");
@@ -421,6 +438,10 @@ void FunctionLowering::format_parts(Type *t, Value x, Value formatter)
         b.place(next);
     }
     b.place(end);
+    store_scalar(Scalar::Bool, made, b.integer(vir::Type::I32, 1));
+    b.branch(failed);
+    b.place(failed);
+    return load_scalar(Scalar::Bool, made);
 }
 
 /* ---- macros ---- */
@@ -452,10 +473,11 @@ static uint32_t flags_of(const FormatPiece &piece)
     return flags;
 }
 
-/* arguments: a reference to each of e's items */
+/* arguments: a reference to each of e's items; goes to failed at the first
+   that returns Err */
 void FunctionLowering::format_pieces(const Expression *e,
                                      const OwnedArray<Value> &arguments,
-                                     Value formatter)
+                                     Value formatter, Label failed)
 {
     for (const FormatPiece &piece : e->format) {
         if (!piece.is_argument) {
@@ -476,15 +498,13 @@ void FunctionLowering::format_pieces(const Expression *e,
         Function *fmt = program.display_trait->functions[0];
         if (piece.debug)
             fmt = program.debug_trait->functions[0];
-        std::array<Value, 2> passed = {arguments[piece.argument], formatter};
-        call_function(types.definition(fmt, {.items = &t, .count = 1}),
-                      passed.data(), {});
+        format_value(fmt, t, arguments[piece.argument], formatter, failed);
     }
 }
 
 void FunctionLowering::assertion(Expression *e)
 {
-    Label good = b.label(), bad = b.label();
+    Label good = b.label(), bad = b.label(), failed = b.label();
     Value left, right;
     Type *t = nullptr;
     if (e->macro == Macro::Assert) {
@@ -513,13 +533,15 @@ void FunctionLowering::assertion(Expression *e)
         if (!e->format.empty())
             write_text(formatter, ": ");
     }
-    format_pieces(e, arguments, formatter);
+    format_pieces(e, arguments, formatter, failed);
     if (e->macro != Macro::Assert) {
         write_text(formatter, "\n  left: ");
-        format_field(t, left, formatter);
+        format_field(t, left, formatter, failed);
         write_text(formatter, "\n right: ");
-        format_field(t, right, formatter);
+        format_field(t, right, formatter, failed);
     }
+    b.branch(failed);
+    b.place(failed);
     call_prelude("__close_panic", nullptr);
     b.place(good);
 }
@@ -542,11 +564,14 @@ Value FunctionLowering::evaluate_macro(Expression *e, Value into)
     if (b.is_terminated())
         return anything(e->type, into);
     Value formatter;
+    Label failed = b.label(), end = b.label();
     switch (e->macro) {
     case Macro::Panic: {
         Value where = place_text(e->at);
         formatter = call_prelude("__open_panic", &where);
-        format_pieces(e, arguments, formatter);
+        format_pieces(e, arguments, formatter, failed);
+        b.branch(failed);
+        b.place(failed);
         return call_prelude("__close_panic", nullptr);
     }
     case Macro::Write:
@@ -563,13 +588,26 @@ Value FunctionLowering::evaluate_macro(Expression *e, Value into)
         break;
     }
     }
-    format_pieces(e, arguments, formatter);
+    format_pieces(e, arguments, formatter, failed);
     if (e->macro == Macro::PrintLine || e->macro == Macro::ErrorPrintLine ||
         e->macro == Macro::WriteLine)
         write_text(formatter, "\n");
-    if (written.id)
-        return call_prelude("__written", nullptr, into);
-    return {};
+    if (!written.id) {
+        b.branch(end);
+        b.place(failed);
+        Value where = place_text(e->at);
+        call_prelude("__print_failed", &where);
+        b.place(end);
+        return {};
+    }
+    if (!into.id)
+        into = slot_of(e->type);
+    call_prelude("__written", nullptr, into);
+    b.branch(end);
+    b.place(failed);
+    call_prelude("__not_written", nullptr, into);
+    b.place(end);
+    return into;
 }
 
 } // namespace rust

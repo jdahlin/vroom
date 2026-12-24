@@ -456,8 +456,13 @@ bool Checker::finish(uint32_t errors_before)
         finish_pattern(p);
     if (unit.errors != errors_before)
         return false;
-    for (Expression *e : expressions)
+    for (Expression *e : expressions) {
         finish_expression(e);
+        Type *t = e->type;
+        while (t->is(Type::Kind::Reference) || t->is(Type::Kind::Pointer))
+            t = t->element;
+        program.layout_of(t);
+    }
     for (Pattern *p : irrefutable) {
         OwnedArray<Pattern *> one;
         one.append(p);

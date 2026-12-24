@@ -27,8 +27,13 @@ that is used and each set of generic arguments: checked (`checker.h`, results
 kept in the tree) and lowered at once (`lower.h`).  So a generic function's
 body is checked only when it is instantiated, like a C++ template.
 
-- Structs are laid out in declaration order, enums as a tag and the fields
-  (no niches: `Option<&T>` is 16 bytes).
+- Structs are laid out in declaration order, enums as a tag and the fields; an
+  enum of a reference or function pointer or nothing has no tag, so
+  `Option<&T>` is a pointer in memory and in an `extern "C"` call.  Other
+  niches are not used (`Result<&T, ()>` is 16 bytes, rustc's 8).  `repr(C)`
+  enums have an `int` tag and a union behind it.
+- A chain of generic instances ends in an error after 128, a type or
+  expression nested past a fixed depth in "not supported yet".
 - Overflow panics at `-O0` and wraps from `-O1`, as rustc's debug and release
   builds.  Bounds and division are always checked.  A panic writes its message
   to stderr and exits with 101, without unwinding.
@@ -51,6 +56,22 @@ Refused with an error at the construct: modules, `macro_rules!`, closures,
 generic traits, `impl Trait`, `dyn Trait`, associated constants, const
 generics, `<T as Trait>::`, slice patterns, 128-bit integers, `Drop`, and
 everything on the heap (`String`, `Vec`, `Box`).
+
+## Known gaps
+
+Found by a review of the first version, not fixed yet:
+
+- `v++ -E x.rs` exits with 0 without doing anything.
+- `debug_assert!` at `-O2`: evaluated, unlike rustc's (fixed with R2).
+- An `f32` literal is rounded twice, through `f64`.
+- `{:?}` of a float such as 0.00001 does not switch to rustc's exponent form.
+- `Eq` is taken to hold where only `PartialEq` was asked for.
+- A static's whole image is allocated in the compiler, however large.
+- The syntax tree has its own arena, not `common/region.h`'s.
+- Diagnostics are printed by `Unit::report`, not through `diag/`:
+  `-fdiagnostics-format=json` and the like are ignored.
+- `constant.cpp` is a second evaluator beside `common/constant-arithmetic.h`.
+- `println!` names glibc's `stdout`, so it does not link on macOS or with MSVC.
 
 ## Steps
 

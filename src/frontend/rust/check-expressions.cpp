@@ -603,7 +603,6 @@ Type *Checker::check_integer(Expression *e, Type *expected)
 
 Type *Checker::check(Expression *e, Type *expected)
 {
-    constexpr uint32_t deepest = 1000;
     e->adjustment = Adjustment::None;
     e->adjusted = nullptr;
     e->adjusted_count = 0;
@@ -612,7 +611,7 @@ Type *Checker::check(Expression *e, Type *expected)
     e->constant = nullptr;
     e->variant = nullptr;
     e->is_known = false;
-    if (depth > deepest) {
+    if (depth > deepest_nesting) {
         unit.unsupported(e->at, "an expression nested this deep");
         e->type = types.unknown();
         return e->type;

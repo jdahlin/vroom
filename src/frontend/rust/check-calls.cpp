@@ -54,6 +54,23 @@ static SelfMode mode_of(const Function &f)
     return SelfMode::Reference;
 }
 
+/* reference.expressions.method.trait-in-scope, for one of several traits: t is
+   the crate's, the one this is written in, imported, or a bound's here */
+bool Checker::is_in_scope(const Trait &t)
+{
+    if (!unit.in_prelude(t.at) || environment.trait == &t)
+        return true;
+    for (List<Generic> generics : {environment.inner, environment.outer})
+        for (const Generic &g : generics)
+            for (const Path *bound : g.bounds)
+                if (program.trait_named(bound->last().name) == &t)
+                    return true;
+    bool is_imported = false;
+    for (const PathSegment &named : unit.imports)
+        is_imported = is_imported || named.name == t.name;
+    return is_imported;
+}
+
 /* the function s names of type `of`: of its own impls, else of a trait it
    implements; as a method, one that takes self by `mode` */
 Type *Checker::find_associated(Type *of, const PathSegment &s, SelfMode mode)
@@ -66,18 +83,24 @@ Type *Checker::find_associated(Type *of, const PathSegment &s, SelfMode mode)
         if (f->impl && program.match_self(*f->impl, of, arguments))
             return instance_of(f, arguments, s);
     }
-    /* of several traits' (Display::fmt, Debug::fmt) the one whose impl or
-       default this is written in: which are in scope is not known */
+    /* of several traits' (Display::fmt, Debug::fmt) the one in scope */
     Function *chosen = nullptr;
+    bool is_chosen_in_scope = false, is_ambiguous = false;
     for (Function *f = first; f; f = f->same_name) {
         if (mode != SelfMode::Any && (!f->has_self || mode_of(*f) != mode))
             continue;
         FoundImpl found;
         if (!f->trait || !program.find_impl(*f->trait, of, true, found))
             continue;
-        if (!chosen || f->trait == environment.trait)
-            chosen = f;
+        bool in_scope = is_in_scope(*f->trait);
+        if (chosen && is_chosen_in_scope && !in_scope)
+            continue;
+        is_ambiguous = chosen && is_chosen_in_scope == in_scope;
+        chosen = f;
+        is_chosen_in_scope = in_scope;
     }
+    if (is_ambiguous)
+        unit.error(s.at, "E0034", "multiple applicable items in scope");
     if (chosen)
         return instance_of(chosen, {.items = &of, .count = 1}, s);
     return nullptr;

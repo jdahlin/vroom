@@ -95,6 +95,78 @@ Value FunctionLowering::evaluate_if(Expression *e, Value into)
     return load(t, into);
 }
 
+static bool binds(const Pattern &p)
+{
+    bool found = p.kind == Pattern::Kind::Binding;
+    if (p.element)
+        found = found || binds(*p.element);
+    for (const FieldPattern &f : p.fields)
+        found = found || binds(*f.pattern);
+    for (const Pattern *alternative : p.alternatives)
+        found = found || binds(*alternative);
+    return found;
+}
+
+/* the or-patterns in p that decide what a variable is, outside the
+   alternatives not tried now; each starts with its first one */
+static void find_choices(Pattern *p, OwnedArray<Pattern *> &out)
+{
+    if (p->element)
+        find_choices(p->element, out);
+    for (const FieldPattern &f : p->fields)
+        find_choices(f.pattern, out);
+    if (p->kind != Pattern::Kind::Or || !binds(*p))
+        return;
+    if (p->tried == Pattern::every)
+        p->tried = 0;
+    out.append(p);
+    find_choices(p->alternatives[p->tried], out);
+}
+
+/* the next combination of alternatives, the last or-pattern's changing first;
+   false: there is none, and every pattern is as it was */
+static bool next_choice(const OwnedArray<Pattern *> &choices)
+{
+    for (size_t i = choices.size(); i-- > 0;) {
+        Pattern *p = choices[i];
+        p->tried++;
+        if (p->tried < p->alternatives.count)
+            return true;
+        p->tried = Pattern::every;
+    }
+    return false;
+}
+
+/* reference.expressions.match.guard: a guard is evaluated for each
+   alternative that matches, until it holds */
+void FunctionLowering::match_guarded(const Arm &arm, Type *matched,
+                                     Value address, Label no)
+{
+    constexpr uint32_t most = 256;
+    Label holds = b.label();
+    OwnedArray<Pattern *> choices;
+    find_choices(arm.pattern, choices);
+    uint32_t made = 0;
+    bool is_left = true;
+    while (is_left) {
+        Label next = b.label();
+        if (made++ < most) {
+            match_pattern(arm.pattern, matched, address, next);
+            condition(arm.guard, holds, next);
+        } else if (made == most + 1) {
+            unit.unsupported(arm.pattern->at,
+                             "a guard on this many alternatives");
+        }
+        b.place(next);
+        is_left = next_choice(choices);
+        choices.resize(0);
+        if (is_left)
+            find_choices(arm.pattern, choices);
+    }
+    b.branch(no);
+    b.place(holds);
+}
+
 Value FunctionLowering::evaluate_match(Expression *e, Value into)
 {
     Type *t = e->type, *matched = used_type(e->left);
@@ -104,12 +176,10 @@ Value FunctionLowering::evaluate_match(Expression *e, Value into)
     Label end = b.label();
     for (const Arm &arm : e->arms) {
         Label next = b.label();
-        match_pattern(arm.pattern, matched, address, next);
-        if (arm.guard) {
-            Label holds = b.label();
-            condition(arm.guard, holds, next);
-            b.place(holds);
-        }
+        if (arm.guard)
+            match_guarded(arm, matched, address, next);
+        else
+            match_pattern(arm.pattern, matched, address, next);
         store(t, into, evaluate(arm.body, into));
         b.branch(end);
         b.place(next);

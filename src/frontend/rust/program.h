@@ -90,6 +90,8 @@ class Program
     /* ---- structs and enums ---- */
     Type *field_type(Type *adt, const Variant &v, uint32_t i);
     const Layout &layout_of(Type *t);
+    /* a type without a finite size was reported: layouts are not to be used */
+    bool has_infinite_type = false;
     /* the enum's discriminants numbered and its tag chosen */
     void number_variants(Adt &a);
     /* an enum whose variants have no fields: kept as its tag alone */
@@ -130,12 +132,16 @@ class Program
     Type *type_of_segment(const PathSegment &s, const Environment &in);
     bool parts_satisfy(Type *t, const Trait &trait, uint32_t derive);
     Layout *laid_out(Type *t);
+    bool is_nullable(Type *t, Layout &made);
     void place_fields(OwnedArray<FieldLayout> &fields, uint64_t from,
                       Layout &in);
+    Type *stated_type(const Expression &e, const Environment &in);
+    Type *stated_by_kind(const Expression &e, const Environment &in);
     Evaluation evaluate_binary(const Expression &e, Type *type,
                                const Environment &in, uint64_t &bits);
     Trait *required_trait(const char *name, Marker marker);
-    uint32_t depth = 0;
+    static constexpr uint32_t deepest_constant = 200;
+    uint32_t depth = 0, layout_depth = 0;
 };
 
 } // namespace rust

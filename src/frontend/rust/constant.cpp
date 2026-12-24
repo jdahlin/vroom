@@ -79,31 +79,64 @@ bool Program::known_number(Type *of, Name name, Type *&type, uint64_t &bits,
     return false;
 }
 
-/* what an operand is evaluated as whose type nothing around it says */
-static Type *operand_type(Program &program, const Expression &e)
+/* the type e says it has: the checker's where e has been checked (an array's
+   length and a discriminant are not); null: a number without one */
+Type *Program::stated_type(const Expression &e, const Environment &in)
+{
+    if (e.type && !TypeTable::known(e.type)->is(Type::Kind::Unknown))
+        return TypeTable::known(e.type);
+    /* (evaluate refuses what is deeper) */
+    if (depth > deepest_constant)
+        return nullptr;
+    depth++;
+    Type *stated = stated_by_kind(e, in);
+    depth--;
+    return stated;
+}
+
+Type *Program::stated_by_kind(const Expression &e, const Environment &in)
 {
     switch (e.kind) {
     case Expression::Kind::Bool:
-        return program.types.boolean;
+        return types.boolean;
     case Expression::Kind::Character:
-        return program.types.character;
+        return types.character;
     case Expression::Kind::Integer:
-        if (Type *t = program.types.named(e.suffix))
-            return t;
-        return program.types.i32;
-    case Expression::Kind::Path:
-        if (Constant *c =
-                program.item_named(e.path->last().name, &Definitions::constant))
-            return program.constant_type(*c);
-        return program.types.i32;
+        return types.named(e.suffix);
+    case Expression::Kind::Path: {
+        const Path &path = *e.path;
+        if (path.segments.count > 1 || path.of) {
+            Type *of = type_of_path(path, path.segments.count - 1, in);
+            Type *got = nullptr;
+            uint64_t bits = 0;
+            double floating = 0;
+            if (of && known_number(of, path.last().name, got, bits, floating))
+                return got;
+            return nullptr;
+        }
+        if (Constant *c = item_named(path.last().name, &Definitions::constant))
+            return constant_type(*c);
+        return nullptr;
+    }
     case Expression::Kind::Cast:
-        return program.convert(*e.annotation, {});
+        return convert(*e.annotation, in);
+    case Expression::Kind::Block:
+        if (e.block->tail)
+            return stated_type(*e.block->tail, in);
+        return nullptr;
     case Expression::Kind::Negate:
     case Expression::Kind::Not:
-    case Expression::Kind::Binary:
-        return operand_type(program, *e.left);
+        return stated_type(*e.left, in);
+    case Expression::Kind::Binary: {
+        if (operator_compares(e.op))
+            return types.boolean;
+        Type *left = stated_type(*e.left, in);
+        if (left || operator_shifts(e.op))
+            return left;
+        return stated_type(*e.right, in);
+    }
     default:
-        return program.types.i32;
+        return nullptr;
     }
 }
 
@@ -161,9 +194,11 @@ Evaluation Program::evaluate_binary(const Expression &e, Type *type,
 {
     Type *operands = type;
     if (operator_compares(e.op)) {
-        operands = operand_type(*this, *e.left);
-        if (e.left->kind == Expression::Kind::Integer && !e.left->suffix)
-            operands = operand_type(*this, *e.right);
+        operands = stated_type(*e.left, in);
+        if (!operands)
+            operands = stated_type(*e.right, in);
+        if (!operands)
+            operands = types.i32;
     }
     Type *amount = operands;
     if (operator_shifts(e.op))
@@ -226,8 +261,7 @@ Evaluation Program::evaluate(const Expression &e, Type *type,
     bool is_scalar = type->is(Type::Kind::Integer) ||
                      type->is(Type::Kind::Bool) ||
                      type->is(Type::Kind::Character);
-    constexpr uint32_t deepest = 200;
-    if (!is_scalar || depth > deepest)
+    if (!is_scalar || depth > deepest_constant)
         return Evaluation::NotConstant;
     depth++;
     Evaluation done = Evaluation::NotConstant;
@@ -265,7 +299,9 @@ Evaluation Program::evaluate(const Expression &e, Type *type,
         done = evaluate_binary(e, type, in, bits);
         break;
     case Expression::Kind::Cast: {
-        Type *from = operand_type(*this, *e.left);
+        Type *from = stated_type(*e.left, in);
+        if (!from)
+            from = types.i32;
         done = evaluate(*e.left, from, in, bits);
         bits = integer_wrapped(bits, *type);
         break;

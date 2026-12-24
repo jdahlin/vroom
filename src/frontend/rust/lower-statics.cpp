@@ -50,7 +50,7 @@ bool CrateLowering::write_fields(const Expression &e, Type *t, uint64_t at,
     uint32_t variant = 0;
     if (e.variant) {
         variant = e.variant->index;
-        if (t->adt->is_enum)
+        if (t->adt->is_enum && !layout.is_tagless)
             write_bytes(out, at, static_cast<uint64_t>(e.variant->value),
                         codegen::gen::scalar_size(t->adt->tag));
     }
@@ -142,7 +142,7 @@ bool CrateLowering::write_static_value(const Expression &e, Type *t,
         break;
     case Expression::Kind::Path:
         if (e.variant) {
-            if (t->adt->is_enum)
+            if (t->adt->is_enum && !program.layout_of(t).is_tagless)
                 write_bytes(out, at, static_cast<uint64_t>(e.variant->value),
                             codegen::gen::scalar_size(t->adt->tag));
             return true;

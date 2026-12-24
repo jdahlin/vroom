@@ -18,6 +18,7 @@ namespace rust
 struct Attributes {
     uint32_t derives = 0;
     bool keeps_name = false;
+    bool is_c = false; /* repr(C) */
 };
 
 class Parser
@@ -118,6 +119,7 @@ class Parser
     uint32_t position = 0;
     bool failed = false;
     bool no_struct = false;
+    static constexpr uint32_t deepest_nesting = 400;
     uint32_t depth = 0;
 };
 
