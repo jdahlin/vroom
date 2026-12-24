@@ -50,6 +50,23 @@ Template:
 
 ## Entries
 
+### 2026-12-24 A gather's mask not evaluated (found in review)
+- **Symptom**: in C, `_mm512_mask_i32gather_epi32(src, (calls++, 0xffff), at, p, 4)` left
+  `calls` at 0, at every level.
+- **Reduced**: that call; the source, the index and the base were evaluated.
+- **Root cause**: a gather whose mask is known to be all ones becomes the plain gather, and
+  `X86Operator::drops` names the arguments that are then evaluated only for what they do.
+  For a gather it named the source, argument 0, and not the mask, argument 3: the other
+  operators' dropped arguments all follow their operands, a gather's surround them.
+- **Why nothing caught it**: the tests of gathers pass constants.  C++ was right by another
+  way: it takes only a mask that is a constant expression.
+- **Fix and test**: `drops` names both; `vcc/gather-mask-evaluated` counts each argument of
+  the ymm and zmm forms (without the fix: one 0 among nine 1s).
+- **Class**: B (which arguments an operator reads is said twice: by the lowering that reads
+  them and by `drops`).
+- **Structure**: one table of each builtin's arguments (operand, dropped, constant), from which
+  both are made.
+
 ### 2026-12-24 A store behind a load is not seen in a loop
 - **Symptom**: none in a project; found by a review of the pass, before it reached main.
 - **Reduced**: a loop whose block reads all 16 bytes of an object, then writes the upper 8,
