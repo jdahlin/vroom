@@ -22,6 +22,10 @@ class ArgumentDependentLookup
                             LookupResult unqualified,
                             const ScratchFrame<Expression> &arguments,
                             bool performed = true);
+    ~ArgumentDependentLookup()
+    {
+        context.associated_types.truncate(known_types);
+    }
     ArgumentDependentLookup(const ArgumentDependentLookup &) = delete;
     ArgumentDependentLookup &
     operator=(const ArgumentDependentLookup &) = delete;
@@ -55,9 +59,12 @@ class ArgumentDependentLookup
     Name name;
     LookupResult unqualified;
     ScratchFrame<Scope> namespaces;
-    /* the function types whose entities are in it: one names another twice,
-       to any depth */
-    OwnedArray<Type> known_types;
+    /* the function types and specializations whose entities are in it, from
+       here on in context.associated_types: one names another twice, to any
+       depth */
+    uint32_t known_types;
+    /* whether `type` is one of them already (and is from now on) */
+    bool known(Type type);
     /* the namespace searched now (one past it), and where in it */
     uint32_t searched = 0;
     LookupResult::Iterator at;

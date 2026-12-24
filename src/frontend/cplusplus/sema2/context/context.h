@@ -670,13 +670,14 @@ class Context : public Diagnostics
     };
     OwnedArray<UsedInstantiation> used_instantiations;
     /* [basic.def.odr]/10: the functions and variables used before a
-       definition, and the functions whose type has no linkage
-       (rules/basic/linkage.cpp) */
+       definition (rules/basic/linkage.cpp) */
     struct UndefinedUse {
         DeclarationIndex entity;
         Location at;
     };
     OwnedArray<UndefinedUse> undefined_uses;
+    /* ... each once, its first use */
+    void used_undefined(Declaration entity, Location at);
     /* the using-declarations of the classes analysed now, by class: each
        name with the class or type its nested-name-specifier names; and the
        typedef-names of classes of the same name, which declare nothing */
@@ -689,7 +690,6 @@ class Context : public Diagnostics
     OwnedArray<ClassUsing> class_usings;
     /* `one` is the first of its class (and is kept) */
     bool first_in_class(const ClassUsing &one);
-    OwnedArray<DeclarationIndex> without_linkage;
     /* the unnamed classes a used function's template arguments name: their
        linkage is known, and no typedef-name gives them another */
     OwnedArray<DeclarationIndex> linkage_computed;
@@ -749,22 +749,23 @@ class Context : public Diagnostics
     /* the literals satisfaction_value() made for UnsatisfiedByAssignment, as
        they were made: ascending */
     OwnedArray<ExpressionIndex> false_by_assignment;
-    /* the assignments that made those constraints false, at the atomic
-       constraint: what a diagnostic of one explains
-       (TemplateRules::explain_assignments) */
-    struct FalseAssignment {
-        Location at;
-        Type to, from;
-    };
-    OwnedArray<FalseAssignment> false_assignments;
-    /* the function template deductions that failed by a constraint
-       unsatisfied by assignment, among the candidates of the overload
-       resolution under way (OverloadResolution sets it back) */
-    uint32_t deductions_failed_by_assignment = 0;
-    /* the atomic constraints found unsatisfied for a variable whose
-       ill-formed initializer was reported before: with one among its
-       candidates a call has none that is viable ([impl.clang]) */
-    uint32_t constraints_on_diagnosed = 0;
+    /* why constraints were not satisfied, since the operation that asks
+       (ConstraintFailuresSince) began: what its diagnostic says */
+    struct ConstraintFailures {
+        /* the assignments that made those constraints false, at the atomic
+           constraint (TemplateRules::explain_assignments) */
+        struct Assignment {
+            Location at;
+            Type to, from;
+        };
+        OwnedArray<Assignment> assignments;
+        /* the function template deductions that failed by such a constraint */
+        uint32_t deductions = 0;
+        /* the atomic constraints found unsatisfied for a variable whose
+           ill-formed initializer was reported before: with one among its
+           candidates a call has none that is viable ([impl.clang]) */
+        uint32_t on_diagnosed = 0;
+    } constraint_failures;
     /* [temp.inst]/4: the definition of a function "needed for constant
        evaluation" ([basic.def.odr]) and not instantiated yet, made by the
        layer above, which sets this */
@@ -1587,9 +1588,12 @@ class Context : public Diagnostics
         uint32_t parameter = 0;
     };
     Optional<DefaultArgumentOf> argument_of;
-    /* [temp.variadic]/7: whether a pack was named since the last statement
-       that names none unexpanded (what asks for the walk) */
+    /* [temp.variadic]/7: whether a pack was named in the declaration or
+       statement analysed now (what asks for the walk; PackNames) */
     bool pack_named = false;
+    /* [basic.lookup.argdep]/2: the types whose entities the lookups under way
+       have, each lookup's after those of the one it is made for */
+    OwnedArray<Type> associated_types;
     /* [basic.def.odr]/4: the names in lambda bodies of enclosing variables
        usable in constant expressions: whether each is an odr-use, which
        captures the variable, is known at the end of its body */

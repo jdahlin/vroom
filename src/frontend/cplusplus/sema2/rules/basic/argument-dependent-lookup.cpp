@@ -24,7 +24,8 @@ ArgumentDependentLookup::ArgumentDependentLookup(
     Context &context, Name name, LookupResult unqualified,
     const ScratchFrame<Expression> &arguments, bool performed)
     : context(context), name(name), unqualified(unqualified),
-      namespaces(context.scratch), at(LookupResult().end())
+      namespaces(context.scratch), known_types(context.associated_types.size()),
+      at(LookupResult().end())
 {
     if (!performed)
         return;
@@ -88,10 +89,8 @@ void ArgumentDependentLookup::associate(Type type)
         return;
     }
     if (auto function = type.as_function_type()) {
-        for (Type known : known_types)
-            if (known == type)
-                return;
-        known_types.append(type);
+        if (known(type))
+            return;
         for (Type parameter : function->parameter_types())
             associate(parameter);
         associate(function->return_type());
@@ -102,14 +101,21 @@ void ArgumentDependentLookup::associate(Type type)
         auto specialization = class_->specialization();
         if (!specialization)
             return;
-        for (Type known : known_types)
-            if (known == type.unqualified())
-                return;
-        known_types.append(type.unqualified());
-        associate_arguments(*specialization);
+        if (!known(type.unqualified()))
+            associate_arguments(*specialization);
     }
     if (auto enumeration = type.as_enumeration())
         associate_namespace_of(*enumeration);
+}
+
+bool ArgumentDependentLookup::known(Type type)
+{
+    OwnedArray<Type> &types = context.associated_types;
+    for (uint32_t i = known_types; i < types.size(); i++)
+        if (types[i] == type)
+            return true;
+    types.append(type);
+    return false;
 }
 
 bool ArgumentDependentLookup::associated(Scope region) const

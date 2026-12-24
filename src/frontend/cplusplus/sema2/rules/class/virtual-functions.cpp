@@ -34,22 +34,39 @@ void DeclarationRules::virt_specifiers(SyntaxElement seq,
    cv-qualification, and ref-qualifier (or absence of same) as Base::vf is
    declared, then Derived::vf overrides Base::vf"; [class.dtor]/13: a
    destructor overrides a base's virtual destructor: the nearest one of
-   each path into the bases of `of`, added to `out` */
-static void overridden_functions(Function f, Class of,
-                                 OwnedArray<Function> &out)
+   each path into the bases of `of`, added to `out`.  Gives a virtual
+   function met that `f` is an overload of only by [over.load]/2.3's rule,
+   one with a ref-qualifier and the other without */
+static Optional<Function> overridden_functions(Function f, Class of,
+                                               OwnedArray<Function> &out)
 {
+    Optional<Function> hidden;
+    Name name = f.name();
+    bool destroys = name.is_destructor();
+    ParameterList mine = f.parameters();
+    bool unqualified = mine.object_qualifiers().ref == RefQualifier::None;
     for (BaseClass base : of.bases()) {
         if (!base.base.is_polymorphic())
             continue;
         Optional<Function> found;
         for (Declaration d : base.base.members()) {
             auto candidate = d.as_function();
-            if (candidate && candidate->is_virtual() &&
-                same_virtual_signature(*candidate, f))
+            if (!candidate || !candidate->is_virtual() ||
+                (!destroys && candidate->name() != name))
+                continue;
+            if (same_virtual_signature(*candidate, f)) {
                 found = candidate;
+                continue;
+            }
+            ParameterList theirs = candidate->parameters();
+            if (!destroys && theirs.same_types(mine) &&
+                unqualified !=
+                    (theirs.object_qualifiers().ref == RefQualifier::None))
+                hidden = candidate;
         }
         if (!found) {
-            overridden_functions(f, base.base, out);
+            if (auto deeper = overridden_functions(f, base.base, out))
+                hidden = deeper;
             continue;
         }
         bool known = false;
@@ -58,50 +75,32 @@ static void overridden_functions(Function f, Class of,
         if (!known)
             out.append(*found);
     }
+    return hidden;
 }
 
-/* [impl.clang]: `f` hides a virtual function of a base of `of` that is an
-   overload of it only by [over.load]/2.3's rule, one with a ref-qualifier
-   and the other without: an error */
-static Checked hides_by_ref_qualifier(Context &context, Function f, Class of)
+/* [impl.clang]: `f` hides `hidden`, by its ref-qualifier or the other's
+   alone: an error */
+[[gnu::cold]] static Failed hides_by_ref_qualifier(Context &context, Function f,
+                                                   Function hidden)
 {
-    Failures failed;
-    ParameterList mine = f.parameters();
-    RefQualifier ref = mine.object_qualifiers().ref;
-    for (BaseClass base : of.bases()) {
-        if (!base.base.is_polymorphic() || failed)
-            continue;
-        if (Checked hidden = hides_by_ref_qualifier(context, f, base.base);
-            !hidden)
-            return hidden;
-        for (Declaration d : base.base.members()) {
-            auto hidden = d.as_function();
-            if (!hidden || !hidden->is_virtual() || failed ||
-                hidden->name() != f.name() || f.name().is_destructor() ||
-                !hidden->parameters().same_types(mine))
-                continue;
-            RefQualifier theirs = hidden->parameters().object_qualifiers().ref;
-            if ((ref == RefQualifier::None) == (theirs == RefQualifier::None))
-                continue;
-            if (ref != RefQualifier::None)
-                failed.add(context.ill_formed(
-                    f.where(), "over.load",
-                    "cannot overload a member function with ref-qualifier "
-                    "'{}' with a member function without a ref-qualifier",
-                    FunctionQualifiers{.ref = ref}));
-            else
-                failed.add(context.ill_formed(
-                    f.where(), "over.load",
-                    "cannot overload a member function without a "
-                    "ref-qualifier with a member function with "
-                    "ref-qualifier '{}'",
-                    FunctionQualifiers{.ref = theirs}));
-            context.note(hidden->where(), "previous declaration is here");
-        }
-    }
-    if (failed)
-        return failed.failed();
-    return done;
+    RefQualifier ref = f.parameters().object_qualifiers().ref;
+    RefQualifier theirs = hidden.parameters().object_qualifiers().ref;
+    Failed failed;
+    if (ref != RefQualifier::None)
+        failed = context.ill_formed(
+            f.where(), "over.load",
+            "cannot overload a member function with ref-qualifier "
+            "'{}' with a member function without a ref-qualifier",
+            FunctionQualifiers{.ref = ref});
+    else
+        failed =
+            context.ill_formed(f.where(), "over.load",
+                               "cannot overload a member function without a "
+                               "ref-qualifier with a member function with "
+                               "ref-qualifier '{}'",
+                               FunctionQualifiers{.ref = theirs});
+    context.note(hidden.where(), "previous declaration is here");
+    return failed;
 }
 
 /* [class.virtual]/8: a pointer or reference to a class, as a covariant
@@ -388,10 +387,9 @@ Checked DeclarationRules::instantiated_virtual_function(Context &context,
 {
     f.mark_virtual_written(context, pattern.is_virtual_written(),
                            pattern.is_override_written());
-    if (Checked checked = hides_by_ref_qualifier(context, f, of); !checked)
-        return checked;
     OwnedArray<Function> overridden;
-    overridden_functions(f, of, overridden);
+    if (auto hidden = overridden_functions(f, of, overridden))
+        return hides_by_ref_qualifier(context, f, *hidden);
     if (!pattern.is_virtual() && overridden.empty())
         return done;
     if (Checked checked = unconstrained(context, pattern); !checked)
@@ -415,10 +413,9 @@ Checked DeclarationRules::virtual_function(SyntaxElement id, Function f,
 {
     f.mark_virtual_written(context, static_cast<bool>(virtuals.virtual_),
                            static_cast<bool>(virtuals.override_));
-    if (Checked checked = hides_by_ref_qualifier(context, f, of); !checked)
-        return checked;
     OwnedArray<Function> overridden;
-    overridden_functions(f, of, overridden);
+    if (auto hidden = overridden_functions(f, of, overridden))
+        return hides_by_ref_qualifier(context, f, *hidden);
     /* [class.virtual]/2: "then Derived::vf overrides Base::vf" and is
        virtual whether or not it is so declared ([temp.dep]/3: a function
        of a dependent base is found where the class is instantiated) */

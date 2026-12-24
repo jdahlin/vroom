@@ -24,6 +24,7 @@
 #include "port/cpu.h"
 #include "frontend/pp/cxx.h"
 #include <array>
+#include <string_view>
 
 namespace cplusplus
 {
@@ -1574,7 +1575,8 @@ class Parser
     bool at_ignored_attribute_specifier();
     bool at_ignored_gnu_attribute_specifier();
     bool at_annotation(unsigned ahead);
-    bool at_named_lock(unsigned ahead);
+    bool at_annotation(unsigned ahead, std::string_view name);
+    bool at_named_lock(unsigned ahead, std::string_view name);
     NodeIndex gnu_attribute();
     bool is_gnu_namespace(unsigned ahead);
     bool has_gnu_meaning(unsigned scope, unsigned name);

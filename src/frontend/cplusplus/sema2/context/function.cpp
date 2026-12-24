@@ -33,6 +33,20 @@ void Declaration::add_symbol_attributes(Context &context,
         mark_internal(context);
 }
 
+void Declaration::mark_without_linkage(Context &context) const
+{
+    context.storage.declarations[slot].without_linkage = true;
+}
+
+void Context::used_undefined(Declaration entity, Location at)
+{
+    Storage::DeclarationRecord &record = get_declaration(entity);
+    if (record.used_undefined)
+        return;
+    record.used_undefined = true;
+    undefined_uses.append({.entity = entity.index(), .at = at});
+}
+
 void Declaration::mark_internal(Context &context) const
 {
     context.storage.declarations[slot].internal = true;

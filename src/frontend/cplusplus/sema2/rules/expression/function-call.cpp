@@ -694,7 +694,11 @@ Analysed<Expression> ExpressionRules::template_id_call(
         template_argument_items(written_id.arguments, &items);
     ScratchFrame<TemplateArgument> given(context.scratch);
     ExplicitEnds ends{};
-    bool others = argument_dependent && !dependent &&
+    /* (asked where one template alone is found: its arguments are errors) */
+    uint32_t templates = 0;
+    for (Declaration d : found)
+        templates += static_cast<uint32_t>(d.as_template().has_value());
+    bool others = argument_dependent && !dependent && templates == 1 &&
                   ArgumentDependentLookup(context, name, found, arguments)
                       .next()
                       .has_value();

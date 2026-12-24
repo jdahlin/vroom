@@ -450,6 +450,9 @@ class Declaration : public Handle<DeclarationIndex>
     /* [basic.link]/4: ... "and is not exported": its name has module
        linkage */
     bool has_module_linkage() const;
+    /* [basic.link]/8: a function of a type without linkage */
+    bool is_without_linkage() const;
+    void mark_without_linkage(Context &context) const;
     /* [dcl.link]/1: a function or variable declared with C language
        linkage */
     bool has_c_language_linkage() const;

@@ -1333,6 +1333,7 @@ friend-in-extern-c-class	compiles
 friend-member-function	compiles
 friend-member-parameter-access	compiles
 friend-member-template-of-specialization	compiles
+friend-not-static-member	compiles
 friend-operator-declared	compiles
 friend-qualified-class-names	compiles
 friend-qualified-definition	compiles

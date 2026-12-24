@@ -790,9 +790,6 @@ static bool names_parameter(Context &context,
     return named;
 }
 
-/* [dcl.fct]/2: `auto D1 ( parameters ) -> R` of a type-id: what the
-   noptr-abstract-declarator makes of R ([dcl.spec.auto]: the placeholder
-   stands for nothing else) */
 /* [dcl.spec.auto]/2, /6: "A program that uses a placeholder type in a
    context not explicitly allowed in this subclause is ill-formed" (clang's
    words) */
@@ -803,6 +800,9 @@ Failed DeclarationRules::placeholder_misplaced(SyntaxElement at,
                               placeholder_place);
 }
 
+/* [dcl.fct]/2: `auto D1 ( parameters ) -> R` of a type-id: what the
+   noptr-abstract-declarator makes of R ([dcl.spec.auto]: the placeholder
+   stands for nothing else) */
 Analysed<Type>
 DeclarationRules::trailing_type_id(SyntaxRef written,
                                    TrailingAbstractDeclarator abstract)

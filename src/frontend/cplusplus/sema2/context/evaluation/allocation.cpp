@@ -402,11 +402,12 @@ Evaluated Evaluator::end_lifetime(Expression e)
     /* (a destructor's calls may have moved the objects) */
     uint32_t place = *memory.find(at.number());
     memset(memory.view(place).mask + at.offset(), 0, layout->size);
-    if (Optional<uint32_t> element = memory.element_of(place, at.offset()))
-        if (layout->size == memory.allocation(place).stride)
-            memory.lifetime(place, *element) = 0;
-    memory.end_part(at.number(), at.offset(),
-                    static_cast<uint32_t>(layout->size));
+    Optional<uint32_t> element = memory.element_of(place, at.offset());
+    if (element && layout->size == memory.allocation(place).stride)
+        memory.lifetime(place, *element) = 0;
+    else
+        memory.end_part(at.number(), at.offset(),
+                        static_cast<uint32_t>(layout->size));
     /* (a whole object's, not a member's at its start) */
     Type held = context.bound_type(memory[place].block.type);
     if (!at.offset() && !held.as_array() &&

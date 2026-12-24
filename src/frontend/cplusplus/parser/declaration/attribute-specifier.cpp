@@ -59,16 +59,9 @@ bool parser_ignores(const char *name, size_t length)
 /* [impl.clang] an annotate attribute whose arguments have a rule to be asked:
    its string alone or with literals, each a constant expression, has none
    (the old analysis asks none) */
-bool Parser::at_annotation(unsigned ahead)
+bool Parser::at_annotation(unsigned ahead, std::string_view name)
 {
-    if (!tokens.files.behavior.sema2)
-        return false;
-    OwnedBuffer spelling;
-    tokens.spelling(position + ahead, spelling.get());
-    const char *name = {};
-    size_t length = 0;
-    attribute_name(spelling, &name, &length);
-    if (!name_is(name, length, "annotate"))
+    if (!tokens.files.behavior.sema2 || name != "annotate")
         return false;
     if (!at(PreprocessingOpOrPunc::LeftParenthesis, ahead + 1))
         return true;
@@ -80,22 +73,28 @@ bool Parser::at_annotation(unsigned ahead)
     return !literals;
 }
 
-/* [impl.clang] a thread-safety attribute of __attribute__ with arguments,
-   which name declarations */
-bool Parser::at_named_lock(unsigned ahead)
+bool Parser::at_annotation(unsigned ahead)
 {
-    if (!tokens.files.behavior.sema2 ||
-        !at(PreprocessingOpOrPunc::LeftParenthesis, ahead + 1) ||
-        at(PreprocessingOpOrPunc::RightParenthesis, ahead + 2))
+    if (!tokens.files.behavior.sema2)
         return false;
     OwnedBuffer spelling;
     tokens.spelling(position + ahead, spelling.get());
     const char *name = {};
     size_t length = 0;
     attribute_name(spelling, &name, &length);
-    return one_of(name, length, thread_safety) &&
-           !name_is(name, length, "capability") &&
-           !name_is(name, length, "lockable");
+    return at_annotation(ahead, {name, length});
+}
+
+/* [impl.clang] a thread-safety attribute of __attribute__ with arguments,
+   which name declarations */
+bool Parser::at_named_lock(unsigned ahead, std::string_view name)
+{
+    if (!tokens.files.behavior.sema2 ||
+        !at(PreprocessingOpOrPunc::LeftParenthesis, ahead + 1) ||
+        at(PreprocessingOpOrPunc::RightParenthesis, ahead + 2))
+        return false;
+    return name != "capability" && name != "lockable" &&
+           one_of(name.data(), name.size(), thread_safety);
 }
 
 /*
@@ -145,8 +144,8 @@ bool Parser::at_ignored_attribute_specifier()
         bool vendor = ns_length && (name_is(ns, ns_length, "clang") ||
                                     name_is(ns, ns_length, "_Clang") ||
                                     name_is(ns, ns_length, "gnu"));
-        bool ignored =
-            vendor && parser_ignores(name, length) && !at_annotation(i);
+        bool ignored = vendor && parser_ignores(name, length) &&
+                       !at_annotation(i, {name, length});
         if (!ignored && ns_length && name_is(ns, ns_length, "gsl"))
             ignored = name_is(name, length, "Owner") ||
                       name_is(name, length, "Pointer");
@@ -206,7 +205,8 @@ bool Parser::at_ignored_gnu_attribute_specifier()
         const char *name = {};
         size_t length = 0;
         attribute_name(spelling, &name, &length);
-        if (at_annotation(i) || at_named_lock(i) ||
+        if (at_annotation(i, {name, length}) ||
+            at_named_lock(i, {name, length}) ||
             (!parser_ignores(name, length) &&
              gnu_attribute_of_any_target(tokens.files.behavior, name, length)))
             return false;

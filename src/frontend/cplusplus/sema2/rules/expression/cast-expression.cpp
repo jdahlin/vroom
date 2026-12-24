@@ -191,10 +191,6 @@ bool ExpressionRules::related_at_instantiation(Expression operand, Type to)
            (target->is_pattern() && target->dependent_base_count());
 }
 
-/* [expr.cast]/4: "The conversions performed by" a static_cast or a
-   reinterpret_cast (each alone, or followed by a const_cast) "can be
-   performed using the cast notation"; `kinds` says which a cast may
-   perform */
 /* [dcl.enum]/6: an enumeration whose underlying type is not fixed is
    incomplete before "the closing } of its enum-specifier" */
 Checked ExpressionRules::enumeration_complete(Location at, Type type)
@@ -210,6 +206,10 @@ Checked ExpressionRules::enumeration_complete(Location at, Type type)
     return failed;
 }
 
+/* [expr.cast]/4: "The conversions performed by" a static_cast or a
+   reinterpret_cast (each alone, or followed by a const_cast) "can be
+   performed using the cast notation"; `kinds` says which a cast may
+   perform */
 Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
                                                           Expression operand,
                                                           WrittenCast kinds)

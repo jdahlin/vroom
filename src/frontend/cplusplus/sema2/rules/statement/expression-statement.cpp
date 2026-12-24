@@ -43,8 +43,6 @@ StatementRules::expression_statement(ExpressionStatement written)
         if (!value)
             return value.failure();
     }
-    if (!context.lambda_closure)
-        context.pack_named = false;
     if (context.binary_count() != binaries) {
         InitializationRules(context).check_full_expression(*value);
         unused_result(*value);

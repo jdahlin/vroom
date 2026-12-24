@@ -210,6 +210,10 @@ TemplateRules::non_dependent_convert(Template of,
         Type to = parameter.type;
         if (auto reference = to.as_reference())
             to = reference->referred();
+        else if (context.unqualified(argument.type()) ==
+                     context.unqualified(to) &&
+                 !to.as_class())
+            continue;
         auto user = converts_by_user(argument.type(), context.unqualified(to));
         if (!user)
             return user;
@@ -519,7 +523,7 @@ TemplateRules::deduced_specialization(Template of,
         if (!satisfied)
             return satisfied.failure();
         if (!holds(*satisfied)) {
-            context.deductions_failed_by_assignment +=
+            context.constraint_failures.deductions +=
                 *satisfied == Satisfaction::UnsatisfiedByAssignment;
             return Optional<Function>();
         }

@@ -731,16 +731,21 @@ struct Storage {
     struct DeclarationRecord {
         Name name;
         Location where;
-        bool defined = false;
+        bool defined : 1 = false;
         /* [basic.link]/3: internal linkage (a function or variable) */
-        bool internal = false;
+        bool internal : 1 = false;
         /* [dcl.link]/1: C language linkage (of a function or variable) */
-        bool c_language = false;
+        bool c_language : 1 = false;
         /* [module.unit]/7: a namespace's member, attached to the named
            module, and [module.interface]/2: exported by its first
            declaration */
-        bool attached = false;
-        bool exported = false;
+        bool attached : 1 = false;
+        bool exported : 1 = false;
+        /* [basic.link]/8: a function whose type has no linkage */
+        bool without_linkage : 1 = false;
+        /* [basic.def.odr]/10: used before a definition
+           (Context::undefined_uses has its first use) */
+        bool used_undefined : 1 = false;
         /* [class.access]: a member's MemberAccess, and 8 when an
            access-specifier gave it (0: public, of no class) */
         uint8_t access = 0;

@@ -58,12 +58,13 @@ Optional<Function> DeclarationRules::earlier_function(Scope target, Name name,
             function && function->parameters() == parameters)
             earlier = function;
     /* (a template's own, which each instantiation declares again, is found
-       in its block alone) */
-    for (Declaration here : context.declarations_here(name))
-        if (auto function = here.as_function();
-            function && !function->object_class() &&
-            function->parameters() == parameters)
-            earlier = function;
+       in its block alone; a friend declaration's scope is its class, whose
+       members it does not declare again) */
+    if (context.scope().kind() != ScopeKind::Class)
+        for (Declaration here : context.declarations_here(name))
+            if (auto function = here.as_function();
+                function && function->parameters() == parameters)
+                earlier = function;
     if (!earlier)
         earlier = context.hidden_friend(target, name, parameters);
     return earlier;

@@ -682,7 +682,7 @@ TemplateRules::guide_holds(Template guide,
         if (!satisfied)
             return satisfied.failure();
         holds = sema2::holds(*satisfied);
-        context.deductions_failed_by_assignment +=
+        context.constraint_failures.deductions +=
             *satisfied == Satisfaction::UnsatisfiedByAssignment;
     }
     if (holds && obligations) {

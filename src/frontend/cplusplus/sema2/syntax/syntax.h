@@ -2577,8 +2577,6 @@ inline SyntaxElement nested_requirement_expression(NestedRequirement d)
     }
     return {};
 }
-/* [temp.concept]/1: a concept-definition's constraint-expression, the
-   element after `=` (a token when it is one) */
 /* [ext:clang_later_edition_features]: the attributes after its name */
 inline SyntaxElement concept_attributes(ConceptDefinition d)
 {
@@ -2592,6 +2590,8 @@ inline SyntaxElement concept_attributes(ConceptDefinition d)
     }
     return {};
 }
+/* [temp.concept]/1: a concept-definition's constraint-expression, the
+   element after `=` (a token when it is one) */
 inline SyntaxElement concept_constraint(ConceptDefinition d)
 {
     bool equal = false;

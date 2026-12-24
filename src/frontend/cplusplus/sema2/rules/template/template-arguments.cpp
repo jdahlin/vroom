@@ -432,7 +432,8 @@ Analysed<bool> TemplateRules::defaulted(Template of,
     return true;
 }
 
-/* [temp.arg]: the arguments `written` for `of`'s parameters, in order */
+/* how many of `of`'s parameters `written`, after `first` others, leaves to
+   their default arguments (0: not known, of an expansion) */
 uint16_t DeclarationRules::defaulted_arguments(
     Template of, const ScratchFrame<SyntaxElement> &written, uint32_t first)
 {
@@ -446,6 +447,7 @@ uint16_t DeclarationRules::defaulted_arguments(
     return static_cast<uint16_t>(of.parameter_count() - given);
 }
 
+/* [temp.arg]: the arguments `written` for `of`'s parameters, in order */
 Checked DeclarationRules::template_arguments(
     Template of, const ScratchFrame<SyntaxElement> &written, SyntaxElement at,
     ScratchFrame<TemplateArgument> *out, bool leading, uint32_t first)
@@ -671,8 +673,6 @@ DeclarationRules::dependent_arguments(SyntaxElement list, Optional<Template> of)
     return context.elements(made).index();
 }
 
-/* one template-argument, for `of`'s parameter `i` (`unknown`: for one not
-   known yet, of no template perhaps), added to `out`, the ones before it */
 /* [ext:clang_later_edition_features] CWG2450: a braced-init-list initializes
    a non-type template-parameter of a type known here */
 Checked DeclarationRules::braced_template_argument(
@@ -737,6 +737,8 @@ Checked DeclarationRules::braced_template_argument(
     return done;
 }
 
+/* one template-argument, for `of`'s parameter `i` (`unknown`: for one not
+   known yet, of no template perhaps), added to `out`, the ones before it */
 Checked DeclarationRules::template_argument(Optional<Template> of, uint32_t i,
                                             SyntaxElement argument,
                                             bool unknown,

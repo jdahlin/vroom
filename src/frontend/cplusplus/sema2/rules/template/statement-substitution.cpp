@@ -159,8 +159,6 @@ bool Substitution::deduces_return() const
     return f && f->declared_return_type().has_placeholder();
 }
 
-/* [dcl.spec.auto]/1: a variable whose placeholder type this instantiation
-   deduces: its type, and its initializer converted to it */
 /* [dcl.spec.auto]/4: "the expression-list shall be a single
    assignment-expression", once its expansion is instantiated */
 Analysed<Expression> Substitution::deducing(Expression pattern, Location at,
@@ -196,6 +194,8 @@ Analysed<Expression> Substitution::deducing(Expression pattern, Location at,
                               name);
 }
 
+/* [dcl.spec.auto]/1: a variable whose placeholder type this instantiation
+   deduces: its type, and its initializer converted to it */
 Analysed<Substitution::Deduced> Substitution::deduced(Variable pattern)
 {
     Location at = pattern.where();

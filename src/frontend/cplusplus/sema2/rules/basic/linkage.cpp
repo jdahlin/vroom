@@ -83,7 +83,7 @@ void LinkageRules::declared(Function function)
     if (!unnamed && !internal)
         return;
     if (!Declaration(function).has_c_language_linkage())
-        context.without_linkage.append(function.index());
+        Declaration(function).mark_without_linkage(context);
     if (unnamed)
         Declaration(function).mark_internal(context);
 }
@@ -169,7 +169,7 @@ void LinkageRules::use(Declaration used, Location at)
         (variable->specialization() || variable->instantiated_from() ||
          (variable->is_potentially_constant() && variable->initializer())))
         return;
-    context.undefined_uses.append({.entity = used.index(), .at = at});
+    context.used_undefined(used, at);
 }
 
 /* the definition `entity`, a function template's specialization, would be
@@ -267,17 +267,12 @@ void LinkageRules::check_used()
     /* (after an error the definition may be one that was not made) */
     if (context.errors())
         return;
-    for (uint32_t i = 0; i < context.undefined_uses.size(); i++) {
-        Context::UndefinedUse use = context.undefined_uses[i];
+    for (Context::UndefinedUse use : context.undefined_uses) {
         Declaration entity = context.declaration(use.entity);
-        bool earlier = false;
-        for (uint32_t j = 0; j < i; j++)
-            earlier = earlier || context.undefined_uses[j].entity == use.entity;
-        if (earlier || !lacks_definition(entity))
+        if (!lacks_definition(entity))
             continue;
-        bool without_linkage = type_without_linkage(entity);
-        for (DeclarationIndex one : context.without_linkage)
-            without_linkage = without_linkage || one == use.entity;
+        bool without_linkage =
+            entity.is_without_linkage() || type_without_linkage(entity);
         bool inline_ = false;
         if (auto function = entity.as_function())
             inline_ = function->is_inline() && !function->specialization();

@@ -329,7 +329,7 @@ class TemplateRules
        false one is a concept-id false by one */
     bool explained_by_assignment(Expression failed);
     /* clang's errors of the assignments recorded from `start` on
-       (context.false_assignments), forgotten then */
+       (context.constraint_failures.assignments), forgotten then */
     void explain_assignments(uint32_t start);
     /* [temp.names]/7: "the associated constraints ([temp.constr.decl])
        of the constrained template shall be satisfied
@@ -997,10 +997,10 @@ class Substitution
        that do not depend, of a member template of a current instantiation:
        the instance's specialization becomes current too */
     Checked member_specialization(Declaration named);
+    void instantiates_closure(Closure closure);
     /* [temp.mem]/1: a member template of a class template's
        specialization: the class's parameters, of depth `outer_depth`,
        replaced by `outer_arguments` too */
-    void instantiates_closure(Closure closure);
     void enclosing(uint16_t outer_depth, Specialization outer_arguments)
     {
         outers.append({.depth = outer_depth, .arguments = outer_arguments});
@@ -1163,11 +1163,11 @@ class Substitution
     [[gnu::noinline]] Analysed<Expression>
     variable_template_id(Expression pattern);
     [[gnu::noinline]] Analysed<Expression> type_trait(Expression pattern);
-    /* a list's arguments from the `from`th on, in order, none arranged:
-       whether each is valid */
     [[gnu::noinline]] Analysed<Satisfaction>
     constrained_defaults(Expression constraint,
                          ScratchFrame<TemplateArgument> &made);
+    /* a list's arguments from the `from`th on, in order, none arranged:
+       whether each is valid */
     Analysed<bool> each_argument(Specialization of, uint32_t from,
                                  ArgumentMatching matching,
                                  ScratchFrame<TemplateArgument> &made);

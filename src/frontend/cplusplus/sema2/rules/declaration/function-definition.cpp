@@ -923,7 +923,8 @@ Analysed<Statement> DeclarationRules::function_body_statement(
     if (defined)
         returns = static_cast<bool>(constexpr_result(
             Function(*defined),
-            body && syntax::statements_parsed(context.scratch, written)));
+            body && (!context.after_syntax_errors ||
+                     syntax::statements_parsed(context.scratch, written))));
     /* [dcl.fct.def.general]: the definition gives the function its body,
        and its parameters' names */
     if (body && defined) {

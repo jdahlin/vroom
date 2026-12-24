@@ -16,6 +16,7 @@
 #include "statements.h"
 #include "../declaration/declarations.h"
 #include "../basic/name-lookup.h"
+#include "../template/unexpanded-packs.h"
 
 namespace cplusplus::sema2
 {
@@ -23,6 +24,7 @@ namespace cplusplus::sema2
 Analysed<Statement> StatementRules::statement(syntax::Statement written)
 {
     using Result = Analysed<sema2::Statement>;
+    PackNames own(context);
     return written.visit(Overloaded{
         [&](syntax::Statement s) -> Result {
             if (auto untyped = syntax::untyped_declaration(s); untyped.first) {

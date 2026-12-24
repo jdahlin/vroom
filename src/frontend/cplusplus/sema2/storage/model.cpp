@@ -1738,6 +1738,11 @@ bool Declaration::is_attached_to_module() const
     return home->declarations[slot].attached;
 }
 
+bool Declaration::is_without_linkage() const
+{
+    return home->declarations[slot].without_linkage;
+}
+
 bool Declaration::has_module_linkage() const
 {
     const Storage::DeclarationRecord &record = home->declarations[slot];

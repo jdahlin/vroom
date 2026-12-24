@@ -508,7 +508,6 @@ class ExpressionRules
                                            BinaryOperands parts, bool and_);
     Analysed<Expression> logical_values(Location at, bool and_, Expression left,
                                         Expression right);
-    /* [expr.comma] */
     /* (pack-expressions.cpp) */
   public:
     Analysed<Expression> pack_expansion(SyntaxElement ellipsis,
@@ -524,6 +523,7 @@ class ExpressionRules
     Analysed<Expression> fold_expression(FoldExpression written);
     Analysed<Expression> sizeof_pack(SyntaxElement written,
                                      SyntaxElement identifier);
+    /* [expr.comma] */
     Analysed<Expression> comma_values(Location at, Expression left,
                                       Expression right);
     Analysed<Expression> comma_operation(SyntaxElement written,
@@ -700,11 +700,11 @@ class ExpressionRules
     /* [expr.throw]; ... of the analysed operand */
     Analysed<Expression> throw_expression(ThrowExpression written);
     Analysed<Expression> throw_value(Location at, Expression operand);
-    /* [basic.lookup.qual]/6: the class of a qualified destructor's name */
     Analysed<Type> scalar_qualified(Location at, syntax::DestructorName name,
                                     Type object);
     Analysed<Type> second_type_name(syntax::DestructorName name,
                                     const QualifyingScalar &first);
+    /* [basic.lookup.qual]/6: the class of a qualified destructor's name */
     Analysed<Type> destroyed_qualified(const Qualifier &qualifier,
                                        SyntaxElement last,
                                        Optional<QualifiedRegion> searched,
@@ -918,13 +918,13 @@ class ExpressionRules
                            SyntaxElement callee, Location place, Name name,
                            const ScratchFrame<Expression> &arguments,
                            const ScratchFrame<SyntaxElement> &written);
-    /* [impl.clang]: a call of the builtin `name` names, none when it names
-       none; `callee` and `written` empty in an instantiation */
     Checked trap_string(Location place, Expression string);
     [[gnu::cold]] Failed
     wrong_argument_count(const BuiltinDescriptor &builtin, uint32_t given,
                          const ScratchFrame<SyntaxElement> &written,
                          Location closing);
+    /* [impl.clang]: a call of the builtin `name` names, none when it names
+       none; `callee` and `written` empty in an instantiation */
     Analysed<Optional<Expression>>
     builtin_call(SyntaxElement callee, Location place, Name name,
                  const ScratchFrame<Expression> &arguments,

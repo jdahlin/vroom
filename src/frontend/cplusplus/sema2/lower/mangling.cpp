@@ -1800,9 +1800,8 @@ void Mangler::unqualified_name_without_tags(Declaration entity)
     if (internal && !entity.scope().in_unnamed_namespace())
         names_unit_local = true;
     /* ([impl.clang]: one internal by its type alone is not named so) */
-    if (internal && entity.as_function())
-        for (DeclarationIndex one : context.without_linkage)
-            internal = internal && !(one == entity.index());
+    if (entity.is_without_linkage())
+        internal = false;
     if (entity.name().is_allocation()) {
         writer.write(allocation_name(entity.name()));
         return;

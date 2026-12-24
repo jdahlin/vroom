@@ -1393,6 +1393,14 @@ DeclarationRules::type_parameter(syntax::TypeParameter written,
     return done;
 }
 
+static Location parameter_at(const Context &context, SyntaxElement written,
+                             SyntaxElement id)
+{
+    if (id)
+        return context.location(id);
+    return context.location(written);
+}
+
 /*
  * [temp.param]/1: a non-type template-parameter is a parameter-declaration
  *
@@ -1405,14 +1413,6 @@ DeclarationRules::type_parameter(syntax::TypeParameter written,
  * a declarator that is an identifier alone; the default argument is not
  * analysed: it may name earlier parameters
  */
-static Location parameter_at(const Context &context, SyntaxElement written,
-                             SyntaxElement id)
-{
-    if (id)
-        return context.location(id);
-    return context.location(written);
-}
-
 Checked DeclarationRules::non_type_parameter(
     syntax::ParameterDeclaration written,
     ScratchFrame<TemplateParameter> *parameters)
@@ -2363,10 +2363,6 @@ static bool same_parameter_types(ParameterList here, ParameterList there)
     return true;
 }
 
-/* [temp.over.link]/1: "It is possible to overload function templates so
-   that two different function template specializations have the same
-   type": until their signatures are compared, a function template with
-   parameters is analysed only as the first declaration of its name */
 /* [temp.param]/15: "A template-parameter shall not be given default
    arguments by two different declarations in the same scope." */
 static Checked one_default_each(Context &context,

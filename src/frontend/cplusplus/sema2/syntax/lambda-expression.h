@@ -121,8 +121,6 @@ inline void lambda_specifiers(SyntaxRef written, LambdaSpecifiers *out)
     }
 }
 
-/* [dcl.spec.auto]/2: a parameter-declaration's decl-specifier auto, whose
-   parameter makes a generic lambda or an abbreviated function template */
 /* [dcl.fct]/2: a parameter whose declarator has a trailing-return-type: its
    auto is that function's */
 inline bool has_trailing_return(ParameterDeclaration written)
@@ -133,6 +131,8 @@ inline bool has_trailing_return(ParameterDeclaration written)
             TrailingAbstractDeclarator::accepts(d.kind()));
 }
 
+/* [dcl.spec.auto]/2: a parameter-declaration's decl-specifier auto, whose
+   parameter makes a generic lambda or an abbreviated function template */
 inline SyntaxElement placeholder_parameter(ParameterDeclaration written)
 {
     SyntaxElement found;

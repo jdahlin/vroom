@@ -40,7 +40,7 @@ class CoroutineRules
     static Checked wrapper(Context &context, Function function);
 
   private:
-    /* the keyword at `written`, as clang's messages quote it */
+    /* the keyword analysed, as clang's messages quote it */
     const char *keyword = "co_await";
     /* the keyword's operand in a template, made again by each instantiation */
     Expression suspend(CoroutineKeyword which, Optional<Expression> operand);

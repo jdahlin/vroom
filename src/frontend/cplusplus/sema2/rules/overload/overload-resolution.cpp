@@ -510,9 +510,6 @@ Failed OverloadResolution::object_not_bound(Function f)
     return failed;
 }
 
-/* [dcl.fct.def.delete]/2: "the program is ill-formed" when the best
-   viable function is deleted ([over.match.best]/3 has chosen it); clang
-   notes every candidate, the viable ones first */
 /* the operator of an operator-function-id, as clang writes it */
 static const char *operator_text(Name name)
 {
@@ -521,6 +518,9 @@ static const char *operator_text(Name name)
     return preprocessing_op_or_punc_spelling(name.operator_token());
 }
 
+/* [dcl.fct.def.delete]/2: "the program is ill-formed" when the best
+   viable function is deleted ([over.match.best]/3 has chosen it); clang
+   notes every candidate, the viable ones first */
 Failed OverloadResolution::deleted_chosen(Function chosen,
                                           const Attempt &attempt)
 {
@@ -927,13 +927,13 @@ Checked OverloadResolution::append_sequences(
    assignment that a candidate's constraint asked about */
 Failed OverloadResolution::unexplained(Failed failed)
 {
-    bool assignment = context.deductions_failed_by_assignment != assignments;
+    bool assignment = failures.any_deduction();
     for (Candidate c : candidates)
         assignment = assignment || c.function.satisfied() ==
                                        Satisfaction::UnsatisfiedByAssignment;
     if (!assignment || context.is_trapping())
         return failed;
-    TemplateRules(context).explain_assignments(explained);
+    TemplateRules(context).explain_assignments(failures.first_assignment());
     return failed;
 }
 
@@ -959,7 +959,7 @@ Analysed<Optional<Function>> OverloadResolution::choose(Attempt &attempt)
     if (!attempt.rows.found)
         return attempt.rows.found.failure();
     uint32_t viable_count = attempt.size();
-    if (context.constraints_on_diagnosed != diagnosed)
+    if (failures.any_on_diagnosed())
         return unexplained(this->none_viable(none_viable, attempt));
     if (!viable_count && !of_guides && !name.is_constructor() &&
         !name.is_operator() && candidates.size() == 1 &&

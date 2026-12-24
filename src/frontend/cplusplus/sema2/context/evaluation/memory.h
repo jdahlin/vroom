@@ -85,10 +85,12 @@ class ConstantMemory
     }
     void begin_part(uint32_t object, uint32_t offset, uint32_t size)
     {
-        for (EndedPart &part : ended_parts)
-            if (part.object == object && part.offset >= offset &&
-                part.end <= offset + size)
-                part.end = part.offset;
+        uint32_t kept = 0;
+        for (EndedPart part : ended_parts)
+            if (part.object != object || part.offset < offset ||
+                part.end > offset + size)
+                ended_parts[kept++] = part;
+        ended_parts.resize(kept);
     }
     /* whether those bytes are of a destroyed subobject */
     bool part_ended(uint32_t object, uint32_t offset, uint32_t size) const

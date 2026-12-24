@@ -47,11 +47,6 @@ static const char *storage_class_spelling(StorageClass kind)
 static bool defines_no_default(Context &context,
                                const DeclaratorMeaning &meaning);
 
-/* [class.friend]/3: "If the type specifier in a friend declaration
-   designates a (possibly cv-qualified) class type, that class is declared
-   as a friend; otherwise, the friend declaration is ignored"; /8: "No
-   storage-class-specifier shall appear in the decl-specifier-seq of a
-   friend declaration" (clang: of a function, virtual neither) */
 void DeclarationRules::befriend_type(SyntaxElement written, Type type)
 {
     Class befriending = *context.scope().owner()->as_class();
@@ -163,6 +158,11 @@ static bool only_friend(Context &context, syntax::MemberSimpleDeclaration of,
     return !failed;
 }
 
+/* [class.friend]/3: "If the type specifier in a friend declaration
+   designates a (possibly cv-qualified) class type, that class is declared
+   as a friend; otherwise, the friend declaration is ignored"; /8: "No
+   storage-class-specifier shall appear in the decl-specifier-seq of a
+   friend declaration" (clang: of a function, virtual neither) */
 void DeclarationRules::friend_declaration(
     syntax::MemberSimpleDeclaration written, Type type,
     const DeclSpecifiers &flags, const ScratchFrame<SyntaxElement> &declarators)

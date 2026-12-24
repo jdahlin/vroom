@@ -149,7 +149,7 @@ Analysed<Optional<Expression>>
 DeclarationRules::static_assert_kept(StaticAssertDeclaration written)
 {
     SyntaxElement condition = syntax::static_assert_condition(written);
-    uint32_t explained = context.false_assignments.size();
+    uint32_t explained = context.constraint_failures.assignments.size();
     auto analysed = [&] {
         /* (manifestly constant-evaluated, [expr.const]/14: its consteval
            calls are no immediate invocations of their own) */

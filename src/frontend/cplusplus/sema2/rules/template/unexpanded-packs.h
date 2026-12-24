@@ -22,6 +22,30 @@ Checked unexpanded_in(Context &context, const UnexpandedPacks &packs,
    expansion of them, or of none */
 void left_to_expansion(Context &context, Closure closure, Expression captured);
 
+/* the names of packs in a declaration or statement of its own: what is
+   around it asks for no walk because of them, but a lambda-expression, which
+   the pack is left to */
+class PackNames
+{
+  public:
+    explicit PackNames(Context &context)
+        : context(context), before(context.pack_named)
+    {
+        context.pack_named = false;
+    }
+    ~PackNames()
+    {
+        context.pack_named =
+            before || (context.lambda_closure && context.pack_named);
+    }
+    PackNames(const PackNames &) = delete;
+    PackNames &operator=(const PackNames &) = delete;
+
+  private:
+    Context &context;
+    bool before;
+};
+
 template <class Pattern>
 Checked expanded(Context &context, Pattern pattern, Location at,
                  const char *what)

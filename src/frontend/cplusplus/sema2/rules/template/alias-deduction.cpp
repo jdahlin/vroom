@@ -160,7 +160,7 @@ Analysed<bool> ClassDeduction::deducible(Template alias, Template of, Type from,
         if (!satisfied)
             return satisfied.failure();
         if (!holds(*satisfied)) {
-            context.deductions_failed_by_assignment +=
+            context.constraint_failures.deductions +=
                 *satisfied == Satisfaction::UnsatisfiedByAssignment;
             return false;
         }

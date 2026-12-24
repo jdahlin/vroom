@@ -268,12 +268,8 @@ NodeIndex Parser::auto_type_misplaced(TokenIndex at)
    certainly a type ([impl.clang] sema says that the keyword is missing) */
 bool Parser::type_argument_follows()
 {
-    unsigned end = angle_group_end(0);
-    if (!end || at(PreprocessingOpOrPunc::ColonColon, end))
-        return false;
-    if (at(PreprocessingOpOrPunc::Greater, 1))
-        return true;
-    bool type = false;
+    bool type = at(PreprocessingOpOrPunc::Greater, 1);
+    bool certainly = type;
     if (peek(1).kind == TokenKind::Identifier) {
         NameKind kind =
             names.lookup_unqualified(tokens.identifier(position + 1));
@@ -283,12 +279,16 @@ bool Parser::type_argument_follows()
         if (k == StandardKeyword::Const || k == StandardKeyword::Volatile ||
             k == StandardKeyword::Class || k == StandardKeyword::Struct ||
             k == StandardKeyword::Union || k == StandardKeyword::Enum)
-            return true;
-        type = is_simple_type_keyword(k);
+            certainly = true;
+        type = type || is_simple_type_keyword(k);
     }
-    return type && !at(PreprocessingOpOrPunc::LeftParenthesis, 2) &&
-           !at(PreprocessingOpOrPunc::LeftBrace, 2) &&
-           !at(PreprocessingOpOrPunc::ColonColon, 2);
+    if (!certainly && (!type || at(PreprocessingOpOrPunc::LeftParenthesis, 2) ||
+                       at(PreprocessingOpOrPunc::LeftBrace, 2) ||
+                       at(PreprocessingOpOrPunc::ColonColon, 2)))
+        return false;
+    /* (the scan to its end last: `a.n < b` is common) */
+    unsigned end = angle_group_end(0);
+    return end && !at(PreprocessingOpOrPunc::ColonColon, end);
 }
 
 /*

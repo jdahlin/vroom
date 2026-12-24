@@ -718,10 +718,10 @@ class DeclarationRules
     /* [class.mem]/6: of the members of a class now complete */
     void deferred_exceptions(const OwnedArray<DeferredException> &deferred);
     void overriders_no_laxer(Class of);
-    /* whether d1 of `d1 ( parameter-declaration-clause )` is the
-       declarator-id, so that a function is declared */
     [[gnu::cold]] Failed qualified_member(QualifiedId written);
     SyntaxElement extra_qualification(QualifiedId written);
+    /* whether d1 of `d1 ( parameter-declaration-clause )` is the
+       declarator-id, so that a function is declared */
     bool declares_function(SyntaxElement d1);
     /* [expr.prim.this]/2: the type of `*this` in a declarator of
        parameters `list` */
@@ -999,24 +999,19 @@ class DeclarationRules
     Checked parameter_not_redeclared(SyntaxElement id);
     Checked controlling_not_redeclared(SyntaxElement id);
 
-  public:
-    /* [temp.inst]/3: a class template's member enumeration `pattern`,
-       declared in the current scope of a specialization */
-
-  private:
     void unnamed_namespace_definition(UnnamedNamespaceDefinition written);
-    /* [basic.link]/6: the member of the innermost enclosing namespace a
-       block-scope declaration names (block-declaration.cpp) */
     /* [namespace.memdef]/3: the function of `name` and `parameters` that
        `target` has, a friend's not yet declared there too
        (block-declaration.cpp) */
     Optional<Function> earlier_function(Scope target, Name name,
                                         ParameterList parameters);
+    static void members_named_as_class(Context &context, Class defined);
     /* [over.load]/2.1, [dcl.constexpr]/1, [except.spec]: a friend or
        block-scope declaration of `earlier` agrees with it */
-    static void members_named_as_class(Context &context, Class defined);
     Checked redeclares(SyntaxElement id, Function earlier, Type returns,
                        ParameterList parameters, ConstexprKind constexpr_);
+    /* [basic.link]/6: the member of the innermost enclosing namespace a
+       block-scope declaration names (block-declaration.cpp) */
     Analysed<Function> block_function(const DeclaratorMeaning &meaning,
                                       Type returns,
                                       const DeclSpecifiers &specifiers);

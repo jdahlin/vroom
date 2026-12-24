@@ -60,7 +60,14 @@ bool Parser::structured_binding_follows()
    to 'auto'") */
 bool Parser::structured_binding_after_pointers()
 {
-    if (!at_ptr_operator())
+    /* (seen of the tokens for the operators * & &&: a [ after them) */
+    unsigned i = 0;
+    while (at(PreprocessingOpOrPunc::Star, i) ||
+           at(PreprocessingOpOrPunc::Ampersand, i) ||
+           at(PreprocessingOpOrPunc::AmpersandAmpersand, i))
+        i++;
+    if (!at_ptr_operator() ||
+        (at_identifier(i) && !at(PreprocessingOpOrPunc::ColonColon, i + 1)))
         return false;
     TentativeParse attempt(*this);
     while (!failed() && at_ptr_operator()) {
