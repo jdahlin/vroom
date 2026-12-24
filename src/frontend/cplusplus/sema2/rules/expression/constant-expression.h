@@ -24,6 +24,9 @@ class ConstantExpressionRules
     /* [expr.const]: the value of a constant expression */
     Analysed<Optional<ConstantValue>> evaluate(Expression prvalue,
                                                Report report);
+    /* ... of one that is not manifestly constant-evaluated */
+    Analysed<Optional<ConstantValue>> evaluate_operand(Expression prvalue,
+                                                       Report report);
     /* ... of any constant expression ([expr.const]/11): a glvalue's is the
        ConstantAddress it designates, a class prvalue's its kept object */
     Analysed<Optional<ConstantValue>> result(Expression e, Report report);
@@ -41,6 +44,9 @@ class ConstantExpressionRules
     /* ... of a consteval constructor's call, which stays */
     Analysed<Expression>
     immediate_construction(Location place, Expression construction, Function f);
+    /* ... of the implicitly-defined default constructor of `c`, which a
+       default member initializer makes an immediate function */
+    Checked immediate_default(Location place, Class c);
     /* [dcl.constexpr]/10, [expr.const]/2: whether the initialization of
        `variable` with `init` is constant (explain() says why not); its
        value is then the variable's */
@@ -51,11 +57,26 @@ class ConstantExpressionRules
     /* `member`'s default member initializer is used in the function `in`:
        its immediate invocations without a value are ill-formed there */
     Checked default_initialized(DataMember member, Optional<Function> in);
+    /* `e`, of a template's definition, in a specialization: what makes that an
+       immediate function; `same`: as the definition has it */
+    Analysed<Expression> used_again(Expression e, bool same);
+    /* `use` calls `called`, or takes its address: when that has no
+       definition yet, checked at the end of the translation unit */
+    void await_definition(Expression use, Function called);
+    void check_awaited();
+    /* the default argument `value` as a call uses it: the same */
+    Analysed<Expression> default_argument_used(Expression value);
     /* a refusal was left unreported (Report::Nothing or Notes) since it was
        last forgotten: "not constant" was then not the whole answer */
     bool refused_quietly() const
     {
         return refused;
+    }
+    /* whether the variable last asked about is not constant for its
+       destruction alone ([expr.const]/11) */
+    bool not_destroyed() const
+    {
+        return failed && failure.in_destruction;
     }
     void forget_refusals()
     {
@@ -66,8 +87,14 @@ class ConstantExpressionRules
     Analysed<Optional<ConstantValue>>
     answered(Expression e, const EvaluationResult &result, Report report);
     Optional<uint32_t> lost_initializer(const EvaluationResult &result) const;
+    /* whether what is not constant is so for an error diagnosed in the
+       function called */
+    static bool diagnosed_function(const EvaluationResult &result);
+    /* `kind`: "consteval", or "immediate" of one that escalated */
     Failed not_constant(Location place, Function f,
-                        const EvaluationResult &result);
+                        const EvaluationResult &result,
+                        const char *kind = "consteval");
+    bool check_awaited(Context::AwaitedImmediate awaited);
     /* the function `enclosing` takes an immediate-escalating expression,
        and is an immediate one then */
     bool escalates(Optional<Function> enclosing);

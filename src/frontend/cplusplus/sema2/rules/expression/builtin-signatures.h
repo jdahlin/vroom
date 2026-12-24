@@ -39,6 +39,8 @@ class BuiltinSignatures
     /* the argument is an integer: `is_unsigned`, one without a sign; the
        _BitInt, __int128 and other types not computed with refuse */
     Analysed<Type> integer(uint32_t i, bool is_unsigned);
+    /* ... which an object of class type converts to ([conv]/5) */
+    Analysed<Type> converted_integer(uint32_t i, bool is_unsigned);
     Analysed<Type> floating(uint32_t i);
     /* the value of argument `i`, which shall be a constant expression */
     Analysed<uint64_t> constant(uint32_t i);
@@ -52,6 +54,7 @@ class BuiltinSignatures
     Analysed<Type> assume_aligned();
     Analysed<Type> object_pointer();
     Analysed<Type> relocation();
+    Analysed<Type> lifetime_query();
     Analysed<Type> virtual_table_pointer();
     Analysed<Type> argument_list();
     /* (atomic-builtins.cpp) */

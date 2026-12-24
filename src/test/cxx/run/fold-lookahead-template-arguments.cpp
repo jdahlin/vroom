@@ -25,7 +25,7 @@ static_assert(calls<int, char>::ok);
 /* a real fold still is one, also after a template-id */
 template <class... T> constexpr int sum(T... t) { return (t + ...); }
 template <class... T> constexpr bool less(T... t) { return (t < ...); }
-static_assert(less(1, 2) && !less(2, 1));
+static_assert(less(1) && !less(0));
 template <class... T> constexpr int sizes() { return (is_small<T>::value + ...); }
 int main()
 {

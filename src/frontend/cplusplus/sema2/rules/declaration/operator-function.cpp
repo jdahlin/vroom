@@ -81,7 +81,7 @@ bool DeclarationRules::has_class_operand(ParameterList parameters)
 }
 
 /* [lex.ccon]: a character type */
-static bool is_character(FundamentalType t)
+static bool literal_character(FundamentalType t)
 {
     return t == FundamentalType::Char || t == FundamentalType::WcharT ||
            t == FundamentalType::Char8T || t == FundamentalType::Char16T ||
@@ -120,15 +120,15 @@ Checked DeclarationRules::literal_operator(Location id,
         if (auto pointer = first->as_pointer()) {
             Type to = pointer->pointee();
             fits = to.qualifiers() == CvQualifiers{.const_ = true} &&
-                   is_character(to.fundamental_type()) &&
+                   literal_character(to.fundamental_type()) &&
                    (parameters.size() == 2 ||
                     to.fundamental_type() == FundamentalType::Char);
         } else {
             FundamentalType t = first->fundamental_type();
-            fits =
-                parameters.size() == 1 &&
-                (is_character(t) || t == FundamentalType::UnsignedLongLongInt ||
-                 t == FundamentalType::LongDouble);
+            fits = parameters.size() == 1 &&
+                   (literal_character(t) ||
+                    t == FundamentalType::UnsignedLongLongInt ||
+                    t == FundamentalType::LongDouble);
         }
     }
     if (!fits)

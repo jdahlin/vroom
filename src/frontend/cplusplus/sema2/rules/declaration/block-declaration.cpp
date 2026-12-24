@@ -13,6 +13,7 @@
  * namespace.  However such a declaration does not introduce the member name
  * in its namespace scope."
  */
+#include "../basic/linkage.h"
 #include "declarations.h"
 #include "../basic/name-lookup.h"
 
@@ -28,8 +29,7 @@ static Scope innermost_namespace(Scope region)
 
 /* the name of `entity` introduced in the block; [basic.scope.declarative]/4:
    another entity's name there */
-static Checked block_name(Context &context, SyntaxElement id,
-                          Declaration entity)
+static Checked block_name(Context &context, Location id, Declaration entity)
 {
     LookupResult here = context.declarations_here(entity.name());
     for (Declaration earlier : here) {
@@ -45,7 +45,7 @@ static Checked block_name(Context &context, SyntaxElement id,
         context.note(earlier.where(), "previous definition is here");
         return failed;
     }
-    context.declare_in_block(context.location(id), entity);
+    context.declare_in_block(id, entity);
     return done;
 }
 
@@ -57,15 +57,51 @@ Optional<Function> DeclarationRules::earlier_function(Scope target, Name name,
         if (auto function = previous.as_function();
             function && function->parameters() == parameters)
             earlier = function;
+    /* (a template's own, which each instantiation declares again, is found
+       in its block alone; a friend declaration's scope is its class, whose
+       members it does not declare again) */
+    if (context.scope().kind() != ScopeKind::Class)
+        for (Declaration here : context.declarations_here(name))
+            if (auto function = here.as_function();
+                function && function->parameters() == parameters)
+                earlier = function;
     if (!earlier)
         earlier = context.hidden_friend(target, name, parameters);
     return earlier;
+}
+
+static const char *constexpr_spelling(ConstexprKind kind)
+{
+    switch (kind) {
+    case ConstexprKind::Constexpr:
+        return "constexpr";
+    case ConstexprKind::Consteval:
+        return "consteval";
+    default:
+        return "non-constexpr";
+    }
+}
+
+Checked same_constexpr(Context &context, SyntaxElement id, Function earlier,
+                       ConstexprKind written)
+{
+    ConstexprKind before = earlier.constexpr_kind();
+    if (before == written)
+        return done;
+    Failed failed = context.ill_formed(
+        id, "dcl.constexpr", "{} declaration of '{}' follows {} declaration",
+        constexpr_spelling(written), Declaration(earlier),
+        constexpr_spelling(before));
+    context.note(earlier.where(), "previous declaration is here");
+    return failed;
 }
 
 Checked DeclarationRules::redeclares(SyntaxElement id, Function earlier,
                                      Type returns, ParameterList parameters,
                                      ConstexprKind constexpr_)
 {
+    if (Checked same = LinkageRules(context).redeclared(id, earlier); !same)
+        return same;
     /* [over.load]/2.1: "Function declarations that differ only in the
        return type ... cannot be overloaded" (of a deduced one, the type
        written) */
@@ -77,15 +113,30 @@ Checked DeclarationRules::redeclares(SyntaxElement id, Function earlier,
         context.note(earlier.where(), "previous declaration is here");
         return failed;
     }
-    /* [dcl.constexpr]/1: "If any declaration of a function or function
-       template has a constexpr or consteval specifier, then all its
-       declarations shall contain the same specifier." */
-    if (earlier.constexpr_kind() != constexpr_)
-        return context.ill_formed(id, "dcl.constexpr",
-                                  "a redeclaration that differs in "
-                                  "constexpr or consteval");
+    if (Checked same = same_constexpr(context, id, earlier, constexpr_); !same)
+        return same;
     /* [basic.link]/11: the types of its declarations are identical */
     return same_exception_specification(id, earlier, parameters);
+}
+
+/* [temp.dep.type]/9: whether the function's type is dependent */
+bool DeclarationRules::has_dependent_type(Function function)
+{
+    bool dependent = function.declared_return_type().is_dependent();
+    for (Parameter parameter : function.parameters())
+        dependent = dependent || parameter.type.is_dependent();
+    return dependent;
+}
+
+/* whether a declaration of the current block is `function`'s */
+bool DeclarationRules::declared_here(Function function) const
+{
+    bool found = false;
+    LookupResult here = context.declarations_here(function.name());
+    for (auto entry = here.begin(); entry != here.end(); ++entry)
+        found = found ||
+                (*entry == Declaration(function) && !entry.entry().is_using());
+    return found;
 }
 
 Analysed<Function>
@@ -104,27 +155,75 @@ DeclarationRules::block_function(const DeclaratorMeaning &meaning, Type returns,
                                   "qualifier",
                                   cv_spelling(meaning.parameters.object_cv));
     ParameterList parameters = context.parameter_list(meaning.parameters);
+    bool defaulted = false;
     for (Parameter parameter : parameters)
-        if (parameter.has_default)
-            return context.not_yet(id, "dcl.fct.default",
-                                   "a default argument of a block-scope "
-                                   "function declaration");
-    if (Checked named = named_types(id, returns, parameters); !named)
-        return named.failure();
+        defaulted = defaulted || parameter.has_default;
+    /* (default arguments of a template's body are its pattern's alone: each
+       instantiation makes its own) */
+    bool pattern = defaulted && context.scope().is_templated();
     Scope target = innermost_namespace(context.scope());
     Name name = declared_name(meaning);
     Optional<Function> earlier = earlier_function(target, name, parameters);
-    if (!earlier)
+    if (pattern && earlier && !declared_here(*earlier))
+        earlier = none_value;
+    bool first = !earlier;
+    if (first)
         earlier = context.declare_hidden_function(
             target, context.location(id), name, returns, meaning.parameters,
             specifiers.constexpr_.kind);
-    else if (Checked same = redeclares(id, *earlier, returns, parameters,
-                                       specifiers.constexpr_.kind);
-             !same)
-        return same.failure();
-    if (Checked introduced = block_name(context, id, *earlier); !introduced)
+    if (first)
+        LinkageRules(context).declared(*earlier);
+    if (first && pattern)
+        Function(*earlier).mark_befriended_pattern(context);
+    if (!first)
+        if (Checked same = redeclares(id, *earlier, returns, parameters,
+                                      specifiers.constexpr_.kind);
+            !same)
+            return same.failure();
+    if (!pattern && !declared_here(*earlier))
+        context.hide_default_arguments(*earlier, !first);
+    if (Checked merged =
+            merge_default_arguments(context, *earlier, meaning.parameters);
+        !merged)
+        return merged.failure();
+    if (Checked introduced =
+            block_name(context, context.location(id), *earlier);
+        !introduced)
         return introduced.failure();
+    if (context.scope().is_templated() &&
+        (pattern || has_dependent_type(*earlier)))
+        context.block_functions.append(earlier->index());
     return *earlier;
+}
+
+Analysed<Function>
+DeclarationRules::instantiated_block_function(Function pattern, Type returns,
+                                              const FunctionParameters &made)
+{
+    Location at = pattern.where();
+    ParameterList parameters = context.parameter_list(made);
+    Scope target = innermost_namespace(context.scope());
+    Optional<Function> function =
+        earlier_function(target, pattern.name(), parameters);
+    /* [over.load]/2.1 */
+    if (function && !(function->return_type() == returns))
+        return context.ill_formed(at, "over.load",
+                                  "functions that differ only in their "
+                                  "return type cannot be overloaded");
+    bool first = !function;
+    if (first)
+        function =
+            context.declare_hidden_function(target, at, pattern.name(), returns,
+                                            made, pattern.constexpr_kind());
+    /* [dcl.fct.default]/4 */
+    if (!declared_here(*function))
+        context.hide_default_arguments(*function, !first);
+    if (Checked merged = add_default_arguments(context, *function, made);
+        !merged)
+        return merged.failure();
+    if (Checked introduced = block_name(context, at, *function); !introduced)
+        return introduced.failure();
+    return *function;
 }
 
 Analysed<Variable> DeclarationRules::block_variable(SyntaxElement id, Type type)
@@ -152,7 +251,13 @@ Analysed<Variable> DeclarationRules::block_variable(SyntaxElement id, Type type)
              .defined = false,
              .inline_ = false});
     }
-    if (Checked introduced = block_name(context, id, *earlier); !introduced)
+    if (auto array = type.as_array(); array && !array->is_variable())
+        context.block_arrays.append({.scope = context.scope(),
+                                     .variable = *earlier,
+                                     .bounded = array->has_bound()});
+    if (Checked introduced =
+            block_name(context, context.location(id), *earlier);
+        !introduced)
         return introduced.failure();
     return *earlier;
 }

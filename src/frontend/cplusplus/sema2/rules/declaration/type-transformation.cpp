@@ -143,6 +143,7 @@ Analysed<Type> TypeTransformationRules::transformed(Location at,
         /* (sema2's types have no restrict) */
         return operand;
     case TypeTransformation::RemoveReference:
+    case TypeTransformation::Typeof:
         return referred;
     case TypeTransformation::RemoveCvref:
         return without(referred, cv);

@@ -311,10 +311,10 @@ NodeIndex Parser::template_argument_list()
  */
 NodeIndex Parser::template_argument()
 {
-    /* template-argument: braced-init-list (CWG2450, a C++26
-       production): a later edition's */
+    /* [ext:clang_later_edition_features] template-argument:
+       braced-init-list (CWG2450) */
     if (at(PreprocessingOpOrPunc::LeftBrace))
-        return beyond_this_step();
+        return braced_init_list();
     /* a namespace's or a type's name and then ':' is neither a type-id
        nor an expression whatever the names are ([impl.clang] "unexpected
        ':' in nested name specifier; did you mean '::'?") */

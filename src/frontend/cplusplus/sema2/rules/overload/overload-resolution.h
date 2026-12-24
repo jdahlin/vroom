@@ -12,6 +12,44 @@
 namespace cplusplus::sema2
 {
 
+/* the constraint failures since an operation began, forgotten at its end */
+class ConstraintFailuresSince
+{
+  public:
+    explicit ConstraintFailuresSince(Context &context)
+        : failures(context.constraint_failures),
+          assignments(failures.assignments.size()),
+          deductions(failures.deductions), on_diagnosed(failures.on_diagnosed)
+    {
+    }
+    ~ConstraintFailuresSince()
+    {
+        failures.deductions = deductions;
+        failures.on_diagnosed = on_diagnosed;
+        if (failures.assignments.size() > assignments)
+            failures.assignments.truncate(assignments);
+    }
+    ConstraintFailuresSince(const ConstraintFailuresSince &) = delete;
+    ConstraintFailuresSince &
+    operator=(const ConstraintFailuresSince &) = delete;
+    bool any_deduction() const
+    {
+        return failures.deductions != deductions;
+    }
+    bool any_on_diagnosed() const
+    {
+        return failures.on_diagnosed != on_diagnosed;
+    }
+    uint32_t first_assignment() const
+    {
+        return assignments;
+    }
+
+  private:
+    Context::ConstraintFailures &failures;
+    uint32_t assignments, deductions, on_diagnosed;
+};
+
 class OverloadResolution
 {
     friend struct ViableOrder;
@@ -52,13 +90,8 @@ class OverloadResolution
     OverloadResolution(Context &context, Location at, Name name,
                        const ScratchFrame<Expression> &arguments)
         : context(context), at(at), name(name), arguments(arguments),
-          candidates(context.scratch), ranking(context),
-          assignments(context.deductions_failed_by_assignment)
+          candidates(context.scratch), ranking(context), failures(context)
     {
-    }
-    ~OverloadResolution()
-    {
-        context.deductions_failed_by_assignment = assignments;
     }
     OverloadResolution(const OverloadResolution &) = delete;
     OverloadResolution &operator=(const OverloadResolution &) = delete;
@@ -282,9 +315,8 @@ class OverloadResolution
        when the best is asked for) */
     ScratchFrame<Candidate> candidates;
     ConversionSequenceRules ranking;
-    /* context.deductions_failed_by_assignment before the candidates were
-       gathered */
-    uint32_t assignments;
+    /* of the candidates */
+    ConstraintFailuresSince failures;
 };
 
 /* [expr.ass]/1: = and the compound assignment operators */

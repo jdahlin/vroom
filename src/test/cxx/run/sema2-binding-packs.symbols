@@ -1,0 +1,19 @@
+_Z3allIR5ThreeEiOT_ weak comdat
+_Z3allIR5TupleEiOT_ weak comdat
+_Z3allIRA3_iEiOT_ weak comdat
+_Z4eachI5ThreeEiRA2_T_ weak comdat
+_Z4noneI4BitsEiT_ weak comdat
+_Z4noneI5ThreeEiT_ weak comdat
+_Z6digitsIJiiEEiDpT_ weak comdat
+_Z6digitsIJiiiEEiDpT_ weak comdat
+_Z6middleI5ThreeEiT_ weak comdat
+_Z6middleI5TupleEiT_ weak comdat
+_Z8assignedI5ThreeEiT_ weak comdat
+_ZN5Tuple3getILj0EEERiv weak comdat
+_ZN5Tuple3getILj1EEERiv weak comdat
+_ZN5Tuple3getILj2EEERiv weak comdat
+_ZZ6middleI5ThreeEiT_ENKUlvE0_clEv weak comdat
+_ZZ6middleI5ThreeEiT_ENKUlvE_clEv weak comdat
+_ZZ6middleI5TupleEiT_ENKUlvE0_clEv weak comdat
+_ZZ6middleI5TupleEiT_ENKUlvE_clEv weak comdat
+main global

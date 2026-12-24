@@ -33,6 +33,20 @@ void Declaration::add_symbol_attributes(Context &context,
         mark_internal(context);
 }
 
+void Declaration::mark_without_linkage(Context &context) const
+{
+    context.storage.declarations[slot].without_linkage = true;
+}
+
+void Context::used_undefined(Declaration entity, Location at)
+{
+    Storage::DeclarationRecord &record = get_declaration(entity);
+    if (record.used_undefined)
+        return;
+    record.used_undefined = true;
+    undefined_uses.append({.entity = entity.index(), .at = at});
+}
+
 void Declaration::mark_internal(Context &context) const
 {
     context.storage.declarations[slot].internal = true;
@@ -72,6 +86,11 @@ void Function::declare_inline(Context &context, bool inline_)
 {
     auto &record = mutable_record(context);
     record.inline_ = inline_;
+}
+
+void Function::declare_constexpr(Context &context, ConstexprKind kind)
+{
+    mutable_record(context).constexpr_kind = kind;
 }
 
 void Function::mark_immediate(Context &context)
@@ -118,6 +137,11 @@ void Function::mark_coroutine(Context &context)
     auto &record = mutable_record(context);
     record.coroutine = true;
     record.constexpr_kind = ConstexprKind::None;
+}
+
+void Function::mark_not_constexpr(Context &context)
+{
+    mutable_record(context).constexpr_kind = ConstexprKind::None;
 }
 
 void Function::mark_nonnull(Context &context)
@@ -177,6 +201,12 @@ void Function::deduce_return_type(Context &context, Type deduced)
     record.return_type = deduced.stored();
 }
 
+void Function::know_return_type(Context &context, Type written)
+{
+    deduce_return_type(context, written);
+    mutable_record(context).return_known = true;
+}
+
 void Function::mark_defaulted_comparison(Context &context, bool first)
 {
     context.get_declaration(*this).defined = true;
@@ -193,7 +223,7 @@ void Function::define_comparison(Context &context, bool constexpr_,
     if (constexpr_ && record.constexpr_kind == ConstexprKind::None &&
         record.inline_)
         record.constexpr_kind = ConstexprKind::Constexpr;
-    if (!record.parameters.noexcept_written)
+    if (!record.parameters.noexcept_written && !record.defaulted_later)
         record.parameters.non_throwing = non_throwing;
 }
 
@@ -225,6 +255,39 @@ void Function::mark_deleted(Context &context, Optional<Name> message)
     /* [dcl.fct.def.delete]/4: "A deleted function is implicitly an inline
        function" */
     mark_inline(context);
+}
+
+void Function::mark_virtual_written(Context &context, bool virtual_,
+                                    bool override_)
+{
+    auto &record = mutable_record(context);
+    record.virtual_written = virtual_;
+    record.override_written = override_;
+}
+
+void Function::mark_comparison_reported(Context &context)
+{
+    mutable_record(context).comparison_reported = true;
+}
+
+void Function::mark_comparison_redeclared(Context &context)
+{
+    mutable_record(context).comparison_redeclared = true;
+}
+
+void Function::mark_ill_formed_comparison(Context &context, bool ill_formed)
+{
+    mutable_record(context).ill_formed_comparison = ill_formed;
+}
+
+void Function::mark_non_literal_variable(Context &context)
+{
+    mutable_record(context).non_literal_variable = true;
+}
+
+void Function::body_failed(Context &context)
+{
+    mutable_record(context).body_failed = true;
 }
 
 void Function::mark_defaulted_later(Context &context)

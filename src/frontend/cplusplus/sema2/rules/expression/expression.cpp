@@ -1,11 +1,13 @@
 /*
  * expression.cpp: [expr.pre] the expressions by their form.
  */
+#include "../class/defaulted-comparison.h"
 #include "source-location.h"
 #include "../overload/enable-if.h"
 #include "../declaration/coroutine-definition.h"
 #include "constant-expression.h"
 #include "expressions.h"
+#include "../basic/main-function.h"
 #include "../../context/expression-nodes.h"
 #include "../basic/allocation-functions.h"
 #include "../basic/name-lookup.h"
@@ -87,9 +89,7 @@ Analysed<Expression> ExpressionRules::unconverted_operand(SyntaxElement written)
                                        "this operator-function-id");
             return id_expression(e);
         },
-        [&](LiteralOperatorId e) -> Result {
-            return context.not_yet(e, "over.literal", "a literal-operator-id");
-        },
+        [&](LiteralOperatorId e) -> Result { return id_expression(e); },
         [&](ConversionFunctionId e) -> Result {
             return context.not_yet(e, "class.conv.fct",
                                    "a conversion-function-id");
@@ -166,6 +166,7 @@ Analysed<Expression> ExpressionRules::unconverted_operand(SyntaxElement written)
         [&](ClangConvertvectorExpression e) -> Result {
             return convert_vector(e);
         },
+        [&](ClangGenericSelection e) -> Result { return generic_selection(e); },
         [&](ClangSourceLocationExpression e) -> Result {
             return SourceLocationRules(context).written(e);
         },
@@ -222,7 +223,9 @@ Analysed<Expression> ExpressionRules::variable_template_id(
         if (dependent || in_constraint)
             return new (context) VariableTemplateIdNode(
                 written, bool_,
-                Specializations(context).written(*of, given.span()),
+                Specializations(context).written(
+                    *of, given.span(),
+                    DeclarationRules::defaulted_arguments(*of, items)),
                 ValueCategory::Prvalue, qualifier);
         auto satisfied = TemplateRules(context).concept_satisfied(
             *of, given.span(), context.location(written));
@@ -231,14 +234,13 @@ Analysed<Expression> ExpressionRules::variable_template_id(
         return context.satisfaction_value(context.location(written),
                                           *satisfied);
     }
+    /* [temp.dep.expr]: a specialization may have another type */
     if (dependent) {
-        Type type = context.dependent_type();
-        if (auto pattern = of->pattern())
-            if (auto variable = pattern->as_variable();
-                variable && !variable->type().is_dependent())
-                type = variable->type();
         return new (context) VariableTemplateIdNode(
-            written, type, Specializations(context).written(*of, given.span()),
+            written, context.dependent_type(),
+            Specializations(context).written(
+                *of, given.span(),
+                DeclarationRules::defaulted_arguments(*of, items)),
             ValueCategory::Lvalue, qualifier);
     }
     auto variable = TemplateRules(context).variable_specialization(
@@ -285,7 +287,7 @@ Analysed<Expression> ExpressionRules::id_expression(SyntaxElement identifier)
         return context.ill_formed(identifier, "expr.prim.id",
                                   "builtin functions must be directly "
                                   "called");
-    if (!found && context.is_reserved(name))
+    if (!found && context.is_builtin_of_clang(name))
         return context.not_yet(identifier, "lex.name",
                                "a builtin of the implementation");
     if (!found)
@@ -429,13 +431,28 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
                                       "default argument references parameter "
                                       "'{}'",
                                       variable->name());
+        if (Checked usable =
+                available(context, context.location(identifier), *variable);
+            !usable)
+            return usable.failure();
         if (Checked checked = LocalClassRules(context).named(
                 context.location(identifier), *variable);
             !checked)
             return checked.failure();
-        if (Checked defined = TemplateRules(context).variable_named(*variable);
+        if (!context.within.unevaluated)
+            if (auto object =
+                    LocalClassRules(context).constant_reference(*variable))
+                return *object;
+        if (Checked defined = TemplateRules(context).variable_named(
+                *variable, context.location(identifier));
             !defined)
             return defined.failure();
+        if (auto array = variable->type().as_array();
+            array && !array->is_variable() && array->has_bound() &&
+            context.declared_unbounded(*variable))
+            return new (context)
+                VariableName(identifier, *variable,
+                             context.array_of(array->element(), none_value));
         auto value =
             LambdaRules(context).named(context.location(identifier), *variable);
         if (!value || value->kind() != ExpressionKind::Name ||
@@ -489,13 +506,16 @@ Analysed<Expression> ExpressionRules::function_value(Location at,
     if (Checked checked = EnableIfRules(context).addressable(at, function);
         !checked)
         return checked.failure();
+    if (function.is_main())
+        MainFunction(context).used(at);
     /* [except.spec]/13.1: "in an expression, the function is the unique
        lookup result": its type has the exception specification */
     if (Checked known = TemplateRules(context).exception_needed(function);
         !known)
         return known.failure();
-    if (function.parameters().exception_state() != ExceptionState::Known)
+    if (!exception_state_usable(function.parameters().exception_state()))
         return exception_unknown(at, function);
+    ComparisonRules::needed(context, function, at);
     /* [temp.dep.expr]/3: the name of a member function "of the current
        instantiation declared with a return type that contains a placeholder
        type" is type-dependent: each specialization names its own, deduced
@@ -517,6 +537,52 @@ Analysed<Expression> ExpressionRules::function_value(Location at,
         !defined && defined.failure().why != Failure::Diagnosed)
         return defined.failure();
     return new (context) FunctionName(at, function);
+}
+
+static const char *kind_of_template(Template t)
+{
+    if (t.is_concept())
+        return "concept";
+    if (t.templated() == DeclarationKind::Variable)
+        return "variable template";
+    if (t.templated() == DeclarationKind::TypeAlias)
+        return "alias template";
+    return "class template";
+}
+
+/* the declaration of a name that is no expression (clang's words) */
+Failed ExpressionRules::names_no_value(SyntaxElement at, Declaration named)
+{
+    static constexpr const char *label = "expr.prim.id.unqual";
+    const char *kind = "";
+    const char *declared = "declared here";
+    Failed failed{Failure::Diagnosed};
+    if (named.as_namespace())
+        return context.ill_formed(at, label,
+                                  "unexpected namespace name '{}': expected "
+                                  "expression",
+                                  named.name());
+    if (named.as_type_alias())
+        return context.ill_formed(at, label,
+                                  "unexpected type name '{}': expected "
+                                  "expression",
+                                  named.name());
+    if (named.as_template_parameter() == TemplateParameterKind::Template)
+        kind = "template template parameter";
+    else if (auto t = named.as_template())
+        kind = kind_of_template(*t);
+    if (*kind) {
+        failed = context.ill_formed(at, label,
+                                    "use of {} '{}' requires template "
+                                    "arguments",
+                                    kind, named.name());
+        declared = "template is declared here";
+    } else {
+        failed = context.ill_formed(at, label, "'{}' does not refer to a value",
+                                    named.name());
+    }
+    context.note(named.where(), "{}", declared);
+    return failed;
 }
 
 /* [expr.prim.id]/2: "An id-expression that denotes a non-static data member
@@ -590,9 +656,7 @@ ExpressionRules::overload_set(SyntaxElement at, LookupResult found,
             continue;
         }
         if (!function)
-            return context.not_yet(at, "expr.prim.id.unqual",
-                                   "a name of anything but a variable or "
-                                   "functions");
+            return names_no_value(at, d);
         if (function->object_class())
             of_objects++;
         /* [temp.dep.expr]/3: a template-id of a member template of the
@@ -619,8 +683,35 @@ ExpressionRules::overload_set(SyntaxElement at, LookupResult found,
     }
     if (of_objects && of_objects == candidates.size() && !address_of_member)
         return non_static_named(at);
-    if (candidates.empty())
+    if (candidates.empty()) {
+        if (written && found.empty())
+            return undeclared(
+                at, context.name(syntax::unqualified_name(*written).name));
+        /* [impl.clang]: (its words, whatever the class) */
+        if (Declaration first = *found.first();
+            auto function = first.as_function()) {
+            Failed failed = context.ill_formed(
+                at, "temp.names",
+                "explicit qualification required to use member '{}' from "
+                "dependent base class",
+                first.name());
+            context.note(first.where(), "member is declared here");
+            if (context.is_trapping())
+                return failed;
+            /* (it goes on as the member without its arguments; of a member
+               of the current instantiation whose return type is deduced, at
+               the instantiation: [temp.dep.expr]/3) */
+            if (function->has_undeduced_return() && function->is_templated() &&
+                !address_of_member) {
+                candidates.append(first);
+                return Expression(new (context) OverloadSetNode(
+                    context.location(at), candidates.span(), none_value, false,
+                    true));
+            }
+            return overload_set(at, found, none_value, address_of_member);
+        }
         return context.not_yet(at, "temp.names", "a template-id");
+    }
     Expression set = new (context) OverloadSetNode(
         address_of_member.value_or(context.location(at)), candidates.span(),
         arguments, address_of_member.has_value(), dependent);
@@ -677,6 +768,12 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
     /* [temp.dep.expr]/3: of a dependent qualifier, what it names is known
        at instantiation */
     if (named->dependent) {
+        if (parts.template_id)
+            if (Checked keyword =
+                    DeclarationRules(context).after_template_keyword(
+                        parts.name);
+                !keyword)
+                return keyword.failure();
         auto member = DeclarationRules(context).written_member_name(
             *named->dependent, parts);
         if (!member)
@@ -757,12 +854,35 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
     if (region->kind() == QualifiedRegion::Kind::Class &&
         !found->first()->as_enumerator() && !found->first()->as_variable() &&
         !found->first()->as_function() && !found->first()->as_template() &&
-        !found->first()->as_data_member() && !found->first()->as_property())
+        !found->first()->as_data_member() && !found->first()->as_property()) {
+        /* [class.qual]/2: "the name is instead considered to name the
+           constructor of class C" */
+        if (region->owner()->name() == name)
+            return context.ill_formed(identifier, "class.qual",
+                                      "qualified reference to '{}' is a "
+                                      "constructor name rather than a type in "
+                                      "this context",
+                                      name);
         return context.not_yet(written, "expr.prim.id.qual",
                                "a qualified-id naming a member of a class");
+    }
     /* [expr.ref]/7: the implicit (*this) is converted to the naming class,
        of which the member's class may be one base of several */
     auto data_member = found->first()->as_data_member();
+    /* [temp.dep.type]/5: of a class that a dependent base may be: a member
+       of the object once the bases are known */
+    if (data_member && !context.within.unevaluated &&
+        !implies_object(*data_member) && inside_dependent_bases()) {
+        Location place = context.location(identifier);
+        auto object = this_expression(place);
+        if (!object)
+            return object.failure();
+        return new (context) DependentMemberNode(
+            place, *object,
+            context.dependent_name_type(
+                Type::of_class(*region->owner()->as_class()), name),
+            true);
+    }
     /* [expr.prim.id]/2.3: in an unevaluated operand, of no object */
     if (data_member && !found->base_using() &&
         (context.within.unevaluated || implies_object(*data_member))) {
@@ -1056,7 +1176,7 @@ ExpressionRules::unary_values(Location at, UnaryOperator op, Expression operand)
        bool." */
     if (op == UnaryOperator::Not) {
         Type boolean = Type::fundamental(FundamentalType::Bool);
-        auto converted = conversions.arithmetic(*value, boolean);
+        auto converted = contextually_converted(at, *value);
         if (!converted)
             return converted.failure();
         if (!*converted)
@@ -1143,6 +1263,12 @@ Analysed<Expression> ExpressionRules::primary_token(SyntaxElement token)
 {
     if (token.is_identifier())
         return id_expression(token);
+    if (context.spells(token, "__FUNCSIG__"))
+        return SourceLocationRules(context).predefined(
+            SourceLocationKind::MicrosoftSignature, token);
+    if (context.spells(token, "__FUNCTION__") && context.microsoft_compatible())
+        return SourceLocationRules(context).predefined(
+            SourceLocationKind::MicrosoftFunction, token);
     if (context.spells(token, "__func__") ||
         context.spells(token, "__FUNCTION__"))
         return SourceLocationRules(context).predefined(SourceLocationKind::Func,
@@ -1151,8 +1277,14 @@ Analysed<Expression> ExpressionRules::primary_token(SyntaxElement token)
         return SourceLocationRules(context).predefined(
             SourceLocationKind::PrettyFunction, token);
     switch (token.keyword()) {
-    case StandardKeyword::This:
-        return this_expression(context.location(token));
+    case StandardKeyword::This: {
+        Location at = context.location(token);
+        if (!context.active_lambda() && in_class_of_function())
+            return context.ill_formed(at, "expr.prim.this",
+                                      "invalid use of 'this' outside of a "
+                                      "non-static member function");
+        return this_expression(at);
+    }
     case StandardKeyword::Nullptr:
     case StandardKeyword::True:
     case StandardKeyword::False:

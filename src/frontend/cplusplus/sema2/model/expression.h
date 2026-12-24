@@ -260,6 +260,8 @@ struct NewForm {
     bool deallocation_sized : 1 = false;
     bool deallocation_aligned : 1 = false;
     bool counted : 1 = false;
+    /* (in a template) T[] is allocated, the initializer has its elements */
+    bool unbounded : 1 = false;
     bool initialized : 1 = false;
     bool dependent : 1 = false;
     /* /12: begun with the unary :: */
@@ -331,7 +333,18 @@ enum class DependentForm : uint8_t {
                       the expression's type */
     PackIndex,     /* [ext:clang_pack_indexing]: operands[0]...[operands[1]],
                       operands[0] naming the pack */
+    Suspend,       /* [expr.await], [expr.yield], [stmt.return.coroutine]:
+                      the operand of the CoroutineKeyword `op`, none of a
+                      co_return without one */
+    GenericSelection,   /* [ext:clang_generic_selection]: operands the
+                           GenericAssociations; the expression's type is the
+                           controlling expression's, which with `op` 1 is
+                           the last operand */
+    GenericAssociation, /* operands[0] for the expression's type; `op` 1:
+                           default's */
 };
+
+enum class CoroutineKeyword : uint8_t { Await, Yield, Return };
 
 /* [expr.prim.fold]/1: a fold-operator, the operation of `form` and `op`,
    and whether the fold is a left one ((... op pattern)) */
@@ -348,8 +361,14 @@ struct FoldOperator {
             group = 2;
         else if (form == DependentForm::Comma)
             group = 3;
+        /* (beside the two logical ones) */
+        uint32_t which = op;
+        if (form == DependentForm::MemberPointer) {
+            group = 2;
+            which += 2;
+        }
         return static_cast<uint8_t>(uint32_t{left} << 7 | uint32_t{group} << 5 |
-                                    op);
+                                    which);
     }
     static constexpr FoldOperator unpacked(uint8_t packed)
     {
@@ -361,6 +380,10 @@ struct FoldOperator {
             break;
         case 2:
             made.form = DependentForm::Logical;
+            if (made.op > 1) {
+                made.form = DependentForm::MemberPointer;
+                made.op = static_cast<uint8_t>(made.op - 2);
+            }
             break;
         case 3:
             made.form = DependentForm::Comma;
@@ -880,6 +903,8 @@ class Expression : public Handle<ExpressionIndex>
     bool is_qualified_call() const;
     /* [expr.sub]/1: an Indirection that is a subscript of an array */
     bool is_array_element() const;
+    /* ... of an array or a pointer */
+    bool is_subscript() const;
     /* Call, MemberCall: an operator function's, written with the operator;
        of a rewritten or reversed candidate */
     bool written_as_operator() const;
@@ -888,6 +913,10 @@ class Expression : public Handle<ExpressionIndex>
     bool is_implicit_construction() const;
     /* an Aggregate's: initialized from parentheses */
     bool from_parentheses() const;
+    /* [dcl.init.list]/5: an AggregateInitialization of a std::initializer_list
+       of two pointers (Microsoft's): its array and the number of elements,
+       after which the second one points */
+    bool lists_two_pointers() const;
     /* [expr.call]/1: the prvalue of function pointer type an IndirectCall
        calls through, and the function type it points to */
     Expression callee() const;

@@ -27,35 +27,6 @@
 namespace cplusplus::sema2
 {
 
-/* `scope` is in a class template's definition */
-static bool in_class_pattern(Scope scope)
-{
-    for (Optional<Scope> s = scope; s; s = s->enclosing())
-        if (auto owner = s->owner())
-            if (auto c = owner->as_class(); c && c->is_pattern())
-                return true;
-    return false;
-}
-
-/* a requirement's expression.  [temp.res] leaves one in a template that no
-   arguments can make valid undiagnosed, and clang accepts some of those in
-   a class template (a failure through `this` waits for the arguments);
-   not told apart yet */
-Analysed<Expression> ExpressionRules::required_expression(SyntaxElement written)
-{
-    if (!in_class_pattern(context.scope()))
-        return expression(written);
-    {
-        Diagnostics::Trap trap(context);
-        auto made = expression(written);
-        if (made || made.failure().why != Failure::Diagnosed)
-            return made;
-    }
-    return context.not_yet(written, "expr.prim.req",
-                           "an invalid requirement in a class template's "
-                           "member");
-}
-
 /* a requirement that waits for a template's arguments */
 static bool dependent_requirement(Context &context, Expression requirement)
 {
@@ -167,7 +138,7 @@ ExpressionRules::requirement(cplusplus::Requirement written)
         /* [expr.prim.req.simple]/1: "A simple-requirement asserts the
            validity of an expression." */
         [&](SimpleRequirement r) -> Analysed<Expression> {
-            auto e = required_expression(r.written().expression());
+            auto e = expression(r.written().expression());
             if (!e)
                 return e.failure();
             return new (context)
@@ -184,7 +155,7 @@ ExpressionRules::requirement(cplusplus::Requirement written)
         /* [expr.prim.req.compound]/1: "A compound-requirement asserts
            properties of the expression E." */
         [&](CompoundRequirement r) -> Analysed<Expression> {
-            auto e = required_expression(r.written().expression());
+            auto e = expression(r.written().expression());
             if (!e)
                 return e.failure();
             Optional<Expression> constraint;
@@ -192,10 +163,12 @@ ExpressionRules::requirement(cplusplus::Requirement written)
                 /* /1: "The immediately-declared constraint ([temp.param])
                    of the type-constraint for decltype((E)) shall be
                    satisfied." (its first argument decided by
-                   substitution) */
+                   substitution: until then a parameter of a template-head
+                   of its own, as clang invents one) */
                 auto made = DeclarationRules(context).type_constraint(
                     ReturnTypeRequirement(returns).type_constraint(),
-                    context.dependent_type());
+                    context.template_parameter_type(
+                        {.depth = context.scope().template_levels()}));
                 if (!made)
                     return made.failure();
                 constraint = *made;
@@ -208,7 +181,7 @@ ExpressionRules::requirement(cplusplus::Requirement written)
            specify additional constraints in terms of local parameters." */
         [&](NestedRequirement r) -> Analysed<Expression> {
             auto e = DeclarationRules(context).clause_expression(
-                syntax::nested_requirement_expression(r));
+                syntax::nested_requirement_expression(r), true);
             if (!e)
                 return e.failure();
             return new (context)

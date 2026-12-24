@@ -12,6 +12,7 @@
 #include "../expression/decltype-type.h"
 #include "declarations.h"
 #include "../expression/expressions.h"
+#include "../../context/unexpanded.h"
 
 namespace cplusplus::sema2
 {
@@ -49,16 +50,12 @@ DeclarationRules::decltype_specifier(DecltypeSpecifier written,
     if (context.scope().is_templated() &&
         context.scope().kind() != ScopeKind::Block &&
         e->kind() != ExpressionKind::Lambda && holds_lambda(*e))
-        return context.not_yet(operand, "temp.over.link",
-                               "decltype of an expression with a "
-                               "lambda-expression in a template");
-    /* (a lambda's return type or a redeclaration of such a type in a
-       template is not yet what clang makes it) */
+        return context.dependent_decltype(*e);
+    /* [impl.clang] a statement expression's statements are known in each
+       instantiation */
     if (context.scope().is_templated() &&
         e->kind() == ExpressionKind::StatementExpression)
-        return context.not_yet(operand, "ext:gnu_statement_expressions",
-                               "decltype of a statement expression in a "
-                               "template");
+        return context.dependent_decltype(*e);
     /* [temp.type]/4: "If an expression e is type-dependent, decltype(e)
        denotes a unique dependent type."; in a signature, one of any
        operand that involves a template parameter is kept to be substituted,
@@ -66,8 +63,14 @@ DeclarationRules::decltype_specifier(DecltypeSpecifier written,
        parameter's or variable's name elsewhere is of its own type */
     bool named = e->kind() == ExpressionKind::Name && e->parentheses() == 0 &&
                  !e->type().is_undeduced() && !e->type().as_deduced_class();
-    if ((e->is_type_dependent() && !named) ||
-        (context.collecting_obligations && e->involves_template_parameter()))
+    /* ([impl.clang]: `decltype(requires { ... })` is no bool until the
+       requirements are known, two of them different types) */
+    bool required = e->kind() == ExpressionKind::Requires &&
+                    e->is_value_dependent() &&
+                    context.scope().kind() != ScopeKind::Block;
+    if ((e->is_type_dependent() && !named) || required ||
+        (context.collecting_obligations && e->involves_template_parameter()) ||
+        (context.pack_named && has_unexpanded_pack(context, *e)))
         return context.dependent_decltype(*e);
     /* (E1.E2 of a static member or enumerator, E1 evaluated first) */
     if (e->kind() == ExpressionKind::Comma && e->parentheses() == 0 &&

@@ -57,6 +57,10 @@ struct InitializedEntity {
        a default member initializer, the member's type: a T() of that class
        makes the member itself */
     Optional<Type> destination;
+    /* of a Temporary a cast makes: the cast, as clang's errors name it */
+    const char *cast = "";
+    /* an aggregate's element made from a parenthesized list's */
+    bool subobject = false;
 };
 
 /* [dcl.init.aggr]: the clauses of a BracedList given to an aggregate's
@@ -195,8 +199,9 @@ class InitializationRules
        [dcl.struct.bind]/1: the array of type `type` whose elements are each
        direct-initialized with those of the glvalue `source`, of a class
        with a constructor to call: one elementwise loop a dimension */
-    Analysed<Expression> array_copied(Location at, Type type,
-                                      Expression source);
+    /* (`converts`: copy-initialized, no explicit constructor chosen) */
+    Analysed<Expression> array_copied(Location at, Type type, Expression source,
+                                      bool converts = false);
     Analysed<Expression> construct(SyntaxElement written, Location at, Class c,
                                    const ScratchFrame<Expression> &arguments,
                                    bool list_arguments = false);
@@ -216,6 +221,18 @@ class InitializationRules
     {
         return default_initialize(at, context.location(at), c);
     }
+    /* [class.base.init]/8: no reference member is bound to a temporary by its
+       mem-initializer `value` */
+    Checked no_temporary_bound(DataMember member, Expression value);
+    /* ... /11: nor by its default member initializer in the constructor at
+       `at` */
+    Checked no_temporary_bound_by_default(DataMember member, Location at);
+    void defaults_outlive(Class of, Location at, Location use);
+    /* ... of every member of `of`, in a constructor's definition at `at` */
+    Checked subobjects_outlive(Class of,
+                               CheckedSpan<const Declaration> initialized,
+                               CheckedSpan<const Expression> values,
+                               Location at);
     /* the default constructors a constructor of `of` calls for its
        subobjects, but those `initialized` names, used at `at` */
     Checked default_initialize_subobjects(
@@ -280,6 +297,8 @@ class InitializationRules
     /* [dcl.init]/16: direct-initialization, which an explicit conversion
        function converts for too ([class.conv.fct]/2) */
     bool direct = false;
+    /* [dcl.init.ref]/5.4: what is initialized is a reference's temporary */
+    bool reference_temporary = false;
     /* [over.match.ctor]/1: copy-initialization, for which "the candidate
        functions are all of the converting constructors" */
     bool converting = false;
@@ -320,6 +339,7 @@ class InitializationRules
         const ScratchFrame<ConversionSequence> &sequences, bool list_arguments);
 
     Checked use_default_constructor(Class c, Location at);
+    Checked implicit_exception_known(Class c, Location at);
 
   private:
     /* [temp.inst]/2: the class `type` is (of) needs to be complete */
@@ -339,7 +359,9 @@ class InitializationRules
                       Expression clause);
     Analysed<Expression> string_initialize(Type destination,
                                            Expression literal);
-    Analysed<Expression> aggregate_element(Type type, ListCursor &cursor);
+    /* `itself`: the clause designates the element, not a part of it */
+    Analysed<Expression> aggregate_element(Type type, ListCursor &cursor,
+                                           bool itself = false);
     /* recovery (doc/PLAN-sema2-recovery.md, SR5): the other elements are
        initialized after one that failed so.  Not under a Trap, and not
        after a diagnosed one of a call's argument, whose function is then
@@ -351,9 +373,12 @@ class InitializationRules
                  (entity.kind == InitializedEntity::Kind::Argument ||
                   entity.kind == InitializedEntity::Kind::ConstructorArgument));
     }
+    void braced_scalar(Type type, Expression list);
     Checked overridden(Expression earlier, Expression clause);
-    Checked reordered(Name before, Name member, Expression earlier,
-                      Expression clause);
+    Checked partially_overridden(Expression earlier, Expression clause);
+    void c99_designators(const ScratchFrame<syntax::ListClause> &written);
+    Checked reordered(Declaration before, Declaration member,
+                      Expression earlier, Expression clause);
     Analysed<Expression> omitted_element(Declaration element, Location at);
     Analysed<Expression> empty_list_initialize(Type type, Location at);
     Analysed<Expression> aggregate_class(Class c, ListCursor &cursor,
@@ -424,7 +449,6 @@ class InitializationRules
     Checked check_narrowing(Type destination, Expression source);
     static bool narrowing_waits(Type destination, Expression source);
     Analysed<Expression> initialize_later(Type destination, Expression value);
-    Checked narrowing_failed(Failed failed);
     /* [dcl.init]/16, clang: "excess elements in scalar initializer", at
        what is initialized */
     [[gnu::cold, gnu::noinline]] Failed excess_elements(Location at);

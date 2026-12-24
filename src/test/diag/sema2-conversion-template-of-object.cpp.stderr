@@ -1,0 +1,3 @@
+sema2-conversion-template-of-object.cpp:9:61: error: cannot assign to variable 'x' with const-qualified type 'const int' [expr.ass]
+sema2-conversion-template-of-object.cpp:9:52: note: variable 'x' declared const here
+sema2-conversion-template-of-object.cpp:10:24: note: in instantiation of function template specialization 'X3::operator const int *' requested here

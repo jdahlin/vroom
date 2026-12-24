@@ -222,6 +222,7 @@ UserConversionRules::best(const OwnedArray<ViableConversion> &candidates)
     struct Order {
         Context &context;
         const OwnedArray<ViableConversion> &candidates;
+        bool direct;
         static bool candidate(uint32_t)
         {
             return true;
@@ -233,14 +234,18 @@ UserConversionRules::best(const OwnedArray<ViableConversion> &candidates)
             BetterFunction order(context, 1);
             order.argument(first.first, second.first);
             /* /2.2 (of two conversion functions) */
-            if (!first.function.is_constructor() &&
-                !second.function.is_constructor())
+            bool constructor = first.function.is_constructor();
+            if (constructor != second.function.is_constructor()) {
+                if (direct)
+                    order.constructs(constructor);
+            } else if (!constructor) {
                 order.result(first.second, second.second);
+            }
             return order.better({.function = first.function},
                                 {.function = second.function});
         }
     };
-    Order order{.context = context, .candidates = candidates};
+    Order order{.context = context, .candidates = candidates, .direct = direct};
     auto choice = best_choice(order, candidates.size());
     if (!choice)
         return choice.failure();
@@ -293,7 +298,7 @@ Analysed<UserConversion> UserConversionRules::to_class(Expression a, Type to)
 {
     OwnedArray<ViableConversion> candidates;
     OneArgument which = OneArgument::Converting;
-    if (direct)
+    if (direct && !by_converting_constructor)
         which = OneArgument::Direct;
     if (Checked found = InitializationRules(
                             context, {.kind = InitializedEntity::Kind::Variable,

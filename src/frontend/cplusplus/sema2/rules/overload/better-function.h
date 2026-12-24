@@ -47,6 +47,14 @@ class BetterFunction
     {
         result_order = ranking.compare(first, second);
     }
+    /* [impl.clang] CWG2327: ... or, of an initialization by constructor, the
+       constructor (`first`: F1) before the conversion function */
+    void constructs(bool first)
+    {
+        result_order = 1;
+        if (first)
+            result_order = -1;
+    }
     /* F1 is better than F2 */
     bool better(const Candidate &first, const Candidate &second);
 

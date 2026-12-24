@@ -122,14 +122,16 @@ class SubobjectSearch
 {
   public:
     SubobjectSearch(const Context &context, Type target,
-                    Optional<const uint16_t &> active, FoundSubobject &found)
-        : context(context), target(target), active(active), found(found)
+                    Optional<const uint16_t &> active, FoundSubobject &found,
+                    Optional<uint32_t> through)
+        : context(context), target(target), active(active), found(found),
+          through(through)
     {
     }
     /* `offset` into the object of `type` at `base` */
     bool in(Type type, uint32_t base, uint32_t offset)
     {
-        if (!offset && same_object_type(type, target)) {
+        if (!offset && same_object_type(type, target) && reached()) {
             found.first = base;
             found.count = 1U;
             return true;
@@ -146,6 +148,12 @@ class SubobjectSearch
     }
 
   private:
+    /* it is on the way asked for */
+    bool reached() const
+    {
+        return !through ||
+               ConstantAddress().through_union(taken).union_path() == *through;
+    }
     bool in_array(ArrayType array, uint32_t base, uint32_t offset)
     {
         Type element = array.element();
@@ -158,7 +166,8 @@ class SubobjectSearch
             return false;
         uint32_t skipped = i * union_objects(element).value_or(0);
         found.union_ += skipped;
-        if (i * size == offset && same_object_type(element, target)) {
+        if (i * size == offset && same_object_type(element, target) &&
+            reached()) {
             found.first = base;
             found.count = none_value;
             if (array.has_bound())
@@ -175,7 +184,8 @@ class SubobjectSearch
     {
         auto layout = context.layout(vector.element());
         if (!layout || !same_object_type(vector.element(), target) ||
-            offset % layout->size || offset / layout->size >= vector.lanes())
+            offset % layout->size || offset / layout->size >= vector.lanes() ||
+            !reached())
             return false;
         found.first = base + offset;
         found.count = 1U;
@@ -186,7 +196,7 @@ class SubobjectSearch
     {
         auto layout = context.layout(part);
         if (!layout || !same_object_type(part, target) ||
-            offset % layout->size || offset / layout->size >= 2)
+            offset % layout->size || offset / layout->size >= 2 || !reached())
             return false;
         found.first = base;
         found.count = 2U;
@@ -220,14 +230,27 @@ class SubobjectSearch
             if (layout && offset >= at &&
                 (offset - at < layout->size || !layout->size)) {
                 uint32_t own = found.union_;
+                uint32_t before_member = taken;
+                if (c.key() == ClassKey::Union)
+                    taken += position;
                 bool there = in(type, base + at, offset - at);
-                if (there && c.key() == ClassKey::Union)
+                taken = before_member;
+                if (there && c.key() == ClassKey::Union) {
                     found.path += position;
+                    if (!found.holder) {
+                        found.holder = c;
+                        found.holder_offset = base;
+                        found.holder_position = position;
+                        found.holds_whole =
+                            offset == at && same_object_type(type, target);
+                    }
+                }
                 if (there && (!only || *only == position))
                     return true;
                 if (there)
                     found.inactive = c;
                 found.path = 0;
+                found.holder = none_value;
                 found.union_ = own;
             }
             found.union_ += union_objects(type).value_or(0);
@@ -239,6 +262,9 @@ class SubobjectSearch
     Type target;
     Optional<const uint16_t &> active;
     FoundSubobject &found;
+    Optional<uint32_t> through;
+    /* the union members' positions down to here, added up */
+    uint32_t taken = 0;
 };
 
 } // namespace
@@ -246,9 +272,10 @@ class SubobjectSearch
 /* [intro.object] */
 bool find_subobject(const Context &context, Type root, uint32_t offset,
                     Type target, Optional<const uint16_t &> active,
-                    FoundSubobject &found)
+                    FoundSubobject &found, Optional<uint32_t> through)
 {
-    return SubobjectSearch(context, target, active, found).in(root, 0, offset);
+    return SubobjectSearch(context, target, active, found, through)
+        .in(root, 0, offset);
 }
 
 /* an object of `type` has a value to read: no empty class or union, nor one
@@ -270,7 +297,7 @@ static bool holds_value(Type type)
 }
 
 /* [expr.const] */
-static bool has_mutable(Type type)
+bool has_mutable(Type type)
 {
     type = type.element_type();
     auto c = type.as_class();

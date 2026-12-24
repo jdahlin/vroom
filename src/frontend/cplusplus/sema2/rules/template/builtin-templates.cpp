@@ -89,12 +89,11 @@ TemplateRules::builtin_template_type(BuiltinTemplate which, Template of,
     auto valid = arranged(sequence, made, at);
     if (!valid)
         return valid.failure();
-    /* (refused, not diagnosed: clang recovers so that what uses the
-       class is not diagnosed again, which sema2 does not yet) */
     if (!*valid)
-        return context.not_yet(at, "temp.arg",
-                               "an integer sequence its template does not "
-                               "take");
+        return context.ill_formed(at, "temp.arg",
+                                  "too many template arguments for class "
+                                  "template '{}'",
+                                  sequence.name());
     if (sequence.templated() == DeclarationKind::TypeAlias) {
         auto aliased = aliased_type(sequence, made.span(), at);
         if (!aliased)

@@ -101,6 +101,11 @@ class SourceReader
     {
         return tokens.files.behavior.has(feature);
     }
+    /* [impl.clang]: -fms-compatibility */
+    bool microsoft_compatible() const
+    {
+        return tokens.files.behavior.microsoft_compatibility;
+    }
     /* [ext:clang_matrix_type]: -fenable-matrix */
     bool matrix_enabled() const
     {
@@ -161,6 +166,8 @@ class SourceReader
     const char *spelling(Name name, size_t *length) const;
     /* a token as written, into `out`; its length */
     size_t spelling(SyntaxElement token, common::Buffer *out) const;
+    /* ... of all of a node's tokens, nothing between them */
+    void tokens_spelled(SyntaxRef written, common::Buffer *out) const;
     /* [dcl.attr.grammar]/4: an attribute-token: its identifier (a
        keyword is one there) without the __ around it that implementations
        allow, and
@@ -178,10 +185,14 @@ class SourceReader
         }
     };
     AttributeToken attribute_token(const syntax::SyntaxAttribute &a);
-    /* [ext:gnu_attributes]: the first attribute of a __attribute__ after a
-       node which the parser left out of the tree (it changes nothing vcc
-       generates) */
-    Optional<AttributeToken> dropped_attribute_after(SyntaxRef written);
+    /* the attribute annotate, whose name is the token `name`, as clang
+       names it: with its attribute-namespace */
+    const char *annotation_name(SyntaxElement name);
+    /* [impl.clang]: whether a macro of a system header has the token (a left
+       parenthesis or `register`) */
+    bool in_system_macro(Location at) const;
+    /* [ext:gnu_asm_labels]: whether `name` is a register of the target */
+    bool names_register(Name name) const;
     /* [ext:clang_predefined_names]: the names the preferred_name attributes
        of the translation unit give */
     CheckedSpan<const Name> preferred_names();
@@ -195,6 +206,8 @@ class SourceReader
        double underscore, or begins with an underscore and an uppercase
        letter (what the implementation declares itself, its builtins) */
     bool is_reserved(Name name) const;
+    /* [impl.clang]: whether clang has a builtin of this name */
+    bool is_builtin_of_clang(Name name) const;
     /* [lex.literal.kinds]: the literal token's kind, and of an integer
        literal its type ([lex.icon]/3) and value, as the lexer found them */
     LiteralKind literal_kind(SyntaxElement literal);

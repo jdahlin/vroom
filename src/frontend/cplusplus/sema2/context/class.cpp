@@ -11,6 +11,11 @@
 namespace cplusplus::sema2
 {
 
+void Class::mark_lacking(Context &context)
+{
+    context.get_record(*this).lacks_subobject = true;
+}
+
 bool Context::member_was_refused(Class c)
 {
     return get_record(c).member_refused;

@@ -1,0 +1,13 @@
+_Z10with_threev global
+_Z1gii global
+_Z4madeIlEPT_i weak comdat
+_Z6summedi weak comdat
+_Z8with_twov global
+_ZN4BaseC2Ev weak comdat
+_ZN4BaseD2Ev weak comdat
+_ZN5OtherC2Ev weak comdat
+_ZN7DerivedC2Ev weak comdat
+_ZN7StorageC2Ev weak comdat
+_ZN7StorageD2Ev weak comdat
+destroyed global
+main global

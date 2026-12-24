@@ -191,6 +191,21 @@ bool ExpressionRules::related_at_instantiation(Expression operand, Type to)
            (target->is_pattern() && target->dependent_base_count());
 }
 
+/* [dcl.enum]/6: an enumeration whose underlying type is not fixed is
+   incomplete before "the closing } of its enum-specifier" */
+Checked ExpressionRules::enumeration_complete(Location at, Type type)
+{
+    auto enumeration = type.as_enumeration();
+    if (!enumeration || type.is_complete())
+        return done;
+    Failed failed =
+        context.ill_formed(at, "dcl.enum", "'{}' is an incomplete type", type);
+    context.note(Declaration(*enumeration).where(),
+                 "definition of '{}' is not complete until the closing '}'",
+                 type);
+    return failed;
+}
+
 /* [expr.cast]/4: "The conversions performed by" a static_cast or a
    reinterpret_cast (each alone, or followed by a const_cast) "can be
    performed using the cast notation"; `kinds` says which a cast may
@@ -210,6 +225,8 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
                               static_cast<uint8_t>(kinds),
                               CheckedSpan<const Expression>(&operand, 1), to);
     }
+    if (Checked complete = enumeration_complete(at, to); !complete)
+        return complete.failure();
     if (kinds == WrittenCast::Dynamic)
         return dynamic_cast_value(at, to, operand);
     /* [over.over]/1: the target can be "an explicit type conversion" */
@@ -245,13 +262,30 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
     }
     /* [expr.static.cast]/4 Note 2: an array is direct-initialized from
        the operand ([dcl.init.aggr]) */
+    if (to.as_array() && by_static) {
+        InitializationRules initialization(
+            context, {.kind = InitializedEntity::Kind::Temporary, .place = at});
+        ScratchFrame<Expression> values(context.scratch);
+        /* [impl.clang]: not from a string literal */
+        if (operand.type().as_array()) {
+            auto decayed = initialization.pointer_value(operand);
+            if (!decayed)
+                return decayed.failure();
+            operand = *decayed;
+        }
+        values.append(operand);
+        Diagnostics::Trap trap(context);
+        auto made = initialization.direct_initialize(to, at, values);
+        if (made || made.failure().why != Failure::Diagnosed)
+            return made;
+        trap.answered();
+    }
     if (to.as_array() || to.as_function_type())
-        return context.not_yet(at, "expr.static.cast",
-                               "a cast to an array or function type");
+        return no_cast(at, kinds, operand, to);
     if (auto c = to.as_class()) {
         if (!by_static)
             return no_cast(at, kinds, operand, to);
-        return class_cast(at, to, *c, operand);
+        return class_cast(at, to, *c, operand, kinds);
     }
     /* [impl.clang]: an _Atomic class is initialized from its value, which
        a C-style cast converts to as static_cast does */
@@ -416,7 +450,8 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
    object or reference of type T from E would find at least one viable
    function": T t(E); of the class `c` */
 Analysed<Expression> ExpressionRules::class_cast(Location at, Type to, Class c,
-                                                 Expression operand)
+                                                 Expression operand,
+                                                 WrittenCast kinds)
 {
     if (Checked made = TemplateRules(context).complete(to); !made)
         return made.failure();
@@ -428,9 +463,10 @@ Analysed<Expression> ExpressionRules::class_cast(Location at, Type to, Class c,
     }
     ScratchFrame<Expression> arguments(context.scratch);
     arguments.append(operand);
-    return InitializationRules(
-               context,
-               {.kind = InitializedEntity::Kind::Temporary, .place = at})
+    return InitializationRules(context,
+                               {.kind = InitializedEntity::Kind::Temporary,
+                                .place = at,
+                                .cast = cast_spelling(kinds)})
         .construct({}, at, c, arguments);
 }
 
@@ -511,8 +547,21 @@ Analysed<Expression> ExpressionRules::braced_type_conversion(SyntaxElement at,
     auto to = DeclarationRules(context).converted_type(type);
     if (!to)
         return also(to.failure(), list);
-    if (to->is_void())
-        return context.not_yet(at, "expr.type.conv", "void{}");
+    /* [impl.clang] CWG2351, a defect report clang applies: void{} is void() */
+    if (to->is_void()) {
+        ScratchFrame<Expression> none(context.scratch);
+        if (!syntax::is_empty_braces(list))
+            return context.ill_formed(at, "expr.type.conv",
+                                      "illegal initializer type '{}'", *to);
+        InitializationRules initialization(
+            context, {.kind = InitializedEntity::Kind::Temporary,
+                      .written = at,
+                      .destination = destination_of(at),
+                      .cast = cast_spelling(WrittenCast::Functional)});
+        return initialization.of_type(
+            initialization.direct_initialize(*to, context.location(at), none),
+            *to);
+    }
     if (Checked made =
             TemplateRules(context).complete(*to, context.location(at));
         !made)
@@ -609,22 +658,29 @@ Analysed<Expression>
 ExpressionRules::compound_literal(GnuCompoundLiteral written)
 {
     auto parts = syntax::compound_literal(written);
+    /* [ext:clang_vla]: the type-id's bounds are evaluated with it */
+    BoundsCollector bounds(context);
     auto to = DeclarationRules(context).type_id(parts.type);
     if (!to)
         return also(to.failure(), parts.list);
+    Optional<Expression> written_bounds =
+        bounds.take(context.location(parts.type));
     if (Checked made = TemplateRules(context).complete(*to); !made)
         return made.failure();
-    /* (an array's is an lvalue at namespace scope alone) */
-    if (to->as_array() || to->as_reference() || to->is_void() ||
-        to->as_function_type() || (to->as_class() && !to->is_complete()))
+    /* (an array's is an lvalue of static storage at namespace scope) */
+    if ((to->as_array() && !context.enclosing_function()) ||
+        to->as_reference() || to->is_void() || to->as_function_type() ||
+        (to->as_class() && !to->is_complete()))
         return context.not_yet(written, "ext:gnu_compound_literals",
                                "a compound literal of this type");
     InitializationRules initialization(
         context,
         {.kind = InitializedEntity::Kind::Temporary, .written = written});
-    return initialization.of_type(
-        initialization.list_initialize(*to, BracedInitList(parts.list), true),
-        *to);
+    return with_bounds(
+        written_bounds,
+        initialization.of_type(initialization.list_initialize(
+                                   *to, BracedInitList(parts.list), true),
+                               *to));
 }
 
 /* [expr.type.conv]/2: "If the initializer is a parenthesized single
@@ -663,6 +719,9 @@ Analysed<Expression> ExpressionRules::type_conversion(SyntaxElement at,
             TemplateRules(context).complete(*to, context.location(at));
         !made)
         return made.failure();
+    if (Checked complete = enumeration_complete(context.location(at), *to);
+        !complete)
+        return complete.failure();
     /* (a member class of a class template may be defined after it,
        [temp.mem.class]/1: each specialization's is asked) */
     if (auto c = to->as_class();
@@ -705,7 +764,8 @@ Analysed<Expression> ExpressionRules::type_conversion(SyntaxElement at,
         InitializationRules initialization(
             context, {.kind = InitializedEntity::Kind::Temporary,
                       .written = at,
-                      .destination = destination_of(at)});
+                      .destination = destination_of(at),
+                      .cast = cast_spelling(WrittenCast::Functional)});
         return initialization.of_type(
             initialization.direct_initialize(*to, context.location(at), values),
             *to);

@@ -11,7 +11,6 @@
  * that depends on a template parameter is checked by each instantiation.
  */
 #include "declarations.h"
-#include "../../context/encodable.h"
 #include "../../context/specializations.h"
 #include "../overload/overloaded-address.h"
 #include "../expression/decltype-type.h"
@@ -35,6 +34,9 @@ Analysed<Expression> DeclarationRules::placeholder_initializer(
                                   "type 'auto' requires an initializer",
                                   context.name(id));
     using Result = Analysed<SyntaxElement>;
+    /* [temp.variadic]/5: of the one initializer-clause: each instantiation
+       has to make one of it */
+    SyntaxElement expansion;
     auto written =
         Initializer(initializer)
             .visit(Overloaded{
@@ -50,8 +52,20 @@ Analysed<Expression> DeclarationRules::placeholder_initializer(
                 [&](ParenthesizedInitializer list) -> Result {
                     ScratchFrame<SyntaxElement> items(context.scratch);
                     syntax::parenthesized_initializer_items(list, &items);
+                    if (items.size() == 1 && !items[0].is_token() &&
+                        BracedInitList::accepts(items[0].kind()))
+                        return context.ill_formed(
+                            list, "dcl.type.auto.deduct",
+                            "cannot deduce type for variable '{}' with type "
+                            "'auto' from parenthesized initializer list",
+                            context.name(id));
                     if (items.size() == 1)
                         return items[0];
+                    if (items.size() == 2 &&
+                        items[1].is(PreprocessingOpOrPunc::Ellipsis)) {
+                        expansion = items[1];
+                        return items[0];
+                    }
                     if (items.empty())
                         return context.ill_formed(
                             list, "dcl.spec.auto",
@@ -70,8 +84,9 @@ Analysed<Expression> DeclarationRules::placeholder_initializer(
                 [&](BracedInitList list) -> Result {
                     ScratchFrame<syntax::ListClause> items(context.scratch);
                     syntax::list_clauses(list, &items);
-                    if (items.size() == 1 && !items[0].expansion &&
-                        !items[0].designation &&
+                    if (items.size() == 1)
+                        expansion = items[0].expansion;
+                    if (items.size() == 1 && !items[0].designation &&
                         (items[0].item.is_token() ||
                          !BracedInitList::accepts(items[0].item.kind())))
                         return items[0].item;
@@ -97,6 +112,8 @@ Analysed<Expression> DeclarationRules::placeholder_initializer(
     auto analysed = InitializationRules(context).clause(*written);
     if (!analysed)
         return analysed;
+    if (expansion)
+        return ExpressionRules(context).pack_expansion(expansion, *analysed);
     return OverloadedAddress(context).settled(*analysed);
 }
 
@@ -159,6 +176,12 @@ Optional<Type> placeholder_part(Context &context, Type p, Type a)
         return placeholder_part(context, member->member_type(),
                                 from->member_type());
     }
+    /* [impl.clang]: an atomic placeholder is deduced from a value alone */
+    if (auto atomic = p.as_atomic()) {
+        if (a.as_atomic())
+            return none_value;
+        return placeholder_part(context, atomic->value(), a.unqualified());
+    }
     auto function = p.as_function_type();
     auto from = a.as_function_type();
     if (!function || !from)
@@ -198,6 +221,10 @@ Type with_placeholder(Context &context, Location at, Type p, Type u)
                 member->class_type(),
                 with_placeholder(context, at, member->member_type(), u)),
             p.qualifiers());
+    if (auto atomic = p.as_atomic())
+        return context.qualified(context.atomic_of(with_placeholder(
+                                     context, at, atomic->value(), u)),
+                                 p.qualifiers());
     FunctionType function = *p.as_function_type();
     FunctionParameters list = context.parameters_start();
     list.object_cv = function.qualifiers().cv;
@@ -403,8 +430,11 @@ DeclarationRules::unconstrained_type(Location at, Optional<Name> variable,
             completed = context.qualified(context.unqualified(argument),
                                           declared.qualifiers());
         } else {
-            auto deduced = ClassDeduction(context).deduced(
-                declared, at, initial, ClassDeduction::Form::Copy);
+            auto form = ClassDeduction::Form::Copy;
+            if (list)
+                form = ClassDeduction::Form::List;
+            auto deduced =
+                ClassDeduction(context).deduced(declared, at, initial, form);
             if (!deduced)
                 return deduced.failure();
             if (!deduced->as_deduced_class())
@@ -531,6 +561,8 @@ static Optional<Type> constrained_part(Type p)
         return constrained_part(array->element());
     if (auto member = p.as_member_pointer())
         return constrained_part(member->member_type());
+    if (auto atomic = p.as_atomic())
+        return constrained_part(atomic->value());
     if (auto function = p.as_function_type())
         return constrained_part(function->return_type());
     return none_value;
@@ -543,9 +575,6 @@ Analysed<Type> DeclarationRules::constrained_auto(SyntaxElement written,
         type_constraint(TypeConstraint(written), Type::placeholder());
     if (!constraint)
         return constraint.failure();
-    if (!encodable(context, *constraint))
-        return context.not_yet(written, "abi:mangle.template-arg",
-                               "a type-constraint with this argument");
     return context.constrained_placeholder(base,
                                            constraint->written_variable());
 }

@@ -1,2 +1,0 @@
-sema2-recovery-attributes-not-yet.cpp:5:1: error: -fsema2 does not analyse the arguments of an attribute the parser passes over yet [dcl.attr.grammar]
-sema2-recovery-attributes-not-yet.cpp:6:1: error: -fsema2 does not analyse the arguments of an attribute the parser passes over yet [dcl.attr.grammar]

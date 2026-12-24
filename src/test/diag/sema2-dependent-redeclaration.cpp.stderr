@@ -1,0 +1,6 @@
+sema2-dependent-redeclaration.cpp:16:11: error: redefinition of 'A' [class.mem]
+sema2-dependent-redeclaration.cpp:23:9: error: use of undeclared identifier 'nothing' [basic.lookup.unqual]
+sema2-dependent-redeclaration.cpp:29:14: error: cannot pass expression of type 'void' to variadic function [expr.call]
+sema2-dependent-redeclaration.cpp:47:19: error: array initializer must be an initializer list [dcl.init]
+sema2-dependent-redeclaration.cpp:7:5: error: typedef redefinition with different types ('long' vs 'int') [dcl.typedef]
+sema2-dependent-redeclaration.cpp:13:13: note: in instantiation of function template specialization 'block' requested here

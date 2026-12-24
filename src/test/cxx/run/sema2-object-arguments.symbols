@@ -1,0 +1,23 @@
+_GLOBAL__sub_I_sema2_object_arguments.cpp local
+_Z1fITnDaXtl1StlCiELi3EEEEiv weak comdat
+_Z1fITnDaXtl1StlCiLi1ELi2EEEEEiv weak comdat
+_Z1fITnDaXtl1StlCiLi1ELi2EELi3EEEEiv weak comdat
+_Z1fITnDaXtlCfLf00000000ELf3f800000EEEEiv weak comdat
+_Z1fITnDaXtlCfLf3f800000EEEEiv weak comdat
+_Z1fITnDaXtlCiEEEiv weak comdat
+_Z1fITnDaXtlCiLi0ELi2EEEEiv weak comdat
+_Z1fITnDaXtlCiLi1EEEEiv weak comdat
+_Z1tIXtlCiLi1ELi2EEEEi1TIXT_EE weak comdat
+_Z4lateIiEi8EllipsisT_ weak comdat
+_Z5lanesIXtlDv4_iLi1ELi2ELi3ELi4EEEEiv weak comdat
+_Z6besidei global
+_ZN8EllipsisC2Ez weak comdat
+_ZTAXtlCiLi1ELi2EEE weak comdat
+_ZTAXtlDv4_iLi1ELi2ELi3ELi4EEE weak comdat
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+a global
+b global
+main global
+one global
+zero global

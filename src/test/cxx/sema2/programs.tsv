@@ -117,8 +117,10 @@ alias-template-redeclared	compiles
 alias-template-sfinae-parameter	compiles
 alias-template-type-constraint	compiles
 alias-unused-parameter-call	compiles
+aligned-array-typedef	compiles
 allocation-default-argument	compiles
 allocation-default-placement-delete	compiles
+always-inline-static-local	compiles
 ambiguous-reversed-operator-prefer-nonreversed	compiles
 analyzer-noreturn-attribute	compiles
 anonymous-struct-mem-initializers	compiles
@@ -322,6 +324,7 @@ call-of-objects-and-members-in-templates	compiles
 cast-class-prvalue-reference	compiles
 cast-function-to-reference	compiles
 cast-reference-reinterpret	compiles
+cast-to-const-reference	compiles
 cast-to-variably-modified-type	compiles
 casts-of-pointers-and-references	compiles
 casts	compiles
@@ -1100,6 +1103,7 @@ explicit-destructor-calls	compiles
 explicit-inline-constructor	compiles
 explicit-instantiation-enclosing-namespace	compiles
 explicit-instantiation-internal-linkage-structors	compiles
+explicit-instantiation-member-class	compiles
 explicit-instantiation-member-deferred	compiles
 explicit-instantiation-member-pack	compiles
 explicit-instantiation-member-trailing-pack	compiles
@@ -1336,6 +1340,7 @@ friend-in-extern-c-class	compiles
 friend-member-function	compiles
 friend-member-parameter-access	compiles
 friend-member-template-of-specialization	compiles
+friend-not-static-member	compiles
 friend-operator-declared	compiles
 friend-qualified-class-names	compiles
 friend-qualified-definition	compiles
@@ -1584,6 +1589,7 @@ llvm-2003-05-14-array-init	compiles
 llvm-2003-06-08-BaseType	compiles
 llvm-2003-09-29-NonPODsByValue	compiles
 llvm-global_type	compiles
+local-array-alignment	compiles
 local-class-decltype-member	compiles
 local-class-members	compiles
 local-class-virtual	compiles
@@ -2319,6 +2325,7 @@ sema-handle-regressions	compiles
 sema2-abbreviated-templates	compiles
 sema2-abi-tag-components	compiles
 sema2-access-paths	compiles
+sema2-address-numbers	compiles
 sema2-address-of-sized-overload	compiles
 sema2-adl-enumerations	compiles
 sema2-adl-template-id-statement	compiles
@@ -2327,13 +2334,17 @@ sema2-alias-dependent-argument	compiles
 sema2-alias-of-a-pack-in-a-constraint	compiles
 sema2-alias-requirements-mangle	compiles
 sema2-alias-value-default	compiles
+sema2-alignas-pack	compiles
 sema2-allocation-function-visibility	compiles
 sema2-anonymous-initializers	compiles
 sema2-anonymous-member-pointers	compiles
 sema2-anonymous-unions	compiles
+sema2-argument-names	compiles
 sema2-array-alignment	compiles
 sema2-array-bound-deduction	compiles
 sema2-array-bound-ordering	compiles
+sema2-array-captures	compiles
+sema2-array-new-bounds	compiles
 sema2-arrow-to-dependent-class	compiles
 sema2-assignment	compiles
 sema2-atomic-expected-kept	compiles
@@ -2351,6 +2362,8 @@ sema2-base-conversions	compiles
 sema2-base-specifier-access	compiles
 sema2-befriended-twice	compiles
 sema2-binary-operators	compiles
+sema2-binding-packs	compiles
+sema2-bit-cast-values	compiles
 sema2-bit-field-layouts	compiles
 sema2-bit-field-of-dependent-width	compiles
 sema2-bit-fields	compiles
@@ -2395,7 +2408,9 @@ sema2-class-specialization-completion	compiles
 sema2-class-template-deduction	compiles
 sema2-class-template-member-templates	compiles
 sema2-class-templates	compiles
+sema2-cleanup-pointer	compiles
 sema2-comma-temporary	compiles
+sema2-comparison-returns	compiles
 sema2-complete-constructor-elsewhere	compiles
 sema2-completion-on-demand	compiles
 sema2-concepts	compiles
@@ -2418,6 +2433,7 @@ sema2-constant-int128	compiles
 sema2-constant-objects	compiles
 sema2-constant-operators	compiles
 sema2-constant-specializations	compiles
+sema2-consteval-default-arguments	compiles
 sema2-consteval	compiles
 sema2-constexpr-aggregates	compiles
 sema2-constexpr-calls	compiles
@@ -2434,9 +2450,11 @@ sema2-constrained-alias-signature	compiles
 sema2-constrained-converting-constructors	compiles
 sema2-constrained-friend-symbols	compiles
 sema2-constrained-member-template-call	compiles
+sema2-constrained-members	compiles
 sema2-constraint-access	compiles
 sema2-constraint-alias-symbol	compiles
 sema2-constraint-private-member	compiles
+sema2-construct-at	compiles
 sema2-construct-in-allocated-element	compiles
 sema2-constructible-of-closure	compiles
 sema2-constructor-declarators	compiles
@@ -2463,7 +2481,9 @@ sema2-decltype-result-not-materialized	compiles
 sema2-deduced-member-in-template	compiles
 sema2-deduced-return-member-template	compiles
 sema2-deduced-return-member	compiles
+sema2-deduced-returns	compiles
 sema2-deduced-types	compiles
+sema2-deduced-value-packs	compiles
 sema2-deduction-constraint-names-member	compiles
 sema2-deduction-through-bases	compiles
 sema2-default-argument-access	compiles
@@ -2519,8 +2539,10 @@ sema2-destructors-where-defined	compiles
 sema2-destructors	compiles
 sema2-diagnose-if-warning-group	compiles
 sema2-discarded-uses-nothing	compiles
+sema2-dump-struct	compiles
 sema2-elementwise-builtins-of-long-double	compiles
 sema2-elementwise-math	compiles
+sema2-ellipsis-constructors	compiles
 sema2-empty-pack-substitution	compiles
 sema2-empty-subobject-data-size	compiles
 sema2-empty-subobjects	compiles
@@ -2564,6 +2586,7 @@ sema2-friend-declared-template	compiles
 sema2-friend-deduced-return	compiles
 sema2-friend-dependent	compiles
 sema2-friend-instance	compiles
+sema2-friend-lookup	compiles
 sema2-friend-taking-member-class	compiles
 sema2-friend-template-abi-tag	compiles
 sema2-friend-template-constrained	compiles
@@ -2572,11 +2595,13 @@ sema2-friend-template-members	compiles
 sema2-friend-template	compiles
 sema2-friend-with-deduced-return-in-a-template	compiles
 sema2-friends	compiles
+sema2-function-lists	compiles
 sema2-function-template-overloads	compiles
 sema2-function-templates	compiles
 sema2-function-type-specialization	compiles
 sema2-generated-function-features	compiles
 sema2-generic-lambda-static-locals	compiles
+sema2-generic-selection	compiles
 sema2-gnu-abi-tag	compiles
 sema2-gnu-null	compiles
 sema2-half-atomics	compiles
@@ -2593,9 +2618,11 @@ sema2-hidden-parameters	compiles
 sema2-if-constexpr	compiles
 sema2-if	compiles
 sema2-immediate	compiles
+sema2-implicit-align-val	compiles
 sema2-implicit-assignment-not-constexpr	compiles
 sema2-implied-subsumption	compiles
 sema2-indirect-calls	compiles
+sema2-inherited-constructor-names	compiles
 sema2-inherited-default-constructor-template	compiles
 sema2-inherited-object-parameter	compiles
 sema2-injected-class-name-templates	compiles
@@ -2615,9 +2642,14 @@ sema2-int128	compiles
 sema2-integer-widths	compiles
 sema2-integral-conversions	compiles
 sema2-key-function-inline-later	compiles
+sema2-kept-specializations	compiles
+sema2-lambda-constraints	compiles
+sema2-lambda-copies	compiles
 sema2-lambda-in-decltype-of-a-template	compiles
 sema2-lambda-target-pragma	compiles
+sema2-late-immediate	compiles
 sema2-list-initialization	compiles
+sema2-list-of-two-pointers	compiles
 sema2-literal-by-inherited-constructor	compiles
 sema2-literal-suffix-macro	compiles
 sema2-literal-type-copy-constructors	compiles
@@ -2656,6 +2688,7 @@ sema2-member-operator-lookup	compiles
 sema2-member-out-of-class	compiles
 sema2-member-partial-specialization-constraint	compiles
 sema2-member-partial-specialization	compiles
+sema2-member-pointer-folds	compiles
 sema2-member-template-declaration	compiles
 sema2-member-template-defaults-pack	compiles
 sema2-member-template-head-names-class	compiles
@@ -2666,6 +2699,7 @@ sema2-member-templates-defined-outside	compiles
 sema2-member-templates	compiles
 sema2-member-type-of-base-argument	compiles
 sema2-member-variable-template-ids	compiles
+sema2-microsoft-names	compiles
 sema2-names	compiles
 sema2-namespace-scope	compiles
 sema2-namespace-symbols	compiles
@@ -2682,8 +2716,10 @@ sema2-non-dependent-parameter-before-constraints	compiles
 sema2-nullability-of-a-dependent-type	compiles
 sema2-nullptr-variable-overload	compiles
 sema2-nullptr	compiles
+sema2-object-arguments	compiles
 sema2-object-of-a-class-never-completed	compiles
 sema2-operator-template-id-ends-in-two-angles	compiles
+sema2-ordering-and-friends	compiles
 sema2-out-of-line-dependent	compiles
 sema2-out-of-line-operators	compiles
 sema2-out-of-line-special-members	compiles
@@ -2698,12 +2734,17 @@ sema2-overloaded-address-exception	compiles
 sema2-overloaded-operators	compiles
 sema2-overloads-apart-by-enumerator	compiles
 sema2-pack-in-member-template-id	compiles
+sema2-pack-initializers	compiles
 sema2-pack-template-id	compiles
 sema2-pack-through-alias	compiles
 sema2-packed-bit-fields	compiles
+sema2-packed-enum	compiles
+sema2-packs-in-lambda-heads	compiles
 sema2-parameter-cv	compiles
+sema2-parameter-names	compiles
 sema2-parameter-symbols	compiles
 sema2-parameters-named-in-signature	compiles
+sema2-parser-batch	compiles
 sema2-parser-found-names	compiles
 sema2-partial-ordering-array-bound	compiles
 sema2-partial-own-arguments	compiles
@@ -2725,6 +2766,7 @@ sema2-protected-inherited-constructor	compiles
 sema2-protected-member-of-this	compiles
 sema2-protected-of-dependent-base	compiles
 sema2-protected-through-object	compiles
+sema2-qualified-destructor	compiles
 sema2-qualified-names	compiles
 sema2-qualified-single-function	compiles
 sema2-qualified-template-id	compiles
@@ -2751,11 +2793,14 @@ sema2-scope-exits	compiles
 sema2-signature-expressions	compiles
 sema2-sized-nothrow-delete	compiles
 sema2-sizeof-pack-of-pattern	compiles
+sema2-small-features	compiles
+sema2-small-rules	compiles
 sema2-source-location-inline-namespace	compiles
 sema2-specialization-alignment	compiles
 sema2-specialization-once	compiles
 sema2-specialized-member-class-base	compiles
 sema2-specialized-overload	compiles
+sema2-specialized-value-packs	compiles
 sema2-statement-expressions	compiles
 sema2-statement-forms	compiles
 sema2-static-assert-waits-for-instantiation	compiles
@@ -2780,16 +2825,19 @@ sema2-temp.constr-trailing-requires-member	compiles
 sema2-template-address-beside-functions	compiles
 sema2-template-argument-conversion	compiles
 sema2-template-argument-growth	compiles
+sema2-template-block-functions	compiles
 sema2-template-calls-member-template	compiles
 sema2-template-member-definitions	compiles
 sema2-template-storage-class	compiles
 sema2-temporaries	compiles
 sema2-thread-local-dynamic	compiles
 sema2-thread-local-units	compiles
+sema2-trailing-return-names	compiles
 sema2-trailing-return	compiles
 sema2-traits-bases-lifetime	compiles
 sema2-traits	compiles
 sema2-trivial-abi-calls	compiles
+sema2-tuple-static	compiles
 sema2-type-of-member-class	compiles
 sema2-type-traits	compiles
 sema2-typedef-natural-alignment	compiles
@@ -2808,6 +2856,7 @@ sema2-using-typename-qualifier	compiles
 sema2-value-initialization	compiles
 sema2-variable-template-object	compiles
 sema2-variadic-class	compiles
+sema2-variadic-friends	compiles
 sema2-variadic-partial	compiles
 sema2-vector-builtins	compiles
 sema2-vector-memory	compiles
@@ -2888,6 +2937,7 @@ static-destruction	compiles
 static-destructors	compiles
 static-inline-array-bound	compiles
 static-local-init-throws	compiles
+static-local-of-uncalled-function	not-yet	temp.arg.nontype
 static-local-unused-function	compiles
 static-member-array-bound-instantiated	compiles
 static-member-call-object-sequenced	compiles
@@ -3375,6 +3425,7 @@ type-traits-relocatable	compiles
 typedef-aligned-below-scalar	compiles
 typedef-aligned-class-name	compiles
 typedef-aligned	compiles
+typedef-of-defined-class	compiles
 typedef-of-specialization-with-argument	compiles
 typeid-constant	compiles
 typeid-polymorphic-glvalue	compiles
@@ -3447,6 +3498,7 @@ va-list-classes-and-copies	compiles
 vague-linkage	compiles
 value-init-aggregate-mixed-members	compiles
 value-init-base-with-assignment	compiles
+value-init-indirect-virtual-base	compiles
 value-initialization	compiles
 value-initialized-member-pointer	compiles
 variable-length-array	compiles

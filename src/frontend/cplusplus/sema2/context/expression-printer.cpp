@@ -76,41 +76,6 @@ const char *unary_spelling(UnaryOperator op)
     return "";
 }
 
-/* [lex.icon]/2 Table 8's suffixes, as clang prints them */
-const char *integer_suffix(FundamentalType type)
-{
-    switch (type) {
-    case FundamentalType::UnsignedInt:
-        return "U";
-    case FundamentalType::LongInt:
-        return "L";
-    case FundamentalType::UnsignedLongInt:
-        return "UL";
-    case FundamentalType::LongLongInt:
-        return "LL";
-    case FundamentalType::UnsignedLongLongInt:
-        return "ULL";
-    default:
-        return "";
-    }
-}
-
-bool is_character(FundamentalType type)
-{
-    switch (type) {
-    case FundamentalType::Char:
-    case FundamentalType::SignedChar:
-    case FundamentalType::UnsignedChar:
-    case FundamentalType::Char8T:
-    case FundamentalType::Char16T:
-    case FundamentalType::Char32T:
-    case FundamentalType::WcharT:
-        return true;
-    default:
-        return false;
-    }
-}
-
 } // namespace
 
 Expression written_expression(Expression e)
@@ -136,18 +101,6 @@ void ExpressionPrinter::floating(double d, bool written_literal)
         if (*p == '.' || *p == 'E' || *p == 'N' || *p == 'I')
             return;
     out.append(".");
-}
-
-/* [lex.ccon]: a character literal as clang prints it */
-void ExpressionPrinter::character(uint64_t v)
-{
-    std::array<char, 8> text{};
-    if (v >= 0x20 && v < 0x7f && v != '\'' && v != '\\')
-        snprintf(text.data(), text.size(), "'%c'", static_cast<char>(v));
-    else
-        snprintf(text.data(), text.size(), "'\\x%02x'",
-                 static_cast<unsigned>(v & 0xff));
-    out.append(text.data());
 }
 
 /* [lex.string]: a string-literal as clang prints it, its pieces one */
@@ -230,7 +183,7 @@ void ExpressionPrinter::literal(Expression e)
         return;
     }
     if (is_character(which)) {
-        character(value.low);
+        append_character(out, value.low, which);
         return;
     }
     context.append_value(out, value, which);
@@ -705,7 +658,7 @@ void ExpressionPrinter::value(ConstantValue v, Type type)
     }
     /* [impl.clang] a character: 'b' (0x62, 98) */
     if (is_character(which)) {
-        character(low);
+        append_character(out, low, which);
         std::array<char, 48> text{};
         snprintf(text.data(), text.size(), " (0x%llx, ",
                  static_cast<unsigned long long>(

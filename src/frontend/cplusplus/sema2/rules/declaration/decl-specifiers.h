@@ -49,6 +49,9 @@ struct DeclSpecifiers {
     /* no type-specifier, only function-specifiers: a constructor's or
        destructor's ([class.ctor]/1, [class.dtor]/1) */
     bool typeless = false;
+    /* ... with const or volatile, of no type: ill-formed, in words that
+       depend on the declarator */
+    bool only_qualifiers = false;
     /* [dcl.fct.spec]/3: explicit, where it is written */
     SyntaxElement explicit_;
     /* [dcl.fct.spec]/4: explicit ( constant-expression ): false, or
@@ -66,6 +69,10 @@ struct DeclSpecifiers {
     bool thread_allowed = false;
     SyntaxElement thread_;
     ThreadStorage thread_storage() const;
+    /* [diff.cpp17.dcl.dcl]/1: register, in a declaration that may have it
+       (clang's register variables, [ext:gnu_asm_labels]) */
+    bool register_allowed = false;
+    SyntaxElement register_;
     SyntaxElement placeholder;
     /* [dcl.type.auto.deduct]/6: its type-constraint, if any */
     SyntaxElement type_constraint;

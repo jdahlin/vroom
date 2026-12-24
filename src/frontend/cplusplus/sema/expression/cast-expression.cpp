@@ -1118,6 +1118,30 @@ AnalysisResult SemanticAnalysis::reference_cast(SyntaxRef at, QualifiedType to,
         kinds.has(CastKind::Static) && may_bind_temporary &&
         ((scalars && (m.category == ValueCategory::Prvalue || !same)) ||
          (!scalars && same && m.category == ValueCategory::Prvalue));
+    /* [expr.cast]/4: the cast notation is a reinterpret_cast when no
+       static_cast does the conversion: a glvalue with no conversion to the
+       referenced type is itself referred to, (const char (&)[4])pointer.
+       No conversion yields an array; one of the same elements may still be
+       bound to directly ([dcl.init.ref]/4) */
+    bool refers_to_operand = false;
+    if (temporary && kinds.has(CastKind::Reinterpret) &&
+        m.category != ValueCategory::Prvalue) {
+        const struct Type into = type_table[referenced.unqualified()];
+        const struct Type from = type_table[m.type.unqualified()];
+        if (into.kind == Type::Kind::Array)
+            temporary =
+                from.kind == Type::Kind::Array &&
+                from.operand.unqualified() == into.operand.unqualified() &&
+                (from.bound == into.bound || !from.bound_known ||
+                 !into.bound_known);
+        else
+            temporary =
+                implicit_conversion_sequence(
+                    m, QualifiedType::make(referenced.unqualified(), cv_none),
+                    true)
+                    .kind != ConversionSequence::Form::Bad;
+        refers_to_operand = !temporary;
+    }
     bool by_function = false;
     if (!temporary && kinds.has(CastKind::Static) &&
         (kinds == CastKind::Static || may_bind_temporary)) {
@@ -1210,8 +1234,9 @@ AnalysisResult SemanticAnalysis::reference_cast(SyntaxRef at, QualifiedType to,
             into.bound_known == from.bound_known && into.bound == from.bound &&
             !from.operand.cv().without(into.operand.cv());
         bool converted_temporary = false;
-        if (!related && !same && kinds.has(CastKind::Static) &&
-            may_bind_temporary && !adds_qualifiers &&
+        if (!refers_to_operand && !related && !same &&
+            kinds.has(CastKind::Static) && may_bind_temporary &&
+            !adds_qualifiers &&
             implicit_conversion_sequence(
                 m, QualifiedType::make(referenced.unqualified(), cv_none), true)
                     .kind != ConversionSequence::Form::Bad) {

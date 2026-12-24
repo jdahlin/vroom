@@ -37,9 +37,10 @@ class ArgumentDependentLookup
     /* /2.2: a class, its direct and indirect base classes (each by its
        class scope among the namespaces: its hidden friends are searched,
        /4.3) and the class of which it is a member */
-    void associate_class(Class c);
+    /* (`base`: as a base class of one, whose own class is not associated) */
+    void associate_class(Class c, bool base = false);
     void associate_arguments(Specialization list);
-    void associate_namespace_of(Declaration entity);
+    void associate_namespace_of(Declaration entity, bool base = false);
     /* `d` is in X, or was found in a scope searched before: a friend of
        several associated classes, one brought by a using-declaration */
     bool found_before(Declaration d);
@@ -49,8 +50,11 @@ class ArgumentDependentLookup
     Name name;
     LookupResult unqualified;
     AssociatedScopes namespaces;
-    /* the classes associated with their bases and template arguments */
+    /* the classes associated with their bases, the specializations with
+       their template arguments, and the function types with theirs */
     IndexSet<DeclarationIndex> with_bases;
+    IndexSet<DeclarationIndex> with_arguments;
+    IndexSet<CompoundTypeIndex> function_types;
     /* the namespace searched now (one past it), and where in it */
     uint32_t searched = 0;
     LookupResult::Iterator at;

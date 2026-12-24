@@ -314,6 +314,7 @@ namespace pp
 enum {
     PpWarningC2y,
     PpWarningVariadicMacro,
+    PpWarningKeywordMacro,
     PpWarningUndef,
     PpWarningUnusedMacros,
     PpWarningCount
@@ -645,6 +646,8 @@ VPRIV void output_reserve(pp::Context *p, size_t n);
 static inline void output_append(pp::Context *p, const char *s, size_t n);
 static inline void output_append_character(pp::Context *p, char ch);
 /* diag/: locations, diagnostics and their rendering; pp_directive_extra_token_warn is directive.c's */
+/* macro-keyword.cpp: -Wkeyword-macro of the C++ macro `m` defined at `loc` */
+VPRIV void macro_keyword_warn(pp::Context *p, const pp::Macro *m, uint32_t loc);
 VPRIV uint32_t location_line(const pp::Context *p, uint32_t loc);
 VPRIV const char *location_presumed_name(const pp::Context *p, uint32_t fe,
                                          uint32_t loc, uint32_t *len);

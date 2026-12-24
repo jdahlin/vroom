@@ -205,6 +205,8 @@ bool encodable(const Context &context, Expression e)
     case ExpressionKind::Member:
     case ExpressionKind::IndirectCall:
     case ExpressionKind::Logical:
+    /* ([ext:clang_vla]: a type's bounds, evaluated, are not written) */
+    case ExpressionKind::VariableBound:
     case ExpressionKind::Comma:
     case ExpressionKind::Conditional:
         return encodable_operands(context, e);
@@ -272,6 +274,9 @@ bool encodable(const Context &context, Expression e)
         return encodable(context, e.identified_type());
     case ExpressionKind::DynamicCast:
         return encodable(context, e.type()) && encodable(context, e.operand());
+    case ExpressionKind::Constant:
+        return e.operand().kind() == ExpressionKind::Requires &&
+               encodable(context, e.operand());
     case ExpressionKind::Requires: {
         bool all = true;
         for (Parameter parameter :
@@ -305,7 +310,10 @@ bool encodable(const Context &context, Expression e)
     case ExpressionKind::Dependent:
         /* (Initialize is a statement's) */
         if (e.dependent_form() == DependentForm::Initialize ||
-            e.dependent_form() == DependentForm::VaArg)
+            e.dependent_form() == DependentForm::VaArg ||
+            e.dependent_form() == DependentForm::Suspend ||
+            e.dependent_form() == DependentForm::GenericSelection ||
+            e.dependent_form() == DependentForm::GenericAssociation)
             return false;
         /* (C++23's several subscripts: clang's encoding not taken yet) */
         if (e.dependent_form() == DependentForm::Subscript &&

@@ -1,3 +1,4 @@
+sema2-nested-list-ill-formed.cpp:9:16: warning: braces around scalar initializer [-Wbraced-scalar-init]
 sema2-nested-list-ill-formed.cpp:10:12: error: no matching constructor for initialization of 'Converting' [over.match.viable]
 sema2-nested-list-ill-formed.cpp:6:5: note: candidate constructor not viable: no known conversion from 'void' to 'int' for 1st argument
 sema2-nested-list-ill-formed.cpp:7:5: note: candidate constructor not viable: no known conversion from 'void' to 'const Converting &' for 1st argument

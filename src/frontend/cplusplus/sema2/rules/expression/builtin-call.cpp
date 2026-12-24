@@ -9,6 +9,7 @@
 #include <string_view>
 #include "expressions.h"
 #include "builtin-signatures.h"
+#include "dump-struct.h"
 #include "constant-expression.h"
 #include "../template/templates.h"
 #include "../initialization/initialization.h"
@@ -16,6 +17,7 @@
 #include "../../context/expression-nodes.h"
 #include "../class/member-lookup.h"
 #include "../overload/overload-resolution.h"
+#include "../overload/overloaded-address.h"
 #include "../basic/allocation-functions.h"
 #include "frontend/c/cpu-supports.h"
 #include "frontend/sema2-x86-builtins.h"
@@ -83,6 +85,7 @@ bool ExpressionRules::builtin_waits(Name name,
     auto builtin = spelled_builtin(context, name);
     return builtin && (builtin->id == BuiltinId::ShuffleVector ||
                        builtin->id == BuiltinId::Invoke ||
+                       builtin->id == BuiltinId::DumpStruct ||
                        builtin->id == BuiltinId::EhReturnDataRegno);
 }
 
@@ -210,6 +213,20 @@ ConstantValue ExpressionRules::wide_special(FundamentalType type,
    once passed */
 static Optional<uint32_t> type_class(Type type)
 {
+    if (auto atomic = type.as_atomic())
+        return type_class(atomic->value().unqualified());
+    if (type.as_block_pointer())
+        return UINT32_MAX;
+    if (type.as_vector())
+        return 19u;
+    if (type.as_complex())
+        return 9u;
+    /* (a pointer to a member function is a structure of two words) */
+    if (auto member = type.as_member_pointer()) {
+        if (member->to_function())
+            return 12u;
+        return 7u;
+    }
     if (type.is_void())
         return 0u;
     if (type.is_enumeration())
@@ -219,6 +236,8 @@ static Optional<uint32_t> type_class(Type type)
     if (type.is_integral()) {
         if (type.fundamental_type() == FundamentalType::Bool)
             return 4u;
+        if (is_bit_int(type.fundamental_type()))
+            return 18u;
         return 1u;
     }
     if (type.as_pointer() || type.as_array() || type.as_function_type() ||
@@ -294,6 +313,8 @@ ExpressionRules::constant_builtin(const BuiltinDescriptor &builtin,
             LiteralCategory::Floating));
     }
     case BuiltinId::ClassifyType: {
+        if (arguments[0].kind() == ExpressionKind::OverloadSet)
+            return OverloadedAddress(context).unresolved(arguments[0]);
         auto of = type_class(
             context.adjusted_parameter(arguments[0].type()).unqualified());
         if (!of || arguments[0].is_type_dependent())
@@ -354,16 +375,47 @@ Checked ExpressionRules::constant_argument(const BuiltinDescriptor &builtin,
     return done;
 }
 
-/* a string literal without a $ */
-static bool is_plain_string(const Context &context, Expression e)
+/* [impl.clang]: `string`, a const char *, points to a constant string
+   without a $: what __builtin_strchr says of it in a constant expression */
+Checked ExpressionRules::trap_string(Location place, Expression string)
 {
-    if (e.kind() != ExpressionKind::StringLiteral)
-        return false;
-    StringUnits units = e.string_units();
-    bool plain = true;
-    for (uint32_t i = 0; i < units.count; i++)
-        plain = plain && context.code_unit(units, i) != '$';
-    return plain;
+    if (string.is_value_dependent())
+        return done;
+    /* [impl.clang]: a const pointer not declared constexpr is read too, its
+       initializer a constant */
+    if (string.kind() == ExpressionKind::LvalueToRvalue &&
+        string.operand().kind() == ExpressionKind::Name)
+        if (auto variable = string.operand().named().as_variable();
+            variable && variable->type().is_const() &&
+            !variable->type().is_volatile())
+            if (auto initializer = variable->initializer())
+                string = *initializer;
+    Optional<const BuiltinDescriptor &> search =
+        spelled_builtin(context, context.name_of("__builtin_strchr"));
+    Type character = Type::fundamental(FundamentalType::Int);
+    std::array<Type, 2> types{string.type(), character};
+    Function function = context.builtin_function(
+        *search, place, context.name_of("__builtin_strchr"), string.type(),
+        CheckedSpan<const Type>(types.data(), types.size()));
+    ScratchFrame<Expression> operands(context.scratch);
+    operands.append(string);
+    operands.append(new (context) LiteralExpression(
+        place, character, uint64_t{'$'}, LiteralCategory::Integer));
+    EvaluationResult found =
+        Evaluator(context, EvaluationPurpose::StaticObject)
+            .evaluate(new (context) CallExpression(place, function, operands));
+    if (found.status == EvaluationStatus::Unsupported)
+        return context.not_yet(found.unsupported_at.value_or(place),
+                               found.subclause, found.what);
+    if (found.status != EvaluationStatus::Value)
+        return context.ill_formed(string.where(), "ext:builtins",
+                                  "argument to __builtin_verbose_trap must be "
+                                  "a pointer to a constant string");
+    if (!(found.value == ConstantValue{}))
+        return context.ill_formed(string.where(), "ext:builtins",
+                                  "argument to __builtin_verbose_trap must not "
+                                  "contain $");
+    return done;
 }
 
 /* [impl.clang]: clang's words, at the closing parenthesis or the first
@@ -530,6 +582,12 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
             return made.failure();
         return Optional<Expression>(*made);
     }
+    case BuiltinId::DumpStruct: {
+        auto made = StructDump(context, place, arguments).made();
+        if (!made)
+            return made.failure();
+        return Optional<Expression>(*made);
+    }
     case BuiltinId::OperatorNew:
     case BuiltinId::OperatorDelete: {
         auto made = replaceable_allocation(*builtin, callee, place, name,
@@ -656,14 +714,24 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
         return passed.failure();
     /* (the one trap with arguments, __builtin_verbose_trap: clang's debug
        information names its strings, each a constant one without a $) */
-    if (builtin->id == BuiltinId::Trap)
-        for (Expression argument : arguments)
-            if (!is_plain_string(context, argument))
-                return context.not_yet(place, "ext:builtins",
-                                       "__builtin_verbose_trap of this "
-                                       "argument");
-    return Optional<Expression>(new (context)
-                                    CallExpression(place, *best, converted));
+    if (builtin->id == BuiltinId::Trap) {
+        Failures failed;
+        for (Expression string : converted)
+            if (Checked plain = trap_string(place, string); !plain)
+                failed.add(plain.failure());
+        if (failed)
+            return failed.failed();
+    }
+    Expression call = new (context) CallExpression(place, *best, converted);
+    /* [impl.clang]: the one consteval builtin */
+    if (builtin->id == BuiltinId::IsWithinLifetime) {
+        auto invoked =
+            ConstantExpressionRules(context).immediate(place, call, *best);
+        if (!invoked)
+            return invoked.failure();
+        call = *invoked;
+    }
+    return Optional<Expression>(call);
 }
 
 /* [ext:gnu_library_builtins]: __builtin_complex (x, y), of two values of

@@ -1,0 +1,20 @@
+sema2-module-interface-ill-formed.cpp:5:1: error: export declaration can only be used within a module interface [module.interface]
+sema2-module-interface-ill-formed.cpp:9:5: error: declaration of 'global' in module M follows declaration in the global module [basic.link]
+sema2-module-interface-ill-formed.cpp:6:5: note: previous declaration is here
+sema2-module-interface-ill-formed.cpp:11:19: error: declaration of 's' with internal linkage cannot be exported [module.interface]
+sema2-module-interface-ill-formed.cpp:14:15: error: cannot export redeclaration 'Kept' here since the previous declaration has module linkage [module.interface]
+sema2-module-interface-ill-formed.cpp:13:8: note: previous declaration is here
+sema2-module-interface-ill-formed.cpp:15:17: error: using declaration referring to 'Kept' with module linkage cannot be exported [module.interface]
+sema2-module-interface-ill-formed.cpp:13:8: note: target of using declaration
+sema2-module-interface-ill-formed.cpp:17:8: error: anonymous namespaces cannot be exported [module.interface]
+sema2-module-interface-ill-formed.cpp:21:1: error: export declaration appears within anonymous namespace [module.interface]
+sema2-module-interface-ill-formed.cpp:24:13: error: cannot export redeclaration 'E' here since the previous declaration has module linkage [module.interface]
+sema2-module-interface-ill-formed.cpp:23:6: note: previous declaration is here
+sema2-module-interface-ill-formed.cpp:26:13: error: declaration of 'in_global' in module M follows declaration in the global module [basic.link]
+sema2-module-interface-ill-formed.cpp:25:26: note: previous declaration is here
+sema2-module-interface-ill-formed.cpp:28:15: error: cannot export 'm' as it is not at namespace scope [module.interface]
+sema2-module-interface-ill-formed.cpp:29:16: error: cannot export 'f' as it is not at namespace scope [module.interface]
+sema2-module-interface-ill-formed.cpp:31:32: error: cannot export redeclaration 't' here since the previous declaration has module linkage [module.interface]
+sema2-module-interface-ill-formed.cpp:30:25: note: previous declaration is here
+sema2-module-interface-ill-formed.cpp:32:15: error: declaration of 'u' with internal linkage cannot be exported [module.interface]
+sema2-module-interface-ill-formed.cpp:34:1: error: export declaration cannot be used in a private module fragment [module.interface]

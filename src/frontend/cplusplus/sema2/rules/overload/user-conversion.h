@@ -49,6 +49,9 @@ class UserConversionRules
         : context(context), direct(direct)
     {
     }
+    /* [dcl.init.ref]/5.4.1, [over.match.copy]: a reference's temporary, which
+       no explicit constructor makes, directly initialized or not */
+    bool by_converting_constructor = false;
     /* [over.match.copy]: an object of class `to` from `a`, of another
        class or of none */
     Analysed<UserConversion> to_class(Expression a, Type to);

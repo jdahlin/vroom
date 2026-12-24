@@ -80,6 +80,7 @@ bool syntax_kind_is_expression(SyntaxKind kind)
     case SyntaxKind::GnuVaArgExpression:
     case SyntaxKind::ClangBitCastExpression:
     case SyntaxKind::ClangConvertvectorExpression:
+    case SyntaxKind::ClangGenericSelection:
     case SyntaxKind::ClangSourceLocationExpression:
         return true;
     default:

@@ -240,6 +240,8 @@ VPRIV void diag_warning_cache_fill(pp::Context *p)
         pp::diag_warning_state(p, "c2y-extensions", false, g) != 0;
     p->warning_cache[pp::PpWarningVariadicMacro] =
         pp::diag_warning_state(p, "variadic-macros", false, g) != 0;
+    p->warning_cache[pp::PpWarningKeywordMacro] =
+        pp::diag_warning_state(p, "keyword-macro", false, g) != 0;
     p->warning_cache[pp::PpWarningUndef] =
         pp::diag_warning_state(p, "undef", false, nullptr) != 0;
     p->warning_cache[pp::PpWarningUnusedMacros] =

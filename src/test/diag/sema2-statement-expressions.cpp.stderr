@@ -1,0 +1,8 @@
+sema2-statement-expressions.cpp:2:25: error: default argument may not use a GNU statement expression [ext:gnu_statement_expressions]
+sema2-statement-expressions.cpp:3:26: error: default argument may not use a GNU statement expression [ext:gnu_statement_expressions]
+sema2-statement-expressions.cpp:4:12: error: statement expression not allowed at file scope [ext:gnu_statement_expressions]
+sema2-statement-expressions.cpp:5:27: error: statement expression not allowed at file scope [ext:gnu_statement_expressions]
+sema2-statement-expressions.cpp:7:46: error: variable has incomplete type 'void' [basic.def]
+sema2-statement-expressions.cpp:8:15: note: in instantiation of function template specialization 'f' requested here
+sema2-statement-expressions.cpp:10:52: error: variable has incomplete type 'void' [basic.def]
+sema2-statement-expressions.cpp:11:15: note: in instantiation of function template specialization 'g' requested here

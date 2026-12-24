@@ -70,6 +70,12 @@ DeclarationRules::template_template_argument(SyntaxElement written)
         if (looked_up->empty())
             return not_found_in(context, identifier, *region->region, "member");
         found = looked_up->first();
+        bool template_ = syntax::template_keyword_before(name, identifier);
+        if (Checked checked = no_constructor_name(
+                identifier, *region->region, *looked_up,
+                {.template_name = template_, .template_ = template_});
+            !checked)
+            return checked.failure();
     }
     Optional<Template> of;
     if (found)

@@ -93,6 +93,10 @@ class AccessRules
     {
         return accessible(context.location(at), member, naming);
     }
+    /* [class.friend]/9: "A name nominated by a friend declaration shall be
+       accessible in the scope of the class containing the friend
+       declaration" */
+    Checked befriended(Location at, Declaration member);
     /* class `c` by its injected-class-name, found in `naming` */
     Checked injected_accessible(Location at, Class c, Class naming);
     /* the same of a using-declarator, which names no object
@@ -163,7 +167,7 @@ class AccessRules
     /* R occurs in a member or friend of class `n`
        ([class.access.base]/4) */
     bool in_member_or_friend(const Site &r, Class n) const;
-    static bool within_member_or_friend(Optional<Scope> from, Class n);
+    bool within_member_or_friend(Optional<Scope> from, Class n) const;
     static Optional<Function> local_in(Scope s);
     static bool within_derived(Optional<Scope> from, Class n,
                                Optional<Class> object);

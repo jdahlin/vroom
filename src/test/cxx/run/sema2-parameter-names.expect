@@ -1,0 +1,13 @@
+vtest-expect exit=0
+void a(int *, int **, const int (*)[2], int (*)(int), int (&)[2], int *, int (*)(int *), int *(**)(int), int *(*)(char), int *(*)(char, int))
+void b(int *, int *, const char *const *, int (*)[3], void (*)(int))
+void f(T *, T (*)(T), T *(**)(T), T (*)(T)) [T = int]
+const char *name() [T = (unnamed struct at names.cpp:7:1)]
+const char *name() [T = (unnamed enum at names.cpp:8:1)]
+const char *name() [T = (unnamed union at names.cpp:9:1)]
+const char *name() [T = (unnamed union)::(unnamed struct at names.cpp:9:9)]
+const char *name() [T = n::(unnamed struct at names.cpp:10:15)]
+const char *name() [T = (lambda at names.cpp:18:14)]
+const char *name() [T = (lambda at names.cpp:26:24) *]
+const char *name() [T = int M::*]
+const char *value() [X = k]

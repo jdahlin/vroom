@@ -204,12 +204,16 @@ void TokenStream::make_more_c(TokenIndex i)
         pp::temporary_hold(&*c_source, 1); /* this step's spellings stay */
         note_pragma_changes();
         uint8_t kind = pieces[0].token.kind;
-        if (kind == lex::LexTokenLeftParen) {
+        /* (what a diagnostic asks spelled_in_system_header of) */
+        if (kind == lex::LexTokenLeftParen ||
+            (kind == lex::LexTokenIdentifier && pieces[0].expansion &&
+             pieces[0].token.len == strlen("register") &&
+             memcmp(pieces[0].token.s, "register", strlen("register")) == 0)) {
             uint32_t spelled =
                 pp::cxx_spelling_location(&*c_source, &pieces[0]);
             if (spelled &&
                 pp::location_is_in_system_header(&*c_source, spelled))
-                system_spelled_parentheses.append(TokenIndex{tokens.size()});
+                system_spelled.append(TokenIndex{tokens.size()});
         }
         if (kind >= lex::LexTokenString && kind <= lex::LexTokenUtf32String) {
             /* [lex.phases]/1.6 */
@@ -321,7 +325,9 @@ PreprocessingToken TokenStream::rebuild(TokenIndex i, bool with_expansion)
         p.extent = preprocessing_tokens[k[0].first].extent;
     if (with_expansion)
         p.expansion = expansion(i);
-    if (p.kind == PreprocessingTokenKind::Identifier) {
+    if (p.kind == PreprocessingTokenKind::Identifier ||
+        p.kind == PreprocessingTokenKind::ModuleKeyword ||
+        p.kind == PreprocessingTokenKind::ImportKeyword) {
         if (t.kind == TokenKind::Identifier)
             p.identifier = t.identifier;
     } else if (t.literal == LiteralKind::UserDefinedLiteral)
@@ -342,16 +348,15 @@ bool TokenStream::spelled_in_system_header(TokenIndex i)
     make_through(i);
     if (c_source) {
         /* (in token order) */
-        size_t first = 0, last = system_spelled_parentheses.size();
+        size_t first = 0, last = system_spelled.size();
         while (first < last) {
             size_t middle = first + (last - first) / 2;
-            if (system_spelled_parentheses[middle] < i)
+            if (system_spelled[middle] < i)
                 first = middle + 1;
             else
                 last = middle;
         }
-        return first < system_spelled_parentheses.size() &&
-               system_spelled_parentheses[first] == i;
+        return first < system_spelled.size() && system_spelled[first] == i;
     }
     return files.in_system_header((*this)[i].location);
 }
@@ -481,7 +486,7 @@ void TokenStream::share_from(const TokenStream &base)
     floating_change_at.clone_from(base.floating_change_at);
     floating_change_to.clone_from(base.floating_change_to);
     floating_pragma_before = base.floating_pragma_before;
-    system_spelled_parentheses.clone_from(base.system_spelled_parentheses);
+    system_spelled.clone_from(base.system_spelled);
     c_spellings.clone_from(base.c_spellings);
     c_piece_end.clone_from(base.c_piece_end);
     c_token_end.clone_from(base.c_token_end);

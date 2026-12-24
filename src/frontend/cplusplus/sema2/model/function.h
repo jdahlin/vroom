@@ -92,6 +92,13 @@ enum class ExceptionState : uint8_t {
     Unsupported,
 };
 
+/* [impl.clang]: a function whose noexcept-specifier waits for the end of its
+   class is named with the type it has without one; what calls it needs it */
+constexpr bool exception_state_usable(ExceptionState state)
+{
+    return state == ExceptionState::Known || state == ExceptionState::Unparsed;
+}
+
 struct ExceptionSpecification {
     ExceptionState state = ExceptionState::Unparsed;
     /* (Known) */
@@ -137,6 +144,9 @@ struct FunctionParameters {
     /* a noexcept-specifier was written ([except.spec]/8: a destructor
        without one has its subobjects') */
     bool noexcept_written = false;
+    /* [dcl.fct]/2: declared with a trailing-return-type, which follows the
+       parameters in lexical order ([temp.deduct]/7) */
+    bool trailing_return = false;
     /* its constant-expression, when it could not be evaluated there */
     Optional<ExceptionSpecificationIndex> exception;
     /* the first of its enable_if attributes */
@@ -162,6 +172,7 @@ struct FunctionParameters {
         variadic = other.variadic;
         non_throwing = other.non_throwing;
         noexcept_written = other.noexcept_written;
+        trailing_return = other.trailing_return;
         exception = other.exception;
         conditions = other.conditions;
         diagnoses = other.diagnoses;
@@ -255,6 +266,10 @@ class ParameterList
     }
     /* (Dependent) its constant-expression */
     [[nodiscard]] Expression dependent_exception() const;
+    [[nodiscard]] bool trailing_return() const
+    {
+        return list.trailing_return;
+    }
     [[nodiscard]] bool noexcept_written() const
     {
         return list.noexcept_written;
@@ -339,6 +354,8 @@ class Function : public Declaration
        to be deduced */
     Type declared_return_type() const;
     bool has_undeduced_return() const;
+    /* its return statements say what it returns ([dcl.spec.auto]/3) */
+    bool deduces_return() const;
     /* [temp.res]/8: a template's pattern, or a member of one's: made again
        by each instantiation */
     bool is_templated() const;
@@ -391,6 +408,22 @@ class Function : public Declaration
     /* a class template's copy or move member defaulted after its first
        declaration ([dcl.fct.def.default]/5) */
     bool is_defaulted_later() const;
+    /* whether it was defined, by a body that failed */
+    bool has_failed_body() const;
+    /* [dcl.constexpr]/3, [impl.clang]: ... since it defines a variable of
+       non-literal type: the function is not constexpr after all, and what
+       needs it to be is not diagnosed again */
+    bool has_non_literal_variable() const;
+    /* its declaration says virtual, or override */
+    bool is_virtual_written() const;
+    bool is_override_written() const;
+    /* a defaulted comparison whose definition is ill-formed, an error once
+       it is used */
+    bool is_ill_formed_comparison() const;
+    /* ... whose errors are reported: it stays undefined */
+    bool is_comparison_reported() const;
+    /* a defaulted friend comparison declared again after its class */
+    bool is_comparison_redeclared() const;
     Optional<Name> deleted_message() const;
     /* [special]/1: implicitly declared, as defaulted */
     bool is_implicit() const;
@@ -507,6 +540,9 @@ class Function : public Declaration
        await-expression, or a yield-expression"; [dcl.constexpr]/3: then no
        constexpr function (a lambda's operator()) */
     void mark_coroutine(Context &context);
+    /* [dcl.constexpr]/3: a lambda's operator() that defines a variable of
+       static or thread storage duration is no constexpr function */
+    void mark_not_constexpr(Context &context);
     bool is_coroutine() const;
     /* [ext:gnu_attributes]: the position, from 1, of its first
        parameter with that attribute (0: none) */
@@ -518,6 +554,7 @@ class Function : public Declaration
     /* [class.static.mfct]: a static member */
     /* [temp.expl.spec]/14: an explicit specialization's own inline */
     void declare_inline(Context &context, bool inline_);
+    void declare_constexpr(Context &context, ConstexprKind kind);
     void mark_static_member(Context &context);
     /* [class.virtual]/1: virtual, a member of `of` (its slot in the
        virtual table is given when the class is complete); /4: final;
@@ -533,6 +570,12 @@ class Function : public Declaration
     /* `message`: [ext:clang_deleted_function_message] its text after ": " */
     void mark_deleted(Context &context, Optional<Name> message = none_value);
     void mark_defaulted_later(Context &context);
+    void body_failed(Context &context);
+    void mark_non_literal_variable(Context &context);
+    void mark_virtual_written(Context &context, bool virtual_, bool override_);
+    void mark_comparison_reported(Context &context);
+    void mark_comparison_redeclared(Context &context);
+    void mark_ill_formed_comparison(Context &context, bool ill_formed);
     /* [class.ctor]: a constructor of `of` */
     void mark_constructor_of(Context &context, Class of, bool eligible = true);
     /* ... and one of `of`'s copy or move constructors (the rules classify
@@ -572,6 +615,8 @@ class Function : public Declaration
     /* [dcl.spec.auto]/10: its return type deduced from its return
        statements */
     void deduce_return_type(Context &context, Type deduced);
+    /* ... or the one its ill-formed trailing-return-type names */
+    void know_return_type(Context &context, Type written);
     /* [class.base.init]: a constructor's mem-initializers: the base
        classes and data members initialized, and their initializers */
     void set_member_initializers(Context &context,

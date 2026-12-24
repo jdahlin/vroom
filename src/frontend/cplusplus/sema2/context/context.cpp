@@ -245,8 +245,15 @@ void Context::default_member_initializer(DataMember member,
         get_record(enclosing).nontrivial_default_constructor = true;
     }
     for (PendingInvocation &pending : pending_invocations)
-        if (!pending.member)
+        if (!pending.member && !pending.argument)
             pending.member = member.index();
+}
+
+void Context::invocations_of_argument(uint32_t first, Expression value)
+{
+    for (uint32_t i = first; i < pending_invocations.size(); i++)
+        if (!pending_invocations[i].member && !pending_invocations[i].argument)
+            pending_invocations[i].argument = value.index();
 }
 
 void Context::enter_function(Type returns, ParameterList parameters,
@@ -421,6 +428,8 @@ DeclarationIndex Context::create(Name name, Location at, Declared declared,
          .defined = declared.defined,
          .internal = declared.internal,
          .c_language = c_language && namespace_member,
+         .attached = attached && namespace_member,
+         .exported = exporting && namespace_member,
          .detail = declared.detail,
          .scope = in.index(),
          .next = none_value,
@@ -563,6 +572,25 @@ Declaration Context::declare_in_block(Location at, Declaration target)
     return made;
 }
 
+bool Context::declared_unbounded(Variable variable) const
+{
+    if (block_arrays.empty())
+        return false;
+    for (Optional<Scope> in = scope(); in && in->kind() != ScopeKind::Namespace;
+         in = in->enclosing()) {
+        bool declared = false;
+        bool bounded = false;
+        for (const BlockArray &array : block_arrays)
+            if (array.variable == variable && array.scope == *in) {
+                declared = true;
+                bounded = bounded || array.bounded;
+            }
+        if (declared)
+            return !bounded;
+    }
+    return false;
+}
+
 void Context::nominate(Namespace nominated)
 {
     Storage::ScopeRecord &here = storage.scopes[current.index()];
@@ -635,6 +663,38 @@ void Context::add_parameter(FunctionParameters &list, Parameter parameter)
     list.count++;
 }
 
+void Context::hide_default_arguments(Function function, bool all)
+{
+    FunctionParameters list = get_record(function).parameters;
+    for (uint32_t i = 0; i < list.count; i++) {
+        ParameterRecord &record = storage.parameters[list.first.after(i)];
+        HiddenDefault hidden{.function = function,
+                             .parameter = i,
+                             .has_default = false,
+                             .value = none_value};
+        if (all) {
+            hidden.has_default = record.has_default;
+            hidden.value = record.default_argument;
+            record.has_default = false;
+            record.default_argument = none_value;
+        }
+        hidden_defaults.append(hidden);
+    }
+}
+
+void Context::restore_default_arguments(uint32_t from)
+{
+    while (hidden_defaults.size() > from) {
+        HiddenDefault hidden = hidden_defaults[hidden_defaults.size() - 1];
+        hidden_defaults.resize(hidden_defaults.size() - 1);
+        FunctionParameters list = get_record(hidden.function).parameters;
+        ParameterRecord &record =
+            storage.parameters[list.first.after(hidden.parameter)];
+        record.has_default = hidden.has_default;
+        record.default_argument = hidden.value;
+    }
+}
+
 void Context::set_default_argument(Function function, uint32_t i,
                                    Optional<Expression> value)
 {
@@ -647,6 +707,13 @@ void Context::set_default_argument(Function function, uint32_t i,
     record.has_default = true;
     if (value)
         record.default_argument = value->index();
+}
+
+void Context::set_default_argument(FunctionParameters list, uint32_t i,
+                                   Expression value)
+{
+    check_element(i < list.count);
+    storage.parameters[list.first.after(i)].default_argument = value.index();
 }
 
 void Context::set_parameter_type(FunctionParameters list, uint32_t i, Type type)
@@ -798,6 +865,8 @@ Function Context::builtin_function(const BuiltinDescriptor &builtin,
     ConstexprKind constexpr_kind = ConstexprKind::None;
     if (builtin.constexpr_)
         constexpr_kind = ConstexprKind::Constexpr;
+    if (builtin.id == BuiltinId::IsWithinLifetime)
+        constexpr_kind = ConstexprKind::Consteval;
     Function made = declare_hidden_function(global, at, name, returns, list,
                                             constexpr_kind);
     storage
@@ -841,8 +910,10 @@ Optional<Function> Context::hidden_friend(Scope target, Name name,
         auto function = Declaration(storage, *d).as_function();
         /* ([temp.friend]/9: a constrained one is its class's alone, and a
            class template's definition declares nothing before a
-           specialization of it) */
+           specialization of it; nor is a function template's explicit
+           specialization declared before) */
         if (function && function->parameters() == parameters &&
+            !function->specialization() &&
             !function->trailing_requires_clause() &&
             !function->is_befriended_pattern())
             return function;
@@ -1093,7 +1164,7 @@ uint32_t Context::local_static_number(Variable local) const
         if (at == local.index())
             break;
         Declaration other(storage, at);
-        if (other.name() == local.name() &&
+        if (same_symbol_name(other, local) &&
             other.scope().function() == function)
             number++;
     }
@@ -1262,6 +1333,12 @@ Type Context::constrained_placeholder(Type base, SpecializationIndex written)
     Specialization made = specialization(written);
     for (uint32_t i = 1; i < made.argument_count(); i++)
         dependent = dependent || is_dependent(made.argument(i));
+    /* (the placeholder is the first argument, or a pack's first element) */
+    if (made.argument(0).kind == TemplateArgumentKind::Pack) {
+        Specialization among = elements(made.argument(0));
+        for (uint32_t i = 1; i < among.argument_count(); i++)
+            dependent = dependent || is_dependent(among.argument(i));
+    }
     return Type::constrained_placeholder(storage, base, written, dependent);
 }
 
@@ -1513,6 +1590,7 @@ void Context::redeclare_template(
         if (parameter.default_argument) {
             stored.default_argument = parameter.default_argument;
             stored.default_type = parameter.default_type;
+            stored.default_template = parameter.default_template;
             stored.default_value = parameter.default_value;
         }
     if (definition)
@@ -1815,6 +1893,66 @@ bool Context::carries_alignment(Type type, Carried by) const
     return found != 0;
 }
 
+/* the next binding of the structured binding declaration that `after`, its
+   variable or a binding, is of */
+static Optional<Variable> next_binding(Variable after)
+{
+    for (Declaration next : Declaration(after).scope().members_after(after)) {
+        auto variable = next.as_variable();
+        if (variable && variable->binding())
+            return variable;
+        if (!variable || !variable->held_binding())
+            break;
+    }
+    return none_value;
+}
+
+/* the variable of a structured binding declaration (none: another entity) */
+static Optional<Variable> bound_variable(Declaration entity)
+{
+    auto variable = entity.as_variable();
+    if (!variable || variable->binding() || variable->held_binding() ||
+        !next_binding(*variable))
+        return none_value;
+    return variable;
+}
+
+bool Context::is_bound_variable(Declaration entity)
+{
+    return bound_variable(entity).has_value();
+}
+
+Name Context::symbol_name(Declaration entity)
+{
+    if (auto variable = entity.as_variable())
+        if (auto binding = variable->held_binding())
+            return Declaration(*binding).name();
+    return entity.name();
+}
+
+/* [abi:mangle.name]: whether a block's entities have one name in a symbol:
+   for the variables of structured binding declarations, that of all of
+   their bindings */
+bool Context::same_symbol_name(Declaration left, Declaration right)
+{
+    if (!(symbol_name(left) == symbol_name(right)))
+        return false;
+    /* (a binding is no object, and has no symbol) */
+    for (Declaration one : {left, right})
+        if (auto variable = one.as_variable(); variable && variable->binding())
+            return false;
+    auto one = bound_variable(left);
+    auto other = bound_variable(right);
+    while (one && other) {
+        one = next_binding(*one);
+        other = next_binding(*other);
+        if (one && other &&
+            !(Declaration(*one).name() == Declaration(*other).name()))
+            return false;
+    }
+    return one.has_value() == other.has_value();
+}
+
 uint32_t Context::local_unit_number(Declaration local) const
 {
     uint32_t number = 0;
@@ -1823,7 +1961,7 @@ uint32_t Context::local_unit_number(Declaration local) const
         if (asked == local.index())
             return number;
         Declaration other(storage, asked);
-        if (other.name() == local.name() &&
+        if (same_symbol_name(other, local) &&
             other.scope().function() == function)
             number++;
     }
@@ -1845,7 +1983,7 @@ uint32_t Context::local_number(Declaration local, bool entities) const
         Declaration other(storage, at.type);
         if (at.type == local.index() && !at.redundant)
             number = declared;
-        if (other.name() == local.name() &&
+        if (same_symbol_name(other, local) &&
             other.scope().function() == function)
             declared++;
     }
@@ -1939,6 +2077,22 @@ Declaration Context::declare_base_using(Location at, Name name,
                              {.detail = DeclarationDetail::base_using(record),
                               .defined = true,
                               .internal = false})};
+}
+
+bool Context::first_in_class(const ClassUsing &one)
+{
+    for (uint32_t i = class_usings.size(); i-- > 0;) {
+        const ClassUsing &earlier = class_usings[i];
+        /* (an enclosing class's, or one's before it) */
+        if (earlier.of.precedes(one.of))
+            break;
+        if (earlier.of == one.of && earlier.name == one.name &&
+            earlier.qualifier == one.qualifier &&
+            earlier.typename_ == one.typename_)
+            return false;
+    }
+    class_usings.append(one);
+    return true;
 }
 
 void Context::hide_using(Declaration introduction)
@@ -2352,6 +2506,29 @@ Type Context::builtin_va_list(Location at)
     return record;
 }
 
+Namespace Context::std_namespace(Location at)
+{
+    Name std_name = name_of("std");
+    if (auto found = global.find(std_name))
+        if (auto declared = found->as_namespace())
+            return *declared;
+    if (implicit_std)
+        return *implicit_std;
+    DeclarationIndex declared = create(
+        std_name, at,
+        {.detail = DeclarationDetail::namespace_(storage.namespaces.next()),
+         .defined = true,
+         .internal = false},
+        global);
+    storage.namespaces.append(
+        {.members = region(declared, ScopeKind::Namespace),
+         .inline_ = false,
+         .std_ = true});
+    hide(declared);
+    implicit_std = Namespace(storage, declared);
+    return *implicit_std;
+}
+
 /* [impl.clang]: x86-64 System V's (its ABI, "Variable Argument Lists") and
    AAPCS64's (its "Variable argument lists") members */
 Class Context::declare_va_list_class(Location at, VaListForm form)
@@ -2362,27 +2539,7 @@ Class Context::declare_va_list_class(Location at, VaListForm form)
     c_language = false;
     Scope target = global;
     if (form == VaListForm::Struct) {
-        Name std_name = name_of("std");
-        Optional<Namespace> std_;
-        if (auto found = global.find(std_name))
-            std_ = found->as_namespace();
-        if (!std_) {
-            DeclarationIndex declared =
-                create(std_name, at,
-                       {.detail = DeclarationDetail::namespace_(
-                            storage.namespaces.next()),
-                        .defined = true,
-                        .internal = false},
-                       global);
-            storage.namespaces.append(
-                {.members = region(declared, ScopeKind::Namespace),
-                 .inline_ = false,
-                 .std_ = true});
-            hide(declared);
-            std_ = Namespace(storage, declared);
-            implicit_std = std_;
-        }
-        target = std_->members();
+        target = std_namespace(at).members();
     }
     const char *tag = "__va_list_tag";
     FundamentalType offset_type = FundamentalType::UnsignedInt;
@@ -2464,14 +2621,15 @@ namespace cplusplus::sema2
 /* the declarator-id of `d`: its first identifier but an attribute's or a
    nested-name-specifier's, ahead of its parameters, bound and trailing
    return type (false: none, an operator's) */
-bool Context::name_refused(SyntaxElement d)
+bool Context::name_refused(SyntaxElement d, bool ill_formed_template)
 {
     if (!d)
         return false;
     if (d.is_identifier()) {
         refused_names.append({.scope = current.index(),
                               .name = name(d),
-                              .origin = last_refusal()});
+                              .origin = last_refusal(),
+                              .ill_formed_template = ill_formed_template});
         return true;
     }
     if (d.is_token() || AttributeSpecifierSeq::accepts(d.kind()) ||
@@ -2482,7 +2640,7 @@ bool Context::name_refused(SyntaxElement d)
         /* (an unnamed bit-field's width follows) */
         if (child.is(PreprocessingOpOrPunc::Colon))
             return false;
-        if (name_refused(child))
+        if (name_refused(child, ill_formed_template))
             return true;
     }
     return false;
@@ -2494,10 +2652,23 @@ bool Context::name_refused(SyntaxElement d)
  * namespaces and using-declarators it introduces; not the names it only
  * uses, whose errors stand.
  */
-void Context::names_refused(SyntaxElement e)
+void Context::names_refused(SyntaxElement e, Lost lost)
 {
     if (!e || e.is_token())
         return;
+    /* (an ill-formed one that specializes or instantiates names what another
+       declares) */
+    if (lost.why == Failure::Diagnosed &&
+        (ExplicitInstantiation::accepts(e.kind()) ||
+         ExplicitSpecialization::accepts(e.kind())))
+        return;
+    /* (one the parser did not finish: what may be a declarator's name) */
+    if (e.is(SyntaxKind::Erroneous)) {
+        syntax::DeclaredTokens names(e);
+        while (SyntaxElement name = names.next())
+            name_refused(name);
+        return;
+    }
     /* (an attribute's arguments declare nothing; a class's members and a
        namespace's are recorded in their own scopes, each a recovery
        point) */
@@ -2506,33 +2677,37 @@ void Context::names_refused(SyntaxElement e)
         e.kind() == SyntaxKind::MemberSpecification ||
         e.kind() == SyntaxKind::DeclarationSeq)
         return;
+    if (syntax::TemplateDeclaration::accepts(e.kind()))
+        lost.of_template = true;
+    bool no_candidate = lost.of_template && lost.why == Failure::Diagnosed;
     if (SimpleDeclaration::accepts(e.kind()) ||
         MemberSimpleDeclaration::accepts(e.kind())) {
         /* (its declarators are its other children, one of any kind or a
            list; a structured binding's identifiers) */
         for (SyntaxElement child : e.elements()) {
             if (!child.is_token() && DeclSpecifierSeq::accepts(child.kind())) {
-                names_refused(child);
+                names_refused(child, lost);
             } else if (!child.is_token() &&
                        (InitDeclarators::accepts(child.kind()) ||
                         MemberDeclarators::accepts(child.kind()) ||
                         IdentifierList::accepts(child.kind()))) {
                 for (SyntaxElement one : child.elements())
-                    name_refused(one);
+                    name_refused(one, no_candidate);
             } else {
-                name_refused(child);
+                name_refused(child, no_candidate);
             }
         }
         return;
     }
     if (FunctionDefinition::accepts(e.kind())) {
         FunctionDefinition d(e);
-        names_refused(d.decl_specifier_seq());
-        name_refused(syntax::function_declarator(d));
+        names_refused(d.decl_specifier_seq(), lost);
+        name_refused(syntax::function_declarator(d), no_candidate);
         return;
     }
     if (AliasDeclaration::accepts(e.kind())) {
-        name_refused(AliasDeclaration(e).identifier());
+        if (lost.why != Failure::Diagnosed)
+            name_refused(AliasDeclaration(e).identifier());
         return;
     }
     if (ClassSpecifier::accepts(e.kind())) {
@@ -2596,7 +2771,15 @@ void Context::names_refused(SyntaxElement e)
         return;
     }
     for (SyntaxElement child : e.elements())
-        names_refused(child);
+        names_refused(child, lost);
+}
+
+bool Context::is_ill_formed_template(Name name) const
+{
+    uint32_t count = 0;
+    for (RefusedName r : refused_names)
+        count += r.name == name && r.ill_formed_template;
+    return count != 0;
 }
 
 void Context::names_lost_in(Scope members)

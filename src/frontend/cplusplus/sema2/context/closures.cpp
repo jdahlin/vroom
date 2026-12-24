@@ -88,9 +88,23 @@ void Context::closure_written_captures(Closure closure, CaptureDefault by)
     storage.closures[closure.index()].lambda_capture = true;
 }
 
-void Context::closure_pattern(Closure closure, Closure pattern)
+void Context::closure_written_constexpr(Closure closure)
 {
+    storage.closures[closure.index()].constexpr_ = true;
+}
+
+void Context::closure_pattern(Closure closure, Closure pattern,
+                              Optional<uint32_t> element)
+{
+    storage.closures[closure.index()].element = element;
     storage.closures[closure.index()].pattern = pattern.index();
+}
+
+void Context::closure_arguments(Closure closure, uint16_t depth,
+                                SpecializationIndex arguments)
+{
+    storage.closures[closure.index()].depth = depth;
+    storage.closures[closure.index()].arguments = arguments;
 }
 
 void Context::add_capture(Closure closure, const Capture &capture)
@@ -115,6 +129,23 @@ void Context::add_capture(Closure closure, const Capture &capture)
     of.last = index;
     /* (clang's are private) */
     data_member_accessed(Class(storage, of.type), MemberAccess::Private);
+}
+
+void Context::closure_names_pack(Closure closure, const ClosurePack &pack)
+{
+    for (auto at = closure.first_pack(); at; at = closure.next_pack(*at)) {
+        ClosurePack other = closure.pack(*at);
+        if (other.parameter == pack.parameter &&
+            other.variable == pack.variable)
+            return;
+    }
+    ClosurePackRecord record{.parameter = pack.parameter,
+                             .variable = {},
+                             .next = closure.first_pack()};
+    if (pack.variable)
+        record.variable = pack.variable->index();
+    storage.closures[closure.index()].packs =
+        storage.closure_packs.append(record);
 }
 
 void Context::capture_expands(CaptureIndex at)

@@ -359,8 +359,12 @@ bool SpecialMemberRules::copies_atomic_class(Class c, CopyMember kind)
    or M's takes an M */
 bool SpecialMemberRules::copies_from_const(Class of, CopyMember kind)
 {
+    /* ([special]/7: an abstract class's virtual bases are not potentially
+       constructed, CWG1658) */
+    ScratchFrame<BaseClass> bases(context.scratch);
+    copied_bases(of, is_constructor(kind), bases);
     ScratchFrame<Class> classes(context.scratch);
-    for (BaseClass base : of.bases())
+    for (BaseClass base : bases)
         classes.append(base.base);
     for (Declaration d : of.members())
         if (auto member = d.as_data_member())

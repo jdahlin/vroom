@@ -4,6 +4,7 @@
  * sequences the subset has, [over.match.best] the best viable function.
  */
 #include "overload-resolution.h"
+#include "../basic/main-function.h"
 #include "../class/access.h"
 #include "../class/defaulted-comparison.h"
 #include "../class/special-members.h"
@@ -29,6 +30,17 @@ bool OverloadResolution::viable_by_count(Function f) const
     ParameterList parameters = f.parameters();
     uint32_t given = arguments.size() + explicit_object(f);
     uint32_t count = parameters.size() + object_operand(f);
+    if (given < count && context.within.aggregate_candidate) {
+        auto s = f.specialization();
+        if (s && s->of().index() == *context.within.aggregate_candidate) {
+            ParameterList written =
+                s->of().pattern()->as_function()->parameters();
+            bool pack = false;
+            for (Parameter parameter : written)
+                pack = static_cast<bool>(parameter.type.as_pack_expansion());
+            return pack && given + 1 >= written.size();
+        }
+    }
     if (given <= count && given >= parameters.required() + object_operand(f))
         return true;
     return parameters.variadic() && count < given;
@@ -59,7 +71,8 @@ bool OverloadResolution::takes_exactly(Function f) const
 {
     ParameterList parameters = f.parameters();
     uint32_t i = object_operand(f);
-    if (parameters.size() + i != arguments.size() || f.is_ignored() ||
+    if (parameters.size() + i < arguments.size() ||
+        parameters.required() + i > arguments.size() || f.is_ignored() ||
         f.has_explicit_object() || f.trailing_requires_clause() ||
         EnableIfRules::has_conditions(f))
         return false;
@@ -70,6 +83,8 @@ bool OverloadResolution::takes_exactly(Function f) const
          implied->type().as_class() != f.object_class()))
         return false;
     for (Parameter parameter : parameters) {
+        if (i == arguments.size())
+            break;
         Expression argument = arguments[i++];
         if (argument.kind() == ExpressionKind::BracedList)
             return false;
@@ -495,6 +510,14 @@ Failed OverloadResolution::object_not_bound(Function f)
     return failed;
 }
 
+/* the operator of an operator-function-id, as clang writes it */
+static const char *operator_text(Name name)
+{
+    if (name.operator_token() == PreprocessingOpOrPunc::Count)
+        return "co_await";
+    return preprocessing_op_or_punc_spelling(name.operator_token());
+}
+
 /* [dcl.fct.def.delete]/2: "the program is ill-formed" when the best
    viable function is deleted ([over.match.best]/3 has chosen it); clang
    notes every candidate, the viable ones first */
@@ -546,8 +569,7 @@ Failed OverloadResolution::deleted_chosen(Function chosen,
         stated = context.ill_formed(
             at, "dcl.fct.def.delete",
             "overload resolution selected deleted operator '{}'{}",
-            preprocessing_op_or_punc_spelling(chosen.name().operator_token()),
-            context.deleted_text(chosen));
+            operator_text(chosen.name()), context.deleted_text(chosen));
     else
         stated = context.ill_formed(at, "dcl.fct.def.delete", message, name,
                                     context.deleted_text(chosen));
@@ -724,6 +746,8 @@ Analysed<Optional<Function>> OverloadResolution::best_operator(Attempt &attempt)
     /* [impl.sema2]: what a defaulted member is was refused */
     if (chosen.is_refused())
         return context.refused_quietly();
+    if (chosen.is_main())
+        MainFunction(context).used(at);
     /* (a comparison's body is defined with its class) */
     if (SpecialMemberRules::is_copy_member(chosen) && chosen.is_defaulted())
         if (Checked defined =
@@ -834,8 +858,12 @@ Analysed<bool> OverloadResolution::built_in_is_better(
         other_better = other_better || c > 0;
     }
     if (best_better && other_better)
-        return context.not_yet(at, "over.match.oper",
-                               "an operator ambiguous with a built-in one");
+        return context.ill_formed(
+            at, "over.match.oper",
+            "use of overloaded operator '{}' is ambiguous (with operand types "
+            "'{}' and '{}')",
+            preprocessing_op_or_punc_spelling(name.operator_token()),
+            arguments[0].type(), arguments[1].type());
     if (best_better || other_better)
         return other_better;
     /* [over.match.oper]/3.3.4: a built-in candidate is not one that "has the
@@ -919,19 +947,18 @@ Checked OverloadResolution::append_sequences(
     return done;
 }
 
-/* `failed`, the error of no viable candidate; refused where clang would add
-   the errors of an assignment that a candidate's constraint asked about */
+/* `failed`, the error of no viable candidate, with clang's errors of an
+   assignment that a candidate's constraint asked about */
 Failed OverloadResolution::unexplained(Failed failed)
 {
-    bool assignment = context.deductions_failed_by_assignment != assignments;
+    bool assignment = failures.any_deduction();
     for (Candidate c : candidates)
         assignment = assignment || c.function.satisfied() ==
                                        Satisfaction::UnsatisfiedByAssignment;
     if (!assignment || context.is_trapping())
         return failed;
-    return context.not_yet(at, "temp.constr.atomic",
-                           "explaining an unsatisfied constraint on an "
-                           "assignment");
+    TemplateRules(context).explain_assignments(failures.first_assignment());
+    return failed;
 }
 
 Analysed<Optional<Function>> OverloadResolution::choose(Attempt &attempt)
@@ -956,6 +983,8 @@ Analysed<Optional<Function>> OverloadResolution::choose(Attempt &attempt)
     if (!attempt.rows.found)
         return attempt.rows.found.failure();
     uint32_t viable_count = attempt.size();
+    if (failures.any_on_diagnosed())
+        return unexplained(this->none_viable(none_viable, attempt));
     if (!viable_count && !of_guides && !name.is_constructor() &&
         !name.is_operator() && candidates.size() == 1 &&
         !holds(candidates[0].function.satisfied().value_or(
@@ -999,7 +1028,9 @@ Analysed<Optional<Function>> OverloadResolution::choose(Attempt &attempt)
                     .form == ConversionSequence::Form::Bad)
             return object_not_bound(only);
         /* [over.ics.list]/6: an array from a list needs a conversion of each
-           element, which initializing it (brace elision) would not ask for */
+           element, which initializing it (brace elision) would not ask for;
+           a designated-initializer-list's conversion has fewer extensions
+           than the initialization ([impl.clang]) */
         uint32_t position = 0;
         for (Parameter declared_as : only.parameters()) {
             if (before) {
@@ -1014,8 +1045,14 @@ Analysed<Optional<Function>> OverloadResolution::choose(Attempt &attempt)
             if (auto reference = declared.as_reference())
                 parameter = reference->referred();
             bool first = position == 1;
-            if (argument.kind() != ExpressionKind::BracedList ||
-                !(parameter.as_array() || (first && takes_listed(declared))))
+            if (argument.kind() != ExpressionKind::BracedList)
+                continue;
+            bool designated = false;
+            for (Expression clause : argument.arguments())
+                designated =
+                    designated || clause.kind() == ExpressionKind::Designated;
+            if (!designated && !parameter.as_array() &&
+                !(first && takes_listed(declared)))
                 continue;
             auto sequence = to_parameter(argument, declared, first);
             if (!sequence)

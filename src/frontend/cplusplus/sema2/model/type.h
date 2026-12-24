@@ -221,6 +221,9 @@ enum class TypeTransformation : uint8_t {
     /* [ext:gnu_restrict]: the type itself, where it is a pointer or a
        reference */
     Restrict,
+    /* [ext:gnu_typeof]: decltype of a dependent expression, without the
+       reference its value category adds */
+    Typeof,
 };
 inline constexpr std::array type_transformation_names{"__remove_cv",
                                                       "__remove_const",
@@ -242,9 +245,10 @@ inline constexpr std::array type_transformation_names{"__remove_cv",
                                                       "_Nullable",
                                                       "_Nullable_result",
                                                       "_Null_unspecified",
-                                                      "__restrict"};
+                                                      "__restrict",
+                                                      "typeof"};
 static_assert(type_transformation_names.size() ==
-              static_cast<size_t>(TypeTransformation::Restrict) + 1);
+              static_cast<size_t>(TypeTransformation::Typeof) + 1);
 constexpr const char *type_transformation_name(TypeTransformation which)
 {
     return type_transformation_names[static_cast<size_t>(which)];
@@ -1026,6 +1030,10 @@ inline Optional<ComplexType> Type::as_complex() const
 }
 
 /* [ext:clang_ext_vector_type]: an extended vector of bool, a bit a lane */
+/* a value of the type is an object's, of several parts: a class's, a
+   vector's or a complex number's */
+bool is_object_value(Type type);
+
 inline bool is_bool_vector(VectorType vector)
 {
     Type element = vector.element();

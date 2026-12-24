@@ -44,7 +44,9 @@ class StatementRules
     /* [ext:gnu_statement_expressions], [ext:gnu_labels_as_values] */
     Analysed<Expression> statement_expression(ParenthesizedOrThis written);
     /* ... of `block`, whose last statement is its value */
-    Expression block_expression(Location at, Statement block);
+    /* (`dependent`: its statements are a pattern's, wherever it is made) */
+    Expression block_expression(Location at, Statement block,
+                                bool dependent = false);
     /* [ext:gnu_statement_expressions]: `last`, the operand of a statement
        expression's last statement, as its value */
     Analysed<Expression> block_value(Expression last);
@@ -66,11 +68,21 @@ class StatementRules
     Label label_named(Name name, Location at, bool address);
     Analysed<Label> placed_label(Name name, Location at);
     Statement jump_to(Location at, Label to);
+    /* [dcl.constexpr]/3: the function whose body is analysed when it is
+       written constexpr.  A lambda's operator() that is not is no constexpr
+       function: called where the body has what /3 excludes
+       ([expr.prim.lambda.closure]/4) */
+    Optional<Function> constexpr_function();
+    void jumps_in_constexpr(Location at);
+    /* ... a variable an instantiation made of its pattern's */
+    void instantiated_in_lambda(Variable variable);
     Analysed<Statement> jump_through(Location at, Expression target);
     /* `complete`: every labeled statement was analysed */
     Checked check_jumps(bool complete);
     /* [ext:clang_later_edition_features] (attributed-statement.cpp): [[assume(operand)]]; */
     Analysed<Statement> assume(Location at, Expression operand, bool gnu);
+    Analysed<Statement> assumption(Location at,
+                                   const syntax::SyntaxAttribute &a);
     /* [ext:gnu_asm_statements] (assembly-statement.cpp): a statement of `written`, the
        operands as written or substituted */
     Analysed<Statement> assembly(Location at, const AssemblyForm &form,

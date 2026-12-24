@@ -1,0 +1,77 @@
+vcc: note: -fsema2: analysed what parsed, after syntax errors
+sema2-initializer-braces.cpp:6:10: warning: too many braces around scalar initializer [-Wmany-braces-around-scalar-init]
+sema2-initializer-braces.cpp:6:22: warning: too many braces around scalar initializer [-Wmany-braces-around-scalar-init]
+sema2-initializer-braces.cpp:6:32: error: cannot initialize non-class type 'int' with a parenthesized initializer list [dcl.init]
+sema2-initializer-braces.cpp:6:44: error: cannot initialize non-class type 'int' with a parenthesized initializer list [dcl.init]
+sema2-initializer-braces.cpp:6:63: warning: too many braces around scalar initializer [-Wmany-braces-around-scalar-init]
+sema2-initializer-braces.cpp:6:64: warning: too many braces around scalar initializer [-Wmany-braces-around-scalar-init]
+sema2-initializer-braces.cpp:11:29: warning: braces around scalar initializer [-Wbraced-scalar-init]
+sema2-initializer-braces.cpp:11:47: warning: braces around scalar initializer [-Wbraced-scalar-init]
+sema2-initializer-braces.cpp:11:66: warning: too many braces around scalar initializer [-Wmany-braces-around-scalar-init]
+sema2-initializer-braces.cpp:16:56: error: no matching function for call to 'f' [over.match.viable]
+sema2-initializer-braces.cpp:16:6: note: candidate function not viable: no known conversion from 'void' to 'int' for 1st argument
+sema2-initializer-braces.cpp:16:19: note: candidate function not viable: no known conversion from 'void' to 'const char *' for 1st argument
+sema2-initializer-braces.cpp:16:68: warning: braces around scalar initializer [-Wbraced-scalar-init]
+sema2-initializer-braces.cpp:21:55: error: no viable conversion from 'n4::I' to 'unsigned long' [dcl.init]
+sema2-initializer-braces.cpp:26:69: error: conversion from 'n5::I' to 'unsigned long' is ambiguous [dcl.init]
+sema2-initializer-braces.cpp:31:20: error: no viable conversion from 'n6::I' to 'unsigned long' [dcl.init]
+sema2-initializer-braces.cpp:36:35: error: array size must be specified in new expression with no initializer [expr.new]
+sema2-initializer-braces.cpp:41:45: error: default argument references local variable 'l' of enclosing function [dcl.fct.default]
+sema2-initializer-braces.cpp:46:17: error: invalid application of 'sizeof' to an incomplete type 'n9::E' [expr.sizeof]
+sema2-initializer-braces.cpp:51:17: error: 'n10::E' is an incomplete type [dcl.enum]
+sema2-initializer-braces.cpp:51:6: note: definition of 'n10::E' is not complete until the closing '}'
+sema2-initializer-braces.cpp:56:58: error: destructor type 'n11::B' in object destruction expression does not match the type 'n11::D' of the object being destroyed [class.dtor]
+sema2-initializer-braces.cpp:56:77: error: destructor type 'n11::B' in object destruction expression does not match the type 'const n11::D' of the object being destroyed [class.dtor]
+sema2-initializer-braces.cpp:56:127: error: destructor type 'n11::B' in object destruction expression does not match the type 'n11::V' of the object being destroyed [class.dtor]
+sema2-initializer-braces.cpp:61:14: error: 'n12::E' is an incomplete type [dcl.enum]
+sema2-initializer-braces.cpp:61:6: note: definition of 'n12::E' is not complete until the closing '}'
+sema2-initializer-braces.cpp:66:85: warning: ISO C++ requires field designators to be specified in declaration order; field 'x' will be initialized after field 'n13::C::(anonymous union at sema2-initializer-braces.cpp:66:23)' [-Wreorder-init-list]
+sema2-initializer-braces.cpp:66:77: note: previous initialization for field 'x' is here
+sema2-initializer-braces.cpp:66:105: warning: ISO C++ requires field designators to be specified in declaration order; field 'n13::C::(anonymous union at sema2-initializer-braces.cpp:66:23)' will be initialized after field 'y' [-Wreorder-init-list]
+sema2-initializer-braces.cpp:66:96: note: previous initialization for field 'n13::C::(anonymous union at sema2-initializer-braces.cpp:66:23)' is here
+sema2-initializer-braces.cpp:77:16: warning: array designators are a C99 extension [-Wc99-designator]
+sema2-initializer-braces.cpp:78:8: warning: nested designators are a C99 extension [-Wc99-designator]
+sema2-initializer-braces.cpp:79:10: warning: mixture of designated and non-designated initializers in the same initializer list is a C99 extension [-Wc99-designator]
+sema2-initializer-braces.cpp:79:18: note: first non-designated initializer is here
+sema2-initializer-braces.cpp:80:13: warning: mixture of designated and non-designated initializers in the same initializer list is a C99 extension [-Wc99-designator]
+sema2-initializer-braces.cpp:80:10: note: first non-designated initializer is here
+sema2-initializer-braces.cpp:81:14: warning: brace elision for designated initializer is a C99 extension [-Wc99-designator]
+sema2-initializer-braces.cpp:82:9: warning: mixture of designated and non-designated initializers in the same initializer list is a C99 extension [-Wc99-designator]
+sema2-initializer-braces.cpp:82:17: note: first non-designated initializer is here
+sema2-initializer-braces.cpp:82:14: warning: brace elision for designated initializer is a C99 extension [-Wc99-designator]
+sema2-initializer-braces.cpp:83:16: error: initializer partially overrides prior initialization of this subobject [dcl.init.aggr]
+sema2-initializer-braces.cpp:83:13: note: previous initialization is here
+sema2-initializer-braces.cpp:84:17: warning: array designators are a C99 extension [-Wc99-designator]
+sema2-initializer-braces.cpp:85:20: warning: array designators are a C99 extension [-Wc99-designator]
+sema2-initializer-braces.cpp:85:19: warning: mixture of designated and non-designated initializers in the same initializer list is a C99 extension [-Wc99-designator]
+sema2-initializer-braces.cpp:85:16: note: first non-designated initializer is here
+sema2-initializer-braces.cpp:86:22: warning: mixture of designated and non-designated initializers in the same initializer list is a C99 extension [-Wc99-designator]
+sema2-initializer-braces.cpp:86:30: note: first non-designated initializer is here
+sema2-initializer-braces.cpp:87:44: warning: mixture of designated and non-designated initializers in the same initializer list is a C99 extension [-Wc99-designator]
+sema2-initializer-braces.cpp:87:52: note: first non-designated initializer is here
+sema2-initializer-braces.cpp:88:25: error: no matching function for call to 'm' [over.match.viable]
+sema2-initializer-braces.cpp:89:20: error: no matching function for call to 'n' [over.match.viable]
+sema2-initializer-braces.cpp:89:45: warning: nested designators are a C99 extension [-Wc99-designator]
+sema2-initializer-braces.cpp:90:20: error: no matching function for call to 'o' [over.match.viable]
+sema2-initializer-braces.cpp:91:35: warning: nested designators are a C99 extension [-Wc99-designator]
+sema2-initializer-braces.cpp:91:38: warning: array designators are a C99 extension [-Wc99-designator]
+sema2-initializer-braces.cpp:91:63: warning: array designators are a C99 extension [-Wc99-designator]
+sema2-initializer-braces.cpp:91:62: warning: mixture of designated and non-designated initializers in the same initializer list is a C99 extension [-Wc99-designator]
+sema2-initializer-braces.cpp:91:71: note: first non-designated initializer is here
+sema2-initializer-braces.cpp:91:90: warning: brace elision for designated initializer is a C99 extension [-Wc99-designator]
+sema2-initializer-braces.cpp:97:20: error: no matching function for call to 'n' [over.match.viable]
+sema2-initializer-braces.cpp:98:39: error: no matching function for call to 'm' [over.match.viable]
+sema2-initializer-braces.cpp:99:20: error: no matching function for call to 'o' [over.match.viable]
+sema2-initializer-braces.cpp:100:39: error: no matching function for call to 'p' [over.match.viable]
+sema2-initializer-braces.cpp:101:20: error: no matching function for call to 'q' [over.match.viable]
+sema2-initializer-braces.cpp:106:14: error: use of undeclared identifier 'nope' [basic.lookup.unqual]
+sema2-initializer-braces.cpp:111:37: error: use of undeclared identifier 'nope' [basic.lookup.unqual]
+sema2-initializer-braces.cpp:113:12: error: a type-name that names nothing declared [basic.lookup.unqual]
+sema2-initializer-braces.cpp:114:1: error: a type-name that names nothing declared [basic.lookup.unqual]
+sema2-initializer-braces.cpp:117:12: error: C-style cast from vector '__attribute__((__vector_size__(8 * sizeof(float)))) float' to vector '__attribute__((__vector_size__(12 * sizeof(short)))) short' of different size [ext:gnu_vector_size]
+sema2-initializer-braces.cpp:118:29: error: vector size not an integral multiple of component size [ext:gnu_vector_size]
+sema2-initializer-braces.cpp:122:5: error: no matching function for call to 'f4' [over.match.viable]
+sema2-initializer-braces.cpp:109:7: error: a type-name that lookup finds declared, not an undeclared name ([basic.lookup.unqual])
+  109 | int f(nope);
+      |       ^
+1 error generated.

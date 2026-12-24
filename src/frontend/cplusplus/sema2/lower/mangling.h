@@ -135,6 +135,7 @@ class Mangler
         bool same_type = false;
     };
     Referent referent(ConstantAddress address, Type referent) const;
+    void union_selectors(ConstantAddress address, Type type);
     /* a template template-argument's or -parameter's name */
     void template_name(Template of);
     void template_parameter(TemplateParameterPosition position);
@@ -153,6 +154,9 @@ class Mangler
        its class's specialization has: its parameters are written with
        their levels ([abi:mangle.template-param]) */
     bool in_constraint = false;
+    /* [temp.expl.spec]/16: ... of an explicit specialization, under whose
+       `template<>`s its parameters are of level 0 ([impl.clang]) */
+    bool in_specialized_head = false;
     /* the constraint of the placeholder in the type written */
     Optional<Expression> placeholder_constraint;
     /* the depth of the function template whose signature is written */
@@ -178,6 +182,7 @@ class Mangler
     void written_scope(Scope region, WrittenQualifier written);
     void qualifier_levels(Scope region, uint8_t levels);
     void member_access(Expression object, Name name, bool arrow);
+    bool init_capture(Expression member);
     void member_object(Expression object, bool arrow);
     bool parameter_qualifier(Type qualifier);
     /* a DependentMember: [sr <qualifier> E] <base-unresolved-name> */
@@ -308,6 +313,11 @@ class Mangler
     Optional<Class> clause_class;
     /* the function whose enable_if is written */
     Optional<Function> condition_of;
+    /* what is written is a part of a type or an expression that encodable()
+       allowed */
+    bool is_encodable = false;
+    /* where the entity symbol() names is declared */
+    Optional<Location> named_at;
 };
 
 /* [abi:rtti-layout]: a type's <type> encoding, which its type_info holds

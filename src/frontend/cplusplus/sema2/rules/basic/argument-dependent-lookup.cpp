@@ -84,13 +84,21 @@ void ArgumentDependentLookup::associate(Type type)
         return;
     }
     if (auto function = type.as_function_type()) {
+        if (!function_types.insert(*type.stored().compound_record()))
+            return;
         for (Type parameter : function->parameter_types())
             associate(parameter);
         associate(function->return_type());
         return;
     }
-    if (auto class_ = type.as_class())
+    if (auto class_ = type.as_class()) {
         associate_class(*class_);
+        auto specialization = class_->specialization();
+        if (!specialization)
+            return;
+        if (with_arguments.insert(class_->index()))
+            associate_arguments(*specialization);
+    }
     if (auto enumeration = type.as_enumeration())
         associate_namespace_of(*enumeration);
 }
@@ -98,28 +106,32 @@ void ArgumentDependentLookup::associate(Type type)
 /* [basic.lookup.argdep]/4: "Any using-directives in N are ignored." and
    "All names except those of (possibly overloaded) functions and
    function templates are ignored." */
-void ArgumentDependentLookup::associate_class(Class c)
+void ArgumentDependentLookup::associate_class(Class c, bool base)
 {
     /* [temp.inst]/2: its bases and friends are associated (a failure is
        reported there; the lookup goes on without them) */
     (void)TemplateRules(context).complete(c);
-    if (!with_bases.insert(c.index()))
+    /* (a class met as a base class before: the class it is a member of is
+       associated now) */
+    if (!with_bases.insert(c.index())) {
+        if (!base)
+            associate_namespace_of(c);
         return;
+    }
     namespaces.add(c.members());
-    for (BaseClass base : c.bases())
-        associate_class(base.base);
-    associate_namespace_of(c);
-    if (auto specialization = c.specialization())
-        associate_arguments(*specialization);
+    for (BaseClass of : c.bases())
+        associate_class(of.base, true);
+    associate_namespace_of(c, base);
 }
 
 /* the innermost enclosing namespace of an associated entity; the class of
    which it is a member, if any, is associated too (its friends are
    visible, its bases are not associated) */
-void ArgumentDependentLookup::associate_namespace_of(Declaration entity)
+void ArgumentDependentLookup::associate_namespace_of(Declaration entity,
+                                                     bool base)
 {
     Scope region = entity.scope();
-    if (auto owner = region.owner())
+    if (auto owner = region.owner(); owner && !base)
         if (auto member_of = owner->as_class())
             namespaces.add(member_of->members());
     while (region.kind() != ScopeKind::Namespace)
@@ -133,7 +145,8 @@ void ArgumentDependentLookup::associate_namespace_of(Declaration entity)
    template type parameters (excluding template template parameters)",
    "the namespaces of which any template template arguments are members;
    and the classes of which any member templates used as template
-   template arguments are members" */
+   template arguments are members"; of T itself, not of a base class or of
+   the class it is a member of (CWG384) */
 void ArgumentDependentLookup::associate_arguments(Specialization list)
 {
     for (uint32_t i = 0; i < list.argument_count(); i++) {

@@ -253,15 +253,20 @@ Analysed<LookupResult> ExpressionRules::operator_lookup(Location at, Name name)
             return found.failure();
         unqualified = *found;
     }
-    /* (member functions ignored: looked up again from the namespace
-       around the classes that declare them) */
-    bool members_found = false;
-    for (Declaration d : unqualified)
-        members_found =
-            members_found || (d.as_function() && d.as_function()->member_of());
-    if (members_found) {
-        Scope outer = context.scope();
-        while (outer.kind() != ScopeKind::Namespace && outer.enclosing())
+    /* (member functions ignored: looked up again from the scope around the
+       class that declares them, a function's body for a local class) */
+    Scope outer = context.scope();
+    for (;;) {
+        bool members_found = false;
+        for (Declaration d : unqualified)
+            members_found = members_found ||
+                            (d.as_function() && d.as_function()->member_of());
+        if (!members_found)
+            break;
+        while (outer.kind() != ScopeKind::Class &&
+               outer.kind() != ScopeKind::Namespace)
+            outer = *outer.enclosing();
+        if (outer.kind() == ScopeKind::Class)
             outer = *outer.enclosing();
         EnteredScope around(context, outer);
         auto found = lookup.unqualified(name, at);
@@ -309,26 +314,6 @@ bool ExpressionRules::has_conversions(Expression operand)
     OwnedArray<Declaration> found;
     return UserConversionRules(context, false).visible(*c, found) &&
            !found.empty();
-}
-
-/* whether [over.built]'s candidates of vectors and of atomic objects, which
-   are not formed (BuiltInCandidates), could take `operand` */
-bool ExpressionRules::beyond_built_in(Expression operand)
-{
-    Type type = operand.type();
-    if (type.as_vector() || type.as_atomic())
-        return true;
-    auto c = type.as_class();
-    if (!c)
-        return false;
-    OwnedArray<Declaration> found;
-    if (!UserConversionRules(context, false).visible(*c, found))
-        return false;
-    bool vector = false;
-    for (Declaration d : found)
-        if (auto f = d.as_function())
-            vector = vector || f->return_type().without_reference().as_vector();
-    return vector;
 }
 
 Checked ExpressionRules::built_in_converted(Location at,
@@ -669,9 +654,16 @@ ExpressionRules::rewritten_comparison(Location at, PreprocessingOpOrPunc op,
         LiteralExpression(at, Type::fundamental(FundamentalType::Int), 0,
                           LiteralCategory::Integer);
     Optional<BinaryOperator> comparison = binary_operator_of(op);
+    Expression left = called;
+    Expression right = zero;
     if (chosen.reversed)
-        return binary_values(at, *comparison, zero, called);
-    return binary_values(at, *comparison, called, zero);
+        std::swap(left, right);
+    auto compared = binary_values(at, *comparison, left, right);
+    if (!compared)
+        context.note(chosen.function.where(),
+                     "while rewriting comparison as call to 'operator<=>' "
+                     "declared here");
+    return compared;
 }
 
 } // namespace cplusplus::sema2

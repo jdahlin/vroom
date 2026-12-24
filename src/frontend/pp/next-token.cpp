@@ -3,6 +3,7 @@
 #include "common/attributes.h"
 #include "port/sync.h"
 #include "pp-internal.h"
+#include "frontend/pp/cxx.h"
 
 namespace pp
 {
@@ -39,6 +40,24 @@ VPRIV void header_cache_mode_set(pp::Context *p, int mode)
     p->output_mode = mode;
 }
 
+/* how clang's -E prints the keywords ([ext:clang]), of one length */
+static constexpr std::array<char, 32> module_keyword{"__preprocessed_module"};
+static constexpr std::array<char, 32> import_keyword{"__preprocessed_import"};
+static constexpr uint32_t directive_keyword_length =
+    sizeof "__preprocessed_module" - 1;
+
+CxxDirectiveKeyword cxx_directive_keyword(const pp::CxxToken &t)
+{
+    if (t.token.len != directive_keyword_length ||
+        t.token.kind != lex::LexTokenIdentifier)
+        return CxxDirectiveKeyword::None;
+    if (!memcmp(t.token.s, module_keyword.data(), directive_keyword_length))
+        return CxxDirectiveKeyword::Module;
+    if (!memcmp(t.token.s, import_keyword.data(), directive_keyword_length))
+        return CxxDirectiveKeyword::Import;
+    return CxxDirectiveKeyword::None;
+}
+
 /*
  * C++20's `module` and `import` that start a directive ([cpp.pre]/1): the
  * first token of a line, or right after an `export` that is, with what makes
@@ -49,10 +68,6 @@ VPRIV void header_cache_mode_set(pp::Context *p, int mode)
  */
 static void module_keyword_mark(pp::Context *p, pp::Ptok *t)
 {
-    static constexpr std::array<char, 32> module_keyword{
-        "__preprocessed_module"};
-    static constexpr std::array<char, 32> import_keyword{
-        "__preprocessed_import"};
     const pp::PpContext *c = &p->contexts[p->context_depth - 1];
 
     if (c->type != pp::PpContextFile || !c->index || c->index >= c->count)
@@ -89,7 +104,7 @@ static void module_keyword_mark(pp::Context *p, pp::Ptok *t)
         t->s = import_keyword.data();
     else
         t->s = module_keyword.data();
-    t->len = static_cast<uint32_t>(sizeof "__preprocessed_module" - 1);
+    t->len = directive_keyword_length;
 }
 
 VNOINLINE void identifier_hooks_run(pp::Context *p, pp::Ptok *t)

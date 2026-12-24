@@ -44,12 +44,26 @@ bool Evaluator::castable(Expression at, Type type, bool from)
             (void)violated(Violation::None, at);
         return false;
     }
+    /* [impl.clang]: a vector of bool whose elements are not whole bytes */
+    if (auto vector = type.as_vector();
+        vector && vector->element().is_integral() &&
+        vector->element().representation() == FundamentalType::Bool &&
+        vector->lanes() % 8) {
+        (void)stated(at, "bit_cast of a vector of bool whose element count is "
+                         "not a multiple of the byte size is not allowed in a "
+                         "constant expression");
+        return false;
+    }
     if (!c)
         return true;
     for (BaseClass base : c->bases())
         if (!castable(at, Type::of_class(base.base), from))
             return false;
-    bool every = true;
+    bool every = !c->first_unnamed_bit_field();
+    /* [impl.clang] */
+    if (!every)
+        (void)stated(at, "constexpr bit_cast involving bit-field is not yet "
+                         "supported");
     for (Declaration d : c->members()) {
         auto member = d.as_data_member();
         if (!member || !every)
@@ -57,6 +71,12 @@ bool Evaluator::castable(Expression at, Type type, bool from)
         if (member->type().as_reference()) {
             (void)stated(at, "bit_cast of a type with a reference member is "
                              "not allowed in a constant expression");
+            return false;
+        }
+        /* [impl.clang] */
+        if (member->bit_width()) {
+            (void)stated(at, "constexpr bit_cast involving bit-field is not "
+                             "yet supported");
             return false;
         }
         every = castable(at, member->type(), from);
@@ -95,6 +115,21 @@ static uint8_t value_bits(const Context &context, const ValuePlace &place,
     if (i * 8 >= first)
         return static_cast<uint8_t>(bits >> (i * 8 - first));
     return static_cast<uint8_t>(bits << first >> (i * 8));
+}
+
+/* [bit.cast]/2: whether an indeterminate value may be produced of the type,
+   an unsigned ordinary character type or std::byte */
+static bool holds_indeterminate(Context &context, Type type)
+{
+    type = type.unqualified();
+    if (auto enumeration = type.as_enumeration())
+        return Declaration(*enumeration).name() == context.name_of("byte") &&
+               enumeration->scope().owner() &&
+               Declaration(*enumeration->scope().owner()).name() ==
+                   context.name_of("std");
+    FundamentalType which = type.representation();
+    return which == FundamentalType::UnsignedChar ||
+           (which == FundamentalType::Char && !context.is_signed(which));
 }
 
 /* [bit.cast]: the source of the bit_cast `e` failed: a read of an uninitialized
@@ -166,10 +201,17 @@ bool Evaluator::bit_cast(ConstantAddress place, Expression e)
     auto check = [&](const ValuePlace &found) {
         FundamentalType which = found.type.representation();
         uint32_t end = place_size(context, found);
+        /* ([basic.fundamental]/14: whatever its bytes, its value is the null
+           pointer constant) */
+        if (found.type.fundamental_type() == FundamentalType::StdNullptrT) {
+            memset(bytes + found.offset, 0, end);
+            memset(mask + found.offset, 0xff, end);
+            return true;
+        }
         for (uint32_t i = 0; i < end; i++) {
             uint8_t wanted = value_bits(context, found, i, vector);
             if ((mask[found.offset + i] & wanted) != wanted &&
-                which != FundamentalType::UnsignedChar)
+                !holds_indeterminate(context, found.type))
                 indeterminate = found.type;
             if (which == FundamentalType::Bool && wanted == 0xff &&
                 bytes[found.offset + i] > 1)
