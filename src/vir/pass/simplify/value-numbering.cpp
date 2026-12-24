@@ -111,7 +111,7 @@ bool chosen_load_rewrite(State *state, uint32_t q)
 {
     vir::Function *f = state->f;
     const vir::Insn in = f->insns[q];
-    Address address;
+    Address address = {};
 
     address_decompose(state, in.a, &address);
     if (address.slot || state->is_constant(address.base) ||
@@ -121,7 +121,7 @@ bool chosen_load_rewrite(State *state, uint32_t q)
     std::array<uint32_t, 2> values = {choice.b, choice.c};
 
     for (uint32_t &side : values) {
-        Address known;
+        Address known = {};
         bool ok = false;
 
         address_decompose(state, side, &known);

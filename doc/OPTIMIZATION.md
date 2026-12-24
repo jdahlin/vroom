@@ -147,10 +147,14 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    earlier loads, dead stores to slots and dead code removed.  Promotion, the block parameters and
    simplification run a second time
    when simplification freed a slot's address.
-   a load through an address that a select chose is the choice of the two values when both are
-   known (`chosen_load_rewrite`: `std::min` hands on a reference; floats only as a minimum or maximum);
+   A load through an address that a select chose is the choice of the two values when both are
+   known (`chosen_load_rewrite`: `std::min` hands on a reference; floats only as a minimum or maximum).
    A `memcpy` call whose length became a constant of at most 128 bytes, its result unused, is the
    copy itself.
+   A compare or a branch that a branch above it decides is a constant (`dominating_comparison`: integers
+   and pointers, a branch on a compare with a constant or on the value itself), and a jump that passes a
+   constant to a block that only tests it goes to the test's target (`condition-merge`), when what the
+   block's parameters are read for lies behind the other target.
    The lanes of vectors have rules of their own (`simplify/lanes.cpp`): a vector rebuilt of its
    own lanes is that vector, a lane of a splat or of an insert is the scalar.
    After it, on VIR, in this order: `join-blocks-inlined` (`vir/pass/join-blocks.cpp`) makes the

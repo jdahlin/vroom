@@ -733,7 +733,7 @@ static bool value_nonnegative(State *state, uint32_t v, uint32_t depth,
 }
 
 /* `icmp cc x, k` decided (0 or 1) by what the branches into q's block say of
-   x: each dominator entered from a single predecessor's brif on `icmp x, K`
+   x: each dominator entered from a single predecessor's brif on `icmp x, K` or on x itself
    (gcc's 20041114-1: var - 1 after `var <= 0` was false); -1 unknown */
 int dominating_comparison(const State *state, uint32_t q, uint32_t x,
                           uint32_t cc, int64_t k)
@@ -742,6 +742,8 @@ int dominating_comparison(const State *state, uint32_t q, uint32_t x,
                                                         2, 9, 8, 7, 6};
     const vir::Function *f = state->f;
     vir::Type ty = f->insns[x].type;
+    if (ty == vir::Type::Ptr)
+        ty = vir::Type::I64;
     if (state->constants_only ||
         (ty != vir::Type::I32 && ty != vir::Type::I64) || cc > 9 ||
         q >= state->value_count || state->block_of[q] == NONE)
@@ -763,12 +765,16 @@ int dominating_comparison(const State *state, uint32_t q, uint32_t x,
         if (!t || f->insns[t].op != vir::Op::Brif ||
             f->insns[t].b == f->insns[t].c)
             continue;
-        const vir::Insn &c = f->insns[state->resolve(f->insns[t].a)];
+        const uint32_t condition = state->resolve(f->insns[t].a);
+        const vir::Insn &c = f->insns[condition];
         int64_t fk = 0;
-        if (c.op != vir::Op::Icmp || state->resolve(c.a) != x ||
-            !value_integer_constant(state, state->resolve(c.b), &fk))
-            continue;
-        uint32_t fcc = c.flags & 15;
+        uint32_t fcc = 1; /* (a branch on x: x ne 0) */
+        if (condition != x) {
+            if (c.op != vir::Op::Icmp || state->resolve(c.a) != x ||
+                !value_integer_constant(state, state->resolve(c.b), &fk))
+                continue;
+            fcc = c.flags & 15;
+        }
         if (fcc > 9)
             continue;
         if (f->insns[t].c == static_cast<uint32_t>(&block - f->blocks))

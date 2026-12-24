@@ -909,6 +909,31 @@ void negated_branches_swap(State *state)
     }
 }
 
+/* a branch on a value that a branch above it decided is one on a constant (condition-merge makes
+   it a jump) */
+void repeated_branches_fold(State *state)
+{
+    vir::Function *f = state->f;
+
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        const uint32_t t = vir::block_terminator(f, b);
+        if (!t || f->insns[t].op != vir::Op::Brif)
+            continue;
+        const uint32_t condition = state->resolve(f->insns[t].a);
+        if (state->is_constant(condition))
+            continue;
+        const int decided = dominating_comparison(state, t, condition, 1, 0);
+        if (decided < 0)
+            continue;
+        const uint32_t constant =
+            constant_integer(state, vir::Type::I32, decided);
+        if (!constant)
+            return;
+        use_count_decrement(state, condition);
+        f->insns[t].a = constant;
+    }
+}
+
 /* the library and string rules (they ask the host) */
 void library_calls_fold(State *state, bool has_memcmp)
 {
@@ -1045,6 +1070,7 @@ static bool simplify_once(vir::Function *f, vir::PassContext *ctx, bool *folded,
     using vir::simplify::dominator_tree_walk;
     using vir::simplify::library_calls_fold;
     using vir::simplify::negated_branches_swap;
+    using vir::simplify::repeated_branches_fold;
     using vir::simplify::State;
     using vir::simplify::state_init;
     using vir::simplify::uses_count;
@@ -1064,6 +1090,7 @@ static bool simplify_once(vir::Function *f, vir::PassContext *ctx, bool *folded,
         dead_remove(&state, true);
     if (!constants_only) {
         address_offsets_fold(&state);
+        repeated_branches_fold(&state);
         negated_branches_swap(&state);
         dead_remove(&state, false);
         library_calls_fold(&state, has_memcmp);
