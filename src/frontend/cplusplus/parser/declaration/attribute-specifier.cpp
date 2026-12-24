@@ -177,16 +177,18 @@ bool Parser::at_ignored_attribute_specifier()
     return any;
 }
 
-/* whether some target has the GNU attribute `name`: the tables answer for
-   this one, and dllimport and dllexport are Windows' (and what follows its
-   object model), which analysis reads */
+/* [ext:gnu_attributes]: whether some target has `name`: the tables answer for
+   this one, dllimport and dllexport are Windows' (and what follows its
+   object model), which analysis reads, and it has rules for GCC's own that
+   clang does not know (noipa) */
 static bool
 gnu_attribute_of_any_target(const ImplementationDefinedBehavior &behavior,
                             const char *name, size_t length)
 {
     std::string_view given(name, length);
     return given == "dllimport" || given == "dllexport" ||
-           has_gnu_attribute(behavior, name, length);
+           has_gnu_attribute(behavior, name, length) ||
+           gnu_attribute_has_rule(name, length);
 }
 
 /* [ext:gnu_attributes] the same for __attribute__ ( ( ... ) ):
