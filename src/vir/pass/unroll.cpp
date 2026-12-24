@@ -24,10 +24,11 @@
  * the exit is then the block behind it, and the loop's last copy passes its arguments.
  *
  * The copies go at the end of the entry block, rebuilt on the editing layer; what the loop
- * defined is its last copy's value after it; the loop's blocks are no longer reached.  After a
- * loop is unrolled the function is made canonical and the search starts again from its end
+ * defined is its last copy's value after it; the loop's blocks are no longer reached.  After an
+ * edit the function is made canonical and the search starts again from its end
  * (the pre-IR went on with the blocks before: an outer loop whose inner one is gone may then
- * qualify).
+ * qualify).  One edit unrolls all the loops found that share no block, but a loop with early exits
+ * is alone in its: that edits the blocks it leaves to.
  */
 #include <array>
 #include "../vir-internal.h"
@@ -55,7 +56,11 @@ constexpr uint32_t UNROLL_EXIT_VALUES =
     16; /* the loop's values an early exit reads */
 constexpr uint32_t NONE = VIR_BLOCK_NONE;
 
-struct Loop {
+/* the loops without early exits that one edit unrolls, at most */
+constexpr uint32_t UNROLL_BATCH = 64;
+
+/* what is kept of a loop until its batch is unrolled */
+struct LoopShape {
     uint32_t header, entry, exit;
     uint32_t
         exit_edge; /* the edge block from the header to the exit, NONE if none */
@@ -72,14 +77,18 @@ struct Loop {
         narrow; /* the counter's sum is extended again from this many bits (0: none) */
     bool narrow_signed;
     uint32_t trips, size;
-    bool vectorizing; /* -fvectorize */
-    bool has_vector;  /* the loop computes with vectors already */
-    /* (a header parameter or an instruction of the chain each: the size bounds the latter) */
-    std::array<uint32_t, UNROLL_SIZE + UNROLL_PARAMETERS> from, to;
-    uint32_t mapped;
+    bool tests_at_end; /* bottom_find's */
+    bool vectorizing;  /* -fvectorize */
+    bool has_vector;   /* the loop computes with vectors already */
     /* per block of the chain: the block its brif leaves the loop to (0: none, a br) */
     std::array<uint32_t, UNROLL_BLOCKS> side_exit;
     uint32_t side_exit_count;
+};
+
+struct Loop : LoopShape {
+    /* (a header parameter or an instruction of the chain each: the size bounds the latter) */
+    std::array<uint32_t, UNROLL_SIZE + UNROLL_PARAMETERS> from, to;
+    uint32_t mapped;
     /* per early exit, in the chain's order: the loop's values its region reads */
     std::array<std::array<uint32_t, UNROLL_EXIT_VALUES>, UNROLL_BLOCKS>
         exit_value;
@@ -966,9 +975,9 @@ void unroll_side_exit(vir::Editor *ed, Loop *loop, uint32_t i)
 }
 
 /* the loop unrolled into its entry block on the editing layer */
-bool unroll_apply(vir::Function *f, Loop *loop)
+void unroll_apply(vir::Editor &ed, Loop *loop)
 {
-    vir::Editor ed(f);
+    vir::Function *f = ed.f;
     const vir::Block *h = &f->blocks[loop->header];
     std::array<uint32_t, UNROLL_PARAMETERS> value{}, next{};
     vir::Type type = vir::Type::Void;
@@ -1134,14 +1143,13 @@ bool unroll_apply(vir::Function *f, Loop *loop)
                 ed.replace(q, last);
         }
     }
-    return ed.finish();
 }
 
 /* bottom_find's loop: its rounds one after the other in its entry block, which then goes to
    the exit */
-bool bottom_apply(vir::Function *f, Loop *loop)
+void bottom_apply(vir::Editor &ed, Loop *loop)
 {
-    vir::Editor ed(f);
+    vir::Function *f = ed.f;
     std::array<uint32_t, UNROLL_PARAMETERS> value{};
     const uint32_t header_first = f->blocks[loop->header].first;
     const uint32_t entry_br = vir::block_terminator(f, loop->entry);
@@ -1180,7 +1188,61 @@ bool bottom_apply(vir::Function *f, Loop *loop)
                 ed.replace(q, last);
         }
     }
-    return ed.finish();
+}
+
+/* loops that share no block: one edit unrolls them all */
+struct Batch {
+    std::array<LoopShape, UNROLL_BATCH> loop = {};
+    uint32_t count = 0;
+    uint32_t size = 0; /* the instructions their copies are */
+};
+
+/* the loop's own block number i: its chain, its entry and the edge's block; NONE behind them */
+uint32_t own_block(const LoopShape &loop, uint32_t i)
+{
+    if (i < loop.block_count)
+        return loop.block[i];
+    if (i == loop.block_count)
+        return loop.entry;
+    return NONE;
+}
+
+/* the loop goes with those of the batch: it edits no block that they read, and the reverse */
+bool batch_takes(const vir::Function *f, const Batch &batch, const Loop &loop)
+{
+    if (!batch.count)
+        return true;
+    if (batch.count == UNROLL_BATCH || loop.side_exit_count ||
+        f->insn_count + batch.size + 2 * UNROLL_SIZE > VIR_MAX_INS / 2)
+        return false;
+    for (uint32_t k = 0; k < batch.count; k++) {
+        const LoopShape &other = batch.loop[k];
+
+        if (other.exit_edge == loop.entry || loop.exit_edge == other.entry)
+            return false;
+        for (uint32_t i = 0; own_block(loop, i) != NONE; i++)
+            for (uint32_t j = 0; own_block(other, j) != NONE; j++)
+                if (own_block(loop, i) == own_block(other, j))
+                    return false;
+    }
+    return true;
+}
+
+/* the batch's loops unrolled; false when a limit stopped it */
+bool batch_apply(vir::Function *f, Batch &batch, Loop *loop)
+{
+    vir::Editor ed(f);
+    const bool side_exits = batch.loop[0].side_exit_count != 0;
+
+    for (uint32_t k = 0; k < batch.count; k++) {
+        /* (what a loop with early exits has besides is still in *loop: it is alone) */
+        static_cast<LoopShape &>(*loop) = batch.loop[k];
+        if (loop->tests_at_end)
+            bottom_apply(ed, loop);
+        else
+            unroll_apply(ed, loop);
+    }
+    return ed.finish() && (!side_exits || vir::blocks_reverse_postorder(f));
 }
 
 } // namespace
@@ -1209,30 +1271,29 @@ bool unroll_run(vir::Function *f, vir::PassContext *ctx)
         return false;
     loop.vectorizing = !ctx->no_vectorize;
     /* inner loops come later in the order: a loop whose inner one is gone may then qualify */
-    for (bool again = true; again;) {
-        again = false;
+    for (;;) {
+        vir::unrolling::Batch batch;
+
         if (!vir::cfg_build(f))
             return changed;
         for (uint32_t b = f->block_count; b-- > 0;) {
-            if (bottom_find(f, &loop, b)) {
-                ctx->changes += loop.size * loop.trips;
-                if (!bottom_apply(f, &loop))
-                    return changed;
-                changed = again = true;
+            loop.tests_at_end = bottom_find(f, &loop, b);
+            if ((!loop.tests_at_end && !unroll_find(f, &loop, b)) ||
+                !batch_takes(f, batch, loop))
+                continue;
+            batch.loop[batch.count++] = loop;
+            batch.size += loop.size * (loop.trips + 1);
+            /* (no trips: the body and latch go all the same) */
+            ctx->changes += loop.size * std::max(loop.trips, 1u);
+            if (loop.side_exit_count)
                 break;
-            }
-            if (unroll_find(f, &loop, b)) {
-                /* (no trips: the body and latch go all the same) */
-                ctx->changes += loop.size * std::max(loop.trips, 1u);
-                if (!unroll_apply(f, &loop) ||
-                    (loop.side_exit_count && !vir::blocks_reverse_postorder(f)))
-                    return changed;
-                changed = again = true;
-                break;
-            }
         }
+        if (!batch.count)
+            return changed;
+        if (!batch_apply(f, batch, &loop))
+            return changed;
+        changed = true;
     }
-    return changed;
 }
 
 } // namespace vir
