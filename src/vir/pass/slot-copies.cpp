@@ -15,11 +15,12 @@
  *   - a whole number of vectors, at most PIECES_MAX: the slot tells the type, a load or a store
  *     of a vector at a slotaddr with all its bytes in the copied range and a whole number of
  *     vectors from its start.  A function that uses the type has it, so no target is asked;
- *   - 16 bytes of a slot accessed as doubles, whose address is only an access's or a copy's: two
- *     doubles (a class returned in two vector registers; one memcpy is shorter when the slot
- *     stays in memory);
- *   - 16 bytes of such a slot accessed as words and pointers, eight bytes at a time: two words
- *     (__int128, a pointer and a length).
+ *   - 16 to 64 bytes of a slot accessed as doubles, whose address is only an access's or a copy's:
+ *     that many doubles (a class returned in two vector registers; one memcpy is shorter when the
+ *     slot stays in memory);
+ *   - 16 to 64 bytes of such a slot accessed as words and pointers, eight bytes at a time: words
+ *     (__int128, a pointer and a length, the variables a lambda captured).  A copy of them as a
+ *     vector waits for the stores of the words to reach the cache, some 15 cycles.
  *
  * A pinned slot's copy stays as the source wrote it (SPEC-vir.md 6.4a).
  */
@@ -37,7 +38,7 @@ namespace vir
 namespace
 {
 
-constexpr uint64_t PIECES_MAX = 4;
+constexpr uint64_t PIECES_MAX = 4, WORDS_MAX = 8;
 
 /* the widest access of a slot as a vector or a float (Void: none), at `offset` */
 struct SlotAccess {
@@ -138,16 +139,19 @@ bool access_type(const vir::Function *f, uint32_t v, uint64_t length,
         return false;
     *out = slot_accesses[slot];
     const uint64_t size = bytes_of(*out);
-    const bool two_halves = length == 16 && !out->shared &&
-                            (out->type == vir::Type::F64 ||
-                             (out->type == vir::Type::I64 && !out->narrow));
-    if (!vir::type_is_vector(out->type) && size != length && !two_halves)
+    const bool words =
+        !out->shared && (out->type == vir::Type::F64 ||
+                         (out->type == vir::Type::I64 && !out->narrow));
+    if (!vir::type_is_vector(out->type) && size != length && !words)
         return false;
+    uint64_t pieces = PIECES_MAX;
+    if (words)
+        pieces = WORDS_MAX;
     const vir::alias::SlotRange copied = {
         .slot = slot, .offset = offset, .size = length};
     const vir::alias::SlotRange access = {
         .slot = slot, .offset = out->offset, .size = size};
-    return length % size == 0 && length / size <= PIECES_MAX &&
+    return length % size == 0 && length / size <= pieces &&
            vir::alias::covers(copied, access) &&
            static_cast<uint64_t>(out->offset - offset) % size == 0;
 }
@@ -180,7 +184,15 @@ bool copy_type(const vir::Function *f, const vir::Insn &in, SlotAccess *out,
     if ((!to && !from) || pinned(to) || pinned(from))
         return false;
     auto bytes = static_cast<uint64_t>(*length);
-    if (access_type(f, in.b, bytes, out) || access_type(f, in.a, bytes, out))
+    /* (a slot used as a vector decides, whichever side it is) */
+    SlotAccess other = {};
+    const bool by_source = access_type(f, in.b, bytes, out);
+    if (access_type(f, in.a, bytes, &other) &&
+        (!by_source || vir::type_is_vector(other.type))) {
+        *out = other;
+        return true;
+    }
+    if (by_source)
         return true;
     if (bytes > 8 || !std::has_single_bit(bytes))
         return false;

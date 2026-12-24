@@ -186,7 +186,8 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    in a loop that moves it along), and `slot-lanes` (`vir/pass/slot-lanes.cpp`) reads 16 bytes
    that are written as one vector whole where a lane of them is read (a rectangle computed on
    two paths and returned as two f64), and puts a float lane written alone in the vector when
-   the whole is read too; then the second
+   the whole is read too; two doubles stored one after the other (the result of an inlined call)
+   and read as a vector are joined in a register; then the second
    promotion (`promote-again`, `vir/pass/slot-promotion.cpp`, its rules in
    `vir/alias.cpp`).
    `simplify` makes a choice written with a mask, `(t & m) | (e & ~m)`, one `vbitsel` (the mask's

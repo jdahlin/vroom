@@ -18,12 +18,15 @@
  *
  * A float or double lane written alone is put in the vector where the 16 bytes are also read as a
  * whole; without a whole read the members are values of their own, four floats and no vector.
+ * Two doubles need no whole written at all: the result of an inlined call, stored as the two
+ * registers it is returned in, is one unpcklpd, and a load of both would wait for the stores.
  *
  * What rules the 16 bytes out: the slot's address escapes or it is pinned (vir/alias.h), a
  * volatile access, one of any other width or place, an integer lane written (SSE2 has no
  * instruction for 4 bytes), a memset of a part.
  */
 #include <array>
+#include <utility>
 
 #include "../vir-internal.h"
 #include "halves.h"
@@ -41,7 +44,7 @@ constexpr int64_t UnitSize = 16;
 
 /* what the accesses of 16 bytes of a slot are */
 constexpr uint8_t UnitWholeRead = 1, UnitWholeWritten = 2, UnitLaneRead = 4,
-                  UnitLaneWritten = 8, UnitOther = 16;
+                  UnitLaneWritten = 8, UnitOther = 16, UnitFloatWritten = 32;
 
 /* the units of the slots, 16 bytes each: of the first ones, the rest stay in memory */
 struct Units {
@@ -58,7 +61,10 @@ struct Units {
     bool widens(int32_t unit) const
     {
         const uint8_t u = use[static_cast<uint32_t>(unit)];
-        if (!(u & UnitWholeWritten) || (u & UnitOther))
+        if (u & UnitOther)
+            return false;
+        if (!(u & UnitWholeWritten) &&
+            (!(u & UnitLaneWritten) || (u & UnitFloatWritten)))
             return false;
         if (u & UnitLaneWritten)
             return u & UnitWholeRead;
@@ -85,6 +91,8 @@ uint8_t access_use(const vir::Function *f, const vir::Insn &in,
         return UnitWholeRead;
     }
     const bool floats = type == vir::Type::F32 || type == vir::Type::F64;
+    if (written && type == vir::Type::F32)
+        return UnitLaneWritten | UnitFloatWritten;
     if (written && floats)
         return UnitLaneWritten;
     if (!written &&
@@ -169,9 +177,32 @@ bool block_changes(const vir::Function *f, const Units &units,
     return false;
 }
 
-/* writes instruction i, an access of a lane, as one of the whole unit */
+/* i stores one half of its unit: the store of the other half further on in the block, with no
+   access of the unit between; 0: none */
+uint32_t other_half(const vir::Function *f, const Units &units, uint32_t i,
+                    const vir::alias::SlotRange &range, uint32_t end)
+{
+    if (f->insns[i].op != vir::Op::Store || range.size != UnitSize / 2)
+        return 0;
+    const int32_t unit = units.of(range.slot, range.offset);
+    for (uint32_t j = i + 1; j < end && j - i <= UnitSize; j++) {
+        vir::alias::SlotRange next = {};
+        if (!vir::alias::slot_access(f, &f->insns[j], &next) ||
+            next.slot != range.slot)
+            continue;
+        if (f->insns[j].op == vir::Op::Store && next.size == range.size &&
+            units.of(next.slot, next.offset) == unit &&
+            next.offset != range.offset)
+            return j;
+        return 0;
+    }
+    return 0;
+}
+
+/* writes instruction i, an access of a lane, as one of the whole unit; half: the value stored
+   to the other half just before, 0: none */
 void access_rewrite(const vir::Function *f, vir::Editor &ed, uint32_t i,
-                    const vir::alias::SlotRange &range)
+                    const vir::alias::SlotRange &range, uint32_t half)
 {
     /* (aligned to 4 bytes, log2 in bits 4 to 7: all the lanes prove) */
     constexpr uint16_t ALIGNED_4 = 2 << 4;
@@ -190,6 +221,14 @@ void access_rewrite(const vir::Function *f, vir::Editor &ed, uint32_t i,
         lanes = vir::Type::F32x4, access = ALIGNED_4 | 2;
     else if (type == vir::Type::F64)
         lanes = vir::Type::F64x2;
+    if (half) {
+        uint32_t low = ed.resolve(half), high = ed.resolve(in.b);
+        if (!lane)
+            std::swap(low, high);
+        make.insn(vir::Op::Store, vir::Type::Void, address,
+                  make.vector_pair(low, high, lanes), 0, access);
+        return;
+    }
     const uint32_t whole =
         make.insn(vir::Op::Load, lanes, address, 0, 0, access);
     if (in.op == vir::Op::Load) {
@@ -225,11 +264,19 @@ bool slot_lanes_run(vir::Function *f, vir::PassContext *ctx)
         if (!block_changes(f, units, old))
             continue;
         ed.block_restart(b);
-        for (uint32_t i = old.first; i < old.first + old.insn_count; i++) {
-            if (changes(f, units, i, &range))
-                access_rewrite(f, ed, i, range);
-            else
+        const uint32_t end = old.first + old.insn_count;
+        uint32_t second = 0, half = 0; /* a store joined with one before it */
+        for (uint32_t i = old.first; i < end; i++) {
+            if (!changes(f, units, i, &range)) {
                 ed.copy(i);
+            } else if (i == second) {
+                access_rewrite(f, ed, i, range, half);
+            } else if (const uint32_t next =
+                           other_half(f, units, i, range, end)) {
+                second = next, half = f->insns[i].b;
+            } else {
+                access_rewrite(f, ed, i, range, 0);
+            }
         }
     }
     ctx->changes += ed.changes;

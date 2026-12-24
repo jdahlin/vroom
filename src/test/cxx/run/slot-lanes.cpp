@@ -81,6 +81,51 @@ template <class To, class From> static inline To as(const From &from)
     return r[0].left + r[1].bottom * 100;
 }
 
+/* two doubles, an inlined call's result on each path, read as one vector behind a call */
+[[gnu::noinline]] Rect outside(F4 a, F4 b)
+{
+    return as<Rect>(a - b);
+}
+static inline Rect path_result(bool k, F4 a, F4 b)
+{
+    if (k)
+        return outside(b, a);
+    return as<Rect>(a * b);
+}
+[[gnu::noinline]] F4 halves_joined(bool k, F4 a, F4 b)
+{
+    Rect first = path_result(k, a, b), second = path_result(!k, b, a);
+    F4 x = as<F4>(first), y = as<F4>(second);
+    I4 less = x < y;
+    return (F4)(((I4)x & less) | ((I4)y & ~less));
+}
+/* what a lambda captured, handed on by value: words copied from object to object */
+struct Captured {
+    const int *data;
+    long count;
+    int *sum;
+};
+template <class Work> static inline void hand_on(Work work)
+{
+    Work again = work;
+    again();
+}
+[[gnu::noinline]] int captures(const int *data, long count)
+{
+    int sum = 0;
+    Captured c = {data, count, &sum};
+    hand_on([c] {
+        for (long i = 0; i < c.count; i++)
+            *c.sum += c.data[i];
+    });
+    return sum;
+}
+[[gnu::noinline]] void words_out(Captured *to, const int *data, long count, int *sum)
+{
+    Captured c = {data + 1, count * 2, sum};
+    *to = c;
+}
+
 void show(const char *name, Rect r)
 {
     printf("%s %g %g %g %g\n", name, r.left, r.top, r.right, r.bottom);
@@ -98,6 +143,12 @@ int main()
         printf("integers %d\n", integers(k, I4{1, 2, 3, 4}, I4{9, 8, 7, 6}));
         printf("two %g\n", two_of_them(k, a, b));
     }
+    for (bool k : both)
+        show("joined", as<Rect>(halves_joined(k, a, b)));
+    int data[] = {3, 4, 5, 6}, sum = 0;
+    Captured c;
+    words_out(&c, data, 21, &sum);
+    printf("captures %d %d %ld %d\n", captures(data, 4), *c.data, c.count, c.sum == &sum);
     for (int n = 0; n < 4; n++)
         show("loop", as<Rect>(in_a_loop(n, a)));
 }
