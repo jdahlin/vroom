@@ -2753,6 +2753,7 @@ sema2-scope-exits	compiles
 sema2-signature-expressions	compiles
 sema2-sized-nothrow-delete	compiles
 sema2-sizeof-pack-of-pattern	compiles
+sema2-small-features	compiles
 sema2-source-location-inline-namespace	compiles
 sema2-specialization-alignment	compiles
 sema2-specialization-once	compiles

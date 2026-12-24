@@ -88,9 +88,7 @@ Analysed<Expression> ExpressionRules::unconverted_operand(SyntaxElement written)
                                        "this operator-function-id");
             return id_expression(e);
         },
-        [&](LiteralOperatorId e) -> Result {
-            return context.not_yet(e, "over.literal", "a literal-operator-id");
-        },
+        [&](LiteralOperatorId e) -> Result { return id_expression(e); },
         [&](ConversionFunctionId e) -> Result {
             return context.not_yet(e, "class.conv.fct",
                                    "a conversion-function-id");
@@ -287,7 +285,7 @@ Analysed<Expression> ExpressionRules::id_expression(SyntaxElement identifier)
         return context.ill_formed(identifier, "expr.prim.id",
                                   "builtin functions must be directly "
                                   "called");
-    if (!found && context.is_reserved(name))
+    if (!found && context.is_builtin_of_clang(name))
         return context.not_yet(identifier, "lex.name",
                                "a builtin of the implementation");
     if (!found)

@@ -95,10 +95,8 @@ Checked DeclarationRules::anonymous_object(Type type,
         return context.ill_formed(specifiers.storage.at, "class.union.anon",
                                   "anonymous union at class scope must not "
                                   "have a storage specifier");
-    if (storage != StorageClass::None)
-        return context.not_yet(at, "class.union.anon",
-                               "an anonymous struct with a storage class");
-    /* ([impl.clang]: its cv-qualifiers are dropped, with a warning) */
+    /* ([impl.clang]: an anonymous struct's storage class says nothing, and
+       its cv-qualifiers are dropped, with a warning) */
     DataMember object = context.declare_data_member(
         context.location(at), Name(0), type.unqualified(), false);
     c.become_anonymous(context, object);

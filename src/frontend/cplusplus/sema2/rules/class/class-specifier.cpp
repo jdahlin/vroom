@@ -667,7 +667,7 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
     return defined;
 }
 
-static const char *class_key_spelling(ClassKey key)
+const char *class_key_spelling(ClassKey key)
 {
     switch (key) {
     case ClassKey::Class:

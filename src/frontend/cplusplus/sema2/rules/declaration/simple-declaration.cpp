@@ -171,6 +171,12 @@ Checked DeclarationRules::typedef_name(SyntaxElement written, Type type,
                           parts.gnu, *meaning, AttributeSubject::Declared);
     if (!meaning)
         return meaning.failure();
+    /* [dcl.align]/1: "An alignment-specifier may be applied to a variable or
+       to a class data member" */
+    if (meaning->effects.symbol.alignas_)
+        return context.ill_formed(meaning->effects.at, "dcl.align",
+                                  "'alignas' attribute only applies to "
+                                  "variables, data members and tag types");
     /* (a mode is in the type; nothing is asked of a typedef-name's symbol) */
     type = meaning->type;
     AliasAlignment own{.bytes = meaning->effects.symbol.alignment,
@@ -328,8 +334,10 @@ static Checked declare_typedef_name(Context &context, SyntaxElement id,
             context.name_for_linkage(*enumeration, name);
         if (auto class_ = type.as_class();
             class_ && class_->name() == Name(0) && !class_->is_closure() &&
-            type == type.unqualified() && class_->scope() == context.scope())
+            type == type.unqualified() && class_->scope() == context.scope()) {
+            (void)LinkageRules(context).named_by_typedef(*class_);
             context.name_for_linkage(*class_, name);
+        }
         context.declare_type_alias(context.location(id), name, type)
             .add_symbol_attributes(context, aliased(alias));
         return done;

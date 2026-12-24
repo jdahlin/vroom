@@ -268,9 +268,11 @@ Checked Substitution::bind_declared_parameters(Declaration named)
         return done;
     Restore<Optional<uint32_t>> outside(element, none_value);
     EnteredScope in(context, context.parameter_region());
+    /* (CWG2770: the types of the others may be invalid with arguments the
+       constraint does not accept) */
     for (Declaration parameter : named.scope()) {
         auto written = parameter.as_variable();
-        if (!written)
+        if (!written || !(parameter == named))
             continue;
         ScratchFrame<Type> types(context.scratch);
         auto valid = expand_parameter(written->type(), types);

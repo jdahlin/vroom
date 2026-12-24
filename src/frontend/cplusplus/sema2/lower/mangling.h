@@ -135,6 +135,7 @@ class Mangler
         bool same_type = false;
     };
     Referent referent(ConstantAddress address, Type referent) const;
+    void union_selectors(ConstantAddress address, Type type);
     /* a template template-argument's or -parameter's name */
     void template_name(Template of);
     void template_parameter(TemplateParameterPosition position);

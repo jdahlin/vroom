@@ -123,8 +123,6 @@ Analysed<Type> BuiltinSignatures::overflow()
         enumeration = !e->is_scoped();
     if (!(result->is_integral() || enumeration) || result->is_const())
         return wrong(2, wanted);
-    if (is_bool(*result))
-        return not_yet("an overflow builtin into this type");
     parameters.append(context.pointer_to(*result));
     return Type::fundamental(FundamentalType::Bool);
 }
@@ -133,11 +131,12 @@ Analysed<Type> BuiltinSignatures::overflow()
    __builtin_popcountg: an unsigned integer's bits counted */
 Analysed<Type> BuiltinSignatures::bit_count()
 {
-    auto counted = integer(0, true);
+    /* (an unscoped enumeration as it is, of its underlying type) */
+    auto counted = integer(0, !passed(0).is_enumeration());
     if (!counted)
         return counted.failure();
-    if (is_bool(*counted))
-        return not_yet("this builtin of a bool");
+    if (context.is_signed(counted->representation()))
+        return wrong(0, "an unsigned integer");
     parameters.append(*counted);
     Type count = Type::fundamental(FundamentalType::Int);
     if (arguments.size() == 2) {
@@ -167,7 +166,7 @@ Analysed<Type> BuiltinSignatures::bit_function()
     /* (bswapg and bitreverseg take a bool or an unscoped enumeration as
        it is) */
     if (!any && (is_bool(*of) || of->is_enumeration()))
-        return not_yet("this builtin of a bool or an enumeration");
+        return wrong(0, "neither a boolean nor an enumeration");
     /* [ext:clang_bit_int]: bytes are swapped in pairs, so a _BitInt has a
        multiple of 16 bits (or one byte, or one bit).  Clang sees only a type
        written so, not through an alias: a slip of its own, not followed */

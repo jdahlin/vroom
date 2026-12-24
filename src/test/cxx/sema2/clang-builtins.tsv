@@ -1,4 +1,4 @@
-# TEST	OPTIONS	err=LINES: clang 23 --target=aarch64-linux-gnu -std=c++20 -fsyntax-only on the
+# TEST	OPTIONS	err=LINES: clang 23 --target=x86_64-linux-gnu -std=c++20 -fsyntax-only on the
 # builtin tests of SemaCXX that have no C++20 run: the lines of the file's errors and of their
 # instantiation notes (vtest sema2; recorded by hand, no test runs clang; by hand:
 # builtin_templates_invalid_parameters' line 13, which clang reports outside the file)
@@ -24,7 +24,7 @@ SemaCXX/builtin_objc_msgSend.cpp	-std=c++20	err=
 SemaCXX/builtin_templates_invalid_parameters.cpp	-std=c++20	err=8,13,17,23
 SemaCXX/builtins-arm.cpp	-std=c++20	err=5
 SemaCXX/builtins-elementwise-math.cpp	-std=c++20	err=
-SemaCXX/builtins-overflow.cpp	-std=c++20	err=38,78
+SemaCXX/builtins-overflow.cpp	-std=c++20	err=
 SemaCXX/builtins-va_arg.cpp	-std=c++20	err=
 SemaCXX/constexpr-builtin-stdc-bit-functions.cpp	-std=c++20	err=436,437,438,440,441,443,444,446,447,449,450,452,453,455,456,458,459,461,462,464,465,467,468,470,471,473,474,476,477
 SemaCXX/constexpr-builtin-stdc-rotate.cpp	-std=c++20	err=194,195,198

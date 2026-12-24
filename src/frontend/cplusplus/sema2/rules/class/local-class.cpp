@@ -104,13 +104,23 @@ Checked LocalClassRules::named(Location at, Variable variable)
 Checked LocalClassRules::static_data_member(Location at, Name name, Class of,
                                             const char *key)
 {
-    if (!of.local_type())
-        return done;
-    if (of.name() == Name(0))
+    /* [class.static.data]/2: "A static data member shall not be a direct
+       member of an unnamed ([class.pre]) or local ([class.local]) class or
+       of a (possibly indirectly) nested class thereof." */
+    Optional<Class> around = of;
+    while (around && !(around->name() == Name(0) && !around->is_closure())) {
+        Optional<Declaration> owner = around->scope().owner();
+        around = none_value;
+        if (owner)
+            around = owner->as_class();
+    }
+    if (around)
         return context.ill_formed(at, "class.static.data",
                                   "static data member '{}' not allowed in "
                                   "anonymous {}",
-                                  name, key);
+                                  name, class_key_spelling(around->key()));
+    if (!of.local_type())
+        return done;
     return context.ill_formed(at, "class.static.data",
                               "static data member '{}' not allowed in local "
                               "{} '{}'",

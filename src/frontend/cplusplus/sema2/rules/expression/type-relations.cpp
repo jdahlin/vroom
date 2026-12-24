@@ -231,6 +231,17 @@ ExpressionRules::conversion_of(Location at, Type from, Type to)
     });
 }
 
+/* the non-static data members of a standard-layout class: [class.prop]/3.6,
+   all of one class, itself or a base */
+static void members_with_bases(Class c, ScratchFrame<DataMember> *members)
+{
+    for (BaseClass base : c.bases())
+        members_with_bases(base.base, members);
+    for (Declaration d : c.members())
+        if (auto member = d.as_data_member())
+            members->append(*member);
+}
+
 /* [class.mem]/23, [dcl.enum]/9: layout-compatible types */
 Analysed<bool> ExpressionRules::layout_compatible(Location at, Type a, Type b)
 {
@@ -260,35 +271,50 @@ Analysed<bool> ExpressionRules::layout_compatible(Location at, Type a, Type b)
     auto y = b.as_class();
     if (!x || !y || !x->is_standard_layout() || !y->is_standard_layout())
         return false;
-    if (x->key() == ClassKey::Union || y->key() == ClassKey::Union ||
-        !x->bases().empty() || !y->bases().empty())
-        return context.not_yet(at, "class.mem",
-                               "the layout compatibility of unions or of "
-                               "classes with bases");
+    bool unions = x->key() == ClassKey::Union;
+    if (unions != (y->key() == ClassKey::Union))
+        return false;
     ScratchFrame<DataMember> left(context.scratch);
-    for (Declaration d : x->members())
-        if (auto member = d.as_data_member())
-            left.append(*member);
-    uint32_t i = 0;
-    for (Declaration d : y->members()) {
-        auto member = d.as_data_member();
-        if (!member)
-            continue;
-        if (i == left.size() || left[i].bit_width() != member->bit_width())
-            return false;
-        /* [class.mem]/22: "either both entities are declared with the
-           no_unique_address attribute or neither is" ([impl.clang] and with
-           the same alignment-specifiers, as CWG2583 has it) */
-        SymbolAttributes one = left[i].symbol_attributes();
-        SymbolAttributes other = member->symbol_attributes();
-        if (one.no_unique_address != other.no_unique_address ||
-            one.alignment != other.alignment)
-            return false;
-        auto same = layout_compatible(at, left[i++].type(), member->type());
-        if (!same || !*same)
-            return same;
+    members_with_bases(*x, &left);
+    ScratchFrame<DataMember> right(context.scratch);
+    members_with_bases(*y, &right);
+    if (left.size() != right.size())
+        return false;
+    for (uint32_t i = 0; i < left.size(); i++) {
+        /* /24: "Two standard-layout unions are layout-compatible if they
+           have the same number of non-static data members and corresponding
+           non-static data members (in any order) have layout-compatible
+           types": the first one left */
+        uint32_t j = i;
+        for (;; j++) {
+            if (j == right.size() || (j > i && !unions))
+                return false;
+            auto same = members_compatible(at, left[i], right[j]);
+            if (!same)
+                return same;
+            if (*same)
+                break;
+        }
+        for (; j > i; j--)
+            right.set(j, right[j - 1]);
     }
-    return i == left.size();
+    return true;
+}
+
+/* [class.mem]/22: "either both entities are declared with the
+   no_unique_address attribute or neither is" ([impl.clang] neither, as
+   CWG2759 has it, and with the same alignment-specifiers, as CWG2583) */
+Analysed<bool> ExpressionRules::members_compatible(Location at, DataMember a,
+                                                   DataMember b)
+{
+    if (a.bit_width() != b.bit_width())
+        return false;
+    SymbolAttributes one = a.symbol_attributes();
+    SymbolAttributes other = b.symbol_attributes();
+    if (one.no_unique_address || other.no_unique_address ||
+        one.alignment != other.alignment)
+        return false;
+    return layout_compatible(at, a.type(), b.type());
 }
 
 /* [meta.unary.prop] reference_constructs_from_temporary and

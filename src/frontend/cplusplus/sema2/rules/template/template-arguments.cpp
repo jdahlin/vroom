@@ -1061,11 +1061,17 @@ DeclarationRules::template_id_type(SimpleTemplateId written, Template of,
             *alias = named;
         if (!aliased)
             return aliased.failure();
-        if (!*aliased)
-            return context.ill_formed(written, "temp.alias",
-                                      "'{}' invalid with these template "
-                                      "arguments",
-                                      of.name());
+        /* (clang's place: the type-id that is invalid) */
+        if (!*aliased) {
+            Failed failed = context.ill_formed(
+                Declaration(of).where(), "temp.alias",
+                "'{}' invalid with these template arguments", of.name());
+            context.note(context.location(written),
+                         "in instantiation of template type alias '{}' "
+                         "requested here",
+                         of.name());
+            return failed;
+        }
         if (TemplateRules(context).loses_pack(**aliased, analysed.span()))
             return Specializations(context).written(of, analysed.span());
         if (!(*aliased)->is_dependent())

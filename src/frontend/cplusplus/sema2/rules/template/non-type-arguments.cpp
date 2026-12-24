@@ -241,11 +241,6 @@ Checked TemplateRules::designated(ConstantAddress address, Type type,
     case Base::VirtualTable:
         break;
     }
-    /* (its union-selectors, [abi:expressions]) */
-    if (address.union_path())
-        return context.not_yet(at, "temp.arg.nontype",
-                               "a template argument that designates a "
-                               "member of a union");
     return done;
 }
 

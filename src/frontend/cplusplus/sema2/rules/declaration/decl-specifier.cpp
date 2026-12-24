@@ -589,6 +589,13 @@ Analysed<Type> DeclarationRules::specified_type(
     if (named)
         return context.qualified(*named, cv);
     auto type = keywords.type();
+    /* ([ext:clang_nullability] before a constructor's or destructor's
+       name: of no type, void as clang has it) */
+    if (!type)
+        if (Checked none =
+                nullability.qualifies(Type::fundamental(FundamentalType::Void));
+            !none)
+            return none.failure();
     /* [class.ctor]/1, [class.dtor]/1: a constructor's or destructor's
        decl-specifier-seq has function-specifiers, inline or constexpr
        alone (the declarator says which it is) */

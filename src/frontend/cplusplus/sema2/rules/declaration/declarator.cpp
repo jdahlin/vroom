@@ -566,10 +566,10 @@ declarator_suffixes(Context &context,
             continue;
         }
         SyntaxElement written = suffix.start;
-        if (written.is_token() ||
-            !written.is(SyntaxKind::AttributeSpecifierSeq,
-                        SyntaxKind::AttributeSpecifier,
-                        SyntaxKind::GnuAttributeSpecifier))
+        if (written.is_token() || !written.is(SyntaxKind::AttributeSpecifierSeq,
+                                              SyntaxKind::AttributeSpecifier,
+                                              SyntaxKind::GnuAttributeSpecifier,
+                                              SyntaxKind::AlignmentSpecifier))
             return context.not_yet(written, "dcl.decl",
                                    "this part of a declarator");
         AttributeSubject here = subject;

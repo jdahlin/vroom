@@ -5,6 +5,8 @@
 #include "../storage/storage.h"
 #include "../syntax/syntax.h"
 
+#include "../../cplusplus-internal.h"
+
 #include "common/constant-arithmetic.h"
 #include "common/softfloat.h"
 #include <bit>
@@ -154,6 +156,14 @@ bool SourceReader::is_reserved(Name name) const
         if (text[i] == '_' && text[i + 1] == '_')
             return true;
     return false;
+}
+
+bool SourceReader::is_builtin_of_clang(Name name) const
+{
+    size_t length = 0;
+    const char *text = spelling(name, &length);
+    return is_reserved(name) &&
+           clang_has_builtin(tokens.files.behavior, text, length);
 }
 
 Location SourceReader::location(SyntaxElement written) const

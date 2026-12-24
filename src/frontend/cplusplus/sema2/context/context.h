@@ -658,6 +658,9 @@ class Context : public Diagnostics
     };
     OwnedArray<UndefinedUse> undefined_uses;
     OwnedArray<DeclarationIndex> without_linkage;
+    /* the unnamed classes a used function's template arguments name: their
+       linkage is known, and no typedef-name gives them another */
+    OwnedArray<DeclarationIndex> linkage_computed;
     /* ... of the entry being defined */
     uint32_t defining_use = 0;
     /* [class.compare.default]: what the definition of a defaulted

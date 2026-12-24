@@ -66,17 +66,28 @@ bool parser_ignores(const char *name, size_t length)
 bool Parser::at_ignored_attribute_specifier()
 {
     if (!at(PreprocessingOpOrPunc::LeftBracket) ||
-        !at(PreprocessingOpOrPunc::LeftBracket, 1) ||
-        at(StandardKeyword::Using, 2))
+        !at(PreprocessingOpOrPunc::LeftBracket, 1))
         return false;
     unsigned i = 2;
+    /* [dcl.attr.grammar]/3: an attribute-using-prefix is each one's
+       attribute-namespace */
+    OwnedBuffer prefix;
+    const char *using_ = "";
+    size_t using_length = 0;
+    if (at(StandardKeyword::Using, 2)) {
+        if (!at_attribute_identifier(3) || !at(PreprocessingOpOrPunc::Colon, 4))
+            return false;
+        tokens.spelling(position + 3, prefix.get());
+        attribute_name(prefix, &using_, &using_length);
+        i = 5;
+    }
     bool any = false;
     bool unread = false;
     while (at_attribute_identifier(i)) {
         OwnedBuffer first, second;
         tokens.spelling(position + i, first.get());
-        const char *ns = "", *name = "";
-        size_t ns_length = 0, length = 0;
+        const char *ns = using_, *name = "";
+        size_t ns_length = using_length, length = 0;
         attribute_name(first, &name, &length);
         if (at(PreprocessingOpOrPunc::ColonColon, i + 1)) {
             if (!at_attribute_identifier(i + 2))
@@ -129,7 +140,8 @@ bool Parser::at_ignored_attribute_specifier()
     return any;
 }
 
-/* the same for __attribute__ ( ( ... ) ): parser_ignores' names only */
+/* the same for __attribute__ ( ( ... ) ): parser_ignores' names, and those
+   clang does not know */
 bool Parser::at_ignored_gnu_attribute_specifier()
 {
     if (extension_keyword_of(peek(0)) != ExtensionKeyword::Attribute ||
@@ -144,7 +156,9 @@ bool Parser::at_ignored_gnu_attribute_specifier()
         const char *name = {};
         size_t length = 0;
         attribute_name(spelling, &name, &length);
-        if (!parser_ignores(name, length))
+        /* (and those clang does not know) */
+        if (!parser_ignores(name, length) &&
+            has_gnu_attribute(tokens.files.behavior, name, length))
             return false;
         any = true;
         i++;

@@ -11,6 +11,8 @@
  */
 #include "mangling.h"
 
+#include "../context/evaluation/subobject.h"
+
 #include <bit>
 
 namespace cplusplus::sema2
@@ -206,9 +208,40 @@ void Mangler::scalar_value(Type of, ConstantValue held, bool exact)
         return;
     if (address.offset())
         writer.number(address.offset());
+    union_selectors(address, to.type);
     if (address.is_past_end())
         writer.write(itanium::Terminal::PParameterOfLevel);
     writer.write(itanium::Terminal::EEnd);
+}
+
+/* [abi:expressions] <union-selector> ::= _ [<number>]: the member taken of
+   each union on the way to the subobject of `type` at `address`, from the
+   outermost, the first `_`, the second `_0` */
+void Mangler::union_selectors(ConstantAddress address, Type type)
+{
+    Declaration named = context.declaration(address.declaration());
+    if (!address.union_path() || !named.as_variable())
+        return;
+    Type root = named.as_variable()->type().without_reference();
+    ScratchFrame<uint32_t> positions(context.scratch);
+    uint32_t offset = address.offset();
+    uint32_t left = address.union_path();
+    while (left) {
+        FoundSubobject found;
+        if (!find_subobject(context, root, offset, type, none_value, found,
+                            left) ||
+            !found.holder)
+            break;
+        positions.append(found.holder_position);
+        left -= found.holder_position;
+        offset = found.holder_offset;
+        type = Type::of_class(*found.holder);
+    }
+    for (uint32_t i = positions.size(); i-- > 0;) {
+        writer.write(itanium::Terminal::Underscore);
+        if (positions[i] > 1)
+            writer.number(positions[i] - 2);
+    }
 }
 
 /* [abi:expressions]: "tl <type> <braced-expression>* E", the values at the

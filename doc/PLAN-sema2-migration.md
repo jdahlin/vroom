@@ -122,6 +122,7 @@ subclauses or rejected in its rules, and `sema2-run` passes at `-O0` and
 | 2026-12-24, with construct_at, _Generic, unexpanded packs, declaration rules | | | | 752 of 1,017 | 1,685 |
 | 2026-12-24, structured bindings of nothing, `for co_await`, expansions a placeholder is deduced from, `-Wkeyword-macro`, exception specifications of named specializations | | | | 763 of 1,017 | 1,716 |
 | 2026-12-24, with clang's check of never-constant functions, string literals evaluated twice, recovery after failed initializers | | | | 768 of 1,017 | 1,716 |
+| 2026-12-24, qualified pseudo-destructors, layout-compatible unions, constrained non-generic lambdas, template arguments that name union members, unnamed classes' linkage | | | | 787 of 1,017 | 1,590 |
 
 Module units (`rules/module/export-declaration.cpp`): the parser recognizes
 the module-keyword and import-keyword, and sema2 has the rules of

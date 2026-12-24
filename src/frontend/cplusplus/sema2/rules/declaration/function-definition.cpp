@@ -785,8 +785,7 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
                                 Optional<Function> defined)
 {
     if (written.defaulted())
-        return context.not_yet(written, "dcl.fct.def.default",
-                               "an explicitly-defaulted definition");
+        return not_defaulted(written, false);
     if (written.deleted())
         return context.not_yet(written, "dcl.fct.def.delete",
                                "a deleted definition");

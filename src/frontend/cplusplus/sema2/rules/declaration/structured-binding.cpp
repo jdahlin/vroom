@@ -88,7 +88,8 @@ Analysed<Type> DeclarationRules::bound_names(Written written, Type type,
 Checked DeclarationRules::structured_binding(syntax::SimpleDeclaration written)
 {
     DeclSpecifiers specifiers{.attributes = written.attribute_specifier_seq(),
-                              .placeholder_allowed = true};
+                              .placeholder_allowed = true,
+                              .thread_allowed = true};
     auto type =
         decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
     if (!type)
@@ -130,8 +131,10 @@ Checked DeclarationRules::structured_binding(syntax::SimpleDeclaration written)
                                 .constexpr_ = false,
                                 .internal =
                                     !block && (static_ || const_internal),
-                                .defined = true};
-    if (block && !static_)
+                                .defined = true,
+                                .thread_ = specifiers.thread_storage()};
+    /* [dcl.stc]/3: thread_local alone is static of a block's variable */
+    if (block && !static_ && !specifiers.thread_)
         specifics.duration = StorageDuration::Automatic;
     Restore<bool> form(copies_elements,
                        EqualInitializer::accepts(written.initializer().kind()));

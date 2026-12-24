@@ -626,9 +626,10 @@ ExpressionRules::compound_literal(GnuCompoundLiteral written)
         return also(to.failure(), parts.list);
     if (Checked made = TemplateRules(context).complete(*to); !made)
         return made.failure();
-    /* (an array's is an lvalue at namespace scope alone) */
-    if (to->as_array() || to->as_reference() || to->is_void() ||
-        to->as_function_type() || (to->as_class() && !to->is_complete()))
+    /* (an array's is an lvalue of static storage at namespace scope) */
+    if ((to->as_array() && !context.enclosing_function()) ||
+        to->as_reference() || to->is_void() || to->as_function_type() ||
+        (to->as_class() && !to->is_complete()))
         return context.not_yet(written, "ext:gnu_compound_literals",
                                "a compound literal of this type");
     InitializationRules initialization(

@@ -512,7 +512,7 @@ Substitution::dependent(Expression pattern,
                     type = pointer->pointee();
                 of_classes = of_classes || type.as_class().has_value();
             }
-            if (context.is_reserved(name) && !of_classes &&
+            if (context.is_builtin_of_clang(name) && !of_classes &&
                 !ArgumentDependentLookup(context, name, found, call_arguments)
                      .next())
                 return context.not_yet(at, "lex.name",

@@ -8,6 +8,9 @@
 namespace cplusplus::sema2
 {
 
+/* [class.pre]/1: the class-key as it is written */
+const char *class_key_spelling(ClassKey key);
+
 class LocalClassRules
 {
   public:

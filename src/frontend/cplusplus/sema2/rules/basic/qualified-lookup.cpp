@@ -171,7 +171,8 @@ static bool in_class_of_dependent_bases(Context &context)
 }
 
 Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
-                              bool declarator)
+                              bool declarator,
+                              Optional<QualifyingScalar &> scalar)
 {
     ScratchFrame<SyntaxElement> names(context.scratch);
     syntax::NestedNameParts parts =
@@ -185,7 +186,9 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
     Name alias{0};
     if (parts.global)
         region = QualifiedRegion::global(context.global_scope());
+    uint32_t after = names.size();
     for (SyntaxElement component : names) {
+        after--;
         /* [expr.prim.id.qual]: decltype(e):: */
         if (!component.is_token() &&
             DecltypeSpecifier::accepts(component.kind())) {
@@ -324,6 +327,10 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
                 before.levels++;
                 continue;
             }
+            if (!named->as_class() && scalar && !after) {
+                *scalar = {.named = *named, .searched = searched};
+                return Qualifier{};
+            }
             if (!named->as_class())
                 return context.ill_formed(
                     id, "expr.prim.id.qual",
@@ -381,6 +388,10 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
         /* clang: "'x' is not a class, namespace, or enumeration", a
            typedef-name's type after it, and where a variable or function
            was declared */
+        if (!next && found->as_type_alias() && scalar && !after) {
+            *scalar = {.named = *found->as_type_alias(), .searched = searched};
+            return Qualifier{};
+        }
         if (!next && found->as_type_alias())
             return context.ill_formed(id, "basic.lookup.qual",
                                       "'{}' (aka '{}') is not a class, "

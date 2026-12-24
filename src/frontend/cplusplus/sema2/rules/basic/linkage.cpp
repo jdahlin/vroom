@@ -76,6 +76,50 @@ void LinkageRules::declared(Function function)
         Declaration(function).mark_internal(context);
 }
 
+void LinkageRules::computed(Function used)
+{
+    auto specialization = used.specialization();
+    if (!specialization)
+        return;
+    for (TemplateArgument argument : specialization->arguments()) {
+        if (argument.kind != TemplateArgumentKind::Type)
+            continue;
+        auto named = named_type(context.bound_type(argument.type));
+        while (named) {
+            if (auto c = named->as_class();
+                c && c->name() == Name(0) && !c->is_closure())
+                context.linkage_computed.append(c->index());
+            named = named->scope().owner();
+        }
+    }
+}
+
+Checked LinkageRules::named_by_typedef(Class of)
+{
+    bool computed = false;
+    for (DeclarationIndex one : context.linkage_computed)
+        computed = computed || one == of.index();
+    if (!computed)
+        return done;
+    /* P1766R1: not a class C could have declared */
+    bool c_compatible = of.bases().empty();
+    for (Declaration member : of.members())
+        if (auto function = member.as_function();
+            function && !function->is_implicit())
+            c_compatible = false;
+    if (c_compatible)
+        return context.ill_formed(
+            of.where(), "dcl.typedef",
+            "unsupported: anonymous type given name for linkage purposes by "
+            "typedef declaration after its linkage was computed; add a tag "
+            "name here to establish linkage prior to definition");
+    return context.ill_formed(
+        of.where(), "dcl.typedef",
+        "anonymous non-C-compatible type given name for linkage purposes by "
+        "typedef declaration after its linkage was computed; add a tag name "
+        "here to establish linkage prior to definition");
+}
+
 void LinkageRules::use(Declaration used, Location at)
 {
     if (context.within.unevaluated || context.nesting.discarded ||

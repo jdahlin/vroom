@@ -119,8 +119,13 @@ TemplateRules::specified_elements(const TemplateArgument &pattern,
 /* [temp.deduct.call]/4.3: "the transformed A can be a derived class D of
    the deduced A": its class complete ([temp.inst]/2: "the completeness of
    the class type might affect the semantics of the program") */
-Checked TemplateRules::complete_argument(Expression argument)
+Checked TemplateRules::complete_argument(Type parameter, Expression argument)
 {
+    parameter = parameter.without_reference();
+    if (auto pointer = parameter.as_pointer())
+        parameter = pointer->pointee();
+    if (parameter.as_template_parameter())
+        return done;
     Type type = argument.type();
     if (auto pointer = type.as_pointer())
         type = pointer->pointee();
@@ -260,7 +265,9 @@ TemplateRules::call_candidate(Template of,
         if (i == arguments.size() && !repeated)
             break;
         if (!repeated) {
-            if (Checked complete = complete_argument(arguments[i]); !complete)
+            if (Checked complete =
+                    complete_argument(parameter.type, arguments[i]);
+                !complete)
                 return complete.failure();
             if (!deduce_from_argument(parameter.type, arguments[i], deduced))
                 return Optional<Function>();
@@ -283,7 +290,8 @@ TemplateRules::call_candidate(Template of,
            corresponding function template parameter type." */
         PackDeduction pack(*this, pattern_type, deduced);
         for (; i < arguments.size(); i++) {
-            if (Checked complete = complete_argument(arguments[i]); !complete)
+            if (Checked complete = complete_argument(*repeated, arguments[i]);
+                !complete)
                 return complete.failure();
             pack.begin_element();
             if (!deduce_from_argument(*repeated, arguments[i], deduced))

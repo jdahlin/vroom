@@ -24,6 +24,12 @@ class LinkageRules
     void declared(Function function);
     /* `used` is odr-used at `at` */
     void use(Declaration used, Location at);
+    /* [impl.clang] the linkage of `used`, a specialization, is asked: so is
+       that of the unnamed classes its template arguments name */
+    void computed(Function used);
+    /* [dcl.typedef]/9: `of`, unnamed, is given a typedef-name for linkage
+       purposes; [impl.clang] ill-formed once its linkage was asked */
+    Checked named_by_typedef(Class of);
     /* the end of the translation unit: every one used is defined */
     void check_used();
 

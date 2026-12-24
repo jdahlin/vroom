@@ -1235,6 +1235,10 @@ Analysed<Expression> InitializationRules::prvalue(Expression e)
    to a prvalue of type 'pointer to T'"; another operand's prvalue */
 Analysed<Expression> InitializationRules::pointer_value(Expression e)
 {
+    /* ([class.temporary]/2: "when performing an array-to-pointer
+       conversion or subscripting on an array prvalue") */
+    if (e.type().as_array() && e.is_prvalue())
+        e = new (context) Materialize(e);
     if (auto array = e.type().as_array())
         return new (context)
             ConversionExpression(e, context.pointer_to(array->element()),

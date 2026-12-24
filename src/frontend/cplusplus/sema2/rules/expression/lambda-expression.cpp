@@ -205,10 +205,6 @@ Checked LambdaRules::operator_constraints(
             return context.ill_formed(declared.requires_clause(), "dcl.decl",
                                       "non-templated function cannot have a "
                                       "requires clause");
-        if (parameters.empty())
-            return context.not_yet(declared.requires_clause(), "dcl.decl",
-                                   "a requires-clause of a lambda that is not "
-                                   "generic");
         /* (`this` is the enclosing function's, [expr.prim.lambda]/3) */
         auto trailing = [&] {
             EnteredScope in(context, region);
@@ -394,6 +390,9 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
     } else {
         lambda.call = context.declare_function(at, name, returns, list, false,
                                                constant, false);
+        /* (a templated function's, each instantiation's asked about) */
+        if (constraints.trailing)
+            (*lambda.call).constrain(context, *constraints.trailing);
         context.closure_call_operator(closure, *lambda.call);
     }
     Function call = *lambda.call;

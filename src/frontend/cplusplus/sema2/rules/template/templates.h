@@ -608,7 +608,7 @@ class TemplateRules
                         ScratchFrame<Deduced> &deduced);
     uint32_t specified_elements(const TemplateArgument &pattern,
                                 const ScratchFrame<Deduced> &deduced) const;
-    Checked complete_argument(Expression argument);
+    Checked complete_argument(Type parameter, Expression argument);
     static TemplateArgument parameter_argument(Type parameter);
     bool deduce_list(CheckedSpan<const TemplateArgument> pattern,
                      CheckedSpan<const TemplateArgument> actual,

@@ -967,7 +967,7 @@ ExpressionRules::function_call(PostfixOperationCall written)
                         name_written, "expr.call",
                         "matrix types extension is disabled");
             }
-            if (context.is_reserved(name))
+            if (context.is_builtin_of_clang(name))
                 return context.not_yet(name_written, "lex.name",
                                        "a builtin of the implementation");
             return undeclared(name_written, name);

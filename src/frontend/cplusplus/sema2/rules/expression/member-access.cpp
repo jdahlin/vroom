@@ -598,6 +598,19 @@ ExpressionRules::member_expression(const MemberLookup &member)
         if (function->kind() == ExpressionKind::Name)
             named = *function;
     }
+    /* (one static member function named by an instantiation) */
+    uint32_t declarations = 0;
+    for (Declaration d : member.found) {
+        (void)d;
+        declarations++;
+    }
+    if (auto f = member.found.first()->as_function();
+        f && !named && declarations == 1 && !f->object_class()) {
+        auto function = function_value(member.place, *f);
+        if (!function)
+            return function.failure();
+        named = *function;
+    }
     if (named) {
         /* (in an instantiation its definition's access held, [temp.res]) */
         if (member.member)
@@ -616,6 +629,11 @@ ExpressionRules::member_expression(const MemberLookup &member)
             return *named;
         return new (context) CommaResult(member.place, member.object, *named);
     }
+    /* (the call's operand is taken where the call is) */
+    if (!data_member && member.found.all_functions())
+        return context.ill_formed(member.place, "expr.ref",
+                                  "reference to non-static member function "
+                                  "must be called");
     if (!data_member)
         return context.not_yet(member.place, "expr.ref",
                                "a member other than a non-static data "

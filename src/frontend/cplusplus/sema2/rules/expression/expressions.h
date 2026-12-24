@@ -690,6 +690,10 @@ class ExpressionRules
     Analysed<Expression> throw_expression(ThrowExpression written);
     Analysed<Expression> throw_value(Location at, Expression operand);
     /* [basic.lookup.qual]/6: the class of a qualified destructor's name */
+    Analysed<Type> scalar_qualified(Location at, syntax::DestructorName name,
+                                    Type object);
+    Analysed<Type> second_type_name(syntax::DestructorName name,
+                                    const QualifyingScalar &first);
     Analysed<Type> destroyed_qualified(const Qualifier &qualifier,
                                        SyntaxElement name);
     /* [expr.prim.id.dtor] (destructor-call.cpp): none when `access` names
@@ -888,6 +892,7 @@ class ExpressionRules
     Analysed<Optional<Expression>> conversion_of(Location at, Type from,
                                                  Type to);
     Analysed<bool> layout_compatible(Location at, Type a, Type b);
+    Analysed<bool> members_compatible(Location at, DataMember a, DataMember b);
     /* [impl.clang]: __builtin_constant_p(operand) */
     Analysed<Expression> constant_probe(Location place, Expression operand);
     /* __builtin_operator_new and __builtin_operator_delete */

@@ -224,12 +224,8 @@ DeclarationRules::member_enumeration_definition(EnumSpecifier written)
     if (region->kind() != QualifiedRegion::Kind::Class) {
         ScratchFrame<Scope> declaring(context.scratch);
         NameLookup(context).declaring(members, name, declaring);
-        /* (clang finds a name its initializers use ambiguous in the
-           namespaces between) */
-        if (declaring.size() == 1 && !(declaring[0] == members))
-            return context.not_yet(qualified.identifier(), "dcl.enum",
-                                   "an enumeration of an inline namespace "
-                                   "defined through the enclosing one");
+        if (declaring.size() == 1)
+            members = declaring[0];
     }
     /* [dcl.meaning]/1: in a namespace enclosing the one declaring it */
     Scope here = context.scope().outside_template_parameters();

@@ -174,6 +174,7 @@ Checked TemplateRules::use(Function used, Location at)
     if (context.scope().is_templated() && !used.has_undeduced_return())
         return done;
     LinkageRules(context).use(used, at);
+    LinkageRules(context).computed(used);
     Context::UsedInstantiation use{.function = used.index(),
                                    .depth = context.instantiation_depth,
                                    .at = at};
