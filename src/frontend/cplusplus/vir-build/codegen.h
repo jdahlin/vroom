@@ -325,6 +325,8 @@ struct FunctionRequest {
     uint32_t vector_bytes = 16;
     /* ... and of those with integer instructions */
     uint32_t integer_vector_bytes = 16;
+    /* a register's bytes may be picked by a table (x86-64: SSSE3) */
+    bool byte_shuffle = false;
     /* main: falling off its end returns 0 ([basic.start.main]/5) */
     bool is_main = false;
     /* the TU has exceptions: a call from a function that cannot throw needs

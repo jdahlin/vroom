@@ -44,11 +44,12 @@ class LaneOperations
 {
   public:
     /* bytes: the function's widest vector register; integer_bytes: the
-       widest its integer instructions work on; 0: no vectors */
+       widest its integer instructions work on; 0: no vectors; byte_shuffle:
+       pshufb is there */
     LaneOperations(FunctionBuilder &builder, LaneTables &tables, uint32_t bytes,
-                   uint32_t integer_bytes)
+                   uint32_t integer_bytes, bool byte_shuffle)
         : b(builder), tables(tables), float_bytes(bytes),
-          integer_bytes(integer_bytes)
+          integer_bytes(integer_bytes), byte_shuffle(byte_shuffle)
     {
     }
 
@@ -146,6 +147,33 @@ class LaneOperations
     Value shuffled(const ShufflePart &part, const LaneOperand &x,
                    const LaneOperand &y, uint64_t operand_bytes,
                    uint32_t bytes);
+    /* up to 16 bytes of a shuffle, of at most two places in x and y */
+    struct HalfShuffle {
+        enum class Kind : uint8_t {
+            Any,
+            Run,    /* bytes in a row: a load */
+            Lanes,  /* one instruction */
+            Spread, /* each byte or word twice (spread), then one instruction */
+            Table,  /* pshufb, of each place */
+        };
+        Kind kind = Kind::Any;
+        uint32_t bytes = 0; /* of the result */
+        std::array<uint64_t, 2> at = {};
+        uint32_t places = 0;
+        X86Shuffle lanes;
+        uint32_t spread = 0;
+        /* the result's bytes in the two registers' 32, negative: any */
+        std::array<int, 16> map = {};
+    };
+    bool plan_half(const ShuffleSource &s, uint64_t at,
+                   HalfShuffle &half) const;
+    static bool plan_spread(HalfShuffle &half);
+    bool shuffle_by_halves(const LaneOperand &out, const ShuffleSource &s,
+                           const LaneOperand &x, const LaneOperand &y);
+    Value half_shuffled(const HalfShuffle &half, const LaneOperand &x,
+                        const LaneOperand &y, uint64_t operand_bytes);
+    Value lanes_shuffled(const X86Shuffle &s, std::array<Value, 2> v,
+                         vir::Type type);
     uint32_t part_bytes(uint64_t size, uint32_t widest) const;
     bool apply(const LaneOperand &out, Scalar s, uint64_t count,
                const LaneOperand &x, const LaneOperand &y, uint32_t bytes,
@@ -192,6 +220,7 @@ class LaneOperations
     FunctionBuilder &b;
     LaneTables &tables;
     uint32_t float_bytes, integer_bytes;
+    bool byte_shuffle;
 };
 
 } // namespace codegen::gen

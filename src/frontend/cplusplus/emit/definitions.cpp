@@ -1164,6 +1164,7 @@ bool CEmitter::direct_function_built(EntityIndex e, uint32_t s, TokenIndex at,
     request.popcount = cc::ast_builder_has_popcount(c, s);
     request.vector_bytes = cc::ast_builder_vector_bytes(c, s);
     request.integer_vector_bytes = cc::ast_builder_integer_vector_bytes(c, s);
+    request.byte_shuffle = cc::ast_builder_has_byte_shuffle(c, s);
     request.exceptions = cc::ast_builder_exceptions_enabled(c);
     request.wrapv = o->wrapv != 0;
     request.auto_zero = o->autozero != 0;

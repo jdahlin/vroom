@@ -47,6 +47,24 @@ Template:
 
 ## Entries
 
+### 2026-12-24 Every index of a shuffle is 0 when it is a function's value
+- **Symptom**: none in a project; a new test of all shuffle sizes failed 7518 lanes at
+  every level, and on main as well.
+- **Reduced**:
+  ```
+  template <int I> constexpr int id() { return I; }
+  __builtin_shufflevector(x, x, id<3>(), id<2>(), id<1>(), id<0>())   // {x[0], x[0], x[0], x[0]}
+  ```
+- **Root cause**: the analysis evaluated each index and checked its range, then handed on the
+  expression's node.  Code generation read `node.value`, which only a literal's node has; a
+  call's says 0, a valid index.
+- **Why nothing caught it**: the tests had literals and plain packs (`I...`), whose nodes are
+  literals.  A node without a value reads as the value 0, so nothing could tell.
+- **Fix and test**: the list holds literals of the values that were checked;
+  `cxx/run/vector-shuffle-sizes.cpp` (without the fix: 7518 failures).  sema2 did not have it.
+- **Class**: A (whether a node has a value is recorded nowhere).
+- **Structure**: a node's constant is read through an accessor that knows which kinds have one.
+
 ### 2026-12-24 Static tables of a function that is only inlined are zeros
 - **Symptom**: 58 of 485 Skia benchmarks drew different pixels from clang's, the same ones
   at `-O0`, `-O1` and `-O2`: gradients, morphology filters, shadows, Perlin noise.  Every

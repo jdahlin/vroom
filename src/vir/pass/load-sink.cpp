@@ -233,6 +233,7 @@ bool load_sink_run(vir::Function *f, vir::PassContext *ctx)
                     continue;
             } else if (is_cast_load(f, in) ||
                        (in.op == vir::Op::X86 && in.a == in.b) ||
+                       in.op == vir::Op::Vconst ||
                        (in.op == vir::Op::Vsplat && in.a < f->constant_count)) {
                 /* (a vector of constants is in memory too) */
                 if (!is_arithmetic(reads))
