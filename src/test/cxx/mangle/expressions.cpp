@@ -190,3 +190,21 @@ int use_braced_scalar()
 // MANGLE: _ZN13braced_scalar2f2IiEEiT_PNS_1WIXgtstS1_tlmEEEE
 // MANGLE: _ZN13braced_scalar2f3IiEEiT_PNS_1WIXgtstS1_tljmistS1_Li1EEEEE
 // MANGLE: _ZN13braced_scalar2f4IiEEiT_PNS_1WIXgtstS1_scmtlNS_5ColorELi1EEEEE
+
+/* [impl.clang]: ad and the member, of a pointer to member in an expression */
+namespace member_address
+{
+struct S { int m; void f(); };
+template <bool> struct W {};
+constexpr bool data(int S::*) { return true; }
+constexpr bool function(void (S::*)()) { return true; }
+template <class T> void a(T, W<(sizeof(T) && data(&S::m))> *) {}
+template <class T> void b(T, W<(sizeof(T) && function(&S::f))> *) {}
+void use()
+{
+    a(1, nullptr);
+    b(1, nullptr);
+}
+}
+// MANGLE: _ZN14member_address1aIiEEvT_PNS_1WIXaastS1_clL_ZNS_4dataEMNS_1SEiEadL_ZNS3_1mEEEEEE
+// MANGLE: _ZN14member_address1bIiEEvT_PNS_1WIXaastS1_clL_ZNS_8functionEMNS_1SEFvvEEadL_ZNS3_1fEvEEEEE

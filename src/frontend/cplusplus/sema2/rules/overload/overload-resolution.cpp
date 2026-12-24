@@ -55,7 +55,9 @@ uint32_t OverloadResolution::explicit_object(Function f) const
 
 uint32_t OverloadResolution::object_operand(Function f) const
 {
-    if (operator_form && f.is_called_on_object() && !f.has_explicit_object())
+    /* (a static operator() or operator[] has one too, [over.match.funcs]/4) */
+    bool on_object = f.is_called_on_object() || f.is_static_member();
+    if (operator_form && on_object && !f.has_explicit_object())
         return 1;
     return 0;
 }

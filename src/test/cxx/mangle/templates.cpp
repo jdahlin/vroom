@@ -151,3 +151,23 @@ void use_kept_alias()
 // MANGLE: _ZN10kept_alias2g8IPiEEiT_NS_1IILi3EEE
 // MANGLE: _ZN10kept_alias2g9IPiEEiT_NS_1IIXngLi3EEEE
 // MANGLE: _ZN10kept_alias3g10IPiEEiT_i
+
+/* the constraint of a placeholder return type names the member template's own
+   parameters, as its parameter list does */
+namespace constrained_result
+{
+template <class T, class U> concept C = true;
+template <class T> struct X {};
+template <class T> struct M {
+    template <class U> C<U> auto m(U) { return 1; }
+    template <class U> C<X<U>> decltype(auto) n(U) { return 1; }
+};
+void use()
+{
+    M<int> m;
+    m.m(2);
+    m.n('c');
+}
+}
+// MANGLE: _ZN18constrained_result1MIiE1mIiEEDkNS_1CIT_EES4_
+// MANGLE: _ZN18constrained_result1MIiE1nIcEEDKNS_1CINS_1XIT_EEEES5_

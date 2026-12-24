@@ -1686,11 +1686,18 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
         if (auto variable = e.named().as_variable();
             variable && !variable->binding())
             variable_named(*variable);
+        /* ([basic.def.odr]/10: an odr-use, as [impl.clang] has it) */
+        if (auto function = e.named().as_function())
+            back_end.named(function_symbol(*function));
+        return;
+    case ExpressionKind::MemberAddress:
+        if (auto function = e.declaration()->as_function();
+            function && !function->is_virtual())
+            back_end.named(function_symbol(*function));
         return;
     case ExpressionKind::VariableSize:
     case ExpressionKind::Literal:
     case ExpressionKind::StringLiteral:
-    case ExpressionKind::MemberAddress:
     case ExpressionKind::This:
     case ExpressionKind::Caught:
     case ExpressionKind::Assigned:
@@ -3499,9 +3506,15 @@ Value Lowering::assign(Expression e, FunctionBuilder &b)
                 b.copy(b.offset(left, 8), 8, b.offset(right, 8), 8, size - 8);
             return left;
         }
-        if (!assigned.is_empty())
+        if (!assigned.is_empty()) {
             b.copy(left, alignment_of(object, layout.alignment), right,
                    alignment_of(e.assigned_value(), layout.alignment), size);
+            return left;
+        }
+        /* (no byte to copy, but the objects are used) */
+        for (Expression used : {e.assigned_value(), object})
+            if (used.kind() == ExpressionKind::Name)
+                discarded(used, b);
         return left;
     }
     /* [class.copy.assign]/12: an array member whose elements are assigned as

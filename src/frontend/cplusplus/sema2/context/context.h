@@ -1701,6 +1701,10 @@ class Context : public Diagnostics
     Optional<Function> closure_function() const;
     /* the closure type of `instance`'s own that is made from `pattern` */
     Optional<Class> closure_in(Class instance, Closure pattern) const;
+    Optional<Expression> closure_argument(Expression pattern,
+                                          Function of) const;
+    void keep_closure_argument(Expression pattern, Function of,
+                               Expression value);
     /* [abi:closure-types]: whether its name is by its place and signature
        (else it is unique to the translation unit) */
     static bool closure_numbered(Closure closure);

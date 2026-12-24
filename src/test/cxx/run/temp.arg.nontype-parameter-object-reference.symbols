@@ -1,0 +1,11 @@
+_Z4bothIXtl1XLi1EEEEiv weak comdat
+_Z4bothIXtl1XLi2EEEEiv weak comdat
+_Z5valueITnDcL_ZTAXtl1XLi1EEEEEiv weak comdat
+_Z5valueITnDcL_ZTAXtl1XLi2EEEEEiv weak comdat
+_Z5valueITnDcXtl1XLi3EEEEiv weak comdat
+_Z9referenceIL_ZTAXtl1XLi1EEEEEiv weak comdat
+_Z9referenceIL_ZTAXtl1XLi2EEEEEiv weak comdat
+_ZTAXtl1XLi1EEE weak comdat
+_ZTAXtl1XLi2EEE weak comdat
+_ZTAXtl1XLi3EEE weak comdat
+main global

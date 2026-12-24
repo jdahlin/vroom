@@ -887,7 +887,7 @@ void Mangler::expression(Expression e)
         return;
     case ExpressionKind::MemberAddress:
         writer.write(itanium::OperatorName::AdAddressOf);
-        entity_reference(e.named());
+        entity_reference(*e.declaration());
         return;
     case ExpressionKind::Indirection:
         writer.write(itanium::OperatorName::DeDereference);

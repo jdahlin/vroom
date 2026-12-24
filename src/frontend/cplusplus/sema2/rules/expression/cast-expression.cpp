@@ -259,6 +259,8 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
             return no_cast(at, kinds, operand, to);
         if (Checked used = not_member_function(operand); !used)
             return used.failure();
+        if (Checked used = discarded(operand); !used)
+            return used.failure();
         return new (context) ConversionExpression(
             at, operand, to.unqualified(), ConversionKind::ToVoid, kinds);
     }
@@ -541,6 +543,25 @@ ExpressionRules::named_cast(PostfixOperation at,
     else if (keyword.is(StandardKeyword::DynamicCast))
         kinds = WrittenCast::Dynamic;
     return written_cast(at, written.type_id(), written.operand(), kinds);
+}
+
+/* [basic.def.odr]/7: a function named by a discarded-value expression, the
+   whole of it or what a conditional or a comma gives, is odr-used */
+Checked ExpressionRules::discarded(Expression e)
+{
+    if (context.in_template())
+        return done;
+    if (e.kind() == ExpressionKind::Conditional) {
+        if (Checked used = discarded(e.if_true()); !used)
+            return used;
+        return discarded(e.if_false());
+    }
+    if (e.kind() == ExpressionKind::Comma)
+        return discarded(e.right());
+    if (e.kind() == ExpressionKind::Name)
+        if (auto function = e.named().as_function())
+            return TemplateRules(context).use(*function, e.where());
+    return done;
 }
 
 /* [expr.type.conv]/2: "Otherwise, the expression is a prvalue of the

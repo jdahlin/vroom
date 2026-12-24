@@ -3796,3 +3796,7 @@ x86-string-compare	compiles
 zero-length-array-member	compiles
 zero-length-array-of-destructible-class	compiles
 generated-macro-parameters	compiles
+over.call.object-static-operator-and-surrogate	compiles
+temp.arg.nontype-parameter-object-reference	compiles
+temp.inst-default-argument-lambda-once	compiles
+basic.def.odr-discarded-names	compiles

@@ -752,6 +752,7 @@ class ExpressionRules
                                              PostfixOperationSubscript written);
     /* [dcl.fct.def.delete]/2: no reference to a deleted function */
     Checked not_deleted(Location at, Function function);
+    Checked discarded(Expression e);
     /* [expr.cast], [expr.type.conv], [expr.static.cast],
        [expr.reinterpret.cast] (`kinds`: the cast written, which says
        which conversions it may perform) */

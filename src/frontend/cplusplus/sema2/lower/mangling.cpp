@@ -200,7 +200,8 @@ void Mangler::symbol(Declaration entity)
     named_at = entity.where();
     if (auto variable = entity.as_variable();
         variable && variable->parameter_object()) {
-        parameter_object_symbol(*variable);
+        writer.write(itanium::Terminal::UnderscoreZMangledName);
+        parameter_object(*variable);
         return;
     }
     /* [ext:gnu_asm_labels]: the name given, as it is */
@@ -544,6 +545,12 @@ void Mangler::encoding(Declaration entity)
 
 void Mangler::encoding_with_tags(Declaration entity)
 {
+    /* [impl.clang]: a template parameter object, TA and its value */
+    if (auto object = entity.as_variable();
+        object && object->parameter_object()) {
+        parameter_object(*object);
+        return;
+    }
     /* [impl.clang] (and GCC): the encoding of a function that the section
        exempts, in another's symbol, is its name alone */
     if (entity.as_function() && is_exempt(entity)) {
@@ -2199,7 +2206,6 @@ void Mangler::type(Type written)
     /* [abi:mangling-builtin]: Da is auto, Dc is decltype(auto) */
     if (auto constraint = written.placeholder_constraint();
         constraint && !qualified) {
-        Restore<bool> levels(in_constraint, true);
         if (written.is_decltype_auto())
             writer.write(itanium::Terminal::DKConstrainedDecltypeAutoType);
         else

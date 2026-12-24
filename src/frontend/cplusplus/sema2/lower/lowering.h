@@ -8,6 +8,7 @@
 #include "../context/context.h"
 #include "vtable-layout.h"
 #include "../context/evaluation/evaluator.h"
+#include "../model/index-set.h"
 #include "back-end.h"
 #include "visibility.h"
 
@@ -394,6 +395,9 @@ class Lowering
     void initialize_members(Class c, codegen::gen::Value at,
                             Optional<Function> constructor,
                             codegen::gen::FunctionBuilder &b);
+    bool initialized_without_effects(Variable v);
+    /* those not made unless used, whose warnings were given */
+    IndexSet<DeclarationIndex> warned_static_storage;
     bool constant_object(Variable v);
     bool destroyed_at_exit(Variable v);
     /* [impl.clang] -Wglobal-constructors, -Wexit-time-destructors: `v` is

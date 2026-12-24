@@ -128,7 +128,7 @@ class Mangler
     void value_argument(Type of, ConstantValue held, bool exact);
     void scalar_value(Type of, ConstantValue held, bool exact);
     void object_value(Type of, Specialization values, uint32_t first);
-    void parameter_object_symbol(Variable object);
+    void parameter_object(Variable object);
     struct Referent {
         Type type;
         bool whole = true;

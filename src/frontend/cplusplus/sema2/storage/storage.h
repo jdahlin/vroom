@@ -1414,6 +1414,10 @@ struct Storage {
     IndexMap<DeclarationIndex> local_instances;
     /* Class::selected_default_constructor */
     IndexMap<DeclarationIndex> selected_default_constructors;
+    /* a default argument with lambda-expressions (the pattern's), of a
+       function it was instantiated for: [temp.inst] once, so that each call
+       has the same closure types */
+    IndexMap<ExpressionIndex> closure_arguments;
     /* [ext:clang_vla] the bounds a variable's declarator wrote, and those
        of a definition's parameters (by their scope), evaluated where the
        declaration or the function is */

@@ -11,6 +11,7 @@
 #include "linkage.h"
 #include "mangling.h"
 #include "../model/class.h"
+#include "../context/exception-specification.h"
 #include "../context/restore.h"
 #include <algorithm>
 #include <bit>
@@ -160,8 +161,15 @@ void Lowering::variable(Variable v)
         return;
     /* (one of this unit alone gets its object where it is used, unless
        making it runs code) */
-    if (!used && has_local_symbol(v) && constant_object(v) && !outside)
-        return;
+    if (!used && has_local_symbol(v) && !outside) {
+        if (constant_object(v))
+            return;
+        if (initialized_without_effects(v)) {
+            warn_static_storage(v, true);
+            warned_static_storage.insert(v.index());
+            return;
+        }
+    }
     namespace_object(v);
     auto made = symbols[v.index()];
     if (!made || !outside || !constant)
@@ -187,6 +195,20 @@ bool Lowering::constant_object(Variable v)
                EvaluationStatus::Value;
 }
 
+/* `v`'s initialization at run time does nothing but give its value */
+bool Lowering::initialized_without_effects(Variable v)
+{
+    if (!trivially_destructible(v.type()) || !v.initializer())
+        return false;
+    /* (one that folds is data, and its value known where it is read) */
+    StaticBytes folded;
+    if (!v.type().as_reference() &&
+        conditions.static_data(*v.initializer(), v.type(), folded))
+        return false;
+    OperandEffects effects = temporary_effects(*v.initializer());
+    return !effects.side_effects && !effects.calls;
+}
+
 /* the object of `v`, and its initialization or destruction by the code
    that runs before main when it has one */
 void Lowering::namespace_object(Variable v)
@@ -204,7 +226,8 @@ void Lowering::namespace_object(Variable v)
         return;
     if (!by_code)
         return;
-    warn_static_storage(v, dynamic);
+    if (!warned_static_storage.contains(v.index()))
+        warn_static_storage(v, dynamic);
     dynamic_initializers.append(
         {.of = v,
          .object = *symbols[v.index()],

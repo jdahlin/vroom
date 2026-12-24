@@ -43,6 +43,8 @@ StatementRules::expression_statement(ExpressionStatement written)
         if (!value)
             return value.failure();
     }
+    if (Checked used = expressions.discarded(*value); !used)
+        return used.failure();
     if (context.binary_count() != binaries) {
         InitializationRules(context).check_full_expression(*value);
         unused_result(*value);

@@ -396,6 +396,9 @@ static Analysed<Expression> argument_instance(Context &context, Function used,
                                               Substitution &substitution,
                                               Expression pattern)
 {
+    if (auto kept = context.closure_argument(pattern, used);
+        kept && !context.within.unevaluated)
+        return *kept;
     ClosureIndex closures = context.next_closure();
     Restore<bool> instantiates(context.within.instantiates_argument, true);
     Optional<DeclarationIndex> in;
@@ -409,6 +412,10 @@ static Analysed<Expression> argument_instance(Context &context, Function used,
     if (!in_class)
         place = 0;
     context.closures_written_in(closures, used, place, !named);
+    /* (an unevaluated one uses nothing) */
+    if (value && closures.precedes(context.next_closure()) &&
+        !context.within.unevaluated)
+        context.keep_closure_argument(pattern, used, *value);
     return value;
 }
 

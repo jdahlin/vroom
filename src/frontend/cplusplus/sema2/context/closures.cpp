@@ -177,6 +177,20 @@ Optional<Class> Context::closure_in(Class instance, Closure pattern) const
     return none_value;
 }
 
+Optional<Expression> Context::closure_argument(Expression pattern,
+                                               Function of) const
+{
+    if (auto kept = storage.closure_arguments.find(pattern.index(), of.index()))
+        return Expression(storage, *kept);
+    return none_value;
+}
+
+void Context::keep_closure_argument(Expression pattern, Function of,
+                                    Expression value)
+{
+    storage.closure_arguments.add(pattern.index(), of.index(), value.index());
+}
+
 ClosureIndex Context::next_closure() const
 {
     return storage.closures.next();
