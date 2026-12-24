@@ -341,11 +341,9 @@ class Evaluator
     Evaluated binary(Expression e);
     Evaluated three_way(Expression e, ConstantValue left, ConstantValue right);
     Evaluated probe(Expression e);
-    Evaluated probed_cast(Expression e, Evaluated operand);
-    /* ... whether it takes `probed`, of `type`, for a constant; an address
-       that became another number is not told */
-    Evaluated probed_constant(Location at, Type type, uint64_t probed);
-    Evaluated address_as_number(Location at);
+    Evaluated address_as_number(Expression e, Evaluated operand);
+    /* ... whether it takes `probed`, of `type`, for a constant */
+    bool probed_constant(Type type, ConstantValue probed) const;
     bool constant_pointer(ConstantAddress at) const;
     Evaluated discard(Expression e);
     /* ---- values of two words (model/constant-value.h) ---- */
@@ -697,13 +695,15 @@ class Evaluator
         Class of;
     };
     OwnedArray<UnderConstruction> constructing;
-    /* [impl.clang]: what __builtin_constant_p speculates on is evaluated,
-       and the address it converted to an integer */
+    /* [impl.clang]: what __builtin_constant_p speculates on is evaluated */
     bool probing = false;
+    /* ... and the addresses folding has converted to integers: a number that
+       is one of them is that address, not known as a number */
+    OwnedArray<uint64_t> address_numbers;
+    bool is_address_number(ConstantValue v, FundamentalType type) const;
     /* [allocator.members]: the value type of the std::allocator<T>::allocate
        or deallocate being evaluated, in its callees too */
     Optional<Type> allocating;
-    Optional<uint64_t> address_cast;
     /* [meta.const.eval]: in the initializer of an automatic variable that
        is not usable in constant expressions: evaluated when it runs */
     bool dynamic_initializer = false;

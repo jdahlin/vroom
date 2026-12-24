@@ -102,6 +102,21 @@ void Diagnostics::extension_warning(Location at, const char *group,
          message);
 }
 
+Checked Diagnostics::extension_error(Location at, const char *group,
+                                     const char *message)
+{
+    if (trapping) {
+        trapped_count++;
+        return Failed{Failure::Diagnosed};
+    }
+    warn(at,
+         {.kind = DiagnosticClass::ExtensionWarning,
+          .mapping = DefaultMapping::Error,
+          .group = group},
+         message);
+    return done;
+}
+
 /* [impl.clang]: no warning in a system header, whatever its severity, but
    for those clang's DiagnosticSemaKinds.td marks ShowInSystemHeader:
    diagnose_if's here */
@@ -130,7 +145,8 @@ void Diagnostics::warn(Location at, const DiagnosticNature &d,
     if (severity >= DiagnosticSeverity::Error) {
         word = "error";
         error_count++;
-        options.append("-Werror");
+        if (d.mapping != DefaultMapping::Error)
+            options.append("-Werror");
     }
     if (*d.group) {
         if (*options.text())

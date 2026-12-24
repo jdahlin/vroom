@@ -27,6 +27,9 @@ void append_function_name(Context &context, DiagnosticText &out, Declaration in)
         return;
     }
     if (auto owner = function->member_of()) {
+        /* [impl.clang]: an inherited constructor's name is its base's */
+        if (function->inherited_from())
+            owner = function->original_constructor().member_of();
         if (function->is_constructor()) {
             context.append_name(out, owner->name());
             return;
@@ -440,6 +443,55 @@ static void append_enclosing_bindings(Context &context,
         out.append("]");
 }
 
+/* `declarator` with the denoted return type of `f`, its template's if one's
+   ([impl.clang]: as written where it is dependent, a decltype-specifier
+   aside); false for one not followed */
+static bool append_returning(Context &context, DiagnosticText &out, Function f,
+                             const WrittenSignature &written,
+                             const DiagnosticText &declarator)
+{
+    Function pattern = f;
+    Optional<Declaration> from = Declaration(f).instantiated_from();
+    if (auto s = f.specialization())
+        from = s->of().origin().pattern();
+    if (from && from->as_function())
+        pattern = *from->as_function();
+    Type returned = pattern.declared_return_type();
+    if (!returned.is_dependent()) {
+        context.append_declaration(out, returned, declarator);
+        return true;
+    }
+    if (returned.as_dependent_decltype()) {
+        out.append("<dependent type>");
+    } else {
+        if (!written.trailing_followed)
+            return false;
+        out.append(written.result);
+    }
+    if (out.last() != '*' && out.last() != '&')
+        out.append(" ");
+    out.append(declarator);
+    return true;
+}
+
+/* an inherited constructor's, which no declaration of the class writes */
+static void append_parameter_types(Context &context, Function of,
+                                   DiagnosticText &out)
+{
+    bool first = true;
+    for (Parameter parameter : of.parameters()) {
+        if (!first)
+            out.append(", ");
+        first = false;
+        context.append_type(out, parameter.type);
+    }
+    if (!of.parameters().variadic())
+        return;
+    if (!first)
+        out.append(", ");
+    out.append("...");
+}
+
 bool append_pretty_function_name(Context &context, DiagnosticText &out,
                                  Declaration in)
 {
@@ -456,13 +508,14 @@ bool append_pretty_function_name(Context &context, DiagnosticText &out,
         return true;
     }
     Function f = *in.as_function();
-    if (f.inherited_from())
-        return false;
     bool implicit_default =
         f.is_implicit() && f.is_constructor() && f.parameters().empty();
     Optional<Class> injected = enclosing_specialization(f);
     WrittenSignature written;
-    if (!implicit_default && !written_signature(context, f, injected, written))
+    if (f.inherited_from())
+        append_parameter_types(context, f, written.parameters);
+    else if (!implicit_default &&
+             !written_signature(context, f, injected, written))
         return false;
     DiagnosticText declarator;
     if (!function_prefix(context, names, declarator, f))
@@ -472,6 +525,7 @@ bool append_pretty_function_name(Context &context, DiagnosticText &out,
     declarator.append(written.parameters);
     declarator.append(")");
     append_member_qualifiers(declarator, f.parameters().object_qualifiers());
+    append_enclosing_bindings(context, names, declarator, f);
     if (f.is_static_member())
         out.append("static ");
     if (f.is_virtual())
@@ -479,14 +533,14 @@ bool append_pretty_function_name(Context &context, DiagnosticText &out,
     if (f.is_constructor() || f.name().is_destructor()) {
         out.append(declarator);
     } else if (written.denoted) {
-        context.append_declaration(out, f.declared_return_type(), declarator);
+        if (!append_returning(context, out, f, written, declarator))
+            return false;
     } else {
         out.append(written.result);
         if (written.result.last() != '*' && written.result.last() != '&')
             out.append(" ");
         out.append(declarator);
     }
-    append_enclosing_bindings(context, names, out, f);
     return !out.truncated();
 }
 

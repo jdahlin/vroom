@@ -140,6 +140,8 @@ class PackDeduction
     /* (`expansion`: the element of A is one, in partial ordering) */
     void end_element(bool expansion);
     [[nodiscard]] bool finish();
+    /* the elements are the aggregate deduction candidate's trailing pack */
+    bool trailing_of_aggregate = false;
 
   private:
     Optional<Specialization> before(uint32_t j) const;

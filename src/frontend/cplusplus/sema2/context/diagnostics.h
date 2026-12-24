@@ -105,6 +105,10 @@ class Diagnostics : public SourceReader
     void warning(Location at, const char *group, const char *message);
     /* ... of an extension, clang's ExtWarn: an error by -pedantic-errors */
     void extension_warning(Location at, const char *group, const char *message);
+    /* ... that is an error unless the options say otherwise (clang's ExtWarn
+       of DefaultError): analysis goes on, but a substitution fails */
+    Checked extension_error(Location at, const char *group,
+                            const char *message);
     /* a note to the diagnostic before it, at `at` */
     void note(Location at, const char *message);
     /* the same, of a message made of `pattern` with each {} the next of
@@ -136,6 +140,15 @@ class Diagnostics : public SourceReader
         DiagnosticText message;
         format(message, pattern, arguments...);
         extension_warning(at, group, message.text());
+    }
+    template <typename... Arguments>
+    Checked extension_error(Location at, const char *group, const char *pattern,
+                            const Arguments &...arguments)
+        requires(sizeof...(Arguments) > 0)
+    {
+        DiagnosticText message;
+        format(message, pattern, arguments...);
+        return extension_error(at, group, message.text());
     }
     template <typename... Arguments>
     void note(Location at, const char *pattern, const Arguments &...arguments)

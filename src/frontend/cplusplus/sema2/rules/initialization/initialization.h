@@ -431,7 +431,6 @@ class InitializationRules
     Checked check_narrowing(Type destination, Expression source);
     static bool narrowing_waits(Type destination, Expression source);
     Analysed<Expression> initialize_later(Type destination, Expression value);
-    Checked narrowing_failed(Failed failed);
     /* [dcl.init]/16, clang: "excess elements in scalar initializer", at
        what is initialized */
     [[gnu::cold, gnu::noinline]] Failed excess_elements(Location at);

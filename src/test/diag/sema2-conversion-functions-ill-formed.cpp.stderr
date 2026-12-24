@@ -29,7 +29,7 @@ sema2-conversion-functions-ill-formed.cpp:34:20: error: no viable conversion fro
 sema2-conversion-functions-ill-formed.cpp:36:53: error: non-const lvalue reference to type 'K' cannot bind to a value of unrelated type 'K2' [dcl.init.ref]
 sema2-conversion-functions-ill-formed.cpp:37:20: error: conversion from 'A2' to 'A1' is ambiguous [dcl.init]
 sema2-conversion-functions-ill-formed.cpp:40:19: error: no viable conversion from 'EK' to 'K' [dcl.init]
-sema2-conversion-functions-ill-formed.cpp:43:24: error: type 'double' cannot be narrowed to 'int' in initializer list [dcl.init.list]
+sema2-conversion-functions-ill-formed.cpp:43:24: error: type 'double' cannot be narrowed to 'int' in initializer list [-Wc++11-narrowing]
 sema2-conversion-functions-ill-formed.cpp:43:24: note: insert an explicit cast to silence this issue
 sema2-conversion-functions-ill-formed.cpp:44:28: error: invalid operands to binary expression ('int *' and 'double') [expr.compound]
 sema2-conversion-functions-ill-formed.cpp:45:20: error: invalid operands to binary expression ('Dbl' and 'int') [expr.compound]

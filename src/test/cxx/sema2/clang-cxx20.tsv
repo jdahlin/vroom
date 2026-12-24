@@ -250,7 +250,7 @@ SemaCXX/attribute-pack-expansion.cpp	not-yet	ext:clang_diagnose_if
 SemaCXX/bug149071318.cpp	agree
 SemaCXX/builtin-assume-separate-storage.cpp	agree
 SemaCXX/builtin-bit-cast.cpp	agree
-SemaCXX/builtin-constant-p.cpp	not-yet	expr.const
+SemaCXX/builtin-constant-p.cpp	agree
 SemaCXX/builtin-dump-struct.cpp	not-yet	lex.name
 SemaCXX/builtin-get-vtable-pointer.cpp	agree
 SemaCXX/builtin-is-constant-evaluated.cpp	agree
@@ -345,7 +345,7 @@ SemaCXX/ctad.cpp	agree
 SemaCXX/cxx-deprecated.cpp	agree
 SemaCXX/cxx0x-noexcept-expression.cpp	agree
 SemaCXX/cxx11-attributes-on-using-declaration.cpp	agree
-SemaCXX/cxx11-default-member-initializers.cpp	not-yet	class.mem
+SemaCXX/cxx11-default-member-initializers.cpp	agree
 SemaCXX/cxx17-compat.cpp	agree
 SemaCXX/cxx1y-generic-lambdas-capturing.cpp	not-yet	ext:clang_blocks
 SemaCXX/cxx1y-variable-templates_top_level.cpp	not-parsed
@@ -357,7 +357,7 @@ SemaCXX/cxx20-c99-designator.cpp#3	agree
 SemaCXX/cxx20-c99-designator.cpp#4	agree
 SemaCXX/cxx20-check-fptr-constraints.cpp	agree
 SemaCXX/cxx20-constinit.cpp	agree
-SemaCXX/cxx20-ctad-type-alias.cpp	not-yet	temp.arg.nontype
+SemaCXX/cxx20-ctad-type-alias.cpp	agree
 SemaCXX/cxx20-decomposition.cpp	agree
 SemaCXX/cxx20-delayed-typo-correction-crashes.cpp	agree
 SemaCXX/cxx20-designated-initializer-fixits.cpp	agree
@@ -482,8 +482,8 @@ SemaCXX/return-stack-addr.cpp	agree
 SemaCXX/self-comparison.cpp	agree
 SemaCXX/shift.cpp	agree
 SemaCXX/size_t-literal.cpp	agree
-SemaCXX/source_location.cpp	not-yet	ext:clang_source_location
-SemaCXX/source_location.cpp#2	not-yet	ext:clang_source_location
+SemaCXX/source_location.cpp	agree
+SemaCXX/source_location.cpp#2	wrong
 SemaCXX/std-compare-cxx2a.cpp	agree
 SemaCXX/std-compare-cxx2a.cpp#2	agree
 SemaCXX/thread-safety-coro.cpp	agree
@@ -606,7 +606,7 @@ SemaTemplate/GH176155.cpp	agree
 SemaTemplate/GH71595.cpp	agree
 SemaTemplate/GH75426.cpp	agree
 SemaTemplate/PR77189.cpp	agree
-SemaTemplate/aggregate-deduction-candidate.cpp	not-yet	over.match.class.deduct
+SemaTemplate/aggregate-deduction-candidate.cpp	agree
 SemaTemplate/alias-template-nondependent.cpp	agree
 SemaTemplate/concepts-GH53354.cpp	agree
 SemaTemplate/concepts-GH86757.cpp	agree

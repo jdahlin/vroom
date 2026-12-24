@@ -134,6 +134,10 @@ struct OperandState {
        new-expression */
     Optional<Location> callee_start;
     Optional<Location> constructed_at;
+    /* [over.match.class.deduct]/1: the aggregate deduction candidate of the
+       deduction being made, whose trailing pack may have more elements than
+       there are arguments */
+    Optional<DeclarationIndex> aggregate_candidate;
 };
 
 class Context : public Diagnostics

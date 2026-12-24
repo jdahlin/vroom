@@ -2315,6 +2315,7 @@ sema-handle-regressions	compiles
 sema2-abbreviated-templates	compiles
 sema2-abi-tag-components	compiles
 sema2-access-paths	compiles
+sema2-address-numbers	compiles
 sema2-address-of-sized-overload	compiles
 sema2-adl-enumerations	compiles
 sema2-adl-template-id-statement	compiles
@@ -2603,6 +2604,7 @@ sema2-immediate	compiles
 sema2-implicit-assignment-not-constexpr	compiles
 sema2-implied-subsumption	compiles
 sema2-indirect-calls	compiles
+sema2-inherited-constructor-names	compiles
 sema2-inherited-default-constructor-template	compiles
 sema2-inherited-object-parameter	compiles
 sema2-injected-class-name-templates	compiles
@@ -2805,6 +2807,7 @@ sema2-template-storage-class	compiles
 sema2-temporaries	compiles
 sema2-thread-local-dynamic	compiles
 sema2-thread-local-units	compiles
+sema2-trailing-return-names	compiles
 sema2-trailing-return	compiles
 sema2-traits-bases-lifetime	compiles
 sema2-traits	compiles

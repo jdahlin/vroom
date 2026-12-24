@@ -116,6 +116,7 @@ class ClassDeduction
     Analysed<Optional<Template>>
     aggregate_guide(Template of, Type written, Class pattern,
                     const ScratchFrame<Expression> &clauses, bool braced);
+    Optional<Type> designated_element(Class c, Expression clause);
     struct Clauses {
         const ScratchFrame<Expression> &list;
         uint32_t next = 0;

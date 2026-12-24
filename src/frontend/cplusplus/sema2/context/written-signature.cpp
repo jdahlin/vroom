@@ -302,6 +302,37 @@ static bool written_parameter(Context &context, SyntaxElement p,
     return true;
 }
 
+/* the type-id of a trailing-return-type, false for one whose declarator
+   surrounds its name */
+static bool written_type_id(Context &context, SyntaxElement trailing,
+                            Optional<Class> injected, DiagnosticText &out)
+{
+    SyntaxElement id;
+    for (SyntaxElement c : trailing.elements())
+        id = c;
+    SyntaxElement declarator;
+    if (id.is(SyntaxKind::TypeId)) {
+        SyntaxElement seq;
+        for (SyntaxElement c : id.elements())
+            if (!seq)
+                seq = c;
+            else
+                declarator = c;
+        id = seq;
+    }
+    if (!written_base(context, id, injected, out))
+        return false;
+    if (!declarator)
+        return true;
+    DiagnosticText d;
+    join_element(context, declarator, d);
+    if (d.first() != '*' && d.first() != '&')
+        return false;
+    out.append(" ");
+    out.append(d);
+    return true;
+}
+
 /* the parameter types of a parameters-and-qualifiers (or lambda-declarator)
    list */
 static bool written_parameters(Context &context, SyntaxElement list,
@@ -391,7 +422,7 @@ struct DeclaredSyntax {
     SyntaxElement seq;
     DiagnosticText operators;
     SyntaxElement parameters;
-    bool trailing = false;
+    SyntaxElement trailing;
 };
 
 /* [class.conv.fct]/1: the type a conversion function's name writes, its
@@ -441,7 +472,7 @@ static bool declared_syntax(Context &context, Function f, DeclaredSyntax &out)
             if (d.is(SyntaxKind::LambdaDeclarator)) {
                 for (SyntaxElement part : d.elements())
                     if (part.is(SyntaxKind::TrailingReturnType))
-                        out.trailing = true;
+                        out.trailing = part;
                 out.parameters = d;
             }
         return true;
@@ -479,7 +510,7 @@ static bool declared_syntax(Context &context, Function f, DeclaredSyntax &out)
         SyntaxElement inner;
         for (SyntaxElement part : declarator.elements()) {
             if (part.is(SyntaxKind::TrailingReturnType))
-                out.trailing = true;
+                out.trailing = part;
             else if (part.is(SyntaxKind::PtrDeclarator) ||
                      part.is(SyntaxKind::NoptrDeclarator))
                 inner = part;
@@ -508,14 +539,14 @@ static bool declared_syntax(Context &context, Function f, DeclaredSyntax &out)
     }
     for (SyntaxElement c : declarator.elements()) {
         if (c.is(SyntaxKind::TrailingReturnType))
-            out.trailing = true;
+            out.trailing = c;
         /* a function returning a pointer to function, (*f(int))(char) */
         if (c.is_token() && token_is(context, c.token(), "("))
             return false;
         if (c.is(SyntaxKind::ParametersAndQualifiers)) {
             for (SyntaxElement part : c.elements())
                 if (part.is(SyntaxKind::TrailingReturnType))
-                    out.trailing = true;
+                    out.trailing = part;
             out.parameters = c;
         }
     }
@@ -546,13 +577,13 @@ bool written_signature(Context &context, Function function,
     /* [impl.clang] a lambda's call operator in a member of a class
        template prints as one without a trailing return type ("auto
        C<int>::(lambda)::operator()(int) const [T = int]") */
-    if (declared.trailing && lambda && !function.specialization())
-        declared.trailing = false;
+    if (declared.trailing && lambda)
+        declared.trailing = SyntaxElement();
     if (declared.trailing) {
-        /* (which may name the parameters) */
-        if (function.specialization() || injected)
-            return false;
         out.denoted = true;
+        if (function.specialization() || injected)
+            out.trailing_followed = written_type_id(context, declared.trailing,
+                                                    injected, out.result);
         return true;
     }
     if (!declared.seq) {

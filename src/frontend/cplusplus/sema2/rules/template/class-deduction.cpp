@@ -49,10 +49,13 @@ ClassDeduction::deduced(Type placeholder, Location at,
     for (Expression argument : arguments)
         dependent = dependent || waits_for_arguments(argument);
     ScratchFrame<Expression> clauses(context.scratch);
+    bool designated = false;
     if (list)
         for (Expression clause : arguments[0].arguments()) {
             dependent = dependent || waits_for_arguments(clause);
             clauses.append(clause);
+            designated =
+                designated || clause.kind() == ExpressionKind::Designated;
         }
     if (dependent)
         return placeholder;
@@ -91,9 +94,23 @@ ClassDeduction::deduced(Type placeholder, Location at,
     OwnedArray<Context::Guide> further;
     if (Checked made = make_guides(of, *elements, form, further); !made)
         return made.failure();
+    /* (what a clause's designator names is known: the arguments are the
+       initializer-clauses) */
+    if (designated)
+        for (uint32_t i = 0; i < clauses.size(); i++) {
+            Expression clause = clauses[i];
+            while (clause.kind() == ExpressionKind::Designated)
+                clause = clause.operand();
+            clauses.set(i, clause);
+        }
     OwnedArray<Context::Guide> guides;
-    for (Context::Guide guide : further)
+    Restore<Optional<DeclarationIndex>> aggregate(
+        context.within.aggregate_candidate, none_value);
+    for (Context::Guide guide : further) {
         guides.append(guide);
+        if (guide.kind == GuideKind::Aggregate)
+            context.within.aggregate_candidate = guide.declared;
+    }
     for (uint32_t i = context.last_guide(of); i;) {
         guides.append(context.guides[i - 1]);
         i = context.guides[i - 1].earlier;
@@ -212,7 +229,7 @@ Checked ClassDeduction::make_guides(Template of,
         return made.failure();
     if (*made)
         further.append(
-            {.declared = (**made).index(), .kind = GuideKind::Constructor});
+            {.declared = (**made).index(), .kind = GuideKind::Aggregate});
     return done;
 }
 
@@ -674,6 +691,24 @@ TemplateRules::guide_holds(Template guide,
     return holds;
 }
 
+/* the type of the member of `c` that `clause`, a designated one, names alone
+   (none: no member, or a nested or array designator) */
+Optional<Type> ClassDeduction::designated_element(Class c, Expression clause)
+{
+    if (clause.kind() != ExpressionKind::Designated ||
+        clause.designator().array ||
+        clause.operand().kind() == ExpressionKind::Designated)
+        return none_value;
+    auto found = context.lookup_in(c.members(), clause.designator().member);
+    auto first = found.first();
+    if (!first)
+        return none_value;
+    auto member = first->as_data_member();
+    if (!member)
+        return none_value;
+    return member->type();
+}
+
 Analysed<Optional<Template>>
 ClassDeduction::aggregate_guide(Template of, Type written, Class pattern,
                                 const ScratchFrame<Expression> &clauses,
@@ -699,15 +734,33 @@ ClassDeduction::aggregate_guide(Template of, Type written, Class pattern,
     }
     if (!aggregate)
         return Optional<Template>();
-    for (Expression clause : clauses)
-        if (clause.kind() == ExpressionKind::Designated)
-            return context.not_yet(clause.where(), "over.match.class.deduct",
-                                   "deduction from a designated-initializer-"
-                                   "list");
     Substitution substitution(context, of.where());
     (void)TemplateRules(context).enclose(of, substitution);
     substitution.outside(pattern, written);
     ScratchFrame<Type> types(context.scratch);
+    /* /1: x_i is "a designated-initializer-clause": e_i is the element its
+       designator names */
+    if (!clauses.empty() && clauses[0].kind() == ExpressionKind::Designated) {
+        for (Expression clause : clauses) {
+            auto element = designated_element(pattern, clause);
+            if (!element)
+                return Optional<Template>();
+            auto outside = substitution.type(*element);
+            if (!outside)
+                return outside.failure();
+            if (!*outside)
+                return Optional<Template>();
+            Type type = **outside;
+            ExpressionKind given = clause.operand().kind();
+            if (type.as_array() && given == ExpressionKind::BracedList)
+                type = context.reference_to(type, false);
+            else if (type.as_array() && given == ExpressionKind::StringLiteral)
+                type = context.reference_to(
+                    context.qualified(type, {.const_ = true}), true);
+            types.append(type);
+        }
+        return Optional<Template>(types_guide(of, written, types));
+    }
     Clauses left{.list = clauses, .braced = braced};
     if (Checked made = class_elements(pattern, substitution, left, &types);
         !made)

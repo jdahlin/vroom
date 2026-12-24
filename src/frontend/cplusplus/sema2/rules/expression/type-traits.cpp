@@ -109,7 +109,7 @@ static bool within_incomplete_class(Type t)
     if (t.as_array())
         return false;
     auto c = t.unqualified().as_class();
-    if (!c || !c->specialization())
+    if (!c)
         return false;
     Class within = *c;
     while (auto outer = within.scope().owner()) {
@@ -444,11 +444,19 @@ Analysed<Expression> ExpressionRules::trait_value(Location at,
     if (dependent)
         return new (context) TypeTraitExpression(at, result, 0, which, types);
     const TraitRow &shape = trait_row(which);
+    /* [impl.clang], [class.mem]/6: the implicit default constructor of a
+       class with default member initializers is not usable until the class
+       around it is complete: it is not constructible, there alone */
     if (which == TypeTraitKind::IsConstructible && types.size() == 1 &&
-        within_incomplete_class(types[0]))
-        return context.not_yet(at, "class.mem",
-                               "constructing a member template's "
-                               "specialization within the enclosing class");
+        within_incomplete_class(types[0])) {
+        Class c = *types[0].unqualified().as_class();
+        if (Checked made = TemplateRules(context).complete(c); !made)
+            return made.failure();
+        if (c.has_default_member_initializer() &&
+            c.default_constructor_is_implicit())
+            return new (context)
+                TypeTraitExpression(at, result, 0, which, types);
+    }
     if (types.size() < shape.arity ||
         (types.size() != shape.arity && !shape.variadic))
         return context.ill_formed(at, "ext:clang_type_traits",

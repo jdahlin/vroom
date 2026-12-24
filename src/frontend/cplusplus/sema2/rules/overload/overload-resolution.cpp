@@ -29,6 +29,17 @@ bool OverloadResolution::viable_by_count(Function f) const
     ParameterList parameters = f.parameters();
     uint32_t given = arguments.size() + explicit_object(f);
     uint32_t count = parameters.size() + object_operand(f);
+    if (given < count && context.within.aggregate_candidate) {
+        auto s = f.specialization();
+        if (s && s->of().index() == *context.within.aggregate_candidate) {
+            ParameterList written =
+                s->of().pattern()->as_function()->parameters();
+            bool pack = false;
+            for (Parameter parameter : written)
+                pack = static_cast<bool>(parameter.type.as_pack_expansion());
+            return pack && given + 1 >= written.size();
+        }
+    }
     if (given <= count && given >= parameters.required() + object_operand(f))
         return true;
     return parameters.variadic() && count < given;

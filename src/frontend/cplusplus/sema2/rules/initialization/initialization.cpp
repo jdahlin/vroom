@@ -463,15 +463,6 @@ Failed InitializationRules::excess_elements(Location at)
  * Ported from sema/declaration/initializer.cpp's narrowing; the messages
  * are clang's (an error of -Wc++11-narrowing, after which it goes on).
  */
-/* (a recovery: the conversion's value is used all the same, but in a
-   substitution, where the error is a deduction failure) */
-Checked InitializationRules::narrowing_failed(Failed failed)
-{
-    if (context.is_trapping())
-        return failed;
-    return done;
-}
-
 Checked InitializationRules::check_narrowing(Type destination,
                                              Expression source)
 {
@@ -482,14 +473,14 @@ Checked InitializationRules::check_narrowing(Type destination,
     Location at = source.where();
     if (from_type.as_pointer() || from_type.as_complex()) {
         if (to_type == Type::fundamental(FundamentalType::Bool)) {
-            Failed failed =
-                context.ill_formed(at, "dcl.init.list",
-                                   "type '{}' cannot be narrowed to '{}' "
-                                   "in initializer list",
-                                   from_type, to_type);
+            Checked reported =
+                context.extension_error(at, "c++11-narrowing",
+                                        "type '{}' cannot be narrowed to '{}' "
+                                        "in initializer list",
+                                        from_type, to_type);
             context.note(at, "insert an explicit cast to silence this {}",
                          "issue");
-            return narrowing_failed(failed);
+            return reported;
         }
         return done;
     }
@@ -499,13 +490,13 @@ Checked InitializationRules::check_narrowing(Type destination,
     FundamentalType t = to_type.fundamental_type();
     if (from_type.is_floating_point() && to_type.is_integral()) {
         narrowed = true;
-        Failed failed =
-            context.ill_formed(at, "dcl.init.list",
-                               "type '{}' cannot be narrowed to '{}' in "
-                               "initializer list",
-                               from_type, to_type);
+        Checked reported =
+            context.extension_error(at, "c++11-narrowing",
+                                    "type '{}' cannot be narrowed to '{}' in "
+                                    "initializer list",
+                                    from_type, to_type);
         context.note(at, "insert an explicit cast to silence this {}", "issue");
-        return narrowing_failed(failed);
+        return reported;
     }
     bool may_narrow = false;
     if (from_type.is_floating_point()) {
@@ -558,13 +549,13 @@ Checked InitializationRules::check_narrowing(Type destination,
             return context.not_yet(at, "dcl.init.list",
                                    "a narrowing check of a value whose "
                                    "constancy is not analysed");
-        Failed failed =
-            context.ill_formed(at, "dcl.init.list",
-                               "non-constant-expression cannot be narrowed "
-                               "from type '{}' to '{}' in initializer list",
-                               from_type, to_type);
+        Checked reported = context.extension_error(
+            at, "c++11-narrowing",
+            "non-constant-expression cannot be narrowed "
+            "from type '{}' to '{}' in initializer list",
+            from_type, to_type);
         context.note(at, "insert an explicit cast to silence this {}", "issue");
-        return narrowing_failed(failed);
+        return reported;
     }
     ConstantValue v = **value;
     OperationValue converted = context.converted_value(v, f, t);
@@ -582,7 +573,7 @@ Checked InitializationRules::check_narrowing(Type destination,
     }
     if (!narrows)
         return done;
-    Failed failed{Failure::Diagnosed};
+    Checked reported = done;
     narrowed = true;
     if (from_type.is_floating_point()) {
         /* (clang prints the double nearest) */
@@ -592,20 +583,20 @@ Checked InitializationRules::check_narrowing(Type destination,
             snprintf(printed.data(), printed.size(), "%e", shown);
         else if (shown < 0)
             snprintf(printed.data(), printed.size(), "-INF");
-        failed = context.ill_formed(at, "dcl.init.list",
-                                    "constant expression evaluates to {} which "
-                                    "cannot be narrowed to type '{}'",
-                                    static_cast<const char *>(printed.data()),
-                                    to_type);
+        reported = context.extension_error(
+            at, "c++11-narrowing",
+            "constant expression evaluates to {} which "
+            "cannot be narrowed to type '{}'",
+            static_cast<const char *>(printed.data()), to_type);
     } else {
-        failed = context.ill_formed(
-            at, "dcl.init.list",
+        reported = context.extension_error(
+            at, "c++11-narrowing",
             "constant expression evaluates to {} which cannot be narrowed "
             "to type '{}'",
             context.shown_integer(v, f), to_type);
     }
     context.note(at, "insert an explicit cast to silence this {}", "issue");
-    return narrowing_failed(failed);
+    return reported;
 }
 
 /* [dcl.init]/17: "The semantics of initializers are as follows.  The

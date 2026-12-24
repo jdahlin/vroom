@@ -178,8 +178,10 @@ struct TemplateConstraints {
 enum class GuideKind : uint8_t {
     None,
     ConstructorTemplate,
-    /* a constructor, the hypothetical C(), or an aggregate's elements */
+    /* a constructor, or the hypothetical C() */
     Constructor,
+    /* the aggregate deduction candidate */
+    Aggregate,
     /* the copy deduction candidate */
     Copy,
     /* a deduction-guide */

@@ -686,15 +686,38 @@ Checked DeclarationRules::braced_template_argument(
                                   "a non-type template parameter's type "
                                   "invalid with the arguments before it");
     Type to = **type;
-    if (to.is_dependent() || to.has_placeholder() || to.as_deduced_class())
-        return context.not_yet(argument, "temp.arg.nontype",
-                               "a braced-init-list as the argument of a "
-                               "parameter of this type");
     InitializationRules initialization(
         context,
         {.kind = InitializedEntity::Kind::Temporary, .written = argument});
-    auto value = initialization.of_type(
-        initialization.list_initialize(to, argument, false), to);
+    /* [temp.arg.nontype]/1: "the type deduced for the variable x in the
+       invented declaration T x = template-argument;" */
+    bool deduced = static_cast<bool>(to.as_deduced_class());
+    if (to.has_placeholder() && !deduced) {
+        auto list = initialization.braced_list(argument);
+        if (!list)
+            return list.failure();
+        auto found = deduced_type(
+            where, of->parameter(i).name.value_or(Name(0)), to, *list);
+        if (!found)
+            return found.failure();
+        to = found->completed;
+    }
+    if (!deduced && to.is_dependent())
+        return context.not_yet(argument, "temp.arg.nontype",
+                               "a braced-init-list as the argument of a "
+                               "parameter of a dependent type");
+    auto value = initialization.list_initialize(to, argument, deduced);
+    if (!value)
+        return value.failure();
+    if (deduced) {
+        to = context.unqualified(value->type());
+        if (to.is_dependent() || to.as_deduced_class())
+            return context.not_yet(argument, "temp.arg.nontype",
+                                   "a dependent braced-init-list as the "
+                                   "argument of a class template's "
+                                   "placeholder");
+    }
+    value = initialization.of_type(*value, to);
     if (!value)
         return value.failure();
     auto made = templates.non_type_argument(to, *value, where);

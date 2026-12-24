@@ -150,6 +150,24 @@ Analysed<Expression> SourceLocationRules::rebound(Expression e, Location at,
     return made;
 }
 
+/* whether what `written` is the function around is made in `made`: none, or
+   a lambda's call operator that is no instance of it */
+bool SourceLocationRules::signature_of(Optional<DeclarationIndex> written,
+                                       Optional<DeclarationIndex> made) const
+{
+    if (!made)
+        return true;
+    auto f = context.declaration(*made).as_function();
+    if (!f)
+        return false;
+    auto closure = f->member_of();
+    if (!closure || !closure->is_closure())
+        return false;
+    auto around = context.declaration(*written).as_function();
+    auto of = around->member_of();
+    return !of || !of->is_closure();
+}
+
 Analysed<Optional<Expression>>
 SourceLocationRules::substituted(Expression pattern)
 {
@@ -159,6 +177,15 @@ SourceLocationRules::substituted(Expression pattern)
     if (!use)
         return Optional<Expression>();
     auto in = function_here();
+    /* (a lambda's signature is made in no function, or its call operator:
+       in the one the lambda is in) */
+    if (use->in && signature_of(use->in, in))
+        for (Optional<Scope> s = context.scope(); s; s = s->enclosing())
+            if (auto function = s->function();
+                function && !signature_of(use->in, function->index())) {
+                in = function->index();
+                break;
+            }
     if (in == use->in)
         return Optional<Expression>(pattern);
     auto made = make(use->which, use->written, use->at, in);

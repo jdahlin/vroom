@@ -18,6 +18,8 @@ struct WrittenSignature {
        conversion function's, a trailing one's) */
     DiagnosticText result;
     bool denoted = false;
+    /* ... `result` spells the trailing one of a template */
+    bool trailing_followed = false;
     /* the parameter types, with no parentheses */
     DiagnosticText parameters;
 };

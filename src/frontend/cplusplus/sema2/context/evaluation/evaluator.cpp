@@ -273,6 +273,13 @@ EvaluationResult Evaluator::evaluate(Expression e)
                                       !e.is_prvalue());
         if (!result || !end_full_expression(mark, e))
             return Evaluated{};
+        if (!probing && !pointer &&
+            is_address_number(result.constant(), e.type().representation())) {
+            if (folding())
+                return violated(Violation::None, e);
+            return unsupported(e.where(), "expr.const",
+                               "an address as the value of an integer");
+        }
         /* (an address is a relocation, which lowering's code makes) */
         if (folding() && pointer && result.value) {
             context.mark_lowering_nonconstant(e);
@@ -286,16 +293,11 @@ EvaluationResult Evaluator::evaluate(Expression e)
 EvaluationResult Evaluator::probe_operand(Expression prvalue)
 {
     Restore<bool> speculative(probing, true);
-    Restore<Optional<uint64_t>> cast(address_cast, Optional<uint64_t>());
     Restore<bool> reads(reads_floating, true);
     EvaluationResult result = evaluate(prvalue);
     if (result.status != EvaluationStatus::Value)
         return result;
-    Evaluated constant =
-        probed_constant(prvalue.where(), prvalue.type(), result.value.low);
-    if (!constant)
-        return failure;
-    if (!constant.value)
+    if (!probed_constant(prvalue.type(), result.value))
         result.status = EvaluationStatus::NotConstant;
     return result;
 }

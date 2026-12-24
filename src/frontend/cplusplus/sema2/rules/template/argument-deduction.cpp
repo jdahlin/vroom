@@ -289,6 +289,8 @@ TemplateRules::call_candidate(Template of,
            declarator-id of the function parameter pack as the
            corresponding function template parameter type." */
         PackDeduction pack(*this, pattern_type, deduced);
+        pack.trailing_of_aggregate = context.within.aggregate_candidate ==
+                                     Optional<DeclarationIndex>(of.index());
         for (; i < arguments.size(); i++) {
             if (Checked complete = complete_argument(*repeated, arguments[i]);
                 !complete)
