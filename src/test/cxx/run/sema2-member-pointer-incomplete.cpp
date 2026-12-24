@@ -1,13 +1,5 @@
 /* cxx-run-flags: -std=c++20 -fsema2 */
-/* [dcl.mptr], [temp.inst]/2: the class a pointer to member names is instantiated where a conversion asks for its bases ([conv.mem]/2, [expr.static.cast]/12), not where it is named */
-template <class T> struct Bad {
-    typename T::none y;
-    int m;
-};
-int Bad<int>::*named;
-void parameter(int (Bad<char>::*)(long));
-using Named = long Bad<long>::*;
-
+/* [temp.inst]/2: the class of a pointer to member is instantiated where a conversion asks for its bases ([conv.mem]/2, [expr.static.cast]/12); diag/sema2-member-pointer-named-ill-formed has the class only named */
 struct B {
     int b;
     int f() { return b + 1; }
@@ -40,7 +32,7 @@ int main() {
     c.b = 7;
     if ((c.*function)() != 8)
         return 3;
-    if (back != nullptr || named != nullptr || chosen(of_base) != 1)
+    if (back != nullptr || chosen(of_base) != 1)
         return 4;
     if (!same(of_base) || same(nullptr))
         return 5;
