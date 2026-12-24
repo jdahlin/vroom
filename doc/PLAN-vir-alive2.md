@@ -79,7 +79,7 @@ VIR has no undef or poison (SPEC-vir.md R1), Alive2's IR has both.
 | A pointer in memory | Its address, when either function has an `i2p` or mixes pointer and word accesses |
 | Alignment flag | A promise: a misaligned access is undefined.  A symbol has the alignment that the source function claims on every path before anything that may not return; a larger claim is assumed of the address where the access is made |
 | An integer of at most 4 bytes in a register | Its low half: the upper is unspecified (9), in arguments and results |
-| Volatile, atomic, `barrier` | Calls that both functions make in the same order with the same arguments; they may not return, so none can be left out.  An atomic operation or `barrier` reads and writes everything others can reach (SPEC-vir 10.3), a volatile access what it points at |
+| Volatile, atomic, `barrier` | Calls that both functions make in the same order with the same arguments; they may not return, so none can be left out.  An atomic operation or `barrier` reads and writes everything others can reach (SPEC-vir 10.3); a volatile load sees what its address holds, a volatile store is an ordinary store as well |
 | An exposed slot or argument in memory, in a function with a call or one of those | A named object of outside memory, by the id the dump gives the slot or the argument's number: the call may change it, and must find the same bytes in it.  Alive2 by itself lets no call touch a slot, and does not compare the function's own argument |
 | An argument in memory | Its bytes |
 | `memcpy`, `memmove`, `memset`, `memcmp`, `strlen` calls | What they do |
@@ -90,7 +90,9 @@ VIR has no undef or poison (SPEC-vir.md R1), Alive2's IR has both.
 
 A slot's address has another number in each of the two functions.  Call
 arguments are compared by the slot they point into; an address stored in memory
-cannot be, so a counterexample in such a pair is reported as unknown.  So is
+cannot be, so a counterexample in such a pair is reported as unknown; the same
+goes for a symbol's, since a pointer read back from memory may reach a
+neighbouring object and the symbol may not (finding 2).  So is
 one with an exposed slot in outside memory: what a pass may do because a slot
 is not reachable *yet* looks wrong there.
 

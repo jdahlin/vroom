@@ -187,9 +187,9 @@ Outcome check_unrolled(const Pair &pair, const Options &options,
                     .message = "a counterexample, where an exposed slot is "
                                "anyone's memory\n" +
                                text.str()};
-        if (interface.stores_slot_address && interface.pointers_are_words)
+        if (interface.stores_object_address && interface.pointers_are_words)
             return {.verdict = Verdict::Unknown,
-                    .message = "a counterexample, where a slot's address in "
+                    .message = "a counterexample, where an object's address in "
                                "memory is a number\n" +
                                text.str()};
         return {.verdict = Verdict::Refuted, .message = text.str()};

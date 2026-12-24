@@ -294,7 +294,7 @@ class Translator
     uint64_t aligned(uint32_t v, uint64_t claim);
     Value &load(const vir::Insn &in);
     void store(const vir::Insn &in);
-    Value *atomic(const vir::Insn &in, uint32_t v);
+    Value *event(const vir::Insn &in, uint32_t v);
     Value &argument(const vir::Insn &call, uint32_t at);
     Value *library_call(const vir::Insn &in);
     void function_call(const vir::Insn &in, uint32_t v);
@@ -581,16 +581,15 @@ FnAttrs pure_attributes()
     return attributes;
 }
 
-/* ... of an observable event on the memory its pointer argument points at (volatile, atomic) */
+/* ... of an observable event: a volatile access, which is one by its address and value alone, or an atomic
+   operation, from which on another thread's writes may be seen, and ours by it (10.3) */
 FnAttrs event_attributes(bool is_atomic)
 {
     /* (not WillReturn: such a call may be left out) */
     FnAttrs attributes;
     attributes.set(FnAttrs::NoThrow);
     attributes.set(FnAttrs::NoFree);
-    attributes.mem.setCanOnlyAccess(IR::MemoryAccess::Args);
-    attributes.mem.setCanAlsoAccess(IR::MemoryAccess::Inaccessible);
-    /* (another thread's writes may be seen from here on, and ours by it: 10.3) */
+    attributes.mem.setCanOnlyAccess(IR::MemoryAccess::Inaccessible);
     if (is_atomic)
         attributes.mem.setFullAccess();
     return attributes;
@@ -795,46 +794,55 @@ void Translator::store(const vir::Insn &in)
 }
 
 /* A volatile or atomic access is an event: a call that both functions must make in the same order with
-   the same arguments, which reads and writes what its pointer points at and returns anything. */
-Value *Translator::atomic(const vir::Insn &in, uint32_t v)
+   the same arguments, and that returns anything.  An atomic operation reads and writes all that others can
+   reach.  A volatile load sees what its address holds and changes nothing; a volatile store is an ordinary one
+   as well.  Addresses are passed as numbers, since a pass may find out what a loaded one points at. */
+Value *Translator::event(const vir::Insn &in, uint32_t v)
 {
     const unsigned width = 8u << VIR_INSN_FLAG_WIDTH_LOG2(in.flags);
-    /* (else a volatile access) */
-    const bool is_atomic = in.op != vir::Op::Load && in.op != vir::Op::Store;
+    const bool is_load = in.op == vir::Op::Load;
+    const bool is_atomic = !is_load && in.op != vir::Op::Store;
     std::string name = "@vir.";
     name += vir::opcode_info(in.op).name;
     name += "." + std::to_string(in.flags & 15u);
-    ParamAttrs address;
-    address.set(ParamAttrs::NoCapture);
-    if (in.op != vir::Op::Afence)
-        assume_aligned(in.a, uint64_t{1} << VIR_INSN_FLAG_ALIGN_LOG2(in.flags));
+    if (in.flags & vir::VirInsnFlagVol)
+        name += ".volatile";
     std::vector<std::pair<Value *, ParamAttrs>> arguments;
-    IR::Type *type = &type_of(in.type);
+    const auto argument_add = [&](Value &value) {
+        Value *number = &value;
+        if (value.getType().isPtrType())
+            number = &convert(value, int_type(64), ConversionOp::Ptr2Int);
+        else if (value.getType().isIntType())
+            number = &resize(value, width, false);
+        arguments.emplace_back(number, ParamAttrs());
+    };
+    if (is_atomic && in.op != vir::Op::Afence)
+        assume_aligned(in.a, uint64_t{1} << VIR_INSN_FLAG_ALIGN_LOG2(in.flags));
     const std::array operands{in.a, in.b, in.c};
     for (uint32_t k = 0; k < 3; k++) {
-        if (!vir::operand_kind_is_value(
+        if (vir::operand_kind_is_value(
                 vir::opcode_info(in.op).operand_kinds[k]))
-            continue;
-        Value *value = &use(operands[k]);
-        if (value->getType().isIntType())
-            value = &resize(*value, width, false);
-        ParamAttrs attributes;
-        if (k == 0)
-            attributes = address;
-        arguments.emplace_back(value, attributes);
+            argument_add(use(operands[k]));
     }
+    if (is_load)
+        argument_add(load(in));
+    const bool is_pointer = in.type == vir::Type::Ptr;
     const bool is_integer =
         in.type == vir::Type::I32 || in.type == vir::Type::I64;
-    if (is_integer)
+    IR::Type *type = &type_of(in.type);
+    if (is_pointer || is_integer)
         type = &int_type(width);
     Value &result =
         call(*type, std::move(name), event_attributes(is_atomic), arguments);
+    if (in.op == vir::Op::Store)
+        store(in);
     if (in.type == vir::Type::Void)
         return nullptr;
+    if (is_pointer)
+        return &convert(result, pointer_type(), ConversionOp::Int2Ptr);
     if (!is_integer)
         return &result;
-    const bool is_signed =
-        in.op == vir::Op::Load && (in.flags & vir::VirInsnFlagMs);
+    const bool is_signed = is_load && (in.flags & vir::VirInsnFlagMs);
     values_[v] = &resize(result, type_of(in.type).bits(), is_signed);
     return values_[v];
 }
@@ -1456,7 +1464,7 @@ Value *Translator::value_translate(const vir::Insn &in, uint32_t v)
                                    ConversionOp::Int2Ptr);
     case vir::Op::Load:
         if (in.flags & vir::VirInsnFlagVol)
-            return atomic(in, v);
+            return event(in, v);
         return &load(in);
     case vir::Op::Umulwide: {
         Value &a = use(in.a);
@@ -1469,7 +1477,7 @@ Value *Translator::value_translate(const vir::Insn &in, uint32_t v)
     case vir::Op::Axchg:
     case vir::Op::Axadd:
     case vir::Op::Acas:
-        return atomic(in, v);
+        return event(in, v);
     default:
         if (Value *result = vector_translate(in))
             return result;
@@ -1555,13 +1563,13 @@ void Translator::insn_translate(uint32_t v)
     switch (in.op) {
     case vir::Op::Store:
         if (in.flags & vir::VirInsnFlagVol)
-            atomic(in, v);
+            event(in, v);
         else
             store(in);
         return;
     case vir::Op::Astore:
     case vir::Op::Afence:
-        atomic(in, v);
+        event(in, v);
         return;
     case vir::Op::Barrier: {
         FnAttrs attributes;
@@ -1901,8 +1909,10 @@ void Interface::add(const vir::Function &f, const vir::Unit &u,
             const vir::Insn *value = &f.insns[in.b];
             if (value->op == vir::Op::P2i)
                 value = &f.insns[value->a];
-            if (value->op == vir::Op::Slotaddr)
-                stores_slot_address = true;
+            while (value->op == vir::Op::Ptradd)
+                value = &f.insns[value->a];
+            if (value->op == vir::Op::Slotaddr || value->op == vir::Op::Symaddr)
+                stores_object_address = true;
         }
         if (in.op == vir::Op::Param) {
             const auto [at, added] =

@@ -12,9 +12,10 @@ sig %s2 = () -> none
 func @f %s0 {
 b0:
   v1:i32 = load.4u @g align 4
-  v5:i32 = axadd.4 @h, 1:i32 align 4
+  v5:i32 = axadd.1 @h, 1:i32 align 1
   v3:i32 = load.4u @g align 4
-  v4:i64 = ext.4u v3
+  v2:i32 = sub v3, v1
+  v4:i64 = ext.4u v2
   ret v4
 }
 ; function f after simplify
@@ -30,7 +31,6 @@ sig %s2 = () -> none
 func @f %s0 {
 b0:
   v1:i32 = load.4u @g align 4
-  v5:i32 = axadd.4 @h, 1:i32 align 4
-  v4:i64 = ext.4u v1
-  ret v4
+  v5:i32 = axadd.1 @h, 1:i32 align 1
+  ret 0:i64
 }

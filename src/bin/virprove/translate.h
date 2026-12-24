@@ -78,8 +78,9 @@ struct Interface {
     bool one_width = true; /* every access of both functions has it */
     /* (callee's symbol, "" of an indirect call, and position) where one of them passes a pointer */
     std::set<std::pair<std::string, uint32_t>> pointer_arguments;
-    /* A slot's address in memory: a number there, and another one in each of the two functions. */
-    bool stores_slot_address = false;
+    /* A slot's or symbol's address in memory: a number there, for a slot another one in each function, and
+       the pointer read back may reach a neighbouring object, which the slot or symbol itself may not. */
+    bool stores_object_address = false;
     bool has_i2p = false;
     bool loads_pointer = false;
     bool stores_pointer = false;
