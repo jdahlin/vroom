@@ -38,6 +38,8 @@ class Analysis
        end's unit and no error, lowering into it (lower/).  The number of
        errors */
     uint32_t finish(Optional<cc::Context &> unit, const char *main_path);
+    /* ... of which these are of code there is no rule for yet */
+    uint32_t refusals() const;
 
     /* after finish, with errors or not: the claims -fcxx-dump asks for
        (context/claims.cpp), each part's after a line `#cxx-dump NAME` */

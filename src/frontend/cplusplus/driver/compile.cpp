@@ -277,8 +277,9 @@ class Reporter final : public sema2::DiagnosticSink
     OwnedArray<Added> added;
 };
 
-static void report_failure(pp::Context *p, TokenStream &tokens,
-                           const LoweringFailure &why)
+/* (`o`: a unit the new analysis would have taken but for -g is told so) */
+static void report_failure(const CplusplusCompileOptions *o, pp::Context *p,
+                           TokenStream &tokens, const LoweringFailure &why)
 {
     Reporter reporter(p, tokens.files);
     SourceLocation at = tokens.location(why.at);
@@ -330,6 +331,11 @@ static void report_failure(pp::Context *p, TokenStream &tokens,
         reporter.report(pp::DiagLevelNote, tokens.location(why.parse_at),
                         note.data(), note.size());
     }
+    if (o->old_for_debug_info)
+        pp::diag_closing_note(
+            p, "-g selects vcc's previous C++ analysis; -fsema2 selects the "
+               "one used without -g, whose debug information has functions "
+               "and lines but no variables or types yet");
 }
 
 /* -Wpsabi, found by the code generator: true if it is an error */
@@ -491,7 +497,7 @@ static int pass_lower(const CplusplusCompileOptions *o, pp::Context *p,
     if (!emit_translation_unit(analysis, tokens, c, co->target, why, path,
                                co->rtti != 0, co->inlines_hidden != 0,
                                co->default_visibility)) {
-        report_failure(p, tokens, why);
+        report_failure(o, p, tokens, why);
         cc::ast_builder_close(c);
         return 1;
     }
@@ -525,7 +531,7 @@ static int finish_unit(UnitFrame &f, const UnitProcess &here)
         request.phase() == DumpPhase::None) {
         LoweringFailure why;
         if (!analysis_complete(analysis, why)) {
-            report_failure(here.p, tokens, why);
+            report_failure(o, here.p, tokens, why);
             status = 1;
         }
     }
@@ -628,10 +634,18 @@ static int analyse_translation_unit(
         Reporter reporter(p, tokens.files);
         reporter.messages(diagnostics);
         diagnostics.messages.clear();
+        const bool by_default = !tokens.files.behavior.sema2_notes;
         sema2::Analysis analysis(tree, tokens, parse, diagnostics, reporter,
                                  o->errfd,
                                  tokens.files.behavior.sema2_statistics);
         const uint32_t errors = analysis.finish(unit, o->path);
+        if (by_default && analysis.refusals())
+            pp::diag_closing_note(
+                p, "-fno-sema2 selects vcc's previous C++ analysis, which may "
+                   "or may not take this code");
+        if (!by_default && errors && (o->edition < 20 || o->edition >= 98))
+            pp::diag_closing_note(
+                p, "-fsema2 has the rules of C++20 and later only");
         if (request.phase() == DumpPhase::Analysis)
             analysis.write_claims(
                 {.declarations = request.has(DumpOutput::DeclarationClaims),
@@ -801,6 +815,8 @@ static bool compile_arguments(const CplusplusCompileOptions *o,
         else if (!strcmp(a, "-fsema2") || !strcmp(a, "-fno-sema2"))
             /* (o->sema2 says which) */
             behavior.sema2_notes = a[2] == 's';
+        else if (!strcmp(a, "-faligned-new") || !strcmp(a, "-fno-aligned-new"))
+            behavior.aligned_new = a[2] == 'a';
         else if (is_template_depth(a))
             /* (the driver refused a value that is none) */
             template_depth_value(a, behavior.template_depth);

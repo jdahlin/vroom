@@ -4,7 +4,7 @@ sema2-anonymous-unions-ill-formed.cpp:5:13: error: anonymous union at class scop
 sema2-anonymous-unions-ill-formed.cpp:6:13: error: anonymous union at class scope must not have a storage specifier [class.union.anon]
     6 | struct A2 { mutable union { int a; }; };
       |             ^
-sema2-anonymous-unions-ill-formed.cpp:8:21: error: -fsema2 does not analyse an unnamed class declared with these specifiers yet [class.union.anon]
+sema2-anonymous-unions-ill-formed.cpp:8:21: error: vcc does not analyse an unnamed class declared with these specifiers yet [class.union.anon]
     8 | struct A4 { typedef union { int a; }; };
       |                     ^
 sema2-anonymous-unions-ill-formed.cpp:9:13: error: 'inline' can only appear on functions and non-local variables [dcl.inline]
@@ -88,7 +88,7 @@ sema2-anonymous-unions-ill-formed.cpp:33:13: warning: declaration does not decla
 sema2-anonymous-unions-ill-formed.cpp:35:25: error: anonymous struct cannot contain a private data member [class.union.anon]
    35 | struct D4 { class { int z; }; };
       |                         ^
-sema2-anonymous-unions-ill-formed.cpp:37:13: error: -fsema2 does not analyse an anonymous struct with a base class yet [class.union.anon]
+sema2-anonymous-unions-ill-formed.cpp:37:13: error: vcc does not analyse an anonymous struct with a base class yet [class.union.anon]
    37 | struct D6 { struct : S { int a; }; };
       |             ^
 sema2-anonymous-unions-ill-formed.cpp:38:35: error: functions cannot be declared in an anonymous struct [class.union.anon]
@@ -113,7 +113,7 @@ sema2-anonymous-unions-ill-formed.cpp:46:8: error: call to implicitly-deleted de
    46 | static union { S g6; };
       |        ^         - default constructor of '(unnamed union at sema2-anonymous-unions-ill-formed.cpp:46:8)' is implicitly deleted because variant field 'g6' has a non-trivial default constructor
 sema2-anonymous-unions-ill-formed.cpp:46:18: note: default constructor of '(unnamed union at sema2-anonymous-unions-ill-formed.cpp:46:8)' is implicitly deleted because variant field 'g6' has a non-trivial default constructor
-sema2-anonymous-unions-ill-formed.cpp:47:14: error: -fsema2 does not analyse a dependent or cv-qualified anonymous union variable yet [class.union.anon]
+sema2-anonymous-unions-ill-formed.cpp:47:14: error: vcc does not analyse a dependent or cv-qualified anonymous union variable yet [class.union.anon]
    47 | static const union { int g7; };
       |              ^
 sema2-anonymous-unions-ill-formed.cpp:48:8: error: anonymous unions at namespace or global scope must be declared 'static' [class.union.anon]
@@ -128,7 +128,7 @@ sema2-anonymous-unions-ill-formed.cpp:50:28: error: member of anonymous union re
       |     |
       |     previous declaration is here
 sema2-anonymous-unions-ill-formed.cpp:50:5: note: previous declaration is here
-sema2-anonymous-unions-ill-formed.cpp:52:20: error: -fsema2 does not analyse an anonymous union of a block with a storage class yet [class.union.anon]
+sema2-anonymous-unions-ill-formed.cpp:52:20: error: vcc does not analyse an anonymous union of a block with a storage class yet [class.union.anon]
    52 | void f2() { static union { int a; }; a = 1; } /* SR4: 'a' propagates the refusal */
       |                    ^
 sema2-anonymous-unions-ill-formed.cpp:52:38: error: use of undeclared identifier 'a' [basic.lookup.unqual]
@@ -153,7 +153,7 @@ sema2-anonymous-unions-ill-formed.cpp:57:13: error: call to implicitly-deleted d
    57 | void f7() { union { S s; }; }
       |             ^         - default constructor of '(unnamed union at sema2-anonymous-unions-ill-formed.cpp:57:13)' is implicitly deleted because variant field 's' has a non-trivial default constructor
 sema2-anonymous-unions-ill-formed.cpp:57:23: note: default constructor of '(unnamed union at sema2-anonymous-unions-ill-formed.cpp:57:13)' is implicitly deleted because variant field 's' has a non-trivial default constructor
-sema2-anonymous-unions-ill-formed.cpp:58:20: error: -fsema2 does not analyse an anonymous union of a block with a storage class yet [class.union.anon]
+sema2-anonymous-unions-ill-formed.cpp:58:20: error: vcc does not analyse an anonymous union of a block with a storage class yet [class.union.anon]
    58 | void f8() { extern union { int a; }; }
       |                    ^
 sema2-anonymous-unions-ill-formed.cpp:59:35: error: call to implicitly-deleted default constructor of '(unnamed union at sema2-anonymous-unions-ill-formed.cpp:59:35)' [class.default.ctor]

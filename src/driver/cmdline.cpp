@@ -1651,6 +1651,8 @@ bool is_cxx_argument(const char *a)
         "-fno-sema2",
         "-fms-extensions",
         "-fms-compatibility",
+        "-faligned-new",
+        "-fno-aligned-new",
         "-fchar8_t",
         "-fno-char8_t",
         "-trigraphs",

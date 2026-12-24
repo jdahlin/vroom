@@ -1,7 +1,7 @@
-sema2-refused-member.cpp:6:32: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+sema2-refused-member.cpp:6:32: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
     6 |     typedef int __attribute__((matrix_type(2, 2))) primary_only;
       |                                ^
-sema2-refused-member.cpp:9:32: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+sema2-refused-member.cpp:9:32: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
     9 |     typedef int __attribute__((matrix_type(2, 2))) partial_only;
       |                                ^
 sema2-refused-member.cpp:13:26: error: no member named 'partial_only' in 'S' [basic.lookup.qual]

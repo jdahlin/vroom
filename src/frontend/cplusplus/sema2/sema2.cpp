@@ -112,6 +112,11 @@ uint32_t Analysis::finish(Optional<cc::Context &> unit, const char *main_path)
     return s.context.errors();
 }
 
+uint32_t Analysis::refusals() const
+{
+    return (*state).context.refusals();
+}
+
 void Analysis::write_claims(Claims wanted, common::Buffer *out)
 {
     Context &context = (*state).context;

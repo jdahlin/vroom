@@ -161,7 +161,7 @@ sema2-declaration-rules-ill-formed.cpp:149:18: error: 'E' is a private member of
   149 | using enum Dave::E;
       |                  ^
 sema2-declaration-rules-ill-formed.cpp:148:25: note: implicitly declared private here
-sema2-declaration-rules-ill-formed.cpp:153:20: error: -fsema2 does not analyse this template-declaration of an enumeration yet [temp.mem.enum]
+sema2-declaration-rules-ill-formed.cpp:153:20: error: vcc does not analyse this template-declaration of an enumeration yet [temp.mem.enum]
   153 | template <class T> enum class AA { x };
       |                    ^
 sema2-declaration-rules-ill-formed.cpp:155:12: error: 'n20::A<int>' is not an enumerated type [enum.udecl]

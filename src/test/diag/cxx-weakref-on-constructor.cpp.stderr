@@ -1,4 +1,5 @@
-cxx-weakref-on-constructor.cpp:4:20: error: -fsema2 does not analyse the attribute 'weakref' yet [dcl.attr.grammar]
+cxx-weakref-on-constructor.cpp:4:20: error: vcc does not analyse the attribute 'weakref' yet [dcl.attr.grammar]
     4 |     __attribute__((weakref("target"))) A();
       |                    ^
 1 error generated.
+vcc: note: -fno-sema2 selects vcc's previous C++ analysis, which may or may not take this code

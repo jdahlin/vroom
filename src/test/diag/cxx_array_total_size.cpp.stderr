@@ -1,7 +1,8 @@
-cxx_array_total_size.cpp:3:27: error: -fsema2 does not analyse an array of more than 2^32 - 1 elements yet [dcl.array]
+cxx_array_total_size.cpp:3:27: error: vcc does not analyse an array of more than 2^32 - 1 elements yet [dcl.array]
     3 | typedef int big[1L << 40][1L << 40];
       |                           ^
-cxx_array_total_size.cpp:4:9: error: -fsema2 does not analyse an array of more than 2^32 - 1 elements yet [dcl.array]
+cxx_array_total_size.cpp:4:9: error: vcc does not analyse an array of more than 2^32 - 1 elements yet [dcl.array]
     4 | char ok[1L << 40][1L << 20];
       |         ^
 2 errors generated.
+vcc: note: -fno-sema2 selects vcc's previous C++ analysis, which may or may not take this code

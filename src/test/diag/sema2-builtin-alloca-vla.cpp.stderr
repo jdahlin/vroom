@@ -1,7 +1,7 @@
-sema2-builtin-alloca-vla.cpp:6:34: error: -fsema2 does not analyse lowering __builtin_alloca where a variable length array is in scope yet [expr]
+sema2-builtin-alloca-vla.cpp:6:34: error: vcc does not analyse lowering __builtin_alloca where a variable length array is in scope yet [expr]
     6 | void same(int n) { int a[n]; use(__builtin_alloca(4), a); }
       |                                  ^
-sema2-builtin-alloca-vla.cpp:7:38: error: -fsema2 does not analyse lowering __builtin_alloca where a variable length array is in scope yet [expr]
+sema2-builtin-alloca-vla.cpp:7:38: error: vcc does not analyse lowering __builtin_alloca where a variable length array is in scope yet [expr]
     7 | void nested(int n) { int a[n]; { use(__builtin_alloca(4), a); } }
       |                                      ^
 2 errors generated.

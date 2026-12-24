@@ -118,6 +118,11 @@ class SourceReader
     {
         return tokens.files.behavior.enable_matrix;
     }
+    /* [ext:clang_aligned_new]: not with -fno-aligned-new */
+    bool aligned_new() const
+    {
+        return tokens.files.behavior.aligned_new;
+    }
     void severities_from(DiagnosticConsumer &consumer)
     {
         severities = consumer;

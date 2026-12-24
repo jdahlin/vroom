@@ -36,7 +36,7 @@ Failed Diagnostics::not_yet(Location at, const char *subclause,
 {
     notes_dropped = false;
     DiagnosticText message;
-    format(message, "-fsema2 does not analyse {} yet [{}]", what, subclause);
+    format(message, "vcc does not analyse {} yet [{}]", what, subclause);
     sink.report({.severity = DiagnosticSeverity::Error,
                  .at = source_location(at),
                  .message = message.text()});
