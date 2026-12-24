@@ -2589,6 +2589,9 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         x64_mov(e, d, Xmm0 + 14);
         return;
     }
+    case vir::Op::Vconst:
+        x64_vir_constant_vector_lower(context, i, d);
+        return;
     case vir::Op::Vsplat: {
         std::array<char, 160> s;
         int lane = x64_vir_type_size(vir::type_element(i->type));

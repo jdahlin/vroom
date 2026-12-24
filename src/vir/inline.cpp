@@ -371,6 +371,9 @@ void Splicer::splice(Site &s, uint16_t block_flags, uint32_t *ids)
                 in.c = list;
                 break;
             }
+            case vir::Op::Vconst:
+                in.a = extra(&g->extra[from.a], vir::type_size(from.type) / 4);
+                break;
             case vir::Op::Landingpad:
                 in.a = extra(&g->extra[from.a], 2 + g->extra[from.a + 1]);
                 break;

@@ -162,6 +162,9 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    (vsplat, `vpbroadcast`, `vpblendd`; from 16-, 32- and 64-bit stores; at -O0 and -O1 too, as
    `x86-vector-elements-below-o2`, where a set intrinsic's lanes are separate loads: a 32-byte
    load of narrower stores is not forwarded and stalls);
+   before them, x86-64, `vector-constants` (`vir/pass/vector-constants.cpp`) makes a vector
+   stored or inserted piece by piece from constants (a shuffle table, a literal) one `vconst`,
+   loaded whole from read-only data, and again after the slot copies;
    `slot-address-loads` (`vir/pass/slot-address-loads.cpp`) turns a load
    through a choice of slot addresses (a select or block parameter: an
    inlined function returning a reference to an argument) into a choice of

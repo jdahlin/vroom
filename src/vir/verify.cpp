@@ -462,6 +462,10 @@ static bool verify_lists_in_range_check(vir::VerifyState *v, uint32_t b,
             in->c == 0 || in->c >= ne ||
             static_cast<uint64_t>(in->c) + 3 + f->extra[in->c] > ne;
         break;
+    case vir::Op::Vconst: /* the vector's words */
+        vir_alloc_check_failure_add =
+            in->a == 0 || uint64_t{in->a} + vir::type_size(in->type) / 4 > ne;
+        break;
     case vir::Op::Landingpad: /* flags, the clause count, the clauses */
         vir_alloc_check_failure_add =
             in->a == 0 || static_cast<uint64_t>(in->a) + 2 > ne ||

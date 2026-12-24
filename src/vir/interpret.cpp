@@ -1061,6 +1061,12 @@ bool Machine::vector(const vir::Insn *in, Value a, Value b, Value c, Value *r)
         return false;
     }
     switch (in->op) {
+    case vir::Op::Vconst: {
+        const uint32_t *words = f_->extra + in->a;
+        r->lo = words[0] | static_cast<uint64_t>(words[1]) << 32;
+        r->hi = words[2] | static_cast<uint64_t>(words[3]) << 32;
+        return true;
+    }
     case vir::Op::Vsplat:
         for (uint32_t i = 0; i < n; i++)
             lane_set(r, t, i, a.lo);
@@ -1745,6 +1751,7 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
             return false;
         }
         return true;
+    case vir::Op::Vconst:
     case vir::Op::Vsplat:
     case vir::Op::Vseries:
     case vir::Op::Vicmp:

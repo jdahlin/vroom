@@ -114,6 +114,9 @@ VPRIV bool x64_vir_is_constant_splat(const vir::Function *f,
                                      const vir::Insn *i);
 VPRIV void x64_vir_constant_splat_lower(X64VirContext *context,
                                         const vir::Insn *i, int d);
+/* a vconst: loaded from the function's vector constants */
+VPRIV void x64_vir_constant_vector_lower(X64VirContext *context,
+                                         const vir::Insn *i, int d);
 VPRIV bool x64_vir_value_immediate(const vir::Function *f, uint32_t v,
                                    int64_t *value);
 /* VIR bounds the whole frame below 1 GiB. Offsets inside the slot fit

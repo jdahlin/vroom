@@ -247,6 +247,11 @@ static const VirbuildPass virbuild_passes[] = {
      .flags = 0,
      .vir = vir::pass_find("aggregate-copy",
                            14)}, /* vir/pass/aggregate-copy.cpp */
+    /* ... from constants: loaded from read-only data (vir/pass/vector-constants.cpp) */
+    {.name = "vector-constants",
+     .run = nullptr,
+     .flags = VirbuildPassFlagTargetX64 | VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("vector-constants", 16)},
     /* a vector loaded from a slot its element stores have just filled is built from the values
        (the set intrinsics): the slot is then only stored to, for promote-again */
     {.name = "vector-elements",
@@ -285,6 +290,11 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("overwritten-stores", 18)},
+    /* (the slots that the copies above made followable) */
+    {.name = "vector-constants-again",
+     .run = nullptr,
+     .flags = VirbuildPassFlagTargetX64 | VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("vector-constants", 16)},
     /* two floats stored and read back as one 8-byte value are joined in a register
        (vir/pass/pair-loads.cpp) */
     {.name = "pair-loads",

@@ -352,6 +352,50 @@ VPRIV void x64_vir_constant_splat_lower(X64VirContext *context,
     x64_vir_text_append(context, text.data());
 }
 
+VPRIV void x64_vir_constant_vector_lower(X64VirContext *context,
+                                         const vir::Insn *i, int d)
+{
+    X64LoweringContext *x64 = context->context->x64_context;
+    X64LoweringContext::VectorConstant constant = {
+        .words = {}, .bytes = vir::type_size(i->type)};
+    const uint32_t count = constant.bytes / 4;
+    for (uint32_t w = 0; w < count; w++)
+        constant.words[w] = context->function->extra[i->a + w];
+    uint32_t k = 0;
+    while (k < x64->vector_pool_count &&
+           (x64->vector_pool[k].bytes != constant.bytes ||
+            x64->vector_pool[k].words != constant.words))
+        k++;
+    std::array<char, 480> text = {};
+    size_t n = 0;
+    std::array<char, 40> place = {};
+    if (x64->winframe || k == x64->vector_pool.size()) {
+        /* (no pool in a Windows frame, or a full one: beside the code) */
+        n = static_cast<size_t>(
+            snprintf(text.data(), text.size(), "\tjmp\t2f\n1:\n"));
+        for (uint32_t w = 0; w < count; w++)
+            n += static_cast<size_t>(snprintf(text.data() + n, text.size() - n,
+                                              "\t.long\t0x%x\n",
+                                              constant.words[w]));
+        n += static_cast<size_t>(
+            snprintf(text.data() + n, text.size() - n, "2:\n"));
+        snprintf(place.data(), place.size(), "1b");
+    } else {
+        if (k == x64->vector_pool_count)
+            x64->vector_pool[x64->vector_pool_count++] = constant;
+        snprintf(place.data(), place.size(), ".LCPV%u_%u",
+                 context->context->walk_state->function_symbol, k);
+    }
+    const char *load = "movups", *bank = "xmm";
+    if (constant.bytes == 32)
+        load = "vmovups", bank = "ymm";
+    else if (constant.bytes == 64)
+        load = "vmovups", bank = "zmm";
+    snprintf(text.data() + n, text.size() - n, "\t%s\t%s(%%rip), %%%s%d\n",
+             load, place.data(), bank, x64_vector_index(d));
+    x64_vir_text_append(context, text.data());
+}
+
 VPRIV void x64_vir_constant_materialize(X64VirContext *context, uint8_t dst,
                                         uint32_t v)
 {

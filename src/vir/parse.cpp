@@ -1677,6 +1677,17 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
         in.b = vir::parse_unsigned_expect(p, "the piece", 0xffff);
         break;
     }
+    case vir::VirFormVconst: {
+        std::array<uint32_t, 16> words = {};
+        const uint32_t n = vir::type_size(in.type) / 4;
+        for (uint32_t k = 0; k < n && k < words.size(); k++) {
+            if (k)
+                vir::parse_punctuation_expect(p, ',');
+            words[k] = vir::parse_unsigned_expect(p, "a word", UINT32_MAX);
+        }
+        in.a = vir::extra_add(&p->function, words.data(), n);
+        break;
+    }
     case vir::VirFormTls: {
         vir::ParseToken *s = vir::parse_token_kind_expect(
             p, vir::VirParseTokenSym, "a symbol (@name)");

@@ -150,6 +150,7 @@ static bool x64_vir_high_vectors_fit(vir::Function *f)
         case vir::Op::Store:
         case vir::Op::X86Dot:
         case vir::Op::Vsplat:
+        case vir::Op::Vconst:
             break;
         case vir::Op::X86:
             if (!result && vir::type_is_vector(in.type))

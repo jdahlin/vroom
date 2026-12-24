@@ -2156,6 +2156,21 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
                 static_cast<unsigned long long>(context->float_pool[k]));
         common::vtext_string_append(b, "\t.popsection\n");
     }
+    /* the vector constants (VIR's vconst), merged by size as well */
+    for (uint32_t k = 0; k < context->vector_pool_count; k++) {
+        const X64LoweringContext::VectorConstant &constant =
+            context->vector_pool[k];
+        common::vtext_format_append(
+            b,
+            "\t.pushsection\t.rodata.cst%u,\"aM\",@progbits,%u\n"
+            "\t.p2align\t%d\n.LCPV%u_%u:\n",
+            constant.bytes, constant.bytes, std::countr_zero(constant.bytes), s,
+            k);
+        for (uint32_t w = 0; w < constant.bytes / 4; w++)
+            common::vtext_format_append(b, "\t.long\t0x%x\n",
+                                        constant.words[w]);
+        common::vtext_string_append(b, "\t.popsection\n");
+    }
     if (cfi && x64_eh_wanted(e)) {
         common::vtext_string_append(
             b, "\t.pushsection\t.gcc_except_table,\"a\",@progbits\n");

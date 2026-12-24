@@ -249,6 +249,8 @@ enum class Op : uint8_t {
         109, /* a rotated left by b, a constant in 1 .. width - 1 (the rotate-form pass) */
     X87 =
         108, /* x86-64's x87 long double, in 16-byte objects at addresses (SPEC-vir.md 7.6.3); c: VIR_X87_* */
+    Vconst =
+        110, /* x86-64: a constant vector: a is [its 32-bit words, low first] in extra */
     TargetFirst = 128, /* 128-255: target instructions introduced by lowering */
 };
 inline constexpr uint32_t op_count = 256;
@@ -791,6 +793,7 @@ enum { /* text forms, 11.4 */
        VirFormConst,
        VirFormBparam,
        VirFormTls,
+       VirFormVconst,     /* `vconst w0, w1, ...` */
        VirFormInvoke,     /* call's, then `-> bN unwind bM` */
        VirFormLandingpad, /* `landingpad [cleanup] [catch @T | catch 0]...` */
        VirFormSymbol      /* `ehtypeid @T` */

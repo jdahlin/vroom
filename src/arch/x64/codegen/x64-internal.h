@@ -230,6 +230,13 @@ struct X64LoweringContext {
     /* the function's floating-point constants, X64OpFld's pool (printed after it) */
     std::array<uint64_t, 64> float_pool{};
     uint32_t float_pool_count{};
+    /* its vector constants (VIR's vconst), printed after it: 16, 32 or 64 bytes each */
+    struct VectorConstant {
+        std::array<uint32_t, 16> words;
+        uint32_t bytes;
+    };
+    std::array<VectorConstant, 64> vector_pool{};
+    uint32_t vector_pool_count{};
     bool
         red_zone{}; /* frame.cpp: the locals below rsp, which never moves (no subq, no movq %rbp, %rsp) */
     uint32_t return_label{}; /* the label of the epilogue at the end */

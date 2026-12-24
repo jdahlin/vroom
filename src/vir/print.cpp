@@ -624,6 +624,17 @@ static void print_insn_append(vir::PrintState *p, const vir::Insn *in,
         else
             vir::print_append_format(p, "param %u.%u", in->a, in->b);
         return;
+    case vir::VirFormVconst: {
+        const uint32_t n = vir::type_size(in->type) / 4;
+        vir::print_append(p, "vconst");
+        for (uint32_t k = 0;
+             k < n && uint64_t{in->a} + n <= p->function->extra_count; k++) {
+            if (k)
+                vir::print_append(p, ",");
+            vir::print_append_format(p, " 0x%x", p->function->extra[in->a + k]);
+        }
+        return;
+    }
     case vir::VirFormTls:
         vir::print_append_format(p, "tlsaddr ");
         vir::print_symbol_append(p, in->a, 0);
