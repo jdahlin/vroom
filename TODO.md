@@ -273,6 +273,13 @@ by its effect, whoever found it and however sure it is.
 
 ## Test infrastructure
 
+- [ ] **T-sema2-later-editions No run judges the C++23 and later programs of `cxx/run` under sema2.**  `vtest
+  sema2-programs`, and `sema2-run` with it, takes C++20 programs only: `class.copy.elision-deduced-return`,
+  `expr.const-immediate-in-constant-initializer`, `expr.prim.lambda.static-attributes`, `sema2-auto-decay-copy`,
+  `sema2-constexpr-without-constant-result`, `sema2-explicit-object-assignment`, `sema2-explicit-object-parameters`,
+  `sema2-several-subscripts`.  A row of `cxx/sema2/programs.tsv` for one of them (`class.copy.elision-deduced-return`)
+  is guarded by nothing, and `--bless` drops it.  *Validate:* `vtest sema2-programs` lists them, and `--bless` keeps
+  their rows.
 - [ ] **T-bisect-followups `-fvir-bisect-*` and the libstdc++ lookup, from PR 1396's review.**  The bisect counter is keyed
   by function name (two functions of one name on a thread share it: reset it per function run); the name is
   truncated to 129 bytes; slot promotion counts a slot before `fields_find` rejects it.  `libstdcxx_for_triple`
