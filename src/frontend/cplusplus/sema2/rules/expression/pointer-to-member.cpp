@@ -414,12 +414,6 @@ Analysed<Expression> ExpressionRules::member_pointer_cast(Location at,
         return new (context) ConversionExpression(
             at, value, result, ConversionKind::Identity, kinds);
     if (by_static) {
-        if (from)
-            if (auto c = to.class_type().as_class())
-                if (Checked made =
-                        TemplateRules(context).complete(to.class_type());
-                    !made)
-                    return made.failure();
         auto classified = ConversionRules(context).classify_member_pointer(
             value, value.type(), result);
         if (!classified)
@@ -451,6 +445,10 @@ Analysed<Expression> ExpressionRules::member_pointer_cast(Location at,
                                "away constness");
     auto derived = from->class_type().as_class();
     auto base = to.class_type().as_class();
+    if (by_static && derived && base && !(*derived == *base))
+        if (Checked made = TemplateRules(context).complete(from->class_type());
+            !made)
+            return made.failure();
     /* [expr.static.cast]/12: from a derived class's to a base class's, the
        members' types the same but for added cv-qualifiers */
     if (by_static && derived && base && derived->derives_from(*base) &&

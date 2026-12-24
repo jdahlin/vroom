@@ -127,11 +127,14 @@ struct QualifyingScalar {
 /* (`object`: of the object of a class member access, where the first name is
    looked up first, [basic.lookup.classref]/4; `declarator`: a declarator-id's, whose nested classes are named as in
    the member declared, [class.access]/6; `scalar`: a pseudo-destructor's,
-   whose last name may be a scalar type's: no region then) */
+   whose last name may be a scalar type's: no region then;
+   `members_searched`: a member of the class named last is looked up, so that
+   class is instantiated, [temp.inst]/2) */
 Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
                               bool declarator = false,
                               Optional<QualifyingScalar &> scalar = none_value,
-                              Optional<Type> object = none_value);
+                              Optional<Type> object = none_value,
+                              bool members_searched = true);
 
 /* [class.qual]/2: `found`, looked up in `c`, is its injected-class-name (no
    base's) */
