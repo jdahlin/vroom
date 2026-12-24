@@ -39,6 +39,10 @@ What is open is in [TODO.md](../TODO.md); the source tree is described in [src/R
 - [PLAN-cxx-prefix.md](PLAN-cxx-prefix.md): Sharing a header prefix between C++ files
 - [PLAN-pch.md](PLAN-pch.md): Precompiled headers with clang's command line
 
+## Rust front end
+
+- [PLAN-rust.md](PLAN-rust.md): Rust front end: a first subset, then Rust's own core library (steps R0-R7)
+
 ## VIR and code generation
 
 - [SPEC-vir.md](SPEC-vir.md): VIR 1.0 specification

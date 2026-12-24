@@ -596,8 +596,7 @@ Analysed<Optional<Expression>> ClassDeduction::constraint(Template guide)
     (void)TemplateRules(context).enclose(guide, substitution);
     substitution.outside(*from->scope().owner()->as_class(),
                          guide.pattern()->as_function()->return_type());
-    Restore<uint32_t> unevaluated(context.within.unevaluated,
-                                  context.within.unevaluated + 1);
+    Deeper unevaluated(context.within.unevaluated);
     auto made = substitution.expression(*constructors);
     if (!made)
         return made.failure();

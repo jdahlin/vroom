@@ -1,0 +1,12 @@
+matches.rs:9:11: error: non-exhaustive patterns: `Green` not covered [E0004]
+    9 |     match c {
+      |           ^
+matches.rs:13:11: error: non-exhaustive patterns: some values are not covered [E0004]
+   13 |     match 5u8 {
+      |           ^
+matches.rs:17:11: error: non-exhaustive patterns: some values are not covered [E0004]
+   17 |     match (true, Some(1)) {
+      |           ^
+matches.rs:21:9: error: refutable pattern in local binding [E0005]
+   21 |     let Some(x) = Some(1);
+      |         ^

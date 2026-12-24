@@ -71,6 +71,7 @@ foreach(g frontend/cplusplus/*/*.cpp frontend/cplusplus/parser/*/*.cpp
   list(APPEND cplusplus_SRC ${part})
 endforeach()
 list(REMOVE_ITEM cplusplus_SRC ${cxxlower_SRC})
+vcc_glob(rust_SRC frontend/rust/*.cpp)
 # the ELF linker's parts, in the order ld/ld.cpp includes them
 file(STRINGS "${SRC}/ld/ld.cpp" ld_includes REGEX "^#include \"[^\"]*\\.cpp\"$")
 set(ld_SRC "")

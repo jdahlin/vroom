@@ -112,7 +112,7 @@ Analysed<Function> DeclarationRules::function_defined(
         if (!nominated)
             return nominated.failure();
         target = *nominated;
-        context.access_from = target;
+        context.used_by.region = target;
         /* (a specialization's own is counted once its function is chosen) */
         if (!head && specialization_heads == 0)
             if (Checked counted = template_headers(target, false, qualified_id);
@@ -197,7 +197,7 @@ Analysed<Function> DeclarationRules::function_defined(
     auto function = function_declaration(*meaning, meaning->type, specifiers);
     if (!function)
         return function.failure();
-    context.access_as = *function;
+    context.used_by.entity = *function;
     bool redeclared = context.scope().last() == last;
     /* (a hidden friend it defines was declared before too) */
     if (qualified_id && function->where() == context.location(meaning->id)) {

@@ -164,8 +164,7 @@ Analysed<Expression> DeclarationRules::clause_expression(SyntaxElement written,
         !syntax::expression_operands(written, &and_, &operands)) {
         ImpliedChecks implied(context, context.obligations);
         /* [temp.pre]/9, [temp.concept]/6: "an unevaluated operand" */
-        Restore<uint32_t> operand_of(context.within.unevaluated,
-                                     context.within.unevaluated + 1);
+        Deeper operand_of(context.within.unevaluated);
         auto atom = ExpressionRules(context, true).expression(written);
         if (!atom)
             return atom;

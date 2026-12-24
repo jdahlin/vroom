@@ -1,0 +1,3 @@
+macro-rules.rs:3:34: error: repetition matches empty token tree
+    3 | macro_rules! empty_repetition { ($($v:vis)*) => { 1 }; }
+      |                                  ^

@@ -976,7 +976,12 @@ Analysed<Expression> ExpressionRules::unqualified_call(const WrittenCall &call)
         if (*builtin)
             return **builtin;
     }
-    if (dependent_arguments && !call.parenthesized &&
+    /* [basic.lookup.argdep]/3: nothing is looked up by the arguments where a
+       class member is found: (f)() is f() */
+    bool as_name = !call.parenthesized;
+    if (auto first = found.first())
+        as_name = as_name || first->scope().kind() == ScopeKind::Class;
+    if (dependent_arguments && as_name &&
         (found.empty() || found.first()->as_function() ||
          found.first()->as_template()))
         return waiting_call(call, name, found);

@@ -421,8 +421,8 @@ void DeclarationRules::friend_member(SyntaxElement written, SyntaxElement id,
                                          befriended))
         return;
     if (of_region)
-        context.access_from = *region;
-    context.access_as = befriended;
+        context.used_by.region = *region;
+    context.used_by.entity = befriended;
     if (flags.inline_)
         befriended.mark_inline(context);
     befriended.add_symbol_attributes(context, meaning->effects.symbol);

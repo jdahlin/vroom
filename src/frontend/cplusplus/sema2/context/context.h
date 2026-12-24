@@ -497,12 +497,18 @@ class Context : public Diagnostics
     /* ... the first of them a template-head named, checked with those of
        the declaration after it */
     Optional<uint32_t> head_access;
-    /* ... that entity, a function (a class's friend perhaps), and the
-       region of the class it is a member of; [temp.deduct]/8: the template
-       whose declaration is being substituted into, names used from it for a
-       class it is a friend of */
-    Optional<Declaration> access_as;
-    Optional<Scope> access_from;
+    struct UsedBy {
+        /* ... that entity, a function (a class's friend perhaps);
+           [temp.deduct]/8: the template whose declaration is being
+           substituted into, names used from it for a class it is a friend
+           of */
+        Optional<Declaration> entity;
+        /* the region of the class it is a member of */
+        Optional<Scope> region;
+    };
+    /* (set as the declaration is analysed, for the DeferredAccessCheck around
+       it, which puts it back) */
+    UsedBy used_by;
     /* [impl.clang]: the classes of the parameters being copy-initialized by
        a constructor: one that needs a copy of its own parameter's class
        never ends */
@@ -793,6 +799,11 @@ class Context : public Diagnostics
         /* [dcl.typedef]/6: the type an earlier declaration gave the
            typedef-name declared as `type` */
         Optional<Type> redeclares = none_value;
+        /* [temp.variadic]/5: written in the pattern of an expansion that
+           names packs `type` does: of each element.  (Of a requirement; a
+           signature's is not asked: its substitution ends at the first
+           element that fails, [temp.deduct]/7, before the next one's) */
+        bool expanded = false;
     };
     OwnedArray<Obliged> obligations;
     /* [temp.names]/7: in a class template's member declaration or a

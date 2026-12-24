@@ -252,6 +252,7 @@ bool language_known(const char *lang)
                                       "assembler",
                                       "assembler-with-cpp",
                                       "none",
+                                      "rust",
                                       "objective-c",
                                       "objc-cpp-output",
                                       "objective-c-cpp-output",
@@ -304,6 +305,7 @@ bool handle_language_x(Job *job, const char *, const char *lang)
     } else if (!job->cxx_given) {
         job->cxx = 0;
     }
+    job->rust = static_cast<int>(!strcmp(lang, "rust"));
     job->raw_assembler = static_cast<int>(!strcmp(lang, "assembler"));
     job->language_given = strcmp(lang, "none") != 0;
     if (!job->language_given)
@@ -1593,7 +1595,7 @@ bool input_is_source(const char *a)
 {
     static constexpr auto sfx = std::to_array<const char *const>(
         {".c", ".h", ".i", ".S", ".s", ".sx", ".dts", ".cp", ".cpp", ".cc",
-         ".cxx", ".c++", ".C", ".hpp", ".hh", ".hxx", ".ii"});
+         ".cxx", ".c++", ".C", ".hpp", ".hh", ".hxx", ".ii", ".rs"});
     return matching_suffix(a, sfx) != nullptr;
 }
 
@@ -1693,6 +1695,8 @@ bool parse_input_file(Job *job, const char *a)
         job->asm_mode = 1;
     if (l > 2 && !strcmp(a + l - 2, ".s") && job->raw_assembler < 0)
         job->raw_assembler = 1;
+    if (!job->language_given)
+        job->rust = l > 3 && !strcmp(a + l - 3, ".rs");
     if (!job->language_given && has_cxx_suffix(a) && !(job->cxx > 0))
         job->cxx = -1;
     return true;

@@ -18,9 +18,9 @@ namespace cplusplus::sema2
 /* [class.access]/6: "All access controls ... affect the ability to access
    a class member name from the declaration of a particular entity, including
    parts of the declaration preceding the name of the entity being
-   declared": while a declaration's decl-specifiers and declarator are read, up to `collected`, the uses of inaccessible names are kept, and
-   checked at its end as the entity's `Context::access_as` and `access_from`
-   say it declares */
+   declared": while a declaration's decl-specifiers and declarator are read,
+   up to `collected`, the uses of inaccessible names are kept, and checked at
+   its end as those of the entity that `Context::used_by` says it declares */
 class DeferredAccessCheck
 {
   public:
@@ -36,10 +36,9 @@ class DeferredAccessCheck
 
   private:
     Context &context;
-    bool deferring;
+    Restore<Context::UsedBy> used_by;
+    Restore<bool> deferring;
     uint32_t first;
-    Optional<Declaration> as;
-    Optional<Scope> from;
 };
 
 /* a class's members and an instantiation made while a declaration's names
