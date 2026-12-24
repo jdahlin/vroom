@@ -1176,6 +1176,17 @@ static bool pointer_may_be_to_frame(const vir::Function *f, uint32_t p)
            op != vir::Op::Symaddr && op != vir::Op::Call;
 }
 
+/* in puts zero into the upper 8 bytes of a vector of 16, which takes no register for it */
+VPRIV bool vir_clears_upper_lane(const vir::Function *f, const vir::Insn &in)
+{
+    if (in.op != vir::Op::Vinsert || in.c != 1 ||
+        vir::type_size(vir::type_element(in.type)) != 8)
+        return false;
+    const vir::Insn &upper = f->insns[in.b];
+    return (upper.op == vir::Op::Iconst || upper.op == vir::Op::Fconst) &&
+           !x64_vir_constant_bits(&upper);
+}
+
 VPRIV bool vir_value_dies_at_reader(X64VirContext *context, uint32_t b,
                                     uint32_t v)
 {

@@ -2942,9 +2942,19 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             op = "cmppd";
         }
         std::array<char, 300> text;
+        int left = a, right = c;
+        if (swap)
+            std::swap(left, right);
+        if (cc != 7 && (d != right || left == right)) {
+            x64_mov(e, d, left);
+            snprintf(text.data(), sizeof text, "\t%s $%d, %%xmm%d, %%xmm%d\n",
+                     op, pred, right - Xmm0, d - Xmm0);
+            x64_vir_text_append(context, text.data());
+            return;
+        }
         snprintf(text.data(), sizeof text,
                  "\tmovaps %%xmm%d, %%xmm14\n\t%s $%d, %%xmm%d, %%xmm14\n",
-                 (swap ? c : a) - Xmm0, op, pred, (swap ? a : c) - Xmm0);
+                 left - Xmm0, op, pred, right - Xmm0);
         x64_vir_text_append(context, text.data());
         if (cc == 7) {
             snprintf(text.data(), sizeof text,
@@ -3152,12 +3162,17 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         } else {
             perm = 228;
         }
-        int64_t k = 0;
 
         /* zero into the upper 64-bit lane: movq keeps the lower and clears
-		 * it (the zero extension of an 8-byte load) */
-        if (width == 8 && i->c &&
-            x64_vir_value_immediate(context->function, i->b, &k) && !k) {
+		 * it, as the movsd of an 8-byte load did already */
+        if (x64::vir_clears_upper_lane(context->function, *i)) {
+            const vir::Insn &low = context->function->insns[i->a];
+            if (low.op == vir::Op::Vsplat && i->a + 1 == v &&
+                context->uses[i->a] == 1 &&
+                context->function->insns[low.a].op == vir::Op::Load) {
+                x64_mov(e, d, a);
+                return;
+            }
             snprintf(text.data(), sizeof text, "\tmovq\t%%xmm%d, %%xmm%d\n",
                      a - Xmm0, d - Xmm0);
             x64_vir_text_append(context, text.data());

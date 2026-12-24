@@ -711,6 +711,13 @@ static const VirbuildPass virbuild_passes[] = {
      .flags = VirbuildPassFlagEveryLevel | VirbuildPassFlagTargetX64,
      .vir = vir::pass_find("float-extremes",
                            14)}, /* vir/pass/float-extremes.cpp */
+    /* two chained compares of the smaller and larger of floats that are side by side in memory: one
+       of two lanes (vir/pass/pair-compares.cpp); behind float-extremes, in front of load-sink,
+       which takes the scalar loads into their readers */
+    {.name = "pair-compares",
+     .run = nullptr,
+     .flags = VirbuildPassFlagTargetX64,
+     .vir = vir::pass_find("pair-compares", 13)},
     /* a load next to its one reader, which reads the memory itself: after the passes that move or
        share addresses and loads */
     {.name = "load-sink",

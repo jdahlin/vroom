@@ -360,6 +360,8 @@ VPRIV bool vir_shift_is_narrow(X64VirContext *context31, uint32_t b, uint32_t v,
 VPRIV uint32_t vir_rmw_match(X64VirContext *context32, uint32_t b, uint32_t v);
 /* folds.cpp: value v's register is read by one instruction alone (its one use, or the one use
    of the trunc that is its one use), never from a spill slot */
+/* (vir/folds.cpp) */
+VPRIV bool vir_clears_upper_lane(const vir::Function *f, const vir::Insn &in);
 VPRIV bool vir_value_dies_at_reader(X64VirContext *context33, uint32_t b,
                                     uint32_t v);
 } // namespace x64

@@ -1,0 +1,40 @@
+; PASSES: canon,pair-compares
+; CHANGES: yes
+; `<=`: the condition is that of the lanes
+vir 1
+target x86_64-linux
+sig %s = (int, int) -> int
+func @f %s {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  naL:f32 = load.4 v0 align 4
+  nbL:f32 = load.4 v1 align 4
+  nL:f32 = fmax naL, nbL
+  naRp:ptr = ptradd v0, 8
+  naR:f32 = load.4 naRp align 4
+  nbRp:ptr = ptradd v1, 8
+  nbR:f32 = load.4 nbRp align 4
+  nR:f32 = fmin naR, nbR
+  naTp:ptr = ptradd v0, 4
+  naT:f32 = load.4 naTp align 4
+  nbTp:ptr = ptradd v1, 4
+  nbT:f32 = load.4 nbTp align 4
+  nT:f32 = fmax naT, nbT
+  naBp:ptr = ptradd v0, 12
+  naB:f32 = load.4 naBp align 4
+  nbBp:ptr = ptradd v1, 12
+  nbB:f32 = load.4 nbBp align 4
+  nB:f32 = fmin naB, nbB
+  v2:i32 = fcmp.ole nL, nR
+  brif v2, b1, b3
+b1:
+  v3:i32 = fcmp.ole nT, nB
+  brif v3, b2, b3
+b2:
+  v4:i64 = iconst 1
+  ret v4
+b3:
+  v5:i64 = iconst 0
+  ret v5
+}
