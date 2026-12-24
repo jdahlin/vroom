@@ -988,13 +988,7 @@ AnalysisResult SemanticAnalysis::generic_lambda(SyntaxRef n, SyntaxRef list,
     });
     /* [dcl.fct.default]/4: the trailing parameters with a default
        argument */
-    uint32_t defaults = 0;
-    for (const ParameterMeaning &x : call_parameters) {
-        if (!x.default_argument)
-            defaults = 0;
-        else
-            defaults++;
-    }
+    const uint32_t defaults = trailing_default_arguments(call_parameters);
     /* (as lambda_default_arguments: the mangled name of such a lambda in a
        specialization is not clang's yet) */
     /* (a lambda in one may capture what a default argument may not

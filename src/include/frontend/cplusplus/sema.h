@@ -5930,6 +5930,8 @@ class SemanticAnalysis
     /* [dcl.fct.default]: the default arguments of function_parameters,
        which the declaration n of the function f gives it (specialization:
        f a function template's specialization, its template's) */
+    uint32_t trailing_default_arguments(
+        const OwnedArray<ParameterMeaning> &parameters) const;
     AnalysisResult default_arguments(SyntaxRef n, sema::Declared f_declared,
                                      Entity::Kind kind,
                                      bool specialization = false);
