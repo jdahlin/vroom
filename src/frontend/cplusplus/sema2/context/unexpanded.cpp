@@ -95,6 +95,40 @@ void unexpanded_packs(const Context &context, Statement pattern,
     visit(pattern);
 }
 
+/* those a generic lambda's template-head and requires-clauses name, but for
+   the head's own */
+static void in_head(const Context &context, Template of, UnexpandedPacks &packs)
+{
+    UnexpandedPacks named;
+    named.every = packs.every;
+    for (TemplateParameter parameter : of.parameters()) {
+        if (parameter.kind == TemplateParameterKind::NonType)
+            unexpanded_packs(context, context.bound_type(parameter.type),
+                             named);
+        if (parameter.type_constraint)
+            unexpanded_packs(
+                context, context.expression(*parameter.type_constraint), named);
+        if (!parameter.default_argument)
+            continue;
+        if (parameter.default_value)
+            unexpanded_packs(
+                context, context.expression(*parameter.default_value), named);
+        else if (parameter.kind != TemplateParameterKind::NonType &&
+                 !parameter.default_template)
+            unexpanded_packs(context,
+                             context.bound_type(parameter.default_type), named);
+    }
+    for (Optional<Expression> clause :
+         {of.requires_clause(), of.trailing_requires_clause()})
+        if (clause)
+            unexpanded_packs(context, *clause, named);
+    for (const UnexpandedPack &pack : named)
+        if (pack.variable)
+            add(packs, *pack.variable);
+        else if (pack.parameter->depth < of.depth())
+            add(packs, *pack.parameter);
+}
+
 /* [temp.variadic]/5: a lambda-expression's: of its captures (one with an
    ellipsis is an expansion of its own), its lambda-declarator and its
    body */
@@ -110,6 +144,9 @@ static void in_lambda(const Context &context, Class type,
         if (!capture.kind.expansion || packs.every)
             unexpanded_packs(context, capture.initializer, inside);
     }
+    if (auto call = closure.call_operator())
+        if (auto of = call->as_template())
+            in_head(context, *of, inside);
     if (auto call = closure.call_function()) {
         for (Parameter parameter : call->parameters())
             unexpanded_packs(context, parameter.type, inside);

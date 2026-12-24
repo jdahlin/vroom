@@ -875,8 +875,10 @@ Optional<Function> Context::hidden_friend(Scope target, Name name,
         auto function = Declaration(storage, *d).as_function();
         /* ([temp.friend]/9: a constrained one is its class's alone, and a
            class template's definition declares nothing before a
-           specialization of it) */
+           specialization of it; nor is a function template's explicit
+           specialization declared before) */
         if (function && function->parameters() == parameters &&
+            !function->specialization() &&
             !function->trailing_requires_clause() &&
             !function->is_befriended_pattern())
             return function;

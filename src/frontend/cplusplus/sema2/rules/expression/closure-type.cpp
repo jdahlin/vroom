@@ -72,7 +72,7 @@ Analysed<Expression> LambdaRules::instantiated(Location at, Closure from,
     Class made_class =
         context.declare_closure(at, context.enclosing_function());
     Closure closure = *made_class.closure();
-    context.closure_pattern(closure, from);
+    context.closure_pattern(closure, from, substitution.at_element());
     if (from.has_lambda_capture())
         context.closure_written_captures(closure, from.capture_default());
     if (from.is_written_constexpr())
@@ -211,6 +211,9 @@ bool TemplateRules::enclose(Closure closure, Substitution &substitution)
     if (!pattern)
         return false;
     substitution.current_instantiation(pattern->type(), closure.type());
+    /* (the innermost's expansion is the one its packs are in) */
+    if (!substitution.element)
+        substitution.element = closure.element();
     /* (a capture made in the instantiation alone is after the others) */
     Optional<CaptureIndex> made = closure.first_capture();
     for (Optional<CaptureIndex> c = pattern->first_capture(); c;

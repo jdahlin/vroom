@@ -38,3 +38,13 @@ SemaCXX/builtin_vectorelements.cpp:54 as line 49
 SemaCXX/builtin_vectorelements.cpp:58 as line 49
 SemaCXX/builtin-type-order.cpp:82 clang 23 has no __builtin_type_order: the call of the function whose static_assert uses it is no constant expression where the parse keeps its body as tokens
 SemaCXX/member-enum-declarations.cpp:85 the note "in instantiation of template class" S3<char>: clang gives it with the -Wconstant-conversion warning of line 83, before the error, so its record does not list it with the error
+SemaCXX/paren-list-agg-init.cpp:444 the member initializer a({1, 2}) of a class template's constructor initializes the first element of the aggregate; the test expects no error (GH176161), clang 23 loses the inner list at instantiation, and its constant evaluation then fails
+SemaCXX/paren-list-agg-init.cpp:445 as line 444
+SemaCXX/paren-list-agg-init.cpp:446 as line 444
+SemaCXX/paren-list-agg-init.cpp:447 as line 444
+SemaCXX/paren-list-agg-init.cpp:456 arr(1, 2) of an array member in a class template's constructor: the test expects no error (GH176161), clang 23 initializes the elements left again from the array
+SemaCXX/paren-list-agg-init.cpp:458 as line 456
+SemaCXX/paren-list-agg-init.cpp:459 as line 456
+SemaCXX/paren-list-agg-init.cpp:467 u('a') of a union member: as line 444
+SemaCXX/paren-list-agg-init.cpp:477 m({{1}, {2}}) of a nested aggregate: as line 444
+SemaCXX/paren-list-agg-init.cpp:478 as line 477

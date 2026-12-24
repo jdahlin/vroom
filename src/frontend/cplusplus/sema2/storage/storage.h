@@ -265,6 +265,9 @@ struct ClosureRecord {
     Optional<DeclarationIndex> context;
     uint32_t default_argument_of = 0;
     Optional<ClosureIndex> previous, pattern;
+    /* [temp.variadic]/7: one made of `pattern` for an element of the packs
+       of an expansion around it: which */
+    Optional<uint32_t> element;
     /* the first closure type of its context (none: this one) */
     Optional<ClosureIndex> first_in_context;
 };

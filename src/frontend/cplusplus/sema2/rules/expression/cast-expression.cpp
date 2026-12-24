@@ -262,9 +262,26 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
     }
     /* [expr.static.cast]/4 Note 2: an array is direct-initialized from
        the operand ([dcl.init.aggr]) */
+    if (to.as_array() && by_static) {
+        InitializationRules initialization(
+            context, {.kind = InitializedEntity::Kind::Temporary, .place = at});
+        ScratchFrame<Expression> values(context.scratch);
+        /* [impl.clang]: not from a string literal */
+        if (operand.type().as_array()) {
+            auto decayed = initialization.pointer_value(operand);
+            if (!decayed)
+                return decayed.failure();
+            operand = *decayed;
+        }
+        values.append(operand);
+        Diagnostics::Trap trap(context);
+        auto made = initialization.direct_initialize(to, at, values);
+        if (made || made.failure().why != Failure::Diagnosed)
+            return made;
+        trap.answered();
+    }
     if (to.as_array() || to.as_function_type())
-        return context.not_yet(at, "expr.static.cast",
-                               "a cast to an array or function type");
+        return no_cast(at, kinds, operand, to);
     if (auto c = to.as_class()) {
         if (!by_static)
             return no_cast(at, kinds, operand, to);

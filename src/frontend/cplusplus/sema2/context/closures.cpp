@@ -93,8 +93,10 @@ void Context::closure_written_constexpr(Closure closure)
     storage.closures[closure.index()].constexpr_ = true;
 }
 
-void Context::closure_pattern(Closure closure, Closure pattern)
+void Context::closure_pattern(Closure closure, Closure pattern,
+                              Optional<uint32_t> element)
 {
+    storage.closures[closure.index()].element = element;
     storage.closures[closure.index()].pattern = pattern.index();
 }
 

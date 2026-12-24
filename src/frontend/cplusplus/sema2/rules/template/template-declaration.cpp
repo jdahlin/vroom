@@ -27,6 +27,7 @@
 #include "class-deduction.h"
 #include "../class/access.h"
 #include "../../context/specializations.h"
+#include "unexpanded-packs.h"
 #include <algorithm>
 #include <ranges>
 
@@ -455,7 +456,8 @@ DeclarationRules::member_function_template_declared(
 {
     /* [dcl.fct.def.general]/1: they appertain to the template's
        specializations, as to a function's */
-    DeclSpecifiers specifiers{.placeholder_allowed = true};
+    DeclSpecifiers specifiers{.placeholder_allowed = true,
+                              .class_template_allowed = true};
     Analysed<Type> return_type = Type::fundamental(FundamentalType::Void);
     if (written_specifiers)
         return_type = decl_specifier_seq(written_specifiers, true, specifiers);
@@ -1373,21 +1375,16 @@ Checked DeclarationRules::non_type_parameter(
     type = context.adjusted_parameter(*type);
     /* [temp.variadic]/2, [temp.param]/17: a pack whose type names packs is
        their expansion, one parameter for each element */
-    if (has_unexpanded_pack(context, *type)) {
-        /* (a pack of this list's, or one that is no pack declared, is
-           refused) */
-        UnexpandedPacks named;
-        unexpanded_packs(context, *type, named);
-        bool enclosing = pack;
-        for (const UnexpandedPack &one : named)
-            enclosing = enclosing && one.parameter &&
-                        one.parameter->depth < position.depth;
-        if (!enclosing)
-            return context.not_yet(written, "temp.param",
-                                   "a non-type template-parameter whose type "
-                                   "names a pack");
+    if (pack && has_unexpanded_pack(context, *type))
         type = context.pack_expansion(*type);
-    }
+    /* (a lambda-expression's may be in the pattern of an expansion) */
+    Location named_at = context.location(written);
+    if (id)
+        named_at = context.location(id);
+    if (Checked checked = expanded(context, *type, named_at,
+                                   "non-type template parameter type");
+        !checked)
+        return checked.failure();
     parameter.pack = pack;
     parameter.position.pack = pack;
     if (id) {
@@ -1447,6 +1444,7 @@ void DeclarationRules::templated_simple_declaration(
     }
     DeferredAccessCheck access(context);
     DeclSpecifiers specifiers{.placeholder_allowed = true,
+                              .class_template_allowed = true,
                               .thread_allowed = true};
     auto type =
         decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);

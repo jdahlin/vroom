@@ -430,8 +430,11 @@ DeclarationRules::unconstrained_type(Location at, Optional<Name> variable,
             completed = context.qualified(context.unqualified(argument),
                                           declared.qualifiers());
         } else {
-            auto deduced = ClassDeduction(context).deduced(
-                declared, at, initial, ClassDeduction::Form::Copy);
+            auto form = ClassDeduction::Form::Copy;
+            if (list)
+                form = ClassDeduction::Form::List;
+            auto deduced =
+                ClassDeduction(context).deduced(declared, at, initial, form);
             if (!deduced)
                 return deduced.failure();
             if (!deduced->as_deduced_class())

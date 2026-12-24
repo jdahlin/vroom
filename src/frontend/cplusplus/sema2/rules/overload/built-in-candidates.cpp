@@ -128,7 +128,7 @@ void BuiltInCandidates::add_types(Expression value, Operand &types)
     }
     Type type = value.type().unqualified();
     bool object = type.is_arithmetic() || type.as_pointer() || type.as_vector();
-    /* [ext:c11_atomic]: an atomic object is assigned to as it is, and is
+    /* [ext:clang_atomic]: an atomic object is assigned to as it is, and is
        read as a value of its value type */
     if (auto atomic = type.as_atomic()) {
         if (value.is_lvalue())

@@ -930,6 +930,12 @@ class Substitution
     Optional<Variable> enclosing_instance(Variable pattern) const;
     /* ... the last binding of `from`, if one */
     Optional<Declaration> renamed(Declaration from) const;
+    /* [temp.variadic]/7: which element of its packs the expansion being
+       made is at */
+    Optional<uint32_t> at_element() const
+    {
+        return element;
+    }
     /* [temp.dep.type]/1: within a class template's members, the class
        `pattern` (the current instantiation) is the specialization
        `instance`, and its members are the specialization's */

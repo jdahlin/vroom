@@ -12,6 +12,7 @@
 #include "../expression/decltype-type.h"
 #include "declarations.h"
 #include "../expression/expressions.h"
+#include "../../context/unexpanded.h"
 
 namespace cplusplus::sema2
 {
@@ -65,7 +66,8 @@ DeclarationRules::decltype_specifier(DecltypeSpecifier written,
     bool named = e->kind() == ExpressionKind::Name && e->parentheses() == 0 &&
                  !e->type().is_undeduced() && !e->type().as_deduced_class();
     if ((e->is_type_dependent() && !named) ||
-        (context.collecting_obligations && e->involves_template_parameter()))
+        (context.collecting_obligations && e->involves_template_parameter()) ||
+        (context.pack_named && has_unexpanded_pack(context, *e)))
         return context.dependent_decltype(*e);
     /* (E1.E2 of a static member or enumerator, E1 evaluated first) */
     if (e->kind() == ExpressionKind::Comma && e->parentheses() == 0 &&

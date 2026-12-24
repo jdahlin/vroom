@@ -250,6 +250,8 @@ Analysed<Expression> InitializationRules::parenthesized_aggregate(
        initialized element" */
     if (c.key() == ClassKey::Union)
         return parenthesized_union(c, at, elements, values);
+    if (values.size() > elements.size() && c.lacks_subobject())
+        return Failed{Failure::Diagnosed};
     if (values.size() > elements.size())
         return context.ill_formed(values[elements.size()].where(), "dcl.init",
                                   "excess elements in struct initializer");
@@ -275,6 +277,11 @@ Analysed<Expression> InitializationRules::parenthesized_aggregate(
                 return failures.failed();
             continue;
         }
+        if (i < values.size() && fills_flexible(type, *value))
+            return context.ill_formed(values[i].where(),
+                                      "ext:gnu_zero_length_array",
+                                      "initialization of flexible array "
+                                      "member is not allowed");
         listed.append(*value);
     }
     if (failures)
@@ -1601,6 +1608,16 @@ Analysed<Expression>
 InitializationRules::temporary_bound(Type referred, Expression initializer,
                                      bool rvalue_reference)
 {
+    if ((referred.as_function_type() || referred.as_array()) &&
+        entity.kind == InitializedEntity::Kind::Variable) {
+        const char *category = "rvalue";
+        if (initializer.category() == ValueCategory::Lvalue)
+            category = "lvalue";
+        return context.ill_formed(entity_place(initializer), "dcl.init.ref",
+                                  "reference to type '{}' could not bind to "
+                                  "an {} of type '{}'",
+                                  referred, category, initializer.type());
+    }
     if (referred.as_function_type() || referred.as_array())
         return no_conversion(referred, initializer);
     /* 5.4.1: "The result of the call to the conversion function, as described

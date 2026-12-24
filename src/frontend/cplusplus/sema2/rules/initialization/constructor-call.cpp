@@ -219,10 +219,20 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
             arguments[0].kind() == ExpressionKind::BracedList &&
             !c.is_aggregate())
             return list_initialize(type, arguments[0], true);
+        /* ([dcl.init]/17.6.2.2: one that no constructor's parameter takes
+           initializes the aggregate's first element) */
+        bool from_list = arguments.size() == 1 &&
+                         arguments[0].kind() == ExpressionKind::BracedList;
+        if (from_list && c.is_aggregate()) {
+            auto sequence =
+                ConversionSequenceRules(context).implicit(arguments[0], type);
+            if (!sequence)
+                return sequence.failure();
+            from_list = sequence->form != ConversionSequence::Form::Bad;
+        }
         if (arguments.size() == 1 &&
-            (arguments[0].kind() == ExpressionKind::BracedList ||
-             (arguments[0].type().as_class() &&
-              derived_to_base(arguments[0].type(), type))))
+            (from_list || (arguments[0].type().as_class() &&
+                           derived_to_base(arguments[0].type(), type))))
             return copy_initialize(type, arguments[0]);
         if (c.is_aggregate())
             return parenthesized_aggregate(c, at, arguments);

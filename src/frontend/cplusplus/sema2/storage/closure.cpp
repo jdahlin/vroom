@@ -104,6 +104,11 @@ Optional<Closure> Closure::previous() const
     return handle<Closure>(*home, home->closures[at].previous);
 }
 
+Optional<uint32_t> Closure::element() const
+{
+    return home->closures[at].element;
+}
+
 Optional<Closure> Closure::pattern() const
 {
     return handle<Closure>(*home, home->closures[at].pattern);

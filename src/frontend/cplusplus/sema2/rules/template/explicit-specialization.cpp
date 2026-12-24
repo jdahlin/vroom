@@ -741,7 +741,8 @@ Checked DeclarationRules::specialization_declarator(
     Restore<bool> template_ids(instantiating, true);
     DeferredAccessCheck access(context);
     DeclSpecifiers specifiers{.attributes = attributes,
-                              .placeholder_allowed = true};
+                              .placeholder_allowed = true,
+                              .class_template_allowed = true};
     /* [class.ctor]/1, [class.dtor]/1: a constructor's, a destructor's or a
        conversion function's has no decl-specifier-seq */
     Analysed<Type> type = Type::fundamental(FundamentalType::Void);

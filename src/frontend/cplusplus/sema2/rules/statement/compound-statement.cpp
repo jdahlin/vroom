@@ -62,6 +62,18 @@ StatementRules::compound_statement(syntax::CompoundStatement written,
             Expression held = checks.requires_expression(at);
             statements.append(new (context) StaticAssertNode(at, held, 0));
         }
+        /* [impl.clang]: a template's definition is without its ill-formed
+           expression statements, and instantiated so (a constexpr
+           function's is in no constant expression) */
+        auto enclosing = context.enclosing_function();
+        if (!analysed && analysed.failure().why == Failure::Diagnosed &&
+            context.scope().is_templated() && !context.is_trapping() &&
+            !(enclosing &&
+              enclosing->constexpr_kind() != ConstexprKind::None) &&
+            ExpressionStatement::accepts(s.kind())) {
+            previous = none_value;
+            continue;
+        }
         if (!analysed) {
             /* (a refusal is never hidden behind a diagnosed error) */
             failed.add(analysed);

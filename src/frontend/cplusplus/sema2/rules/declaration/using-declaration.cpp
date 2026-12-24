@@ -244,11 +244,9 @@ Analysed<Optional<Declaration>> DeclarationRules::introduce(Location id,
             continue;
         auto function = target.as_function();
         auto other = earlier.as_function();
-        /* two using-declarations of a namespace or block may introduce
-           functions of one signature: a call of them is ambiguous */
-        bool in_class =
-            context.scope().owner() && context.scope().owner()->as_class();
-        if (entry.entry().is_using() && !in_class && function && other)
+        /* two using-declarations may introduce functions of one signature:
+           a call of them is ambiguous */
+        if (entry.entry().is_using() && function && other)
             continue;
         /* [namespace.udecl]/14: functions of other parameter-type-lists
            overload one another */
@@ -277,6 +275,10 @@ Analysed<Optional<Declaration>> DeclarationRules::introduce(Location id,
         if (target_function_template && earlier_function_template) {
             Equivalence equivalence = TemplateRules(context).equivalent(
                 *target_template, *earlier_template);
+            /* (as two functions introduced, in a class) */
+            if (entry.entry().is_using() && context.scope().owner() &&
+                context.scope().owner()->as_class())
+                continue;
             if (equivalence == Equivalence::Unknown)
                 return context.not_yet(id, "temp.over.link",
                                        "a using-declaration of a function "
@@ -285,11 +287,6 @@ Analysed<Optional<Declaration>> DeclarationRules::introduce(Location id,
             if (equivalence == Equivalence::Different)
                 continue;
         }
-        /* ([impl.clang]: in a class the second is hidden, not an error) */
-        if (context.scope().owner() && context.scope().owner()->as_class() &&
-            entry.entry().is_using() &&
-            ((function && other) || target_function_template))
-            return Optional<Declaration>();
         /* (clang's words, of any other declaration of the name in the
            region) */
         Failed failed = context.ill_formed(

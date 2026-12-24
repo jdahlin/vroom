@@ -93,6 +93,9 @@ class Closure
     Optional<Closure> previous() const;
     /* [temp.inst]: in a template's instantiation, the pattern's closure */
     Optional<Closure> pattern() const;
+    /* [temp.variadic]/7: ... made for this element of the packs of an
+       expansion around it */
+    Optional<uint32_t> element() const;
 
   private:
     const Storage *home{};

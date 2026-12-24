@@ -428,8 +428,10 @@ Analysed<Expression> ExpressionRules::destructor_values(Location at,
                                   "the object being destroyed",
                                   named, type);
     if (!same_unqualified(type, named)) {
-        /* (a base's: of the base class subobject) */
-        if (!qualified || !c->derives_from(*of))
+        /* (a base's: of the base class subobject; [impl.clang]: in an
+           instantiation without a qualifier too) */
+        bool of_base = qualified || context.instantiation_depth > 0;
+        if (!of_base || !c->derives_from(*of))
             return context.ill_formed(
                 at, "class.dtor",
                 "destructor type '{}' in object destruction expression does "

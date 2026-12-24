@@ -890,7 +890,26 @@ Analysed<Expression> Substitution::of_substituted_operands(Expression pattern)
                   (pattern.dependent_form() == DependentForm::Assignment ||
                    pattern.dependent_form() == DependentForm::Increment ||
                    pattern.dependent_form() == DependentForm::Subscript);
+    /* [temp.deduct]/7: "The substitution proceeds in lexical order": of a
+       reversed candidate's arguments ([over.match.oper]/3.4), the second
+       first */
+    Optional<Expression> second;
+    uint32_t last = pattern.operand_count() - 1;
+    if (pattern.kind() == ExpressionKind::Call && pattern.operand_count() > 1 &&
+        pattern.operand(last).kind() != ExpressionKind::Dependent &&
+        SourceReader::precedes(pattern.operand(last).where(),
+                               pattern.operand(last - 1).where())) {
+        auto made = expression(pattern.operand(last));
+        if (!made)
+            return made.failure();
+        second = *made;
+    }
     for (Expression child : pattern.operands()) {
+        if (second && child == pattern.operand(last)) {
+            changed = changed || !(*second == child);
+            substituted.append(*second);
+            continue;
+        }
         if (child.kind() == ExpressionKind::UnresolvedName ||
             ((child.kind() == ExpressionKind::DependentMember ||
               child.kind() == ExpressionKind::DependentScopeName) &&

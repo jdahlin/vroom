@@ -82,7 +82,7 @@ Checked DeclarationRules::variable_template(
     Optional<Expression> deducing_from;
     Optional<Type> deduced_later;
     DeclaratorMeaning typed = meaning;
-    if (type.has_placeholder()) {
+    if (type.has_placeholder() && !type.as_deduced_class()) {
         auto analysed = placeholder_initializer(
             meaning.id, specifiers.placeholder, initializer);
         if (!analysed)
@@ -94,6 +94,17 @@ Checked DeclarationRules::variable_template(
         if (deduced->completed.is_dependent())
             deduced_later = type;
         typed.type = deduced->completed;
+    } else if (type.as_deduced_class()) {
+        DeclSpecifiers deducing = specifiers;
+        auto deduced =
+            deduced_class_variable(meaning.id, type, deducing, initializer);
+        if (!deduced)
+            return deduced.failure();
+        deducing_from = deduced->initial;
+        if (deduced->replacement.as_deduced_class() ||
+            deduced->replacement.is_dependent())
+            deduced_later = type;
+        typed.type = deduced->replacement;
     }
     if (Checked checked = template_variable_type(
             typed, specifiers, static_cast<bool>(initializer), defines, type);
@@ -273,7 +284,15 @@ Checked DeclarationRules::explicit_variable(
     /* [dcl.spec.auto]: its type deduced from its own initializer */
     Optional<Expression> deducing_from;
     DeclaratorMeaning typed = meaning;
-    if (type.has_placeholder()) {
+    if (type.as_deduced_class()) {
+        DeclSpecifiers deducing = specifiers;
+        auto deduced =
+            deduced_class_variable(meaning.id, type, deducing, initializer);
+        if (!deduced)
+            return deduced.failure();
+        deducing_from = deduced->initial;
+        typed.type = deduced->replacement;
+    } else if (type.has_placeholder()) {
         auto analysed = placeholder_initializer(
             meaning.id, specifiers.placeholder, initializer);
         if (!analysed)
@@ -462,7 +481,8 @@ Analysed<Variable> TemplateRules::instantiate_variable(
     (void)enclose(of, substitution);
     Type type = pattern.type();
     Optional<Expression> converted;
-    if (pattern.declared_type().has_placeholder()) {
+    if (pattern.declared_type().has_placeholder() ||
+        pattern.declared_type().as_deduced_class()) {
         auto found = substitution.deduced(pattern);
         if (!found)
             return found.failure();

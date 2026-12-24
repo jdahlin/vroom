@@ -15,7 +15,7 @@ sema2-unexpanded-packs-ill-formed.cpp:21:39: error: using declaration contains u
 sema2-unexpanded-packs-ill-formed.cpp:22:33: error: friend declaration contains unexpanded parameter pack 'T' [temp.variadic]
 sema2-unexpanded-packs-ill-formed.cpp:23:41: error: initializer contains unexpanded parameter pack 'T' [temp.variadic]
 sema2-unexpanded-packs-ill-formed.cpp:24:48: error: default argument contains unexpanded parameter pack 'T' [temp.variadic]
-sema2-unexpanded-packs-ill-formed.cpp:25:42: error: -fsema2 does not analyse a non-type template-parameter whose type names a pack yet [temp.param]
+sema2-unexpanded-packs-ill-formed.cpp:25:44: error: non-type template parameter type contains unexpanded parameter pack 'T' [temp.variadic]
 sema2-unexpanded-packs-ill-formed.cpp:26:48: error: exception type contains unexpanded parameter pack 'T' [temp.variadic]
 sema2-unexpanded-packs-ill-formed.cpp:26:42: error: ISO C++17 does not allow dynamic exception specifications [diff.cpp14.except]
 sema2-unexpanded-packs-ill-formed.cpp:27:39: error: declaration type contains unexpanded parameter pack 'T' [temp.variadic]

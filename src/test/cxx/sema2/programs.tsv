@@ -2709,6 +2709,7 @@ sema2-pack-template-id	compiles
 sema2-pack-through-alias	compiles
 sema2-packed-bit-fields	compiles
 sema2-packed-enum	compiles
+sema2-packs-in-lambda-heads	compiles
 sema2-parameter-cv	compiles
 sema2-parameter-symbols	compiles
 sema2-parameters-named-in-signature	compiles

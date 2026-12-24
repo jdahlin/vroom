@@ -1710,6 +1710,8 @@ void DeclarationRules::member_declarator(SyntaxElement member,
     if (type.has_placeholder()) {
         context.ill_formed(flags.placeholder, "dcl.spec.auto",
                            "'auto' not allowed in non-static class member");
+        if (auto whole = context.scope().owner()->as_class())
+            Class(*whole).mark_lacking(context);
         return;
     }
     auto member_declared = data_member(

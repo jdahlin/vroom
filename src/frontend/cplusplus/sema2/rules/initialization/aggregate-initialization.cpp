@@ -545,6 +545,8 @@ InitializationRules::aggregate_class(Class c, ListCursor &cursor, bool elided)
     /* /7: "An initializer-list is ill-formed if the number of
        initializer-clauses exceeds the number of elements of the
        aggregate." (clang's words) */
+    if (!elided && !cursor.done() && c.lacks_subobject())
+        return Failed{Failure::Diagnosed};
     if (!elided && !cursor.done())
         return context.ill_formed(cursor.clause().where(), "dcl.init.aggr",
                                   "excess elements in struct initializer");

@@ -1545,7 +1545,8 @@ class Context : public Diagnostics
        declared outside it, unexpanded */
     void closure_names_pack(Closure closure, const ClosurePack &pack);
     /* ... of the pattern's lambda-expression `pattern`, instantiated */
-    void closure_pattern(Closure closure, Closure pattern);
+    void closure_pattern(Closure closure, Closure pattern,
+                         Optional<uint32_t> element);
     /* [expr.prim.lambda.capture]/10: its next capture */
     void add_capture(Closure closure, const Capture &capture);
     /* [expr.prim.lambda.capture]/17: the pack capture `at` is of every

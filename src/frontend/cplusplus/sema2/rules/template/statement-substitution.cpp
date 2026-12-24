@@ -184,6 +184,20 @@ Analysed<Substitution::Deduced> Substitution::deduced(Variable pattern)
         return context.ill_formed(at, "temp.inst",
                                   "a type invalid with the template's "
                                   "arguments");
+    /* [dcl.type.class.deduct]/1: initialized as the class deduced */
+    if ((*written)->as_deduced_class()) {
+        auto made = initializer(*pattern.initializer());
+        if (!made)
+            return made.failure();
+        if (made->type().is_dependent())
+            return context.not_yet(at, "temp.inst",
+                                   "a placeholder type still dependent once "
+                                   "instantiated");
+        return Deduced{.type =
+                           context.qualified(context.unqualified(made->type()),
+                                             (*written)->qualifiers()),
+                       .initializer = *made};
+    }
     auto value = deducing(*pattern.initializer(), at, pattern.name(), false);
     if (value)
         value = OverloadedAddress(context).settled(*value);

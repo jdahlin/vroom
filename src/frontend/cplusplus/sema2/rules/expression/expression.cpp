@@ -231,14 +231,11 @@ Analysed<Expression> ExpressionRules::variable_template_id(
         return context.satisfaction_value(context.location(written),
                                           *satisfied);
     }
+    /* [temp.dep.expr]: a specialization may have another type */
     if (dependent) {
-        Type type = context.dependent_type();
-        if (auto pattern = of->pattern())
-            if (auto variable = pattern->as_variable();
-                variable && !variable->type().is_dependent())
-                type = variable->type();
         return new (context) VariableTemplateIdNode(
-            written, type, Specializations(context).written(*of, given.span()),
+            written, context.dependent_type(),
+            Specializations(context).written(*of, given.span()),
             ValueCategory::Lvalue, qualifier);
     }
     auto variable = TemplateRules(context).variable_specialization(
