@@ -1,0 +1,35 @@
+; FORMAT: diff
+-; PASSES: canon,simplify
+-; CHANGES: yes
+-; EQUIV: @f 0 5 9 ; @f 1 5 9 ; @f 2 0 9 ; @f 4294967296 7 0
+-; the branch is on x, and x == 0 is passed on behind it (Skia's isLeft in aaa_fill_path)
+vir 1
+target x86_64-linux
+-sig %s = (int, int, int) -> int
+-func @f %s {
++sig %s0 = (int, int, int) -> int
++
++func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = param 2.0
+  v3:i32 = trunc v0
+-  v4:i32 = icmp.eq v3, 0
+  brif v3, b1, b2
+b1:
+-  br b3(v4, v1)
++  br b3(0, v1)
+b2:
+-  br b3(v4, v2)
+-b3(v6:i32, v7:i64):
+-  v8:i64 = ext.4u v6
+-  v9:i64 = add v8, v7
+-  ret v9
++  br b3(1, v2)
++b3(v4:i32, v5:i64):
++  v6:i64 = ext.4u v4
++  v7:i64 = add v6, v5
++  ret v7
+}
++; pass simplify @f: changed, 3 instructions

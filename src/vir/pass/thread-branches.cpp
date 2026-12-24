@@ -482,9 +482,10 @@ bool thread_branches_run(vir::Function *f, vir::PassContext *ctx)
         changed = true;
         if (!thread(f, way, ctx))
             return changed;
+        /* (what one way passes alone, a constant maybe, is seen by the next round) */
+        vir::parameters_trivial_remove(f, ctx);
     }
     if (changed) {
-        vir::parameters_trivial_remove(f, ctx);
         vir::join_blocks_run(f, ctx);
         vir::dead_values_remove(f);
     }

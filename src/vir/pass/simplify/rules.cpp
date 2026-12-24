@@ -763,9 +763,9 @@ struct DominatingBranches {
     }
 };
 
-/* `icmp cc x, k` decided (0 or 1) by those branches on `icmp x, K` or on x itself
+/* `icmp cc x, k` in block b decided (0 or 1) by those branches on `icmp x, K` or on x itself
    (gcc's 20041114-1: var - 1 after `var <= 0` was false); -1 unknown */
-int dominating_comparison(const State *state, uint32_t q, uint32_t x,
+int dominating_comparison(const State *state, uint32_t b, uint32_t x,
                           uint32_t cc, int64_t k)
 {
     const vir::Function *f = state->f;
@@ -773,10 +773,9 @@ int dominating_comparison(const State *state, uint32_t q, uint32_t x,
     if (ty == vir::Type::Ptr)
         ty = vir::Type::I64;
     if (state->constants_only ||
-        (ty != vir::Type::I32 && ty != vir::Type::I64) || cc > 9 ||
-        q >= state->value_count || state->block_of[q] == NONE)
+        (ty != vir::Type::I32 && ty != vir::Type::I64) || cc > 9 || b == NONE)
         return -1;
-    DominatingBranches branch = {.state = state, .block = state->block_of[q]};
+    DominatingBranches branch = {.state = state, .block = b};
     while (branch.next()) {
         const vir::Insn &c = f->insns[branch.condition];
         int64_t fk = 0;
@@ -1180,7 +1179,9 @@ bool icmp_simplify(State *state, uint32_t q, uint32_t *r)
         f->insns[q].b = moved;
         return true;
     }
-    int decided = dominating_comparison(state, q, x, cc, k);
+    int decided = -1;
+    if (q < state->value_count)
+        decided = dominating_comparison(state, state->block_of[q], x, cc, k);
     if (decided >= 0)
         *r = constant_integer(state, vir::Type::I32, decided);
     return false;
