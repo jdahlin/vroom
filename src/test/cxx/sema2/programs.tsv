@@ -861,6 +861,7 @@ dcl.init-braced-list-moved-into-aggregate	compiles
 dcl.init-constexpr-local-default	compiles
 dcl.init-functional-cast-to-own-base-ignores-conversion-function	compiles
 dcl.init-parenthesized-constructor-template-only	compiles
+dcl.init-result-in-place-inlined	compiles
 dcl.init-value-braces-implicit	compiles
 dcl.init-zeroed-array-element	compiles
 dcl.init.aggr-constructible-array-member	compiles

@@ -735,11 +735,39 @@ bool leaves_nothing(const vir::Function *g, uint32_t i)
            slot_address(g, address);
 }
 
-/* an address's constant part, the same bits as another type, a vector's low lane as a float */
+/* the select of a minimum or maximum: one instruction with its compare */
+bool is_extremum(const vir::Function *g, const vir::Insn &in)
+{
+    const vir::Insn &test = g->insns[in.a];
+    return test.op == vir::Op::Icmp && ((test.a == in.b && test.b == in.c) ||
+                                        (test.a == in.c && test.b == in.b));
+}
+
+/* the constant added to an address's index: the access's displacement */
+bool is_displacement(const vir::Function *g, const vir::Insn &address)
+{
+    if (address.op != vir::Op::Ptradd)
+        return false;
+    uint32_t index = address.b;
+    while (g->insns[index].op == vir::Op::Ext ||
+           g->insns[index].op == vir::Op::Mul)
+        index = g->insns[index].a;
+    return g->insns[index].op == vir::Op::Add &&
+           g->insns[index].b < g->constant_count;
+}
+
+/* an address and its index's scale (the access's own operand), the same bits as another type, a
+   vector's low lane as a float, the select of a minimum */
 bool is_free(const vir::Function *g, const vir::Insn &in)
 {
     if (in.op == vir::Op::Ptradd)
-        return in.b < g->constant_count;
+        return true;
+    int64_t scale = 0;
+    if (in.op == vir::Op::Mul && in.type == vir::Type::I64 &&
+        vir::alias::integer_constant(g, in.b, &scale))
+        return scale == 2 || scale == 4 || scale == 8;
+    if (in.op == vir::Op::Select)
+        return is_extremum(g, in);
     if (in.op == vir::Op::Vextract)
         return !in.b &&
                (in.type == vir::Type::F32 || in.type == vir::Type::F64);
@@ -773,10 +801,16 @@ uint32_t inline_optimized_cost(const vir::Function *g)
         cost++;
         count++;
         if (vir::op_is_call(in.op))
-            cost += CALL_COST - 1;
+            cost += CALL_COST - 1 + g->extra[in.c];
         if (vir::type_is_vector(in.type) || in.op == vir::Op::Vextract)
             vectors++;
     }
+    /* what the copy saves: the call and its arguments' moves */
+    uint32_t saved = CALL_COST;
+    for (uint32_t i = 1; i < g->insn_count; i++)
+        if (g->insns[i].op == vir::Op::Param || is_displacement(g, g->insns[i]))
+            saved++;
+    cost -= std::min(cost, saved);
     uint32_t threshold = 100;
     if (g->block_count == 1)
         threshold += 50;

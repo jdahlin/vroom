@@ -57,6 +57,10 @@ compiler temporary nothing reads loses its stores at every level
 load of what a store just wrote to a compiler temporary is that value
 (`slot-forwarding`, `vir/pass/slot-forwarding.cpp`, required, before it).
 
+On x86-64 an integer load whose one reader is an add, sub, and, or, xor, imul
+or compare of its width is that reader's memory operand, at every level
+(`arch/x64/codegen/copies.cpp`, on the records): `subl (%rsi), %edi`.
+
 ### -O1
 
 Most passes start here ("The passes" below).  Besides them:
@@ -105,7 +109,10 @@ Most passes start here ("The passes" below).  Besides them:
   of the unit is a candidate too, unless it is `weak` or `noinline`.
 - **C++**, on VIR (`vir/inline.cpp`, limits in
   `codegen/vir/build-attempt.cpp`); `PLAN-vir-inline.md` is the plan to do the
-  same for C.
+  same for C.  A callee too large as the front end built it is weighed again
+  once it is optimized (`vir::inline_optimized_cost`), as LLVM does: 45
+  instructions, 65 for an `inline` one, a call costing 5 and its arguments,
+  without the call and the arguments the copy saves.
 
 ### The passes
 
