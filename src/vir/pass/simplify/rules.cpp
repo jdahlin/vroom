@@ -1606,6 +1606,13 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
     case vir::Op::U2f:
         if (!(f->flags & vir::VirFunctionFlagFenv))
             integer_to_float_fold(state, in, r);
+        /* (a byte or two are not negative: x86-64 converts signed integers) */
+        if (*r == q && in.op == vir::Op::U2f &&
+            f->insns[in.a].type == vir::Type::I32 &&
+            value_zero_extended_bytes(state, in.a) <= 2) {
+            f->insns[q].op = vir::Op::S2f;
+            rewritten = true;
+        }
         break;
     case vir::Op::Fadd:
     case vir::Op::Fsub:

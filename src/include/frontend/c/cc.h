@@ -663,6 +663,7 @@ struct
     int emit; /* generate code (codegen/): 1 = assembly text to outfd, 2 = object into obj */
     int opt; /* -O level for code generation: 0 (default, -O0), 1 (-O1, -Og, -O), 2 (-O2, -Os, -Oz),
 				   3 (-O3 and above, -Ofast); doc/OPTIMIZATION.md */
+    int minimum_size; /* -Oz: no instruction that only saves time */
     cc::Optimizations
         optimize; /* what the level and the -f options turn on (CC_OPTIMIZATIONS) */
     cc::VirAids vir_aid; /* -fvir-*: the developer's aids */

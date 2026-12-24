@@ -68,6 +68,28 @@ static bool x64_vir_carry_follows(X64VirContext *context, uint32_t b,
     return true;
 }
 
+/* cvtsi2ss, cvtss2sd and sqrtss write the low lane of d and keep the rest, so they wait for what
+   wrote d last: in a loop the round before.  xorps d, d first, which waits for nothing, as LLVM's
+   BreakFalseDeps does from -O1 (at -Oz not) */
+static void x64_vir_float_wait_break(X64VirContext *context, int d, int source)
+{
+    const cc::Options *options = context->context->unit->options;
+
+    if (options->opt && !options->minimum_size && d != source)
+        x64_record_emit_three_registers(context->context, X64OpFxor, 16, d, d,
+                                        d);
+}
+
+/* d, a float of `size` bytes, from the integer of `from` bytes in general register a */
+static void x64_vir_float_from_integer(X64VirContext *context, int size, int d,
+                                       int a, int from)
+{
+    x64_vir_float_wait_break(context, d, a);
+    x64_record_emit_three_registers(context->context, X64OpCvti2f, size, d, a,
+                                    X64RegisterNone)
+        ->shift = static_cast<uint8_t>(from);
+}
+
 /* the instruction behind v compares it with 0 or -1: v is an add, whose flags the compare may
    read (x64_vir_flags_are_of_result), not a lea */
 static bool x64_vir_compared_next(X64VirContext *context, uint32_t b,
@@ -2258,6 +2280,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
     }
     case vir::Op::Fext:
     case vir::Op::Ftrunc:
+        x64_vir_float_wait_break(context, d, a);
         x64_record_emit_three_registers(e, X64OpCvtf2f, sz, d, a,
                                         X64RegisterNone);
         return;
@@ -2271,19 +2294,13 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             x64_record_emit_three_registers(e, X64OpShri, 8, t, t,
                                             X64RegisterNone)
                 ->immediate = 32;
-            x64_record_emit_three_registers(e, X64OpCvti2f, 8, d, t,
-                                            X64RegisterNone)
-                ->shift = 8;
+            x64_vir_float_from_integer(context, 8, d, t, 8);
             x64_record_emit_move_immediate(e, t, static_cast<int64_t>(1) << 32);
-            x64_record_emit_three_registers(e, X64OpCvti2f, 8, x, t,
-                                            X64RegisterNone)
-                ->shift = 8;
+            x64_vir_float_from_integer(context, 8, x, t, 8);
             x64_record_emit_three_registers(e, X64OpFmul, 8, d, d, x);
             x64_record_emit_three_registers(e, X64OpMov, 4, t, a,
                                             X64RegisterNone);
-            x64_record_emit_three_registers(e, X64OpCvti2f, 8, x, t,
-                                            X64RegisterNone)
-                ->shift = 8;
+            x64_vir_float_from_integer(context, 8, x, t, 8);
             x64_record_emit_three_registers(e, X64OpFadd, 8, d, d, x);
             return;
         }
@@ -2296,9 +2313,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             a = context->general_temporary;
             from = 8;
         }
-        x64_record_emit_three_registers(e, X64OpCvti2f, sz, d, a,
-                                        X64RegisterNone)
-            ->shift = static_cast<uint8_t>(from);
+        x64_vir_float_from_integer(context, sz, d, a, from);
         return;
     }
     case vir::Op::F2s:
@@ -2369,9 +2384,11 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             snprintf(text.data(), sizeof text, "\t%s %%xmm%d, %%xmm%d\n",
                      selected_15, a - Xmm0, d - Xmm0);
             x64_vir_text_append(context, text.data());
-        } else
+        } else {
+            x64_vir_float_wait_break(context, d, a);
             x64_record_emit_three_registers(e, X64OpFsqrt, sz, d, a,
                                             X64RegisterNone);
+        }
         return;
     case vir::Op::Vs2f:
         if (i->type == vir::Type::F32x4) {
@@ -2386,17 +2403,13 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             x64_vir_text_append(context, text.data());
             x64_record_emit_three_registers(
                 e, X64OpMov, 8, context->general_temporary, a, X64RegisterNone);
-            x64_record_emit_three_registers(e, X64OpCvti2f, 8, d,
-                                            context->general_temporary,
-                                            X64RegisterNone)
-                ->shift = 8;
+            x64_vir_float_from_integer(context, 8, d,
+                                       context->general_temporary, 8);
             x64_record_emit_three_registers(e, X64OpMov, 8,
                                             context->general_temporary,
                                             Xmm0 + 14, X64RegisterNone);
-            x64_record_emit_three_registers(e, X64OpCvti2f, 8, Xmm15,
-                                            context->general_temporary,
-                                            X64RegisterNone)
-                ->shift = 8;
+            x64_vir_float_from_integer(context, 8, Xmm15,
+                                       context->general_temporary, 8);
             snprintf(text.data(), sizeof text, "\tunpcklpd %%xmm15, %%xmm%d\n",
                      d - Xmm0);
             x64_vir_text_append(context, text.data());
