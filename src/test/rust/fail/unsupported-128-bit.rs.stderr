@@ -1,6 +1,0 @@
-unsupported-128-bit.rs:4:12: error: a 128-bit integer is not supported yet
-    4 |     let x: i128 = 1;
-      |            ^
-unsupported-128-bit.rs:5:13: error: a 128-bit integer is not supported yet
-    5 |     let y = 3u128;
-      |             ^

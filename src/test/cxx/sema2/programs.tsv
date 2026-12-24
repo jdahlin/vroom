@@ -218,6 +218,7 @@ basic.fundamental-gnu-complex-copy	compiles
 basic.link-block-extern-and-overloads	compiles
 basic.link-deeply-nested-specialization-arguments	compiles
 basic.link-unit-local-virtual-tables	compiles
+basic.link-visible-local-type	compiles
 basic.link-weak-definition-replaced	compiles
 basic.lookup-adl-associated-sets	compiles
 basic.lookup-horizon-and-shadowing	compiles
@@ -517,6 +518,7 @@ class.inhctor.init-template-constructor	compiles
 class.inhctor.init-through-classes	compiles
 class.inhctor.init-virtual-base	compiles
 class.local-decltype-member	compiles
+class.local-in-class-functions	compiles
 class.mem-flexible-array-only-size-zero	compiles
 class.mem-friend-default-argument	compiles
 class.mem-layout-compatible-pairs	compiles
@@ -869,6 +871,7 @@ dcl.init-braced-list-moved-into-aggregate	compiles
 dcl.init-constexpr-local-default	compiles
 dcl.init-functional-cast-to-own-base-ignores-conversion-function	compiles
 dcl.init-parenthesized-constructor-template-only	compiles
+dcl.init-result-in-place-inlined	compiles
 dcl.init-value-braces-implicit	compiles
 dcl.init-zeroed-array-element	compiles
 dcl.init.aggr-constructible-array-member	compiles
@@ -1159,6 +1162,7 @@ expr.comma-class-prvalue	compiles
 expr.comma-unevaluated-temporary	compiles
 expr.compound-temporaries-of-inlined-arguments	compiles
 expr.cond-array-and-pointer-lvalue	compiles
+expr.cond-bytes-saturated	compiles
 expr.cond-class-conversion-and-string-literal	compiles
 expr.cond-class-operands-built-in-arithmetic-candidate	compiles
 expr.cond-class-prvalue-mem-initializer	compiles
@@ -1256,6 +1260,7 @@ expr.type.conv-decltype-specifier	compiles
 expr.type.conv-incomplete-requirement	compiles
 expr.type.conv.parenthesized-aggregate	compiles
 expr.typeid-static-type-and-constant-address	compiles
+expr.unary-not-float-comparison	compiles
 expr.unary.noexcept-temporary-destructor	compiles
 expr.unary.noexcept.member-pointer	compiles
 ext-clang-builtin-thread-pointer	compiles
@@ -1638,6 +1643,7 @@ loop-bases	compiles
 loop-bound-reload-fold	compiles
 loop-counters	compiles
 loop-loads	compiles
+loop-memory-own-frame	compiles
 loop-values-hoisted	compiles
 make-integer-seq-dependent-length-expression	compiles
 make-integer-seq	compiles
@@ -3394,6 +3400,7 @@ temp.spec.partial-in-enclosing-namespace	compiles
 temp.spec.partial-member-variable-defined-outside	compiles
 temp.static-array-member-definition	compiles
 temp.static-member-class-variable	compiles
+temp.static-member-template-guard	compiles
 temp.static-pointer-declarator	compiles
 temp.static.member-definition-attribute	compiles
 temp.variable-template-specializations	compiles

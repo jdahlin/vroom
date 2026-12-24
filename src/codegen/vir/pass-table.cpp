@@ -364,6 +364,13 @@ static const VirbuildPass virbuild_passes[] = {
      .run = virbuild_pass_slots_drop_unused,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("dead-stores", 11)}, /* vir/pass/dead-stores.cpp */
+    /* a compare with null of a pointer that was accessed, now that the pointers are values */
+    {.name = "null-checks",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("null-checks", 11),
+     .option = &cc::Optimizations::
+                   delete_null_pointer_checks}, /* vir/pass/null-checks.cpp */
     /* a 64-bit parameter of which only the low half is read is a 32-bit one (a counter made
        wide and narrow again each round), then the simplifier on what that leaves */
     {.name = "narrow-parameters",
@@ -437,6 +444,11 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagVectorGate,
      .vir = vir::pass_find("vectorize", 9)}, /* vir/pass/vectorize.cpp */
+    /* the bytes it left, four a time */
+    {.name = "vectorize-rest",
+     .run = nullptr,
+     .flags = VirbuildPassFlagVectorGate | VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("vectorize-rest", 14)},
     /* an innermost scalar loop's constants made once in front of it (vir/pass/hoist-loop-constants.cpp;
        the vectorizer makes its own loops' */
     {.name = "hoist-loop-constants",
@@ -503,8 +515,15 @@ static const VirbuildPass virbuild_passes[] = {
        and the difference it reads in one block) */
     {.name = "x86-operators",
      .run = virbuild_pass_x86_operators,
-     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagTargetX64,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagTargetX64 |
+              VirbuildPassFlagTargetAsked,
      .vir = nullptr}, /* arch/x64/vir/operators.cpp */
+    /* what the joins of floats that row made are made of (vir/pass/lane-moves.cpp) */
+    {.name = "lane-moves-joined",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagTargetX64 |
+              VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("lane-moves", 10)},
     /* a division of 16-bit lanes, whose divisor is a constant now if it ever is, is a product
        (vir/pass/lane-division.cpp); the lowering has no other */
     {.name = "lane-division",
@@ -584,6 +603,11 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = vir::pass_find("unroll-counted", 14),
      .option =
          &cc::Optimizations::unroll_loops}, /* vir/pass/unroll-counted.cpp */
+    /* the copies' `i + 1` (vir/pass/address-offsets.cpp) */
+    {.name = "address-offsets-unrolled",
+     .run = nullptr,
+     .flags = VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("address-offsets", 15)},
     {.name = "hoist-loop-addresses",
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,

@@ -1,0 +1,13 @@
+_Z4bothIdEiT_S0_Pi weak comdat
+_Z4bothIfEiT_S0_Pi weak comdat
+_Z4lessIdEiT_S0_ weak comdat
+_Z4lessIfEiT_S0_ weak comdat
+_Z4showIdEvv weak comdat
+_Z4showIfEvv weak comdat
+_Z7greaterIdEiT_S0_ weak comdat
+_Z7greaterIfEiT_S0_ weak comdat
+_Z7negatedIdEiT_S0_ weak comdat
+_Z7negatedIfEiT_S0_ weak comdat
+_Z7orderedIdEiT_S0_ weak comdat
+_Z7orderedIfEiT_S0_ weak comdat
+main global

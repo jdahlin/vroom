@@ -26,7 +26,9 @@
  *     blend: how Skia's stages choose): by that vector's bits, one vpternlogd; and such a
  *     compare whose result is lanes again: the vector it compares;
  *   - an f64 copied to both halves where only the low one is read: itself (movq);
- *   - a broadcast of a constant: a constant vector; of a float's bits: of the float.
+ *   - a broadcast of a constant: a constant vector; of a float's bits: of the float;
+ *   - x + 2^31, 64 bits (half of a fixed-point number): x - -2^31, whose constant is an immediate;
+ *     x - 2^31 the same way.
  *
  * What the rewrites leave unused goes through vir::dead_values_remove.
  */
@@ -1021,6 +1023,58 @@ static uint32_t constants_broadcast(vir::Function *f)
     return made;
 }
 
+/* x + 2^31 or x - 2^31 in 64 bits: the one constant that is an immediate only once negated */
+static bool adds_half(const vir::Function *f, const vir::Insn &in)
+{
+    int64_t k = 0;
+    return (in.op == vir::Op::Add || in.op == vir::Op::Sub) &&
+           in.type == vir::Type::I64 && integer_constant(f, in.b, &k) &&
+           k == int64_t{1} << 31;
+}
+
+/* the sums of 2^31 as differences of -2^31, and the reverse; how many */
+static uint32_t halves_subtract(vir::Function *f)
+{
+    uint32_t made = 0;
+    const uint32_t block_count = f->block_count;
+    vir::Editor ed(f);
+
+    for (uint32_t b = 0; b < block_count; b++) {
+        const vir::Block old = f->blocks[b];
+        bool here = false;
+
+        for (uint32_t q = old.first; q < old.first + old.insn_count; q++)
+            here = here || adds_half(f, f->insns[q]);
+        if (!here)
+            continue;
+        ed.block_restart(b);
+        for (uint32_t q = old.first; q < old.first + old.insn_count; q++) {
+            const vir::Insn in = f->insns[q];
+            if (!adds_half(f, in)) {
+                ed.copy(q);
+                continue;
+            }
+            const uint32_t k = ed.insert({.op = vir::Op::Iconst,
+                                          .type = vir::Type::I64,
+                                          .b = uint32_t{1} << 31,
+                                          .c = UINT32_MAX},
+                                         q);
+            vir::Op op = vir::Op::Sub;
+            if (in.op == vir::Op::Sub)
+                op = vir::Op::Add;
+            /* (no nsw: it says nothing of the other operation) */
+            ed.replace(
+                q,
+                ed.insert({.op = op, .type = vir::Type::I64, .a = in.a, .b = k},
+                          q));
+            made++;
+        }
+    }
+    if (made)
+        ed.finish();
+    return made;
+}
+
 /* one instruction for what several compute (above) */
 static bool operators_combine(vir::Function *f, bool sse41, uint64_t *changes)
 {
@@ -1129,8 +1183,9 @@ VPRIV bool x64_vir_operators_combine(vir::Function *f, bool sse41,
     const uint32_t constants = constants_broadcast(f);
     const bool combined = operators_combine(f, sse41, changes);
     const uint32_t lanes = low_lanes_last(f);
+    const uint32_t halves = halves_subtract(f);
 
-    *changes += constants + lanes;
-    return combined || constants || lanes;
+    *changes += constants + lanes + halves;
+    return combined || constants || lanes || halves;
 }
 } // namespace codegen

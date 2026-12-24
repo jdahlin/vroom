@@ -9,12 +9,16 @@
  * at, any integer address) reads as bytes derived from the seed and the address until it is
  * written.  The log holds the calls with their arguments, the volatile accesses, the returned
  * values and, at the end, every byte written outside the slots.
+ *
+ * run_program is the other use: a front end's compile-time evaluation.  There the functions called are
+ * run too, the symbols' data is read, and memory is only what these have: an access elsewhere is UB.
  */
 #ifndef VCC_VIR_INTERPRET_H
 #define VCC_VIR_INTERPRET_H
 #include <array>
 #include <stddef.h>
 #include <stdint.h>
+#include <string_view>
 
 #include "common/buffer.h"
 #include "vir/vir.h"
@@ -83,6 +87,64 @@ struct RunReport {
 vir::RunReport run(const vir::Function *f, const vir::Unit *u,
                    const vir::RunOptions &options, common::Buffer *log);
 const char *run_status_name(vir::RunStatus s);
+
+/* an address in data: 8 bytes at offset */
+struct RunAddress {
+    uint64_t offset;
+    uint32_t symbol;
+    uint64_t addend;
+};
+
+struct RunData {
+    const uint8_t *bytes;
+    uint64_t size;
+    const RunAddress *addresses;
+    uint32_t address_count;
+};
+
+/* what a run's memory has at an address */
+struct RunPlace {
+    enum class Kind : uint8_t {
+        None,   /* a number */
+        Gone,   /* memory that is no more, or the result's own */
+        Symbol, /* symbol's data or function, offset bytes on */
+        Frame,  /* a slot of the function that is run, of size bytes */
+    };
+    Kind kind;
+    uint32_t symbol;
+    uint64_t offset;
+    uint64_t size;
+};
+
+/* the memory of a run that has ended: only its user knows by the types which of the bytes are
+   addresses, so it asks for each */
+struct RunMemory {
+    void *run;
+    vir::RunPlace (*place)(void *run, uint64_t address);
+    /* false: not all of them are there */
+    bool (*copy)(void *run, uint64_t address, uint64_t size, uint8_t *bytes);
+};
+
+/* where a run finds what the functions name: symbols are the numbers in them */
+struct RunHost {
+    void *context;
+    /* symbol's function, or null */
+    const vir::Function *(*function)(void *context, uint32_t symbol);
+    /* symbol's data, which stay where they are; false: it has none */
+    bool (*data)(void *context, uint32_t symbol, RunData *out);
+    /* ... how many bytes they are; 0: none, or not known */
+    uint64_t (*size)(void *context, uint32_t symbol);
+    /* the name of one with neither, which may be of the C library's or the compiler's run time: those
+       that only compute or copy are run */
+    std::string_view (*name)(void *context, uint32_t symbol);
+    /* f has returned, its slots are still there; false: its result cannot be used */
+    bool (*finish)(void *context, const vir::RunMemory &memory);
+};
+
+/* runs f, whose one parameter is the address of result_size bytes for it to write: result */
+vir::RunReport run_program(const vir::Function *f, const RunHost &host,
+                           uint64_t steps, uint8_t *result,
+                           uint64_t result_size);
 
 } // namespace vir
 #endif

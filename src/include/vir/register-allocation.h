@@ -35,7 +35,9 @@ enum {
 #define VIR_REGISTER_CLASS(r)                                                  \
     ((r) >> 6 & 1) /* 0 integer, 1 float (not for VR_* specials) */
 #define VIR_REGISTER_NUMBER(r) ((r) & 63)
-#define VIR_REGISTER_MAKE(c, n) ((uint8_t)((unsigned)(c) << 6 | (unsigned)(n)))
+#define VIR_REGISTER_MAKE(c, n)                                                \
+    (static_cast<uint8_t>(static_cast<unsigned>(c) << 6 |                      \
+                          static_cast<unsigned>(n)))
 #define VIR_REGISTER_SCRATCH(c)                                                \
     ((c) ? vir::VirRegisterScratch1 : vir::VirRegisterScratch0)
 

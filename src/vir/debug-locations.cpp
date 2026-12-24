@@ -252,13 +252,8 @@ void debug_run_open(Tracker *t, uint32_t v, uint32_t point,
         s.start = point;
         return;
     }
-    for (uint32_t r = 0; r < DEBUG_LOCATION_COUNT_REGISTERS; r++)
-        if (state[r] == value) {
-            s.kind = vir::DebugLocation::Register;
-            s.number = r;
-            s.start = point;
-            return;
-        }
+    /* (the slot where it holds the value: a reload's register may never be loaded, when its
+       reader reads the slot itself) */
     uint32_t slot = t->out->slot[value];
 
     if (slot != VIR_BLOCK_NONE &&
@@ -266,7 +261,15 @@ void debug_run_open(Tracker *t, uint32_t v, uint32_t point,
         s.kind = vir::DebugLocation::Spill;
         s.number = slot;
         s.start = point;
+        return;
     }
+    for (uint32_t r = 0; r < DEBUG_LOCATION_COUNT_REGISTERS; r++)
+        if (state[r] == value) {
+            s.kind = vir::DebugLocation::Register;
+            s.number = r;
+            s.start = point;
+            return;
+        }
 }
 
 /* variable v's location still holds its value at this point */

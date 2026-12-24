@@ -20,7 +20,7 @@
  *
  * Not worth a register, and left where they are unless something that moves reads them: a
  * comparison (the branch or select reads the flags), a displacement or a scale (an address has room
- * for either), what is no instruction (a truncation, an unsigned extension from 32 bits), a
+ * for either; a scale that something else reads, as the bound `n * 4` of a compare, does move), what is no instruction (a truncation, an unsigned extension from 32 bits), a
  * vector of constants (read from memory by its reader), and all of a cold block.
  *
  * Innermost loops first; what leaves one is in the next one out, in the next round.  As LLVM's
@@ -40,10 +40,12 @@ namespace
 {
 
 /* what is known of a value, for the loop at hand */
-constexpr uint32_t INVARIANT =
-                       1, /* computed in the loop from what is outside */
-    READ = 2,             /* by something that stays */
-    MOVES = 4, BITS = 3;
+constexpr uint32_t
+    INVARIANT = 1, /* computed in the loop from what is outside */
+    READ = 2,      /* by something that stays */
+    MOVES = 4,
+    COMPUTED = 8, /* ... that has no room for a scale: no address, no sum */
+    BITS = 4;
 
 enum class Taken { Nothing, SlowOnes, All };
 
@@ -89,8 +91,9 @@ bool is_movable(const vir::Function *f, const vir::Insn &in)
     return !(f->flags & vir::VirFunctionFlagFenv) || !vir::may_raise(in.op);
 }
 
-/* in is worth a register all through a loop */
-bool is_worth_register(const vir::Function *f, const vir::Insn &in)
+/* in is worth a register all through a loop; computed: read by more than addresses and sums */
+bool is_worth_register(const vir::Function *f, const vir::Insn &in,
+                       bool computed)
 {
     int64_t k = 0;
     switch (in.op) {
@@ -111,9 +114,10 @@ bool is_worth_register(const vir::Function *f, const vir::Insn &in)
     case vir::Op::Ptradd:
         return in.b >= f->constant_count;
     case vir::Op::Shl:
-        return !hoist_constant(f, in.b, &k) || k > 3;
+        return computed || !hoist_constant(f, in.b, &k) || k > 3;
     case vir::Op::Mul:
-        return !hoist_constant(f, in.b, &k) || (k != 2 && k != 4 && k != 8);
+        return computed || !hoist_constant(f, in.b, &k) ||
+               (k != 2 && k != 4 && k != 8);
     default:
         return true;
     }
@@ -178,7 +182,7 @@ ClassCounts values_choose(Values *s, uint32_t header, Taken taken, bool *any)
             if (s->home[v] & HOIST_MOVED)
                 continue;
             if ((bits & INVARIANT) && (bits & READ) && !(bits & MOVES) &&
-                !cold && is_worth_register(f, *in) &&
+                !cold && is_worth_register(f, *in, bits & COMPUTED) &&
                 (taken == Taken::All ||
                  (taken == Taken::SlowOnes && is_slow(*in))))
                 s->add(v, MOVES);
@@ -201,6 +205,8 @@ ClassCounts values_choose(Values *s, uint32_t header, Taken taken, bool *any)
                 if (!inside && !(s->bits(*o) & READ))
                     through[vir::register_class(f->insns[*o].type)]++;
                 s->add(*o, READ);
+                if (in->op != vir::Op::Ptradd && in->op != vir::Op::Add)
+                    s->add(*o, COMPUTED);
             }
         }
     }

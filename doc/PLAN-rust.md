@@ -15,7 +15,9 @@ hobby project in the spirit of gccrs, not part of any release gate.
   it) names the directory with `lib/rustlib/src/rust/library/core/src`.  The
   files that compile are read from there as modules of `core`, the rest is
   still the stand-in's.  Without them the stand-in has its own version of
-  their traits, so a program needs no sysroot.
+  their traits, so a program needs no sysroot.  An item of core that uses what
+  is not supported yet, or names a type of a file that is not there, is left
+  out without an error (`Parser::begin_item`, `Impl::names_missing`).
 - **Library version 1.49**, the one gccrs works against: later ones use more
   unstable language (const traits, `rustc_intrinsic`, more specialization).
   `https://static.rust-lang.org/dist/rust-src-1.49.0.tar.gz`, SHA-256
@@ -23,8 +25,9 @@ hobby project in the spirit of gccrs, not part of any release gate.
   MIT or Apache-2.0; it is fetched, not copied into the tree.
 - **Not rustc's compiled `libcore.rlib`**: generic functions are in its
   metadata as serialized MIR, in a format private to each rustc build.
-- **VIR is extended only when a complete feature is blocked on it.**  Nothing
-  has been so far.
+- **VIR is extended only when a complete feature is blocked on it.**  So far
+  that is its interpreter, which runs whole programs for constants (R5); the
+  format and the back ends are as they were.
 
 ## How it works
 
@@ -54,8 +57,41 @@ several do, the instance or associated type stays open in the checker, which
 asks again (`Checker::settle`) where it needs a type and at the end of the
 function, before and after a number is taken to be `i32` or `f64`.
 
-An associated constant is a function that returns its value.  Its uses are
-folded by `constant.cpp` where that can evaluate it, else they are calls.
+A closure is a type of its own (`ClosureType`): its body is checked in the
+function around it, then `check-closures.cpp` finds what it captures and how,
+and which of the `Fn` traits it has.  It is laid out as a struct of the values
+or addresses captured, and its body is a function that takes that struct's
+address.  `impl Trait` as a result is a type that hides the one the function's
+body gives (`Program::hidden_type`); in a parameter it is a generic.
+
+`*x` of a type with `Deref` calls `deref`, or `deref_mut` where the place is
+written to or borrowed as mutable.  A receiver, a field's owner or an indexed
+value gets such a dereference as an implicit node of the tree; a coercion of a
+reference keeps the calls in `Expression::steps`.
+
+`?` of an `Option` or `Result` in a function that returns the same one is
+lowered directly, with a call of `From::from` where the errors differ; any
+other goes through core's `Try`.  `for` calls `into_iter` of what is not an
+iterator itself.  Of several impls that fit, one with `default fn` gives way to
+the other (specialization, in core only).
+
+An associated constant is a function that returns its value.  `constant.cpp`
+folds what it can of a constant's value; anything else (`evaluate.cpp`) is
+lowered to VIR and run by VIR's interpreter (`vir::run_program`), with the
+`const fn`s it calls.  A panic, an overflow, an endless loop or a bad access
+there is E0080, reported at the constant.  What the run leaves in the result's
+place is the constant: its bytes become data that every use copies or refers
+to, and so does each value it has borrowed (`CrateLowering::keep`), which only
+the types tell from numbers.  A constant of a generic impl is run once for each
+set of arguments, after those it names.
+
+A const generic argument is a type (`Type::Kind::Constant`), so it is unified,
+mangled and instantiated as the others are.  A 128-bit integer is VIR's pair
+of 64-bit halves, its division a call of compiler-rt's.
+
+A constructor that is not called (`map(Some)`) becomes the closure that calls
+it.  A variable whose type has an impl of `Drop` is remembered in its block
+(`FunctionLowering::dropped`), and every way out of the block calls it.
 
 The compiler knows core's items by their `#[lang]` or
 `#[rustc_diagnostic_item]` name.  A function body of core that uses what is
@@ -71,7 +107,8 @@ the call.  Function bodies are read after the crate's items, so that they may
 call by path a macro defined further down.
 
 - Structs are laid out in declaration order, enums as a tag and the fields; an
-  enum of a reference or function pointer or nothing has no tag, so
+  enum of a reference, function pointer, `NonNull` or `NonZeroU32` and the
+  like, or nothing, has no tag, so
   `Option<&T>` is a pointer in memory and in an `extern "C"` call.  Other
   niches are not used (`Result<&T, ()>` is 16 bytes, rustc's 8).  `repr(C)`
   enums have an `int` tag and a union behind it.
@@ -89,14 +126,33 @@ Functions, structs, tuples, enums, arrays, slices, `str`, references, raw
 pointers, function pointers, statics and constants; `match` with
 exhaustiveness, `if let` chains, `let else`, `?`, labelled loops, `for` over
 iterators; generics, traits with default methods and associated types,
-operator and comparison traits with any right side, `derive` of `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`;
-`println!` and the like with their options, `assert!`, `panic!`, `matches!`.
+operator and comparison traits with any right side, `derive` of `Debug`,
+`Clone`, `Copy`, `PartialEq`, `Eq`, `PartialOrd`, `Ord`;
+`println!` and the like with all their options (`{:e}` only with core's `fmt`),
+`format_args!`, `write!`, `assert!`, `panic!`, `matches!`, `dbg!`.
+
+Trait objects: `dyn Trait` with arguments, associated types, supertraits and
+auto traits, behind references and pointers; upcasting; closures as `dyn Fn`.
 
 Generic traits, with defaults for their arguments; `<T as Trait>::name` and
 `Trait::<A>::name`; associated constants, also in patterns and array lengths;
 bounds with `Output = T`, `?Sized`, `for<'a>`; `where` clauses on any type;
 supertraits with arguments; the `Fn` traits for functions and pointers to
 them.
+
+Closures, with inferred captures and with `move`, as `Fn`, `FnMut` or `FnOnce`
+and as function pointers; constructors as functions; `impl Trait` as a
+parameter and a result; unions; overloaded `Deref` and `Index`; `?` with
+`From`; `for` with `IntoIterator`.
+
+`const fn`, and constants, statics, array lengths and discriminants computed
+by calls, loops and references; const generics with defaults and blocks as
+arguments; `i128` and `u128`; slice patterns; ranges of every kind as values;
+`let x;` with its value given later; destructors of variables that never move.
+
+With `--sysroot` also what core's own `Option`, `Result`, `mem`, `ptr`,
+iterators, numbers (parsing of floats too), `char`, `str` and slices (sorting
+too) have, except for the items named under the known gaps.
 
 Modules, inline and in files (`#[path]` too); `use` with lists, globs, renames
 and re-exports; items and `use` in blocks; visibility of items, fields and
@@ -124,25 +180,59 @@ What differs from rustc:
 compiles here.  An item of an inner block does not hide a variable of the
 same name outside it, as it does in Rust.
 
-Refused with an error at the construct: `macro` items, `${count(x)}`, closures,
-negative impls, `impl Trait`, `dyn Trait`, const
-generics, slice patterns, 128-bit integers, `Drop`, and
-everything on the heap (`String`, `Vec`, `Box`).
+Refused with an error at the construct: `macro` items, `${count(x)}`,
+negative impls, a trait object that is dropped, `async`, `const { }` in a pattern, a value with a
+destructor that moves or is a part of another (`drop(x)` too), and everything
+on the heap (`String`, `Vec`, `Box`).
 
 ## Known gaps
 
 Found by a review of the first version, not fixed yet:
 
-- Arithmetic that overflows in a constant is E0080 only where `constant.cpp`
-  can evaluate it: behind a call or in a `match`'s arm it wraps from `-O1` on,
-  and a division by zero there panics when the program runs.
+- E0080 for a `panic!` does not give the panic's message.
+- A constant cannot be evaluated if it converts between a float and a 128-bit
+  integer or calls a function of the C library that does more than copy.
+- A call of a closure in a constant is accepted, where rustc refuses it.
+- A variable of `let x;` that is read before it has a value, or given two, is
+  accepted (E0381, E0384).
+- Constants that rustc refuses, most of them through `unsafe`, are accepted: an
+  access outside one local that hits another, a use of memory whose block or
+  function has ended, memory never written (it reads as 0), a `bool` or `char`
+  no value of the type has, an address turned into an integer, a misaligned
+  access, a read of a `static mut`, `to_int_unchecked` of what does not fit.
+- An address 2^28 bytes or more into a static is refused in a constant.
+- In a constant, references to an array and to its element, or to a struct and
+  to its field, are to separate copies, and so are those in `[&f(4); 3]`.
+- `[x; 0]` does not evaluate `x` in a static.  `&(1i32 << 40)` is an error under
+  `#![allow(arithmetic_overflow)]` too.
+- `struct S<const N: u32 = 7>;` and `let s: S = S;` is E0282; the default is used
+  where `S` is written as a type.
+- `impl Drop for D<u8>` is accepted (E0366).
+- Of values with destructors, only a variable that is given its value once and
+  never moves works.  Refused: assigning to it again, a temporary, `let _ =`, one
+  inside `Some`, an array or a struct, and a constant of such a type (one
+  without bytes too).
+- Without `--sysroot`, `{:?}` does not escape characters such as `\u{200b}`.
+  With it, numbers and text are written as 1.49 did: `{:?}` of a float has no
+  exponent, `-0.0` is `0`, `{:.0}` of 0.5 is `1`; `{:?}` of `"it's\0"` is
+  `"it\'s\u{0}"` (now `"it's\0"`), and of `'"'` it is `'\"'` (now `'"'`).
+- Without `--sysroot`, `{:?}` of a float such as 0.00001 is `0.00001`, rustc's
+  `1e-5`.
+- A panic in `unwrap`, `expect` and the like names the library's line, not the
+  caller's: there is no `#[track_caller]`.
+- Of a supertrait that a trait has twice (`trait X: C<u8> + C<u16>`), a trait
+  object has only the first: `<dyn X as C<u16>>::c(x)` and the upcast to
+  `&dyn C<u16>` are refused.
+- `vir::ContextScope` is not restored when `job_fail` leaves it by `longjmp`
+  (found by reading; the compile ends there).
+- `x + 1` where `x` is a `!` is accepted (rustc: E0277).
+- `drop_in_place` of a value whose parts have destructors is refused.
 - A large literal without a suffix under a cast is typed `i32` in an array's
   length or a discriminant.
 - An or-pattern inside an or-pattern gives a wrong E0408.
 - No tests for deep `else if` and `&&` chains (tried by hand).
 - `v++ -E x.rs` exits with 0 without doing anything.
 - An `f32` literal is rounded twice, through `f64`.
-- `{:?}` of a float such as 0.00001 does not switch to rustc's exponent form.
 - A generic function that is never used is not checked, and one whose
   constants fail for one instance is reported for that one only.
 - `pub use t::T as _` is lost through a glob import; next to `use x::*`, a
@@ -155,6 +245,7 @@ Found by a review of the first version, not fixed yet:
 - In a matcher, a doc comment is not `#[doc = $l:literal]`, `$p:path` accepts
   what begins with `<`, and `$d:path` cannot be derived.
 - `println!(concat!("{", "x}"))` names the variable `x`; rustc refuses it.
+- `RefCell` compiles, but its guards are values with destructors that move.
 - A macro's call may become 4 million tokens, for which the compiler uses 1 to
   2 GB of memory.
 - A trait's or an impl's own bounds are checked where it is used, not where it
@@ -169,14 +260,24 @@ Found by a review of the first version, not fixed yet:
 - A struct whose last field has no size (`S<[u32]>`) is not supported.
 - `<` of a tuple calls the elements' `partial_cmp`, never their own `lt`, and
   `.ne()` of one, unlike `!=`, their `eq`.
-- A `panic!` or a false `assert!` in a constant is reported only where
-  `constant.cpp` can tell that it is reached: not in a `const fn`, nor behind
-  a condition on a `let` variable; it panics when the program runs, or not at
-  all if nothing uses the constant.
-- With the stand-in library: `T: Shl<u32>` and `&T: Add` as bounds for numbers,
-  `std::ops::{Index, IndexMut, Deref}` and `size_of_val`.
-- What core's own files derive beyond the five supported traits (`Hash`,
-  `Default`, `PartialOrd`, `Ord`) is passed over.
+- Without `--sysroot` these are missing: `&T: Add` as a bound for numbers,
+  `From` between numbers, `TryFrom`, `size_of_val`, `needs_drop`, an array's
+  `into_iter`, and `a[r]` where the range `r` is a value or `a` a `str`.
+- A closure captures whole variables, as before the 2021 edition, so its size
+  may differ from rustc's.  One that moves a part of a variable, or writes to
+  one part and uses another, without `move` is refused.
+- For the same reason some valid programs are refused: `move || s.0` moves all of
+  `s`, so the closure is `Copy` and callable twice only if `s` is.
+- A member that is left out of an impl of core, because it uses what is not
+  supported, leaves a trait's default in its place without a word, and an impl
+  of core that names something left out is off for the rest of the compile.
+  No program is known that shows either.
+- `break f` and `break g` of different functions are accepted, where rustc
+  refuses them.
+- `Pin`, `Cell` and `Hash` are not there.
+- The fields of a union with generics may be anything.
+- What core's own files derive beyond the supported traits (`Hash`,
+  `Default`) is passed over.
 - A static's whole image is allocated in the compiler, however large.
 - The syntax tree has its own arena, not `common/region.h`'s.
 - Diagnostics are printed by `Unit::report`, not through `diag/`:
@@ -217,12 +318,25 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
   which 1.49 gives no such name: `Eq`, `Display`, `Iterator`).  With
   `--sysroot`, `internal_macros.rs`, `marker.rs`, `clone.rs`, `cmp.rs`,
   `default.rs` and `ops/{arith,bit,function}.rs` are core's own.
-- **R4**: closures; `option.rs`, `result.rs`, `mem`,
-  `ptr`, and the iterators.
-- **R5**: `const fn` evaluation, const generics, 128-bit integers; `num`,
-  `slice`, `str`, `char`.
-- **R6**: `dyn`, `fmt::Arguments`; `fmt`.  `prelude.cpp` is deleted.
-- **R7**: `Drop`, `alloc` (`Box`, `Vec`, `String`) on `malloc`, then what of
+- **R4** (done): closures and `impl Trait`; unions, specialization and
+  overloaded `Deref`.  With `--sysroot`, `option.rs`, `result.rs`, `unit.rs`,
+  `intrinsics.rs`, `hint.rs`, `num/error.rs` and all of `mem`, `ptr`,
+  `convert`, `ops` and `iter` are core's own too.
+- **R5** (done): `const fn` evaluation, const generics, 128-bit integers;
+  slice patterns, `Index` of any type, destructors of variables that do not
+  move (`sort_unstable` needs them).  With `--sysroot`, `num`, `slice`, `str`,
+  `char`, `unicode`, `array`, `ascii`, `borrow` and `hash` are core's own too;
+  what the stand-in still gives there is `fmt`, and what `std` or `alloc` add
+  (`sort`, the float functions of the C library).
+- **R6** (done but for the stand-in): trait objects, with upcasting; `format_args!`
+  is a `fmt::Arguments`, and printing, panics and assertions are `macro_rules!`
+  of the library on it.  With `--sysroot`, `fmt` and `cell` are core's own.
+  `prelude.cpp` is not deleted.  About 450 lines of it are what core's files
+  leave to `std` and the compiler: the macros, intrinsics, output and panics,
+  the float functions.  The other 1,500 stand in for core without `--sysroot`,
+  which is all that CI can run: it does not fetch core's sources.  They go when
+  it does.
+- **R7**: `Drop` of values that move, `alloc` (`Box`, `Vec`, `String`) on `malloc`, then what of
   `std` is worth having.  Move and borrow checking is a project of its own.
 
 ## Tests

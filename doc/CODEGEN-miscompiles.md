@@ -102,6 +102,42 @@ Template:
 - **Class**: new: a table's missing row is an answer.
 - **Structure**: what depends on the target is computed from the target, not looked up.
 
+### 2026-12-24 What a class, a template or a function's type says about linkage is misread
+- **Symptom**: none in a project; found by the reviews of 2026-12-24.  The default C++ analysis:
+  an inline static data member template is initialized once in each unit that uses it; a `static`
+  variable template at namespace scope, a closure in its initializer, or a static partial
+  specialization is one object for all units; a variable template or a static variable of a function
+  template whose type or argument is local to an inline function is initialized once in each; a function or variable whose type
+  is a closure or local class of an inline function is not found by other units; a static member
+  function of a local class in a conversion function or friend is called at address 0.
+- **Reduced**: `struct S { template <class T> static inline int m = f(); };`;
+  `template <class T> static int n = f();`; `inline auto mk() { return [] {}; }  void take(decltype(mk()) f) {}`;
+  `struct J { operator int() { struct L { static void s() {} }; L::s(); return 0; } };`.
+- **Root cause**: four answers to "whose is it" taken from the wrong place.  `static` was read as
+  internal linkage in a class too, and at namespace scope was recorded for the specialization and not
+  for its template, which the emitter asks.  "No linkage" was taken for "no other unit has the
+  type", which is false when the function around the type is inline; the emitter corrected that
+  for a symbol, and not for its guard.  And the body of a conversion
+  function or friend was analysed with the class still marked as being defined, so a class in the
+  body became its member.
+  The first two fixes covered the forms that were reported; reviews with programs of two units found
+  the same mistakes one step away each time: a static partial specialization's closure, and a friend
+  defined in a class template, specialized for a type of the unit.
+- **Why nothing caught it**: the programs are one unit, where a missing guard and a shared or local
+  symbol show nothing; the symbols recorded beside each program are compared with clang's only when
+  they are written, and no program had these forms.
+- **Fix and test**: the commit that adds this entry; in `src/test/cxx/run`,
+  `class.local-in-class-functions.cpp` and `basic.link-visible-local-type.cpp` do not compile without
+  it, and `temp.static-member-template-guard.cpp` has other symbols; `src/test/cxx/abi/shared_entities`,
+  two units, prints other lines or does not link.  What remains: a closure in a static data member's initializer
+  (TODO.md, R24-111), and in a variable template's under `-fsema2` (R24-109); members and type
+  information of a unit's own types (R24-113).
+- **Class**: new: the linkage of a name.
+- **Structure**: one function that answers linkage as clang does (internal, unique to the unit, visible
+  without linkage, external), asked by the declaration, the emitter and the mangler.  A specialization's is
+  now decided at its declaration and the emitter's guards follow its symbols; the mangler still derives
+  its own.
+
 ### 2026-12-24 Rust: a constant is evaluated as a type nobody gave it
 - **Symptom**: none in a project; Rust only, found by a review before it reached main.
 - **Reduced**: `u64::MAX > 5` was false, `!(5 > 3) as i32` was -2; and `const X: i32 = i32::MAX + 1`
@@ -405,6 +441,125 @@ Template:
 - **Fix and test**: `rust/run/semantics.rs` (`representation`, `pointers`: a call of `strchr`) fails without the fix.
 - **Class**: new: an attribute accepted without an effect.
 - **Structure**: what is parsed and has no effect is refused.
+
+### 2026-12-24 Rust: constants that point to nothing, and numbers that became addresses
+- **Symptom**: a `const` of type `&[u32]` whose elements a `const fn` computes printed
+  garbage.  `N(1 << 60)` of an enum that also has a `&str` variant became an address.
+- **Reduced**:
+  ```
+  const fn f(n: u32) -> u32 { n * 2 }
+  const Q: &[u32] = &[f(21), f(4)];
+  fn g() -> &'static [u32] { Q }        // the address of g's own frame
+  ```
+- **Root cause**: a constant was run to find its errors, but its uses lowered its expression
+  again, in their own frame.  And the interpreter told a result's addresses from its numbers
+  by their value, at the offsets of the pointers of every variant.
+- **Why nothing caught it**: the tests read such constants in the function that named them,
+  while the frame was there, and no test had a number as large as the interpreter's addresses.
+- **Fix and test**: the run's result is the constant's data; the front end walks it by its
+  type and the enum's tag, and makes data of what it points to.
+  `rust/run/constants-with-references.rs`, `constants-of-constants.rs`.
+- **Class**: B (two ways to a constant's value) and A (an address was told by its value).
+- **Structure**: a constant has one value, `CrateLowering::constant_symbol`'s.
+
+### 2026-12-24 Rust: two associated types of one name are one in a trait object
+- **Symptom**: `d.c()` below printed a random number, rustc `str`.
+- **Reduced**:
+  ```
+  trait B { type T; fn b(&self) -> Self::T; }  trait C { type T; fn c(&self) -> Self::T; }
+  trait A: B<T = u8> + C<T = &'static str> {}      // d: &dyn A
+  ```
+- **Root cause**: the types that `dyn A` names were kept and found by their name alone, so the
+  second `T` was lost and `C::T` was `u8`.  The coercion to `&dyn A` compared that list only.
+  In a bound, `X: F<T = char>` said what `C::T` is too, where `F: C` has a `T` of its own.
+- **Why nothing caught it**: caller and callee disagree on the result's type through a table,
+  which has no types.  The tests had one associated type per object.
+- **Fix and test**: a type is known by its trait and name (`Program::object_types`,
+  `type_owner`); `run/trait-object-types.rs`.
+- **Class**: A (a key that leaves out what tells two things apart).
+- **Structure**: none.
+
+### 2026-12-24 Rust: an argument is coerced to a type that is not known yet
+- **Symptom**: `{:>5.3}` of a `str` through core's `Formatter::pad` crashed at `-O0`.
+- **Reduced**: `s.get(..i).unwrap_or(&s)`, `s: &str`: a `&&str` was read as a `&str`.
+- **Root cause**: the parameter's type was `<RangeTo as SliceIndex>::Output`, still an unknown
+  when the argument was checked, so it became `&&str`.  When the associated type was found to
+  be `str`, the result of `unify` was dropped.
+- **Why nothing caught it**: a contradiction between types that nobody reports is not seen by
+  a later stage: the lowering takes each expression's own type.
+- **Fix and test**: open associated types are settled before a coercion, and one that differs
+  from what was taken for it is E0308; `run/associated-coercions.rs`.
+- **Class**: A (a failed `unify` was not recorded anywhere).
+- **Structure**: `TypeTable::unify` is `[[nodiscard]]`; the five places that drop its
+  result do so in so many words.
+
+### 2026-12-24 Rust: a closure panics on overflow in a release build
+- **Symptom**: `let c = |x: u8| x + 1;` panics at `-O1` and up, where a function wraps.
+- **Root cause**: "is it a constant's" was asked as "has it no function", and a closure has none.
+- **Why nothing caught it**: the overflow test runs at `-O0` only.
+- **Fix and test**: the question goes to the function around the closure; `run/overflow-wraps.rs`.
+- **Class**: A (absence of one thing read as presence of another).
+- **Structure**: none.
+
+### 2026-12-24 Rust: a reference to a part of a constant points into a dead frame
+- **Symptom**: `mk().r` printed 23145 at `-O0`, 7 with rustc; right by chance from `-O1`.
+- **Reduced**:
+  ```
+  struct C { a: u32 }  const K: C = C { a: 7 };  struct H { r: &'static u32 }
+  fn mk() -> H { H { r: &K.a } }          // also &T[i], &K.b[i..j], &[1, 2, 3][1..], K.b.iter()
+  ```
+- **Root cause**: `&K` was the constant's address, but a field or an element was "a place", and
+  a place that starts with a value starts with a copy of it on the stack.  `&size_of::<u32>()`
+  and `&(f as fn(u32) -> u32)` were not on the list of what lives as long as the program.
+  Of a `static mut` of zeros the evaluator took the size to be 0, so an address 2^28 bytes
+  into it became one in another object.
+- **Why nothing caught it**: the first fix and its tests had whole constants only.  The frame's
+  bytes are often still there when they are read.
+- **Fix and test**: a shared borrow looks for the innermost value of its place, and starts from
+  that one's data (`FunctionLowering::reach_shared`); `run/references-to-parts.rs` (a call that
+  overwrites the frame comes before each use), `fail/static-too-large.rs`.
+- **Class**: B (a whole constant and a part of one took two paths).
+- **Structure**: one function decides where a borrowed value lives.
+
+### 2026-12-24 Rust: destructors that never ran
+- **Symptom**: with `--sysroot`, `impl Drop` compiled without a word and `drop` was never
+  called.  Core's `sort_unstable`, whose `CopyOnDrop` puts the last element back in its
+  destructor, lost elements; `ptr::drop_in_place` called itself until the stack ran out.
+- **Reduced**:
+  ```
+  struct D; impl Drop for D { fn drop(&mut self) { println!("d"); } }
+  fn main() { let _d = D; }             // printed nothing
+  ```
+- **Root cause**: the stand-in library has no `Drop`, so the plan listed it as refused.
+  Core's own `drop.rs` defines the trait, and nothing told the compiler that it means more
+  than any other.  `drop_in_place`'s own body only calls itself; rustc replaces it.
+- **Why nothing caught it**: the refusal was a missing name, not a check, and was tried
+  without `--sysroot` only.
+- **Fix and test**: variables that never move are dropped, any other value with a destructor
+  is an error; `rust/run/destructors.rs`, `core-slices.rs`, `core-drop-in-place.rs`,
+  `rust/fail/unsupported-moves.rs`.  A review then found ways past that error: `&D(1)`,
+  which became static data, a method's `self` by value, and bindings of patterns
+  (`rust/fail/unsupported-borrows.rs`).
+- **Class**: A (nothing recorded that the trait has a meaning the compiler does not give it).
+- **Structure**: a `#[lang]` item of core that the compiler does not know is refused where it
+  is used; not done yet.
+
+### 2026-12-24 Rust: closures that call closures, and `ref mut` through `Deref`
+- **Symptom**: none in a project; Rust only, found by a review before it reached main.
+- **Reduced**: `let f = move || consume(s); || f()` as a function's result read a dead
+  frame; `FnOnce() + Copy` called twice on `move || { n += 1; n }` gave 12 for 11;
+  `let A { ref mut x } = *d` called `deref`, not `deref_mut`.
+- **Root cause**: a closure's captures were found before those of the closure it calls,
+  whose empty list then read as "`Copy`, `Fn`", so it was captured by reference.  A call
+  through `FnOnce` passed the original's address, not a copy's.  Patterns never asked
+  that the place they borrow from is mutable, which also picks `deref_mut`.
+- **Why nothing caught it**: each test's closures captured plain variables, and each
+  `ref mut` was of a `mut` local.
+- **Fix and test**: `rust/run/closures-in-closures.rs`, `patterns-by-reference.rs` and the
+  `rust/fail` tests of the same names fail without the fixes.  What another closure
+  captures is now found when the walk meets a value of its type.
+- **Class**: A (an empty list of captures and one not found yet looked the same).
+- **Structure**: `ClosureType::has_captures` says which; a reader that has to ask is not done.
 
 ### 2026-12-24 Rust: an error, an order and an end that are dropped
 - **Symptom**: none in a project; Rust only, found by a review before it reached main.

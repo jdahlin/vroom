@@ -2,6 +2,7 @@
  * parse-types.cpp: the parser's tokens, types, paths and patterns.
  */
 #include <stdio.h>
+#include <string.h>
 
 #include <array>
 
@@ -64,6 +65,8 @@ void Parser::unsupported(const char *what)
 {
     if (!failed && lenient)
         lenient->refused = what;
+    else if (!failed && may_be_refused)
+        is_refused = true;
     else if (!failed)
         unit.unsupported(current.at, what);
     stop();
@@ -184,8 +187,12 @@ TypeSyntax *Parser::type()
         t->elements = unit.pool.list(parameters);
         if (take(TokenKind::Arrow))
             t->element = type();
-    } else if (at(TokenKind::Dyn) || at(TokenKind::Impl)) {
-        unsupported("a trait object or `impl Trait` type");
+    } else if (at(TokenKind::Impl)) {
+        t = implemented_type(t);
+    } else if (at(TokenKind::Dyn)) {
+        advance();
+        t->kind = TypeSyntax::Kind::Object;
+        bounds(t->bounds, t->may_be_unsized);
     } else if (at_word("_")) {
         advance();
     } else {
@@ -195,6 +202,57 @@ TypeSyntax *Parser::type()
             t = macro_type(t->path);
     }
     inner_depth--;
+    return t;
+}
+
+TypeSyntax *Parser::named_type(Name name, Location at)
+{
+    auto *t = unit.pool.make<TypeSyntax>();
+    t->kind = TypeSyntax::Kind::Path;
+    t->at = at;
+    t->path = unit.pool.make<Path>();
+    t->path->at = at;
+    t->path->scope = scope;
+    PathSegment s{.name = name, .at = at};
+    t->path->segments = unit.pool.list(&s, 1);
+    return t;
+}
+
+/* reference.types.impl-trait: of a parameter, a generic one more; of a result,
+   a type that only the function's body knows */
+TypeSyntax *Parser::implemented_type(TypeSyntax *t)
+{
+    if (!impl_of) {
+        unsupported("`impl Trait` here");
+        return t;
+    }
+    Function &f = *impl_of;
+    advance();
+    if (opaques) {
+        t->kind = TypeSyntax::Kind::Opaque;
+        t->function = &f;
+        t->number = opaques->size();
+        bounds(t->bounds, t->may_be_unsized);
+        opaques->append(t);
+        return t;
+    }
+    std::array<char, 32> name{};
+    snprintf(name.data(), name.size(), "impl#%u", f.generics.count);
+    const List<char> kept = unit.pool.list(
+        name.data(), static_cast<uint32_t>(strlen(name.data())) + 1);
+    Generic made{
+        .name = unit.intern(kept.items), .at = t->at, .is_implicit = true};
+    t = named_type(made.name, t->at);
+    OwnedArray<Predicate> predicates;
+    for (const Predicate &p : f.generics.predicates)
+        predicates.append(p);
+    bounds_of(t, made.bounds, made.may_be_unsized, predicates);
+    f.generics.predicates = unit.pool.list(predicates);
+    OwnedArray<Generic> all;
+    for (const Generic &g : f.generics)
+        all.append(g);
+    all.append(made);
+    static_cast<List<Generic> &>(f.generics) = unit.pool.list(all);
     return t;
 }
 
@@ -223,6 +281,19 @@ void Parser::function_arguments(PathSegment &s)
     s.bindings = unit.pool.list(&binding, 1);
 }
 
+/* a type, or a const parameter's value: a literal or a block
+   (reference.items.generics.const.argument) */
+TypeSyntax *Parser::generic_argument()
+{
+    if (!at_pattern_literal() && !at(TokenKind::LeftBrace))
+        return type();
+    auto *t = unit.pool.make<TypeSyntax>();
+    t->kind = TypeSyntax::Kind::Constant;
+    t->at = current.at;
+    t->length = unary();
+    return t;
+}
+
 void Parser::generic_arguments(PathSegment &s)
 {
     OwnedArray<TypeSyntax *> arguments;
@@ -234,10 +305,6 @@ void Parser::generic_arguments(PathSegment &s)
     s.has_arguments = true;
     while (!at(TokenKind::Greater) && !at(TokenKind::ShiftRight) &&
            !at(TokenKind::GreaterEqual) && !at(TokenKind::End)) {
-        if (at(TokenKind::Integer)) {
-            unsupported("a const generic argument");
-            return;
-        }
         /* Add<Output = T> */
         if (at(TokenKind::Identifier) && ahead(1).kind == TokenKind::Equal) {
             TypeBinding binding{.name = current.name, .at = current.at};
@@ -245,8 +312,11 @@ void Parser::generic_arguments(PathSegment &s)
             advance();
             binding.type = type();
             bindings.append(binding);
+        } else if (at(TokenKind::Identifier) &&
+                   ahead(1).kind == TokenKind::Colon) {
+            associated_bounds(s);
         } else if (!take(TokenKind::Lifetime)) {
-            arguments.append(type());
+            arguments.append(generic_argument());
         }
         if (!take(TokenKind::Comma))
             break;
@@ -255,6 +325,38 @@ void Parser::generic_arguments(PathSegment &s)
         fail(">");
     s.arguments = unit.pool.list(arguments);
     s.bindings = unit.pool.list(bindings);
+}
+
+/* Iterator<Item: A>, in a bound of T: <T as Iterator>::Item: A
+   (reference.paths.generic.assoc-bounds) */
+void Parser::associated_bounds(PathSegment &s)
+{
+    if (!of_associated) {
+        unsupported("a bound on an associated type here");
+        return;
+    }
+    auto *named = unit.pool.make<TypeSyntax>();
+    auto *of_trait = unit.pool.make<Path>();
+    named->kind = TypeSyntax::Kind::Path;
+    named->at = of_trait->at = current.at;
+    of_trait->scope = scope;
+    of_trait->segments = unit.pool.list(&s, 1);
+    of_trait->segments[0].bindings = {};
+    named->path = unit.pool.make<Path>();
+    named->path->at = current.at;
+    named->path->scope = scope;
+    named->path->of = bounded_type;
+    named->path->as_trait = of_trait;
+    PathSegment name{.name = current.name, .at = current.at};
+    named->path->segments = unit.pool.list(&name, 1);
+    advance();
+    advance();
+    Predicate p;
+    p.type = named;
+    OwnedArray<Predicate> &out = *of_associated;
+    bool unused = false;
+    bounds_of(named, p.bounds, unused, out);
+    out.append(p);
 }
 
 PathSegment Parser::segment(bool in_expression)
@@ -400,10 +502,14 @@ void Parser::field_patterns(Pattern *p, TokenKind end)
     OwnedArray<FieldPattern> fields;
     bool named = end == TokenKind::RightBrace;
     size_t before_rest = 0;
+    const bool was_in_slice = in_slice_pattern;
+    in_slice_pattern = end == TokenKind::RightBracket;
     while (!at(end) && !at(TokenKind::End)) {
         FieldPattern f;
         f.at = current.at;
         f.position = fields.size();
+        if (at(TokenKind::DotDot) && p->has_rest)
+            fail(token_spelling(end));
         if (take(TokenKind::DotDot)) {
             p->has_rest = true;
             if (!at(end) && !take(TokenKind::Comma))
@@ -427,10 +533,17 @@ void Parser::field_patterns(Pattern *p, TokenKind end)
         } else {
             f.pattern = pattern();
         }
+        f.is_rest = f.pattern->is_rest;
+        if (f.is_rest && p->has_rest)
+            fail(token_spelling(end));
+        p->has_rest = p->has_rest || f.is_rest;
         fields.append(f);
+        if (f.is_rest)
+            before_rest = fields.size();
         if (!take(TokenKind::Comma))
             break;
     }
+    in_slice_pattern = was_in_slice;
     expect(end);
     if (p->has_rest && !named)
         for (size_t i = before_rest; i < fields.size(); i++)
@@ -459,7 +572,13 @@ Pattern *Parser::pattern_path()
         (at(TokenKind::Identifier) && lone)) {
         p->name_at = current.at;
         p->name = identifier();
-        if (take(TokenKind::At))
+        p->is_rest = in_slice_pattern && at(TokenKind::At) &&
+                     ahead(1).kind == TokenKind::DotDot;
+        if (p->is_rest)
+            advance();
+        if (p->is_rest)
+            advance();
+        else if (take(TokenKind::At))
             p->element = pattern_alternative();
         return p;
     }
@@ -519,7 +638,9 @@ Pattern *Parser::pattern_alternative()
         if (p->fields.count == 1 && !p->has_rest && !comma)
             p = p->fields[0].pattern;
     } else if (at(TokenKind::LeftBracket)) {
-        unsupported("a slice pattern");
+        advance();
+        p->kind = Pattern::Kind::Slice;
+        field_patterns(p, TokenKind::RightBracket);
     } else if (at_pattern_literal() || at(TokenKind::DotDotEqual)) {
         p = pattern_literal();
     } else {

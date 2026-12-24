@@ -37,58 +37,54 @@ b2:
 +  br b9(0)
 b3:
 +  v8:i64 = and v5, -16
-+  v9:i64 = mul 0, 1
-+  v10:ptr = ptradd v1, v9
-+  v11:ptr = ptradd v0, v9
-+  v12:i64 = shl v8, 0
-+  v13:i64 = shl v8, 0
-+  v14:i64 = psub v11, v10
-+  v15:i64 = add v14, 7
-+  v16:i32 = icmp.ult v15, 15
-+  v17:i32 = icmp.ne v14, 0
-+  v18:i32 = and v16, v17
-+  brif v18, b4, b5
++  v9:ptr = ptradd v1, 0
++  v10:ptr = ptradd v0, 0
++  v11:i64 = psub v10, v9
++  v12:i64 = add v11, 7
++  v13:i32 = icmp.ult v12, 15
++  v14:i32 = icmp.ne v11, 0
++  v15:i32 = and v13, v14
++  brif v15, b4, b5
 +b4:
 +  br b9(0)
 +b5:
 +  br b6(v8, 0, 0)
-+b6(v19:i64, v20:i64, v21:i64):
-+  v22:ptr = ptradd v10, v21
-+  v23:f64 = load.8 v22
-+  v24:i16x8 = vwiden v23
-+  v25:ptr = ptradd v11, v21
-+  v26:f64 = vnarrow v24
-+  store.8 v25, v26
-+  v27:i64 = add v21, 8
-+  v28:ptr = ptradd v10, v27
-+  v29:f64 = load.8 v28
-+  v30:i16x8 = vwiden v29
-+  v31:ptr = ptradd v11, v27
-+  v32:f64 = vnarrow v30
-+  store.8 v31, v32
-+  v33:i64 = add v21, 16
-+  v34:i32 = icmp.ne v33, v12
-+  brif v34, b7, b8
++b6(v16:i64, v17:i64, v18:i64):
++  v19:ptr = ptradd v9, v18
++  v20:f64 = load.8 v19
++  v21:i16x8 = vwiden v20
++  v22:ptr = ptradd v10, v18
++  v23:f64 = vnarrow v21
++  store.8 v22, v23
++  v24:i64 = add v18, 8
++  v25:ptr = ptradd v9, v24
++  v26:f64 = load.8 v25
++  v27:i16x8 = vwiden v26
++  v28:ptr = ptradd v10, v24
++  v29:f64 = vnarrow v27
++  store.8 v28, v29
++  v30:i64 = add v18, 16
++  v31:i32 = icmp.ne v30, v8
++  brif v31, b7, b8
 +b7:
-+  br b6(v19, v20, v33)
++  br b6(v16, v17, v30)
 +b8:
-+  v35:i64 = mul v8, 1
-+  v36:i64 = add 0, v35
-+  br b9(v36)
-+b9(v37:i64):
-+  br b10(v37)
-+b10(v38:i64) short:
-+  v39:i32 = icmp.sge v38, v2
-+  brif v39, b12, b11
++  v32:i64 = add 0, v8
++  br b9(v32)
++b9(v33:i64):
++  br b10(v33)
++b10(v34:i64) short:
++  v35:i32 = icmp.sge v34, v2
++  brif v35, b12, b11
 +b11:
-+  v40:i64 = mul v38, 1
-+  v41:ptr = ptradd v0, v40
-+  v42:ptr = ptradd v1, v40
-+  v43:i32 = load.1u v42
-+  store.1 v41, v43
-+  v44:i64 = add v38, 1
-+  br b10(v44)
++  v36:i64 = mul v34, 1
++  v37:ptr = ptradd v0, v36
++  v38:ptr = ptradd v1, v36
++  v39:i32 = load.1u v38
++  store.1 v37, v39
++  v40:i64 = add v34, 1
++  br b10(v40)
 +b12:
   ret
 }
-+; pass vectorize @f: changed, 61 instructions
++; pass vectorize @f: changed, 57 instructions

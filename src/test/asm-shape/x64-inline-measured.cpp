@@ -4,7 +4,7 @@
  *
  * Why: the constructor of Skia's SkConicCoeff, 35 instructions of two-lane arithmetic, counted 86
  * and was called, its result written to memory and read back (conic-eval-pos0, 1.83 times clang's
- * cycles).  A callee as long with a loop and no vectors stays a call.
+ * cycles).  A callee half as long again, with a loop and no vectors, stays a call.
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O1
@@ -63,6 +63,8 @@ static int digest(const int *p, int n)
         d -= a & p[i + 4];
         p[i] > a ? b++ : c++;
         a ^= (b << 4) + (c >> 6) + (d << 2);
+        c ^= (a << 5) + (d >> 8) + (b << 1);
+        d += (c ^ p[i + 5]) * 19;
     }
     return a ^ b ^ c ^ d;
 }

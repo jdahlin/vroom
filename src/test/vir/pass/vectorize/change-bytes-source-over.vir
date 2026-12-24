@@ -46,91 +46,87 @@ b2:
 +  br b9(0)
 b3:
 +  v8:i64 = and v5, -16
-+  v9:i64 = mul 0, 1
-+  v10:ptr = ptradd v1, v9
-+  v11:ptr = ptradd v0, v9
-+  v12:i32 = and v3, 255
-+  v13:i16x8 = vsplat v12
-+  v14:i32 = sub 255, v12
-+  v15:i16x8 = vsplat v14
-+  v16:i16x8 = vsplat 128
-+  v17:i16x8 = vsplat 255
-+  v18:i64 = shl v8, 0
-+  v19:i64 = shl v8, 0
-+  v20:i64 = psub v11, v10
-+  v21:i64 = add v20, 7
-+  v22:i32 = icmp.ult v21, 15
-+  v23:i32 = icmp.ne v20, 0
-+  v24:i32 = and v22, v23
-+  brif v24, b4, b5
++  v9:ptr = ptradd v1, 0
++  v10:ptr = ptradd v0, 0
++  v11:i32 = and v3, 255
++  v12:i16x8 = vsplat v11
++  v13:i32 = sub 255, v11
++  v14:i16x8 = vsplat v13
++  v15:i16x8 = vsplat 128
++  v16:i16x8 = vsplat 255
++  v17:i64 = psub v10, v9
++  v18:i64 = add v17, 7
++  v19:i32 = icmp.ult v18, 15
++  v20:i32 = icmp.ne v17, 0
++  v21:i32 = and v19, v20
++  brif v21, b4, b5
 +b4:
 +  br b9(0)
 +b5:
 +  br b6(v8, 0, 0)
-+b6(v25:i64, v26:i64, v27:i64):
-+  v28:ptr = ptradd v10, v27
++b6(v22:i64, v23:i64, v24:i64):
++  v25:ptr = ptradd v9, v24
++  v26:f64 = load.8 v25
++  v27:i16x8 = vwiden v26
++  v28:ptr = ptradd v10, v24
 +  v29:f64 = load.8 v28
 +  v30:i16x8 = vwiden v29
-+  v31:ptr = ptradd v11, v27
-+  v32:f64 = load.8 v31
-+  v33:i16x8 = vwiden v32
-+  v34:i16x8 = mul v15, v33
-+  v35:i16x8 = add v34, v16
-+  v36:i16x8 = lshr v35, 8:i32
-+  v37:i16x8 = add v35, v36
-+  v38:i16x8 = lshr v37, 8:i32
-+  v39:i16x8 = add v13, v38
-+  v40:i16x8 = and v39, v17
-+  v41:f64 = vnarrow v40
-+  store.8 v31, v41
-+  v42:i64 = add v27, 8
-+  v43:ptr = ptradd v10, v42
++  v31:i16x8 = mul v14, v30
++  v32:i16x8 = add v31, v15
++  v33:i16x8 = lshr v32, 8:i32
++  v34:i16x8 = add v32, v33
++  v35:i16x8 = lshr v34, 8:i32
++  v36:i16x8 = add v12, v35
++  v37:i16x8 = and v36, v16
++  v38:f64 = vnarrow v37
++  store.8 v28, v38
++  v39:i64 = add v24, 8
++  v40:ptr = ptradd v9, v39
++  v41:f64 = load.8 v40
++  v42:i16x8 = vwiden v41
++  v43:ptr = ptradd v10, v39
 +  v44:f64 = load.8 v43
 +  v45:i16x8 = vwiden v44
-+  v46:ptr = ptradd v11, v42
-+  v47:f64 = load.8 v46
-+  v48:i16x8 = vwiden v47
-+  v49:i16x8 = mul v15, v48
-+  v50:i16x8 = add v49, v16
-+  v51:i16x8 = lshr v50, 8:i32
-+  v52:i16x8 = add v50, v51
-+  v53:i16x8 = lshr v52, 8:i32
-+  v54:i16x8 = add v13, v53
-+  v55:i16x8 = and v54, v17
-+  v56:f64 = vnarrow v55
-+  store.8 v46, v56
-+  v57:i64 = add v27, 16
-+  v58:i32 = icmp.ne v57, v18
-+  brif v58, b7, b8
++  v46:i16x8 = mul v14, v45
++  v47:i16x8 = add v46, v15
++  v48:i16x8 = lshr v47, 8:i32
++  v49:i16x8 = add v47, v48
++  v50:i16x8 = lshr v49, 8:i32
++  v51:i16x8 = add v12, v50
++  v52:i16x8 = and v51, v16
++  v53:f64 = vnarrow v52
++  store.8 v43, v53
++  v54:i64 = add v24, 16
++  v55:i32 = icmp.ne v54, v8
++  brif v55, b7, b8
 +b7:
-+  br b6(v25, v26, v57)
++  br b6(v22, v23, v54)
 +b8:
-+  v59:i64 = mul v8, 1
-+  v60:i64 = add 0, v59
-+  br b9(v60)
-+b9(v61:i64):
-+  br b10(v61)
-+b10(v62:i64) short:
-+  v63:i32 = icmp.sge v62, v2
-+  brif v63, b12, b11
++  v56:i64 = add 0, v8
++  br b9(v56)
++b9(v57:i64):
++  br b10(v57)
++b10(v58:i64) short:
++  v59:i32 = icmp.sge v58, v2
++  brif v59, b12, b11
 +b11:
-+  v64:i64 = mul v62, 1
-+  v65:ptr = ptradd v0, v64
-+  v66:ptr = ptradd v1, v64
-+  v67:i32 = load.1u v66
-+  v68:i32 = load.1u v65
-+  v69:i32 = sub 255, v3
-+  v70:i32 = and v3, 255
-+  v71:i32 = sub 255, v70
-+  v72:i32 = mul v71, v68
-+  v73:i32 = add v72, 128
-+  v74:i32 = mul v73, 257
-+  v75:i32 = lshr v74, 16
-+  v76:i32 = add v70, v75
-+  store.1 v65, v76
-+  v77:i64 = add v62, 1
-+  br b10(v77)
++  v60:i64 = mul v58, 1
++  v61:ptr = ptradd v0, v60
++  v62:ptr = ptradd v1, v60
++  v63:i32 = load.1u v62
++  v64:i32 = load.1u v61
++  v65:i32 = sub 255, v3
++  v66:i32 = and v3, 255
++  v67:i32 = sub 255, v66
++  v68:i32 = mul v67, v64
++  v69:i32 = add v68, 128
++  v70:i32 = mul v69, 257
++  v71:i32 = lshr v70, 16
++  v72:i32 = add v66, v71
++  store.1 v61, v72
++  v73:i64 = add v58, 1
++  br b10(v73)
 +b12:
   ret
 }
-+; pass vectorize @f: changed, 88 instructions
++; pass vectorize @f: changed, 84 instructions

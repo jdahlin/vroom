@@ -280,7 +280,7 @@ void Lexer::number(Token &made)
         uint32_t digit = digit_value(text[at]);
         if (digit >= radix)
             break;
-        if (made.value > (UINT64_MAX - digit) / radix)
+        if (made.value > (~Bits{0} - digit) / radix)
             too_large = true;
         made.value = made.value * radix + digit;
         bytes.append(static_cast<uint8_t>(text[at]));

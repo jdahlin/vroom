@@ -14,10 +14,16 @@
 #include <string.h>
 
 #include "codegen/gen.h"
+#include "common/int128.h"
 #include "frontend/cplusplus/owned.h"
 
 namespace rust
 {
+
+/* an integer, a bool or a character as the compiler knows it: extended from
+   its type's width by its signedness */
+using Bits = common::UInt128;
+using SignedBits = common::Int128;
 
 using cplusplus::OwnedArray;
 
@@ -221,9 +227,9 @@ struct Token {
     Fragment fragment{}; /* a group's */
     Location at;
     uint32_t length = 0;
-    Name name;          /* an identifier's or lifetime's */
-    Name suffix;        /* a number's: u8, f32 */
-    uint64_t value = 0; /* an integer's or character's */
+    Name name;      /* an identifier's or lifetime's */
+    Name suffix;    /* a number's: u8, f32 */
+    Bits value = 0; /* an integer's or character's */
     double floating = 0;
     List<uint8_t> text; /* a string's bytes */
 };
@@ -295,7 +301,10 @@ struct TypeSyntax {
         Tuple,
         Never,
         Function,
+        Opaque, /* a function's result: impl A + B */
+        Object, /* dyn A + B: bounds */
         Inferred,
+        Constant, /* a const generic's argument that is no path: length */
     };
     Kind kind = Kind::Inferred;
     bool is_mutable = false;
@@ -304,6 +313,12 @@ struct TypeSyntax {
     TypeSyntax *element = nullptr; /* pointee, element; a function's result */
     Expression *length = nullptr;  /* an array's */
     List<TypeSyntax *> elements;   /* a tuple's, a function's parameters */
+    /* of an opaque type: the function it is a result of, and the how manieth
+       of Function::opaques it is */
+    Function *function = nullptr;
+    uint32_t number = 0;
+    bool may_be_unsized = false;
+    List<Path *> bounds;
 };
 
 /* Iterator<Item = T>, and the result of Fn(A) -> T as its Output */
@@ -345,13 +360,15 @@ struct Path {
     }
 };
 
-/* T: A + B = Default */
+/* T: A + B = Default; const N: usize = 1 */
 struct Generic {
     Name name;
     Location at;
     List<Path *> bounds;
     TypeSyntax *standard = nullptr;
-    bool may_be_unsized = false; /* ?Sized */
+    TypeSyntax *constant = nullptr; /* a const parameter's type */
+    bool may_be_unsized = false;    /* ?Sized */
+    bool is_implicit = false;       /* a parameter's `impl A` */
 };
 
 /* where Vec<T>: A + B; a parameter's own are in its Generic */
@@ -376,7 +393,10 @@ struct Local {
        may name those before (reference.macros-by-example.hygiene) */
     const MacroRules *macro = nullptr;
     bool is_mutable = false;
+    bool is_late = false; /* given a value after its `let` */
     Type *type = nullptr;
+    /* the closure whose own it is, or null */
+    const Type *closure = nullptr;
     /* its memory in the function made last that has it */
     codegen::gen::Value slot;
     uint32_t slot_of = 0;
@@ -387,6 +407,8 @@ struct FieldPattern {
     uint32_t position = 0;
     /* after `..`: counted from the last field, which is 1 */
     uint32_t from_end = 0;
+    /* what `..` of a slice pattern stands for: `name @ ..` */
+    bool is_rest = false;
     Location at;
     Pattern *pattern = nullptr;
 };
@@ -402,6 +424,7 @@ struct Pattern {
         Path,        /* a constant, a unit variant or struct */
         TupleStruct, /* path(fields) */
         Struct,      /* path { fields } */
+        Slice,       /* [fields] */
         Or,
     };
     Kind kind = Kind::Wildcard;
@@ -410,6 +433,7 @@ struct Pattern {
     bool reference_mutable = false; /* ref mut x */
     bool has_rest = false;          /* a `..` among the fields */
     bool excludes_last = false;     /* a..b */
+    bool is_rest = false;           /* name @ .. */
     Location at, name_at;
     Name name;
     Path *path = nullptr;
@@ -430,7 +454,7 @@ struct Pattern {
     Constant *constant = nullptr;
     /* a literal's, constant's or range's first and last value: an integer's,
        bool's or char's bits */
-    uint64_t low = 0, high = 0;
+    Bits low = 0, high = 0;
 };
 
 enum class Operator : uint8_t {
@@ -467,35 +491,6 @@ struct Arm {
     Expression *body = nullptr;
 };
 
-/* a piece of a format string: text, or an argument and how to write it */
-struct FormatPiece {
-    List<uint8_t> text;
-    bool is_argument = false;
-    uint32_t argument = 0;
-    bool debug = false;
-    Location at;
-    /* the flags as the prelude's __Format takes them (prelude.cpp) */
-    char fill = ' ';
-    char align = 0; /* '<', '^', '>' */
-    char base = 'd';
-    bool plus = false, alternate = false, zero = false;
-    uint32_t width = 0;
-    int32_t precision = -1;
-};
-
-enum class Macro : uint8_t {
-    Print,
-    PrintLine,
-    ErrorPrint,
-    ErrorPrintLine,
-    Panic,
-    Assert,
-    AssertEqual,
-    AssertNotEqual,
-    Write, /* to the formatter `left` */
-    WriteLine,
-};
-
 /* what a `for` goes through */
 enum class LoopSource : uint8_t {
     Range,    /* a..b, a..=b and a.. written there */
@@ -508,10 +503,26 @@ enum class LoopSource : uint8_t {
 enum class Adjustment : uint8_t {
     None,
     Read,          /* through `adjusted_count` references */
-    Unsize,        /* &[T; N] as &[T] */
+    Unsize,        /* &[T; N] as &[T], &T as &dyn Trait */
     FunctionValue, /* a function's name as a fn pointer */
     Diverges,      /* an expression of type ! as any type */
+    Dereference,   /* &T as &Target by `steps`, then as Read */
 };
+
+/* one overloaded dereference of a coercion: the references read through to
+   its operand, and the deref or deref_mut that is called */
+struct DereferenceStep {
+    uint32_t reads = 0;
+    Type *callee = nullptr;
+};
+
+struct Parameter {
+    Pattern *pattern = nullptr;
+    TypeSyntax *type = nullptr;
+};
+
+/* how a closure uses a variable of the function around it, the least first */
+enum class Use : uint8_t { Read, Write, Move };
 
 struct Expression {
     enum class Kind : uint8_t {
@@ -553,21 +564,21 @@ struct Expression {
         Break,
         Continue,
         Try,
-        Macro,
+        Closure, /* |parameters| -> annotation { left } */
     };
     Kind kind = Kind::Tuple;
     Operator op = Operator::Add;
-    Macro macro = Macro::Print;
     bool is_mutable = false; /* &mut */
     bool is_unsafe = false;  /* unsafe { } */
     bool is_inclusive = false;
     bool is_parenthesized = false;
+    bool is_move = false; /* a closure's */
     Location at, name_at;
     Expression *left = nullptr, *right = nullptr, *third = nullptr;
     List<Expression *> items;
     Name name;   /* a field or method, a loop's label */
     Name suffix; /* a literal's */
-    uint64_t value = 0;
+    Bits value = 0;
     double floating = 0;
     List<uint8_t> text;
     Path *path = nullptr;
@@ -577,18 +588,25 @@ struct Expression {
     Block *block = nullptr;
     List<Arm> arms;
     List<FieldValue> fields;
-    List<FormatPiece> format;
+    List<Parameter> parameters; /* a closure's */
 
     /* result */
     Type *type = nullptr;
     Adjustment adjustment = Adjustment::None;
     uint32_t adjusted_count = 0;
+    List<DereferenceStep> steps;
     Type *adjusted = nullptr;
     Local *local = nullptr;
     Constant *constant = nullptr;
     Variant *variant = nullptr;
     /* the function a call calls, a Type of kind Definition */
     Type *callee = nullptr;
+    /* the others that `for` and `?` call: into_iter; from and from_error */
+    std::array<Type *, 2> helpers{};
+    /* a dereference that is not written: of a receiver, for a field */
+    bool is_implicit = false;
+    /* the place that `=` gives a value */
+    bool is_assigned = false;
     /* a field's index, and the references read through to reach it (a
        method's receiver, an indexed value too) */
     uint32_t field = 0;
@@ -600,6 +618,13 @@ struct Expression {
     /* a break's or continue's loop */
     Expression *loop = nullptr;
     LoopSource source = LoopSource::Range;
+    /* a &mut T used where a reference is wanted: it is borrowed from, not
+       moved */
+    bool is_reborrowed = false;
+    Use calls_by = Use::Read;   /* the callee of a call through a Fn trait */
+    bool copies_callee = false; /* a call of a closure: of a copy of it */
+    /* the types of a closure in each instance of its function */
+    Type *closure_types = nullptr;
     /* a path to a number of the language's own, u8::MAX: it is in value or
        floating */
     /* a number after a minus sign */
@@ -630,11 +655,6 @@ struct Block {
 
 /* ---- items ---- */
 
-struct Parameter {
-    Pattern *pattern = nullptr;
-    TypeSyntax *type = nullptr;
-};
-
 enum class Intrinsic : uint8_t;
 
 struct Function {
@@ -643,9 +663,15 @@ struct Function {
     Generics generics;
     List<Parameter> parameters;
     TypeSyntax *result = nullptr; /* null: () */
+    List<TypeSyntax *> opaques;   /* the result's `impl A` */
+    /* the instance that its body was checked for last */
+    const Type *checked_for = nullptr;
     Block *body = nullptr;
     bool is_unsafe = false;
-    bool is_c = false; /* extern "C" */
+    bool is_constant = false;   /* const fn */
+    bool is_promotable = false; /* &f() may live as long as the program */
+    bool is_being_made = false; /* an instance of it is being lowered */
+    bool is_c = false;          /* extern "C" */
     bool is_variadic = false;
     bool keeps_name = false; /* #[no_mangle] */
     bool has_self = false;
@@ -682,7 +708,7 @@ struct Variant {
 namespace derive
 {
 inline constexpr uint32_t Debug = 1, Clone = 2, Copy = 4, PartialEq = 8,
-                          Eq = 16;
+                          Eq = 16, PartialOrd = 32, Ord = 64;
 } // namespace derive
 
 struct Adt {
@@ -692,6 +718,9 @@ struct Adt {
     Visibility visibility;
     bool is_enum = false;
     bool is_c = false; /* #[repr(C)] */
+    bool is_union = false;
+    /* core's NonNull: Option<it> needs no tag */
+    bool is_never_null = false;
     uint32_t derives = 0;
     Generics generics;
     List<Variant> variants; /* a struct has one, of its own name */
@@ -703,6 +732,9 @@ struct Adt {
 /* An associated constant's value may differ by its impl's arguments: it is a
    function without parameters that returns it.  One of an impl without
    arguments is also checked and used as any other constant is */
+/* a constant is evaluated, or not one, or its arithmetic overflows */
+enum class Evaluation : uint8_t { Done, NotConstant, Overflow };
+
 struct Constant {
     Name name;
     Location at;
@@ -715,6 +747,11 @@ struct Constant {
     enum class State : uint8_t { Unchecked, Checking, Checked };
     State state = State::Unchecked;
     bool is_lowering = false; /* its value is */
+    bool is_written = false;  /* ... it was: symbol, 0 if it has no bytes */
+    /* Program::evaluate_constant's answer */
+    bool is_evaluated = false, is_evaluating = false;
+    Evaluation evaluation{};
+    Bits bits = 0;
     Type *type = nullptr;
     uint32_t symbol = 0;
     Function *function = nullptr;
@@ -749,6 +786,8 @@ enum class Marker : uint8_t {
     /* whose impl is made from its parts: a tuple, an array, a derive */
     EqualParts,
     TotalParts, /* Eq */
+    CompareParts,
+    OrderParts,
     CloneParts,
     DebugParts,
 };
@@ -764,6 +803,8 @@ struct Trait {
     List<Alias *> types;
     List<Constant *> constants;
     Impl *first_impl = nullptr;
+    /* one of its impls is general (Impl::is_default) */
+    bool is_specialized = false;
     Marker marker = Marker::None;
     enum class State : uint8_t { Unchecked, Checking, Checked };
     State state = State::Unchecked; /* no supertrait of itself */
@@ -780,6 +821,10 @@ struct Impl {
     List<Constant *> constants;
     Module *module = nullptr;
     Impl *next_of_trait = nullptr;
+    /* another impl may be for some of the types that this one is for */
+    bool is_default = false;
+    /* it names a type of a file of core that is not there yet */
+    bool names_missing = false;
     /* the type and the trait's arguments, once converted, if there are no
        generics (TraitRef) */
     Type *type = nullptr;

@@ -1,0 +1,4 @@
+vtest-expect exit=0
+7
+7 Some(12) 3
+Some(6)
