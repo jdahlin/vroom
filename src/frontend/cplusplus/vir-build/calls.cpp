@@ -84,6 +84,7 @@ Value Emitter::call_symbol(Value callee, QualifiedType function_type,
                 if (!argument_of(node(items[i]).type, false, x) ||
                     !x.aggregate || x.indirect)
                     return refused("a variadic argument that is not a scalar");
+                x.passing = ::codegen::gen::PassingRules::unnamed(x.passing);
                 if (!class_argument(x, items[i], arguments))
                     return {};
                 signature.parameter(x.passing, true);

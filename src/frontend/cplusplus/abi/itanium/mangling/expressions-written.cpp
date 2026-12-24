@@ -119,6 +119,31 @@ bool ItaniumMangler::value_expansion(SyntaxElement pattern,
     return found;
 }
 
+/* whether elements of the pattern's expansion by an alias template's type
+   pack make a call one lookup resolves: sizeof (V)..., of no dependent
+   type, or in a requires-clause an element that does not depend */
+bool ItaniumMangler::expansion_resolves_call(SyntaxElement pattern) const
+{
+    if (!pattern.is_node())
+        return false;
+    const SyntaxElement head = first_element(SyntaxRef(pattern).elements());
+    const bool typed = head.is(StandardKeyword::Sizeof) ||
+                       head.is(StandardKeyword::Alignof) ||
+                       head.is(StandardKeyword::Noexcept);
+    for (TokenIndex t = pattern.first_token(); t < pattern.end_token(); t++) {
+        const uint32_t id = analysis.token_identifier(t);
+        for (const auto &b :
+             analysis.written_bindings.run(written_first, written_count))
+            if (id && b.identifier == id && !b.specialization &&
+                b.element < UINT32_MAX - 1 &&
+                (typed ||
+                 (in_constraint() &&
+                  !analysis.type_depends_on_template_parameter(b.type))))
+                return true;
+    }
+    return false;
+}
+
 /* the specialization the call node calls, when none of its operands
    depends (collect_written_calls) */
 EntityIndex ItaniumMangler::written_call(SyntaxElement call) const
@@ -595,6 +620,9 @@ bool ItaniumMangler::expression_list_of_written(SyntaxElement list)
             items[i + 1].is(PreprocessingOpOrPunc::Ellipsis)) {
             uint32_t count = 0;
             if (value_expansion(items[i], count)) {
+                if (expansion_resolves_call(items[i]))
+                    return refuse("a call whose expanded operands resolve it "
+                                  "(clang's L _Z <encoding> E)");
                 ScopedValue<uint32_t> element(pack_element, pack_element);
                 for (uint32_t k = 0; k < count; k++) {
                     pack_element = k;
@@ -713,8 +741,9 @@ ItaniumMangler::Form ItaniumMangler::sizeof_of_written(SyntaxElement expression)
        the template or of the class template it is a member of:
 
            <expression> ::= sZ <template-param>
+                        ::= sZ <function-param>
 
-       [impl.clang] the parameter's position alone, T_ or T <n> _, at any
+       the second of a function parameter pack; [impl.clang] the parameter's position alone, T_ or T <n> _, at any
        depth */
     if (!expression.is(SyntaxKind::UnaryExpression))
         return Form::None;
@@ -733,8 +762,16 @@ ItaniumMangler::Form ItaniumMangler::sizeof_of_written(SyntaxElement expression)
         }
         Optional<sema::Declared> pe = analysis.constraint_parameter(
             analysis.template_name_of(encoding_template), of.pack().token());
-        if (!pe)
-            return written_form(false);
+        if (!pe) {
+            uint32_t parameter = analysis.function_parameter_position(
+                analysis.template_name_of(encoding_template),
+                of.pack().token());
+            if (!parameter)
+                return written_form(false);
+            enc.write(Terminal::SZSizeofPack);
+            referenced_function_param(parameter);
+            return written_form(true);
+        }
         sizeof_pack(analysis.entity_table[pe].value);
         return written_form(true);
     }
@@ -821,8 +858,12 @@ ItaniumMangler::template_id_of_written(SyntaxElement expression)
        each argument a type or X <expression> E */
     SimpleTemplateIdTemplateId template_id = template_id_written(expression);
     bool dependent = false;
-    if (template_id && in_constraint())
+    if (template_id && in_constraint()) {
+        const Form known = known_specialization_of_constraint(expression, 0);
+        if (known != Form::None)
+            return known;
         return written_form(simple_id_of_written(expression, dependent));
+    }
     if (template_id && template_id.name().is_identifier()) {
         SyntaxRef id = expression;
         for (const auto &binding :
@@ -1397,12 +1438,32 @@ ItaniumMangler::unresolved_name_of_written(SyntaxElement expression)
     QualifiedIdWritten qualified;
     if (expression.is(SyntaxKind::QualifiedId))
         qualified = QualifiedId(expression).written();
+    if (qualified && in_constraint() &&
+        qualified.qualifier().is(SyntaxKind::NestedNameSpecifier) &&
+        !constraint_depends(analysis.declared_of(encoding_template), expression,
+                            0))
+        for (NestedNameSpecifier::Part part :
+             qualified.qualifier().nested_name_specifier().parts())
+            if (part.name.is(SyntaxKind::SimpleTemplateId))
+                return written_form(
+                    refuse("a member of a known specialization in a "
+                           "requires-clause (clang's L _Z <encoding> E)"));
     if (qualified &&
         qualified.qualifier().is(SyntaxKind::NestedNameSpecifier)) {
         NestedNameSpecifier qual =
             qualified.qualifier().nested_name_specifier();
         SyntaxElement member = qualified.name();
         bool global = qual.global();
+        EntityIndex space = 0;
+        if (in_constraint() && !global &&
+            constraint_namespace(analysis.declared_of(encoding_template),
+                                 qualified.qualifier(), space) &&
+            space) {
+            const Form known =
+                known_specialization_of_constraint(member, space);
+            if (known != Form::None)
+                return known;
+        }
         OwnedArray<SyntaxElement> names;
         for (NestedNameSpecifier::Part part : qual.parts())
             names.append(part.name);
@@ -1633,6 +1694,13 @@ ItaniumMangler::postfix_of_written(SyntaxElement expression)
             if (!source_name(unresolved_name))
                 return written_form(false);
         } else {
+            const sema::Declared t = analysis.declared_of(encoding_template);
+            if (in_constraint() && template_id_written(base) &&
+                !constraint_depends(t, base, 0) &&
+                (!call.arguments || !constraint_depends(t, call.arguments, 0)))
+                return written_form(
+                    refuse("a call of a known specialization in a "
+                           "requires-clause (clang's L _Z <encoding> E)"));
             /* (with dependent arguments the call is unresolved, and its
                callee is named as written, [impl.clang]) */
             ScopedValue<bool> open(

@@ -232,6 +232,8 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n,
         /* [ext:clang_source_location] the call's place is the value of a
            builtin that names it */
         uint32_t site_nodes = call_site_nodes;
+        ScopedValue<uint32_t> sites_from(default_argument_site_nodes,
+                                         site_nodes);
         struct CallSiteScope {
             unsigned &depth;
             ~CallSiteScope()

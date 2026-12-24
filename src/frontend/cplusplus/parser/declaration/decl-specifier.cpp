@@ -553,7 +553,8 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                 return 0;
             continue;
         }
-        if (position != first && !facts.has_defining_type_specifier &&
+        if ((position != first || facts.leading_attributes) &&
+            !facts.has_defining_type_specifier &&
             at_ignored_attributes_before_name()) {
             attribute_specifier_seq(true);
             if (failed())

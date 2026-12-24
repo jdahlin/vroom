@@ -1620,9 +1620,9 @@ SemanticAnalysis::aggregate_candidate(SyntaxRef n, TemplateRef ct,
  * arguments are the initializer's expression-list or braced elements
  * (no braced-init-list element, no pack expansion).
  */
-AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
-                                               Optional<sema::Declared> &c,
-                                               SyntaxElement lone_argument)
+AnalysisResult SemanticAnalysis::deduced_class(
+    SyntaxRef n, TemplateRef ct, Optional<sema::Declared> &c,
+    SyntaxElement lone_argument, Optional<const ExpressionMeaning &> value)
 {
     c = {};
     bool through_alias = deduction_through_alias;
@@ -1634,8 +1634,10 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
     OwnedArray<uint32_t> packs;
     /* a declarator's initializer, or a functional cast's T ( ... ) or
        T { ... } */
-    InitializerParts parts(n);
-    if (!parts && !lone_argument)
+    InitializerParts parts;
+    if (!value)
+        parts = InitializerParts(n);
+    if (!parts && !lone_argument && !value)
         parts = InitializerParts::after(n, 1);
     if (lone_argument) {
         /* [temp.arg.nontype]/1: a template argument for a parameter of a
@@ -1657,6 +1659,11 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
     OwnedArray<ExpressionMeaning> arguments;
     OwnedArray<bool> braced;
     bool any_braced = false;
+    /* C x = value; for one already analysed ([stmt.ranged]/1's *begin) */
+    if (value) {
+        arguments.append(value.value());
+        braced.append(false);
+    }
     for (size_t i = 0; i < clauses.size(); i++) {
         SyntaxElement a = clauses[i];
         if (a.is(PreprocessingOpOrPunc::Ellipsis))
@@ -1881,7 +1888,7 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
                initialization, if an explicit constructor is chosen, the
                initialization is ill-formed", and an explicit guide is no
                candidate of copy-initialization: not analysed here */
-            if (parts.form == InitializerParts::SyntaxForm::Equals &&
+            if ((value || parts.form == InitializerParts::SyntaxForm::Equals) &&
                 candidates[chosen].template_index) {
                 const FunctionTemplate &guide =
                     function_templates[candidates[chosen].template_index];
@@ -5064,8 +5071,28 @@ SemanticAnalysis::ellipsis_argument(SyntaxRef n, ExpressionMeaning &e,
 AnalysisResult SemanticAnalysis::immediate_invocation(SyntaxRef n,
                                                       ExpressionMeaning &m)
 {
-    if (unevaluated || immediate_function_context())
+    /* a default argument is potentially evaluated by the calls that use it
+       ([dcl.fct.default]/9): its immediate invocation is evaluated here
+       where every call has the same value (no source location in it).  One
+       that is not constant is an error of a call, not of the declaration:
+       the call stays */
+    bool in_default = default_argument_unevaluated && evaluated_in_default();
+    if ((unevaluated && !in_default) || immediate_function_context())
         return AnalysisResult::WellFormed;
+    if (in_default) {
+        ConstantValue value;
+        if (call_site_nodes == default_argument_site_nodes &&
+            m.category == ValueCategory::Prvalue &&
+            evaluated_type(m.type) != FundamentalType::None &&
+            evaluate_value(m.node, value) == Constness::Constant) {
+            evaluated_meaning(m, value);
+            m.node = semantics.with(m.node, [&](SemanticNode &changed) {
+                changed.evaluation = m.evaluation;
+                changed.value = m.value;
+            });
+        }
+        return AnalysisResult::WellFormed;
+    }
     ConstantValue v;
     bool constant = false;
     /* a prvalue of class type: its value as the tree a constant variable's

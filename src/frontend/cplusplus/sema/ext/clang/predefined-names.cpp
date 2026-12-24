@@ -1069,8 +1069,22 @@ static bool pretty_function(SemanticAnalysis &a, sema::Function f,
     /* a trailing return type: clang prints the type it denotes (int for
        -> decltype(42)); of a template's specialization or a member of a
        class template's, which may name the parameters, not followed */
+    sema::Scope closure = a.scope_at(x.enclosing);
+    bool lambda_call =
+        !closure.is_global() &&
+        a.entity_table[closure].kind == Entity::Kind::ClassType &&
+        a.entity_table[closure].details().lambda &&
+        (a.entity_table[closure].details().call_operator == f ||
+         (x.instantiation &&
+          a.index_of(a.specialized_template(f)) ==
+              a.entity_table[closure].details().call_operator));
     bool templated = false, function_templated = false;
-    for (sema::Scope e = a.scope_at(f); !e.is_global(); e = e.parent())
+    /* (a generic lambda's specialization too: "operator()(auto) const
+       [x:auto = int]") */
+    sema::Scope around = a.scope_at(f);
+    if (lambda_call)
+        around = closure;
+    for (sema::Scope e = around; !e.is_global(); e = e.parent())
         if (a.entity_table[e].instantiation &&
             (a.entity_table[e].kind == Entity::Kind::ClassType ||
              a.entity_table[e].kind == Entity::Kind::Function)) {
@@ -1082,15 +1096,6 @@ static bool pretty_function(SemanticAnalysis &a, sema::Function f,
        prints as one without a trailing return type ("auto C<int>::
        (lambda)::operator()(int) const [T = int]"); in a function template
        clang prints the pattern's parameters, not followed */
-    sema::Scope closure = a.scope_at(x.enclosing);
-    bool lambda_call =
-        !closure.is_global() &&
-        a.entity_table[closure].kind == Entity::Kind::ClassType &&
-        a.entity_table[closure].details().lambda &&
-        (a.entity_table[closure].details().call_operator == f ||
-         (x.instantiation &&
-          a.index_of(a.specialized_template(f)) ==
-              a.entity_table[closure].details().call_operator));
     if (trailing && lambda_call && !function_templated)
         trailing = false;
     if (trailing && templated)

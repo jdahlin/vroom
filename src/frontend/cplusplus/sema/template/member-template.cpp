@@ -853,8 +853,10 @@ AnalysisResult SemanticAnalysis::member_template_call(
     }
     /* [dcl.spec.auto]/12: its return type is needed by the call */
     if (entity_table[f].kind == Entity::Kind::Function &&
-        contains_placeholder(signature(index_of(f)).result()))
-        deduce_member_body_now(function_of(index_of(f)));
+        contains_placeholder(signature(index_of(f)).result())) {
+        VTRY(u, undeduced_use(n.first_token(),
+                              function_or_variable_of(index_of(f))));
+    }
     if (!entity_table[f].nonstatic_member) {
         Optional<sema::Function> callee;
         if (explicit_object_pending && entity_table[f].explicit_object)

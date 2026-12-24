@@ -794,7 +794,8 @@ SemanticAnalysis::default_member_initializer(TokenIndex at, sema::Field e,
             return ill_formed(init, temporary_reference_error,
                               "class.base.init");
         temporary_references.append({.constructor = needs_deferred_by.value(),
-                                     .initializer = init.first_token()});
+                                     .initializer = SyntaxRef(init),
+                                     .needed_by = {}});
     }
     /* [ext:clang_source_location] a builtin in the initializer is the
        constructor's place: a defaulted one is defined where it is first

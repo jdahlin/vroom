@@ -2,9 +2,10 @@
 /* diag-mode: -c */
 /* sema2: a definition with a parameter whose passing is not described yet is
    refused where leaving the parameter out would be wrong */
+typedef char Four __attribute__((vector_size(4)));
 union Mixed {
-    __float128 quad;
-    long words[2];
+    Four vector;
+    int word;
 };
 struct [[clang::trivial_abi]] Owner {
     int *held;

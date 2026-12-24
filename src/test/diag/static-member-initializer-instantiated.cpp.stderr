@@ -1,0 +1,7 @@
+static-member-initializer-instantiated.cpp:5:35: error: the name found before :: shall designate a namespace or a class, enumeration, or dependent type ([basic.lookup.qual])
+    5 |     static constexpr bool value = T::value;
+      |                                   ^
+static-member-initializer-instantiated.cpp:5:35: error: the name found before :: shall designate a namespace or a class, enumeration, or dependent type ([basic.lookup.qual])
+    5 |     static constexpr bool value = T::value;
+      |                                   ^
+2 errors generated.

@@ -5,5 +5,15 @@ reals 91 63 35 7
 low 34359738386 24 6
 halves 16 22
 lone 16 22
+one_double 9
+double_or_word 34359738389
 beside 9 12 -15
 behind 9 1 7
+pairs_of_two 6 9 7 11
+union_and_pair 3 6 12 16
+big 21 36 17 29
+packed 5 27 33
+aligned 16 22
+wide 17 2 11
+wide_halves 1.5 5
+unnamed 553

@@ -384,7 +384,9 @@ AnalysisResult SemanticAnalysis::redeclared_template_defaults(
 TokenIndex SemanticAnalysis::template_abi_tag(sema::Declared e) const
 {
     const Entity &x = entity_table[e];
-    if (x.kind != Entity::Kind::ClassType || !x.instantiation)
+    if ((x.kind != Entity::Kind::ClassType &&
+         x.kind != Entity::Kind::TemplateSpecialization) ||
+        !x.instantiation)
         return TokenIndex{};
     auto t = instantiations[x.instantiation].template_entity;
     if (!t || !entity_table[t].template_record)

@@ -527,14 +527,22 @@ AnalysisResult SemanticAnalysis::deduce_placeholder(
     replacement = values[0].type;
     /* [dcl.type.class.deduct]: deduced as for auto, which is right only
        where the initializer is a specialization of the template already;
-       anything else needs the guides ([over.match.class.deduct]) */
+       the guides ([over.match.class.deduct]) deduce any other */
     if (Optional<sema::Declared> template_name =
             placeholder_class_template(declared)) {
         if (!specializes_placeholder_template(template_name.value(),
-                                              replacement))
-            return not_supported_because(
-                at, "dcl.type.class.deduct",
-                "class template argument deduction in this context");
+                                              replacement)) {
+            TemplateRef guided = class_template_for_deduction(template_name);
+            Optional<sema::Declared> made;
+            if (guided && !function_templates[guided].is_alias) {
+                VTRY(r, deduced_class(at, guided, made, {}, e));
+            }
+            if (!made)
+                return not_supported_because(
+                    at, "dcl.type.class.deduct",
+                    "class template argument deduction in this context");
+            replacement = entity_table[made].type;
+        }
     }
     deduced = replace_placeholder(declared, replacement);
     return placeholder_constraint(at, named_concept, replacement);

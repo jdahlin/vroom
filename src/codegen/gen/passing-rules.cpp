@@ -148,7 +148,7 @@ void sysv_vector(const PassingRules &rules, const VectorShape &of, bool result,
    and SSEUP, one of 8 bytes SSE; an eightbyte where fields overlap or meet is
    INTEGER if one of them is, else SSE, and SSEUP only if all are.  SSE with
    SSEUP is one vector register, an SSEUP after another class is SSE */
-bool sysv_vector_eightbytes(const Field *fields, uint32_t count, bool result,
+void sysv_vector_eightbytes(const Field *fields, uint32_t count, bool result,
                             Passing &out)
 {
     std::array<bool, 2> used = {}, integer = {};
@@ -161,11 +161,8 @@ bool sysv_vector_eightbytes(const Field *fields, uint32_t count, bool result,
         if (field.offset % bytes) {
             out = PassingRules::in_memory(
                 {.size = out.size, .align = out.align}, result);
-            return true;
+            return;
         }
-        /* (clang gives a <1 x double> no class: not yet) */
-        if (field.vector == 8 && field.scalar == Scalar::F64)
-            return false;
         const uint64_t at = field.offset / 8;
         used[at] = true;
         if (bytes == 16)
@@ -177,7 +174,7 @@ bool sysv_vector_eightbytes(const Field *fields, uint32_t count, bool result,
     }
     if (used[1] && upper && !integer[0]) {
         out = one_register(vir::VirClassV128, out.size, out.align);
-        return true;
+        return;
     }
     out.kind = Passing::Kind::Registers;
     for (uint32_t i = 0; i < 2; i++) {
@@ -190,72 +187,55 @@ bool sysv_vector_eightbytes(const Field *fields, uint32_t count, bool result,
         else
             out.classes[piece] = vir::VirClassF64;
     }
-    return true;
 }
 
-/* a class with vector members: AAPCS64's homogeneous short-vector
-   aggregate in as many vector registers (C.2), one of over 16 bytes else by
-   reference; SysV's single vector in one, over 16 bytes in memory */
-bool with_vectors(const PassingRules &rules, const Field *fields,
+/* a class with vector members: AAPCS64's homogeneous short-vector aggregate
+   (B.5: 1 to 4 members of one size, a union's repeating offsets) in as many
+   vector registers (C.2), one of over 16 bytes else by reference; SysV's
+   single vector in one, over 16 bytes in memory.  The fields are sorted by
+   offset */
+void with_vectors(const PassingRules &rules, const Field *fields,
                   uint32_t count, bool result, Passing &out)
 {
-    uint32_t bytes = fields[0].vector;
-    bool homogeneous =
-        bytes && count <= 4 && out.size == uint64_t{count} * bytes;
-    bool overlapped = false, quads = false, others = false;
-    /* (clang tells a homogeneous aggregate's vectors apart by size alone) */
-    bool one_vector = bytes && bytes <= 16 && out.size == bytes;
-    for (uint32_t i = 0; i < count; i++) {
-        homogeneous = homogeneous && fields[i].vector == bytes &&
-                      fields[i].scalar == fields[0].scalar &&
-                      fields[i].offset == uint64_t{i} * bytes;
-        overlapped =
-            overlapped || (i && fields[i].offset == fields[i - 1].offset);
-        one_vector = one_vector && fields[i].vector == bytes;
-        quads = quads || is_binary128(fields[i]);
-        others = others || !is_binary128(fields[i]);
+    /* (clang tells a homogeneous aggregate's vectors apart by size alone,
+       and a binary128 from them) */
+    const uint32_t bytes = fields[0].vector;
+    bool homogeneous = bytes != 0;
+    uint32_t members = 0;
+    for (uint32_t i = 0; i < count && homogeneous; i++) {
+        homogeneous = fields[i].vector == bytes &&
+                      fields[i].offset % bytes == 0 &&
+                      fields[i].offset / bytes <= members &&
+                      is_binary128(fields[i]) == is_binary128(fields[0]);
+        if (fields[i].offset / bytes == members)
+            members++;
     }
-    if (overlapped && out.size <= 16) {
-        /* a union: one of nothing but binary128 travels as that does (a
-           homogeneous aggregate, SSE and SSEUP), one of vectors of its size
-           as they do; AAPCS64 passes a mixed one in general registers */
-        if (!others)
-            out = rules.extended(Extended::Binary128, result);
-        else if (!arm64(rules))
-            return sysv_vector_eightbytes(fields, count, result, out);
-        else if (one_vector && !quads)
-            out = one_register(vector_class(bytes), out.size, out.align);
-        else
-            out = general_registers(out.size, out.align);
-        return true;
-    }
+    homogeneous = homogeneous && out.size == uint64_t{members} * bytes;
     /* SysV 3.2.3: a class of one 256- or 512-bit vector is SSE, SSEUP...:
        in one register of that width, as the vector itself */
-    if (!arm64(rules) && homogeneous && count == 1 && bytes > 16 &&
-        out.align == bytes && bytes <= rules.vector_bytes) {
-        out = one_register(vector_class(bytes), out.size, out.align);
-        return true;
-    }
-    if (homogeneous &&
-        (arm64(rules) || count == 1 || (bytes == 8 && count == 2))) {
+    bool registers = members <= 4;
+    if (!arm64(rules))
+        registers = out.size <= 16 || (members == 1 && out.align == bytes &&
+                                       bytes <= rules.vector_bytes);
+    if (homogeneous && registers) {
         out.kind = Passing::Kind::Registers;
-        out.pieces = static_cast<uint8_t>(count);
-        for (uint32_t i = 0; i < count; i++) {
+        out.pieces = static_cast<uint8_t>(members);
+        for (uint32_t i = 0; i < members; i++) {
             out.classes[i] = vector_class(bytes);
             out.offsets[i] = static_cast<uint8_t>(i * bytes);
         }
-        return true;
+        return;
     }
-    if (out.size <= 16 && arm64(rules)) {
-        /* AAPCS64 C.10, C.12: no homogeneous one, in general registers */
+    if (out.size > 16) {
+        out = PassingRules::in_memory({.size = out.size, .align = out.align},
+                                      result);
+        return;
+    }
+    /* AAPCS64 C.10, C.12: no homogeneous one, in general registers */
+    if (arm64(rules))
         out = general_registers(out.size, out.align);
-        return true;
-    }
-    if (out.size <= 16)
-        return sysv_vector_eightbytes(fields, count, result, out);
-    out =
-        PassingRules::in_memory({.size = out.size, .align = out.align}, result);
-    return true;
+    else
+        sysv_vector_eightbytes(fields, count, result, out);
 }
 
 } // namespace
@@ -266,6 +246,15 @@ Passing PassingRules::in_memory(const Extent &of, bool result)
     if (result)
         out.kind = Passing::Kind::Result;
     return out;
+}
+
+Passing PassingRules::unnamed(const Passing &named)
+{
+    if (named.kind == Passing::Kind::Registers &&
+        (named.classes[0] == vir::VirClassV256 ||
+         named.classes[0] == vir::VirClassV512))
+        return in_memory({.size = named.size, .align = named.align}, false);
+    return named;
 }
 
 Passing PassingRules::extended(Extended kind, bool result) const
@@ -439,8 +428,8 @@ bool PassingRules::aggregate(Field *fields, uint32_t count, const Extent &of,
             out = extended(Extended::X87, result);
         return true;
     }
-    if (vectors && !with_vectors(*this, fields, count, result, out))
-        return false;
+    if (vectors)
+        with_vectors(*this, fields, count, result, out);
     if (!arm64(*this)) {
         /* SysV 3.2.3: over 16 bytes or with an unaligned field in memory */
         if (!vectors && of.size <= 16 && !unaligned)

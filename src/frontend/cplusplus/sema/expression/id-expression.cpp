@@ -457,6 +457,7 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t,
     if (entity_table[e].kind == Entity::Kind::StructuredBinding)
         return structured_binding_use(t, declared_of(e), m);
     complete_static_member_array(declared_of(e));
+    VTRY(defined, define_static_member(declared_of(e)));
     const Entity &x = entity_table[e];
     /* [expr.prim.id.unqual]/1: a namespace is no expression */
     if (is_namespace(declared_or_none(e)))
@@ -519,6 +520,14 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t,
     }
     if (x.kind == Entity::Kind::Variable) {
         VTRY(r, unavailable_use(t, declared_of(e)));
+    }
+    if (x.kind == Entity::Kind::Function && t && t != overloaded_callee &&
+        noescape_parameters && x.first_declaration) {
+        const SyntaxRef d = entity_table.declaration(x.first_declaration).node;
+        if (names_noescape(d.first_token(), d.end_token()))
+            return not_supported_because(
+                current_declaration, "dcl.fct",
+                "the type of a function with a noescape parameter");
     }
     /* [ext:gnu_attributes] clang: the address of a function with a
        non-tautological enable_if condition cannot be taken */
@@ -1274,6 +1283,7 @@ AnalysisResult SemanticAnalysis::class_member_value(SyntaxRef n, TokenIndex t,
                                                     ExpressionMeaning &m)
 {
     complete_static_member_array(e);
+    VTRY(defined, define_static_member(e));
     const Entity &x = entity_table[e];
     if (x.kind == Entity::Kind::Function && !x.details().next_overload) {
         VTRY(r, deleted_use(t, function_of(e)));

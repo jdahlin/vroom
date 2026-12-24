@@ -1,0 +1,7 @@
+access-hidden-by-using.cpp:12:24: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
+   12 |     int get() { return x; }
+      |                        ^
+access-hidden-by-using.cpp:14:34: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
+   14 | int outside(Hides &h) { return h.x; }
+      |                                  ^
+2 errors generated.

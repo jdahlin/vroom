@@ -33,7 +33,7 @@ bool Emitter::va_argument(const SemanticNode &n, Address &x)
     Argument as;
     if (!argument_of(n.type, false, as) || as.indirect)
         return refuse("a va_arg of this type");
-    Passing p = as.passing;
+    Passing p = ::codegen::gen::PassingRules::unnamed(as.passing);
     if (!as.aggregate) {
         p = {};
         p.kind = Passing::Kind::Registers;

@@ -962,9 +962,15 @@ void SemanticAnalysis::constraint_rebind(sema::TemplateName t,
             continue;
         Optional<sema::Declared> bound =
             lookup_unqualified(name, LookupFilter::Any).entity;
-        const bool of_members = !bound && members;
-        if (of_members)
-            bound = find_declared(index_of(members), name);
+        /* ([basic.lookup.unqual]/7: the class's own before a namespace's) */
+        bool of_members = false;
+        if (members && !pe) {
+            const Optional<sema::Declared> member =
+                find_declared(index_of(members), name);
+            of_members = member && member != bound;
+            if (of_members)
+                bound = member;
+        }
         if (!bound || entity_table[bound].kind != Entity::Kind::TypedefName)
             continue;
         QualifiedType type;
@@ -1267,17 +1273,48 @@ SemanticAnalysis::constraint_parameter(sema::TemplateName t, TokenIndex i) const
                 break;
         if (s.is_global())
             return {};
-        /* (a partial specialization's members name its own parameters,
-           not the primary template's) */
-        uint32_t pattern =
-            instantiations[entity_table[s].instantiation].pattern;
-        if (pattern)
-            ft = TemplateRef::from_number(pattern);
-        else
-            ft = template_record(template_name_or_none(
-                index_of(instantiations[entity_table[s].instantiation]
-                             .template_entity)));
+        ft = pattern_of_specialization(s);
     }
+}
+
+bool SemanticAnalysis::token_is_qualified(TokenIndex i) const
+{
+    return i && is_operator(tokens[TokenIndex(i - 1)],
+                            PreprocessingOpOrPunc::ColonColon);
+}
+
+TemplateRef SemanticAnalysis::pattern_of_specialization(sema::Scope s) const
+{
+    /* (a partial specialization's members name its own parameters, not the
+       primary template's) */
+    const auto &of = instantiations[entity_table[s].instantiation];
+    if (of.pattern)
+        return TemplateRef::from_number(of.pattern);
+    return template_record(template_name_or_none(index_of(of.template_entity)));
+}
+
+uint64_t SemanticAnalysis::enclosing_parameter_level(sema::TemplateName t,
+                                                     sema::Declared p) const
+{
+    uint64_t level = 0;
+    bool found = false;
+    for (sema::Scope s = entity_table[scope_at(t)].enclosing; !s.is_global();
+         s = entity_table[s].enclosing) {
+        if (entity_table[s].kind != Entity::Kind::ClassType ||
+            !entity_table[s].instantiation)
+            continue;
+        if (found) {
+            level++;
+            continue;
+        }
+        const TemplateRef ft = pattern_of_specialization(s);
+        if (!ft)
+            continue;
+        for (Optional<sema::Declared> parameter :
+             template_parameters_of(function_templates[ft]))
+            found = found || parameter == p;
+    }
+    return level;
 }
 
 /* the function parameter of function template t's declarator whose name
