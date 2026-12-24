@@ -1112,6 +1112,12 @@ bool Statement::is_constexpr_if() const
     return record.kind == StatementKind::If && record.constant;
 }
 
+bool Statement::is_consteval_if() const
+{
+    const auto &record = home->statements[slot];
+    return record.kind == StatementKind::If && record.consteval_;
+}
+
 Optional<Statement> Statement::else_statement() const
 {
     return handle<Statement>(
@@ -3302,8 +3308,11 @@ bool Class::lacks_subobject() const
 bool Class::is_destroyed_elsewhere() const
 {
     auto provided = provided_destructor();
-    return provided && !provided->is_defaulted() && !provided->body() &&
-           !provided->instantiated_from();
+    if (!provided || provided->is_defaulted() || provided->body())
+        return false;
+    /* (an instantiation's is defined here where its template's is) */
+    auto pattern = provided->instantiated_from();
+    return !pattern || !pattern->is_defined();
 }
 
 bool Class::is_constructed_elsewhere() const

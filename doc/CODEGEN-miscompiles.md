@@ -335,6 +335,35 @@ Template:
 - **Class**: new: a rule of the language that was not known.
 - **Structure**: none known.
 
+### 2026-12-24 A returned structured binding is moved out of its object (sema2)
+- **Symptom**: `for (auto &[k, v] : map) if (k == key) return v;` leaves an empty string in the map; the
+  same for `return a;` and `throw a;` after `auto &[a, b] = object;`.  Every level and target; only
+  sema2, the default analysis copies.
+- **Reduced**:
+  ```cpp
+  std::string first(Pair &p) { auto &[a, b] = p; return a; }   // p.a is empty afterwards
+  ```
+- **Root cause**: sema2 holds a structured binding as a variable with a `binding()`.
+  `is_implicitly_movable` asked for a variable of automatic storage duration and got one; the name is of
+  a part of an object, which may be anyone's ([class.copy.elision]/3 has variables only).
+- **Why nothing caught it**: the tests of structured bindings return scalars or look at the binding, not
+  at the object after a return.
+- **Fix and test**: `cxx/run/dcl.struct.bind-returned-not-moved.cpp` (without the fix: exit code 1).
+- **Class**: a new one, an entity of another kind that answers as a variable.
+- **Structure**: a structured binding as a declaration kind of its own, so that `as_variable()` gives
+  none and each rule for variables has to say whether it takes one.
+
+### 2026-12-24 A condition of unsigned lanes never chooses (sema2)
+- **Symptom**: `m ? a : b` with an `ext_vector_type` condition of unsigned lanes gave `b` in every lane.
+  In whole registers at every width, lane by lane for lanes of 8 and 16 bits; only sema2.
+- **Root cause**: the sign bit was asked for as "less than zero" in the lane's own, unsigned type; lane
+  by lane, a narrow lane was loaded zero-extended and then compared as signed.
+- **Why nothing caught it**: the tests' conditions were results of comparisons, whose lanes are signed.
+- **Fix and test**: `cxx/run/vector-select-by-sign-bit.cpp` (without the fix: exit code 1), all widths,
+  2 to 16 lanes; also run on arm64.
+- **Class**: a fact kept in a type that a later step reads for another purpose.
+- **Structure**: none known.
+
 ### 2026-12-24 Rust: a guard sees only the first alternative that matches
 - **Symptom**: none in a project; Rust only, found by a review before it reached main.
 - **Reduced**: `match (1, 2) { (x, _) | (_, x) if x == 2 => x, _ => 99 }` gave 99, not 2.
@@ -344,6 +373,27 @@ Template:
 - **Fix and test**: `rust/run/semantics.rs` (`guards`) fails without the fix.
 - **Class**: new: a rule of the language that was not known.
 - **Structure**: none known.
+
+### 2026-12-24 A vector condition chose bits, and was evaluated twice (default C++ analysis)
+- **Symptom**: `m ? a : b` with vectors mixed the bits of `a` and `b` unless every lane of `m` was 0
+  or -1, and a call in `m` ran twice.  Every level, x86-64 and arm64; not sema2.
+- **Reduced**:
+  ```cpp
+  typedef int I4 __attribute__((ext_vector_type(4)));
+  I4 pick(I4 m, I4 a, I4 b) { return m ? a : b; }   // m[0] = 1, a[0] = 1, b[0] = 5: gave 5
+  ```
+- **Root cause**: analysis built the tree of `(m & a) | (~m & b)`, with the node of `m` in it twice.
+  That is right for the result of a vector comparison, whose lanes are masks, and for nothing else:
+  a lane of an extended vector chooses by its sign bit, of a GNU vector by being not zero.
+- **Why nothing caught it**: `cxx-sema` compares types and accepted programs, not values; the run
+  tests' conditions were all comparisons.  `dump/tree-check.h` accepts a node with two parents.
+- **Fix and test**: `Emitter::vector_select`, `cxx/run/vector-conditional-lanes.cpp` (without the fix:
+  wrong lanes, and the integer condition of `float` operands is refused).
+- **Class**: a new one, an operator lowered by an identity that needs a fact about its operand which
+  nothing checks.
+- **Structure**: one operation for the select, as sema2 has (`VectorOperator::Select`), with the
+  meaning of the condition decided where it is lowered; a check that no node of the tree has two
+  parents would have made the second evaluation loud.
 
 ### 2026-12-24 Rust: enums are not laid out as C and Rust promise
 - **Symptom**: none in a project; Rust only, found by a review before it reached main.

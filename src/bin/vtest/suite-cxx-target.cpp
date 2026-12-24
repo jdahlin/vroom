@@ -198,7 +198,7 @@ char *casts_judge()
             should = "an error";
         Run r = vxx_run({triple, "-x", "c++", "-fsyntax-only"}, cast);
         bool diagnosed =
-            r.status == 1 && strstr(r.err, "integral type large enough");
+            r.status == 1 && strstr(r.err, "expr.reinterpret.cast");
         if (rejected != diagnosed || (!rejected && r.status))
             return text_format("%s: a pointer cast to a smaller integer should "
                                "be %s: %s",
@@ -208,7 +208,7 @@ char *casts_judge()
     for (const char *triple : std::array<const char *, 2>{
              "--target=x86_64-pc-windows-msvc", "--target=x86_64-linux-gnu"}) {
         Run r = vxx_run({triple, "-x", "c++", "-fsyntax-only"}, nul);
-        if (r.status != 1 || !strstr(r.err, "integral type large enough"))
+        if (r.status != 1 || !strstr(r.err, "expr.reinterpret.cast"))
             return text_format("%s: reinterpret_cast<short>(nullptr) should "
                                "be an error: %s",
                                triple, r.err);
