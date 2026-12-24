@@ -770,7 +770,7 @@ VPRIV int x64_emit(as::Context *a, as::XForm *f)
     if (rm && rm->kind != as::XkReg) {
         seg = static_cast<int>(rm->seg);
     } else {
-        seg = 0;
+        seg = f->segment;
     }
     uint8_t modrm = 0, sib = 0;
     int dispsz = 0, ripfix = 0;

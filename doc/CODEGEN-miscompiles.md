@@ -50,6 +50,35 @@ Template:
 
 ## Entries
 
+### 2026-12-24 A hidden static's guard is shared between shared objects
+- **Symptom**: C++, both analyses: a static with hidden visibility is a variable of its own in each
+  shared object, but its guard variable was exported.  The second object finds the first one's
+  guard set and reads its own variable as 0.
+- **Reduced**: `inline int &counter() { static int n = make(); return n; }` under
+  `#pragma GCC visibility push(hidden)`, in a header of two shared objects.
+- **Root cause**: the guard is made from the variable's name and linkage; its visibility was not
+  passed on.  With the `visibility` attribute it was wrong before the pragma worked.
+- **Why nothing caught it**: the symbols of guards were compared with clang's only where all is of
+  default visibility.
+- **Fix and test**: the commit that adds this entry; `cxx/run/guard-visibility.cpp` (its symbols
+  are clang's) fails without the fix.
+- **Class**: a new one: two symbols that belong together get their properties apart.
+- **Structure**: a guard takes linkage, group and visibility from the variable's symbol as one
+  value.
+
+### 2026-12-24 The x86-64 assembler takes `%fs` for `%rsp`
+- **Symptom**: `push %fs` is encoded as `push %rsp`, and so are `%gs` and `pop`;
+  `movabsq 0x100000000, %rax` loads the address as a number, `movabsb %al, address` becomes an
+  immediate move, and `movq 0x123456789a, %rax` cuts the address.
+- **Reduced**: the lines above.
+- **Root cause**: the encoders took a register's number without its class, and `movabs` had the
+  form with an immediate alone.
+- **Why nothing caught it**: compilers do not write these; `vtest asm-random` neither.
+- **Fix and test**: the commit that adds this entry; `vas-obj/x86-absolute-moves.s` (clang's
+  object) and `x86-err-absolute-moves.s` fail without the fix.
+- **Class**: a new one: an operand's kind is not checked before its number is used.
+- **Structure**: a register operand gives its number only to who asks for its class.
+
 ### 2026-12-24 C++ ignores the pragmas that name symbols
 - **Symptom**: C++, both analyses: `#pragma GCC visibility push(hidden)`, `#pragma weak` and
   `#pragma redefine_extname` changed nothing.  A shared library exports what it hides, a weak

@@ -974,6 +974,57 @@ struct SymbolPragma {
     uint32_t other = 0;
     SourceLocation at;
     bool weak = false;
+    /* what it is of: "weak name = other" is of other, which name is an
+       alias of */
+    uint32_t subject() const
+    {
+        if (weak && other)
+            return other;
+        return name;
+    }
+};
+
+/* the symbol pragmas whose names are not declared yet: asked for each
+   function and variable declared, so by a mark per name */
+class WaitingSymbolPragmas
+{
+  public:
+    void append(const SymbolPragma &pragma)
+    {
+        waiting.append(pragma);
+        marked.resize_zeroed(size_t{pragma.subject()} + 1);
+        marked[pragma.subject()] = 1;
+    }
+    bool wait_for(uint32_t name) const
+    {
+        return name < marked.size() && marked[name];
+    }
+    /* none waits for `name` any more */
+    void remove(uint32_t name)
+    {
+        size_t kept = 0;
+        for (const SymbolPragma &pragma : waiting)
+            if (pragma.subject() != name)
+                waiting[kept++] = pragma;
+        waiting.resize(kept);
+        marked[name] = 0;
+    }
+    bool empty() const
+    {
+        return waiting.empty();
+    }
+    const SymbolPragma *begin() const
+    {
+        return waiting.begin();
+    }
+    const SymbolPragma *end() const
+    {
+        return waiting.end();
+    }
+
+  private:
+    OwnedArray<SymbolPragma> waiting;
+    OwnedArray<uint8_t> marked;
 };
 
 /*

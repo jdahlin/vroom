@@ -1458,6 +1458,7 @@ gnu-vector-size	compiles
 gnu-vector-subscript	compiles
 gnu-vector-values	compiles
 goto-destroys	compiles
+guard-visibility	compiles
 guide-noexcept-and-lambda-requires	compiles
 harfbuzz-operators	compiles
 harfbuzz-shapes	compiles
@@ -2267,6 +2268,7 @@ placement-new-constructor-template-only	compiles
 pointer-to-member-incomplete-class	compiles
 postponed-bodies-grow	compiles
 pp-paste-literal-suffix	compiles
+pragma-extname-scopes	compiles
 pragma-pack-labels	compiles
 pragma-pack-layout	compiles
 pragma-visibility-weak-extname	compiles

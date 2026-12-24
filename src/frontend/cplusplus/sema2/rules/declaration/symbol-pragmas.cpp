@@ -8,6 +8,7 @@
  * nothing, to the entity with C language linkage declared later.
  */
 #include "symbol-pragmas.h"
+#include "../../model/lookup.h"
 
 namespace cplusplus::sema2
 {
@@ -43,15 +44,6 @@ static void apply_external_name(Context &context, const SymbolPragma &pragma,
     entity.add_symbol_attributes(context, asked);
 }
 
-/* what the pragma is of: "weak name = other" is of other, which name is an
-   alias of */
-static Name subject(const SymbolPragma &pragma)
-{
-    if (pragma.weak && pragma.other)
-        return Name(pragma.other);
-    return Name(pragma.name);
-}
-
 static void apply(Context &context, const SymbolPragma &pragma,
                   Declaration entity)
 {
@@ -63,27 +55,43 @@ static void apply(Context &context, const SymbolPragma &pragma,
 
 void SymbolPragmaRules::declared(Declaration entity)
 {
+    uint32_t name = entity.name().packed();
+    if (!context.symbol_pragmas_waiting.wait_for(name))
+        return;
     bool global = entity.scope() == context.global_scope();
-    size_t kept = 0;
+    bool applied = false;
     for (const SymbolPragma &p : context.symbol_pragmas_waiting) {
+        if (p.subject() != name)
+            continue;
         /* (redefine_extname of another entity of its name is reported) */
-        if (subject(p) == entity.name() &&
-            (entity.has_c_language_linkage() || (!p.weak && global)))
-            apply(context, p, entity);
-        else
-            context.symbol_pragmas_waiting[kept++] = p;
+        if (!entity.has_c_language_linkage() && (p.weak || !global))
+            continue;
+        applied = true;
+        apply(context, p, entity);
     }
-    context.symbol_pragmas_waiting.resize(kept);
+    if (applied)
+        context.symbol_pragmas_waiting.remove(name);
 }
 
 void SymbolPragmaRules::apply_first(size_t count)
 {
     for (; context.symbol_pragmas_read < count; context.symbol_pragmas_read++) {
         SymbolPragma p = context.symbol_pragma(context.symbol_pragmas_read);
-        auto found = context.global_scope().find(subject(p));
-        if (!found || (!found->as_function() && !found->as_variable()))
+        uint32_t declarations = 0;
+        Optional<Declaration> found;
+        for (Declaration d :
+             LookupResult::in(context.global_scope(), Name(p.subject()))) {
+            found = d;
+            declarations++;
+        }
+        /* ([impl.clang]: overloaded, none of them) */
+        if (declarations != 1 ||
+            (!found->as_function() && !found->as_variable()))
             context.symbol_pragmas_waiting.append(p);
-        else if (!p.weak || p.other || !found->is_defined())
+        else if (p.other && p.weak)
+            apply(context, p, *found);
+        else if (!found->is_defined() ||
+                 (!p.weak && !found->has_c_language_linkage()))
             /* (one defined before the pragma is emitted as it was) */
             apply(context, p, *found);
     }
@@ -102,9 +110,7 @@ void SymbolPragmaRules::finish()
     for (SymbolPragma p : context.symbol_pragmas_waiting) {
         if (!p.weak)
             continue;
-        /* (of "weak name = other", other) */
-        if (p.other)
-            p.name = p.other;
+        p.name = p.subject();
         context.report(p, DiagnosticId::WeakIdentifierUndeclared);
     }
 }

@@ -195,7 +195,7 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
                 object->local_needs_tlsgd = static_cast<std::atomic<uint8_t> *>(
                     calloc(object->first_global_index, 1));
             }
-    if (ctx->dyn.dynexe || ctx->dyn.deflayout)
+    if (!ctx->options.relocatable)
         for (auto *object : ctx->inputs.objects)
             if (object->file_bytes && object->first_global_index)
                 object->local_ifunc = static_cast<std::atomic<uint8_t> *>(
@@ -212,6 +212,8 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
         ld::ifunc_assign(ctx);
         if (!ctx->dyn.dynexe)
             ld::ifunc_static_finish(ctx);
+    } else if (!ctx->options.relocatable) {
+        ld::ifunc_refuse(ctx);
     }
     /* .got: one slot per symbol, globals in symbol id order, then the locals by
 	 * file (lld postScanRelocations) */

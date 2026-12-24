@@ -7,10 +7,31 @@
 namespace pp
 {
 
-/* an integer-suffix ([lex.icon]): u, l and ll, in either order; false: no such suffix */
-static bool integer_suffix_parse(std::string_view suffix, bool *is_unsigned)
+/* the length of a size suffix ([lex.icon]) at the start of `suffix`: l and ll, C++'s z, C's
+   wb and clang's __wb in C++; 0: none */
+static size_t size_suffix_length(std::string_view suffix, bool cxx)
 {
-    bool lengthened = false;
+    char c = suffix[0];
+
+    if (c == 'l' || c == 'L') {
+        if (suffix.size() > 1 && suffix[1] == c)
+            return 2;
+        return 1;
+    }
+    if (cxx && (c == 'z' || c == 'Z'))
+        return 1;
+    if (cxx && (suffix.starts_with("__wb") || suffix.starts_with("__WB")))
+        return 4;
+    if (!cxx && (suffix.starts_with("wb") || suffix.starts_with("WB")))
+        return 2;
+    return 0;
+}
+
+/* an integer-suffix: u and a size suffix, in either order; false: no such suffix */
+static bool integer_suffix_parse(std::string_view suffix, bool cxx,
+                                 bool *is_unsigned)
+{
+    bool sized = false;
 
     while (!suffix.empty()) {
         char c = suffix[0];
@@ -18,16 +39,41 @@ static bool integer_suffix_parse(std::string_view suffix, bool *is_unsigned)
 
         if ((c == 'u' || c == 'U') && !*is_unsigned) {
             *is_unsigned = true;
-        } else if ((c == 'l' || c == 'L') && !lengthened) {
-            lengthened = true;
-            if (suffix.size() > 1 && suffix[1] == c)
-                taken = 2;
         } else {
-            return false;
+            taken = pp::size_suffix_length(suffix, cxx);
+            if (sized || !taken)
+                return false;
+            sized = true;
         }
         suffix.remove_prefix(taken);
     }
     return true;
+}
+
+/* a size_t suffix before C++23, a _BitInt suffix before C23: extensions */
+static void suffix_extension_report(pp::Context *p, const pp::Ptok *t,
+                                    std::string_view suffix)
+{
+    bool size = suffix.find_first_of("zZ") != std::string_view::npos;
+    bool bit_precise = suffix.find_first_of("bB") != std::string_view::npos;
+    int cxx = p->options->cxx;
+    pp::DiagInfo at = {.what = "warning",
+                       .loc = t->loc,
+                       .r = nullptr,
+                       .nr = 0,
+                       .fx = nullptr,
+                       .nfx = 0,
+                       .ms = nullptr,
+                       .mlen = 0};
+
+    if (size && cxx && (cxx < 23 || cxx >= 98))
+        pp::diag_warning_report(p, "c++23-extensions", true, nullptr, &at,
+                                "'size_t' suffix for literals is a C++23 "
+                                "extension");
+    if (bit_precise && !cxx && !p->options->c23)
+        pp::diag_warning_report(p, "c23-extensions", true, nullptr, &at,
+                                "'_BitInt' suffix for literals is a C23 "
+                                "extension");
 }
 
 VPRIV pp::IfValue number_parse(pp::Context *p, const pp::Ptok *t)
@@ -46,9 +92,13 @@ VPRIV pp::IfValue number_parse(pp::Context *p, const pp::Ptok *t)
     } else if (n > 1 && s[0] == '0' && (s[1] == 'b' || s[1] == 'B')) {
         base = 2;
         i = 2;
+    } else if (n > 1 && s[0] == '0' && (s[1] == 'o' || s[1] == 'O')) {
+        base = 8;
+        i = 2;
     } else if (s[0] == '0') {
         base = 8;
     }
+    size_t first_digit = i;
     for (; i < n; i++) {
         unsigned d;
         char c = s[i];
@@ -69,12 +119,14 @@ VPRIV pp::IfValue number_parse(pp::Context *p, const pp::Ptok *t)
             over = true;
         v = v * base + d;
     }
-    bool digits = i > 2 || (base != 16 && base != 2);
 
-    if (!digits || !pp::integer_suffix_parse({s + i, n - i}, &u))
+    if (i == first_digit ||
+        !pp::integer_suffix_parse({s + i, n - i}, p->options->cxx, &u))
         PP_ERROR(p, t->loc,
                  "invalid integer constant '%.*s' in preprocessor expression",
                  static_cast<int>(n), s);
+    else
+        pp::suffix_extension_report(p, t, {s + i, n - i});
     if (over)
         PP_ERROR(p, t->loc,
                  "integer literal is too large to be represented in any "
@@ -303,8 +355,13 @@ static pp::IfValue if_primary_parse_inner(pp::IfEvaluation *e, bool live)
     pp::IfValue r = {.v = 0, .u = false};
     pp::Context *p = e->p;
 
-    if (port::stack_guard_low())
+    if (port::stack_guard_low()) {
         PP_FATAL(p, e->lookahead.loc, "#if expression nested too deeply");
+        /* -E goes on after a fatal error: no operator is left to parse */
+        e->failed = true;
+        e->lookahead.kind = lex::LexTokenEof;
+        return r;
+    }
     switch (e->lookahead.kind) {
     case lex::LexTokenNumber:
         r = pp::number_parse(p, &e->lookahead);
@@ -757,8 +814,12 @@ VPRIV bool if_tokens_evaluate(pp::Context *p, const pp::Ptok *t, uint32_t n,
     pp::context_tokens_push(p, t, n, 0, 0, 1);
     p->in_directive++;
     pp::if_token_advance(&evaluation);
-    r = pp::if_comma_parse(&evaluation, true);
+    r = pp::if_conditional_parse(&evaluation, true);
     p->in_directive--;
+    if (!evaluation.failed && evaluation.lookahead.kind == lex::LexTokenComma) {
+        PP_ERROR(p, evaluation.lookahead.loc, "expected ')'");
+        evaluation.failed = true;
+    }
     pp::if_end_check(&evaluation);
     pp::context_pop_to(p, d);
     *v = r.v;

@@ -5535,11 +5535,15 @@ class SemanticAnalysis
        `count` of the unit applied to what is declared by now */
     void apply_symbol_pragmas(size_t count);
     /* ... false: its declaration is still to come */
-    bool apply_symbol_pragma(const SymbolPragma &pragma, bool just_read);
+    bool apply_symbol_pragma(const SymbolPragma &pragma);
+    /* the pragmas that waited for a declaration of e's name */
+    void apply_waiting_symbol_pragmas(sema::Declared e);
     void apply_weak_pragma(const SymbolPragma &pragma, sema::Declared e);
     void apply_extname_pragma(const SymbolPragma &pragma, sema::Declared e);
     size_t symbol_pragmas_read = 0;
-    OwnedArray<SymbolPragma> symbol_pragmas_waiting;
+    WaitingSymbolPragmas symbol_pragmas_waiting;
+    /* the entities made before this one were asked about */
+    uint32_t symbol_pragma_entities = 0;
     /* [basic.lookup.qual]: the scope a nested-name-specifier nominates: a
        namespace (global: the global namespace, entity 0), a class or an
        enumeration */

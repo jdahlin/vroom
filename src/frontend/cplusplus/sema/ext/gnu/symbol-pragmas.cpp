@@ -31,45 +31,62 @@ GnuFlags SemanticAnalysis::pragma_visibility(TokenIndex i) const
 
 void SemanticAnalysis::apply_symbol_pragmas(size_t count)
 {
-    size_t kept = 0;
-    for (const SymbolPragma &p : symbol_pragmas_waiting)
-        if (!apply_symbol_pragma(p, false))
-            symbol_pragmas_waiting[kept++] = p;
-    symbol_pragmas_waiting.resize(kept);
+    uint32_t made = entity_table.size();
+    if (!symbol_pragmas_waiting.empty())
+        for (uint32_t i = symbol_pragma_entities; i < made; i++)
+            if (symbol_pragmas_waiting.wait_for(
+                    entity_table[EntityIndex{i}].name))
+                if (auto e = declared_or_none(EntityIndex{i}))
+                    apply_waiting_symbol_pragmas(*e);
+    symbol_pragma_entities = made;
     for (; symbol_pragmas_read < count; symbol_pragmas_read++) {
         const SymbolPragma p = tokens.files.symbol_pragmas[symbol_pragmas_read];
-        if (!apply_symbol_pragma(p, true))
+        if (!apply_symbol_pragma(p))
             symbol_pragmas_waiting.append(p);
     }
 }
 
-bool SemanticAnalysis::apply_symbol_pragma(const SymbolPragma &pragma,
-                                           bool just_read)
+static bool function_or_variable(const Entity &x)
 {
-    /* ("weak name = other" is of other, which name is an alias of) */
-    uint32_t name = pragma.name;
-    if (pragma.weak && pragma.other)
-        name = pragma.other;
-    Optional<sema::Declared> found;
-    if (just_read || !pragma.weak) {
-        found = declared_or_none(entity_table.find(EntityIndex{0}, name));
-        if (found && ((found->entity().kind != Entity::Kind::Function &&
-                       found->entity().kind != Entity::Kind::Variable) ||
-                      found->entity().details().next_overload))
-            found = none_value;
+    return x.kind == Entity::Kind::Function || x.kind == Entity::Kind::Variable;
+}
+
+void SemanticAnalysis::apply_waiting_symbol_pragmas(sema::Declared e)
+{
+    const Entity &x = e.entity();
+    if (!function_or_variable(x))
+        return;
+    uint32_t name = x.name;
+    bool applied = false;
+    for (const SymbolPragma &p : symbol_pragmas_waiting) {
+        if (p.subject() != name)
+            continue;
+        /* (redefine_extname of another entity of its name is reported) */
+        if (!x.c_language_linkage && (p.weak || !x.enclosing.is_global()))
+            continue;
+        applied = true;
+        if (p.weak)
+            apply_weak_pragma(p, e);
+        else
+            apply_extname_pragma(p, e);
     }
-    if (!found)
-        found = c_linkage_entity(name, Entity::Kind::Function);
-    if (!found)
-        found = c_linkage_entity(name, Entity::Kind::Variable);
-    if (!found)
+    if (applied)
+        symbol_pragmas_waiting.remove(name);
+}
+
+bool SemanticAnalysis::apply_symbol_pragma(const SymbolPragma &pragma)
+{
+    Optional<sema::Declared> found =
+        declared_or_none(entity_table.find(EntityIndex{0}, pragma.subject()));
+    if (!found || !function_or_variable(found->entity()) ||
+        found->entity().details().next_overload)
         return false;
-    if (!pragma.weak) {
+    /* (one defined before the pragma is emitted as it was) */
+    bool emitted = found->entity().defined;
+    if (!pragma.weak && !(emitted && found->entity().c_language_linkage))
         apply_extname_pragma(pragma, *found);
-    } else if (!just_read || pragma.other || !found->entity().defined) {
-        /* (one defined before the pragma is emitted as it was) */
+    else if (pragma.weak && (pragma.other || !emitted))
         apply_weak_pragma(pragma, *found);
-    }
     return true;
 }
 

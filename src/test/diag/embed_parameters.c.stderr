@@ -40,4 +40,13 @@ embed_parameters.c:24:35: error: 'defined' cannot appear within this context
 embed_parameters.c:26:36: error: expected identifier
    26 | #embed "embed_parameters.c" clang::
       |                                    ^
-13 errors generated.
+embed_parameters.c:28:36: error: expected ')'
+   28 | #embed "embed_parameters.c" limit(1,2)
+      |                                    ^
+embed_parameters.c:40:45: error: expected ')'
+   40 | #if __has_embed("embed_parameters.c" limit(1, 2))
+      |                                             ^
+embed_parameters.c:40:49: error: token is not a valid binary operator in a preprocessor subexpression
+   40 | #if __has_embed("embed_parameters.c" limit(1, 2))
+      |     ~~~~~~~~~~~                                 ^
+16 errors generated.

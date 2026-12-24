@@ -27,7 +27,7 @@
  *            2 are ID.out and ID.runerr while it runs.  One test at a time.
  *
  * OUTDIR/build.tsv (build) and results.tsv (run, every test of build.tsv): ID,
- * status, code per line.  Status: built, unsupported (TLS, constructor priorities, ifunc: built the usual way), compile, link, load (code 1), ok
+ * status, code per line.  Status: built, unsupported (TLS, constructor priorities: built the usual way), compile, link, load (code 1), ok
  * (code: the exit status), signal (code: the signal), timeout.
  */
 #include <algorithm>
@@ -906,12 +906,8 @@ bool image_load(const char *path, Image *img, char *why, size_t why_size)
             const Elf64_Rela *r = &tables[t][i];
             auto *where = at<uint64_t>(address_at(img, r->r_offset));
             uint32_t type = ELF64_R_TYPE(r->r_info);
-            if (type ==
-                R_X86_64_IRELATIVE) { /* an ifunc: its resolver's answer */
-                *where = std::bit_cast<uint64_t (*)()>(
-                    address_at(img, static_cast<uint64_t>(r->r_addend)))();
+            if (type == R_X86_64_IRELATIVE) /* (below: it runs code) */
                 continue;
-            }
             if (type == R_X86_64_RELATIVE) {
                 *where = std::bit_cast<uint64_t>(img->base) +
                          static_cast<uint64_t>(r->r_addend);
@@ -959,7 +955,6 @@ bool image_load(const char *path, Image *img, char *why, size_t why_size)
     img->main_function = nullptr;
     img->register_frame = nullptr;
     img->deregister_frame = nullptr;
-    bool writable_text = false;
     auto *sh = at<Elf64_Shdr>(file + eh->e_shoff);
     for (int i = 0; i < eh->e_shnum; i++) {
         if (sh[i].sh_type != SHT_SYMTAB)
@@ -979,49 +974,6 @@ bool image_load(const char *path, Image *img, char *why, size_t why_size)
                 !strcmp(names + syms[k].st_name, "__deregister_frame"))
                 img->deregister_frame = std::bit_cast<void (*)(void *)>(
                     address_at(img, syms[k].st_value));
-            if (syms[k].st_shndx == SHN_UNDEF ||
-                ELF64_ST_TYPE(syms[k].st_info) != STT_GNU_IFUNC)
-                continue;
-            bool patched =
-                false; /* (aliases share one resolver: patched once) */
-            for (size_t q = 0; q < k; q++)
-                if (syms[q].st_shndx != SHN_UNDEF &&
-                    ELF64_ST_TYPE(syms[q].st_info) == STT_GNU_IFUNC &&
-                    syms[q].st_value == syms[k].st_value)
-                    patched = true;
-            if (patched)
-                continue;
-            if (!writable_text) { /* (the segments get their final protection below) */
-                writable_text = true;
-                for (int q = 0; q < eh->e_phnum; q++)
-                    if (ph[q].p_type == PT_LOAD && (ph[q].p_flags & PF_X))
-                        mprotect(
-                            address_at(img, ph[q].p_vaddr & ~uint64_t{4095}),
-                            ((ph[q].p_vaddr & 4095) + ph[q].p_memsz + 4095) &
-                                ~uint64_t{4095},
-                            PROT_READ | PROT_WRITE | PROT_EXEC);
-            }
-            /* vlink emits no IRELATIVE: the calls and the address taken both
-               reach the resolver, so it is replaced by a jump to its answer */
-            char *resolver = address_at(img, syms[k].st_value);
-            char *target =
-                static_cast<char *>(std::bit_cast<void *(*)()>(resolver)());
-            int64_t distance = target - (resolver + 5);
-            if (distance == static_cast<int32_t>(distance) &&
-                syms[k].st_size >= 5) {
-                resolver[0] = static_cast<char>(0xe9);
-                auto d32 = static_cast<int32_t>(distance);
-                memcpy(resolver + 1, &d32, 4);
-            } else if (syms[k].st_size >= 14) {
-                memcpy(resolver, "\xff\x25\0\0\0\0", 6);
-                memcpy(resolver + 6, &target, 8);
-            } else {
-                snprintf(why, why_size, "ifunc %s: resolver too small",
-                         names + syms[k].st_name);
-                munmap(img->map_start, size);
-                free(file);
-                return false;
-            }
         }
     }
     for (int i = 0; i < eh->e_phnum; i++) {
@@ -1038,6 +990,17 @@ bool image_load(const char *path, Image *img, char *why, size_t why_size)
         uint64_t end = (ph[i].p_vaddr + ph[i].p_memsz + 4095) & ~uint64_t{4095};
         mprotect(address_at(img, start), end - start, prot);
     }
+    /* an ifunc's slot gets its resolver's answer, now that the code runs */
+    for (size_t t = 0; t < 2; t++)
+        for (size_t i = 0; tables[t] && i < sizes[t] / sizeof(Elf64_Rela);
+             i++) {
+            const Elf64_Rela *r = &tables[t][i];
+            if (ELF64_R_TYPE(r->r_info) != R_X86_64_IRELATIVE)
+                continue;
+            auto resolver = std::bit_cast<uint64_t (*)()>(
+                address_at(img, static_cast<uint64_t>(r->r_addend)));
+            *at<uint64_t>(address_at(img, r->r_offset)) = resolver();
+        }
     free(file);
     if (!img->main_function) {
         snprintf(why, why_size, "no main");

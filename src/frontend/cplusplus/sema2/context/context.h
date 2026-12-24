@@ -867,7 +867,7 @@ class Context : public Diagnostics
     /* [ext:gnu_pragmas]: the pragmas weak and redefine_extname read so
        far, and those of them whose names are not declared yet */
     size_t symbol_pragmas_read = 0;
-    OwnedArray<SymbolPragma> symbol_pragmas_waiting;
+    WaitingSymbolPragmas symbol_pragmas_waiting;
     void set_symbol_attributes(Declaration entity,
                                const SymbolAttributes &asked);
     /* the current scope is in the class-specifier or a member's declarator

@@ -1227,13 +1227,9 @@ void SemanticAnalysis::end_translation_unit()
     for (const SymbolPragma &p : symbol_pragmas_waiting) {
         if (!p.weak)
             continue;
-        /* (of "weak name = other", other) */
-        uint32_t undeclared = p.name;
-        if (p.other)
-            undeclared = p.other;
         size_t length = 0;
         const char *name =
-            tokens.files.identifiers.spelling(undeclared - 1, &length);
+            tokens.files.identifiers.spelling(p.subject() - 1, &length);
         diagnostics.issue(DiagnosticId::WeakIdentifierUndeclared, p.at)
             .text(name, length);
     }

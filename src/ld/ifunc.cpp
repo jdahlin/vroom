@@ -104,6 +104,8 @@ VPRIV void ifunc_static_finish(ld::Context *ctx)
         /* (x86-64: _GLOBAL_OFFSET_TABLE_ is the start of .got.plt) */
         if (!ctx->inputs.x86 || ctx->dyn.reserved_g[1] == LD_NONE)
             ld::drop_isec(ctx, ctx->dyn.gotplt_isec);
+        /* (nor an empty output section where they were) */
+        ld::output_sections_adjust(ctx);
         return;
     }
     ctx->inputs.sections.v[ctx->dyn.plt_isec].size =
@@ -112,6 +114,29 @@ VPRIV void ifunc_static_finish(ld::Context *ctx)
         8 * static_cast<uint64_t>(n);
     ctx->inputs.sections.v[ctx->dyn.relaplt_isec].size =
         static_cast<uint64_t>(n) * sizeof(ld::ElfRela);
+}
+
+/* a linker script's link: no section is made for the entries, and a call would reach the
+   resolver in the function's place */
+VPRIV void ifunc_refuse(ld::Context *ctx)
+{
+    ld::ifunc_assign(ctx);
+    for (const ld::DynIfunc &f : ctx->dyn.ifuncs) {
+        const char *name = nullptr;
+
+        if (f.object == LD_NONE) {
+            name = ld::global_name(ctx, f.symbol);
+        } else {
+            const ld::Object *o = ctx->inputs.objects.v[f.object];
+
+            name = o->string_table + o->symbols[f.symbol].st_name;
+        }
+        ld::error_report(ctx,
+                         "ifunc %s cannot be used in a link with a linker "
+                         "script",
+                         name);
+    }
+    ctx->dyn.ifuncs.n = 0;
 }
 
 static uint64_t ifunc_plt_address(ld::Context *ctx, uint32_t index)

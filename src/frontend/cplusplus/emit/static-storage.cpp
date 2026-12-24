@@ -196,6 +196,9 @@ uint32_t CEmitter::guard_symbol(sema::Declared e, sema::Function function,
                 cc::AstSymbolFlagComdat | cc::AstSymbolFlagDefined |
                 cc::AstSymbolFlagUsed | per_thread,
             0);
+        /* (as the variable: another module's guard would keep this one's
+           from its initialization) */
+        symbol_visibility(e, guard);
         cc::ast_builder_toplevel(c, guard);
     } else if (!made) {
         guard = cc::ast_builder_symbol(
@@ -297,6 +300,7 @@ bool CEmitter::global_initializer(sema::Declared e, bool only_destroy)
                 cc::AstSymbolFlagComdat | cc::AstSymbolFlagDefined |
                 cc::AstSymbolFlagUsed,
             0);
+        symbol_visibility(e, guard);
         cc::ast_builder_symbol_keep(c, guard);
         cc::ast_builder_toplevel(c, guard);
         guarded_by = guard;
@@ -514,6 +518,7 @@ bool CEmitter::thread_initializer(sema::Declared e)
                 cc::AstSymbolFlagComdat | cc::AstSymbolFlagDefined |
                 cc::AstSymbolFlagUsed | cc::AstSymbolFlagThread,
             0);
+        symbol_visibility(e, guard);
         cc::ast_builder_symbol_keep(c, guard);
         cc::ast_builder_toplevel(c, guard);
         guarded_by = guard;

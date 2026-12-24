@@ -193,9 +193,12 @@ static bool embed_name_append(pp::Context *p, const pp::EmbedParameters *m,
         PP_ERROR(p, pp::embed_error_location(m, t), "expected identifier");
         return false;
     }
-    size_t taken = std::min<size_t>(t->len, name->size() - 1 - *length);
+    char *spelled = VALLOCA(char, t->len + 1);
+    size_t written = 0;
+    const char *s = pp::token_spell(t, spelled, &written);
+    size_t taken = std::min<size_t>(written, name->size() - 1 - *length);
 
-    memcpy(name->data() + *length, t->s, taken);
+    memcpy(name->data() + *length, s, taken);
     *length += taken;
     (*name)[*length] = 0;
     return true;
@@ -221,6 +224,7 @@ static void embed_parameters_read(pp::Context *p, pp::EmbedParameters *m,
                        .count = &m->if_empty_count},
     };
     bool offset_seen = false;
+    bool ahead = false; /* t is the next parameter's first token already */
     pp::Ptok t;
 
     m->bad = true; /* until the end is reached */
@@ -228,7 +232,9 @@ static void embed_parameters_read(pp::Context *p, pp::EmbedParameters *m,
         std::array<char, 128> written{};
         size_t length = 0;
 
-        pp::token_expanded_next(p, &t);
+        if (!ahead)
+            pp::token_expanded_next(p, &t);
+        ahead = false;
         if (t.kind == lex::LexTokenEof ||
             (paren && t.kind == lex::LexTokenRightParen)) {
             m->bad = false;
@@ -253,8 +259,10 @@ static void embed_parameters_read(pp::Context *p, pp::EmbedParameters *m,
         /* __x__ is x */
         std::string_view name{written.data(), length};
 
-        if (length > 4 && name.starts_with("__") && name.ends_with("__"))
-            name = name.substr(2, length - 4);
+        if (length > 4 && name.starts_with("__") && name.ends_with("__")) {
+            name.remove_prefix(2);
+            name.remove_suffix(2);
+        }
         bool limit = name == "limit", offset = name == "clang::offset";
         TokenParameter *list = nullptr;
 
@@ -272,12 +280,9 @@ static void embed_parameters_read(pp::Context *p, pp::EmbedParameters *m,
             const pp::Ptok *ignored = nullptr;
             uint32_t ignored_count = 0;
 
-            if (t.kind == lex::LexTokenRightParen) {
-                m->bad = false;
-                return;
-            }
-            if (t.kind == lex::LexTokenLeftParen &&
-                !pp::embed_tokens_read(p, m, &ignored, &ignored_count))
+            if (t.kind != lex::LexTokenLeftParen)
+                ahead = true;
+            else if (!pp::embed_tokens_read(p, m, &ignored, &ignored_count))
                 return;
             continue;
         }

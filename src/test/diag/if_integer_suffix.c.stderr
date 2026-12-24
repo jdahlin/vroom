@@ -10,4 +10,25 @@ if_integer_suffix.c:6:5: error: invalid integer constant '1lul' in preprocessor 
 if_integer_suffix.c:8:5: error: invalid integer constant '1lL' in preprocessor expression
     8 | #if 1lL
       |     ^
-4 errors generated.
+if_integer_suffix.c:10:5: error: invalid integer constant '1z' in preprocessor expression
+   10 | #if 1z
+      |     ^
+if_integer_suffix.c:12:5: error: invalid integer constant '1wB' in preprocessor expression
+   12 | #if 1wB
+      |     ^
+if_integer_suffix.c:14:5: error: invalid integer constant '0o' in preprocessor expression
+   14 | #if 0o
+      |     ^
+if_integer_suffix.c:16:5: error: invalid integer constant '0o18' in preprocessor expression
+   16 | #if 0o18
+      |     ^
+if_integer_suffix.c:18:5: warning: '_BitInt' suffix for literals is a C23 extension [-Wc23-extensions]
+   18 | #if 1wb && 1uwb && 1WBu && 0o17 == 15 && 0O7
+      |     ^
+if_integer_suffix.c:18:12: warning: '_BitInt' suffix for literals is a C23 extension [-Wc23-extensions]
+   18 | #if 1wb && 1uwb && 1WBu && 0o17 == 15 && 0O7
+      |            ^
+if_integer_suffix.c:18:20: warning: '_BitInt' suffix for literals is a C23 extension [-Wc23-extensions]
+   18 | #if 1wb && 1uwb && 1WBu && 0o17 == 15 && 0O7
+      |                    ^
+3 warnings and 8 errors generated.

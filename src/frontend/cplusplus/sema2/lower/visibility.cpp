@@ -28,13 +28,22 @@ static SymbolVisibility more_restrictive(SymbolVisibility a, SymbolVisibility b)
 }
 
 /* what a declaration asks; a class template specialization's class, else
-   the class its definition is instantiated from, else its template's */
+   the class its definition is instantiated from, else its template's; a
+   function template specialization's, its template's */
 static SymbolAttributes asked_of(Declaration entity)
 {
     SymbolAttributes asked;
     auto c = entity.as_class();
-    if (!c)
-        return entity.symbol_attributes();
+    if (!c) {
+        if (auto from = entity.instantiated_from())
+            asked = asked_of(Declaration(*from));
+        if (auto f = entity.as_function())
+            if (auto made = f->specialization())
+                if (auto pattern = made->of().pattern())
+                    asked.merge(asked_of(*pattern));
+        asked.merge(entity.symbol_attributes());
+        return asked;
+    }
     if (auto made = c->specialization()) {
         /* (the template's own: #pragma GCC visibility where it is declared) */
         asked.visibility = made->of().symbol_attributes().visibility;
@@ -47,12 +56,21 @@ static SymbolAttributes asked_of(Declaration entity)
     return asked;
 }
 
+/* what `entity` is in: a static local variable or a local class, its
+   function (a block has no owner) */
+static Optional<Declaration> around_it(Declaration entity)
+{
+    if (auto inside = entity.scope().function())
+        return Declaration(*inside);
+    return entity.scope().owner();
+}
+
 /* the attribute of the innermost entity around that has one (a namespace
    alone without `classes`) */
 SymbolVisibility SymbolVisibilities::attributed(Optional<Declaration> around,
                                                 bool classes) const
 {
-    for (; around; around = around->scope().owner()) {
+    for (; around; around = around_it(*around)) {
         if (!classes && around->as_class())
             continue;
         if (auto v = asked_of(*around).visibility;
@@ -68,8 +86,7 @@ SymbolVisibility SymbolVisibilities::narrowed(SymbolVisibility found,
                                               Declaration entity,
                                               uint32_t depth) const
 {
-    for (Optional<Declaration> each = entity; each;
-         each = each->scope().owner())
+    for (Optional<Declaration> each = entity; each; each = around_it(*each))
         found = more_restrictive(found, arguments_visibility(*each, depth));
     return found;
 }
@@ -104,8 +121,7 @@ SymbolVisibility SymbolVisibilities::type_visibility(Type type,
     /* (type_visibility: of a type or, libc++'s namespace std, of all the
        types in a namespace) */
     for (Optional<Declaration> each = named;
-         each && found == SymbolVisibility::Unsaid;
-         each = each->scope().owner())
+         each && found == SymbolVisibility::Unsaid; each = around_it(*each))
         found = asked_of(*each).type_visibility;
     if (found == SymbolVisibility::Unsaid)
         found = otherwise;
@@ -170,7 +186,7 @@ SymbolVisibilities::of_entity(Declaration entity,
             if (auto v = made->of().symbol_attributes().visibility;
                 v != SymbolVisibility::Unsaid)
                 return v;
-    auto around = entity.scope().owner();
+    auto around = around_it(entity);
     auto f = entity.as_function();
     /* [impl.clang]: the implicitly declared allocation functions are of
        default visibility: a program's replace the library's */

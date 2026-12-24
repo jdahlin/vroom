@@ -25,4 +25,17 @@ static const int a[] = {
     11,
 #embed "embed_parameters.c" clang::
     12,
+#embed "embed_parameters.c" limit(1,2)
+    13,
+#embed "embed_parameters.c" \
+limit((1, 2))
+    14,
 };
+/* a parameter __has_embed does not know: the answer is 0, whatever follows */
+#if __has_embed("embed_parameters.c" unknown limit(1)) || \
+    __has_embed("embed_parameters.c" limit(1) unknown) || \
+    __has_embed("embed_parameters.c" unknown vendor::unknown(1) limit(1))
+#error unknown parameters
+#endif
+#if __has_embed("embed_parameters.c" limit(1, 2))
+#endif

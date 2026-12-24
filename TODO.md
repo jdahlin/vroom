@@ -42,6 +42,14 @@ by its effect, whoever found it and however sure it is.
   messages of 2,048 bytes.
 - [ ] **R24-33 [P] C++: `#pragma clang attribute push` drops everything but `target`** without a message.  `#pragma weak a = b`
   is refused, as the `alias` attribute is in both analyses.
+- [ ] **R24-103 [P] C++: names still exported under `#pragma GCC visibility push(hidden)`** that clang hides.  Both analyses:
+  a class first named by a friend declaration inside the region (`struct H { friend struct FS; };`, `FS` defined after it);
+  a specialization outside it whose argument is hidden, `&hidden_var` or a class template (`tv<&hidden_var>()`,
+  `tt<HT>()`).  `-fsema2` also: a function first declared by a friend declaration, and a class first named in a parameter
+  (`void par(struct PS *);`).  *Validate:* `cxx/run` symbols, `pragma-visibility-weak-extname.cpp`.
+- [ ] **R24-104 [P] `-O1 -g`: a value the debugger could have is optimized out**: in `long v = *(unsigned char *)p; int w = v;`
+  `v` is shown as `<optimized out>` and `w` is right.  The load now has `w`'s type, and a register would hold `v` too, but
+  a 4-byte spill slot would not.  *Validate:* `debug-info`.
 - [ ] **R24-35 C++ headers of libstdc++ 15 that fail**: `<iostream>` and 8 others at `-std=c++98`, `<ranges>` and 5
   others at `-std=c++26` (with `-fsema2` also at C++23).  The default analysis cannot generate code for `std::println`;
   `-fsema2` can.
@@ -266,8 +274,8 @@ by its effect, whoever found it and however sure it is.
   and `-pthread` linking (the deleted `cxx-run.py`, `cxx-thread.py`, `cxx-json.py`),
   libc-test's make graph (its Python driver was deleted 2026-12-14); the run arguments and
   stdin of the deleted `vcc-small.py` and `vcc-c90.py` are `vcc-args:` and `vcc-stdin:` in vtest now.  C++ exceptions need the unwinder, which
-  vtest registers per image already; (3) Vtest's loader replaces an ifunc's resolver by a jump to its
-  answer, and runs thread-local storage programs as processes of their own
+  vtest registers per image already; (3) Vtest's loader runs an ifunc's resolver for its
+  IRELATIVE relocation, as ld.so does, and runs thread-local storage programs as processes of their own
   with the C runtime around them (the runner's own TLS block sits where the
   image's would).  Memory: 6 threads peak near 0.9 GB (was 3.8 GB: vlink kept
   every file it mapped; zeroed job regions keep 256 KB, `VTEST_KEEP_KB`).

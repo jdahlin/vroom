@@ -52,6 +52,7 @@ VPRIV void ifunc_reference_note(ld::Context *ctx, const ld::Object *o,
                                 uint32_t symi);
 VPRIV void ifunc_assign(ld::Context *ctx);
 VPRIV void ifunc_static_finish(ld::Context *ctx);
+VPRIV void ifunc_refuse(ld::Context *ctx);
 VPRIV uint64_t ifunc_plt_global(ld::Context *ctx, uint32_t g);
 VPRIV uint64_t ifunc_plt_local(ld::Context *ctx, const ld::Object *o,
                                uint32_t symi);

@@ -7,6 +7,17 @@
 #endif
 #if 1lL
 #endif
+#if 1z
+#endif
+#if 1wB
+#endif
+#if 0o
+#endif
+#if 0o18
+#endif
+#if 1wb && 1uwb && 1WBu && 0o17 == 15 && 0O7
+int bit_precise;
+#endif
 #if 1ull && 1LLU && 0x10u && 0b1 && 07l
 int accepted;
 #endif
