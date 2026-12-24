@@ -137,14 +137,14 @@ by its effect, whoever found it and however sure it is.
 - [ ] **R24-92 [P] sema2 does not analyse `new auto(t)` of a type-dependent `t`**, nor `new auto(t...)`: a NewNode of a
   template has no place for the placeholder its instantiations deduce (`rules/expression/new-expression.cpp`).  Validate:
   `template <class... T> auto f(T... t) { return new auto(t...); }  int *p = f(1);`.
-- [ ] **R24-108 [P] sema2 instantiates an argument's class before a call needs it**, whose errors refuse valid code: `Bad<T>
+- [ ] **R24-116 [P] sema2 instantiates an argument's class before a call needs it**, whose errors refuse valid code: `Bad<T>
   *`, a pack `const Bad<T> &...`, `X<T> &` of a template template-parameter, `T &` and a plain `Bad<int> &`, in a call
   inside `sizeof` (`TemplateRules::complete_argument`, `rules/template/argument-deduction.cpp`; the plain one in
   `rules/overload/implicit-conversion-sequence.cpp`).  `const Bad<T> &` alone is right.  Validate: these forms in
   `src/test/cxx/run/sema2-deduction-incomplete-argument.cpp`.
-- [ ] **R24-109 [P] sema2 refuses a `const_cast` between pointers to data members**:
+- [ ] **R24-117 [P] sema2 refuses a `const_cast` between pointers to data members**:
   `int B::*g(const int B::*p) { return const_cast<int B::*>(p); }` (`rules/expression/cast-expression.cpp`).
-- [ ] **R24-110 [P] sema2 accepts `template <class... U, class T> struct Y<int(U..., T)> {};`**, whose parameters are not
+- [ ] **R24-118 [P] sema2 accepts `template <class... U, class T> struct Y<int(U..., T)> {};`**, whose parameters are not
   deducible: `expands_before_the_last` looks at template arguments only (`rules/template/partial-specialization.cpp`).
 - [ ] **R24-84 [P, reviewer] `struct C::m y;` is not checked for access**, in either analysis.
 - [ ] **R24-85 [P] C: a wrong `-Wreturn-type`** where a call that does not return is inside an expression:
