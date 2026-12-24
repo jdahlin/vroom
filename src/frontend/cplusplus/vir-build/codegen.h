@@ -275,6 +275,9 @@ class UnitServices : public ::codegen::gen::LaneTables
        the command line's) include the x86 feature NAME */
     virtual bool function_has_x86_feature(SymbolIndex function,
                                           const char *name) = 0;
+    /* whether caller has all of callee's target features, so that callee's body may stand
+       in it */
+    virtual bool may_inline(SymbolIndex callee, SymbolIndex caller) = 0;
     /* false: the variable has no symbol or wrapper */
     virtual bool thread_access(sema::Declared e, ThreadAccess *out) = 0;
     /* [abi:dynamic_cast] the type_info objects of two classes and

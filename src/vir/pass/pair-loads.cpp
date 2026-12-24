@@ -18,7 +18,7 @@
  * cache (some 12 cycles), and the slot is not promoted, having two widths.  Two integers are
  * shifted and or'ed; two constants are one; the two halves of one vector are the vector.
  *
- * An integer of 4 or 8 bytes made of any stores of 1, 2 and 4 bytes is theirs, shifted and or'ed:
+ * An integer of 2, 4 or 8 bytes made of any stores of 1, 2 and 4 bytes is theirs, shifted and or'ed:
  * a struct of a pointer, an int and a bool returned in two registers.  Bytes that nothing in the
  * function writes are the struct's padding, and read as zero.
  *
@@ -185,7 +185,7 @@ bool never_written(const vir::Function *f, const vir::Block &here,
     return !written;
 }
 
-/* the pieces of `range`, 4 or 8 bytes; false when some byte is neither a piece's nor padding */
+/* the pieces of `range`, 2, 4 or 8 bytes; false when some byte is neither a piece's nor padding */
 bool assembly_find(const vir::Function *f, const vir::Block &here,
                    const uint8_t *escaped, const Pieces &pieces,
                    const vir::alias::SlotRange &range, uint32_t *scans,
@@ -193,7 +193,7 @@ bool assembly_find(const vir::Function *f, const vir::Block &here,
 {
     std::array<bool, 8> has = {};
 
-    if (range.size != 4 && range.size != 8)
+    if (range.size != 2 && range.size != 4 && range.size != 8)
         return false;
     for (uint32_t k = 0; k < pieces.count; k++) {
         const vir::alias::SlotRange &held = pieces.held[k].range;
@@ -231,15 +231,15 @@ bool assembly_find(const vir::Function *f, const vir::Block &here,
     return true;
 }
 
-/* the pieces shifted to their places and or'ed, as `type` */
+/* the pieces shifted to their places and or'ed: what `load` reads */
 uint32_t assembly_value(const HalfBuilder &make, const Pieces &pieces,
                         const vir::alias::SlotRange &range,
-                        const Assembly &assembly, vir::Type type)
+                        const Assembly &assembly, const vir::Insn &load)
 {
     vir::Type whole = vir::Type::I64;
     uint32_t sum = 0;
 
-    if (range.size == 4)
+    if (range.size == 4 || load.type == vir::Type::I32)
         whole = vir::Type::I32;
     for (uint32_t i = 0; i < assembly.count; i++) {
         const Pieces::Piece &piece = pieces.held[assembly.pieces[i]];
@@ -262,7 +262,13 @@ uint32_t assembly_value(const HalfBuilder &make, const Pieces &pieces,
             v = make.insn(vir::Op::Or, whole, sum, v, 0);
         sum = v;
     }
-    return make.as(sum, type);
+    if (range.size == 2 && (load.flags & vir::VirInsnFlagMs))
+        sum = make.ed->insert({.op = vir::Op::Ext,
+                               .type = whole,
+                               .flags = vir::VirInsnFlagMs | 1U,
+                               .a = sum},
+                              make.at);
+    return make.as(sum, load.type);
 }
 
 /* whether pair-loads follows a value of this type, or makes one */
@@ -273,6 +279,13 @@ bool piece_type(vir::Type type, uint64_t size)
     return size == vir::type_size(type) &&
            (type == vir::Type::F32 || type == vir::Type::I32 ||
             type == vir::Type::F64 || type == vir::Type::I64);
+}
+
+/* two bytes extended to an integer: two bools returned in a register */
+bool loads_two_bytes(const vir::Insn &load)
+{
+    return (load.type == vir::Type::I32 || load.type == vir::Type::I64) &&
+           VIR_INSN_FLAG_WIDTH_LOG2(load.flags) == 1;
 }
 
 /* follows block b's instructions; with ed, writes the block again with its pair loads made of
@@ -315,13 +328,13 @@ uint32_t block_pairs(const vir::Function *f, const vir::Block &b,
                 continue;
             }
             Assembly assembly;
-            if (piece_type(in.type, range.size) &&
+            if ((piece_type(in.type, range.size) || loads_two_bytes(in)) &&
                 !(in.flags & vir::VirInsnFlagVol) &&
                 assembly_find(f, b, escaped, pieces, range, scans, &assembly)) {
                 pairs++;
                 if (ed)
                     ed->replace(i, assembly_value(reader.make, pieces, range,
-                                                  assembly, in.type));
+                                                  assembly, in));
                 continue;
             }
         } else if (followed) {

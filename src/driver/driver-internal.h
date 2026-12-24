@@ -173,7 +173,7 @@ struct Job {
         compare_no_cache, report_time, codegen_threads, emit_assembly,
         object_mode;
     const char *standard_version, *macos_minimum_version;
-    int fast_math, no_fp_contract;
+    int fast_math, no_fp_contract, rounding_math, strict_exceptions;
     int macos_minimum_source, unsigned_char,
         math_flags; /* fmath: 1 finite-only, 2 no errno, 4 __FAST_MATH__, 8 -pthread, 16 errno, 32 __ARM_FP_FAST */
     /* C++: cxx is the standard's year (98 .. 26), 0 for C; cxx_given: -std=c++NN seen */

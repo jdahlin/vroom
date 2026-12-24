@@ -2048,6 +2048,8 @@ void DeclarationRules::class_template(
                 return;
             if (!(effects.symbol == SymbolAttributes()))
                 (void)no_effects(context, effects);
+            declared->add_pragma_visibility(context,
+                                            context.location(s.identifier()));
         },
     });
 }

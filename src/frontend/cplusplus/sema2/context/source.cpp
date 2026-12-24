@@ -209,6 +209,60 @@ Optional<Name> SourceReader::target_features(SyntaxRef written,
     return name_of(features.data());
 }
 
+SymbolVisibility SourceReader::pragma_visibility(Location at)
+{
+    switch (tokens.visibility_pragma_at(at.token)) {
+    case PragmaVisibility::None:
+        break;
+    case PragmaVisibility::Default:
+        return SymbolVisibility::Default;
+    case PragmaVisibility::Protected:
+        return SymbolVisibility::Protected;
+    case PragmaVisibility::Hidden:
+        return SymbolVisibility::Hidden;
+    }
+    return SymbolVisibility::Unsaid;
+}
+
+void SourceReader::attributed_namespace(SyntaxRef written)
+{
+    tokens.attributed_namespace(written.first_token(), written.end_token());
+}
+
+size_t SourceReader::symbol_pragma_count() const
+{
+    return tokens.files.symbol_pragmas.size();
+}
+
+size_t SourceReader::symbol_pragmas_before(SyntaxRef written)
+{
+    return tokens.symbol_pragmas_before(written.first_token());
+}
+
+SymbolPragma SourceReader::symbol_pragma(size_t i) const
+{
+    return tokens.files.symbol_pragmas[i];
+}
+
+void SourceReader::report(const SymbolPragma &pragma, DiagnosticId id)
+{
+    size_t length = 0;
+    const char *name =
+        tokens.files.identifiers.spelling(pragma.name - 1, &length);
+    tokens.pp.diagnostics.issue(id, pragma.at).text(name, length);
+}
+
+void SourceReader::report_not_applied(const SymbolPragma &pragma, bool variable)
+{
+    size_t length = 0;
+    const char *name =
+        tokens.files.identifiers.spelling(pragma.name - 1, &length);
+    (tokens.pp.diagnostics.issue(DiagnosticId::RedefineExtnameNotApplied,
+                                 pragma.at)
+     << static_cast<int>(variable))
+        .text(name, length);
+}
+
 Location SourceReader::location(SyntaxRef written) const
 {
     return Location(written.first_token());

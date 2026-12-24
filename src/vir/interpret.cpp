@@ -1090,7 +1090,8 @@ bool Machine::vector(const vir::Insn *in, Value a, Value b, Value c, Value *r)
     uint32_t n = lane_count(t), w = lane_bits(t);
     bool lanes_float = t == vir::Type::F32x4 || t == vir::Type::F64x2;
 
-    if (!n && in->op != vir::Op::Vreduce && in->op != vir::Op::Vextract) {
+    if (!n && in->op != vir::Op::Vreduce && in->op != vir::Op::Vextract &&
+        in->op != vir::Op::Vnarrow) {
         fail(vir::RunStatus::Unsupported, "vector type %s",
              vir::type_name_or_unknown(t));
         return false;
@@ -1168,6 +1169,28 @@ bool Machine::vector(const vir::Insn *in, Value a, Value b, Value c, Value *r)
         }
         return true;
     }
+    case vir::Op::Vf2s:
+        for (uint32_t i = 0; i < n; i++) {
+            const double x = trunc(as_f32(lane_get(a, t, i)));
+
+            if (!(x >= -2147483648.0 && x <= 2147483647.0)) { /* (or a NaN) */
+                fail(vir::RunStatus::Ub, "vf2s of a value out of range");
+                return false;
+            }
+            lane_set(r, t, i, static_cast<uint32_t>(static_cast<int32_t>(x)));
+        }
+        return true;
+    case vir::Op::Vwiden:
+        for (uint32_t i = 0; i < n; i++)
+            lane_set(r, t, i, a.lo >> (8 * i) & 0xff);
+        return true;
+    case vir::Op::Vnarrow:
+        for (uint32_t i = 0; i < 8; i++) {
+            const int64_t x = sign_extend(lane_get(a, vir::Type::I16x8, i), 16);
+            r->lo |= static_cast<uint64_t>(std::clamp<int64_t>(x, 0, 255))
+                     << (8 * i);
+        }
+        return true;
     case vir::Op::Vs2f:
         for (uint32_t i = 0; i < n; i++) {
             int64_t x = sign_extend(lane_get(a, t, i), w);
@@ -1210,6 +1233,13 @@ bool Machine::vector(const vir::Insn *in, Value a, Value b, Value c, Value *r)
                 z = 0;
                 if (b.lo < w)
                     z = x >> b.lo;
+                break;
+            case vir::Op::Shl:
+                z = x << (b.lo & (w - 1));
+                break;
+            case vir::Op::Ashr:
+                z = static_cast<uint64_t>(sign_extend(x, w) >>
+                                          (b.lo & (w - 1)));
                 break;
             case vir::Op::Udiv:
                 if (!y) {
@@ -1315,6 +1345,12 @@ bool Machine::call(const vir::Insn *in, uint32_t id)
             return true;
         }
     }
+    /* (the simplifier knows a literal's bytes, and so the result; the unit does not hold them) */
+    if (direct && (!strcmp(symbol_name(named), "strcmp") ||
+                   !strcmp(symbol_name(named), "strlen")))
+        for (uint32_t k = 0; k < n; k++)
+            if (in_literal(values_[args[k]].lo))
+                report_.literal = true;
     for (uint32_t s = 0; !direct && u_ && s < u_->symbol_count; s++)
         if (symbol_address(s, 0) == values_[in->a].lo) {
             named = s;
@@ -1351,6 +1387,8 @@ bool Machine::call(const vir::Insn *in, uint32_t id)
             common::buffer_string_append(log, "sret");
             continue;
         }
+        if (vir::argument_is_word(f_, *in, k))
+            v.lo = static_cast<uint32_t>(v.lo);
 
         value_log(log, at, v);
         if (vir::type_is_vector(at))
@@ -1502,7 +1540,9 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
     case vir::Op::Or:
     case vir::Op::Xor:
     case vir::Op::Udiv:
+    case vir::Op::Shl:
     case vir::Op::Lshr:
+    case vir::Op::Ashr:
     case vir::Op::Umulhi:
     case vir::Op::Neg:
     case vir::Op::Not:
@@ -1515,8 +1555,6 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
     case vir::Op::Sdiv:
     case vir::Op::Srem:
     case vir::Op::Urem:
-    case vir::Op::Shl:
-    case vir::Op::Ashr:
     case vir::Op::Rotl:
     case vir::Op::Smulhi:
     case vir::Op::Clz:
@@ -1846,6 +1884,9 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
     case vir::Op::Vfcmp:
     case vir::Op::Vbitsel:
     case vir::Op::Vs2f:
+    case vir::Op::Vf2s:
+    case vir::Op::Vwiden:
+    case vir::Op::Vnarrow:
     case vir::Op::Vrev:
     case vir::Op::Vreduce:
     case vir::Op::Vinsert:
@@ -1890,8 +1931,11 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
         common::buffer_string_append(log_, "ret");
         for (uint32_t k = 0; k < n; k++) {
             uint32_t v = f_->extra[in->c + 1 + k];
+            Value returned = values_[v];
+            if (in->flags & 3) /* (what the caller reads of it) */
+                returned.lo &= (uint64_t{1} << 8 * (in->flags & 3)) - 1;
             common::buffer_string_append(log_, " ");
-            value_log(f_->insns[v].type, values_[v]);
+            value_log(f_->insns[v].type, returned);
         }
         common::buffer_string_append(log_, "\n");
         *next_block = VIR_BLOCK_NONE;
@@ -1978,8 +2022,18 @@ vir::RunReport Machine::run()
     if (f_->block_count) {
         const vir::Block *b0 = &f_->blocks[0];
         for (uint32_t i = b0->first; i < b0->first + b0->insn_count; i++)
-            if (f_->insns[i].op == vir::Op::Param)
-                values_[i] = argument(&f_->insns[i]);
+            if (f_->insns[i].op == vir::Op::Param) {
+                const vir::Insn &in = f_->insns[i];
+                const uint32_t passed = 8 * (in.flags & 3);
+                values_[i] = argument(&in);
+                if (!passed)
+                    continue;
+                if (in.flags & vir::VirInsnFlagMs)
+                    values_[i].lo = static_cast<uint64_t>(
+                        sign_extend(values_[i].lo, passed));
+                else
+                    values_[i].lo &= (uint64_t{1} << passed) - 1;
+            }
     }
     uint32_t block = 0;
     while (block != VIR_BLOCK_NONE && block < f_->block_count && !stopped_) {

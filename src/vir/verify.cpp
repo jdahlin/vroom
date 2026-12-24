@@ -110,6 +110,8 @@ bool operand_type_fits(uint32_t k, vir::Type ty, vir::Type rty)
         return ty == vir::Type::F32 || ty == vir::Type::F64;
     case vir::VirOperandKindVi:
         return vir::type_is_vector(rty) && ty == vir::type_vector_integer(rty);
+    case vir::VirOperandKindI16x8:
+        return ty == vir::Type::I16x8;
     case vir::VirOperandKindVf:
         return vir::type_is_vector(rty) && ty == vir::type_vector_float(rty);
     case vir::VirOperandKindVlanes:
@@ -648,6 +650,14 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
         vir::verify_fail(v, "T3", b, i,
                          "fcmp: condition code %u is not allowed",
                          static_cast<unsigned>(in->flags & 15));
+        return;
+    }
+    if ((op == vir::Op::Shl || op == vir::Op::Lshr || op == vir::Op::Ashr) &&
+        vir::type_is_vector(in->type) &&
+        f->insns[in->b].op != vir::Op::Iconst) {
+        vir::verify_fail(v, "T2", b, i,
+                         "%s: the count of a vector's shift is not a constant",
+                         oi->name);
         return;
     }
     /* T4: widths */

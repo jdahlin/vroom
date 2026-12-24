@@ -63,9 +63,10 @@ VPRIV bool a64_vir_vector_lower(A64VirContext *context, const vir::Insn *in,
     case vir::Op::Bitcast:
         if (!vir::type_is_vector(in->type))
             return false;
-        A64_VIR_VECTOR_WORD3(
-            0x4ea01c00u, a64_vir_operand_float_register(context, 0),
-            a64_vir_operand_float_register(context, 0), vd); /* mov v.16b */
+        if (a64_vir_operand_float_register(context, 0) != vd)
+            A64_VIR_VECTOR_WORD3(
+                0x4ea01c00u, a64_vir_operand_float_register(context, 0),
+                a64_vir_operand_float_register(context, 0), vd); /* mov v.16b */
         return true;
     case vir::Op::Load:
         if (!vir::type_is_vector(in->type))
@@ -162,13 +163,34 @@ VPRIV bool a64_vir_vector_lower(A64VirContext *context, const vir::Insn *in,
             return false;
         uint32_t word = op[std::to_underlying(in->op)];
 
-        if (in->op == vir::Op::Add || in->op == vir::Op::Sub) {
+        if (in->op == vir::Op::Add || in->op == vir::Op::Sub ||
+            in->op == vir::Op::Mul) {
             word |= d_value;
             if (in->type == vir::Type::I16x8)
                 word ^= 0x00c00000u; /* .4s to .8h */
         }
         A64_VIR_VECTOR_WORD3(word, a64_vir_operand_float_register(context, 1),
                              a64_vir_operand_float_register(context, 0), vd);
+        return true;
+    }
+    case vir::Op::Shl:
+    case vir::Op::Lshr:
+    case vir::Op::Ashr: { /* (by a constant) */
+        if (!vir::type_is_vector(in->type))
+            return false;
+        uint32_t lane = 32;
+        if (in->type == vir::Type::I16x8)
+            lane = 16;
+        const uint32_t count = context->function->insns[in->b].b & (lane - 1);
+        uint32_t word = 0x4f005400u | (lane + count) << 16; /* shl */
+
+        /* (sshr and ushr have no count 0: shl by 0 is the copy) */
+        if (count && in->op == vir::Op::Ashr)
+            word = 0x4f000400u | (2 * lane - count) << 16;
+        else if (count && in->op == vir::Op::Lshr)
+            word = 0x6f000400u | (2 * lane - count) << 16;
+        A64_VIR_VECTOR_WORD2(word, a64_vir_operand_float_register(context, 0),
+                             vd);
         return true;
     }
     case vir::Op::Neg:
@@ -320,6 +342,21 @@ VPRIV bool a64_vir_vector_lower(A64VirContext *context, const vir::Insn *in,
         }
         return true;
     }
+    case vir::Op::Vwiden:
+        A64_VIR_VECTOR_WORD2(0x2f08a400u,
+                             a64_vir_operand_float_register(context, 0),
+                             vd); /* ushll v.8h, v.8b, #0 */
+        return true;
+    case vir::Op::Vnarrow:
+        A64_VIR_VECTOR_WORD2(0x2e212800u,
+                             a64_vir_operand_float_register(context, 0),
+                             vd); /* sqxtun v.8b, v.8h */
+        return true;
+    case vir::Op::Vf2s:
+        A64_VIR_VECTOR_WORD2(0x4ea1b800u,
+                             a64_vir_operand_float_register(context, 0),
+                             vd); /* fcvtzs */
+        return true;
     case vir::Op::Vs2f:
         A64_VIR_VECTOR_WORD2(0x4e21d800u | d_value,
                              a64_vir_operand_float_register(context, 0),

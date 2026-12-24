@@ -1,7 +1,9 @@
 /* vcc preprocessor: #embed (C23) and __has_embed: parameters, search, the file's bytes as integer literals */
 #include "port/path.h"
 #include "port/sync.h"
+#include <algorithm>
 #include <array>
+#include <string_view>
 #include "common/literal.h"
 #include <errno.h>
 #include "pp-internal.h"
@@ -17,6 +19,7 @@ struct EmbedParameters {
     const pp::Ptok *prefix, *suffix,
         *if_empty; /* prefix(), suffix(), if_empty() token lists */
     uint32_t prefix_count, suffix_count, if_empty_count;
+    uint32_t line_end; /* #embed: where its line ends */
 };
 
 /* the spelling of n (0..255): pp_embed_digit_spellings[4 n] */
@@ -29,136 +32,283 @@ static void embed_digits_init()
         snprintf(pp::embed_digit_spellings.data() + 4 * i, 4, "%d", i);
 }
 
-/* tokens up to the ')' that matches the '(' just read; the list is copied to tmp */
-static bool embed_tokens_read(pp::Context *p, const pp::Ptok **out, uint32_t *n,
-                              bool exp)
+/* an array in the temporary region that grows as it is read */
+template <class T> struct EmbedList {
+    T *items = nullptr;
+    uint32_t count = 0, capacity = 0;
+
+    void append(pp::Context *p, const T &item)
+    {
+        if (count == capacity) {
+            uint32_t larger = std::max(capacity * 2, 16U);
+            auto *grown = static_cast<T *>(
+                common::arena_alloc(&p->temporary_region, larger * sizeof(T)));
+
+            if (count)
+                memcpy(grown, items, count * sizeof(T));
+            items = grown;
+            capacity = larger;
+        }
+        items[count++] = item;
+    }
+};
+
+/* a bracket not closed yet, and the one that closes it */
+struct EmbedBracket {
+    uint8_t closing;
+    uint32_t loc;
+};
+
+static const char *bracket_spelling(uint8_t kind)
 {
-    std::array<pp::Ptok, 256> buf;
+    switch (kind) {
+    case lex::LexTokenRightSquare:
+        return "]";
+    case lex::LexTokenRightBrace:
+        return "}";
+    default:
+        return ")";
+    }
+}
+
+/* the bracket that closes one of kind `opening`, 0 when it opens none */
+static uint8_t bracket_closing(uint8_t opening)
+{
+    switch (opening) {
+    case lex::LexTokenLeftParen:
+        return lex::LexTokenRightParen;
+    case lex::LexTokenLeftSquare:
+        return lex::LexTokenRightSquare;
+    case lex::LexTokenLeftBrace:
+        return lex::LexTokenRightBrace;
+    default:
+        return 0;
+    }
+}
+
+/* where an error at t is reported: the end of a line has no token */
+static uint32_t embed_error_location(const pp::EmbedParameters *m,
+                                     const pp::Ptok *t)
+{
+    if (t->kind == lex::LexTokenEof && m->line_end)
+        return m->line_end;
+    return t->loc;
+}
+
+/* tokens up to the ')' that matches the '(' just read.  The brackets in them are balanced
+   (C23 6.10.4.1, pp-balanced-token-sequence); as clang's, a [ or { the ')' cuts off is not an
+   error */
+static bool embed_tokens_read(pp::Context *p, const pp::EmbedParameters *m,
+                              const pp::Ptok **out, uint32_t *n)
+{
+    EmbedList<pp::Ptok> tokens;
+    EmbedList<EmbedBracket> open;
+    uint32_t parentheses = 0;
     pp::Ptok t;
-    uint32_t k = 0;
-    int depth = 0;
 
     for (;;) {
-        if (exp)
-            pp::token_expanded_next(p, &t);
-        else
-            pp::token_raw_next(p, &t);
-        if (t.kind == lex::LexTokenEof)
+        pp::token_raw_next(p, &t);
+        if (t.kind == lex::LexTokenEof) {
+            PP_ERROR(p, pp::embed_error_location(m, &t), "expected ')'");
             return false;
+        }
+        if (uint8_t closing = pp::bracket_closing(t.kind)) {
+            open.append(p, {.closing = closing, .loc = t.loc});
+            if (t.kind == lex::LexTokenLeftParen)
+                parentheses++;
+        } else if (t.kind == lex::LexTokenRightParen && !parentheses) {
+            break;
+        } else if (t.kind == lex::LexTokenRightParen ||
+                   t.kind == lex::LexTokenRightSquare ||
+                   t.kind == lex::LexTokenRightBrace) {
+            if (!open.count) {
+                PP_ERROR(p, pp::embed_error_location(m, &t), "expected ')'");
+                return false;
+            }
+            EmbedBracket last = open.items[--open.count];
+            if (last.closing != t.kind) {
+                PP_ERROR(p, pp::embed_error_location(m, &t), "expected '%s'",
+                         pp::bracket_spelling(last.closing));
+                return false;
+            }
+            if (t.kind == lex::LexTokenRightParen)
+                parentheses--;
+        }
+        tokens.append(p, t);
+    }
+    *out = tokens.items;
+    *n = tokens.count;
+    return true;
+}
+
+/* limit's or clang::offset's value: a constant expression, not negative, and its ')' */
+static bool embed_integer_read(pp::Context *p, const pp::EmbedParameters *m,
+                               uint64_t *v)
+{
+    EmbedList<pp::Ptok> tokens;
+    uint32_t depth = 0;
+    pp::Ptok t;
+    bool negative = false;
+
+    for (;;) {
+        pp::token_expanded_next(p, &t);
+        if (t.kind == lex::LexTokenEof)
+            break;
         if (t.kind == lex::LexTokenLeftParen)
             depth++;
         else if (t.kind == lex::LexTokenRightParen && depth-- == 0)
             break;
-        if (k < 256)
-            buf[k++] = t;
+        else if (t.kind == lex::LexTokenIdentifier && t.id == cc::KW_defined) {
+            PP_ERROR(p, t.loc, "'defined' cannot appear within this context");
+            return false;
+        }
+        tokens.append(p, t);
     }
-    {
-        auto *c = static_cast<pp::Ptok *>(common::arena_alloc(
-            &p->temporary_region, (k ? k : 1) * sizeof(pp::Ptok)));
-
-        memcpy(c, buf.data(), k * sizeof(pp::Ptok));
-        *out = c, *n = k;
+    if (!tokens.count) {
+        PP_ERROR(p, pp::embed_error_location(m, &t),
+                 "expected value in expression");
+        return false;
+    }
+    if (t.kind == lex::LexTokenEof) {
+        PP_ERROR(p, pp::embed_error_location(m, &t), "expected ')'");
+        return false;
+    }
+    if (!pp::if_tokens_evaluate(p, tokens.items, tokens.count, v, &negative))
+        return false;
+    if (negative) {
+        PP_ERROR(p, pp::embed_error_location(m, &t),
+                 "invalid value '%lld'; must be positive",
+                 static_cast<long long>(*v));
+        return false;
     }
     return true;
 }
 
-/* an integer parameter value: a number (after expansion) up to ')' */
-static bool embed_integer_read(pp::Context *p, uint64_t *v)
+/* an identifier of a parameter's name, appended to the name; an error when t is none */
+static bool embed_name_append(pp::Context *p, const pp::EmbedParameters *m,
+                              const pp::Ptok *t, std::array<char, 128> *name,
+                              size_t *length)
 {
-    const pp::Ptok *l;
-    uint32_t n;
-    std::array<char, 64> s;
-
-    if (!pp::embed_tokens_read(p, &l, &n, true))
+    if (t->kind != lex::LexTokenIdentifier) {
+        PP_ERROR(p, pp::embed_error_location(m, t), "expected identifier");
         return false;
-    if (n != 1 || l[0].kind != lex::LexTokenNumber || l[0].len >= sizeof s)
-        return pp::if_tokens_evaluate(p, l, n,
-                                      v); /* a constant expression (clang) */
-    memcpy(s.data(), l[0].s, l[0].len), s[l[0].len] = 0;
-    {
-        char *e;
-        size_t len = strlen(s.data());
-
-        while (len && strchr("uUlL", s[len - 1]))
-            s[--len] = 0;
-        *v = strtoull(s.data(), &e, 0);
-        return *e == 0;
     }
+    char *spelled = VALLOCA(char, t->len + 1);
+    size_t written = 0;
+    const char *s = pp::token_spell(t, spelled, &written);
+    size_t taken = std::min<size_t>(written, name->size() - 1 - *length);
+
+    memcpy(name->data() + *length, s, taken);
+    *length += taken;
+    (*name)[*length] = 0;
+    return true;
 }
 
-/* parameters until end (')' for __has_embed, the line's end for #embed); t: the first token after the name */
+/* parameters until end (')' for __has_embed, the line's end for #embed) */
 static void embed_parameters_read(pp::Context *p, pp::EmbedParameters *m,
-                                  bool paren, uint32_t loc)
+                                  bool paren)
 {
-    pp::Ptok t;
+    struct TokenParameter {
+        const char *name;
+        const pp::Ptok **tokens;
+        uint32_t *count;
+        bool seen = false;
+    };
+    std::array lists = {
+        TokenParameter{
+            .name = "prefix", .tokens = &m->prefix, .count = &m->prefix_count},
+        TokenParameter{
+            .name = "suffix", .tokens = &m->suffix, .count = &m->suffix_count},
+        TokenParameter{.name = "if_empty",
+                       .tokens = &m->if_empty,
+                       .count = &m->if_empty_count},
+    };
+    bool offset_seen = false;
+    bool ahead = false; /* t is the next parameter's first token already */
+    pp::Ptok t{};
 
+    m->bad = true; /* until the end is reached */
     for (;;) {
-        std::array<char, 64> nm;
-        size_t nl = 0;
+        std::array<char, 128> written{};
+        size_t length = 0;
 
-        pp::token_expanded_next(p, &t);
+        if (!ahead)
+            pp::token_expanded_next(p, &t);
+        ahead = false;
         if (t.kind == lex::LexTokenEof ||
-            (paren && t.kind == lex::LexTokenRightParen))
-            return;
-        if (t.kind != lex::LexTokenIdentifier || t.len >= 40) {
-            m->bad = true;
+            (paren && t.kind == lex::LexTokenRightParen)) {
+            m->bad = false;
             return;
         }
-        memcpy(nm.data(), t.s, t.len), nl = t.len;
+        uint32_t loc = t.loc;
+
+        if (!pp::embed_name_append(p, m, &t, &written, &length))
+            return;
         pp::token_expanded_next(p, &t);
         if (t.kind == lex::LexTokenColonColon ||
             t.kind == lex::LexTokenColon) { /* vendor::name */
             if (t.kind == lex::LexTokenColon)
                 pp::token_expanded_next(p, &t);
-            nm[nl++] = ':', nm[nl++] = ':';
+            if (length + 2 < written.size())
+                memcpy(written.data() + length, "::", 3), length += 2;
             pp::token_expanded_next(p, &t);
-            if (t.kind != lex::LexTokenIdentifier || nl + t.len >= sizeof nm) {
-                m->bad = true;
+            if (!pp::embed_name_append(p, m, &t, &written, &length))
                 return;
-            }
-            memcpy(nm.data() + nl, t.s, t.len), nl += t.len;
             pp::token_expanded_next(p, &t);
         }
-        nm[nl] = 0;
         /* __x__ is x */
-        if (nl > 4 && nm[0] == '_' && nm[1] == '_' && nm[nl - 1] == '_' &&
-            nm[nl - 2] == '_')
-            memmove(nm.data(), nm.data() + 2, nl - 4), nm[nl - 4] = 0;
-        if (t.kind != lex::LexTokenLeftParen) {
-            m->bad = true;
-            return;
-        }
-        if (!strcmp(nm.data(), "limit")) {
-            m->has_limit =
-                pp::embed_integer_read(p, &m->limit) || (m->bad = true, false);
-        } else if (!strcmp(nm.data(), "clang::offset")) {
-            if (!pp::embed_integer_read(p, &m->offset))
-                m->bad = true;
-        } else if (!strcmp(nm.data(), "prefix")) {
-            if (!pp::embed_tokens_read(p, &m->prefix, &m->prefix_count, false))
-                m->bad = true;
-        } else if (!strcmp(nm.data(), "suffix")) {
-            if (!pp::embed_tokens_read(p, &m->suffix, &m->suffix_count, false))
-                m->bad = true;
-        } else if (!strcmp(nm.data(), "if_empty")) {
-            if (!pp::embed_tokens_read(p, &m->if_empty, &m->if_empty_count,
-                                       false))
-                m->bad = true;
-        } else {
-            const pp::Ptok *l;
-            uint32_t n;
+        std::string_view name{written.data(), length};
 
-            if (!paren)
-                PP_ERROR(p, loc, "unknown embed preprocessor parameter '%s'",
-                         nm.data());
+        if (length > 4 && name.starts_with("__") && name.ends_with("__")) {
+            name.remove_prefix(2);
+            name.remove_suffix(2);
+        }
+        bool limit = name == "limit", offset = name == "clang::offset";
+        TokenParameter *list = nullptr;
+
+        for (TokenParameter &one : lists)
+            if (name == one.name)
+                list = &one;
+        if (!limit && !offset && !list) {
             m->unknown = true;
-            if (!pp::embed_tokens_read(p, &l, &n, false)) {
-                m->bad = true;
+            if (!paren) {
+                PP_ERROR(p, loc, "unknown embed preprocessor parameter '%s'",
+                         written.data());
                 return;
             }
+            /* (__has_embed answers 0 for one, with a value or without) */
+            const pp::Ptok *ignored = nullptr;
+            uint32_t ignored_count = 0;
+
+            if (t.kind != lex::LexTokenLeftParen)
+                ahead = true;
+            else if (!pp::embed_tokens_read(p, m, &ignored, &ignored_count))
+                return;
+            continue;
         }
-        if (m->bad)
+        if ((limit && m->has_limit) || (offset && offset_seen) ||
+            (list && list->seen))
+            PP_ERROR(p, pp::embed_error_location(m, &t),
+                     "cannot specify parameter '%s' twice in the same '#embed' "
+                     "directive",
+                     written.data());
+        if (t.kind != lex::LexTokenLeftParen) {
+            PP_ERROR(p, pp::embed_error_location(m, &t), "expected '%s'", "(");
             return;
+        }
+        if (limit) {
+            if (!pp::embed_integer_read(p, m, &m->limit))
+                return;
+            m->has_limit = true;
+        } else if (offset) {
+            if (!pp::embed_integer_read(p, m, &m->offset))
+                return;
+            offset_seen = true;
+        } else {
+            if (!pp::embed_tokens_read(p, m, list->tokens, list->count))
+                return;
+            list->seen = true;
+        }
     }
 }
 
@@ -317,8 +467,12 @@ VPRIV void embed_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
     ok = (t.kind == lex::LexTokenString || t.kind == lex::LexTokenLess ||
           t.kind == lex::LexTokenIdentifier) &&
          pp::header_name_read(p, buf.data(), sizeof(buf), &n, &angled, &t);
+    if (e > b) {
+        const lex::Token &last = c->lexed_tokens[e - 1];
+        m.line_end = c->location + last.off + last.len;
+    }
     if (ok)
-        pp::embed_parameters_read(p, &m, false, loc);
+        pp::embed_parameters_read(p, &m, false);
     p->in_directive--;
     pp::context_pop_to(p, d);
     if (!ok) {
@@ -452,7 +606,7 @@ VPRIV int embed_has_query(pp::Context *p, const pp::PpContext *fc, uint32_t loc)
         PP_ERROR(p, loc, "invalid __has_embed argument");
         return 0;
     }
-    pp::embed_parameters_read(p, &m, true, loc);
+    pp::embed_parameters_read(p, &m, true);
     if (m.bad || m.unknown)
         return 0;
     f = pp::embed_file_find(p, fc, buf.data(), n, angled, &path);

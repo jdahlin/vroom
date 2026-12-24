@@ -1,0 +1,48 @@
+; FORMAT: diff
+-; PASSES: canon,hoist-loop-values
+-; CHANGES: yes
+-; EQUIV: @f 3 5 6 7 ; @f 1 1 0 9
+-; pure and defined for all operands: in front even though a round may not reach it
+vir 1
+target x86_64-linux
+-sig %s = (int, int, int, int) -> int
+-func @f %s {
++sig %s0 = (int, int, int, int) -> int
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = param 2.0
+  v3:i64 = param 3.0
++  v4:i64 = mul v1, v2
+  br b1(0, 0)
+-b1(v10:i64, v11:i64) loop:
+-  v80:i32 = icmp.sgt v10, 1
+-  brif v80, b2, b3
++b1(v5:i64, v6:i64) loop:
++  v7:i32 = icmp.sgt v5, 1
++  brif v7, b2, b3
+b2:
+-  v20:i64 = mul v1, v2
+-  br b4(v20)
++  br b4(v4)
+b3:
+-  br b4(v11)
+-b4(v90:i64):
+-  v91:i64 = add v10, 1
+-  v92:i32 = icmp.slt v91, 4
+-  brif v92, b5, b6
++  br b4(v6)
++b4(v8:i64):
++  v9:i64 = add v5, 1
++  v10:i32 = icmp.slt v9, 4
++  brif v10, b5, b6
+b5:
+-  br b1(v91, v90)
++  br b1(v9, v8)
+b6:
+-  ret v90
++  ret v8
+}
++; pass hoist-loop-values @f: changed, 7 instructions

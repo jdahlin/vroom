@@ -1,0 +1,7 @@
+address_space_x86.c:7:28: error: address space 257 is not supported yet
+    7 |     return *(unsigned long __seg_fs *)0x28;
+      |                            ^
+address_space_x86.c:9:20: error: address space 256 is not supported yet
+    9 | int __attribute__((address_space(256))) *segment;
+      |                    ^
+2 errors generated.

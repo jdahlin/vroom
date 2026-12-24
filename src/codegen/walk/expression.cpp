@@ -1792,21 +1792,6 @@ static CodegenValue walk_arithmetic_emit_t(CodegenContext *e, int op,
                 return walker_divide_signed_power_of_two<Target>(e, t, a,
                                                                  &recipe);
         }
-        if ((op == lex::LexTokenSlash || op == lex::LexTokenPercent) &&
-            e->unit->options->opt && !e->unit->cleanups_disabled) {
-            EmUdivconstRecipe recipe;
-            EmSdivconstRecipe signed_recipe;
-            /* Bound the extra live temporaries; pressure retains native divide. */
-            if (em_udivconst(c, t, op, b.integer, &recipe) &&
-                walker_divide_unsigned_constant_check<Target>(e, a, &recipe))
-                return walker_divide_unsigned_constant<Target>(e, t, a,
-                                                               &recipe);
-            if (em_sdivconst(c, t, op, b.integer, &signed_recipe) &&
-                walker_divide_signed_constant_check<Target>(e, a,
-                                                            &signed_recipe))
-                return walker_divide_signed_constant<Target>(e, t, a,
-                                                             &signed_recipe);
-        }
         em_divpow2(c, t, &op, &b.integer);
     }
     if (a.kind == CodegenValueAddress && b.kind == CodegenValueConstant &&
@@ -3810,8 +3795,10 @@ VNOINLINE static CodegenValue walk_call_emit_t(CodegenContext *e, uint32_t n)
            generated (as the direct emitter and clang, which then neither
            reference nor emit what only that code calls) */
         if (direct_sym &&
-            (c->syms[direct_sym].flags & cc::AstSymbolFlagNoreturn))
+            (c->syms[direct_sym].flags & cc::AstSymbolFlagNoreturn)) {
+            Target::op_trap(e); /* (what is live behind it is not kept) */
             e->is_reachable = false;
+        }
         CodegenLvalue l = {
             .kind = CodegenLvalueFrame, .align = 8, .offset = r.slot};
 

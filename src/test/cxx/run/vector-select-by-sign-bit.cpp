@@ -1,4 +1,4 @@
-/* cxx-run-xfail: TODO.md R24-86, the old analysis combines the operands' bits by the condition's */
+/* cxx-run-xfail: TODO.md R24-86, the old analysis refuses an ext_vector_type of 3 elements */
 /* [ext:ext_vector_type]: a lane of the condition chooses by its sign bit, whatever its signedness; of a
    GNU vector by being not zero */
 #define TYPES(name, lane, count)                                                                   \

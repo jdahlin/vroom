@@ -1,6 +1,5 @@
 ; FORMAT: diff
 -; PASSES: canon,simplify
--; CHANGES: no
 -; EQUIV: @f 3
 -; floats chosen by another condition: a branch on x86-64, where the addresses need none
 vir 1

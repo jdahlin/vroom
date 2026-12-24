@@ -12,6 +12,9 @@
  * As one operation it has no flags to keep, and its second operand may be in memory (load-sink):
  * the compare and the select both read the values, which kept them in registers.
  *
+ * On lanes the compare is a vfcmp and the choice a vbitsel by its mask, the vectorizer's form:
+ * minps and maxps instead of a compare and three logic instructions.
+ *
  * As LLVM's X86ISD::FMIN and FMAX.
  */
 #include "../vir-internal.h"
@@ -31,12 +34,16 @@ bool extreme_make(vir::Function *f, uint32_t q)
 {
     vir::Insn &in = f->insns[q];
 
-    if (in.op != vir::Op::Select ||
-        (in.type != vir::Type::F32 && in.type != vir::Type::F64))
+    vir::Op compared = vir::Op::Fcmp;
+    if (in.op == vir::Op::Vbitsel &&
+        (in.type == vir::Type::F32x4 || in.type == vir::Type::F64x2))
+        compared = vir::Op::Vfcmp;
+    else if (in.op != vir::Op::Select ||
+             (in.type != vir::Type::F32 && in.type != vir::Type::F64))
         return false;
     const vir::Insn &compare = f->insns[in.a];
     const uint32_t condition = compare.flags & 15;
-    if (compare.op != vir::Op::Fcmp ||
+    if (compare.op != compared ||
         (condition != OrderedLess && condition != OrderedGreater))
         return false;
     /* the smaller of the two is chosen where they are ordered */

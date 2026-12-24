@@ -23,26 +23,15 @@ by its effect, whoever found it and however sure it is.
 
 **Counts as tier 1: wrong output, or a valid program or command that fails**
 
-- [ ] **R24-1 [P] sema2: a definition made on demand by a defaulted comparison inherits its state.**  A body
-  instantiated for its deduced type while `context.comparing` is set leaves its own uses to the comparison, so their
-  definitions are never emitted: with `template <class T> int f() { return 1; }`, `K<T>`'s
-  `auto operator==(const K &) const { return f<T>() == 1; }` and `struct S { K<int> k; bool operator==(const S &) const =
-  default; };`, comparing two `K<int>` does not link (`rules/template/instantiation.cpp`, `defaulted-comparison.cpp`).  The
-  same through a discarded statement works now.  *Validate:* a `cxx/run` program.
 - [ ] **R24-2 [P] x86-64: 40 `int` arguments, then a `double`, is refused at `-O0`** ("too many call
   arguments"): `x64_vir_call_rest_on_stack` in `arch/x64/vir/function.cpp`.
 - [ ] **R24-3 [P, reviewer] A loop header with over 64 parameters, one of them narrowable, is "cannot
   compile function"** from `-O1`: `vir/pass/narrow-parameters.cpp`.
-- [ ] **R24-4 [P, reviewer] `-O2 -g`: wrong values in the debugger** after `mul_add_distribute`
-  (`vir/pass/simplify/rules.cpp`) changes what an instruction computes and keeps its variable.
-  By reading, address-offsets and the retyping of `ext` do the same.
 - [ ] **R24-8 [R] Returns-twice functions are listed in four places** (`prepass.cpp` twice,
   `lowering-driver.cpp`, `opt/tail.cpp`); none has `vfork` or `getcontext`.
 - [ ] **R24-17 [P] `vtest sema2-run -O 0` fails 25 of 3,759** (symbols differ from clang's), and neither
   `sema2-run` nor `sema2-claims` is in CI.
 - [ ] **R24-18 [P] `v++ x.cpp -o /dev/null` fails** ("cannot create a temporary object next to /dev/null").
-- [ ] **R24-24 [P, reviewer] `#embed`: `prefix()`, `suffix()` and `if_empty()` are cut at 256 tokens** without a
-  message, so the array is wrong; malformed parameters (`limit(`, `limit(-1)`) drop the directive.
 - [ ] **R24-26 [P, reviewer] `--fix` writes the lexer's copy of a file**: a byte order mark becomes spaces and, with
   `-std=c11`, every trigraph is rewritten.  By reading, it overwrites a file changed since it was read.
 - [ ] **R24-27 [P] `v++ -MD a.c -o prog` writes `prog.vcc-0.d`** naming the temporary object, not `prog.d`.
@@ -51,19 +40,27 @@ by its effect, whoever found it and however sure it is.
 - [ ] **R24-30 [R] `link-mingw.cpp`: many commas in `-Wl,` write past the argument array.**
 - [ ] **R24-31 [R] Limits passed without a message**: 65,536 line markers, 4,096 `push_macro`, `-MT` of 4,096 bytes,
   messages of 2,048 bytes.
-- [ ] **R24-33 [P] C++: symbol pragmas are ignored without a message**, in both analyses: `#pragma GCC visibility`,
-  `#pragma weak` and `#pragma redefine_extname`; the symbols come out wrong.  `#pragma clang attribute push` drops
-  everything but `target`.
+- [ ] **R24-33 [P] C++: `#pragma clang attribute push` drops everything but `target`** without a message.  `#pragma weak a = b`
+  is refused, as the `alias` attribute is in both analyses.
+- [ ] **R24-106 [P] C++: `#pragma redefine_extname foo bar` is used up by an overload**: with `int foo(double)` declared
+  before `extern "C" int foo(int)`, both analyses warn for the first and leave the second named `foo`; clang names it `bar`.
+- [ ] **R24-107 [R] x86-64: the address spaces 256 to 258 (`__seg_gs`, `__seg_fs`, `%ss`) and 270 to 272 are refused** in C, and
+  the attribute in C++.  They were dropped in C, so an access went without its segment.  A Linux x86-64 kernel needs them.
+- [ ] **R24-103 [P] C++: names still exported under `#pragma GCC visibility push(hidden)`** that clang hides.  Both analyses:
+  a class first named by a friend declaration inside the region (`struct H { friend struct FS; };`, `FS` defined after it);
+  a specialization outside it whose argument is hidden, `&hidden_var` or a class template (`tv<&hidden_var>()`,
+  `tt<HT>()`).  `-fsema2` also: a function first declared by a friend declaration, and a class first named in a parameter
+  (`void par(struct PS *);`).  Both also: a specialization with a hidden type in a function type (`f<void(H)>()`) or a
+  pack (`g<int, H>()`).  *Validate:* `cxx/run` symbols, `pragma-visibility-weak-extname.cpp`.
+- [ ] **R24-104 [P] `-O1 -g`: a value the debugger could have is optimized out**: in `long v = *(unsigned char *)p; int w = v;`
+  `v` is shown as `<optimized out>` and `w` is right.  The load now has `w`'s type, and a register would hold `v` too, but
+  a 4-byte spill slot would not.  *Validate:* `debug-info`.
 - [ ] **R24-35 C++ headers of libstdc++ 15 that fail**: `<iostream>` and 8 others at `-std=c++98`, `<ranges>` and 5
   others at `-std=c++26` (with `-fsema2` also at C++23).  The default analysis cannot generate code for `std::println`;
   `-fsema2` can.
 - [ ] **R24-36 [P] MSVC target: a name the mangler refuses becomes its Itanium name** (templates, special members, vtables,
   RTTI) instead of an error, so it cannot link with cl's objects.  `[[msvc::no_unique_address]]` has no effect.
-- [ ] **R24-43 [P] x86-64 assembler: immediates and displacements that do not fit are cut silently**
-  (`arch/x64/as/gpr.cpp`): `addq $0x7fffffff1,%rax` adds -15; also `cmpq $0x80000000,%rax`, `pushq`, `movq $imm,(mem)`,
-  `shll $300`, `movl 0x123456789(%rax)`.  clang refuses them all.  `call 0x1234` jumps inside the section instead of
-  getting a relocation (`arch/x64/obj/fixup.cpp`).
-- [ ] **R24-44 [P] vlink x86-64: wrong programs with exit status 0.**  An `ifunc` program links and prints garbage; a reference
+- [ ] **R24-44 [P] vlink x86-64: wrong programs with exit status 0.**  A reference
   into a discarded COMDAT group becomes address 0 (arm64 has the check); TPOFF32, DTPOFF32 and 8- and 16-bit relocations
   have no overflow check, and GOTPCRELX is relaxed when the target is over 2 GB away (`arch/x64/ld/relocation.cpp`); a
   mergeable section with relocations loses them (`ld/input-sections.cpp`).
@@ -142,8 +139,7 @@ by its effect, whoever found it and however sure it is.
   classes; a `&&` member called on an lvalue; `offsetof` of a private member.
   Also refused: a constructor of a class with a parameter pack as a deduction guide of it, a static local of a function
   template as a template argument, an unnamed handler that catches a class by value, `auto &&` deduced from an implicitly
-  movable operand in C++23.  Wrong code: `m ? a : b` with a condition of an `ext_vector_type` combines the operands' bits
-  by the condition's instead of choosing by the sign bit.
+  movable operand in C++23, an `ext_vector_type` of 3 elements.
 - [ ] **R24-87 [P, reviewer] Assembler errors have two level words** (`vcc: error: e.S:2: error: ...`), which editors cannot
   parse; the VIR parser reads `nsw` on a `call` as `noreturn`, and the verifier accepts `ext.8u` from i64 to i32.
 - [ ] **R24-92 [P, reviewer] sema2 refuses `std::function f = [](int) { ... };`** (deduction, with libstdc++).
@@ -177,8 +173,6 @@ by its effect, whoever found it and however sure it is.
 
 **Counts as tier 4: speed, clean-up and style**
 
-- [ ] **R24-9 [P, reviewer] C++ divides by constants with `div`/`idiv` at `-O2`**: the multiplication
-  recipe is only in the C walker.
 - [ ] **R24-10 [P, reviewer] `delete-loops` is superlinear**: 1,000 loops 0.17 s, 2,000 loops 0.81 s.
 - [ ] **R24-12 [R] sema2: `symbols_of` and `thunk_symbol`** (`lower/virtual-tables.cpp`) search all made so far.
 - [ ] **R24-13 [R] `slot-colouring.cpp` can take about 256 MB** (1M instructions, 1,024 slots).
@@ -293,9 +287,8 @@ by its effect, whoever found it and however sure it is.
   and `-pthread` linking (the deleted `cxx-run.py`, `cxx-thread.py`, `cxx-json.py`),
   libc-test's make graph (its Python driver was deleted 2026-12-14); the run arguments and
   stdin of the deleted `vcc-small.py` and `vcc-c90.py` are `vcc-args:` and `vcc-stdin:` in vtest now.  C++ exceptions need the unwinder, which
-  vtest registers per image already; (3) Vtest's loader replaces an ifunc's resolver by a jump to its
-  answer (vlink emits no IRELATIVE for a locally defined ifunc: the vlink gap
-  stays), and runs thread-local storage programs as processes of their own
+  vtest registers per image already; (3) Vtest's loader runs an ifunc's resolver for its
+  IRELATIVE relocation, as ld.so does, and runs thread-local storage programs as processes of their own
   with the C runtime around them (the runner's own TLS block sits where the
   image's would).  Memory: 6 threads peak near 0.9 GB (was 3.8 GB: vlink kept
   every file it mapped; zeroed job regions keep 256 KB, `VTEST_KEEP_KB`).
@@ -760,6 +753,30 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
   existing
   `test/vcc/bitint_constants.c`, `bitint_runtime.c`,
   `bitint_compound_padding.c` and `test/abi/bitint/`.
+- [ ] **Strided accesses are vectorized a lane at a time**: `a[2 * i + 1] = a[2 * i] + 1` is
+  1.5 times faster with clang, which loads whole vectors and shuffles; ours has a load and an
+  insert for each lane, so `strided_lanes_pay` (`vir/pass/vectorize.cpp`) leaves the loop scalar.
+  The review of #1589 measured this loop faster on our lanes too, at every alignment of the code
+  (0.95 to 1.06 cycles an element, scalar 1.10 to 1.60); the first measurement found them equal
+  (0.24 ns), and `o[3 * i] = a[2 * i] * 2` slower on lanes or equal.
+  Validated by `residue` of `test/vcc/vir_vector_stride.c` in `vir-x86`'s `vectorized` list.
+- [ ] **Many loops in one function are slow to compile** (review of #1589, not reproduced since):
+  5,000 loops take 16 to 30 s, two thirds of it in `branch_unrolling::loop_contents`; loops nested
+  1,000 deep take 1.9 s for 0.5, in `motion_apply` (`vir/pass/loop-motion.h`), which walks all
+  values once for each preheader.
+- [ ] **`-g` changes the code of nested loops**: `.text` differed in 4 of 8 random programs (review
+  of #1589, not reproduced since).  Validated by `.text` with and without `-g`.
+- [ ] **C: an `always_inline, target("avx2")` function passed by its address to an `always_inline`
+  wrapper is an error** in a caller without AVX; clang calls it (review of #1589, not reproduced
+  since).  C++ does: `cxx/run/always-inline-target-by-address`.
+- [ ] **`x < 1.0` with a quiet NaN raises no `FE_INVALID`** with strict floating-point exceptions
+  (review of #1589, not reproduced since).
+- [ ] **`-mstrict-align` on arm64 only keeps the optimizer from widening**: `merge-stores` and
+  `pair-stores` respect it, but the lowering copies a 4-aligned `struct { int a, b, c, d; }` with
+  `ldr x16`/`str x16`, and an 8-byte load of claimed alignment 1 is one `ldr`, at every level
+  (clang: pieces no wider than the alignment).  `aggregate-copy` and `slot-copies` make such pieces too.
+  *Validate:* an asm-shape test of a struct copy, a `memcpy` into a `long` and a `memset`, each at
+  alignments 1, 4 and 8, with and without the option.
 - [ ] **Strict floating environment for wide integer casts**: Linux wide
   integer-to-float lowering currently constructs nearest-even bits and does
   not raise inexact/overflow flags. Accepting `-frounding-math` or
@@ -980,7 +997,7 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
   *Validate:* T8 cases `no-script`, `discard-comment`.
 - [ ] **vlink options**: left `--emit-relocs`, `-rpath`/`DT_RUNPATH`, `--sysroot`.  *Validate:* `vtest vlink-opts` per option.
 - [ ] **vlink dynamic output**: executables and `-shared` work on x86-64 (`vtest vlink-dyn`).  Left: arm64; general- and
-  local-dynamic TLS in shared objects and against their symbols; IFUNC/IRELATIVE (a static glibc link); versioned
+  local-dynamic TLS in shared objects and against their symbols; versioned
   references (`foo@V`); `--gc-sections` with shared objects.
 - [ ] **vlink relocations on arm64**: GLOB_DAT for imported symbols, TLS in shared objects, MOVW_*, CONDBR19, TSTBR14 and
   PREL32 to an undefined symbol.  *Validate:* T8.
@@ -1023,6 +1040,10 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
   *Validate:* T11 rows.
 
 ## Tier 4: quality
+
+- [ ] **arm64 computes `fmin` and `fmax` with two compares and two selects** (`vir/pass/math-calls.cpp`):
+  clang has one `fminnm`.  `fmin(+0.0, -0.0)` is +0 here and -0 with clang; C11 F.10.9.2 allows
+  both.  Validated by an `asm-shape` test with `fminnm` and `fmaxnm`.
 
 - [ ] **musttail's limits** [P].  `musttail` is a jump or an error
   (`codegen/musttail.cpp`).  Refused: arguments on the stack (x86-64: more than
@@ -1396,9 +1417,7 @@ resolves nowhere (`declared-templates.cpp`'s `template_type`,
 
 ## arm64 under vtest (found running the C suites for aarch64, 2026-12-14; src/test/*/skip-aarch64.tsv)
 
-- [ ] **A64-vlink-more**: vlink's arm64 glibc executables lack TLS against symbols of shared objects (an error), `-static-pie`, BTI/PAC PLT entries,
-  and x86-64's static `libc.a` link lacks IRELATIVE (a local ifunc in an x86-64 program is unsupported; `vlink-dyn`'s `ifunc.aarch64.c`
-  and static mode are arm64's).  All arm64 results were taken under qemu-aarch64, not on arm64 hardware.  Validated by: `vtest vlink-dyn`
+- [ ] **A64-vlink-more**: vlink's arm64 glibc executables lack TLS against symbols of shared objects (an error), `-static-pie`, BTI/PAC PLT entries.  All arm64 results were taken under qemu-aarch64, not on arm64 hardware.  Validated by: `vtest vlink-dyn`
   without `NAME.aarch64.` / static exclusions on an x86-64 host, and the arm64 CI job's runs.
 - [ ] **A64-addc**: `__builtin_addc` family aborts on arm64 (gcc-dg/builtin-addc-1, xfail).
 - [ ] **A64-fold-link-error**: gcc-dg/torture builtin-cproj-2, builtin-ctype-1/2, builtin-wctype-1 and gcc-execute ieee/compare-fp-3,

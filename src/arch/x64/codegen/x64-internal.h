@@ -146,6 +146,7 @@ enum {
     X64OpFmul,
     X64OpFdiv,   /* r0 = r1 op r2 (sz 4 ss, 8 sd) */
     X64OpFxor,   /* r0 = r1 ^ r2 (xorps) */
+    X64OpFequal, /* r0 = all ones where r1 == r2 (cond 1: !=, true of a NaN), else 0: cmpss, cmpsd */
     X64OpFsqrt,  /* scalar square root r0 = sqrt(r1) */
     X64OpFcmp,   /* flags: ucomis r1 ? r2 */
     X64OpFsetcc, /* r0 = (cond 0: ==, 1: !=) after X64_OP_FCMP/x87 compare, NaN-aware (r11 scratch) */
@@ -163,6 +164,9 @@ enum {
     X64OpProbe, /* Windows: the stack pages rax bytes below rsp touched (callq ___chkstk_ms; it keeps every register) */
     X64OpFrameaddr, /* the Windows frame: r0 = rbp less its save area (print.c), the unwinder's establisher frame */
     X64OpTailcall, /* musttail: the epilogue, then jmp ref (cond 1: jmp *%rax) */
+    X64OpReturn, /* the epilogue and the return, in front of the cold blocks (else they are the end);
+                   condition 1: the return alone, in front of the prologue */
+    X64OpPrologue, /* the frame is made here, not at the entry (shrink-wrapping) */
     X64OpAlum, /* r0 = r2 op [r1 + off]: sz 4 or 8, op by cond: X64OpAdd, X64OpSub, X64OpAnd,
                   X64OpOr, X64OpXor or X64OpImul; a frame slot read as the operand (two-address:
                   a mov r0, r2 in front, then r2 is r0) */
@@ -239,7 +243,8 @@ struct X64LoweringContext {
     uint32_t vector_pool_count{};
     bool
         red_zone{}; /* frame.cpp: the locals below rsp, which never moves (no subq, no movq %rbp, %rsp) */
-    uint32_t return_label{}; /* the label of the epilogue at the end */
+    uint32_t return_label{}; /* the label of the epilogue */
+    bool returns_in_body{};  /* it is at an X64OpReturn, not at the end */
     bool
         stack_pointer_frame{}; /* allocated VIR: virtual frame base, leaving rbp allocatable */
     int64_t frame_size{},

@@ -1,4 +1,5 @@
 /* vcc front end: #pragma pack, weak, visibility, ms_struct and STDC */
+#include <array>
 #include <bit>
 #include <string_view>
 #include "common/literal.h"
@@ -135,6 +136,25 @@ static void pragma_pack_parse(cc::Context *c, const char *s, const char *e)
         cc::pragma_pack_set(c, static_cast<uint32_t>(v));
 }
 
+/* the code after this pragma reads the floating-point environment, its rounding mode or its
+   exceptions: Microsoft's fenv_access(on) and float_control(except, on), clang fp
+   exceptions(strict) or (maytrap); STDC FENV_ACCESS is pragma_stdc_parse's */
+static bool pragma_reads_environment(const char *s, const char *e)
+{
+    std::array<char, 128> kept = {};
+    size_t length = 0;
+
+    for (; s < e && length < kept.size(); s++)
+        if (*s != ' ' && *s != '\t')
+            kept[length++] = *s;
+    const std::string_view text(kept.data(), length);
+    if (text.starts_with("clangfp"))
+        return text.contains("exceptions(strict)") ||
+               text.contains("exceptions(maytrap)");
+    return text.starts_with("fenv_access(on") ||
+           text.starts_with("float_control(except,on");
+}
+
 /* the word at *s, spaces and tabs skipped before and after it */
 static std::string_view pragma_word_take(const char **s, const char *e)
 {
@@ -239,6 +259,9 @@ CC_PRIVATE void pragma_parse(cc::Context *c, const pp::Ptok *t)
         }
         return;
     }
+    /* (off is the default, and does not take back what a function before it was) */
+    if (cc::pragma_reads_environment(s, e))
+        c->floating_environment = true;
     if (e - s >= 9 && !memcmp(s, "ms_struct", 9) &&
         (e - s == 9 || s[9] == ' ' || s[9] == '\t')) {
         if (c->dr_on) [[unlikely]]

@@ -38,6 +38,9 @@ namespace cc
 /* a translation unit's AST, its tables made as C's are for o's target; p
    receives codegen's diagnostics and gives -g's lines */
 cc::Context *ast_builder_open(pp::Context *p, const cc::Options *o);
+/* a pragma says that code may read or change the floating-point environment: no operation that
+   reads it is merged with another or moved past a call */
+void ast_builder_floating_environment(cc::Context *c);
 /* the AST to read (the first member of cc) */
 Ast *ast_builder_ast(cc::Context *c);
 /* generate code for the symbols added with ast_builder_toplevel (as
@@ -278,6 +281,9 @@ const cc::Options *ast_builder_options(const cc::Context *c);
    attribute and the command line) */
 bool ast_builder_symbol_has_x86_feature(const cc::Context *c, uint32_t symbol,
                                         const char *name);
+/* caller has all the x86 features that callee has (true for another target) */
+bool ast_builder_x86_features_within(const cc::Context *c, uint32_t callee,
+                                     uint32_t caller);
 /* try/catch (doc/PLAN-vir-eh.md E3).  A handler's catch type is a symbol (the _ZTI object of the type,
    AST_SYMBOL_VARIABLE) or 0 for catch (...). */
 struct AstBuilderCatch {

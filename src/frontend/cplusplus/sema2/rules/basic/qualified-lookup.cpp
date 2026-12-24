@@ -196,300 +196,400 @@ static Checked completed_qualifier(Context &context, Class c, SyntaxElement at)
                                            context.location(at));
 }
 
+/* [basic.lookup.qual]/1: the names of a nested-name-specifier, each looked up
+   in what the names before it nominate */
+class QualifierNames
+{
+  public:
+    QualifierNames(Context &context, NestedNameSpecifier written,
+                   bool declarator, Optional<QualifyingScalar &> scalar,
+                   Optional<Type> object)
+        : context(context), written(written), declarator(declarator),
+          scalar(scalar), object(object), names(context.scratch),
+          parts(syntax::nested_name_components(written, &names)),
+          after(names.size())
+    {
+    }
+    Analysed<Qualifier> nominated();
+
+  private:
+    /* a name before a ::, `template_id` with the template arguments after
+       it; `id` the name's own token */
+    struct Component {
+        SyntaxElement written;
+        SyntaxElement id;
+        Name name;
+        bool template_id = false;
+    };
+    Checked component(SyntaxElement element);
+    Checked decltype_component(DecltypeSpecifier element);
+    Checked member_of_dependent(const Component &c);
+    Analysed<Optional<SpecializationIndex>> arguments(const Component &c);
+    Analysed<bool> in_object_class(const Component &c, LookupResult &found);
+    Checked not_found(const Component &c);
+    Checked template_component(const Component &c, Declaration found,
+                               const Optional<QualifiedRegion> &searched);
+    bool dependent_component(const Component &c, Declaration found);
+    Checked region_component(const Component &c, Declaration found,
+                             const Optional<QualifiedRegion> &searched);
+
+    Context &context;
+    NestedNameSpecifier written;
+    bool declarator;
+    Optional<QualifyingScalar &> scalar;
+    Optional<Type> object;
+    ScratchFrame<SyntaxElement> names;
+    syntax::NestedNameParts parts;
+    /* how many names follow the one looked up */
+    uint32_t after;
+    /* what the names so far nominate */
+    Qualifier result;
+};
+
+Analysed<Qualifier> QualifierNames::nominated()
+{
+    if (!parts.plain)
+        return context.not_yet(written, "basic.lookup.qual",
+                               "a nested-name-specifier of this form");
+    result.written = {.levels = 0, .global = parts.global};
+    if (parts.global)
+        result.region = QualifiedRegion::global(context.global_scope());
+    for (SyntaxElement element : names) {
+        after--;
+        if (Checked checked = component(element); !checked)
+            return checked.failure();
+    }
+    /* (a nested-name-specifier is :: or names one at least) */
+    return result;
+}
+
+Checked QualifierNames::component(SyntaxElement element)
+{
+    if (!element.is_token() && DecltypeSpecifier::accepts(element.kind()))
+        return decltype_component(DecltypeSpecifier(element));
+    /* [temp.names]/1: a simple-template-id names a class, looked up
+       by its template-name */
+    SyntaxElement id = element;
+    bool template_id = !element.is_token();
+    if (template_id)
+        id = SimpleTemplateId(element).template_id().name();
+    Component c{.written = element,
+                .id = id,
+                .name = context.name(id),
+                .template_id = template_id};
+    if (result.dependent)
+        return member_of_dependent(c);
+    Optional<QualifiedRegion> region = result.region;
+    if (region && region->kind() == QualifiedRegion::Kind::Enumeration)
+        return context.ill_formed(id, "basic.lookup.qual",
+                                  "'{}' is not a class, namespace, or "
+                                  "enumeration",
+                                  c.name);
+    /* (std::, found by the parser in the global namespace: no scope
+       between is searched again; a friend's declarator looks in the
+       class it names first) */
+    Optional<QualifiedRegion> searched = region;
+    if (!region && !context.friend_declarator &&
+        SyntaxRef(written).has(SyntaxFact::GlobalNamespace))
+        searched = QualifiedRegion::global(context.global_scope());
+    if (scalar)
+        scalar->searched = searched;
+    auto looked_up = qualifier_lookup(context, searched, c.name, id);
+    if (!looked_up)
+        return looked_up.failure();
+    LookupResult entries = *looked_up;
+    if (object && after + 1 == names.size() && !parts.global) {
+        auto waits = in_object_class(c, entries);
+        if (!waits)
+            return waits.failure();
+        if (*waits)
+            return done;
+    }
+    Optional<Declaration> found = entries.first();
+    /* (a member of a nested class is in the classes around it) */
+    bool nested =
+        declarator && found && (found->as_class() || found->as_template());
+    /* [class.access]/5: a first name found in a class, too (the
+       injected-class-name of a base) */
+    if ((region || entries.naming()) && !nested)
+        if (Checked checked =
+                AccessRules(context).accessible_found(id, entries);
+            !checked)
+            return checked;
+    if (!found)
+        return not_found(c);
+    if (template_id)
+        return template_component(c, *found, searched);
+    if (dependent_component(c, *found))
+        return done;
+    return region_component(c, *found, searched);
+}
+
+/* [expr.prim.id.qual]: decltype(e):: */
+Checked QualifierNames::decltype_component(DecltypeSpecifier element)
+{
+    auto named = DeclarationRules(context).decltype_specifier(element);
+    if (!named)
+        return named.failure();
+    if (named->is_dependent()) {
+        result.dependent = *named;
+        result.written.levels = WrittenQualifier::Unnamed;
+        return done;
+    }
+    auto found = region_of_type(context, element, *named);
+    if (!found)
+        return found.failure();
+    result.region = *found;
+    return done;
+}
+
+/* [temp.res]/5: a member of a dependent type is a dependent type itself (a
+   type or a class: what precedes a ::) */
+Checked QualifierNames::member_of_dependent(const Component &c)
+{
+    if (c.template_id)
+        if (Checked keyword =
+                DeclarationRules(context).after_template_keyword(c.id);
+            !keyword)
+            return keyword;
+    auto given = arguments(c);
+    if (!given)
+        return given.failure();
+    result.dependent =
+        context.dependent_name_type(*result.dependent, c.name, *given);
+    return done;
+}
+
+/* the template arguments of a dependent component, none when it is a name */
+Analysed<Optional<SpecializationIndex>>
+QualifierNames::arguments(const Component &c)
+{
+    if (!c.template_id)
+        return Optional<SpecializationIndex>(none_value);
+    auto given = DeclarationRules(context).dependent_arguments(
+        SimpleTemplateId(c.written).template_id().arguments());
+    if (!given)
+        return given.failure();
+    return Optional<SpecializationIndex>(*given);
+}
+
+/* [basic.lookup.classref]/4: the first name, looked up in the object's class
+   too: what is found there is `found`.  True: it is looked up there in each
+   instantiation */
+Analysed<bool> QualifierNames::in_object_class(const Component &c,
+                                               LookupResult &found)
+{
+    auto member = object_class_name(context, *object, c.name, c.id);
+    if (!member)
+        return member.failure();
+    if (!member->empty())
+        found = *member;
+    /* [basic.lookup.qual]: of a dependent object's class, a name that
+       no unqualified lookup finds is looked up there, in each
+       instantiation */
+    bool template_ =
+        c.template_id && !(found.first() && injected_template(*found.first()));
+    if (!object->is_dependent() || !(found.empty() || template_))
+        return false;
+    auto given = arguments(c);
+    if (!given)
+        return given.failure();
+    result.dependent =
+        context.dependent_name_type(Type::placeholder(), c.name, *given);
+    result.written.levels++;
+    return true;
+}
+
+/* no declaration has the name: a dependent base may, or it is a builtin
+   template's */
+Checked QualifierNames::not_found(const Component &c)
+{
+    /* [temp.dep.type]/6: "a member of an unknown specialization": a
+       dependent base of the current instantiation may have the name, as
+       its own injected-class-name */
+    if (result.region && !c.template_id && !declarator)
+        if (auto owner = result.region->owner())
+            if (auto of = owner->as_class(); of && of->dependent_base_count()) {
+                result.dependent = context.dependent_name_type(
+                    Type::of_class(*of), c.name, none_value);
+                result.region = none_value;
+                return done;
+            }
+    if (result.region)
+        return not_found_in(context, c.id, *result.region, "member");
+    /* [ext:clang_builtin_templates]: __make_integer_seq<...>:: */
+    if (c.template_id && context.is_reserved(c.name)) {
+        auto named = DeclarationRules(context).builtin_template_id(
+            SimpleTemplateId(c.written));
+        if (!named)
+            return named.failure();
+        if (named->is_dependent()) {
+            result.dependent = *named;
+            return done;
+        }
+        auto within = region_of_type(context, c.written, *named);
+        if (!within)
+            return within.failure();
+        result.region = *within;
+        return done;
+    }
+    return context.ill_formed(c.id, "basic.lookup.qual",
+                              "use of undeclared identifier '{}'", c.name);
+}
+
+/* [temp.names]/1: a simple-template-id, whose template-name names `found` */
+Checked
+QualifierNames::template_component(const Component &c, Declaration found,
+                                   const Optional<QualifiedRegion> &searched)
+{
+    Optional<Template> of = injected_template(found);
+    if (!of)
+        return context.ill_formed(c.id, "temp.names", "'{}' is not a template",
+                                  c.name);
+    auto named = DeclarationRules(context).template_id_type(
+        SimpleTemplateId(c.written), *of);
+    if (!named)
+        return named.failure();
+    /* [temp.dep.type]/9.6: a template-id with a dependent
+       argument names a dependent type */
+    if (named->is_dependent()) {
+        if (context.nesting.member_heads)
+            if (auto defined = TemplateRules(context).defined_class(*named)) {
+                result.region = QualifiedRegion::of_class(*defined);
+                context.nesting.member_defined = *defined;
+                result.written.levels++;
+                return done;
+            }
+        result.dependent = *named;
+        result.written.arguments = written_arguments(context, *of, c.written);
+        return done;
+    }
+    /* [basic.lookup.qual]/1: an alias template's
+       enumeration */
+    if (auto e = named->as_enumeration()) {
+        result.region = QualifiedRegion::of_enumeration(*e);
+        result.written.levels++;
+        return done;
+    }
+    if (!named->as_class() && scalar && !after) {
+        *scalar = {.named = *named, .searched = searched};
+        result = Qualifier{};
+        return done;
+    }
+    if (!named->as_class())
+        return context.ill_formed(
+            c.id, "expr.prim.id.qual",
+            "'{}' cannot be used prior to '::' because it has no "
+            "members",
+            *named);
+    if (Checked made = completed_qualifier(context, *named->as_class(), c.id);
+        !made)
+        return made;
+    result.region = QualifiedRegion::of_class(*named->as_class());
+    result.written.levels++;
+    return done;
+}
+
+/* [temp.dep.type]/7: whether the name `found` has is a dependent type's */
+bool QualifierNames::dependent_component(const Component &c, Declaration found)
+{
+    /* [temp.dep.type]/7.1: a type template parameter, or a
+       typedef-name of a dependent type */
+    if (found.as_template_parameter() == TemplateParameterKind::Type) {
+        result.dependent = context.template_parameter_type(
+            *found.template_parameter_position());
+        return true;
+    }
+    if (auto aliased = found.as_type_alias();
+        aliased && aliased->is_dependent()) {
+        result.dependent = *aliased;
+        result.written.levels = WrittenQualifier::Unnamed;
+        if (names.size() == 1 && !parts.global)
+            result.alias = c.name;
+        return true;
+    }
+    /* [namespace.udecl]/20: "the name introduced by the
+       using-declaration is treated as a typedef-name", of a dependent
+       type */
+    if (auto using_ = found.as_base_using(); using_ && using_->typename_) {
+        result.dependent =
+            context.dependent_name_type(using_->qualifier, c.name);
+        result.written.levels = WrittenQualifier::Unnamed;
+        return true;
+    }
+    /* [temp.names]: a template is named with its arguments.  [impl.clang]:
+       with -fms-compatibility it is a dependent base's name */
+    if (auto derived = class_of_dependent_bases(context);
+        found.as_template() && derived && context.microsoft_compatible()) {
+        context.extension_warning(
+            context.location(c.id), "microsoft-template",
+            "use of undeclared identifier '{}'; unqualified lookup into "
+            "dependent bases of class template '{}' is a Microsoft "
+            "extension",
+            c.name, Declaration(*derived).name());
+        result.dependent =
+            context.dependent_name_type(Type::of_class(*derived), c.name);
+        result.written.levels = WrittenQualifier::Unnamed;
+        return true;
+    }
+    return false;
+}
+
+/* a name of a namespace, class or enumeration, or a typedef-name of one */
+Checked
+QualifierNames::region_component(const Component &c, Declaration found,
+                                 const Optional<QualifiedRegion> &searched)
+{
+    if (found.as_template())
+        return context.ill_formed(c.id, "temp.names",
+                                  "use of class template '{}' requires "
+                                  "template arguments",
+                                  found);
+    if (found.scope().is_template_parameters() && !found.as_class())
+        return context.ill_formed(c.id, "basic.lookup.qual",
+                                  "'{}' is not a class, namespace, or "
+                                  "enumeration",
+                                  found);
+    auto next = region_of(found);
+    /* clang: "'x' is not a class, namespace, or enumeration", a
+       typedef-name's type after it, and where a variable or function
+       was declared */
+    if (!next && found.as_type_alias() && scalar && !after) {
+        *scalar = {.named = *found.as_type_alias(), .searched = searched};
+        result = Qualifier{};
+        return done;
+    }
+    if (!next && found.as_type_alias())
+        return context.ill_formed(c.id, "basic.lookup.qual",
+                                  "'{}' (aka '{}') is not a class, "
+                                  "namespace, or enumeration",
+                                  c.name, *found.as_type_alias());
+    if (!next) {
+        Failed failed = context.ill_formed(c.id, "basic.lookup.qual",
+                                           "'{}' is not a class, "
+                                           "namespace, or enumeration",
+                                           c.name);
+        context.note(found.where(), "'{}' declared here", c.name);
+        return failed;
+    }
+    /* [temp.inst]/2: a class template's specialization, a member class of
+       one, or a typedef-name of either, whose members are looked up */
+    if (Optional<Declaration> owner = next->owner())
+        if (auto of = owner->as_class())
+            if (Checked made = completed_qualifier(context, *of, c.id); !made)
+                return made;
+    result.region = *next;
+    result.written.levels++;
+    return done;
+}
+
 Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
                               bool declarator,
                               Optional<QualifyingScalar &> scalar,
                               Optional<Type> object)
 {
-    ScratchFrame<SyntaxElement> names(context.scratch);
-    syntax::NestedNameParts parts =
-        syntax::nested_name_components(written, &names);
-    if (!parts.plain)
-        return context.not_yet(written, "basic.lookup.qual",
-                               "a nested-name-specifier of this form");
-    Optional<QualifiedRegion> region;
-    Optional<Type> dependent;
-    WrittenQualifier before{.levels = 0, .global = parts.global};
-    Name alias{0};
-    if (parts.global)
-        region = QualifiedRegion::global(context.global_scope());
-    uint32_t after = names.size();
-    for (SyntaxElement component : names) {
-        after--;
-        /* [expr.prim.id.qual]: decltype(e):: */
-        if (!component.is_token() &&
-            DecltypeSpecifier::accepts(component.kind())) {
-            auto named = DeclarationRules(context).decltype_specifier(
-                DecltypeSpecifier(component));
-            if (!named)
-                return named.failure();
-            if (named->is_dependent()) {
-                dependent = *named;
-                before.levels = WrittenQualifier::Unnamed;
-                continue;
-            }
-            auto found = region_of_type(context, component, *named);
-            if (!found)
-                return found.failure();
-            region = *found;
-            continue;
-        }
-        /* [temp.names]/1: a simple-template-id names a class, looked up
-           by its template-name */
-        SyntaxElement id = component;
-        bool template_id = !component.is_token();
-        if (template_id)
-            id = SimpleTemplateId(component).template_id().name();
-        Name name = context.name(id);
-        if (dependent && template_id)
-            if (Checked keyword =
-                    DeclarationRules(context).after_template_keyword(id);
-                !keyword)
-                return keyword.failure();
-        /* [temp.res]/5: a member of a dependent type is a dependent type
-           itself (a type or a class: what precedes a ::) */
-        if (dependent) {
-            Optional<SpecializationIndex> arguments;
-            if (template_id) {
-                auto given = DeclarationRules(context).dependent_arguments(
-                    SimpleTemplateId(component).template_id().arguments());
-                if (!given)
-                    return given.failure();
-                arguments = *given;
-            }
-            dependent =
-                context.dependent_name_type(*dependent, name, arguments);
-            continue;
-        }
-        if (region && region->kind() == QualifiedRegion::Kind::Enumeration)
-            return context.ill_formed(id, "basic.lookup.qual",
-                                      "'{}' is not a class, namespace, or "
-                                      "enumeration",
-                                      name);
-        /* (std::, found by the parser in the global namespace: no scope
-           between is searched again; a friend's declarator looks in the
-           class it names first) */
-        Optional<QualifiedRegion> searched = region;
-        if (!region && !context.friend_declarator &&
-            SyntaxRef(written).has(SyntaxFact::GlobalNamespace))
-            searched = QualifiedRegion::global(context.global_scope());
-        if (scalar)
-            scalar->searched = searched;
-        auto looked_up = qualifier_lookup(context, searched, name, id);
-        if (!looked_up)
-            return looked_up.failure();
-        if (object && after + 1 == names.size() && !parts.global) {
-            auto member = object_class_name(context, *object, name, id);
-            if (!member)
-                return member.failure();
-            if (!member->empty())
-                looked_up = *member;
-            /* [basic.lookup.qual]: of a dependent object's class, a name that
-               no unqualified lookup finds is looked up there, in each
-               instantiation */
-            bool template_ =
-                template_id &&
-                !(looked_up->first() && injected_template(*looked_up->first()));
-            if (object->is_dependent() && (looked_up->empty() || template_)) {
-                Optional<SpecializationIndex> arguments;
-                if (template_id) {
-                    auto given = DeclarationRules(context).dependent_arguments(
-                        SimpleTemplateId(component).template_id().arguments());
-                    if (!given)
-                        return given.failure();
-                    arguments = *given;
-                }
-                dependent = context.dependent_name_type(Type::placeholder(),
-                                                        name, arguments);
-                before.levels++;
-                continue;
-            }
-        }
-        Optional<Declaration> found = looked_up->first();
-        /* (a member of a nested class is in the classes around it) */
-        bool nested =
-            declarator && found && (found->as_class() || found->as_template());
-        /* [class.access]/5: a first name found in a class, too (the
-           injected-class-name of a base) */
-        if ((region || looked_up->naming()) && !nested)
-            if (Checked checked =
-                    AccessRules(context).accessible_found(id, *looked_up);
-                !checked)
-                return checked.failure();
-        /* [temp.dep.type]/6: "a member of an unknown specialization": a
-           dependent base of the current instantiation may have the name, as
-           its own injected-class-name */
-        if (!found && region && !template_id && !declarator)
-            if (auto owner = region->owner())
-                if (auto c = owner->as_class();
-                    c && c->dependent_base_count()) {
-                    dependent = context.dependent_name_type(Type::of_class(*c),
-                                                            name, none_value);
-                    region = none_value;
-                    continue;
-                }
-        if (!found && region)
-            return not_found_in(context, id, *region, "member");
-        /* [ext:clang_builtin_templates]: __make_integer_seq<...>:: */
-        if (!found && template_id && context.is_reserved(name)) {
-            auto named = DeclarationRules(context).builtin_template_id(
-                SimpleTemplateId(component));
-            if (!named)
-                return named.failure();
-            if (named->is_dependent()) {
-                dependent = *named;
-                continue;
-            }
-            auto within = region_of_type(context, component, *named);
-            if (!within)
-                return within.failure();
-            region = *within;
-            continue;
-        }
-        if (!found)
-            return context.ill_formed(id, "basic.lookup.qual",
-                                      "use of undeclared identifier '{}'",
-                                      name);
-        if (template_id) {
-            Optional<Template> of = injected_template(*found);
-            if (!of)
-                return context.ill_formed(id, "temp.names",
-                                          "'{}' is not a template", name);
-            auto named = DeclarationRules(context).template_id_type(
-                SimpleTemplateId(component), *of);
-            if (!named)
-                return named.failure();
-            /* [temp.dep.type]/9.6: a template-id with a dependent
-               argument names a dependent type */
-            if (named->is_dependent()) {
-                if (context.nesting.member_heads)
-                    if (auto c = TemplateRules(context).defined_class(*named)) {
-                        region = QualifiedRegion::of_class(*c);
-                        context.nesting.member_defined = *c;
-                        before.levels++;
-                        continue;
-                    }
-                dependent = *named;
-                before.arguments = written_arguments(context, *of, component);
-                continue;
-            }
-            /* [basic.lookup.qual]/1: an alias template's
-               enumeration */
-            if (auto e = named->as_enumeration()) {
-                region = QualifiedRegion::of_enumeration(*e);
-                before.levels++;
-                continue;
-            }
-            if (!named->as_class() && scalar && !after) {
-                *scalar = {.named = *named, .searched = searched};
-                return Qualifier{};
-            }
-            if (!named->as_class())
-                return context.ill_formed(
-                    id, "expr.prim.id.qual",
-                    "'{}' cannot be used prior to '::' because it has no "
-                    "members",
-                    *named);
-            /* [temp.inst]/2: its members are looked up */
-            if (Checked made =
-                    completed_qualifier(context, *named->as_class(), id);
-                !made)
-                return made.failure();
-            region = QualifiedRegion::of_class(*named->as_class());
-            before.levels++;
-            continue;
-        }
-        /* [temp.dep.type]/1: a class template's own name inside it */
-        /* [temp.dep.type]/7.1: a type template parameter, or a
-           typedef-name of a dependent type */
-        if (found->as_template_parameter() == TemplateParameterKind::Type) {
-            dependent = context.template_parameter_type(
-                *found->template_parameter_position());
-            continue;
-        }
-        if (auto aliased = found->as_type_alias();
-            aliased && aliased->is_dependent()) {
-            dependent = *aliased;
-            before.levels = WrittenQualifier::Unnamed;
-            if (names.size() == 1 && !parts.global)
-                alias = context.name(component);
-            continue;
-        }
-        /* [namespace.udecl]/20: "the name introduced by the
-           using-declaration is treated as a typedef-name", of a dependent
-           type */
-        if (auto using_ = found->as_base_using(); using_ && using_->typename_) {
-            dependent = context.dependent_name_type(using_->qualifier, name);
-            before.levels = WrittenQualifier::Unnamed;
-            continue;
-        }
-        /* [temp.names]: a template is named with its arguments.  [impl.clang]:
-           with -fms-compatibility it is a dependent base's name */
-        if (auto derived = class_of_dependent_bases(context);
-            found->as_template() && derived && context.microsoft_compatible()) {
-            context.extension_warning(
-                context.location(id), "microsoft-template",
-                "use of undeclared identifier '{}'; unqualified lookup into "
-                "dependent bases of class template '{}' is a Microsoft "
-                "extension",
-                name, Declaration(*derived).name());
-            dependent =
-                context.dependent_name_type(Type::of_class(*derived), name);
-            before.levels = WrittenQualifier::Unnamed;
-            continue;
-        }
-        if (found->as_template())
-            return context.ill_formed(id, "temp.names",
-                                      "use of class template '{}' requires "
-                                      "template arguments",
-                                      *found);
-        if (found->scope().is_template_parameters() && !found->as_class())
-            return context.ill_formed(id, "basic.lookup.qual",
-                                      "'{}' is not a class, namespace, or "
-                                      "enumeration",
-                                      *found);
-        auto next = region_of(*found);
-        /* clang: "'x' is not a class, namespace, or enumeration", a
-           typedef-name's type after it, and where a variable or function
-           was declared */
-        if (!next && found->as_type_alias() && scalar && !after) {
-            *scalar = {.named = *found->as_type_alias(), .searched = searched};
-            return Qualifier{};
-        }
-        if (!next && found->as_type_alias())
-            return context.ill_formed(id, "basic.lookup.qual",
-                                      "'{}' (aka '{}') is not a class, "
-                                      "namespace, or enumeration",
-                                      name, *found->as_type_alias());
-        if (!next) {
-            Failed failed = context.ill_formed(id, "basic.lookup.qual",
-                                               "'{}' is not a class, "
-                                               "namespace, or enumeration",
-                                               name);
-            context.note(found->where(), "'{}' declared here", name);
-            return failed;
-        }
-        /* [temp.inst]/2: a class template specialization named by a
-           typedef-name, its members looked up */
-        if (next->kind() == QualifiedRegion::Kind::Class)
-            if (Checked made = completed_qualifier(
-                    context, *next->owner()->as_class(), id);
-                !made)
-                return made.failure();
-        region = *next;
-        before.levels++;
-        /* [temp.inst]/2: a class template's specialization, or a member
-           class of one, whose members are looked up */
-        if (Optional<Declaration> owner = region->owner())
-            if (auto c = owner->as_class())
-                if (Checked made = completed_qualifier(context, *c, id); !made)
-                    return made.failure();
-    }
-    /* (a nested-name-specifier is :: or names one at least) */
-    return Qualifier{.region = region,
-                     .dependent = dependent,
-                     .written = before,
-                     .alias = alias};
+    return QualifierNames(context, written, declarator, scalar, object)
+        .nominated();
 }
 
 Failed not_found_in(Context &context, SyntaxElement id, QualifiedRegion region,

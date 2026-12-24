@@ -188,7 +188,8 @@ EntityIndex Entities::make(Entity::Kind kind, uint32_t name,
     return EntityIndex{(records.size() - 1)};
 }
 
-void Entities::add_declaration(EntityIndex e, SyntaxRef node)
+void Entities::add_declaration(EntityIndex e, SyntaxRef node,
+                               bool after_definition)
 {
     Entity &record = (*this)[e];
     if (record.last_declaration &&
@@ -200,6 +201,7 @@ void Entities::add_declaration(EntityIndex e, SyntaxRef node)
              cur = declarations[cur.index()].next) {
             EntityDeclaration copy;
             copy.node = declarations[cur.index()].node;
+            copy.after_definition = declarations[cur.index()].after_definition;
             const DeclarationIndex made{declarations.size()};
             declarations.append(copy);
             if (new_last)
@@ -213,6 +215,7 @@ void Entities::add_declaration(EntityIndex e, SyntaxRef node)
     }
     EntityDeclaration d;
     d.node = node;
+    d.after_definition = after_definition;
     const DeclarationIndex index{declarations.size()};
     declarations.append(d);
     if (record.last_declaration)

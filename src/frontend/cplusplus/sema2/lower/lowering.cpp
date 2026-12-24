@@ -1044,7 +1044,7 @@ void Lowering::return_statement(Statement s, FunctionBuilder &b)
     Value value = initial_value(lowered->return_type(), *operand, b);
     leave(b);
     if (!failed)
-        b.return_value(b.to_piece(value, scalar));
+        b.return_scalar(value, scalar);
 }
 
 /* -ftrivial-auto-var-init=zero: an automatic variable whose value is not a
@@ -2967,15 +2967,8 @@ Value Lowering::pointer_binary(Expression e, Optional<Value> known_left,
     Value scale = object_bytes(e.where(), pointee, b);
     if (e.right().type().as_pointer()) {
         Value bytes = b.difference(left, right);
-        /* (the bytes are a multiple of the size, [expr.add]/5: a power of
-           two is an arithmetic shift, clang's exact division) */
-        auto layout = context.layout(pointee);
-        if (layout && std::has_single_bit(layout->size))
-            return b.binary(
-                Binary::Shr, bytes,
-                b.integer(vir::Type::I64, std::countr_zero(layout->size)), true,
-                false);
-        return b.binary(Binary::Div, bytes, scale, true, false);
+        /* [expr.add]/5.1: both point into one array */
+        return b.exact_quotient(bytes, scale);
     }
     Value bytes = b.binary(Binary::Mul, right, scale, true, true);
     if (op == BinaryOperator::Subtract)

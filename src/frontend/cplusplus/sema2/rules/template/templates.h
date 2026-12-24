@@ -704,6 +704,22 @@ class TemplateRules
     Checked member_parameters(Substitution &substitution, Template declared);
     Checked instantiate_member(Substitution &substitution, Class made,
                                Declaration member);
+    /* ... each kind of member */
+    Checked instantiate_property(Substitution &substitution, Property pattern);
+    Checked instantiate_data_member(Substitution &substitution, Class made,
+                                    DataMember pattern);
+    Checked instantiate_using(Substitution &substitution, Class made,
+                              Declaration member);
+    Checked instantiate_static_assert(Substitution &substitution,
+                                      Declaration member);
+    Checked instantiate_static_member(Substitution &substitution,
+                                      Variable pattern);
+    Checked
+    initialize_static_member(Substitution &substitution, Variable pattern,
+                             Variable declared, Type type,
+                             Optional<Expression> converted_initializer);
+    Checked instantiate_member_alias(Substitution &substitution,
+                                     Declaration member);
     Checked returnable(Location at, Type returns);
     Checked instantiate_member_function(Substitution &substitution, Class made,
                                         Declaration member);

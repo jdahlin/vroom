@@ -1,0 +1,28 @@
+; FORMAT: diff
+-; PASSES: canon,demanded-bytes
+-; CHANGES: yes
+-; EQUIV: @f 300 7 ; @f -1 -1 ; @f 255 1 ; @f 65535 256
+-; the same of 16 bits
+vir 1
+target x86_64-linux
+-sig %p = (int, int) -> int
+-func @f %p {
++sig %s0 = (int, int) -> int
++
++func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = trunc v0
+  v3:i32 = trunc v1
+-  v4:i32 = ext.2u v2
+-  v5:i32 = ext.2u v3
+-  v6:i32 = add v4, v5
+-  v7:i32 = ext.2u v6
+-  v8:i64 = ext.4u v7
+-  ret v8 half
++  v4:i32 = add v2, v3
++  v5:i64 = ext.4u v4
++  ret v5 half
+}
++; pass demanded-bytes @f: changed, 6 instructions

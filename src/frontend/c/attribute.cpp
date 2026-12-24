@@ -85,6 +85,7 @@ enum {
     CcAttributeRegcall,
     CcAttributeMusttail,
     CcAttributeNodebug,
+    CcAttributeAddressSpace,
     CcAttributeCount
 };
 
@@ -119,6 +120,7 @@ static constexpr auto attribute_names =
          {cc::CcAttributeWeakref, "weakref"},
          {cc::CcAttributeNoinstr, "no_instrument_function"},
          {cc::CcAttributeNodebug, "nodebug"},
+         {cc::CcAttributeAddressSpace, "address_space"},
          {cc::CcAttributeNaked, "naked"},
          {cc::CcAttributeNocf, "nocf_check"},
          {cc::CcAttributeError, "error"},
@@ -785,6 +787,22 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
                     a->pure = 2;
                 }
             } break;
+            case cc::CcAttributeAddressSpace: {
+                I128 space = 0;
+
+                cc::token_expect(c, lex::LexTokenLeftParen, "'('");
+                cc::constant_expression_parse(c, &space, nullptr);
+                cc::token_expect(c, lex::LexTokenRightParen, "')'");
+                /* x86's segments (%gs, %fs, %ss) and pointer sizes: another access,
+                   not one to drop; any other number is as no attribute */
+                if ((CC_X86_64(c) || CC_WIN64(c)) &&
+                    ((space >= 256 && space <= 258) ||
+                     (space >= 270 && space <= 272)))
+                    cc::report_error(c, loc,
+                                     "address space %d is not supported yet",
+                                     static_cast<int>(space));
+                continue;
+            }
             case cc::CcAttributeVectorSize: {
                 I128 v = 0;
 
