@@ -56,6 +56,7 @@
 #include "codegen/x86-stencil.h"
 #include "port/sync.h"
 #include <stdarg.h>
+#include <algorithm>
 #include <atomic>
 #include <stddef.h>
 #include <stdio.h>
@@ -987,6 +988,15 @@ struct CodegenLvalue {
     int64_t record_offset;
     uint64_t record_size;
 };
+
+/* a member or an element `bytes` into the object at l: aligned as far as that offset keeps l's alignment */
+static inline void codegen_lvalue_advance(CodegenLvalue *l, uint64_t bytes)
+{
+    l->offset += static_cast<int64_t>(bytes);
+    if (bytes)
+        l->align =
+            static_cast<uint32_t>(std::min<uint64_t>(l->align, bytes & -bytes));
+}
 
 #define CODEGEN_LOG_CAPACITY ((size_t)1 << 28)
 
