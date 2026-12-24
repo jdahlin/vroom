@@ -96,6 +96,10 @@ by its effect, whoever found it and however sure it is.
   (`codegen_body_flags`).
 - [ ] **R24-102 [R] sema2: a chain of 20,000 `__int128` operators is refused** ("nested deeper than the stack allows"); the
   first analysis compiles it.  Each operation makes a temporary object (`Lowering::continues_chain`).
+- [ ] **R24-105 [P] C++: a static member function of a local class in a conversion function is never emitted**, by the
+  default analysis: `struct J { operator int() { struct L { static void s(int) {} }; L::s(1); return 0; } };` calls the weak
+  undefined `_ZN1J1L1sEi`, so the program links and jumps to 0 when it runs.  The symbol lacks the function
+  (`_ZZN1JcviEvEN1L1sEi`) too.  `-fsema2` is right.  *Validate:* a `cxx/run` program.
 - [ ] **R24-82 [R] `sdiv` of the minimum by -1 is the minimum in SPEC-vir.md, but x86-64's `idiv` traps.**  No C program shows
   it, since it is undefined there; a pass that trusts the specification would.  Guard it, or make it undefined.
 

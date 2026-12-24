@@ -6,6 +6,7 @@ abi-mangle-requires-inline-ns	compiles
 abi-tag-class-template	compiles
 abi-tag-main	compiles
 abi-tag-spelling-and-siblings	compiles
+abi-tag-written-names	compiles
 abi.array-cookies-reserved-placement	compiles
 abi.class-types-primary-virtual-base-destructors	compiles
 abi.class-types-primary-virtual-base-member	compiles

@@ -2,6 +2,8 @@
  * mangling/symbols.cpp: [abi:mangling-structure] a symbol's <mangled-name> and <encoding>, and
  * [abi:mangling-special]'s special names; the entry points (sema.h).
  */
+#include <utility>
+
 #include "mangling-internal.h"
 
 namespace cplusplus
@@ -99,6 +101,16 @@ bool ItaniumMangler::mangled_name(sema::Declared e)
  * A variable's encoding has no type.
  */
 bool ItaniumMangler::encoding(sema::Declared e)
+{
+    ScopedValue<EntityIndex> outer(derived_for);
+    OwnedArray<TokenIndex> outer_tags = std::move(derived_tags);
+    find_derived_tags(e);
+    bool written = encoding_with_tags(e);
+    derived_tags = std::move(outer_tags);
+    return written;
+}
+
+bool ItaniumMangler::encoding_with_tags(sema::Declared e)
 {
     const Entity &x = analysis.entity_table[e];
     if ((x.kind == Entity::Kind::Function ||
@@ -216,6 +228,9 @@ bool ItaniumMangler::encoding_of_specialization(sema::Declared e)
         } else if (!scope.is_global()) {
             enc.write(Terminal::StStdPrefix);
         }
+        /* [impl.clang] a nested template's name has no tag from its type */
+        if (nested)
+            derived_for = 0;
         if (!unqualified_name(e))
             return false;
         Candidate c;

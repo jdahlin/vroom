@@ -468,48 +468,30 @@ class ItaniumMangler
     bool unqualified_name(sema::Declared e, bool as_type = false);
     bool unqualified_name_without_tags(sema::Declared e, bool as_type);
     void abi_tags(sema::Declared e);
-    void implicit_abi_tags(sema::Declared e, OwnedArray<TokenIndex> &tags);
-    /* tags being collected, each once */
+    /* [impl.clang] the tags of the names written: "used" has a namespace's
+       too, which is not spelled */
     struct AbiTags {
-        OwnedArray<TokenIndex> names;
-        /* the classes, enumerations and function types whose tags are in:
-           P<L, L> nested n deep names its innermost class 2^n times */
-        OwnedArray<TypeIndex> walked;
-        /* the namespaces an enclosing function's encoding named */
-        OwnedArray<sema::Declared> namespaces;
-        /* within such an encoding: only the tags that are spelled */
-        bool spelled_only = false;
-        /* whether t is walked for the first time */
-        bool enter(QualifiedType t)
+        OwnedArray<TokenIndex> used, spelled;
+        void truncate(size_t used_count, size_t spelled_count)
         {
-            bool before = false;
-            for (TypeIndex type : walked)
-                before = before || type == t.unqualified();
-            if (!before)
-                walked.append(t.unqualified());
-            return !before;
-        }
-        /* whether the tag of a namespace counts */
-        bool enter_namespace(sema::Declared n)
-        {
-            if (spelled_only) {
-                namespaces.append(n);
-                return false;
-            }
-            bool before = false;
-            for (sema::Declared named : namespaces)
-                before = before || named == n;
-            return !before;
+            used.truncate(used_count);
+            spelled.truncate(spelled_count);
         }
     };
-    void declared_abi_tags(sema::Declared e, AbiTags &tags);
-    void encoding_abi_tags(sema::Declared e, AbiTags &tags);
-    void argument_abi_tags(sema::Declared e, uint32_t i, uint32_t element,
-                           AbiTags &tags);
-    void type_abi_tags(QualifiedType t, AbiTags &tags);
+    AbiTags written_tags;
+    /* the tags that the entity being encoded has from its type, until its
+       name is written */
+    OwnedArray<TokenIndex> derived_tags;
+    EntityIndex derived_for = 0;
+    /* a trial encoding finds what tags are written: no name has any from
+       its type in it */
+    bool finding_tags = false;
+    void find_derived_tags(sema::Declared e);
+    bool encoding_with_tags(sema::Declared e);
     TokenIndex own_abi_tag(sema::Declared e);
     bool same_tag(TokenIndex a, TokenIndex b);
-    bool has_tag(const OwnedArray<TokenIndex> &tags, TokenIndex tag);
+    bool has_tag(const OwnedArray<TokenIndex> &tags, TokenIndex tag,
+                 size_t from = 0);
     bool has_abi_tag(sema::Declared e);
     bool source_name(uint32_t identifier);
     bool operator_name(const Entity &x);

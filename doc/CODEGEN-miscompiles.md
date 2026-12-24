@@ -79,7 +79,12 @@ Template:
   name outside must have.
 - **Why nothing caught it**: the test of `abi_tag` had the belief as its expectation, for
   functions of the namespace itself; the projects are built with libc++, which has no such tag.
-- **Fix and test**: the commit that adds this entry; `src/test/cxx/mangle/abi-tag.cpp`.
+  The first fix then guessed which tags a name has already from the types of the function, where
+  the symbol of a specialization writes its template's (`Da`, `T_`): found by review before it
+  reached main.
+- **Fix and test**: the commit that adds this entry, and the one that finds the tags by writing the
+  name and taking it back, as clang does; `src/test/cxx/mangle/abi-tag.cpp` and
+  `cxx/run/abi-tag-written-names.cpp`, whose symbols are clang's.
 - **Class**: new: a rule of the ABI believed, not checked.
 - **Structure**: none known; an expectation of a symbol is to be another compiler's answer.
 
