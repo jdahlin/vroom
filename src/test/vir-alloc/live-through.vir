@@ -39,9 +39,9 @@ b0:
   br b1(0, 0)                           ; -, -
 b1(v4:i64, v5:i64) loop:                ; loop to b2 depth 1; v4 r0, v5 r1
   v6:i64 = mul v4, v4                   ; r0, r0 -> r2
-  v7:i64 = add v5, v6                   ; r1, r2 -> r1
+  v7:i64 = add v5, v6                   ; r1, r2 -> r2
   v8:i64 = add v4, 1                    ; r0, - -> r0
-  v9:i64 = xor v7, v8                   ; r1, r0 -> r1
+  v9:i64 = xor v7, v8                   ; r2, r0 -> r1
   v10:i32 = icmp.slt v8, 100            ; r0, - -> r2
   brif v10, b2, b3                      ; r2
 b2:
