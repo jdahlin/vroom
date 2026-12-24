@@ -145,7 +145,7 @@ last unmarked one changed the function.
 | `aggregate-copy` | `-O2` | records copied no further than needed |
 | `vector-constants` | `-O1` | x86-64: a vector filled piece by piece from constants is loaded whole from read-only data |
 | `vector-elements`, `x86-vector-elements` | `-O2` | a vector built from the element stores that filled its slot; the 256- and 512-bit ones on x86-64 (`arch/x64/vir/vector-elements.cpp`; at `-O0` and `-O1` as `x86-vector-elements-below-o2`) |
-| `slot-address-loads` | `-O1` | a load through a choice of slot addresses is a choice of loaded values, so that the slots promote |
+| `slot-address-loads` | `-O1` | a load through a choice of slot addresses, one of them perhaps a field outside the frame, is a choice of loaded values, so that the slots promote |
 | `slot-forwarding-joined`, `dead-stores-joined`*, `overwritten-stores-early`, `slot-copies-again` | `-O1` | the same passes again, on the joined blocks |
 | `merge-slot-stores` | `-O1` | a private slot filled in pieces and read whole is filled at once |
 | `lane-moves` | `-O1` | x86-64: a vector put together of the lanes of one or two others is a shuffle, not stores and a load that waits for them |
