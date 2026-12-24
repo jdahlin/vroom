@@ -206,6 +206,11 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    kept in memory (`for (...) *p += a[i];`) is carried in a register and still stored each round
    (`loop-carried-loads`): the load waited for the store of the round before.  On x86-64 a sum
    that a loop carries is an addition's first operand, whose register the result takes.
+   A loop that walks arrays by an int up to a count from outside (`i < n`) counts bytes instead:
+   one 64-bit offset that every access adds to its base, compared with `n * size` made in front
+   (`induction-offsets`), where the index does not overflow and the offset takes its place, or the
+   size is none that an address multiplies by.  `hoist-loop-loads-early` runs before it, for a
+   bound that is loaded (`i < s->n`).
    `simplify` makes a choice written with a mask, `(t & m) | (e & ~m)`, one `vbitsel` (the mask's
    complement and three operations otherwise), and an `and` where one side is zero, at every
    vector width (`vir/pass/simplify/lanes.cpp`, `mask_choice_simplify`).

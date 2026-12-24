@@ -26,6 +26,10 @@
  *    i's widening, N at most 2^32: C++'s `i < N` with a size_t N) whose edge into the
  *    loop (to a block B with h its only predecessor, B dominating L) holds for i <= M (ult: N - 1,
  *    ule: N, uge and ugt on the other edge alike) with M + c < 2^32, and 1 <= S < 2^31;
+ *  - i32: `ext.4s i` and its scaled values, when i does not overflow: its add is nsw, or c is 1 and
+ *    `i < N` holds in the loop.  N may then be any value from outside the loop (`i < count`), and
+ *    the compare reads N*S made in the preheader.  Only when i goes and has one scale, or a
+ *    scale is none of an address's 1, 2, 4 and 8.
  * h gets a parameter o_S: i64, zext(init) * S from P, o_S + c*S from L.  It holds i * S at every
  * point h dominates, so each of those values reads it.  For an i32 counter whose only other readers
  * are its add (read only by L's br) and that compare (read only by the brif), i goes: the compare
@@ -38,6 +42,7 @@
  * blocks rebuilt (a stamp).
  */
 #include <array>
+#include <bit>
 
 #include "../vir-internal.h"
 #include "vir/edit.h"
@@ -61,8 +66,11 @@ struct Counter {
     bool narrow;  /* i32: the scaled values read ext.4u i */
     bool bounded; /* i32: add i, c does not wrap where L runs */
     bool sign;    /* i32: signed compares, the scaled values read ext.4s i */
-    uint32_t compare; /* the header's icmp i, N, 0 if none */
-    uint64_t bound;   /* its N */
+    uint32_t compare;     /* the header's icmp i, N, 0 if none */
+    uint64_t bound;       /* its N */
+    uint32_t bound_value; /* ... when it is no constant, 0: it is */
+    bool
+        signed_only; /* i32: it does not wrap as a signed number (ind_never_overflows) */
     std::array<uint64_t, IND_SCALES> scale;
     uint32_t scale_count;
     bool
@@ -205,6 +213,83 @@ bool ind_bounded(vir::Function *f, Counter *counter)
     return true;
 }
 
+/* the block of value v (a canonical function's blocks hold consecutive ranges in block order) */
+uint32_t ind_block_of(const vir::Function *f, uint32_t v)
+{
+    uint32_t low = 0, high = f->block_count;
+
+    while (high - low > 1) {
+        const uint32_t middle = low + (high - low) / 2;
+
+        if (f->blocks[middle].first <= v)
+            low = middle;
+        else
+            high = middle;
+    }
+    return low;
+}
+
+/* i32: i is the same number in 64 bits, signed, on every round: its add is nsw, or it adds 1 behind
+   `i < N`.  The compare with an N from outside the loop, if that is the header's */
+bool ind_never_overflows(vir::Function *f, Counter *counter)
+{
+    const uint32_t t = vir::block_terminator(f, counter->header);
+    const vir::Insn &br = f->insns[t];
+    bool strict = false;
+
+    counter->compare = 0;
+    if (br.op == vir::Op::Brif && f->insns[br.a].op == vir::Op::Icmp &&
+        f->insns[br.a].a == counter->value) {
+        const vir::Insn &cmp = f->insns[br.a];
+        const vir::IntCondition code = vir::int_condition(&cmp);
+        uint64_t n = 0;
+        const bool constant = ind_constant(f, cmp.b, &n);
+
+        if ((code == vir::IntCondition::Slt || code == vir::IntCondition::Sle ||
+             code == vir::IntCondition::Sgt ||
+             code == vir::IntCondition::Sge) &&
+            (constant ||
+             (cmp.b >= f->constant_count &&
+              !ind_dominates(f, counter->header, ind_block_of(f, cmp.b))))) {
+            counter->compare = br.a;
+            counter->bound = static_cast<uint64_t>(
+                static_cast<int64_t>(static_cast<int32_t>(n)));
+            if (!constant)
+                counter->bound_value = cmp.b;
+        }
+        uint32_t inside = br.b;
+        if (code == vir::IntCondition::Sge)
+            inside = br.c;
+        strict = counter->step == 1 &&
+                 (code == vir::IntCondition::Slt ||
+                  code == vir::IntCondition::Sge) &&
+                 inside != counter->header &&
+                 f->blocks[inside].predecessor_count == 1 &&
+                 ind_dominates(f, inside, counter->latch);
+    }
+    counter->sign = true;
+    counter->signed_only = true;
+    return strict || f->insns[counter->next].flags & vir::VirInsnFlagNsw;
+}
+
+/* what an access can multiply its index by (x86-64's scales; arm64's are its own size) */
+bool ind_scale_is_free(uint64_t scale)
+{
+    return scale <= 8 && std::has_single_bit(scale);
+}
+
+/* a counter whose bound is not known wins when it goes and one offset takes its place, or when a scale is
+   no address's: else its widening and a free scale are as short as an offset more */
+bool ind_pays(const Counter &counter)
+{
+    if (counter.drop && counter.scale_count == 1)
+        return true;
+    for (uint32_t k = 0; k < counter.scale_count; k++)
+        if (!ind_scale_is_free(counter.scale[k]))
+            return true;
+    return false;
+}
+
 /* the uses of i and its widenings: the scales they ask for into C and the tags into f->scratch;
    false: nothing to gain */
 bool ind_uses_classify(vir::Function *f, Counter *counter)
@@ -334,10 +419,12 @@ bool ind_counter(vir::Function *f, uint32_t h, uint32_t pre, uint32_t latch,
         return false;
     counter->step = c;
     counter->narrow = f->insns[i].type == vir::Type::I32;
-    counter->bounded = counter->narrow && ind_bounded(f, counter);
+    counter->bounded = counter->narrow && (ind_bounded(f, counter) ||
+                                           ind_never_overflows(f, counter));
     if (counter->narrow && !counter->bounded)
         return false;
-    return ind_uses_classify(f, counter);
+    return ind_uses_classify(f, counter) &&
+           (!counter->signed_only || ind_pays(*counter));
 }
 
 uint32_t ind_constant_insert(vir::Editor &ed, uint64_t k, uint32_t at)
@@ -371,6 +458,7 @@ void ind_branch_rebuild(vir::Editor &ed, vir::Function *f,
     }
     ed.insert(vir::Insn{.op = vir::Op::Br,
                         .type = vir::Type::Void,
+                        .flags = f->insns[t].flags,
                         .a = counter->header,
                         .c = made},
               t);
@@ -397,6 +485,7 @@ bool ind_apply(vir::Function *f, vir::PassContext *ctx, const Counter *counter)
     uint32_t parameters = f->blocks[counter->header].parameter_count;
     uint32_t pre_t = vir::block_terminator(f, counter->pre);
     uint32_t init = f->extra[f->insns[pre_t].c + counter->index];
+    uint32_t bound = 0; /* N * S, when N is no constant */
 
     /* the preheader: each offset's first value */
     {
@@ -439,6 +528,20 @@ bool ind_apply(vir::Function *f, vir::PassContext *ctx, const Counter *counter)
                               pre_t);
             }
         }
+        if (counter->drop && counter->bound_value) {
+            bound = ed.insert(vir::Insn{.op = vir::Op::Ext,
+                                        .type = vir::Type::I64,
+                                        .flags = extension,
+                                        .a = counter->bound_value},
+                              pre_t);
+            if (counter->scale[0] != 1)
+                bound = ed.insert(vir::Insn{.op = vir::Op::Mul,
+                                            .type = vir::Type::I64,
+                                            .a = bound,
+                                            .b = ind_constant_insert(
+                                                ed, counter->scale[0], pre_t)},
+                                  pre_t);
+        }
         ind_branch_rebuild(ed, f, counter, pre_t, parameters, initial.data());
     }
     /* the loop's blocks: the header's new parameters first (its block may also be the latch) */
@@ -462,8 +565,10 @@ bool ind_apply(vir::Function *f, vir::PassContext *ctx, const Counter *counter)
                 continue;
             if (tag[v] == IND_COMPARE) {
                 const vir::Insn *cmp = &f->insns[v];
-                uint32_t n = ind_constant_insert(
-                    ed, counter->bound * counter->scale[0], v);
+                uint32_t n = bound;
+                if (!n)
+                    n = ind_constant_insert(
+                        ed, counter->bound * counter->scale[0], v);
 
                 ed.replace(v, ed.insert(vir::Insn{.op = vir::Op::Icmp,
                                                   .type = vir::Type::I32,

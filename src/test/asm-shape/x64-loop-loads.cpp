@@ -9,7 +9,7 @@
  * LEVEL: -O1
  * MATCH: blur: addss	%xmm[0-9]+, (%xmm[0-9]+)\n	movss	\1,
  * WITHOUT: blur jmp
- * MATCH: field: addss	%xmm[0-9]+, %xmm[0-9]+\n	leal	[^\n]*\n	cmpl	[^\n]*\n	jl	
+ * MATCH: field: addss	%xmm[0-9]+, %xmm[0-9]+\n	leaq	[^\n]*\n	cmpq	[^\n]*\n	jl	
  * WITHOUT: field mulss	4(%rdi)
  */
 struct S {

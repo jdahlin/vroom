@@ -508,6 +508,13 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = vir::pass_find("carry-placement", 15),
      .option =
          &cc::Optimizations::carry_flags}, /* vir/pass/carry-placement.cpp */
+    /* a bound that the header loads (`i < s->n`) is one from outside the loop for the next two */
+    {.name = "hoist-loop-loads-early",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("hoist-loop-loads", 16),
+     .option = &cc::Optimizations::
+                   hoist_loop_loads}, /* vir/pass/hoist-loop-loads.cpp */
     /* the pointers a loop advances by a constant made from its counter (vir/pass/pointer-inductions.cpp) */
     {.name = "pointer-inductions",
      .run = nullptr,
