@@ -1,0 +1,12 @@
+patterns-by-reference.rs:15:12: error: cannot borrow data in a dereference of `Shared` as mutable [E0596]
+   15 |     if let Some(ref mut x) = *s {
+      |            ^
+patterns-by-reference.rs:19:12: error: cannot change `o`, as it is not declared as mutable [E0596]
+   19 |     if let Some(ref mut y) = o {
+      |            ^
+patterns-by-reference.rs:24:9: error: cannot change this place, which is behind a `&` reference [E0594]
+   24 |         Some(ref mut z) => *z = 2,
+      |         ^
+patterns-by-reference.rs:27:9: error: cannot change `o`, as it is not declared as mutable [E0596]
+   27 |     let Some(ref mut w) = o else { return };
+      |         ^

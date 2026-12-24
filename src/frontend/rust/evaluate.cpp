@@ -1,0 +1,492 @@
+/*
+ * evaluate.cpp: a constant's value that is more than the arithmetic
+ * constant.cpp does: a function of it is made, and VIR's interpreter runs it
+ * with the functions it calls (vir/interpret.h; reference.const-eval).
+ */
+#include <stdio.h>
+#include <string.h>
+
+#include <algorithm>
+
+#include "lower.h"
+
+namespace rust
+{
+
+namespace
+{
+
+/* a run, and what it finds of the crate */
+struct Run {
+    CrateLowering &crate;
+    /* what its result is, and where that goes */
+    Type *type;
+    StaticData &out;
+    uint64_t at;
+    /* of the data last asked for */
+    OwnedArray<vir::RunAddress> addresses;
+    bool has_panicked = false;
+};
+
+const vir::Function *run_function(void *context, uint32_t symbol)
+{
+    Run &run = *static_cast<Run *>(context);
+    if (symbol == run.crate.panic_symbol) {
+        run.has_panicked = true;
+        return nullptr;
+    }
+    run.crate.make_now(symbol);
+    return run.crate.object.function(symbol);
+}
+
+bool run_data(void *context, uint32_t symbol, vir::RunData *out)
+{
+    Run &run = *static_cast<Run *>(context);
+    cc::RawData data{};
+    if (!run.crate.object.data(symbol, data)) {
+        run.crate.refuse_open(symbol);
+        return false;
+    }
+    run.addresses.resize(0);
+    for (uint32_t i = 0; i < data.relocation_count; i++) {
+        const cc::RawRelocation &r = data.relocations[i];
+        run.addresses.append({.offset = r.offset,
+                              .symbol = r.reference,
+                              .addend = static_cast<uint64_t>(r.addend)});
+    }
+    *out = {.bytes = data.bytes,
+            .size = data.size,
+            .addresses = run.addresses.data(),
+            .address_count = run.addresses.size()};
+    return true;
+}
+
+uint64_t run_size(void *context, uint32_t symbol)
+{
+    return static_cast<Run *>(context)->crate.size_of_data(symbol);
+}
+
+std::string_view run_name(void *context, uint32_t symbol)
+{
+    return static_cast<Run *>(context)->crate.object.name(symbol);
+}
+
+bool run_finish(void *context, const vir::RunMemory &memory)
+{
+    Run &run = *static_cast<Run *>(context);
+    return run.crate.finish_run(memory, run.type, run.at, run.out);
+}
+
+} // namespace
+
+/* the function a run asks for, which waits to be made */
+void CrateLowering::make_now(Symbol symbol)
+{
+    vir::ContextScope inner;
+    for (OwnedArray<Type *> *waiting : {&pending, &pending_closures})
+        for (size_t i = 0; i < waiting->size(); i++) {
+            Type *found = (*waiting)[i];
+            if (found->symbol != symbol)
+                continue;
+            for (size_t k = i + 1; k < waiting->size(); k++)
+                (*waiting)[k - 1] = (*waiting)[k];
+            waiting->resize(waiting->size() - 1);
+            if (found->is(Type::Kind::Closure)) {
+                lower_body(found, program.closure_signature(found),
+                           found->closure->expression->at);
+                return;
+            }
+            if (found->function->is_being_made) {
+                program.unit.unsupported(
+                    found->function->at,
+                    "a function run at compile time for its own body");
+                return;
+            }
+            Checker other(program);
+            make(found, other);
+            return;
+        }
+}
+
+static uint64_t number_at(const StaticData &data, uint64_t at, uint64_t size)
+{
+    uint64_t value = 0;
+    memcpy(&value, data.bytes.data() + at, size);
+    return value;
+}
+
+/* which variant the enum t at `at` of data is; their count: none */
+static uint32_t variant_of(const Type &t, const Layout &layout, uint64_t at,
+                           const StaticData &data)
+{
+    if (layout.is_tagless) {
+        if (number_at(data, at, codegen::gen::scalar_size(layout.niche)))
+            return layout.pointer_variant;
+        return 1 - layout.pointer_variant;
+    }
+    const uint64_t size = codegen::gen::scalar_size(t.adt->tag);
+    constexpr uint32_t bits_per_byte = 8;
+    uint64_t mask = UINT64_MAX;
+    if (size < sizeof mask)
+        mask = (uint64_t{1} << (bits_per_byte * size)) - 1;
+    const uint64_t tag = number_at(data, at, size);
+    for (const Variant &v : t.adt->variants)
+        if ((static_cast<uint64_t>(v.value) & mask) == tag)
+            return v.index;
+    return t.adt->variants.count;
+}
+
+/* the address at `at` of out, of a run's memory: what it points to, a `to`, is
+   made a constant's data (what rustc calls interning); false: that cannot be */
+bool CrateLowering::keep_address(const vir::RunMemory &memory, const Type &t,
+                                 uint64_t at, StaticData &out, uint32_t depth)
+{
+    const uint64_t address = number_at(out, at, 8);
+    vir::RunPlace place = memory.place(memory.run, address);
+    if (place.kind == vir::RunPlace::Kind::None)
+        return true;
+    if (place.kind != vir::RunPlace::Kind::Symbol) {
+        Type *to = t.element;
+        const Layout &layout = program.layout_of(to);
+        uint64_t size = layout.size;
+        uint32_t align = std::max(layout.align, 1u);
+        if (to->is(Type::Kind::Str)) {
+            size = number_at(out, at + 8, 8);
+        } else if (to->is(Type::Kind::Slice)) {
+            const Layout &element = program.layout_of(to->element);
+            align = std::max(element.align, 1u);
+            size = element.size * number_at(out, at + 8, 8);
+            to = program.types.array(to->element, number_at(out, at + 8, 8));
+        }
+        /* (one of nothing may be behind the last element) */
+        if (!size) {
+            write_bytes(out, at, align, 8);
+            return true;
+        }
+        if (place.kind == vir::RunPlace::Kind::Gone)
+            return false;
+        /* (a pointer may be used for what is beside a `to`) */
+        const bool is_whole = !place.offset && place.size == size;
+        if (t.is_mutable || size > place.size - place.offset ||
+            (!t.is(Type::Kind::Reference) && !is_whole))
+            return false;
+        /* (two references to one place are equal) */
+        place.offset = 0;
+        for (size_t i = interned.size(); i > 0 && !place.symbol; i--)
+            if (interned[i - 1].address == address &&
+                interned[i - 1].type == to && interned[i - 1].size == size)
+                place.symbol = interned[i - 1].symbol;
+        if (!place.symbol) {
+            StaticData data;
+            data.bytes.resize(size);
+            if (!memory.copy(memory.run, address, size, data.bytes.data()) ||
+                !keep(memory, to, 0, data, depth + 1))
+                return false;
+            place.symbol = constant_data(data, align);
+            interned.append({.address = address,
+                             .type = to,
+                             .size = size,
+                             .symbol = place.symbol});
+        }
+    }
+    write_bytes(out, at, 0, 8);
+    out.addresses.append({.offset = static_cast<uint32_t>(at),
+                          .reference = place.symbol,
+                          .addend = static_cast<int64_t>(place.offset),
+                          .size = 8,
+                          .image_relative = false});
+    return true;
+}
+
+/* the t at `at` of out is a run's result, or what that points to: the
+   addresses in it become symbols' */
+bool CrateLowering::keep(const vir::RunMemory &memory, Type *t, uint64_t at,
+                         StaticData &out, uint32_t depth)
+{
+    constexpr uint32_t deepest = 1000;
+    const Layout &layout = program.layout_of(t);
+    if (depth > deepest)
+        return false;
+    if (!layout.size)
+        return true;
+    bool is_kept = true;
+    switch (t->kind) {
+    case Type::Kind::Reference:
+    case Type::Kind::Pointer:
+    case Type::Kind::Function:
+        return keep_address(memory, *t, at, out, depth);
+    case Type::Kind::Array: {
+        /* (an array of numbers may be long) */
+        if (form_of(t->element) == Form::Scalar &&
+            scalar_of(*t->element) != Scalar::Ptr)
+            return true;
+        const uint64_t stride = program.layout_of(t->element).size;
+        for (uint64_t i = 0; i < t->length && is_kept; i++)
+            is_kept = keep(memory, t->element, at + i * stride, out, depth + 1);
+        return is_kept;
+    }
+    case Type::Kind::Tuple:
+    case Type::Kind::Closure:
+    case Type::Kind::Adt:
+        break;
+    default:
+        return true;
+    }
+    if (form_of(t) != Form::Memory)
+        return true;
+    uint32_t variant = 0;
+    if (t->is(Type::Kind::Adt) && t->adt->is_enum) {
+        variant = variant_of(*t, layout, at, out);
+        if (variant == t->adt->variants.count)
+            return false;
+    }
+    if (t->is(Type::Kind::Adt) && t->adt->is_union) {
+        /* (which field it is nothing says) */
+        uint32_t with_bytes = 0;
+        for (const FieldLayout &f : layout.variants[0])
+            with_bytes +=
+                static_cast<uint32_t>(program.layout_of(f.type).size != 0);
+        OwnedArray<codegen::gen::Field> fields;
+        scalar_fields(t, 0, fields);
+        for (const codegen::gen::Field &f : fields)
+            if (with_bytes > 1 && f.scalar == Scalar::Ptr &&
+                memory.place(memory.run, number_at(out, at + f.offset, 8))
+                        .kind != vir::RunPlace::Kind::None)
+                return false;
+        if (with_bytes > 1)
+            return true;
+    }
+    for (const FieldLayout &f : layout.variants[variant])
+        is_kept =
+            is_kept && keep(memory, f.type, at + f.offset, out, depth + 1);
+    return is_kept;
+}
+
+bool CrateLowering::finish_run(const vir::RunMemory &memory, Type *t,
+                               uint64_t at, StaticData &out)
+{
+    interned.resize(0);
+    return keep(memory, t, at, out, 0);
+}
+
+uint64_t CrateLowering::size_of_data(Symbol symbol)
+{
+    cc::RawData data{};
+    if (object.data(symbol, data))
+        return data.size;
+    /* (one of zeros has no data, only a size) */
+    for (const Constant *c : program.unit.constants)
+        if (c->is_static && c->symbol == symbol)
+            return program.layout_of(c->type).size;
+    return 0;
+}
+
+/* symbol's data are asked for, and it has none yet */
+void CrateLowering::refuse_open(Symbol symbol)
+{
+    for (const Constant *c : open_statics)
+        if (c->symbol == symbol)
+            report_cycle(*c);
+}
+
+/* the value of e, or if that is null what `called` returns, into out */
+Evaluation CrateLowering::run(Expression *e, Type *called, Type *t,
+                              StaticData &out, uint64_t at)
+{
+    Unit &unit = program.unit;
+    const uint32_t errors = unit.errors;
+    const uint64_t size = program.layout_of(t).size;
+    Run run{.crate = *this, .type = t, .out = out, .at = at, .addresses = {}};
+    vir::Unit kept{};
+    vir::unit_init(&kept);
+    {
+        vir::ContextScope inner;
+        Signature signature;
+        signature.parameter(Scalar::Ptr);
+        vir::Function built{};
+        FunctionBuilder b(&built, object.target(), 0, signature,
+                          object.is_windows());
+        /* (a number of its own: it has no symbol) */
+        FunctionLowering lowering(*this, called, UINT32_MAX - run_count++, b);
+        lowering.run_constant(e, called, t);
+        if (!b.finish())
+            VBUG("a constant's function could not be built");
+        vir::function_save(&kept, &built, 0);
+    }
+    /* (a second or so of the interpreter's) */
+    constexpr uint64_t most_steps = 20'000'000;
+    const vir::RunHost host{.context = &run,
+                            .function = run_function,
+                            .data = run_data,
+                            .size = run_size,
+                            .name = run_name,
+                            .finish = run_finish};
+    vir::RunReport report{};
+    if (unit.errors == errors)
+        report = vir::run_program(&kept.functions[0], host, most_steps,
+                                  out.bytes.data() + at, size);
+    vir::unit_free(&kept);
+    /* (reported: whatever the value, nothing is written) */
+    if (unit.errors != errors)
+        return Evaluation::Done;
+    if (report.status == vir::RunStatus::Timeout) {
+        Location where{};
+        if (e)
+            where = e->at;
+        else
+            where = called->function->at;
+        unit.error(where, nullptr, "constant evaluation is taking a long time");
+        return Evaluation::Done;
+    }
+    if (run.has_panicked || report.status == vir::RunStatus::Ub)
+        return Evaluation::Overflow;
+    if (report.status != vir::RunStatus::Ok)
+        return Evaluation::NotConstant;
+    return Evaluation::Done;
+}
+
+static Bits number_of(const uint8_t *bytes, size_t size)
+{
+    constexpr uint32_t bits_per_byte = 8;
+    Bits made = 0;
+    for (size_t i = 0; i < size; i++)
+        made |= Bits{bytes[i]} << (bits_per_byte * i);
+    return made;
+}
+
+/* the number a constant's data are; 0 if it was not made, which is reported */
+Bits CrateLowering::number_in(Symbol constant) const
+{
+    cc::RawData data{};
+    if (!constant || !object.data(constant, data))
+        return 0;
+    return number_of(data.bytes, data.size);
+}
+
+Evaluation CrateLowering::run_scalar(Expression *e, Type *called, Type *t,
+                                     Bits &bits)
+{
+    StaticData data;
+    data.bytes.resize(program.layout_of(t).size);
+    for (uint8_t &b : data.bytes)
+        b = 0;
+    const Evaluation done = run(e, called, t, data, 0);
+    bits = number_of(data.bytes.data(), data.bytes.size());
+    bits = integer_wrapped(bits, *t);
+    return done;
+}
+
+/* c has a value, whether anything uses it or not */
+void CrateLowering::evaluate(Constant &c)
+{
+    Bits bits = 0;
+    const uint32_t errors = program.unit.errors;
+    Evaluation done = program.evaluate_constant(c, bits);
+    if (done == Evaluation::NotConstant && !c.is_static)
+        constant_symbol(c);
+    if (done == Evaluation::Overflow && program.unit.errors == errors)
+        program.unit.error(c.value->at, "E0080",
+                           "evaluation of constant value failed");
+}
+
+/* what the state of a check or an evaluation is while another is made */
+class Program::Suspended
+{
+  public:
+    explicit Suspended(Program &of)
+        : program(of), scope(of.scope), projections(std::move(of.projections)),
+          depth(of.depth), uses_parameter(of.uses_parameter)
+    {
+        program.scope = nullptr;
+        program.depth = 0;
+    }
+    ~Suspended()
+    {
+        program.scope = scope;
+        program.projections = std::move(projections);
+        program.depth = depth;
+        program.uses_parameter = uses_parameter;
+    }
+    Suspended(const Suspended &) = delete;
+    Suspended &operator=(const Suspended &) = delete;
+
+  private:
+    Program &program;
+    GenericScope *scope;
+    OwnedArray<Projection> projections;
+    uint32_t depth;
+    bool uses_parameter;
+};
+
+static bool is_scalar(const Type &t)
+{
+    return t.is(Type::Kind::Integer) || t.is(Type::Kind::Bool) ||
+           t.is(Type::Kind::Character);
+}
+
+Evaluation Program::evaluate_constant(Constant &c, Bits &bits)
+{
+    if (c.is_static || !c.value)
+        return Evaluation::NotConstant;
+    Type *type = constant_type(c);
+    if (c.is_evaluating) {
+        unit.error(c.at, "E0391", "cycle detected when evaluating `%.*s`",
+                   unit.length_of(c.name), unit.text_of(c.name));
+        return Evaluation::Done;
+    }
+    if (!c.is_evaluated) {
+        c.is_evaluating = true;
+        Evaluation done = evaluate(*c.value, type, environment_of(c), c.bits);
+        if (done == Evaluation::NotConstant && is_scalar(*type) && lowering) {
+            const Suspended suspended(*this);
+            done = Evaluation::Done;
+            if (lowering->ready(c))
+                done = lowering->run_scalar(c.value, nullptr, type, c.bits);
+        }
+        c.evaluation = done;
+        c.is_evaluated = true;
+        c.is_evaluating = false;
+    }
+    bits = c.bits;
+    return c.evaluation;
+}
+
+Evaluation Program::evaluate_call(Type *definition, Type *type, Bits &bits)
+{
+    if (!is_scalar(*type) || !lowering)
+        return Evaluation::NotConstant;
+    const Suspended suspended(*this);
+    return lowering->run_scalar(nullptr, definition, type, bits);
+}
+
+Evaluation Program::run_associated(Type *own, Type *type, Bits &bits)
+{
+    if (!is_scalar(*type) || !lowering)
+        return Evaluation::NotConstant;
+    const Suspended suspended(*this);
+    bits = integer_wrapped(
+        lowering->number_in(lowering->associated_symbol(own, type)), *type);
+    return Evaluation::Done;
+}
+
+Evaluation Program::evaluate_whole(Expression &e, Type *type,
+                                   const Environment &in, Bits &bits)
+{
+    const Evaluation done = evaluate(e, type, in, bits);
+    if (done != Evaluation::NotConstant || uses_parameter ||
+        !is_scalar(*type) || !lowering)
+        return done;
+    const Suspended suspended(*this);
+    auto *c = unit.pool.make<Constant>();
+    c->name = unit.intern("{constant}");
+    c->at = e.at;
+    c->module = in.module;
+    c->value = &e;
+    c->type = type;
+    Checker other(*this);
+    if (!other.check_value(*c, in))
+        return Evaluation::Done;
+    return lowering->run_scalar(&e, nullptr, type, bits);
+}
+
+} // namespace rust

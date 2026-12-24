@@ -1,0 +1,3 @@
+late-types.rs:3:9: error: type annotations needed for `x` [E0282]
+    3 |     let x;
+      |         ^

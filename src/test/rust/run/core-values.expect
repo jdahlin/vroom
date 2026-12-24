@@ -1,0 +1,50 @@
+vtest-expect exit=0
+Some(6) None
+4 7
+3 9
+Some(1.5) None
+Some(1) Some(3)
+Some((3, 'a')) None
+Some(6)
+Some(6)
+Some(8)
+None
+Some(4) Ok(Some(4))
+true 8
+Some("one") 1
+true Some(4)
+in 3
+in one
+Some(3)
+8 8
+Ok(123) Err(Range(9999))
+Err(Parse(ParseProblem('x')))
+Ok(3) Err(3)
+2 3
+Err("small") Ok(1)
+Some(2) Some("bad") true
+18 true
+Ok(40) true
+Item { id: 3, name: "c" } Item { id: 1, name: "a" } Item { id: 2, name: "b" }
+5 0
+24 2 6
+4 8
+true
+false
+3f800000 [0, 0, 128, 63] 4
+2
+Item { id: 9, name: "late" }
+Item { id: 4, name: "kept" }
+(0, 0)
+1069547520
+false
+5 3
+[5, 5, 20, 3, 1] 3
+[5, 5, 20, 3, 1] true
+[6, 0, 20, 3, 1] 0
+[6, 0, 20]
+true None
+true false
+6 6
+true
+8

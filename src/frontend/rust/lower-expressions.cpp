@@ -39,6 +39,16 @@ Reached FunctionLowering::reach_index(Expression *e)
 {
     Type *t = nullptr;
     Reached whole = reach_through(e->left, e->peeled, t);
+    if (e->callee) {
+        std::array<Value, 2> arguments = {reference_to(whole, {}), {}};
+        if (!t->is_unsized() && !t->is(Type::Kind::Array))
+            arguments[0] = whole.address;
+        arguments[1] = evaluate(e->right);
+        Value found = call_function(e->callee, arguments.data(), {});
+        if (e->type->is_unsized())
+            return open_fat(found);
+        return {.address = found};
+    }
     uint64_t stride = program.layout_of(t->element).size;
     if (e->right->kind != Expression::Kind::Range) {
         Value index = evaluate(e->right);
@@ -93,15 +103,22 @@ Reached FunctionLowering::reach_place(Expression *e)
     switch (e->kind) {
     case Expression::Kind::Path:
         if (e->local) {
-            VCHECK(e->local->slot_of == self);
-            return {.address = e->local->slot};
+            VCHECK(e->local->is_late || e->local->slot_of == self);
+            return {.address = local_slot(e->local)};
         }
         if (e->constant && e->constant->is_static)
             return {.address =
                         b.symbol_address(crate.static_symbol(*e->constant))};
         return {};
     case Expression::Kind::Dereference: {
-        Value v = evaluate(e->left);
+        Value v;
+        if (e->callee) {
+            Type *t = nullptr;
+            v = reach_through(e->left, e->peeled, t).address;
+            v = call_function(e->callee, &v, {});
+        } else {
+            v = evaluate(e->left);
+        }
         if (e->type->is_unsized())
             return open_fat(v);
         return {.address = v};
@@ -123,6 +140,8 @@ Reached FunctionLowering::reach_place(Expression *e)
 /* where e is: a place's own memory, or new memory with e's value */
 Reached FunctionLowering::reach(Expression *e)
 {
+    if (e == shared_base)
+        return {.address = b.symbol_address(shared_data)};
     if (e->adjustment == Adjustment::None) {
         Reached at = reach_place(e);
         if (at.address.id)
@@ -131,27 +150,49 @@ Reached FunctionLowering::reach(Expression *e)
     return {.address = spill(used_type(e), evaluate(e))};
 }
 
+/* the data of e's value, which lives as long as the program: e is a constant
+   or could be one; 0: it is neither */
+Symbol FunctionLowering::shared_symbol(Expression *e)
+{
+    if (CrateLowering::is_place(*e) || e->adjustment != Adjustment::None)
+        return 0;
+    const Symbol constant = constant_of(*e);
+    if (constant)
+        return constant;
+    return crate.promoted(*e, used_type(e));
+}
+
+/* where e is, for a shared reference: of a part of a constant that is in the
+   constant, not in a copy that ends with the function */
+Reached FunctionLowering::reach_shared(Expression *e, uint32_t peeled, Type *&t)
+{
+    Expression *base = e;
+    while (base->adjustment == Adjustment::None &&
+           (base->kind == Expression::Kind::Field ||
+            base->kind == Expression::Kind::Index ||
+            (base->kind == Expression::Kind::Dereference && base->callee)))
+        base = base->left;
+    const Expression *outer = shared_base;
+    const Symbol outer_data = shared_data;
+    shared_data = shared_symbol(base);
+    shared_base = nullptr;
+    if (shared_data)
+        shared_base = base;
+    Reached at = reach_through(e, peeled, t);
+    shared_base = outer;
+    shared_data = outer_data;
+    return at;
+}
+
 /* &e, or &mut e */
 Value FunctionLowering::borrow(Expression *e, bool is_mutable, Value into)
 {
-    Type *t = used_type(e);
-    bool is_value = true;
-    switch (e->kind) {
-    case Expression::Kind::Path:
-        is_value = !e->local && !(e->constant && e->constant->is_static);
-        break;
-    case Expression::Kind::Dereference:
-    case Expression::Kind::Field:
-    case Expression::Kind::Index:
-        is_value = false;
-        break;
-    default:
-        break;
-    }
-    if (is_value && !is_mutable && e->adjustment == Adjustment::None)
-        if (Symbol constant = crate.promoted(*e, t))
-            return b.symbol_address(constant);
-    Reached at = reach(e);
+    Type *t = nullptr;
+    Reached at;
+    if (is_mutable)
+        at = reach_through(e, 0, t);
+    else
+        at = reach_shared(e, 0, t);
     /* (an array's length is in its type) */
     if (!t->is_unsized())
         at.length = {};
@@ -163,24 +204,54 @@ Value FunctionLowering::borrow(Expression *e, bool is_mutable, Value into)
 /* a literal, or the language's own number a path names */
 Value FunctionLowering::evaluate_number(const Expression *e)
 {
-    Scalar s = scalar_of(*e->type);
-    if (codegen::gen::scalar_is_float(s)) {
-        double value = e->floating;
-        if (e->kind == Expression::Kind::Integer)
-            value = static_cast<double>(e->value); /* 1f64 */
-        return b.floating(codegen::gen::scalar_type(s), value);
-    }
-    return b.integer(codegen::gen::scalar_type(s),
-                     static_cast<int64_t>(e->value));
+    if (!e->type->is(Type::Kind::Float))
+        return number(e->type, e->value);
+    double value = e->floating;
+    if (e->kind == Expression::Kind::Integer)
+        value = static_cast<double>(e->value); /* 1f64 */
+    return b.floating(codegen::gen::scalar_type(scalar_of(*e->type)), value);
 }
 
 Value FunctionLowering::evaluate_constant(Constant &c, Type *t, Value into)
 {
-    if (!crate.open(c))
+    Bits bits = 0;
+    switch (program.evaluate_constant(c, bits)) {
+    case Evaluation::Done:
+        return number(t, bits);
+    case Evaluation::Overflow:
+        /* (reported with the constant) */
         return anything(t, into);
-    Value v = evaluate(c.value, into);
-    c.is_lowering = false;
-    return v;
+    case Evaluation::NotConstant:
+        break;
+    }
+    return constant_at(crate.constant_symbol(c), t, into);
+}
+
+/* a copy of the constant's t */
+Value FunctionLowering::constant_at(Symbol constant, Type *t, Value into)
+{
+    if (form_of(t) == Form::Nothing || !constant)
+        return anything(t, into);
+    Value v = load(t, b.symbol_address(constant));
+    if (form_of(t) != Form::Memory)
+        return v;
+    if (!into.id)
+        into = slot_of(t);
+    store(t, into, v);
+    return into;
+}
+
+Symbol FunctionLowering::constant_of(const Expression &e)
+{
+    if (e.kind != Expression::Kind::Path || e.adjustment != Adjustment::None ||
+        !e.constant || e.constant->is_static || program.needs_drop(e.type))
+        return 0;
+    if (!e.callee)
+        return crate.constant_symbol(*e.constant);
+    Type *own = program.implementation_of(e.callee);
+    if (!own)
+        return 0;
+    return crate.associated_symbol(own, e.type);
 }
 
 /* T::N: its bits, or what the function of its value returns */
@@ -192,11 +263,10 @@ Value FunctionLowering::evaluate_associated(Expression *e, Value into)
         VBUG("no impl has a constant that was checked");
     if (own->arguments.empty())
         return evaluate_constant(*own->function->constant, t, into);
-    uint64_t bits = 0;
+    Bits bits = 0;
     switch (program.evaluate_associated(own, bits)) {
     case Evaluation::Done:
-        return b.integer(codegen::gen::scalar_type(scalar_of(*t)),
-                         static_cast<int64_t>(bits));
+        return number(t, bits);
     case Evaluation::Overflow:
         unit.error(own->function->body->at, "E0080",
                    "evaluation of constant value failed");
@@ -204,16 +274,7 @@ Value FunctionLowering::evaluate_associated(Expression *e, Value into)
     case Evaluation::NotConstant:
         break;
     }
-    for (const Type *asker = instance; asker && asker->function->constant;
-         asker = asker->asked_by)
-        if (asker == own) {
-            unit.error(own->function->at, "E0391",
-                       "cycle detected when evaluating `%.*s`",
-                       unit.length_of(own->function->name),
-                       unit.text_of(own->function->name));
-            return anything(t, into);
-        }
-    return call_function(own, nullptr, into);
+    return constant_at(crate.associated_symbol(own, t), t, into);
 }
 
 Value FunctionLowering::evaluate_path(Expression *e, Value into)
@@ -236,6 +297,9 @@ Value FunctionLowering::evaluate_path(Expression *e, Value into)
     }
     if (e->constant && !e->constant->is_static)
         return evaluate_constant(*e->constant, t, into);
+    /* (there is no value to name: a parameter of a function never called) */
+    if (t->is(Type::Kind::Never))
+        b.trap();
     if (form_of(t) == Form::Nothing)
         return {};
     Value v = load(t, reach_place(e).address);
@@ -256,7 +320,8 @@ void FunctionLowering::set_tag(Type *t, const Variant &v, Value address)
     const Layout &layout = program.layout_of(t);
     if (layout.is_tagless) {
         if (v.index != layout.pointer_variant)
-            store_scalar(Scalar::Ptr, address, b.integer(vir::Type::Ptr, 0));
+            store_scalar(layout.niche, address,
+                         b.integer(codegen::gen::scalar_type(layout.niche), 0));
         return;
     }
     Scalar tag = t->adt->tag;
@@ -332,7 +397,7 @@ Value FunctionLowering::evaluate_repeat(Expression *e, Value into)
         return {};
     if (!into.id)
         into = slot_of(t);
-    uint64_t bits = 0;
+    Bits bits = 0;
     if (form_of(element) == Form::Scalar &&
         program.evaluate(*e->left, element, {}, bits) == Evaluation::Done &&
         !bits) {
@@ -359,6 +424,8 @@ Value FunctionLowering::evaluate_repeat(Expression *e, Value into)
 /* Range { start, end }, RangeInclusive { start, end, exhausted: false } */
 Value FunctionLowering::evaluate_range(Expression *e, Value into)
 {
+    if (form_of(e->type) == Form::Nothing)
+        return {};
     if (!into.id)
         into = slot_of(e->type);
     const List<FieldLayout> &fields = program.layout_of(e->type).variants[0];
@@ -371,7 +438,7 @@ Value FunctionLowering::evaluate_range(Expression *e, Value into)
               evaluate(end));
         i++;
     }
-    if (e->is_inclusive)
+    if (e->is_inclusive && e->left)
         store_scalar(Scalar::Bool,
                      b.offset(into, static_cast<int64_t>(fields[i].offset)),
                      b.integer(vir::Type::I32, 0));
@@ -428,6 +495,8 @@ Value FunctionLowering::evaluate_binary(Expression *e, Value into)
     if (!operator_compares(e->op)) {
         Value left = evaluate(e->left);
         Value right = evaluate(e->right);
+        if (b.is_terminated())
+            return anything(e->type, into);
         return arithmetic(e->op, t, left, right, used_type(e->right), e->at);
     }
     /* (what == is given it borrows) */
@@ -436,13 +505,16 @@ Value FunctionLowering::evaluate_binary(Expression *e, Value into)
         t = types.reference(t, false);
         left = borrow(e->left, false, {});
         right = borrow(e->right, false, {});
-    } else if (form_of(t) == Form::Memory && !t->is(Type::Kind::Reference)) {
+    } else if (form_of(t) == Form::Memory && !t->is(Type::Kind::Reference) &&
+               !t->is_wide()) {
         left = reach(e->left).address;
         right = reach(e->right).address;
     } else {
         left = evaluate(e->left);
         right = evaluate(e->right);
     }
+    if (b.is_terminated())
+        return anything(e->type, into);
     if (e->op == Operator::Equal || e->op == Operator::NotEqual)
         return equals(t, left, right, e->op == Operator::NotEqual);
     return compares(e->op, t, left, right);
@@ -451,37 +523,33 @@ Value FunctionLowering::evaluate_binary(Expression *e, Value into)
 Value FunctionLowering::evaluate_unary(Expression *e, Value into)
 {
     Type *t = used_type(e->left);
+    /* !return 1 */
+    if (t->is(Type::Kind::Never))
+        return evaluate(e->left);
     if (e->callee) {
         Value argument = evaluate(e->left);
         return call_function(e->callee, &argument, into);
     }
-    Scalar s = scalar_of(*t);
-    vir::Type kept = codegen::gen::scalar_type(s);
     if (e->kind == Expression::Kind::Not) {
-        int64_t flipped = -1;
-        if (s == Scalar::Bool)
-            flipped = 1;
-        Value v = b.binary(Binary::Xor, evaluate(e->left),
-                           b.integer(kept, flipped), false, false);
-        /* (an unsigned narrow one is kept extended by zeros) */
-        if (codegen::gen::scalar_size(s) < 4 && s != Scalar::Bool)
-            v = b.convert(v, Scalar::U32, s);
-        return v;
+        /* (all its bits, as its type keeps them) */
+        Bits flipped = 1;
+        if (!t->is(Type::Kind::Bool))
+            flipped = integer_wrapped(~Bits{0}, *t);
+        return integer_arithmetic(Binary::Xor, t, evaluate(e->left),
+                                  number(t, flipped), nullptr);
     }
     /* -128i8 is a number, not a subtraction */
     if (e->left->kind == Expression::Kind::Integer &&
         t->is(Type::Kind::Integer))
-        return b.integer(kept,
-                         static_cast<int64_t>(uint64_t{0} - e->left->value));
+        return number(t, Bits{0} - e->left->value);
     Value v = evaluate(e->left);
     if (t->is(Type::Kind::Float))
         return b.negate(v);
-    if (crate.object.is_unoptimized()) {
-        auto least = static_cast<int64_t>(integer_least(*t));
-        panic_if(b.compare(Compare::Eq, v, b.integer(kept, least), true), e->at,
-                 "attempt to negate with overflow");
-    }
-    return integer_arithmetic(Binary::Sub, t, b.integer(kept, 0), v, nullptr);
+    if (checks_overflow)
+        panic_if(
+            compare_numbers(Compare::Eq, t, v, number(t, integer_least(*t))),
+            e->at, "attempt to negate with overflow");
+    return integer_arithmetic(Binary::Sub, t, number(t, 0), v, nullptr);
 }
 
 Value FunctionLowering::evaluate_cast(Expression *e)
@@ -496,15 +564,11 @@ Value FunctionLowering::evaluate_cast(Expression *e)
     if (from->is(Type::Kind::Pointer) && form_of(from) == Form::Memory &&
         form_of(to) == Form::Scalar)
         v = open_fat(v).address;
-    if (form_of(to) != Form::Scalar)
-        return v;
-    Scalar source = Scalar::Ptr;
-    if (form_of(from) == Form::Scalar)
-        source = scalar_of(*from);
     if (from->is(Type::Kind::Float) && to->is(Type::Kind::Integer))
-        return float_to_integer(v, *from, *to);
-    /* (an enum of one variant is no scalar less) */
-    return b.convert(v, source, scalar_of(*to));
+        return float_to_integer(v, from, to);
+    if (form_of(to) != Form::Scalar && !to->is_wide())
+        return v;
+    return convert_number(v, from, to);
 }
 
 /* ---- all of them ---- */
@@ -515,6 +579,16 @@ Value FunctionLowering::evaluate(Expression *e, Value into)
        the form its user expects */
     if (b.is_terminated())
         return anything(used_type(e), into);
+    const bool is_owned = owned == e;
+    owned = nullptr;
+    if (program.needs_drop(e->type) &&
+        (!is_owned || !program.has_destructor(e->type) ||
+         (e->kind != Expression::Kind::Struct &&
+          e->kind != Expression::Kind::Call &&
+          e->kind != Expression::Kind::MethodCall))) {
+        unit.unsupported(e->at, "moving a value that has a destructor");
+        return anything(used_type(e), into);
+    }
     switch (e->adjustment) {
     case Adjustment::None:
         return evaluate_kind(e, into);
@@ -527,10 +601,29 @@ Value FunctionLowering::evaluate(Expression *e, Value into)
         }
         return v;
     }
+    case Adjustment::Dereference: {
+        Value v = evaluate_kind(e, {});
+        Type *t = e->type;
+        for (const DereferenceStep &step : e->steps) {
+            for (uint32_t i = 0; i < step.reads; i++) {
+                t = t->element;
+                v = load(t, v);
+            }
+            v = call_function(step.callee, &v, {});
+            t = program.lowered_signature(step.callee).result;
+        }
+        for (uint32_t i = 0; i < e->adjusted_count; i++) {
+            t = t->element;
+            v = load(t, v);
+        }
+        return v;
+    }
     case Adjustment::Unsize:
         return make_fat(evaluate_kind(e, {}),
                         size_constant(e->type->element->length), into);
     case Adjustment::FunctionValue:
+        if (e->type->is(Type::Kind::Closure))
+            return b.symbol_address(crate.closure_symbol(e->type));
         return b.symbol_address(crate.function_symbol(e->type));
     case Adjustment::Diverges:
         evaluate_kind(e, {});
@@ -628,6 +721,8 @@ Value FunctionLowering::evaluate_kind(Expression *e, Value into)
         return evaluate_try(e, into);
     case Expression::Kind::Macro:
         return evaluate_macro(e, into);
+    case Expression::Kind::Closure:
+        return evaluate_closure(e, into);
     }
     return {};
 }

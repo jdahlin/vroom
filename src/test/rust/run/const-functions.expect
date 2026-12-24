@@ -1,0 +1,10 @@
+vtest-expect exit=0
+8 110 21
+77073096 edb88320 2d02ef8d
+Point { x: 13, y: -6 } [Point { x: 0, y: 0 }, Point { x: 1, y: 2 }, Point { x: 6, y: 5 }] first Point { x: 7, y: 8 }
+[12, 25, 0] 13 14 -6
+592592592592592592592592592592 Some(Point { x: 1, y: 1 }) None
+8 4
+limit digit other
+["second", "literal"] 120 [1.5, 2.5]
+[3628800, 39916800, 479001600, 6227020800]

@@ -14,22 +14,102 @@
 namespace rust
 {
 
-/* by Intrinsic, from its second */
-static constexpr auto intrinsic_names = std::to_array<const char *>({
-    "__wrapping_add",   "__wrapping_sub",  "__wrapping_mul", "__add_overflows",
-    "__sub_overflows",  "__mul_overflows", "__count_ones",   "__leading_zeros",
-    "__trailing_zeros", "__sqrt",          "__size_of",      "__align_of",
-    "__length",         "__data",          "__make_slice",   "__transmute",
-    "__offset",         "__equal_parts",   "__clone_parts",  "__format_parts",
+struct IntrinsicRow {
+    const char *name;
+    Intrinsic is;
+};
+static constexpr auto intrinsic_names = std::to_array<IntrinsicRow>({
+    {.name = "__wrapping_add", .is = Intrinsic::WrappingAdd},
+    {.name = "__wrapping_sub", .is = Intrinsic::WrappingSubtract},
+    {.name = "__wrapping_mul", .is = Intrinsic::WrappingMultiply},
+    {.name = "__add_overflows", .is = Intrinsic::AddOverflows},
+    {.name = "__sub_overflows", .is = Intrinsic::SubtractOverflows},
+    {.name = "__mul_overflows", .is = Intrinsic::MultiplyOverflows},
+    {.name = "__count_ones", .is = Intrinsic::CountOnes},
+    {.name = "__leading_zeros", .is = Intrinsic::LeadingZeros},
+    {.name = "__trailing_zeros", .is = Intrinsic::TrailingZeros},
+    {.name = "__sqrt", .is = Intrinsic::SquareRoot},
+    {.name = "__size_of", .is = Intrinsic::SizeOf},
+    {.name = "__align_of", .is = Intrinsic::AlignOf},
+    {.name = "__length", .is = Intrinsic::Length},
+    {.name = "__data", .is = Intrinsic::Data},
+    {.name = "__make_slice", .is = Intrinsic::MakeSlice},
+    {.name = "__transmute", .is = Intrinsic::Transmute},
+    {.name = "__offset", .is = Intrinsic::Offset},
+    {.name = "__equal_parts", .is = Intrinsic::EqualParts},
+    {.name = "__variant", .is = Intrinsic::Discriminant},
+    {.name = "__compare_parts", .is = Intrinsic::CompareParts},
+    {.name = "__order_parts", .is = Intrinsic::OrderParts},
+    {.name = "__clone_parts", .is = Intrinsic::CloneParts},
+    {.name = "__format_parts", .is = Intrinsic::FormatParts},
+    /* core's own (intrinsics.rs) */
+    {.name = "size_of", .is = Intrinsic::SizeOf},
+    {.name = "min_align_of", .is = Intrinsic::AlignOf},
+    {.name = "pref_align_of", .is = Intrinsic::AlignOf},
+    {.name = "size_of_val", .is = Intrinsic::SizeOfValue},
+    {.name = "min_align_of_val", .is = Intrinsic::AlignOfValue},
+    {.name = "needs_drop", .is = Intrinsic::NeedsDrop},
+    {.name = "transmute", .is = Intrinsic::Transmute},
+    {.name = "offset", .is = Intrinsic::Offset},
+    {.name = "arith_offset", .is = Intrinsic::Offset},
+    {.name = "ptr_offset_from", .is = Intrinsic::Distance},
+    {.name = "ptr_guaranteed_eq", .is = Intrinsic::PointersEqual},
+    {.name = "ptr_guaranteed_ne", .is = Intrinsic::PointersDiffer},
+    {.name = "copy", .is = Intrinsic::Move},
+    {.name = "copy_nonoverlapping", .is = Intrinsic::Move},
+    {.name = "write_bytes", .is = Intrinsic::Fill},
+    {.name = "volatile_load", .is = Intrinsic::Load},
+    {.name = "volatile_store", .is = Intrinsic::Store},
+    {.name = "move_val_init", .is = Intrinsic::Store},
+    {.name = "wrapping_add", .is = Intrinsic::WrappingAdd},
+    {.name = "wrapping_sub", .is = Intrinsic::WrappingSubtract},
+    {.name = "wrapping_mul", .is = Intrinsic::WrappingMultiply},
+    {.name = "unchecked_add", .is = Intrinsic::WrappingAdd},
+    {.name = "unchecked_sub", .is = Intrinsic::WrappingSubtract},
+    {.name = "unchecked_mul", .is = Intrinsic::WrappingMultiply},
+    {.name = "cttz_nonzero", .is = Intrinsic::FirstOne},
+    {.name = "add_with_overflow", .is = Intrinsic::AddOverflows},
+    {.name = "sub_with_overflow", .is = Intrinsic::SubtractOverflows},
+    {.name = "mul_with_overflow", .is = Intrinsic::MultiplyOverflows},
+    {.name = "ctpop", .is = Intrinsic::CountOnes},
+    {.name = "ctlz", .is = Intrinsic::LeadingZeros},
+    {.name = "ctlz_nonzero", .is = Intrinsic::LeadingZeros},
+    {.name = "cttz", .is = Intrinsic::TrailingZeros},
+    {.name = "exact_div", .is = Intrinsic::Divide},
+    {.name = "unchecked_div", .is = Intrinsic::Divide},
+    {.name = "unchecked_rem", .is = Intrinsic::Remainder},
+    {.name = "unchecked_shl", .is = Intrinsic::ShiftLeft},
+    {.name = "unchecked_shr", .is = Intrinsic::ShiftRight},
+    {.name = "float_to_int_unchecked", .is = Intrinsic::Convert},
+    {.name = "bswap", .is = Intrinsic::SwapBytes},
+    {.name = "bitreverse", .is = Intrinsic::ReverseBits},
+    {.name = "rotate_left", .is = Intrinsic::RotateLeft},
+    {.name = "rotate_right", .is = Intrinsic::RotateRight},
+    {.name = "saturating_add", .is = Intrinsic::SaturatingAdd},
+    {.name = "saturating_sub", .is = Intrinsic::SaturatingSubtract},
+    {.name = "minnumf32", .is = Intrinsic::Lesser},
+    {.name = "minnumf64", .is = Intrinsic::Lesser},
+    {.name = "maxnumf32", .is = Intrinsic::Greater},
+    {.name = "maxnumf64", .is = Intrinsic::Greater},
+    {.name = "forget", .is = Intrinsic::Nothing},
+    {.name = "sqrtf32", .is = Intrinsic::SquareRoot},
+    {.name = "sqrtf64", .is = Intrinsic::SquareRoot},
+    {.name = "discriminant_value", .is = Intrinsic::Discriminant},
+    {.name = "assume", .is = Intrinsic::Nothing},
+    {.name = "assert_inhabited", .is = Intrinsic::Nothing},
+    {.name = "assert_zero_valid", .is = Intrinsic::Nothing},
+    {.name = "assert_uninit_valid", .is = Intrinsic::Nothing},
+    {.name = "likely", .is = Intrinsic::Same},
+    {.name = "unlikely", .is = Intrinsic::Same},
+    {.name = "unreachable", .is = Intrinsic::Trap},
+    {.name = "abort", .is = Intrinsic::Trap},
 });
-static_assert(intrinsic_names.size() + 1 ==
-              static_cast<size_t>(Intrinsic::Count));
 
 static Intrinsic intrinsic_named(const Unit &unit, Name name)
 {
-    for (size_t i = 0; i < intrinsic_names.size(); i++)
-        if (unit.is_named(name, intrinsic_names[i]))
-            return static_cast<Intrinsic>(i + 1);
+    for (const IntrinsicRow &row : intrinsic_names)
+        if (unit.is_named(name, row.name))
+            return row.is;
     return Intrinsic::None;
 }
 
@@ -77,6 +157,8 @@ static constexpr auto derives = std::to_array<DeriveRow>({
     {.name = "Copy", .flag = derive::Copy},
     {.name = "PartialEq", .flag = derive::PartialEq},
     {.name = "Eq", .flag = derive::Eq},
+    {.name = "PartialOrd", .flag = derive::PartialOrd},
+    {.name = "Ord", .flag = derive::Ord},
 });
 
 void Parser::derive_list(Attributes &given)
@@ -122,9 +204,6 @@ void Parser::attribute(Attributes &given)
                                 static_cast<const void *>(current.text.items)),
                             current.text.count);
         expect(TokenKind::String);
-    } else if (unit.is_named(name, "rustc_builtin_macro")) {
-        given.is_built_in = true;
-        skip_attribute_arguments();
     } else if (unit.is_named(name, "no_mangle")) {
         given.keeps_name = true;
     } else if (unit.is_named(name, "no_main")) {
@@ -170,13 +249,27 @@ void Parser::attribute(Attributes &given)
         /* (every struct is laid out as C's: layout.cpp) */
         expect(TokenKind::LeftParenthesis);
         given.is_c = at_word("C");
-        if (!at_word("C") && !at_word("transparent")) {
+        /* (a type of core's that is laid out in a way of its own) */
+        if (scope->in_core && at_word("simd")) {
+            /* (only its alignment differs) */
+        } else if (scope->in_core && !given.is_c && !at_word("transparent")) {
+            given.is_left_out = true;
+            skip_attribute_arguments();
+            expect(TokenKind::RightParenthesis);
+            return;
+        }
+        if (!at_word("C") && !at_word("transparent") && !scope->in_core) {
             unsupported("this representation");
             return;
         }
         advance();
         expect(TokenKind::RightParenthesis);
     } else {
+        given.is_never_null =
+            given.is_never_null ||
+            unit.is_named(name, "rustc_layout_scalar_valid_range_start");
+        given.is_promotable =
+            given.is_promotable || unit.is_named(name, "rustc_promotable");
         if (!is_hint(unit, name, scope->in_core) && !failed)
             unit.error(where, nullptr,
                        "the attribute `%.*s` is not supported yet",
@@ -445,9 +538,23 @@ void Parser::bounds(List<Path *> &out, bool &may_be_unsized)
     out = unit.pool.list(found);
 }
 
+/* the bounds of t, those on its associated types as predicates */
+void Parser::bounds_of(TypeSyntax *t, List<Path *> &out, bool &may_be_unsized,
+                       OwnedArray<Predicate> &predicates)
+{
+    OwnedArray<Predicate> *outer_associated = of_associated;
+    TypeSyntax *outer_bounded = bounded_type;
+    of_associated = &predicates;
+    bounded_type = t;
+    bounds(out, may_be_unsized);
+    of_associated = outer_associated;
+    bounded_type = outer_bounded;
+}
+
 Generics Parser::generics()
 {
     OwnedArray<Generic> found;
+    OwnedArray<Predicate> predicates;
     Generics made;
     if (!take(TokenKind::Less))
         return {};
@@ -457,14 +564,22 @@ Generics Parser::generics()
                 while (take(TokenKind::Lifetime))
                     take(TokenKind::Plus);
             }
-        } else if (at(TokenKind::Const)) {
-            unsupported("a const generic parameter");
+        } else if (take(TokenKind::Const)) {
+            Generic g;
+            g.at = current.at;
+            g.name = identifier();
+            expect(TokenKind::Colon);
+            g.constant = type();
+            if (take(TokenKind::Equal))
+                g.standard = generic_argument();
+            found.append(g);
         } else {
             Generic g;
             g.at = current.at;
             g.name = identifier();
             if (take(TokenKind::Colon))
-                bounds(g.bounds, g.may_be_unsized);
+                bounds_of(named_type(g.name, g.at), g.bounds, g.may_be_unsized,
+                          predicates);
             if (take(TokenKind::Equal))
                 g.standard = type();
             found.append(g);
@@ -474,7 +589,16 @@ Generics Parser::generics()
     }
     if (!take_greater())
         fail(">");
+    for (size_t i = 0; i < found.size(); i++)
+        for (size_t k = 0; k < i; k++)
+            if (found[i].name == found[k].name)
+                unit.error(found[i].at, "E0403",
+                           "the name `%.*s` is already used for a generic "
+                           "parameter",
+                           unit.length_of(found[i].name),
+                           unit.text_of(found[i].name));
     static_cast<List<Generic> &>(made) = unit.pool.list(found);
+    made.predicates = unit.pool.list(predicates);
     return made;
 }
 
@@ -487,7 +611,8 @@ void Parser::where_clause(Generics &of)
     for (const Predicate &p : of.predicates)
         predicates.append(p);
     while (!at(TokenKind::LeftBrace) && !at(TokenKind::Semicolon) &&
-           !at(TokenKind::OpenGroup) && !at(TokenKind::End)) {
+           (!at(TokenKind::OpenGroup) || current.fragment != Fragment::Block) &&
+           !at(TokenKind::End)) {
         if (take(TokenKind::Lifetime)) {
             expect(TokenKind::Colon);
             while (take(TokenKind::Lifetime))
@@ -505,13 +630,14 @@ void Parser::where_clause(Generics &of)
         if (named) {
             advance();
             advance();
-            bounds(named->bounds, named->may_be_unsized);
+            bounds_of(named_type(named->name, named->at), named->bounds,
+                      named->may_be_unsized, predicates);
         } else {
             Predicate p;
             bool unused = false;
             p.type = type();
             expect(TokenKind::Colon);
-            bounds(p.bounds, unused);
+            bounds_of(p.type, p.bounds, unused, predicates);
             predicates.append(p);
         }
         if (!take(TokenKind::Comma))
@@ -593,8 +719,7 @@ void Parser::function_parameters(Function *f)
 /* const, unsafe and extern "..." before `fn` */
 void Parser::function_qualifiers(Function *f)
 {
-    if (at(TokenKind::Const))
-        advance();
+    f->is_constant = take(TokenKind::Const);
     f->is_unsafe = take(TokenKind::Unsafe);
     if (!take(TokenKind::Extern))
         return;
@@ -618,9 +743,15 @@ Function *Parser::function(bool in_block)
     f->at = current.at;
     f->name = identifier();
     f->generics = generics();
+    impl_of = f;
     function_parameters(f);
+    OwnedArray<TypeSyntax *> found;
+    opaques = &found;
     if (take(TokenKind::Arrow))
         f->result = type();
+    f->opaques = unit.pool.list(found);
+    opaques = nullptr;
+    impl_of = nullptr;
     where_clause(f->generics);
     if (in_block && take(TokenKind::Semicolon))
         return f;
@@ -646,7 +777,8 @@ void Parser::external_block()
     bool intrinsics = false;
     if (at(TokenKind::String)) {
         List<uint8_t> abi = current.text;
-        intrinsics = scope->in_core && abi.count == 9;
+        /* ("intrinsic", "rust-intrinsic") */
+        intrinsics = scope->in_core && (abi.count == 9 || abi.count == 14);
         if (!intrinsics && (abi.count != 1 || abi[0] != 'C'))
             unsupported("this calling convention");
         else
@@ -685,7 +817,10 @@ void Parser::external_block()
                        "a function in an `extern` block has no body");
         if (intrinsics) {
             f->intrinsic = intrinsic_named(unit, f->name);
-            VCHECK(f->intrinsic != Intrinsic::None);
+            if (f->intrinsic == Intrinsic::None) {
+                f->body = unit.pool.make<Block>();
+                f->body->refused = "this intrinsic";
+            }
         } else {
             f->is_c = f->keeps_name = true;
         }
@@ -733,12 +868,16 @@ void Parser::variant_fields(Variant &v)
     v.fields = unit.pool.list(fields);
 }
 
-void Parser::structure(Visibility visible, const Attributes &given)
+/* after `struct` or `union` (reference.items.union) */
+void Parser::structure(Visibility visible, const Attributes &given,
+                       bool is_union)
 {
     auto *a = unit.pool.make<Adt>();
     a->module = scope;
     a->visibility = visible;
     a->derives = given.derives;
+    a->is_union = is_union;
+    a->is_never_null = given.is_never_null;
     a->at = current.at;
     a->name = identifier();
     a->generics = generics();
@@ -1163,32 +1302,40 @@ void Parser::trait_members(Trait *t, Members &out)
             skip_item();
             continue;
         }
+        const ItemStart start = begin_item();
         if (at_macro_call()) {
             ItemMacro call;
             if (enter_item_macro(call)) {
                 trait_members(t, out);
                 leave_item_macro(call);
             }
+            end_item(start);
             continue;
         }
         if (take(TokenKind::Type)) {
-            out.types.append(alias(true, {}));
+            Alias *a = alias(true, {});
+            if (!end_item(start))
+                out.types.append(a);
             continue;
         }
         if (at(TokenKind::Const) && ahead(1).kind == TokenKind::Identifier) {
             advance();
             auto *f = unit.pool.make<Function>();
             f->trait = t;
-            out.constants.append(associated_constant(f));
+            Constant *c = associated_constant(f);
+            if (!end_item(start))
+                out.constants.append(c);
             continue;
         }
         Function qualified;
         function_qualifiers(&qualified);
         Function *f = function(true);
         f->is_unsafe = qualified.is_unsafe;
+        f->is_constant = qualified.is_constant;
         f->is_c = qualified.is_c;
         f->trait = t;
-        out.functions.append(f);
+        if (!end_item(start))
+            out.functions.append(f);
     }
 }
 
@@ -1243,20 +1390,30 @@ void Parser::implementation_members(Impl *i, Members &out)
             skip_item();
             continue;
         }
+        const ItemStart start = begin_item();
         if (at_macro_call()) {
             ItemMacro call;
             if (enter_item_macro(call)) {
                 implementation_members(i, out);
                 leave_item_macro(call);
             }
+            end_item(start);
             continue;
         }
         Visibility visible = visibility();
+        /* (specialization: only core has it) */
+        const bool is_default = scope->in_core && at_word("default");
+        if (is_default) {
+            advance();
+            i->is_default = true;
+        }
         /* (a trait's: as visible as it) */
         if (i->trait_path)
             visible = {};
         if (take(TokenKind::Type)) {
             Alias *a = alias(false, {});
+            if (end_item(start))
+                continue;
             require_new(unit, out.types, *a);
             out.types.append(a);
             continue;
@@ -1267,6 +1424,8 @@ void Parser::implementation_members(Impl *i, Members &out)
             f->impl = i;
             f->visibility = visible;
             Constant *c = associated_constant(f);
+            if (end_item(start))
+                continue;
             require_new(unit, out.constants, *c);
             out.constants.append(c);
             continue;
@@ -1276,12 +1435,21 @@ void Parser::implementation_members(Impl *i, Members &out)
         Function *f = function(false);
         f->visibility = visible;
         f->is_unsafe = qualified.is_unsafe;
+        f->is_constant = qualified.is_constant;
         f->is_c = qualified.is_c;
         f->keeps_name = given.keeps_name;
+        f->is_promotable = given.is_promotable;
         f->impl = i;
+        if (end_item(start))
+            continue;
         require_new(unit, out.functions, *f);
         out.functions.append(f);
     }
+}
+
+bool Parser::at_union() const
+{
+    return at_word("union") && ahead(1).kind == TokenKind::Identifier;
 }
 
 /* whether a statement is an item (reference.statements.item) */
@@ -1307,8 +1475,51 @@ bool Parser::at_item() const
         return after == TokenKind::Fn || after == TokenKind::Impl ||
                after == TokenKind::Trait || after == TokenKind::Extern;
     default:
-        return at_word("macro_rules") && after == TokenKind::Not;
+        return at_union() ||
+               (at_word("macro_rules") && after == TokenKind::Not);
     }
+}
+
+Parser::ItemStart Parser::begin_item()
+{
+    ItemStart start{.at = here(),
+                    .depth = depth,
+                    .inner_depth = inner_depth,
+                    .scope = scope,
+                    .functions = unit.functions.size(),
+                    .adts = unit.adts.size(),
+                    .traits = unit.traits.size(),
+                    .impls = unit.impls.size(),
+                    .constants = unit.constants.size(),
+                    .aliases = unit.aliases.size(),
+                    .lang_items = unit.lang_items.size(),
+                    .may_be_refused = may_be_refused};
+    may_be_refused = scope->in_core;
+    return start;
+}
+
+bool Parser::end_item(const ItemStart &start)
+{
+    may_be_refused = start.may_be_refused;
+    if (!is_refused)
+        return false;
+    is_refused = failed = false;
+    go_back(start.at);
+    depth = start.depth;
+    inner_depth = start.inner_depth;
+    scope = start.scope;
+    impl_of = nullptr;
+    opaques = nullptr;
+    of_associated = nullptr;
+    unit.functions.resize(start.functions);
+    unit.adts.resize(start.adts);
+    unit.traits.resize(start.traits);
+    unit.impls.resize(start.impls);
+    unit.constants.resize(start.constants);
+    unit.aliases.resize(start.aliases);
+    unit.lang_items.resize(start.lang_items);
+    skip_item();
+    return true;
 }
 
 void Parser::item(const Attributes &given)
@@ -1317,6 +1528,13 @@ void Parser::item(const Attributes &given)
         skip_item();
         return;
     }
+    const ItemStart start = begin_item();
+    known_item(given);
+    end_item(start);
+}
+
+void Parser::known_item(const Attributes &given)
+{
     if (at_word("macro_rules") && ahead(1).kind == TokenKind::Not) {
         macro_definition(given);
         return;
@@ -1331,10 +1549,15 @@ void Parser::item(const Attributes &given)
         return;
     }
     Visibility visible = visibility();
-    if (at(TokenKind::Const) && ahead(1).kind != TokenKind::Identifier)
-        advance(); /* const fn: any function */
+    const TokenKind after = ahead(1).kind;
+    const bool is_constant =
+        at(TokenKind::Const) &&
+        (after == TokenKind::Fn || after == TokenKind::Unsafe ||
+         after == TokenKind::Extern);
+    if (is_constant)
+        advance();
     /* pub macro Copy($item:item) { }: what `derive` is, for one */
-    if (given.is_built_in && at_word("macro")) {
+    if (scope->in_core && at_word("macro")) {
         advance();
         identifier();
         skip_tree();
@@ -1370,8 +1593,13 @@ void Parser::item(const Attributes &given)
         Function *f = function(false);
         f->visibility = visible;
         f->is_unsafe = is_unsafe;
+        f->is_constant = is_constant;
         f->is_c = is_c;
         f->keeps_name = given.keeps_name;
+        f->is_promotable = given.is_promotable;
+        /* (its own body only calls itself: the compiler makes it) */
+        if (given.lang && unit.is_named(given.lang, "drop_in_place"))
+            f->intrinsic = Intrinsic::DropInPlace;
         if (f->has_self)
             unit.error(f->at, nullptr,
                        "`self` parameter is only allowed in associated "
@@ -1383,7 +1611,7 @@ void Parser::item(const Attributes &given)
     switch (kind) {
     case TokenKind::Struct:
         advance();
-        structure(visible, given);
+        structure(visible, given, false);
         return;
     case TokenKind::Enum:
         advance();
@@ -1422,10 +1650,12 @@ void Parser::item(const Attributes &given)
     default:
         break;
     }
-    if (at_word("union"))
-        unsupported("this item");
-    else
-        fail("an item");
+    if (at_union()) {
+        advance();
+        structure(visible, given, true);
+        return;
+    }
+    fail("an item");
 }
 
 static List<Token> tokens_of(Unit &unit, uint32_t source)

@@ -1,0 +1,9 @@
+integers-128-values.rs:3:11: error: non-exhaustive patterns: some values are not covered [E0004]
+    3 |     match x {
+      |           ^
+integers-128-values.rs:10:11: error: non-exhaustive patterns: some values are not covered [E0004]
+   10 |     match x {
+      |           ^
+integers-128-values.rs:17:19: error: literal out of range for `i128`
+   17 |     let a: i128 = 170141183460469231731687303715884105728;
+      |                   ^

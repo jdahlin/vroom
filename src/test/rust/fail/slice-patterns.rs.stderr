@@ -1,0 +1,21 @@
+slice-patterns.rs:3:9: error: refutable pattern in local binding [E0005]
+    3 |     let [a, ..] = x;
+      |         ^
+slice-patterns.rs:7:11: error: non-exhaustive patterns: some values are not covered [E0004]
+    7 |     match x {
+      |           ^
+slice-patterns.rs:15:11: error: non-exhaustive patterns: some values are not covered [E0004]
+   15 |     match x {
+      |           ^
+slice-patterns.rs:23:10: error: the size of a slice cannot be known at compile time: bind it with `ref` [E0277]
+   23 |         [a @ ..] => {}
+      |          ^
+slice-patterns.rs:36:9: error: pattern requires 2 elements but array has 3 [E0527]
+   36 |     let [a, b] = [1, 2, 3];
+      |         ^
+slice-patterns.rs:37:9: error: pattern requires at least 3 elements but array has 2 [E0528]
+   37 |     let [a, b, .., c] = [1, 2];
+      |         ^
+slice-patterns.rs:38:9: error: expected an array or slice, found `{integer}` [E0529]
+   38 |     let [a] = 5;
+      |         ^

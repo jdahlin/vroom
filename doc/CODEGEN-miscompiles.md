@@ -442,6 +442,86 @@ Template:
 - **Class**: new: an attribute accepted without an effect.
 - **Structure**: what is parsed and has no effect is refused.
 
+### 2026-12-24 Rust: constants that point to nothing, and numbers that became addresses
+- **Symptom**: a `const` of type `&[u32]` whose elements a `const fn` computes printed
+  garbage.  `N(1 << 60)` of an enum that also has a `&str` variant became an address.
+- **Reduced**:
+  ```
+  const fn f(n: u32) -> u32 { n * 2 }
+  const Q: &[u32] = &[f(21), f(4)];
+  fn g() -> &'static [u32] { Q }        // the address of g's own frame
+  ```
+- **Root cause**: a constant was run to find its errors, but its uses lowered its expression
+  again, in their own frame.  And the interpreter told a result's addresses from its numbers
+  by their value, at the offsets of the pointers of every variant.
+- **Why nothing caught it**: the tests read such constants in the function that named them,
+  while the frame was there, and no test had a number as large as the interpreter's addresses.
+- **Fix and test**: the run's result is the constant's data; the front end walks it by its
+  type and the enum's tag, and makes data of what it points to.
+  `rust/run/constants-with-references.rs`, `constants-of-constants.rs`.
+- **Class**: B (two ways to a constant's value) and A (an address was told by its value).
+- **Structure**: a constant has one value, `CrateLowering::constant_symbol`'s.
+
+### 2026-12-24 Rust: a reference to a part of a constant points into a dead frame
+- **Symptom**: `mk().r` printed 23145 at `-O0`, 7 with rustc; right by chance from `-O1`.
+- **Reduced**:
+  ```
+  struct C { a: u32 }  const K: C = C { a: 7 };  struct H { r: &'static u32 }
+  fn mk() -> H { H { r: &K.a } }          // also &T[i], &K.b[i..j], &[1, 2, 3][1..], K.b.iter()
+  ```
+- **Root cause**: `&K` was the constant's address, but a field or an element was "a place", and
+  a place that starts with a value starts with a copy of it on the stack.  `&size_of::<u32>()`
+  and `&(f as fn(u32) -> u32)` were not on the list of what lives as long as the program.
+  Of a `static mut` of zeros the evaluator took the size to be 0, so an address 2^28 bytes
+  into it became one in another object.
+- **Why nothing caught it**: the first fix and its tests had whole constants only.  The frame's
+  bytes are often still there when they are read.
+- **Fix and test**: a shared borrow looks for the innermost value of its place, and starts from
+  that one's data (`FunctionLowering::reach_shared`); `run/references-to-parts.rs` (a call that
+  overwrites the frame comes before each use), `fail/static-too-large.rs`.
+- **Class**: B (a whole constant and a part of one took two paths).
+- **Structure**: one function decides where a borrowed value lives.
+
+### 2026-12-24 Rust: destructors that never ran
+- **Symptom**: with `--sysroot`, `impl Drop` compiled without a word and `drop` was never
+  called.  Core's `sort_unstable`, whose `CopyOnDrop` puts the last element back in its
+  destructor, lost elements; `ptr::drop_in_place` called itself until the stack ran out.
+- **Reduced**:
+  ```
+  struct D; impl Drop for D { fn drop(&mut self) { println!("d"); } }
+  fn main() { let _d = D; }             // printed nothing
+  ```
+- **Root cause**: the stand-in library has no `Drop`, so the plan listed it as refused.
+  Core's own `drop.rs` defines the trait, and nothing told the compiler that it means more
+  than any other.  `drop_in_place`'s own body only calls itself; rustc replaces it.
+- **Why nothing caught it**: the refusal was a missing name, not a check, and was tried
+  without `--sysroot` only.
+- **Fix and test**: variables that never move are dropped, any other value with a destructor
+  is an error; `rust/run/destructors.rs`, `core-slices.rs`, `core-drop-in-place.rs`,
+  `rust/fail/unsupported-moves.rs`.  A review then found ways past that error: `&D(1)`,
+  which became static data, a method's `self` by value, and bindings of patterns
+  (`rust/fail/unsupported-borrows.rs`).
+- **Class**: A (nothing recorded that the trait has a meaning the compiler does not give it).
+- **Structure**: a `#[lang]` item of core that the compiler does not know is refused where it
+  is used; not done yet.
+
+### 2026-12-24 Rust: closures that call closures, and `ref mut` through `Deref`
+- **Symptom**: none in a project; Rust only, found by a review before it reached main.
+- **Reduced**: `let f = move || consume(s); || f()` as a function's result read a dead
+  frame; `FnOnce() + Copy` called twice on `move || { n += 1; n }` gave 12 for 11;
+  `let A { ref mut x } = *d` called `deref`, not `deref_mut`.
+- **Root cause**: a closure's captures were found before those of the closure it calls,
+  whose empty list then read as "`Copy`, `Fn`", so it was captured by reference.  A call
+  through `FnOnce` passed the original's address, not a copy's.  Patterns never asked
+  that the place they borrow from is mutable, which also picks `deref_mut`.
+- **Why nothing caught it**: each test's closures captured plain variables, and each
+  `ref mut` was of a `mut` local.
+- **Fix and test**: `rust/run/closures-in-closures.rs`, `patterns-by-reference.rs` and the
+  `rust/fail` tests of the same names fail without the fixes.  What another closure
+  captures is now found when the walk meets a value of its type.
+- **Class**: A (an empty list of captures and one not found yet looked the same).
+- **Structure**: `ClosureType::has_captures` says which; a reader that has to ask is not done.
+
 ### 2026-12-24 Rust: an error, an order and an end that are dropped
 - **Symptom**: none in a project; Rust only, found by a review before it reached main.
 - **Reduced**: `write!(f, "{}", x)?` went on when `x`'s `fmt` returned `Err`; `S { a: f(), ..g() }` called

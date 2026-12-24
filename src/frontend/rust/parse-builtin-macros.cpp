@@ -140,7 +140,12 @@ Expression *Parser::format_arguments(Expression *call)
         names.append(name);
         arguments.append(expression());
     }
-    call->format = parse_format(unit, scope, string, names, arguments);
+    const char *refused = nullptr;
+    call->format = parse_format(unit, scope, string, names, arguments, refused);
+    if (refused && scope->in_core)
+        unsupported(refused);
+    else if (refused)
+        unit.unsupported(string.at, refused);
     call->items = unit.pool.list(arguments);
     return call;
 }
@@ -153,6 +158,10 @@ static constexpr auto missing_macros = std::to_array<const char *>(
 
 void Parser::unknown_macro(const Path &name)
 {
+    if (lenient || may_be_refused) {
+        unsupported("a macro used here");
+        return;
+    }
     const Name macro = name.last().name;
     bool is_known = false;
     for (const char *missing : missing_macros)
@@ -190,13 +199,12 @@ static const char *spelled(bool value)
     return "false";
 }
 
-static void append_number(OwnedArray<uint8_t> &out, uint64_t value)
+static void append_number(OwnedArray<uint8_t> &out, Bits value)
 {
-    std::array<char, 24> digits{};
-    snprintf(digits.data(), digits.size(), "%llu",
-             static_cast<unsigned long long>(value));
-    for (const char *c = digits.data(); *c; c++)
-        out.append(static_cast<uint8_t>(*c));
+    constexpr uint32_t base = 10;
+    if (value >= base)
+        append_number(out, value / base);
+    out.append(static_cast<uint8_t>('0' + static_cast<uint32_t>(value % base)));
 }
 
 /* concat!(literals): a string */

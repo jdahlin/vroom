@@ -6,10 +6,42 @@
 namespace rust
 {
 
+/* the variables declared after the first `first` go out of scope: the last one
+   first (reference.destructors.scope) */
+void FunctionLowering::drop_locals(size_t first)
+{
+    for (size_t i = dropped.size(); i-- > first && !b.is_terminated();) {
+        Local *local = dropped[i];
+        drop_at(local->type, local_slot(local), {});
+    }
+}
+
+/* the destructor of the t at address runs; `at` is where to refuse one with
+   parts that have their own, which only a program's own unsafe code makes */
+void FunctionLowering::drop_at(Type *t, Value address, Location at)
+{
+    if (!program.needs_drop(t))
+        return;
+    if (program.parts_need_drop(t))
+        unit.unsupported(at, "dropping a value whose parts have destructors");
+    else
+        call_function(program.method_named(*program.drop_trait, "drop", t),
+                      &address, {});
+}
+
+/* a value with a destructor is made only as a variable's first one or as what
+   a function returns: moves out of variables and into parts are R7's */
+Value FunctionLowering::evaluate_owned(Expression *e, Value into)
+{
+    owned = e;
+    return evaluate(e, into);
+}
+
 Value FunctionLowering::evaluate_block(const Block *block, Value into)
 {
+    const size_t outer = dropped.size();
     for (const Statement &s : block->statements) {
-        if (s.defines)
+        if (s.defines || (s.pattern && !s.value))
             continue;
         if (!s.pattern) {
             evaluate(s.value);
@@ -21,7 +53,10 @@ Value FunctionLowering::evaluate_block(const Block *block, Value into)
         if (s.pattern->kind == Pattern::Kind::Binding && !s.pattern->element &&
             !s.pattern->binds_reference) {
             Value slot = local_slot(s.pattern->local);
-            store(t, slot, evaluate(s.value, slot));
+            store(t, slot, evaluate_owned(s.value, slot));
+            /* (one whose parts alone have one was refused above) */
+            if (program.has_destructor(t))
+                dropped.append(s.pattern->local);
             continue;
         }
         /* a place's value is looked at where it is: `let ref x = y`; what
@@ -40,9 +75,14 @@ Value FunctionLowering::evaluate_block(const Block *block, Value into)
             b.trap();
         b.place(yes);
     }
-    if (block->tail)
-        return evaluate(block->tail, into);
-    return {};
+    Value made;
+    if (block->tail && block == body)
+        made = evaluate_owned(block->tail, into);
+    else if (block->tail)
+        made = evaluate(block->tail, into);
+    drop_locals(outer);
+    dropped.resize(outer);
+    return made;
 }
 
 /* e, a condition, and its patterns' variables bound where it holds */
@@ -124,10 +164,10 @@ static bool may_overlap(const Pattern &a, const Pattern &b)
     if (!are_scalars)
         return true;
     if (a.type->is_signed) {
-        auto a_low = static_cast<int64_t>(a.low);
-        auto b_low = static_cast<int64_t>(b.low);
-        return a_low <= static_cast<int64_t>(b.high) &&
-               b_low <= static_cast<int64_t>(a.high);
+        auto a_low = static_cast<SignedBits>(a.low);
+        auto b_low = static_cast<SignedBits>(b.low);
+        return a_low <= static_cast<SignedBits>(b.high) &&
+               b_low <= static_cast<SignedBits>(a.high);
     }
     return a.low <= b.high && b.low <= a.high;
 }
@@ -250,6 +290,7 @@ void FunctionLowering::open_loop(LoopTarget &target, const Expression *e)
     target.next = b.label();
     target.end = b.label();
     target.outer = loops;
+    target.dropped = dropped.size();
 }
 
 /* the body, then where `continue` goes */
@@ -292,8 +333,6 @@ void FunctionLowering::lower_for_range(Expression *e)
 {
     const Expression &range = *e->left;
     Type *t = used_type(range.left);
-    Scalar s = scalar_of(*t);
-    vir::Type kept = codegen::gen::scalar_type(s);
     LoopTarget target;
     open_loop(target, e);
     Value counter = slot_of(t), limit, element = slot_of(t);
@@ -306,15 +345,15 @@ void FunctionLowering::lower_for_range(Expression *e)
     /* (the last value of an inclusive one may be the type's: it is compared
        before the step) */
     if (range.is_inclusive) {
-        b.branch_if(b.compare(Compare::Le, load(t, counter), load(t, limit),
-                              t->is_signed),
-                    again, target.end);
+        b.branch_if(
+            compare_numbers(Compare::Le, t, load(t, counter), load(t, limit)),
+            again, target.end);
         b.place(again);
     } else {
         b.place(again);
         if (range.right) {
-            b.branch_if(b.compare(Compare::Lt, load(t, counter), load(t, limit),
-                                  t->is_signed),
+            b.branch_if(compare_numbers(Compare::Lt, t, load(t, counter),
+                                        load(t, limit)),
                         enters, target.end);
             b.place(enters);
         }
@@ -322,10 +361,10 @@ void FunctionLowering::lower_for_range(Expression *e)
     store(t, element, load(t, counter));
     match_all(e->pattern, t, element);
     lower_body(target, e);
-    Value at = load(t, counter), one = b.integer(kept, 1);
+    Value at = load(t, counter), one = number(t, 1);
     if (range.is_inclusive) {
         Label steps = b.label();
-        b.branch_if(b.compare(Compare::Eq, at, load(t, limit), false),
+        b.branch_if(compare_numbers(Compare::Eq, t, at, load(t, limit)),
                     target.end, steps);
         b.place(steps);
     }
@@ -382,13 +421,18 @@ void FunctionLowering::lower_for_elements(Expression *e)
 void FunctionLowering::lower_for_iterator(Expression *e)
 {
     Type *t = used_type(e->left);
+    Value first = evaluate(e->left);
+    if (e->helpers[0]) {
+        t = program.lowered_signature(e->helpers[0]).result;
+        first = call_function(e->helpers[0], &first, {});
+    }
     Value iterator = slot_of(t);
-    store(t, iterator, evaluate(e->left));
+    store(t, iterator, first);
     LoopTarget target;
     open_loop(target, e);
     Label again = b.label(), enters = b.label();
     b.place(again);
-    Type *option = program.signature_of(e->callee).result;
+    Type *option = program.lowered_signature(e->callee).result;
     Value next = spill(option, call_function(e->callee, &iterator, {}));
     /* enum Option { None, Some(T) } */
     const FieldLayout &field = program.layout_of(option).variants[1][0];
@@ -452,7 +496,8 @@ Value FunctionLowering::evaluate_jump(Expression *e)
     if (e->kind == Expression::Kind::Return) {
         Value v;
         if (e->left)
-            v = evaluate(e->left);
+            v = evaluate_owned(e->left, {});
+        drop_locals(0);
         return_value(v);
         return {};
     }
@@ -460,6 +505,7 @@ Value FunctionLowering::evaluate_jump(Expression *e)
     while (target->loop != e->loop)
         target = target->outer;
     if (e->kind == Expression::Kind::Continue) {
+        drop_locals(target->dropped);
         b.branch(target->next);
         return {};
     }
@@ -470,6 +516,7 @@ Value FunctionLowering::evaluate_jump(Expression *e)
             return {};
         store(target->type, target->result, v);
     }
+    drop_locals(target->dropped);
     b.branch(target->end);
     return {};
 }
@@ -478,7 +525,14 @@ Value FunctionLowering::evaluate_jump(Expression *e)
 Value FunctionLowering::evaluate_try(Expression *e, Value into)
 {
     Type *t = used_type(e->left);
-    Value from = reach(e->left).address;
+    Value from;
+    if (e->callee) {
+        Value v = evaluate(e->left);
+        t = program.lowered_signature(e->callee).result;
+        from = spill(t, call_function(e->callee, &v, {}));
+    } else {
+        from = reach(e->left).address;
+    }
     bool is_option = t->arguments.count == 1;
     /* enum Option { None, Some(T) }, enum Result { Ok(T), Err(E) } */
     uint32_t good_at = 0, bad_at = 1;
@@ -493,16 +547,30 @@ Value FunctionLowering::evaluate_try(Expression *e, Value into)
     else
         b.branch_if(tag, bad, good);
     b.place(bad);
-    Value returned = slot_of(result);
-    set_tag(result, result->adt->variants[bad_at], returned);
+    Value error;
     if (!is_option) {
-        const FieldLayout &error = program.layout_of(t).variants[bad_at][0];
-        const FieldLayout &to = program.layout_of(result).variants[bad_at][0];
-        store(error.type, b.offset(returned, static_cast<int64_t>(to.offset)),
-              load(error.type,
-                   b.offset(from, static_cast<int64_t>(error.offset))));
+        const FieldLayout &field = program.layout_of(t).variants[bad_at][0];
+        error = load(field.type,
+                     b.offset(from, static_cast<int64_t>(field.offset)));
+        if (e->helpers[0])
+            error = call_function(e->helpers[0], &error, {});
     }
-    return_value(load(result, returned));
+    if (e->helpers[1]) {
+        Value returned = call_function(e->helpers[1], &error, {});
+        drop_locals(0);
+        return_value(returned);
+    } else {
+        Value returned = slot_of(result);
+        set_tag(result, result->adt->variants[bad_at], returned);
+        if (!is_option) {
+            const FieldLayout &to =
+                program.layout_of(result).variants[bad_at][0];
+            store(to.type, b.offset(returned, static_cast<int64_t>(to.offset)),
+                  error);
+        }
+        drop_locals(0);
+        return_value(load(result, returned));
+    }
     b.place(good);
     const FieldLayout &field = program.layout_of(t).variants[good_at][0];
     Value v =
