@@ -222,6 +222,12 @@ bool Emitter::add_local(Optional<sema::Declared> e, QualifiedType t, Local &l)
             return refuse("an object of an incomplete or variable size");
         uint32_t align = align_of(t);
         common::keep_max(align, requested);
+        /* the x86-64 System V ABI, 3.1.2: a local array of at least 16 bytes
+           has 16-byte alignment, unless its declaration asks for another
+           [impl.clang] */
+        if (k == Type::Kind::Array && size >= 16 && !requested &&
+            r.target == vir::Target::X8664linux)
+            common::keep_max(align, 16U);
         l.entity = e;
         l.object = true;
         l.referee = t;

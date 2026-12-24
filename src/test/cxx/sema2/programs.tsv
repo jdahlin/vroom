@@ -1583,6 +1583,7 @@ llvm-2003-05-14-array-init	compiles
 llvm-2003-06-08-BaseType	compiles
 llvm-2003-09-29-NonPODsByValue	compiles
 llvm-global_type	compiles
+local-array-alignment	compiles
 local-class-decltype-member	compiles
 local-class-members	compiles
 local-class-virtual	compiles
