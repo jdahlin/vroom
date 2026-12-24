@@ -155,7 +155,13 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
                     "a variable template's initializer");
         }
     }
-    if ((!function_state.active && !in_variable_template &&
+    /* (a static data member's initializer in a class being defined in
+       another class: the scope around the class is that class's) */
+    bool in_member_class =
+        !function_state.active && defining_class &&
+        !is_namespace(declared_or_none(expression_context())) &&
+        entity_table[defining_class.value()].enclosing == expression_context();
+    if ((!function_state.active && !in_variable_template && !in_member_class &&
          !is_namespace(declared_or_none(expression_context())) && !in_default &&
          !in_member_default) ||
         (substituting && !function_state.active && !in_member_default &&

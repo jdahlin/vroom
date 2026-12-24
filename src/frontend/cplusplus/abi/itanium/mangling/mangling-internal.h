@@ -547,7 +547,9 @@ class ItaniumMangler
     bool type_of_written(QualifiedType t, EntityIndex member_class);
     bool typename_of_written(QualifiedType t, SyntaxRef n);
     bool typename_head_of_written(SyntaxElement head);
-    bool make_integer_seq_of_written(QualifiedType t);
+    void builtin_template_name(const char *spelled, EntityIndex scope);
+    bool builtin_template_value(const SemanticAnalysis::WrittenBinding &value);
+    bool builtin_template_id(QualifiedType t);
 
     /* ---- template-arguments.cpp: [abi:mangle.template-arg] ---- */
     void template_param(uint64_t position)
@@ -687,12 +689,7 @@ class ItaniumMangler
     bool expression_of_structure(uint32_t s);
 
     /* ---- compression.cpp: [abi:mangling-compression], the builder's side ---- */
-    EntityIndex level_of_type(QualifiedType t) const
-    {
-        if (leveled_template && analysis.type_depends_on_template_parameter(t))
-            return leveled_template;
-        return 0;
-    }
+    EntityIndex level_of_type(QualifiedType t) const;
     void add_candidate(QualifiedType t, EntityIndex member_class = 0)
     {
         Candidate c;

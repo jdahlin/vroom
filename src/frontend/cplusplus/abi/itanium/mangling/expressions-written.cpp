@@ -56,8 +56,8 @@ ItaniumMangler::written_value_binding(SyntaxElement name) const
 }
 
 /* the number of elements the pattern of a pack expansion is expanded
-   into, as clang does, for the index packs of the class it names; false
-   when it names none (then sp <expression>) */
+   into, as clang does, for the index packs of the class it names and the
+   type packs an alias template bound; false when it names none (then sp <expression>) */
 bool ItaniumMangler::value_expansion(SyntaxElement pattern,
                                      uint32_t &count) const
 {
@@ -95,8 +95,18 @@ bool ItaniumMangler::value_expansion(SyntaxElement pattern,
         for (const auto &binding :
              analysis.written_bindings.run(written_first, written_count)) {
             const auto &b = binding;
-            if (b.identifier != id || !b.specialization)
+            if (b.identifier != id)
                 continue;
+            /* (a type pack an alias template bound, each element a type of
+               its own: R<A, B> of template <class... V> using R = ...) */
+            if (!b.specialization) {
+                if (b.element == UINT32_MAX)
+                    continue;
+                found = true;
+                if (b.element != UINT32_MAX - 1)
+                    common::keep_max(count, b.element + 1);
+                continue;
+            }
             Entity::Kind kind = analysis.entity_table[b.specialization].kind;
             if (kind == Entity::Kind::Pack) {
                 found = true;
@@ -243,7 +253,8 @@ bool ItaniumMangler::type_of_written_operand(
     if (in_constraint()) {
         keyword_type = FundamentalType::None;
         return analysis.constraint_type(
-            analysis.template_name_of(encoding_template), a, t);
+            analysis.template_name_of(encoding_template), a, t,
+            analysis.class_or_none(constraint_members));
     }
     return false;
 }
@@ -907,7 +918,7 @@ ItaniumMangler::Form ItaniumMangler::cast_of_written(SyntaxElement expression)
         if (encoding_template && cast.type().is(SyntaxKind::TypeId) &&
             analysis.constraint_type(
                 analysis.template_name_of(encoding_template), cast.type(),
-                written_type)) {
+                written_type, analysis.class_or_none(constraint_members))) {
             enc.write(Terminal::CvCast);
             if (analysis.type_depends_on_template_parameter(written_type))
                 operand_dependent = true;

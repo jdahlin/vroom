@@ -655,6 +655,22 @@ AnalysisResult SemanticAnalysis::condition(SyntaxElement c, bool for_switch,
                            "decl-specifier shall be either a type-specifier "
                            "or constexpr",
                            "stmt.pre");
+        /* [dcl.type.class.deduct]/1: the template's name alone, if (C c = x) */
+        DeductionClosures closures(*this);
+        TemplateRef deduced_template = {};
+        if (r == AnalysisResult::WellFormed)
+            if (Optional<sema::Declared> named =
+                    placeholder_class_template(s.type))
+                deduced_template = class_template_for_deduction(named);
+        if (deduced_template &&
+            !function_templates[deduced_template].is_alias &&
+            declared.third.is_node()) {
+            Optional<sema::Declared> deduced_c;
+            closures.keep(declared.third.index());
+            r = deduced_class(declared.third, deduced_template, deduced_c);
+            if (r == AnalysisResult::WellFormed && deduced_c)
+                s.type = add_cv(entity_table[deduced_c].type, s.type.cv());
+        }
         size_t first = block_variables.size();
         if (r == AnalysisResult::WellFormed) {
             ScopedValue unclaimable(declarations_claimable, false);

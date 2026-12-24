@@ -88,6 +88,24 @@ Terminal ItaniumMangler::std_substitution(EntityIndex c) const
     return Terminal::EEnd;
 }
 
+/* [impl.clang] the template whose requires-clause makes t a candidate of its
+   own there: none for a type of no template parameter, nor for a pointer or
+   reference to an enclosing template's, T_ as in the function's type */
+EntityIndex ItaniumMangler::level_of_type(QualifiedType t) const
+{
+    if (!leveled_template || !analysis.type_depends_on_template_parameter(t))
+        return 0;
+    while (record(t).kind == Type::Kind::Pointer ||
+           record(t).kind == Type::Kind::LvalueReference ||
+           record(t).kind == Type::Kind::RvalueReference)
+        t = record(t).operand;
+    for (const auto &outer : analysis.outer_parameters)
+        if (record(t).kind == Type::Kind::TemplateParameter &&
+            analysis.index_of(outer.stand_in) == record(t).entity)
+            return 0;
+    return leveled_template;
+}
+
 /*
  * [abi:mangling-compression]:
  *

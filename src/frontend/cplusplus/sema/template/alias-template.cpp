@@ -41,7 +41,8 @@ SemanticAnalysis::alias_template_definition(SyntaxRef n, AliasDeclaration alias,
                               "redefinition of a name as a different kind of "
                               "entity",
                               "basic.scope.declarative");
-        if (!same || !same_tokens(function_templates[same].declaration, n))
+        if (!same ||
+            !same_alias(function_templates[same], parameters, n, alias))
             return not_supported_because(
                 n, "temp.alias",
                 "a redeclaration of a name as a different alias template");
@@ -98,6 +99,50 @@ SemanticAnalysis::alias_template_definition(SyntaxRef n, AliasDeclaration alias,
     entity_table[record.entity].access = access;
     entity_table[record.name].access = access;
     return AnalysisResult::WellFormed;
+}
+
+/* whether n redeclares the alias template prior: the same tokens but for
+   default arguments the redeclaration leaves out ([temp.param]/14: "The set
+   of default template-arguments available for use is obtained by merging
+   the default arguments from all prior declarations of the template"; one
+   it adds is not followed) */
+bool SemanticAnalysis::same_alias(const FunctionTemplate &prior,
+                                  const OwnedArray<SyntaxRef> &parameters,
+                                  SyntaxRef n, SyntaxRef alias)
+{
+    if (same_tokens(prior.declaration, n))
+        return true;
+    OwnedArray<SyntaxRef> before;
+    if (template_head_constrained(n) || head_constraint(n) ||
+        template_head_constrained(prior.declaration) ||
+        head_constraint(prior.declaration) ||
+        template_head_parameters(prior.declaration, before, true, true, false,
+                                 true) != AnalysisResult::WellFormed ||
+        before.size() != parameters.size() ||
+        !same_tokens(prior.definition, alias))
+        return false;
+    for (size_t i = 0; i < before.size(); i++) {
+        TemplateParameterParts a, b;
+        if (!template_parameter_form(before[i], a) ||
+            !template_parameter_form(parameters[i], b) ||
+            (b.has_default && !a.has_default))
+            return false;
+        if (a.has_default == b.has_default) {
+            if (!same_tokens(before[i], parameters[i]))
+                return false;
+            continue;
+        }
+        /* (the '=' before the default argument is no part of it) */
+        const TokenIndex first = before[i].first_token();
+        const uint32_t length = first_token(a.default_argument) - 1 - first;
+        if (parameters[i].end_token() - parameters[i].first_token() != length)
+            return false;
+        for (uint32_t t = 0; t < length; t++)
+            if (!same_token_spelling(first + t,
+                                     parameters[i].first_token() + t))
+                return false;
+    }
+    return true;
 }
 
 /*

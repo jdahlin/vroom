@@ -9,12 +9,15 @@ typedef long long Longs __attribute__((vector_size(16)));
 typedef float Floats __attribute__((vector_size(16)));
 typedef int Pair __attribute__((vector_size(8)));
 typedef short Shorts __attribute__((vector_size(8)));
+typedef long long One __attribute__((vector_size(8)));
 
-/* one vector register */
+/* one vector register (vectors of __int128 and _Float16 among them) */
 union Vectors {
     Words w;
     Longs l;
     Floats f;
+    __int128 one __attribute__((vector_size(16)));
+    _Float16 eight __attribute__((vector_size(16)));
 };
 /* two general registers */
 union Integers {
@@ -36,6 +39,11 @@ union Halves {
     Pair p;
     Shorts s;
 };
+/* ... __m64 among them: SSE on Linux */
+union Lone {
+    Pair p;
+    One o;
+};
 /* a vector beside a scalar */
 struct Beside {
     Pair p;
@@ -52,6 +60,7 @@ Integers integers(int a, Integers x, double d, Integers y);
 Reals reals(int a, Reals x, double d, Reals y);
 Low low(int a, Low x, double d, Low y);
 Halves halves(int a, Halves x, double d, Halves y);
+Lone lone(int a, Lone x, double d, Lone y);
 Beside beside(int a, Beside x, double d, Beside y);
 Behind behind(int a, Behind x, double d, Behind y);
 

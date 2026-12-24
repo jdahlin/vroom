@@ -205,7 +205,8 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
         bool in_class = false;
         VTRY_SET(r, allocation_functions(n, AllocationFunction::Delete, c, set,
                                          in_class));
-        bool sized_destroying = false;
+        Optional<sema::Function> sized;
+        bool aligned_destroying = false;
         for (sema::Function f : set) {
             const sema::FunctionType ft = signature(f);
             if (!in_class || ft.parameter_count() < 2 ||
@@ -213,17 +214,24 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
                 continue;
             if (ft.parameter_count() == 2)
                 destroying = f;
+            else if (ft.parameter_count() == 3 &&
+                     ft.parameters()[2].unqualified() ==
+                         type_table.fundamental(size_fundamental_type()))
+                sized = f;
             else
-                sized_destroying = true;
+                aligned_destroying = true;
         }
-        /* (/10's choice among destroying ones by size and alignment is
-           not followed: the one without them is taken, so a sized one is
-           refused only when it is all there is) */
-        if (sized_destroying && !destroying)
+        /* /10.4: "If the deallocation functions have class scope, the one
+           without a parameter of type std::size_t is selected."
+           (/10.3's choice by alignment is not followed: the one without
+           is taken, so an aligned one is refused only when it is all there
+           is) */
+        if (!destroying)
+            destroying = sized;
+        if (aligned_destroying && !destroying)
             return not_supported_because(
                 n, "expr.delete",
-                "a destroying operator delete with a size or alignment "
-                "parameter");
+                "a destroying operator delete with an alignment parameter");
         if (destroying &&
             entity_table[destroying.value()].enclosing != c->scope())
             /* a base class's: the first argument's conversion to the
@@ -249,6 +257,17 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
         OwnedArray<ExpressionMeaning> arguments;
         arguments.append(deleted);
         arguments.append(tag);
+        if (signature(destroying.value()).parameter_count() == 3) {
+            /* /11: the size of the deleted object is its argument */
+            ExpressionMeaning bytes;
+            bytes.type = signature(destroying.value()).parameters()[2];
+            bytes.category = ValueCategory::Prvalue;
+            bytes.evaluation = Constness::Constant;
+            bytes.value = size;
+            bytes.node =
+                expression_node(SemanticNode::Kind::Constant, bytes, at, 0);
+            arguments.append(bytes);
+        }
         ExpressionMeaning call;
         VTRY_SET(r, call_function(n, at, destroying.value(), arguments, call));
         m = ExpressionMeaning();
