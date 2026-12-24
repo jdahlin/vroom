@@ -154,7 +154,8 @@ Reached FunctionLowering::reach(Expression *e)
    or could be one; 0: it is neither */
 Symbol FunctionLowering::shared_symbol(Expression *e)
 {
-    if (CrateLowering::is_place(*e) || e->adjustment != Adjustment::None)
+    if (CrateLowering::is_place(*e) || e->adjustment != Adjustment::None ||
+        program.has_cell(e->type))
         return 0;
     const Symbol constant = constant_of(*e);
     if (constant)
@@ -719,8 +720,6 @@ Value FunctionLowering::evaluate_kind(Expression *e, Value into)
         return evaluate_jump(e);
     case Expression::Kind::Try:
         return evaluate_try(e, into);
-    case Expression::Kind::Macro:
-        return evaluate_macro(e, into);
     case Expression::Kind::Closure:
         return evaluate_closure(e, into);
     }

@@ -153,6 +153,8 @@ struct Type {
     bool is_laying_out = false;
     /* whether it, or a part of it, has a destructor (Program::needs_drop) */
     std::optional<bool> needs_drop;
+    /* whether a part of it is an UnsafeCell (Program::has_cell) */
+    std::optional<bool> has_cell;
     /* a definition's symbol in the object, and the instance whose lowering
        asked for it first (lower.cpp) */
     uint32_t symbol = 0;
@@ -267,7 +269,8 @@ class TypeTable
     Type *resolve(Type *t, bool defaults);
     /* makes a and b the same type by finding their unknowns; false: they
        differ (some may have been found) */
-    bool unify(Type *a, Type *b);
+    /* (a difference that is dropped is a wrong type that nobody reports) */
+    [[nodiscard]] bool unify(Type *a, Type *b);
     /* what was found since a mark is unknown again */
     /* whether an unknown made before the serial was found since mark(): to be
        more than another unknown that stands for as little */

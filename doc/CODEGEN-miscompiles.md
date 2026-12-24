@@ -168,6 +168,28 @@ Template:
 - **Class**: B (two ways to a constant's value) and A (an address was told by its value).
 - **Structure**: a constant has one value, `CrateLowering::constant_symbol`'s.
 
+### 2026-12-24 Rust: an argument is coerced to a type that is not known yet
+- **Symptom**: `{:>5.3}` of a `str` through core's `Formatter::pad` crashed at `-O0`.
+- **Reduced**: `s.get(..i).unwrap_or(&s)`, `s: &str`: a `&&str` was read as a `&str`.
+- **Root cause**: the parameter's type was `<RangeTo as SliceIndex>::Output`, still an unknown
+  when the argument was checked, so it became `&&str`.  When the associated type was found to
+  be `str`, the result of `unify` was dropped.
+- **Why nothing caught it**: a contradiction between types that nobody reports is not seen by
+  a later stage: the lowering takes each expression's own type.
+- **Fix and test**: open associated types are settled before a coercion, and one that differs
+  from what was taken for it is E0308; `run/associated-coercions.rs`.
+- **Class**: A (a failed `unify` was not recorded anywhere).
+- **Structure**: `TypeTable::unify` is `[[nodiscard]]`; the five places that drop its
+  result do so in so many words.
+
+### 2026-12-24 Rust: a closure panics on overflow in a release build
+- **Symptom**: `let c = |x: u8| x + 1;` panics at `-O1` and up, where a function wraps.
+- **Root cause**: "is it a constant's" was asked as "has it no function", and a closure has none.
+- **Why nothing caught it**: the overflow test runs at `-O0` only.
+- **Fix and test**: the question goes to the function around the closure; `run/overflow-wraps.rs`.
+- **Class**: A (absence of one thing read as presence of another).
+- **Structure**: none.
+
 ### 2026-12-24 Rust: a reference to a part of a constant points into a dead frame
 - **Symptom**: `mk().r` printed 23145 at `-O0`, 7 with rustc; right by chance from `-O1`.
 - **Reduced**:

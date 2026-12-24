@@ -491,35 +491,6 @@ struct Arm {
     Expression *body = nullptr;
 };
 
-/* a piece of a format string: text, or an argument and how to write it */
-struct FormatPiece {
-    List<uint8_t> text;
-    bool is_argument = false;
-    uint32_t argument = 0;
-    bool debug = false;
-    Location at;
-    /* the flags as the prelude's __Format takes them (prelude.cpp) */
-    char fill = ' ';
-    char align = 0; /* '<', '^', '>' */
-    char base = 'd';
-    bool plus = false, alternate = false, zero = false;
-    uint32_t width = 0;
-    int32_t precision = -1;
-};
-
-enum class Macro : uint8_t {
-    Print,
-    PrintLine,
-    ErrorPrint,
-    ErrorPrintLine,
-    Panic,
-    Assert,
-    AssertEqual,
-    AssertNotEqual,
-    Write, /* to the formatter `left` */
-    WriteLine,
-};
-
 /* what a `for` goes through */
 enum class LoopSource : uint8_t {
     Range,    /* a..b, a..=b and a.. written there */
@@ -593,12 +564,10 @@ struct Expression {
         Break,
         Continue,
         Try,
-        Macro,
         Closure, /* |parameters| -> annotation { left } */
     };
     Kind kind = Kind::Tuple;
     Operator op = Operator::Add;
-    Macro macro = Macro::Print;
     bool is_mutable = false; /* &mut */
     bool is_unsafe = false;  /* unsafe { } */
     bool is_inclusive = false;
@@ -619,7 +588,6 @@ struct Expression {
     Block *block = nullptr;
     List<Arm> arms;
     List<FieldValue> fields;
-    List<FormatPiece> format;
     List<Parameter> parameters; /* a closure's */
 
     /* result */

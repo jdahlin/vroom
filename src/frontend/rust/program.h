@@ -296,8 +296,10 @@ class Program
                       double &floating);
 
     bool has_destructor(Type *t);
-    bool is_manually_dropped(const Type &t) const;
+    bool is_lang(const Type &t, const char *name) const;
     bool needs_drop(Type *t);
+    /* whether a shared reference to a t may change it */
+    bool has_cell(Type *t);
     bool parts_need_drop(Type *t);
 
     Trait *copy_trait = nullptr, *equal_trait = nullptr, *total_trait = nullptr,

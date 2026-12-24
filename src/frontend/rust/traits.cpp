@@ -126,12 +126,33 @@ bool Program::has_destructor(Type *t)
     return drop_trait && t->is(Type::Kind::Adt) && satisfies(t, *drop_trait);
 }
 
-bool Program::is_manually_dropped(const Type &t) const
+bool Program::is_lang(const Type &t, const char *name) const
 {
     bool found = false;
     for (const LangItem &item : unit.lang_items)
         found = found || (t.is(Type::Kind::Adt) && item.adt == t.adt &&
-                          unit.is_named(item.name, "manually_drop"));
+                          unit.is_named(item.name, name));
+    return found;
+}
+
+bool Program::has_cell(Type *t)
+{
+    if (t->has_cell)
+        return *t->has_cell;
+    bool found = is_lang(*t, "unsafe_cell");
+    if (t->is(Type::Kind::Tuple))
+        for (Type *element : t->arguments)
+            found = found || has_cell(element);
+    if (t->is(Type::Kind::Array))
+        found = has_cell(t->element);
+    if (t->is(Type::Kind::Closure))
+        for (const Capture &c : t->closure->captures)
+            found = found || has_cell(c.type);
+    if (t->is(Type::Kind::Adt))
+        for (const Variant &v : t->adt->variants)
+            for (uint32_t i = 0; i < v.fields.count && !found; i++)
+                found = has_cell(field_type(t, v, i));
+    t->has_cell = found;
     return found;
 }
 
@@ -157,7 +178,8 @@ bool Program::parts_need_drop(Type *t)
     if (t->is(Type::Kind::Closure))
         for (const Capture &c : t->closure->captures)
             found = found || needs_drop(c.type);
-    if (t->is(Type::Kind::Adt) && !t->adt->is_union && !is_manually_dropped(*t))
+    if (t->is(Type::Kind::Adt) && !t->adt->is_union &&
+        !is_lang(*t, "manually_drop"))
         for (const Variant &v : t->adt->variants)
             for (uint32_t i = 0; i < v.fields.count && !found; i++)
                 found = needs_drop(field_type(t, v, i));
@@ -393,7 +415,8 @@ Match Program::match_bounds(const TraitRef &wanted, bool commits,
         return Match::None;
     by = chosen;
     for (uint32_t i = 0; commits && i < wanted.arguments.count; i++)
-        types.unify(by->trait.arguments[i], wanted.arguments[i]);
+        static_cast<void>(
+            types.unify(by->trait.arguments[i], wanted.arguments[i]));
     if (!commits)
         types.undo(before);
     return Match::One;
@@ -891,7 +914,9 @@ Match Program::satisfies(const TraitRef &wanted, bool commits)
     case Marker::CloneParts:
         return match_if(parts_satisfy(t, *clone_trait, derive::Clone));
     case Marker::DebugParts:
-        return match_if(parts_satisfy(t, *debug_trait, derive::Debug));
+        /* (tuples and arrays have impls in the library) */
+        return match_if(t->is(Type::Kind::Adt) &&
+                        parts_satisfy(t, *debug_trait, derive::Debug));
     case Marker::None:
         return find_impl(wanted, commits, found);
     }

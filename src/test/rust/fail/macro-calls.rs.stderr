@@ -79,7 +79,7 @@ macro-calls.rs:37:38: error: format argument must be a string literal
 macro-calls.rs:38:40: error: expected a literal
    38 | fn literal() { let s = 1; concat!("a", s); }
       |                                        ^
-macro-calls.rs:39:23: error: the macro `println!` is not supported here yet
+macro-calls.rs:39:23: error: expected `an identifier`, found `an integer`
    39 | fn in_type() { let x: println!() = 1; }
       |                       ^
 macro-calls.rs:6:41: error: a crate whose macros write this much is not supported yet

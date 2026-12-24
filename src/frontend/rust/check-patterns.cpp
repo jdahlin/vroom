@@ -394,7 +394,8 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
             OwnedArray<Type *> elements;
             for (uint32_t i = 0; i < p->fields.count; i++)
                 elements.append(types.unknown());
-            types.unify(type, types.tuple(unit.pool.list(elements)));
+            static_cast<void>(
+                types.unify(type, types.tuple(unit.pool.list(elements))));
             type = TypeTable::known(type);
             p->type = type;
         }

@@ -130,6 +130,13 @@ bool Checker::coerce(Expression *e, Type *to)
 {
     Type *from = TypeTable::known(e->type);
     to = TypeTable::known(to);
+    /* (what an associated type is, or refers to, says whether e is
+       dereferenced first) */
+    if (!program.projections.empty()) {
+        to = settled(to);
+        if (to->is(Type::Kind::Reference))
+            settled(to->element);
+    }
     e->is_reborrowed = from->is_mutable && to->is(Type::Kind::Reference) &&
                        from->is(Type::Kind::Reference);
     if (from == to)
@@ -876,8 +883,9 @@ Type *Checker::check_try(Expression *e)
     if (is_known && returned->is_open()) {
         /* (a closure's: what `?` returns says it) */
         std::array<Type *, 2> arguments = {types.unknown(), types.unknown()};
-        types.unify(returned, types.adt(t->adt, {.items = arguments.data(),
-                                                 .count = t->arguments.count}));
+        static_cast<void>(types.unify(
+            returned, types.adt(t->adt, {.items = arguments.data(),
+                                         .count = t->arguments.count})));
         returned = TypeTable::known(result);
     }
     if (is_known && returned->is(Type::Kind::Adt) && returned->adt == t->adt) {
@@ -929,54 +937,6 @@ void Checker::convert_error(Expression *e, Type *error, Type *to)
                from.c_str(), into.c_str());
 }
 
-Type *Checker::check_macro(Expression *e)
-{
-    switch (e->macro) {
-    case Macro::Assert:
-        demand(e->left, types.boolean);
-        break;
-    case Macro::AssertEqual:
-    case Macro::AssertNotEqual: {
-        Type *left = check(e->left, nullptr);
-        check(e->right, left);
-        if (!coerce(e->right, left))
-            mismatch(e->right->at, left, e->right->type);
-        break;
-    }
-    case Macro::Write:
-    case Macro::WriteLine: {
-        e->peeled = 0;
-        Type *t = peel(check(e->left, nullptr), e->peeled);
-        if (t != program.prelude_type("Formatter", {}))
-            unit.unsupported(e->left->at,
-                             "writing to anything but a `Formatter`");
-        break;
-    }
-    default:
-        break;
-    }
-    bool ends = ended;
-    for (Expression *item : e->items)
-        check(item, nullptr);
-    /* (an assertion's message is not always made) */
-    if (e->macro == Macro::Assert || e->macro == Macro::AssertEqual ||
-        e->macro == Macro::AssertNotEqual)
-        ended = ends;
-    switch (e->macro) {
-    case Macro::Panic:
-        return types.never;
-    case Macro::Write:
-    case Macro::WriteLine: {
-        std::array<Type *, 2> arguments = {types.unit_type,
-                                           program.prelude_type("Error", {})};
-        return types.adt(program.lang_adt("result_type"),
-                         {.items = arguments.data(), .count = 2});
-    }
-    default:
-        return types.unit_type;
-    }
-}
-
 /* ---- all of them ---- */
 
 Type *Checker::check_integer(Expression *e, Type *expected)
@@ -1011,6 +971,7 @@ Type *Checker::check(Expression *e, Type *expected)
         return e->type;
     }
     expressions.append(e);
+    reached = e->at;
     depth++;
     e->type = check_kind(e, expected);
     depth--;
@@ -1180,8 +1141,6 @@ Type *Checker::check_kind(Expression *e, Type *expected)
         return check_jump(e);
     case Expression::Kind::Try:
         return check_try(e);
-    case Expression::Kind::Macro:
-        return check_macro(e);
     case Expression::Kind::Closure:
         return check_closure(e, expected);
     }

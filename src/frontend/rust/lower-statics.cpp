@@ -548,19 +548,20 @@ Symbol CrateLowering::static_symbol(Constant &c)
         c.symbol = object.declare_data(name, layout.size, layout.align);
         return c.symbol;
     }
+    const bool is_constant = !c.is_mutable && !program.has_cell(c.type);
     StaticData data;
     data.is_run = true;
     resize_to_zeros(data, std::max<uint64_t>(layout.size, 1));
     /* (its value may have its own address, but not read it) */
     c.symbol = object.begin_data(name, data.bytes.size(), layout.align,
                                  c.visibility.is_public() || c.keeps_name,
-                                 !c.is_mutable);
+                                 is_constant);
     open_statics.append(&c);
     if (!ready(c) || !write_static(*c.value, c.type, 0, data))
         program.unit.unsupported(c.value->at,
                                  "this expression as a static's value");
     open_statics.resize(open_statics.size() - 1);
-    object.end_data(c.symbol, data, !c.is_mutable);
+    object.end_data(c.symbol, data, is_constant);
     return c.symbol;
 }
 

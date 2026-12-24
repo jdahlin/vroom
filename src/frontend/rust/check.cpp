@@ -32,6 +32,7 @@ void Checker::enter(const Environment &in)
     locals.resize(0);
     open_instances.resize(0);
     program.projections.resize(0);
+    contradictions.resize(0);
     irrefutable.resize(0);
     closures.resize(0);
     hidden.resize(0);
@@ -337,7 +338,7 @@ bool Checker::may_be_in_union(Type *t) const
     }
     if (t->is(Type::Kind::Reference))
         return true;
-    return program.is_manually_dropped(*t) || program.is_copy(t);
+    return program.is_lang(*t, "manually_drop") || program.is_copy(t);
 }
 
 /* what may be the type of a const parameter (reference.items.generics.const) */
@@ -509,6 +510,13 @@ void Checker::unsatisfied(Location at, const Unmet &missing)
         require_size(at, missing.trait.self());
         return;
     }
+    if (&t == program.display_trait || &t == program.debug_trait) {
+        Spelled spelled(types, missing.trait.self());
+        unit.error(at, "E0277", "`%s` doesn't implement `%.*s`",
+                   spelled.c_str(), unit.length_of(t.name),
+                   unit.text_of(t.name));
+        return;
+    }
     Spelled spelled(types, missing.trait);
     unit.error(at, "E0277", "the trait bound `%s` is not satisfied",
                spelled.c_str());
@@ -628,9 +636,11 @@ void Checker::finish_cast(Expression *e)
         good = from_integer || is_thin_pointer(from) ||
                from.is(Type::Kind::Pointer) || from.is(Type::Kind::Function);
     else if (to.is(Type::Kind::Pointer) && from.is(Type::Kind::Pointer))
-        good = to.element->is_unsized() && from.element->is_unsized() &&
-               to.element->is(Type::Kind::Object) ==
-                   from.element->is(Type::Kind::Object);
+        /* (what stands for a parameter is checked for each instance) */
+        good = to.element->is(Type::Kind::Parameter) ||
+               (to.element->is_unsized() && from.element->is_unsized() &&
+                to.element->is(Type::Kind::Object) ==
+                    from.element->is(Type::Kind::Object));
     /* (a reference's coercion to the pointer has been tried) */
     if (from.is(Type::Kind::Reference))
         good = false;
@@ -686,40 +696,6 @@ void Checker::finish_operator(Expression *e)
                spelling, spelled.c_str());
 }
 
-void Checker::finish_macro(Expression *e)
-{
-    if (e->macro == Macro::AssertEqual || e->macro == Macro::AssertNotEqual) {
-        Type *t = used_type(e->left);
-        for (const Trait *trait : {program.equal_trait, program.debug_trait}) {
-            if (program.satisfies(t, *trait))
-                continue;
-            Spelled spelled(types, t);
-            unit.error(e->left->at, "E0277", "`%s` doesn't implement `%.*s`",
-                       spelled.c_str(), unit.length_of(trait->name),
-                       unit.text_of(trait->name));
-        }
-    }
-    for (const FormatPiece &piece : e->format) {
-        if (!piece.is_argument)
-            continue;
-        Type *t = used_type(e->items[piece.argument]);
-        const Trait *trait = program.display_trait;
-        if (piece.debug)
-            trait = program.debug_trait;
-        uint32_t count = 0;
-        Type *number = peel(t, count);
-        if (piece.base != 'd' && !number->is(Type::Kind::Integer)) {
-            unit.error(piece.at, "E0277",
-                       "only an integer can be written in this base");
-        } else if (!program.satisfies(t, *trait)) {
-            Spelled spelled(types, t);
-            unit.error(e->items[piece.argument]->at, "E0277",
-                       "`%s` doesn't implement `%.*s`", spelled.c_str(),
-                       unit.length_of(trait->name), unit.text_of(trait->name));
-        }
-    }
-}
-
 void Checker::finish_expression(Expression *e)
 {
     finish_closure_use(e);
@@ -757,9 +733,6 @@ void Checker::finish_expression(Expression *e)
     case Expression::Kind::MethodCall:
         if (e->callee)
             finish_call(e);
-        return;
-    case Expression::Kind::Macro:
-        finish_macro(e);
         return;
     case Expression::Kind::Repeat:
         if ((e->type->length > 1 ||
@@ -881,8 +854,9 @@ bool Checker::settle_once()
         Match match = program.project(p.from, p.name, found);
         if (match == Match::Several)
             program.projections[kept++] = p;
-        else if (found)
-            types.unify(p.result, found);
+        else if (found && !types.unify(p.result, found))
+            contradictions.append(
+                {.expected = p.result, .found = found, .at = reached});
     }
     program.projections.resize(kept);
     return types.found_older(before, serial);
@@ -1058,6 +1032,10 @@ bool Checker::finish(uint32_t errors_before)
         if (patterns_cover(program, one, t, missing) != Coverage::All)
             unit.error(p->at, "E0005", "refutable pattern in local binding");
     }
+    /* (most of them are a bound's too, which says more) */
+    for (const Contradiction &c : contradictions)
+        if (unit.errors == errors_before)
+            mismatch(c.at, c.expected, c.found);
     if (unit.errors != errors_before)
         return false;
     erase_closures();

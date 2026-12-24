@@ -195,6 +195,8 @@ class FunctionLowering
     /* (a constant's value overflows at every level) */
     static bool is_of_constant(const Type *definition)
     {
+        while (definition && definition->is(Type::Kind::Closure))
+            definition = definition->closure->in;
         return !definition || !definition->function ||
                definition->function->constant;
     }
@@ -363,18 +365,8 @@ class FunctionLowering
     Value order_parts(const Trait &trait, Type *made, Type *t,
                       const Value *arguments, Value into);
     void clone_parts(Type *t, Value from, Value into);
-    /* whether every part was written */
-    Value format_parts(Type *t, Value x, Value formatter);
-    /* a call of f, Display's or Debug's fmt; goes to failed on its Err */
-    void format_value(Function *f, Type *t, Value address, Value formatter,
-                      Label failed);
-    void format_field(Type *t, Value address, Value formatter, Label failed);
-    void write_text(Value formatter, const char *s);
-    void write_name(Value formatter, Name name);
-    Value evaluate_macro(Expression *e, Value into);
-    void format_pieces(const Expression *e, const OwnedArray<Value> &arguments,
-                       Value formatter, Label failed);
-    void assertion(Expression *e);
+    Value format_parts(Type *t, Value x, Value formatter, Value into);
+    void append_name(Name name, OwnedArray<uint8_t> &out) const;
 
     CrateLowering &crate;
     Program &program;

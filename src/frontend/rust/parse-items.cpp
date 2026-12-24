@@ -250,8 +250,8 @@ void Parser::attribute(Attributes &given)
         expect(TokenKind::LeftParenthesis);
         given.is_c = at_word("C");
         /* (a type of core's that is laid out in a way of its own) */
-        if (scope->in_core && at_word("simd")) {
-            /* (only its alignment differs) */
+        if (scope->in_core && (at_word("simd") || at_word("no_niche"))) {
+            /* (only simd's alignment differs) */
         } else if (scope->in_core && !given.is_c && !at_word("transparent")) {
             given.is_left_out = true;
             skip_attribute_arguments();
@@ -791,6 +791,11 @@ void Parser::external_block()
             continue;
         }
         Visibility visible = visibility();
+        /* (an extern type is only pointed to) */
+        if (scope->in_core && take(TokenKind::Type)) {
+            structure(visible, {}, false);
+            continue;
+        }
         bool is_safe = at_word("safe");
         if (is_safe || at(TokenKind::Unsafe))
             advance();

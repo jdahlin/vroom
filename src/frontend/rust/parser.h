@@ -48,6 +48,9 @@ struct UnreadBody {
 
 class Parser
 {
+    friend class FormatParser;
+    friend class FormatSpecs;
+
   public:
     /* the text is all of `into`'s.  includer: the parser of the file whose
        `mod` this one is, or null */
@@ -208,10 +211,20 @@ class Parser
     Expression *built_in_macro(Path *name);
     Expression *token_macro(Name macro, TokenKind end, Expression *call);
     Expression *concatenated(Expression *call, TokenKind end);
-    Expression *unless_optimized(Expression *call);
     void unknown_macro(const Path &name);
-    Expression *format_arguments(Expression *call);
-    Expression *panic_with(Expression *call, const char *text);
+
+    /* ---- format_args! (parse-format.cpp) ---- */
+    Expression *format_arguments(Location call, bool ends_line);
+    Expression *name_expression(Name name, Location where);
+    Path *library_path(std::string_view text, Location where);
+    Expression *library_call(std::string_view path, Location where,
+                             const OwnedArray<Expression *> &arguments);
+    Expression *borrowed(Expression *e);
+    Expression *borrowed_array(const OwnedArray<Expression *> &elements,
+                               Location where);
+    Expression *number_expression(Bits value, Location where);
+    Expression *string_expression(List<uint8_t> text, Location where);
+
     Block *block();
     void statement(OwnedArray<Statement> &out, Expression *&tail);
     void expression_statement(OwnedArray<Statement> &out, Expression *&tail);
@@ -292,13 +305,6 @@ class Parser
        and nothing is defined */
     bool matching = false;
 };
-
-/* a format string's pieces (alloc::fmt), its arguments' names added to
-   `arguments` as paths where `{name}` is none of `names` */
-List<FormatPiece> parse_format(Unit &unit, Module *scope, const Token &string,
-                               const OwnedArray<Name> &names,
-                               OwnedArray<Expression *> &arguments,
-                               const char *&refused);
 
 } // namespace rust
 #endif

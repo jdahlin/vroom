@@ -85,7 +85,6 @@ class Checker
     void reveal();
     bool finish(uint32_t errors_before);
     void finish_expression(Expression *e);
-    void finish_macro(Expression *e);
     void finish_cast(Expression *e);
     void finish_operator(Expression *e);
     void finish_call(Expression *e);
@@ -136,7 +135,6 @@ class Checker
     Type *check_struct(Expression *e, Type *expected);
     Type *check_try(Expression *e);
     void convert_error(Expression *e, Type *error, Type *to);
-    Type *check_macro(Expression *e);
     bool is_place(const Expression *e) const;
     void require_mutable(Expression *e, Location at);
     void check_matched(Expression *e, Pattern *p, Type *t);
@@ -233,6 +231,14 @@ class Checker
     Type *closure = nullptr;
     OwnedArray<Type *> closures;
     OwnedArray<Hidden> hidden;
+    /* an associated type that is not what was taken for it */
+    struct Contradiction {
+        Type *expected = nullptr, *found = nullptr;
+        Location at;
+    };
+    OwnedArray<Contradiction> contradictions;
+    /* the expression checked last */
+    Location reached;
     OwnedArray<Local *> scope;
     OwnedArray<Expression *> expressions;
     /* instances whose arguments are not all known yet */

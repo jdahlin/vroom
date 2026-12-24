@@ -410,7 +410,7 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
         clone_parts(t, arguments[0], into);
         return load(t, into);
     case Intrinsic::FormatParts:
-        return format_parts(t, arguments[0], arguments[1]);
+        return format_parts(t, arguments[0], arguments[1], into);
     case Intrinsic::SizeOfValue:
     case Intrinsic::AlignOfValue: {
         const bool wants_size =
@@ -650,271 +650,71 @@ void FunctionLowering::clone_parts(Type *t, Value from, Value into)
     }
 }
 
-void FunctionLowering::write_text(Value formatter, const char *s)
+/* f.debug_struct(name)...finish(): what derive(Debug) writes of x, a t */
+Value FunctionLowering::format_parts(Type *t, Value x, Value formatter,
+                                     Value into)
 {
-    std::array<Value, 2> arguments = {formatter, text(s)};
-    call_prelude("__write", arguments.data());
-}
-
-void FunctionLowering::write_name(Value formatter, Name name)
-{
-    OwnedArray<uint8_t> bytes;
-    for (int i = 0; i < unit.length_of(name); i++)
-        bytes.append(static_cast<uint8_t>(unit.text_of(name)[i]));
-    std::array<Value, 2> arguments = {
-        formatter, text({.items = bytes.data(), .count = bytes.size()})};
-    call_prelude("__write", arguments.data());
-}
-
-void FunctionLowering::format_value(Function *f, Type *t, Value address,
-                                    Value formatter, Label failed)
-{
-    std::array<Value, 2> arguments = {address, formatter};
-    Type *definition = types.definition(f, {.items = &t, .count = 1});
-    Value made = call_function(definition, arguments.data(), {});
-    /* enum Result { Ok(T), Err(E) } */
-    Label good = b.label();
-    b.branch_if(load_tag(program.signature_of(definition).result, made), failed,
-                good);
-    b.place(good);
-}
-
-void FunctionLowering::format_field(Type *t, Value address, Value formatter,
-                                    Label failed)
-{
-    format_value(program.debug_trait->functions[0], t, address, formatter,
-                 failed);
-}
-
-/* Name, Name(a, b), Name { x: a, y: b }, (a, b) */
-Value FunctionLowering::format_parts(Type *t, Value x, Value formatter)
-{
-    Value made = slot_of(types.boolean);
-    store_scalar(Scalar::Bool, made, b.integer(vir::Type::I32, 0));
-    Label end = b.label(), failed = b.label();
-    if (t->is(Type::Kind::Array)) {
-        format_field(types.slice(t->element),
-                     make_fat(x, size_constant(t->length), {}), formatter,
-                     failed);
-        store_scalar(Scalar::Bool, made, b.integer(vir::Type::I32, 1));
-        b.branch(failed);
-        b.place(failed);
-        return load_scalar(Scalar::Bool, made);
-    }
+    Label end = b.label();
     const Layout &layout = program.layout_of(t);
-    bool is_tuple = t->is(Type::Kind::Tuple);
+    Type *object = types.object(program.debug_trait, {});
+    if (!into.id)
+        into = slot_of(program
+                           .signature_of(types.definition(
+                               program.prelude_function("__debug_parts"), {}))
+                           .result);
     Value tag;
-    if (!is_tuple && t->adt->is_enum && layout.size)
+    if (t->adt->is_enum && layout.size)
         tag = load_tag(t, x);
+    constexpr uint32_t word = 8, reference = 2 * word;
     for (uint32_t n = 0; n < layout.variants.count; n++) {
         const List<FieldLayout> &fields = layout.variants[n];
-        const Variant *v = nullptr;
-        if (!is_tuple)
-            v = &t->adt->variants[n];
+        const Variant &v = t->adt->variants[n];
+        OwnedArray<uint8_t> name;
+        append_name(v.name, name);
         Label next = b.label();
         if (tag.id)
-            test(b.compare(Compare::Eq, tag, b.integer(tag.type, v->value),
+            test(b.compare(Compare::Eq, tag, b.integer(tag.type, v.value),
                            false),
                  next);
-        if (v)
-            write_name(formatter, v->name);
-        bool is_named = v && v->shape == Variant::Shape::Named;
-        bool has_parentheses = is_tuple || v->shape == Variant::Shape::Tuple;
-        if (has_parentheses)
-            write_text(formatter, "(");
-        else if (is_named && !fields.empty())
-            write_text(formatter, " { ");
+        const bool is_named = v.shape == Variant::Shape::Named;
+        const uint32_t size = std::max(fields.count, 1u) * reference;
+        const Value names = b.slot(size, word), values = b.slot(size, word);
         for (uint32_t i = 0; i < fields.count; i++) {
-            if (i)
-                write_text(formatter, ", ");
-            if (is_named) {
-                write_name(formatter, v->fields[i].name);
-                write_text(formatter, ": ");
-            }
-            format_field(fields[i].type,
-                         b.offset(x, static_cast<int64_t>(fields[i].offset)),
-                         formatter, failed);
+            const Value from =
+                b.offset(x, static_cast<int64_t>(fields[i].offset));
+            unsize(from, fields[i].type, object,
+                   b.offset(values, int64_t{i} * reference));
+            if (!is_named)
+                continue;
+            OwnedArray<uint8_t> field;
+            append_name(v.fields[i].name, field);
+            make_fat(b.symbol_address(crate.object.string(
+                         {.items = field.data(), .count = field.size()})),
+                     size_constant(field.size()),
+                     b.offset(names, int64_t{i} * reference));
         }
-        if (is_tuple && fields.count == 1)
-            write_text(formatter, ",");
-        if (has_parentheses)
-            write_text(formatter, ")");
-        else if (is_named && !fields.empty())
-            write_text(formatter, " }");
+        uint32_t named = 0;
+        if (is_named)
+            named = fields.count;
+        const std::array<Value, 4> arguments = {
+            formatter, text({.items = name.data(), .count = name.size()}),
+            make_fat(names, size_constant(named), {}),
+            make_fat(values, size_constant(fields.count), {})};
+        call_prelude("__debug_parts", arguments.data(), into);
         b.branch(end);
         b.place(next);
     }
-    b.place(end);
-    store_scalar(Scalar::Bool, made, b.integer(vir::Type::I32, 1));
-    b.branch(failed);
-    b.place(failed);
-    return load_scalar(Scalar::Bool, made);
-}
-
-/* ---- macros ---- */
-
-/* the flags __Formatter::options has, as the prelude's names */
-namespace format_flag
-{
-constexpr uint32_t Left = 1, Center = 2, Right = 3, Plus = 4, Alternate = 8,
-                   Zero = 16;
-constexpr uint32_t BaseShift = 8;
-} // namespace format_flag
-
-static uint32_t flags_of(const FormatPiece &piece)
-{
-    uint32_t flags = static_cast<uint32_t>(piece.base)
-                     << format_flag::BaseShift;
-    if (piece.align == '<')
-        flags |= format_flag::Left;
-    else if (piece.align == '^')
-        flags |= format_flag::Center;
-    else if (piece.align == '>')
-        flags |= format_flag::Right;
-    if (piece.plus)
-        flags |= format_flag::Plus;
-    if (piece.alternate)
-        flags |= format_flag::Alternate;
-    if (piece.zero)
-        flags |= format_flag::Zero;
-    return flags;
-}
-
-/* arguments: a reference to each of e's items; goes to failed at the first
-   that returns Err */
-void FunctionLowering::format_pieces(const Expression *e,
-                                     const OwnedArray<Value> &arguments,
-                                     Value formatter, Label failed)
-{
-    for (const FormatPiece &piece : e->format) {
-        if (!piece.is_argument) {
-            if (piece.text.empty())
-                continue;
-            std::array<Value, 2> written = {formatter, text(piece.text)};
-            call_prelude("__write", written.data());
-            continue;
-        }
-        std::array<Value, 5> options = {
-            formatter,
-            b.integer(vir::Type::I32, static_cast<unsigned char>(piece.fill)),
-            b.integer(vir::Type::I32, flags_of(piece)),
-            size_constant(piece.width),
-            b.integer(vir::Type::I32, piece.precision)};
-        call_prelude("__set_options", options.data());
-        Type *t = used_type(e->items[piece.argument]);
-        Function *fmt = program.display_trait->functions[0];
-        if (piece.debug)
-            fmt = program.debug_trait->functions[0];
-        format_value(fmt, t, arguments[piece.argument], formatter, failed);
-    }
-}
-
-void FunctionLowering::assertion(Expression *e)
-{
-    Label good = b.label(), bad = b.label(), failed = b.label();
-    Value left, right;
-    Type *t = nullptr;
-    if (e->macro == Macro::Assert) {
-        condition(e->left, good, bad);
-    } else {
-        t = used_type(e->left);
-        left = borrow(e->left, false, {});
-        right = borrow(e->right, false, {});
-        Value equal = equals(types.reference(t, false), left, right);
-        if (e->macro == Macro::AssertEqual)
-            b.branch_if(equal, good, bad);
-        else
-            b.branch_if(equal, bad, good);
-    }
-    b.place(bad);
-    OwnedArray<Value> arguments;
-    for (Expression *item : e->items)
-        arguments.append(borrow(item, false, {}));
-    Value where = place_text(e->at);
-    Value formatter = call_prelude("__open_panic", &where);
-    if (e->macro != Macro::Assert) {
-        if (e->macro == Macro::AssertEqual)
-            write_text(formatter, "assertion `left == right` failed");
-        else
-            write_text(formatter, "assertion `left != right` failed");
-        if (!e->format.empty())
-            write_text(formatter, ": ");
-    }
-    format_pieces(e, arguments, formatter, failed);
-    if (e->macro != Macro::Assert) {
-        write_text(formatter, "\n  left: ");
-        format_field(t, left, formatter, failed);
-        write_text(formatter, "\n right: ");
-        format_field(t, right, formatter, failed);
-    }
-    b.branch(failed);
-    b.place(failed);
-    call_prelude("__close_panic", nullptr);
-    b.place(good);
-}
-
-Value FunctionLowering::evaluate_macro(Expression *e, Value into)
-{
-    if (e->macro == Macro::Assert || e->macro == Macro::AssertEqual ||
-        e->macro == Macro::AssertNotEqual) {
-        assertion(e);
-        return {};
-    }
-    Value written;
-    if (e->macro == Macro::Write || e->macro == Macro::WriteLine) {
-        Type *t = nullptr;
-        written = reach_through(e->left, e->peeled, t).address;
-    }
-    OwnedArray<Value> arguments;
-    for (Expression *item : e->items)
-        arguments.append(borrow(item, false, {}));
-    if (b.is_terminated())
-        return anything(e->type, into);
-    Value formatter;
-    Label failed = b.label(), end = b.label();
-    switch (e->macro) {
-    case Macro::Panic: {
-        Value where = place_text(e->at);
-        formatter = call_prelude("__open_panic", &where);
-        format_pieces(e, arguments, formatter, failed);
-        b.branch(failed);
-        b.place(failed);
-        return call_prelude("__close_panic", nullptr);
-    }
-    case Macro::Write:
-    case Macro::WriteLine:
-        /* (the options are this call's own, on the same stream) */
-        formatter = call_prelude("__reopen", &written);
-        break;
-    default: {
-        int64_t stream = 1;
-        if (e->macro == Macro::ErrorPrint || e->macro == Macro::ErrorPrintLine)
-            stream = 2;
-        Value number = b.integer(vir::Type::I32, stream);
-        formatter = call_prelude("__open", &number);
-        break;
-    }
-    }
-    format_pieces(e, arguments, formatter, failed);
-    if (e->macro == Macro::PrintLine || e->macro == Macro::ErrorPrintLine ||
-        e->macro == Macro::WriteLine)
-        write_text(formatter, "\n");
-    if (!written.id) {
+    /* (an enum without variants) */
+    if (!b.is_terminated())
         b.branch(end);
-        b.place(failed);
-        Value where = place_text(e->at);
-        call_prelude("__print_failed", &where);
-        b.place(end);
-        return {};
-    }
-    if (!into.id)
-        into = slot_of(e->type);
-    call_prelude("__written", nullptr, into);
-    b.branch(end);
-    b.place(failed);
-    call_prelude("__not_written", nullptr, into);
     b.place(end);
     return into;
+}
+
+void FunctionLowering::append_name(Name name, OwnedArray<uint8_t> &out) const
+{
+    for (int i = 0; i < unit.length_of(name); i++)
+        out.append(static_cast<uint8_t>(unit.text_of(name)[i]));
 }
 
 } // namespace rust

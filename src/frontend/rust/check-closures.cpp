@@ -123,7 +123,7 @@ Type *Checker::check_closure(Expression *e, Type *expected)
             t = program.convert(*p.type, environment);
         /* (one that disagrees is reported by the bound) */
         if (t && wanted.parameters.count)
-            types.unify(t, wanted.parameters[i]);
+            static_cast<void>(types.unify(t, wanted.parameters[i]));
         if (!t && wanted.parameters.count)
             t = wanted.parameters[i];
         if (!t)
@@ -157,7 +157,7 @@ void Checker::settle_results()
         const ClosureType &c = *t->closure;
         if (TypeTable::known(c.result)->is_open() &&
             TypeTable::known(c.expression->left->type)->is(Type::Kind::Never))
-            types.unify(c.result, types.unit_type);
+            static_cast<void>(types.unify(c.result, types.unit_type));
     }
 }
 
@@ -451,17 +451,6 @@ void CaptureWalk::value(Expression *e)
         place(e->left, use);
         return;
     }
-    case Expression::Kind::Macro:
-        /* (what is written or compared is borrowed) */
-        for (Expression *part : {e->left, e->right})
-            if (part &&
-                (e->macro == Macro::Write || e->macro == Macro::WriteLine))
-                through(part, e->peeled, Use::Write);
-            else if (part)
-                place(part, Use::Read);
-        for (Expression *item : e->items)
-            place(item, Use::Read);
-        return;
     default:
         break;
     }
