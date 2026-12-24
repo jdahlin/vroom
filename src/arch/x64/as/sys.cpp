@@ -88,6 +88,7 @@ VPRIV int x64_i_zero(as::Context *a, char *mn, as::XOp *o, int nops)
             {.n = "cdq", .b = {0x99}, .k = 1},
             {.n = "cltd", .b = {0x99}, .k = 1},
             {.n = "cqto", .b = {0x48, 0x99}, .k = 2},
+            {.n = "cqo", .b = {0x48, 0x99}, .k = 2},
             {.n = "cltq", .b = {0x48, 0x98}, .k = 2},
             {.n = "cwtl", .b = {0x98}, .k = 1},
             {.n = "cwtd", .b = {0x66, 0x99}, .k = 2},
