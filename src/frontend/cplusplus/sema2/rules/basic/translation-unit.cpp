@@ -38,6 +38,7 @@ void DeclarationRules::translation_unit(syntax::TranslationUnit written)
             declaration(d);
     }
     TemplateRules(context).define_used();
+    ConstantExpressionRules(context).check_addressed(none_value);
     ConstantExpressionRules(context).check_awaited();
     LinkageRules(context).check_used();
 }

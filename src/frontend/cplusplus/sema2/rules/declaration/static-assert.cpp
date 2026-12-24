@@ -233,6 +233,7 @@ Checked DeclarationRules::static_assert_holds(StaticAssertDeclaration written,
 {
     SyntaxElement condition = syntax::static_assert_condition(written);
     InitializationRules initialization(context);
+    ConstantExpressionRules(context).constant_evaluated(analysed);
     Expression converted = analysed;
     if (!analysed.type().is_arithmetic()) {
         /* a class, an enumeration, a pointer, a pointer to member or

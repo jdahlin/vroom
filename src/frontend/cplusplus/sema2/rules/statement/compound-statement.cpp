@@ -5,6 +5,7 @@
  *         { statement-seq_opt }
  */
 #include "../../context/statement-nodes.h"
+#include "../expression/constant-expression.h"
 #include "../template/implied-checks.h"
 #include "statements.h"
 
@@ -71,13 +72,6 @@ StatementRules::compound_statement(syntax::CompoundStatement written,
             Expression held = checks.requires_expression(at);
             statements.append(new (context) StaticAssertNode(at, held, 0));
         }
-        /* (a static_assert that failed changes nothing of what the function
-           computes: it is defined for the constant expressions that call
-           it) */
-        if (!analysed && analysed.failure().why == Failure::Diagnosed &&
-            !context.is_trapping() &&
-            StaticAssertDeclaration::accepts(s.kind()))
-            continue;
         /* [impl.clang]: a template's definition is without its ill-formed
            expression statements, and instantiated so (a constexpr
            function's is in no constant expression) */
@@ -103,6 +97,9 @@ StatementRules::compound_statement(syntax::CompoundStatement written,
     }
     bool of_function =
         context.scope().enclosing()->kind() == ScopeKind::FunctionParameters;
+    if (of_function)
+        ConstantExpressionRules(context).check_addressed(
+            context.enclosing_function());
     if (failed) {
         /* (a statement expression's value, for its own refusals) */
         if (last && failed.failed().why == Failure::Unsupported)

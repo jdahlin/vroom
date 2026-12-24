@@ -40,6 +40,9 @@ sema2-immediate-implicit-constructors.cpp:5:15: note: declared here
 sema2-immediate-implicit-constructors.cpp:29:12: error: call to consteval function 'List' is not a constant expression [expr.const]
 sema2-immediate-implicit-constructors.cpp:6:23: note: undefined function 'allocate' cannot be used in a constant expression
 sema2-immediate-implicit-constructors.cpp:5:15: note: declared here
+sema2-immediate-implicit-constructors.cpp:30:72: error: call to immediate function 'Base::Base' is not a constant expression [expr.const]
+sema2-immediate-implicit-constructors.cpp:6:23: note: undefined function 'allocate' cannot be used in a constant expression
+sema2-immediate-implicit-constructors.cpp:5:15: note: declared here
 sema2-immediate-implicit-constructors.cpp:31:19: error: call to consteval function 'Parentheses' is not a constant expression [expr.const]
 sema2-immediate-implicit-constructors.cpp:6:23: note: undefined function 'allocate' cannot be used in a constant expression
 sema2-immediate-implicit-constructors.cpp:5:15: note: declared here

@@ -646,6 +646,7 @@ EnumerationDefinition::initialized(Expression analysed,
                                   prvalue.type(), Type::fundamental(*fixed));
     }
     InitializationRules initialization(context);
+    ConstantExpressionRules(context).constant_evaluated(prvalue);
     auto constant = initialization.constant_value(prvalue);
     if (!constant)
         return constant.failure();

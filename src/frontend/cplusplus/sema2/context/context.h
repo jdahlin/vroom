@@ -1705,6 +1705,10 @@ class Context : public Diagnostics
         bool checked = false;
     };
     OwnedArray<AwaitedImmediate> awaited_immediates;
+    /* [expr.prim.id]/3: names of immediate functions, their address taken,
+       that no immediate invocation or constant expression around them has
+       taken yet: until the end of the function's body */
+    OwnedArray<AwaitedImmediate> addressed_immediates;
     /* those from `first` on are of the default argument `value` */
     void invocations_of_argument(uint32_t first, Expression value);
 

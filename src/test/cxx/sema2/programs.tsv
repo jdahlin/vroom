@@ -1153,6 +1153,7 @@ expr.cond-constant-operands-condition-symbols	compiles
 expr.cond-converting-constructor-template	compiles
 expr.cond-noexcept-function-lvalues	compiles
 expr.const-addr-specialization-lambda	compiles
+expr.const-address-of-immediate-function	compiles
 expr.const-address-offset-const-variable	compiles
 expr.const-atomic-member-initializer	compiles
 expr.const-call-through-pointer	compiles

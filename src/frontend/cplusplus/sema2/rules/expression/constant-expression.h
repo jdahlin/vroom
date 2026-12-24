@@ -38,9 +38,14 @@ class ConstantExpressionRules
     /* [dcl.constexpr]/6: a function without parameters whose one
        evaluation is never constant */
     Checked definition(Function f, Statement body);
-    /* [expr.prim.id]: `named`, whose address is taken, is no consteval
+    /* [expr.prim.id]: `named`, whose address is taken, may be a consteval
        function outside an immediate function context */
-    Checked addressed(Location at, Expression named);
+    void addressed(Expression named);
+    /* ... not when it is in `e`, an immediate invocation or a constant
+       expression */
+    void constant_evaluated(Expression e);
+    /* the rest, of the function `in`: ill-formed */
+    void check_addressed(Optional<Function> in);
     /* ... of a consteval constructor's call, which stays */
     Analysed<Expression>
     immediate_construction(Location place, Expression construction, Function f);
@@ -98,7 +103,16 @@ class ConstantExpressionRules
     /* the function `enclosing` takes an immediate-escalating expression,
        and is an immediate one then */
     bool escalates(Optional<Function> enclosing);
-    bool default_invokes(Class c) const;
+    /* a subobject of `c`, or `c`, whose implicit default constructor is an
+       immediate function, and why its call is no constant expression */
+    struct ImmediateDefault {
+        Expression made;
+        EvaluationResult result;
+    };
+    Optional<ImmediateDefault> immediate_subobject(Location place, Class c);
+    bool invokes_in_initializer(Class c) const;
+    Failed default_not_constant(Location place, Class c,
+                                const EvaluationResult &result);
     Analysed<Expression> invoked(Location place, Expression call, Function f);
     [[gnu::cold, gnu::noinline]] void note(const EvaluationResult &result,
                                            Optional<Type> declared);

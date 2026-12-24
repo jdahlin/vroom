@@ -51,11 +51,12 @@ Analysed<Expression> OverloadedAddress::named(Expression set, Function f)
     /* [namespace.std]/6: "the behavior of a C++ program is unspecified
        (possibly ill-formed) if it explicitly or implicitly attempts to form a
        pointer to F"; [impl.clang]: ill-formed for those whose calls are no
-       calls, after which it goes on with the function */
-    if (ExpressionRules::is_library_identity(context, f)) {
-        Failed failed = context.ill_formed(
-            set.where(), "namespace.std",
-            "taking address of non-addressable standard library function");
+       calls, after which it goes on with the function; not of a name in an
+       unevaluated operand, without & */
+    if ((set.overload_address() || !context.within.unevaluated) &&
+        ExpressionRules::is_library_identity(context, f)) {
+        Failed failed =
+            ExpressionRules::library_identity_addressed(context, set.where());
         if (context.is_trapping())
             return failed;
     }

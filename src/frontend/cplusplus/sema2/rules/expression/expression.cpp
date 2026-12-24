@@ -1084,10 +1084,13 @@ ExpressionRules::built_in_address_or_indirection(Location at, bool star,
         if (designates_lane(operand))
             return context.ill_formed(at, "ext:gnu_vector_size",
                                       "address of vector element requested");
-        if (Checked checked = ConstantExpressionRules(context).addressed(
-                operand.where(), operand);
-            !checked)
-            return checked.failure();
+        ConstantExpressionRules(context).addressed(operand);
+        /* (OverloadedAddress::named() let its name pass) */
+        if (context.within.unevaluated &&
+            operand.kind() == ExpressionKind::Name)
+            if (auto f = operand.named().as_function();
+                f && is_library_identity(context, *f))
+                return library_identity_addressed(context, operand.where());
         return new (context) AddressOf(at, operand);
     }
     /* /1: "The unary * operator performs indirection.  Its operand shall

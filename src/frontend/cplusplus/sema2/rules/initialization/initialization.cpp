@@ -1288,10 +1288,7 @@ Analysed<Expression> InitializationRules::pointer_value(Expression e)
     if (Checked used = ExpressionRules(context).not_member_function(e); !used)
         return used.failure();
     if (e.type().as_function_type()) {
-        if (Checked checked =
-                ConstantExpressionRules(context).addressed(e.where(), e);
-            !checked)
-            return checked.failure();
+        constants.addressed(e);
         return new (context) ConversionExpression(
             e, context.pointer_to(e.type()), ConversionKind::FunctionToPointer);
     }
@@ -1547,10 +1544,7 @@ InitializationRules::bind_reference(ReferenceType reference,
     else
         compatible = reference_compatible(context, t1, t2);
     if (compatible && t2.as_function_type())
-        if (Checked checked = ConstantExpressionRules(context).addressed(
-                initializer.where(), initializer);
-            !checked)
-            return checked.failure();
+        constants.addressed(initializer);
     if (to_base && compatible)
         return bind_to_base(reference, initializer);
     /* [class.bit]/3: "A non-const reference shall not bind to a
@@ -1802,7 +1796,11 @@ InitializationRules::promoted_value(Expression &value)
     if (!value.is_prvalue())
         value = new (context) LvalueToRvalue{value};
     value = ConversionRules(context).promote_enumeration(value);
-    return constant_value(value);
+    auto constant = constant_value(value);
+    /* (a variable length array's bound has none) */
+    if (constant && *constant)
+        constants.constant_evaluated(value);
+    return constant;
 }
 
 /* [expr.const]/10: "A converted constant expression of type T is an
@@ -1823,6 +1821,7 @@ InitializationRules::converted_constant(Type destination, Expression value,
             return called.failure();
         value = *called;
     }
+    constants.constant_evaluated(value);
     Type from = value.type().unqualified();
     Type to = destination.unqualified();
     if (from.is_floating_point() && to.is_integral())
