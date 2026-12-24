@@ -322,6 +322,7 @@ call-of-objects-and-members-in-templates	compiles
 cast-class-prvalue-reference	compiles
 cast-function-to-reference	compiles
 cast-reference-reinterpret	compiles
+cast-to-const-reference	compiles
 cast-to-variably-modified-type	compiles
 casts-of-pointers-and-references	compiles
 casts	compiles
