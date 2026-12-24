@@ -1,0 +1,1510 @@
+/*
+ * prelude.cpp: a stand-in for Rust's core library, in Rust, until this front
+ * end can compile the real one (doc/PLAN-rust.md).  Do not add to it what
+ * the real sources would bring: each of their files that compiles takes the
+ * place of its part here.
+ *
+ * It is the crate core of every program (unit.h), of which only what the
+ * program uses is checked and compiled.  Names that start with __ are not
+ * Rust's: the compiler's own functions (intrinsics.h), the traits whose impls
+ * it knows (program.cpp's markers) and what the lowering calls.  An impl may
+ * be for every type of such a trait, where core writes one per type.
+ */
+#include <array>
+#include <string_view>
+
+#include "unit.h"
+
+namespace rust
+{
+
+static constexpr std::string_view numbers = R"rust(
+mod __library {
+pub trait __Integer {} pub trait __Signed {} pub trait __Unsigned {} pub trait __Float {}
+pub trait __Primitive {} pub trait __EqualParts {} pub trait __TotalParts {}
+pub trait __CloneParts {}
+pub trait __DebugParts {}
+
+extern "intrinsic" {
+    safe fn __wrapping_add<T>(a: T, b: T) -> T;
+    safe fn __wrapping_sub<T>(a: T, b: T) -> T;
+    safe fn __wrapping_mul<T>(a: T, b: T) -> T;
+    safe fn __add_overflows<T>(a: T, b: T) -> bool;
+    safe fn __sub_overflows<T>(a: T, b: T) -> bool;
+    safe fn __mul_overflows<T>(a: T, b: T) -> bool;
+    safe fn __count_ones<T>(a: T) -> u32;
+    safe fn __leading_zeros<T>(a: T) -> u32;
+    safe fn __trailing_zeros<T>(a: T) -> u32;
+    safe fn __sqrt<T>(a: T) -> T;
+    safe fn __size_of<T>() -> usize;
+    safe fn __align_of<T>() -> usize;
+    safe fn __length<T>(a: &[T]) -> usize;
+    safe fn __data<T>(a: &[T]) -> *const T;
+    safe fn __make_slice<T>(data: *const T, length: usize) -> &[T];
+    safe fn __transmute<A, B>(a: A) -> B;
+    safe fn __offset<T>(a: *const T, count: usize) -> *const T;
+    safe fn __equal_parts<T>(a: &T, b: &T) -> bool;
+    safe fn __clone_parts<T>(a: &T) -> T;
+    safe fn __format_parts<T>(a: &T, f: &mut Formatter) -> bool;
+}
+
+extern "C" {
+    static stdout: *mut u8;
+    fn fwrite(data: *const u8, size: usize, count: usize, to: *mut u8) -> usize;
+    fn write(fd: i32, data: *const u8, count: usize) -> isize;
+    fn snprintf(to: *mut u8, size: usize, format: *const u8, ...) -> i32;
+    fn strtod(from: *const u8, end: *mut *mut u8) -> f64;
+    pub safe fn exit(code: i32) -> !;
+    fn strtof(from: *const u8, end: *mut *mut u8) -> f32;
+}
+
+/* ---- integers ---- */
+
+impl<T: __Integer> T {
+    /* the value's own bits, the rest 0 */
+    fn __bits(self) -> u64 { self as u64 & !0u64 >> 64 - T::BITS }
+
+    pub fn wrapping_add(self, b: T) -> T { __wrapping_add(self, b) }
+    pub fn wrapping_sub(self, b: T) -> T { __wrapping_sub(self, b) }
+    pub fn wrapping_mul(self, b: T) -> T { __wrapping_mul(self, b) }
+    pub fn wrapping_neg(self) -> T { __wrapping_sub(0, self) }
+    pub fn wrapping_shl(self, n: u32) -> T { self << (n & T::BITS - 1) }
+    pub fn wrapping_shr(self, n: u32) -> T { self >> (n & T::BITS - 1) }
+    pub fn overflowing_add(self, b: T) -> (T, bool) {
+        (__wrapping_add(self, b), __add_overflows(self, b))
+    }
+    pub fn overflowing_sub(self, b: T) -> (T, bool) {
+        (__wrapping_sub(self, b), __sub_overflows(self, b))
+    }
+    pub fn overflowing_mul(self, b: T) -> (T, bool) {
+        (__wrapping_mul(self, b), __mul_overflows(self, b))
+    }
+    pub fn checked_add(self, b: T) -> Option<T> {
+        if __add_overflows(self, b) { None } else { Some(__wrapping_add(self, b)) }
+    }
+    pub fn checked_sub(self, b: T) -> Option<T> {
+        if __sub_overflows(self, b) { None } else { Some(__wrapping_sub(self, b)) }
+    }
+    pub fn checked_mul(self, b: T) -> Option<T> {
+        if __mul_overflows(self, b) { None } else { Some(__wrapping_mul(self, b)) }
+    }
+    fn __has_quotient(self, b: T) -> bool {
+        b != 0 && !(T::MIN != 0 && self == T::MIN && __wrapping_add(b, 1) == 0)
+    }
+    pub fn checked_div(self, b: T) -> Option<T> {
+        if self.__has_quotient(b) { Some(self / b) } else { None }
+    }
+    pub fn checked_rem(self, b: T) -> Option<T> {
+        if self.__has_quotient(b) { Some(self % b) } else { None }
+    }
+    pub fn saturating_add(self, b: T) -> T {
+        if !__add_overflows(self, b) { __wrapping_add(self, b) }
+        else if b < 0 { T::MIN } else { T::MAX }
+    }
+    pub fn saturating_sub(self, b: T) -> T {
+        if !__sub_overflows(self, b) { __wrapping_sub(self, b) }
+        else if T::MIN == 0 || b > 0 { T::MIN } else { T::MAX }
+    }
+    pub fn saturating_mul(self, b: T) -> T {
+        if !__mul_overflows(self, b) { __wrapping_mul(self, b) }
+        else if (self < 0) != (b < 0) { T::MIN } else { T::MAX }
+    }
+    pub fn pow(self, mut n: u32) -> T {
+        let mut base = self;
+        let mut made: T = 1;
+        while n > 1 {
+            if n & 1 == 1 { made = made * base; }
+            n /= 2;
+            base = base * base;
+        }
+        if n == 1 { made * base } else { made }
+    }
+    pub fn checked_pow(self, n: u32) -> Option<T> {
+        let mut made: T = 1;
+        for _ in 0..n { made = made.checked_mul(self)?; }
+        Some(made)
+    }
+    pub fn wrapping_pow(self, n: u32) -> T {
+        let mut made: T = 1;
+        for _ in 0..n { made = __wrapping_mul(made, self); }
+        made
+    }
+    pub fn rem_euclid(self, b: T) -> T {
+        let r = self % b;
+        if r >= 0 { r } else if b < 0 { r - b } else { r + b }
+    }
+    pub fn div_euclid(self, b: T) -> T {
+        let q = self / b;
+        if self % b >= 0 { q } else if b > 0 { q - 1 } else { q + 1 }
+    }
+    pub fn abs_diff(self, b: T) -> T {
+        if self < b { __wrapping_sub(b, self) } else { __wrapping_sub(self, b) }
+    }
+    pub fn count_ones(self) -> u32 { __count_ones(self.__bits()) }
+    pub fn count_zeros(self) -> u32 { T::BITS - self.count_ones() }
+    pub fn leading_zeros(self) -> u32 {
+        if self == 0 { T::BITS }
+        else { __leading_zeros(self.__bits()) - (64 - T::BITS) }
+    }
+    pub fn trailing_zeros(self) -> u32 {
+        if self == 0 { T::BITS } else { __trailing_zeros(self.__bits()) }
+    }
+    pub fn rotate_left(self, n: u32) -> T {
+        let n = n % T::BITS;
+        if n == 0 { return self; }
+        let bits = self.__bits();
+        (bits << n | bits >> T::BITS - n) as T
+    }
+    pub fn rotate_right(self, n: u32) -> T {
+        self.rotate_left(T::BITS - n % T::BITS)
+    }
+}
+
+impl<T: __Signed> T {
+    pub fn abs(self) -> T { if self < 0 { -self } else { self } }
+    pub fn signum(self) -> T { if self < 0 { -1 } else if self > 0 { 1 } else { 0 } }
+    pub fn is_negative(self) -> bool { self < 0 }
+    pub fn is_positive(self) -> bool { self > 0 }
+    pub fn wrapping_abs(self) -> T { if self < 0 { __wrapping_sub(0, self) } else { self } }
+}
+
+impl<T: __Unsigned> T {
+    pub fn is_power_of_two(self) -> bool { self.count_ones() == 1 }
+    pub fn next_power_of_two(self) -> T {
+        let mut made: T = 1;
+        while made < self { made = made * 2; }
+        made
+    }
+    pub fn div_ceil(self, b: T) -> T {
+        if self % b == 0 { self / b } else { self / b + 1 }
+    }
+}
+
+impl u8 {
+    pub fn is_ascii(&self) -> bool { *self < 128 }
+    pub fn is_ascii_digit(&self) -> bool { matches!(*self, b'0'..=b'9') }
+    pub fn is_ascii_lowercase(&self) -> bool { matches!(*self, b'a'..=b'z') }
+    pub fn is_ascii_uppercase(&self) -> bool { matches!(*self, b'A'..=b'Z') }
+    pub fn is_ascii_alphabetic(&self) -> bool {
+        matches!(*self, b'a'..=b'z' | b'A'..=b'Z')
+    }
+    pub fn is_ascii_alphanumeric(&self) -> bool {
+        self.is_ascii_alphabetic() || self.is_ascii_digit()
+    }
+    pub fn is_ascii_whitespace(&self) -> bool {
+        matches!(*self, b' ' | b'\t' | b'\n' | b'\r' | 12)
+    }
+    pub fn is_ascii_punctuation(&self) -> bool {
+        *self > b' ' && *self < 127 && !self.is_ascii_alphanumeric()
+    }
+    pub fn to_ascii_uppercase(&self) -> u8 {
+        if self.is_ascii_lowercase() { *self - 32 } else { *self }
+    }
+    pub fn to_ascii_lowercase(&self) -> u8 {
+        if self.is_ascii_uppercase() { *self + 32 } else { *self }
+    }
+}
+
+/* ---- floats ---- */
+
+pub const PI: f64 = 3.14159265358979323846264338327950288;
+pub const TAU: f64 = 6.28318530717958647692528676655900577;
+pub const E: f64 = 2.71828182845904523536028747135266250;
+pub const SQRT_2: f64 = 1.41421356237309504880168872420969808;
+pub const LN_2: f64 = 0.693147180559945309417232121458176568;
+
+pub const __F32_PI: f32 = 3.14159265358979323846264338327950288;
+pub const __F32_TAU: f32 = 6.28318530717958647692528676655900577;
+pub const __F32_E: f32 = 2.71828182845904523536028747135266250;
+pub const __F32_SQRT_2: f32 = 1.41421356237309504880168872420969808;
+pub const __F32_LN_2: f32 = 0.693147180559945309417232121458176568;
+
+impl f64 {
+    pub fn to_bits(self) -> u64 { __transmute(self) }
+    pub fn from_bits(bits: u64) -> f64 { __transmute(bits) }
+    pub fn is_sign_negative(self) -> bool { self.to_bits() >> 63 == 1 }
+}
+impl f32 {
+    pub fn to_bits(self) -> u32 { __transmute(self) }
+    pub fn from_bits(bits: u32) -> f32 { __transmute(bits) }
+    pub fn is_sign_negative(self) -> bool { self.to_bits() >> 31 == 1 }
+}
+
+impl<T: __Float> T {
+    pub fn sqrt(self) -> T { __sqrt(self) }
+    pub fn is_nan(self) -> bool { self != self }
+    pub fn is_infinite(self) -> bool { self == T::INFINITY || self == T::NEG_INFINITY }
+    pub fn is_finite(self) -> bool { self - self == 0.0 }
+    pub fn is_sign_positive(self) -> bool { !self.is_sign_negative() }
+    pub fn abs(self) -> T { if self.is_sign_negative() { -self } else { self } }
+    pub fn signum(self) -> T {
+        if self.is_nan() { self } else if self.is_sign_negative() { -1.0 } else { 1.0 }
+    }
+    pub fn copysign(self, sign: T) -> T {
+        if self.is_sign_negative() == sign.is_sign_negative() { self } else { -self }
+    }
+    pub fn trunc(self) -> T {
+        /* (from 2^53 on every one is whole) */
+        if self.is_nan() || self.abs() >= 9007199254740992.0 { return self; }
+        (self as i64 as T).copysign(self)
+    }
+    pub fn fract(self) -> T { self - self.trunc() }
+    pub fn floor(self) -> T {
+        let whole = self.trunc();
+        if whole > self { whole - 1.0 } else { whole }
+    }
+    pub fn ceil(self) -> T {
+        let whole = self.trunc();
+        if whole < self { whole + 1.0 } else { whole }
+    }
+    pub fn round(self) -> T {
+        let whole = self.trunc();
+        if (self - whole).abs() >= 0.5 { whole + self.signum() } else { whole }
+    }
+    pub fn powi(self, n: i32) -> T {
+        let mut base = self;
+        let mut left = n.wrapping_abs() as u32;
+        let mut made: T = 1.0;
+        while left > 0 {
+            if left & 1 == 1 { made *= base; }
+            base *= base;
+            left /= 2;
+        }
+        if n < 0 { 1.0 / made } else { made }
+    }
+    pub fn recip(self) -> T { 1.0 / self }
+    pub fn max(self, b: T) -> T { if self > b || b.is_nan() { self } else { b } }
+    pub fn min(self, b: T) -> T { if self < b || b.is_nan() { self } else { b } }
+    pub fn clamp(self, low: T, high: T) -> T {
+        assert!(low <= high);
+        if self < low { low } else if self > high { high } else { self }
+    }
+    pub fn to_radians(self) -> T { self * (PI / 180.0) as T }
+    pub fn to_degrees(self) -> T { self * (180.0 / PI) as T }
+}
+
+/* a % b: long division of the significands, which is exact */
+pub fn __remainder(a: f64, b: f64) -> f64 {
+    let sign = a.to_bits() & 1 << 63;
+    let low = b.abs();
+    let mut left = a.abs();
+    if low == 0.0 || !a.is_finite() || b.is_nan() { return f64::NAN; }
+    while left >= low {
+        let mut part = low;
+        let distance = (left.to_bits() >> 52) - (low.to_bits() >> 52);
+        if low.to_bits() >> 52 != 0 {
+            part = f64::from_bits(low.to_bits() + (distance << 52));
+            if part > left { part = f64::from_bits(part.to_bits() - (1 << 52)); }
+        } else {
+            while part <= left * 0.5 { part *= 2.0; }
+        }
+        left -= part;
+    }
+    f64::from_bits(left.to_bits() | sign)
+}
+
+/* ---- char ---- */
+
+impl char {
+    pub fn len_utf8(self) -> usize {
+        match self as u32 { 0..=0x7f => 1, 0x80..=0x7ff => 2, 0x800..=0xffff => 3, _ => 4 }
+    }
+    fn __encode(self, to: &mut [u8; 4]) -> usize {
+        let c = self as u32;
+        let count = self.len_utf8();
+        if count == 1 {
+            to[0] = c as u8;
+            return 1;
+        }
+        let mut left = c;
+        for i in 1..count {
+            to[count - i] = (left & 0x3f) as u8 | 0x80;
+            left >>= 6;
+        }
+        to[0] = (0xf00u32 >> count) as u8 | left as u8;
+        count
+    }
+    pub fn from_u32(c: u32) -> Option<char> {
+        if c > 0x10ffff || (c >= 0xd800 && c < 0xe000) { None } else { Some(__transmute(c)) }
+    }
+    pub fn from_digit(digit: u32, radix: u32) -> Option<char> {
+        if digit >= radix { None }
+        else if digit < 10 { Some((b'0' + digit as u8) as char) }
+        else { Some((b'a' + (digit - 10) as u8) as char) }
+    }
+    pub fn to_digit(self, radix: u32) -> Option<u32> {
+        let digit = match self {
+            '0'..='9' => self as u32 - 48,
+            'a'..='z' => self as u32 - 87,
+            'A'..='Z' => self as u32 - 55,
+            _ => radix,
+        };
+        if digit < radix { Some(digit) } else { None }
+    }
+    pub fn is_digit(self, radix: u32) -> bool { self.to_digit(radix).is_some() }
+    pub fn is_ascii(&self) -> bool { *self as u32 <= 127 }
+    pub fn is_ascii_digit(&self) -> bool { self.is_ascii() && (*self as u8).is_ascii_digit() }
+    pub fn is_ascii_alphabetic(&self) -> bool { self.is_ascii() && (*self as u8).is_ascii_alphabetic() }
+    pub fn is_ascii_alphanumeric(&self) -> bool { self.is_ascii() && (*self as u8).is_ascii_alphanumeric() }
+    pub fn is_ascii_lowercase(&self) -> bool { self.is_ascii() && (*self as u8).is_ascii_lowercase() }
+    pub fn is_ascii_uppercase(&self) -> bool { self.is_ascii() && (*self as u8).is_ascii_uppercase() }
+    pub fn is_ascii_whitespace(&self) -> bool { self.is_ascii() && (*self as u8).is_ascii_whitespace() }
+    pub fn is_ascii_punctuation(&self) -> bool { self.is_ascii() && (*self as u8).is_ascii_punctuation() }
+    pub fn to_ascii_uppercase(&self) -> char {
+        if self.is_ascii() { (*self as u8).to_ascii_uppercase() as char } else { *self }
+    }
+    pub fn to_ascii_lowercase(&self) -> char {
+        if self.is_ascii() { (*self as u8).to_ascii_lowercase() as char } else { *self }
+    }
+}
+)rust";
+
+/* what core's marker.rs, clone.rs, default.rs, cmp.rs and ops/arith.rs have */
+static constexpr std::string_view replaced = R"rust(
+/* ---- marker, clone, default, comparison ---- */
+
+#[lang = "sized"] pub trait Sized {}
+#[rustc_diagnostic_item = "send_trait"] pub trait Send {}
+#[lang = "sync"] pub trait Sync {}
+#[lang = "copy"] pub trait Copy: Clone {}
+
+#[lang = "clone"] pub trait Clone { fn clone(&self) -> Self; }
+impl<T: __Primitive> Clone for T { fn clone(&self) -> T { *self } }
+impl<T: ?Sized> Clone for &T { fn clone(&self) -> &T { *self } }
+
+pub trait Default { fn default() -> Self; }
+impl<T: __Integer> Default for T { fn default() -> T { 0 } }
+impl<T: __Float> Default for T { fn default() -> T { 0.0 } }
+impl Default for bool { fn default() -> bool { false } }
+impl Default for char { fn default() -> char { '\0' } }
+impl Default for () { fn default() {} }
+
+#[lang = "eq"] pub trait PartialEq<Rhs: ?Sized = Self> {
+    fn eq(&self, other: &Rhs) -> bool;
+    fn ne(&self, other: &Rhs) -> bool { !self.eq(other) }
+}
+impl<T: __Primitive> PartialEq for T { fn eq(&self, other: &T) -> bool { *self == *other } }
+impl<A: ?Sized + PartialEq<B>, B: ?Sized> PartialEq<&B> for &A {
+    fn eq(&self, other: &&B) -> bool { PartialEq::eq(*self, *other) }
+}
+impl<A: ?Sized + PartialEq<B>, B: ?Sized> PartialEq<&mut B> for &mut A {
+    fn eq(&self, other: &&mut B) -> bool { PartialEq::eq(*self, *other) }
+}
+pub trait Eq: PartialEq<Self> {}
+impl<T: __Integer> Eq for T {}
+impl Eq for bool {} impl Eq for char {} impl Eq for ! {}
+impl<T: ?Sized + Eq> Eq for &T {} impl<T: ?Sized + Eq> Eq for &mut T {}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ordering { Less = -1, Equal = 0, Greater = 1 }
+impl Ordering {
+    pub fn reverse(self) -> Ordering {
+        match self {
+            Ordering::Less => Ordering::Greater,
+            Ordering::Equal => Ordering::Equal,
+            Ordering::Greater => Ordering::Less,
+        }
+    }
+    pub fn then(self, next: Ordering) -> Ordering {
+        if self == Ordering::Equal { next } else { self }
+    }
+}
+
+#[lang = "partial_ord"] pub trait PartialOrd<Rhs: ?Sized = Self>: PartialEq<Rhs> {
+    fn partial_cmp(&self, other: &Rhs) -> Option<Ordering>;
+    fn lt(&self, other: &Rhs) -> bool { matches!(self.partial_cmp(other), Some(Ordering::Less)) }
+    fn le(&self, other: &Rhs) -> bool {
+        matches!(self.partial_cmp(other), Some(Ordering::Less | Ordering::Equal))
+    }
+    fn gt(&self, other: &Rhs) -> bool { matches!(self.partial_cmp(other), Some(Ordering::Greater)) }
+    fn ge(&self, other: &Rhs) -> bool {
+        matches!(self.partial_cmp(other), Some(Ordering::Greater | Ordering::Equal))
+    }
+}
+impl<T: __Primitive> PartialOrd for T {
+    fn partial_cmp(&self, other: &T) -> Option<Ordering> {
+        if *self < *other { Some(Ordering::Less) }
+        else if *self == *other { Some(Ordering::Equal) }
+        else if *self > *other { Some(Ordering::Greater) }
+        else { None }
+    }
+}
+impl<A: ?Sized + PartialOrd<B>, B: ?Sized> PartialOrd<&B> for &A {
+    fn partial_cmp(&self, other: &&B) -> Option<Ordering> { PartialOrd::partial_cmp(*self, *other) }
+}
+
+pub trait Ord: Eq + PartialOrd<Self> {
+    fn cmp(&self, other: &Self) -> Ordering;
+    fn max(self, other: Self) -> Self where Self: Sized { if other < self { self } else { other } }
+    fn min(self, other: Self) -> Self where Self: Sized { if other < self { other } else { self } }
+    fn clamp(self, low: Self, high: Self) -> Self where Self: Sized {
+        assert!(low <= high);
+        if self < low { low } else if self > high { high } else { self }
+    }
+}
+impl<T: __Integer> Ord for T { fn cmp(&self, other: &T) -> Ordering { __total(self, other) } }
+impl Ord for bool { fn cmp(&self, other: &bool) -> Ordering { __total(self, other) } }
+impl Ord for char { fn cmp(&self, other: &char) -> Ordering { __total(self, other) } }
+impl<T: ?Sized + Ord> Ord for &T { fn cmp(&self, other: &&T) -> Ordering { Ord::cmp(*self, *other) } }
+pub fn min<T: Ord>(a: T, b: T) -> T { a.min(b) }
+pub fn max<T: Ord>(a: T, b: T) -> T { a.max(b) }
+
+/* ---- functions ---- */
+
+#[lang = "fn_once"] pub trait FnOnce<Args> { type Output; }
+#[lang = "fn_mut"] pub trait FnMut<Args>: FnOnce<Args> {}
+#[lang = "fn"] pub trait Fn<Args>: FnMut<Args> {}
+
+/* ---- arithmetic operators ---- */
+
+#[lang = "add"] pub trait Add<Rhs = Self> { type Output; fn add(self, b: Rhs) -> Self::Output; }
+#[lang = "sub"] pub trait Sub<Rhs = Self> { type Output; fn sub(self, b: Rhs) -> Self::Output; }
+#[lang = "mul"] pub trait Mul<Rhs = Self> { type Output; fn mul(self, b: Rhs) -> Self::Output; }
+#[lang = "div"] pub trait Div<Rhs = Self> { type Output; fn div(self, b: Rhs) -> Self::Output; }
+#[lang = "rem"] pub trait Rem<Rhs = Self> { type Output; fn rem(self, b: Rhs) -> Self::Output; }
+#[lang = "neg"] pub trait Neg { type Output; fn neg(self) -> Self::Output; }
+#[lang = "add_assign"] pub trait AddAssign<Rhs = Self> { fn add_assign(&mut self, b: Rhs); }
+#[lang = "sub_assign"] pub trait SubAssign<Rhs = Self> { fn sub_assign(&mut self, b: Rhs); }
+#[lang = "mul_assign"] pub trait MulAssign<Rhs = Self> { fn mul_assign(&mut self, b: Rhs); }
+#[lang = "div_assign"] pub trait DivAssign<Rhs = Self> { fn div_assign(&mut self, b: Rhs); }
+#[lang = "rem_assign"] pub trait RemAssign<Rhs = Self> { fn rem_assign(&mut self, b: Rhs); }
+impl<T: __Integer> Add for T { type Output = T; fn add(self, b: T) -> T { self + b } }
+impl<T: __Integer> Sub for T { type Output = T; fn sub(self, b: T) -> T { self - b } }
+impl<T: __Integer> Mul for T { type Output = T; fn mul(self, b: T) -> T { self * b } }
+impl<T: __Integer> Div for T { type Output = T; fn div(self, b: T) -> T { self / b } }
+impl<T: __Integer> Rem for T { type Output = T; fn rem(self, b: T) -> T { self % b } }
+impl<T: __Float> Add for T { type Output = T; fn add(self, b: T) -> T { self + b } }
+impl<T: __Float> Sub for T { type Output = T; fn sub(self, b: T) -> T { self - b } }
+impl<T: __Float> Mul for T { type Output = T; fn mul(self, b: T) -> T { self * b } }
+impl<T: __Float> Div for T { type Output = T; fn div(self, b: T) -> T { self / b } }
+impl<T: __Float> Rem for T { type Output = T; fn rem(self, b: T) -> T { self % b } }
+impl<T: __Signed> Neg for T { type Output = T; fn neg(self) -> T { -self } }
+impl<T: __Float> Neg for T { type Output = T; fn neg(self) -> T { -self } }
+impl<T: __Integer> AddAssign for T { fn add_assign(&mut self, b: T) { *self += b; } }
+impl<T: __Integer> SubAssign for T { fn sub_assign(&mut self, b: T) { *self -= b; } }
+impl<T: __Integer> MulAssign for T { fn mul_assign(&mut self, b: T) { *self *= b; } }
+impl<T: __Integer> DivAssign for T { fn div_assign(&mut self, b: T) { *self /= b; } }
+impl<T: __Float> AddAssign for T { fn add_assign(&mut self, b: T) { *self += b; } }
+impl<T: __Float> SubAssign for T { fn sub_assign(&mut self, b: T) { *self -= b; } }
+impl<T: __Float> MulAssign for T { fn mul_assign(&mut self, b: T) { *self *= b; } }
+impl<T: __Float> DivAssign for T { fn div_assign(&mut self, b: T) { *self /= b; } }
+/* ---- bit operators ---- */
+
+#[lang = "bitand"] pub trait BitAnd<Rhs = Self> { type Output; fn bitand(self, b: Rhs) -> Self::Output; }
+#[lang = "bitor"] pub trait BitOr<Rhs = Self> { type Output; fn bitor(self, b: Rhs) -> Self::Output; }
+#[lang = "bitxor"] pub trait BitXor<Rhs = Self> { type Output; fn bitxor(self, b: Rhs) -> Self::Output; }
+#[lang = "shl"] pub trait Shl<Rhs = Self> { type Output; fn shl(self, b: Rhs) -> Self::Output; }
+#[lang = "shr"] pub trait Shr<Rhs = Self> { type Output; fn shr(self, b: Rhs) -> Self::Output; }
+#[lang = "not"] pub trait Not { type Output; fn not(self) -> Self::Output; }
+#[lang = "bitand_assign"] pub trait BitAndAssign<Rhs = Self> { fn bitand_assign(&mut self, b: Rhs); }
+#[lang = "bitor_assign"] pub trait BitOrAssign<Rhs = Self> { fn bitor_assign(&mut self, b: Rhs); }
+#[lang = "bitxor_assign"] pub trait BitXorAssign<Rhs = Self> { fn bitxor_assign(&mut self, b: Rhs); }
+#[lang = "shl_assign"] pub trait ShlAssign<Rhs = Self> { fn shl_assign(&mut self, b: Rhs); }
+#[lang = "shr_assign"] pub trait ShrAssign<Rhs = Self> { fn shr_assign(&mut self, b: Rhs); }
+impl<T: __Integer> BitAnd for T { type Output = T; fn bitand(self, b: T) -> T { self & b } }
+impl<T: __Integer> BitOr for T { type Output = T; fn bitor(self, b: T) -> T { self | b } }
+impl<T: __Integer> BitXor for T { type Output = T; fn bitxor(self, b: T) -> T { self ^ b } }
+impl<T: __Integer> Shl for T { type Output = T; fn shl(self, b: T) -> T { self << b } }
+impl<T: __Integer> Shr for T { type Output = T; fn shr(self, b: T) -> T { self >> b } }
+impl<T: __Integer> Not for T { type Output = T; fn not(self) -> T { !self } }
+impl Ordering {
+    pub fn is_lt(self) -> bool { self == Ordering::Less }
+    pub fn is_le(self) -> bool { self != Ordering::Greater }
+    pub fn is_gt(self) -> bool { self == Ordering::Greater }
+    pub fn is_ge(self) -> bool { self != Ordering::Less }
+    pub fn is_eq(self) -> bool { self == Ordering::Equal }
+    pub fn is_ne(self) -> bool { self != Ordering::Equal }
+}
+)rust";
+
+static constexpr std::string_view traits = R"rust(
+/* ---- what core's other files have of these traits ---- */
+
+impl<T: __CloneParts> Clone for T { fn clone(&self) -> T { __clone_parts(self) } }
+impl Default for &str { fn default() -> &str { "" } }
+impl<T> Default for Option<T> { fn default() -> Option<T> { None } }
+impl<T: __EqualParts> PartialEq for T { fn eq(&self, other: &T) -> bool { __equal_parts(self, other) } }
+impl<T: __TotalParts> Eq for T {}
+impl PartialEq for str {
+    fn eq(&self, other: &str) -> bool { self.as_bytes() == other.as_bytes() }
+}
+impl Eq for str {}
+impl<T: PartialEq> PartialEq for [T] {
+    fn eq(&self, other: &[T]) -> bool {
+        if self.len() != other.len() { return false; }
+        for i in 0..self.len() { if self[i] != other[i] { return false; } }
+        true
+    }
+}
+impl<T: Eq> Eq for [T] {}
+impl PartialOrd for str {
+    fn partial_cmp(&self, other: &str) -> Option<Ordering> {
+        self.as_bytes().partial_cmp(other.as_bytes())
+    }
+}
+impl<T: PartialOrd> PartialOrd for [T] {
+    fn partial_cmp(&self, other: &[T]) -> Option<Ordering> {
+        for i in 0..min(self.len(), other.len()) {
+            match self[i].partial_cmp(&other[i]) {
+                Some(Ordering::Equal) => {}
+                different => return different,
+            }
+        }
+        self.len().partial_cmp(&other.len())
+    }
+}
+pub fn __total<T: ?Sized + PartialOrd>(a: &T, b: &T) -> Ordering {
+    match a.partial_cmp(b) { Some(order) => order, None => Ordering::Equal }
+}
+impl Ord for str { fn cmp(&self, other: &str) -> Ordering { __total(self, other) } }
+
+/* ---- Option, Result ---- */
+
+/* (the lowering of ? and for knows their variants' order) */
+#[rustc_diagnostic_item = "option_type"]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Option<T> { None, Some(T) }
+impl<T> Option<T> {
+    pub fn is_some(&self) -> bool { matches!(*self, Some(_)) }
+    pub fn is_none(&self) -> bool { !self.is_some() }
+    pub fn unwrap(self) -> T {
+        match self {
+            Some(value) => value,
+            None => panic!("called `Option::unwrap()` on a `None` value"),
+        }
+    }
+    pub fn expect(self, message: &str) -> T {
+        match self { Some(value) => value, None => panic!("{}", message) }
+    }
+    pub fn unwrap_or(self, other: T) -> T {
+        match self { Some(value) => value, None => other }
+    }
+    pub fn unwrap_or_default(self) -> T where T: Default {
+        match self { Some(value) => value, None => T::default() }
+    }
+    pub fn or(self, other: Option<T>) -> Option<T> { if self.is_some() { self } else { other } }
+    pub fn ok_or<E>(self, error: E) -> Result<T, E> {
+        match self { Some(value) => Ok(value), None => Err(error) }
+    }
+    pub fn as_ref(&self) -> Option<&T> { match self { Some(value) => Some(value), None => None } }
+    pub fn as_mut(&mut self) -> Option<&mut T> { match self { Some(value) => Some(value), None => None } }
+    pub fn take(&mut self) -> Option<T> { replace(self, None) }
+    pub fn replace(&mut self, value: T) -> Option<T> { replace(self, Some(value)) }
+    pub fn insert(&mut self, value: T) -> &mut T {
+        *self = Some(value);
+        self.as_mut().unwrap()
+    }
+}
+impl<T> Option<&T> {
+    pub fn copied(self) -> Option<T> where T: Copy { match self { Some(value) => Some(*value), None => None } }
+    pub fn cloned(self) -> Option<T> where T: Clone { match self { Some(value) => Some(value.clone()), None => None } }
+}
+
+#[rustc_diagnostic_item = "result_type"]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Result<T, E> { Ok(T), Err(E) }
+impl<T, E> Result<T, E> {
+    pub fn is_ok(&self) -> bool { matches!(*self, Ok(_)) }
+    pub fn is_err(&self) -> bool { !self.is_ok() }
+    pub fn ok(self) -> Option<T> { match self { Ok(value) => Some(value), Err(_) => None } }
+    pub fn err(self) -> Option<E> { match self { Ok(_) => None, Err(error) => Some(error) } }
+    pub fn unwrap(self) -> T where E: Debug {
+        match self {
+            Ok(value) => value,
+            Err(error) => panic!("called `Result::unwrap()` on an `Err` value: {:?}", error),
+        }
+    }
+    pub fn unwrap_err(self) -> E where T: Debug {
+        match self {
+            Ok(value) => panic!("called `Result::unwrap_err()` on an `Ok` value: {:?}", value),
+            Err(error) => error,
+        }
+    }
+    pub fn expect(self, message: &str) -> T where E: Debug {
+        match self { Ok(value) => value, Err(error) => panic!("{}: {:?}", message, error) }
+    }
+    pub fn unwrap_or(self, other: T) -> T { match self { Ok(value) => value, Err(_) => other } }
+    pub fn as_ref(&self) -> Result<&T, &E> {
+        match self { Ok(value) => Ok(value), Err(error) => Err(error) }
+    }
+}
+
+/* ---- mem, process ---- */
+
+pub fn replace<T>(to: &mut T, value: T) -> T {
+    let old = unsafe { *(to as *const T) };
+    *to = value;
+    old
+}
+pub fn swap<T>(a: &mut T, b: &mut T) {
+    let old = unsafe { *(a as *const T) };
+    *a = unsafe { *(b as *const T) };
+    *b = old;
+}
+pub fn take<T: Default>(from: &mut T) -> T { replace(from, T::default()) }
+pub fn size_of<T>() -> usize { __size_of::<T>() }
+pub fn align_of<T>() -> usize { __align_of::<T>() }
+pub unsafe fn transmute<A, B>(a: A) -> B { __transmute(a) }
+pub fn drop<T>(value: T) {}
+pub fn null<T>() -> *const T { 0 as *const T }
+pub fn null_mut<T>() -> *mut T { 0 as *mut T }
+
+impl<T> *const T {
+    pub fn is_null(self) -> bool { self as usize == 0 }
+    pub unsafe fn add(self, n: usize) -> *const T { __offset(self, n) }
+    pub unsafe fn sub(self, n: usize) -> *const T { __offset(self, n.wrapping_neg()) }
+    pub unsafe fn offset(self, n: isize) -> *const T { __offset(self, n as usize) }
+    pub unsafe fn read(self) -> T { *self }
+}
+impl<T> *mut T {
+    pub fn is_null(self) -> bool { self as usize == 0 }
+    pub unsafe fn add(self, n: usize) -> *mut T { __offset(self as *const T, n) as *mut T }
+    pub unsafe fn sub(self, n: usize) -> *mut T { __offset(self as *const T, n.wrapping_neg()) as *mut T }
+    pub unsafe fn offset(self, n: isize) -> *mut T { __offset(self as *const T, n as usize) as *mut T }
+    pub unsafe fn read(self) -> T { *self }
+    pub unsafe fn write(self, value: T) { *self = value; }
+}
+)rust";
+
+static constexpr std::string_view sequences = R"rust(
+/* ---- iterators ---- */
+
+pub trait Iterator {
+    type Item;
+    fn next(&mut self) -> Option<Self::Item>;
+    fn count(mut self) -> usize {
+        let mut n = 0;
+        while let Some(_) = self.next() { n += 1; }
+        n
+    }
+    fn last(mut self) -> Option<Self::Item> {
+        let mut found = None;
+        while let Some(x) = self.next() { found = Some(x); }
+        found
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        for _ in 0..n { self.next()?; }
+        self.next()
+    }
+    fn enumerate(self) -> Enumerate<Self> { Enumerate { of: self, at: 0 } }
+    fn rev(self) -> Rev<Self> { Rev { of: self } }
+    fn zip<B>(self, other: B) -> Zip<Self, B> { Zip { a: self, b: other } }
+    fn chain(self, other: Self) -> Chain<Self> { Chain { a: self, b: other } }
+    fn take(self, n: usize) -> Take<Self> { Take { of: self, left: n } }
+    fn skip(self, n: usize) -> Skip<Self> { Skip { of: self, left: n } }
+    fn step_by(self, step: usize) -> StepBy<Self> {
+        assert!(step != 0);
+        StepBy { of: self, skipped: step - 1, is_first: true }
+    }
+}
+pub trait DoubleEndedIterator: Iterator { fn next_back(&mut self) -> Option<Self::Item>; }
+
+pub struct Enumerate<I> { pub of: I, pub at: usize }
+impl<I: Iterator> Iterator for Enumerate<I> {
+    type Item = (usize, I::Item);
+    fn next(&mut self) -> Option<(usize, I::Item)> {
+        let x = self.of.next()?;
+        self.at += 1;
+        Some((self.at - 1, x))
+    }
+}
+pub struct Rev<I> { pub of: I }
+impl<I: DoubleEndedIterator> Iterator for Rev<I> {
+    type Item = I::Item;
+    fn next(&mut self) -> Option<I::Item> { self.of.next_back() }
+}
+pub struct Zip<A, B> { pub a: A, pub b: B }
+impl<A: Iterator, B: Iterator> Iterator for Zip<A, B> {
+    type Item = (A::Item, B::Item);
+    fn next(&mut self) -> Option<(A::Item, B::Item)> {
+        let x = self.a.next()?;
+        let y = self.b.next()?;
+        Some((x, y))
+    }
+}
+pub struct Chain<I> { pub a: I, pub b: I }
+impl<I: Iterator> Iterator for Chain<I> {
+    type Item = I::Item;
+    fn next(&mut self) -> Option<I::Item> {
+        let x = self.a.next();
+        if x.is_some() { x } else { self.b.next() }
+    }
+}
+pub struct Take<I> { pub of: I, pub left: usize }
+impl<I: Iterator> Iterator for Take<I> {
+    type Item = I::Item;
+    fn next(&mut self) -> Option<I::Item> {
+        if self.left == 0 { return None; }
+        self.left -= 1;
+        self.of.next()
+    }
+}
+pub struct Skip<I> { pub of: I, pub left: usize }
+impl<I: Iterator> Iterator for Skip<I> {
+    type Item = I::Item;
+    fn next(&mut self) -> Option<I::Item> {
+        let n = self.left;
+        self.left = 0;
+        self.of.nth(n)
+    }
+}
+pub struct StepBy<I> { pub of: I, pub skipped: usize, pub is_first: bool }
+impl<I: Iterator> Iterator for StepBy<I> {
+    type Item = I::Item;
+    fn next(&mut self) -> Option<I::Item> {
+        if self.is_first {
+            self.is_first = false;
+            return self.of.next();
+        }
+        self.of.nth(self.skipped)
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
+#[lang = "Range"]
+pub struct Range<T> { pub start: T, pub end: T }
+impl<T: __Integer> Iterator for Range<T> {
+    type Item = T;
+    fn next(&mut self) -> Option<T> {
+        if self.start >= self.end { return None; }
+        let x = self.start;
+        self.start = x + 1;
+        Some(x)
+    }
+}
+impl<T: __Integer> DoubleEndedIterator for Range<T> {
+    fn next_back(&mut self) -> Option<T> {
+        if self.start >= self.end { return None; }
+        self.end -= 1;
+        Some(self.end)
+    }
+}
+impl<T: PartialOrd> Range<T> {
+    pub fn contains(&self, x: &T) -> bool { self.start <= *x && *x < self.end }
+    pub fn is_empty(&self) -> bool { !(self.start < self.end) }
+}
+impl<T: __Integer> Range<T> {
+    pub fn len(&self) -> usize {
+        if self.is_empty() { 0 } else { __wrapping_sub(self.end, self.start) as usize }
+    }
+}
+impl<T: Debug> Debug for Range<T> {
+    fn fmt(&self, f: &mut Formatter) -> __FormatResult {
+        Debug::fmt(&self.start, f)?;
+        f.write_str("..")?;
+        Debug::fmt(&self.end, f)
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
+#[lang = "RangeInclusive"]
+pub struct RangeInclusive<T> { pub start: T, pub end: T, pub is_done: bool }
+impl<T: __Integer> Iterator for RangeInclusive<T> {
+    type Item = T;
+    fn next(&mut self) -> Option<T> {
+        if self.is_done || self.start > self.end { return None; }
+        let x = self.start;
+        if x == self.end { self.is_done = true; } else { self.start = x + 1; }
+        Some(x)
+    }
+}
+impl<T: __Integer> DoubleEndedIterator for RangeInclusive<T> {
+    fn next_back(&mut self) -> Option<T> {
+        if self.is_done || self.start > self.end { return None; }
+        let x = self.end;
+        if x == self.start { self.is_done = true; } else { self.end = x - 1; }
+        Some(x)
+    }
+}
+impl<T: PartialOrd> RangeInclusive<T> {
+    pub fn contains(&self, x: &T) -> bool { self.start <= *x && *x <= self.end }
+}
+impl<T: Debug> Debug for RangeInclusive<T> {
+    fn fmt(&self, f: &mut Formatter) -> __FormatResult {
+        Debug::fmt(&self.start, f)?;
+        f.write_str("..=")?;
+        Debug::fmt(&self.end, f)
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
+#[lang = "RangeFrom"]
+pub struct RangeFrom<T> { pub start: T }
+impl<T: __Integer> Iterator for RangeFrom<T> {
+    type Item = T;
+    fn next(&mut self) -> Option<T> {
+        let x = self.start;
+        self.start = x + 1;
+        Some(x)
+    }
+}
+
+/* ---- slices ---- */
+
+pub struct Iter<T> { pub data: *const T, pub left: usize }
+impl<T> Iterator for Iter<T> {
+    type Item = &T;
+    fn next(&mut self) -> Option<&T> {
+        if self.left == 0 { return None; }
+        let x = self.data;
+        self.left -= 1;
+        self.data = __offset(x, 1);
+        Some(unsafe { &*x })
+    }
+}
+impl<T> DoubleEndedIterator for Iter<T> {
+    fn next_back(&mut self) -> Option<&T> {
+        if self.left == 0 { return None; }
+        self.left -= 1;
+        Some(unsafe { &*__offset(self.data, self.left) })
+    }
+}
+pub struct IterMut<T> { pub data: *mut T, pub left: usize }
+impl<T> Iterator for IterMut<T> {
+    type Item = &mut T;
+    fn next(&mut self) -> Option<&mut T> {
+        if self.left == 0 { return None; }
+        let x = self.data;
+        self.left -= 1;
+        self.data = __offset(x as *const T, 1) as *mut T;
+        Some(unsafe { &mut *x })
+    }
+}
+impl<T> DoubleEndedIterator for IterMut<T> {
+    fn next_back(&mut self) -> Option<&mut T> {
+        if self.left == 0 { return None; }
+        self.left -= 1;
+        Some(unsafe { &mut *(__offset(self.data as *const T, self.left) as *mut T) })
+    }
+}
+/* the runs of `size` elements that start `step` apart */
+pub struct Windows<T> { pub of: &[T], pub size: usize }
+impl<T> Iterator for Windows<T> {
+    type Item = &[T];
+    fn next(&mut self) -> Option<&[T]> {
+        if self.size > self.of.len() { return None; }
+        let x = &self.of[..self.size];
+        self.of = &self.of[1..];
+        Some(x)
+    }
+}
+pub struct Chunks<T> { pub of: &[T], pub size: usize }
+impl<T> Iterator for Chunks<T> {
+    type Item = &[T];
+    fn next(&mut self) -> Option<&[T]> {
+        if self.of.is_empty() { return None; }
+        let size = min(self.size, self.of.len());
+        let x = &self.of[..size];
+        self.of = &self.of[size..];
+        Some(x)
+    }
+}
+
+impl<T> [T] {
+    pub fn len(&self) -> usize { __length(self) }
+    pub fn is_empty(&self) -> bool { self.len() == 0 }
+    pub fn as_ptr(&self) -> *const T { __data(self) }
+    pub fn as_mut_ptr(&mut self) -> *mut T { __data(self) as *mut T }
+    pub fn iter(&self) -> Iter<T> { Iter { data: self.as_ptr(), left: self.len() } }
+    pub fn iter_mut(&mut self) -> IterMut<T> { IterMut { data: self.as_mut_ptr(), left: self.len() } }
+    pub fn windows(&self, size: usize) -> Windows<T> {
+        assert!(size != 0);
+        Windows { of: self, size: size }
+    }
+    pub fn chunks(&self, size: usize) -> Chunks<T> {
+        assert!(size != 0);
+        Chunks { of: self, size: size }
+    }
+    pub fn get(&self, i: usize) -> Option<&T> { if i < self.len() { Some(&self[i]) } else { None } }
+    pub fn get_mut(&mut self, i: usize) -> Option<&mut T> {
+        if i < self.len() { Some(&mut self[i]) } else { None }
+    }
+    pub fn first(&self) -> Option<&T> { self.get(0) }
+    pub fn last(&self) -> Option<&T> { self.get(self.len().wrapping_sub(1)) }
+    pub fn swap(&mut self, a: usize, b: usize) {
+        let x = &mut self[a] as *mut T;
+        let y = &mut self[b] as *mut T;
+        unsafe {
+            let old = *x;
+            *x = *y;
+            *y = old;
+        }
+    }
+    pub fn reverse(&mut self) {
+        let n = self.len();
+        for i in 0..n / 2 { self.swap(i, n - 1 - i); }
+    }
+    pub fn split_at(&self, at: usize) -> (&[T], &[T]) { (&self[..at], &self[at..]) }
+    pub fn contains(&self, x: &T) -> bool where T: PartialEq {
+        for y in self { if *y == *x { return true; } }
+        false
+    }
+    pub fn starts_with(&self, start: &[T]) -> bool where T: PartialEq {
+        start.len() <= self.len() && self[..start.len()] == *start
+    }
+    pub fn ends_with(&self, end: &[T]) -> bool where T: PartialEq {
+        end.len() <= self.len() && self[self.len() - end.len()..] == *end
+    }
+    pub fn fill(&mut self, x: T) where T: Clone { for i in 0..self.len() { self[i] = x.clone(); } }
+    pub fn copy_from_slice(&mut self, from: &[T]) where T: Copy {
+        assert!(self.len() == from.len());
+        for i in 0..from.len() { self[i] = unsafe { *(&from[i] as *const T) }; }
+    }
+    pub fn is_sorted(&self) -> bool where T: PartialOrd {
+        for i in 1..self.len() { if self[i] < self[i - 1] { return false; } }
+        true
+    }
+    pub fn binary_search(&self, x: &T) -> Result<usize, usize> where T: Ord {
+        let mut low = 0;
+        let mut high = self.len();
+        while low < high {
+            let middle = low + (high - low) / 2;
+            match self[middle].cmp(x) {
+                Ordering::Equal => return Ok(middle),
+                Ordering::Less => low = middle + 1,
+                Ordering::Greater => high = middle,
+            }
+        }
+        Err(low)
+    }
+    /* stable, by insertion: core's merges in memory it allocates */
+    pub fn sort(&mut self) where T: Ord {
+        for i in 1..self.len() {
+            let mut at = i;
+            while at > 0 && self[at].cmp(&self[at - 1]) == Ordering::Less {
+                self.swap(at, at - 1);
+                at -= 1;
+            }
+        }
+    }
+    fn __sift(&mut self, start: usize, end: usize) where T: Ord {
+        let mut root = start;
+        loop {
+            let mut child = 2 * root + 1;
+            if child >= end { return; }
+            if child + 1 < end && self[child].cmp(&self[child + 1]) == Ordering::Less { child += 1; }
+            if self[root].cmp(&self[child]) != Ordering::Less { return; }
+            self.swap(root, child);
+            root = child;
+        }
+    }
+    /* a heapsort */
+    pub fn sort_unstable(&mut self) where T: Ord {
+        let n = self.len();
+        for i in (0..n / 2).rev() { self.__sift(i, n); }
+        for end in (1..n).rev() {
+            self.swap(0, end);
+            self.__sift(0, end);
+        }
+    }
+}
+
+/* ---- str ---- */
+
+pub struct Chars { pub of: &[u8] }
+impl Iterator for Chars {
+    type Item = char;
+    fn next(&mut self) -> Option<char> {
+        if self.of.is_empty() { return None; }
+        let first = self.of[0] as u32;
+        let count = if first < 0x80 { 1 } else if first < 0xe0 { 2 } else if first < 0xf0 { 3 } else { 4 };
+        let mut c = if count == 1 { first } else { first & 0x7f >> count };
+        for i in 1..count { c = c << 6 | (self.of[i] & 0x3f) as u32; }
+        self.of = &self.of[count..];
+        Some(__transmute(c))
+    }
+}
+impl DoubleEndedIterator for Chars {
+    fn next_back(&mut self) -> Option<char> {
+        if self.of.is_empty() { return None; }
+        let mut at = self.of.len() - 1;
+        while self.of[at] & 0xc0 == 0x80 { at -= 1; }
+        let mut one = Chars { of: &self.of[at..] };
+        self.of = &self.of[..at];
+        one.next()
+    }
+}
+pub struct CharIndices { pub of: Chars, pub at: usize }
+impl Iterator for CharIndices {
+    type Item = (usize, char);
+    fn next(&mut self) -> Option<(usize, char)> {
+        let at = self.at;
+        let c = self.of.next()?;
+        self.at += c.len_utf8();
+        Some((at, c))
+    }
+}
+pub struct Bytes { pub of: &[u8] }
+impl Iterator for Bytes {
+    type Item = u8;
+    fn next(&mut self) -> Option<u8> {
+        if self.of.is_empty() { return None; }
+        let x = self.of[0];
+        self.of = &self.of[1..];
+        Some(x)
+    }
+}
+impl str {
+    pub fn as_bytes(&self) -> &[u8] { __transmute(self) }
+    pub fn len(&self) -> usize { self.as_bytes().len() }
+    pub fn is_empty(&self) -> bool { self.len() == 0 }
+    pub fn as_ptr(&self) -> *const u8 { self.as_bytes().as_ptr() }
+    pub fn chars(&self) -> Chars { Chars { of: self.as_bytes() } }
+    pub fn char_indices(&self) -> CharIndices { CharIndices { of: self.chars(), at: 0 } }
+    pub fn bytes(&self) -> Bytes { Bytes { of: self.as_bytes() } }
+    pub fn starts_with(&self, start: &str) -> bool { self.as_bytes().starts_with(start.as_bytes()) }
+    pub fn ends_with(&self, end: &str) -> bool { self.as_bytes().ends_with(end.as_bytes()) }
+}
+)rust";
+
+static constexpr std::string_view writing = R"rust(
+/* ---- fmt ---- */
+
+pub struct Formatter { pub stream: i32, pub fill: char, pub flags: u32, pub size: usize, pub digits: i32 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Error;
+pub type __FormatResult = Result<(), Error>;
+
+pub fn __open(stream: i32) -> Formatter {
+    Formatter { stream: stream, fill: ' ', flags: 0x6400, size: 0, digits: -1 }
+}
+pub fn __reopen(f: &mut Formatter) -> Formatter { __open(f.stream) }
+pub fn __set_options(f: &mut Formatter, fill: char, flags: u32, size: usize, digits: i32) {
+    f.fill = fill;
+    f.flags = flags;
+    f.size = size;
+    f.digits = digits;
+}
+pub fn __written() -> __FormatResult { Ok(()) }
+pub fn __not_written() -> __FormatResult { Err(Error) }
+pub fn __write(f: &mut Formatter, s: &str) {
+    if f.stream == 1 {
+        unsafe { fwrite(s.as_ptr(), 1, s.len(), stdout); }
+    } else {
+        unsafe { write(f.stream, s.as_ptr(), s.len()); }
+    }
+}
+
+/* the flags: how it is aligned (1 left, 2 center, 3 right), 4 +, 8 #, 16 0,
+   the base's letter from bit 8 on */
+impl Formatter {
+    pub fn write_str(&mut self, s: &str) -> __FormatResult {
+        __write(self, s);
+        Ok(())
+    }
+    pub fn write_char(&mut self, c: char) -> __FormatResult {
+        let mut bytes = [0u8; 4];
+        let count = c.__encode(&mut bytes);
+        self.write_str(__transmute(&bytes[..count]))
+    }
+    pub fn width(&self) -> Option<usize> { if self.size == 0 { None } else { Some(self.size) } }
+    pub fn precision(&self) -> Option<usize> {
+        if self.digits < 0 { None } else { Some(self.digits as usize) }
+    }
+    pub fn alternate(&self) -> bool { self.flags & 8 != 0 }
+    pub fn sign_plus(&self) -> bool { self.flags & 4 != 0 }
+    fn __repeat(&mut self, c: char, n: usize) { for _ in 0..n { let _ = self.write_char(c); } }
+    /* s in the width, aligned as asked or else as `usual` */
+    fn __aligned(&mut self, s: &str, count: usize, usual: u32) {
+        let room = self.size.saturating_sub(count);
+        let asked = self.flags & 3;
+        let before = match if asked == 0 { usual } else { asked } { 1 => 0, 2 => room / 2, _ => room };
+        let fill = self.fill;
+        self.__repeat(fill, before);
+        __write(self, s);
+        self.__repeat(fill, room - before);
+    }
+    pub fn pad(&mut self, s: &str) -> __FormatResult {
+        let mut shown = s;
+        let mut count = 0;
+        if self.size == 0 && self.digits < 0 { return self.write_str(s); }
+        for (at, _) in s.char_indices() {
+            if self.digits >= 0 && count == self.digits as usize {
+                shown = __transmute(&s.as_bytes()[..at]);
+                break;
+            }
+            count += 1;
+        }
+        self.__aligned(shown, count, 1);
+        Ok(())
+    }
+    /* a number: its sign, 0x or the like, its digits */
+    fn __number(&mut self, is_negative: bool, prefix: &str, digits: &str) -> __FormatResult {
+        let sign = if is_negative { "-" } else if self.sign_plus() { "+" } else { "" };
+        let count = sign.len() + prefix.len() + digits.len();
+        let room = self.size.saturating_sub(count);
+        let asked = self.flags & 3;
+        let fill = self.fill;
+        let is_zeros = self.flags & 16 != 0;
+        let before = match asked { 1 => 0, 2 => room / 2, _ => room };
+        if !is_zeros { self.__repeat(fill, before); }
+        __write(self, sign);
+        __write(self, prefix);
+        if is_zeros { self.__repeat('0', room); }
+        __write(self, digits);
+        if !is_zeros { self.__repeat(fill, room - before); }
+        Ok(())
+    }
+}
+
+pub trait Display { fn fmt(&self, f: &mut Formatter) -> __FormatResult; }
+#[rustc_diagnostic_item = "debug_trait"]
+pub trait Debug { fn fmt(&self, f: &mut Formatter) -> __FormatResult; }
+
+pub fn __integer(f: &mut Formatter, is_negative: bool, value: u64) -> __FormatResult {
+    let letter = (f.flags >> 8) as u8;
+    let (base, prefix) = match letter {
+        b'x' | b'X' => (16, "0x"),
+        b'o' => (8, "0o"),
+        b'b' => (2, "0b"),
+        _ => (10, ""),
+    };
+    let mut digits = [0u8; 64];
+    let mut at = 64;
+    let mut left = value;
+    loop {
+        let digit = (left % base) as u8;
+        at -= 1;
+        digits[at] = if digit < 10 { b'0' + digit }
+            else if letter == b'X' { b'A' + digit - 10 }
+            else { b'a' + digit - 10 };
+        left /= base;
+        if left == 0 { break; }
+    }
+    f.__number(is_negative, if f.alternate() { prefix } else { "" }, __transmute(&digits[at..]))
+}
+impl<T: __Integer> Display for T {
+    fn fmt(&self, f: &mut Formatter) -> __FormatResult {
+        let x = *self;
+        if f.flags >> 8 != 100 { return __integer(f, false, x.__bits()); }
+        if x < 0 { __integer(f, true, __wrapping_sub(0, x as u64)) } else { __integer(f, false, x as u64) }
+    }
+}
+impl<T: __Integer> Debug for T {
+    fn fmt(&self, f: &mut Formatter) -> __FormatResult { Display::fmt(self, f) }
+}
+
+/* x's shortest digits that read back as x: "d.ddde+dd" in `to` */
+pub fn __shortest(x: f64, is_single: bool, to: &mut [u8; 40]) {
+    for digits in 0..18i32 {
+        unsafe {
+            snprintf(to.as_mut_ptr(), 40, b"%.*e\0".as_ptr(), digits, x);
+            let back = if is_single {
+                strtof(to.as_ptr(), 0 as *mut *mut u8) as f64
+            } else {
+                strtod(to.as_ptr(), 0 as *mut *mut u8)
+            };
+            if back == x { return; }
+        }
+    }
+}
+pub fn __float(f: &mut Formatter, x: f64, is_single: bool, is_debug: bool) -> __FormatResult {
+    let is_negative = x.is_sign_negative() && !x.is_nan();
+    let x = x.abs();
+    if !x.is_finite() {
+        f.flags &= !16;
+        if x.is_nan() {
+            f.flags &= !4;
+            return f.__number(false, "", "NaN");
+        }
+        return f.__number(is_negative, "", "inf");
+    }
+    let mut out = [0u8; 1100];
+    if f.digits >= 0 {
+        let digits = min(f.digits, 700);
+        let count = unsafe { snprintf(out.as_mut_ptr(), 1100, b"%.*f\0".as_ptr(), digits, x) };
+        return f.__number(is_negative, "", __transmute(&out[..count as usize]));
+    }
+    let mut text = [0u8; 40];
+    __shortest(x, is_single, &mut text);
+    let mut digits = [0u8; 20];
+    let mut count = 0;
+    let mut at = 0;
+    while text[at] != b'e' {
+        if text[at] != b'.' {
+            digits[count] = text[at];
+            count += 1;
+        }
+        at += 1;
+    }
+    let is_small = text[at + 1] == b'-';
+    let mut exponent = 0;
+    at += 2;
+    while text[at] != 0 {
+        exponent = exponent * 10 + (text[at] - b'0') as i32;
+        at += 1;
+    }
+    if is_small { exponent = -exponent; }
+    let mut n = 0;
+    if is_debug && x != 0.0 && (exponent < -5 || exponent >= 16) {
+        out[0] = digits[0];
+        n = 1;
+        if count > 1 { out[1] = b'.'; n = 2; }
+        for i in 1..count { out[n] = digits[i]; n += 1; }
+        let written = unsafe {
+            snprintf(out.as_mut_ptr().add(n), 100, b"e%d\0".as_ptr(), exponent)
+        };
+        return f.__number(is_negative, "", __transmute(&out[..n + written as usize]));
+    }
+    if exponent < 0 {
+        out[0] = b'0';
+        out[1] = b'.';
+        n = 2;
+        for _ in 1..-exponent { out[n] = b'0'; n += 1; }
+        for i in 0..count { out[n] = digits[i]; n += 1; }
+    } else {
+        let whole = exponent as usize + 1;
+        for i in 0..max(whole, count) {
+            if i == whole { out[n] = b'.'; n += 1; }
+            out[n] = if i < count { digits[i] } else { b'0' };
+            n += 1;
+        }
+        if is_debug && count <= whole {
+            out[n] = b'.';
+            out[n + 1] = b'0';
+            n += 2;
+        }
+    }
+    f.__number(is_negative, "", __transmute(&out[..n]))
+}
+impl Display for f64 { fn fmt(&self, f: &mut Formatter) -> __FormatResult { __float(f, *self, false, false) } }
+impl Display for f32 { fn fmt(&self, f: &mut Formatter) -> __FormatResult { __float(f, *self as f64, true, false) } }
+impl Debug for f64 { fn fmt(&self, f: &mut Formatter) -> __FormatResult { __float(f, *self, false, true) } }
+impl Debug for f32 { fn fmt(&self, f: &mut Formatter) -> __FormatResult { __float(f, *self as f64, true, true) } }
+
+impl Display for str { fn fmt(&self, f: &mut Formatter) -> __FormatResult { f.pad(self) } }
+impl Display for bool {
+    fn fmt(&self, f: &mut Formatter) -> __FormatResult { f.pad(if *self { "true" } else { "false" }) }
+}
+impl Debug for bool { fn fmt(&self, f: &mut Formatter) -> __FormatResult { Display::fmt(self, f) } }
+impl Display for char {
+    fn fmt(&self, f: &mut Formatter) -> __FormatResult {
+        let mut bytes = [0u8; 4];
+        let count = self.__encode(&mut bytes);
+        f.pad(__transmute(&bytes[..count]))
+    }
+}
+pub fn __escaped(f: &mut Formatter, c: char, quote: char) {
+    let short = match c {
+        '\0' => '0',
+        '\t' => 't',
+        '\n' => 'n',
+        '\r' => 'r',
+        '\\' => '\\',
+        _ => if c == quote { c } else { '\0' },
+    };
+    if short != '\0' {
+        let _ = f.write_char('\\');
+        let _ = f.write_char(short);
+    } else if (c as u32) < 32 || c as u32 == 127 {
+        let mut hexadecimal = __reopen(f);
+        hexadecimal.flags = 0x7800;
+        __write(f, "\\u{");
+        let _ = Display::fmt(&(c as u32), &mut hexadecimal);
+        __write(f, "}");
+    } else {
+        let _ = f.write_char(c);
+    }
+}
+impl Debug for char {
+    fn fmt(&self, f: &mut Formatter) -> __FormatResult {
+        __write(f, "'");
+        __escaped(f, *self, '\'');
+        f.write_str("'")
+    }
+}
+impl Debug for str {
+    fn fmt(&self, f: &mut Formatter) -> __FormatResult {
+        __write(f, "\"");
+        for c in self.chars() { __escaped(f, c, '"'); }
+        f.write_str("\"")
+    }
+}
+impl Debug for () { fn fmt(&self, f: &mut Formatter) -> __FormatResult { f.pad("()") } }
+impl<T: Debug> Debug for [T] {
+    fn fmt(&self, f: &mut Formatter) -> __FormatResult {
+        __write(f, "[");
+        for i in 0..self.len() {
+            if i > 0 { __write(f, ", "); }
+            Debug::fmt(&self[i], f)?;
+        }
+        f.write_str("]")
+    }
+}
+impl<T: __DebugParts> Debug for T {
+    fn fmt(&self, f: &mut Formatter) -> __FormatResult {
+        if __format_parts(self, f) { Ok(()) } else { Err(Error) }
+    }
+}
+impl<T: ?Sized + Display> Display for &T { fn fmt(&self, f: &mut Formatter) -> __FormatResult { Display::fmt(*self, f) } }
+impl<T: ?Sized + Display> Display for &mut T { fn fmt(&self, f: &mut Formatter) -> __FormatResult { Display::fmt(*self, f) } }
+impl<T: ?Sized + Debug> Debug for &T { fn fmt(&self, f: &mut Formatter) -> __FormatResult { Debug::fmt(*self, f) } }
+impl<T: ?Sized + Debug> Debug for &mut T { fn fmt(&self, f: &mut Formatter) -> __FormatResult { Debug::fmt(*self, f) } }
+pub fn __pointer(f: &mut Formatter, at: usize) -> __FormatResult {
+    f.flags = f.flags & 0xff | 0x7808;
+    Display::fmt(&at, f)
+}
+impl<T> Debug for *const T { fn fmt(&self, f: &mut Formatter) -> __FormatResult { __pointer(f, *self as usize) } }
+impl<T> Debug for *mut T { fn fmt(&self, f: &mut Formatter) -> __FormatResult { __pointer(f, *self as usize) } }
+
+/* ---- panics ---- */
+
+pub fn __open_panic(place: &str) -> Formatter {
+    let mut f = __open(2);
+    __write(&mut f, "thread 'main' panicked at ");
+    __write(&mut f, place);
+    __write(&mut f, ":\n");
+    f
+}
+pub fn __close_panic() -> ! {
+    let mut f = __open(2);
+    __write(&mut f, "\n");
+    exit(101)
+}
+pub fn __panic_text(message: &str, place: &str) -> ! {
+    let mut f = __open_panic(place);
+    __write(&mut f, message);
+    __close_panic()
+}
+pub fn __print_failed(place: &str) -> ! {
+    __panic_text("a formatting trait implementation returned an error when the underlying stream did not", place)
+}
+pub fn __index_out_of_bounds(index: usize, length: usize, place: &str) -> ! {
+    let mut f = __open_panic(place);
+    let _ = write!(f, "index out of bounds: the len is {} but the index is {}", length, index);
+    __close_panic()
+}
+pub fn __range_out_of_bounds(start: usize, end: usize, length: usize, place: &str) -> ! {
+    let mut f = __open_panic(place);
+    if start > end {
+        let _ = write!(f, "slice index starts at {} but ends at {}", start, end);
+    } else {
+        let _ = write!(f, "range end index {} out of range for slice of length {}", end, length);
+    }
+    __close_panic()
+}
+)rust";
+
+/* the modules a program names the library by.  The library itself is one that
+   it cannot */
+/* the end of __library, and the modules core's files are the others of */
+static constexpr std::string_view own_modules = R"rust(
+}
+pub mod marker { pub use crate::__library::{Sized, Send, Sync, Copy}; }
+pub mod clone { pub use crate::__library::Clone; }
+pub mod default { pub use crate::__library::Default; }
+pub mod cmp {
+    pub use crate::__library::{PartialEq, Eq, PartialOrd, Ord, Ordering, min, max};
+}
+pub mod ops {
+    pub use crate::__library::{Add, Sub, Mul, Div, Rem, BitAnd, BitOr, BitXor,
+        Shl, Shr, Neg, Not, AddAssign, SubAssign, MulAssign, DivAssign,
+        RemAssign, BitAndAssign, BitOrAssign, BitXorAssign, ShlAssign,
+        ShrAssign, Fn, FnMut, FnOnce, Range, RangeInclusive, RangeFrom};
+}
+)rust";
+
+/* the same with core's own files: what of them the rest here uses, and them */
+static constexpr std::string_view core_modules = R"rust(
+pub use crate::marker::{Sized, Send, Sync, Copy, Unpin, PhantomData};
+pub use crate::clone::Clone;
+pub use crate::default::Default;
+pub use crate::cmp::{PartialEq, Eq, PartialOrd, Ord, Ordering, Reverse, min, max};
+pub use crate::ops::*;
+}
+#[macro_use]
+mod internal_macros;
+pub mod marker;
+pub mod clone;
+pub mod default;
+pub mod cmp;
+pub mod ops {
+    mod arith;
+    mod bit;
+    mod function;
+    pub use self::arith::{Add, Sub, Mul, Div, Rem, Neg, AddAssign, SubAssign,
+        MulAssign, DivAssign, RemAssign};
+    pub use self::bit::{BitAnd, BitOr, BitXor, Shl, Shr, Not, BitAndAssign,
+        BitOrAssign, BitXorAssign, ShlAssign, ShrAssign};
+    pub use self::function::{Fn, FnMut, FnOnce};
+    pub use crate::__library::{Range, RangeInclusive, RangeFrom};
+}
+)rust";
+
+static constexpr std::string_view facade = R"rust(
+
+pub mod prelude {
+    pub use crate::__library::{Sized, Send, Sync, Copy, Eq, Clone, Default, Fn,
+        FnMut, FnOnce,
+        PartialEq, PartialOrd, Ord, Iterator, DoubleEndedIterator, drop};
+    pub use crate::__library::Option::{self, Some, None};
+    pub use crate::__library::Result::{self, Ok, Err};
+}
+pub mod option { pub use crate::__library::Option; }
+pub mod result { pub use crate::__library::Result; }
+pub mod mem {
+    pub use crate::__library::{replace, swap, take, size_of, align_of, transmute, drop};
+}
+pub mod ptr { pub use crate::__library::{null, null_mut}; }
+pub mod iter {
+    pub use crate::__library::{Iterator, DoubleEndedIterator, Enumerate, Rev,
+        Zip, Chain, Take, Skip, StepBy};
+}
+pub mod slice { pub use crate::__library::{Iter, IterMut, Windows, Chunks}; }
+pub mod str { pub use crate::__library::{Chars, CharIndices, Bytes}; }
+pub mod fmt {
+    pub use crate::__library::{Formatter, Error, Display, Debug};
+    pub use crate::__library::__FormatResult as Result;
+}
+pub mod process { pub use crate::__library::exit; }
+pub mod f64 {
+    pub mod consts { pub use crate::__library::{PI, TAU, E, SQRT_2, LN_2}; }
+}
+pub mod f32 {
+    pub mod consts {
+        pub use crate::__library::__F32_PI as PI;
+        pub use crate::__library::__F32_TAU as TAU;
+        pub use crate::__library::__F32_E as E;
+        pub use crate::__library::__F32_SQRT_2 as SQRT_2;
+        pub use crate::__library::__F32_LN_2 as LN_2;
+    }
+}
+)rust";
+
+/* (a string literal has a limit of its own) */
+using Parts = std::array<std::string_view, 7>;
+
+template <size_t Size>
+static consteval std::array<char, Size> joined(const Parts &parts)
+{
+    std::array<char, Size> text{};
+    size_t n = 0;
+    for (std::string_view part : parts)
+        for (char c : part)
+            text[n++] = c;
+    return text;
+}
+
+static consteval size_t size_of(const Parts &parts)
+{
+    size_t size = 0;
+    for (std::string_view part : parts)
+        size += part.size();
+    return size;
+}
+
+static constexpr Parts own_parts = {numbers, replaced,    traits, sequences,
+                                    writing, own_modules, facade};
+static constexpr Parts core_parts = {numbers, {},           traits, sequences,
+                                     writing, core_modules, facade};
+static constexpr auto own_source = joined<size_of(own_parts)>(own_parts);
+static constexpr auto core_source = joined<size_of(core_parts)>(core_parts);
+
+std::string_view prelude_source(bool has_core)
+{
+    if (has_core)
+        return {core_source.data(), core_source.size()};
+    return {own_source.data(), own_source.size()};
+}
+
+} // namespace rust

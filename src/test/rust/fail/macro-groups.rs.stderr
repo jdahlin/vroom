@@ -1,0 +1,3 @@
+macro-groups.rs:13:19: error: no rules of `one_plus!` expected the token `a macro's fragment`
+   13 |     let _ = give!(1);
+      |                   ^
