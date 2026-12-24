@@ -845,6 +845,30 @@ Analysed<bool> OverloadResolution::built_in_is_better(
     return static_cast<bool>(BetterFunction::template_of(best));
 }
 
+bool OverloadResolution::takes_listed(Type parameter) const
+{
+    if (!listed)
+        return false;
+    if (auto reference = parameter.as_reference())
+        parameter = reference->referred();
+    return parameter.as_class() == listed;
+}
+
+/* [over.best.ics]/4: "the second phase of [over.match.list] when the
+   initializer list has exactly one element that is itself an initializer
+   list, and the target is the first parameter of a constructor of class `X`,
+   and the conversion is to `X` or reference to *cv* `X`," "user-defined
+   conversion sequences are not considered."  (Each list of a nest would
+   else be tried twice, as a constructor's argument and as a copy's) */
+Analysed<ConversionSequence>
+OverloadResolution::to_parameter(Expression argument, Type parameter,
+                                 bool first)
+{
+    Restore<bool> considered(ranking.user_defined,
+                             !(first && takes_listed(parameter)));
+    return ranking.implicit(argument, parameter);
+}
+
 Checked OverloadResolution::append_sequences(
     const Candidate &c, ScratchFrame<ConversionSequence> &sequences)
 {
@@ -875,7 +899,7 @@ Checked OverloadResolution::append_sequences(
         if (!before)
             given = arguments[operand_of(c, i++)];
         before = 0;
-        auto sequence = ranking.implicit(*given, parameter.type);
+        auto sequence = to_parameter(*given, parameter.type, i == 1);
         if (!sequence)
             return sequence.failure();
         sequences.append(*sequence);
@@ -989,10 +1013,11 @@ Analysed<Optional<Function>> OverloadResolution::choose(Attempt &attempt)
             Type parameter = declared;
             if (auto reference = declared.as_reference())
                 parameter = reference->referred();
+            bool first = position == 1;
             if (argument.kind() != ExpressionKind::BracedList ||
-                !parameter.as_array())
+                !(parameter.as_array() || (first && takes_listed(declared))))
                 continue;
-            auto sequence = ranking.implicit(argument, declared);
+            auto sequence = to_parameter(argument, declared, first);
             if (!sequence)
                 return sequence.failure();
             if (sequence->form == ConversionSequence::Form::Bad)

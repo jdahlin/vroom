@@ -143,7 +143,8 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
         arguments[0].kind() == ExpressionKind::BracedList &&
         !c.is_aggregate() && !c.declares_copy_constructor() &&
         arguments[0].argument_count() == 1 &&
-        of_class(arguments[0].argument(0).type(), c))
+        (of_class(arguments[0].argument(0).type(), c) ||
+         derived_to_base(arguments[0].argument(0).type(), type)))
         return copy_initialize(type, arguments[0].argument(0));
     if (arguments.size() == 1 && of_class(arguments[0].type(), c) &&
         (arguments[0].is_prvalue() ||
@@ -214,13 +215,14 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
             return new (context) ValueInitialized(at, type);
         }
         /* [class.copy.ctor]/6: a braced-init-list for the implicit copy or
-           move constructor's parameter */
-        if (arguments.size() == 1 &&
-            arguments[0].kind() == ExpressionKind::BracedList &&
-            !c.is_aggregate())
+           move constructor's parameter ([over.best.ics]/4: which takes no
+           nested one) */
+        bool listed = arguments.size() == 1 &&
+                      arguments[0].kind() == ExpressionKind::BracedList;
+        if (listed && !c.is_aggregate() && !list_arguments)
             return list_initialize(type, arguments[0], true);
         if (arguments.size() == 1 &&
-            (arguments[0].kind() == ExpressionKind::BracedList ||
+            ((listed && c.is_aggregate()) ||
              (arguments[0].type().as_class() &&
               derived_to_base(arguments[0].type(), type))))
             return copy_initialize(type, arguments[0]);
@@ -235,6 +237,9 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
        constructors of the class of the object being initialized" */
     Name name = Name::constructor_of(Declaration(c).name());
     OverloadResolution resolution(context, at, name, arguments);
+    if (list_arguments && arguments.size() == 1 &&
+        arguments[0].kind() == ExpressionKind::BracedList)
+        resolution.nested_list_for(c);
     TemplateRules templates(context);
     for (Declaration d : context.lookup_in(c.members(), name))
         if (auto f = d.as_function(); f && !(converting && f->is_explicit()) &&

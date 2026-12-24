@@ -2064,6 +2064,7 @@ over.ass-virtual	compiles
 over.best.ics-ambiguous-trait	compiles
 over.best.ics-float128-to-double-overload	compiles
 over.best.ics-member-pointer-to-pointer	compiles
+over.best.ics-nested-list	compiles
 over.best.ics.ambiguous-base-candidate	compiles
 over.built-class-several-scoped-enumerations	compiles
 over.built-class-two-conversions-compared-with-pointer	compiles

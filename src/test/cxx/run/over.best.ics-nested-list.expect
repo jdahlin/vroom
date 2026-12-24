@@ -1,0 +1,5 @@
+vtest-expect exit=0
+abc 3 0
+0 1, 5 1, 5 2
+7 2
+9
