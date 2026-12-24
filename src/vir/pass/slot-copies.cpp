@@ -17,7 +17,8 @@
  *     vectors from its start.  A function that uses the type has it, so no target is asked;
  *   - at most FIELD_BYTES of a slot whose address is only an access's or a copy's: a load and a
  *     store of each field, the bytes one load or store reads or writes (a pointer, a length and a
- *     flag; two doubles a class is returned in).  Fields that overlap have no such copy.  The
+ *     flag; two doubles a class is returned in).  Fields that overlap have no such copy, nor
+ *     have more than NARROW_MAX that are all of 1 or 2 bytes, the elements of a vector.  The
  *     bytes no access names go eight, four, two or one at a time.  Of a copy between two such
  *     slots both tell their fields, and an object copied on has those it was stored as.  One copy as a vector is shorter, but it waits for the stores
  *     of the fields to reach the cache, some 15 cycles, and it keeps the slot in memory.
@@ -45,7 +46,8 @@ namespace vir
 namespace
 {
 
-constexpr uint64_t PIECES_MAX = 4, FIELDS_MAX = 16, FIELD_BYTES = 64;
+constexpr uint64_t PIECES_MAX = 4, FIELDS_MAX = 16, NARROW_MAX = 8,
+                   FIELD_BYTES = 64;
 
 /* the widest access of a slot as a vector or a float (Void: none), at `offset` */
 struct SlotAccess {
@@ -332,6 +334,8 @@ bool fields_split(const SlotFields &fields, uint64_t length, Pieces *out)
 {
     const uint64_t starts = fields.starts | 1;
 
+    bool narrow = true;
+
     out->count = 0;
     if (!fields.accessed || starts & fields.insides)
         return false;
@@ -361,9 +365,11 @@ bool fields_split(const SlotFields &fields, uint64_t length, Pieces *out)
             .type = type,
             .lane_log2 = static_cast<uint8_t>(std::countr_zero(size)),
             .at = static_cast<int64_t>(at)};
+        narrow = narrow && size < 4;
         at += size;
     }
-    return true;
+    /* (more bytes or halves alone are a vector's elements: merge-slot-stores makes one of them) */
+    return !narrow || out->count <= NARROW_MAX;
 }
 
 bool slot_pinned(const vir::Function *f, uint32_t v)
