@@ -1073,8 +1073,9 @@ change is inconclusive).
   under `nullinvalid`.
 - `unsupported`: `asm`, `asmgoto`, `va_start`, `va_arg`, `setjmp`,
   `longjmp`, `frameaddr`, `retaddr`, `fpcontrol`, `debugtrap`, `htrunc`, the
-  exception instructions (8.8), `x86`, `x86dot`, `x86gather`, `x87`, and the
-  256- and 512-bit vector types.
+  exception instructions (8.8), `x86`, `x86dot`, `x86gather`, `x87`, the
+  512-bit vector type, and of the 256-bit one all but `load`, `store`, `vjoin`,
+  `vhalf` and block parameters.
 - The step limit defaults to 10^6.
 
 `vtest vir-run-check` checks it against compiled code: every suite

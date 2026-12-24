@@ -1615,6 +1615,11 @@ class DeclarationRules
     }
     Analysed<Scope> declarator_qualifier(QualifiedId written,
                                          bool befriends = false);
+    Checked template_id_declared(QualifiedId written, SyntaxElement id);
+    Checked declarator_region(QualifiedId written, SyntaxElement identifier,
+                              const QualifiedRegion &region, bool befriends);
+    Analysed<Scope> enclosed_by(Scope here, Scope nominated,
+                                SyntaxElement identifier, Name name);
     Failed unmatched_friend(SyntaxElement id, Name name);
     void friend_member(SyntaxElement written, SyntaxElement id, Type type,
                        const DeclSpecifiers &flags);

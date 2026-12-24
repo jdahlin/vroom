@@ -1195,6 +1195,10 @@ bool CEmitter::direct_function_built(EntityIndex e, uint32_t s, TokenIndex at,
     const char *why = "";
     if (codegen::build_function(request, &f, &why)) {
         cc::ast_builder_prebuilt_functions(c, target)->add(s, &f, named_blocks);
+        /* (the calls that the emitter does not make in place itself, those
+           of constructors and destructors among them, are VIR's inliner's) */
+        if (names_always_inline)
+            cc::ast_builder_prebuilt_functions(c, target)->always_inline_note();
         return true;
     }
     return direct_declined(analysis.declared_or_none(e), why, at);

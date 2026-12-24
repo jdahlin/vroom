@@ -143,6 +143,7 @@ arm-rbit-cls	compiles
 array-bound-class-conversion	compiles
 array-bound-pack-expansion	compiles
 array-cookies-sized	compiles
+array-in-object-loops	compiles
 array-list-temporary	compiles
 array-member-special-members	compiles
 array-temporary-destructors	compiles
@@ -1864,6 +1865,7 @@ nested-class-member-template	compiles
 nested-class-members-before-declaration	compiles
 nested-class-members	compiles
 nested-class-of-own-type	compiles
+nested-closures-by-reference	compiles
 nested-default-member-initializer-later-member	compiles
 nested-name-lookup-ignores-variables	compiles
 nested-name-of-waiting-specialization	compiles
@@ -2334,6 +2336,7 @@ qualified-template-base	compiles
 qualified-type-conversion	compiles
 qualified-variable-concept-id	compiles
 range-for-adl-template	compiles
+range-for-few-rounds	compiles
 range-for	compiles
 raw-string-digit-separator	compiles
 redeclaration-transformed-return	compiles
@@ -2373,6 +2376,7 @@ review-overload-cases	compiles
 rounding-mode-kept	compiles
 rtti-class-info	compiles
 rtti-fundamental-info	compiles
+saved-registers-beside-handlers	compiles
 scalar-reference-from-class-with-conversion	compiles
 scoped-enum-alias	compiles
 scoped-enum-argument-integral-parameter	compiles
@@ -3809,6 +3813,7 @@ vla-type-ids	compiles
 void-t-detection	compiles
 volatile-vector-local	compiles
 wide-products-and-selects	compiles
+wide-store-fill	compiles
 wide-thread-local	compiles
 x86-builtin-constexpr-immediate	compiles
 x86-builtin-pause-rdtsc	compiles
