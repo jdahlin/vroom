@@ -79,6 +79,7 @@ struct ListCursor {
     }
 };
 
+class OverloadResolution;
 struct ViableConversion;
 
 /* [over.match.copy], [over.match.list]/1.1: the constructors of one argument
@@ -214,6 +215,21 @@ class InitializationRules
         return construct(at, context.location(at), c, arguments,
                          list_arguments);
     }
+    /* ... its steps */
+    Optional<Expression> same_class_object(Class c, Expression argument,
+                                           bool list_arguments);
+    bool constructed_in_instances(Class c,
+                                  const ScratchFrame<Expression> &arguments);
+    Analysed<Optional<Expression>>
+    construct_by_conversion(Type type,
+                            const ScratchFrame<Expression> &arguments);
+    Analysed<Expression>
+    construct_implicitly(SyntaxElement written, Location at, Class c,
+                         const ScratchFrame<Expression> &arguments,
+                         bool list_arguments);
+    Checked consider_constructors(OverloadResolution &resolution, Location at,
+                                  Class c,
+                                  const ScratchFrame<Expression> &arguments);
     /* [dcl.init]/7: an object of class `c` default-initialized: the
        default constructor's call, or none when the implicit one runs (or
        nothing does) */
