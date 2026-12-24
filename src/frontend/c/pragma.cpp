@@ -1,4 +1,4 @@
-/* vcc front end: #pragma pack, weak, visibility and ms_struct */
+/* vcc front end: #pragma pack, weak, visibility, ms_struct and STDC */
 #include <array>
 #include <bit>
 #include <string_view>
@@ -137,8 +137,8 @@ static void pragma_pack_parse(cc::Context *c, const char *s, const char *e)
 }
 
 /* the code after this pragma reads the floating-point environment, its rounding mode or its
-   exceptions: STDC FENV_ACCESS ON (C11 7.6.1), Microsoft's fenv_access(on) and
-   float_control(except, on), clang fp exceptions(strict) or (maytrap) */
+   exceptions: Microsoft's fenv_access(on) and float_control(except, on), clang fp
+   exceptions(strict) or (maytrap); STDC FENV_ACCESS is pragma_stdc_parse's */
 static bool pragma_reads_environment(const char *s, const char *e)
 {
     std::array<char, 128> kept = {};
@@ -151,12 +151,58 @@ static bool pragma_reads_environment(const char *s, const char *e)
     if (text.starts_with("clangfp"))
         return text.contains("exceptions(strict)") ||
                text.contains("exceptions(maytrap)");
-    return text.starts_with("STDCFENV_ACCESSON") ||
-           text.starts_with("fenv_access(on") ||
+    return text.starts_with("fenv_access(on") ||
            text.starts_with("float_control(except,on");
 }
 
-/* #pragma: pack and weak change semantics; the rest is ignored here */
+/* the word at *s, spaces and tabs skipped before and after it */
+static std::string_view pragma_word_take(const char **s, const char *e)
+{
+    const char *p = *s;
+
+    while (p < e && (*p == ' ' || *p == '\t'))
+        p++;
+    const char *b = p;
+    while (p < e && *p != ' ' && *p != '\t')
+        p++;
+    std::string_view word(b, static_cast<size_t>(p - b));
+    while (p < e && (*p == ' ' || *p == '\t'))
+        p++;
+    *s = p;
+    return word;
+}
+
+/* #pragma STDC FP_CONTRACT and FENV_ACCESS (C11 6.10.6p2): in force to the end of the compound
+   statement, or of the file; compound_statement_parse puts the outer state back */
+static void pragma_stdc_parse(cc::Context *c, const char *s, const char *e)
+{
+    std::string_view name = pragma_word_take(&s, e),
+                     value = pragma_word_take(&s, e);
+    unsigned state = c->fp_state;
+
+    if (value != "ON" && value != "OFF" && value != "DEFAULT")
+        return;
+    if (name == "FP_CONTRACT") {
+        state &= ~static_cast<unsigned>(cc::AstBodyFlagNoContraction |
+                                        cc::AstBodyFlagContraction);
+        if (value == "OFF")
+            state |= cc::AstBodyFlagNoContraction;
+        else if (value == "ON")
+            state |= cc::AstBodyFlagContraction;
+    } else if (name == "FENV_ACCESS") {
+        state &= ~static_cast<unsigned>(cc::AstBodyFlagFenvAccess);
+        if (value == "ON")
+            state |= cc::AstBodyFlagFenvAccess;
+    } else {
+        return;
+    }
+    if (c->dr_on) [[unlikely]]
+        cc::replay_pragma_log(c, 2);
+    c->fp_state = static_cast<uint8_t>(state);
+    c->fp_state_seen |= c->fp_state;
+}
+
+/* #pragma: STDC, pack and weak change semantics; the rest is ignored here */
 CC_PRIVATE void pragma_parse(cc::Context *c, const pp::Ptok *t)
 {
     const char *s = t->s, *e = t->s + t->len;
@@ -166,6 +212,10 @@ CC_PRIVATE void pragma_parse(cc::Context *c, const pp::Ptok *t)
     s += 6;
     while (s < e && (*s == ' ' || *s == '\t'))
         s++;
+    if (e - s > 5 && !memcmp(s, "STDC", 4) && (s[4] == ' ' || s[4] == '\t')) {
+        cc::pragma_stdc_parse(c, s + 4, e);
+        return;
+    }
     if (e - s >= 4 && !memcmp(s, "weak", 4) &&
         (e - s == 4 || s[4] == ' ' || s[4] == '\t')) {
         if (c->dr_on) [[unlikely]]

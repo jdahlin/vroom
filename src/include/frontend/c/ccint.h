@@ -51,6 +51,13 @@ struct LazyFunction {
     pp::Lazy z;
     uint32_t
         pack; /* #pragma pack in force at the definition (bytes, 0: none): its local records */
+    uint8_t fp_state; /* cc_context.fp_state at the definition */
+};
+
+/* a tag whose body is being parsed, on the parser's stack: C11 6.7.2.3p6, no nested body */
+struct OpenTag {
+    uint32_t tag;
+    cc::OpenTag *outer;
 };
 
 struct Pweak {
@@ -285,6 +292,11 @@ struct Context {
     /* a pragma was seen after which code reads the floating-point environment
        (pragma_reads_environment) */
     bool floating_environment;
+    /* #pragma STDC FP_CONTRACT and FENV_ACCESS (cc::AstBodyFlag*): in force here; in force
+       anywhere in the function so far; at each statement of it so far; and what the function's
+       body gets, of the block that ended last */
+    uint8_t fp_state, fp_state_seen, fp_state_throughout, fp_state_block;
+    struct cc::OpenTag *open_tags; /* the tags whose bodies are being parsed */
     /* #pragma weak (decl.c): waiting for key's declaration (alias: 0, or the weak alias of key) */
     struct cc::Pweak *pweak;
     uint32_t npweak,

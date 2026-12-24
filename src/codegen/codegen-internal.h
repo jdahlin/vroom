@@ -56,6 +56,7 @@
 #include "codegen/x86-stencil.h"
 #include "port/sync.h"
 #include <stdarg.h>
+#include <algorithm>
 #include <atomic>
 #include <stddef.h>
 #include <stdio.h>
@@ -988,6 +989,15 @@ struct CodegenLvalue {
     uint64_t record_size;
 };
 
+/* a member or an element `bytes` into the object at l: aligned as far as that offset keeps l's alignment */
+static inline void codegen_lvalue_advance(CodegenLvalue *l, uint64_t bytes)
+{
+    l->offset += static_cast<int64_t>(bytes);
+    if (bytes)
+        l->align =
+            static_cast<uint32_t>(std::min<uint64_t>(l->align, bytes & -bytes));
+}
+
 #define CODEGEN_LOG_CAPACITY ((size_t)1 << 28)
 
 /* ---------------- calls ---------------- */
@@ -1303,6 +1313,8 @@ inline bool symbol_defined_here(const SymbolInfo &y)
     return !codegen_symbol_is_inline_only(y);
 }
 VPRIV uint32_t codegen_symbol_canonical(const cc::Context *c, uint32_t s);
+/* cc::AstBodyFlag* of C function s: 0 without a body, and for C++, whose functions have no tree */
+VPRIV uint8_t codegen_body_flags(const cc::Context *c, uint32_t s);
 /* how many symbols the unit has: the size of every per-symbol array of the
    back end.  The one place that reads the C context's count, so a unit's
    own symbol table replaces it in one step */

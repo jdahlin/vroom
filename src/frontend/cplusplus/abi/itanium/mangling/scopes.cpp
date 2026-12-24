@@ -141,6 +141,8 @@ bool ItaniumMangler::local_name_scope(sema::Function function)
     bool is_main = f.enclosing.is_global() && length == 4 &&
                    !memcmp(identifier, "main", 4);
 
+    size_t used = written_tags.used.size();
+    size_t spelled = written_tags.spelled.size();
     enc.write(Terminal::ZLocalName);
     /* [impl.clang] a constructor or destructor as a context is the
        complete object's (C1, D1), whichever variant holds the entity */
@@ -150,6 +152,11 @@ bool ItaniumMangler::local_name_scope(sema::Function function)
             return false;
     } else if (!encoding(function))
         return false;
+    /* [impl.clang] the entity in it has the tags the encoding spells, not
+       those of the namespaces it names */
+    written_tags.used.truncate(used);
+    for (size_t i = spelled; i < written_tags.spelled.size(); i++)
+        written_tags.used.append(written_tags.spelled[i]);
     enc.write(Terminal::EEnd);
     return true;
 }
@@ -270,7 +277,7 @@ bool ItaniumMangler::translation_unit_number(EntityIndex c)
                                Entity::Kind::TemplateEntity))))
             n++;
     }
-    if (!seen)
+    if (!seen && !finding_tags)
         analysis.unnumbered_closures.append(analysis.declared_of(c));
     OwnedBuffer written;
     print(written.get(), "$_", static_cast<unsigned long long>(n));
@@ -402,6 +409,8 @@ bool ItaniumMangler::closure_type_name(sema::Class c)
             if (pack)
                 enc.write(Terminal::TpPackParameterDecl);
             if (q) {
+                /* (its names are looked up from the call operator) */
+                ScopedValue<EntityIndex> own(encoding_template, call);
                 if (!constrained_parameter_decl(analysis.declared_of(call), q))
                     return false;
             } else if (kind ==

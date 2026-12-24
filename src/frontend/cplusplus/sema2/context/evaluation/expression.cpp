@@ -1,6 +1,7 @@
 /*
  * expression.cpp: the evaluation of prvalues (evaluator.h).
  */
+#include "port/stack-guard.h"
 #include "evaluator.h"
 
 namespace cplusplus::sema2
@@ -533,6 +534,11 @@ bool Evaluator::rounding_kept(Expression e)
 
 Evaluated Evaluator::node(Expression e)
 {
+    /* (an operator chain is analysed by a loop, and is a call deep here for
+       each of its operands) */
+    if (port::stack_guard_low())
+        return unsupported(e.where(), "implimits",
+                           "an expression nested deeper than the stack allows");
     /* (the right operand of the assignment being evaluated, evaluated
        before its object) */
     if (common && common->operand == e)
