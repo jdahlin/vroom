@@ -85,6 +85,12 @@ Checked DeclarationRules::variable_template(
         initializer || specifiers.storage.kind != StorageClass::Extern;
     if (member)
         defines = constexpr_ || inline_;
+    /* [dcl.constexpr]/1: "The constexpr specifier shall be applied only to
+       the definition of a variable or variable template" */
+    if (constexpr_ && !defines)
+        return context.ill_formed(
+            meaning.id, "dcl.constexpr",
+            "constexpr variable declaration must be a definition");
     Type type = meaning.type;
     /* [dcl.type.auto.deduct]/2.2: deduced here, or by each specialization
        when the initializer is type-dependent */

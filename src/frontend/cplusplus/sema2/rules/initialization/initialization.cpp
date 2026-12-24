@@ -11,6 +11,7 @@
 #include "../class/access.h"
 #include "../conversion/standard-conversions.h"
 #include "../conversion/composite-types.h"
+#include "../expression/constant-expression.h"
 #include "../expression/expressions.h"
 #include "../../context/restore.h"
 #include "../overload/user-conversion.h"
@@ -1286,9 +1287,14 @@ Analysed<Expression> InitializationRules::pointer_value(Expression e)
                                  ConversionKind::ArrayToPointer);
     if (Checked used = ExpressionRules(context).not_member_function(e); !used)
         return used.failure();
-    if (e.type().as_function_type())
+    if (e.type().as_function_type()) {
+        if (Checked checked =
+                ConstantExpressionRules(context).addressed(e.where(), e);
+            !checked)
+            return checked.failure();
         return new (context) ConversionExpression(
             e, context.pointer_to(e.type()), ConversionKind::FunctionToPointer);
+    }
     return prvalue(e);
 }
 
@@ -1540,6 +1546,11 @@ InitializationRules::bind_reference(ReferenceType reference,
             (!cv2.const_ || cv1.const_) && (!cv2.volatile_ || cv1.volatile_);
     else
         compatible = reference_compatible(context, t1, t2);
+    if (compatible && t2.as_function_type())
+        if (Checked checked = ConstantExpressionRules(context).addressed(
+                initializer.where(), initializer);
+            !checked)
+            return checked.failure();
     if (to_base && compatible)
         return bind_to_base(reference, initializer);
     /* [class.bit]/3: "A non-const reference shall not bind to a
