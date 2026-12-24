@@ -576,14 +576,49 @@ class DeclarationRules
     decl_specifier_seq(SyntaxRef written, bool declarators = true,
                        Optional<DeclSpecifiers &> specifiers = none_value,
                        Optional<AliasAlignment &> alias = none_value);
-    /* `alias`: where the declaration may have a typedef-name of
-       another alignment than its type's, that */
-    Analysed<Type> specified_type(SyntaxRef written, bool declarators,
-                                  Optional<DeclSpecifiers &> specifiers,
-                                  AttributeEffects::VectorSize &vector,
-                                  SyntaxElement &atomic,
-                                  Nullability &nullability,
-                                  Optional<AliasAlignment &> alias);
+    /* [dcl.spec]: what the decl-specifiers of one sequence read so far
+       say */
+    struct SpecifiersSoFar {
+        SyntaxRef written;
+        bool declarators = false;
+        Optional<DeclSpecifiers &> specifiers;
+        Nullability nullability;
+        /* a typedef-name's alignment, where another than its type's */
+        AliasAlignment alias;
+        SimpleTypeKeywords keywords;
+        /* [dcl.type.cv]/1, and where restrict is written */
+        CvQualifiers cv;
+        SyntaxElement restrict_;
+        /* the type a class-specifier, an elaborated-type-specifier or a
+           type-name ([dcl.type.simple]) names */
+        Optional<Type> named;
+        /* ... a class template's name, whose arguments are deduced */
+        SyntaxElement class_template;
+        SyntaxElement bit_int;
+        SyntaxElement atomic;
+        AttributeEffects::VectorSize vector;
+        bool befriends = false;
+        bool class_defined = false;
+        bool decltype_auto = false;
+    };
+    Checked decl_specifier(SyntaxElement specifier, SpecifiersSoFar &seq);
+    Checked type_attributes(SyntaxElement specifier, SpecifiersSoFar &seq);
+    Checked gnu_attributes(SyntaxElement specifier, SpecifiersSoFar &seq);
+    Checked placeholder_specifier(SyntaxElement specifier,
+                                  SpecifiersSoFar &seq);
+    Checked type_name_specifier(SyntaxElement specifier, SpecifiersSoFar &seq);
+    Analysed<Type> named_type_specifier(SyntaxElement specifier,
+                                        SpecifiersSoFar &seq);
+    Analysed<Type> class_among_specifiers(ClassSpecifier written,
+                                          SpecifiersSoFar &seq);
+    Checked keyword_specifier(SyntaxElement specifier, SpecifiersSoFar &seq);
+    Checked simple_type_keyword(SyntaxElement specifier, SpecifiersSoFar &seq);
+    Checked specifiers_combine(SyntaxRef written,
+                               const DeclSpecifiers &specifiers);
+    Analysed<Type> specified_type(SpecifiersSoFar &seq);
+    Checked restrict_applies(const SpecifiersSoFar &seq);
+    Analysed<Type> placeholder_type(const SpecifiersSoFar &seq,
+                                    const DeclSpecifiers &specifiers);
     /* [dcl.spec.auto]/1: `base`, auto or decltype(auto), with the
        type-constraint `written` */
     Analysed<Type> constrained_auto(SyntaxElement written, Type base);
@@ -795,6 +830,65 @@ class DeclarationRules
     Analysed<Variable> variable_defined(SyntaxElement id, Type type,
                                         const DeclSpecifiers &specifiers,
                                         SyntaxElement initializer);
+    /* [dcl.type.auto.deduct]/2.1: the type deduced for a variable, the
+       initializer it was deduced from, and the type written when each
+       instantiation deduces it (`later`) */
+    struct DeducedVariable {
+        Type type;
+        Optional<Expression> initial;
+        Optional<Type> later;
+    };
+    Analysed<DeducedVariable> deduced_variable(SyntaxElement id, Type type,
+                                               const DeclSpecifiers &specifiers,
+                                               SyntaxElement initializer);
+    /* [dcl.pre]/11: an object declaration, by its specifiers and where it
+       is written */
+    struct ObjectDeclaration {
+        SyntaxElement id;
+        Name name;
+        SyntaxElement initializer;
+        const DeclSpecifiers &specifiers;
+        bool block = false;
+        bool static_ = false;
+        bool extern_ = false;
+        bool inline_ = false;
+        /* a static data member's, in its class or out of it */
+        bool class_member = false;
+        /* ... whose declaration in the class has the initializer */
+        bool in_class = false;
+        bool defines = false;
+        bool has_constexpr() const
+        {
+            return specifiers.constexpr_.kind != ConstexprKind::None;
+        }
+        bool is_constexpr() const
+        {
+            return specifiers.constexpr_.kind == ConstexprKind::Constexpr;
+        }
+    };
+    ObjectDeclaration object_declaration(SyntaxElement id,
+                                         const DeclSpecifiers &specifiers,
+                                         SyntaxElement initializer);
+    Checked object_specifiers(const ObjectDeclaration &object);
+    Analysed<Type> variable_bound(const ObjectDeclaration &object, Type type);
+    Checked object_type(const ObjectDeclaration &object, Type type);
+    Optional<Variable> redundant_redeclaration(const ObjectDeclaration &object,
+                                               Type type);
+    Checked initializer_required(const ObjectDeclaration &object, Type type);
+    Analysed<Optional<Variable>>
+    earlier_variable(const ObjectDeclaration &object);
+    Analysed<Variable> redeclared_variable(const ObjectDeclaration &object,
+                                           Type type, Variable earlier);
+    Analysed<Variable> first_declared(const ObjectDeclaration &object,
+                                      Type type);
+    Checked constant_enough(InitializationRules &initialization,
+                            const ObjectDeclaration &object, Variable variable,
+                            Expression value);
+    Analysed<Variable> default_initialized(const ObjectDeclaration &object,
+                                           Type type, Variable variable);
+    Checked initialized_variable(const ObjectDeclaration &object, Type type,
+                                 Variable variable,
+                                 Optional<Expression> deduced);
     bool initialized_in_class(SyntaxElement id);
     Checked in_class_initializer(SyntaxElement id, Type type,
                                  ConstexprSpecifier constexpr_,
