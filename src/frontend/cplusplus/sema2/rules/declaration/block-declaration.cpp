@@ -242,6 +242,8 @@ Analysed<Variable> DeclarationRules::block_variable(SyntaxElement id, Type type)
     Scope target = innermost_namespace(context.scope());
     if (Checked checked = parameter_not_redeclared(id); !checked)
         return checked.failure();
+    if (type.is_void())
+        return incomplete_variable(id, type);
     Optional<Variable> earlier;
     if (auto previous = context.lookup_in(target, name).first())
         earlier = previous->as_variable();

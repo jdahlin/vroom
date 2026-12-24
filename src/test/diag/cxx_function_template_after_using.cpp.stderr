@@ -1,4 +1,11 @@
-cxx_function_template_after_using.cpp:7:1: error: a function template declaration conflicts with the target of a using-declaration in its scope ([namespace.udecl])
+cxx_function_template_after_using.cpp:7:25: error: declaration conflicts with target of using declaration already in scope [namespace.udecl]
+    4 | namespace P { template<typename> void ft(); }
+      |                                       - target of using declaration
+    5 | namespace X {
+    6 | using P::ft;
+      |          - using declaration
     7 | template<typename> void ft();
-      | ^
+      |                         ^
+cxx_function_template_after_using.cpp:4:39: note: target of using declaration
+cxx_function_template_after_using.cpp:6:10: note: using declaration
 1 error generated.

@@ -106,6 +106,26 @@ static Failed misplaced_specifier(Context &context, SyntaxElement specifier)
     }
 }
 
+/* [dcl.spec]/2: "At most one of the constexpr, consteval, and constinit
+   keywords shall appear in a decl-specifier-seq." (clang's words; the first
+   one is kept) */
+static void constant_specifier(Context &context, SyntaxElement specifier,
+                               ConstexprKind kind, ConstexprSpecifier &kept)
+{
+    const char *previous = "constexpr";
+    if (kept.kind == ConstexprKind::Consteval)
+        previous = "consteval";
+    if (kept.kind == ConstexprKind::None)
+        kept = {.kind = kind, .at = specifier};
+    else if (kept.kind == kind)
+        duplicate_specifier(context, specifier, previous);
+    else
+        context.ill_formed(specifier, "dcl.spec",
+                           "cannot combine with previous '{}' declaration "
+                           "specifier",
+                           previous);
+}
+
 /* `specifier`, of the entities declared, noted in `specifiers`: each
    declaration's rule checks whether it may have it */
 static void declaration_specifier(Context &context, SyntaxElement specifier,
@@ -122,12 +142,12 @@ static void declaration_specifier(Context &context, SyntaxElement specifier,
         specifiers.typedef_ = true;
         return;
     case StandardKeyword::Constexpr:
-        specifiers.constexpr_ = {.kind = ConstexprKind::Constexpr,
-                                 .at = specifier};
+        constant_specifier(context, specifier, ConstexprKind::Constexpr,
+                           specifiers.constexpr_);
         return;
     case StandardKeyword::Consteval:
-        specifiers.constexpr_ = {.kind = ConstexprKind::Consteval,
-                                 .at = specifier};
+        constant_specifier(context, specifier, ConstexprKind::Consteval,
+                           specifiers.constexpr_);
         return;
     case StandardKeyword::Constinit:
         if (specifiers.constinit_)

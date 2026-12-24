@@ -263,6 +263,8 @@ Checked DeclarationRules::explicit_class_specialization(
     for (Declaration d : *found)
         if (!of)
             of = d.as_template();
+    if (qualifier && of)
+        qualified_in_own_namespace(name_written, Declaration(*of).scope());
     if (!of || of->templated() != DeclarationKind::Class)
         return context.ill_formed(name_written, "temp.names",
                                   "'{}' is not a class template", name);
@@ -711,6 +713,11 @@ DeclarationRules::specialized_function(const DeclaratorMeaning &meaning,
     if (chosen->explicitly() == Explicitly::Specialized) {
         if (Checked same = same_constexpr(context, id, *chosen,
                                           specifiers.constexpr_.kind);
+            !same)
+            return same.failure();
+        if (Checked same = same_exception_specification(
+                id, *chosen, context.parameter_list(meaning.parameters),
+                meaning.effects.symbol.nothrow);
             !same)
             return same.failure();
         if (specifiers.inline_)

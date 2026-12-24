@@ -552,7 +552,7 @@ DeclarationRules::member_function_template_declared(
             (void)extraneous_member_head();
             return none_value;
         }
-        auto named = declarator_qualifier(id, true);
+        auto named = declarator_qualifier(id, QualifiedOf::Friend);
         if (!named)
             return none_value;
         region = *named;
@@ -822,11 +822,10 @@ Checked DeclarationRules::explicit_instantiation(ExplicitInstantiation written)
                         Type::of_class(*c));
                     return;
                 }
-                if (c->explicitly() != Explicitly::Specialized) {
-                    result = may_instantiate(d, *c, c->explicitly(), qualified,
-                                             definition);
+                result = may_instantiate(d, *c, c->explicitly(), qualified,
+                                         definition);
+                if (c->explicitly() != Explicitly::Specialized)
                     add_visibility(context, *c, specifiers.effects);
-                }
                 if (result)
                     result = explicitly_instantiated_class(context, *c, d,
                                                            definition);
@@ -1050,7 +1049,8 @@ Checked DeclarationRules::explicitly_instantiated_function(
     QualifiedId qualified_id =
         syntax::qualified_declarator_id(declarator_written);
     if (qualified_id) {
-        auto nominated = declarator_qualifier(qualified_id);
+        auto nominated =
+            declarator_qualifier(qualified_id, QualifiedOf::Instantiation);
         if (!nominated)
             return nominated.failure();
         target = *nominated;
@@ -1130,14 +1130,14 @@ Checked DeclarationRules::explicitly_instantiated_function(
                                   "template, member function, member class, "
                                   "or static data member",
                                   name);
-    /* [temp.expl.spec]/7: one explicitly specialized is as it is */
-    if (chosen->explicitly() == Explicitly::Specialized)
-        return done;
     if (Checked may =
             may_instantiate(id, *chosen, chosen->explicitly(),
                             static_cast<bool>(qualified_id), definition);
         !may)
         return may;
+    /* [temp.expl.spec]/7: one explicitly specialized is as it is */
+    if (chosen->explicitly() == Explicitly::Specialized)
+        return done;
     add_visibility(context, *chosen, specifiers.effects);
     /* /14: "An explicit instantiation declaration shall not name a
        specialization of a template with internal linkage." */
@@ -2543,6 +2543,11 @@ Analysed<Template> DeclarationRules::template_named(
     /* (analysis is in the parameters' region: the template is a member of
        the scope around it) */
     Scope around = *context.scope().enclosing();
+    {
+        EnteredScope in(context, around);
+        if (Checked own = type_after_using(context, id, name); !own)
+            return own.failure();
+    }
     auto previous = around.find(name);
     /* (declared by a friend declaration only: visible from here) */
     bool was_hidden = false;
@@ -2707,9 +2712,7 @@ Analysed<Template> DeclarationRules::function_template_named(
             continue;
         }
         if (it.entry().is_using())
-            return context.not_yet(id, "namespace.udecl",
-                                   "a function template equivalent to one "
-                                   "from a using-declaration");
+            return using_conflict(context, context.location(id), it.entry());
         earlier = t;
     }
     /* [temp.friend]: or one only friend declarations declared */

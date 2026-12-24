@@ -1110,8 +1110,8 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
            function type"; [basic.link]/11: "the types specified by all
            declarations referring to a given variable or function shall be
            identical" */
-        if (Checked same =
-                same_exception_specification(id, *function, parameters);
+        if (Checked same = same_exception_specification(
+                id, *function, parameters, meaning.effects.symbol.nothrow);
             !same)
             return same.failure();
         /* [ext:gnu_attributes]: a later declaration may leave the calling
@@ -1311,9 +1311,26 @@ Failed using_conflict(Context &context, Location id, LookupEntry using_)
     return failed;
 }
 
+Checked type_after_using(Context &context, SyntaxElement id, Name name)
+{
+    auto introduced = context.scope().introduction(name);
+    if (!introduced || introduced->kind() != DeclarationKind::Using)
+        return done;
+    LookupEntry using_(*introduced);
+    Declaration target = using_.target();
+    auto of = target.as_template();
+    if ((!target.as_class() && !target.as_enumeration() &&
+         !(of && of->templated() == DeclarationKind::Class)) ||
+        target.scope() == context.scope())
+        return done;
+    /* [namespace.udecl]/15: the derived class's member hides the base's */
+    return using_conflict(context, context.location(id), using_);
+}
+
 Checked DeclarationRules::same_exception_specification(SyntaxElement id,
                                                        Function earlier,
-                                                       ParameterList later)
+                                                       ParameterList later,
+                                                       bool nothrow)
 {
     TemplateRules templates(context);
     /* (a friend's, which waits for the class it is in) */
@@ -1343,7 +1360,20 @@ Checked DeclarationRules::same_exception_specification(SyntaxElement id,
         bool non_throwing = first.non_throwing();
         if (earlier.is_defaulted())
             non_throwing = sema2::non_throwing(earlier);
-        if (non_throwing != later.non_throwing())
+        /* ([ext:gnu_attributes]: the attribute says it as noexcept does, and
+           a later declaration may leave it out) */
+        if (!later.non_throwing() && !nothrow &&
+            earlier.symbol_attributes().nothrow && !non_throwing) {
+            context.extension_warning(context.location(id),
+                                      "missing-exception-spec",
+                                      "'{}' is missing exception specification "
+                                      "'__attribute__((nothrow))'",
+                                      Declaration(earlier));
+            context.note(earlier.where(), "previous declaration is here");
+            return done;
+        }
+        non_throwing = non_throwing || earlier.symbol_attributes().nothrow;
+        if (non_throwing != (later.non_throwing() || nothrow))
             return exception_specification_mismatch(context, id, earlier);
         return done;
     }
@@ -1381,7 +1411,7 @@ static Failed exception_specification_mismatch(Context &context,
         failed = context.ill_formed(
             id, "except.spec",
             "'{}' is missing exception specification 'noexcept'",
-            earlier.name());
+            Declaration(earlier));
     else
         failed = context.ill_formed(id, "except.spec",
                                     "exception specification in declaration "
@@ -1792,7 +1822,9 @@ Checked DeclarationRules::object_type(const ObjectDeclaration &object,
     bool bound_to_come = object.initializer &&
                          type.is_array_of_unknown_bound() &&
                          type.element_type().is_complete();
-    if (object.defines && !type.is_complete() &&
+    /* ([impl.clang]: of void in a declaration too, which no definition can
+       complete) */
+    if ((object.defines || type.is_void()) && !type.is_complete() &&
         !type.is_instantiation_dependent() && !bound_to_come)
         return incomplete_variable(id, type);
     if (Checked checked = not_abstract(context, context.location(id), type,

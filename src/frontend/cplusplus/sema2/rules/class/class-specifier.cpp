@@ -504,6 +504,7 @@ DeclarationRules::member_class_definition(syntax::ClassSpecifier written,
         context.scope() == declared->scope())
         return context.ill_formed(id, "class.nest",
                                   "extra qualification on member '{}'", name);
+    qualified_in_own_namespace(id, declared->scope());
     if (!encloses && outer.owner())
         return context.ill_formed(
             id, "class.nest",
@@ -1012,6 +1013,8 @@ static Analysed<Class> class_named(Context &context, SyntaxElement key_at,
     Name name = context.name(id);
     if (Checked checked = no_template_parameter(context, id); !checked)
         return checked.failure();
+    if (Checked own = type_after_using(context, id, name); !own)
+        return own.failure();
     auto previous = context.scope().find(name);
     /* [basic.scope.hiding]/2: another name of the scope hides the class's,
        declared before it or now */

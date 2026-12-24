@@ -3100,6 +3100,9 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
             return context.ill_formed(at, "temp.inst",
                                       "a static data member's type invalid "
                                       "with the template's arguments");
+        if (type->is_void())
+            return context.ill_formed(
+                at, "basic.def", "variable has incomplete type '{}'", *type);
         /* [temp.inst]/3: a static data member's definition is instantiated
            where it is used: here an inline one's initialization that its
            class's constructor is to do, the class not complete yet */

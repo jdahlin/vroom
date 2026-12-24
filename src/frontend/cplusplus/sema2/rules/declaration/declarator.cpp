@@ -65,8 +65,9 @@ static Analysed<Type> variable_length_array(Context &context,
    the caller analyses the declaration in it.  (A member of a class, and
    one declared in an inline namespace of the one named, wait.) */
 Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written,
-                                                       bool befriends)
+                                                       QualifiedOf declared)
 {
+    bool befriends = declared == QualifiedOf::Friend;
     SyntaxElement identifier = written.identifier();
     /* [temp.expl.spec]/15: a specialization's template-id */
     if (SyntaxElement id = syntax::template_declarator_id(written);
@@ -132,6 +133,9 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written,
         return region.failure();
     /* (in a templated definition, the parameters' scope is around it) */
     Scope here = context.scope().outside_template_parameters();
+    if (declared == QualifiedOf::Declaration &&
+        region->kind() != QualifiedRegion::Kind::Enumeration)
+        qualified_in_own_namespace(identifier, region->members());
     /* [temp.inst]/2: a specialization's member named needs it complete */
     if (region->kind() == QualifiedRegion::Kind::Class)
         if (Checked made = TemplateRules(context).complete(
@@ -1169,6 +1173,18 @@ SyntaxElement DeclarationRules::extra_qualification(QualifiedId written)
         !(*region->members().owner() == *here.owner()))
         return {};
     return identifier;
+}
+
+/* [impl.clang]: a namespace's member declared in it with the namespace named
+   before it, in clang's words */
+void DeclarationRules::qualified_in_own_namespace(SyntaxElement name,
+                                                  Scope named)
+{
+    Scope here = context.scope().outside_template_parameters();
+    if (here.kind() == ScopeKind::Namespace && named == here)
+        context.warning(context.location(name), "extra-qualification",
+                        "extra qualification on member '{}'",
+                        context.name(name));
 }
 
 /* [dcl.meaning]/1: a member declared in its class by a qualified name (clang's

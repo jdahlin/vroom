@@ -169,6 +169,8 @@ bool own_alignment(const Context &context, Type type, AliasAlignment named);
 
 /* [namespace.udecl]/14: `id` conflicts with what `using_` introduced */
 Failed using_conflict(Context &context, Location id, LookupEntry using_);
+/* ... of a class or enumeration `name` declared in the current scope */
+Checked type_after_using(Context &context, SyntaxElement id, Name name);
 /* [dcl.fct.default]/4: the default arguments a redeclaration adds to those
    of `function` in the same scope */
 Checked merge_default_arguments(Context &context, Function function,
@@ -836,8 +838,10 @@ class DeclarationRules
     /* the variable being declared is no_destroy */
     bool destruction_omitted = false;
     /* [dcl.fct]/8, [basic.link]/11: a redeclaration's is the earlier's */
+    /* (`nothrow`: the later declaration has GNU's attribute) */
     Checked same_exception_specification(SyntaxElement id, Function earlier,
-                                         ParameterList later);
+                                         ParameterList later,
+                                         bool nothrow = false);
     /* [dcl.fct.def.general]/2: a definition's parameters are complete */
     Checked parameters_complete(Function function);
     /* [dcl.decl]/3: one init-declarator of a declaration whose
@@ -1375,6 +1379,8 @@ class DeclarationRules
     bool befriends_implicit_member(SyntaxElement id,
                                    const DeclaratorMeaning &meaning,
                                    Scope region, ConstexprKind written);
+    Checked only_friend_declaration(SyntaxElement id, Function earlier,
+                                    ParameterList parameters);
     Analysed<Function> friend_function(const DeclaratorMeaning &meaning,
                                        Class befriending,
                                        const DeclSpecifiers &flags);
@@ -1578,8 +1584,12 @@ class DeclarationRules
     {
         return instantiating || context.friend_declarator;
     }
-    Analysed<Scope> declarator_qualifier(QualifiedId written,
-                                         bool befriends = false);
+    void qualified_in_own_namespace(SyntaxElement name, Scope named);
+    /* what the declarator-id is of */
+    enum class QualifiedOf : uint8_t { Declaration, Friend, Instantiation };
+    Analysed<Scope>
+    declarator_qualifier(QualifiedId written,
+                         QualifiedOf declared = QualifiedOf::Declaration);
     Failed unmatched_friend(SyntaxElement id, Name name);
     void friend_member(SyntaxElement written, SyntaxElement id, Type type,
                        const DeclSpecifiers &flags);

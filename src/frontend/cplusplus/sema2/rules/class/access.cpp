@@ -462,23 +462,34 @@ Declaration AccessRules::introduced(Class naming, Declaration member)
     return last;
 }
 
+/* ([impl.clang]: the access is that of the binding in the first base class
+   that has the enumerator, along any path to it when it is public there) */
 bool AccessRules::inherited_accessible(Declaration member, Class naming,
                                        IndexSet<DeclarationIndex> &refused)
 {
+    Declaration binding = introduced(naming, member);
+    auto binder = member_class(binding);
+    /* (its own: asked already) */
+    if (binder && Declaration(*binder) == Declaration(naming))
+        return false;
+    bool public_ = binding.member_access() == MemberAccess::Public;
     for (BaseClass edge : naming.bases()) {
-        if (!granted(here(), edge.access, naming, Optional<Class>()) ||
-            !refused.insert(edge.base.index()))
+        if (!refused.insert(edge.base.index()))
             continue;
         auto looked_up = MemberLookupRules(context).lookup(
             edge.base, member.name(), member.where());
         if (!looked_up)
             continue;
         auto first = looked_up->found.first();
-        if (first && *first == member &&
+        if (!first || *first != member)
+            continue;
+        if (granted(here(), edge.access, naming, Optional<Class>()) &&
             (named_accessible(here(), introduced(edge.base, member), edge.base,
                               Optional<Class>()) ||
              inherited_accessible(member, edge.base, refused)))
             return true;
+        if (!public_)
+            return false;
     }
     return false;
 }
