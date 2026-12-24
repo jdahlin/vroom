@@ -50,6 +50,8 @@ namespace
 constexpr uint64_t SLOT_BASE = 0x7ff0000000000000ull;
 constexpr uint64_t ALLOCA_BASE = 0x7fe0000000000000ull;
 constexpr uint64_t SYMBOL_BASE = 0x1000000000000000ull;
+constexpr uint32_t symbol_bits = 28;
+constexpr uint64_t most_symbol_bytes = 1ull << symbol_bits;
 constexpr uint64_t ARGUMENT_BASE = 0x2000000000000000ull;
 constexpr uint64_t RESULT_BASE = 0x3000000000000000ull;
 constexpr uint64_t LABEL_BASE = 0x4000000000000000ull;
@@ -227,14 +229,17 @@ class Machine
     ~Machine();
     vir::RunReport run();
     vir::RunReport run_program(const RunHost &host, uint8_t *result,
-                               uint64_t result_size, RunAddress *addresses,
-                               uint32_t address_count);
+                               uint64_t result_size);
+    vir::RunPlace place(uint64_t address);
+    bool copy_out(uint64_t address, uint64_t size, uint8_t *bytes);
+    bool finish_program();
 
   private:
     /* ---- a program's run ---- */
     const RunHost *host_ = nullptr;
     Object *objects_ = nullptr;
     uint32_t object_count_ = 0, object_capacity_ = 0;
+    uint8_t *result_ = nullptr;
     uint64_t result_size_ = 0;
     uint64_t stack_ = SLOT_BASE; /* the end of the frames' slots */
     uint64_t *slot_addresses_ = nullptr;
@@ -243,6 +248,7 @@ class Machine
 
     uint32_t object_of(uint32_t symbol);
     void load_object(uint32_t k);
+    bool has_large_object();
     bool check_program(uint64_t addr, uint64_t n);
     bool call_program(const vir::Insn *in, uint32_t id);
     bool call_function(const vir::Function *called, const vir::Insn *in,
@@ -1677,6 +1683,12 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
             in_range = t > -1.0 && t < 18446744073709551616.0;
         else
             in_range = t > -1.0 && t < 4294967296.0;
+        /* (x86-64's instruction gives this, and FunctionBuilder::convert to
+           an unsigned type is made of two that count on it) */
+        if (!in_range && host_ && wide && in->op == vir::Op::F2s) {
+            r.lo = uint64_t{1} << 63;
+            break;
+        }
         if (!in_range) { /* (NaN compares false) */
             fail(vir::RunStatus::Ub, "%s of a value out of range", oi.name);
             return false;
@@ -2192,6 +2204,8 @@ bool Machine::call_function(const vir::Function *called, const vir::Insn *in,
     arguments_ = arguments;
     enter_frame();
     run_blocks();
+    if (depth_ == 1 && !stopped_ && !finish_program())
+        fail(vir::RunStatus::Unsupported, "a result that has no symbols");
     uint32_t returned = 0, piece_count = 0;
     if (!stopped_) {
         const vir::Insn *ret = &copy.insns[at_];
@@ -2323,33 +2337,80 @@ bool Machine::call_program(const vir::Insn *in, uint32_t id)
     return goes_on;
 }
 
+vir::RunPlace Machine::place(uint64_t address)
+{
+    if (address >= SYMBOL_BASE &&
+        (address - SYMBOL_BASE) >> symbol_bits < object_count_)
+        return {.kind = vir::RunPlace::Kind::Symbol,
+                .symbol =
+                    objects_[(address - SYMBOL_BASE) >> symbol_bits].symbol,
+                .offset = address & (most_symbol_bytes - 1),
+                .size = 0};
+    for (uint32_t s = 0; s < f_->slot_count; s++)
+        if (address >= slot_addresses_[s] &&
+            address - slot_addresses_[s] < f_->slot[s].size)
+            return {.kind = vir::RunPlace::Kind::Frame,
+                    .symbol = 0,
+                    .offset = address - slot_addresses_[s],
+                    .size = f_->slot[s].size};
+    if ((address >= SLOT_BASE && address < SLOT_BASE + (1ull << 48)) ||
+        (address >= RESULT_BASE && address < RESULT_BASE + result_size_))
+        return {.kind = vir::RunPlace::Kind::Gone,
+                .symbol = 0,
+                .offset = 0,
+                .size = 0};
+    return {
+        .kind = vir::RunPlace::Kind::None, .symbol = 0, .offset = 0, .size = 0};
+}
+
+bool Machine::copy_out(uint64_t address, uint64_t size, uint8_t *bytes)
+{
+    if (!check_program(address, size))
+        return false;
+    for (uint64_t i = 0; i < size; i++)
+        bytes[i] = byte_read(address + i);
+    return true;
+}
+
+/* an address in an object this large would be one in the next */
+bool Machine::has_large_object()
+{
+    bool found = false;
+    for (uint32_t k = 0; k < object_count_; k++)
+        found = found || host_->size(host_->context, objects_[k].symbol) >=
+                             most_symbol_bytes;
+    return found;
+}
+
+/* the first function has returned: its result goes out */
+bool Machine::finish_program()
+{
+    if (has_large_object() ||
+        (result_size_ && !copy_out(RESULT_BASE, result_size_, result_)))
+        return false;
+    const vir::RunMemory memory{
+        .run = this,
+        .place =
+            [](void *run, uint64_t address) {
+                return static_cast<Machine *>(run)->place(address);
+            },
+        .copy =
+            [](void *run, uint64_t address, uint64_t size, uint8_t *bytes) {
+                return static_cast<Machine *>(run)->copy_out(address, size,
+                                                             bytes);
+            }};
+    return host_->finish(host_->context, memory);
+}
+
 vir::RunReport Machine::run_program(const RunHost &host, uint8_t *result,
-                                    uint64_t result_size, RunAddress *addresses,
-                                    uint32_t address_count)
+                                    uint64_t result_size)
 {
     host_ = &host;
+    result_ = result;
     result_size_ = result_size;
     report_.status = vir::RunStatus::Ok;
     const Value to = {.lo = RESULT_BASE};
-    if (!call_function(f_, nullptr, &to, 0))
-        return report_;
-    for (uint64_t i = 0; i < result_size; i++)
-        result[i] = byte_read(RESULT_BASE + i);
-    for (uint32_t i = 0; i < address_count; i++) {
-        RunAddress &a = addresses[i];
-        uint64_t v = 0;
-        a.symbol = 0;
-        memcpy(&v, result + a.offset, 8);
-        if ((v >= SLOT_BASE && v < SLOT_BASE + (1ull << 48)) ||
-            (v >= RESULT_BASE && v < RESULT_BASE + result_size)) {
-            report_.status = vir::RunStatus::Unsupported;
-            return report_;
-        }
-        if (v < SYMBOL_BASE || (v - SYMBOL_BASE) >> 28 >= object_count_)
-            continue;
-        a.symbol = objects_[(v - SYMBOL_BASE) >> 28].symbol;
-        a.addend = v & 0xfffffff;
-    }
+    call_function(f_, nullptr, &to, 0);
     return report_;
 }
 
@@ -2378,15 +2439,13 @@ vir::RunReport run(const vir::Function *f, const vir::Unit *u,
 
 vir::RunReport run_program(const vir::Function *f, const RunHost &host,
                            uint64_t steps, uint8_t *result,
-                           uint64_t result_size, RunAddress *addresses,
-                           uint32_t address_count)
+                           uint64_t result_size)
 {
     const vir::RunOptions options{
         .unwritten_zero = true, .steps = steps, .check_based = false};
     common::Buffer log = {.p = nullptr};
     Machine m(f, nullptr, options, &log);
-    const vir::RunReport report =
-        m.run_program(host, result, result_size, addresses, address_count);
+    const vir::RunReport report = m.run_program(host, result, result_size);
     free(log.p);
     return report;
 }

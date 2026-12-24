@@ -361,6 +361,16 @@ bool CrateLowering::run()
     return !unit.errors;
 }
 
+/* those of the function that `with` has checked */
+void CrateLowering::make_closures(Checker &with)
+{
+    for (Type *closure : with.own_closures()) {
+        closure_symbol(closure);
+        lower_body(closure, program.closure_signature(closure),
+                   closure->closure->expression->at);
+    }
+}
+
 void CrateLowering::make(Type *definition, Checker &with)
 {
     Function &f = *definition->function;
@@ -375,11 +385,7 @@ void CrateLowering::make(Type *definition, Checker &with)
         if (!program.has_infinite_type) {
             lower_body(definition, types, f.at);
             /* (now: the next instance's types replace those in the tree) */
-            for (Type *closure : with.own_closures()) {
-                closure_symbol(closure);
-                lower_body(closure, program.closure_signature(closure),
-                           closure->closure->expression->at);
-            }
+            make_closures(with);
         }
     }
     f.is_being_made = false;
@@ -610,7 +616,6 @@ void FunctionLowering::run(const SignatureTypes &signature)
 
 void FunctionLowering::run_constant(Expression *e, Type *called, Type *t)
 {
-    checks_overflow = true;
     Value into = b.from_piece(b.parameter(0, Scalar::Ptr), Scalar::Ptr);
     Value v;
     if (e)

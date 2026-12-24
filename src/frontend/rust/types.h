@@ -152,6 +152,10 @@ struct Type {
     /* a definition's symbol in the object, and the instance whose lowering
        asked for it first (lower.cpp) */
     uint32_t symbol = 0;
+    /* an associated constant's value, once it is run (0: it has no bytes) */
+    uint32_t value_symbol = 0;
+    enum class Value : uint8_t { None, Running, Known };
+    Value value = Value::None;
     const Type *asked_by = nullptr;
     /* a definition's: the types behind its opaque ones, found by its body */
     List<Type *> hidden;

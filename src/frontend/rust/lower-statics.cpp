@@ -23,14 +23,19 @@ bool CrateLowering::ready(Constant &c)
     return other.check_constant(c);
 }
 
+void CrateLowering::report_cycle(const Constant &c)
+{
+    program.unit.error(c.at, "E0391", "cycle detected when evaluating `%.*s`",
+                       program.unit.length_of(c.name),
+                       program.unit.text_of(c.name));
+}
+
 bool CrateLowering::open(Constant &c)
 {
     if (!ready(c))
         return false;
     if (c.is_lowering) {
-        program.unit.error(
-            c.at, "E0391", "cycle detected when evaluating `%.*s`",
-            program.unit.length_of(c.name), program.unit.text_of(c.name));
+        report_cycle(c);
         return false;
     }
     c.is_lowering = true;
@@ -45,17 +50,34 @@ void CrateLowering::write_bytes(StaticData &out, uint64_t at, Bits bits,
         out.bytes[at + i] = static_cast<uint8_t>(bits >> (bits_per_byte * i));
 }
 
+/* a constant's data, or nothing if it has none, go to `at` of out */
+bool CrateLowering::copy_constant(Symbol constant, StaticData &out, uint64_t at)
+{
+    cc::RawData data{};
+    if (!constant || !object.data(constant, data))
+        return true;
+    for (uint64_t i = 0; i < data.size; i++)
+        out.bytes[at + i] = data.bytes[i];
+    for (uint32_t i = 0; i < data.relocation_count; i++) {
+        out.addresses.append(data.relocations[i]);
+        out.addresses[out.addresses.size() - 1].offset +=
+            static_cast<uint32_t>(at);
+    }
+    return true;
+}
+
 /* e names a constant, or not one with a value */
 bool CrateLowering::write_constant(Expression &e, Type *t, uint64_t at,
                                    StaticData &out)
 {
     Constant *c = e.constant;
     if (c && e.callee) {
-        const Type *own = program.implementation_of(e.callee);
-        /* (one that differs by its impl's arguments is a function's
-           result) */
-        if (!own || !own->arguments.empty())
+        Type *own = program.implementation_of(e.callee);
+        if (!own)
             return false;
+        /* (one that differs by its impl's arguments is run for them) */
+        if (!own->arguments.empty())
+            return copy_constant(associated_symbol(own, t), out, at);
         c = own->function->constant;
     }
     if (!c || c->is_static || !open(*c))
@@ -205,7 +227,8 @@ bool CrateLowering::write_static_value(Expression &e, Type *t, uint64_t at,
         address = object.string(e.text);
         break;
     case Expression::Kind::Borrow:
-        if (e.is_mutable)
+        /* (a place has an address of its own: the run finds it) */
+        if (e.is_mutable || is_place(*e.left))
             return false;
         address = promoted(*e.left, used_type(e.left), out.is_run);
         if (!address)
@@ -262,22 +285,211 @@ static void resize_to_zeros(StaticData &data, uint64_t size)
         b = 0;
 }
 
-Symbol CrateLowering::promoted(Expression &e, Type *t, bool is_run)
+bool CrateLowering::is_place(const Expression &e)
 {
-    const Layout &layout = program.layout_of(t);
-    /* (what has no bytes needs no memory) */
-    if (!layout.size)
-        return 0;
-    StaticData data;
-    data.is_run = is_run;
-    resize_to_zeros(data, layout.size);
-    if (!write_static(e, t, 0, data))
-        return 0;
+    switch (e.kind) {
+    case Expression::Kind::Path:
+        return e.local || (e.constant && e.constant->is_static);
+    case Expression::Kind::Dereference:
+    case Expression::Kind::Field:
+    case Expression::Kind::Index:
+        return true;
+    default:
+        return false;
+    }
+}
+
+/* whether &e lives as long as the program in any function
+   (reference.destructors.scope.const-promotion): nothing in it is called, may
+   panic or is a variable */
+static bool is_promotable(const Expression &e)
+{
+    if (e.adjustment != Adjustment::None && e.adjustment != Adjustment::Unsize)
+        return false;
+    bool are_parts = true;
+    switch (e.kind) {
+    case Expression::Kind::Integer:
+    case Expression::Kind::Float:
+    case Expression::Kind::Bool:
+    case Expression::Kind::Character:
+    case Expression::Kind::String:
+    case Expression::Kind::ByteString:
+        return true;
+    case Expression::Kind::Path:
+        return !e.local && !(e.constant && e.constant->is_static);
+    case Expression::Kind::Borrow:
+        return !e.is_mutable && is_promotable(*e.left);
+    case Expression::Kind::Negate:
+    case Expression::Kind::Not:
+    case Expression::Kind::Cast:
+        return !e.callee && is_promotable(*e.left);
+    case Expression::Kind::Binary:
+        return !e.callee && e.type->is(Type::Kind::Float) &&
+               is_promotable(*e.left) && is_promotable(*e.right);
+    case Expression::Kind::Repeat:
+        return is_promotable(*e.left);
+    case Expression::Kind::Struct:
+        for (const FieldValue &f : e.fields)
+            are_parts = are_parts && is_promotable(*f.value);
+        return are_parts && !e.left;
+    case Expression::Kind::Call:
+        are_parts = e.variant != nullptr;
+        break;
+    case Expression::Kind::Tuple:
+    case Expression::Kind::Array:
+        break;
+    default:
+        return false;
+    }
+    for (const Expression *item : e.items)
+        are_parts = are_parts && is_promotable(*item);
+    return are_parts;
+}
+
+Symbol CrateLowering::constant_data(const StaticData &data, uint32_t align)
+{
     std::array<char, 32> number{};
     snprintf(number.data(), number.size(), ".Lconstant.%u", promoted_count++);
     OwnedArray<char> name;
     append(name, number.data());
-    return object.define_data(name, data, layout.align, false, true);
+    return object.define_data(name, data, align, false, true);
+}
+
+Symbol CrateLowering::promoted(Expression &e, Type *t, bool is_run)
+{
+    const Layout &layout = program.layout_of(t);
+    /* (what has no bytes needs no memory; a value whose destructor runs is
+       not a constant, except in one) */
+    if (!layout.size || (!is_run && program.needs_drop(t)))
+        return 0;
+    StaticData data;
+    data.is_run = is_run || is_promotable(e);
+    resize_to_zeros(data, layout.size);
+    if (!write_static(e, t, 0, data))
+        return 0;
+    return constant_data(data, layout.align);
+}
+
+/* the value of c, whose uses are copies of it; 0: it has no bytes, or it is
+   none, which is reported */
+Symbol CrateLowering::constant_symbol(Constant &c)
+{
+    if (c.is_written || !open(c))
+        return c.symbol;
+    const Layout &layout = program.layout_of(c.type);
+    StaticData data;
+    data.is_run = true;
+    resize_to_zeros(data, layout.size);
+    const uint32_t errors = program.unit.errors;
+    if (!write_static(*c.value, c.type, 0, data) &&
+        program.unit.errors == errors)
+        program.unit.unsupported(c.value->at,
+                                 "this expression as a constant's value");
+    c.is_lowering = false;
+    c.is_written = true;
+    if (layout.size)
+        c.symbol = constant_data(data, layout.align);
+    return c.symbol;
+}
+
+/* the constants that a constant names are evaluated before it: one of them may
+   be of the same impl, whose tree then has the types of its instance; false:
+   there were none to evaluate */
+bool CrateLowering::evaluate_used(const Checker &by)
+{
+    bool is_new = false;
+    OwnedArray<Type *> used;
+    by.used_constants(used);
+    for (Type *definition : used) {
+        Type *own = program.implementation_of(definition);
+        if (!own || own->arguments.empty() || own->value == Type::Value::Known)
+            continue;
+        is_new = true;
+        associated_symbol(own,
+                          TypeTable::known(program.signature_of(own).result));
+    }
+    return is_new;
+}
+
+Evaluation CrateLowering::run_checked(Type *own, Type *t, StaticData &out)
+{
+    Function &f = *own->function;
+    const uint32_t errors = program.unit.errors;
+    Checker with(program);
+    if (!with.check_function(own))
+        return Evaluation::Done;
+    if (evaluate_used(with)) {
+        if (program.unit.errors != errors)
+            return Evaluation::Done;
+        Checker again(program);
+        if (!again.check_function(own))
+            return Evaluation::Done;
+        vir::ContextScope inner;
+        make_closures(again);
+    } else {
+        vir::ContextScope inner;
+        make_closures(with);
+    }
+    if (f.is_being_made) {
+        program.unit.unsupported(f.at, "a constant run for its own body");
+        return Evaluation::Done;
+    }
+    f.is_being_made = true;
+    /* (its own frame is the run's: what it borrows stays) */
+    const Evaluation done = run(f.body->tail, own, t, out, 0);
+    f.is_being_made = false;
+    return done;
+}
+
+/* the value of own, an associated constant of an impl with arguments; that it
+   is none is reported */
+void CrateLowering::run_associated(Type *own, Type *t, StaticData &out)
+{
+    constexpr uint32_t deepest = 64;
+    Unit &unit = program.unit;
+    const Function &f = *own->function;
+    if (run_depth >= deepest) {
+        if (!is_too_deep)
+            unit.error(f.at, nullptr,
+                       "reached the recursion limit while evaluating `%.*s`",
+                       unit.length_of(f.name), unit.text_of(f.name));
+        is_too_deep = true;
+        return;
+    }
+    const uint32_t errors = unit.errors;
+    const Type *outer = instance;
+    instance = own;
+    run_depth++;
+    const Evaluation done = run_checked(own, t, out);
+    run_depth--;
+    instance = outer;
+    if (unit.errors != errors)
+        return;
+    if (done == Evaluation::NotConstant)
+        unit.unsupported(f.body->at, "this expression as a constant's value");
+    if (done == Evaluation::Overflow)
+        unit.error(f.body->at, "E0080", "evaluation of constant value failed");
+}
+
+Symbol CrateLowering::associated_symbol(Type *own, Type *t)
+{
+    if (own->arguments.empty())
+        return constant_symbol(*own->function->constant);
+    if (own->value == Type::Value::Known)
+        return own->value_symbol;
+    if (own->value == Type::Value::Running) {
+        report_cycle(*own->function->constant);
+        return 0;
+    }
+    const Layout &layout = program.layout_of(t);
+    StaticData data;
+    resize_to_zeros(data, layout.size);
+    own->value = Type::Value::Running;
+    run_associated(own, t, data);
+    own->value = Type::Value::Known;
+    if (layout.size)
+        own->value_symbol = constant_data(data, layout.align);
+    return own->value_symbol;
 }
 
 Symbol CrateLowering::static_symbol(Constant &c)
@@ -299,12 +511,16 @@ Symbol CrateLowering::static_symbol(Constant &c)
     StaticData data;
     data.is_run = true;
     resize_to_zeros(data, std::max<uint64_t>(layout.size, 1));
+    /* (its value may have its own address, but not read it) */
+    c.symbol = object.begin_data(name, data.bytes.size(), layout.align,
+                                 c.visibility.is_public() || c.keeps_name,
+                                 !c.is_mutable);
+    open_statics.append(&c);
     if (!ready(c) || !write_static(*c.value, c.type, 0, data))
         program.unit.unsupported(c.value->at,
                                  "this expression as a static's value");
-    c.symbol = object.define_data(name, data, layout.align,
-                                  c.visibility.is_public() || c.keeps_name,
-                                  !c.is_mutable);
+    open_statics.resize(open_statics.size() - 1);
+    object.end_data(c.symbol, data, !c.is_mutable);
     return c.symbol;
 }
 

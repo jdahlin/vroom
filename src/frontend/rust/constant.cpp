@@ -478,7 +478,7 @@ Evaluation Program::evaluate_associated(Type *definition, Bits &bits)
     Evaluation done = evaluate(*own->function->constant->value, type, in, bits);
     scope = outer;
     if (done == Evaluation::NotConstant)
-        return evaluate_call(own, type, bits);
+        return run_associated(own, type, bits);
     return done;
 }
 

@@ -63,6 +63,8 @@ Value FunctionLowering::matched_at(Expression *e)
 void FunctionLowering::bind(Pattern *p, Type *t, Value address)
 {
     Value slot = local_slot(p->local);
+    if (!p->binds_reference && program.needs_drop(t))
+        unit.unsupported(p->at, "moving a value that has a destructor");
     if (p->binds_reference && t->is_unsized())
         store(p->local->type, slot, address);
     else if (p->binds_reference)

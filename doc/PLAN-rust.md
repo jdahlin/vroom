@@ -79,7 +79,11 @@ An associated constant is a function that returns its value.  `constant.cpp`
 folds what it can of a constant's value; anything else (`evaluate.cpp`) is
 lowered to VIR and run by VIR's interpreter (`vir::run_program`), with the
 `const fn`s it calls.  A panic, an overflow, an endless loop or a bad access
-there is E0080, reported at the constant.
+there is E0080, reported at the constant.  What the run leaves in the result's
+place is the constant: its bytes become data that every use copies or refers
+to, and so does each value it has borrowed (`CrateLowering::keep`), which only
+the types tell from numbers.  A constant of a generic impl is run once for each
+set of arguments, after those it names.
 
 A const generic argument is a type (`Type::Kind::Constant`), so it is unified,
 mangled and instantiated as the others are.  A 128-bit integer is VIR's pair
@@ -187,6 +191,18 @@ Found by a review of the first version, not fixed yet:
 - A call of a closure in a constant is accepted, where rustc refuses it.
 - A variable of `let x;` that is read before it has a value, or given two, is
   accepted (E0381, E0384).
+- Constants that rustc refuses, most of them through `unsafe`, are accepted: an
+  access outside one local that hits another, a use of memory whose block or
+  function has ended, memory never written (it reads as 0), a `bool` or `char`
+  no value of the type has, an address turned into an integer, a misaligned
+  access, a read of a `static mut`.
+- `struct S<const N: u32 = 7>;` and `let s: S = S;` is E0282; the default is used
+  where `S` is written as a type.
+- `impl Drop for D<u8>` is accepted (E0366).
+- A value with a destructor and no bytes is refused like any other that moves.
+- `{:?}` does not escape characters such as `\u{200b}`.
+- `vir::ContextScope` is not restored when `job_fail` leaves it by `longjmp`
+  (found by reading; the compile ends there).
 - `x + 1` where `x` is a `!` is accepted (rustc: E0277).
 - `drop_in_place` of a value whose parts have destructors is refused.
 - A large literal without a suffix under a cast is typed `i32` in an array's

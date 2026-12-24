@@ -350,6 +350,7 @@ class Program
     class Suspended;
     /* what a function without parameters returns */
     Evaluation evaluate_call(Type *definition, Type *type, Bits &bits);
+    Evaluation run_associated(Type *own, Type *type, Bits &bits);
     Evaluation evaluate_binary(const Expression &e, Type *type,
                                const Environment &in, Bits &bits);
     /* the impl being matched names a type that is not there */

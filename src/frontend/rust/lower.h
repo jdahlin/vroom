@@ -16,6 +16,7 @@
 
 #include "checker.h"
 #include "object.h"
+#include "vir/interpret.h"
 
 namespace rust
 {
@@ -62,6 +63,12 @@ class CrateLowering
     /* a promoted constant's memory (reference.destructors.scope.const-
        promotion), or 0: e is none.  is_run: any value is, by running it */
     Symbol promoted(Expression &e, Type *t, bool is_run = false);
+    /* e names memory */
+    static bool is_place(const Expression &e);
+    /* where a constant's value is, a run's result */
+    Symbol constant_symbol(Constant &c);
+    Symbol associated_symbol(Type *own, Type *t);
+    Bits number_in(Symbol constant) const;
     /* a constant checked, for its value to be lowered */
     bool ready(Constant &c);
     /* before c's value is lowered in the place of its name; false: it already
@@ -80,6 +87,10 @@ class CrateLowering
                    uint64_t at);
     Evaluation run_scalar(Expression *e, Type *called, Type *t, Bits &bits);
     void evaluate(Constant &c);
+    bool keep(const vir::RunMemory &memory, Type *t, uint64_t at,
+              StaticData &out, uint32_t depth);
+    void refuse_open(Symbol symbol);
+    uint64_t size_of_data(Symbol symbol);
     /* a function that waits to be made, if symbol is one's */
     void make_now(Symbol symbol);
 
@@ -90,6 +101,14 @@ class CrateLowering
   private:
     void scalar_fields(Type *t, uint64_t at,
                        OwnedArray<codegen::gen::Field> &out);
+    bool keep_address(const vir::RunMemory &memory, const Type &t, uint64_t at,
+                      StaticData &out, uint32_t depth);
+    void run_associated(Type *own, Type *t, StaticData &out);
+    Evaluation run_checked(Type *own, Type *t, StaticData &out);
+    bool evaluate_used(const Checker &by);
+    bool copy_constant(Symbol constant, StaticData &out, uint64_t at);
+    Symbol constant_data(const StaticData &data, uint32_t align);
+    void report_cycle(const Constant &c);
     bool write_constant(Expression &e, Type *t, uint64_t at, StaticData &out);
     bool write_static(Expression &e, Type *t, uint64_t at, StaticData &out);
     bool write_adjusted(Expression &e, Type *t, uint64_t at, StaticData &out);
@@ -101,6 +120,7 @@ class CrateLowering
     void lower_main();
     /* an instance, checked with `with`, and its closures */
     void make(Type *definition, Checker &with);
+    void make_closures(Checker &with);
     /* an instance's function, or a closure's */
     void lower_body(Type *of, const SignatureTypes &types, Location at);
 
@@ -110,6 +130,8 @@ class CrateLowering
     OwnedArray<Type *> pending_closures;
     const Type *instance = nullptr; /* the one being made */
     bool is_too_deep = false;       /* the limit of it was reported */
+    OwnedArray<const Constant *> open_statics; /* being written */
+    uint32_t run_depth = 0; /* of constants that use others */
     uint32_t promoted_count = 0, run_count = 0;
 };
 
@@ -136,7 +158,8 @@ class FunctionLowering
                      FunctionBuilder &builder)
         : crate(of), program(of.program), unit(of.program.unit),
           types(of.program.types), instance(definition), self(symbol),
-          b(builder), checks_overflow(of.object.is_unoptimized())
+          b(builder), checks_overflow(of.object.is_unoptimized() ||
+                                      is_of_constant(definition))
     {
     }
     void run(const SignatureTypes &signature);
@@ -145,6 +168,12 @@ class FunctionLowering
     void run_constant(Expression *e, Type *called, Type *t);
 
   private:
+    /* (a constant's value overflows at every level) */
+    static bool is_of_constant(const Type *definition)
+    {
+        return !definition || !definition->function ||
+               definition->function->constant;
+    }
     /* the parameters' values, each in memory of its own */
     void receive(const SignatureTypes &signature, OwnedArray<Value> &out);
 
@@ -185,6 +214,9 @@ class FunctionLowering
     Value borrow(Expression *e, bool is_mutable, Value into);
     Value evaluate_path(Expression *e, Value into);
     Value evaluate_constant(Constant &c, Type *t, Value into);
+    /* where the constant is that e names, or 0 */
+    Symbol constant_of(const Expression &e);
+    Value constant_at(Symbol constant, Type *t, Value into);
     Value evaluate_associated(Expression *e, Value into);
     Value evaluate_number(const Expression *e);
     Value evaluate_parts(Expression *e, Value into);

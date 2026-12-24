@@ -102,6 +102,29 @@ struct RunData {
     uint32_t address_count;
 };
 
+/* what a run's memory has at an address */
+struct RunPlace {
+    enum class Kind : uint8_t {
+        None,   /* a number */
+        Gone,   /* memory that is no more, or the result's own */
+        Symbol, /* symbol's data or function, offset bytes on */
+        Frame,  /* a slot of the function that is run, of size bytes */
+    };
+    Kind kind;
+    uint32_t symbol;
+    uint64_t offset;
+    uint64_t size;
+};
+
+/* the memory of a run that has ended: only its user knows by the types which of the bytes are
+   addresses, so it asks for each */
+struct RunMemory {
+    void *run;
+    vir::RunPlace (*place)(void *run, uint64_t address);
+    /* false: not all of them are there */
+    bool (*copy)(void *run, uint64_t address, uint64_t size, uint8_t *bytes);
+};
+
 /* where a run finds what the functions name: symbols are the numbers in them */
 struct RunHost {
     void *context;
@@ -109,18 +132,19 @@ struct RunHost {
     const vir::Function *(*function)(void *context, uint32_t symbol);
     /* symbol's data, which stay where they are; false: it has none */
     bool (*data)(void *context, uint32_t symbol, RunData *out);
+    /* ... how many bytes they are; 0: none, or not known */
+    uint64_t (*size)(void *context, uint32_t symbol);
     /* the name of one with neither, which may be of the C library's or the compiler's run time: those
        that only compute or copy are run */
     std::string_view (*name)(void *context, uint32_t symbol);
+    /* f has returned, its slots are still there; false: its result cannot be used */
+    bool (*finish)(void *context, const vir::RunMemory &memory);
 };
 
-/* runs f, whose one parameter is the address of result_size bytes for it to write: result.  Each of
-   the `address_count` addresses, given by its offset, is set to the symbol and addend its 8 bytes are,
-   or to symbol 0 where they are a number; Unsupported if it is the address of memory of the run's */
+/* runs f, whose one parameter is the address of result_size bytes for it to write: result */
 vir::RunReport run_program(const vir::Function *f, const RunHost &host,
                            uint64_t steps, uint8_t *result,
-                           uint64_t result_size, RunAddress *addresses,
-                           uint32_t address_count);
+                           uint64_t result_size);
 
 } // namespace vir
 #endif

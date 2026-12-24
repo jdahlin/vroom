@@ -235,6 +235,9 @@ Value FunctionLowering::evaluate_method_call(Expression *e, Value into)
                 at.length = {};
             arguments.append(reference_to(at, {}));
         } else {
+            if (program.needs_drop(t))
+                unit.unsupported(e->left->at,
+                                 "moving a value that has a destructor");
             Value v = load(t, at.address);
             if (form_of(t) == Form::Memory) {
                 Value copied = slot_of(t);

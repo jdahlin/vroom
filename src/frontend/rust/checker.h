@@ -65,6 +65,8 @@ class Checker
     {
         return closures;
     }
+    /* the associated constants in it that are generic */
+    void used_constants(OwnedArray<Type *> &out) const;
     /* what an impl of a trait declares against the trait */
     void check_impl(Impl &i);
     void check_derives(Adt &a);

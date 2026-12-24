@@ -46,6 +46,10 @@ class ObjectUnit
     Symbol string(List<uint8_t> text);
     Symbol define_data(const OwnedArray<char> &name, const StaticData &data,
                        uint32_t align, bool is_global, bool is_constant);
+    /* ... in two steps: its value may have its address */
+    Symbol begin_data(const OwnedArray<char> &name, uint64_t size,
+                      uint32_t align, bool is_global, bool is_constant);
+    void end_data(Symbol s, const StaticData &data, bool is_constant);
     Symbol declare_data(const OwnedArray<char> &name, uint64_t size,
                         uint32_t align);
 

@@ -110,6 +110,13 @@ bool Checker::check_body(Type *of)
     return finish(before);
 }
 
+void Checker::used_constants(OwnedArray<Type *> &out) const
+{
+    for (const Expression *e : expressions)
+        if (e->kind == Expression::Kind::Path && e->constant && e->callee)
+            out.append(e->callee);
+}
+
 bool Checker::check_constant(Constant &c)
 {
     return check_value(c, program.environment_of(c));

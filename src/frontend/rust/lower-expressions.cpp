@@ -152,22 +152,14 @@ Reached FunctionLowering::reach(Expression *e)
 Value FunctionLowering::borrow(Expression *e, bool is_mutable, Value into)
 {
     Type *t = used_type(e);
-    bool is_value = true;
-    switch (e->kind) {
-    case Expression::Kind::Path:
-        is_value = !e->local && !(e->constant && e->constant->is_static);
-        break;
-    case Expression::Kind::Dereference:
-    case Expression::Kind::Field:
-    case Expression::Kind::Index:
-        is_value = false;
-        break;
-    default:
-        break;
-    }
-    if (is_value && !is_mutable && e->adjustment == Adjustment::None)
-        if (Symbol constant = crate.promoted(*e, t))
+    if (!is_mutable && !CrateLowering::is_place(*e) &&
+        e->adjustment == Adjustment::None) {
+        Symbol constant = constant_of(*e);
+        if (!constant)
+            constant = crate.promoted(*e, t);
+        if (constant)
             return b.symbol_address(constant);
+    }
     Reached at = reach(e);
     /* (an array's length is in its type) */
     if (!t->is_unsized())
@@ -200,11 +192,34 @@ Value FunctionLowering::evaluate_constant(Constant &c, Type *t, Value into)
     case Evaluation::NotConstant:
         break;
     }
-    if (!crate.open(c))
+    return constant_at(crate.constant_symbol(c), t, into);
+}
+
+/* a copy of the constant's t */
+Value FunctionLowering::constant_at(Symbol constant, Type *t, Value into)
+{
+    if (form_of(t) == Form::Nothing || !constant)
         return anything(t, into);
-    Value v = evaluate(c.value, into);
-    c.is_lowering = false;
-    return v;
+    Value v = load(t, b.symbol_address(constant));
+    if (form_of(t) != Form::Memory)
+        return v;
+    if (!into.id)
+        into = slot_of(t);
+    store(t, into, v);
+    return into;
+}
+
+Symbol FunctionLowering::constant_of(const Expression &e)
+{
+    if (e.kind != Expression::Kind::Path || e.adjustment != Adjustment::None ||
+        !e.constant || e.constant->is_static || program.needs_drop(e.type))
+        return 0;
+    if (!e.callee)
+        return crate.constant_symbol(*e.constant);
+    Type *own = program.implementation_of(e.callee);
+    if (!own)
+        return 0;
+    return crate.associated_symbol(own, e.type);
 }
 
 /* T::N: its bits, or what the function of its value returns */
@@ -227,17 +242,7 @@ Value FunctionLowering::evaluate_associated(Expression *e, Value into)
     case Evaluation::NotConstant:
         break;
     }
-    for (const Type *asker = instance;
-         asker && asker->function && asker->function->constant;
-         asker = asker->asked_by)
-        if (asker == own) {
-            unit.error(own->function->at, "E0391",
-                       "cycle detected when evaluating `%.*s`",
-                       unit.length_of(own->function->name),
-                       unit.text_of(own->function->name));
-            return anything(t, into);
-        }
-    return call_function(own, nullptr, into);
+    return constant_at(crate.associated_symbol(own, t), t, into);
 }
 
 Value FunctionLowering::evaluate_path(Expression *e, Value into)

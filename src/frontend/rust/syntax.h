@@ -777,6 +777,7 @@ struct Constant {
     enum class State : uint8_t { Unchecked, Checking, Checked };
     State state = State::Unchecked;
     bool is_lowering = false; /* its value is */
+    bool is_written = false;  /* ... it was: symbol, 0 if it has no bytes */
     /* Program::evaluate_constant's answer */
     bool is_evaluated = false, is_evaluating = false;
     Evaluation evaluation{};

@@ -4,9 +4,9 @@ const-evaluation.rs:28:21: error: evaluation of constant value failed [E0080]
 const-evaluation.rs:30:23: error: evaluation of constant value failed [E0080]
    30 | const OVERFLOWS: u8 = sum(100);
       |                       ^
-const-evaluation.rs:31:29: error: evaluation of constant value failed [E0080]
+const-evaluation.rs:31:33: error: evaluation of constant value failed [E0080]
    31 | const DIVIDES: (i32, i32) = (1, quotient(1, 0));
-      |                             ^
+      |                                 ^
 const-evaluation.rs:32:24: error: evaluation of constant value failed [E0080]
    32 | const OUTSIDE: usize = item(7);
       |                        ^

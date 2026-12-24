@@ -148,6 +148,26 @@ Template:
 - **Class**: new: an attribute accepted without an effect.
 - **Structure**: what is parsed and has no effect is refused.
 
+### 2026-12-24 Rust: constants that point to nothing, and numbers that became addresses
+- **Symptom**: a `const` of type `&[u32]` whose elements a `const fn` computes printed
+  garbage.  `N(1 << 60)` of an enum that also has a `&str` variant became an address.
+- **Reduced**:
+  ```
+  const fn f(n: u32) -> u32 { n * 2 }
+  const Q: &[u32] = &[f(21), f(4)];
+  fn g() -> &'static [u32] { Q }        // the address of g's own frame
+  ```
+- **Root cause**: a constant was run to find its errors, but its uses lowered its expression
+  again, in their own frame.  And the interpreter told a result's addresses from its numbers
+  by their value, at the offsets of the pointers of every variant.
+- **Why nothing caught it**: the tests read such constants in the function that named them,
+  while the frame was there, and no test had a number as large as the interpreter's addresses.
+- **Fix and test**: the run's result is the constant's data; the front end walks it by its
+  type and the enum's tag, and makes data of what it points to.
+  `rust/run/constants-with-references.rs`, `constants-of-constants.rs`.
+- **Class**: B (two ways to a constant's value) and A (an address was told by its value).
+- **Structure**: a constant has one value, `CrateLowering::constant_symbol`'s.
+
 ### 2026-12-24 Rust: destructors that never ran
 - **Symptom**: with `--sysroot`, `impl Drop` compiled without a word and `drop` was never
   called.  Core's `sort_unstable`, whose `CopyOnDrop` puts the last element back in its
@@ -164,7 +184,9 @@ Template:
   without `--sysroot` only.
 - **Fix and test**: variables that never move are dropped, any other value with a destructor
   is an error; `rust/run/destructors.rs`, `core-slices.rs`, `core-drop-in-place.rs`,
-  `rust/fail/unsupported-moves.rs`.
+  `rust/fail/unsupported-moves.rs`.  A review then found ways past that error: `&D(1)`,
+  which became static data, a method's `self` by value, and bindings of patterns
+  (`rust/fail/unsupported-borrows.rs`).
 - **Class**: A (nothing recorded that the trait has a meaning the compiler does not give it).
 - **Structure**: a `#[lang]` item of core that the compiler does not know is refused where it
   is used; not done yet.
