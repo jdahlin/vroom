@@ -36,6 +36,8 @@ sema2-names-that-are-no-values.cpp:75:12: note: previous definition is here
 sema2-names-that-are-no-values.cpp:79:28: error: redefinition of 'b' [basic.scope.block]
 sema2-names-that-are-no-values.cpp:79:15: note: previous definition is here
 sema2-names-that-are-no-values.cpp:92:38: error: substitution into constraint expression resulted in a non-constant expression [temp.constr.atomic]
+sema2-names-that-are-no-values.cpp:92:38: note: non-constexpr function 'add' cannot be used in a constant expression
+sema2-names-that-are-no-values.cpp:87:16: note: declared here
 sema2-names-that-are-no-values.cpp:96:5: note: while checking constraint satisfaction for template 'constraints::f' required here
 sema2-names-that-are-no-values.cpp:96:5: error: no matching function for call to 'f' [over.match.viable]
 sema2-names-that-are-no-values.cpp:102:15: error: static assertion failed [dcl.pre]
