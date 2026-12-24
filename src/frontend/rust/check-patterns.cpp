@@ -199,8 +199,15 @@ void Checker::check_variant_pattern(Pattern *p, Type *type, Binding mode)
         unit.error(p->at, "E0023",
                    "this pattern has %u fields, but the tuple variant has %u",
                    p->fields.count, v.fields.count);
+    const bool is_union = v.adt->is_union;
+    if (is_union && p->kind == Pattern::Kind::Struct &&
+        (p->fields.count != 1 || p->has_rest))
+        unit.error(p->at, nullptr,
+                   "union patterns should have exactly one field");
     uint32_t matched = 0;
     for (FieldPattern &f : p->fields) {
+        if (is_union && f.pattern->kind != Pattern::Kind::Wildcard)
+            require_unsafe(p->at, "access to union field");
         if (f.from_end && f.from_end <= v.fields.count)
             f.position = v.fields.count - f.from_end;
         if (f.name) {
@@ -225,7 +232,7 @@ void Checker::check_variant_pattern(Pattern *p, Type *type, Binding mode)
                        unit.length_of(f.name), unit.text_of(f.name));
         check_pattern(f.pattern, types.unknown(), mode);
     }
-    if (p->kind == Pattern::Kind::Struct && !p->has_rest &&
+    if (p->kind == Pattern::Kind::Struct && !p->has_rest && !is_union &&
         matched < v.fields.count)
         unit.error(p->at, "E0027", "pattern does not mention all fields");
 }

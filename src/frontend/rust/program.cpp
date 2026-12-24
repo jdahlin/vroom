@@ -77,8 +77,7 @@ Trait *Program::lang_trait(const char *name) const
 Trait *Program::core_trait(const char *name) const
 {
     for (Trait *t : unit.traits)
-        if (t->module->in_core && t->module != unit.library &&
-            unit.is_named(t->name, name))
+        if (t->module->in_core && unit.is_named(t->name, name))
             return t;
     return nullptr;
 }
@@ -106,6 +105,8 @@ Program::Program(Unit &crate_unit) : unit(crate_unit), types(crate_unit, *this)
     call_mutable_trait = lang_trait("fn_mut");
     call_shared_trait = lang_trait("fn");
     try_trait = lang_trait("try");
+    dereference_trait = lang_trait("deref");
+    dereference_mutable_trait = lang_trait("deref_mut");
     discriminant_trait = lang_trait("discriminant_kind");
     into_iterator_trait = core_trait("IntoIterator");
     from_trait = core_trait("From");

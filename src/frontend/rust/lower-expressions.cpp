@@ -101,7 +101,14 @@ Reached FunctionLowering::reach_place(Expression *e)
                         b.symbol_address(crate.static_symbol(*e->constant))};
         return {};
     case Expression::Kind::Dereference: {
-        Value v = evaluate(e->left);
+        Value v;
+        if (e->callee) {
+            Type *t = nullptr;
+            v = reach_through(e->left, e->peeled, t).address;
+            v = call_function(e->callee, &v, {});
+        } else {
+            v = evaluate(e->left);
+        }
         if (e->type->is_unsized())
             return open_fat(v);
         return {.address = v};
@@ -522,6 +529,23 @@ Value FunctionLowering::evaluate(Expression *e, Value into)
     case Adjustment::Read: {
         Value v = evaluate_kind(e, {});
         Type *t = e->type;
+        for (uint32_t i = 0; i < e->adjusted_count; i++) {
+            t = t->element;
+            v = load(t, v);
+        }
+        return v;
+    }
+    case Adjustment::Dereference: {
+        Value v = evaluate_kind(e, {});
+        Type *t = e->type;
+        for (const DereferenceStep &step : e->steps) {
+            for (uint32_t i = 0; i < step.reads; i++) {
+                t = t->element;
+                v = load(t, v);
+            }
+            v = call_function(step.callee, &v, {});
+            t = program.lowered_signature(step.callee).result;
+        }
         for (uint32_t i = 0; i < e->adjusted_count; i++) {
             t = t->element;
             v = load(t, v);

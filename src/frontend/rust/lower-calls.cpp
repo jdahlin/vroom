@@ -326,9 +326,11 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
         if (definition->function->intrinsic == Intrinsic::Fill) {
             name = "memset";
             second = Scalar::I32;
-            pieces = {arguments[0],
-                      b.convert(arguments[1], Scalar::U8, Scalar::I32),
-                      {}};
+            pieces = {
+                arguments[0],
+                b.to_piece(b.convert(arguments[1], Scalar::U8, Scalar::I32),
+                           Scalar::I32),
+                {}};
         }
         pieces[2] = b.binary(Binary::Mul, arguments[2],
                              size_constant(layout.size), false, false);

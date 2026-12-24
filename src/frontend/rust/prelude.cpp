@@ -527,11 +527,29 @@ impl Ordering {
 
 /* what core's own option.rs, result.rs, mem, ptr, iter and ranges replace */
 static constexpr std::string_view values = R"rust(
+pub trait From<T> { fn from(x: T) -> Self; }
+impl<T> From<T> for T { fn from(x: T) -> T { x } }
+pub trait Into<T> { fn into(self) -> T; }
+impl<T, U: From<T>> Into<U> for T { fn into(self) -> U { U::from(self) } }
+#[lang = "deref"] pub trait Deref { type Target: ?Sized; fn deref(&self) -> &Self::Target; }
+impl<T: ?Sized> Deref for &T { type Target = T; fn deref(&self) -> &T { *self } }
+impl<T: ?Sized> Deref for &mut T { type Target = T; fn deref(&self) -> &T { *self } }
+#[lang = "deref_mut"] pub trait DerefMut: Deref { fn deref_mut(&mut self) -> &mut Self::Target; }
+pub trait IntoIterator {
+    type Item;
+    type IntoIter: Iterator<Item = Self::Item>;
+    fn into_iter(self) -> Self::IntoIter;
+}
+impl<I: Iterator> IntoIterator for I {
+    type Item = I::Item;
+    type IntoIter = I;
+    fn into_iter(self) -> I { self }
+}
 /* ---- Option, Result ---- */
 
 /* (the lowering of ? and for knows their variants' order) */
 #[rustc_diagnostic_item = "option_type"]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Option<T> { None, Some(T) }
 impl<T> Option<T> {
     pub fn is_some(&self) -> bool { matches!(*self, Some(_)) }
@@ -570,7 +588,7 @@ impl<T> Option<&T> {
 }
 
 #[rustc_diagnostic_item = "result_type"]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Result<T, E> { Ok(T), Err(E) }
 impl<T, E> Result<T, E> {
     pub fn is_ok(&self) -> bool { matches!(*self, Ok(_)) }
@@ -1444,7 +1462,7 @@ pub mod cmp {
     pub use crate::__library::{PartialEq, Eq, PartialOrd, Ord, Ordering, min, max};
 }
 pub mod ops {
-    pub use crate::__library::{Add, Sub, Mul, Div, Rem, BitAnd, BitOr, BitXor,
+    pub use crate::__library::{Deref, DerefMut, Add, Sub, Mul, Div, Rem, BitAnd, BitOr, BitXor,
         Shl, Shr, Neg, Not, AddAssign, SubAssign, MulAssign, DivAssign,
         RemAssign, BitAndAssign, BitOrAssign, BitXorAssign, ShlAssign,
         ShrAssign, Fn, FnMut, FnOnce, Range, RangeInclusive, RangeFrom};
@@ -1452,10 +1470,12 @@ pub mod ops {
 pub mod prelude {
     pub use crate::__library::{Sized, Send, Sync, Copy, Eq, Clone, Default, Fn,
         FnMut, FnOnce,
-        PartialEq, PartialOrd, Ord, Iterator, DoubleEndedIterator, drop};
+        PartialEq, PartialOrd, Ord, Iterator, DoubleEndedIterator, drop,
+        From, Into, IntoIterator};
     pub use crate::__library::Option::{self, Some, None};
     pub use crate::__library::Result::{self, Ok, Err};
 }
+pub mod convert { pub use crate::__library::{From, Into}; }
 pub mod option { pub use crate::__library::Option; }
 pub mod result { pub use crate::__library::Result; }
 pub mod mem {
@@ -1463,7 +1483,7 @@ pub mod mem {
 }
 pub mod ptr { pub use crate::__library::{null, null_mut}; }
 pub mod iter {
-    pub use crate::__library::{Iterator, DoubleEndedIterator, Enumerate, Rev,
+    pub use crate::__library::{Iterator, DoubleEndedIterator, IntoIterator, Enumerate, Rev,
         Zip, Chain, Take, Skip, StepBy};
 }
 )rust";

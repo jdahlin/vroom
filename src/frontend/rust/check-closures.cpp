@@ -266,6 +266,11 @@ void CaptureWalk::place(Expression *e, Use use)
                 value(part);
         return;
     default:
+        if (e->callee) {
+            /* (deref_mut is called where it is written to) */
+            through(e->left, e->peeled, std::min(use, Use::Write));
+            return;
+        }
         through(e->left, 1, use);
         return;
     }

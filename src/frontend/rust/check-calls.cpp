@@ -497,7 +497,7 @@ Type *Checker::find_method(Expression *e, Type *receiver)
         } else if (t->is(Type::Kind::Array)) {
             t = types.slice(t->element);
             e->unsizes = true;
-        } else {
+        } else if (!dereference(e->left, e->peeled, t)) {
             return nullptr;
         }
     }
@@ -524,12 +524,12 @@ void Checker::no_method(const Expression *e, const char *type)
 
 Type *Checker::check_method_call(Expression *e)
 {
+    without_implicit(e->left);
     Type *written = check(e->left, nullptr);
-    Type *receiver = settled(written);
     e->peeled = 0;
     e->borrows = e->borrows_mutable = e->unsizes = false;
     uint32_t count = 0;
-    Type *of = peel(receiver, count);
+    Type *of = peel(written, count);
     Type *found = nullptr;
     bool is_open = of->is(Type::Kind::Unknown);
     out_of_scope = nullptr;
@@ -556,7 +556,7 @@ Type *Checker::check_method_call(Expression *e)
     if (found->function->is_unsafe)
         require_unsafe(e->at, "call to unsafe method");
     if (e->borrows_mutable) {
-        Type *through = receiver;
+        Type *through = settled(used_type(e->left));
         bool is_mutable = true;
         for (uint32_t i = 0; i < e->peeled; i++) {
             is_mutable = is_mutable && through->is_mutable;

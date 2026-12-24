@@ -245,19 +245,110 @@ void Checker::check_coherence(Impl &i)
         }
 }
 
-/* #[derive(Copy)]: each field is.  (with generics: where it is copied) */
-void Checker::check_copies(Adt &a)
+/* the traits a derive needs of its type */
+struct DerivedNeed {
+    uint32_t derived, needed;
+    const char *name, *needed_name;
+};
+static constexpr auto derived_needs = std::to_array<DerivedNeed>({
+    {.derived = derive::Copy,
+     .needed = derive::Clone,
+     .name = "Copy",
+     .needed_name = "Clone"},
+    {.derived = derive::Eq,
+     .needed = derive::PartialEq,
+     .name = "Eq",
+     .needed_name = "PartialEq"},
+    {.derived = derive::PartialOrd,
+     .needed = derive::PartialEq,
+     .name = "PartialOrd",
+     .needed_name = "PartialEq"},
+    {.derived = derive::Ord,
+     .needed = derive::Eq,
+     .name = "Ord",
+     .needed_name = "Eq"},
+    {.derived = derive::Ord,
+     .needed = derive::PartialOrd,
+     .name = "Ord",
+     .needed_name = "PartialOrd"},
+});
+
+/* #[derive(...)]: what the traits need of the type, and of its fields.
+   (with generics: where the derived function is made) */
+void Checker::check_derives(Adt &a)
 {
-    if (!(a.derives & derive::Copy) || !a.generics.empty())
+    if (!a.derives || !a.generics.empty())
         return;
     Type *t = types.adt(&a, {});
-    for (const Variant &v : a.variants)
-        for (uint32_t i = 0; i < v.fields.count; i++)
-            if (!program.is_copy(program.field_type(t, v, i)))
-                unit.error(v.fields[i].at, "E0204",
-                           "`Copy` cannot be derived for `%.*s`, whose field "
-                           "is not",
-                           unit.length_of(a.name), unit.text_of(a.name));
+    const std::array<const Trait *, 7> traits = {
+        program.debug_trait, program.clone_trait, program.copy_trait,
+        program.equal_trait, program.total_trait, program.compare_trait,
+        program.order_trait};
+    for (const DerivedNeed &need : derived_needs) {
+        const Trait &wanted =
+            *traits[static_cast<size_t>(std::countr_zero(need.needed))];
+        if ((a.derives & need.derived) && !program.satisfies(t, wanted))
+            unit.error(a.at, "E0277",
+                       "the trait bound `%.*s: %s`, which deriving `%s` "
+                       "needs, is not satisfied",
+                       unit.length_of(a.name), unit.text_of(a.name),
+                       need.needed_name, need.name);
+    }
+    if (a.derives & derive::Copy) {
+        for (const Variant &v : a.variants)
+            for (uint32_t i = 0; i < v.fields.count; i++)
+                if (!program.is_copy(program.field_type(t, v, i)))
+                    unit.error(v.fields[i].at, "E0204",
+                               "`Copy` cannot be derived for `%.*s`, whose "
+                               "field is not",
+                               unit.length_of(a.name), unit.text_of(a.name));
+    }
+    for (size_t n = 0; n < traits.size(); n++)
+        if ((a.derives & 1u << n & ~derive::Copy) && !a.is_union)
+            check_parts(t, *traits[n]);
+}
+
+/* a field that nothing drops (reference.items.union.fields) */
+bool Checker::may_be_in_union(Type *t) const
+{
+    if (t->is(Type::Kind::Array))
+        return may_be_in_union(t->element);
+    if (t->is(Type::Kind::Tuple)) {
+        bool all = true;
+        for (Type *element : t->arguments)
+            all = all && may_be_in_union(element);
+        return all;
+    }
+    if (t->is(Type::Kind::Reference))
+        return true;
+    if (t->is(Type::Kind::Adt)) {
+        for (const LangItem &item : unit.lang_items)
+            if (item.adt == t->adt && unit.is_named(item.name, "manually_drop"))
+                return true;
+    }
+    return program.is_copy(t);
+}
+
+void Checker::check_union(Adt &a)
+{
+    if (a.variants[0].fields.empty())
+        unit.error(a.at, nullptr, "unions cannot have zero fields");
+    constexpr uint32_t good = derive::Clone | derive::Copy | derive::Eq;
+    if (a.derives & ~good)
+        unit.error(a.at, nullptr, "this trait cannot be derived for unions");
+    if ((a.derives & derive::Clone) && !(a.derives & derive::Copy))
+        unit.error(a.at, "E0277",
+                   "the trait bound `%.*s: Copy`, which deriving `Clone` for "
+                   "a union needs, is not satisfied",
+                   unit.length_of(a.name), unit.text_of(a.name));
+    if (!a.generics.empty())
+        return;
+    Type *t = types.adt(&a, {});
+    for (uint32_t i = 0; i < a.variants[0].fields.count; i++)
+        if (!may_be_in_union(program.field_type(t, a.variants[0], i)))
+            unit.error(a.variants[0].fields[i].at, "E0740",
+                       "field must implement `Copy` or be wrapped in "
+                       "`ManuallyDrop<...>` to be used in a union");
 }
 
 void Checker::check_impl(Impl &i)
@@ -358,7 +449,7 @@ void Checker::check_bounds(Location at, Type *definition)
 }
 
 /* a derived function goes through of's fields: each has the trait */
-void Checker::check_parts(Expression *e, Type *of, const Trait &trait)
+void Checker::check_parts(Type *of, const Trait &trait)
 {
     if (!of->is(Type::Kind::Adt))
         return;
@@ -384,19 +475,19 @@ void Checker::finish_call(Expression *e)
         check_bounds(e->at, e->callee);
     switch (f.intrinsic) {
     case Intrinsic::EqualParts:
-        check_parts(e, e->callee->arguments[0], *program.equal_trait);
+        check_parts(e->callee->arguments[0], *program.equal_trait);
         break;
     case Intrinsic::CompareParts:
-        check_parts(e, e->callee->arguments[0], *program.compare_trait);
+        check_parts(e->callee->arguments[0], *program.compare_trait);
         break;
     case Intrinsic::OrderParts:
-        check_parts(e, e->callee->arguments[0], *program.order_trait);
+        check_parts(e->callee->arguments[0], *program.order_trait);
         break;
     case Intrinsic::CloneParts:
-        check_parts(e, e->callee->arguments[0], *program.clone_trait);
+        check_parts(e->callee->arguments[0], *program.clone_trait);
         break;
     case Intrinsic::FormatParts:
-        check_parts(e, e->callee->arguments[0], *program.debug_trait);
+        check_parts(e->callee->arguments[0], *program.debug_trait);
         break;
     default:
         break;
@@ -759,6 +850,8 @@ void Checker::erase()
         for (Type *&helper : e->helpers)
             if (helper)
                 helper = types.erase(helper);
+        for (DereferenceStep &step : e->steps)
+            step.callee = types.erase(step.callee);
     }
     for (Pattern *p : patterns)
         p->type = types.erase(p->type);
@@ -815,6 +908,8 @@ bool Checker::finish(uint32_t errors_before)
         for (Type *&helper : e->helpers)
             if (helper)
                 helper = types.resolve(helper, true);
+        for (DereferenceStep &step : e->steps)
+            step.callee = types.resolve(step.callee, true);
         bool is_open = e->type->has_unknown ||
                        (e->adjusted && e->adjusted->has_unknown) ||
                        (e->callee && e->callee->has_unknown);

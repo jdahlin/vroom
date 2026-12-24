@@ -49,7 +49,32 @@ bool Checker::coerce_reference(Expression *e, Type *from, Type *to)
         }
         types.undo(mark);
     }
-    return false;
+    OwnedArray<DereferenceStep> steps;
+    for (;;) {
+        Type *callee = nullptr;
+        element = dereferenced(element, to->is_mutable, callee);
+        if (!element)
+            return false;
+        steps.append({.reads = count, .callee = callee});
+        count = 0;
+        bool good = types.unify(element, wanted);
+        while (!good && element->is(Type::Kind::Reference)) {
+            types.undo(mark);
+            if (to->is_mutable && !element->is_mutable)
+                return false;
+            element = settled(element->element);
+            count++;
+            good = types.unify(element, wanted);
+        }
+        if (!good) {
+            types.undo(mark);
+            continue;
+        }
+        adjust(e, Adjustment::Dereference, to);
+        e->steps = unit.pool.list(steps);
+        e->adjusted_count = count;
+        return true;
+    }
 }
 
 bool Checker::coerce(Expression *e, Type *to)
@@ -161,8 +186,55 @@ bool Checker::is_place(const Expression *e) const
     }
 }
 
+/* what t's impl of Deref leads to, by a call of `callee`; null: it has none */
+Type *Checker::dereferenced(Type *t, bool is_mutable, Type *&callee)
+{
+    const Trait *wanted = program.dereference_trait;
+    const char *name = "deref";
+    if (is_mutable) {
+        wanted = program.dereference_mutable_trait;
+        name = "deref_mut";
+    }
+    if (!wanted ||
+        (!t->is(Type::Kind::Adt) && !t->is(Type::Kind::Parameter) &&
+         !t->is(Type::Kind::Opaque)) ||
+        !program.satisfies(t, *wanted))
+        return nullptr;
+    callee = instance(program.method_named(*wanted, name, t));
+    Type *result_type = settled(program.signature_of(callee).result);
+    return settled(result_type->element);
+}
+
+/* e, whose type is a t behind `peeled` references, as *e if t is a Deref */
+bool Checker::dereference(Expression *&e, uint32_t &peeled, Type *&t)
+{
+    Type *callee = nullptr;
+    Type *target = dereferenced(t, false, callee);
+    if (!target)
+        return false;
+    auto *made = unit.pool.make<Expression>();
+    made->kind = Expression::Kind::Dereference;
+    made->at = e->at;
+    made->is_implicit = true;
+    made->left = e;
+    made->peeled = peeled;
+    made->callee = callee;
+    made->type = t = target;
+    expressions.append(made);
+    e = made;
+    peeled = 0;
+    return true;
+}
+
+/* e as it is written: it is checked again */
+void Checker::without_implicit(Expression *&e)
+{
+    while (e->is_implicit)
+        e = e->left;
+}
+
 /* reference.expressions.mut: e may be written to, or borrowed as &mut */
-void Checker::require_mutable(const Expression *e, Location at)
+void Checker::require_mutable(Expression *e, Location at)
 {
     /* the reference the place is reached through, if any */
     Type *through = nullptr;
@@ -178,12 +250,28 @@ void Checker::require_mutable(const Expression *e, Location at)
             unit.error(at, "E0594", "cannot assign to immutable static item");
         return;
     case Expression::Kind::Dereference:
-        through = TypeTable::known(used_type(e->left));
-        break;
+        if (e->callee) {
+            Type *of = settled(used_type(e->left));
+            for (uint32_t i = 0; i < e->peeled; i++)
+                of = settled(of->element);
+            if (!dereferenced(of, true, e->callee)) {
+                Spelled spelled(types, of);
+                unit.error(at, "E0596",
+                           "cannot borrow data in a dereference of `%s` as "
+                           "mutable",
+                           spelled.c_str());
+                return;
+            }
+        } else {
+            through = TypeTable::known(used_type(e->left));
+            break;
+        }
+        [[fallthrough]];
     case Expression::Kind::Field:
     case Expression::Kind::Index:
         if (!e->peeled) {
-            require_mutable(e->left, at);
+            if (is_place(e->left))
+                require_mutable(e->left, at);
             return;
         }
         through = TypeTable::known(used_type(e->left));
@@ -396,11 +484,35 @@ Type *Checker::check_cast(Expression *e)
 
 /* ---- parts of values ---- */
 
+static bool names_field(const Variant &v, uint32_t i, const Expression &e)
+{
+    if (v.shape == Variant::Shape::Tuple)
+        return !e.name && e.value == i;
+    return v.fields[i].name == e.name;
+}
+
+/* whether t itself has the field that e names, and it may be named there */
+bool Checker::has_field(const Type &t, const Expression &e) const
+{
+    if (t.is(Type::Kind::Tuple))
+        return !e.name && e.value < t.arguments.count;
+    if (!t.is(Type::Kind::Adt) || t.adt->is_enum)
+        return false;
+    const Variant &v = t.adt->variants[0];
+    for (uint32_t i = 0; i < v.fields.count; i++)
+        if (names_field(v, i, e))
+            return sees(environment.module, v.fields[i].visibility);
+    return false;
+}
+
 Type *Checker::check_field(Expression *e)
 {
+    without_implicit(e->left);
     e->peeled = 0;
     Type *whole = check(e->left, nullptr);
     Type *t = peel(whole, e->peeled);
+    while (!has_field(*t, *e) && dereference(e->left, e->peeled, t))
+        t = peel(t, e->peeled);
     if (t->is(Type::Kind::Tuple) && !e->name) {
         if (e->value < t->arguments.count) {
             e->field = static_cast<uint32_t>(e->value);
@@ -409,10 +521,7 @@ Type *Checker::check_field(Expression *e)
     } else if (t->is(Type::Kind::Adt) && !t->adt->is_enum) {
         const Variant &v = t->adt->variants[0];
         for (uint32_t i = 0; i < v.fields.count; i++) {
-            bool is_it = v.fields[i].name == e->name;
-            if (v.shape == Variant::Shape::Tuple)
-                is_it = !e->name && e->value == i;
-            if (!is_it)
+            if (!names_field(v, i, *e))
                 continue;
             e->field = i;
             require_visible(e->at, "E0616", "field", v.fields[i].name,
@@ -439,8 +548,12 @@ Type *Checker::check_field(Expression *e)
 /* a[i], a place; a[i..j], a slice's: both of the element's */
 Type *Checker::check_index(Expression *e)
 {
+    without_implicit(e->left);
     e->peeled = 0;
     Type *t = peel(check(e->left, nullptr), e->peeled);
+    while (!t->is(Type::Kind::Array) && !t->is(Type::Kind::Slice) &&
+           dereference(e->left, e->peeled, t))
+        t = peel(t, e->peeled);
     if (!t->is(Type::Kind::Array) && !t->is(Type::Kind::Slice)) {
         check(e->right, nullptr);
         Spelled spelled(types, t);
@@ -673,11 +786,8 @@ void Checker::convert_error(Expression *e, Type *error, Type *to)
         }
     }
     Spelled from(types, error), into(types, to);
-    const char *why = "";
-    if (!program.from_trait)
-        why = " (`From` is not supported yet)";
-    unit.error(e->at, "E0277", "`?` couldn't convert the error `%s` to `%s`%s",
-               from.c_str(), into.c_str(), why);
+    unit.error(e->at, "E0277", "`?` couldn't convert the error `%s` to `%s`",
+               from.c_str(), into.c_str());
 }
 
 Type *Checker::check_macro(Expression *e)
@@ -820,6 +930,9 @@ Type *Checker::check_kind(Expression *e, Type *expected)
             require_unsafe(e->at, "dereference of raw pointer");
         if (t->is(Type::Kind::Pointer) || t->is(Type::Kind::Reference))
             return t->element;
+        e->peeled = 0;
+        if (Type *target = dereferenced(t, false, e->callee))
+            return target;
         Spelled spelled(types, t);
         unit.error(e->at, "E0614", "type `%s` cannot be dereferenced",
                    spelled.c_str());

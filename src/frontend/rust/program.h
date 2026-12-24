@@ -133,7 +133,7 @@ class Program
     const Definitions &library_item(const char *name) const;
     /* core's item by its #[lang] or #[rustc_diagnostic_item], or null */
     Trait *lang_trait(const char *name) const;
-    /* one of core's own files, or null */
+    /* the library's trait of the name, or null */
     Trait *core_trait(const char *name) const;
     /* ... which it has */
     Adt *lang_adt(const char *name) const;
@@ -264,9 +264,10 @@ class Program
           *display_trait = nullptr, *iterator_trait = nullptr,
           *sized_trait = nullptr, *call_trait = nullptr,
           *call_mutable_trait = nullptr, *call_shared_trait = nullptr;
-    /* with core's own files, or null */
+    /* null: the library has none */
     Trait *into_iterator_trait = nullptr, *try_trait = nullptr,
-          *from_trait = nullptr, *discriminant_trait = nullptr;
+          *from_trait = nullptr, *discriminant_trait = nullptr,
+          *dereference_trait = nullptr, *dereference_mutable_trait = nullptr;
     /* the trait of an operator, by Operator, and of the one that assigns */
     static constexpr size_t operator_count = 10;
     std::array<Trait *, operator_count> operators{}, assigning{};

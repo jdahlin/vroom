@@ -521,6 +521,14 @@ enum class Adjustment : uint8_t {
     Unsize,        /* &[T; N] as &[T] */
     FunctionValue, /* a function's name as a fn pointer */
     Diverges,      /* an expression of type ! as any type */
+    Dereference,   /* &T as &Target by `steps`, then as Read */
+};
+
+/* one overloaded dereference of a coercion: the references read through to
+   its operand, and the deref or deref_mut that is called */
+struct DereferenceStep {
+    uint32_t reads = 0;
+    Type *callee = nullptr;
 };
 
 struct Parameter {
@@ -601,6 +609,7 @@ struct Expression {
     Type *type = nullptr;
     Adjustment adjustment = Adjustment::None;
     uint32_t adjusted_count = 0;
+    List<DereferenceStep> steps;
     Type *adjusted = nullptr;
     Local *local = nullptr;
     Constant *constant = nullptr;
@@ -609,6 +618,8 @@ struct Expression {
     Type *callee = nullptr;
     /* the others that `for` and `?` call: into_iter; from and from_error */
     std::array<Type *, 2> helpers{};
+    /* a dereference that is not written: of a receiver, for a field */
+    bool is_implicit = false;
     /* the place that `=` gives a value */
     bool is_assigned = false;
     /* a field's index, and the references read through to reach it (a

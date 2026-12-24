@@ -65,7 +65,9 @@ class Checker
     }
     /* what an impl of a trait declares against the trait */
     void check_impl(Impl &i);
-    void check_copies(Adt &a);
+    void check_derives(Adt &a);
+    void check_union(Adt &a);
+    bool may_be_in_union(Type *t) const;
 
   private:
     /* ---- the frame (check.cpp) ---- */
@@ -91,7 +93,7 @@ class Checker
     void erase();
     /* t as far as it is known, settled if it is not */
     Type *settled(Type *t);
-    void check_parts(Expression *e, Type *of, const Trait &trait);
+    void check_parts(Type *of, const Trait &trait);
     void mismatch(Location at, Type *expected, Type *found);
     void require_unsafe(Location at, const char *what);
 
@@ -117,6 +119,7 @@ class Checker
     void require_size(Location at, Type *t);
     void read_operand(Expression *e);
     Type *check_cast(Expression *e);
+    bool has_field(const Type &t, const Expression &e) const;
     Type *check_field(Expression *e);
     Type *check_index(Expression *e);
     Type *check_range(Expression *e, Type *expected);
@@ -127,7 +130,10 @@ class Checker
     void convert_error(Expression *e, Type *error, Type *to);
     Type *check_macro(Expression *e);
     bool is_place(const Expression *e) const;
-    void require_mutable(const Expression *e, Location at);
+    void require_mutable(Expression *e, Location at);
+    Type *dereferenced(Type *t, bool is_mutable, Type *&callee);
+    bool dereference(Expression *&e, uint32_t &peeled, Type *&t);
+    static void without_implicit(Expression *&e);
     /* the type under t's references, their count added to peeled */
     Type *peel(Type *t, uint32_t &peeled);
 
