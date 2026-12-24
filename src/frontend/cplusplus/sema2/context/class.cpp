@@ -86,6 +86,12 @@ void Context::set_plain(Class c, bool plain)
     get_record(c).plain = plain;
 }
 
+void Context::set_default_constructible(Class c, bool constructible)
+{
+    get_record(c).default_constructible_known = true;
+    get_record(c).default_constructible = constructible;
+}
+
 void Context::mark_constructed(Class c, Location at, bool destroyed)
 {
     if (!c.is_defined())
@@ -180,6 +186,7 @@ void Class::record_properties(Context &context, const ClassProperties &found)
         !found.constexpr_default_constructor;
     record.nothrow_destruction = found.nothrow_destruction;
     record.nonliteral = !found.literal;
+    record.structural = found.structural;
 }
 
 void Class::record_layout(Context &context, const LaidOutClass &laid_out)

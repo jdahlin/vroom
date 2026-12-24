@@ -70,6 +70,13 @@ static bool is_known(const OwnedArray<Declaration> &out, uint32_t own,
 
 Checked UserConversionRules::visible(Class c, OwnedArray<Declaration> &out)
 {
+    IndexSet<DeclarationIndex> without;
+    return visible(c, out, without);
+}
+
+Checked UserConversionRules::visible(Class c, OwnedArray<Declaration> &out,
+                                     IndexSet<DeclarationIndex> &without)
+{
     if (c.is_closure()) {
         LambdaRules(context).declare_conversion(c);
         /* (a generic one's are a template's specializations: functions()) */
@@ -83,8 +90,12 @@ Checked UserConversionRules::visible(Class c, OwnedArray<Declaration> &out)
     uint32_t own = out.size();
     for (BaseClass base : c.bases()) {
         OwnedArray<Declaration> inherited;
-        if (Checked found = visible(base.base, inherited); !found)
+        if (without.contains(base.base.index()))
+            continue;
+        if (Checked found = visible(base.base, inherited, without); !found)
             return found;
+        if (inherited.empty())
+            without.insert(base.base.index());
         for (Declaration d : inherited)
             if (!is_known(out, own, d))
                 out.append(d);

@@ -144,7 +144,8 @@ static bool specializations_of_one_template(const LookupResult &a,
    resulting declaration set is empty), S(f,C) is initially empty.
    Calculate the lookup set for f in each direct base class subobject
    Bi, and merge each such lookup set S(f,Bi) in turn into S(f,C)" */
-void MemberLookupRules::lookup_set(Class c, Name name, LookupSet &set)
+void MemberLookupRules::lookup_set(Class c, Name name, LookupSet &set,
+                                   IndexSet<DeclarationIndex> &shared)
 {
     /* [class.copy.assign]/8: the implicit ones hide a base's */
     if (name == Name::operator_of(PreprocessingOpOrPunc::Equal))
@@ -161,8 +162,10 @@ void MemberLookupRules::lookup_set(Class c, Name name, LookupSet &set)
         return;
     }
     for (BaseClass base : c.bases()) {
+        if (base.virtual_ && !shared.insert(base.base.index()))
+            continue;
         LookupSet from;
-        lookup_set(base.base, name, from);
+        lookup_set(base.base, name, from, shared);
         for (uint32_t i = 0; i < from.size(); i++) {
             LookupSet::Subobject one = from[i];
             if (base.virtual_ && !one.shared)
@@ -180,7 +183,8 @@ void MemberLookupRules::lookup_set(Class c, Name name, LookupSet &set)
 Analysed<ClassLookup> MemberLookupRules::lookup(Class c, Name name, Location at)
 {
     LookupSet set;
-    lookup_set(c, name, set);
+    IndexSet<DeclarationIndex> searched;
+    lookup_set(c, name, set, searched);
     ClassLookup result;
     bool several = false;
     for (uint32_t i = 0; i < set.size(); i++) {

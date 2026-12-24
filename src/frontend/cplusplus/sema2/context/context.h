@@ -1029,6 +1029,7 @@ class Context : public Diagnostics
     bool mark_copies_declared(Class c);
     void set_class_calls(Class c, ClassCalls calls);
     void set_plain(Class c, bool plain);
+    void set_default_constructible(Class c, bool constructible);
     void mark_constructed(Class c, Location at, bool destroyed = true);
     /* the subobjects of `c`, which a constructor or destructor of `c`
        defined here potentially destroys ([class.base.init]/12,

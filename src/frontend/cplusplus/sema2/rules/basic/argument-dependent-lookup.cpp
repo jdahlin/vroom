@@ -5,7 +5,6 @@
  */
 #include "argument-dependent-lookup.h"
 #include "../template/templates.h"
-#include "name-lookup.h"
 
 namespace cplusplus::sema2
 {
@@ -28,12 +27,9 @@ ArgumentDependentLookup::ArgumentDependentLookup(
 {
     if (!performed)
         return;
-    for (auto entry = unqualified.begin(); entry != unqualified.end();
-         ++entry) {
+    for (auto entry = unqualified.begin(); entry != unqualified.end(); ++entry)
         if (entry.entry().is_block_declaration())
             return;
-        note_redeclared(entry.entry());
-    }
     /* /2: "if the argument is the name or address of a set of overloaded
        functions and/or function templates, its associated entities and
        namespaces are the union of those associated with each of the
@@ -99,14 +95,6 @@ void ArgumentDependentLookup::associate(Type type)
         associate_namespace_of(*enumeration);
 }
 
-bool ArgumentDependentLookup::associated(Scope region) const
-{
-    bool found = false;
-    for (Scope known : namespaces)
-        found = found || known == region;
-    return found;
-}
-
 /* [basic.lookup.argdep]/4: "Any using-directives in N are ignored." and
    "All names except those of (possibly overloaded) functions and
    function templates are ignored." */
@@ -115,28 +103,14 @@ void ArgumentDependentLookup::associate_class(Class c)
     /* [temp.inst]/2: its bases and friends are associated (a failure is
        reported there; the lookup goes on without them) */
     (void)TemplateRules(context).complete(c);
-    /* (known, with its bases, unless as the class of a member alone) */
-    if (associate_members(c)) {
-        bool bases = true;
-        for (BaseClass base : c.bases())
-            bases = bases && associated(base.base.members());
-        if (bases)
-            return;
-    }
+    if (!with_bases.insert(c.index()))
+        return;
+    namespaces.add(c.members());
     for (BaseClass base : c.bases())
         associate_class(base.base);
     associate_namespace_of(c);
     if (auto specialization = c.specialization())
         associate_arguments(*specialization);
-}
-
-bool ArgumentDependentLookup::associate_members(Class c)
-{
-    Scope members = c.members();
-    if (associated(members))
-        return true;
-    namespaces.append(members);
-    return false;
 }
 
 /* the innermost enclosing namespace of an associated entity; the class of
@@ -147,7 +121,7 @@ void ArgumentDependentLookup::associate_namespace_of(Declaration entity)
     Scope region = entity.scope();
     if (auto owner = region.owner())
         if (auto member_of = owner->as_class())
-            (void)associate_members(*member_of);
+            namespaces.add(member_of->members());
     while (region.kind() != ScopeKind::Namespace)
         region = *region.enclosing();
     NameLookup::associated_namespace(region, namespaces);
@@ -182,48 +156,30 @@ void ArgumentDependentLookup::associate_arguments(Specialization list)
     }
 }
 
-void ArgumentDependentLookup::note_redeclared(LookupEntry entry)
+bool ArgumentDependentLookup::met_before(Declaration d)
 {
-    redeclared = redeclared || entry.is_using() ||
-                 entry.target().has_c_language_linkage();
-}
-
-bool ArgumentDependentLookup::found_before(Declaration d) const
-{
-    if (in_order && unqualified.declares(d))
+    if (!met.insert(d.index()))
         return true;
-    for (uint32_t i = 0; i + 1 < searched; i++)
-        if (namespaces[i] == d.scope())
-            return true;
-    if (in_order && !redeclared && !unqualified.of_several_scopes())
+    /* [dcl.link]/6: a function with C language linkage declared in two
+       namespaces is one */
+    if (!d.has_c_language_linkage())
         return false;
-    for (Declaration earlier : unqualified)
+    for (const Declaration &earlier : c_language)
         if (NameLookup::same_entity(earlier, d))
             return true;
-    for (uint32_t i = 0; i + 1 < searched; i++)
-        if (namespaces[i].kind() == ScopeKind::Namespace)
-            for (Declaration earlier : context.lookup_in(namespaces[i], name))
-                if (earlier == d)
-                    return true;
+    c_language.append(d);
     return false;
 }
 
-bool ArgumentDependentLookup::befriended_before(Declaration d) const
+bool ArgumentDependentLookup::found_before(Declaration d)
 {
-    for (uint32_t i = 0; i < searched; i++) {
-        if (namespaces[i].kind() != ScopeKind::Class)
-            continue;
-        Optional<FriendIndex> cursor =
-            namespaces[i].owner()->as_class()->first_friend();
-        while (auto earlier = context.next_hidden_friend(name, cursor)) {
-            /* (the one `d` is, in the class searched now) */
-            if (i + 1 == searched && cursor == friend_at)
-                break;
-            if (NameLookup::same_entity(Declaration(*earlier), d))
-                return true;
-        }
+    /* (X, once there is something to compare with it) */
+    if (!compared) {
+        compared = true;
+        for (Declaration earlier : unqualified)
+            (void)met_before(earlier);
     }
-    return false;
+    return met_before(d);
 }
 
 Optional<Declaration> ArgumentDependentLookup::next()
@@ -236,7 +192,7 @@ Optional<Declaration> ArgumentDependentLookup::next()
            an ordinary lookup" */
         if (befriending) {
             if (auto hidden = context.next_hidden_friend(name, friend_at)) {
-                if (befriended_before(Declaration(*hidden)))
+                if (found_before(Declaration(*hidden)))
                     continue;
                 return Declaration(*hidden);
             }
@@ -252,16 +208,10 @@ Optional<Declaration> ArgumentDependentLookup::next()
                 break;
             }
             at = context.lookup_in(region, name).begin();
-            latest = none_value;
         }
         if (befriending)
             continue;
         Declaration d = *at;
-        note_redeclared(at.entry());
-        DeclarationIndex introduced = at.entry().introduction().index();
-        in_order = !latest || (*latest).precedes(introduced);
-        if (in_order)
-            latest = introduced;
         ++at;
         if ((d.as_function() || d.as_template()) && !found_before(d))
             return d;

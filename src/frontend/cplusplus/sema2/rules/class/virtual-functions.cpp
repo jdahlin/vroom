@@ -8,6 +8,7 @@
 #include "../template/templates.h"
 #include "../../context/exception-specification.h"
 #include "../../context/overriders.h"
+#include "../../model/index-set.h"
 #include "access.h"
 #include <ranges>
 
@@ -34,30 +35,27 @@ void DeclarationRules::virt_specifiers(SyntaxElement seq,
    cv-qualification, and ref-qualifier (or absence of same) as Base::vf is
    declared, then Derived::vf overrides Base::vf"; [class.dtor]/13: a
    destructor overrides a base's virtual destructor: the nearest one of
-   each path into the bases of `of`, added to `out` */
+   each path into the bases of `of`, added to `out` (a class once, however many paths
+   lead to it) */
+static void overridden_functions(Function f, Class of,
+                                 OwnedArray<Function> &out,
+                                 IndexSet<DeclarationIndex> &searched)
+{
+    for (BaseClass base : of.bases()) {
+        if (!base.base.is_polymorphic() || !searched.insert(base.base.index()))
+            continue;
+        if (auto found = same_virtual_function(base.base, f))
+            out.append(*found);
+        else
+            overridden_functions(f, base.base, out, searched);
+    }
+}
+
 static void overridden_functions(Function f, Class of,
                                  OwnedArray<Function> &out)
 {
-    for (BaseClass base : of.bases()) {
-        if (!base.base.is_polymorphic())
-            continue;
-        Optional<Function> found;
-        for (Declaration d : base.base.members()) {
-            auto candidate = d.as_function();
-            if (candidate && candidate->is_virtual() &&
-                same_virtual_signature(*candidate, f))
-                found = candidate;
-        }
-        if (!found) {
-            overridden_functions(f, base.base, out);
-            continue;
-        }
-        bool known = false;
-        for (const Function &earlier : out)
-            known = known || earlier == *found;
-        if (!known)
-            out.append(*found);
-    }
+    IndexSet<DeclarationIndex> searched;
+    overridden_functions(f, of, out, searched);
 }
 
 /* [class.virtual]/8: a pointer or reference to a class, as a covariant

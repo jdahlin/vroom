@@ -1,0 +1,330 @@
+/*
+ * The sema2-growth suite: what the analysis (-fsema2) of a program shape costs at a size and at four
+ * times that size.  A walk that asks each path instead of each class, or compares each declaration
+ * with all the others, passes every other suite and never ends on a large program.  Each shape is
+ * written here, compiled with -fsyntax-only in this thread, and its cost read from the thread's
+ * counter: instructions, else cycles, else processor time.  `most` is the largest quotient
+ * of the two costs: 8 for a shape that is to be linear (4), 32 for one that is quadratic (16; clang
+ * is too), where a cubic one is 64 and one that doubles with each level 2^15 and more.
+ */
+#include "check.h"
+#include "collector.h"
+#include "port/performance-counters.h"
+#include <algorithm>
+#include <array>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <host/posix.h>
+
+namespace vtest_suite
+{
+
+namespace
+{
+
+struct Shape {
+    const char *name;
+    int size;
+    int most;
+    void (*write)(FILE *f, int n);
+};
+
+/* each of the N classes has two members of the one before */
+void nested_members(FILE *f, int n, const char *first)
+{
+    fprintf(f, "struct T0 { %s };\n", first);
+    for (int i = 1; i <= n; i++)
+        fprintf(f, "struct T%d { T%d a, b; };\n", i, i - 1);
+}
+
+/* N virtual diamonds, each on the one before */
+void diamonds(FILE *f, int n, const char *first)
+{
+    fprintf(f, "struct A0 { %s };\n", first);
+    for (int i = 1; i <= n; i++)
+        fprintf(f,
+                "struct L%d : virtual A%d {}; struct R%d : virtual A%d {};\n"
+                "struct A%d : L%d, R%d {};\n",
+                i, i - 1, i, i - 1, i, i, i);
+}
+
+/* ([over.best.ics]/4: no constructor takes more than two) */
+void nested_braces(FILE *f, int n)
+{
+    fputs("struct A { A(int); A(const A &); };\n"
+          "template <class T> concept Listed = requires { T",
+          f);
+    for (int i = 0; i < n; i++)
+        fputs("{", f);
+    fputs("1", f);
+    for (int i = 0; i < n; i++)
+        fputs("}", f);
+    fputs("; };\nstatic_assert(!Listed<A>);\n", f);
+}
+
+void throwing_construction(FILE *f, int n)
+{
+    nested_members(f, n, "T0(); int x;");
+    fprintf(f, "static_assert(!noexcept(T%d()));\n", n);
+}
+
+void throwing_destruction(FILE *f, int n)
+{
+    nested_members(f, n, "~T0() noexcept(false); int x;");
+    fprintf(f, "void g(T%d *p) { static_assert(!noexcept(p->~T%d())); }\n", n,
+            n);
+}
+
+void structural_type(FILE *f, int n)
+{
+    nested_members(f, n, "int x;");
+    fprintf(f, "template <T%d V> struct Q;\n", n);
+}
+
+void default_construction(FILE *f, int n)
+{
+    nested_members(f, n, "int x;");
+    fprintf(f, "static_assert(__is_constructible(T%d));\n", n);
+}
+
+void virtual_bases(FILE *f, int n)
+{
+    diamonds(f, n, "int x;");
+    fprintf(f, "A%d a;\n", n);
+}
+
+void virtual_overriders(FILE *f, int n)
+{
+    diamonds(f, n,
+             "int data; void member(); virtual ~A0(); virtual void f() = 0;");
+    fprintf(f,
+            "struct Z : A%d { Z(); ~Z(); void f() override; };\n"
+            "void h(A0 &);\n"
+            "int g(Z &z, Z *p, const Z &k)\n"
+            "{\n"
+            "    z.member(); h(z); Z y(k); y = k; delete new Z;\n"
+            "    return z.data + (static_cast<A0 *>(p) != nullptr);\n"
+            "}\n",
+            n);
+}
+
+void using_declarations(FILE *f, int n)
+{
+    fputs("namespace m {\n", f);
+    for (int i = 0; i < n; i++)
+        fprintf(f, "struct T%d {}; void f(T%d);\n", i, i);
+    fputs("}\nnamespace k { using m::f; }\nusing k::f;\nvoid g()\n{\n", f);
+    for (int i = 0; i < n; i++)
+        fprintf(f, "    f(m::T%d());\n", i);
+    fputs("}\n", f);
+}
+
+void using_directives(FILE *f, int n)
+{
+    for (int i = 0; i < n; i++)
+        fprintf(f, "namespace n%d { int x%d; } using namespace n%d;\n", i, i,
+                i);
+    fputs("void g()\n{\n", f);
+    for (int i = 0; i < n; i++)
+        fprintf(f, "    x%d = 1;\n", i);
+    fputs("}\n", f);
+}
+
+void friends_of_one_name(FILE *f, int n)
+{
+    fputs("struct X {};\n", f);
+    for (int i = 0; i < n; i++)
+        fprintf(f, "struct A%d { friend void f(X); friend void f(A%d); };\n", i,
+                i);
+    fputs("template <class... T> struct P {};\nvoid f(...);\nvoid g(P<A0", f);
+    for (int i = 1; i < n; i++)
+        fprintf(f, ", A%d", i);
+    fputs("> p)\n{\n", f);
+    for (int i = 0; i < n; i++)
+        fputs("    f(p);\n", f);
+    fputs("}\n", f);
+}
+
+void recursive_templates(FILE *f, int n)
+{
+    fprintf(f,
+            "template <class...> struct L {};\n"
+            "template <int N, class... T> struct F : F<N - 1, T..., int> {};\n"
+            "template <class... T> struct F<0, T...> { using t = L<T...>; };\n"
+            "F<%d>::t x;\n",
+            n);
+}
+
+void virtual_functions(FILE *f, int n)
+{
+    fputs("struct B {\n", f);
+    for (int i = 0; i < n; i++)
+        fprintf(f, "    virtual void f%d();\n", i);
+    fputs("};\nstruct D : B {\n", f);
+    for (int i = 0; i < n; i++)
+        fprintf(f, "    void f%d() override;\n", i);
+    fputs("};\nD d;\n", f);
+}
+
+void refused_access(FILE *f, int n)
+{
+    fputs("struct B0 { protected: int x; private: int y; };\n", f);
+    for (int i = 1; i <= n; i++)
+        fprintf(f,
+                "struct L%d : virtual B%d {}; struct R%d : virtual B%d {};\n"
+                "struct B%d : L%d, R%d {};\n"
+                "struct M%d : protected virtual B%d {};\n",
+                i, i - 1, i, i - 1, i, i, i, i, i - 1);
+    fprintf(
+        f,
+        "template <class T> concept Names = requires(T t) { t.x; };\n"
+        "template <class T> concept NamesPrivate = requires(T t) { t.y; };\n"
+        "static_assert(!Names<B%d> && !NamesPrivate<B%d>);\n"
+        "static_assert(!__is_convertible(M%d *, B0 *));\n",
+        n, n, n);
+}
+
+constexpr std::array<Shape, 13> shapes = {{
+    {.name = "nested-braces", .size = 5, .most = 8, .write = nested_braces},
+    {.name = "throwing-construction",
+     .size = 5,
+     .most = 8,
+     .write = throwing_construction},
+    {.name = "throwing-destruction",
+     .size = 5,
+     .most = 8,
+     .write = throwing_destruction},
+    {.name = "structural-type", .size = 5, .most = 8, .write = structural_type},
+    {.name = "default-construction",
+     .size = 5,
+     .most = 8,
+     .write = default_construction},
+    {.name = "virtual-bases", .size = 5, .most = 32, .write = virtual_bases},
+    {.name = "virtual-overriders",
+     .size = 5,
+     .most = 32,
+     .write = virtual_overriders},
+    {.name = "using-declarations",
+     .size = 150,
+     .most = 32,
+     .write = using_declarations},
+    {.name = "using-directives",
+     .size = 150,
+     .most = 32,
+     .write = using_directives},
+    {.name = "friends-of-one-name",
+     .size = 75,
+     .most = 32,
+     .write = friends_of_one_name},
+    {.name = "recursive-templates",
+     .size = 75,
+     .most = 32,
+     .write = recursive_templates},
+    {.name = "virtual-functions",
+     .size = 500,
+     .most = 8,
+     .write = virtual_functions},
+    {.name = "refused-access", .size = 6, .most = 32, .write = refused_access},
+}};
+
+/* what this thread has spent, in the counter's own unit */
+uint64_t spent()
+{
+    port::Perf now = port::performance_now();
+    if (now.ins)
+        return now.ins;
+    if (now.cyc)
+        return now.cyc;
+#ifdef _WIN32
+    return 0;
+#else
+    timespec t{};
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t);
+    return static_cast<uint64_t>(t.tv_sec) * 1000000000u +
+           static_cast<uint64_t>(t.tv_nsec);
+#endif
+}
+
+struct Cost {
+    char *why = nullptr;
+    uint64_t least = UINT64_MAX;
+};
+
+/* the least of three compiles of the shape at size N */
+Cost cost_of(const Shape &shape, int n, const char *directory)
+{
+    char *file = text_format("%s.%d.cpp", shape.name, n);
+    char *path = text_format("%s/%s", directory, file);
+    FILE *f = fopen(path, "wb");
+    if (!f)
+        return {.why = text_format("cannot write %s", path)};
+    shape.write(f, n);
+    fclose(f);
+    std::array<char *, 6> argv = {text_dup("-std=c++20"),
+                                  text_dup("-fsema2"),
+                                  text_dup("-fsyntax-only"),
+                                  text_dup("-ftemplate-depth=1000"),
+                                  text_dup("-w"),
+                                  file};
+    Cost cost;
+    for (int i = 0; i < 3; i++) {
+        char *err = nullptr;
+        uint64_t before = spent();
+        int status = compile_capture(directory, argv.data(),
+                                     static_cast<int>(argv.size()), &err);
+        cost.least = std::min(cost.least, spent() - before);
+        if (status)
+            return {.why = text_format("%s: exited %d: %.600s", path, status,
+                                       text_or_empty(err))};
+        free(err);
+    }
+    return cost;
+}
+
+char *judge(void *context, const Instance &instance)
+{
+    const auto *directory = static_cast<const char *>(context);
+    for (const Shape &shape : shapes) {
+        if (strcmp(shape.name, instance.test) != 0)
+            continue;
+        Cost small = cost_of(shape, shape.size, directory);
+        if (small.why)
+            return small.why;
+        Cost large = cost_of(shape, shape.size * 4, directory);
+        if (large.why)
+            return large.why;
+        if (large.least <= small.least * static_cast<uint64_t>(shape.most))
+            return nullptr;
+        return text_format(
+            "size %d cost %llu, size %d cost %llu: more than %d "
+            "times as much",
+            shape.size, static_cast<unsigned long long>(small.least),
+            shape.size * 4, static_cast<unsigned long long>(large.least),
+            shape.most);
+    }
+    return text_dup("no such shape");
+}
+
+int run_suite(const Host &, const Options &o)
+{
+    char *directory = text_format("%s/sema2-growth", o.out_directory);
+    mkdir(o.out_directory, 0777);
+    mkdir(directory, 0777);
+    Collector collector;
+    for (const Shape &shape : shapes)
+        collector.test(shape.name);
+    return collector_run("sema2-growth", collector, judge, directory, o);
+}
+
+Suite growth_suite = {.name = "sema2-growth",
+                      .covers = "src/frontend/cplusplus/sema2",
+                      .about = "what sema2 costs as a program shape grows: no "
+                               "worse than linear or quadratic",
+                      .run = run_suite};
+SuiteRegistration growth_registration(&growth_suite);
+
+} // namespace
+
+} // namespace vtest_suite
