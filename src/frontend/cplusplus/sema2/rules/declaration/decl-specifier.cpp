@@ -44,6 +44,102 @@ static bool complex_part(FundamentalType part)
     return type.is_integral() || type.is_floating_point();
 }
 
+/* [dcl.stc]/1 */
+static Checked storage_class_specifier(Context &context,
+                                       SyntaxElement specifier,
+                                       Optional<DeclSpecifiers &> specifiers);
+
+/* clang's -Wduplicate-decl-specifier */
+static void duplicate_specifier(Context &context, SyntaxElement specifier,
+                                const char *word)
+{
+    context.extension_warning(context.location(specifier),
+                              "duplicate-decl-specifier",
+                              "duplicate '{}' declaration specifier", word);
+}
+
+/* `specifier`, of a declaration's entities, in a decl-specifier-seq that
+   declares none that may have it (a parameter's, a type-id's) */
+static Failed misplaced_specifier(Context &context, SyntaxElement specifier)
+{
+    switch (specifier.keyword()) {
+    case StandardKeyword::Virtual:
+        return context.ill_formed(specifier, "dcl.fct.spec",
+                                  "'virtual' can only appear on "
+                                  "non-static member functions");
+    case StandardKeyword::Explicit:
+        return context.ill_formed(specifier, "dcl.fct.spec",
+                                  "'explicit' can only appear on "
+                                  "non-static member functions");
+    /* [dcl.typedef]/1: "it shall not be used in the decl-specifier-seq
+       of a parameter-declaration nor in the decl-specifier-seq of a
+       function-definition"; [temp.pre]/2: nor of a template's
+       declaration */
+    case StandardKeyword::Typedef:
+        return context.ill_formed(specifier, "dcl.typedef",
+                                  "typedef where no typedef-name "
+                                  "can be declared");
+    /* [dcl.constexpr]/1: on a variable or a function only, so not on
+       a parameter-declaration */
+    case StandardKeyword::Constexpr:
+    case StandardKeyword::Consteval:
+        return context.ill_formed(specifier, "dcl.constexpr",
+                                  "constexpr or consteval on "
+                                  "neither a variable nor a "
+                                  "function");
+    /* [dcl.constinit]/1: "applied only to a declaration of a
+       variable with static or thread storage duration" */
+    case StandardKeyword::Constinit:
+        return context.ill_formed(specifier, "dcl.constinit",
+                                  "function parameter cannot be "
+                                  "constinit");
+    /* [dcl.inline]/4: "The inline specifier shall not appear on ...
+       the declaration of a function parameter"; /1: where else it is
+       applied each declaration's rule checks */
+    case StandardKeyword::Inline:
+        return context.ill_formed(specifier, "dcl.inline",
+                                  "'inline' can only appear on "
+                                  "functions and non-local "
+                                  "variables");
+    default:
+        return context.not_yet(specifier, "class.friend", "friend");
+    }
+}
+
+/* `specifier`, of the entities declared, noted in `specifiers`: each
+   declaration's rule checks whether it may have it */
+static void declaration_specifier(Context &context, SyntaxElement specifier,
+                                  DeclSpecifiers &specifiers)
+{
+    switch (specifier.keyword()) {
+    case StandardKeyword::Virtual:
+        specifiers.virtual_ = specifier;
+        return;
+    case StandardKeyword::Friend:
+        specifiers.friend_ = specifier;
+        return;
+    case StandardKeyword::Typedef:
+        specifiers.typedef_ = true;
+        return;
+    case StandardKeyword::Constexpr:
+        specifiers.constexpr_ = {.kind = ConstexprKind::Constexpr,
+                                 .at = specifier};
+        return;
+    case StandardKeyword::Consteval:
+        specifiers.constexpr_ = {.kind = ConstexprKind::Consteval,
+                                 .at = specifier};
+        return;
+    case StandardKeyword::Constinit:
+        if (specifiers.constinit_)
+            duplicate_specifier(context, specifier, "constinit");
+        specifiers.constinit_ = specifier;
+        return;
+    default:
+        specifiers.inline_ = specifier;
+        return;
+    }
+}
+
 /* [dcl.spec]/1; [ext:gnu_vector_size]: a vector attribute among the
    specifiers is of the type they name (the cv-qualifiers the vector's) */
 Analysed<Type>
@@ -51,572 +147,470 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
                                      Optional<DeclSpecifiers &> specifiers,
                                      Optional<AliasAlignment &> alias)
 {
-    AttributeEffects::VectorSize vector;
-    SyntaxElement atomic;
-    Nullability nullability(context);
-    auto type = specified_type(written, declarators, specifiers, vector, atomic,
-                               nullability, alias);
+    SpecifiersSoFar seq{.written = written,
+                        .declarators = declarators,
+                        .specifiers = specifiers,
+                        .nullability = Nullability(context),
+                        .befriends = specifiers && specifiers->friend_};
+    /* [class.friend]/3: a friend's elaborated-type-specifier names a class
+       (friend before or after it) */
+    for (SyntaxElement specifier : syntax::decl_specifiers(written))
+        seq.befriends =
+            seq.befriends || (specifier.is_token() &&
+                              specifier.keyword() == StandardKeyword::Friend);
+    for (SyntaxElement specifier : syntax::decl_specifiers(written))
+        if (Checked checked = decl_specifier(specifier, seq); !checked)
+            return checked.failure();
+    if (seq.alias)
+        context.aligned_names++;
+    if (specifiers) {
+        specifiers->alias = seq.alias;
+        if (Checked checked = specifiers_combine(written, *specifiers);
+            !checked)
+            return checked.failure();
+    }
+    if (alias)
+        *alias = seq.alias;
+    auto type = specified_type(seq);
     if (!type)
         return type;
-    if (Checked qualified = nullability.qualifies(*type); !qualified)
+    if (Checked qualified = seq.nullability.qualifies(*type); !qualified)
         return qualified.failure();
     specifiers_written = SyntaxElement(written);
     specifiers_type = *type;
-    auto made = vector_type(context, vector, *type);
+    auto made = vector_type(context, seq.vector, *type);
     /* (a vector made of the type is another one) */
     if (made && !(*made == *type) && alias)
         *alias = {};
-    if (!made || !atomic)
+    if (!made || !seq.atomic)
         return made;
-    return atomic_qualified(atomic, *made);
+    return atomic_qualified(seq.atomic, *made);
 }
 
-/* [dcl.stc]/1 */
-static Checked storage_class_specifier(Context &context,
-                                       SyntaxElement specifier,
-                                       Optional<DeclSpecifiers &> specifiers);
-
-Analysed<Type> DeclarationRules::specified_type(
-    SyntaxRef written, bool declarators, Optional<DeclSpecifiers &> specifiers,
-    AttributeEffects::VectorSize &vector, SyntaxElement &atomic,
-    Nullability &nullability, Optional<AliasAlignment &> alias)
+/* [dcl.spec]/1: one decl-specifier, or an attribute among them */
+Checked DeclarationRules::decl_specifier(SyntaxElement specifier,
+                                         SpecifiersSoFar &seq)
 {
-    /* the typedef-name's alignment, into the specifiers too */
-    AliasAlignment named_alias;
-    SimpleTypeKeywords keywords;
-    /* [dcl.type.cv]/1: the cv-qualifiers among the specifiers */
-    CvQualifiers cv;
-    SyntaxElement restrict_written;
-    bool decltype_auto = false;
-    /* a class type: a class-specifier, an elaborated-type-specifier, or a
-       type-name ([dcl.type.simple]) */
-    Optional<Type> named;
-    /* [class.friend]/3: a friend's elaborated-type-specifier names a class
-       (friend before or after it) */
-    bool befriends = specifiers && specifiers->friend_;
-    SyntaxElement class_template;
-    SyntaxElement bit_int;
-    bool class_defined = false;
-    for (SyntaxElement specifier : syntax::decl_specifiers(written))
-        befriends =
-            befriends || (specifier.is_token() &&
-                          specifier.keyword() == StandardKeyword::Friend);
-    for (SyntaxElement specifier : syntax::decl_specifiers(written)) {
-        /* [dcl.spec]/1: "The optional attribute-specifier-seq in a
-           decl-specifier-seq appertains to the type determined by the
-           preceding decl-specifiers"; GNU's __attribute__ there, to the
-           declaration ([ext:gnu_attributes]); an alignment-specifier */
-        if (specifier.is_node() &&
-            specifier.is(SyntaxKind::AttributeSpecifierSeq,
-                         SyntaxKind::AttributeSpecifier)) {
-            AttributeEffects on_type;
-            Optional<AttributeEffects &> effects;
-            if (has_vector_size(context, specifier))
-                effects = on_type;
-            if (Checked checked = attributes(context, specifier,
-                                             AttributeSubject::Type, effects);
-                !checked)
-                return checked.failure();
-            if (effects)
-                vector = on_type.take_vector();
-            if (Checked checked = no_effects(context, on_type); !checked)
-                return checked.failure();
-            continue;
-        }
-        if (specifier.is_node() &&
-            specifier.is(SyntaxKind::AlignmentSpecifier)) {
-            if (Checked checked =
-                    attributes(context, specifier, AttributeSubject::Type);
-                !checked)
-                return checked.failure();
-            continue;
-        }
-        if (specifier.is_node() &&
-            specifier.is(SyntaxKind::GnuAttributeSpecifier)) {
-            /* (after a class-specifier, the class's alignment:
-               class_specifier; a __declspec's is the declarators') */
-            if (class_defined && !syntax::is_declspec(specifier)) {
-                AttributeEffects rest;
-                if (Checked checked = attributes(
-                        context, specifier, AttributeSubject::Declared, rest);
-                    !checked)
-                    return checked.failure();
-                rest.symbol = rest.symbol.without_alignment();
-                if (rest.symbol == SymbolAttributes() && !rest.mode)
-                    continue;
-            }
-            Optional<AttributeEffects &> effects;
-            AttributeEffects on_type;
-            if (specifiers)
-                effects = specifiers->effects;
-            else if (parameter_effects)
-                effects = parameter_effects;
-            else if (has_vector_size(context, specifier))
-                effects = on_type;
-            if (Checked checked = attributes(
-                    context, specifier, AttributeSubject::Declared, effects);
-                !checked)
-                return checked.failure();
-            if (effects && effects->vector.at)
-                vector = effects->take_vector();
-            if (effects && effects->thread)
-                if (Checked checked =
-                        thread_specifier(effects->take_thread(), specifiers);
-                    !checked)
-                    return checked.failure();
-            if (Checked checked = no_effects(context, on_type); !checked)
-                return checked.failure();
-            continue;
-        }
-        /* [dcl.spec.auto]: type-constraint_opt auto, or
-           type-constraint_opt decltype ( auto ) */
-        if (specifier.is_node() &&
-            PlaceholderTypeSpecifier::accepts(specifier.kind())) {
-            PlaceholderTypeSpecifier placeholder(specifier);
-            if (!specifiers || !specifiers->placeholder_allowed) {
-                const char *word = "auto";
-                if (syntax::is_decltype_auto(placeholder))
-                    word = "decltype(auto)";
-                return placeholder_misplaced(specifier, word);
-            }
-            specifiers->placeholder = specifier;
-            specifiers->type_constraint = placeholder.type_constraint();
-            decltype_auto = syntax::is_decltype_auto(placeholder);
-            continue;
-        }
-        /* [temp.names]/1: a class template's template-id names a class */
-        if (specifier.is_node() &&
-            SimpleTemplateId::accepts(specifier.kind())) {
-            auto specified =
-                template_id_type(SimpleTemplateId(specifier), named_alias);
-            if (!specified)
-                return specified.failure();
-            named = *specified;
-            continue;
-        }
-        if (specifier.is_node() &&
-            ExplicitSpecifier::accepts(specifier.kind())) {
-            if (!specifiers)
-                return context.ill_formed(specifier, "dcl.fct.spec",
-                                          "'explicit' can only appear on "
-                                          "non-static member functions");
-            if (Checked checked = explicit_specifier(
-                    ExplicitSpecifier(specifier), *specifiers);
-                !checked)
-                return checked.failure();
-            continue;
-        }
-        /* (its signedness is written beside it: made after the others) */
-        if (specifier.is(SyntaxKind::ClangBitIntTypeSpecifier)) {
-            bit_int = specifier;
-            continue;
-        }
-        if (specifier.is(SyntaxKind::GnuTypeofSpecifier)) {
-            auto specified = typeof_specifier(specifier, named_alias);
-            if (!specified)
-                return specified.failure();
-            named = *specified;
-            continue;
-        }
-        if (specifier.is_identifier() ||
-            (specifier.is_node() &&
-             SimpleTypeName::accepts(specifier.kind()))) {
-            Restore<bool> deduces(
-                deduces_class,
-                specifiers && specifiers->class_template_allowed &&
-                    !specifiers->typedef_ && !specifiers->friend_);
-            Analysed<Type> found = Failed{Failure::Diagnosed};
-            if (specifier.is_identifier())
-                found = type_name(specifier, named_alias);
-            else
-                found =
-                    qualified_type_name(SimpleTypeName(specifier), named_alias);
-            if (!found)
-                return found.failure();
-            named = *found;
-            if (named->as_deduced_class())
-                class_template = specifier;
-            continue;
-        }
-        if (specifier.is_node()) {
-            auto specified = DeclSpecifier(specifier).visit(Overloaded{
-                [&](DeclSpecifier s) -> Analysed<Type> {
-                    return context.not_yet(s, syntax_kind_subclause(s.kind()),
-                                           syntax_kind_name(s.kind()));
-                },
-                [&](ClassSpecifier s) -> Analysed<Type> {
-                    /* [class.union.anon]/1: an unnamed union with no
-                       declarator is an anonymous union (an unnamed struct
-                       so, clang's extension) */
-                    bool anonymous = !declarators &&
-                                     !s.class_head().identifier() &&
-                                     !s.class_head().class_head_name();
-                    if (anonymous &&
-                        !(specifiers && specifiers->anonymous_allowed))
-                        return context.not_yet(s, "class.union.anon",
-                                               "an unnamed class without a "
-                                               "declarator");
-                    if (anonymous)
-                        specifiers->anonymous = s;
-                    Restore<bool> of_anonymous(anonymous_body, anonymous);
-                    Restore<SyntaxElement> among(class_among, written);
-                    class_defined = true;
-                    auto c = class_specifier(s);
-                    if (!c)
-                        return c.failure();
-                    return Type::of_class(*c);
-                },
-                [&](ElaboratedClassSpecifier s) -> Analysed<Type> {
-                    /* (friend class X *f(); befriends f alone) */
-                    if (befriends && !declarators) {
-                        auto befriended = friend_class(s);
-                        if (!befriended)
-                            return befriended.failure();
-                        return *befriended;
-                    }
-                    return elaborated_class(s, !declarators && specifiers);
-                },
-                [&](EnumSpecifier s) -> Analysed<Type> {
-                    return enum_specifier(s);
-                },
-                [&](ClangAtomicTypeSpecifier s) -> Analysed<Type> {
-                    return atomic_specifier(s);
-                },
-                [&](ClangPackIndexSpecifier s) -> Analysed<Type> {
-                    return pack_index_specifier(s);
-                },
-                [&](ClangTypeTransformation s) -> Analysed<Type> {
-                    /* ([impl.clang]: clang's keeps the operand's
-                       typedef-name) */
-                    uint32_t before = context.aligned_names;
-                    auto transformed =
-                        TypeTransformationRules(context).written(s);
-                    if (transformed && context.aligned_names != before)
-                        return context.not_yet(
-                            specifier, "ext:clang_type_traits",
-                            "a transformation of a typedef-name of another "
-                            "alignment");
-                    return transformed;
-                },
-                [&](DecltypeSpecifier s) -> Analysed<Type> {
-                    return decltype_specifier(s, named_alias);
-                },
-                [&](ElaboratedEnumSpecifier s) -> Analysed<Type> {
-                    if (specifiers && specifiers->friend_ && !declarators)
-                        return friend_enumeration(s);
-                    return elaborated_enumeration(s);
-                },
-                [&](TypenameSpecifier s) -> Analysed<Type> {
-                    return typename_specifier(s);
-                },
-            });
-            if (!specified)
-                return specified.failure();
-            named = *specified;
-            continue;
-        }
-        switch (specifier.keyword()) {
-        /* [dcl.stc] */
-        case StandardKeyword::Static:
-        case StandardKeyword::Extern:
-        case StandardKeyword::Mutable:
-            if (Checked checked =
-                    storage_class_specifier(context, specifier, specifiers);
-                !checked)
-                return checked.failure();
-            continue;
-        /* [dcl.stc]/1: with static or extern, or alone */
-        case StandardKeyword::ThreadLocal:
-            if (Checked checked = thread_specifier(specifier, specifiers);
-                !checked)
-                return checked.failure();
-            continue;
-        /* [diff.cpp17.dcl.dcl]/1: register is no storage-class-specifier
-           since C++17 (an unused keyword, [lex.key]) */
-        case StandardKeyword::Register:
-            if (specifiers && specifiers->register_allowed)
-                specifiers->register_ = specifier;
-            else
-                unused_register(specifier);
-            continue;
-        /* [dcl.fct.spec] */
-        case StandardKeyword::Virtual:
-            if (!specifiers)
-                return context.ill_formed(specifier, "dcl.fct.spec",
-                                          "'virtual' can only appear on "
-                                          "non-static member functions");
-            specifiers->virtual_ = specifier;
-            continue;
-        case StandardKeyword::Explicit:
-            if (!specifiers)
-                return context.ill_formed(specifier, "dcl.fct.spec",
-                                          "'explicit' can only appear on "
-                                          "non-static member functions");
-            if (Checked once = one_explicit(*specifiers, specifier, false);
-                !once)
-                return once.failure();
-            continue;
-        /* [class.friend] (a member-declaration's: of another declaration,
-           its rules say) */
-        case StandardKeyword::Friend:
-            if (!specifiers)
-                return context.not_yet(specifier, "class.friend", "friend");
-            specifiers->friend_ = specifier;
-            continue;
-        /* [dcl.typedef]/1: "it shall not be used in the decl-specifier-seq
-           of a parameter-declaration nor in the decl-specifier-seq of a
-           function-definition"; [temp.pre]/2: nor of a template's
-           declaration */
-        case StandardKeyword::Typedef:
-            if (!specifiers)
-                return context.ill_formed(specifier, "dcl.typedef",
-                                          "typedef where no typedef-name "
-                                          "can be declared");
-            specifiers->typedef_ = true;
-            continue;
-        /* [dcl.constexpr]/1: on a variable or a function only, so not on
-           a parameter-declaration */
-        case StandardKeyword::Constexpr:
-        case StandardKeyword::Consteval:
-            if (!specifiers)
-                return context.ill_formed(specifier, "dcl.constexpr",
-                                          "constexpr or consteval on "
-                                          "neither a variable nor a "
-                                          "function");
-            specifiers->constexpr_.at = specifier;
-            specifiers->constexpr_.kind = ConstexprKind::Constexpr;
-            if (specifier.is(StandardKeyword::Consteval))
-                specifiers->constexpr_.kind = ConstexprKind::Consteval;
-            continue;
-        case StandardKeyword::Constinit:
-            /* [dcl.constinit]/1: "applied only to a declaration of a
-               variable with static or thread storage duration" */
-            if (!specifiers)
-                return context.ill_formed(specifier, "dcl.constinit",
-                                          "function parameter cannot be "
-                                          "constinit");
-            if (specifiers->constinit_)
-                context.extension_warning(
-                    context.location(specifier), "duplicate-decl-specifier",
-                    "duplicate '{}' declaration specifier", "constinit");
-            specifiers->constinit_ = specifier;
-            continue;
-        /* [dcl.inline]/4: "The inline specifier shall not appear on ...
-           the declaration of a function parameter"; /1: where else it is
-           applied each declaration's rule checks */
-        case StandardKeyword::Inline:
-            if (!specifiers)
-                return context.ill_formed(specifier, "dcl.inline",
-                                          "'inline' can only appear on "
-                                          "functions and non-local "
-                                          "variables");
-            specifiers->inline_ = specifier;
-            continue;
-        /* [dcl.type.cv] */
-        /* [dcl.type.cv]/1; [dcl.type]/2: "const can be combined
-           with any type specifier except itself" (volatile likewise);
-           [impl.clang]: a repeated one is a warning */
-        case StandardKeyword::Const:
-            if (cv.const_)
-                context.extension_warning(
-                    context.location(specifier), "duplicate-decl-specifier",
-                    "duplicate '{}' declaration specifier", "const");
-            cv.const_ = true;
-            continue;
-        case StandardKeyword::Volatile:
-            if (cv.volatile_)
-                context.extension_warning(
-                    context.location(specifier), "duplicate-decl-specifier",
-                    "duplicate '{}' declaration specifier", "volatile");
-            cv.volatile_ = true;
-            continue;
-        default:
-            break;
-        }
-        if (specifier.extension_keyword() == ExtensionKeyword::C11ThreadLocal) {
-            if (Checked checked = thread_specifier(specifier, specifiers);
-                !checked)
-                return checked.failure();
-            continue;
-        }
-        /* [ext:gnu_restrict]: __restrict among the specifiers qualifies
-           the pointer a typedef-name names */
-        if (specifier.extension_keyword() == ExtensionKeyword::Restrict) {
-            cv.restrict_ = true;
-            restrict_written = specifier;
-            continue;
-        }
-        /* [ext:microsoft_unaligned]: among the specifiers, of the type
-           they name */
-        if (specifier.extension_keyword() == ExtensionKeyword::Unaligned) {
-            cv.unaligned_ = true;
-            continue;
-        }
-        /* [ext:clang_atomic]: C's qualifier */
-        if (specifier.extension_keyword() == ExtensionKeyword::Atomic) {
-            if (atomic)
-                context.extension_warning(
-                    context.location(specifier), "duplicate-decl-specifier",
-                    "duplicate '{}' declaration specifier", "_Atomic");
-            atomic = specifier;
-            continue;
-        }
-        /* [dcl.spec.auto]/1: auto, a placeholder for a type
-           deduced from an initializer or from return statements (a
-           parameter's is refused: an invented template parameter,
-           [dcl.fct]/18) */
-        if (specifier.is(StandardKeyword::Auto)) {
-            if (!specifiers || !specifiers->placeholder_allowed)
-                return placeholder_misplaced(specifier, "auto");
-            specifiers->placeholder = specifier;
-            continue;
-        }
-        /* (clang's words) */
-        if (specifier.extension_keyword() == ExtensionKeyword::Float128 &&
-            !context.has_float128())
+    if (specifier.is_token()) {
+        if (specifier.is_identifier())
+            return type_name_specifier(specifier, seq);
+        return keyword_specifier(specifier, seq);
+    }
+    if (specifier.is(SyntaxKind::AttributeSpecifierSeq,
+                     SyntaxKind::AttributeSpecifier,
+                     SyntaxKind::AlignmentSpecifier))
+        return type_attributes(specifier, seq);
+    if (specifier.is(SyntaxKind::GnuAttributeSpecifier))
+        return gnu_attributes(specifier, seq);
+    /* [dcl.spec.auto]: type-constraint_opt auto, or
+       type-constraint_opt decltype ( auto ) */
+    if (PlaceholderTypeSpecifier::accepts(specifier.kind())) {
+        PlaceholderTypeSpecifier placeholder(specifier);
+        const char *word = "auto";
+        if (syntax::is_decltype_auto(placeholder))
+            word = "decltype(auto)";
+        if (Checked checked = placeholder_specifier(specifier, word, seq);
+            !checked)
+            return checked;
+        seq.specifiers->type_constraint = placeholder.type_constraint();
+        seq.decltype_auto = syntax::is_decltype_auto(placeholder);
+        return done;
+    }
+    if (ExplicitSpecifier::accepts(specifier.kind())) {
+        if (!seq.specifiers)
+            return context.ill_formed(specifier, "dcl.fct.spec",
+                                      "'explicit' can only appear on "
+                                      "non-static member functions");
+        return explicit_specifier(ExplicitSpecifier(specifier),
+                                  *seq.specifiers);
+    }
+    /* (its signedness is written beside it: made after the others) */
+    if (specifier.is(SyntaxKind::ClangBitIntTypeSpecifier)) {
+        seq.bit_int = specifier;
+        return done;
+    }
+    if (SimpleTypeName::accepts(specifier.kind()))
+        return type_name_specifier(specifier, seq);
+    auto named = named_type_specifier(specifier, seq);
+    if (!named)
+        return named.failure();
+    seq.named = *named;
+    return done;
+}
+
+/* [dcl.spec]/1: "The optional attribute-specifier-seq in a
+   decl-specifier-seq appertains to the type determined by the preceding
+   decl-specifiers"; an alignment-specifier */
+Checked DeclarationRules::type_attributes(SyntaxElement specifier,
+                                          SpecifiersSoFar &seq)
+{
+    if (specifier.is(SyntaxKind::AlignmentSpecifier))
+        return attributes(context, specifier, AttributeSubject::Type);
+    AttributeEffects on_type;
+    Optional<AttributeEffects &> effects;
+    if (has_vector_size(context, specifier))
+        effects = on_type;
+    if (Checked checked =
+            attributes(context, specifier, AttributeSubject::Type, effects);
+        !checked)
+        return checked;
+    if (effects)
+        seq.vector = on_type.take_vector();
+    return no_effects(context, on_type);
+}
+
+/* [ext:gnu_attributes]: GNU's __attribute__ among the specifiers appertains
+   to the declaration */
+Checked DeclarationRules::gnu_attributes(SyntaxElement specifier,
+                                         SpecifiersSoFar &seq)
+{
+    /* (after a class-specifier, the class's alignment: class_specifier; a
+       __declspec's is the declarators') */
+    if (seq.class_defined && !syntax::is_declspec(specifier)) {
+        AttributeEffects rest;
+        if (Checked checked = attributes(context, specifier,
+                                         AttributeSubject::Declared, rest);
+            !checked)
+            return checked;
+        rest.symbol = rest.symbol.without_alignment();
+        if (rest.symbol == SymbolAttributes() && !rest.mode)
+            return done;
+    }
+    Optional<AttributeEffects &> effects;
+    AttributeEffects on_type;
+    if (seq.specifiers)
+        effects = seq.specifiers->effects;
+    else if (parameter_effects)
+        effects = parameter_effects;
+    else if (has_vector_size(context, specifier))
+        effects = on_type;
+    if (Checked checked =
+            attributes(context, specifier, AttributeSubject::Declared, effects);
+        !checked)
+        return checked;
+    if (effects && effects->vector.at)
+        seq.vector = effects->take_vector();
+    if (effects && effects->thread)
+        if (Checked checked =
+                thread_specifier(effects->take_thread(), seq.specifiers);
+            !checked)
+            return checked;
+    return no_effects(context, on_type);
+}
+
+/* [dcl.spec.auto]/1: auto or decltype(auto), a placeholder for a type
+   deduced from an initializer or from return statements (a parameter's is
+   refused: an invented template parameter, [dcl.fct]/18) */
+Checked DeclarationRules::placeholder_specifier(SyntaxElement specifier,
+                                                const char *word,
+                                                SpecifiersSoFar &seq)
+{
+    if (!seq.specifiers || !seq.specifiers->placeholder_allowed)
+        return placeholder_misplaced(specifier, word);
+    seq.specifiers->placeholder = specifier;
+    return done;
+}
+
+/* [dcl.type.simple]: a type-name, or with a nested-name-specifier; one of a
+   class template is a placeholder where a class may be deduced */
+Checked DeclarationRules::type_name_specifier(SyntaxElement specifier,
+                                              SpecifiersSoFar &seq)
+{
+    Restore<bool> deduces(
+        deduces_class,
+        seq.specifiers && seq.specifiers->class_template_allowed &&
+            !seq.specifiers->typedef_ && !seq.specifiers->friend_);
+    Analysed<Type> found = Failed();
+    if (specifier.is_token())
+        found = type_name(specifier, seq.alias);
+    else
+        found = qualified_type_name(SimpleTypeName(specifier), seq.alias);
+    if (!found)
+        return found.failure();
+    seq.named = *found;
+    if (found->as_deduced_class())
+        seq.class_template = specifier;
+    return done;
+}
+
+/* [dcl.type]: another type-specifier that names or defines a type by
+   itself */
+Analysed<Type> DeclarationRules::named_type_specifier(SyntaxElement specifier,
+                                                      SpecifiersSoFar &seq)
+{
+    /* [temp.names]/1: a class template's template-id names a class */
+    if (SimpleTemplateId::accepts(specifier.kind()))
+        return template_id_type(SimpleTemplateId(specifier), seq.alias);
+    if (specifier.is(SyntaxKind::GnuTypeofSpecifier))
+        return typeof_specifier(specifier, seq.alias);
+    return DeclSpecifier(specifier).visit(Overloaded{
+        [&](DeclSpecifier s) -> Analysed<Type> {
+            return context.not_yet(s, syntax_kind_subclause(s.kind()),
+                                   syntax_kind_name(s.kind()));
+        },
+        [&](ClassSpecifier s) -> Analysed<Type> {
+            return class_among_specifiers(s, seq);
+        },
+        [&](ElaboratedClassSpecifier s) -> Analysed<Type> {
+            /* (friend class X *f(); befriends f alone) */
+            if (seq.befriends && !seq.declarators)
+                return friend_class(s);
+            return elaborated_class(s, !seq.declarators && seq.specifiers);
+        },
+        [&](EnumSpecifier s) -> Analysed<Type> { return enum_specifier(s); },
+        [&](ClangAtomicTypeSpecifier s) -> Analysed<Type> {
+            return atomic_specifier(s);
+        },
+        [&](ClangPackIndexSpecifier s) -> Analysed<Type> {
+            return pack_index_specifier(s);
+        },
+        [&](ClangTypeTransformation s) -> Analysed<Type> {
+            /* ([impl.clang]: clang's keeps the operand's typedef-name) */
+            uint32_t before = context.aligned_names;
+            auto transformed = TypeTransformationRules(context).written(s);
+            if (transformed && context.aligned_names != before)
+                return context.not_yet(
+                    specifier, "ext:clang_type_traits",
+                    "a transformation of a typedef-name of another "
+                    "alignment");
+            return transformed;
+        },
+        [&](DecltypeSpecifier s) -> Analysed<Type> {
+            return decltype_specifier(s, seq.alias);
+        },
+        [&](ElaboratedEnumSpecifier s) -> Analysed<Type> {
+            if (seq.specifiers && seq.specifiers->friend_ && !seq.declarators)
+                return friend_enumeration(s);
+            return elaborated_enumeration(s);
+        },
+        [&](TypenameSpecifier s) -> Analysed<Type> {
+            return typename_specifier(s);
+        },
+    });
+}
+
+/* [class.pre]: a class-specifier among the specifiers */
+Analysed<Type> DeclarationRules::class_among_specifiers(ClassSpecifier written,
+                                                        SpecifiersSoFar &seq)
+{
+    /* [class.union.anon]/1: an unnamed union with no declarator is an
+       anonymous union (an unnamed struct so, clang's extension) */
+    bool anonymous = !seq.declarators && !written.class_head().identifier() &&
+                     !written.class_head().class_head_name();
+    if (anonymous && !(seq.specifiers && seq.specifiers->anonymous_allowed))
+        return context.not_yet(written, "class.union.anon",
+                               "an unnamed class without a declarator");
+    if (anonymous)
+        seq.specifiers->anonymous = written;
+    Restore<bool> of_anonymous(anonymous_body, anonymous);
+    Restore<SyntaxElement> among(class_among, seq.written);
+    seq.class_defined = true;
+    auto c = class_specifier(written);
+    if (!c)
+        return c.failure();
+    return Type::of_class(*c);
+}
+
+/* a decl-specifier that is one keyword */
+Checked DeclarationRules::keyword_specifier(SyntaxElement specifier,
+                                            SpecifiersSoFar &seq)
+{
+    switch (specifier.keyword()) {
+    /* [dcl.stc] */
+    case StandardKeyword::Static:
+    case StandardKeyword::Extern:
+    case StandardKeyword::Mutable:
+        return storage_class_specifier(context, specifier, seq.specifiers);
+    /* [dcl.stc]/1: with static or extern, or alone */
+    case StandardKeyword::ThreadLocal:
+        return thread_specifier(specifier, seq.specifiers);
+    /* [diff.cpp17.dcl.dcl]/1: register is no storage-class-specifier
+       since C++17 (an unused keyword, [lex.key]) */
+    case StandardKeyword::Register:
+        if (seq.specifiers && seq.specifiers->register_allowed)
+            seq.specifiers->register_ = specifier;
+        else
+            unused_register(specifier);
+        return done;
+    case StandardKeyword::Virtual:
+    case StandardKeyword::Explicit:
+    case StandardKeyword::Friend:
+    case StandardKeyword::Typedef:
+    case StandardKeyword::Constexpr:
+    case StandardKeyword::Consteval:
+    case StandardKeyword::Constinit:
+    case StandardKeyword::Inline:
+        if (!seq.specifiers)
+            return misplaced_specifier(context, specifier);
+        if (specifier.is(StandardKeyword::Explicit))
+            return one_explicit(*seq.specifiers, specifier, false);
+        declaration_specifier(context, specifier, *seq.specifiers);
+        return done;
+    /* [dcl.type.cv]/1; [dcl.type]/2: "const can be combined
+       with any type specifier except itself" (volatile likewise);
+       [impl.clang]: a repeated one is a warning */
+    case StandardKeyword::Const:
+        if (seq.cv.const_)
+            duplicate_specifier(context, specifier, "const");
+        seq.cv.const_ = true;
+        return done;
+    case StandardKeyword::Volatile:
+        if (seq.cv.volatile_)
+            duplicate_specifier(context, specifier, "volatile");
+        seq.cv.volatile_ = true;
+        return done;
+    case StandardKeyword::Auto:
+        return placeholder_specifier(specifier, "auto", seq);
+    default:
+        break;
+    }
+    switch (specifier.extension_keyword()) {
+    case ExtensionKeyword::C11ThreadLocal:
+        return thread_specifier(specifier, seq.specifiers);
+    /* [ext:gnu_restrict]: __restrict among the specifiers qualifies
+       the pointer a typedef-name names */
+    case ExtensionKeyword::Restrict:
+        seq.cv.restrict_ = true;
+        seq.restrict_ = specifier;
+        return done;
+    /* [ext:microsoft_unaligned]: among the specifiers, of the type
+       they name */
+    case ExtensionKeyword::Unaligned:
+        seq.cv.unaligned_ = true;
+        return done;
+    /* [ext:clang_atomic]: C's qualifier */
+    case ExtensionKeyword::Atomic:
+        if (seq.atomic)
+            duplicate_specifier(context, specifier, "_Atomic");
+        seq.atomic = specifier;
+        return done;
+    /* (clang's words) */
+    case ExtensionKeyword::Float128:
+        if (!context.has_float128())
             return context.ill_formed(specifier, "ext:gnu_float128",
                                       "__float128 is not supported on this "
                                       "target");
-        if (is_convention_or_nullability(specifier)) {
-            auto convention = calling_convention(context, specifier);
-            if (!convention)
-                return convention.failure();
-            if (!*convention)
-                if (Checked added = nullability.add(specifier); !added)
-                    return added.failure();
-            continue;
-        }
-        /* [impl.clang]: a repeated one is a warning, and taken once */
-        const char *repeated = keywords.repeated(specifier.keyword());
-        if (*repeated) {
-            context.extension_warning(
-                context.location(specifier), "duplicate-decl-specifier",
-                "duplicate '{}' declaration specifier", repeated);
-            continue;
-        }
-        bool added = keywords.add(specifier.keyword());
-        if (specifier.extension_keyword() != ExtensionKeyword::None)
-            added = keywords.add(specifier.extension_keyword());
-        if (!added)
-            return context.not_yet(specifier, "dcl.type.simple",
-                                   "this type-specifier");
-        /* [dcl.type]/2: "at most one defining-type-specifier", but for the
-           combinations Table 14 has (checked after each keyword: the table
-           is closed under taking a keyword away) */
-        if (!keywords.type())
-            return context.ill_formed(specifier, "dcl.type",
-                                      "a type-specifier that cannot be "
-                                      "combined with the ones before it");
+        break;
+    default:
+        break;
     }
-    if (named_alias)
-        context.aligned_names++;
-    if (specifiers)
-        specifiers->alias = named_alias;
-    if (alias)
-        *alias = named_alias;
+    if (is_convention_or_nullability(specifier)) {
+        auto convention = calling_convention(context, specifier);
+        if (!convention)
+            return convention.failure();
+        if (*convention)
+            return done;
+        return seq.nullability.add(specifier);
+    }
+    return simple_type_keyword(specifier, seq);
+}
+
+/* [dcl.type.simple]/3: one of the keywords that name a fundamental type
+   together */
+Checked DeclarationRules::simple_type_keyword(SyntaxElement specifier,
+                                              SpecifiersSoFar &seq)
+{
+    /* [impl.clang]: a repeated one is a warning, and taken once */
+    const char *repeated = seq.keywords.repeated(specifier.keyword());
+    if (*repeated) {
+        duplicate_specifier(context, specifier, repeated);
+        return done;
+    }
+    bool added = seq.keywords.add(specifier.keyword());
+    if (specifier.extension_keyword() != ExtensionKeyword::None)
+        added = seq.keywords.add(specifier.extension_keyword());
+    if (!added)
+        return context.not_yet(specifier, "dcl.type.simple",
+                               "this type-specifier");
+    /* [dcl.type]/2: "at most one defining-type-specifier", but for the
+       combinations Table 14 has (checked after each keyword: the table
+       is closed under taking a keyword away) */
+    if (!seq.keywords.type())
+        return context.ill_formed(specifier, "dcl.type",
+                                  "a type-specifier that cannot be "
+                                  "combined with the ones before it");
+    return done;
+}
+
+/* [dcl.spec]: which of the specifiers of a declaration exclude each other */
+Checked DeclarationRules::specifiers_combine(SyntaxRef written,
+                                             const DeclSpecifiers &specifiers)
+{
+    bool constexpr_ = specifiers.constexpr_.kind != ConstexprKind::None;
     /* [dcl.typedef]/1: "The typedef specifier shall not be combined in a
        decl-specifier-seq with any other kind of specifier except a
        defining-type-specifier" */
-    if (specifiers && specifiers->typedef_ &&
-        specifiers->constexpr_.kind != ConstexprKind::None)
+    if (specifiers.typedef_ && constexpr_)
         return context.ill_formed(written, "dcl.typedef",
                                   "typedef combined with constexpr or "
                                   "consteval");
-    if (specifiers && specifiers->typedef_ && specifiers->thread_)
-        return context.ill_formed(specifiers->thread_, "dcl.typedef",
+    if (specifiers.typedef_ && specifiers.thread_)
+        return context.ill_formed(specifiers.thread_, "dcl.typedef",
                                   "typedef cannot be '{}'",
-                                  thread_word(specifiers->thread_));
-    if (specifiers && specifiers->typedef_ && specifiers->constinit_)
-        return context.ill_formed(specifiers->constinit_, "dcl.constinit",
+                                  thread_word(specifiers.thread_));
+    if (specifiers.typedef_ && specifiers.constinit_)
+        return context.ill_formed(specifiers.constinit_, "dcl.constinit",
                                   "typedef cannot be constinit");
     /* [dcl.spec]/2: "At most one of the constexpr, consteval, and constinit
        keywords shall appear in a decl-specifier-seq." */
-    if (specifiers && specifiers->constinit_ &&
-        specifiers->constexpr_.kind != ConstexprKind::None)
-        return context.ill_formed(specifiers->constexpr_.at, "dcl.spec",
+    if (specifiers.constinit_ && constexpr_)
+        return context.ill_formed(specifiers.constexpr_.at, "dcl.spec",
                                   "cannot combine with previous 'constinit' "
                                   "declaration specifier");
-    /* (the parser gives no keyword beside a class: [dcl.type]/2);
-       [dcl.type.cv]/1: the cv-qualifiers qualify the type the other
-       specifiers name, those of a typedef-name kept
-       ([dcl.type.cv]/1: redundant ones are ignored) */
+    return done;
+}
+
+/* [dcl.type]: the type all of the specifiers together specify */
+Analysed<Type> DeclarationRules::specified_type(SpecifiersSoFar &seq)
+{
+    Optional<DeclSpecifiers &> specifiers = seq.specifiers;
+    bool placeholder = specifiers && specifiers->placeholder;
     /* [dcl.ref]/1: "Cv-qualified references are ill-formed except when
        the cv-qualifiers are introduced through the use of a typedef-name
        ..., in which case the cv-qualifiers are ignored" */
-    if (named && named->as_reference())
-        return *named;
-    /* [ext:gnu_restrict]: of a pointer alone (clang's words) */
-    if (restrict_written && named && named->is_dependent())
-        TypeTransformationRules(context).check_later(
-            TypeTransformation::Restrict, *named);
-    else if (restrict_written && !(named && named->as_pointer())) {
-        Type invalid = Type::fundamental(FundamentalType::Int);
-        if (named)
-            invalid = *named;
-        else if (auto keyword_type = keywords.type())
-            invalid = Type::fundamental(*keyword_type);
-        return context.ill_formed(restrict_written, "ext:gnu_restrict",
-                                  "restrict requires a pointer or reference "
-                                  "('{}' is invalid)",
-                                  invalid);
-    }
+    if (seq.named && seq.named->as_reference())
+        return *seq.named;
+    if (seq.restrict_)
+        if (Checked checked = restrict_applies(seq); !checked)
+            return checked.failure();
     /* [ext:gnu_complex]: beside fundamental type keywords alone */
-    if (keywords.is_complex() &&
-        (named || bit_int || (specifiers && specifiers->placeholder)))
-        return context.ill_formed(written, "dcl.type",
+    if (seq.keywords.is_complex() && (seq.named || seq.bit_int || placeholder))
+        return context.ill_formed(seq.written, "dcl.type",
                                   "'_Complex' cannot be combined with this "
                                   "type-specifier");
-    /* [dcl.type]/2: "at most one defining-type-specifier": auto is one */
-    if (specifiers && specifiers->placeholder) {
-        if (named || keywords.type())
-            return context.ill_formed(specifiers->placeholder, "dcl.type",
-                                      "'auto' cannot be combined with a "
-                                      "type-specifier");
-        Type base = Type::placeholder();
-        if (decltype_auto && !(cv == CvQualifiers()))
-            return context.ill_formed(specifiers->placeholder,
-                                      "dcl.type.auto.deduct",
-                                      "'decltype(auto)' cannot be combined "
-                                      "with other type specifiers");
-        if (decltype_auto)
-            base = context.decltype_auto();
-        if (specifiers->type_constraint && specifiers->constrains) {
-            auto constrained =
-                constrained_auto(specifiers->type_constraint, base);
-            if (!constrained)
-                return constrained.failure();
-            base = *constrained;
-        }
-        return base.qualified(cv);
-    }
-    if (class_template)
-        specifiers->placeholder = class_template;
-    if (bit_int) {
-        if (named || !keywords.signedness_only())
-            return context.ill_formed(bit_int, "ext:clang_bit_int",
+    if (placeholder)
+        return placeholder_type(seq, *specifiers);
+    if (seq.class_template)
+        specifiers->placeholder = seq.class_template;
+    if (seq.bit_int) {
+        if (seq.named || !seq.keywords.signedness_only())
+            return context.ill_formed(seq.bit_int, "ext:clang_bit_int",
                                       "_BitInt is combined with signed or "
                                       "unsigned alone");
         auto made = bit_int_specifier(
-            ClangBitIntTypeSpecifier(bit_int),
-            keywords.type() == Optional(FundamentalType::UnsignedInt));
+            ClangBitIntTypeSpecifier(seq.bit_int),
+            seq.keywords.type() == Optional(FundamentalType::UnsignedInt));
         if (!made)
             return made;
-        return made->qualified(cv);
+        return made->qualified(seq.cv);
     }
-    if (named)
-        return context.qualified(*named, cv);
-    auto type = keywords.type();
+    /* [dcl.type.cv]/1: the cv-qualifiers qualify the type the other
+       specifiers name, those of a typedef-name kept (redundant ones are
+       ignored) */
+    if (seq.named)
+        return context.qualified(*seq.named, seq.cv);
+    auto type = seq.keywords.type();
     /* ([ext:clang_nullability] before a constructor's or destructor's
        name: of no type, void as clang has it) */
     if (!type)
-        if (Checked none =
-                nullability.qualifies(Type::fundamental(FundamentalType::Void));
+        if (Checked none = seq.nullability.qualifies(
+                Type::fundamental(FundamentalType::Void));
             !none)
             return none.failure();
     /* [class.ctor]/1, [class.dtor]/1: a constructor's or destructor's
        decl-specifier-seq has function-specifiers, inline or constexpr
        alone (the declarator says which it is) */
-    if (!type && specifiers && !cv.const_ && !cv.volatile_ &&
+    if (!type && specifiers && !seq.cv.const_ && !seq.cv.volatile_ &&
         (specifiers->virtual_ || specifiers->explicit_ || specifiers->inline_ ||
          specifiers->friend_ ||
          specifiers->storage.kind == StorageClass::Static ||
@@ -624,7 +618,7 @@ Analysed<Type> DeclarationRules::specified_type(
         specifiers->typeless = true;
         return Type::fundamental(FundamentalType::Void);
     }
-    if (!type && specifiers && (cv.const_ || cv.volatile_) &&
+    if (!type && specifiers && (seq.cv.const_ || seq.cv.volatile_) &&
         context.scope().outside_template_parameters().kind() ==
             ScopeKind::Class) {
         specifiers->typeless = true;
@@ -632,17 +626,64 @@ Analysed<Type> DeclarationRules::specified_type(
         return Type::fundamental(FundamentalType::Void);
     }
     if (!type)
-        return context.not_yet(written, "dcl.spec.auto",
+        return context.not_yet(seq.written, "dcl.spec.auto",
                                "a declaration without a type-specifier");
-    if (keywords.is_complex()) {
-        /* [ext:gnu_complex] */
-        Type part = Type::fundamental(*type);
-        if (!complex_part(*type))
-            return context.not_yet(written, "ext:gnu_complex",
-                                   "a complex type of this type");
-        return context.complex_of(part).qualified(cv);
+    Type fundamental = Type::fundamental(*type);
+    if (!seq.keywords.is_complex())
+        return fundamental.qualified(seq.cv);
+    /* [ext:gnu_complex] */
+    if (!complex_part(*type))
+        return context.not_yet(seq.written, "ext:gnu_complex",
+                               "a complex type of this type");
+    return context.complex_of(fundamental).qualified(seq.cv);
+}
+
+/* [ext:gnu_restrict]: of a pointer alone (clang's words) */
+Checked DeclarationRules::restrict_applies(const SpecifiersSoFar &seq)
+{
+    if (seq.named && seq.named->is_dependent()) {
+        TypeTransformationRules(context).check_later(
+            TypeTransformation::Restrict, *seq.named);
+        return done;
     }
-    return Type::fundamental(*type).qualified(cv);
+    if (seq.named && seq.named->as_pointer())
+        return done;
+    Type invalid = Type::fundamental(FundamentalType::Int);
+    if (seq.named)
+        invalid = *seq.named;
+    else if (auto keyword_type = seq.keywords.type())
+        invalid = Type::fundamental(*keyword_type);
+    return context.ill_formed(seq.restrict_, "ext:gnu_restrict",
+                              "restrict requires a pointer or reference "
+                              "('{}' is invalid)",
+                              invalid);
+}
+
+/* [dcl.spec.auto]/1: the placeholder type the specifiers are */
+Analysed<Type>
+DeclarationRules::placeholder_type(const SpecifiersSoFar &seq,
+                                   const DeclSpecifiers &specifiers)
+{
+    /* [dcl.type]/2: "at most one defining-type-specifier": auto is one */
+    if (seq.named || seq.keywords.type())
+        return context.ill_formed(specifiers.placeholder, "dcl.type",
+                                  "'auto' cannot be combined with a "
+                                  "type-specifier");
+    Type base = Type::placeholder();
+    if (seq.decltype_auto && !(seq.cv == CvQualifiers()))
+        return context.ill_formed(specifiers.placeholder,
+                                  "dcl.type.auto.deduct",
+                                  "'decltype(auto)' cannot be combined "
+                                  "with other type specifiers");
+    if (seq.decltype_auto)
+        base = context.decltype_auto();
+    if (specifiers.type_constraint && specifiers.constrains) {
+        auto constrained = constrained_auto(specifiers.type_constraint, base);
+        if (!constrained)
+            return constrained;
+        base = *constrained;
+    }
+    return base.qualified(seq.cv);
 }
 
 /* [ext:clang_bit_int] (C23 6.7.3.1): N is an integer constant expression,
