@@ -1562,7 +1562,10 @@ bool Mangler::substitution(Type written)
     for (const Candidate &candidate : candidates) {
         if (candidate.is_type && !candidate.prefix) {
             Type earlier = context.bound_type(candidate.type);
+            /* (void_t<T> and void_t<T, int>, one void, are two types) */
             if (may_name_expression(earlier) &&
+                equivalent(context, earlier, written) !=
+                    Equivalence::Different &&
                 same_encoding(earlier, written)) {
                 writer.substitution(number);
                 return true;

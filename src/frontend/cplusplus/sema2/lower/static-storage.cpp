@@ -518,6 +518,10 @@ void Lowering::static_local(Variable v, FunctionBuilder &b)
             named = named || other == v;
         if (!shared || named)
             back_end.keep(*symbols[v.index()]);
+        /* ([impl.clang]: without optimization one nothing reads is there
+           when its function is) */
+        else if (back_end.is_unoptimized())
+            back_end.keep_with(*symbols[v.index()], *building);
         /* (no control reaches it: its object alone) */
         if (b.is_terminated())
             return;

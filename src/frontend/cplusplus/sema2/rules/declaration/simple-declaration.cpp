@@ -849,6 +849,12 @@ Checked DeclarationRules::noreturn_declared(const DeclaratorMeaning &meaning,
     /* ([impl.clang]: the first declaration's alone) */
     if (!first)
         asked.no_specializations = false;
+    /* [impl.clang]: written at a definition outside the class template
+       alone, a member function's instances do not have it */
+    if (auto owner = function.member_of();
+        owner && owner->is_pattern() && function.is_declared_outside() &&
+        function.scope().kind() == ScopeKind::Class)
+        asked = asked.without_visibility();
     if (Checked same = same_abi_tag(context, function, asked,
                                     context.location(meaning.id));
         !same)

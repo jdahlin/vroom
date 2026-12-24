@@ -2894,6 +2894,7 @@ sema2-virtual-assignment	compiles
 sema2-virtual-functions	compiles
 sema2-visibility-flags	compiles
 sema2-visibility-of-special-members	compiles
+sema2-visibility-outside-class-template	compiles
 sema2-vla	compiles
 sema2-void-function	compiles
 sema2-void-t-function	compiles
@@ -2969,6 +2970,7 @@ static-destructors	compiles
 static-inline-array-bound	compiles
 static-local-init-throws	compiles
 static-local-of-uncalled-function	compiles
+static-local-of-uncalled-function-template	compiles
 static-local-unused-function	compiles
 static-member-array-bound-instantiated	compiles
 static-member-call-object-sequenced	compiles

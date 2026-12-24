@@ -26,20 +26,20 @@ _ZN7CountedC2Ei weak comdat
 _ZN7CountedD2Ev weak comdat
 _ZN7Members1aE global
 _ZN7Members1bE weak comdat
-_ZTH4eachIiE weak comdat
+_ZTH4eachIiE weak
 _ZTH4self global
 _ZTH5first global
 _ZTH6chosen global
 _ZTH6object global
 _ZTH6second global
-_ZTH6shared weak comdat
+_ZTH6shared weak
 _ZTH7changed global
 _ZTH8extended global
 _ZTHL3own local
-_ZTHN6HolderIiE1cE weak comdat
-_ZTHN6HolderIlE1tE weak comdat
+_ZTHN6HolderIiE1cE weak
+_ZTHN6HolderIlE1tE weak
 _ZTHN7Members1aE global
-_ZTHN7Members1bE weak comdat
+_ZTHN7Members1bE weak
 _ZTW4eachIiE weak comdat hidden
 _ZTW4self weak comdat hidden
 _ZTW5first weak comdat hidden

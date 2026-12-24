@@ -2,7 +2,6 @@
 // __PRETTY_FUNCTION__ are static arrays a constant expression reads (cppgc's
 // GetTypename checks its __PRETTY_FUNCTION__ prefix with __builtin_strncmp
 // in a static_assert).
-/* cxx-run-symbols-differ: clang emits the local static kSelfPrefix, which the static_assert odr-uses; vcc folds the assertion and emits no unused local static */
 
 namespace cppgc::internal {
 template <typename T> const char *GetTypename()

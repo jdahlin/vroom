@@ -99,15 +99,16 @@ bool Lowering::declare_thread_variable(Variable v, ObjectLinkage linkage,
         if (!v.is_defined())
             made.initializer =
                 back_end.weak_function(function.data(), function.size());
-        else if (is_vague(linkage))
-            made.initializer =
-                back_end.inline_function(function.data(), function.size());
         else if (linkage == ObjectLinkage::InstantiatedThread)
             made.initializer = back_end.explicitly_instantiated_function(
                 function.data(), function.size());
         else
             made.initializer = back_end.defined_function(
                 function.data(), function.size(), internal);
+        /* ([impl.clang]: weak, in no COMDAT group: what it calls is the
+           unit's own) */
+        if (v.is_defined() && is_vague(linkage))
+            back_end.weak(*made.initializer);
     }
     OwnedBuffer function;
     thread_function_name("_ZTW", name, function);

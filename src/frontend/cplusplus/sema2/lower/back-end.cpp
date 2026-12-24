@@ -437,6 +437,12 @@ void BackEnd::keep(Symbol object)
     cc::ast_builder_symbol_keep(&unit, object.reference());
 }
 
+void BackEnd::keep_with(Symbol object, Symbol function)
+{
+    cc::ast_builder_symbol_with_function(&unit, object.reference(),
+                                         function.reference());
+}
+
 void BackEnd::selectany(Symbol symbol)
 {
     cc::ast_builder_symbol_flags_add(&unit, symbol.reference(),

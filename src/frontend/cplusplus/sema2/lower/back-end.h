@@ -266,6 +266,8 @@ class BackEnd final : public codegen::gen::LaneTables
     /* a static local ([stmt.dcl]/3): kept even if nothing reads it, as its
        function is */
     void keep(Symbol object);
+    /* ... of a function that may be dropped: when `function` is emitted */
+    void keep_with(Symbol object, Symbol function);
     /* [ext:gnu_attributes]: weak; a visibility other than default; the
        section it is placed in; the instructions a function may use; run
        before main (`first`), after it (`last`), of `priority` (0: the
