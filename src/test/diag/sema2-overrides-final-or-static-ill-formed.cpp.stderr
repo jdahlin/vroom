@@ -25,3 +25,11 @@ sema2-overrides-final-or-static-ill-formed.cpp:43:8: note: in instantiation of t
 sema2-overrides-final-or-static-ill-formed.cpp:61:17: error: 'static' member function 'f' overrides a virtual function in a base class [class.virtual]
 sema2-overrides-final-or-static-ill-formed.cpp:22:18: note: overridden virtual function is here
 sema2-overrides-final-or-static-ill-formed.cpp:64:18: note: in instantiation of template class 'Constrained<int>' requested here
+sema2-overrides-final-or-static-ill-formed.cpp:67:21: error: 'static' member function 'f' overrides a virtual function in a base class [class.virtual]
+sema2-overrides-final-or-static-ill-formed.cpp:22:18: note: overridden virtual function is here
+sema2-overrides-final-or-static-ill-formed.cpp:70:20: note: in instantiation of template class 'Outer::Nested' requested here
+sema2-overrides-final-or-static-ill-formed.cpp:74:21: error: 'static' member function 'f' overrides a virtual function in a base class [class.virtual]
+sema2-overrides-final-or-static-ill-formed.cpp:22:18: note: overridden virtual function is here
+sema2-overrides-final-or-static-ill-formed.cpp:79:15: note: in instantiation of function template specialization 'used' requested here
+sema2-overrides-final-or-static-ill-formed.cpp:82:17: error: 'static' member function 'f' overrides a virtual function in a base class [class.virtual]
+sema2-overrides-final-or-static-ill-formed.cpp:22:18: note: overridden virtual function is here

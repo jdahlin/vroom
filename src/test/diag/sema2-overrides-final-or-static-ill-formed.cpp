@@ -62,3 +62,22 @@ template <class U> struct Constrained : A {
         requires(sizeof(U) == 4);
 };
 Constrained<int> constrained;
+template <class U> struct Outer {
+    struct Nested : A {
+        static void f();
+    };
+};
+Outer<int>::Nested nested;
+template <class U> void used()
+{
+    struct Local : A {
+        static void f()
+        {
+        }
+    } local;
+}
+template void used<int>();
+template <class U> struct Explicit {};
+template <> struct Explicit<int> : A {
+    static void f();
+};

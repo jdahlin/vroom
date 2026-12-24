@@ -87,3 +87,18 @@ void variants()
     new const Bad;
     new const Two;
 }
+/* (a union's member is not asked, though it could be a struct's) */
+union OfEmpty {
+    Empty e;
+};
+union OfMutable {
+    mutable int a;
+};
+union None {};
+union Unnamed {
+    int : 3;
+};
+const OfEmpty of_empty;
+const OfMutable of_mutable;
+const None no_member;
+const Unnamed unnamed;

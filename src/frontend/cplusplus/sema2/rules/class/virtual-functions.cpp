@@ -10,6 +10,7 @@
 #include "../../context/overriders.h"
 #include "../../model/index-set.h"
 #include "access.h"
+#include "special-members.h"
 #include <ranges>
 
 namespace cplusplus::sema2
@@ -384,12 +385,47 @@ static void one_final_overrider(Context &context, Class of,
     }
 }
 
+/* [class.copy.assign]/2: the implicit assignment operator of `of` that
+   overrides a virtual one a class of `bases` declares, each class asked once:
+   its place in the virtual table is not laid out */
+static Checked no_implicit_overrider(Context &context, Class of, Class derived,
+                                     IndexSet<DeclarationIndex> &asked)
+{
+    Name name = Name::operator_of(PreprocessingOpOrPunc::Equal);
+    for (BaseClass base : derived.bases()) {
+        if (!base.base.is_polymorphic() || !asked.insert(base.base.index()))
+            continue;
+        for (Declaration d : LookupResult::in(base.base.members(), name)) {
+            auto f = d.as_function();
+            if (!f || !f->is_virtual() || !copy_member(*f, of))
+                continue;
+            SpecialMemberRules(context).declare_copies(of);
+            for (Declaration own : LookupResult::in(of.members(), name))
+                if (auto made = own.as_function();
+                    made && made->is_implicit() &&
+                    same_virtual_signature(*made, *f))
+                    return context.not_yet(
+                        of.where(), "class.copy.assign",
+                        "an implicit assignment operator that overrides a "
+                        "virtual one of a base class");
+        }
+        if (Checked checked =
+                no_implicit_overrider(context, of, base.base, asked);
+            !checked)
+            return checked;
+    }
+    return done;
+}
+
 void DeclarationRules::completed_overriders(Context &context, Class of)
 {
     if (!of.is_polymorphic() || of.bases().empty())
         return;
     overriders_deleted_alike(context, of);
     if (of.is_pattern())
+        return;
+    IndexSet<DeclarationIndex> asked;
+    if (!no_implicit_overrider(context, of, of, asked))
         return;
     overrides_final_destructor(context, of);
     /* (two overriders of one function: along two paths to a virtual base) */

@@ -3145,11 +3145,16 @@ static bool const_default_constructible(Class c,
         return c.default_constructor() || c.has_default_constructor_template();
     if (!asked.insert(c.index()))
         return true;
-    if (c.key() == ClassKey::Union)
-        for (Declaration d : c.members())
-            if (auto member = d.as_data_member();
-                member && member->has_default_initializer())
+    if (c.key() == ClassKey::Union) {
+        bool members = false;
+        for (Declaration d : c.members()) {
+            auto member = d.as_data_member();
+            if (member && member->has_default_initializer())
                 return true;
+            members = members || member;
+        }
+        return !members;
+    }
     for (BaseClass base : c.bases())
         if (!const_default_constructible(base.base, asked))
             return false;
