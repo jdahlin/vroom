@@ -188,12 +188,7 @@ bool Emitter::initialize(const Address &x, QualifiedType t, SemanticIndex init)
             Value v = value(conversion_node.operand());
             if (!v)
                 return false;
-            uint64_t step = ::codegen::gen::scalar_size(element);
-            for (uint64_t at = 0; at < a.size_of_type(t); at += step)
-                b->store({.address = b->offset(x.at, static_cast<int64_t>(at)),
-                          .scalar = element,
-                          .align = align_at(x.align, at)},
-                         v);
+            vector_splat(x, t, v);
             return true;
         }
         if (n.conversion() == ConversionKind::ArrayToPointer &&
@@ -438,6 +433,12 @@ bool Emitter::vector_convert(const Address &x, QualifiedType t,
         return false;
     uint64_t in = ::codegen::gen::scalar_size(from);
     uint64_t out = ::codegen::gen::scalar_size(to);
+    if (r.target == vir::Target::X8664linux &&
+        x.align >= std::min<uint64_t>(8, record(t).bound * out) &&
+        source.align >= std::min<uint64_t>(8, record(t).bound * in) &&
+        lane_operations().convert(lane_operand(x), to, record(t).bound,
+                                  lane_operand(source), from))
+        return true;
     uint32_t code = 0;
     if (r.target == vir::Target::X8664linux && in == 1 && out == 2 &&
         !::codegen::gen::scalar_is_signed(from) && a.size_of_type(t) == 16 &&

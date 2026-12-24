@@ -91,6 +91,8 @@ Type *Program::stated_type(const Expression &e, const Environment &in)
     depth++;
     Type *stated = stated_by_kind(e, in);
     depth--;
+    if (stated)
+        stated = TypeTable::known(stated);
     return stated;
 }
 

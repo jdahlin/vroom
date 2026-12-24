@@ -1,0 +1,13 @@
+vir 1
+target x86_64-linux
+sig %s = (int) -> none
+func @f %s {
+b0:
+  v0:ptr = param 0.0
+  v1:i64x8 = load.8 v0
+  v2:i64x2 = vhalf v1, 1
+  store.8 v0, v2
+  ret
+}
+; ---
+@f b0.2: T2: vhalf: operand a has type i64x8

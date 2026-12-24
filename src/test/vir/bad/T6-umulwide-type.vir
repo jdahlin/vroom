@@ -1,0 +1,13 @@
+; a narrow half of a product
+vir 1
+target x86_64-linux
+sig %s = (int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:multi = umulwide v0, v0
+  v2:i32 = proj v1, 0
+  ret v0
+}
+; ---
+@f b0.2: T6: proj: a umulwide has 2 pieces of i64, no piece 0 of i32

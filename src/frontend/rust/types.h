@@ -70,12 +70,20 @@ struct Type {
     Function *function = nullptr;
     /* what an unknown was found to be */
     Type *found = nullptr;
+    /* while an instance of a generic function is checked, the type its T or a
+       trait's Self stands for: an unknown that is found.  What the source
+       says of it are T's bounds and the trait of Self */
+    bool is_parameter = false;
+    List<Path *> bounds;
+    const Trait *self_trait = nullptr;
 
     Type *next_of_hash = nullptr;
     Layout *layout = nullptr;
     bool is_laying_out = false;
-    /* a definition's symbol in the object (lower-crate.cpp) */
+    /* a definition's symbol in the object, and the instance whose lowering
+       asked for it first (lower.cpp) */
     uint32_t symbol = 0;
+    const Type *asked_by = nullptr;
 
     bool is(Kind k) const
     {
@@ -128,6 +136,8 @@ class TypeTable
 
     /* t, or what it was found to be, as far as its outermost part */
     static Type *known(Type *t);
+    /* the T that t was written as, or null */
+    static Type *parameter_of(Type *t);
     /* t with everything found put in.  defaults: a number nothing decides is
        an i32 or f64 (reference.expressions.literal) */
     Type *resolve(Type *t, bool defaults);

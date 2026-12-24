@@ -458,9 +458,21 @@ class FunctionBuilder
     /* x86's operator code (vir::Op::X86) of vectors or of a vector and
        another, giving type t */
     Value x86(vir::Type t, Value a, Value b, uint32_t code);
+    /* the two 64-bit words of an __int128 */
+    struct Words {
+        Value low, high;
+    };
+    /* x shifted by count, an i32 of 0 to 127, without branches */
+    Words shift_words(bool left, bool is_signed, Words x, Value count);
+    /* ... of three operands (vir::Op::X86Dot), flag naming which */
+    Value x86_dot(vir::Type t, uint32_t flag, Value a, Value b, Value c);
+    /* a lane loaded from base plus each lane of indices (vir::Op::X86Gather) */
+    Value x86_gather(vir::Type t, Value indices, Value base, uint32_t code);
     /* v is a constant of the function (an address of a slot or symbol, a
        number): a landing pad may read it where it stands */
     bool is_constant(Value v) const;
+    /* an integer constant's bits, sign-extended to 64 */
+    bool constant_bits(Value v, uint64_t &bits) const;
     /* per bit: mask ? a : b, on 16-byte vectors of type t */
     Value bit_select(vir::Type t, Value mask, Value x, Value y);
     /* a 16-byte vector of zeros with the i32 v in lane 0 */
@@ -471,6 +483,12 @@ class FunctionBuilder
        lane, and one with v in lane `lane` of vector `vec` */
     Value splat_lanes(vir::Type t, Value v);
     Value insert_lane(vir::Type t, Value vec, Value v, uint32_t lane);
+    /* lane `lane` of vec, a t */
+    Value extract_lane(vir::Type t, Value vec, uint32_t lane);
+    bool targets_x86_64() const
+    {
+        return x86_64;
+    }
     void store(const Place &p, Value v);
     /* size bytes (a constant) from src to dst: the same or disjoint */
     void copy(Value dst, uint32_t dst_align, Value src, uint32_t src_align,
@@ -718,6 +736,18 @@ class PrebuiltFunctions
             return 0;
         return inline_costs[by_symbol[s] - 1];
     }
+    /* s's function's cost once it is optimized: UINT32_MAX until it is
+       set, by the one thread that measures it, before any reads it */
+    uint32_t optimized_cost(uint32_t s) const
+    {
+        if (s >= by_symbol.size() || !by_symbol[s])
+            return UINT32_MAX;
+        return optimized_costs[by_symbol[s] - 1];
+    }
+    void optimized_cost_set(uint32_t s, uint32_t cost)
+    {
+        optimized_costs[by_symbol[s] - 1] = cost;
+    }
     /* whether s's function calls one that returns twice (setjmp): 0 not asked,
        1 no, 2 yes.  Asked by the threads that generate code, each answer the
        same, so a relaxed atomic is enough. */
@@ -773,12 +803,13 @@ class PrebuiltFunctions
 
   private:
     vir::Unit unit{};
-    bool always_inline;           /* always_inline_note */
-    Array<uint8_t> stack_objects; /* by symbol: 1 an object, 2
+    bool always_inline;              /* always_inline_note */
+    Array<uint8_t> stack_objects;    /* by symbol: 1 an object, 2
                                      no_stack_protector */
-    Array<uint32_t> by_symbol;    /* symbol -> function + 1 */
-    Array<uint32_t> inline_costs; /* by function: vir::inline_cost */
-    Array<uint8_t> returns_twice; /* by function: returns_twice_state */
+    Array<uint32_t> by_symbol;       /* symbol -> function + 1 */
+    Array<uint32_t> inline_costs;    /* by function: vir::inline_cost */
+    Array<uint32_t> optimized_costs; /* by function: optimized_cost */
+    Array<uint8_t> returns_twice;    /* by function: returns_twice_state */
     /* the functions that name labels: symbol, count, dispatches, then the
        references */
     Array<uint32_t> labels;

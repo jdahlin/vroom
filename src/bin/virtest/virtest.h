@@ -25,7 +25,8 @@ struct PassResult {
     uint32_t failed;    /* they differ, or what it left is no valid VIR */
 };
 struct PassResults {
-    std::array<PassResult, 64> pass;
+    /* (a row per name of the pass table; one too many is a VBUG, not a row left out) */
+    std::array<PassResult, 128> pass;
     uint32_t count;
 };
 /* text, NUL after it: the output of v++ -fvir-dump-after=all; adds to results, the failures on out_stream */

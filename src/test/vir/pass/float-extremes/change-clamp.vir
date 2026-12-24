@@ -1,0 +1,27 @@
+; FORMAT: diff
+-; PASSES: canon,float-extremes
+-; CHANGES: yes
+-; EQUIV: @f 12
+-; both ends: two operations
+vir 1
+target x86_64-linux
+-sig %s = (f32, f32, int) -> none
+-func @f %s {
++sig %s0 = (f32, f32, int) -> none
++
++func @f %s0 {
+b0:
+  v0:f32 = param 0.0
+  v1:f32 = param 1.0
+  v2:ptr = param 2.0
+-  v7:i32 = fcmp.ogt v0, 0x0p+0:f32
+-  v6:f32 = select v7, v0, 0x0p+0:f32
+-  v8:i32 = fcmp.olt v6, 0x1p+0:f32
+-  v9:f32 = select v8, v6, 0x1p+0:f32
+-  store.4 v2, v9
++  v3:f32 = fmax v0, 0x0p+0
++  v4:f32 = fmin v3, 0x1p+0
++  store.4 v2, v4
+  ret
+}
++; pass float-extremes @f: changed, 2 instructions

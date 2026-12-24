@@ -1,0 +1,9 @@
+constant-overflow.rs:2:25: error: evaluation of constant value failed [E0080]
+    2 | const X: i32 = i32::MAX + 1;
+      |                         ^
+constant-overflow.rs:3:25: error: evaluation of constant value failed [E0080]
+    3 | const Y: (i32, u8) = (1 / 0, 1);
+      |                         ^
+constant-overflow.rs:4:20: error: evaluation of constant value failed [E0080]
+    4 | static Z: u8 = 200 + 100;
+      |                    ^

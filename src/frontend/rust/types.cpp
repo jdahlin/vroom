@@ -233,8 +233,20 @@ Type *TypeTable::known(Type *t)
     return t;
 }
 
+Type *TypeTable::parameter_of(Type *t)
+{
+    while (t->kind == Type::Kind::Unknown && t->found && !t->is_parameter)
+        t = t->found;
+    if (t->is_parameter)
+        return t;
+    return nullptr;
+}
+
 Type *TypeTable::resolve(Type *t, bool defaults)
 {
+    if (!defaults)
+        if (Type *parameter = parameter_of(t))
+            return parameter;
     t = known(t);
     if (!t->has_unknown)
         return t;
@@ -287,6 +299,7 @@ bool TypeTable::contains(Type *t, const Type *variable)
 
 bool TypeTable::unify(Type *a, Type *b)
 {
+    Type *written = b, *other = a;
     a = known(a);
     b = known(b);
     if (a == b)
@@ -297,6 +310,7 @@ bool TypeTable::unify(Type *a, Type *b)
         Type *swapped = a;
         a = b;
         b = swapped;
+        written = other;
     }
     if (a->is(Type::Kind::Unknown)) {
         bool fits = !contains(b, a);
@@ -304,8 +318,9 @@ bool TypeTable::unify(Type *a, Type *b)
             fits = b->is_integral();
         else if (a->unknown == Type::Unknown::Float)
             fits = b->is_number() && !b->is_integral();
+        /* (it stays the T it was written as) */
         if (fits)
-            bind(a, b);
+            bind(a, written);
         return fits;
     }
     if (!a->has_unknown && !b->has_unknown)

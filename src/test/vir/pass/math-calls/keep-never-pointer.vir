@@ -1,0 +1,22 @@
+; FORMAT: diff
+-; PASSES: canon,math-calls
+-; CHANGES: no
+-; a call through a pointer may be of any function
+vir 1
+target x86_64-linux
+extern @sqrtf
+-sig %s = (f32, int) -> f32
+-sig %t = (f32) -> f32
+-func @f %s {
++sig %s0 = (f32, int) -> f32
++sig %s1 = (f32) -> f32
++
++func @f %s0 {
+b0:
+  v0:f32 = param 0.0
+  v1:i64 = param 1.0
+  v2:ptr = i2p v1
+-  v3:f32 = call v2 %t (v0)
++  v3:f32 = call v2 %s1 (v0)
+  ret v3
+}

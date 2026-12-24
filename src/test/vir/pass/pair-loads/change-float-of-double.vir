@@ -1,0 +1,27 @@
+; FORMAT: diff
+-; PASSES: canon,pair-loads
+-; CHANGES: yes
+-; EQUIV: @f 3
+-; one float of a class of two floats passed as an f64
+vir 1
+target x86_64-linux
+-sig %s = (f64, f64, int) -> none
+-func @f %s {
++sig %s0 = (f64, f64, int) -> none
++
++func @f %s0 {
+  slot $0 size 16 align 16
+b0:
+  v0:f64 = param 0.0
+  v1:f64 = param 1.0
+  v2:ptr = param 2.0
+  store.8 $0, v0
+-  v3:f32 = load.4 $0+4
+-  store.4 v2, v3
++  v3:f64x2 = vsplat v0
++  v4:f32x4 = bitcast v3
++  v5:f32 = vextract v4, 1
++  store.4 v2, v5
+  ret
+}
++; pass pair-loads @f: changed, 1 instructions

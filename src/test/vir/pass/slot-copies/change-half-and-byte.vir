@@ -1,0 +1,29 @@
+; FORMAT: diff
+-; PASSES: canon,slot-copies
+-; CHANGES: yes
+-; EQUIV: @f 3
+-; 2 bytes and 1 byte, zero-extended in an i32
+vir 1
+target arm64-linux
+-sig %s = (int, int) -> none
+-func @f %s {
++sig %s0 = (int, int) -> none
++
++func @f %s0 {
+  slot $0 size 4 align 4
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+-  memcpy $0, v0, 2
+-  memcpy $0+2, v0, 1
+-  v2:i32 = load.1u $0+2
+-  store.1 v1, v2
++  v2:i32 = load.2u v0
++  store.2 $0, v2
++  v3:i32 = load.1u v0
++  store.1 $0+2, v3
++  v4:i32 = load.1u $0+2
++  store.1 v1, v4
+  ret
+}
++; pass slot-copies @f: changed, 2 instructions

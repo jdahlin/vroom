@@ -230,8 +230,16 @@ struct X64LoweringContext {
     /* the function's floating-point constants, X64OpFld's pool (printed after it) */
     std::array<uint64_t, 64> float_pool{};
     uint32_t float_pool_count{};
+    /* its vector constants (VIR's vconst), printed after it: 16, 32 or 64 bytes each */
+    struct VectorConstant {
+        std::array<uint32_t, 16> words;
+        uint32_t bytes;
+    };
+    std::array<VectorConstant, 64> vector_pool{};
+    uint32_t vector_pool_count{};
     bool
         red_zone{}; /* frame.cpp: the locals below rsp, which never moves (no subq, no movq %rbp, %rsp) */
+    uint32_t return_label{}; /* the label of the epilogue at the end */
     bool
         stack_pointer_frame{}; /* allocated VIR: virtual frame base, leaving rbp allocatable */
     int64_t frame_size{},
@@ -306,6 +314,7 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s);
 /* a raw record's shift field: its text is the user's inline asm */
 enum { X64RawUser = 1 };
 VPRIV void x64_vex_rewrite(common::Tbuf *b, size_t from);
+VPRIV bool x64_vex_three_operands(const char *text);
 /* fp.c: long double loaded to st(0), st(0) stored and popped */
 
 VPRIV void x64_label_name_append(common::Tbuf *b, uint32_t s, uint32_t l);
@@ -345,10 +354,16 @@ VPRIV bool x64_x86_shuffle_code(CodegenContext *e, const int *bytes,
                                 X64X86Shuffle *out);
 VPRIV bool x64_x86_code_exists_on_zmm(uint32_t code);
 VPRIV const char *x64_prefetch_name(int kind); /* (WALK_LOWER(prefetch)) */
+VPRIV bool x64_float_builtin_code(CodegenContext *e, uint32_t n,
+                                  codegen::X86Operator *out);
 VPRIV bool x64_x86_halved_code(CodegenContext *e, uint32_t n, uint32_t *code,
                                bool *count);
 /* an AVX2 builtin that crosses the halves: 1 movmskps256, 2 permvarsi256
    and permvarsf256, 3 extract128i256, 0 otherwise */
+VPRIV bool x64_gather_builtin_code(CodegenContext *e, uint32_t n,
+                                   X86Operator *out);
+VPRIV bool x64_mixed_builtin_code(CodegenContext *e, uint32_t n,
+                                  X86Operator *out);
 VPRIV int x64_x86_crossing_builtin(CodegenContext *e, uint32_t n);
 VPRIV bool x64_x86_operator_code(const char *mnemonic, uint32_t *code);
 /* an X64OpLd's shift (otherwise unused): its register is read once, by the record that

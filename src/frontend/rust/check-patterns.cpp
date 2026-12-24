@@ -192,6 +192,7 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
     p->local = nullptr;
     p->variant = nullptr;
     p->constant = nullptr;
+    Type *written = type;
     type = TypeTable::known(type);
     Pattern::Kind kind = p->kind;
     if (kind == Pattern::Kind::Binding && !p->element && !p->by_reference &&
@@ -224,7 +225,7 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
     case Pattern::Kind::Wildcard:
         return;
     case Pattern::Kind::Binding:
-        check_binding(p, type, mode);
+        check_binding(p, written, mode);
         return;
     case Pattern::Kind::Reference: {
         Type *element = types.unknown();
@@ -290,7 +291,7 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
         check_variant_pattern(p, type, mode);
         return;
     case Pattern::Kind::Or:
-        check_alternatives(p, type, mode);
+        check_alternatives(p, written, mode);
         return;
     }
 }

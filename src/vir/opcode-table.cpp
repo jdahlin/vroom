@@ -112,6 +112,12 @@ vir::Type operand_type_fixed(vir::Op op, vir::Type ty, uint32_t k)
         }
         return vir::Type::Void;
     }
+    case vir::VirOperandKindVwide: {
+        if (vir::type_size(ty) == 32) {
+            return vir::Type::I64x8;
+        }
+        return vir::Type::I64x4;
+    }
     case vir::VirOperandKindVred: {
         if (ty == vir::Type::I32) {
             return vir::Type::I32x4;

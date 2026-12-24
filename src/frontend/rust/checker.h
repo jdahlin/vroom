@@ -113,6 +113,7 @@ class Checker
     Type *use_variant(Expression *e, Variant *v, Type *of, bool is_called);
     Type *instance_of(Function *f, List<Type *> outer, const PathSegment &s);
     bool is_in_scope(const Trait &t);
+    Type *find_bounded(Type *parameter, const PathSegment &s, SelfMode mode);
     Type *find_associated(Type *of, const PathSegment &s, SelfMode mode);
     Type *check_call(Expression *e, Type *expected);
     Type *check_variant_call(Expression *e, Type *expected);

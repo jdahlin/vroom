@@ -760,9 +760,6 @@ builtin_body_find(const cc::Context *c, const cc::Builtin *b);
 CC_PRIVATE uint32_t builtin_abs_build(cc::Context *c, const char *name,
                                       size_t length, uint32_t arg,
                                       uint32_t loc);
-CC_PRIVATE uint32_t builtin_math_inline_build(cc::Context *c, const char *name,
-                                              size_t length, uint32_t call,
-                                              uint32_t loc);
 /* a call of the library function the builtin `name` names, with its
    arguments converted to the parameters' types */
 CC_PRIVATE uint32_t library_call_build(cc::Context *c, const char *name,

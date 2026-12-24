@@ -47,7 +47,7 @@ call by path a macro defined further down.
   `Option<&T>` is a pointer in memory and in an `extern "C"` call.  Other
   niches are not used (`Result<&T, ()>` is 16 bytes, rustc's 8).  `repr(C)`
   enums have an `int` tag and a union behind it.
-- A chain of generic instances ends in an error after 128, a type or
+- A generic function that instantiates itself ends in an error after 128, a type or
   expression nested past a fixed depth in "not supported yet".
 - Overflow panics at `-O0` and wraps from `-O1`, as rustc's debug and release
   builds.  Bounds and division are always checked.  A panic writes its message
@@ -99,6 +99,12 @@ everything on the heap (`String`, `Vec`, `Box`).
 
 Found by a review of the first version, not fixed yet:
 
+- Arithmetic that overflows in a constant is E0080 only where `constant.cpp`
+  can evaluate it: behind a call or an `if` it wraps from `-O1` on.
+- A large literal without a suffix under a cast is typed `i32` in an array's
+  length or a discriminant.
+- An or-pattern inside an or-pattern gives a wrong E0408.
+- No tests for deep `else if` and `&&` chains (tried by hand).
 - `v++ -E x.rs` exits with 0 without doing anything.
 - An `f32` literal is rounded twice, through `f64`.
 - `{:?}` of a float such as 0.00001 does not switch to rustc's exponent form.

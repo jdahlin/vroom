@@ -12,8 +12,32 @@ namespace codegen
 #define A64_VIR_VECTOR_WORD2(op, n, d)                                         \
     a64_record_emit_word(e, (op) | (unsigned)(n) << 5 | (unsigned)(d))
 
+/* the condition as a mask of 128 bits, which then chooses: no branch, as csel for a scalar */
+static void a64_vir_vector_select(A64VirContext *context, const vir::Insn *in,
+                                  int vd)
+{
+    CodegenContext *e = context->context;
+    const auto condition =
+        static_cast<unsigned>(a64_vir_condition_flags_get(context, in));
+    const int b = a64_vir_operand_float_register(context, 1),
+              c = a64_vir_operand_float_register(context, 2);
+    int mask = vd;
+
+    if (vd == b || vd == c)
+        mask = 31;
+    a64_record_emit_word(e, 0xda9f03e0u | (condition ^ 1) << 12 |
+                                RX16);             /* csetm x16, condition */
+    A64_VIR_VECTOR_WORD2(0x4e080c00u, RX16, mask); /* dup v.2d, x16 */
+    if (vd == c)
+        A64_VIR_VECTOR_WORD3(0x6ea01c00u, mask, b, vd); /* bit */
+    else if (vd == b)
+        A64_VIR_VECTOR_WORD3(0x6ee01c00u, mask, c, vd); /* bif */
+    else
+        A64_VIR_VECTOR_WORD3(0x6e601c00u, c, b, vd); /* bsl */
+}
+
 /* instruction i if it makes or consumes a vector: true when it was lowered here.  v31 is the
- * scratch of the two compares that need one */
+ * scratch of the two compares that need one, and of a select */
 VPRIV bool a64_vir_vector_lower(A64VirContext *context, const vir::Insn *in,
                                 uint8_t res)
 {
@@ -158,7 +182,8 @@ VPRIV bool a64_vir_vector_lower(A64VirContext *context, const vir::Insn *in,
     case vir::Op::Select:
         if (!vir::type_is_vector(in->type))
             return false;
-        a64_vir_fail(context, VIRBUILD_FAILURE(vector_select));
+        a64_vir_vector_select(context, in, vd);
+        return true;
     case vir::Op::Vsplat:
         if (in->type == vir::Type::I16x8) {
             if (context->operand_registers[0] != vir::VirRegisterNone &&

@@ -3102,7 +3102,9 @@ uint32_t Lowering::alignment_of(Expression e, uint32_t wanted) const
         if (e.conversion() == ConversionKind::DerivedToBase ||
             e.conversion() == ConversionKind::ArrayToPointer)
             return alignment_of(e.operand(), wanted);
-        return wanted;
+        /* (a cast to a pointer: its type may have been written with such a
+           typedef-name, which the type itself does not remember) */
+        return std::min(wanted, pointee_alignment(e, wanted));
     /* [expr.sub]/1: an element of an array member; *&member */
     case ExpressionKind::Indirection:
     case ExpressionKind::AddressOf:

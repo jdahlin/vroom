@@ -40,6 +40,7 @@ template <typename T> T *interpret_checked(void *p)
 }
 } // namespace
 #include "vir/interpret.h"
+#include "vir/pass.h"
 
 namespace vir
 {
@@ -288,6 +289,8 @@ class Machine
     bool floating(const vir::Insn *in, Value a, Value b, Value c, Value *r);
     bool vector(const vir::Insn *in, Value a, Value b, Value c, Value *r);
     bool call(const vir::Insn *in, uint32_t id);
+    bool copy_bytes(uint64_t to, uint64_t from, uint64_t n);
+    bool bulk_allowed(const char *name, uint64_t n);
     bool jump(uint32_t to, const uint32_t *args);
     void memory_log();
     /* addr lies in a slot or an alloca area this run may have used: the frame, not logged */
@@ -486,6 +489,8 @@ bool Machine::check(uint64_t addr, uint64_t n)
              static_cast<unsigned long long>(addr));
         return false;
     }
+    if (addr >= SLOT_BASE && addr < SLOT_BASE + (1ull << 48))
+        report_.past_slots = true;
     report_.outside = true;
     return true;
 }
@@ -524,7 +529,8 @@ uint8_t Machine::byte_read(uint64_t addr)
     if (options_.unwritten_zero && in_frame(addr))
         return 0;
     uint64_t seed = options_.seed;
-    if (options_.unwritten_seed)
+    /* (outside memory is an input: it stays the same) */
+    if (options_.unwritten_seed && in_frame(addr))
         seed = options_.unwritten_seed;
     return static_cast<uint8_t>(unwritten_word(seed, addr & ~7ull) >>
                                 (8 * (addr & 7)));
@@ -1021,6 +1027,14 @@ template <class F> F float_op(vir::Op op, F a, F b, F c, uint32_t flags)
         return a * b;
     case vir::Op::Fdiv:
         return a / b;
+    case vir::Op::Fmin:
+        if (a < b)
+            return a;
+        return b;
+    case vir::Op::Fmax:
+        if (a > b)
+            return a;
+        return b;
     case vir::Op::Fneg:
         return -a;
     case vir::Op::Fabs:
@@ -1034,6 +1048,29 @@ template <class F> F float_op(vir::Op op, F a, F b, F c, uint32_t flags)
             c = -c;
         return fused(a, b, c);
     }
+}
+
+/* the library's function of x and y (sqrt, fabs: of x), as math-calls computes it */
+template <class F>
+F math_value(vir::MathFunction::Operation operation, F x, F y)
+{
+    if (operation == vir::MathFunction::Operation::SquareRoot)
+        return square_root(x);
+    if (operation == vir::MathFunction::Operation::Magnitude)
+        return magnitude(x);
+    if (x != x ||
+        (operation == vir::MathFunction::Operation::Maximum && y > x) ||
+        (operation == vir::MathFunction::Operation::Minimum && y < x))
+        return y;
+    return x;
+}
+Value math_result(const vir::MathFunction &m, Value x, Value y)
+{
+    if (m.type == vir::Type::F32)
+        return {.lo = from_f32(
+                    math_value(m.operation, as_f32(x.lo), as_f32(y.lo)))};
+    return {.lo =
+                from_f64(math_value(m.operation, as_f64(x.lo), as_f64(y.lo)))};
 }
 
 bool Machine::floating(const vir::Insn *in, Value a, Value b, Value c, Value *r)
@@ -1059,6 +1096,26 @@ bool Machine::vector(const vir::Insn *in, Value a, Value b, Value c, Value *r)
         return false;
     }
     switch (in->op) {
+    case vir::Op::Vshuffle: {
+        const std::array<uint64_t, 5> bytes = {a.lo, a.hi, b.lo, b.hi, 0};
+        *r = {};
+        for (uint32_t k = 0; k < 16; k++) {
+            const uint32_t from =
+                f_->extra[in->c + k / 4] >> (k % 4 * 8) & 0xff;
+            const uint64_t byte = bytes[from / 8] >> (from % 8 * 8) & 0xff;
+            if (k < 8)
+                r->lo |= byte << (8 * k);
+            else
+                r->hi |= byte << (8 * (k - 8));
+        }
+        return true;
+    }
+    case vir::Op::Vconst: {
+        const uint32_t *words = f_->extra + in->a;
+        r->lo = words[0] | static_cast<uint64_t>(words[1]) << 32;
+        r->hi = words[2] | static_cast<uint64_t>(words[3]) << 32;
+        return true;
+    }
     case vir::Op::Vsplat:
         for (uint32_t i = 0; i < n; i++)
             lane_set(r, t, i, a.lo);
@@ -1146,6 +1203,21 @@ bool Machine::vector(const vir::Insn *in, Value a, Value b, Value c, Value *r)
             case vir::Op::Mul:
                 z = x * y;
                 break;
+            case vir::Op::Umulhi:
+                z = x * y >> w;
+                break;
+            case vir::Op::Lshr:
+                z = 0;
+                if (b.lo < w)
+                    z = x >> b.lo;
+                break;
+            case vir::Op::Udiv:
+                if (!y) {
+                    fail(vir::RunStatus::Ub, "division by zero");
+                    return false;
+                }
+                z = x / y;
+                break;
             case vir::Op::And:
                 z = x & y;
                 break;
@@ -1172,6 +1244,42 @@ bool Machine::vector(const vir::Insn *in, Value a, Value b, Value c, Value *r)
     return true;
 }
 
+/* whether n bytes at once are a run to compare: they count as steps, 16 to one (a loop of big
+   ones ends at the limit too) */
+bool Machine::bulk_allowed(const char *name, uint64_t n)
+{
+    if (n > (1ull << 24)) {
+        fail(vir::RunStatus::Unsupported, "%s of %llu bytes", name,
+             static_cast<unsigned long long>(n));
+        return false;
+    }
+    report_.steps += n / 16;
+    if (report_.steps > options_.steps) {
+        fail(vir::RunStatus::Timeout, "more than %llu steps",
+             static_cast<unsigned long long>(options_.steps));
+        return false;
+    }
+    return true;
+}
+
+bool Machine::copy_bytes(uint64_t to, uint64_t from, uint64_t n)
+{
+    if (!bulk_allowed("memcpy", n))
+        return false;
+    if (to != from && (to - from < n || from - to < n)) {
+        fail(vir::RunStatus::Ub, "memcpy of overlapping ranges");
+        return false;
+    }
+    if (!check(to, n) || !check(from, n))
+        return false;
+    for (uint64_t k = 0; k < n; k++) {
+        uint8_t x = 0;
+        if (!read(from + k, 1, &x) || !write(to + k, 1, &x))
+            return false;
+    }
+    return true;
+}
+
 bool Machine::call(const vir::Insn *in, uint32_t id)
 {
     const vir::Insn *callee = &f_->insns[in->a];
@@ -1185,21 +1293,39 @@ bool Machine::call(const vir::Insn *in, uint32_t id)
     common::Buffer *log = &line;
     uint64_t h = mix(options_.seed);
 
+    /* (a computed callee at a symbol's address is that symbol, as a direct one: a pass may
+       fold the computation) */
+    uint32_t named = callee->a;
+    bool direct = callee->op == vir::Op::Symaddr && !callee->b && !callee->c;
+    /* (memcpy is run, not logged: the simplifier makes the call the instruction) */
+    if (direct && n == 3 && in->type == vir::Type::I64 &&
+        !strcmp(symbol_name(named), "memcpy")) {
+        const uint64_t to = values_[args[0]].lo;
+        values_[id] = {.lo = to};
+        return copy_bytes(to, values_[args[1]].lo, values_[args[2]].lo);
+    }
+    /* (nor these: math-calls computes them) */
+    if (direct) {
+        const char *name = symbol_name(named);
+        const vir::MathFunction *m =
+            vir::math_function_find(name, strlen(name));
+        if (m && vir::math_call_fits(f_, *in, *m)) {
+            values_[id] =
+                math_result(*m, values_[args[0]], values_[args[n - 1]]);
+            return true;
+        }
+    }
+    for (uint32_t s = 0; !direct && u_ && s < u_->symbol_count; s++)
+        if (symbol_address(s, 0) == values_[in->a].lo) {
+            named = s;
+            direct = true;
+        }
     if (!pure) {
         h = mix(h ^ ++calls_);
         log = log_;
     }
     report_.outside = true;
     common::buffer_string_append(log, "call ");
-    /* (a computed callee at a symbol's address is that symbol, as a direct one: a pass may
-       fold the computation) */
-    uint32_t named = callee->a;
-    bool direct = callee->op == vir::Op::Symaddr && !callee->b && !callee->c;
-    for (uint32_t s = 0; !direct && u_ && s < u_->symbol_count; s++)
-        if (symbol_address(s, 0) == values_[in->a].lo) {
-            named = s;
-            direct = true;
-        }
     if (direct) {
         common::buffer_format_append(log, "@%s(", symbol_name(named));
         h = mix(h ^ name_hash(symbol_name(named)));
@@ -1355,6 +1481,16 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
     case vir::Op::Hint:
     case vir::Op::Prefetch:
         return true;
+    case vir::Op::Umulwide: {
+        const common::UInt128 product =
+            static_cast<common::UInt128>(a.lo) * b.lo;
+        r.lo = pool_add(2);
+        pool_[r.lo] = {};
+        pool_[r.lo].lo = static_cast<uint64_t>(product);
+        pool_[r.lo + 1] = {};
+        pool_[r.lo + 1].lo = static_cast<uint64_t>(product >> 64);
+        break;
+    }
     case vir::Op::Proj:
         r = pool_[values_[in->a].lo + in->b];
         r.lo = truncate(r.lo, in->type);
@@ -1365,6 +1501,9 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
     case vir::Op::And:
     case vir::Op::Or:
     case vir::Op::Xor:
+    case vir::Op::Udiv:
+    case vir::Op::Lshr:
+    case vir::Op::Umulhi:
     case vir::Op::Neg:
     case vir::Op::Not:
         if (vir::type_is_vector(in->type)) {
@@ -1374,14 +1513,11 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
         }
         [[fallthrough]];
     case vir::Op::Sdiv:
-    case vir::Op::Udiv:
     case vir::Op::Srem:
     case vir::Op::Urem:
     case vir::Op::Shl:
-    case vir::Op::Lshr:
     case vir::Op::Ashr:
     case vir::Op::Rotl:
-    case vir::Op::Umulhi:
     case vir::Op::Smulhi:
     case vir::Op::Clz:
     case vir::Op::Ctz:
@@ -1428,6 +1564,8 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
     case vir::Op::Fsub:
     case vir::Op::Fmul:
     case vir::Op::Fdiv:
+    case vir::Op::Fmin:
+    case vir::Op::Fmax:
     case vir::Op::Fneg:
     case vir::Op::Fabs:
     case vir::Op::Fsqrt:
@@ -1649,36 +1787,13 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
     case vir::Op::Memcpy:
     case vir::Op::Memset: {
         uint64_t n = c.lo;
-        /* (a bulk access is bytes of simulated memory: beyond this many, not a run to compare) */
-        if (n > (1ull << 24)) {
-            fail(vir::RunStatus::Unsupported, "%s of %llu bytes", oi.name,
-                 static_cast<unsigned long long>(n));
-            return false;
-        }
-        /* (its bytes count as steps, 16 to one: a loop of big ones ends at the limit too) */
-        report_.steps += n / 16;
-        if (report_.steps > options_.steps) {
-            fail(vir::RunStatus::Timeout, "more than %llu steps",
-                 static_cast<unsigned long long>(options_.steps));
-            return false;
-        }
-        if (in->op == vir::Op::Memset) {
-            for (uint64_t k = 0; k < n; k++) {
-                auto x = static_cast<uint8_t>(b.lo);
-                if (!write(a.lo + k, 1, &x))
-                    return false;
-            }
-            return true;
-        }
-        if (a.lo != b.lo && (a.lo - b.lo < n || b.lo - a.lo < n)) {
-            fail(vir::RunStatus::Ub, "memcpy of overlapping ranges");
-            return false;
-        }
-        if (!check(a.lo, n) || !check(b.lo, n))
+        if (in->op == vir::Op::Memcpy)
+            return copy_bytes(a.lo, b.lo, n);
+        if (!bulk_allowed(oi.name, n))
             return false;
         for (uint64_t k = 0; k < n; k++) {
-            uint8_t x = 0;
-            if (!read(b.lo + k, 1, &x) || !write(a.lo + k, 1, &x))
+            auto x = static_cast<uint8_t>(b.lo);
+            if (!write(a.lo + k, 1, &x))
                 return false;
         }
         return true;
@@ -1723,6 +1838,8 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
             return false;
         }
         return true;
+    case vir::Op::Vshuffle:
+    case vir::Op::Vconst:
     case vir::Op::Vsplat:
     case vir::Op::Vseries:
     case vir::Op::Vicmp:

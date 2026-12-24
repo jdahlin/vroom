@@ -18,6 +18,7 @@
 #include "vir-internal.h"
 #include "common/span.h"
 #include "common/fail.h"
+#include "vir/byte-shuffle.h"
 
 /* ---------------- growable vectors and name maps ---------------- */
 
@@ -1675,6 +1676,31 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
         (void)g;
         vir::parse_punctuation_expect(p, '.');
         in.b = vir::parse_unsigned_expect(p, "the piece", 0xffff);
+        break;
+    }
+    case vir::VirFormVshuffle: {
+        std::array<uint32_t, 4> words = {};
+        in.a = vir::parse_field_value(p, 0);
+        vir::parse_punctuation_expect(p, ',');
+        in.b = vir::parse_field_value(p, 1);
+        for (uint32_t k = 0; k < 16; k++) {
+            vir::parse_punctuation_expect(p, ',');
+            words[k / 4] |=
+                vir::parse_unsigned_expect(p, "a byte", vir::BYTE_SHUFFLE_ZERO)
+                << (k % 4 * 8);
+        }
+        in.c = vir::extra_add(&p->function, words.data(), 4);
+        break;
+    }
+    case vir::VirFormVconst: {
+        std::array<uint32_t, 16> words = {};
+        const uint32_t n = vir::type_size(in.type) / 4;
+        for (uint32_t k = 0; k < n && k < words.size(); k++) {
+            if (k)
+                vir::parse_punctuation_expect(p, ',');
+            words[k] = vir::parse_unsigned_expect(p, "a word", UINT32_MAX);
+        }
+        in.a = vir::extra_add(&p->function, words.data(), n);
         break;
     }
     case vir::VirFormTls: {

@@ -1,0 +1,43 @@
+; FORMAT: diff
+-; PASSES: canon,lane-moves
+-; CHANGES: yes
+-; EQUIV: @f 3
+-; the lanes copied on as a block (an initializer list): the copy is the shuffle's store
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> none
+-func @f %s {
++sig %s0 = (int, int) -> none
++
++func @f %s0 {
+  slot $0 size 16 align 16
+  slot $1 size 16 align 16
+  slot $2 size 16 align 16
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i64x2 = load.8 v0
+  store.8 $0, v2
+  store.4 $1, 0:i64
+-  v20:i64 = load.4u $0
+-  store.4 $1+4, v20
+-  v21:i64 = load.4u $0+4
+-  store.4 $1+8, v21
+-  v22:i64 = load.4u $0+8
+-  store.4 $1+12, v22
+-  memcpy $2, $1, 16
+-  v90:i64x2 = load.8 $2
+-  store.8 v1, v90
++  v3:i64 = load.4u $0
++  store.4 $1+4, v3
++  v4:i64 = load.4u $0+4
++  store.4 $1+8, v4
++  v5:i64 = load.4u $0+8
++  store.4 $1+12, v5
++  v6:i64x2 = vshuffle v2, v2, 32, 32, 32, 32, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11
++  store.8 $2, v6
++  v7:i64x2 = vshuffle v2, v2, 32, 32, 32, 32, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11
++  store.8 v1, v7
+  ret
+}
++; pass lane-moves @f: changed, 2 instructions
