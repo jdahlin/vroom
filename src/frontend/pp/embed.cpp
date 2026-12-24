@@ -225,7 +225,7 @@ static void embed_parameters_read(pp::Context *p, pp::EmbedParameters *m,
     };
     bool offset_seen = false;
     bool ahead = false; /* t is the next parameter's first token already */
-    pp::Ptok t;
+    pp::Ptok t{};
 
     m->bad = true; /* until the end is reached */
     for (;;) {
