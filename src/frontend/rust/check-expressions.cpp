@@ -388,7 +388,7 @@ Type *Checker::check_field(Expression *e)
                             v.fields[i].visibility);
             return program.field_type(t, v, i);
         }
-    } else if (t->is(Type::Kind::Unknown)) {
+    } else if (t->is_open()) {
         unit.error(e->at, "E0282", "type annotations needed");
         return types.unknown();
     }

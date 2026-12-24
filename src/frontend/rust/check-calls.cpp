@@ -401,7 +401,7 @@ Type *Checker::check_call(Expression *e, Type *expected)
     }
     for (Expression *item : e->items)
         check(item, nullptr);
-    if (!t->is(Type::Kind::Unknown)) {
+    if (!t->is_open()) {
         Spelled spelled(types, t);
         unit.error(e->at, "E0618", "expected function, found `%s`",
                    spelled.c_str());
