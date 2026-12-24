@@ -532,6 +532,12 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("pointer-inductions", 18)},
+    /* what a loop does not change of an index goes to the address's base, so that the counter alone
+       is left for the next row (vir/pass/loop-bases.cpp) */
+    {.name = "loop-bases",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("loop-bases", 10)},
     /* a loop counter's scaled value (an array walk's byte offset) a counter of its own, as
        clang's loop strength reduction does (vir/pass/induction-offsets.cpp) */
     {.name = "induction-offsets",

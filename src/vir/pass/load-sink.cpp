@@ -9,7 +9,8 @@
  *     v5 = x86dot v3, v7, v4                        v5 = x86dot v3, v7, v4
  *
  * With it moves what stands between: an instruction of the target that has one operand (the
- * broadcast above), and the pointer addition that only this load reads.  Several operands of
+ * broadcast above), and the pointer addition that only this load reads, with what makes it an
+ * indexed address: the scaling of its index, the addition under a displacement.  Several operands of
  * one instruction are placed in the order it reads them, so the last is next to it.
  *
  * A vector loaded in one type and read in another (a cast between) is loaded in that.
@@ -68,6 +69,25 @@ bool is_arithmetic(const vir::Insn &in)
     default:
         return false;
     }
+}
+
+/* v is folded into the address that `sum` makes: the index times 2, 4 or 8, or the indexed pointer
+   that a displacement is added to */
+bool is_part_of_address(const vir::Function *f, uint32_t v,
+                        const vir::Insn &sum)
+{
+    const vir::Insn &in = f->insns[v];
+    const vir::Insn &by = f->insns[in.b];
+
+    if (sum.op != vir::Op::Ptradd)
+        return false;
+    if (in.op == vir::Op::Ptradd)
+        return sum.a == v && sum.b < f->constant_count;
+    if (sum.b != v || by.op != vir::Op::Iconst || by.c)
+        return false;
+    if (in.op == vir::Op::Shl)
+        return by.b <= 3;
+    return in.op == vir::Op::Mul && by.b <= 8 && std::has_single_bit(by.b);
 }
 
 /* in is a vector loaded as another type */
@@ -240,8 +260,9 @@ bool load_sink_run(vir::Function *f, vir::PassContext *ctx)
                 /* (a vector of constants is in memory too) */
                 if (!is_arithmetic(reads))
                     continue;
-            } else if (in.op != vir::Op::Ptradd || reads.op != vir::Op::Load ||
-                       !reader[to]) {
+            } else if (!reader[to] || ((in.op != vir::Op::Ptradd ||
+                                        reads.op != vir::Op::Load) &&
+                                       !is_part_of_address(f, v, reads))) {
                 continue;
             }
             reader[v] = to;

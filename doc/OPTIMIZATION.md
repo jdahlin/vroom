@@ -217,6 +217,8 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    (`induction-offsets`), where the index does not overflow and the offset takes its place, or the
    size is none that an address multiplies by.  `hoist-loop-loads-early` runs before it, for a
    bound that is loaded (`i < s->n`).
+   What a loop does not change of an index is added to the base in front of it (`loop-bases`), so that
+   the counter alone is left; read with several scales that addresses have, it is one 64-bit counter.
    `simplify` makes a choice written with a mask, `(t & m) | (e & ~m)`, one `vbitsel` (the mask's
    complement and three operations otherwise), and an `and` where one side is zero, at every
    vector width (`vir/pass/simplify/lanes.cpp`, `mask_choice_simplify`).

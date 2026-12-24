@@ -29,7 +29,8 @@
  *  - i32: `ext.4s i` and its scaled values, when i does not overflow: its add is nsw, or c is 1 and
  *    `i < N` holds in the loop.  N may then be any value from outside the loop (`i < count`), and
  *    the compare reads N*S made in the preheader.  Only when i goes and has one scale, or a
- *    scale is none of an address's 1, 2, 4 and 8.
+ *    scale is none of an address's 1, 2, 4 and 8; when i goes and has several of those, they stay
+ *    as they are, scales of one counter of 64 bits (S = 1).
  * h gets a parameter o_S: i64, zext(init) * S from P, o_S + c*S from L.  It holds i * S at every
  * point h dominates, so each of those values reads it.  For an i32 counter whose only other readers
  * are its add (read only by L's br) and that compare (read only by the brif), i goes: the compare
@@ -75,6 +76,7 @@ struct Counter {
     uint32_t scale_count;
     bool
         drop; /* i and its add go, the compare reads the first scale's offset */
+    bool widen_only; /* the only scale is 1: the scaled values stay */
 };
 
 bool ind_constant(const vir::Function *f, uint32_t v, uint64_t *k)
@@ -141,7 +143,7 @@ uint32_t ind_scale_slot(Counter *counter, uint64_t s)
 
 bool ind_scale_fits(const Counter *counter, uint64_t s)
 {
-    return s && (!counter->narrow || s < IND_SCALE_MAX);
+    return s && !counter->widen_only && (!counter->narrow || s < IND_SCALE_MAX);
 }
 
 /* i32: whether the header's compare bounds i where L runs so that add i, c does not wrap */
@@ -278,7 +280,7 @@ bool ind_scale_is_free(uint64_t scale)
     return scale <= 8 && std::has_single_bit(scale);
 }
 
-/* a counter whose bound is not known wins when it goes and one offset takes its place, or when a scale is
+/* a counter whose bound is not known, or of 64 bits, wins when it goes and one offset takes its place, or when a scale is
    no address's: else its widening and a free scale are as short as an offset more */
 bool ind_pays(const Counter &counter)
 {
@@ -423,8 +425,15 @@ bool ind_counter(vir::Function *f, uint32_t h, uint32_t pre, uint32_t latch,
                                            ind_never_overflows(f, counter));
     if (counter->narrow && !counter->bounded)
         return false;
-    return ind_uses_classify(f, counter) &&
-           (!counter->signed_only || ind_pays(*counter));
+    if (!ind_uses_classify(f, counter))
+        return false;
+    /* (a 64-bit counter stays, as does a scale that an address has) */
+    if (!counter->narrow)
+        return ind_pays(*counter);
+    if (!counter->signed_only || ind_pays(*counter))
+        return true;
+    counter->widen_only = true;
+    return counter->drop && ind_uses_classify(f, counter) && counter->drop;
 }
 
 uint32_t ind_constant_insert(vir::Editor &ed, uint64_t k, uint32_t at)
