@@ -916,6 +916,9 @@ struct Storage {
         /* LaidOutClass's, of Microsoft's layout */
         bool ends_with_empty : 1 = false;
         bool leads_with_empty : 1 = false;
+        /* Class::is_empty (before it is laid out), Class::is_structural */
+        bool empty : 1 = false;
+        bool structural : 1 = false;
         /* a member's declaration was refused: its layout is not known */
         bool member_refused : 1 = false;
         /* a member-declaration declared nothing, or not all it says */
@@ -934,6 +937,9 @@ struct Storage {
            program declared (known: found once) */
         bool plain_known : 1 = false;
         bool plain : 1 = false;
+        /* Class::is_default_constructible (known: found once) */
+        bool default_constructible_known : 1 = false;
+        bool default_constructible : 1 = false;
         /* [class.dtor]/7, /15: its destructor, or one that it calls, is
            deleted or not public: its uses are checked */
         bool restricted_destructor : 1 = false;

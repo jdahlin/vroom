@@ -9,6 +9,7 @@
 #pragma once
 
 #include "../../context/context.h"
+#include "../../model/index-set.h"
 #include "../../syntax/syntax.h"
 
 namespace cplusplus::sema2
@@ -25,6 +26,36 @@ enum class LookupFor : uint8_t {
     Qualifier,
     /* [basic.lookup.udir]/1: "only namespace names are considered" */
     Namespace,
+};
+
+/* [basic.lookup.argdep]/2: the scopes a call's argument types are associated
+   with, each once, in the order they are found */
+class AssociatedScopes
+{
+  public:
+    explicit AssociatedScopes(Scratch &scratch) : list(scratch)
+    {
+    }
+    /* whether `scope` was not among them */
+    bool add(Scope scope)
+    {
+        if (!known.insert(scope.index()))
+            return false;
+        list.append(scope);
+        return true;
+    }
+    uint32_t size() const
+    {
+        return list.size();
+    }
+    Scope operator[](uint32_t i) const
+    {
+        return list[i];
+    }
+
+  private:
+    ScratchFrame<Scope> list;
+    IndexSet<ScopeIndex> known;
 };
 
 class NameLookup
@@ -82,7 +113,7 @@ class NameLookup
        associated namespaces `set`, with the inline namespaces around and
        in it, transitively (each one added is an associated namespace the
        rule applies to in turn) */
-    static void associated_namespace(Scope region, ScratchFrame<Scope> &set);
+    static void associated_namespace(Scope region, AssociatedScopes &set);
     /* two declarations of one entity: a C language linkage function's or
        variable's in two namespaces ([dcl.link]/6), two typedef-names of
        one type */
@@ -106,15 +137,29 @@ class NameLookup
         Scope region;
         Scope appears_in;
     };
+    struct Nominations {
+        explicit Nominations(Scratch &scratch) : list(scratch)
+        {
+        }
+        ScratchFrame<Nominated> list;
+        IndexSet<ScopeIndex> known;
+    };
+    /* the introductions found, one for each entity */
+    struct Found {
+        explicit Found(Scratch &scratch) : list(scratch)
+        {
+        }
+        ScratchFrame<Declaration> list;
+        IndexSet<DeclarationIndex> targets;
+    };
     /* the namespaces the using-directives of `region` nominate, and
        (/4: "is transitive") theirs, into `nominated`; `directive`: the
        namespace the first directive is in */
-    void nominations(Scope directive, Scope region,
-                     ScratchFrame<Nominated> &nominated);
+    void nominations(Scope directive, Scope region, Nominations &nominated);
     /* the introductions of `name` that `region` and its inline namespace
        set declare and the lookup considers, each entity once */
-    void collect(Scope region, Name name, ScratchFrame<Declaration> &found);
-    void add(Declaration introduction, ScratchFrame<Declaration> &found);
+    void collect(Scope region, Name name, Found &found);
+    void add(Declaration introduction, Found &found);
     /* [namespace.udir]/6: `found` as one result, or an ambiguity */
     Analysed<LookupResult> together(const ScratchFrame<Declaration> &found,
                                     Name name, Location at);

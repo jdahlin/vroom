@@ -106,7 +106,8 @@ static bool standard_layout(Class c)
         with_members++;
     for (BaseClass base : c.bases()) {
         standard = standard && base.base.is_standard_layout();
-        if (has_data_members(base.base))
+        /* (asked of a standard-layout class alone: a tree of bases) */
+        if (standard && has_data_members(base.base))
             with_members++;
     }
     return standard && with_members <= 1 && !repeated_base(c) &&
@@ -260,6 +261,32 @@ static bool literal_class(Class c, const ClassProperties &found)
     return members == literal;
 }
 
+static bool structural(Type type)
+{
+    if (auto reference = type.as_reference())
+        return reference->is_lvalue();
+    if (auto c = type.as_class())
+        return c->is_structural();
+    return !type.is_void() && !type.as_array() && !type.as_function_type();
+}
+
+/* [temp.param]/7: "a literal class type with the following properties: all
+   base classes and non-static data members are public and non-mutable and
+   the types of all bases classes and non-static data members are structural
+   types or (possibly multi-dimensional) array thereof" */
+static bool structural_class(Class c, const ClassProperties &found)
+{
+    bool all = found.constexpr_destructor;
+    for (BaseClass base : c.bases())
+        all = all && base.access == MemberAccess::Public &&
+              base.base.is_structural();
+    for (Declaration d : c.members())
+        if (auto member = d.as_data_member())
+            all = all && member->member_access() == MemberAccess::Public &&
+                  !member->is_mutable() && structural(member->element_type());
+    return all;
+}
+
 /* [class.default.ctor]/3: "A default constructor is trivial if it is not
    user-provided and if": /3.1 no virtual functions and no virtual base
    classes, /3.2 the direct bases' are, /3.3 no default member initializer
@@ -373,6 +400,7 @@ void ClassCompletion::complete(Class defined)
         .nothrow_destruction = nothrow_destruction(defined),
     };
     found.literal = literal_class(defined, found);
+    found.structural = structural_class(defined, found);
     defined.record_properties(context, found);
 }
 

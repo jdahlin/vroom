@@ -25,35 +25,6 @@ namespace
 
 using Base = ConstantAddress::Base;
 
-/* /7: "a literal class type with the following properties: all base
-   classes and non-static data members are public and non-mutable and the
-   types of all bases classes and non-static data members are structural
-   types or (possibly multi-dimensional) array thereof" */
-bool is_structural(Class c);
-
-bool is_structural(Type type)
-{
-    if (auto reference = type.as_reference())
-        return reference->is_lvalue();
-    if (auto c = type.as_class())
-        return is_structural(*c);
-    return !type.is_void() && !type.as_array() && !type.as_function_type();
-}
-
-bool is_structural(Class c)
-{
-    bool structural = c.has_constexpr_destructor();
-    for (BaseClass base : c.bases())
-        structural = structural && base.access == MemberAccess::Public &&
-                     is_structural(base.base);
-    for (Declaration d : c.members())
-        if (auto member = d.as_data_member())
-            structural =
-                structural && member->member_access() == MemberAccess::Public &&
-                !member->is_mutable() && is_structural(member->element_type());
-    return structural;
-}
-
 /* the values of an object, subobject by subobject in the order of
    Variable::parameter_object() */
 class ObjectValues
@@ -144,7 +115,7 @@ Checked TemplateRules::structural(Type type, Location at)
         return context.ill_formed(
             at, "temp.param",
             "non-type template parameter has incomplete type '{}'", type);
-    if (!is_structural(*c))
+    if (!c->is_structural())
         return context.ill_formed(at, "temp.param",
                                   "type '{}' of non-type template parameter "
                                   "is not a structural type",

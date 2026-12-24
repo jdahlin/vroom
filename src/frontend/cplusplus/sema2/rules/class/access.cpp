@@ -185,6 +185,12 @@ Optional<MemberAccess> AccessRules::as_member_of(Class n, Class owner,
         return declared;
     Optional<MemberAccess> best;
     for (BaseClass edge : n.bases()) {
+        /* (nothing is more accessible; a base without `owner` tells
+           nothing) */
+        if (best == MemberAccess::Public)
+            break;
+        if (!(edge.base == owner) && !edge.base.derives_from(owner))
+            continue;
         auto inner = as_member_of(edge.base, owner, declared);
         if (!inner || *inner == MemberAccess::Private)
             continue;
@@ -246,15 +252,16 @@ bool AccessRules::named_accessible(const Site &r, Declaration member,
     auto access = as_member_of(naming, owner, member.member_access());
     if (access && granted(r, *access, naming, object))
         return true;
-    uint32_t through = 0;
+    bool through = false;
     for (BaseClass edge : naming.bases()) {
         bool reaches = Declaration(edge.base) == Declaration(owner) ||
                        edge.base.derives_from(owner);
-        through += static_cast<uint32_t>(
-            reaches && granted(r, edge.access, naming, Optional<Class>()) &&
-            named_accessible(r, member, edge.base, object));
+        through =
+            through ||
+            (reaches && granted(r, edge.access, naming, Optional<Class>()) &&
+             named_accessible(r, member, edge.base, object));
     }
-    return through != 0;
+    return through;
 }
 
 /* [class.access.base]/4: "A base class B of N is accessible at R, if" ...
@@ -271,13 +278,13 @@ bool AccessRules::is_base_accessible(const Site &r, Class derived,
     auto invented = as_member_of(derived, base, MemberAccess::Public);
     if (invented && granted(r, *invented, derived, Optional<Class>()))
         return true;
-    uint32_t through = 0;
+    bool through = false;
     for (BaseClass edge : derived.bases())
-        through += static_cast<uint32_t>(
-            edge.base.derives_from(base) &&
-            granted(r, edge.access, derived, Optional<Class>()) &&
-            is_base_accessible(r, edge.base, base));
-    return through != 0;
+        through =
+            through || (edge.base.derives_from(base) &&
+                        granted(r, edge.access, derived, Optional<Class>()) &&
+                        is_base_accessible(r, edge.base, base));
+    return through;
 }
 
 static const char *spelled(MemberAccess access)
