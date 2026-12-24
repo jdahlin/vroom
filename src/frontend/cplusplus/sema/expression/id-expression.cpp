@@ -1274,7 +1274,8 @@ bool SemanticAnalysis::evaluated_in_default()
 {
     if (init_capture_in_default)
         return unevaluated == 0;
-    return unevaluated == default_argument_unevaluated && !current_lambda();
+    return unevaluated == default_argument_unevaluated &&
+           (!current_lambda() || lambdas.size() == default_argument_lambdas);
 }
 
 AnalysisResult SemanticAnalysis::class_member_value(SyntaxRef n, TokenIndex t,

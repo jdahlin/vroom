@@ -223,11 +223,16 @@ void SemanticAnalysis::implicit_deduction_guides(TemplateRef ct)
     const FunctionTemplate c = rec;
     if (!c.definition || !c.definition.is(SyntaxKind::ClassSpecifier))
         return;
-    for (uint32_t i = 0; i < c.parameter_count; i++)
-        if (template_parameter_is_pack(c.first_parameter + i) ||
-            entity_table[template_parameters_of(c)[i]].kind ==
-                Entity::Kind::TemplateEntity)
+    /* (not of a template with a template template parameter or a pack of
+       values) */
+    for (uint32_t i = 0; i < c.parameter_count; i++) {
+        const Entity::Kind kind =
+            entity_table[template_parameters_of(c)[i]].kind;
+        if (kind == Entity::Kind::TemplateEntity ||
+            (template_parameter_is_pack(c.first_parameter + i) &&
+             kind != Entity::Kind::TypedefName))
             return;
+    }
     auto members = c.definition.class_specifier().member_specification();
     for (SyntaxElement mem : members.elements()) {
         size_t unsupported_before = unsupported.size();
@@ -366,6 +371,9 @@ AnalysisResult SemanticAnalysis::implicit_guide_member(TemplateRef ct,
         if (entity_table[pe].kind == Entity::Kind::TypedefName) {
             a.kind = TemplateArgument::KindT::Type;
             a.type = entity_table[pe].type;
+            if (template_parameter_is_pack(c.first_parameter + i))
+                a.type = QualifiedType::make(
+                    type_table.pack_expansion_of(a.type), cv_none);
         } else {
             a.kind = TemplateArgument::KindT::Value;
             a.type = entity_table[pe].type;

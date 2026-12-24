@@ -535,8 +535,14 @@ SemanticAnalysis::implicit_member_access(TokenIndex at, sema::FieldOrFunction e,
         m = object;
         return AnalysisResult::WellFormed;
     }
-    if ((!function_state.this_entity && !in_declarator_with_this()) ||
-        !of_current) {
+    /* (a lambda-expression in a static member function: the closure's this
+       is not the class's, [expr.prim.lambda.closure]/12) */
+    bool without_this =
+        !function_state.this_entity && !in_declarator_with_this();
+    if (Optional<LambdaContext &> l = current_lambda())
+        without_this = without_this || (!l->enclosing_this.unqualified() &&
+                                        !in_declarator_with_this());
+    if (without_this || !of_current) {
         /* [class.static.mfct]/1: an overload set containing both non-static
            and static member functions can still be called without `this`
            (overload resolution selects the static overloads) */

@@ -1971,7 +1971,8 @@ class Parser
        ([dcl.ambig.res]/2); with cast, only when a cast-expression can
        follow.  True: the three are added.  False: nothing is, and the
        parse has failed if what the tokens are is a later step's to say. */
-    bool parenthesized_type_id(bool cast);
+    /* sized_operand: of sizeof or alignof */
+    bool parenthesized_type_id(bool cast, bool sized_operand = false);
     bool cast_expression_follows();
 
     /* ---- [expr.prim] to [expr.comma], [expr.const] */

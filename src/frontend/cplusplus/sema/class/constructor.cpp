@@ -5091,6 +5091,11 @@ AnalysisResult SemanticAnalysis::class_conversion(SyntaxRef n, sema::Class c,
                 n, "expr.type.conv",
                 "a type conversion with neither an expression-list nor braces");
         }
+        /* [over.over]/1: an overload set, whose function the constructor's
+           parameter chooses */
+        if (arguments.size() == 1 && as_written.size() == 1 &&
+            arguments[0].overload_name)
+            VTRY_SET(r, target_expression(as_written[0], type, arguments[0]));
         Optional<const OwnedArray<SyntaxElement> &> lists;
         if (!as_written.empty())
             lists = as_written;

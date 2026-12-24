@@ -1162,10 +1162,6 @@ E	23:17-23:34	lvalue	const int
 E	23:17-23:39	prvalue	bool	1
 E	23:22-23:27	-
 E	23:38-23:39	prvalue	int	2
-E	24:17-24:34	lvalue	const int
-E	24:17-24:39	prvalue	bool	1
-E	24:22-24:27	-
-E	24:38-24:39	prvalue	int	1
 @	SemaTemplate/constraints.cpp	-std=c++20 -DDEPENDENT_OR
 D	11:40	const bool
 D	12:39	const bool
@@ -1191,10 +1187,6 @@ E	23:17-23:34	lvalue	const int
 E	23:17-23:39	prvalue	bool	1
 E	23:22-23:27	-
 E	23:38-23:39	prvalue	int	2
-E	24:17-24:34	lvalue	const int
-E	24:17-24:39	prvalue	bool	1
-E	24:22-24:27	-
-E	24:38-24:39	prvalue	int	1
 @	SemaTemplate/constructor-template.cpp	-std=gnu++17
 D	19:6	void (int, float)
 D	113:6	void ()

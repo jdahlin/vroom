@@ -1613,10 +1613,13 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
             else if (function_name)
                 mf = home.value().scope().bound(
                     tokens.identifier(function_name));
+            /* ([temp.explicit]/11: nor is one whose constraints are not
+               satisfied instantiated with its class) */
             if (mf && entity_table[mf].kind == Entity::Kind::Function &&
                 !entity_table[mf].details().next_overload &&
-                entity_table[mf].details().explicitly_instantiated ==
-                    EntityDetails::InstantiationKind::Specialization)
+                (entity_table[mf].details().explicitly_instantiated ==
+                     EntityDetails::InstantiationKind::Specialization ||
+                 constraint_unsatisfied_now(function_of(mf.value()))))
                 return AnalysisResult::WellFormed;
         }
     }

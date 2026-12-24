@@ -35661,6 +35661,8 @@ D	21:24	const std::nullptr_t
 D	22:14	int
 E	14:30-14:37	prvalue	std::nullptr_t
 E	21:30-21:37	prvalue	std::nullptr_t
+E	23:3-23:4	lvalue	void (std::nullptr_t, ...)
+E	23:3-29:4	prvalue	void
 E	24:5-24:12	prvalue	std::nullptr_t
 E	25:5-25:12	prvalue	std::nullptr_t
 E	25:14-25:16	lvalue	std::nullptr_t
@@ -35669,6 +35671,7 @@ E	26:5-26:36	prvalue	std::nullptr_t
 E	26:33-26:35	lvalue	std::nullptr_t
 E	27:5-27:6	lvalue	std::nullptr_t ()
 E	27:5-27:8	prvalue	std::nullptr_t
+E	28:5-28:63	-
 E	28:40-28:62	prvalue	void *
 E	28:59-28:61	prvalue	int *
 E	28:60-28:61	lvalue	int
@@ -35682,6 +35685,8 @@ D	21:24	const std::nullptr_t
 D	22:14	int
 E	14:30-14:37	prvalue	std::nullptr_t
 E	21:30-21:37	prvalue	std::nullptr_t
+E	23:3-23:4	lvalue	void (std::nullptr_t, ...)
+E	23:3-29:4	prvalue	void
 E	24:5-24:12	prvalue	std::nullptr_t
 E	25:5-25:12	prvalue	std::nullptr_t
 E	25:14-25:16	lvalue	std::nullptr_t
@@ -35690,6 +35695,7 @@ E	26:5-26:36	prvalue	std::nullptr_t
 E	26:33-26:35	lvalue	std::nullptr_t
 E	27:5-27:6	lvalue	std::nullptr_t ()
 E	27:5-27:8	prvalue	std::nullptr_t
+E	28:5-28:63	-
 E	28:40-28:62	prvalue	void *
 E	28:59-28:61	prvalue	int *
 E	28:60-28:61	lvalue	int
@@ -35703,6 +35709,8 @@ D	21:24	const std::nullptr_t
 D	22:14	int
 E	14:30-14:37	prvalue	std::nullptr_t
 E	21:30-21:37	prvalue	std::nullptr_t
+E	23:3-23:4	lvalue	void (std::nullptr_t, ...)
+E	23:3-29:4	prvalue	void
 E	24:5-24:12	prvalue	std::nullptr_t
 E	25:5-25:12	prvalue	std::nullptr_t
 E	25:14-25:16	lvalue	std::nullptr_t
@@ -35711,6 +35719,7 @@ E	26:5-26:36	prvalue	std::nullptr_t
 E	26:33-26:35	lvalue	std::nullptr_t
 E	27:5-27:6	lvalue	std::nullptr_t ()
 E	27:5-27:8	prvalue	std::nullptr_t
+E	28:5-28:63	-
 E	28:40-28:62	prvalue	void *
 E	28:59-28:61	prvalue	int *
 E	28:60-28:61	lvalue	int
@@ -35724,6 +35733,8 @@ D	21:24	const std::nullptr_t
 D	22:14	int
 E	14:30-14:37	prvalue	std::nullptr_t
 E	21:30-21:37	prvalue	std::nullptr_t
+E	23:3-23:4	lvalue	void (std::nullptr_t, ...)
+E	23:3-29:4	prvalue	void
 E	24:5-24:12	prvalue	std::nullptr_t
 E	25:5-25:12	prvalue	std::nullptr_t
 E	25:14-25:16	lvalue	std::nullptr_t
@@ -35732,6 +35743,7 @@ E	26:5-26:36	prvalue	std::nullptr_t
 E	26:33-26:35	lvalue	std::nullptr_t
 E	27:5-27:6	lvalue	std::nullptr_t ()
 E	27:5-27:8	prvalue	std::nullptr_t
+E	28:5-28:63	-
 E	28:40-28:62	prvalue	void *
 E	28:59-28:61	prvalue	int *
 E	28:60-28:61	lvalue	int
@@ -35745,6 +35757,8 @@ D	21:24	const std::nullptr_t
 D	22:14	int
 E	14:30-14:37	prvalue	std::nullptr_t
 E	21:30-21:37	prvalue	std::nullptr_t
+E	23:3-23:4	lvalue	void (std::nullptr_t, ...)
+E	23:3-29:4	prvalue	void
 E	24:5-24:12	prvalue	std::nullptr_t
 E	25:5-25:12	prvalue	std::nullptr_t
 E	25:14-25:16	lvalue	std::nullptr_t
@@ -35753,6 +35767,7 @@ E	26:5-26:36	prvalue	std::nullptr_t
 E	26:33-26:35	lvalue	std::nullptr_t
 E	27:5-27:6	lvalue	std::nullptr_t ()
 E	27:5-27:8	prvalue	std::nullptr_t
+E	28:5-28:63	-
 E	28:40-28:62	prvalue	void *
 E	28:59-28:61	prvalue	int *
 E	28:60-28:61	lvalue	int
@@ -35766,6 +35781,8 @@ D	21:24	const std::nullptr_t
 D	22:14	int
 E	14:30-14:37	prvalue	std::nullptr_t
 E	21:30-21:37	prvalue	std::nullptr_t
+E	23:3-23:4	lvalue	void (std::nullptr_t, ...)
+E	23:3-29:4	prvalue	void
 E	24:5-24:12	prvalue	std::nullptr_t
 E	25:5-25:12	prvalue	std::nullptr_t
 E	25:14-25:16	lvalue	std::nullptr_t
@@ -35774,6 +35791,7 @@ E	26:5-26:36	prvalue	std::nullptr_t
 E	26:33-26:35	lvalue	std::nullptr_t
 E	27:5-27:6	lvalue	std::nullptr_t ()
 E	27:5-27:8	prvalue	std::nullptr_t
+E	28:5-28:63	-
 E	28:40-28:62	prvalue	void *
 E	28:59-28:61	prvalue	int *
 E	28:60-28:61	lvalue	int

@@ -1373,6 +1373,13 @@ SemanticAnalysis::constraint_concept(sema::Scope scope, TokenIndex i) const
         e = constraint_member(scope, i);
     if (e && concept_of(e))
         return e;
+    /* a member of a class around the constraint is no concept
+       ([temp.concept]/3): one of the name declared after the constraint,
+       which is looked up again where the template is used, does not hide the
+       concept there ([basic.scope.pdecl]/1) */
+    if (e && !scope.is_global() &&
+        entity_table[scope].kind == Entity::Kind::ClassType)
+        return constraint_concept(scope.parent(), i);
     return {};
 }
 
@@ -1480,6 +1487,41 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
     sema::Scope scope =
         argument_scope(ft.first_parameter, ft.parameter_count, values.data(),
                        declared_or_none(template_lexical_outer(ft)));
+    /* [over.match.class.deduct]/1.1: the constraints of a guide made from a
+       constructor template are written in the class, where its name is the
+       injected-class-name ([temp.local]/1), of a specialization that has to
+       satisfy the class template's own first */
+    uint32_t own_parameters = ft.parameter_count;
+    if (ft.implicit_guide)
+        own_parameters = function_templates[ft.guide_of].parameter_count;
+    bool names_class = false;
+    for (uint32_t i = own_parameters; i < ft.parameter_count; i++) {
+        TemplateParameterParts x;
+        if (!template_parameter_form(
+                template_parameter_nodes[ft.first_parameter + i], x) ||
+            !x.constraint)
+            continue;
+        const SyntaxRef q = x.constraint;
+        for (TokenIndex t = q.first_token(); t < q.end_token(); t++)
+            names_class = names_class ||
+                          tokens.identifier(t) == entity_table[ft.entity].name;
+    }
+    if (names_class) {
+        OwnedArray<TemplateArgument> class_values;
+        for (uint32_t i = 0; i < own_parameters; i++)
+            class_values.append(values[i]);
+        VTRY(checked, template_constraints_satisfied(ft.guide_of, class_values,
+                                                     satisfied));
+        if (!satisfied)
+            return AnalysisResult::WellFormed;
+        Optional<sema::Declared> guided;
+        VTRY(named,
+             instantiate_class(ft.declaration, ft.guide_of, class_values.data(),
+                               own_parameters, guided));
+        if (guided)
+            entity_table.bind(scope, entity_table[ft.entity].name,
+                              guided.value());
+    }
     for (uint32_t i = 0; i < ft.parameter_count && satisfied; i++) {
         SyntaxRef p = template_parameter_nodes[ft.first_parameter + i];
         TemplateParameterParts x;

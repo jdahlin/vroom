@@ -6046,6 +6046,9 @@ class SemanticAnalysis
     OwnedArray<sema::Function> default_argument_needed;
     /* the unevaluated depth of the default argument analysed (0: none) */
     unsigned default_argument_unevaluated = 0;
+    /* the lambda-expressions the call that uses it is in (a default argument
+       instantiated at the call): not in the default argument */
+    size_t default_argument_lambdas = 0;
     /* ... and the substitution depth there: a template's declaration
        substituted inside the argument (a constructor's constraints in its
        overload resolution) uses nothing the argument does */
@@ -6125,7 +6128,7 @@ class SemanticAnalysis
        are analysed for (an integer, enumeration or pointer of 1, 2, 4 or 8
        bytes, which the code generator reads and writes with one
        instruction); 0 for any other */
-    TypeIndex atomic_class_value_type(QualifiedType t) const;
+    TypeIndex atomic_moved_value_type(QualifiedType t) const;
     TypeIndex atomic_value_type(QualifiedType t) const;
     AnalysisResult atomic_value_check(SyntaxRef n, QualifiedType value);
     /* whether e (analysed as m, of type __float128) is an object's name or
@@ -6767,7 +6770,6 @@ class SemanticAnalysis
                                       OwnedArray<SyntaxElement> &out);
     AnalysisResult init_capture(InitCapture n, LambdaContext &l,
                                 CaptureRecord &record);
-    void enclosing_captures_before(LambdaContext &l, size_t own_end);
     /* the current lambda's init-captures' variables, bound in its
        function parameter scope */
     AnalysisResult bind_init_captures(sema::Scope scope);
@@ -6794,7 +6796,7 @@ class SemanticAnalysis
        capture's member ([expr.prim.lambda.capture]/11) */
     bool captured_by_name(sema::VariableOrBinding e);
     bool reference_entity(sema::VariableOrBinding e) const;
-    bool names_nonstatic_member(sema::Declared e) const;
+    bool names_nonstatic_member(sema::Declared e);
     AnalysisResult captured_entity(TokenIndex t, sema::VariableOrBinding e,
                                    ExpressionMeaning &m, bool &deferred,
                                    bool &plain);
@@ -6836,6 +6838,7 @@ class SemanticAnalysis
     AnalysisResult parenthesized(SyntaxRef n, ExpressionMeaning &m);
     /* [expr.unary] */
     AnalysisResult unary(SyntaxRef n, ExpressionMeaning &m);
+    bool parenthesized_type_name(SyntaxElement e, QualifiedType &type);
     AnalysisResult size_of(SyntaxRef n, bool alignment, ExpressionMeaning &m,
                            bool data_size = false);
     AnalysisResult pack_size(SyntaxRef n, ExpressionMeaning &m);
@@ -8387,6 +8390,7 @@ class SemanticAnalysis
     /* a specialization of std::initializer_list */
     bool list_initializer_list(QualifiedType t) const;
     /* the X of a std::initializer_list<X> */
+    bool takes_initializer_list(QualifiedType function) const;
     bool initializer_list_element(QualifiedType t,
                                   QualifiedType &element) const;
     bool initializer_names_nothing(SyntaxRef init) const;
@@ -10445,6 +10449,9 @@ class SemanticAnalysis
     TypeIndex
     dependent_specialization(sema::TemplateName t,
                              const OwnedArray<TemplateArgument> &arguments);
+    bool mixed_pack_alias(TemplateRef at,
+                          const OwnedArray<TemplateArgument> &arguments,
+                          uint32_t mixed, TypeIndex &type);
     AnalysisResult
     alias_template_specialization(SyntaxRef id, TemplateRef at,
                                   const OwnedArray<TemplateArgument> &arguments,
@@ -11342,7 +11349,7 @@ class SemanticAnalysis
     /* [temp.over]/1: the usable function templates (indices plus one) of
        a held name, in declaration order */
     void function_template_overloads(Optional<sema::Declared> held_declared,
-                                     OwnedArray<TemplateRef> &out) const;
+                                     OwnedArray<TemplateRef> &out);
     /* [temp.over]/1 with [namespace.def]/7: the non-template functions a
        call of a held name weighs, its own (template_name_functions) and,
        for a namespace's name, those of the name in each namespace of the
@@ -12007,6 +12014,9 @@ class SemanticAnalysis
        parameter or return type: clang prints the typedef-name or alias the
        source used there (std::string), which a canonical type does not keep */
     bool pretty_sugar_lost = false;
+    /* the specialization whose template parameters' names are spelled as their
+       arguments: a function around the one __PRETTY_FUNCTION__ names */
+    Optional<sema::Function> pretty_substituted;
     /* __PRETTY_FUNCTION__'s characters per function, made where the
        analysis meets it (keep_pretty_function) */
     struct PrettyText {
@@ -12214,6 +12224,18 @@ class SemanticAnalysis
     uint32_t token_identifier(TokenIndex i) const
     {
         return tokens.identifier(i);
+    }
+    SourcePosition token_position(TokenIndex i) const
+    {
+        return tokens.position(i);
+    }
+    /* where class c is defined, its class-key; no file name if it is not */
+    SourcePosition class_definition_position(sema::Class c) const
+    {
+        if (c.index().index() >= class_definitions.size() ||
+            !class_definitions[c])
+            return {};
+        return tokens.files.position(class_definitions[c]);
     }
     /* whether token i is a name after a :: */
     bool token_is_qualified(TokenIndex i) const;
@@ -13150,8 +13172,8 @@ class SemanticAnalysis
         OwnedArray<sema::Function> functions;
         OwnedArray<TemplateRef> templates;
     };
-    bool function_set_at(TokenIndex at, FunctionSet &out) const;
-    bool named_function_set(SyntaxElement e, FunctionSet &out) const;
+    bool function_set_at(TokenIndex at, FunctionSet &out);
+    bool named_function_set(SyntaxElement e, FunctionSet &out);
     /* [basic.lookup.argdep]/2: a template-id argument naming function
        templates: the types whose associated entities it adds (each
        template's function type, its type template arguments); at, the
@@ -13161,21 +13183,21 @@ class SemanticAnalysis
                                     TokenIndex &at, bool &one_specialization);
     /* ... that f names in the namespace or class c (entity 0: the global
        namespace) */
-    bool global_function_set(SyntaxElement id, FunctionSet &out) const;
+    bool global_function_set(SyntaxElement id, FunctionSet &out);
     bool scoped_function_set(Optional<sema::Declared> c_declared, TokenIndex at,
-                             FunctionSet &out) const;
+                             FunctionSet &out);
     /* ... that N::f names, N the identifier at token qualifier */
     sema::Declared named_scope(sema::Declared e) const;
     bool qualified_function_set(TokenIndex qualifier, TokenIndex at,
-                                FunctionSet &out) const;
+                                FunctionSet &out);
     /* ... that A::B::f names: the plain names before it, outermost first */
     bool qualifier_chain_function_set(const TokenIndex *names, size_t count,
-                                      TokenIndex at, FunctionSet &out) const;
+                                      TokenIndex at, FunctionSet &out);
     /* the token before at is a :: after a name */
     bool is_scope_operator_before(TokenIndex at) const;
     /* an operand that is such a name, kept as the overload set it is
        (m.overload_name); false if it is none */
-    bool overload_set_operand(SyntaxElement e, ExpressionMeaning &m) const;
+    bool overload_set_operand(SyntaxElement e, ExpressionMeaning &m);
     /* [over.over]/1-5: the function of the set whose type is ft (the
        function type of the target): none, one (a function, or a function
        template and the arguments deduced, [temp.deduct.funcaddr]) or
@@ -13190,12 +13212,12 @@ class SemanticAnalysis
                                      Optional<sema::Class> member_class = {});
     /* the function type FT of the target of a function pointer, function
        reference, pointer to member function or function type */
-    bool
-    function_target(QualifiedType target, QualifiedType &ft,
-                    Optional<Optional<sema::Class> &> member_class = {}) const;
+    bool function_target(QualifiedType target, QualifiedType &ft,
+                         Optional<Optional<sema::Class> &> member_class = {});
     /* [over.ics.scs]: the overload set a converted to the parameter */
     ConversionSequence overload_set_sequence(const ExpressionMeaning &a,
-                                             QualifiedType parameter);
+                                             QualifiedType parameter,
+                                             bool user_defined);
     /* [temp.deduct.funcaddr]/1: the arguments of a function template
        deduced from the type of the function whose address is taken */
     AnalysisResult

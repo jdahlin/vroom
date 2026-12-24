@@ -2917,8 +2917,10 @@ bool SemanticAnalysis::nested_class_awaits(sema::Class c, SyntaxRef declaration,
     auto head = only.class_specifier().class_head();
     if (!head || head.size() != 2 || !head.identifier())
         return false;
+    /* (a member class that is no union is defined at its first use:
+       define_deferred_member_class) */
     StandardKeyword key = leading_keyword(head);
-    if (!is_class_key(key))
+    if (key != StandardKeyword::Union)
         return false;
     uint32_t self = c.name();
     bool own_type = false;
@@ -2956,7 +2958,7 @@ bool SemanticAnalysis::nested_class_awaits(sema::Class c, SyntaxRef declaration,
     entity_table[e].linkage_of_name = c.linkage_of_name();
     entity_table[e].type = QualifiedType::make(
         type_table.of_entity(Type::Kind::ClassType, e), cv_none);
-    entity_table[e].union_ = key == StandardKeyword::Union;
+    entity_table[e].union_ = true;
     entity_table[e].access = access;
     entity_table.bind(c, name, e);
     return true;
@@ -3641,11 +3643,17 @@ AnalysisResult SemanticAnalysis::member_declarators(
             return anonymous_union_member(c, n, s, access);
         /* [class.nest]/1: a nested class's definition, or its declaration
            ([class.nest]/3) */
-        if (plain && seq.size() == 1)
-            for (SyntaxElement only : seq.elements())
-                if (only.is(SyntaxKind::ClassSpecifier,
-                            SyntaxKind::ElaboratedTypeSpecifier))
-                    return AnalysisResult::WellFormed;
+        bool nested = false, other = false;
+        for (SyntaxElement part : seq.elements())
+            if (part.is(SyntaxKind::ClassSpecifier,
+                        SyntaxKind::ElaboratedTypeSpecifier))
+                nested = true;
+            else if (!part.is(SyntaxKind::GnuAttributeSpecifier))
+                other = true;
+        /* ([ext:gnu_attributes] those after the '}' are the class's:
+           struct H { ... } __attribute__((packed));) */
+        if (plain && nested && !other)
+            return AnalysisResult::WellFormed;
         /* a nested class, an anonymous union */
         return not_supported_because(
             n, "class.mem",

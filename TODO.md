@@ -1786,7 +1786,6 @@ in `src/test/cxx/run` (or the suite named) that compiles and passes.
 - `int f(auto x);` defined as `int f(auto &&x)` is accepted until it is used;
   so is an out-of-class definition whose trailing requires-clause differs.
 - noescape as a part of function types; GNU `__attribute__((noescape))`.
-- An alias template given a pack expansion among other arguments.
 - `__attribute__((suppress))` before a statement; `vector_size` on a qualified
   name is refused.
 - Unions with a 32-byte vector, and a struct of one with an empty
@@ -1794,4 +1793,18 @@ in `src/test/cxx/run` (or the suite named) that compiles and passes.
   (`src/test/abi`, `src/test/cxx/abi`).
 - C: `struct { V8 a; int : 5; }` and a union of a 16-byte vector with a leading
   unnamed bit-field are passed unlike clang (`src/test/abi`).
-- 16-byte atomics.
+- An alias template given a pack expansion before arguments of its own:
+  `A<P..., char>` of `template <class X, class... T> using A`.
+- 16-byte atomics: an implicit read or an assignment of an `_Atomic` object
+  (refused; the builtins that move one call libatomic, those that compute on
+  an `__int128` are refused).
+- `[&j] { up(j); }`, a lambda without `this` in a non-static member function
+  that calls a static overload of a set with non-static ones.
+- `Z::V` of an opaque alias's member type in a cast or a local declaration is
+  kept as tokens.
+- `T *t[1]` with `T` an unexpanded pack in a data member is accepted; clang
+  rejects it ([temp.variadic]/7).
+- `std::views::common` over `take_while` with libstdc++ 15: a noexcept operand
+  at `bits/stl_iterator.h:2212` is refused.
+- `decltype(o)::I{}`: a braced functional cast after a decltype's
+  nested-name-specifier is kept as tokens ([expr.type.conv]).

@@ -492,29 +492,6 @@ AnalysisResult SemanticAnalysis::pack_capture(SyntaxRef n, LambdaContext &l,
  * (bind_init_captures).  The member is initialized as the variable would
  * be; a name of the variable designates the member (named_entity).
  */
-/*
- * [expr.prim.lambda.capture]/6: an init-capture's initializer is in the
- * context of the lambda-expression, so a local it names is captured by
- * the enclosing lambda (captured_entity, while lambda l is not on the
- * stack yet).  Those captures were appended after l's own, from
- * own_end: they go before l's, which start after them.
- */
-void SemanticAnalysis::enclosing_captures_before(LambdaContext &l,
-                                                 size_t own_end)
-{
-    size_t moved = lambda_captures.size() - own_end;
-    if (!moved)
-        return;
-    OwnedArray<CaptureRecord> enclosing;
-    for (size_t k = own_end; k < lambda_captures.size(); k++)
-        enclosing.append(lambda_captures[k]);
-    for (size_t k = own_end; k-- > l.first_capture;)
-        lambda_captures[k + moved] = lambda_captures[k];
-    for (size_t k = 0; k < moved; k++)
-        lambda_captures[l.first_capture + k] = enclosing[k];
-    l.first_capture += static_cast<uint32_t>(moved);
-}
-
 AnalysisResult SemanticAnalysis::init_capture(InitCapture n, LambdaContext &l,
                                               CaptureRecord &record)
 {
@@ -564,7 +541,14 @@ AnalysisResult SemanticAnalysis::init_capture(InitCapture n, LambdaContext &l,
         entity_table[v].type = type;
         InitializedValue value;
         AnalysisResult r = AnalysisResult::WellFormed;
-        size_t own_end = lambda_captures.size();
+        /* /6: the initializer is in the context of the lambda-expression, so
+           a local or this in it is the enclosing lambda's to capture: l's
+           own captures are off the list meanwhile, and go behind what it
+           appends */
+        OwnedArray<CaptureRecord> own;
+        for (size_t c = l.first_capture; c < lambda_captures.size(); c++)
+            own.append(lambda_captures[c]);
+        lambda_captures.resize(l.first_capture);
         {
             ScopedValue deduced(declaration_deduced, QualifiedType());
             ScopedValue variable(deducing_variable, as_variable(v));
@@ -577,7 +561,9 @@ AnalysisResult SemanticAnalysis::init_capture(InitCapture n, LambdaContext &l,
             r = deduced_initializer(first_element(n.elements(i + 1)),
                                     variable_of(v), type, value);
         }
-        enclosing_captures_before(l, own_end);
+        l.first_capture = lambda_captures.size();
+        for (const CaptureRecord &c : own)
+            lambda_captures.append(c);
         if (r != AnalysisResult::WellFormed)
             return r;
         QualifiedType member = type;
@@ -988,7 +974,7 @@ bool SemanticAnalysis::odr_use_in_statement(
  * generic lambda may choose it.  [impl.clang] any of them captures this,
  * whatever its parameters are.
  */
-bool SemanticAnalysis::names_nonstatic_member(sema::Declared e) const
+bool SemanticAnalysis::names_nonstatic_member(sema::Declared e)
 {
     bool member = false;
     for (sema::Declared overload : overloads_of(e))
