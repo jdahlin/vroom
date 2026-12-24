@@ -579,10 +579,13 @@ used_again(Context &context, Expression made, bool same)
 void Substitution::mark_objects(Expression pattern, Expression made)
 {
     Location at = pattern.where();
+    /* (a new-expression destroys no object, and a constructor the class
+       declares makes its subobjects where it is defined) */
+    bool of_new = new_initializer && *new_initializer == pattern;
     if (made.is_prvalue())
-        if (auto c = made.type().as_class())
-            context.mark_constructed(
-                *c, at, !(new_initializer && *new_initializer == pattern));
+        if (auto c = made.type().as_class();
+            c && !(of_new && c->is_constructed_elsewhere()))
+            context.mark_constructed(*c, at, !of_new);
     switch (made.kind()) {
     case ExpressionKind::New: {
         /* [expr.new]/24: the destructor is potentially invoked for the

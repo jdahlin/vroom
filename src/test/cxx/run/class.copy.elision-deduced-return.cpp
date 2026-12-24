@@ -1,7 +1,8 @@
 /* cxx-run-flags: -std=c++23 */
 /* cxx-run-xfail: TODO.md R24-86, the old analysis deduces an lvalue */
 /* [class.copy.elision]/3 (P2266R3): the implicitly movable operand of a return statement is an xvalue,
-   also to the deduction of the return type; a captured variable of an enclosing function is not one */
+   also to the deduction of the return type; a captured variable of an enclosing function
+   and a structured binding are none */
 struct M {
     int v;
     M(int i) : v(i) {}
@@ -19,6 +20,23 @@ auto &&lvalue(M &m) { return m; }
 auto by_value(M &&m) { return m; }
 template <class T> decltype(auto) forwarding(T &&t) { return (t); }
 auto generic = [](auto &&x) -> auto && { return x; };
+
+struct Two {
+    int a, b;
+};
+Two two;
+auto &&bound()
+{
+    auto &[a, b] = two;
+    return a;
+}
+decltype(auto) bound_parenthesized()
+{
+    auto &[a, b] = two;
+    return (b);
+}
+static_assert(same<decltype(bound()), int &>);
+static_assert(same<decltype(bound_parenthesized()), int &>);
 
 extern M m;
 static_assert(same<decltype(reference(M(1))), M &&>);

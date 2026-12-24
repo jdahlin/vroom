@@ -832,6 +832,10 @@ bool InitializationRules::is_implicitly_movable(Expression operand)
     auto v = operand.declaration()->as_variable();
     if (!v || v->storage_duration() != StorageDuration::Automatic)
         return false;
+    /* ([dcl.struct.bind]: a structured binding is no variable, but a name of
+       part of one, which may be anyone's) */
+    if (v->binding())
+        return false;
     if (auto reference = v->type().as_reference())
         return !reference->is_lvalue() &&
                !reference->referred().as_function_type() &&

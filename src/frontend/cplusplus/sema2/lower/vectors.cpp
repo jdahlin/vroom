@@ -1123,8 +1123,9 @@ bool VectorLowering::operation(Expression e, const Vector &out)
         if (select_registers(out, from, (*e.arguments().begin()).type(), c, as))
             return true;
         for (uint32_t i = 0; i < out.lanes; i++) {
-            Value lane = load(from[0], i);
-            Value zero = constant(from[0].lane, 0);
+            /* (signed: the sign bit chooses in unsigned lanes too) */
+            Value lane = load_as(from[0], as, i);
+            Value zero = constant(as, 0);
             Vector to = out;
             to.lane = as;
             store(to, i,

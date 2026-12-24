@@ -155,6 +155,12 @@ by its effect, whoever found it and however sure it is.
   (`B = n<U...>()`) is a hard error.
 - [ ] **R24-94 [P, reviewer] sema2: an exception that leaves a `noexcept` function destroys its locals** before
   `std::terminate`; clang destroys none (its parameters are left alone).
+- [ ] **R24-95 [P, reviewer] sema2 instantiates destructors clang does not, or later than it**: `new A()` instantiates a
+  member's destructor (and `new A{}` outside templates does not, where clang does); `delete p` of a class with virtual
+  functions instantiates these; `void configure(int, Options = {});` is refused when a member of `Options` is a
+  `std::unique_ptr<Impl>` of an incomplete class.
+- [ ] **R24-96 [P, reviewer] sema2: an aggregate that is part of an element of a constexpr array is not seen as under
+  construction** by a constructor of one of its members.
 - What `sema2` lacks before it can be the default: debug information, and the rest of
   `doc/PLAN-sema2-migration.md`, "Switching".
 
