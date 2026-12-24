@@ -329,6 +329,11 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
      .vir = vir::pass_find("slot-halves", 11)}, /* vir/pass/slot-halves.cpp */
+    /* ... and 16 bytes written as vectors and read by lanes */
+    {.name = "slot-lanes",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
+     .vir = vir::pass_find("slot-lanes", 10)}, /* vir/pass/slot-lanes.cpp */
     /* simplifying can free a slot's address (an inlined call's pointer argument parked as an
        integer comes back as i2p(p2i $slot)), and aggregate-copy, vector-elements and
        slot-address-loads make slots promotable: promote again, on VIR; its row then drops the slots it emptied */
