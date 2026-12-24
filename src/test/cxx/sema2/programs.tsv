@@ -1218,6 +1218,7 @@ expr.prim.fold-class-operands	compiles
 expr.prim.fold-comma-class	compiles
 expr.prim.id-lambda-static-unevaluated	compiles
 expr.prim.id.qual-operator-assign-beside-template	compiles
+expr.prim.lambda-closure-owner	compiles
 expr.prim.lambda-default-argument-member	compiles
 expr.prim.lambda.attributes	compiles
 expr.prim.lambda.capture-generic-lambda-names-this-by-member-template	compiles

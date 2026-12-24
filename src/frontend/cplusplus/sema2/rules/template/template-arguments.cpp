@@ -977,6 +977,12 @@ TemplateRules::aliased_type(Template of,
         return Optional<Type>();
     Substitution substitution(context, at, of.depth(), arguments);
     (void)enclose(of, substitution);
+    /* [impl.clang]: a closure type written in a member's is of the class, one
+       in a namespace's of the function that names the alias */
+    Scope in = context.scope();
+    if (of.scope().kind() == ScopeKind::Class)
+        in = of.scope();
+    EnteredScope around(context, in);
     if (!alias)
         return substitution.type(*pattern->as_type_alias());
     auto made = substitution.type_keeping(*pattern->as_type_alias(), *alias);

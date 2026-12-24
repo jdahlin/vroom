@@ -1581,7 +1581,9 @@ DeclarationRules::variable_defined(SyntaxElement id, Type type,
         initialized_variable(object, type, *declared, deduced.initial);
     /* [abi:closure-types]: "the initializers of inline or templated
        variables" */
-    if (initialized && declared->is_inline())
+    bool constexpr_member =
+        declared->is_constexpr() && context.scope().kind() == ScopeKind::Class;
+    if (initialized && (declared->is_inline() || constexpr_member))
         context.closures_written_in(closures, *declared, 0);
     if (!initialized)
         return initialized.failure();

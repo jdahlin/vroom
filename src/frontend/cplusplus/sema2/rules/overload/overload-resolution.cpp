@@ -804,6 +804,9 @@ Analysed<Optional<Function>> OverloadResolution::best_operator(Attempt &attempt)
     if (Checked deduced = DeclarationRules(context).return_deduced(at, chosen);
         !deduced)
         return deduced.failure();
+    /* (one defined for its return type alone gets no symbol) */
+    if (context.within.unevaluated)
+        return found;
     auto of = chosen.object_class();
     auto in = context.enclosing_function();
     bool in_deferred = in &&

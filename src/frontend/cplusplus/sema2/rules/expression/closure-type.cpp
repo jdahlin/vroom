@@ -10,6 +10,7 @@
  */
 #include "../class/class-completion.h"
 #include "lambda.h"
+#include "../../context/expression-nodes.h"
 #include "../../context/specializations.h"
 #include "../class/special-members.h"
 #include "../initialization/initialization.h"
@@ -164,6 +165,10 @@ Analysed<Expression> LambdaRules::instantiated(Location at, Closure from,
             return defined.failure();
         published.instantiation(*function, Instantiation::Defined);
     }
+    /* ([temp.alias]/2: with arguments that are another template's
+       parameters, a pattern itself) */
+    if (substitution.gives_dependent())
+        return new (context) LambdaNode(at, made_class);
     ClassCompletion(context).complete(made_class);
     ScratchFrame<Expression> values(context.scratch);
     for (Optional<CaptureIndex> c = closure.first_capture(); c;
@@ -203,6 +208,36 @@ LambdaRules::instantiated_body(Function call, Optional<LambdaBody &> outer)
                       .introducer = Declaration(closure.type()).where(),
                       .capture_default = closure.capture_default(),
                       .constexpr_ = closure.is_written_constexpr()};
+}
+
+bool Substitution::gives_dependent() const
+{
+    for (uint32_t i = 0; i < arguments.size(); i++)
+        if (context.is_dependent(arguments[i]))
+            return true;
+    for (const Level &level : outers)
+        for (TemplateArgument argument : level.arguments.arguments())
+            if (context.is_dependent(argument))
+                return true;
+    return false;
+}
+
+/* [expr.prim.lambda.closure]/1: the "unique" type of the lambda-expression
+   whose closure type in the template is `pattern`, made already: a
+   typedef-name's, named again in this instance or in a member of its class */
+Optional<Class> Substitution::closure_of(Closure pattern) const
+{
+    for (const Instance &current : instances) {
+        if (current.pattern == pattern.type()) {
+            if (current.instance.closure()->element() == element)
+                return current.instance;
+        } else if (Declaration(pattern.type()).scope() ==
+                   current.pattern.members()) {
+            if (auto made = context.closure_in(current.instance, pattern))
+                return made;
+        }
+    }
+    return none_value;
 }
 
 /* [temp.inst]: `closure` is made in this substitution: it keeps the arguments

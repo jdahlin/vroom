@@ -1002,6 +1002,9 @@ class Substitution
        the instance's specialization becomes current too */
     Checked member_specialization(Declaration named);
     void instantiates_closure(Closure closure);
+    Optional<Class> closure_of(Closure pattern) const;
+    /* whether an argument is made of another template's parameters */
+    bool gives_dependent() const;
     /* [temp.mem]/1: a member template of a class template's
        specialization: the class's parameters, of depth `outer_depth`,
        replaced by `outer_arguments` too */

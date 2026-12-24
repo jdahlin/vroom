@@ -535,12 +535,19 @@ Analysed<Expression> Substitution::fold(Expression pattern)
         return context.not_yet(at, "temp.variadic",
                                "a fold of a pack partly expanded");
     ScratchFrame<Expression> elements(context.scratch);
+    for (uint32_t i = 0; i < expanding->count; i++)
+        elements.append(repeated);
     for (uint32_t i = 0; i < expanding->count; i++) {
-        Restore<Optional<uint32_t>> at_element(element, i);
+        /* ([impl.clang]: a right fold's are made, and their closure types
+           numbered, from the last) */
+        uint32_t which = i;
+        if (!operation.left)
+            which = expanding->count - 1 - i;
+        Restore<Optional<uint32_t>> at_element(element, which);
         auto one = expression(repeated);
         if (!one)
             return one.failure();
-        elements.append(*one);
+        elements.set(which, *one);
     }
     if (elements.empty() && init)
         return *init;

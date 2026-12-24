@@ -571,10 +571,12 @@ Analysed<Variable> TemplateRules::instantiate_variable(
     Deeper deeper(context.instantiation_depth);
     Substitution substitution(context, pattern.where(), from.depth(), kept);
     (void)enclose(of, substitution);
+    ClosureIndex closures = context.next_closure();
     Type type = pattern.type();
     Optional<Expression> converted;
     if (pattern.declared_type().has_placeholder() ||
         pattern.declared_type().as_deduced_class()) {
+        EnteredScope around(context, of.scope());
         auto found = substitution.deduced(pattern);
         if (!found)
             return found.failure();
@@ -606,6 +608,8 @@ Analysed<Variable> TemplateRules::instantiate_variable(
          .thread_ = pattern.thread_storage()});
     published.add(of, written, made);
     context.instantiated_from(made, pattern);
+    /* (a placeholder's type is deduced from the initializer above) */
+    context.closures_written_in(closures, made, 0);
     /* (a template defined after this use: [temp.point]/7) */
     if (!made.is_defined()) {
         context.used_instantiations.append(

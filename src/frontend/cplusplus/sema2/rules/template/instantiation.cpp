@@ -721,9 +721,11 @@ Checked TemplateRules::instantiate_definition(Variable used, Variable pattern)
             context.initialize_variable(used, **made);
         return done;
     }
+    ClosureIndex closures = context.next_closure();
     auto value = substitution.expression(*initializer);
     if (!value)
         return value.failure();
+    context.closures_written_in(closures, used, 0);
     Expression initial = *value;
     /* [dcl.array]/7, [dcl.init.aggr]/9: an array of unknown bound has the
        bound its initializer gives it */
@@ -2247,6 +2249,7 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
            member functions, member classes, scoped member enumerations,
            static data members, member templates, and friends" */
         EnteredScope body(context, made.members());
+        ClosureIndex closures = context.next_closure();
         /* (each member is instantiated, after a failure too: one not made
            is refused by name, and its class may lack it) */
         Failures failed;
@@ -2284,6 +2287,8 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
             }
         }
         failed.add(instantiate_using_enums(pattern, previous, none_value));
+        /* [impl.clang]: those of its members' types are numbered in it */
+        context.closures_written_in(closures, made, 0);
         if (failed)
             return failed.failed();
         if (Checked used =
@@ -3077,6 +3082,7 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
         Optional<Type> type;
         AliasAlignment named;
         Optional<Expression> converted_initializer;
+        ClosureIndex closures = context.next_closure();
         if (variable->declared_type().has_placeholder()) {
             auto deduced = substitution.deduced(*variable);
             if (!deduced)
@@ -3144,6 +3150,7 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
             value = substitution.expression(*initializer);
         if (!value)
             return value.failure();
+        context.closures_written_in(closures, declared, 0);
         Expression initial = *value;
         /* [dcl.init]/17: copy-initialized (the pattern's conversion was to
            a dependent type) */

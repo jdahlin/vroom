@@ -155,6 +155,10 @@ void Context::capture_expands(CaptureIndex at)
 
 Optional<Function> Context::closure_function() const
 {
+    /* (an instantiation asked for in a body, a class's or a variable's, is
+       in the scope of its template) */
+    if (!current.function())
+        return none_value;
     auto function = enclosing_function();
     Optional<DeclarationIndex> index;
     if (function)
@@ -162,6 +166,15 @@ Optional<Function> Context::closure_function() const
     if (within.instantiates_argument && index == within.argument_used_in)
         return none_value;
     return function;
+}
+
+Optional<Class> Context::closure_in(Class instance, Closure pattern) const
+{
+    for (const ClosureRecord &record : storage.closures)
+        if (record.pattern == pattern.index() &&
+            record.context == instance.index())
+            return Class(storage, record.type);
+    return none_value;
 }
 
 ClosureIndex Context::next_closure() const

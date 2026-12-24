@@ -88,7 +88,7 @@ static Optional<Declaration> local_class(Declaration entity)
     if (local)
         if (auto c = local->as_class(); c && c->is_closure()) {
             auto within = c->closure()->context();
-            if (within && within->as_data_member())
+            if (within && (within->as_data_member() || within->as_class()))
                 return local_class(*within);
             return none_value;
         }
@@ -409,7 +409,8 @@ void Mangler::closure_type_name(Closure closure)
     }
     /* [impl.clang] (the ABI's later <closure-prefix>): in the initializer of
        a variable or data member, its name and M */
-    if (auto entity = closure.context(); !entity->as_function()) {
+    if (auto entity = closure.context();
+        !entity->as_function() && !entity->as_class()) {
         /* (a variable template's specialization: its arguments too) */
         source_name(entity->name());
         if (auto variable = entity->as_variable())
@@ -1310,6 +1311,8 @@ static Scope enclosing_region(Declaration entity)
     if (!c || !c->is_closure())
         return entity.scope();
     auto within = c->closure()->context();
+    if (within && within->as_class())
+        return within->as_class()->members();
     if (within && !within->as_function())
         return within->scope();
     /* (in a default argument outside a class: no context of its own, so the

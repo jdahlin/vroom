@@ -407,6 +407,25 @@ Template:
 - **Class**: B (a second lowering of what the first had right).
 - **Structure**: shape and run suites run on both analyses while both exist.
 
+### 2026-12-24 Each unit has its own copy of a template's closure variable (sema2)
+- **Symptom**: a variable whose type is a closure type written in a template was local to
+  the object file, so two units that count in it count apart.
+- **Reduced**:
+  ```c++
+  template <int V> struct Holds { static inline auto next = [n = V]() mutable { return ++n; }; };
+  int f() { return Holds<3>::next(); }  // _ZN5HoldsILi3EE4nextE: b, clang has V
+  ```
+- **Root cause**: a closure type was given the function being analysed as its context, also
+  when that function only asked for the instantiation of a class or variable.  A closure
+  type of an ordinary function is of one unit, and so is a variable of that type.
+- **Why nothing caught it**: one unit runs the same either way, and the two symbol lists
+  that showed it had been written from sema2's own output.
+- **Fix and test**: `Context::closure_function` asks the scope,
+  `cxx/run/expr.prim.lambda-closure-owner.cpp` (its symbols are clang's; without the fix
+  the variables are local).
+- **Class**: A (the current function and the current scope can disagree).
+- **Structure**: the closure's context follows from its scope alone.
+
 ### 2026-12-24 Every index of a shuffle is 0 when it is a function's value
 - **Symptom**: none in a project; a new test of all shuffle sizes failed 7518 lanes at
   every level, and on main as well.
