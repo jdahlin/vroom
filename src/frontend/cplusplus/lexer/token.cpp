@@ -67,12 +67,25 @@ Token Lexer::convert_from(const PreprocessingToken &pp,
     return out;
 }
 
-/* (written in place, in the caller's slot: a token built on the stack and
-   returned in two registers waited on its narrow bit-field stores) */
+/* OPTIMIZATION: written in place, in the caller's slot, and its bit-fields
+   together: they share a word, and one set after another in memory each
+   waits for the store before it, as does whoever reads the token next */
 void Lexer::convert_from_into(Token &out, const PreprocessingToken &pp,
                               const SpellingSource &source)
 {
-    out.take(pp);
+    Token made;
+    made.take(pp);
+    if (pp.kind == PreprocessingTokenKind::PreprocessingOpOrPunc) {
+        /* [lex.operators]/1: "Each operator-or-punctuator is converted to a
+           single token in translation phase 7"; a preprocessing-operator
+           (# ##) outside a directive has no token form */
+        made.kind = TokenKind::OperatorOrPunctuator;
+        made.op_or_punc = preprocessing_op_or_punc_primary(pp.op_or_punc);
+        out = made;
+        return;
+    }
+    if (pp.kind != PreprocessingTokenKind::Identifier)
+        out = made;
     OwnedBuffer spelling_buffer;
     switch (pp.kind) {
     case PreprocessingTokenKind::Identifier: {
@@ -97,11 +110,13 @@ void Lexer::convert_from_into(Token &out, const PreprocessingToken &pp,
         }
         PreprocessingOpOrPunc op{};
         if (k >= 0 && keyword_is_alternative_representation(k, &op)) {
-            out.kind = TokenKind::OperatorOrPunctuator;
-            out.op_or_punc = op;
+            made.kind = TokenKind::OperatorOrPunctuator;
+            made.op_or_punc = op;
+            out = made;
         } else if (k >= 0) {
-            out.kind = TokenKind::Keyword;
-            out.keyword = static_cast<int16_t>(k);
+            made.kind = TokenKind::Keyword;
+            made.keyword = static_cast<int16_t>(k);
+            out = made;
             /* [lex.bool]/1: "The Boolean literals are the keywords false and
                true." */
             /* [lex.nullptr]/1: the pointer literal is the keyword */
@@ -130,8 +145,9 @@ void Lexer::convert_from_into(Token &out, const PreprocessingToken &pp,
                 out.value_known = true;
             }
         } else {
-            out.kind = TokenKind::Identifier;
-            out.identifier = pp.identifier;
+            made.kind = TokenKind::Identifier;
+            made.identifier = pp.identifier;
+            out = made;
         }
         break;
     }
@@ -189,13 +205,6 @@ void Lexer::convert_from_into(Token &out, const PreprocessingToken &pp,
         }
         out.literal = LiteralKind::UserDefinedLiteral;
         own_value(out).ud_suffix_offset = pp.ud_suffix_offset;
-        break;
-    case PreprocessingTokenKind::PreprocessingOpOrPunc:
-        /* [lex.operators]/1: "Each operator-or-punctuator is converted to a
-           single token in translation phase 7"; a preprocessing-operator
-           (# ##) outside a directive has no token form */
-        out.kind = TokenKind::OperatorOrPunctuator;
-        out.op_or_punc = preprocessing_op_or_punc_primary(pp.op_or_punc);
         break;
     case PreprocessingTokenKind::EndOfFile:
         out.kind = TokenKind::EndOfFile;

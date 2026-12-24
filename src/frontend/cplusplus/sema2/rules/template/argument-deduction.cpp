@@ -642,7 +642,11 @@ bool TemplateRules::deduce_from_overloads(Type parameter, Expression set,
         /* ([ext:gnu_attributes]: no address to take) */
         if (f.first_sized_parameter())
             continue;
-        Type a = context.type_of(f);
+        auto named = ExpressionRules(context).needed_type(set.where(), f);
+        /* (reported) */
+        if (!named)
+            return false;
+        Type a = *named;
         if (of)
             a = context.member_pointer_to(Type::of_class(*of), a);
         else if (!to_function)

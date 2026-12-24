@@ -637,58 +637,65 @@ void BackEnd::align(Symbol object, uint32_t alignment)
     cc::ast_builder_symbol_align(&unit, object.reference(), alignment);
 }
 
-void BackEnd::contents(Symbol object, const uint8_t *bytes, uint32_t size,
-                       CheckedSpan<const cc::RawRelocation> relocations)
+/* the bytes of `symbol`, with the addresses as the unit's relocations */
+void BackEnd::raw_data(uint32_t symbol, CheckedSpan<const uint8_t> bytes,
+                       CheckedSpan<const StoredAddress> addresses)
 {
-    /* (zeros need no bytes: .bss) */
-    bool zero = relocations.empty();
-    for (uint32_t i = 0; zero && i < size; i++)
-        zero = bytes[i] == 0;
-    if (!zero)
-        cc::ast_builder_symbol_raw_data(&unit, object.reference(), bytes, size,
-                                        relocations.data(), relocations.size());
+    relocations.resize(0);
+    for (const StoredAddress &stored : addresses)
+        relocations.append({.offset = stored.offset,
+                            .reference = stored.symbol.reference(),
+                            .addend = stored.addend,
+                            .size = 8,
+                            .image_relative = false});
+    cc::ast_builder_symbol_raw_data(&unit, symbol, bytes.data(), bytes.size(),
+                                    relocations.data(), relocations.size());
 }
 
-Symbol BackEnd::defined_data(const char *name, size_t length,
-                             const uint8_t *bytes, uint32_t size,
-                             uint32_t alignment,
-                             CheckedSpan<const cc::RawRelocation> relocations,
-                             ObjectLinkage linkage, bool kept)
+void BackEnd::contents(Symbol object, CheckedSpan<const uint8_t> bytes,
+                       CheckedSpan<const StoredAddress> addresses)
+{
+    /* (zeros need no bytes: .bss) */
+    bool zero = addresses.empty();
+    for (uint32_t i = 0; zero && i < bytes.size(); i++)
+        zero = bytes[i] == 0;
+    if (!zero)
+        raw_data(object.reference(), bytes, addresses);
+}
+
+void BackEnd::contents(Symbol object, const ObjectData &data)
+{
+    contents(object, {data.bytes.data(), data.bytes.size()},
+             {data.addresses.data(), data.addresses.size()});
+}
+
+Symbol BackEnd::defined_data(const OwnedBuffer &name, const ObjectData &data,
+                             uint32_t alignment, ObjectLinkage linkage,
+                             bool kept)
+{
+    return defined_contents(name.data(), name.size(), data, alignment, true,
+                            linkage, kept);
+}
+
+Symbol BackEnd::defined_contents(const char *name, size_t length,
+                                 const ObjectData &data, uint32_t alignment,
+                                 bool constant, ObjectLinkage linkage,
+                                 bool kept)
 {
     int storage = 0;
     uint32_t flags = 0;
     object_linkage(linkage, storage, flags);
     if (kept)
         flags &= ~static_cast<uint32_t>(cc::AstSymbolFlagLinkonce);
-    cc::AstQualifiedType type = cc::ast_builder_type_qualified(
-        &unit, bytes_type(unit, size), cc::AstQualifierConst);
-    uint32_t s = cc::ast_builder_symbol(&unit, cc::AstSymbolVariable, name,
-                                        length, type, storage, flags, 0);
-    cc::ast_builder_symbol_align(&unit, s, alignment);
-    cc::ast_builder_symbol_raw_data(&unit, s, bytes, size, relocations.data(),
-                                    relocations.size());
-    cc::ast_builder_toplevel(&unit, s);
-    return Symbol(s);
-}
-
-Symbol
-BackEnd::defined_contents(const char *name, size_t length, const uint8_t *bytes,
-                          uint32_t size, uint32_t alignment,
-                          CheckedSpan<const cc::RawRelocation> relocations,
-                          bool constant, ObjectLinkage linkage)
-{
-    int storage = 0;
-    uint32_t flags = 0;
-    object_linkage(linkage, storage, flags);
-    cc::AstQualifiedType type = bytes_type(unit, size);
+    cc::AstQualifiedType type = bytes_type(unit, data.bytes.size());
     if (constant)
         type =
             cc::ast_builder_type_qualified(&unit, type, cc::AstQualifierConst);
     uint32_t s = cc::ast_builder_symbol(&unit, cc::AstSymbolVariable, name,
                                         length, type, storage, flags, 0);
     cc::ast_builder_symbol_align(&unit, s, alignment);
-    cc::ast_builder_symbol_raw_data(&unit, s, bytes, size, relocations.data(),
-                                    relocations.size());
+    raw_data(s, {data.bytes.data(), data.bytes.size()},
+             {data.addresses.data(), data.addresses.size()});
     cc::ast_builder_toplevel(&unit, s);
     return Symbol(s);
 }

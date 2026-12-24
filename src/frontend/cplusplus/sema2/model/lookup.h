@@ -31,7 +31,7 @@ class LookupEntry
     {
         return {*home, at};
     }
-    Declaration target() const;
+    inline Declaration target() const;
     /* [namespace.udecl]/1, [enum.udecl]/2: a using-declaration's */
     bool is_using() const
     {
@@ -70,7 +70,7 @@ class LookupResult
       public:
         Iterator() = default;
         /* the entity found (an introduction's target) */
-        Declaration operator*() const;
+        inline Declaration operator*() const;
         LookupEntry entry() const;
         Iterator &operator++();
         friend bool operator==(const Iterator &a, const Iterator &b)
@@ -97,7 +97,7 @@ class LookupResult
     LookupResult() : found(none_value)
     {
     }
-    Iterator begin() const;
+    inline Iterator begin() const;
     Iterator end() const
     {
         return {{}, none_value, none_value};
@@ -107,13 +107,16 @@ class LookupResult
         return !found;
     }
     /* the first entity found (in declaration order), if any */
-    [[nodiscard]] Optional<Declaration> first() const;
+    [[nodiscard]] inline Optional<Declaration> first() const;
     /* whether some are non-static member functions, or templates of them
        ([over.call.func]/3: called through (*this)) */
     [[nodiscard]] bool has_non_static_member_function() const;
     /* whether each is a function or a function template (or another
        template) */
     [[nodiscard]] bool all_functions() const;
+    /* the function found, when it is all that is: no template nor made
+       again by an instantiation, and called for no object */
+    [[nodiscard]] Optional<Function> only_function() const;
     /* the first as it was found */
     [[nodiscard]] Optional<LookupEntry> first_entry() const
     {
@@ -126,6 +129,19 @@ class LookupResult
     [[nodiscard]] Optional<BaseUsing> base_using() const;
     /* the scope where the lookup stopped, if it found anything */
     [[nodiscard]] Optional<Scope> scope() const;
+    /* [basic.lookup.unqual]: the declarations are of several scopes that a
+       using-directive or an inline namespace joins */
+    [[nodiscard]] bool of_several_scopes() const
+    {
+        return several;
+    }
+    /* `d`, a visible member of its scope of this name that was declared
+       after those before it in the scope, is among those found */
+    [[nodiscard]] bool declares(Declaration d) const
+    {
+        return found && !several && d.scope() == found->scope() &&
+               (!bound || d.index().precedes(*bound));
+    }
     /* [temp.dep.candidate]: of these, the declarations made before
        `limit` (the lookup as it was at a template's definition) */
     [[nodiscard]] LookupResult declared_before(DeclarationIndex limit) const;
@@ -141,7 +157,7 @@ class LookupResult
     }
     /* [class.access.base]/5: "This naming class is the class in which the
        member name was looked up and found." */
-    [[nodiscard]] Optional<Class> naming() const;
+    [[nodiscard]] inline Optional<Class> naming() const;
     void named_in(Class c);
     /* [temp.local]/4: "A lookup that finds an injected-class-name can
        result in an ambiguity in certain cases (for example, if it is found

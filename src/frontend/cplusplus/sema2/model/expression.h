@@ -650,9 +650,9 @@ class Expression : public Handle<ExpressionIndex>
        appended to the table */
     Expression(const ExpressionNode *made);
     /* [expr.type]: the expression's type */
-    Type type() const;
+    inline Type type() const;
     /* [basic.lval]/1 */
-    ValueCategory category() const;
+    inline ValueCategory category() const;
     bool is_lvalue() const
     {
         return category() == ValueCategory::Lvalue;
@@ -661,14 +661,14 @@ class Expression : public Handle<ExpressionIndex>
     {
         return category() == ValueCategory::Prvalue;
     }
-    ExpressionKind kind() const;
+    inline ExpressionKind kind() const;
     /* Has lowering already tried and failed to fold this expression? */
     bool lowering_nonconstant() const;
     /* [over.match.oper]/2, [expr.ass]/1: a call written as an assignment
        operator: its right operand is evaluated first */
     bool right_first() const;
     /* where it was written */
-    Location where() const;
+    inline Location where() const;
     /* [expr.prim.literal]: an integer literal's value */
     ConstantValue value() const;
     /* a Constant's value: a scalar's, a ConstantAddress of a pointer or a
@@ -779,7 +779,7 @@ class Expression : public Handle<ExpressionIndex>
     bool names_reference_parameter() const;
     /* a Dependent's form, its operator (as DependentForm says), its
        operands */
-    DependentForm dependent_form() const;
+    inline DependentForm dependent_form() const;
     uint8_t dependent_operator() const;
     /* a DependentMember's or DependentScopeName's name as written, a
        DependentName type */
@@ -795,6 +795,11 @@ class Expression : public Handle<ExpressionIndex>
     /* [temp.dep.candidate]: the first declaration made after its
        template's definition */
     DeclarationIndex unresolved_before() const;
+    /* [basic.lookup.qual]: the one function that qualified lookup of an
+       UnresolvedName or a DependentScopeName found
+       (LookupResult::only_function), its call dependent on the arguments
+       alone */
+    Optional<Function> only_function() const;
     Expression dependent_object() const;
     /* an OverloadSet's functions and function templates, the explicit
        template arguments (the first template's written specialization),

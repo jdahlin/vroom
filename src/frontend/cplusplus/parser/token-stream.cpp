@@ -100,19 +100,21 @@ bool TokenStream::rebuilds_as(const PreprocessingToken &first,
     return first.ud_suffix_offset == ud && first.op_or_punc == t.op_or_punc;
 }
 
-/* the next token, the pragmas before it acted on */
-pp::CxxToken TokenStream::read_c()
+/* the next token, the pragmas before it acted on.  (OPTIMIZATION: into the
+   caller's place: a copy of a token just written, its fields read two at a
+   time, waits for their stores) */
+void TokenStream::read_c(pp::CxxToken &t)
 {
-    pp::CxxToken t = {};
-
     if (c_has_ahead) {
         c_has_ahead = false;
-        return c_ahead;
+        t = c_ahead;
+        return;
     }
+    t = {};
     for (;;) {
         pp::cxx_token_next(&*c_source, &t);
         if (t.token.kind != pp::PpTokenKindDirectiveLine)
-            return t;
+            return;
         size_t length = 0;
         const char *text = pp::cxx_pragma_text(&t, &length);
         if (text) {
@@ -193,10 +195,13 @@ void TokenStream::make_more_c(TokenIndex i)
 {
     OwnedArray<pp::CxxToken> &pieces = c_pieces;
 
-    pp::temporary_hold(&*c_source, 1); /* the spellings of this step stay */
     while (!complete && tokens.size() <= i.index()) {
         pieces.clear();
-        pieces.append(read_c());
+        /* (nothing before this token refers to the preprocessor's temporary
+           text any more: it may be emptied here, and only here) */
+        pp::temporary_hold(&*c_source, 0);
+        read_c(*pieces.extend(1));
+        pp::temporary_hold(&*c_source, 1); /* this step's spellings stay */
         note_pragma_changes();
         uint8_t kind = pieces[0].token.kind;
         if (kind == lex::LexTokenLeftParen) {
@@ -209,7 +214,8 @@ void TokenStream::make_more_c(TokenIndex i)
         if (kind >= lex::LexTokenString && kind <= lex::LexTokenUtf32String) {
             /* [lex.phases]/1.6 */
             for (;;) {
-                pp::CxxToken next = read_c();
+                pp::CxxToken next = {};
+                read_c(next);
                 if (next.token.kind < lex::LexTokenString ||
                     next.token.kind > lex::LexTokenUtf32String) {
                     c_ahead = next;
@@ -247,7 +253,7 @@ void TokenStream::make_more_c(TokenIndex i)
             static_cast<size_t>(made.keyword) < revertible_keywords.size() &&
             revertible_keywords[static_cast<size_t>(made.keyword)]) {
             /* [ext:clang_type_trait_names] */
-            c_ahead = read_c();
+            read_c(c_ahead);
             c_has_ahead = true;
             if (c_ahead.token.kind != lex::LexTokenLeftParen)
                 made.kind = TokenKind::Identifier;

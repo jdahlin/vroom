@@ -92,6 +92,53 @@ template <class T> class [[nodiscard]] Analysed
     Failed how{Failure::Diagnosed};
 };
 
+/* what a rule that only checks returns: done, or how it failed.
+   (OPTIMIZATION: one word, made whole: nearly every rule returns one, and
+   its caller, which tests it at once, waited for a flag and a kind stored a
+   byte each) */
+struct Done {};
+inline constexpr Done done{};
+
+template <> class [[nodiscard]] Analysed<Done>
+{
+  public:
+    // NOLINTNEXTLINE(google-explicit-constructor): a rule returns done
+    constexpr Analysed(Done)
+    {
+    }
+    // NOLINTNEXTLINE(google-explicit-constructor): or how it failed
+    constexpr Analysed(Failed failed)
+        : how(failed_bit | uint64_t{static_cast<uint8_t>(failed.why)} << 1 |
+              uint64_t{failed.origin} << 32)
+    {
+    }
+    explicit constexpr operator bool() const
+    {
+        return !how;
+    }
+    constexpr Failed failure() const
+    {
+        VCHECK(how);
+        return {static_cast<Failure>(how >> 1 & 1),
+                static_cast<uint32_t>(how >> 32)};
+    }
+    constexpr bool diagnosed() const
+    {
+        return how && failure().why == Failure::Diagnosed;
+    }
+    constexpr bool unsupported() const
+    {
+        return how && failure().why == Failure::Unsupported;
+    }
+
+  private:
+    static constexpr uint64_t failed_bit = 1;
+    /* 0: done; else failed_bit, the kind above it, the origin in the upper
+       half */
+    uint64_t how = 0;
+};
+using Checked = Analysed<Done>;
+
 /* the failures of parts analysed independently of each other
    (doc/PLAN-sema2-recovery.md, "Recovery boundaries"): a refusal before a
    diagnosed error, which the suites leave a unit with a refusal unjudged by.
@@ -149,10 +196,5 @@ Optional<Failed> poisoned(const Analysed<Parts> &...parts)
         return failures.failed();
     return none_value;
 }
-
-/* what a rule that only checks returns: done, or how it failed */
-struct Done {};
-inline constexpr Done done{};
-using Checked = Analysed<Done>;
 
 } // namespace cplusplus::sema2

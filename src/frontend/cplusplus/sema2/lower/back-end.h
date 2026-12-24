@@ -7,16 +7,17 @@
  */
 #pragma once
 
+#include <array>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 #include "codegen/gen.h"
 #include "codegen/x86-stencil.h"
+#include "common/bytes.h"
 #include "frontend/c/cc.h"
 #include "frontend/cplusplus/optional.h"
 #include "frontend/cplusplus/owned.h"
-#include "../model/declaration.h"
-
 #include "../model/declaration.h"
 
 namespace cc
@@ -45,6 +46,38 @@ class Symbol
     {
     }
     uint32_t index = 0;
+};
+
+/* the address of `symbol`, `addend` bytes on, stored at `offset` of an
+   object's bytes */
+struct StoredAddress {
+    uint32_t offset;
+    Symbol symbol;
+    int64_t addend;
+};
+
+/* an object's bytes as they are made, zeros at first, and the addresses
+   stored among them */
+struct ObjectData {
+    explicit ObjectData(uint32_t size)
+    {
+        bytes.resize_zeroed(size);
+    }
+    /* the low `size` bytes of `value` */
+    void store_integer(uint32_t offset, uint64_t value, uint32_t size = 8)
+    {
+        std::array<uint8_t, 8> stored{};
+        vbytes_store_u64(stored.data(), value);
+        memcpy(&bytes[offset], stored.data(), size);
+    }
+    void store_address(uint32_t offset, Symbol symbol, int64_t addend = 0)
+    {
+        addresses.append(
+            {.offset = offset, .symbol = symbol, .addend = addend});
+    }
+
+    OwnedArray<uint8_t> bytes;
+    OwnedArray<StoredAddress> addresses;
 };
 
 /* a variable's symbol: global ([basic.link]/4), local to the object
@@ -277,23 +310,20 @@ class BackEnd
                   uint32_t alignment, bool constant, ObjectLinkage linkage);
     /* [dcl.align]: `object` aligned to `alignment` bytes */
     void align(Symbol object, uint32_t alignment);
-    void contents(Symbol object, const uint8_t *bytes, uint32_t size,
-                  CheckedSpan<const cc::RawRelocation> relocations);
-    /* read-only data of `size` bytes, `alignment`, with the addresses in
-       `relocations` stored in it: global, or (`vague`) in each unit that
+    void contents(Symbol object, CheckedSpan<const uint8_t> bytes,
+                  CheckedSpan<const StoredAddress> addresses);
+    void contents(Symbol object, const ObjectData &data);
+    /* read-only `data`, `alignment`: global, or (`vague`) in each unit that
        needs it, one kept ([abi:vague]); `internal`: local to the object;
        `kept`: also when nothing here refers to it */
-    Symbol defined_data(const char *name, size_t length, const uint8_t *bytes,
-                        uint32_t size, uint32_t alignment,
-                        CheckedSpan<const cc::RawRelocation> relocations,
-                        ObjectLinkage linkage, bool kept = false);
-    /* a variable of `size` bytes initialized with `bytes` and the addresses
-       in `relocations` */
+    Symbol defined_data(const OwnedBuffer &name, const ObjectData &data,
+                        uint32_t alignment, ObjectLinkage linkage,
+                        bool kept = false);
+    /* a variable initialized with `data` */
     Symbol defined_contents(const char *name, size_t length,
-                            const uint8_t *bytes, uint32_t size,
-                            uint32_t alignment,
-                            CheckedSpan<const cc::RawRelocation> relocations,
-                            bool constant, ObjectLinkage linkage);
+                            const ObjectData &data, uint32_t alignment,
+                            bool constant, ObjectLinkage linkage,
+                            bool kept = false);
     /* [lex.string]: a string-literal's object of `count` code units of
        `size` bytes each, the '\0' included, not named: one with the same
        bytes may be the same object (/13) */
@@ -306,7 +336,11 @@ class BackEnd
                            codegen::gen::Scalar scalar);
 
   private:
+    void raw_data(uint32_t symbol, CheckedSpan<const uint8_t> bytes,
+                  CheckedSpan<const StoredAddress> addresses);
     cc::Context &unit;
+    /* raw_data's, for the unit to copy */
+    OwnedArray<cc::RawRelocation> relocations;
 };
 
 } // namespace cplusplus::sema2

@@ -11,7 +11,6 @@
 #include "../expression/constant-expression.h"
 #include "../expression/lambda.h"
 #include "../initialization/initialization.h"
-#include "../template/constraint-order.h"
 #include "../template/templates.h"
 #include "best-choice.h"
 #include "overload-resolution.h"
@@ -114,7 +113,7 @@ Analysed<Expression> UserConversionRules::result(Expression a, Function f)
 
 /* [over.match.conv]/1.1, [over.match.ref]/1.1, [over.match.copy]/1.2 */
 Checked UserConversionRules::functions(Expression a, Type to, Yields yields,
-                                       OwnedArray<Candidate> &candidates)
+                                       OwnedArray<ViableConversion> &candidates)
 {
     auto c = a.type().as_class();
     if (!c)
@@ -189,79 +188,45 @@ Checked UserConversionRules::functions(Expression a, Type to, Yields yields,
             conversion != ConversionKind::Identity &&
             conversion != ConversionKind::Qualification)
             continue;
-        candidates.append({.function = *f,
-                           .first = first,
-                           .second = *second,
-                           .by_constructor = false,
-                           .ambiguous = false});
+        candidates.append({.function = *f, .first = first, .second = *second});
     }
     return done;
 }
 
-/* [over.match.best]/2 of two user-defined conversions of one argument */
-Analysed<bool> UserConversionRules::better(const Candidate &a,
-                                           const Candidate &b)
-{
-    ConversionSequenceRules ranking(context);
-    int order = ranking.compare(a.first, b.first);
-    if (order != 0)
-        return order < 0;
-    /* /2.2: "the context is an initialization by user-defined conversion ...
-       and the standard conversion sequence from the return type of F1 to the
-       destination type ... is a better conversion sequence than the standard
-       conversion sequence from the return type of F2 to the destination
-       type" */
-    if (!a.by_constructor && !b.by_constructor)
-        order = ranking.compare(a.second, b.second);
-    if (order != 0)
-        return order < 0;
-    /* /2.4, /2.5 */
-    auto t1 = OverloadResolution::template_of(a.function);
-    auto t2 = OverloadResolution::template_of(b.function);
-    if (!t1 && !t2) {
-        int constrained =
-            ConstraintOrder(context).compare(a.function, b.function);
-        if (constrained != 0)
-            return constrained < 0;
-        return a.by_constructor == b.by_constructor &&
-               EnableIfRules(context).order(a.function, b.function) > 0;
-    }
-    if (!t2)
-        return false;
-    if (!t1)
-        return true;
-    if (a.by_constructor != b.by_constructor)
-        return false;
-    if (a.by_constructor)
-        return TemplateRules(context).more_specialized(*t1, *t2, 1);
-    return TemplateRules(context).more_specialized_conversion(*t1, *t2);
-}
-
 Analysed<UserConversion>
-UserConversionRules::best(const OwnedArray<Candidate> &candidates)
+UserConversionRules::best(const OwnedArray<ViableConversion> &candidates)
 {
     struct Order {
-        UserConversionRules &rules;
-        const OwnedArray<Candidate> &candidates;
+        Context &context;
+        const OwnedArray<ViableConversion> &candidates;
         static bool candidate(uint32_t)
         {
             return true;
         }
         Analysed<bool> better(uint32_t a, uint32_t b)
         {
-            return rules.better(candidates[a], candidates[b]);
+            const ViableConversion &first = candidates[a];
+            const ViableConversion &second = candidates[b];
+            BetterFunction order(context, 1);
+            order.argument(first.first, second.first);
+            /* /2.2 (of two conversion functions) */
+            if (!first.function.is_constructor() &&
+                !second.function.is_constructor())
+                order.result(first.second, second.second);
+            return order.better({.function = first.function},
+                                {.function = second.function});
         }
     };
-    Order order{.rules = *this, .candidates = candidates};
+    Order order{.context = context, .candidates = candidates};
     auto choice = best_choice(order, candidates.size());
     if (!choice)
         return choice.failure();
     UserConversion chosen;
     if (!choice->best)
         return chosen;
-    const Candidate &one = candidates[*choice->best];
+    const ViableConversion &one = candidates[*choice->best];
     chosen.function = one.function;
-    chosen.ambiguous = !choice->unique || one.ambiguous;
+    chosen.ambiguous = !choice->unique;
     chosen.second = one.second;
     return chosen;
 }
@@ -303,26 +268,17 @@ Checked UserConversionRules::to_functions(Expression a,
    constructor does after it */
 Analysed<UserConversion> UserConversionRules::to_class(Expression a, Type to)
 {
-    OwnedArray<Candidate> candidates;
+    OwnedArray<ViableConversion> candidates;
     OneArgument which = OneArgument::Converting;
     if (direct)
         which = OneArgument::Direct;
-    auto constructor =
-        InitializationRules(
-            context, {.kind = InitializedEntity::Kind::Variable, .written = {}})
-            .one_argument_constructor(*to.as_class(), a, which);
-    if (!constructor)
-        return constructor.failure();
-    if (constructor->best) {
-        ConversionSequence identity;
-        identity.form = ConversionSequence::Form::Standard;
-        identity.target = to.unqualified();
-        candidates.append({.function = *constructor->best,
-                           .first = constructor->sequence,
-                           .second = identity,
-                           .by_constructor = true,
-                           .ambiguous = constructor->ambiguous});
-    }
+    if (Checked found = InitializationRules(
+                            context, {.kind = InitializedEntity::Kind::Variable,
+                                      .written = {}})
+                            .one_argument_constructors(*to.as_class(), a, which,
+                                                       candidates);
+        !found)
+        return found.failure();
     if (Checked found =
             functions(a, to.unqualified(), Yields::Value, candidates);
         !found)
@@ -332,7 +288,7 @@ Analysed<UserConversion> UserConversionRules::to_class(Expression a, Type to)
 
 Analysed<UserConversion> UserConversionRules::to_value(Expression a, Type to)
 {
-    OwnedArray<Candidate> candidates;
+    OwnedArray<ViableConversion> candidates;
     if (Checked found =
             functions(a, to.unqualified(), Yields::Value, candidates);
         !found)
@@ -343,7 +299,7 @@ Analysed<UserConversion> UserConversionRules::to_value(Expression a, Type to)
 Analysed<UserConversion> UserConversionRules::to_reference(Expression a,
                                                            ReferenceType to)
 {
-    OwnedArray<Candidate> candidates;
+    OwnedArray<ViableConversion> candidates;
     if (to.is_lvalue()) {
         if (Checked found = functions(a, to.type(), Yields::Lvalue, candidates);
             !found)

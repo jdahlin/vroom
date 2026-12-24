@@ -22,62 +22,19 @@ using codegen::gen::Runtime;
 using codegen::gen::Scalar;
 using codegen::gen::Value;
 
-/* [abi:calls] AAPCS64 and SysV x86-64 3.2.3: __int128 in two general
-   registers (an even pair, AAPCS64 C.8), binary128 in one vector register,
-   x87's long double in memory, a result in st(0) */
 Passing Lowering::wide_passing(WideKind kind, bool result) const
 {
-    Passing out;
-    out.kind = Passing::Kind::Registers;
-    out.size = 16;
-    out.align = 16;
-    /* [abi:calls]: SysV x86-64 passes a _BitInt(65..128) as two eightbytes
-       aligned as them, AAPCS64 as __int128; Microsoft's by the address of a
-       copy, both ways */
-    if (kind == WideKind::SignedBits || kind == WideKind::UnsignedBits) {
-        if (back_end.windows()) {
-            out.kind = Passing::Kind::Memory;
-            /* (a result through a hidden pointer) */
-            if (result)
-                out.kind = Passing::Kind::Result;
-            out.pieces = 0;
-            return out;
-        }
-        if (context.is_x86_64())
-            out.align = 8;
-    }
-    /* [abi:calls]: the low two bytes of a vector register */
-    if (is_half(kind)) {
-        out.size = out.align = 2;
-        out.pieces = 1;
-        out.classes[0] = vir::VirClassF32;
-        return out;
-    }
-    if (kind == WideKind::Binary128 || (kind == WideKind::X87 && result)) {
-        out.pieces = 1;
-        out.classes[0] = vir::VirClassV128;
-        out.x87 = kind == WideKind::X87;
-        return out;
-    }
-    if (kind == WideKind::X87) {
-        out.kind = Passing::Kind::Memory;
-        out.pieces = 0;
-        return out;
-    }
-    if (back_end.windows()) {
-        if (result) {
-            out.pieces = 1;
-            out.classes[0] = vir::VirClassV128;
-        } else {
-            out.kind = Passing::Kind::Memory;
-            out.pieces = 0;
-        }
-        return out;
-    }
-    out.pieces = 2;
-    out.classes[0] = out.classes[1] = vir::VirClassInt;
-    out.offsets[1] = 8;
-    return out;
+    using codegen::gen::Extended;
+    Extended extended = Extended::Int128;
+    if (is_half(kind))
+        extended = Extended::Half;
+    else if (kind == WideKind::X87)
+        extended = Extended::X87;
+    else if (kind == WideKind::Binary128)
+        extended = Extended::Binary128;
+    else if (kind == WideKind::SignedBits || kind == WideKind::UnsignedBits)
+        extended = Extended::BitInt128;
+    return passing_rules().extended(extended, result);
 }
 
 /* the word `i` of the object at `at` */

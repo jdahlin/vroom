@@ -206,6 +206,8 @@ class ExpressionRules
                             const char *what = "noexcept specifier argument");
     /* the error of `needed`'s not known yet */
     Failed exception_unknown(Location at, Function needed);
+    /* the type of `named`, its exception specification found first */
+    Analysed<Type> needed_type(Location at, Function named);
     /* [except.spec]/8: the destructor of `c` does not throw, trivial or not */
     Analysed<bool> nothrow_destructible(Location at, Class c);
     /* [expr.call]/1: a call of `target`, no function's name, at `place`
@@ -606,8 +608,7 @@ class ExpressionRules
     Analysed<LookupResult> operator_lookup(Location at, Name name);
     Checked consider_operators(OverloadResolution &resolution,
                                OperatorForm form, bool reversed,
-                               const LookupResult &unqualified,
-                               ArgumentDependentLookup &dependent,
+                               const ScratchFrame<Declaration> &functions,
                                const OperandOrder &forwards,
                                const OperandOrder &backwards);
     std::array<Type, 2> built_in_operands(PreprocessingOpOrPunc op,

@@ -33,7 +33,7 @@ static Place selector_at(Value address)
     return {.address = address, .scalar = Scalar::I32, .align = 4};
 }
 
-void Lowering::begin_function(bool terminates)
+void Lowering::begin_unwinding(bool terminates)
 {
     live.resize(0);
     unwind_nodes.resize(0);
@@ -55,7 +55,6 @@ void Lowering::begin_function(bool terminates)
     subobjects_from = 0;
     subobjects_destroyed = false;
     caught_object = none_value;
-    failed = false;
 }
 
 /* ([impl.clang]: of every function with a declaration, implicit ones too) */
@@ -293,9 +292,8 @@ void Lowering::terminating_body()
     codegen::gen::Signature signature;
     signature.parameter(Scalar::Ptr);
     vir::Function built{};
-    FunctionBuilder b(&built, back_end.target(), terminating->reference(),
-                      signature, back_end.windows());
-    begin_generated();
+    begin_function(*terminating, false);
+    FunctionBuilder b = body_builder(built, signature);
     codegen::gen::Signature begin;
     begin.result(Scalar::Ptr);
     begin.parameter(Scalar::Ptr);
@@ -306,7 +304,7 @@ void Lowering::terminating_body()
     (void)b.call(b.symbol_address(exception_symbols->terminate.reference()),
                  terminate, Scalar::I32, false);
     b.trap();
-    (void)end_generated(*terminating, built, *terminating_at, b);
+    (void)finish_void_body(*terminating_at, built, b);
 }
 
 void Lowering::clean_up(const LiveObject &entry, FunctionBuilder &b)

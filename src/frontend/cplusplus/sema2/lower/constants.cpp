@@ -4,6 +4,8 @@
  * constant evaluation kept (context/evaluation/memory.h), its addresses
  * relocations; and the values of constant expressions in a function.
  */
+#include <algorithm>
+
 #include "frontend/cplusplus/print.h"
 #include "lowering.h"
 #include "mangling.h"
@@ -131,9 +133,8 @@ bool Lowering::has_mutable_member(Type type) const
    zero, as constant evaluation keeps it) */
 void Lowering::contents(Symbol symbol, ConstantView kept, Location at)
 {
-    OwnedArray<uint8_t> bytes;
-    OwnedArray<cc::RawRelocation> relocations;
-    bytes.resize(kept.size);
+    ObjectData data(kept.size);
+    OwnedArray<uint8_t> &bytes = data.bytes;
     if (kept.size)
         memcpy(bytes.data(), kept.bytes, kept.size);
     Type type = context.bound_type(kept.type);
@@ -149,8 +150,7 @@ void Lowering::contents(Symbol symbol, ConstantView kept, Location at)
     auto visit = [&](const ValuePlace &place) {
         if (place.kind == ValuePlace::Kind::Scalar &&
             place.type.as_member_pointer()) {
-            member_pointer_bytes(place.type, bytes.data(), place.offset,
-                                 relocations);
+            member_pointer_bytes(place.type, data, place.offset);
             return true;
         }
         bool address =
@@ -173,35 +173,27 @@ void Lowering::contents(Symbol symbol, ConstantView kept, Location at)
             addend = address_point(
                 *context.declaration(pointed.declaration()).as_class(),
                 *place.type.as_class(), pointed.offset());
-        relocations.append({.offset = place.offset,
-                            .reference = target->reference(),
-                            .addend = addend,
-                            .size = 8,
-                            .image_relative = false});
+        data.store_address(place.offset, *target, addend);
         return true;
     };
     uint32_t unions = 0;
     if (!each_value(context, type, 0, copied, unions, false, visit))
         return;
-    back_end.contents(symbol, bytes.data(), bytes.size(),
-                      CheckedSpan<const cc::RawRelocation>(relocations.data(),
-                                                           relocations.size()));
+    back_end.contents(symbol, data);
 }
 
-/* the addresses among `made`'s bytes as relocations; none: one has no
+/* the addresses among `made`'s bytes by their symbols; false: one has no
    symbol (refused) */
 bool Lowering::relocate(const StaticBytes &made,
-                        OwnedArray<cc::RawRelocation> &relocations)
+                        OwnedArray<StoredAddress> &addresses)
 {
     for (const StaticBytes::Address &address : made.addresses) {
         auto target = designated_symbol(address.at, address.where);
         if (!target)
             return false;
-        relocations.append({.offset = address.offset,
-                            .reference = target->reference(),
-                            .addend = address.at.offset(),
-                            .size = 8,
-                            .image_relative = false});
+        addresses.append({.offset = address.offset,
+                          .symbol = *target,
+                          .addend = address.at.offset()});
     }
     return true;
 }
@@ -229,14 +221,13 @@ Lowering::flexible_object(Variable v, const OwnedBuffer &name,
     /* (the symbol first: the object may hold its own address) */
     symbols[v.index()] = back_end.object(name.data(), name.size(), layout.size,
                                          layout.alignment, false, linkage);
-    OwnedArray<cc::RawRelocation> relocations;
-    if (!relocate(folded, relocations))
+    OwnedArray<StoredAddress> addresses;
+    if (!relocate(folded, addresses))
         return StaticInitialization::Refused;
     objects_named(initializer);
-    back_end.contents(*symbols[v.index()], folded.bytes.data(),
-                      folded.bytes.size(),
-                      CheckedSpan<const cc::RawRelocation>(relocations.data(),
-                                                           relocations.size()));
+    back_end.contents(*symbols[v.index()],
+                      {folded.bytes.data(), folded.bytes.size()},
+                      {addresses.data(), addresses.size()});
     return StaticInitialization::Constant;
 }
 
@@ -247,7 +238,7 @@ Lowering::StaticInitialization Lowering::static_object(Variable v,
     Type type = v.type();
     ObjectLayout layout = context.pointer_layout();
     Optional<Scalar> scalar = scalar_of(type);
-    if (!type.as_reference() && !scalar) {
+    if (!type.as_reference() && (!scalar || type.as_member_pointer())) {
         auto laid_out = context.layout(type);
         if (!laid_out) {
             context.not_yet(v.where(), "basic.start.static",
@@ -315,11 +306,11 @@ Lowering::StaticInitialization Lowering::static_object(Variable v,
             /* [impl.clang]: data, too, when it folds */
             if (!type.as_reference() &&
                 conditions.static_data(*initializer, type, folded)) {
-                OwnedArray<cc::RawRelocation> relocations;
-                if (!relocate(folded, relocations))
+                OwnedArray<StoredAddress> addresses;
+                if (!relocate(folded, addresses))
                     return StaticInitialization::Refused;
                 objects_named(*initializer);
-                if (scalar && *scalar != Scalar::Ptr && relocations.empty()) {
+                if (scalar && *scalar != Scalar::Ptr && addresses.empty()) {
                     uint64_t bits = 0;
                     memcpy(&bits, folded.bytes.data(), folded.bytes.size());
                     int64_t known = held_value(type, bits);
@@ -333,10 +324,9 @@ Lowering::StaticInitialization Lowering::static_object(Variable v,
                 symbols[v.index()] =
                     back_end.object(name.data(), name.size(), layout.size,
                                     layout.alignment, false, linkage);
-                back_end.contents(*symbols[v.index()], folded.bytes.data(),
-                                  folded.bytes.size(),
-                                  CheckedSpan<const cc::RawRelocation>(
-                                      relocations.data(), relocations.size()));
+                back_end.contents(*symbols[v.index()],
+                                  {folded.bytes.data(), folded.bytes.size()},
+                                  {addresses.data(), addresses.size()});
                 return StaticInitialization::Constant;
             }
             symbols[v.index()] =
@@ -372,19 +362,15 @@ Lowering::StaticInitialization Lowering::static_object(Variable v,
         uint16_t bits = context.half_storage(
             v.constant_value(), type.atomic_value().representation());
         memcpy(bytes.data(), &bits, sizeof bits);
-        back_end.contents(symbol, bytes.data(), bytes.size(), {});
+        back_end.contents(symbol, {bytes.data(), bytes.size()}, {});
         return StaticInitialization::Constant;
     }
     if (type.as_member_pointer()) {
-        std::array<uint8_t, 16> bytes{};
-        OwnedArray<cc::RawRelocation> relocations;
-        uint64_t member = v.constant_value();
-        memcpy(bytes.data(), &member, sizeof member);
-        member_pointer_bytes(type, bytes.data(), 0, relocations);
-        back_end.contents(symbol, bytes.data(),
-                          static_cast<uint32_t>(context.layout(type)->size),
-                          CheckedSpan<const cc::RawRelocation>(
-                              relocations.data(), relocations.size()));
+        auto size = static_cast<uint32_t>(context.layout(type)->size);
+        ObjectData data(size);
+        data.store_integer(0, v.constant_value(), std::min(size, 8u));
+        member_pointer_bytes(type, data, 0);
+        back_end.contents(symbol, data);
         return StaticInitialization::Constant;
     }
     Restore<Optional<const OwnedBuffer &>> named(naming);
@@ -408,14 +394,9 @@ Lowering::StaticInitialization Lowering::static_object(Variable v,
     auto target = designated_symbol(address, v.where());
     if (!target)
         return StaticInitialization::Refused;
-    cc::RawRelocation relocation{.offset = 0,
-                                 .reference = target->reference(),
-                                 .addend = address.offset(),
-                                 .size = 8,
-                                 .image_relative = false};
-    std::array<uint8_t, 8> bytes{};
-    back_end.contents(symbol, bytes.data(), bytes.size(),
-                      CheckedSpan<const cc::RawRelocation>(&relocation, 1));
+    ObjectData data(8);
+    data.store_address(0, *target, address.offset());
+    back_end.contents(symbol, data);
     return StaticInitialization::Constant;
 }
 

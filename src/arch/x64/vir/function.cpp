@@ -239,16 +239,17 @@ namespace
 {
 bool x64_vir_call_rest_on_stack(const vir::Function *f, const vir::Insn *in)
 {
-    bool ms = vir::signature_is_ms(f->extra[in->b]);
+    X64Arguments arguments(f, in->b, vir::signature_is_ms(f->extra[in->b]));
     uint32_t n = f->extra[in->c];
-    for (uint32_t k = VIR_REGISTER_CONSTRAINT_MAX - 1; k < n; k++) {
-        int stack = 0;
-        if (x64_vir_argument_register(f, in->b, k, &stack, ms) !=
-            vir::VirRegisterNone)
+    for (uint32_t k = 0; k < n; k++) {
+        X64Argument argument = arguments.next();
+        if (k < VIR_REGISTER_CONSTRAINT_MAX - 1)
+            continue;
+        if (argument.reg != vir::VirRegisterNone)
             return false;
         /* (a record copied to the stack: its address needs a register,
            unless it is a slot's) */
-        if (x64_vir_stack_object_size(f, in->b, k, ms) &&
+        if (argument.object_size &&
             f->insns[f->extra[in->c + 1 + k]].op != vir::Op::Slotaddr)
             return false;
     }
@@ -400,6 +401,7 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
                                      .function = f,
                                      .allocation = &context->allocation,
                                      .ms = ms};
+    x64_vir_parameters_place(context, &x64_vir_context);
     x64_vir_context.has_returns_twice = builtin_setjmp;
     x64_vir_context.avx = x86_feature_has(
         cc::x86_features_get(e->compile_context, sym), X86_FEATURE_AVX);
@@ -776,8 +778,7 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
         /* a parameter in memory is an address in the incoming arguments */
         for (uint32_t i = f->constant_count; i < f->insn_count; i++)
             if (f->insns[i].op == vir::Op::Param &&
-                x64_vir_stack_object_size(
-                    f, f->signature, x64_vir_param_word(f, &f->insns[i]), ms))
+                x64_vir_parameter(&x64_vir_context, &f->insns[i]).object_size)
                 frame_address[i] = 1;
         x64_vir_context.ret32 =
             KIND(e->compile_context, ft->base) != cc::AstTypeVoid &&

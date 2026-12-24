@@ -143,8 +143,11 @@ struct Field {
     uint8_t vector = 0;
     /* a _Float16 or __bf16: two bytes of the floating-point class (U16) */
     bool half = false;
-    /* an x87 long double (SysV: MEMORY class as an argument) */
+    /* an x87 long double (SysV's classes X87 and X87UP) */
     bool x87 = false;
+    /* of SysV's MEMORY class, and so the whole aggregate: a vector of
+       several __int128 */
+    bool memory = false;
 };
 
 /* how the target passes an aggregate (SPEC-vir.md 9.1's group) */
@@ -163,9 +166,9 @@ struct Passing {
     uint32_t align = 1;
     /* a result on the x87 stack (SPEC-vir.md 7.6.3) */
     bool x87 = false;
-    /* a scalar passed as a record's pieces (a half): on the stack it takes
-       its size, not whole words (Apple's arm64 packs scalars) */
-    bool scalar = false;
+    /* on the stack it takes its size, not whole words: a _Float16 and
+       AAPCS64's homogeneous aggregates (Apple's arm64 packs them) */
+    bool exact_size = false;
 };
 
 /* [ext:gnu_asm_statements] the register a clobber or a register variable
@@ -179,30 +182,73 @@ uint32_t asm_stand_in_bits(vir::Target target, uint32_t reg);
 /* whether value suits the immediate constraint letter of target */
 bool asm_immediate_letter(vir::Target target, char letter, int64_t value);
 
-/* the classification of an aggregate of size bytes and alignment align
-   that its size alone decides, without its fields: over 64 bytes it is in
-   memory on every target classify covers (SysV: over 16 bytes, or one
-   vector of at most 64; AAPCS64: over 16 bytes, or an HFA or HVA of at
-   most four members of at most 16 bytes).  False when the fields decide,
-   or the target is not covered */
-bool classify_by_size(vir::Target target, uint64_t size, uint32_t align,
-                      bool result, Passing &out);
+/* how large an object passed is.  natural_align: the alignment its members
+   ask for, without the one the class's own declaration does, which AAPCS64
+   places an argument by (B.6: the "natural alignment" of a composite type) */
+struct Extent {
+    uint64_t size = 0;
+    uint32_t align = 1;
+    uint32_t natural_align = 1;
+};
 
-/* the target's classification of an aggregate of size bytes and alignment
-   align made of fields (sorted by offset; a union's overlap, a bit-field is
-   one U8 per byte it occupies, a packed class's may be unaligned), as an
-   argument
-   or a result: AAPCS64 (Linux and Apple, B.3-C.16) and the SysV x86-64
-   psABI (3.2.3); an empty class (no fields, size up to 1) as clang lowers
-   it; false: one these rules do not cover yet (some vector aggregates, x87,
-   Windows).  vector_bytes: the widest vector register the function uses
-   (SysV: a class of one wider vector is in that register when it fits) */
-bool classify(vir::Target target, const Field *fields, uint32_t count,
-              uint64_t size, uint32_t align, bool result, Passing &out,
-              uint32_t vector_bytes = 16);
+/* a scalar VIR has no scalar of, held as an object */
+enum class Extended : uint8_t {
+    Int128,
+    /* a _BitInt of 65 to 128 bits */
+    BitInt128,
+    X87,
+    X87Complex,
+    Binary128,
+    /* _Float16 and __bf16 */
+    Half,
+};
+
+/* a vector and what its lanes are */
+struct VectorShape {
+    enum class Lane : uint8_t {
+        Integer,
+        Int128,
+        Double,
+        /* a narrower floating-point type */
+        Floating,
+        /* one bit each: a vector of bool */
+        Bit,
+    };
+    uint64_t size = 0;
+    uint32_t align = 1;
+    Lane lane = Lane::Integer;
+};
+
+/* how a function's arguments and result travel, by the target's rules alone
+   (what the language says, such as a class passed by address because its
+   copy constructor is not trivial, is the front end's): AAPCS64 (Linux and
+   Apple), the SysV x86-64 psABI and, where microsoft, Windows x64's
+   convention, whose code generator is x86-64 Linux's.  Each answers false
+   for what its rules do not cover yet (passing-rules.cpp) */
+struct PassingRules {
+    vir::Target target = vir::Target::X8664linux;
+    bool microsoft = false;
+    /* the widest vector register the function uses */
+    uint32_t vector_bytes = 16;
+
+    /* in memory whatever its bytes are */
+    static Passing in_memory(const Extent &of, bool result);
+    Passing extended(Extended kind, bool result) const;
+    bool vector(const VectorShape &of, bool result, Passing &out) const;
+    /* an aggregate its size alone decides, so that a front end need not
+       list a large one's fields; false: aggregate() decides */
+    bool aggregate_by_size(const Extent &of, bool result, Passing &out) const;
+    /* ... made of fields, which it sorts by offset (a union's overlap, a
+       bit-field is one U8 per byte it occupies, a packed class's may be
+       unaligned) */
+    bool aggregate(Field *fields, uint32_t count, const Extent &of, bool result,
+                   Passing &out) const;
+    /* [impl.clang] an _Atomic class */
+    bool atomic_aggregate(const Extent &of, bool result, Passing &out) const;
+};
 
 /* a signature (SPEC-vir.md 9) under construction: scalars in registers and
-   aggregates as classify says */
+   aggregates as PassingRules says */
 class Signature
 {
   public:

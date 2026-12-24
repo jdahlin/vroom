@@ -189,39 +189,6 @@ void Lowering::namespace_object(Variable v)
          .thread = is_per_thread(linkage)});
 }
 
-/* a function `void name()` of the back end's, local to the object file:
-   its lowering's state is reset as function() does */
-void Lowering::begin_generated()
-{
-    locals.clear();
-    locals.resize_zeroed(context.next_declaration());
-    lowered = none_value;
-    result_object = none_value;
-    begin_function(false);
-    this_value = none_value;
-}
-
-bool Lowering::end_generated(Symbol symbol, vir::Function &built, Location at,
-                             FunctionBuilder &b)
-{
-    if (failed)
-        return false;
-    if (!b.is_terminated())
-        b.return_void();
-    finish_unwinding(at, b);
-    if (failed)
-        return false;
-    if (!b.finish()) {
-        context.not_yet(at, "implimits", "a function past a VIR limit");
-        return false;
-    }
-    codegen::gen::NamedBlocks named;
-    b.take_named_blocks(named);
-    named.stack_object = stack_object;
-    back_end.function_body(symbol, built, named);
-    return true;
-}
-
 /* [impl.clang]: `prefix`, the next ones `prefix`.N, N counting the names
    made so of every prefix */
 Symbol Lowering::generated_function(const char *prefix, bool &made)
@@ -276,16 +243,14 @@ void Lowering::register_destruction(Type type, Location where, Value at,
 /* the function of an array's destruction, given to __cxa_atexit */
 void Lowering::array_destroyer(const ArrayDestroyer &d)
 {
+    begin_function(d.symbol, false);
     AbiSignature abi;
-    abi_signature(Type::fundamental(FundamentalType::Void), {}, false, true,
-                  abi);
+    abi_signature({.member = true}, abi);
     vir::Function built{};
-    FunctionBuilder b(&built, back_end.target(), d.symbol.reference(),
-                      abi.signature, back_end.windows());
-    begin_generated();
-    Value at = b.parameter(0, Scalar::Ptr);
+    FunctionBuilder b = body_builder(built, abi.signature);
+    Value at = b.parameter(object_group, Scalar::Ptr);
     destroy(d.type, at, b);
-    (void)end_generated(d.symbol, built, d.at, b);
+    (void)finish_void_body(d.at, built, b);
 }
 
 /* the object of `v` initialized and its destruction registered */
@@ -359,9 +324,8 @@ void Lowering::dynamic_initializer(uint32_t i)
         generated_function("__cxx_global_var_init", variable_initializers);
     vir::Function built{};
     codegen::gen::Signature own;
-    FunctionBuilder b(&built, back_end.target(), symbol.reference(), own,
-                      back_end.windows());
-    begin_generated();
+    begin_function(symbol, false);
+    FunctionBuilder b = body_builder(built, own);
     OwnedBuffer own_name;
     Mangler(context, own_name.get()).symbol(d.of);
     Restore<Optional<const OwnedBuffer &>> named(naming);
@@ -395,7 +359,7 @@ void Lowering::dynamic_initializer(uint32_t i)
     } else {
         initialize_static(d.of, d.object, d.initialize, b);
     }
-    if (!end_generated(symbol, built, d.of.where(), b))
+    if (!finish_void_body(d.of.where(), built, b))
         return;
     /* [impl.clang]: a guarded one is in the group of its variable, run at
        the start by an entry there: the linker keeps one unit's */
@@ -458,11 +422,10 @@ void Lowering::dynamic_initialization(const char *main_path)
     }
     Symbol start = back_end.start_function(name.data(), name.size());
     vir::Function built{};
-    FunctionBuilder b(&built, back_end.target(), start.reference(), signature,
-                      back_end.windows());
-    begin_generated();
+    begin_function(start, false);
+    FunctionBuilder b = body_builder(built, signature);
     call_each(calls, b);
-    (void)end_generated(start, built, dynamic_initializers[0].of.where(), b);
+    (void)finish_void_body(dynamic_initializers[0].of.where(), built, b);
 }
 
 /* [impl.clang]: one function per init_priority, _GLOBAL__I_ and the
@@ -494,11 +457,10 @@ void Lowering::initialize_by_priority(
                 calls.append(p.call);
         codegen::gen::Signature signature;
         vir::Function built{};
-        FunctionBuilder b(&built, back_end.target(), start.reference(),
-                          signature, back_end.windows());
-        begin_generated();
+        begin_function(start, false);
+        FunctionBuilder b = body_builder(built, signature);
         call_each(calls, b);
-        if (!end_generated(start, built, dynamic_initializers[0].of.where(), b))
+        if (!finish_void_body(dynamic_initializers[0].of.where(), built, b))
             return;
         back_end.run_at(start, true, false, next);
     }

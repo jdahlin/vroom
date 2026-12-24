@@ -1114,22 +1114,22 @@ ExpressionRules::function_call(PostfixOperationCall written)
                             context.location(identifier), *found, arguments);
                     !captured)
                     return captured.failure();
-                if (region->kind() == QualifiedRegion::Kind::Class)
+                if (region->kind() == QualifiedRegion::Kind::Class) {
+                    Type of = Type::of_class(*region->owner()->as_class());
                     return dependent_call(
                         written.node,
                         new (context) DependentScopeNameNode(
-                            identifier,
-                            context.dependent_name_type(
-                                Type::of_class(*region->owner()->as_class()),
-                                name),
-                            written_before),
+                            identifier, context.dependent_name_type(of, name),
+                            written_before, found->only_function()),
                         arguments);
+                }
                 Expression unresolved = new (context) UnresolvedNameNode(
                     identifier, name, region->members(),
                     context.next_declaration(), written_before,
                     found->empty() &&
                         region->kind() == QualifiedRegion::Kind::Global &&
-                        is_builtin_function(context, name));
+                        is_builtin_function(context, name),
+                    found->only_function());
                 return dependent_call(written.node, unresolved, arguments);
             }
             /* [class.mfct.non-static]/3: (*this).X::f(), the object as one
@@ -1349,10 +1349,15 @@ Checked ExpressionRules::consider_found(
     if (substituted)
         for (TemplateArgument argument : *substituted)
             written.append(argument);
+    if (!specified && !substituted)
+        for (Declaration d : found)
+            resolution.foresee(d);
     for (auto it = found.begin(); it != found.end(); ++it) {
         Declaration d = *it;
         Optional<Declaration> introduction = it.entry().using_introduction();
         if (auto t = d.as_template()) {
+            if (!resolution.deduces_templates())
+                continue;
             Analysed<Optional<Function>> candidate = Optional<Function>();
             if (specified &&
                 (specified->ends[next_given] & invalid_arguments)) {
@@ -1417,7 +1422,13 @@ Analysed<Expression> ExpressionRules::named_call(
     /* (the lookup's namespaces first: the scratch frames are a stack) */
     ArgumentDependentLookup dependent(context, name, found, arguments,
                                       argument_dependent);
+    ScratchFrame<Declaration> associated(context.scratch);
+    while (Optional<Declaration> d = dependent.next())
+        associated.append(*d);
     OverloadResolution resolution(context, place, name, arguments);
+    if (!specified && !substituted)
+        for (Declaration d : associated)
+            resolution.foresee(d);
     /* (the arguments may lie in a scratch frame, which a candidate's
        deduction may move: copied before the first) */
     OwnedArray<TemplateArgument> explicit_;
@@ -1428,8 +1439,10 @@ Analysed<Expression> ExpressionRules::named_call(
                                             specified, substituted);
         !considered)
         return considered.failure();
-    while (Optional<Declaration> d = dependent.next()) {
-        if (auto t = d->as_template()) {
+    for (Declaration d : associated) {
+        if (auto t = d.as_template()) {
+            if (!resolution.deduces_templates())
+                continue;
             Optional<SyntaxElement> template_id;
             if (specified)
                 template_id = specified->written;
@@ -1450,7 +1463,7 @@ Analysed<Expression> ExpressionRules::named_call(
         }
         if (specified || substituted)
             continue;
-        resolution.consider(*d->as_function());
+        resolution.consider(*d.as_function());
     }
     return resolved_call(resolution, callee, place, arguments, written,
                          found.naming());

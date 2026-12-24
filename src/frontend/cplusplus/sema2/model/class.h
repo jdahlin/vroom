@@ -41,6 +41,8 @@ struct DependentBaseRecord;
 struct LaidOutClass {
     uint64_t size = 0;
     uint32_t alignment = 0;
+    /* what its subobjects need of `alignment` (AAPCS64 B.6) */
+    uint32_t natural_alignment = 1;
     uint64_t data_size = 0;
     bool pod_for_layout = false;
     /* an empty class subobject in it (itself included) */
@@ -162,7 +164,7 @@ class Class : public Declaration
     {
     }
     /* [class.mem]/1: the region of its member-specification */
-    Scope members() const;
+    inline Scope members() const;
     /* [expr.prim.lambda.closure]/1: the lambda-expression's record, of a
        closure type (closure.h) */
     Optional<Closure> closure() const;
@@ -402,6 +404,8 @@ class Class : public Declaration
        0 for one the model cannot lay out */
     uint64_t size() const;
     uint32_t alignment() const;
+    /* ... without what its own alignment-specifiers ask for */
+    uint32_t natural_alignment() const;
     /* [abi:class-types]: nvsize and nvalign: what it takes as a base class
        subobject, its virtual bases being the most derived class's */
     uint64_t nonvirtual_size() const;
@@ -428,7 +432,7 @@ class Class : public Declaration
     /* its record, to change in place (context/class.cpp) */
     auto &mutable_record(Context &context);
     /* its record, read (storage/model.cpp, where its queries are) */
-    const auto &record() const;
+    inline const auto &record() const;
 };
 
 /* [class.derived]/2: a direct base class of a class, as its base-clause

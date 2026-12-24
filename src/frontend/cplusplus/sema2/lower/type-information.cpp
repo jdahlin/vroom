@@ -70,8 +70,7 @@ Symbol Lowering::type_info(Type type)
     Symbol made;
     if (in_the_runtime_library(type)) {
         OwnedBuffer name;
-        Mangler(context, name.get())
-            .special_symbol(itanium::Terminal::TITypeinfo, type);
+        TypeInfoName(context, type).symbol(itanium::Terminal::TITypeinfo, name);
         made = back_end.declared_bytes(name.data(), name.size(), 16, 8);
     } else if (type.as_pointer() || type.as_member_pointer()) {
         auto member = type.as_member_pointer();
@@ -128,16 +127,6 @@ Symbol Lowering::type_info(Type type)
     return made;
 }
 
-static void address_in(OwnedArray<cc::RawRelocation> &relocations,
-                       uint32_t offset, Symbol symbol, int64_t addend)
-{
-    relocations.append({.offset = offset,
-                        .reference = symbol.reference(),
-                        .addend = addend,
-                        .size = 8,
-                        .image_relative = false});
-}
-
 /*
  * [abi:rtti]: "The C++ runtime library ... defines the type_info objects of
  * the fundamental types and of pointers (and pointers to const) to them";
@@ -158,20 +147,15 @@ void Lowering::fundamental_type_infos()
             OwnedBuffer text;
             common::buffer_string_append(text.get(), form);
             common::buffer_string_append(text.get(), code);
-            OwnedBuffer name, object;
-            common::buffer_string_append(name.get(), "_ZTS");
-            common::buffer_string_append(name.get(), text.data());
-            common::buffer_string_append(object.get(), "_ZTI");
-            common::buffer_string_append(object.get(), text.data());
             /* (a pointer's: its flags, 1 of a const pointee, and the
                pointee's object) */
             const char *kind = "_ZTVN10__cxxabiv123__fundamental_type_infoE";
             if (plain)
                 kind = "_ZTVN10__cxxabiv119__pointer_type_infoE";
             Symbol made = type_info_data(
-                {.text = text, .name = name, .object = object}, none_value,
-                kind, static_cast<uint32_t>(form == forms[2]), plain,
-                none_value, ObjectLinkage::External);
+                TypeInfoName({text.data(), text.size()}), none_value, kind,
+                static_cast<uint32_t>(form == forms[2]), plain, none_value,
+                ObjectLinkage::External);
             if (!plain)
                 plain = made;
         }
@@ -192,65 +176,73 @@ Symbol Lowering::type_info_object(Type type, const char *kind, uint32_t flags,
                                   Optional<Symbol> pointee,
                                   Optional<Symbol> member_of, bool internal)
 {
-    OwnedBuffer text;
-    Mangler spelling(context, text.get());
-    spelling.type_name(type);
+    TypeInfoName name(context, type);
     /* [basic.link]/8: a type of this unit's own */
     if (auto c = type.as_class())
         internal = internal || has_local_symbol(*c);
     ObjectLinkage linkage = ObjectLinkage::Vague;
-    if (internal || spelling.unit_local())
+    if (internal || name.unit_local())
         linkage = ObjectLinkage::Internal;
-    OwnedBuffer name, object;
-    Mangler(context, name.get())
-        .special_symbol(itanium::Terminal::TSTypeinfoName, type);
-    Mangler(context, object.get())
-        .special_symbol(itanium::Terminal::TITypeinfo, type);
-    return type_info_data({.text = text, .name = name, .object = object}, type,
-                          kind, flags, pointee, member_of, linkage);
+    return type_info_data(name, type, kind, flags, pointee, member_of, linkage);
 }
 
-Symbol Lowering::type_info_data(const TypeInfoNames &names, Optional<Type> type,
+Symbol Lowering::type_info_data(const TypeInfoName &name, Optional<Type> type,
                                 const char *kind, uint32_t flags,
                                 Optional<Symbol> pointee,
                                 Optional<Symbol> member_of,
                                 ObjectLinkage linkage)
 {
-    OwnedArray<uint8_t> characters;
-    for (size_t i = 0; i < names.text.size(); i++)
-        characters.append(static_cast<uint8_t>(names.text.data()[i]));
-    characters.append(0);
-    Symbol spelled = back_end.defined_data(names.name.data(), names.name.size(),
-                                           characters.data(), characters.size(),
-                                           1, {}, linkage);
-    Symbol table = runtime_table(kind);
     uint32_t size = 16;
     if (pointee)
         size = 32;
     if (member_of)
         size = 40;
-    OwnedArray<uint8_t> bytes;
-    bytes.resize_zeroed(size);
-    OwnedArray<cc::RawRelocation> relocations;
-    /* (a virtual table's address point) */
-    address_in(relocations, 0, table, 16);
-    address_in(relocations, 8, spelled, 0);
+    ObjectData data(size);
+    begin_type_info(name, type, kind, linkage, data);
     if (pointee) {
-        bytes[16] = static_cast<uint8_t>(flags);
-        address_in(relocations, 24, *pointee, 0);
+        data.store_integer(16, flags);
+        data.store_address(24, *pointee);
     }
     if (member_of)
-        address_in(relocations, 32, *member_of, 0);
-    Symbol made = back_end.defined_data(
-        names.object.data(), names.object.size(), bytes.data(), size, 8,
-        {relocations.data(), relocations.size()}, linkage);
-    for (Symbol one : {spelled, made}) {
-        if (!type)
-            give_visibility(one, SymbolVisibility::Default);
-        else if (linkage != ObjectLinkage::Internal)
-            type_symbol_visibility(one, *type);
-    }
+        data.store_address(32, *member_of);
+    return define_type_info(name, type, linkage, data);
+}
+
+void Lowering::begin_type_info(const TypeInfoName &name, Optional<Type> type,
+                               const char *kind, ObjectLinkage linkage,
+                               ObjectData &data)
+{
+    /* (with its '\0') */
+    const OwnedBuffer &text = name.text();
+    ObjectData characters(static_cast<uint32_t>(text.size()) + 1);
+    memcpy(characters.bytes.data(), text.data(), text.size());
+    OwnedBuffer symbol;
+    name.symbol(itanium::Terminal::TSTypeinfoName, symbol);
+    Symbol spelled = back_end.defined_data(symbol, characters, 1, linkage);
+    type_info_visibility(spelled, type, linkage);
+    /* (the virtual table's address point: past the offset to top and the
+       typeinfo pointer) */
+    data.store_address(0, runtime_table(kind), 16);
+    data.store_address(8, spelled);
+}
+
+Symbol Lowering::define_type_info(const TypeInfoName &name, Optional<Type> type,
+                                  ObjectLinkage linkage, const ObjectData &data)
+{
+    OwnedBuffer symbol;
+    name.symbol(itanium::Terminal::TITypeinfo, symbol);
+    Symbol made = back_end.defined_data(symbol, data, 8, linkage);
+    type_info_visibility(made, type, linkage);
     return made;
+}
+
+void Lowering::type_info_visibility(Symbol made, Optional<Type> type,
+                                    ObjectLinkage linkage)
+{
+    if (!type)
+        give_visibility(made, SymbolVisibility::Default);
+    else if (linkage != ObjectLinkage::Internal)
+        type_symbol_visibility(made, *type);
 }
 
 /* [expr.typeid]/2: the type_info object the virtual table of the object

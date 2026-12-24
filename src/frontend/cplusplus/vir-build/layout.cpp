@@ -343,8 +343,8 @@ bool Emitter::wide_passing(QualifiedType t, bool result, Passing &out) const
     if (w == Wide::None)
         return false;
     out = passing_of(w, r.target == vir::Target::X8664linux, result);
-    out.scalar = (w == Wide::Half || w == Wide::Bfloat) &&
-                 r.target == vir::Target::A64Darwin;
+    out.exact_size = (w == Wide::Half || w == Wide::Bfloat) &&
+                     r.target == vir::Target::A64Darwin;
     return true;
 }
 
@@ -842,16 +842,16 @@ bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
             vectors = true;
     if (quads && vectors)
         return false;
-    std::sort(
-        fields.data(), fields.data() + fields.size(),
-        [](const Field &x, const Field &y) { return x.offset < y.offset; });
     /* (the registers' alignment on arm64 is the members', not the class's) */
     if (r.target != vir::Target::X8664linux && align == 16 && size <= 16 &&
         !needs_even_pair(t))
         align = 8;
-    return ::codegen::gen::classify(r.target, fields.data(), fields.size(),
-                                    size, align, result, out.passing,
-                                    r.vector_bytes);
+    ::codegen::gen::PassingRules convention = {.target = r.target,
+                                               .vector_bytes = r.vector_bytes};
+    return convention.aggregate(
+        fields.data(), fields.size(),
+        {.size = size, .align = align, .natural_align = align}, result,
+        out.passing);
 }
 
 } // namespace cplusplus::codegen::virbuild

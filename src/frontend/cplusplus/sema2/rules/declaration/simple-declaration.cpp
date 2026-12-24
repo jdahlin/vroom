@@ -782,7 +782,10 @@ DeclarationRules::function_declaration(const DeclaratorMeaning &meaning,
                                   "inline declaration of '{}' follows "
                                   "non-inline definition",
                                   declared->name());
-    Function(*declared).mark_inline(context);
+    if (declared->object_class())
+        Function(*declared).mark_inline_out_of_class(context);
+    else
+        Function(*declared).mark_inline(context);
     return declared;
 }
 

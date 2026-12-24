@@ -451,10 +451,14 @@ VPRIV void virbuild_inline_cost_measure(CodegenContext *e, uint32_t s)
     cc::Context *c = e->compile_context;
     if (!c->prebuilt_functions->find(s) || !virbuild_inline_unsure(c, s))
         return;
+    /* (once: a unit is emitted in several rounds, and a function stays as it is) */
+    if (c->prebuilt_functions->optimized_cost(s) != UINT32_MAX)
+        return;
     e->vir_try = true;
     e->measures_inline_cost = true;
     e->vir_failure_reason = nullptr;
-    c->prebuilt_functions->optimized_cost_set(s, virbuild_optimized_cost(e, s));
+    c->prebuilt_functions->optimized_cost_set(
+        s, std::min(virbuild_optimized_cost(e, s), UINT32_MAX - 1));
     e->vir_failure_reason = nullptr;
     e->measures_inline_cost = false;
     e->vir_try = false;

@@ -511,39 +511,36 @@ void Lowering::zero_contents(Symbol symbol, Type type)
     null_data_members(type, 0, nulls);
     if (nulls.empty())
         return;
-    OwnedArray<uint8_t> bytes;
-    bytes.resize_zeroed(static_cast<uint32_t>(context.layout(type)->size));
+    ObjectData data(static_cast<uint32_t>(context.layout(type)->size));
     for (uint64_t place : nulls)
-        memset(bytes.data() + place, 0xff, scalar_bytes(data_member_scalar()));
-    back_end.contents(symbol, bytes.data(), bytes.size(), {});
+        data.store_integer(static_cast<uint32_t>(place), UINT64_MAX,
+                           scalar_bytes(data_member_scalar()));
+    back_end.contents(symbol, data);
 }
 
 /* the constant of pointer to member type `type` at `offset` of a static
-   object's `bytes`, as the evaluator keeps it, made its representation */
-void Lowering::member_pointer_bytes(Type type, uint8_t *bytes, uint32_t offset,
-                                    OwnedArray<cc::RawRelocation> &relocations)
+   object's `data`, as the evaluator keeps it, made its representation */
+void Lowering::member_pointer_bytes(Type type, ObjectData &data,
+                                    uint32_t offset)
 {
-    uint8_t *at = bytes + offset;
+    const uint8_t *at = &data.bytes[offset];
     if (!points_to_member_function(type)) {
         uint32_t size = scalar_bytes(data_member_scalar());
         uint64_t member = 0;
         memcpy(&member, at, size);
-        int64_t made = data_member_offset(type, member);
-        memcpy(at, &made, size);
+        data.store_integer(
+            offset, static_cast<uint64_t>(data_member_offset(type, member)),
+            size);
         return;
     }
     uint64_t value = vbytes_load_u64(at);
     MemberFunctionWords made = member_function_words(type, value);
-    vbytes_store_u64(at, static_cast<uint64_t>(made.pointer));
+    data.store_integer(offset, static_cast<uint64_t>(made.pointer));
     if (has_adjustment(type))
-        vbytes_store_u64(at + adjustment_at,
-                         static_cast<uint64_t>(made.adjustment));
+        data.store_integer(offset + adjustment_at,
+                           static_cast<uint64_t>(made.adjustment));
     if (made.function)
-        relocations.append({.offset = offset,
-                            .reference = made.function->reference(),
-                            .addend = 0,
-                            .size = 8,
-                            .image_relative = false});
+        data.store_address(offset, *made.function);
 }
 
 } // namespace cplusplus::sema2

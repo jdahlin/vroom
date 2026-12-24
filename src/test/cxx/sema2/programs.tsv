@@ -214,6 +214,7 @@ basic.link-unit-local-virtual-tables	compiles
 basic.link-weak-definition-replaced	compiles
 basic.lookup-adl-associated-sets	compiles
 basic.lookup-horizon-and-shadowing	compiles
+basic.lookup.argdep-friend-declared-later	compiles
 basic.lookup.argdep-ignores-class-template	compiles
 basic.lookup.argdep-initializer-list-template	compiles
 basic.lookup.argdep-overloads-beside-template	compiles
@@ -2097,10 +2098,12 @@ over.inc.template	compiles
 over.literal.class-nttp	compiles
 over.load.constructor-trailing-requires	compiles
 over.match.best-conversion-function-to-class	compiles
+over.match.best-converting-constructors	compiles
 over.match.best-exact-constructor	compiles
 over.match.best-fortify-wrapper	compiles
 over.match.best-inherited-constructor	compiles
 over.match.best-sibling-specialization-constructor-over-conversion	compiles
+over.match.best-templates-not-deduced	compiles
 over.match.best-user-conversion-second-sequence	compiles
 over.match.best.builtin-enum-comparison	compiles
 over.match.best.implicit-move-beside-template	compiles
@@ -2568,6 +2571,7 @@ sema2-friends	compiles
 sema2-function-template-overloads	compiles
 sema2-function-templates	compiles
 sema2-function-type-specialization	compiles
+sema2-generated-function-features	compiles
 sema2-generic-lambda-static-locals	compiles
 sema2-gnu-abi-tag	compiles
 sema2-gnu-null	compiles
@@ -2581,6 +2585,7 @@ sema2-half-vectors	compiles
 sema2-half	compiles
 sema2-has-coro-noop	compiles
 sema2-hidden-friend-substitution	compiles
+sema2-hidden-parameters	compiles
 sema2-if-constexpr	compiles
 sema2-if	compiles
 sema2-immediate	compiles
@@ -2605,6 +2610,7 @@ sema2-int128-vectors	compiles
 sema2-int128	compiles
 sema2-integer-widths	compiles
 sema2-integral-conversions	compiles
+sema2-key-function-inline-later	compiles
 sema2-lambda-in-decltype-of-a-template	compiles
 sema2-lambda-target-pragma	compiles
 sema2-list-initialization	compiles
@@ -2684,6 +2690,7 @@ sema2-overload-attempts	compiles
 sema2-overload-classes	compiles
 sema2-overload-pointers	compiles
 sema2-overload	compiles
+sema2-overloaded-address-exception	compiles
 sema2-overloaded-operators	compiles
 sema2-overloads-apart-by-enumerator	compiles
 sema2-pack-in-member-template-id	compiles
@@ -2699,6 +2706,7 @@ sema2-partial-own-arguments	compiles
 sema2-partial-specialization-const-reference	compiles
 sema2-partial-specialization-inline-namespace	compiles
 sema2-partial-specialization	compiles
+sema2-passed-by-target-rules	compiles
 sema2-placeholder-parameter-declarators	compiles
 sema2-pointer-arithmetic	compiles
 sema2-pointers-to-members-held	compiles
@@ -2714,6 +2722,7 @@ sema2-protected-member-of-this	compiles
 sema2-protected-of-dependent-base	compiles
 sema2-protected-through-object	compiles
 sema2-qualified-names	compiles
+sema2-qualified-single-function	compiles
 sema2-qualified-template-id	compiles
 sema2-qualified-through-dependent-base	compiles
 sema2-range-for-current-instantiation	compiles

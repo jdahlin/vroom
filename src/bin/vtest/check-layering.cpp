@@ -94,7 +94,11 @@ struct Sema2Writer {
     const char *owner;
     const char *why;
 };
-constexpr std::array<Sema2Writer, 18> sema2_writers = {{
+constexpr std::array<Sema2Writer, 19> sema2_writers = {{
+    {.writes = "cc::RawRelocation",
+     .owner = "lower/back-end.",
+     .why = "lowering stores addresses in ObjectData; the C unit's record is "
+            "the back end's"},
     {.writes = "mutable_record(context)",
      .owner = "context/",
      .why = "an entity's record is changed by its mutations, in context/"},

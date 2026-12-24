@@ -1092,6 +1092,55 @@ more than 1.2% of the instructions after it.  `SyntaxNode` stays at 20
 bytes: 16 would leave 17 bits for the number of children, and an
 initializer-list may have more.
 
+### Accessors in line (2026-12-23)
+
+A quarter of the analysis was in `storage/model.cpp`, most of it in
+accessors of a few instructions that no other file could have in line.  57
+of the hottest, those that only read a record or test a kind, are in
+`storage/model-inline.h` now, declared `inline` in `model/`: a file that
+calls one without the storage in view does not compile.  Skia's 551 files:
+1,277 -> 1,209 G instructions (-5.3%), `-fsyntax-only` 1,189 -> 1,122 G
+(-5.6%), objects identical, `v++` 1.1% larger; the old analysis takes
+1,103 and 983 G.  What is left out of line is spread thin: no function of
+under 260 bytes has more than 1.4% of the analysis.
+
+### Tokens, and what a cache of substitutions would give (2026-12-23)
+
+- The preprocessor's temporary text (macro expansions) was never emptied in
+  C++: `TokenStream::make_more_c` held it for the whole step, the only time it
+  can be.  It is held from the step's second token on: Skia's sample 88.0 ->
+  78.6 MB of peak memory on average, -10% page faults.
+- A cycle profile showed loads waiting for narrower stores just made, which
+  an instruction count does not: a token is converted in registers and stored
+  once, `read_c` writes in its caller's place, `Checked` is one word.  With a
+  loop for the ASCII characters of a string: -1.7% instructions.
+- Not done: remembering what an alias template's use and a default template
+  argument stand for.  82% and 76% of those with concrete arguments are asked
+  again, but a cache of every one, without the conditions correctness needs (a
+  lambda, a `decltype` of a call), gave 1.8% of the instructions and no cycles.
+  Concepts' satisfaction is remembered already.  The parser reads 0.3% of its
+  tokens twice.
+
+### Overload sets (2026-12-24)
+
+`rules/overload/better-function.h` is [over.match.best]/2's one owner: calls,
+operators, user-defined conversions and converting constructors compare two
+viable functions through it.  Beside a function that takes the arguments
+exactly no template is deduced, and the first argument without a conversion
+sequence ends its candidate, as clang does.
+
+Argument-dependent lookup compared each declaration with every one that
+unqualified lookup had found, so N calls of N overloads took N^3 steps.  A
+declaration met in order is now known by its scope and index.  N calls of N
+overloads, `-fsyntax-only`, M instructions (the `vcc` preset):
+
+| N | functions | function templates | clang++-23 (functions, templates) |
+| --- | --- | --- | --- |
+| 300 | 3,280 -> 438 | 3,413 -> 550 | 1,665, 837 |
+| 400 | 7,532 -> 767 | 7,759 -> 957 | 2,920, 1,469 |
+
+Six standard headers: 1,873 -> 1,821 M; `<ranges>`: 1,470 -> 1,407 M.
+
 ## With the parser
 
 Semantic availability is kept apart from semantic scheduling: sema2 can

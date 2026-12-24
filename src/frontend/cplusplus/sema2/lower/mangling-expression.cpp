@@ -919,7 +919,7 @@ void Mangler::expression(Expression e)
         return;
     }
     case ExpressionKind::DependentScopeName:
-        if (single_function_member(e))
+        if (single_function_reference(e))
             return;
         if (!(e.scoped_alias() == Name(0))) {
             writer.write(itanium::Terminal::SrUnresolvedScope);

@@ -3020,7 +3020,13 @@ struct AllocSlotShare {
     uint32_t *value = nullptr;  /* per index: the value */
     uint32_t *colour = nullptr; /* per slot: its new slot */
     uint64_t *live_in = nullptr, *live_out = nullptr, *live = nullptr;
-    uint64_t *meet = nullptr, *members = nullptr; /* per slot: slots (bits) */
+    /* the slots of the values in live, and per slot how many of them it has */
+    uint64_t *live_slots = nullptr;
+    uint32_t *live_count = nullptr;
+    /* per slot: the slots it meets (bits; one of two may alone have the
+       other's until alloc_slot_meets_complete) */
+    uint64_t *meet = nullptr;
+    uint64_t *taken = nullptr; /* the new slots a slot cannot share (bits) */
     uint32_t kw = 0, sw = 0;
 
     ~AllocSlotShare()
@@ -3031,34 +3037,144 @@ struct AllocSlotShare {
         free(live_in);
         free(live_out);
         free(live);
+        free(live_slots);
+        free(live_count);
         free(meet);
-        free(members);
+        free(taken);
     }
 };
 
 static void alloc_slot_meet(AllocSlotShare *x, uint32_t s, uint32_t t)
 {
-    if (s == t)
-        return;
     x->meet[static_cast<size_t>(s) * x->sw + t / 64] |= 1ull << (t % 64);
-    x->meet[static_cast<size_t>(t) * x->sw + s / 64] |= 1ull << (s % 64);
 }
 
 /* slot s meets the slot of every value in x->live */
-static void alloc_slot_meet_live(vir::Allocator *a, AllocSlotShare *x,
-                                 uint32_t s)
+static void alloc_slot_meet_live(AllocSlotShare *x, uint32_t s)
 {
-    for (uint32_t q = 0; q < x->kw; q++)
-        for (uint64_t m = x->live[q]; m; m &= m - 1)
-            vir::alloc_slot_meet(
-                x, s,
-                ax.slot[x->value[q * 64 +
-                                 static_cast<uint32_t>(std::countr_zero(m))]]);
+    uint64_t *row = &x->meet[static_cast<size_t>(s) * x->sw];
+
+    for (uint32_t q = 0; q < x->sw; q++)
+        row[q] |= x->live_slots[q];
 }
 
-/* the values with a slot that instruction i uses: set in (or met with s when s is a slot) */
+/* value index k goes into x->live, its slot into x->live_slots */
+static void alloc_slot_live_add(const vir::Allocator *a, AllocSlotShare *x,
+                                uint32_t k)
+{
+    uint32_t s = ax.slot[x->value[k]];
+
+    if (x->live[k / 64] >> (k % 64) & 1)
+        return;
+    x->live[k / 64] |= 1ull << (k % 64);
+    if (!x->live_count[s]++)
+        x->live_slots[s / 64] |= 1ull << (s % 64);
+}
+
+static void alloc_slot_live_remove(const vir::Allocator *a, AllocSlotShare *x,
+                                   uint32_t k)
+{
+    uint32_t s = ax.slot[x->value[k]];
+
+    if (!(x->live[k / 64] >> (k % 64) & 1))
+        return;
+    x->live[k / 64] &= ~(1ull << (k % 64));
+    if (!--x->live_count[s])
+        x->live_slots[s / 64] &= ~(1ull << (s % 64));
+}
+
+/* x->live becomes the set `values` */
+static void alloc_slot_live_set(const vir::Allocator *a, AllocSlotShare *x,
+                                const uint64_t *values)
+{
+    for (uint32_t q = 0; q < x->kw; q++) {
+        for (uint64_t m = x->live[q] & ~values[q]; m; m &= m - 1)
+            vir::alloc_slot_live_remove(
+                a, x, q * 64 + static_cast<uint32_t>(std::countr_zero(m)));
+        for (uint64_t m = values[q] & ~x->live[q]; m; m &= m - 1)
+            vir::alloc_slot_live_add(
+                a, x, q * 64 + static_cast<uint32_t>(std::countr_zero(m)));
+    }
+}
+
+/* bit c of row r becomes bit r of row c (Hacker's Delight, 7-3) */
+static void bits_transpose(std::array<uint64_t, 64> &rows)
+{
+    uint64_t mask = 0xffffffffull;
+
+    for (uint32_t width = 32; width; width >>= 1, mask ^= mask << width)
+        for (uint32_t r = 0; r < 64; r = (r + width + 1) & ~width) {
+            uint64_t t = (rows[r] >> width ^ rows[r + width]) & mask;
+            rows[r] ^= t << width;
+            rows[r + width] ^= t;
+        }
+}
+
+/* a slot has every lower slot that has it: 64 by 64 slots at a time */
+static void alloc_slot_meets_complete(AllocSlotShare *x, uint32_t ns)
+{
+    for (uint32_t i = 0; i < x->sw; i++)
+        for (uint32_t j = i; j < x->sw; j++) {
+            std::array<uint64_t, 64> rows{};
+            uint64_t any = 0;
+
+            for (uint32_t r = 0; r < 64 && i * 64 + r < ns; r++) {
+                rows[r] =
+                    x->meet[(static_cast<size_t>(i) * 64 + r) * x->sw + j];
+                any |= rows[r];
+            }
+            if (!any)
+                continue;
+            vir::bits_transpose(rows);
+            for (uint32_t r = 0; r < 64 && j * 64 + r < ns; r++)
+                x->meet[(static_cast<size_t>(j) * 64 + r) * x->sw + i] |=
+                    rows[r];
+        }
+}
+
+/* the first of `colours` new slots of slot s's size none of whose slots it
+   meets, `colours` if none; the first `own` slots have each its own number */
+static uint32_t alloc_slot_colour(const vir::Allocator *a, AllocSlotShare *x,
+                                  uint32_t s, uint32_t colours, uint32_t own)
+{
+    const uint64_t *row = &x->meet[static_cast<size_t>(s) * x->sw];
+
+    memset(x->taken, 0, x->sw * 8);
+    for (uint32_t q = 0; q <= s / 64; q++) {
+        uint64_t m = row[q];
+        if (q == s / 64)
+            m &= (1ull << (s % 64)) - 1;
+        if (q * 64 + 64 <= own) {
+            x->taken[q] |= m;
+            continue;
+        }
+        for (; m; m &= m - 1) {
+            uint32_t c =
+                x->colour[q * 64 + static_cast<uint32_t>(std::countr_zero(m))];
+            x->taken[c / 64] |= 1ull << (c % 64);
+        }
+    }
+    for (uint32_t q = 0; q * 64 < colours; q++)
+        for (uint64_t m = ~x->taken[q]; m; m &= m - 1) {
+            uint32_t c = q * 64 + static_cast<uint32_t>(std::countr_zero(m));
+            if (c >= colours)
+                return colours;
+            /* (key: each new slot's first slot) */
+            if (ax.ssz[x->key[c]] == ax.ssz[s])
+                return c;
+        }
+    return colours;
+}
+
+enum class SlotUse : uint8_t {
+    Live,      /* set in x->live alone */
+    LiveSlots, /* and its slot in x->live_slots */
+    Meet       /* its slot meets s */
+};
+
+/* the values with a slot that instruction i uses */
 static void alloc_slot_uses(vir::Allocator *a, AllocSlotShare *x, uint32_t i,
-                            uint64_t *in, uint32_t s)
+                            SlotUse what, uint32_t s)
 {
     vir::Function *f = a->function;
     vir::Insn copy = f->insns[i];
@@ -3069,8 +3185,10 @@ static void alloc_slot_uses(vir::Allocator *a, AllocSlotShare *x, uint32_t i,
     while ((p = vir::operand_iterator_next(&it))) {
         if (*p >= f->insn_count || x->key[*p] == VIR_BLOCK_NONE)
             continue;
-        if (in)
-            in[x->key[*p] / 64] |= 1ull << (x->key[*p] % 64);
+        if (what == SlotUse::Live)
+            x->live[x->key[*p] / 64] |= 1ull << (x->key[*p] % 64);
+        else if (what == SlotUse::LiveSlots)
+            vir::alloc_slot_live_add(a, x, x->key[*p]);
         else
             vir::alloc_slot_meet(x, s, ax.slot[*p]);
     }
@@ -3113,9 +3231,11 @@ static void alloc_spill_slots_share(vir::Allocator *a)
         static_cast<uint64_t *>(calloc(static_cast<size_t>(nb) * x.kw, 8));
     x.live = static_cast<uint64_t *>(calloc(x.kw, 8));
     x.meet = static_cast<uint64_t *>(calloc(static_cast<size_t>(ns) * x.sw, 8));
-    x.members =
-        static_cast<uint64_t *>(calloc(static_cast<size_t>(ns) * x.sw, 8));
-    if (!x.live_in || !x.live_out || !x.live || !x.meet || !x.members)
+    x.live_slots = static_cast<uint64_t *>(calloc(x.sw, 8));
+    x.live_count = static_cast<uint32_t *>(calloc(ns, 4));
+    x.taken = static_cast<uint64_t *>(calloc(x.sw, 8));
+    if (!x.live_in || !x.live_out || !x.live || !x.meet || !x.live_slots ||
+        !x.live_count || !x.taken)
         return;
 
     /* liveness: live_in = uses before a definition | (live_out - definitions) */
@@ -3134,7 +3254,7 @@ static void alloc_spill_slots_share(vir::Allocator *a)
                 if (x.key[i] != VIR_BLOCK_NONE)
                     x.live[x.key[i] / 64] &= ~(1ull << (x.key[i] % 64));
                 if (i >= k->first + k->parameter_count)
-                    vir::alloc_slot_uses(a, &x, i, x.live, 0);
+                    vir::alloc_slot_uses(a, &x, i, SlotUse::Live, 0);
             }
             for (uint32_t q = 0; q < x.kw; q++) {
                 uint64_t *in = &x.live_in[static_cast<size_t>(b) * x.kw + q];
@@ -3146,11 +3266,13 @@ static void alloc_spill_slots_share(vir::Allocator *a)
     } while (changed);
 
     /* where slots meet */
+    memset(x.live, 0, x.kw * 8);
     for (uint32_t b = 0; b < nb; b++) {
         const vir::Block *k = &f->blocks[b];
         uint32_t term = 0;
 
-        memcpy(x.live, &x.live_out[static_cast<size_t>(b) * x.kw], x.kw * 8);
+        vir::alloc_slot_live_set(a, &x,
+                                 &x.live_out[static_cast<size_t>(b) * x.kw]);
         if (k->insn_count)
             term = k->first + k->insn_count - 1;
         /* the edge moves into each successor's parameters */
@@ -3161,9 +3283,10 @@ static void alloc_spill_slots_share(vir::Allocator *a)
                  p++) {
                 if (x.key[p] == VIR_BLOCK_NONE)
                     continue;
-                vir::alloc_slot_meet_live(a, &x, ax.slot[p]);
+                vir::alloc_slot_meet_live(&x, ax.slot[p]);
                 if (k->insn_count)
-                    vir::alloc_slot_uses(a, &x, term, nullptr, ax.slot[p]);
+                    vir::alloc_slot_uses(a, &x, term, SlotUse::Meet,
+                                         ax.slot[p]);
                 for (uint32_t r = t->first; r < t->first + t->parameter_count;
                      r++)
                     if (x.key[r] != VIR_BLOCK_NONE)
@@ -3173,11 +3296,11 @@ static void alloc_spill_slots_share(vir::Allocator *a)
         uint32_t ei = ax.boff[nb + 2 + b];
         for (uint32_t i = k->first + k->insn_count; i-- > k->first;) {
             if (x.key[i] != VIR_BLOCK_NONE) {
-                x.live[x.key[i] / 64] &= ~(1ull << (x.key[i] % 64));
-                vir::alloc_slot_meet_live(a, &x, ax.slot[i]);
+                vir::alloc_slot_live_remove(a, &x, x.key[i]);
+                vir::alloc_slot_meet_live(&x, ax.slot[i]);
             }
             if (i >= k->first + k->parameter_count)
-                vir::alloc_slot_uses(a, &x, i, x.live, 0);
+                vir::alloc_slot_uses(a, &x, i, SlotUse::LiveSlots, 0);
             /* a store in front of i writes the slot even where its value
              * is dead (the allocator's ranges can be longer than SSA's) */
             for (; ei > ax.boff[nb + 1 + b] && ax.edit[ei - 1].pos >= i; ei--) {
@@ -3186,7 +3309,7 @@ static void alloc_spill_slots_share(vir::Allocator *a)
                 if (d->kind != vir::VirEditStore || d->pos != i ||
                     d->value >= ni || x.key[d->value] == VIR_BLOCK_NONE)
                     continue;
-                vir::alloc_slot_meet_live(a, &x, ax.slot[d->value]);
+                vir::alloc_slot_meet_live(&x, ax.slot[d->value]);
                 for (uint32_t r = k->first; r < k->first + k->parameter_count;
                      r++)
                     if (x.key[r] != VIR_BLOCK_NONE)
@@ -3201,22 +3324,22 @@ static void alloc_spill_slots_share(vir::Allocator *a)
 
         if (ed->from >= nb)
             continue;
-        memcpy(x.live, &x.live_out[static_cast<size_t>(ed->from) * x.kw],
-               x.kw * 8);
+        vir::alloc_slot_live_set(
+            a, &x, &x.live_out[static_cast<size_t>(ed->from) * x.kw]);
         for (uint32_t m = ed->first; m < ed->first + ed->count; m++) {
             uint32_t d = ax.move[m].dst;
 
             if (!(d & VIR_LOCATION_SLOT))
                 continue;
             d &= ~VIR_LOCATION_SLOT;
-            vir::alloc_slot_meet_live(a, &x, d);
+            vir::alloc_slot_meet_live(&x, d);
             /* and the arguments the edge passes, read where they are (an
              * argument already in its parameter's slot is moved by no
              * edge move), and the successor's parameters */
             const vir::Block *from = &f->blocks[ed->from];
             if (from->insn_count)
                 vir::alloc_slot_uses(a, &x, from->first + from->insn_count - 1,
-                                     nullptr, d);
+                                     SlotUse::Meet, d);
             if (ed->to < nb) {
                 const vir::Block *t = &f->blocks[ed->to];
                 for (uint32_t r = t->first; r < t->first + t->parameter_count;
@@ -3237,25 +3360,17 @@ static void alloc_spill_slots_share(vir::Allocator *a)
         }
     }
 
-    /* greedy, in slot order: the first colour of the same size none of whose slots it meets */
+    vir::alloc_slot_meets_complete(&x, ns);
+
+    /* greedy, in slot order */
+    uint32_t own = 0;
     for (uint32_t s = 0; s < ns; s++) {
-        const uint64_t *m = &x.meet[static_cast<size_t>(s) * x.sw];
-        uint32_t c = 0;
-
-        for (c = 0; c < colours; c++) {
-            const uint64_t *g = &x.members[static_cast<size_t>(c) * x.sw];
-            bool clash = ax.ssz[x.key[c]] != ax.ssz[s];
-
-            for (uint32_t q = 0; q < x.sw && !clash; q++)
-                clash = (m[q] & g[q]) != 0;
-            if (!clash)
-                break;
-        }
+        uint32_t c = vir::alloc_slot_colour(a, &x, s, colours, own);
         if (c == colours)
-            x.key[colours++] =
-                s; /* key is free now: each colour's first slot */
+            x.key[colours++] = s; /* (key is free now) */
         x.colour[s] = c;
-        x.members[static_cast<size_t>(c) * x.sw + s / 64] |= 1ull << (s % 64);
+        if (own == s && c == s)
+            own++;
     }
     if (colours == ns)
         return;

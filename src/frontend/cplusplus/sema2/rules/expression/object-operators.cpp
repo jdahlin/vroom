@@ -45,11 +45,18 @@ ExpressionRules::chosen_surrogate(Location at, Expression object,
     all.append(object);
     for (Expression argument : arguments)
         all.append(argument);
-    OwnedArray<Candidate> candidates;
+    OverloadResolution resolution(
+        context, at, Name::operator_of(PreprocessingOpOrPunc::LeftParenthesis),
+        all);
+    resolution.operands();
+    for (Declaration d : operators)
+        resolution.foresee(d);
     for (auto it = operators.begin(); it != operators.end(); ++it) {
         Declaration d = *it;
         Optional<Function> f = d.as_function();
         if (auto t = d.as_template()) {
+            if (!resolution.deduces_templates())
+                continue;
             const ScratchFrame<Expression> *given = &arguments;
             if (auto pattern = t->pattern();
                 pattern && pattern->as_function() &&
@@ -61,9 +68,7 @@ ExpressionRules::chosen_surrogate(Location at, Expression object,
             f = *made;
         }
         if (f)
-            candidates.append(
-                {.function = *f,
-                 .introduction = it.entry().using_introduction()});
+            resolution.consider(*f, it.entry().using_introduction());
     }
     /* "a surrogate call function with the unique name call-function and
        having the form R call-function ( conversion-type-id F, P_1 a_1, ...,
@@ -86,14 +91,8 @@ ExpressionRules::chosen_surrogate(Location at, Expression object,
         made.append(context.declare_hidden_function(
             context.global_scope(), surrogate.where(), surrogate.name(),
             type.return_type(), list, ConstexprKind::None));
-        candidates.append({.function = made[made.size() - 1]});
+        resolution.consider(made[made.size() - 1]);
     }
-    OverloadResolution resolution(
-        context, at, Name::operator_of(PreprocessingOpOrPunc::LeftParenthesis),
-        all);
-    resolution.operands();
-    for (Candidate candidate : candidates)
-        resolution.consider(candidate);
     OverloadResolution::Attempt attempt(resolution);
     auto viable = resolution.any_viable(attempt);
     if (!viable)

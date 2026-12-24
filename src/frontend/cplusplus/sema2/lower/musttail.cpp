@@ -89,8 +89,9 @@ const char *Lowering::no_tail_call(Expression e, bool non_throwing_callee,
     if (abi.has_result && abi.result.aggregate &&
         abi.result.passing.kind != Passing::Kind::Registers)
         return "a musttail call with a result in memory";
-    for (const Passed &p : abi.parameters)
-        if (p.aggregate && p.passing.kind != Passing::Kind::Registers)
+    for (const AbiSignature::Group &group : abi.groups)
+        if (group.passed.aggregate &&
+            group.passed.passing.kind != Passing::Kind::Registers)
             return "a musttail call with a class argument in memory";
     for (Expression argument : e.arguments())
         if (argument.kind() == ExpressionKind::Materialize)

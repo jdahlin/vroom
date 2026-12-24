@@ -25,20 +25,13 @@ Symbol Lowering::noop_coroutine(Location at)
     static constexpr const char *frame_name = ".L__NoopCoro_Frame";
     Symbol function =
         back_end.defined_function(function_name, strlen(function_name), true);
-    std::array<uint8_t, 16> bytes{};
-    std::array<cc::RawRelocation, 2> relocations{};
-    for (uint32_t i = 0; i < 2; i++)
-        relocations[i] = {.offset = 8 * i,
-                          .reference = function.reference(),
-                          .addend = 0,
-                          .size = 8,
-                          .image_relative = false};
+    ObjectData data(16);
+    data.store_address(0, function);
+    data.store_address(8, function);
     /* (writable, as any coroutine's frame) */
-    Symbol frame = back_end.defined_contents(
-        frame_name, strlen(frame_name), bytes.data(), bytes.size(), 8,
-        CheckedSpan<const cc::RawRelocation>(relocations.data(),
-                                             relocations.size()),
-        false, ObjectLinkage::Internal);
+    Symbol frame =
+        back_end.defined_contents(frame_name, strlen(frame_name), data, 8,
+                                  false, ObjectLinkage::Internal);
     noop = NoopCoroutine{.frame = frame, .function = function, .at = at};
     return frame;
 }
@@ -49,10 +42,9 @@ void Lowering::noop_coroutine_body()
     codegen::gen::Signature signature;
     signature.parameter(Scalar::Ptr);
     vir::Function built{};
-    FunctionBuilder b(&built, back_end.target(), noop->function.reference(),
-                      signature, back_end.windows());
-    begin_generated();
-    (void)end_generated(noop->function, built, noop->at, b);
+    begin_function(noop->function, false);
+    FunctionBuilder b = body_builder(built, signature);
+    (void)finish_void_body(noop->at, built, b);
 }
 
 Value Lowering::coroutine_builtin(Expression e, BuiltinId which,

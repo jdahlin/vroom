@@ -21,13 +21,13 @@ class Namespace : public Declaration
     /* [namespace.def]/1: "Every namespace-definition shall appear at
        namespace scope": its body's declarative region, where every
        namespace-definition of it declares its members */
-    Scope members() const;
+    inline Scope members() const;
     /* [namespace.def]/5: an inline namespace */
     bool is_inline() const;
     /* [namespace.std]: the namespace std */
     bool is_std() const;
     /* the next inline namespace of its enclosing namespace */
-    Optional<Namespace> next_inline() const;
+    inline Optional<Namespace> next_inline() const;
     /* [namespace.unnamed]/1 */
     bool is_unnamed() const
     {

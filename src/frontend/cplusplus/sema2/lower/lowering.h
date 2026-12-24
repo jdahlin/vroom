@@ -27,6 +27,7 @@ codegen::gen::Value constant_value(codegen::gen::Scalar scalar, int64_t value,
 /* a pointer to member function's type: an object of two words, or one */
 bool points_to_member_function(Type type);
 class Mangler;
+class TypeInfoName;
 /* a type's value VIR has no scalar of, held as an object of 16 bytes, or
    (_Float16 and __bf16) of 2 */
 enum class WideKind : uint8_t {
@@ -167,8 +168,7 @@ class Lowering
     void zero_initialize(Type type, uint64_t size, codegen::gen::Value at,
                          codegen::gen::FunctionBuilder &b);
     void zero_contents(Symbol symbol, Type type);
-    void member_pointer_bytes(Type type, uint8_t *bytes, uint32_t offset,
-                              OwnedArray<cc::RawRelocation> &relocations);
+    void member_pointer_bytes(Type type, ObjectData &data, uint32_t offset);
     /* [ext:gnu_asm_statements] (inline-assembly.cpp) */
     friend class AssemblyLowering;
     /* [ext:gnu_vector_size] (vectors.cpp) */
@@ -220,25 +220,77 @@ class Lowering
     void pass_argument(Expression argument, Type type, const Passed &p,
                        OwnedArray<codegen::gen::Value> &arguments,
                        codegen::gen::FunctionBuilder &b);
-    bool atomic_class_passed_as(Type type, bool result, Passed &out) const;
+    /* the target's rules for the function being lowered, which its vector
+       registers are part of */
+    codegen::gen::PassingRules passing_rules() const
+    {
+        return {.target = back_end.target(),
+                .microsoft = back_end.windows(),
+                .vector_bytes = vectors.bytes};
+    }
     bool passed_as(Type type, bool result, Passed &out) const;
-    /* [abi:calls]: how a function is called, the same for its definition
-       and each call of it: its result, the object pointer of a member
-       function ([class.this]/1), each parameter, and the signature VIR
-       is given in that order */
-    struct AbiSignature {
-        bool has_result = false;
-        /* the result is passed as the target classifies it */
-        bool result_passed = false;
-        Passed result;
-        /* every parameter is, and `signature` has them */
-        bool parameters_passed = false;
-        OwnedArray<Passed> parameters;
-        codegen::gen::Signature signature;
+    /* [abi:calls]: what a function takes, by the language: its result, the
+       object pointer of a member function ([class.this]/1), the VTT of a
+       base object constructor or destructor ([abi:vtable-ctor-vtt]), the
+       declared parameters, then a call's arguments through the ellipsis */
+    struct CallShape {
+        struct Taken {
+            Type type;
+            /* [ext:gnu_attributes]: a pass_object_size parameter's code,
+               which its size follows */
+            uint8_t object_size = 0;
+            bool unnamed = false;
+        };
+        Type returns = Type::fundamental(FundamentalType::Void);
+        bool member = false;
+        bool vtt = false;
+        bool variadic = false;
+        OwnedArray<Taken> parameters;
+
+        void declare(ParameterList declared);
     };
-    void abi_signature(Type returns, const OwnedArray<Type> &parameters,
-                       bool variadic, bool member, AbiSignature &out,
-                       uint32_t named = UINT32_MAX) const;
+    /* how much of a shape the target's classification describes */
+    enum class Described : uint8_t {
+        Whole,
+        /* a parameter is not: `signature` ends with the object pointer and
+           the VTT, enough for a definition that reads no other */
+        WithoutParameters,
+        /* the result is not */
+        Nothing,
+    };
+    /* ... how it is called, the same for its definition, each call of it
+       and its thunks: the signature VIR is given, and its groups of pieces
+       in that order (an sret pointer is none, SPEC-vir.md 9.2) */
+    struct AbiSignature {
+        struct Group {
+            Passed passed;
+            /* of the pieces of all groups, its first */
+            uint32_t first_piece = 0;
+        };
+        Described described = Described::Whole;
+        bool has_result = false;
+        Passed result;
+        OwnedArray<Group> groups;
+        /* the group of each of the shape's parameters (its size's is the
+           next) */
+        OwnedArray<uint32_t> places;
+        codegen::gen::Signature signature;
+
+        void add(const Passed &passed, bool unnamed);
+    };
+    static constexpr uint32_t object_group = 0, vtt_group = 1;
+    static uint32_t piece_count(const Passed &p);
+    void abi_signature(const CallShape &shape, AbiSignature &out) const;
+    /* a definition's or thunk's incoming pieces, all groups', appended */
+    static void incoming_pieces(const AbiSignature &abi,
+                                OwnedArray<codegen::gen::Value> &out,
+                                codegen::gen::FunctionBuilder &b);
+    /* `argument` for the parameter `at` of `shape`, and its size */
+    void pass_parameter(Expression argument, const CallShape &shape,
+                        uint32_t at, const AbiSignature &abi,
+                        OwnedArray<codegen::gen::Value> &arguments,
+                        codegen::gen::FunctionBuilder &b);
+    bool ignores_parameters(const CallShape &shape) const;
     /* [ext:clang_musttail]: why the frame cannot go before the call of
        `e` ("" when it can) */
     const char *no_tail_call(Expression e, bool non_throwing_callee,
@@ -346,9 +398,6 @@ class Lowering
     /* (constants.cpp) */
     /* (wide.cpp: the values held as 16-byte objects) */
     WideKind wide_kind(Type type) const;
-    Type sole_member(Type type) const;
-    bool quad_union(const OwnedArray<codegen::gen::Field> &fields,
-                    uint64_t size, codegen::gen::Passing &out) const;
     bool is_wide(Type type) const
     {
         return wide_kind(type) != WideKind::None;
@@ -486,7 +535,7 @@ class Lowering
                                       codegen::gen::Value y, WideKind kind,
                                       codegen::gen::FunctionBuilder &b);
     bool relocate(const StaticBytes &made,
-                  OwnedArray<cc::RawRelocation> &relocations);
+                  OwnedArray<StoredAddress> &addresses);
     void initialize_base(Class base, codegen::gen::Value at,
                          const BaseSubobject &subobject,
                          Optional<Function> constructor, bool direct,
@@ -518,7 +567,6 @@ class Lowering
                                Optional<BaseSubobject> base, bool overlapping);
     codegen::gen::Value expression(Expression e,
                                    codegen::gen::FunctionBuilder &b);
-    void declared_types(ParameterList parameters, OwnedArray<Type> &out) const;
     void sized_parameter(Variable of, uint8_t object_size,
                          codegen::gen::Value size,
                          codegen::gen::FunctionBuilder &b);
@@ -527,8 +575,9 @@ class Lowering
     codegen::gen::Value object_size_argument(Expression argument,
                                              uint8_t object_size,
                                              codegen::gen::FunctionBuilder &b);
-    void parameter_slots(Function f, const OwnedArray<Passed> &passed,
-                         uint32_t implicit, codegen::gen::FunctionBuilder &b);
+    void parameter_slots(Function f, const AbiSignature &abi,
+                         const OwnedArray<codegen::gen::Value> &incoming,
+                         codegen::gen::FunctionBuilder &b);
     /* [class.default.ctor]/4: the implicit default constructor of a class
        with default member initializers, run on the object at `at` */
     void default_initialize(Class c, codegen::gen::Value at,
@@ -862,9 +911,6 @@ class Lowering
     void static_local(Variable v, codegen::gen::FunctionBuilder &b);
     /* each of named_locals has been defined */
     void every_named_local_defined();
-    void begin_generated();
-    bool end_generated(Symbol symbol, vir::Function &built, Location at,
-                       codegen::gen::FunctionBuilder &b);
     Symbol generated_function(const char *prefix, bool &made);
     void register_destruction(Type type, Location where, codegen::gen::Value at,
                               bool thread, codegen::gen::FunctionBuilder &b);
@@ -897,6 +943,9 @@ class Lowering
        local variable's slot in the function being lowered */
     Table<DeclarationIndex, Optional<Symbol>> symbols;
     Table<DeclarationIndex, Optional<codegen::gen::Value>> locals;
+    /* ... the locals that have one, which the next function forgets */
+    OwnedArray<DeclarationIndex> placed_locals;
+    void place_local(Declaration v, codegen::gen::Value at);
     /* [expr.ass]/1, /6: the RHS and its already emitted value always
        travel together. Only a compound assignment reads the old LHS. */
     struct AssignmentState {
@@ -928,7 +977,6 @@ class Lowering
     /* the function being lowered may use popcnt */
     bool popcount_instruction = false;
     BackEnd::VectorRegisters vectors;
-    void function_features(Symbol symbol);
     /* the function being lowered, and the names of its static locals so
        far ([abi:mangling-scope]'s discriminators) */
     Optional<Function> lowered;
@@ -1155,22 +1203,25 @@ class Lowering
                           Optional<BaseSubobject> base = none_value);
     /* the parameters every variant of a constructor or destructor of class
        `c` begins with, but the object: its VTT, of a base object one */
-    void vtt_parameter(Class c, bool complete, OwnedArray<Type> &out) const;
+    static bool takes_vtt(Class c, bool complete);
     /* [class.virtual] (virtual-tables.cpp): a polymorphic class's virtual
        table ([abi:vtable-components]) and type_info object
        ([abi:rtti-layout]), defined here or in the unit of its key
        function ([abi:vague-vtable]); its deleting destructor (D0) */
+    /* [abi:vague-vtable]: where a class's tables are defined; Unit: of a
+       class no other unit can name */
+    enum class TableHome : uint8_t { Elsewhere, Here, Vague, Unit };
     struct ClassSymbols {
         Class of;
         Optional<Symbol> vtable, vtt, typeinfo, complete, deleting;
+        /* table_home, once asked */
+        Optional<TableHome> home = none_value;
     };
     OwnedArray<ClassSymbols> class_symbols;
     ClassSymbols &symbols_of(Class c);
     Optional<Function> key_function(Class c);
-    /* [abi:vague-vtable]: where a class's tables are defined; Unit: of a
-       class no other unit can name */
-    enum class TableHome : uint8_t { Elsewhere, Here, Vague, Unit };
     TableHome table_home(Class c);
+    TableHome found_table_home(Class c);
     static ObjectLinkage table_linkage(TableHome home);
     Symbol vtable_symbol(Class c);
     Symbol vtt_symbol(Class c);
@@ -1245,12 +1296,19 @@ class Lowering
     codegen::gen::Value adjusted(codegen::gen::Value pointer, int64_t constant,
                                  int64_t entry, bool result,
                                  codegen::gen::FunctionBuilder &b);
-    /* the function's body built, or refused at `at` */
-    void finish_body(Location at, Symbol symbol, vir::Function &built,
-                     codegen::gen::FunctionBuilder &b);
-    /* the type_info classes' virtual tables: __class_type_info's, __si_'s
-       and __vmi_'s */
-    std::array<Optional<Symbol>, 3> abi_type_infos;
+    /* the function `symbol` is begun: every body's first step, before its
+       signature; an exception out of it calls std::terminate when it
+       `terminates` */
+    void begin_function(Symbol symbol, bool terminates);
+    /* ... its builder */
+    codegen::gen::FunctionBuilder
+    body_builder(vir::Function &built, codegen::gen::Signature &signature);
+    /* ... its body given to the back end, unless it is refused, at `at` */
+    [[nodiscard]] bool finish_body(Location at, vir::Function &built,
+                                   codegen::gen::FunctionBuilder &b);
+    /* ... of one that returns nothing, where its code ends */
+    [[nodiscard]] bool finish_void_body(Location at, vir::Function &built,
+                                        codegen::gen::FunctionBuilder &b);
     /* the VTT the constructor or destructor being lowered was given */
     Optional<codegen::gen::Value> vtt_value;
     /* [expr.new], [expr.delete], [expr.prim.id.dtor] (new-delete.cpp) */
@@ -1322,7 +1380,7 @@ class Lowering
     bool subobjects_destroyed = false;
     Optional<BackEnd::ExceptionSymbols> exception_symbols;
     /* a function's state above and the objects', made empty for the next */
-    void begin_function(bool terminates);
+    void begin_unwinding(bool terminates);
     /* -finstrument-functions: the hooks around the body begun, of symbol
        `self` */
     void instrument(Symbol self, codegen::gen::FunctionBuilder &b);
@@ -1408,14 +1466,21 @@ class Lowering
                             Optional<Symbol> pointee,
                             Optional<Symbol> member_of, bool internal);
     /* ... of the type (none: a fundamental one's, the runtime library's)
-       whose spelling and symbols are `names` */
-    struct TypeInfoNames {
-        const OwnedBuffer &text, &name, &object;
-    };
-    Symbol type_info_data(const TypeInfoNames &names, Optional<Type> type,
+       spelled `name` */
+    Symbol type_info_data(const TypeInfoName &name, Optional<Type> type,
                           const char *kind, uint32_t flags,
                           Optional<Symbol> pointee, Optional<Symbol> member_of,
                           ObjectLinkage linkage);
+    /* what each starts with: the address point of `kind` and the string of
+       its name, which is defined */
+    void begin_type_info(const TypeInfoName &name, Optional<Type> type,
+                         const char *kind, ObjectLinkage linkage,
+                         ObjectData &data);
+    /* ... its object */
+    Symbol define_type_info(const TypeInfoName &name, Optional<Type> type,
+                            ObjectLinkage linkage, const ObjectData &data);
+    void type_info_visibility(Symbol made, Optional<Type> type,
+                              ObjectLinkage linkage);
     struct TypeInfoSymbol {
         Type type;
         Symbol symbol;

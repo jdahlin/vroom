@@ -239,6 +239,8 @@ bool encodable(const Context &context, Expression e)
         return e.written_qualifier().levels != WrittenQualifier::Unnamed &&
                encodable_arguments(context, e.written_variable());
     case ExpressionKind::UnresolvedName: {
+        if (e.only_function())
+            return true;
         if (!encodable_name(e.unresolved_name()) ||
             e.written_qualifier().levels == WrittenQualifier::Unnamed)
             return false;
@@ -246,6 +248,8 @@ bool encodable(const Context &context, Expression e)
         return !specified || encodable_arguments(context, *specified);
     }
     case ExpressionKind::DependentScopeName:
+        if (e.only_function())
+            return true;
         return (e.written_qualifier().levels != WrittenQualifier::Unnamed ||
                 !(e.scoped_alias() == Name(0)) ||
                 starts_with_decltype(e.scoped_qualifier())) &&

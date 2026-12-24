@@ -9,6 +9,7 @@
  */
 #include "../../context/statement-nodes.h"
 #include "statements.h"
+#include "../expression/expressions.h"
 #include "../overload/overloaded-address.h"
 
 namespace cplusplus::sema2
@@ -65,7 +66,7 @@ struct TailCall {
         return context.ill_formed(at, "ext:clang_musttail", "{}", message);
     }
 
-    DiagnosticText text{};
+    DiagnosticText text;
 };
 
 uint32_t count_of(FunctionType::ParameterTypes types)
@@ -273,7 +274,10 @@ Analysed<Statement> StatementRules::tail_return(Statement made)
                                 .as_class();
     } else {
         Function called = call.called();
-        callee.type = *context.type_of(called).as_function_type();
+        auto type = ExpressionRules(context).needed_type(at, called);
+        if (!type)
+            return type.failure();
+        callee.type = *type->as_function_type();
         callee.object = called.object_class();
         callee.of_static = called.is_static_member();
         callee.function = called;

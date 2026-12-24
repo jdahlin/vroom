@@ -151,9 +151,8 @@ void Lowering::thread_wrapper(ThreadVariable variable)
     codegen::gen::Signature signature;
     signature.result(Scalar::Ptr);
     vir::Function built{};
-    FunctionBuilder b(&built, back_end.target(), variable.wrapper.reference(),
-                      signature, back_end.windows());
-    begin_generated();
+    begin_function(variable.wrapper, false);
+    FunctionBuilder b = body_builder(built, signature);
     if (variable.initializer) {
         Value function = b.symbol_address(variable.initializer->reference());
         BlockLabel there = b.label();
@@ -178,7 +177,7 @@ void Lowering::thread_wrapper(ThreadVariable variable)
                      .scalar = Scalar::Ptr,
                      .align = codegen::gen::scalar_size(Scalar::Ptr)});
     b.return_value(b.to_piece(at, Scalar::Ptr));
-    (void)end_generated(variable.wrapper, built, variable.of.where(), b);
+    (void)finish_void_body(variable.of.where(), built, b);
 }
 
 /* the initialization functions: an inline variable's or a specialization's
@@ -207,13 +206,10 @@ void Lowering::thread_initialization()
         }
         vir::Function built{};
         codegen::gen::Signature none;
-        FunctionBuilder b(&built, back_end.target(),
-                          variable.initializer->reference(), none,
-                          back_end.windows());
-        begin_generated();
+        begin_function(*variable.initializer, false);
+        FunctionBuilder b = body_builder(built, none);
         call_each(own, b);
-        (void)end_generated(*variable.initializer, built, variable.of.where(),
-                            b);
+        (void)finish_void_body(variable.of.where(), built, b);
     }
     if (!all)
         return;
@@ -221,9 +217,8 @@ void Lowering::thread_initialization()
                                    ObjectLinkage::InternalThread);
     vir::Function built{};
     codegen::gen::Signature none;
-    FunctionBuilder b(&built, back_end.target(), all->reference(), none,
-                      back_end.windows());
-    begin_generated();
+    begin_function(*all, false);
+    FunctionBuilder b = body_builder(built, none);
     const codegen::gen::Place first = {
         .address = back_end.thread_address(guard, true, b),
         .scalar = Scalar::U8,
@@ -236,7 +231,7 @@ void Lowering::thread_initialization()
     call_each(ordered, b);
     b.branch(done_);
     b.place(done_);
-    (void)end_generated(*all, built, dynamic_initializers[0].of.where(), b);
+    (void)finish_void_body(dynamic_initializers[0].of.where(), built, b);
 }
 
 /* [stmt.dcl]/3 of a thread's object: no other thread initializes it, so its
