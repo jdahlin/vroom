@@ -1042,9 +1042,9 @@ Analysed<Type> DeclarationRules::builtin_template_id(SimpleTemplateId written)
         which, *builtin, given, context.location(written));
 }
 
-Analysed<Type>
-DeclarationRules::template_id_type(SimpleTemplateId written, Template of,
-                                   Optional<AliasAlignment &> alias)
+Analysed<Type> DeclarationRules::template_id_type(
+    SimpleTemplateId written, Template of, Optional<AliasAlignment &> alias,
+    Optional<Optional<SpecializationIndex> &> written_as)
 {
     uint32_t aligned_before = context.aligned_names;
     SimpleTemplateIdTemplateId id = written.template_id();
@@ -1158,6 +1158,10 @@ DeclarationRules::template_id_type(SimpleTemplateId written, Template of,
             for (TemplateArgument argument : analysed)
                 context.alias_folded =
                     context.alias_folded || context.is_dependent(argument);
+        if (written_as && (*aliased)->is_dependent())
+            *written_as = Specializations(context)
+                              .written(of, analysed.span())
+                              .as_dependent_specialization();
         context.alias_named = of.index();
         return **aliased;
     }

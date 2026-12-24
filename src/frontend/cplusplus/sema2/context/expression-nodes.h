@@ -1117,13 +1117,17 @@ struct DependentMemberNode : ExpressionNode {
 struct DependentScopeNameNode : ExpressionNode {
     template <class At>
     DependentScopeNameNode(At at, Type named, WrittenQualifier written,
-                           Name alias = Name(0))
+                           WrittenAlias alias = {})
         : ExpressionNode(at, Type::placeholder(), ValueCategory::Lvalue,
                          ExpressionKind::DependentScopeName,
                          {.scoped = {.named = named.stored(),
                                      .written = written,
-                                     .alias = alias}})
+                                     .alias = alias.name}})
     {
+        if (alias.template_id) {
+            record.payload.scoped.alias_id = *alias.template_id;
+            record.payload.scoped.alias_members = alias.members;
+        }
         typed(made_in().dependent_type());
     }
     /* a name of a class that depends on nothing, whose lookup found `only`

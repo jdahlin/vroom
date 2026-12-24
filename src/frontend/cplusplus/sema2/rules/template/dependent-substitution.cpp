@@ -53,7 +53,11 @@ Analysed<Expression> Substitution::callee(Expression pattern)
         if ((*named)->as_dependent_name()->qualifier.as_class() &&
             pattern.scoped_qualifier().as_dependent_specialization())
             written.levels++;
-        return new (context) DependentScopeNameNode(at, **named, written);
+        auto alias = written_alias(pattern.scoped_alias());
+        if (!alias)
+            return alias.failure();
+        return new (context)
+            DependentScopeNameNode(at, **named, written, *alias);
     }
     if (pattern.kind() != ExpressionKind::UnresolvedName)
         return pattern;
@@ -84,6 +88,27 @@ Analysed<Expression> Substitution::callee(Expression pattern)
         Specializations(context).written(
             context.specialization(*specified).of(), given.span()),
         pattern.written_qualifier());
+}
+
+/* the alias a qualifier that still depends is written by, with the arguments
+   substituted (one invalid makes no name: the qualifier is what it stands
+   for) */
+Analysed<WrittenAlias> Substitution::written_alias(WrittenAlias pattern)
+{
+    if (!pattern.template_id)
+        return pattern;
+    ScratchFrame<TemplateArgument> given(context.scratch);
+    auto valid = substituted_written_arguments(*pattern.template_id, given);
+    if (!valid)
+        return valid.failure();
+    WrittenAlias made{.members = pattern.members};
+    if (*valid)
+        made.template_id =
+            Specializations(context)
+                .written(context.specialization(*pattern.template_id).of(),
+                         given.span())
+                .as_dependent_specialization();
+    return made;
 }
 
 /* [temp.dep.expr]: whether an argument of a call, its operands after the

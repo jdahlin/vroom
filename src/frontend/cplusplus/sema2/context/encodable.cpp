@@ -252,8 +252,11 @@ bool encodable(const Context &context, Expression e)
     case ExpressionKind::DependentScopeName:
         if (e.only_function())
             return true;
+        if (auto alias = e.scoped_alias().template_id;
+            alias && !encodable_arguments(context, *alias))
+            return false;
         return (e.written_qualifier().levels != WrittenQualifier::Unnamed ||
-                !(e.scoped_alias() == Name(0)) ||
+                e.scoped_alias() ||
                 starts_with_decltype(e.scoped_qualifier())) &&
                encodable(context, e.scoped_qualifier()) &&
                encodable_dependent_name(context, e.dependent_named());

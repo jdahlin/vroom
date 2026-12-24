@@ -887,6 +887,7 @@ class Substitution
     /* [expr.prim.req]/6: whether the requirements of the
        requires-expression `pattern` hold with these arguments */
     Analysed<Satisfaction> requirements(Expression pattern);
+    Analysed<WrittenAlias> written_alias(WrittenAlias pattern);
     /* the explicit arguments of a dependent call or overload set,
        substituted and still as written: each template converts its own */
     Analysed<bool>

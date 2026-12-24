@@ -37,6 +37,21 @@ struct WrittenQualifier {
     static constexpr uint8_t Unnamed = 0xff;
 };
 
+/* [temp.alias]/2, [impl.clang]: the alias that a nested-name-specifier names
+   its innermost dependent type by, which the mangling of an unresolved name
+   keeps: a typedef-name (Name(0): none), or the template-id of an alias
+   template as written */
+struct WrittenAlias {
+    Name name{0};
+    Optional<SpecializationIndex> template_id;
+    /* how many names are written after the template-id */
+    uint8_t members = 0;
+    explicit operator bool() const
+    {
+        return template_id || !(name == Name(0));
+    }
+};
+
 /* [basic.lval]/1: "Every expression belongs to exactly one of the
    fundamental classifications in this taxonomy: lvalue, xvalue, or
    prvalue." */
@@ -831,10 +846,10 @@ class Expression : public Handle<ExpressionIndex>
     Declaration overload(uint32_t i) const;
     Optional<SpecializationIndex> overload_arguments() const;
     bool overload_address() const;
-    /* a DependentScopeName's nested-name-specifier's type, and the
-       typedef-name that alone names it, else Name(0) */
+    /* a DependentScopeName's nested-name-specifier's type, and the alias
+       it is written by */
     Type scoped_qualifier() const;
-    Name scoped_alias() const;
+    WrittenAlias scoped_alias() const;
     /* a VariableTemplateId's template and arguments, as written */
     SpecializationIndex written_variable() const;
     Type written_variable_type() const;

@@ -341,11 +341,14 @@ Type Expression::scoped_qualifier() const
     return dependent_named().as_dependent_name()->qualifier;
 }
 
-Name Expression::scoped_alias() const
+WrittenAlias Expression::scoped_alias() const
 {
-    return home->expressions[slot]
-        .of(ExpressionKind::DependentScopeName)
-        .scoped.alias;
+    const auto &scoped =
+        home->expressions[slot].of(ExpressionKind::DependentScopeName).scoped;
+    if (scoped.alias_members != scoped.NoTemplateId)
+        return {.template_id = scoped.alias_id,
+                .members = scoped.alias_members};
+    return {.name = scoped.alias};
 }
 
 Type Expression::written_variable_type() const

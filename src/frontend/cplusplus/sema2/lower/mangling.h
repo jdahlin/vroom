@@ -178,7 +178,9 @@ class Mangler
     bool requirement_parameter(Variable variable);
     void function_parameter(Variable variable);
     void parameter_number(uint32_t level, uint32_t position, Type type);
-    void unresolved_scope(Type qualifier, WrittenQualifier before);
+    /* (`alias`: the alias its innermost type is written by) */
+    void unresolved_scope(Type qualifier, WrittenQualifier before,
+                          WrittenAlias alias = {});
     void written_scope(Scope region, WrittenQualifier written);
     void qualifier_levels(Scope region, uint8_t levels);
     void member_access(Expression object, Name name, bool arrow);

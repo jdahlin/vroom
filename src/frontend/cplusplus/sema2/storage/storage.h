@@ -505,9 +505,15 @@ struct Storage {
             /* its nested-name-specifier as written (a DependentScopeName's:
                what comes before the dependent type) */
             WrittenQualifier written;
-            /* DependentScopeName: the typedef-name that alone names the
-               qualifier, else Name(0) */
-            Name alias{0};
+            /* DependentScopeName: the alias that names the qualifier
+               (WrittenAlias), a name, or a template-id with so many names
+               written after it */
+            static constexpr uint8_t NoTemplateId = 0xff;
+            uint8_t alias_members = NoTemplateId;
+            union {
+                Name alias{0};
+                SpecializationIndex alias_id;
+            };
             /* Expression::only_function */
             Optional<DeclarationIndex> only;
         };

@@ -319,12 +319,15 @@ void Mangler::parameter_number(uint32_t level, uint32_t position, Type type)
  *                       ::= <substitution>
  *     <unresolved-qualifier-level> ::= <simple-id>
  */
-void Mangler::unresolved_scope(Type qualifier, WrittenQualifier before)
+void Mangler::unresolved_scope(Type qualifier, WrittenQualifier before,
+                               WrittenAlias alias)
 {
     /* the innermost type, then the names of its members */
     OwnedArray<Type> members;
     Type innermost = qualifier.unqualified();
     while (auto name = innermost.as_dependent_name()) {
+        if (alias.template_id && members.size() == alias.members)
+            break;
         members.append(innermost);
         innermost = name->qualifier.unqualified();
     }
@@ -334,7 +337,9 @@ void Mangler::unresolved_scope(Type qualifier, WrittenQualifier before)
     bool levels = true;
     /* (a template template-parameter's is an <unresolved-type>) */
     Optional<Specialization> specialization;
-    if (auto written = innermost.as_dependent_specialization())
+    if (alias.template_id)
+        specialization = context.specialization(*alias.template_id);
+    else if (auto written = innermost.as_dependent_specialization())
         specialization = context.specialization(*written);
     /* (a template-id that substitution made a class, as written) */
     else if (auto c = innermost.as_class();
@@ -1001,12 +1006,13 @@ void Mangler::expression(Expression e)
     case ExpressionKind::DependentScopeName:
         if (single_function_reference(e))
             return;
-        if (!(e.scoped_alias() == Name(0))) {
+        if (!(e.scoped_alias().name == Name(0))) {
             writer.write(itanium::Terminal::SrUnresolvedScope);
-            source_name(e.scoped_alias());
+            source_name(e.scoped_alias().name);
             writer.write(itanium::Terminal::EEnd);
         } else {
-            unresolved_scope(e.scoped_qualifier(), e.written_qualifier());
+            unresolved_scope(e.scoped_qualifier(), e.written_qualifier(),
+                             e.scoped_alias());
         }
         dependent_base_name(e.dependent_named());
         return;

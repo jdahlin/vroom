@@ -210,7 +210,7 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
     Optional<QualifiedRegion> region;
     Optional<Type> dependent;
     WrittenQualifier before{.levels = 0, .global = parts.global};
-    Name alias{0};
+    WrittenAlias alias;
     if (parts.global)
         region = QualifiedRegion::global(context.global_scope());
     uint32_t after = names.size();
@@ -259,6 +259,7 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
             }
             dependent =
                 context.dependent_name_type(*dependent, name, arguments);
+            alias.members++;
             continue;
         }
         if (region && region->kind() == QualifiedRegion::Kind::Enumeration)
@@ -355,8 +356,9 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
             if (!of)
                 return context.ill_formed(id, "temp.names",
                                           "'{}' is not a template", name);
+            Optional<SpecializationIndex> written_as;
             auto named = DeclarationRules(context).template_id_type(
-                SimpleTemplateId(component), *of);
+                SimpleTemplateId(component), *of, none_value, written_as);
             if (!named)
                 return named.failure();
             /* [temp.dep.type]/9.6: a template-id with a dependent
@@ -370,6 +372,7 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
                         continue;
                     }
                 dependent = *named;
+                alias = {.template_id = written_as};
                 before.arguments = written_arguments(context, *of, component);
                 continue;
             }
@@ -412,7 +415,7 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
             dependent = *aliased;
             before.levels = WrittenQualifier::Unnamed;
             if (names.size() == 1 && !parts.global)
-                alias = context.name(component);
+                alias.name = context.name(component);
             continue;
         }
         /* [namespace.udecl]/20: "the name introduced by the

@@ -510,8 +510,12 @@ class DeclarationRules
     Analysed<Type> template_id_type(SimpleTemplateId written,
                                     Optional<AliasAlignment &> alias = {});
     Analysed<Type> builtin_template_id(SimpleTemplateId written);
-    Analysed<Type> template_id_type(SimpleTemplateId written, Template of,
-                                    Optional<AliasAlignment &> alias = {});
+    /* (`written_as`: of an alias template with dependent arguments, the
+       template-id itself) */
+    Analysed<Type>
+    template_id_type(SimpleTemplateId written, Template of,
+                     Optional<AliasAlignment &> alias = {},
+                     Optional<Optional<SpecializationIndex> &> written_as = {});
     /* [dcl.type.simple]: the type one simple-type-specifier names (of
        [expr.type.conv]) */
     Analysed<Type>
