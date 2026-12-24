@@ -342,7 +342,8 @@ bool ind_pays(const Counter &counter)
 }
 
 /* the uses of i and its widenings: the scales they ask for into C and the tags into f->scratch;
-   false: nothing to gain */
+   false: nothing to gain.  They are where the header dominates: the rest of a large function is
+   not read for every counter in it */
 bool ind_uses_classify(vir::Function *f, Counter *counter)
 {
     uint32_t *tag = f->scratch;
@@ -355,6 +356,8 @@ bool ind_uses_classify(vir::Function *f, Counter *counter)
     for (uint32_t b = 0; b < f->block_count; b++) {
         const vir::Block *k = &f->blocks[b];
 
+        if (!ind_dominates(f, counter->header, b))
+            continue;
         for (uint32_t v = k->first; v < k->first + k->insn_count; v++) {
             vir::OperandIterator it;
             const uint32_t *o = nullptr;
@@ -407,6 +410,8 @@ bool ind_uses_classify(vir::Function *f, Counter *counter)
         for (uint32_t b = 0; b < f->block_count; b++) {
             const vir::Block *k = &f->blocks[b];
 
+            if (!ind_dominates(f, counter->header, b))
+                continue;
             for (uint32_t v = k->first; v < k->first + k->insn_count; v++) {
                 vir::OperandIterator it;
                 const uint32_t *o = nullptr;
