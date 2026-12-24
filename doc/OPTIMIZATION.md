@@ -147,6 +147,8 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    earlier loads, dead stores to slots and dead code removed.  Promotion, the block parameters and
    simplification run a second time
    when simplification freed a slot's address.
+   a load through an address that a select chose is the choice of the two values when both are
+   known (`chosen_load_rewrite`: `std::min` hands on a reference; floats only as a minimum or maximum);
    A `memcpy` call whose length became a constant of at most 128 bytes, its result unused, is the
    copy itself.
    The lanes of vectors have rules of their own (`simplify/lanes.cpp`): a vector rebuilt of its

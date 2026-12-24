@@ -404,9 +404,10 @@ static const VirbuildPass virbuild_passes[] = {
        3-entry cluster) */
     {.name = "unroll-converted",
      .run = nullptr,
-     .flags = VirbuildPassFlagFromO1,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
      .vir = vir::pass_find("unroll", 6)}, /* vir/pass/unroll.cpp */
-    /* the simplifier again, when unroll-converted unrolled */
+    /* the simplifier again, when if-conversion made selects (std::min's of two references, then
+       a load: the choice of the two values) or unroll-converted unrolled */
     {.name = "simplify-unrolled",
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
