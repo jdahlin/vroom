@@ -178,7 +178,7 @@ struct Follower {
         const SlotBytes &s = slot_bytes(range.slot);
         Origins out;
         const auto offset = static_cast<uint32_t>(range.offset);
-        if (in.flags & vir::VirInsnFlagVol)
+        if (vir::is_volatile(in))
             return out;
         for (uint32_t i = 0; i < 16; i++) {
             if (i < range.size && offset + i < 64)

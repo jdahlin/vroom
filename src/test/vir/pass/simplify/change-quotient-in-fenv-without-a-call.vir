@@ -1,0 +1,23 @@
+; FORMAT: diff
+-; PASSES: canon,simplify
+-; CHANGES: yes
+-; EQUIV: @f 4607182418800017408 4613937818241073152
+-; marked, but nothing between the two can change the mode
+vir 1
+target x86_64-linux
+-sig %p = (f64, f64) -> f64
+-func @f %p fenv {
++sig %s0 = (f64, f64) -> f64
++
++func @f %s0 fenv {
+b0:
+  v0:f64 = param 0.0
+  v1:f64 = param 1.0
+  v2:f64 = fdiv v0, v1
+-  v3:f64 = fdiv v0, v1
+-  v4:f64 = fsub v2, v3
+-  ret v4
++  v3:f64 = fsub v2, v2
++  ret v3
+}
++; pass simplify @f: changed, 2 instructions

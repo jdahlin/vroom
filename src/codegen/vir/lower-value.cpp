@@ -287,34 +287,6 @@ VPRIV int virbuild_result_register_pick(CodegenContext *e,
 
 /* ---------------- integer operations ---------------- */
 
-VPRIV CodegenValue virbuild_umulhi(CodegenContext *e, CodegenValue a,
-                                   CodegenValue b)
-{
-    uint32_t x = virbuild_walker_value_get(e, &a, vir::Type::I64),
-             y = virbuild_walker_value_get(e, &b, vir::Type::I64);
-    int r = virbuild_result_register_pick(e, &a, &b);
-
-    virbuild_register_write(
-        e, r,
-        virbuild_insn_append(e, vir::Op::Umulhi, vir::Type::I64, 0, x, y, 0));
-    return VCC_LITERAL(CodegenValue, .kind = CodegenValueRegister,
-                       .register_number = (uint8_t)r);
-}
-
-VPRIV CodegenValue virbuild_smulhi(CodegenContext *e, CodegenValue a,
-                                   CodegenValue b)
-{
-    uint32_t x = virbuild_walker_value_get(e, &a, vir::Type::I64),
-             y = virbuild_walker_value_get(e, &b, vir::Type::I64);
-    int r = virbuild_result_register_pick(e, &a, &b);
-
-    virbuild_register_write(
-        e, r,
-        virbuild_insn_append(e, vir::Op::Smulhi, vir::Type::I64, 0, x, y, 0));
-    return VCC_LITERAL(CodegenValue, .kind = CodegenValueRegister,
-                       .register_number = (uint8_t)r);
-}
-
 VPRIV CodegenValue virbuild_bin(CodegenContext *e, int op, int size, bool sgn,
                                 CodegenValue a, CodegenValue b)
 {

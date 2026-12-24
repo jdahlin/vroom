@@ -397,10 +397,11 @@ void dead_remove(State *state, bool conversions_only)
         if (op == vir::Op::Load) {
             if (f->insns[q].flags & vir::VirInsnFlagVol)
                 continue;
-        } else if ((eff & static_cast<uint32_t>(
-                              ~(vir::VirEffectUf | vir::VirEffectF))) !=
-                       vir::VirEffectP ||
-                   op == vir::Op::Bparam || op == vir::Op::Param) {
+        } else if (((eff & static_cast<uint32_t>(
+                               ~(vir::VirEffectUf | vir::VirEffectF))) !=
+                        vir::VirEffectP ||
+                    op == vir::Op::Bparam || op == vir::Op::Param) &&
+                   !vir::division_is_pure(f, f->insns[q])) {
             continue;
         }
         vir::OperandIterator it;

@@ -12,6 +12,7 @@
  * names are checked against a fresh computation; the first failure stops the function.
  * `; CHANGES: yes` appends `; pass NAME @f: changed, N instructions` (or `unchanged`) for each
  * pass of the registry and function, so that a test can state that nothing changed.
+ * `; CHANGES: no`: it is an error if the last pass changes a function.
  * The unit is the text before that line.  Prints the unit (or the errors:
  * `file:line:col: message` for syntax, `@f bN.I: RULE: message` for the
  * verifier) on standard output and exits 0, or 1 on any error.  The printed
@@ -1647,7 +1648,8 @@ int run_to(int argc, char **argv, FILE *out_stream, FILE *err_stream)
         return 0;
     }
 
-    bool verify = true, bless = false, dom = false, changes = false;
+    bool verify = true, bless = false, dom = false, changes = false,
+         keeps = false;
     const char *path = nullptr, *cli_passes = nullptr;
     std::array<Step, MAX_STEPS> steps{};
     uint32_t nsteps = 0;
@@ -1731,6 +1733,7 @@ int run_to(int argc, char **argv, FILE *out_stream, FILE *err_stream)
                 strstr(l, "yes") <
                     l + (e -
                          i); /* a report of what each pass did, as comments */
+            keeps = e - i >= 13 && !memcmp(l, "; CHANGES: no", 13);
         } else if (e - i >= 12 && !memcmp(l, "; VERIFY: no", 12)) {
             verify =
                 false; /* as --no-verify (a unit that is not valid on purpose) */
@@ -1824,6 +1827,12 @@ int run_to(int argc, char **argv, FILE *out_stream, FILE *err_stream)
                                 : "; pass %s @%s: unchanged\n",
                         p->name, vir::function_name(&u, &f),
                         static_cast<unsigned long long>(ctx.changes));
+                if (keeps && changed && &entry == &steps[nsteps - 1]) {
+                    common::buffer_format_append(
+                        &ver, "@%s: CHANGES: no, but %s changed it\n",
+                        vir::function_name(&u, &f), p->name);
+                    nbad++;
+                }
                 if (msg[0]) {
                     common::buffer_format_append(&ver, "@%s: after %s: %s\n",
                                                  vir::function_name(&u, &f),

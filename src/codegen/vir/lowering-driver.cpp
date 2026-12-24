@@ -279,6 +279,50 @@ static bool virbuild_block_tops_loop(const VirbuildLowering *d, uint32_t b)
     return false;
 }
 
+/* whether block k is a return and nothing else: code behind the save point gets a copy of it */
+static bool virbuild_block_only_returns(const vir::Function *f,
+                                        const vir::Block &k)
+{
+    return !(k.flags & vir::VirBlockFlagAddr) &&
+           k.insn_count - k.parameter_count == 1 &&
+           f->insns[k.first + k.insn_count - 1].op == vir::Op::Ret;
+}
+
+VPRIV uint32_t virbuild_save_point_order(const VirbuildLowering *d,
+                                         uint32_t save)
+{
+    vir::Function *f = d->f;
+    uint32_t n = f->block_count, before = 0, behind = 0;
+
+    if (save == VIR_BLOCK_NONE)
+        return save;
+    for (auto b : common::vspan(d->order, n))
+        if (vir::block_dominates(f, save, b))
+            d->path[behind++] = b;
+        else
+            d->order[before++] = b;
+    memcpy(&d->order[before], d->path,
+           static_cast<size_t>(behind) * sizeof *d->path);
+    for (uint32_t p = 0; p < n; p++)
+        d->position[d->order[p]] = p;
+    /* (never the case in dominator order; the order stays) */
+    if (d->chase[save] != save || d->order[before] != save)
+        return VIR_BLOCK_NONE;
+    for (uint32_t p = before; p < n; p++) {
+        const vir::Block &k = f->blocks[d->order[p]];
+        vir::Insn t = f->insns[k.first + k.insn_count - 1];
+        vir::OperandIterator it{};
+        uint32_t *x = nullptr;
+
+        vir::operand_iterator_init(&it, f, &t, true);
+        while ((x = vir::operand_iterator_next(&it)))
+            if (!vir::block_dominates(f, save, d->chase[*x]) &&
+                !virbuild_block_only_returns(f, f->blocks[d->chase[*x]]))
+                return VIR_BLOCK_NONE;
+    }
+    return save;
+}
+
 VPRIV void virbuild_lower_body(const VirbuildLowering *d)
 {
     const VirbuildLoweringTarget *t = d->target;
@@ -291,11 +335,16 @@ VPRIV void virbuild_lower_body(const VirbuildLowering *d)
         t->order_adjust(d->ctx);
     if (t->body_begin)
         t->body_begin(d->ctx);
+    bool cold = false;
     for (auto entry : common::vspan(d->order, f->block_count)) {
         uint32_t b = entry;
 
         if (b && d->chase[b] != b)
             continue; /* (a block every branch goes past: not emitted) */
+        if (!cold && b && (f->blocks[b].flags & vir::VirBlockFlagCold))
+            cold = !t->before_cold || t->before_cold(d->ctx, b);
+        if (t->before_label)
+            t->before_label(d->ctx, b);
         if (t->loop_align && d->optimize && virbuild_block_tops_loop(d, b))
             t->loop_align(d->ctx);
         t->label(d->ctx, d->block_label[b]);
@@ -370,10 +419,10 @@ static const char *virbuild_tail_call_scan(CodegenContext *e,
                 vir::OperandIterator it;
                 uint32_t *p = nullptr;
 
-                if (x.op == vir::Op::Asm || x.op == vir::Op::Asmgoto ||
-                    x.op == vir::Op::Frameaddr || x.op == vir::Op::Retaddr ||
+                /* (inline assembly reaches the frame through its operands alone, seen below) */
+                if (x.op == vir::Op::Frameaddr || x.op == vir::Op::Retaddr ||
                     x.op == vir::Op::Stacksave || x.op == vir::Op::VaStart)
-                    return "asm or the frame's address";
+                    return "the frame's address";
                 if (x.op == vir::Op::Setjmp)
                     return "a call that returns twice";
                 if (x.op == vir::Op::Alloca || x.op == vir::Op::Stackrestore)

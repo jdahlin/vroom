@@ -121,8 +121,10 @@ alias-unused-parameter-call	compiles
 aligned-array-typedef	compiles
 allocation-default-argument	compiles
 allocation-default-placement-delete	compiles
+always-inline-by-address	compiles
 always-inline-static-local	compiles
 always-inline-static-locals-printed	compiles
+always-inline-target-by-address	compiles
 ambiguous-reversed-operator-prefer-nonreversed	compiles
 analyzer-noreturn-attribute	compiles
 anonymous-struct-mem-initializers	compiles
@@ -574,6 +576,7 @@ clear-padding	compiles
 closure-default-argument-constructor-template	compiles
 closure-in-default-argument-as-template-argument	compiles
 closure-of-variable-template-as-argument	compiles
+cold-paths	compiles
 compiler-builtins	compiles
 complex-initialized-from-call	compiles
 complex-list-initialization	compiles
@@ -596,6 +599,7 @@ const-type-functional-cast	compiles
 constant-bit-cast-padding	compiles
 constant-data-addresses-and-union	compiles
 constant-data-nullptr-boolvector-empty	compiles
+constant-division	compiles
 constant-evaluation-appends-nodes	compiles
 constant-float-control-pop	compiles
 constant-float-control-push-operands	compiles
@@ -1316,7 +1320,9 @@ extern-template-members	compiles
 extern-template-virtual	compiles
 extract-return-addr	compiles
 file-scope-asm	compiles
+float-control-except	compiles
 float-conversion-quiets-snan	compiles
+float-equality	compiles
 float128-literal-and-cast	compiles
 float16-constant-folding	compiles
 fold-lookahead-template-arguments	compiles
@@ -1325,6 +1331,7 @@ folded-array-bound	compiles
 for-range-attribute	compiles
 forced-include-names	compiles
 forward-template-hides-used-class	compiles
+fp-exceptions-later-clause	compiles
 fp-pragma-list-initialization	compiles
 friend-aggregate-private-constructor	compiles
 friend-base-injected-class-name	compiles
@@ -1621,6 +1628,7 @@ loop-bases	compiles
 loop-bound-reload-fold	compiles
 loop-counters	compiles
 loop-loads	compiles
+loop-values-hoisted	compiles
 make-integer-seq-dependent-length-expression	compiles
 make-integer-seq	compiles
 make-signedness	compiles
@@ -1832,6 +1840,7 @@ namespace.udir.operator-overloads	compiles
 namespace.udir.template-beside-unnamed-function	compiles
 namespace.unnamed-reopened-nested	compiles
 namespaces	compiles
+narrow-values	compiles
 narrowing-constexpr-call	compiles
 nested-class-data-members	compiles
 nested-class-member-template	compiles
@@ -2342,6 +2351,7 @@ return-type-enumerator-using-directive	compiles
 returns	compiles
 reversed-member-ambiguity	compiles
 review-overload-cases	compiles
+rounding-mode-kept	compiles
 rtti-class-info	compiles
 rtti-fundamental-info	compiles
 scalar-reference-from-class-with-conversion	compiles
@@ -3486,6 +3496,7 @@ union-variant-member-copy-deleted	compiles
 unions	compiles
 unnamed-class-default-member-initializer	compiles
 unrestricted-union-member	compiles
+unrolled-counts	compiles
 unsafe-buffer-usage-attribute	compiles
 unused-member-instantiates-ill-formed	compiles
 unused-member-needs	compiles
@@ -3599,6 +3610,9 @@ vector-shuffle-registers	compiles
 vector-shuffle-sizes	compiles
 vector-size-specifier	compiles
 vector-type-overload	compiles
+vectorized-bytes	compiles
+vectorized-division-by-255	compiles
+vectorized-lanes	compiles
 vir-direct-aggregate-calls	compiles
 vir-direct-always-inline-asm	compiles
 vir-direct-always-inline-recursive	compiles

@@ -64,11 +64,9 @@ Most passes start here ("The passes" below).  Besides them:
 - **Front end** (C): constant folding across a function body
   (`frontend/c/function-body-fold.cpp`), library calls known by their arguments.
 - **The C walker's choices on the AST** (`codegen/opt/`): division by
-  constants as multiplies and shifts (`udivconst.cpp`, `sdivconst.cpp`,
-  `divpow2.cpp`), comparisons against known bounds, repeated subexpressions,
+  powers of two as shifts (`divpow2.cpp`), comparisons against known bounds, repeated subexpressions,
   unused initializers; `switch` as a jump table, a bit set or a balanced
-  compare tree.  C++ does not go through the walker, so C++ still divides by a
-  constant with `div`/`idiv` (TODO.md).
+  compare tree.
 - **Inlining**, see `-O2`.
 - **Calls**: sibling calls as tail calls (`-fno-optimize-sibling-calls` turns
   them off; never at `-O0`).  On x86-64 a function whose only calls are tail
@@ -130,7 +128,7 @@ last unmarked one changed the function.
 | `delete-loops` | `-O1` | a loop without effect that ends (`-f[no-]finite-loops`, or a counter that provably ends) goes |
 | `unroll`, `unroll-branches`, `simplify-peeled`* | `-O1` | full unrolling: straight-line loops of up to 16 rounds and 640 instructions (8 rounds for scalar loops the vectorizer may take); loops with branches or calls of up to 8 rounds and 480 instructions |
 | `loop-entry-fold` | `-O1` | a loop's test known on entry |
-| `simplify` | `-O1` | algebraic rules, value numbering over the dominator tree, loads forwarded from stores and earlier loads (`simplify/`) |
+| `simplify` | `-O1` | algebraic rules, value numbering over the dominator tree, loads forwarded from stores and earlier loads (`simplify/`).  x86-64 numbers every operation but a comparison across blocks, arm64 integers within one; floating point past calls too unless the function is `fenv` (`-frounding-math`, `FENV_ACCESS ON`) |
 | `unroll-branches-again`, `simplify-branches`* | `-O1` | the same again on what `simplify` made constant |
 | `join-blocks-inlined`, `slot-copies-simplified` | `-O1` | the block chains of inlined calls joined, then `slot-copies` again |
 | `aggregate-copy` | `-O2` | records copied no further than needed |
@@ -145,41 +143,45 @@ last unmarked one changed the function.
 | `promote-again`, then `trivial-again`*, `simplify-again`*, `vector-constants-again` (x86-64), `dead-stores-again` | `-O1` | promotion again, now also of 16 bytes used as a vector and by its lanes |
 | `narrow-parameters`, `simplify-narrowed`* | `-O1` | a loop's 64-bit value that needs only 32 |
 | `switch-values` | `-O1` | a switch that only chooses values is a range check and arithmetic |
-| `condition-merge`, `simplify-merged`* | `-O1` | `a && b`, `a \|\| b` as one compare chain (arm64: `ccmp`) |
+| `condition-merge`, `simplify-merged`* | `-O1` | `a && b`, `a \|\| b` as one compare chain (arm64: `ccmp`); a jump is threaded through up to 32 blocks that only hand values on |
 | `if-conversion` | `-O1` | small diamonds and triangles become selects (`csel`, `cmov`) |
 | `unroll-converted`, `simplify-unrolled`*, `unroll-folded`*, `simplify-folded`* | `-O1` | unrolling of loops if-conversion made straight |
+| `constant-division` | `-O1` | an integer division or remainder by a constant is a product (`include/vir/integer-division.h`); a pointer difference is exact ([expr.add]/5): a shift and a product, or nothing where only compared |
 | `vectorize` | `-O2`, not `-Oz` | the loop vectorizer, below |
 | `hoist-loop-constants` | `-O1` | constants that cost instructions made once in front of an innermost loop |
 | `dead-params`, `join-blocks` | `-O1` | unused block parameters; blocks with one way in |
 | `lane-moves-late`, `simplify-moved`*, `dead-stores-moved` | `-O1` | `lane-moves` again (x86-64) and what it leaves |
 | `vector-scalars` | `-O1` | a number that only goes between memory and vectors is a float |
-| `merge-stores`, `pair-stores` | `-O1` | constants, one value, or a vector's two lanes stored side by side are one store |
+| `merge-stores`, `pair-stores` | `-O1` | constants, one value, or a vector's two lanes stored side by side are one store, two 64-bit ones where a loop stores a value from in front of it |
 | `overwritten-stores` | `-O1` | a store another store covers before any read |
 | `factor-sums`, `simplify-factored`* | `-O1` | `a*x + b*x` |
 | `x86-operators` | `-O1` | x86-64's own operator rules (`arch/x64/vir/operators.cpp`) |
 | `lane-division` | `-O1` | x86-64: 16-bit lanes divided by a constant as a product (the lowering has no other way) |
 | `address-clone`, `address-offsets` | `-O1` | x86-64: accesses fold a shared address as their displacement |
 | `carry-placement` | `-O1` | a carry or borrow test right behind its addition, whose flags the lowering reads |
-| `hoist-loop-loads-early`, `pointer-inductions`, `loop-bases`, `induction-offsets`, `dead-params-again`* | `-O1` | one counter where several move together; what a loop does not change of an index goes to the base |
+| `hoist-loop-loads-early`, `hoist-loop-values`, `pointer-inductions`, `loop-bases`, `induction-offsets`, `dead-params-again`* | `-O1` | one counter where several move together; what a loop does not change of an index goes to the base |
 | `hoist-loop-constants-again` | `-O1` | |
 | `unroll-two` | `-O2` | vector loops unrolled by two |
+| `unroll-counted` | `-O2`, not `-Os`, `-Oz` | several rounds at a time of a small loop whose count is known when it starts (options below); shares `loop-rounds.h` with `unroll-two` |
 | `hoist-loop-addresses`, `hoist-loop-loads` | `-O1` | see the options below |
-| `rotate-loops`, `hoist-loop-loads-rotated`* | `-O1` | a loop's test at its end when a load can then leave the loop |
-| `loop-carried-loads` | `-O1` | `*p += a[i]` carries the sum in a register and still stores it each round |
+| `rotate-loops`, `hoist-loop-loads-rotated`*, `hoist-loop-values-again` | `-O1` | a loop's test at its end when a load can then leave the loop |
+| `loop-carried-loads` | `-O1` | `*p += a[i]` carries the sum in a register and still stores it each round; also past several stores to it in a round |
 | `address-sink-late` | `-O1` only | x86-64 |
 | `step-compare` | `-O1` | `n-- > 0` as a compare of the stepped value, whose flags x86-64 reads |
 | `increment-sink` | `-O1` | see the options below |
 | `float-extremes` | `-O0` | x86-64: a strict float compare and the select of its operands are `minss` or `maxss` |
-| `load-sink` | `-O1` | x86-64: a load moves to right before its one reader, which then reads memory itself.  Not yet (`src/test/vir/pass/load-sink/keep-todo-*`): an integer's load, a compare's or conversion's, one from another block |
+| `load-sink` | `-O1` | x86-64: a load moves to right before its one reader, which then reads memory itself.  Not yet (`src/test/vir/pass/load-sink/keep-todo-*`): a float compare's or conversion's load, one from another block |
 | `rotate-form` | `-O1` | x86-64: rotates |
 | `wide-products` | `-O1` | x86-64: both halves of a 128-bit product from one `mul` |
 | `shift-counts` | `-O1` | a shift reads its count from in front of an extension |
 | `compact` | off | only with `-fvir-passes=+compact` |
 | `redundant-extensions` | `-O1` | see the options below |
+| `demanded-bytes` | `-O1` | an extension or mask that changes only bytes nobody reads is its operand; x86-64 System V narrow parameters come extended.  Not done: a variable shift's range, bits instead of bytes, `bswap` |
+| `cold-blocks` | `-O1` | blocks from which every path traps and landing pads are marked `cold`; the layout puts them behind the others |
 
 After the table: register allocation (`vir/register-allocation.cpp`,
-SPEC-vir.md 15), the lowering (`arch/*/vir/`: block layout, loop rotation, on
-arm64 shrink-wrapping) and the clean-ups on records.  `-g` changes no code.
+SPEC-vir.md 15), the lowering (`arch/*/vir/`: block layout, loop rotation,
+shrink-wrapping) and the clean-ups on records.  `-g` changes no code.
 
 ### The vectorizer (`-O2` and up)
 
@@ -187,11 +189,15 @@ arm64 shrink-wrapping) and the clean-ups on records.  `-g` changes no code.
   innermost loops of straight-line bodies with 4- and 8-byte elements at
   constant strides become 128-bit vector loops in front of the scalar loop,
   which runs the rest (NEON on arm64, SSE2 on x86-64); inductions, integer
-  sums and ordered floating-point reductions (no reassociation).  A loop whose
+  sums, counted comparisons (`n += a[i] < b`) and ordered floating-point
+  reductions (no reassociation); shifts by a constant, `int` from `float` and the
+  smaller or larger of two floats have lane forms.  A loop whose
   accesses it cannot prove separate stays scalar; so does a loop that is only
-  a search (a maximum and its index).  Loops over 2-byte elements become
-  eight lanes (`i16x8`) when the stored values need only add, subtract, and,
-  or and xor, at forward unit strides.  An index `off + i` of 32-bit
+  a search (a maximum and its index), and one whose elements at a stride cost
+  more to put together and take apart than its lanes save.  Loops over 1- and
+  2-byte elements become eight lanes (`i16x8`) when the stored values need only
+  add, subtract, multiply, and, or and xor, at unit strides; a right shift by a
+  constant too where the value is known to fit 16 bits (`a * b + 128` of two bytes).  An index `off + i` of 32-bit
   unsigned values counts as linear, behind a run-time test that it does not
   wrap in the vector iterations.
 - **Loop constants** (`vir/pass/hoist-loop-constants.cpp`): in an innermost loop
@@ -209,9 +215,11 @@ up.  An option overrides the level whatever their order.
 | Option | From | What it does |
 |---|---|---|
 | `-frotate-loops` | `-O1` | a loop's test at its bottom: in VIR when a load can then leave the loop (`rotate-loops`), else in the lowering's block order |
-| `-fshrink-wrap` | `-O2` | arm64: the prologue moves to the paths that need a frame |
+| `-fshrink-wrap` | `-O1` | the prologue moves to the paths that need a frame (arm64: not with unwind tables; x86-64: a frame without rbp) |
 | `-fvectorize` (`-ftree-vectorize`) | `-O2` | the loop vectorizer |
 | `-fhoist-loop-constants` | `-O1` | (`vir/pass/hoist-loop-constants.cpp` for loops the vectorizer leaves, the vectorizer's own for the loops it makes) an innermost loop's constants made once in front of it: symbol addresses, float constants, compare bounds that are no immediate, vector splats of a constant (in a loop without calls) |
+| `-funroll-loops` | `-O2`, not `-Os` or `-Oz` | VIR: a small loop whose number of rounds is known when it starts runs 2, 4 or 8 of them at a time, the most that stay within 28 instructions, then the rest one by one (`vir/pass/unroll-counted.cpp`).  The rest of a vectorized loop (`short` on its header) stays |
+| `-fhoist-loop-values` | `-O1` | VIR: pure arithmetic that a loop repeats on values it does not change is made once in front of it (`vir/pass/hoist-loop-values.cpp`), also where a round might not reach it (undefined overflow is then defined); an integer division stays.  When too many values would live through the loop only float divisions and square roots go |
 | `-faddress-clone` | `-O1` | x86-64: a pointer plus a constant that several accesses use is added again at each (`-fno-address-clone` keeps one shared `lea`) |
 | `-fsink-increments` | `-O1` | VIR: an `add`, `sub` or `ptradd` of a constant moves behind its base's last use in the block (`vir/pass/increment-sink.cpp`), and behind the integer compare of a load that it would stand between, so the old and the new value are not both live (zlib's `*out++ = *from++`) and the compare reads its second load from memory; never past a reader of the sum |
 | `-fhoist-loop-addresses` | `-O1` | VIR: in an innermost loop without calls, a pointer addition of a base and a non-constant index that the loop does not change (with the extensions and scalings that make them) is made once in front of the loop (`vir/pass/hoist-loop-addresses.cpp`), at most four to a loop: Stanford/Puzzle's `p[i][j]` row address |

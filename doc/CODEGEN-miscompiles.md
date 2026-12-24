@@ -157,6 +157,36 @@ Template:
 - **Structure**: `T` is a kind of type, equal to itself only (`Type::Kind::Parameter`); nothing can read
   through it, and `TypeTable::erase` is the one way to the instance's type.
 
+### 2026-12-24 Floating point used again past a change of the environment (review of #1589)
+- **Symptom**: with `-ffp-model=strict`, `-ffp-exception-behavior=strict`, `-ftrapping-math`,
+  `clang fp exceptions(strict)` (C) or `float_control(except, on)`, `x / y` before and after
+  a call that sets the rounding mode had one value.  Found in review, before it was on main.
+- **Reduced**: `double a = x / y; set(UP); double b = x / y; return b - a;` gave 0.
+- **Root cause**: value numbering began to use floating-point values past calls, guarded by
+  the function's `fenv` flag, which only `-frounding-math` and `FENV_ACCESS` set.  The other
+  ways to ask were accepted and had no effect on it.
+  The first fix missed `clang fp contract(off) exceptions(strict)` in C++, which looked at the
+  pragma's first clause alone (`cxx/run/fp-exceptions-later-clause`).
+- **Why nothing caught it**: the pass came with a test of `-frounding-math` alone.
+- **Fix and test**: one flag for every spelling (`Options::fp_environment`,
+  `pragma_reads_environment`).  `vcc/fp-exceptions-strict`, `vcc/float-control-except` and
+  `cxx/run/float-control-except` print 0 for 1 at `-O1` and `-O2` with the compiler from before
+  the fix; `vir-shape/simplify-fp-*` find one division for two.
+- **Class**: A (what the user asked for is recorded nowhere).
+- **Structure**: an option that is accepted without effect is listed as such, to be read
+  before a pass relies on its absence.
+
+### 2026-12-24 Two aligned stores become one that is not (-mstrict-align)
+- **Symptom**: none in a project; found by a review of the pass, before it reached main.
+- **Reduced**: `void f(double *p, V v) { p[0] = v[0]; p[1] = v[1]; }` for arm64 with
+  `-mstrict-align`: one `str q0` at an address aligned by 8, a fault where the option is needed.
+- **Root cause**: `pair-stores` never read `PassContext::aligned_accesses`; `merge-stores` did.
+- **Why nothing caught it**: nothing tested the option, and no host here faults.
+- **Fix and test**: the commit that adds this entry; `asm-shape/a64-strict-align-lanes.cpp`.
+- **Class**: A (a rule about every access, asked by the passes that remember it).
+- **Structure**: the verifier refuses an access wider than its claimed alignment in a function
+  marked so.  The lowering ignores the option too, on every level (TODO.md).
+
 ### 2026-12-24 Rust: the wrong constant, impl or operator, without a word
 - **Symptom**: none in a project; Rust only, found by a review before it reached main.
 - **Reduced**: `trait Bits { const BITS: u32; const MASK: u64 = (1u64 << Self::BITS) - 1; }` with

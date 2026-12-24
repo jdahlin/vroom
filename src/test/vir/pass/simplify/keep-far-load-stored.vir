@@ -6,11 +6,9 @@
 -; of v3 must see it
 vir 1
 target x86_64-linux
--sig %s = (int, int) -> int
--func @f %s {
-+sig %s0 = (int, int) -> int
+sig %s0 = (int, int) -> int
 +
-+func @f %s0 {
+func @f %s0 {
 b0:
   v0:i64 = param 0.0
   v1:i64 = param 1.0
@@ -19,9 +17,7 @@ b0:
   v4:i32 = icmp.eq v1, 0
   brif v4, b1, b2
 b1:
--  v7:i32 = trunc v1
--  store.4 v2, v7 align 8
-+  store.4 v2, v1 align 8
+  store.4 v2, v1 align 8
   v5:i64 = load.8u v2 align 8
   v6:i64 = add v5, v3
   ret v6

@@ -1,0 +1,23 @@
+; FORMAT: diff
+-; PASSES: canon,demanded-bytes
+-; CHANGES: no
+-; EQUIV: @f 4096 511
+-; a store of 4 bytes writes the extension
+vir 1
+target x86_64-linux
+-sig %p = (int, int) -> int
+-func @f %p {
++sig %s0 = (int, int) -> int
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = param 1.0
+-  v3:i32 = trunc v1
+-  v4:i32 = ext.1u v3
+-  store.4 v0, v4
++  v2:i32 = trunc v1
++  v3:i32 = ext.1u v2
++  store.4 v0, v3
+  ret 0:i64
+}

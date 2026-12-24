@@ -376,8 +376,12 @@ void Preprocessor::floating_point_pragma_directive(const PreprocessingToken *t,
         }
     }
     if (count >= 4 && spelled_as(files, t[0], "float_control") &&
-        spelled_as(files, t[2], "except"))
+        spelled_as(files, t[2], "except")) {
+        /* (values are the same; what is raised when is not) */
+        if (count > 4 && spelled_as(files, t[4], "on"))
+            files.floating_point_pragma_seen = true;
         return;
+    }
     if (count > 2 && spelled_as(files, t[0], "STDC") &&
         spelled_as(files, t[1], "FENV_ROUND")) {
         if (spelled_as(files, t[2], "FE_TONEAREST"))
@@ -539,11 +543,14 @@ void Preprocessor::execute_pragma(const PreprocessingToken *t, size_t count,
                        spelled_as(files, t[0], "fenv_access") ||
                        (count > 1 && spelled_as(files, t[0], "STDC") &&
                         (spelled_as(files, t[1], "FENV_ACCESS") ||
-                         spelled_as(files, t[1], "FENV_ROUND"))) ||
-                       (count > 2 && spelled_as(files, t[0], "clang") &&
-                        spelled_as(files, t[1], "fp") &&
-                        (spelled_as(files, t[2], "exceptions") ||
-                         spelled_as(files, t[2], "eval_method")));
+                         spelled_as(files, t[1], "FENV_ROUND")));
+    /* (`clang fp` has several clauses, in any order) */
+    if (count > 2 && spelled_as(files, t[0], "clang") &&
+        spelled_as(files, t[1], "fp"))
+        for (size_t i = 2; i < count; i++)
+            environment = environment ||
+                          spelled_as(files, t[i], "exceptions") ||
+                          spelled_as(files, t[i], "eval_method");
     if (environment)
         floating_point_pragma_directive(t, count);
     layout_pragma_directive(t, count);

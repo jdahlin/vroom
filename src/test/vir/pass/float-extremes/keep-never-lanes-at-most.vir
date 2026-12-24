@@ -1,0 +1,21 @@
+; FORMAT: diff
+-; PASSES: canon,float-extremes
+-; CHANGES: no
+-; a <= b ? a : b gives the first of 0.0 and -0.0, minps the second
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> none
+-func @f %s {
++sig %s0 = (int, int) -> none
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:f32x4 = load.4 v0 align 4
+  v3:f32x4 = load.4 v1 align 4
+  v4:i32x4 = vfcmp.ole v2, v3
+  v5:f32x4 = vbitsel v4, v2, v3
+  store.4 v0, v5 align 4
+  ret
+}

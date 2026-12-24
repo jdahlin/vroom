@@ -653,7 +653,15 @@ void FunctionBuilder::terminate(Value branch)
 Value FunctionBuilder::parameter(uint32_t g, Scalar s)
 {
     vir::Type t = piece_type(s);
-    return emit<vir::Op::Param>(t, 0, g, 0);
+    uint16_t flags = 0;
+    /* (x86-64 System V does not say so, but GCC's and clang's callers extend, and clang's callees
+       read it; Microsoft's callers do not) */
+    if (x86_64 && !microsoft && scalar_size(s) < 4) {
+        flags = static_cast<uint16_t>(scalar_size(s));
+        if (scalar_is_signed(s))
+            flags |= vir::VirInsnFlagMs;
+    }
+    return emit<vir::Op::Param>(t, flags, g, 0);
 }
 
 /* a scalar from its signature piece (an integer in a whole register) */
@@ -1201,6 +1209,22 @@ Value FunctionBuilder::divide_by_power_of_two(vir::Op o, Value a, Value b)
     return emit<vir::Op::Sub>(a.type, 0, a, whole);
 }
 
+Value FunctionBuilder::exact_quotient(Value a, Value b)
+{
+    const vir::Insn k = f->insns[b.id];
+    const uint64_t divisor = static_cast<uint64_t>(k.c) << 32 | k.b;
+    vir::Op o = vir::Op::Sdiv;
+    if (k.op == vir::Op::Iconst && k.type == vir::Type::I64 &&
+        std::has_single_bit(divisor)) {
+        if (divisor == 1)
+            return a;
+        o = vir::Op::Ashr;
+        b = integer(a.type, std::countr_zero(divisor));
+    }
+    const uint16_t flags = vir::VirInsnFlagExact;
+    return emit_of<vir::Op::Sdiv, vir::Op::Ashr>(o, a.type, flags, a, b);
+}
+
 Value FunctionBuilder::negate(Value a)
 {
     vir::Op o = vir::Op::Neg;
@@ -1327,14 +1351,23 @@ Value FunctionBuilder::convert(Value a, Scalar from, Scalar to)
                       false);
     }
     if (float_from) {
+        /* (to 32 bits where every number of the result's type is one there: the shorter
+           instruction, and one the vectorizer has lanes for) */
+        const bool narrow = scalar_size(to) < 4 ||
+                            (scalar_size(to) == 4 && scalar_is_signed(to));
         vir::Type wide = vir::Type::I64;
+        Scalar made = Scalar::I64;
+        if (narrow) {
+            wide = vir::Type::I32;
+            made = Scalar::I32;
+        }
         vir::Op o = vir::Op::F2u;
         /* (x86-64 has no f2u to 64 bits: a narrower unsigned result is the
            signed one's low bits) */
         if (scalar_is_signed(to) || (x86_64 && scalar_size(to) < 8))
             o = vir::Op::F2s;
         Value w = emit_of<vir::Op::F2u, vir::Op::F2s>(o, wide, 0, a);
-        return convert(w, Scalar::I64, to);
+        return convert(w, made, to);
     }
     if (t == vir::Type::Ptr || a.type == vir::Type::Ptr) {
         if (a.type == t)
@@ -1448,6 +1481,20 @@ void FunctionBuilder::return_value(Value v)
         hook(exit_hook, hooked);
     std::array<uint32_t, 2> words = {1, v.id};
     emit<vir::Op::Ret>(0, vir::Extra{vir::extra_add(f, words.data(), 2)});
+    terminated = true;
+}
+
+void FunctionBuilder::return_scalar(Value v, Scalar s)
+{
+    if (exit_hook)
+        hook(exit_hook, hooked);
+    std::array<uint32_t, 2> words = {1, to_piece(v, s).id};
+    uint16_t flags = 0;
+    /* (Apple's arm64 has the callee extend) */
+    if (scalar_size(s) < 4 && !scalar_is_float(s) &&
+        f->target != vir::Target::A64Darwin)
+        flags = static_cast<uint16_t>(scalar_size(s));
+    emit<vir::Op::Ret>(flags, vir::Extra{vir::extra_add(f, words.data(), 2)});
     terminated = true;
 }
 

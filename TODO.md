@@ -159,8 +159,6 @@ by its effect, whoever found it and however sure it is.
 
 **Counts as tier 4: speed, clean-up and style**
 
-- [ ] **R24-9 [P, reviewer] C++ divides by constants with `div`/`idiv` at `-O2`**: the multiplication
-  recipe is only in the C walker.
 - [ ] **R24-10 [P, reviewer] `delete-loops` is superlinear**: 1,000 loops 0.17 s, 2,000 loops 0.81 s.
 - [ ] **R24-12 [R] sema2: `symbols_of` and `thunk_symbol`** (`lower/virtual-tables.cpp`) search all made so far.
 - [ ] **R24-13 [R] `slot-colouring.cpp` can take about 256 MB** (1M instructions, 1,024 slots).
@@ -741,6 +739,30 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
   existing
   `test/vcc/bitint_constants.c`, `bitint_runtime.c`,
   `bitint_compound_padding.c` and `test/abi/bitint/`.
+- [ ] **Strided accesses are vectorized a lane at a time**: `a[2 * i + 1] = a[2 * i] + 1` is
+  1.5 times faster with clang, which loads whole vectors and shuffles; ours has a load and an
+  insert for each lane, so `strided_lanes_pay` (`vir/pass/vectorize.cpp`) leaves the loop scalar.
+  The review of #1589 measured this loop faster on our lanes too, at every alignment of the code
+  (0.95 to 1.06 cycles an element, scalar 1.10 to 1.60); the first measurement found them equal
+  (0.24 ns), and `o[3 * i] = a[2 * i] * 2` slower on lanes or equal.
+  Validated by `residue` of `test/vcc/vir_vector_stride.c` in `vir-x86`'s `vectorized` list.
+- [ ] **Many loops in one function are slow to compile** (review of #1589, not reproduced since):
+  5,000 loops take 16 to 30 s, two thirds of it in `branch_unrolling::loop_contents`; loops nested
+  1,000 deep take 1.9 s for 0.5, in `motion_apply` (`vir/pass/loop-motion.h`), which walks all
+  values once for each preheader.
+- [ ] **`-g` changes the code of nested loops**: `.text` differed in 4 of 8 random programs (review
+  of #1589, not reproduced since).  Validated by `.text` with and without `-g`.
+- [ ] **C: an `always_inline, target("avx2")` function passed by its address to an `always_inline`
+  wrapper is an error** in a caller without AVX; clang calls it (review of #1589, not reproduced
+  since).  C++ does: `cxx/run/always-inline-target-by-address`.
+- [ ] **`x < 1.0` with a quiet NaN raises no `FE_INVALID`** with strict floating-point exceptions
+  (review of #1589, not reproduced since).
+- [ ] **`-mstrict-align` on arm64 only keeps the optimizer from widening**: `merge-stores` and
+  `pair-stores` respect it, but the lowering copies a 4-aligned `struct { int a, b, c, d; }` with
+  `ldr x16`/`str x16`, and an 8-byte load of claimed alignment 1 is one `ldr`, at every level
+  (clang: pieces no wider than the alignment).  `aggregate-copy` and `slot-copies` make such pieces too.
+  *Validate:* an asm-shape test of a struct copy, a `memcpy` into a `long` and a `memset`, each at
+  alignments 1, 4 and 8, with and without the option.
 - [ ] **Strict floating environment for wide integer casts**: Linux wide
   integer-to-float lowering currently constructs nearest-even bits and does
   not raise inexact/overflow flags. Accepting `-frounding-math` or
