@@ -349,7 +349,7 @@ walk_initializer_elements_store_t(CodegenContext *e, const CodegenLvalue *d,
                         walk_bitfield_initialize_t<Target>(e, &el, et, vi);
                         continue;
                     }
-                    el.offset += static_cast<int64_t>(k * es);
+                    codegen_lvalue_advance(&el, k * es);
                     walk_initializer_elements_store_t<Target>(e, &el, et, vi);
                 }
             }
@@ -364,7 +364,7 @@ walk_initializer_elements_store_t(CodegenContext *e, const CodegenLvalue *d,
 
                 if ((x->aux == 2 && i != x->a) || !v[i])
                     continue;
-                el.offset += static_cast<int64_t>(f->off / 8);
+                codegen_lvalue_advance(&el, f->off / 8);
                 if (f->bitfield) {
                     if (walk_initializer_is_zero_t<Target>(c, v[i]))
                         continue;
@@ -1899,7 +1899,7 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
             if (x->a && KIND(c, call->return_type) != cc::AstTypeVoid) {
                 const cc::Node *result = N(x->a);
                 CodegenLvalue t = {.kind = CodegenLvalueFrame,
-                                   .align = 16,
+                                   .align = call->return_slot_align,
                                    .offset = call->return_slot};
 
                 /* The inline result slot is private until the call finishes. */
@@ -2357,15 +2357,15 @@ CodegenValue walk_call_inline_t(CodegenContext *e, uint32_t n, uint32_t s)
            sizeof call.caller_array_elements),
         call.caller_array_element_count = state->array_element_count;
     codegen_function_prepass_request(e, s);
-    if (KIND(c, call.return_type) != cc::AstTypeVoid)
-        call.return_slot = walk_slot_temporary_t<Target>(
-            e,
-            codegen_type_size(c, call.return_type)
-                ? codegen_type_size(c, call.return_type)
-                : 8,
-            codegen_type_alignment(c, call.return_type) < 8
-                ? 8
-                : codegen_type_alignment(c, call.return_type));
+    if (KIND(c, call.return_type) != cc::AstTypeVoid) {
+        uint64_t size = codegen_type_size(c, call.return_type);
+        if (!size)
+            size = 8;
+        call.return_slot_align =
+            std::max<uint32_t>(codegen_type_alignment(c, call.return_type), 8);
+        call.return_slot =
+            walk_slot_temporary_t<Target>(e, size, call.return_slot_align);
+    }
     /* the arguments in order, each parked (a constant kept), then bound to the parameters: an
 	   argument that inlines the same function again cannot overwrite them */
     {
@@ -2572,7 +2572,7 @@ CodegenValue walk_call_inline_t(CodegenContext *e, uint32_t n, uint32_t s)
         return call.constant;
     {
         CodegenLvalue t = {.kind = CodegenLvalueFrame,
-                           .align = 16,
+                           .align = call.return_slot_align,
                            .offset = call.return_slot};
 
         if (walk_type_is_in_memory_t<Target>(e, call.return_type))
