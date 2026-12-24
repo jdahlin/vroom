@@ -9,3 +9,7 @@ own variable: 10 20
 own closure: 10 20
 own function: 10 20
 own partial specialization: 10 20
+explicitly instantiated: 104 104
+closure of a partial specialization: 10 20
+friend: 10 20
+static of a friend: 11 21

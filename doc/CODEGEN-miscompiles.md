@@ -118,16 +118,18 @@ Template:
   for a symbol, and not for its guard.  And the body of a conversion
   function or friend was analysed with the class still marked as being defined, so a class in the
   body became its member.
-  The first fix covered the forms that were reported; a review with programs of two units found the
-  same mistakes one step away.
+  The first two fixes covered the forms that were reported; reviews with programs of two units found
+  the same mistakes one step away each time: a static partial specialization's closure, and a friend
+  defined in a class template, specialized for a type of the unit.
 - **Why nothing caught it**: the programs are one unit, where a missing guard and a shared or local
   symbol show nothing; the symbols recorded beside each program are compared with clang's only when
   they are written, and no program had these forms.
 - **Fix and test**: the commit that adds this entry; in `src/test/cxx/run`,
   `class.local-in-class-functions.cpp` and `basic.link-visible-local-type.cpp` do not compile without
   it, and `temp.static-member-template-guard.cpp` has other symbols; `src/test/cxx/abi/shared_entities`,
-  two units, prints seven other lines.  What remains: a closure in a static data member's initializer
-  (TODO.md, R24-111), and in a variable template's under `-fsema2` (R24-109).
+  two units, prints other lines or does not link.  What remains: a closure in a static data member's initializer
+  (TODO.md, R24-111), and in a variable template's under `-fsema2` (R24-109); members and type
+  information of a unit's own types (R24-113).
 - **Class**: new: the linkage of a name.
 - **Structure**: one function that answers linkage as clang does (internal, unique to the unit, visible
   without linkage, external), asked by the declaration, the emitter and the mangler.  A specialization's is

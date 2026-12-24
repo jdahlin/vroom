@@ -4,6 +4,11 @@
 #define UNIT 10
 #include "shared.h"
 
+template const Text &named(Adder);
+
+void takes_closure(decltype(partial_closure<int *>) *) {}
+bool equal(Iterator<OfUnit>, Iterator<OfUnit>) { return true; }
+
 static int calls;
 int next() { return ++calls; }
 
@@ -28,5 +33,12 @@ int main()
     result("own closure", own_closure<int>(0), own_closure_in_callee());
     result("own function", own_function<int>(0), own_function_in_callee());
     result("own partial specialization", partial<int *>, partial_in_callee());
+    int there = named_in_callee();
+    result("explicitly instantiated", named(adder()).value, there);
+    result("closure of a partial specialization", partial_closure<int *>(0),
+           partial_closure_in_callee());
+    result("friend", read(Iterator<OfUnit>()), read_in_callee());
+    here = counted(Iterator<OfUnit>());
+    result("static of a friend", here, counted_in_callee());
     return 0;
 }

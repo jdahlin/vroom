@@ -217,12 +217,11 @@ bool SemanticAnalysis::unit_local_uncached(sema::Declared e) const
            the variable's: no other unit names it when none names that */
         const EntityIndex variable = x.details().closure_variable;
         if (x.kind == Entity::Kind::ClassType && variable) {
-            sema::Declared declared = declared_of(variable);
-            if (declared.entity().instantiation)
-                declared = specialized_template(variable).value();
-            if (declared.entity().linkage_of_name ==
-                    Entity::Linkage::Internal ||
-                unit_local(declared_of(variable)))
+            /* (a specialization's linkage is its own: a static partial
+               specialization's template need not be static) */
+            const sema::Declared owner = declared_of(variable);
+            if (owner.entity().linkage_of_name == Entity::Linkage::Internal ||
+                unit_local(owner))
                 return true;
         } else if (x.kind == Entity::Kind::ClassType) {
             bool namespace_scope = x.enclosing.is_global() ||

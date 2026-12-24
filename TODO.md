@@ -116,6 +116,16 @@ by its effect, whoever found it and however sure it is.
   `struct S { template <class T> static inline D a; };` without an initializer is never emitted (link error);
   `template int s<int>;` of a variable template declared static is refused; so is a friend defined in its class with a
   function-try-block.
+- [ ] **R24-113 [R] C++: more names that belong to one unit are shared or global.**  First analysis: a static data member, and a
+  member function defined outside its class, whose type holds a type of an unnamed namespace are global, an inline or
+  virtual one weak (clang: local), so two units can get one unit's function: `struct H { It<NC> f() { ... } };`.  The type
+  information of a pointer to an unnamed enumeration is weak (`typeid(&e)`); `-fsema2` has that for an enumeration local to a
+  function that is not inline.  *Validate:* `cxx/abi/shared_entities`.
+- [ ] **R24-114 [R] C++: `extern template struct W<T>;` does not hold for everything in `W`.**  The first analysis still emits
+  its static inline member, with the initialization.  In both, a use of a nested class's virtual table differs from clang's:
+  clang refers to `W<T>::N::v`, ours does not; a reviewer saw the table left undefined.
+- [ ] **R24-115 [P, reviewer] sema2: "invalid symbol redefinition"** of `_ZZ4mainENK3$_2clEi` in one program of two units at
+  `-O0`; not reduced, perhaps R24-109.
 - [ ] **R24-82 [R] `sdiv` of the minimum by -1 is the minimum in SPEC-vir.md, but x86-64's `idiv` traps.**  No C program shows
   it, since it is undefined there; a pass that trusts the specification would.  Guard it, or make it undefined.
 

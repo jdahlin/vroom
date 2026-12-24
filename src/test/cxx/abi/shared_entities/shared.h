@@ -37,6 +37,17 @@ inline int guarded()
     return once([](int n) { return n; });
 }
 
+/* explicitly instantiated in one unit, implicitly in the other */
+struct Text {
+    Text() : value(next() + 100) {}
+    int value;
+};
+template <class F> const Text &named(F)
+{
+    static Text text;
+    return text;
+}
+
 template <class F> int run(F f)
 {
     return f(1);
@@ -53,6 +64,27 @@ template <class T> static int (*own_function)(T) = [](T n) { return n + UNIT; };
 template <class T> int partial = 0;
 template <class T> static int partial<T *> = UNIT;
 
+template <class T> auto partial_closure = 1;
+template <class T>
+static auto partial_closure<T *> = [](T n) { return n + UNIT; };
+
+/* a friend of a specialization for a type of an unnamed namespace */
+template <class T> struct Iterator {
+    T of;
+    friend int read(Iterator i) { return i.of.value; }
+    friend int counted(Iterator)
+    {
+        static int calls = UNIT;
+        return ++calls;
+    }
+};
+namespace
+{
+struct OfUnit {
+    int value = UNIT;
+};
+} // namespace
+
 int member_in_callee();
 int variable_in_callee();
 int guarded_in_callee();
@@ -61,5 +93,9 @@ int own_in_callee();
 int own_closure_in_callee();
 int own_function_in_callee();
 int partial_in_callee();
+int named_in_callee();
+int partial_closure_in_callee();
+int read_in_callee();
+int counted_in_callee();
 
 #endif

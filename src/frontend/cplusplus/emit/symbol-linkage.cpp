@@ -105,7 +105,7 @@ SymbolLinkage symbol_linkage_of(sema::Declared e)
        a local symbol (no other translation unit has the type) */
     if (analysis.as_function(e) &&
         analysis.function_of(e).defined_by_friend() &&
-        analysis.type_without_external_linkage(x.type, true))
+        analysis.type_without_external_linkage(x.type, true, true))
         out = {.storage = SymbolStorage::Local};
     const Entities &table = analysis.entity_table;
     if ((next_enclosing_function(table, e) ||
