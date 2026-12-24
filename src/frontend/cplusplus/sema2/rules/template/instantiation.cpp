@@ -1537,10 +1537,15 @@ TemplateRules::default_argument(Template of, uint32_t i,
     if (!type_substituted)
         return type_substituted.failure();
     Optional<Type> type = *type_substituted;
+    ClosureIndex closures = context.next_closure();
     auto value =
         substitution.expression(context.expression(*parameter.default_value));
     if (!value)
         return value.failure();
+    /* [impl.clang]: the closure types of a member template's are its
+       class's */
+    if (auto owner = of.scope().owner(); owner && owner->as_class())
+        context.closures_written_in(closures, *owner, 0);
     if (!type)
         return context.ill_formed(*parameter.default_argument, "temp.arg",
                                   "a default template argument invalid "

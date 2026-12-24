@@ -236,10 +236,28 @@ ClosureIndex Context::next_closure() const
     return storage.closures.next();
 }
 
+/* [impl.clang]: the instantiation of a class template makes the closure types
+   of its member templates' default arguments once itself, before any use does:
+   the first use's come after as many as the pattern has */
+Optional<ClosureIndex> Context::last_closure_in(Class c) const
+{
+    Optional<ClosureIndex> last;
+    for (const ClosureRecord &record : storage.closures)
+        if (record.context == c.index())
+            last = Class(storage, record.type).closure()->index();
+    if (last)
+        return last;
+    if (auto pattern = c.instantiation_pattern())
+        return last_closure_in(*pattern);
+    return none_value;
+}
+
 void Context::closures_written_in(ClosureIndex first, Declaration entity,
                                   uint32_t parameter, bool unit_local)
 {
     Optional<ClosureIndex> previous;
+    if (entity.as_class() && first.precedes(storage.closures.next()))
+        previous = last_closure_in(*entity.as_class());
     for (ClosureIndex at = first; at.precedes(storage.closures.next());
          at = storage.closures.following(at)) {
         ClosureRecord &record = storage.closures[at];

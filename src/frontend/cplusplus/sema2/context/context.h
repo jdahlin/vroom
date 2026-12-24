@@ -1718,6 +1718,7 @@ class Context : public Diagnostics
        function, are written in the initializer of `entity`, or in the
        default argument of its parameter `parameter` places from the last */
     ClosureIndex next_closure() const;
+    Optional<ClosureIndex> last_closure_in(Class c) const;
     void closures_written_in(ClosureIndex first, Declaration entity,
                              uint32_t parameter, bool unit_local = false);
     /* [abi:closure-types]: the function a closure type made here is in: none

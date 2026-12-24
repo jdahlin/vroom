@@ -1274,6 +1274,21 @@ static Scope default_argument_scope(Context &context, uint32_t i,
     return context.template_parameter_scope(earlier, region.template_levels());
 }
 
+/* the class template (or its member class) a member template is declared in,
+   from the scope `at` of its parameters */
+static Optional<Class> pattern_around(Scope at)
+{
+    Optional<Scope> region = at;
+    while (region && region->kind() == ScopeKind::TemplateParameters)
+        region = region->enclosing();
+    if (!region || !region->owner())
+        return none_value;
+    auto owner = region->owner()->as_class();
+    if (!owner || !owner->is_pattern())
+        return none_value;
+    return owner;
+}
+
 /* [temp.param]/12: "A default template-argument is a template-argument
    ([temp.arg]) specified after = in a template-parameter"; analysed here,
    in the parameters' scope, for each use to substitute the arguments
@@ -1355,9 +1370,13 @@ DeclarationRules::default_arguments(TemplateParameterList written,
                     context,
                     default_argument_scope(context, i, given, *parameters));
                 Restore<bool> immediate(context.nesting.immediate, true);
+                ClosureIndex closures = context.next_closure();
                 auto value = ExpressionRules(context).expression(given);
                 if (!value)
                     return value.failure();
+                if (closures.precedes(context.next_closure()))
+                    if (auto owner = pattern_around(context.scope()))
+                        context.closures_written_in(closures, *owner, 0);
                 parameter.default_value = value->index();
                 return done;
             },
