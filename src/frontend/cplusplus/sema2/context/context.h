@@ -898,6 +898,10 @@ class Context : public Diagnostics
     /* the current scope is in the class-specifier or a member's declarator
        of `c` */
     bool in_definition_of(Class c) const;
+    /* where the concept whose satisfaction is asked was named: it uses no
+       member as that place may ([class.access]/1), but a class being
+       defined there has the members declared so far ([impl.clang]) */
+    Optional<Scope> concept_asked;
     /* [basic.scope.param]/1: a new function parameter scope in the current
        one */
     Scope parameter_region();
@@ -1125,6 +1129,8 @@ class Context : public Diagnostics
     /* [temp.inst]/3: `made`, a member of a class template specialization,
        is instantiated from the template's member `pattern` */
     void instantiated_from(Declaration made, Declaration pattern);
+    /* ... `made` is a pattern itself, with all its own */
+    void instantiated_from_none(Template made);
     Specialization specialization(SpecializationIndex s) const
     {
         return {storage, s};
@@ -1707,8 +1713,10 @@ class Context : public Diagnostics
     /* ... of the pattern's lambda-expression `pattern`, instantiated */
     void closure_pattern(Closure closure, Closure pattern,
                          Optional<uint32_t> element);
-    void closure_arguments(Closure closure, uint16_t depth,
-                           SpecializationIndex arguments);
+    /* ... with these arguments of a template around it, before those of
+       the levels it has */
+    void closure_level(Closure closure, uint16_t depth,
+                       SpecializationIndex arguments);
     /* [expr.prim.lambda.capture]/10: its next capture */
     void add_capture(Closure closure, const Capture &capture);
     /* [expr.prim.lambda.capture]/17: the pack capture `at` is of every
@@ -1859,6 +1867,7 @@ class Context : public Diagnostics
     friend class DeclaratorScope;
     friend class Template;
     friend class EnteredScope;
+    friend class ConceptScope;
     friend class LinkageSpecified;
     friend class ExportedDeclarations;
     Storage::DeclarationRecord &get_declaration(Declaration declaration)
@@ -2033,6 +2042,39 @@ class EnteredScope
     }
 
   private:
+    Restore<Scope> current;
+};
+
+/* [temp.constr.atomic]/3: while it lives, the satisfaction of a concept
+   declared in `region` is asked: of its own access, not of the class or
+   function that names it ([class.access]/1), for the answer is one for the
+   whole program; a class being defined there has the members declared so far
+   ([impl.clang]).  (No region: of arguments that are dependent, asked where
+   they are known) */
+class ConceptScope
+{
+  public:
+    ConceptScope(Context &context, Optional<Scope> region)
+        : asked(context.concept_asked), function(context.function_),
+          class_(context.within.initializer_class), used_by(context.used_by),
+          current(context.current)
+    {
+        if (!region)
+            return;
+        for (Optional<Scope> s = context.current; s; s = s->enclosing())
+            if (auto owner = s->owner(); owner && owner->as_class())
+                context.concept_asked = context.current;
+        context.current = *region;
+        context.function_ = none_value;
+        context.within.initializer_class = none_value;
+        context.used_by = {};
+    }
+
+  private:
+    Restore<Optional<Scope>> asked;
+    Restore<Optional<Function>> function;
+    Restore<Optional<Class>> class_;
+    Restore<Context::UsedBy> used_by;
     Restore<Scope> current;
 };
 

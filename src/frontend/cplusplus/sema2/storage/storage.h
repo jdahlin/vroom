@@ -272,10 +272,15 @@ struct ClosureRecord {
     /* [temp.variadic]/7: one made of `pattern` for an element of the packs
        of an expansion around it: which */
     Optional<uint32_t> element;
-    /* ... and of these arguments of the template of depth `depth` it is
-       in, when `context` does not say them (Closure::arguments()) */
-    Optional<SpecializationIndex> arguments;
+    /* ... and of these arguments of the templates it is in, when `context`
+       does not say them (Closure::first_level()) */
+    Optional<ClosureLevelIndex> levels;
+};
+/* the arguments of the template of depth `depth` around a closure type */
+struct ClosureLevelRecord {
+    SpecializationIndex arguments;
     uint16_t depth = 0;
+    Optional<ClosureLevelIndex> next;
 };
 struct CaptureRecord {
     Optional<DeclarationIndex> entity;
@@ -1369,6 +1374,7 @@ struct Storage {
     Table<ClosureIndex, ClosureRecord> closures;
     Table<CaptureIndex, CaptureRecord> captures;
     Table<ClosurePackIndex, ClosurePackRecord> closure_packs;
+    Table<ClosureLevelIndex, ClosureLevelRecord> closure_levels;
     Table<UsingDirectiveIndex, UsingDirectiveRecord> using_directives;
     /* what a lookup found in more than one namespace, each one's
        declarations (LookupResult) */

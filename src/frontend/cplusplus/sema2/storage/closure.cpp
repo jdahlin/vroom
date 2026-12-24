@@ -114,14 +114,24 @@ Optional<uint32_t> Closure::element() const
     return home->closures[at].element;
 }
 
-Optional<Specialization> Closure::arguments() const
+Optional<ClosureLevelIndex> Closure::first_level() const
 {
-    return handle<Specialization>(*home, home->closures[at].arguments);
+    return home->closures[at].levels;
 }
 
-uint16_t Closure::depth() const
+Optional<ClosureLevelIndex> Closure::next_level(ClosureLevelIndex which) const
 {
-    return home->closures[at].depth;
+    return home->closure_levels[which].next;
+}
+
+Specialization Closure::arguments(ClosureLevelIndex which) const
+{
+    return {*home, home->closure_levels[which].arguments};
+}
+
+uint16_t Closure::depth(ClosureLevelIndex which) const
+{
+    return home->closure_levels[which].depth;
 }
 
 Optional<Closure> Closure::pattern() const

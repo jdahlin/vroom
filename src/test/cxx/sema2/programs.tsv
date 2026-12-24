@@ -2489,6 +2489,7 @@ sema2-comparison-first-use	compiles
 sema2-comparison-returns	compiles
 sema2-complete-constructor-elsewhere	compiles
 sema2-completion-on-demand	compiles
+sema2-concept-has-its-own-access	compiles
 sema2-concept-lambda-captures-parameter	compiles
 sema2-concepts	compiles
 sema2-conditional-forms-throw	compiles
@@ -2679,6 +2680,7 @@ sema2-function-template-overloads	compiles
 sema2-function-templates	compiles
 sema2-function-type-specialization	compiles
 sema2-generated-function-features	compiles
+sema2-generic-lambda-in-alias-of-nested-template	compiles
 sema2-generic-lambda-static-locals	compiles
 sema2-generic-selection	compiles
 sema2-gnu-abi-tag	compiles

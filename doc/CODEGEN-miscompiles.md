@@ -917,3 +917,22 @@ Template:
   `cxx/mangle/closure-order-in-inline-function.cpp`, `cxx/run/sema2-closures-of-default-arguments.cpp`.
 - **Class**: linkage.
 - **Structure**: the numbering is one list a function, in clang's order.
+
+### 2026-12-24 A generic lambda of an alias named in a nested template, and a concept with a member's access (sema2)
+- **Symptom**: found in review: `O<int>::I<int>::a`, whose type is an alias's requires-expression that
+  calls a generic lambda, was the type for false; and `Hx<R>`, which asks for a private member, was true
+  in a member of R and from then on everywhere.
+- **Reduced**: `template<class T> using A = bc<requires(T t) { [](auto a) { return a; }(t); }>;` with
+  `template<class T> struct O { template<class U> struct I { A<U> a; }; };`; and `template<class T>
+  concept Hx = requires(T t) { t.x; }; class R { int x; public: static int g() { return Hx<R>; } };`.
+- **Root cause**: the lambda's `auto` kept the depth it has in the alias, 1, which is `U`'s where it was
+  named: `U`'s argument took its place.  Its constraints were read from the alias, with the wrong
+  arguments.  A concept was evaluated in the scope that names it, and its answer is remembered.
+- **Why nothing caught it**: the tests had one template level, where the depths happen to be right; both
+  are silent, a requirement that is false or true.
+- **Fix and test**: `Substitution::move_parameters`, `own_pattern` and `Closure::first_level`
+  (`rules/expression/closure-type.cpp`); `ConceptScope` (`context/context.h`).
+  `cxx/run/sema2-generic-lambda-in-alias-of-nested-template.cpp`,
+  `cxx/run/sema2-concept-has-its-own-access.cpp`.
+- **Class**: a dependent entity lowered; an answer that depends on who asks first.
+- **Structure**: a closure made in an instantiation keeps the arguments of every template around it.

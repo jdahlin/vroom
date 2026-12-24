@@ -1549,6 +1549,13 @@ void Context::instantiated_from(Declaration made, Declaration pattern)
             pattern.index();
 }
 
+void Context::instantiated_from_none(Template made)
+{
+    storage
+        .templates[storage.declarations[made.index()].detail.template_record()]
+        .instantiated_from = none_value;
+}
+
 Type Context::unqualified(Type type)
 {
     auto array = type.as_array();
@@ -2264,9 +2271,10 @@ void Context::define_class(Class defined)
 
 bool Context::in_definition_of(Class c) const
 {
-    for (Optional<Scope> at = current; at; at = at->enclosing())
-        if (auto owner = at->owner(); owner && *owner == Declaration(c))
-            return true;
+    for (Optional<Scope> from : {Optional<Scope>(current), concept_asked})
+        for (Optional<Scope> at = from; at; at = at->enclosing())
+            if (auto owner = at->owner(); owner && *owner == Declaration(c))
+                return true;
     return false;
 }
 

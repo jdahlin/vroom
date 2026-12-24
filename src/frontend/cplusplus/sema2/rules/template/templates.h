@@ -1073,6 +1073,39 @@ class Substitution
     Optional<Class> closure_of(Closure pattern) const;
     /* whether an argument is made of another template's parameters */
     bool gives_dependent() const;
+    /* the levels of templates around what this substitution makes, of which
+       its arguments name parameters: a generic lambda's own is after them */
+    uint16_t levels_around = 0;
+    /* [temp.alias]/2: the parameters of the generic lambda `generic`, made
+       again as a pattern among other templates, at the level after those */
+    Checked move_parameters(Template generic,
+                            OwnedArray<TemplateParameter> &moved);
+    /* ... whose instance `made` keeps them and its constraints, all it is
+       written with substituted: it is instantiated from no template */
+    Checked own_pattern(Template made, Template generic,
+                        const OwnedArray<TemplateParameter> &moved);
+    /* the enclosing levels as they were, once a lambda-expression is made */
+    class EnclosingLevels
+    {
+      public:
+        explicit EnclosingLevels(Substitution &substitution)
+            : substitution(substitution), around(substitution.levels_around),
+              count(substitution.outers.size())
+        {
+        }
+        ~EnclosingLevels()
+        {
+            substitution.levels_around = around;
+            substitution.outers.truncate(count);
+        }
+        EnclosingLevels(const EnclosingLevels &) = delete;
+        EnclosingLevels &operator=(const EnclosingLevels &) = delete;
+
+      private:
+        Substitution &substitution;
+        uint16_t around;
+        size_t count;
+    };
     /* a concept-id of arguments that depend on nothing stays one, to be
        compared with another declaration's ([temp.over.link]/6), and is not
        replaced by whether it is satisfied */

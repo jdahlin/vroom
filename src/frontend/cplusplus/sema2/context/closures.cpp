@@ -90,11 +90,13 @@ void Context::closure_pattern(Closure closure, Closure pattern,
     storage.closures[closure.index()].pattern = pattern.index();
 }
 
-void Context::closure_arguments(Closure closure, uint16_t depth,
-                                SpecializationIndex arguments)
+void Context::closure_level(Closure closure, uint16_t depth,
+                            SpecializationIndex arguments)
 {
-    storage.closures[closure.index()].depth = depth;
-    storage.closures[closure.index()].arguments = arguments;
+    Optional<ClosureLevelIndex> &first =
+        storage.closures[closure.index()].levels;
+    first = storage.closure_levels.append(
+        {.arguments = arguments, .depth = depth, .next = first});
 }
 
 void Context::add_capture(Closure closure, const Capture &capture)

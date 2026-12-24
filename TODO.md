@@ -107,8 +107,9 @@ by its effect, whoever found it and however sure it is.
   its conversion: `Sz<T, (int)sizeof(char)>` is `XcvLm1EE` with `i` for clang's `Li1E`, `Cp<T, fn>` has an `X..E` around the function,
   `Sz<T, S(2).m>` is `Li2E` for `Xdtcv1SLi2E1mE`.  In a member class of a class template, clang's `gssr1OIiE` for `O<U>::s(t)` and
   for a typedef-name of the class, `sr1OIiE1IIlEE` for `I::s2(t)` in `O<U>::I<V>`, `sr1KE` for `O::K::s3(t)`; in
-  `this->G::k(u)` it leaves `sr1G` out.  `p[1]->k(u)` of a pointer that is not dependent
-  is `dtdepl` for `ptix`.  A generic lambda in a member template's default template-argument may be numbered one too high.  An
+  `this->G::k(u)` it leaves `sr1G` out.  `p[1]->k(u)` and `p[1].k(u)` of a pointer that is
+  not dependent have `dtdepl` for `ptix` and `dtix`.  Three lambdas, each in the default argument of the next one's parameter, are
+  numbered in another order.  A generic lambda in a member template's default template-argument may be numbered one too high.  An
   init-capture named in the trailing return type of a default argument's lambda has an `Ed_` clang leaves out.  *Validate:*
   `cxx/mangle/own-class-in-signature.cpp`.
 - [ ] **R24-127 [R] sema2: valid code that is refused, found in review**: a fold-expression over a pack known in part
