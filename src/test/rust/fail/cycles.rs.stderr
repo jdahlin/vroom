@@ -1,0 +1,9 @@
+cycles.rs:18:7: error: cycle detected when evaluating `A` [E0391]
+   18 | const A: u32 = B;
+      |       ^
+cycles.rs:15:11: error: cycle detected when evaluating `N` [E0391]
+   15 |     const N: u32 = Self::M;
+      |           ^
+cycles.rs:5:11: error: cycle detected when evaluating `M` [E0391]
+    5 |     const M: u32 = Self::N;
+      |           ^

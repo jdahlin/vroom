@@ -81,7 +81,7 @@ The layout follows PostgreSQL's: generic code in the component directories, code
 - `diag/`: the diagnostics engine (records, text styles, JSON, SARIF,
   HTML; ids in `diagnostic-ids.inc`).
 - `frontend/`: the language side, from bytes to a typed AST
-  (`cplusplus/` is C++, `c/` is C).
+  (`cplusplus/` is C++, `c/` is C, `rust/` a first subset of Rust: `doc/PLAN-rust.md`).
   - `lex/`: SIMD lexer and token cache (`bin/lextest/` drives it).
   - `pp/`: preprocessor (pull model, clang-exact expansion), its generated
     tables (`ppdata*.inc` via `tools/gen-ppdata.sh`) and the

@@ -1,0 +1,27 @@
+parameter-uses.rs:56:7: error: operator `+` cannot be applied to type `T` [E0369]
+   56 |     x + x
+      |       ^
+parameter-uses.rs:53:7: error: mismatched types: expected `<U as Source>::Item`, found `<T as Source>::Item` [E0308]
+   53 |     x.get()
+      |       ^
+parameter-uses.rs:50:13: error: no method named `name` found for type `<T as Source>::Item` [E0599]
+   50 |     x.get().name()
+      |             ^
+parameter-uses.rs:33:5: error: the trait bound `T: A` is not satisfied [E0277]
+   33 |     needs(x)
+      |     ^
+parameter-uses.rs:30:20: error: `T` doesn't implement `Display` [E0277]
+   30 |     println!("{}", x);
+      |                    ^
+parameter-uses.rs:27:7: error: no field `0` on type `T` [E0609]
+   27 |     x.0
+      |       ^
+parameter-uses.rs:24:5: error: mismatched types: expected `T`, found `S` [E0308]
+   24 |     S(1)
+      |     ^
+parameter-uses.rs:21:7: error: no method named `own` found for type `T` [E0599]
+   21 |     x.own()
+      |       ^
+parameter-uses.rs:18:7: error: no method named `name` found for type `T` [E0599]
+   18 |     x.name()
+      |       ^
