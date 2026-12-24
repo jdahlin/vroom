@@ -3,7 +3,7 @@
 // would wrap, and steps that never meet the bound.
 extern "C" int printf(const char *, ...);
 
-typedef unsigned long u64;
+typedef unsigned long long u64;
 
 __attribute__((noinline)) static u64 up(int from, int to)
 {
@@ -12,10 +12,10 @@ __attribute__((noinline)) static u64 up(int from, int to)
         h = h * 31 + (unsigned)i;
     return h;
 }
-__attribute__((noinline)) static u64 up_to(long from, long to)
+__attribute__((noinline)) static u64 up_to(long long from, long long to)
 {
     u64 h = 1;
-    for (long i = from; i <= to; i += 3)
+    for (long long i = from; i <= to; i += 3)
         h = h * 31 + (u64)i;
     return h;
 }
@@ -107,8 +107,8 @@ int main()
         }
         wrong += up(5, 5 - n) != 1;
         wrong += up(least + 5, least) != 1 || up(most, least) != 1;
-        const long starts2[] = {0l, -9l, -9223372036854775807l - 1};
-        for (long from : starts2) {
+        const long long starts2[] = {0, -9, -9223372036854775807ll - 1};
+        for (long long from : starts2) {
             Slow s;
             for (int k = 0; k <= n; k += 3)
                 s.add((u64)(from + k));
