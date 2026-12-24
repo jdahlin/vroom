@@ -74,7 +74,7 @@ void Lowering::tail_return(Statement s, FunctionBuilder &b)
         return;
     }
     Scalar scalar = *scalar_of(lowered->return_type());
-    b.return_value(b.to_piece(value, scalar));
+    b.return_scalar(value, scalar);
 }
 
 /* the call a musttail return makes, its arguments about to be passed: why

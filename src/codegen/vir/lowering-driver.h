@@ -43,6 +43,11 @@ struct VirbuildLoweringTarget {
     void (*order_adjust)(void *ctx);
     /* the layout is final, before the first block (arm64: d8-d15 saved; NULL on x86-64) */
     void (*body_begin)(void *ctx);
+    /* the cold blocks follow, b the first (vir/layout.cpp; x86-64: the epilogue stands in front of them; NULL on
+       arm64, whose returns stand where they are); false: not yet, b is in front of the save point */
+    bool (*before_cold)(void *ctx, uint32_t b);
+    /* block b's label comes next (x86-64: at the save point, what still runs in front of it; or NULL) */
+    void (*before_label)(void *ctx, uint32_t b);
     /* after the last block of the layout (arm64: the returns in front of the save point; x86-64: all edge blocks) */
     void (*after_blocks)(void *ctx);
     /* the lowering cannot go on: does not return */
@@ -107,6 +112,11 @@ inline void virbuild_value_unwritten(const VirbuildLowering *d, uint32_t i)
 
 /* the chases, the layout, then each block in it that is not chased away, then after_blocks */
 VPRIV void virbuild_lower_body(const VirbuildLowering *d);
+/* shrink-wrapping (SPEC-vir.md 15.12): the layout with the blocks in front of the save point first,
+   then it and what it dominates, the prologue between them.  VIR_BLOCK_NONE where that cannot be:
+   from behind the save point only a block that returns may be reached in front of it */
+VPRIV uint32_t virbuild_save_point_order(const VirbuildLowering *d,
+                                         uint32_t save);
 /* block b's code (its label defined by the caller): also for a copy of a block at a jump (vir_layout_duplicate) */
 VPRIV void virbuild_lower_block(const VirbuildLowering *d, uint32_t b);
 /* an edge's block: its label, then the edge's moves (the caller ends it with a jump) */

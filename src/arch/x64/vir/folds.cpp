@@ -116,6 +116,9 @@ VPRIV bool x64_vir_value_is_supported(const vir::Function *f, uint32_t v)
     case vir::Op::Vbitsel:
     case vir::Op::X86Dot:
     case vir::Op::Vs2f:
+    case vir::Op::Vf2s:
+    case vir::Op::Vwiden:
+    case vir::Op::Vnarrow:
     case vir::Op::Fneg:
     case vir::Op::Fabs:
     case vir::Op::Fsqrt:
@@ -139,7 +142,8 @@ VPRIV bool x64_vir_value_is_supported(const vir::Function *f, uint32_t v)
         return (i->type == vir::Type::I32x4 || i->type == vir::Type::I16x8) &&
                (i->flags & 15) < 10;
     case vir::Op::Mul:
-        return !vec || i->type == vir::Type::I32x4;
+        return !vec || i->type == vir::Type::I32x4 ||
+               i->type == vir::Type::I16x8;
     case vir::Op::Fext:
     case vir::Op::Ftrunc:
         return true;
@@ -217,6 +221,8 @@ VPRIV bool x64_vir_fold_edits_check(X64VirContext *context, uint32_t b,
     for (uint32_t k = lo; k < end && context->allocation->edit[k].pos == pos;
          k++) {
         const vir::Edit *edit = &context->allocation->edit[k];
+        if (edit->kind == vir::VirEditSwap)
+            continue; /* (writes no register) */
         if (keep == X64RegisterNone ||
             (edit->kind != vir::VirEditRematerialize &&
              edit->kind != vir::VirEditReload) ||
@@ -247,6 +253,8 @@ static bool x64_vir_edits_spare(X64VirContext *context, uint32_t b,
     for (uint32_t k = lo; k < end && context->allocation->edit[k].pos == pos;
          k++) {
         const vir::Edit *edit = &context->allocation->edit[k];
+        if (edit->kind == vir::VirEditSwap)
+            continue;
         int dst = x64_vir_register_number(edit->dst);
 
         if ((edit->kind != vir::VirEditRematerialize &&
@@ -257,13 +265,17 @@ static bool x64_vir_edits_spare(X64VirContext *context, uint32_t b,
     return true;
 }
 
-static bool x64_vir_vector_commutes(const char *mnemonic)
+VPRIV bool x64_vir_vector_commutes(const char *mnemonic)
 {
     static const auto commutative = std::to_array<const char *const>(
-        {"paddb",   "paddw",  "paddd",  "paddq",  "pand",   "por",
-         "pxor",    "pmullw", "pminsw", "pmaxsw", "pmulhw", "pmulhuw",
-         "pmaddwd", "addps",  "addpd",  "mulps",  "mulpd",  "pmulld",
-         "pminsd",  "pmaxsd", "pminud", "pmaxud"});
+        {"paddb",   "paddw",   "paddd",   "paddq",   "pand",    "por",
+         "pxor",    "pmullw",  "pminsw",  "pmaxsw",  "pmulhw",  "pmulhuw",
+         "pmaddwd", "addps",   "addpd",   "mulps",   "mulpd",   "pmulld",
+         "pminsd",  "pmaxsd",  "pminud",  "pmaxud",  "pminub",  "pmaxub",
+         "pminuw",  "pmaxuw",  "pminsb",  "pmaxsb",  "pmuludq", "pmuldq",
+         "pavgb",   "pavgw",   "psadbw",  "paddsb",  "paddsw",  "paddusb",
+         "paddusw", "pcmpeqb", "pcmpeqw", "pcmpeqd", "pcmpeqq", "pmulhrsw",
+         "andps",   "andpd",   "orps",    "orpd",    "xorps",   "xorpd"});
 
     for (const char *name : commutative)
         if (!strcmp(mnemonic, name))
@@ -309,6 +321,12 @@ VPRIV const char *x64_vir_vector_mnemonic(const vir::Insn &in)
          .words = "psubw",
          .dwords = "psubd",
          .qwords = "psubq",
+         .floats = "",
+         .doubles = ""},
+        {.op = vir::Op::Mul,
+         .words = "pmullw",
+         .dwords = "",
+         .qwords = "",
          .floats = "",
          .doubles = ""},
         {.op = vir::Op::Umulhi,
@@ -359,6 +377,18 @@ VPRIV const char *x64_vir_vector_mnemonic(const vir::Insn &in)
          .qwords = "",
          .floats = "divps",
          .doubles = "divpd"},
+        {.op = vir::Op::Fmin,
+         .words = "",
+         .dwords = "",
+         .qwords = "",
+         .floats = "minps",
+         .doubles = "minpd"},
+        {.op = vir::Op::Fmax,
+         .words = "",
+         .dwords = "",
+         .qwords = "",
+         .floats = "maxps",
+         .doubles = "maxpd"},
     });
     for (const Row &row : rows) {
         if (row.op != in.op)

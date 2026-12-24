@@ -1,0 +1,16 @@
+sema2-address-of-immediate-function.cpp:8:43: error: cannot take address of consteval function 'one' outside of an immediate invocation [expr.prim.id]
+sema2-address-of-immediate-function.cpp:11:26: error: call to consteval function 'apply' is not a constant expression [expr.const]
+sema2-address-of-immediate-function.cpp:11:37: note: function parameter 'n' with unknown value cannot be used in a constant expression
+sema2-address-of-immediate-function.cpp:11:14: note: declared here
+sema2-address-of-immediate-function.cpp:13:10: error: call to consteval function 'give' is not a constant expression [expr.const]
+sema2-address-of-immediate-function.cpp:13:10: note: pointer to a consteval declaration is not a constant expression
+sema2-address-of-immediate-function.cpp:14:27: error: cannot take address of consteval function 'one' outside of an immediate invocation [expr.prim.id]
+sema2-address-of-immediate-function.cpp:14:41: error: cannot take address of consteval function 'one' outside of an immediate invocation [expr.prim.id]
+sema2-address-of-immediate-function.cpp:15:44: error: cannot take address of consteval function 'one' outside of an immediate invocation [expr.prim.id]
+sema2-address-of-immediate-function.cpp:15:60: error: cannot take address of consteval function 'one' outside of an immediate invocation [expr.prim.id]
+sema2-address-of-immediate-function.cpp:15:44: error: cannot take address of consteval function 'one' outside of an immediate invocation [expr.prim.id]
+sema2-address-of-immediate-function.cpp:15:60: error: cannot take address of consteval function 'one' outside of an immediate invocation [expr.prim.id]
+sema2-address-of-immediate-function.cpp:16:15: note: in instantiation of function template specialization 't' requested here
+sema2-address-of-immediate-function.cpp:6:14: error: cannot take address of consteval function 'one' outside of an immediate invocation [expr.prim.id]
+sema2-address-of-immediate-function.cpp:7:13: error: cannot take address of consteval function 'one' outside of an immediate invocation [expr.prim.id]
+sema2-address-of-immediate-function.cpp:9:14: error: cannot take address of consteval function 'one' outside of an immediate invocation [expr.prim.id]

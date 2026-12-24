@@ -351,8 +351,6 @@ template <class Target>
 void walk_vla_sizes_evaluate_t(CodegenContext *e, cc::AstQualifiedType t,
                                bool pure);
 } // namespace codegen
-#include "division-signed-constant.h"
 #include "division-signed-power-of-two.h"
-#include "division-unsigned-constant.h"
 #include "switch-values.h"
 #endif

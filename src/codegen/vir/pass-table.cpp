@@ -236,10 +236,6 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("simplify", 8)},
-    /* records copied no further than needed (a temporary's stores retargeted to the copy's
-       destination, a callee's memory result written in place, a zeroed record's fields
-       stored at the copy's destination): more slots promotable.  A temporary it empties is
-       dropped */
     /* inlined bodies are chains of blocks until now, and what follows a slot's bytes (pair-loads,
        overwritten-stores) follows them in one block */
     {.name = "join-blocks-inlined",
@@ -251,6 +247,10 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("slot-copies", 11)},
+    /* records copied no further than needed (a temporary's stores retargeted to the copy's
+       destination, a callee's memory result written in place, a zeroed record's fields
+       stored at the copy's destination): more slots promotable.  A temporary it empties is
+       dropped */
     {.name = "aggregate-copy",
      .run = virbuild_pass_slots_drop_unused,
      .flags = 0,
@@ -268,8 +268,6 @@ static const VirbuildPass virbuild_passes[] = {
      .flags = 0,
      .vir = vir::pass_find("vector-elements",
                            15)}, /* vir/pass/vector-elements.cpp */
-    /* a load through a select or block parameter of slot addresses loads each slot and chooses
-       the value: the addresses then go no further, for promote-again */
     /* -O0, -O1, x86-64: the same pass on the unoptimized VIR, where the lanes of a set intrinsic
        are separate loads (nothing proves them equal): a 256-bit vector read back whole from
        narrower element stores is built in registers, not stalled on (store forwarding does
@@ -283,6 +281,8 @@ static const VirbuildPass virbuild_passes[] = {
      .run = virbuild_pass_x86_vector_elements,
      .flags = VirbuildPassFlagTargetX64,
      .vir = nullptr}, /* arch/x64/vir/vector-elements.cpp */
+    /* a load through a select or block parameter of slot addresses loads each slot and chooses
+       the value: the addresses then go no further, for promote-again */
     {.name = "slot-address-loads",
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
@@ -424,6 +424,13 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("simplify", 8)}, /* vir/pass/simplify.cpp */
+    /* a division by a constant is a product, behind the simplifiers, whose rules are for the
+       division, and in front of what hoists a loop's constants */
+    {.name = "constant-division",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagPassesLast,
+     .vir = vir::pass_find("constant-division",
+                           17)}, /* vir/pass/constant-division.cpp */
     /* the loop vectorizer and the loop constants (one pass: the constants go in front of the
        vector loop when there is one) */
     {.name = "vectorize",
@@ -529,6 +536,13 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = vir::pass_find("hoist-loop-loads", 16),
      .option = &cc::Optimizations::
                    hoist_loop_loads}, /* vir/pass/hoist-loop-loads.cpp */
+    /* what a loop computes from values it does not change, made once in front of it */
+    {.name = "hoist-loop-values",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("hoist-loop-values", 17),
+     .option = &cc::Optimizations::
+                   hoist_loop_values}, /* vir/pass/hoist-loop-values.cpp */
     /* the pointers a loop advances by a constant made from its counter (vir/pass/pointer-inductions.cpp) */
     {.name = "pointer-inductions",
      .run = nullptr,
@@ -563,6 +577,13 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = 0,
      .vir = vir::pass_find("unroll-two", 10)},
+    /* several rounds at a time of a small loop whose count is known when it starts */
+    {.name = "unroll-counted",
+     .run = nullptr,
+     .flags = 0,
+     .vir = vir::pass_find("unroll-counted", 14),
+     .option =
+         &cc::Optimizations::unroll_loops}, /* vir/pass/unroll-counted.cpp */
     {.name = "hoist-loop-addresses",
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
@@ -589,6 +610,13 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = vir::pass_find("hoist-loop-loads", 16),
      .option = &cc::Optimizations::
                    hoist_loop_loads}, /* vir/pass/hoist-loop-loads.cpp */
+    /* ... and from what the loads read that have left it since */
+    {.name = "hoist-loop-values-again",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("hoist-loop-values", 17),
+     .option = &cc::Optimizations::
+                   hoist_loop_values}, /* vir/pass/hoist-loop-values.cpp */
     /* `sum[x] += ...` round by round without waiting for its own store */
     {.name = "loop-carried-loads",
      .run = nullptr,
@@ -655,6 +683,17 @@ static const VirbuildPass virbuild_passes[] = {
      .option =
          &cc::Optimizations::
              redundant_extensions}, /* vir/pass/redundant-extensions.cpp */
+    /* behind it: a value without its extension holds more */
+    {.name = "demanded-bytes",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("demanded-bytes",
+                           14)}, /* vir/pass/demanded-bytes.cpp */
+    /* last, for the allocator and the layout: no block is made behind it */
+    {.name = "cold-blocks",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("cold-blocks", 11)}, /* vir/pass/cold-blocks.cpp */
 };
 #define VIRBUILD_PASS_COUNT                                                    \
     ((uint32_t)(sizeof virbuild_passes / sizeof *virbuild_passes))

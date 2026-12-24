@@ -1207,6 +1207,7 @@ class Emitter
     bool holds_bit_field(SemanticIndex index) const;
     Value conditional_read(SemanticIndex index);
     Value virtual_call(const SemanticNode &n, Optional<const Address &> into);
+    SemanticIndex always_inline_named(SemanticIndex callee);
     Value call(const SemanticNode &n, Optional<const Address &> into = {});
     Value builtin(const SemanticNode &n, TokenIndex name,
                   Optional<const Address &> into, bool &handled);

@@ -121,8 +121,10 @@ alias-unused-parameter-call	compiles
 aligned-array-typedef	compiles
 allocation-default-argument	compiles
 allocation-default-placement-delete	compiles
+always-inline-by-address	compiles
 always-inline-static-local	compiles
 always-inline-static-locals-printed	compiles
+always-inline-target-by-address	compiles
 ambiguous-reversed-operator-prefer-nonreversed	compiles
 analyzer-noreturn-attribute	compiles
 anonymous-struct-mem-initializers	compiles
@@ -476,6 +478,7 @@ class.copy.elision-retarget-declared-temporary	compiles
 class.copy.elision-template-constructor	compiles
 class.copy.elision-thrown-variable-moved	compiles
 class.copy.elision.object-keeps-its-address	compiles
+class.default.ctor-access-of-constructor-template	compiles
 class.default.ctor-base-constructor-template-no-copy	compiles
 class.default.ctor-deleted-new-and-copy-only	compiles
 class.default.ctor-implicit-with-base	compiles
@@ -573,6 +576,7 @@ clear-padding	compiles
 closure-default-argument-constructor-template	compiles
 closure-in-default-argument-as-template-argument	compiles
 closure-of-variable-template-as-argument	compiles
+cold-paths	compiles
 compiler-builtins	compiles
 complex-initialized-from-call	compiles
 complex-list-initialization	compiles
@@ -595,6 +599,7 @@ const-type-functional-cast	compiles
 constant-bit-cast-padding	compiles
 constant-data-addresses-and-union	compiles
 constant-data-nullptr-boolvector-empty	compiles
+constant-division	compiles
 constant-evaluation-appends-nodes	compiles
 constant-float-control-pop	compiles
 constant-float-control-push-operands	compiles
@@ -861,6 +866,7 @@ dcl.init-parenthesized-constructor-template-only	compiles
 dcl.init-value-braces-implicit	compiles
 dcl.init-zeroed-array-element	compiles
 dcl.init.aggr-constructible-array-member	compiles
+dcl.init.aggr-default-constructor-template	compiles
 dcl.init.aggr-designated-argument	compiles
 dcl.init.aggr-empty-aggregate-not-a-candidate	compiles
 dcl.init.aggr-empty-overlapping-member-copy	compiles
@@ -1153,6 +1159,7 @@ expr.cond-constant-operands-condition-symbols	compiles
 expr.cond-converting-constructor-template	compiles
 expr.cond-noexcept-function-lvalues	compiles
 expr.const-addr-specialization-lambda	compiles
+expr.const-address-of-immediate-function	compiles
 expr.const-address-offset-const-variable	compiles
 expr.const-atomic-member-initializer	compiles
 expr.const-call-through-pointer	compiles
@@ -1163,6 +1170,7 @@ expr.const-ellipsis-call	compiles
 expr.const-empty-local-object-in-constant-call	compiles
 expr.const-generic-lambda	compiles
 expr.const-immediate-constructor-nontrivial	compiles
+expr.const-immediate-default-construction	compiles
 expr.const-immediate-invocation-of-class-type	compiles
 expr.const-indirect-base-operator	compiles
 expr.const-inherited-constructor-member-of-template	compiles
@@ -1200,6 +1208,7 @@ expr.mptr.oper-representation	compiles
 expr.new-array-list	compiles
 expr.new-array-value-initialized	compiles
 expr.new-class-template-deduction	compiles
+expr.new-default-constructor-template	compiles
 expr.new-placement-and-rtti	compiles
 expr.prim.fold-class-operands	compiles
 expr.prim.fold-comma-class	compiles
@@ -1313,7 +1322,9 @@ extern-template-members	compiles
 extern-template-virtual	compiles
 extract-return-addr	compiles
 file-scope-asm	compiles
+float-control-except	compiles
 float-conversion-quiets-snan	compiles
+float-equality	compiles
 float128-literal-and-cast	compiles
 float16-constant-folding	compiles
 fold-lookahead-template-arguments	compiles
@@ -1322,6 +1333,7 @@ folded-array-bound	compiles
 for-range-attribute	compiles
 forced-include-names	compiles
 forward-template-hides-used-class	compiles
+fp-exceptions-later-clause	compiles
 fp-pragma-list-initialization	compiles
 friend-aggregate-private-constructor	compiles
 friend-base-injected-class-name	compiles
@@ -1618,6 +1630,7 @@ loop-bases	compiles
 loop-bound-reload-fold	compiles
 loop-counters	compiles
 loop-loads	compiles
+loop-values-hoisted	compiles
 make-integer-seq-dependent-length-expression	compiles
 make-integer-seq	compiles
 make-signedness	compiles
@@ -1829,6 +1842,7 @@ namespace.udir.operator-overloads	compiles
 namespace.udir.template-beside-unnamed-function	compiles
 namespace.unnamed-reopened-nested	compiles
 namespaces	compiles
+narrow-values	compiles
 narrowing-constexpr-call	compiles
 nested-class-data-members	compiles
 nested-class-member-template	compiles
@@ -2339,6 +2353,7 @@ return-type-enumerator-using-directive	compiles
 returns	compiles
 reversed-member-ambiguity	compiles
 review-overload-cases	compiles
+rounding-mode-kept	compiles
 rtti-class-info	compiles
 rtti-fundamental-info	compiles
 scalar-reference-from-class-with-conversion	compiles
@@ -3483,6 +3498,7 @@ union-variant-member-copy-deleted	compiles
 unions	compiles
 unnamed-class-default-member-initializer	compiles
 unrestricted-union-member	compiles
+unrolled-counts	compiles
 unsafe-buffer-usage-attribute	compiles
 unused-member-instantiates-ill-formed	compiles
 unused-member-needs	compiles
@@ -3596,6 +3612,9 @@ vector-shuffle-registers	compiles
 vector-shuffle-sizes	compiles
 vector-size-specifier	compiles
 vector-type-overload	compiles
+vectorized-bytes	compiles
+vectorized-division-by-255	compiles
+vectorized-lanes	compiles
 vir-direct-aggregate-calls	compiles
 vir-direct-always-inline-asm	compiles
 vir-direct-always-inline-recursive	compiles

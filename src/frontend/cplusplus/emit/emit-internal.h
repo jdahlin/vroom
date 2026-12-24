@@ -344,6 +344,8 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     int strict_flex_arrays() override;
     bool function_has_x86_feature(codegen::SymbolIndex function,
                                   const char *name) override;
+    bool may_inline(codegen::SymbolIndex callee,
+                    codegen::SymbolIndex caller) override;
     /* [ext:clang_builtin_functions] the function of a no-operation
        coroutine's frame */
     uint32_t noop_coroutine_function();

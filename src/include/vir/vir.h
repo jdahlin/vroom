@@ -265,6 +265,10 @@ enum class Op : uint8_t {
     Fmax = 115, /* x86-64: a > b ? a : b (b where equal or unordered) */
     Umulwide =
         116, /* x86-64: the unsigned 128-bit product of a and b: proj 0 its low half, 1 its high */
+    Vf2s = 117,   /* float lanes to signed i32 ones, toward zero */
+    Vwiden = 118, /* the 8 bytes of an f64, each zero-extended to an i16 lane */
+    Vnarrow =
+        119, /* i16 lanes, signed, clamped to 0..255: the 8 bytes of an f64 */
     TargetFirst = 128, /* 128-255: target instructions introduced by lowering */
 };
 inline constexpr uint32_t op_count = 256;
@@ -323,7 +327,11 @@ enum {
     VirInsnFlagDotMaskBlendD = 8,
     VirInsnFlagDotPermi2pd = 16,
     VirInsnFlagDotPermi2d = 32, /* ... of dwords, a the indices */
-    VirInsnFlagVol = 0x100,     /* load store atomics: volatile */
+    /* param: the caller extended a scalar of 1 or 2 bytes to 32 bits, with its sign under Ms;
+       ret: the caller reads no more than the low 1 or 2 bytes of the one value */
+    VirInsnFlagNarrowByte = 1,
+    VirInsnFlagNarrowHalf = 2,
+    VirInsnFlagVol = 0x100, /* load store atomics: volatile */
     VirInsnFlagCallNoreturn = 1,
     VirInsnFlagCallPure = 2,
     VirInsnFlagCallConst = 4,
@@ -363,7 +371,10 @@ enum {
     VirBlockFlagLoop = 1,
     VirBlockFlagAddr = 2,
     VirBlockFlagCold = 4,
-    VirBlockFlagLpad = 8 /* a landing pad: reached by unwind edges only (8.8) */
+    VirBlockFlagLpad =
+        8, /* a landing pad: reached by unwind edges only (8.8) */
+    VirBlockFlagShort =
+        16 /* a loop's header: few rounds, the rest of a loop that takes several at a time */
 };
 enum {
     VirSlotFlagParam = 1,
@@ -763,6 +774,7 @@ enum {                     /* operand kinds (a, b, c) */
        VirOperandKindX,   /* icmp: i32, i64 or ptr, both the same */
        VirOperandKindFp,  /* fcmp: f32 or f64, both the same */
        VirOperandKindVi, /* the integer vector with the result's lane width (a mask; vs2f's operand) */
+       VirOperandKindI16x8, /* the vector of eight i16 (vnarrow) */
        VirOperandKindVf, /* the float vector with the result's lane width (vfcmp) */
        VirOperandKindElem, /* a value of the result's lane type (vsplat) */
        VirOperandKindVred, /* the integer vector whose lanes have the result's type (vreduce) */
@@ -948,6 +960,10 @@ static inline bool block_dominates(const vir::Function *f, uint32_t a,
 /* low32 has nins bytes: nonzero if every use needs only the low 32 bits.
  * ret32: the target ABI ignores the integer return value's high half. */
 void demand_low32_compute(vir::Function *f, bool ret32, uint8_t *low32);
+/* argument k of a call is an integer of at most 4 bytes in a register, whose upper half is not
+   specified (false where the size is not known: `int` without one in the text form) */
+bool argument_is_word(const vir::Function *f, const vir::Insn &call,
+                      uint32_t k);
 uint32_t value_possible_bits(
     const vir::Function *f, uint32_t v,
     unsigned depth); /* possible one bits; UINT32_MAX when unknown */

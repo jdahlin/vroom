@@ -158,6 +158,15 @@ struct KnownBitsSweep {
         }
         case vir::Op::Trunc: {
             uint32_t ss = 32;
+            const vir::Insn &from = f->insns[y->a];
+            const uint32_t passed = from.flags & 3;
+
+            /* (extended by the caller to these 32 bits, no further) */
+            if (from.op == vir::Op::Param && passed) {
+                if (from.flags & vir::VirInsnFlagMs)
+                    return known_bits_pack(w, 8 * passed, w);
+                return known_bits_pack(8 * passed, 8 * passed + 1, w);
+            }
 
             if (s(y->a) <= 32)
                 ss = s(y->a);

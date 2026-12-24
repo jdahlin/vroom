@@ -490,6 +490,11 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
              a64_vir_constant_is_multiplier(&f->insns[in->b])))
             x->mem |= 2;
         return;
+    case vir::Op::Bitcast: /* (vectors: the same register, no copy) */
+        if (vir::register_class(f->insns[in->a].type) ==
+            vir::register_class(in->type))
+            x->flags |= vir::VirConstraintFlagTied;
+        return;
     case vir::Op::I2p:
     case vir::Op::P2i:
     case vir::Op::Trunc:
@@ -539,6 +544,7 @@ static constexpr auto a64_vir_operand_fixes =
          {std::to_underlying(vir::Op::P2i), 1},
          {std::to_underlying(vir::Op::Trunc), 1},
          {std::to_underlying(vir::Op::Ext), 1},
+         {std::to_underlying(vir::Op::Bitcast), 1},
          {std::to_underlying(vir::Op::Select), 1},
          {std::to_underlying(vir::Op::Tlsaddr), 1},
          {std::to_underlying(vir::Op::Setjmp), 1},

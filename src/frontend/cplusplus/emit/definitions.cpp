@@ -802,6 +802,12 @@ bool CEmitter::function_has_x86_feature(codegen::SymbolIndex function,
     return cc::ast_builder_symbol_has_x86_feature(c, function.index, name);
 }
 
+bool CEmitter::may_inline(codegen::SymbolIndex callee,
+                          codegen::SymbolIndex caller)
+{
+    return cc::ast_builder_x86_features_within(c, callee.index, caller.index);
+}
+
 int CEmitter::strict_flex_arrays()
 {
     return cc::ast_builder_options(c)->strict_flex_arrays;

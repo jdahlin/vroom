@@ -1,6 +1,5 @@
 ; FORMAT: diff
 -; PASSES: canon,simplify
--; CHANGES: no
 -; EQUIV: @f 3
 -; a choice of choices: the inner one is no address whose bytes are known
 vir 1

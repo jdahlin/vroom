@@ -159,8 +159,6 @@ by its effect, whoever found it and however sure it is.
 
 **Counts as tier 4: speed, clean-up and style**
 
-- [ ] **R24-9 [P, reviewer] C++ divides by constants with `div`/`idiv` at `-O2`**: the multiplication
-  recipe is only in the C walker.
 - [ ] **R24-10 [P, reviewer] `delete-loops` is superlinear**: 1,000 loops 0.17 s, 2,000 loops 0.81 s.
 - [ ] **R24-12 [R] sema2: `symbols_of` and `thunk_symbol`** (`lower/virtual-tables.cpp`) search all made so far.
 - [ ] **R24-13 [R] `slot-colouring.cpp` can take about 256 MB** (1M instructions, 1,024 slots).
@@ -741,6 +739,30 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
   existing
   `test/vcc/bitint_constants.c`, `bitint_runtime.c`,
   `bitint_compound_padding.c` and `test/abi/bitint/`.
+- [ ] **Strided accesses are vectorized a lane at a time**: `a[2 * i + 1] = a[2 * i] + 1` is
+  1.5 times faster with clang, which loads whole vectors and shuffles; ours has a load and an
+  insert for each lane, so `strided_lanes_pay` (`vir/pass/vectorize.cpp`) leaves the loop scalar.
+  The review of #1589 measured this loop faster on our lanes too, at every alignment of the code
+  (0.95 to 1.06 cycles an element, scalar 1.10 to 1.60); the first measurement found them equal
+  (0.24 ns), and `o[3 * i] = a[2 * i] * 2` slower on lanes or equal.
+  Validated by `residue` of `test/vcc/vir_vector_stride.c` in `vir-x86`'s `vectorized` list.
+- [ ] **Many loops in one function are slow to compile** (review of #1589, not reproduced since):
+  5,000 loops take 16 to 30 s, two thirds of it in `branch_unrolling::loop_contents`; loops nested
+  1,000 deep take 1.9 s for 0.5, in `motion_apply` (`vir/pass/loop-motion.h`), which walks all
+  values once for each preheader.
+- [ ] **`-g` changes the code of nested loops**: `.text` differed in 4 of 8 random programs (review
+  of #1589, not reproduced since).  Validated by `.text` with and without `-g`.
+- [ ] **C: an `always_inline, target("avx2")` function passed by its address to an `always_inline`
+  wrapper is an error** in a caller without AVX; clang calls it (review of #1589, not reproduced
+  since).  C++ does: `cxx/run/always-inline-target-by-address`.
+- [ ] **`x < 1.0` with a quiet NaN raises no `FE_INVALID`** with strict floating-point exceptions
+  (review of #1589, not reproduced since).
+- [ ] **`-mstrict-align` on arm64 only keeps the optimizer from widening**: `merge-stores` and
+  `pair-stores` respect it, but the lowering copies a 4-aligned `struct { int a, b, c, d; }` with
+  `ldr x16`/`str x16`, and an 8-byte load of claimed alignment 1 is one `ldr`, at every level
+  (clang: pieces no wider than the alignment).  `aggregate-copy` and `slot-copies` make such pieces too.
+  *Validate:* an asm-shape test of a struct copy, a `memcpy` into a `long` and a `memset`, each at
+  alignments 1, 4 and 8, with and without the option.
 - [ ] **Strict floating environment for wide integer casts**: Linux wide
   integer-to-float lowering currently constructs nearest-even bits and does
   not raise inexact/overflow flags. Accepting `-frounding-math` or
@@ -1660,3 +1682,41 @@ Each is validated by a test in `src/test/diag` or `src/test/pp` against clang.
 - A test that an assembler error quotes no source line.
 - `#pragma/**/push_macro` and a spliced `pragma` keyword are not recognized.
 - C++ front end: "constexpr function never produces a constant expression" for a body that bit_casts an uninitialized object (`int v; return __builtin_bit_cast(unsigned, v);`, clang's -Winvalid-constexpr): the potential-constant evaluation reads the object as unknown.  Validated by `SemaCXX/constexpr-vectors-access-elements.cpp:69` leaving clang-accepted.txt.
+
+## Constructor templates, overriding and lookup (reviews of #1581, #1591 and #1592)
+
+Each is validated by a test in `src/test/cxx/run` or `src/test/diag` against clang.
+
+- Old analysis: `template <class A = int, class... B> W(A = 0, B...)`: `W x;` is refused.
+- Old analysis: an aggregate's empty base with a constructor that does something is refused.
+- Old analysis: `M{}` and `new E[2]{}` with an element whose default constructor is explicit are
+  accepted (clang refuses them, not `A(1)` from parentheses).  9740c6eec3 has the rule and
+  clang's exception for old libraries' containers, whose `#pragma clang system_header` must mark
+  only what follows it: `-MM` leaves out what the header includes, not the header.
+- Old analysis: `A{.i = 1, .e{}}` with an explicit constructor of `e` is refused.
+- Old analysis: `HT h{1}` where HT's only initializer_list constructor is a template is refused.
+- All analyses: `IL x{}` calls the list constructor when the default one is a template.
+- sema2: `template` is demanded in `(&static_cast<K &>(x))->only<int>()` and
+  `static_cast<K &>(x).K::only<int>()`, K a class of no template.
+- Old analysis: overriding with another ref-qualifier, or a final destructor, is accepted.
+- sema2: `override` in an instantiated class template's member that overrides nothing is accepted.
+- sema2: `union M { X x; int y = 0; };` with X's constructor private counts as constructible.
+- sema2: a deleted implicit move assignment that overrides is accepted, and a base's `operator=`
+  with a ref-qualifier is not checked against the implicit one.
+- sema2, wrong function without a message: in a generic lambda a block's function declared after
+  the call is found (`int k(long); auto l = [](auto x) { return k(x); }; int k(int);`), and a
+  using-directive written after a call is seen by it.
+- sema2: valid pack expansions refused with "unexpanded parameter pack": `requires(Of<T>... x)`,
+  `val<void (*)(Of<T>...)>()`, `g(Of<T>{}...)`, `__type_pack_element<0, Of<T>...>`.
+
+## Immediate functions in sema2 (review of #1593)
+
+- Nested immediate invocations: `ap(give())`, where give() returns an immediate function's address.
+- Pointers to consteval members are "not analysed yet".
+- A captureless lambda whose call operator is immediate, converted to a pointer, is accepted by
+  `-fsyntax-only`.
+- C++23: `static constexpr int v = cap(one);` in a class template is accepted, and so is
+  `constexpr int i = f();` with `int f(P p = one)`; clang 23 refuses both, [expr.const] does not.
+- `ConstantExpressionRules::immediate_subobject()` walks a class's subobjects at each default
+  construction; an answer kept per class would do.
+

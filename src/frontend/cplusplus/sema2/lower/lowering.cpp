@@ -1041,7 +1041,7 @@ void Lowering::return_statement(Statement s, FunctionBuilder &b)
     Value value = initial_value(lowered->return_type(), *operand, b);
     leave(b);
     if (!failed)
-        b.return_value(b.to_piece(value, scalar));
+        b.return_scalar(value, scalar);
 }
 
 /* -ftrivial-auto-var-init=zero: an automatic variable whose value is not a
@@ -1105,8 +1105,10 @@ void Lowering::run_cleanup(const LiveObject &entry, FunctionBuilder &b)
 
 void Lowering::automatic_variable(Variable v, FunctionBuilder &b)
 {
-    /* [dcl.constexpr]/10: the value its constant evaluation found */
-    if (v.is_constexpr() && v.constant_state() == ConstantState::Constant) {
+    /* [dcl.constexpr]/10: the value its constant evaluation found; a const
+       integer's too, whose initializer may name an immediate function */
+    if (v.constant_state() == ConstantState::Constant &&
+        (v.is_constexpr() || v.is_potentially_constant())) {
         constant_local(v, b);
         return;
     }
@@ -1206,13 +1208,19 @@ void Lowering::constant_local(Variable v, FunctionBuilder &b)
 void Lowering::default_initialize(Class c, Value at, FunctionBuilder &b,
                                   Optional<BaseSubobject> base)
 {
+    /* [expr.const]/13: of an immediate constructor, the value its immediate
+       invocation was evaluated to */
+    auto construction = c.default_construction();
+    if (construction && construction->kind() != ExpressionKind::Construct) {
+        initialize(Type::of_class(c), *construction, at, false, b);
+        return;
+    }
     if (c.default_constructor_is_implicit()) {
         if (!c.has_trivial_default_constructor())
             call_constructor(implicit_member(c, false, !base), at, b,
                              default_construction_throws(c), base);
         return;
     }
-    auto construction = c.default_construction();
     if (!construction) {
         refuse(c.where(), "class.default.ctor",
                "lowering this default-initialization");
@@ -2950,7 +2958,8 @@ Value Lowering::pointer_binary(Expression e, Optional<Value> known_left,
     Value scale = object_bytes(e.where(), pointee, b);
     if (e.right().type().as_pointer()) {
         Value bytes = b.difference(left, right);
-        return b.binary(Binary::Div, bytes, scale, true, false);
+        /* [expr.add]/5.1: both point into one array */
+        return b.exact_quotient(bytes, scale);
     }
     Value bytes = b.binary(Binary::Mul, right, scale, true, true);
     if (op == BinaryOperator::Subtract)

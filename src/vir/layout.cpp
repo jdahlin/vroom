@@ -173,6 +173,17 @@ void layout_order(const vir::Function *f, const vir::Loops *lp,
         }
     if (f->block_count)
         vir::layout_order_range(&state, 0, f->block_count - 1, &n);
+    /* the cold blocks behind the others, each in the order it has: a branch past one falls through */
+    uint32_t *cold = position, colds = 0, hot = 0;
+    for (uint32_t p = 0; p < n; p++) {
+        const uint32_t b = order[p];
+        if (b && (f->blocks[b].flags & vir::VirBlockFlagCold))
+            cold[colds++] = b;
+        else
+            order[hot++] = b;
+    }
+    for (uint32_t p = 0; p < colds; p++)
+        order[hot + p] = cold[p];
     for (uint32_t p = 0; p < n; p++)
         position[order[p]] = p;
 }

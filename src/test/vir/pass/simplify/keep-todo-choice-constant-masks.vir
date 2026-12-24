@@ -5,29 +5,19 @@
 -; a constant mask and its complement, each written out
 vir 1
 target x86_64-linux
--sig %s = (int, int) -> none
--func @f %s {
-+sig %s0 = (int, int) -> none
+sig %s0 = (int, int) -> none
 +
-+func @f %s0 {
+func @f %s0 {
 b0:
   v0:ptr = param 0.0
   v1:ptr = param 1.0
   v2:i64x2 = load.8 v0
   v3:i64x2 = load.8 v1
--  v10:ptr = ptradd v0, 16:i64
--  v4:i64x2 = load.8 v10
--  v5:i64x2 = vsplat 255:i64
--  v6:i64x2 = vsplat -256:i64
--  v7:i64x2 = and v2, v5
--  v8:i64x2 = and v3, v6
--  v9:i64x2 = or v7, v8
--  store.8 v1, v9
-+  v4:i64x2 = vsplat 255
-+  v5:i64x2 = vsplat -256
-+  v6:i64x2 = and v2, v4
-+  v7:i64x2 = and v3, v5
-+  v8:i64x2 = or v6, v7
-+  store.8 v1, v8
+  v4:i64x2 = vsplat 255
+  v5:i64x2 = vsplat -256
+  v6:i64x2 = and v2, v4
+  v7:i64x2 = and v3, v5
+  v8:i64x2 = or v6, v7
+  store.8 v1, v8
   ret
 }

@@ -44,15 +44,14 @@ b1:                                     ; loop to b1 depth 1
   v8:i32 = icmp.ne v7, 0                ; r0, - -> r0
   brif v8, b1, b2                       ; r0
 b2:
-  ; reload r2 <- v2 (ss1)
   ; reload r0 <- v0 (ss0)
   v9:i64 = add v2, v0                   ; r2, r0 -> r0
   v10:i64 = add v9, v1                  ; r0, r1 -> r0
   ret v10                               ; r0
 }
 ; edge b1.0 -> b1: r2 <- ss1 (v2)
-; edge b0.0 -> b2:
+; edge b1.1 -> b2: r2 <- ss1 (v2)
 ; spill slots: ss0(8): v0 ss1(8): v2
-; spills 2 reloads 3 remats 0 moves 0 swaps 0 stores 2; edges 2: moves 0 reloads 1 remats 0 stores 1 xchg 0; slots 2 callee 0
+; spills 2 reloads 2 remats 0 moves 0 swaps 0 stores 2; edges 2: moves 0 reloads 2 remats 0 stores 0 xchg 0; slots 2 callee 0
 ; sweep @f: 12 configurations, 0 failed
-; mutants @f: parameter 2/2 moved 1/1 slot 2/2 caught
+; mutants @f: parameter 2/2 moved 2/2 slot 2/2 caught

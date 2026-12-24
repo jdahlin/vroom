@@ -174,6 +174,9 @@ bool value_removable(const vir::Function *f, uint32_t v);
  * rewrites operands in place.  Uses f->scratch and the context's auxiliary array.  Returns the
  * number of instructions dropped (0 also when canon failed). */
 uint32_t dead_values_remove(vir::Function *f);
+/* in is a division or a remainder by a constant that is not 0: it cannot fail, and may be reused
+   or left out as a pure instruction */
+bool division_is_pure(const vir::Function *f, const vir::Insn &in);
 
 /* Known bits (known-bits.cpp): out[v] = z | s << 8 for every value of f,
  * where an i32 or i64 value v of width w is below 2^z and the sign extension of its low s bits
@@ -186,6 +189,9 @@ bool address_offsets_run(vir::Function *f, vir::PassContext *ctx);
 bool address_sink_run(vir::Function *f, vir::PassContext *ctx);
 bool slot_halves_run(vir::Function *f, vir::PassContext *ctx);
 bool float_extremes_run(vir::Function *f, vir::PassContext *ctx);
+/* a block from which every path traps is marked cold, which puts it behind the others
+   (vir/pass/cold-blocks.cpp) */
+bool cold_blocks_run(vir::Function *f, vir::PassContext *ctx);
 bool step_compare_run(vir::Function *f, vir::PassContext *ctx);
 bool load_sink_run(vir::Function *f, vir::PassContext *ctx);
 bool rotate_form_run(vir::Function *f, vir::PassContext *ctx);
@@ -205,6 +211,7 @@ bool dead_stores_run(vir::Function *f, vir::PassContext *ctx);
 bool rotate_loops_run(vir::Function *f, vir::PassContext *ctx);
 bool loop_carried_loads_run(vir::Function *f, vir::PassContext *ctx);
 bool hoist_loop_loads_run(vir::Function *f, vir::PassContext *ctx);
+bool hoist_loop_values_run(vir::Function *f, vir::PassContext *ctx);
 /* an invariant address addition of an innermost loop made in front of it */
 bool hoist_loop_addresses_run(vir::Function *f, vir::PassContext *ctx);
 bool hoist_loop_constants_run(vir::Function *f, vir::PassContext *ctx);
@@ -212,10 +219,13 @@ bool increment_sink_run(vir::Function *f, vir::PassContext *ctx);
 bool induction_offsets_run(vir::Function *f, vir::PassContext *ctx);
 bool pointer_inductions_run(vir::Function *f, vir::PassContext *ctx);
 bool unroll_two_run(vir::Function *f, vir::PassContext *ctx);
+bool unroll_counted_run(vir::Function *f, vir::PassContext *ctx);
 /* a self call returned as it is becomes a jump to the start (vir/pass/tail-recursion.cpp) */
 bool tail_recursion_run(vir::Function *f, vir::PassContext *ctx);
 bool slot_promotion_run(vir::Function *f, vir::PassContext *ctx);
 bool slot_address_loads_run(vir::Function *f, vir::PassContext *ctx);
+/* a division by a constant is a product (vir/pass/constant-division.cpp) */
+bool constant_division_run(vir::Function *f, vir::PassContext *ctx);
 /* a division of 16-bit lanes is a product, or lane by lane (vir/pass/lane-division.cpp) */
 bool lane_division_run(vir::Function *f, vir::PassContext *ctx);
 /* a vector of the lanes of others is a shuffle (vir/pass/lane-moves.cpp; x86-64) */
@@ -240,11 +250,15 @@ bool aggregate_copy_run(vir::Function *f, vir::PassContext *ctx);
 bool delete_loops_run(vir::Function *f, vir::PassContext *ctx);
 bool join_blocks_run(vir::Function *f, vir::PassContext *ctx);
 bool redundant_extensions_run(vir::Function *f, vir::PassContext *ctx);
+/* an extension of which nobody reads the extended bytes is its operand
+   (vir/pass/demanded-bytes.cpp) */
+bool demanded_bytes_run(vir::Function *f, vir::PassContext *ctx);
 bool simplify_run(vir::Function *f, vir::PassContext *ctx);
 bool fold_constants_run(vir::Function *f, vir::PassContext *ctx);
 /* not a pass: the blocks in reverse postorder, then canon (pass/block-order.cpp); false if
    canon failed */
 bool blocks_reverse_postorder(vir::Function *f);
+void blocks_reorder(vir::Function *f, const uint32_t *order);
 /* not a pass: trivial block parameters removed (pass/trivial-parameters.cpp), for the passes
    whose pre-IR rows were flagged ThenTrivial */
 bool parameters_trivial_remove(vir::Function *f, vir::PassContext *ctx);

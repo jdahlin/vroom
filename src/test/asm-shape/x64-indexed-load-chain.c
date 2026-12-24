@@ -6,8 +6,8 @@
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O1
- * TEXT: rounds: addl\t28\(%rdi,%r\w+,4\), %\w+
- * NO-TEXT: rounds: movl\t(8|12|16|20|24)\(%rdi,%r\w+,4\), %\w+
+ * TEXT: rounds: addl\t28\(%rdi,%r\w+,[14]\), %\w+
+ * NO-TEXT: rounds: movl\t(8|12|16|20|24)\(%rdi,%r\w+,[14]\), %\w+
  */
 extern int iterations;
 extern double sink;

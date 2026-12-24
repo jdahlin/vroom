@@ -1,0 +1,5 @@
+aggregate-empty-base-constructor-template.cpp:5:7: error: the rules of [dcl.init.aggr] are not implemented yet: an empty base with non-trivial special members
+    5 | Of one{};
+      |       ^ refused by vcc's frontend/cplusplus/sema/declaration/initializer.cpp:N (empty_base_element)
+aggregate-empty-base-constructor-template.cpp:5:7: note: refused by vcc's frontend/cplusplus/sema/declaration/initializer.cpp:N (empty_base_element)
+1 error generated.

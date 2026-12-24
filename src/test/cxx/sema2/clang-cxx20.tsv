@@ -276,7 +276,7 @@ SemaCXX/constant-expression-cxx11.cpp	not-yet	expr.const
 SemaCXX/constant-expression-cxx14.cpp	agree
 SemaCXX/constant-expression-cxx2a.cpp	not-yet	expr.const
 SemaCXX/constant-expression-cxx2b.cpp	agree
-SemaCXX/consteval-builtin.cpp	not-parsed
+SemaCXX/consteval-builtin.cpp	agree
 SemaCXX/consteval-cleanup.cpp	not-yet	ext:clang_blocks
 SemaCXX/consteval-operators.cpp	agree
 SemaCXX/consteval-return-void.cpp	agree
@@ -505,7 +505,7 @@ SemaCXX/using-if-exists.cpp	not-yet	namespace.udecl
 SemaCXX/vector.cpp	not-yet	ext:gnu_vector_size
 SemaCXX/verbose-trap.cpp	agree
 SemaCXX/void-lambda-return-init.cpp	agree
-SemaCXX/vtable_pointer_authentication_attribute.cpp	not-yet	dcl.attr.grammar
+SemaCXX/vtable_pointer_authentication_attribute.cpp	not-parsed
 SemaCXX/warn-array-comparion.cpp	agree
 SemaCXX/warn-array-comparion.cpp#2	agree
 SemaCXX/warn-assignment-condition.cpp	agree
