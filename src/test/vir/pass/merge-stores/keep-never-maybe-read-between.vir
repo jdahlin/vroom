@@ -1,0 +1,28 @@
+; FORMAT: diff
+-; PASSES: canon,merge-stores
+-; CHANGES: no
+-; EQUIV: @f 3
+-; ... or may be, through another pointer
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> none
+-func @f %s {
++sig %s0 = (int, int) -> none
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  store.4 v0, 0:i32
+-  v6:i32 = load.4u v1
+-  v61:ptr = ptradd v0, 4
+-  store.4 v61, 0:i32
+-  v7:ptr = ptradd v1, 8
+-  store.4 v7, v6
++  v2:i32 = load.4u v1
++  v3:ptr = ptradd v0, 4
++  store.4 v3, 0:i32
++  v4:ptr = ptradd v1, 8
++  store.4 v4, v2
+  ret
+}

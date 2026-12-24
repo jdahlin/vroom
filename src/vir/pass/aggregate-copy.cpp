@@ -513,8 +513,7 @@ bool slots_only(const Pass *pass, uint32_t q)
     case vir::Op::Memset:
         return !(in.flags & vir::VirInsnFlagVol) && private_slot(in.a);
     case vir::Op::Memcpy:
-        return !(in.flags & vir::VirInsnFlagVol) && private_slot(in.a) &&
-               private_slot(in.b);
+        return private_slot(in.a) && private_slot(in.b);
     default:
         /* (nor a read: a gather could read D's early bytes) */
         return !vir::alias::may_write(in.op) &&
@@ -554,7 +553,7 @@ bool retarget_allowed(Pass *pass, uint32_t count, uint32_t copy,
                 /* (an instruction made here is no use the counts know: it would let a use
                    after the copy go unseen, and it is not retargeted) */
                 if (q >= pass->first_made || it.pos != 0 ||
-                    (in->flags & vir::VirInsnFlagVol) ||
+                    vir::is_volatile(*in) ||
                     (in->op != vir::Op::Load && in->op != vir::Op::Store &&
                      in->op != vir::Op::Memcpy && in->op != vir::Op::Memset)) {
                     allowed = false;

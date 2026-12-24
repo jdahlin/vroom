@@ -290,6 +290,11 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("overwritten-stores", 18)},
+    /* a slot filled in pieces and read whole (vir/pass/merge-stores.cpp) */
+    {.name = "merge-slot-stores",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("merge-slot-stores", 17)},
     /* (the slots that the copies above made followable) */
     {.name = "vector-constants-again",
      .run = nullptr,
@@ -425,6 +430,11 @@ static const VirbuildPass virbuild_passes[] = {
      .run = virbuild_pass_slots_drop_unused,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("dead-stores", 11)},
+    /* constants, or one value, stored side by side are stored at once (vir/pass/merge-stores.cpp) */
+    {.name = "merge-stores",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("merge-stores", 12)},
     /* a vector stored by its two lanes is stored at once (vir/pass/pair-stores.cpp) */
     {.name = "pair-stores",
      .run = nullptr,
@@ -784,6 +794,8 @@ static bool virbuild_pass_vir_run(CodegenContext *e, const VirbuildPass *p)
         ctx.function_name = virbuild_function_name(e, name.data(), name.size());
     }
     ctx.no_vectorize = !on->vectorize; /* (unroll asks too) */
+    ctx.no_vectors = e->unit->options->general_regs_only;
+    ctx.aligned_accesses = e->unit->options->strict_align;
     ctx.ccmp = static_cast<uint8_t>(e->unit->options->vir_aid.ccmp);
     /* -fvectorize, -fhoist-loop-constants; neither with -mgeneral-regs-only */
     if (p->flags & VirbuildPassFlagVectorGate) {

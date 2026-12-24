@@ -535,6 +535,7 @@ static cc::Options job_build_cc_options(const driver::Job *job,
         .x86_override_on = job->x64_features_forced_on,
         .x86_override_off = job->x64_features_forced_off,
         .x86_features_set = job->target_x64,
+        .strict_align = job->strict_align,
         .general_regs_only = job->general_regs_only ||
                              (job->target_x64 && (job->no_sse || job->no_sse2)),
         .no_red_zone = job->no_red_zone,

@@ -23,6 +23,7 @@
 #include "../vir-internal.h"
 #include "vir/alias.h"
 #include "vir/pass.h"
+#include "accessed-bytes.h"
 
 namespace vir
 {
@@ -30,55 +31,12 @@ namespace vir
 namespace
 {
 
-/* the bytes of an access: a slot's when private, else from an address value */
-struct Bytes {
-    uint32_t root;
-    bool is_private;
-    int64_t offset;
-    uint64_t size;
-};
-
 struct LaneStore {
-    uint32_t insn, vector, lane;
+    uint32_t insn = 0, vector = 0, lane = 0;
     Bytes bytes;
 };
 
 constexpr uint32_t LANE_STORES_MAX = 16;
-
-Bytes accessed_bytes(const vir::Function *f, const vir::Insn &in,
-                     const uint8_t *escaped)
-{
-    vir::alias::SlotRange range = {};
-    Bytes bytes = {.root = in.a,
-                   .is_private = false,
-                   .offset = 0,
-                   .size = vir::alias::access_bytes(f, &in)};
-
-    if (vir::alias::slot_address(f, in.a, &range.slot, &range.offset)) {
-        bytes.root = range.slot;
-        bytes.offset = range.offset;
-        bytes.is_private = !escaped[range.slot];
-        /* (two addresses of an escaped slot are different constants: known by the slot) */
-        if (!bytes.is_private)
-            bytes.root += f->insn_count;
-        return bytes;
-    }
-    uint64_t offset = 0;
-    bytes.root = vir::alias::without_constants(f, in.a, &offset);
-    bytes.offset = static_cast<int64_t>(offset);
-    return bytes;
-}
-
-bool may_overlap(const Bytes &x, const Bytes &y)
-{
-    if (x.is_private != y.is_private)
-        return false;
-    if (x.root != y.root)
-        return !x.is_private;
-    const auto apart =
-        static_cast<uint64_t>(y.offset) - static_cast<uint64_t>(x.offset);
-    return apart < x.size || 0 - apart < y.size;
-}
 
 /* the 16-byte vector of which v is an 8-byte lane, 0: none */
 uint32_t lane_of(const vir::Function *f, uint32_t v, uint32_t *lane)

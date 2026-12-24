@@ -77,8 +77,7 @@ uint32_t unread_copies_remove(vir::Function *f)
             if (*p < f->insn_count &&
                 vir::alias::slot_address(f, *p, &slot, &offset) &&
                 slot < f->slot_count &&
-                !(in.op == vir::Op::Memcpy && it.pos == 0 &&
-                  !(in.flags & vir::VirInsnFlagVol)))
+                !(in.op == vir::Op::Memcpy && it.pos == 0))
                 named[slot] = 1;
         }
     }
@@ -87,7 +86,7 @@ uint32_t unread_copies_remove(vir::Function *f)
         uint32_t slot = 0;
         int64_t offset = 0;
 
-        if (in.op != vir::Op::Memcpy || (in.flags & vir::VirInsnFlagVol) ||
+        if (in.op != vir::Op::Memcpy ||
             !vir::alias::slot_address(f, in.a, &slot, &offset) ||
             slot >= f->slot_count || named[slot] ||
             (f->slot[slot].flags & vir::VirSlotFlagPinned))

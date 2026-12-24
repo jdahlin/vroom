@@ -70,6 +70,10 @@ struct PassContext {
     /* vectorize's options (on unless turned off: virtest runs both) */
     bool no_vectorize;            /* -fno-vectorize */
     bool no_hoist_loop_constants; /* -fno-hoist-loop-constants */
+    /* what a pass that makes one access of several may not make */
+    bool no_vectors; /* -mgeneral-regs-only, -mno-sse */
+    bool
+        aligned_accesses; /* -mstrict-align: none wider than its claimed alignment */
     bool
         simplifies_after; /* the simplifier runs later (-O2 and up; virtest: always) */
     const char *
@@ -188,6 +192,10 @@ bool slot_copies_run(vir::Function *f, vir::PassContext *ctx);
 /* a load of bytes stored in pieces, or inside something wider, is made of the values stored
    (vir/pass/pair-loads.cpp) */
 bool pair_loads_run(vir::Function *f, vir::PassContext *ctx);
+/* stores side by side of constants or of one value are one store; the second: of private slots
+   alone (vir/pass/merge-stores.cpp) */
+bool merge_stores_run(vir::Function *f, vir::PassContext *ctx);
+bool merge_slot_stores_run(vir::Function *f, vir::PassContext *ctx);
 /* the two lanes of a vector stored side by side are its store (vir/pass/pair-stores.cpp) */
 bool pair_stores_run(vir::Function *f, vir::PassContext *ctx);
 bool aggregate_copy_run(vir::Function *f, vir::PassContext *ctx);

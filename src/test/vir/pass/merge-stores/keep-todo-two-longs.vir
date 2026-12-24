@@ -1,0 +1,23 @@
+; FORMAT: diff
+-; PASSES: canon,merge-stores
+-; CHANGES: no
+-; EQUIV: @f 3
+-; one i64 twice: a splat
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> none
+-func @f %s {
++sig %s0 = (int, int) -> none
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i64 = load.8u v1
+  store.8 v0, v2
+-  v61:ptr = ptradd v0, 8
+-  store.8 v61, v2
++  v3:ptr = ptradd v0, 8
++  store.8 v3, v2
+  ret
+}

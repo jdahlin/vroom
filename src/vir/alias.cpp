@@ -80,7 +80,7 @@ bool slot_access(const vir::Function *f, const vir::Insn *in,
 
 bool memcpy_length(const vir::Function *f, const vir::Insn *in, int64_t *length)
 {
-    return in->op == vir::Op::Memcpy && !(in->flags & vir::VirInsnFlagVol) &&
+    return in->op == vir::Op::Memcpy &&
            vir::alias::integer_constant(f, in->c, length) && *length > 0;
 }
 

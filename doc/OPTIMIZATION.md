@@ -186,6 +186,13 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    each lane and a load that waits for them all.  Four numbers read side by side from memory, in
    any order and with no write between, are one load and a shuffle; any four floats are joined two
    by two; a scalar stored over one lane of a stored vector is inserted.
+   `merge-stores` (`vir/pass/merge-stores.cpp`, from `-O1`) makes one store of constants stored
+   side by side, or of one value stored again and again (`v & 255` times `0x01010101`, then a
+   splat), up to 16 bytes; `merge-slot-stores` is the same for private slots alone and earlier,
+   where a copy of 8 or 16 bytes out of or into such a slot also becomes a load and a store, so
+   that `promote-again` takes the slot.  Not past an access of the same bytes or a call, not
+   narrower than a slot's loads can follow, no vector with `-mno-sse`/`-mgeneral-regs-only`, none
+   wider than the claimed alignment with `-mstrict-align`.
    Late, after `join-blocks`, `pair-stores` (`vir/pass/pair-stores.cpp`) makes the two lanes of a
    vector stored side by side the vector's store.
    From `-O1`, `delete-loops` (`vir/pass/delete-loops.cpp`) first removes a loop that has

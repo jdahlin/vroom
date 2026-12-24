@@ -1019,6 +1019,13 @@ inline void operand_iterator_init(vir::OperandIterator *it, vir::Function *f,
     }
     vir::operand_iterator_init_lists(it, f, in, blocks);
 }
+/* whether in is a volatile access.  A memcpy has no such bit: its flags have the source's alignment
+   there, and a volatile copy is made of volatile loads and stores */
+inline bool is_volatile(const vir::Insn &in)
+{
+    return in.op != vir::Op::Memcpy && (in.flags & vir::VirInsnFlagVol);
+}
+
 /* the next word (a value index or a block id) to read or rewrite; NULL at the end */
 inline uint32_t *operand_iterator_next(vir::OperandIterator *it)
 {

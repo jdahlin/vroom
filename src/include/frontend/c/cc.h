@@ -639,6 +639,7 @@ struct
     X86Features x86_features, x86_disabled, x86_raw, x86_override_on,
         x86_override_off;
     int x86_features_set; /* explicitly resolved by the driver; zero uses x86-64 */
+    int strict_align; /* -mstrict-align: no unaligned access is made of aligned ones */
     int general_regs_only; /* -mgeneral-regs-only: no FP/SIMD registers (variadic: no v0-v7 save area) */
     int no_red_zone; /* -mno-red-zone: an x86-64 leaf's locals stay above the stack pointer */
     int fast_math; /* full fast-math permits finite, unsigned-zero root transforms */
