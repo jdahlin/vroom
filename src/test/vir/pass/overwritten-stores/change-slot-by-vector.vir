@@ -1,0 +1,29 @@
+; FORMAT: diff
+-; PASSES: canon,overwritten-stores
+-; CHANGES: yes
+-; EQUIV: @f 3
+-; four words under one vector store
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> none
+-func @f %s {
++sig %s0 = (int, int) -> none
++
++func @f %s0 {
+  slot $0 size 16 align 16
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+-  store.4 $0, 1:i32
+-  store.4 $0+4, 2:i32
+-  store.4 $0+8, 3:i32
+-  store.4 $0+12, 4:i32
+-  v2:i64x2 = load.8 v0 align 1
++  v2:i64x2 = load.8 v0
+  store.8 $0, v2 align 16
+  v3:i64x2 = load.8 $0 align 16
+-  store.8 v1, v3 align 1
++  store.8 v1, v3
+  ret
+}
++; pass overwritten-stores @f: changed, 4 instructions

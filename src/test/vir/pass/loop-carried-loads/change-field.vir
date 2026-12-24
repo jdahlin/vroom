@@ -1,0 +1,45 @@
+; FORMAT: diff
+-; PASSES: canon,loop-carried-loads
+-; CHANGES: yes
+-; EQUIV: @f 0 0 0 ; @f 0 0 1 ; @f 0 0 5
+-; at an offset: loaded in front of the loop at the same one
+vir 1
+target x86_64-linux
+-sig %s = (int, int, int) -> none
+-func @f %s {
++sig %s0 = (int, int, int) -> none
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i64 = param 2.0
+  v3:i32 = trunc v2
+-  br b1(0)
+-  b1(v4:i32):
+-  v7:ptr = ptradd v0, 12:i64
+-  v10:i32 = load.4u v7
+-  v11:i32 = add v10, v4
+-  store.4 v7, v11
+-  v30:i32 = add v4, 1
+-  v5:i32 = icmp.slt v30, v3
+-  brif v5, b2, b3
+-  b2:
+-  br b1(v30)
+-  b3:
++  v4:ptr = ptradd v0, 12
++  v5:i32 = load.4u v4
++  br b1(0, v5)
++b1(v6:i32, v7:i32):
++  v8:ptr = ptradd v0, 12
++  v9:i32 = add v7, v6
++  store.4 v8, v9
++  v10:i32 = add v6, 1
++  v11:i32 = icmp.slt v10, v3
++  brif v11, b2, b3
++b2:
++  br b1(v10, v9)
++b3:
+  ret
+}
++; pass loop-carried-loads @f: changed, 20 instructions

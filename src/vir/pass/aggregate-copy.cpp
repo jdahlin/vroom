@@ -513,8 +513,7 @@ bool slots_only(const Pass *pass, uint32_t q)
     case vir::Op::Memset:
         return !(in.flags & vir::VirInsnFlagVol) && private_slot(in.a);
     case vir::Op::Memcpy:
-        return !(in.flags & vir::VirInsnFlagVol) && private_slot(in.a) &&
-               private_slot(in.b);
+        return private_slot(in.a) && private_slot(in.b);
     default:
         /* (nor a read: a gather could read D's early bytes) */
         return !vir::alias::may_write(in.op) &&
@@ -554,7 +553,7 @@ bool retarget_allowed(Pass *pass, uint32_t count, uint32_t copy,
                 /* (an instruction made here is no use the counts know: it would let a use
                    after the copy go unseen, and it is not retargeted) */
                 if (q >= pass->first_made || it.pos != 0 ||
-                    (in->flags & vir::VirInsnFlagVol) ||
+                    vir::is_volatile(*in) ||
                     (in->op != vir::Op::Load && in->op != vir::Op::Store &&
                      in->op != vir::Op::Memcpy && in->op != vir::Op::Memset)) {
                     allowed = false;
@@ -919,36 +918,6 @@ bool copy_splits(const vir::Function *f, const vir::Insn &in)
            !pinned_side(f, in.a) && !pinned_side(f, in.b);
 }
 
-/* the address k bytes past base, made at the end of the open block */
-uint32_t address_past(vir::Editor &ed, uint32_t base, int64_t k, uint32_t at)
-{
-    const vir::Insn x = ed.f->insns[base];
-
-    if (!k)
-        return base;
-    if (x.op == vir::Op::Slotaddr) {
-        uint64_t offset =
-            (static_cast<uint64_t>(x.c) << 32 | x.b) + static_cast<uint64_t>(k);
-        return ed.insert(vir::Insn{.op = vir::Op::Slotaddr,
-                                   .type = vir::Type::Ptr,
-                                   .a = x.a,
-                                   .b = static_cast<uint32_t>(offset),
-                                   .c = static_cast<uint32_t>(offset >> 32)},
-                         at);
-    }
-    uint32_t displacement = ed.insert(
-        vir::Insn{.op = vir::Op::Iconst,
-                  .type = vir::Type::I64,
-                  .b = static_cast<uint32_t>(k),
-                  .c = static_cast<uint32_t>(static_cast<uint64_t>(k) >> 32)},
-        at);
-    return ed.insert(vir::Insn{.op = vir::Op::Ptradd,
-                               .type = vir::Type::Ptr,
-                               .a = base,
-                               .b = displacement},
-                     at);
-}
-
 /* memcpy q as a load and a store of each piece in turn, pieces of 8, 4, 2 and 1 bytes (a
    memcpy's two sides do not overlap, so each piece is read before any write reaches it) */
 void copy_split(vir::Editor &ed, uint32_t q)
@@ -961,18 +930,19 @@ void copy_split(vir::Editor &ed, uint32_t q)
         uint32_t w = 3;
         while ((int64_t{1} << w) > length - offset)
             w--;
-        uint32_t from = address_past(ed, ed.resolve(in.b), offset, q);
+        uint32_t from = vir::address_past(ed, ed.resolve(in.b), offset, q);
         uint32_t value = ed.insert(vir::Insn{.op = vir::Op::Load,
                                              .type = vir::Type::I64,
                                              .flags = static_cast<uint16_t>(w),
                                              .a = from},
                                    q);
-        ed.insert(vir::Insn{.op = vir::Op::Store,
-                            .type = vir::Type::Void,
-                            .flags = static_cast<uint16_t>(w),
-                            .a = address_past(ed, ed.resolve(in.a), offset, q),
-                            .b = value},
-                  q);
+        ed.insert(
+            vir::Insn{.op = vir::Op::Store,
+                      .type = vir::Type::Void,
+                      .flags = static_cast<uint16_t>(w),
+                      .a = vir::address_past(ed, ed.resolve(in.a), offset, q),
+                      .b = value},
+            q);
         offset += int64_t{1} << w;
     }
 }

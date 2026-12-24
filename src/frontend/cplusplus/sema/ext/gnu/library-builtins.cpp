@@ -2479,7 +2479,10 @@ AnalysisResult SemanticAnalysis::builtin_shufflevector(SyntaxRef n,
                               "an index of __builtin_shufflevector shall be "
                               "a constant integer in range",
                               "ext.gnu");
-        indices.append(e.node);
+        /* (code generation reads the value from the node: of a call, id<I>(), it has none) */
+        e.category = ValueCategory::Prvalue;
+        indices.append(expression_node(SemanticNode::Kind::Constant, e,
+                                       clauses[i].first_token()));
     }
     uint64_t lanes = indices.size();
     if (std::popcount(lanes) > 1 || lanes * size_of_type(vector.operand) > 64)

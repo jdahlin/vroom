@@ -16,6 +16,7 @@
 #include "vir-internal.h"
 #include "common/span.h"
 #include "common/checked-arithmetic.h"
+#include "vir/byte-shuffle.h"
 
 namespace vir
 {
@@ -113,6 +114,12 @@ bool operand_type_fits(uint32_t k, vir::Type ty, vir::Type rty)
         return vir::type_is_vector(rty) && ty == vir::type_vector_float(rty);
     case vir::VirOperandKindVlanes:
         return vir::type_is_vector(ty) && vir::type_element(ty) == rty;
+    case vir::VirOperandKindVnarrow:
+        return vir::type_is_vector(ty) &&
+               2 * vir::type_size(ty) == vir::type_size(rty);
+    case vir::VirOperandKindVwide:
+        return vir::type_is_vector(ty) &&
+               vir::type_size(ty) == 2 * vir::type_size(rty);
     case vir::VirOperandKindVred:
         return vir::type_is_vector(ty) && vir::type_element(ty) == rty &&
                ty == vir::type_vector_integer(ty);
@@ -462,6 +469,17 @@ static bool verify_lists_in_range_check(vir::VerifyState *v, uint32_t b,
             in->c == 0 || in->c >= ne ||
             static_cast<uint64_t>(in->c) + 3 + f->extra[in->c] > ne;
         break;
+    case vir::Op::Vshuffle: /* the choices */
+        vir_alloc_check_failure_add = in->c == 0 || uint64_t{in->c} + 4 > ne;
+        for (uint32_t k = 0; !vir_alloc_check_failure_add && k < 16; k++)
+            vir_alloc_check_failure_add =
+                (f->extra[in->c + k / 4] >> (k % 4 * 8) & 0xff) >
+                vir::BYTE_SHUFFLE_ZERO;
+        break;
+    case vir::Op::Vconst: /* the vector's words */
+        vir_alloc_check_failure_add =
+            in->a == 0 || uint64_t{in->a} + vir::type_size(in->type) / 4 > ne;
+        break;
     case vir::Op::Landingpad: /* flags, the clause count, the clauses */
         vir_alloc_check_failure_add =
             in->a == 0 || static_cast<uint64_t>(in->a) + 2 > ne ||
@@ -586,7 +604,8 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
         (op == vir::Op::Vextract &&
          in->b >= (in->type == vir::Type::I32 || in->type == vir::Type::F32
                        ? 4u
-                       : 2u))) {
+                       : 2u)) ||
+        (op == vir::Op::Vhalf && in->b > 1)) {
         vir::verify_fail(v, "T2", b, i, "%s: lane index out of range",
                          oi->name);
         return;
@@ -713,6 +732,14 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
                 vir::verify_fail(v, "T6", b, i, "proj: the piece is %s, not %s",
                                  vir::verify_type_name(lpad_types[in->b]),
                                  vir::verify_type_name(in->type));
+                return;
+            }
+        } else if (pr->op == vir::Op::Umulwide) {
+            if (in->b >= 2 || in->type != vir::Type::I64) {
+                vir::verify_fail(
+                    v, "T6", b, i,
+                    "proj: a umulwide has 2 pieces of i64, no piece %u of %s",
+                    in->b, vir::verify_type_name(in->type));
                 return;
             }
         } else if (pr->op == vir::Op::Call || pr->op == vir::Op::Invoke) {

@@ -1,0 +1,44 @@
+; FORMAT: diff
+-; PASSES: canon,lane-moves
+-; CHANGES: no
+-; EQUIV: @f 3
+-; not side by side
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> none
+-func @f %s {
++sig %s0 = (int, int) -> none
++
++func @f %s0 {
+  slot $0 size 16 align 16
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+-  v10:f32 = load.4 v0
+-  v61:ptr = ptradd v0, 4
+-  v11:f32 = load.4 v61
+-  v62:ptr = ptradd v0, 8
+-  v12:f32 = load.4 v62
+-  v63:ptr = ptradd v0, 16
+-  v13:f32 = load.4 v63
+-  store.4 $0, v10
+-  store.4 $0+4, v11
+-  store.4 $0+8, v12
+-  store.4 $0+12, v13
+-  v40:f32x4 = load.4 $0
+-  store.4 v1, v40
++  v2:f32 = load.4 v0
++  v3:ptr = ptradd v0, 4
++  v4:f32 = load.4 v3
++  v5:ptr = ptradd v0, 8
++  v6:f32 = load.4 v5
++  v7:ptr = ptradd v0, 16
++  v8:f32 = load.4 v7
++  store.4 $0, v2
++  store.4 $0+4, v4
++  store.4 $0+8, v6
++  store.4 $0+12, v8
++  v9:f32x4 = load.4 $0
++  store.4 v1, v9
+  ret
+}

@@ -1,0 +1,22 @@
+; FORMAT: diff
+-; PASSES: canon,lane-division
+-; CHANGES: no
+-; EQUIV: @f 3
+-; 32-bit lanes multiplied and shifted: no division is made of them
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> none
+-func @f %s {
++sig %s0 = (int, int) -> none
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i32x4 = load.4 v0
+-  v3:i32x4 = vsplat 255:i32
++  v3:i32x4 = vsplat 255
+  v4:i32x4 = mul v2, v3
+  store.4 v1, v4
+  ret
+}

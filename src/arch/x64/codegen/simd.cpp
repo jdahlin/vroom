@@ -6,6 +6,7 @@
  * not have) is applied, and the result is stored to its frame object.  What
  * SSE2 cannot express stays lane by lane.
  */
+#include "vir/vir.h"
 #include <algorithm>
 #include "common/keep-extremum.h"
 #include <array>
@@ -921,33 +922,43 @@ VPRIV void x64_x86_stencil_check(CodegenContext *e, uint32_t n)
 
 /* the lane-wise operators' single instructions */
 static constexpr const char *const x64_x86_operators[] = {
-    "paddb",      "paddw",       "paddd",       "paddq",       "psubb",
-    "psubw",      "psubd",       "psubq",       "pmullw",      "pand",
-    "por",        "pxor",        "pcmpeqb",     "pcmpeqw",     "pcmpeqd",
-    "pcmpgtb",    "pcmpgtw",     "pcmpgtd",     "addps",       "addpd",
-    "subps",      "subpd",       "mulps",       "mulpd",       "divps",
-    "divpd",      "cmpeqps",     "cmpeqpd",     "cmpneqps",    "cmpneqpd",
-    "cmpltps",    "cmpltpd",     "cmpleps",     "cmplepd",     "psllw",
-    "pslld",      "psllq",       "psraw",       "psrad",       "psrlw",
-    "psrld",      "psrlq",       "punpcklbw",   "punpcklwd",   "punpckldq",
-    "punpcklqdq", "punpckhbw",   "punpckhwd",   "punpckhdq",   "punpckhqdq",
-    "pshufd",     "shufps",      "pshuflw",     "pshufhw",     "psrldq",
-    "pslldq",     "packuswb",    "packssdw",    "packsswb",    "packusdw",
-    "pmaddubsw",  "pmaddwd",     "pmulhw",      "pmulhuw",     "pmulhrsw",
-    "pshufb",     "pminsw",      "pmaxsw",      "movmskps",    "pext",
-    "pdep",       "pbroadcastb", "pbroadcastw", "pbroadcastd", "permd",
-    "permps",     "pblendd",     "maxps",       "minps",       "sqrtps",
-    "rndscaleps", "roundps",     "pmuludq",     "cvtps2dq",    "rcpps",
-    "rcp14ps",    "cvtdq2ps",    "cvttps2dq",   "extractf128", "extracti64x4",
-    "permq",      "perm2i128",   "perm2f128",   "pgatherdd",   "gatherdps",
-    "pgatherdq",  "gatherdpd",   "cvtph2ps",    "cvtps2ph",    "extracti32x8",
-    "insertf128", "insertf32x4", "insertf64x4", "inserti64x4", "pmovdw",
-    "permpd",     "pmulld",      "pmovzxdq",    "pmovsxdq",    "cvtuqq2ps",
-    "cvtqq2ps",   "cvtuqq2pd",   "cvtqq2pd",    "pmovqd",      "pmovwb",
-    "pmovqw",     "pmovdb",      "cmpps",       "cmppd",       "rsqrtps",
-    "rsqrt14ps",  "cvttpd2dq",   "ptestz",      "ptestc",      "popcntb",
-    "psubusw",    "pminub",      "pmaxub",      "paddsb",      "paddsw",
-    "paddusb",    "paddusw",     "psubsb",      "psubsw",      "psubusb"};
+    "paddb",       "paddw",       "paddd",        "paddq",      "psubb",
+    "psubw",       "psubd",       "psubq",        "pmullw",     "pand",
+    "por",         "pxor",        "pcmpeqb",      "pcmpeqw",    "pcmpeqd",
+    "pcmpgtb",     "pcmpgtw",     "pcmpgtd",      "addps",      "addpd",
+    "subps",       "subpd",       "mulps",        "mulpd",      "divps",
+    "divpd",       "cmpeqps",     "cmpeqpd",      "cmpneqps",   "cmpneqpd",
+    "cmpltps",     "cmpltpd",     "cmpleps",      "cmplepd",    "psllw",
+    "pslld",       "psllq",       "psraw",        "psrad",      "psrlw",
+    "psrld",       "psrlq",       "punpcklbw",    "punpcklwd",  "punpckldq",
+    "punpcklqdq",  "punpckhbw",   "punpckhwd",    "punpckhdq",  "punpckhqdq",
+    "pshufd",      "shufps",      "pshuflw",      "pshufhw",    "psrldq",
+    "pslldq",      "packuswb",    "packssdw",     "packsswb",   "packusdw",
+    "pmaddubsw",   "pmaddwd",     "pmulhw",       "pmulhuw",    "pmulhrsw",
+    "pshufb",      "pminsw",      "pmaxsw",       "movmskps",   "pext",
+    "movq",        "broadcastss", "broadcastsd",  "pdep",       "pbroadcastb",
+    "pbroadcastw", "pbroadcastd", "permd",        "permps",     "pblendd",
+    "maxps",       "minps",       "sqrtps",       "rndscaleps", "roundps",
+    "pmuludq",     "cvtps2dq",    "rcpps",        "rcp14ps",    "cvtdq2ps",
+    "cvttps2dq",   "extractf128", "extracti64x4", "permq",      "perm2i128",
+    "perm2f128",   "pgatherdd",   "gatherdps",    "pgatherdq",  "gatherdpd",
+    "cvtph2ps",    "cvtps2ph",    "extracti32x8", "insertf128", "insertf32x4",
+    "insertf64x4", "inserti64x4", "pmovdw",       "permpd",     "pmulld",
+    "pmovzxdq",    "pmovsxdq",    "cvtuqq2ps",    "cvtqq2ps",   "cvtuqq2pd",
+    "cvtqq2pd",    "pmovqd",      "pmovwb",       "pmovqw",     "pmovdb",
+    "cmpps",       "cmppd",       "rsqrtps",      "rsqrt14ps",  "cvttpd2dq",
+    "ptestz",      "ptestc",      "popcntb",      "psubusw",    "pminub",
+    "pmaxub",      "paddsb",      "paddsw",       "paddusb",    "paddusw",
+    "psubsb",      "psubsw",      "psubusb",      "psllvw",     "psllvd",
+    "psllvq",      "psrlvw",      "psrlvd",       "psrlvq",     "psravw",
+    "psravd",      "psravq",      "pminuw",       "pminud",     "pminsb",
+    "pminsd",      "pmaxuw",      "pmaxud",       "pmaxsb",     "pmaxsd",
+    "pabsb",       "pabsw",       "pabsd",        "pmovzxbw",   "pmovzxwd",
+    "pmovsxbw",    "pmovsxwd",    "pcmpeqq",      "pcmpgtq",    "pcmpb",
+    "pcmpub",      "pcmpw",       "pcmpuw",       "pcmpd",      "pcmpud",
+    "pcmpq",       "pcmpuq",      "cvtps2pd",     "cvtpd2ps",   "cvtdq2pd",
+    "cvtudq2ps",   "cvttps2udq",  "unpcklps",     "cvtudq2pd",  "cvttpd2udq",
+    "minpd",       "maxpd"};
 
 /* whether the operator can be emitted on zmm registers: a byte or word
    compare, through a mask register; no other compare, and no shuffle */
@@ -1056,6 +1067,12 @@ static uint32_t x64_x86_by_count(const char *mnemonic, int count)
 
     x64_x86_operator_find(mnemonic, &code);
     return code | X64X86Shift | static_cast<uint32_t>(count) << 16;
+}
+
+bool x64_operator_by_count(const char *mnemonic, uint32_t count, uint32_t *code)
+{
+    *code = x64_x86_by_count(mnemonic, static_cast<int>(count));
+    return true;
 }
 
 /* the instructions of a planned shuffle */
@@ -1343,6 +1360,495 @@ VPRIV bool x64_x86_halved_code(CodegenContext *e, uint32_t n, uint32_t *code,
     return codegen::x64_halved_code(e->compile_context, n, fn, code, count);
 }
 
+/* builtins between two widths of vector, and the compares to a mask: which
+   argument is the immediate, the mask (all lanes, or it stays a stencil) and
+   the rounding (the current one); -1: none */
+struct X64MixedBuiltin {
+    const char *name, *mnemonic;
+    uint8_t operands;
+    int8_t immediate = -1, mask = -1, rounding = -1;
+    uint8_t immediate_bits = 1;
+};
+static constexpr auto x64_mixed_builtins = std::to_array<X64MixedBuiltin>({
+    {.name = "ia32_extract128i256",
+     .mnemonic = "extractf128",
+     .operands = 1,
+     .immediate = 1},
+    {.name = "ia32_vextractf128_pd256",
+     .mnemonic = "extractf128",
+     .operands = 1,
+     .immediate = 1},
+    {.name = "ia32_vextractf128_ps256",
+     .mnemonic = "extractf128",
+     .operands = 1,
+     .immediate = 1},
+    {.name = "ia32_vextractf128_si256",
+     .mnemonic = "extractf128",
+     .operands = 1,
+     .immediate = 1},
+    {.name = "ia32_extractf64x4_mask",
+     .mnemonic = "extracti64x4",
+     .operands = 1,
+     .immediate = 1,
+     .mask = 3},
+    {.name = "ia32_extracti64x4_mask",
+     .mnemonic = "extracti64x4",
+     .operands = 1,
+     .immediate = 1,
+     .mask = 3},
+    {.name = "ia32_extracti32x8_mask",
+     .mnemonic = "extracti32x8",
+     .operands = 1,
+     .immediate = 1,
+     .mask = 3},
+    {.name = "ia32_insert128i256",
+     .mnemonic = "insertf128",
+     .operands = 2,
+     .immediate = 2},
+    {.name = "ia32_vinsertf128_pd256",
+     .mnemonic = "insertf128",
+     .operands = 2,
+     .immediate = 2},
+    {.name = "ia32_vinsertf128_ps256",
+     .mnemonic = "insertf128",
+     .operands = 2,
+     .immediate = 2},
+    {.name = "ia32_vinsertf128_si256",
+     .mnemonic = "insertf128",
+     .operands = 2,
+     .immediate = 2},
+    {.name = "ia32_insertf32x4",
+     .mnemonic = "insertf32x4",
+     .operands = 2,
+     .immediate = 2,
+     .immediate_bits = 3},
+    {.name = "ia32_insertf64x4",
+     .mnemonic = "insertf64x4",
+     .operands = 2,
+     .immediate = 2},
+    {.name = "ia32_inserti64x4",
+     .mnemonic = "inserti64x4",
+     .operands = 2,
+     .immediate = 2},
+    {.name = "ia32_pmovdw512_mask",
+     .mnemonic = "pmovdw",
+     .operands = 1,
+     .mask = 2},
+    {.name = "ia32_cvttpd2dq256", .mnemonic = "cvttpd2dq", .operands = 1},
+    {.name = "ia32_cvttpd2udq256_mask",
+     .mnemonic = "cvttpd2udq",
+     .operands = 1,
+     .mask = 2},
+    {.name = "ia32_vcvtph2ps256", .mnemonic = "cvtph2ps", .operands = 1},
+    {.name = "ia32_vcvtph2ps512_mask",
+     .mnemonic = "cvtph2ps",
+     .operands = 1,
+     .mask = 2,
+     .rounding = 3},
+    {.name = "ia32_vcvtps2ph256",
+     .mnemonic = "cvtps2ph",
+     .operands = 1,
+     .immediate = 1,
+     .immediate_bits = 7},
+    {.name = "ia32_vcvtps2ph512_mask",
+     .mnemonic = "cvtps2ph",
+     .operands = 1,
+     .immediate = 1,
+     .mask = 3,
+     .immediate_bits = 7},
+    {.name = "ia32_cmpd512_mask",
+     .mnemonic = "pcmpd",
+     .operands = 2,
+     .immediate = 2,
+     .mask = 3,
+     .immediate_bits = 7},
+    {.name = "ia32_ucmpd512_mask",
+     .mnemonic = "pcmpud",
+     .operands = 2,
+     .immediate = 2,
+     .mask = 3,
+     .immediate_bits = 7},
+    {.name = "ia32_cmpps512_mask",
+     .mnemonic = "cmpps",
+     .operands = 2,
+     .immediate = 2,
+     .mask = 3,
+     .rounding = 4,
+     .immediate_bits = 31},
+});
+
+/* argument n's integer constant: e as in x64_float_code */
+static bool x64_known_argument(cc::Context *c, CodegenContext *e, uint32_t n,
+                               int64_t *known)
+{
+    cc::Value value{};
+    if (e) {
+        if (!x64_x86_constant_argument(e, n, &value))
+            return false;
+    } else if (!cc::eval(c, n, &value) || value.kind != cc::CcValueInteger) {
+        return false;
+    }
+    *known = static_cast<int64_t>(value.i);
+    return true;
+}
+
+static bool x64_mixed_code(cc::Context *c, CodegenContext *e, uint32_t n,
+                           uint32_t fn, X86Operator *out)
+{
+    const cc::Node *x = N(n);
+    if (x->aux != cc::CcBuiltinX86Stencil || !x->c)
+        return false;
+    const uint32_t *arg = &c->lists[x->b];
+    const unsigned count = x->c - 1;
+    const char *name =
+        x64_stencil_name(static_cast<unsigned>(c->ipool[N(arg[count])->a]));
+    const X86Features features = cc::x86_features_get(c, fn);
+    auto held = [&](cc::AstQualifiedType type) {
+        const uint64_t bytes = codegen_type_size(c, type);
+        if (bytes == 64 || !strcmp(name, "ia32_cvttpd2udq256_mask"))
+            return x86_feature_has(features, X86_FEATURE_AVX512BW);
+        return x86_feature_has(features, X86_FEATURE_AVX2);
+    };
+    *out = {};
+    if (!strcmp(name, "ia32_undef256") || !strcmp(name, "ia32_undef512")) {
+        out->kind = X86Operator::Kind::Zero;
+        return held(x->ty);
+    }
+    for (const X64MixedBuiltin &m : x64_mixed_builtins) {
+        if (strcmp(name, m.name) != 0)
+            continue;
+        if (!held(x->ty) || !x64_x86_operator_find(m.mnemonic, &out->code))
+            return false;
+        uint64_t widest = codegen_type_size(c, x->ty);
+        for (unsigned i = 0; i < m.operands; i++) {
+            if (!held(N(arg[i])->ty))
+                return false;
+            widest = std::max(widest, codegen_type_size(c, N(arg[i])->ty));
+        }
+        int64_t known = 0;
+        if (m.immediate >= 0) {
+            if (!x64_known_argument(c, e, arg[m.immediate], &known))
+                return false;
+            out->code |= X64X86Immediate |
+                         static_cast<uint32_t>(known & m.immediate_bits) << 16;
+        }
+        if (m.mask >= 0) {
+            /* (a bit for each lane of the instruction's own) */
+            int64_t lanes = 0xffff;
+            if (!strcmp(m.mnemonic, "extracti64x4") ||
+                !strcmp(m.mnemonic, "cvttpd2udq"))
+                lanes = 0xf;
+            else if (!strcmp(m.mnemonic, "extracti32x8"))
+                lanes = 0xff;
+            if (!x64_known_argument(c, e, arg[m.mask], &known) ||
+                (known & lanes) != lanes)
+                return false;
+        }
+        if (m.rounding >= 0 &&
+            (!x64_known_argument(c, e, arg[m.rounding], &known) || known != 4))
+            return false;
+        if (m.operands == 1)
+            out->code |= X64X86Unary;
+        out->kind = X86Operator::Kind::Mixed;
+        out->operands = m.operands;
+        return widest > 16;
+    }
+    return false;
+}
+
+/* the gathers of every lane: a zmm one whose mask is all ones (a ymm one's
+   mask is a vector, which only the caller can know: e set) */
+static bool x64_gather_code(cc::Context *c, CodegenContext *e, uint32_t n,
+                            uint32_t fn, X86Operator *out)
+{
+    static constexpr auto gathers = std::to_array<std::array<const char *, 2>>({
+        {"ia32_gathersiv16si", "pgatherdd"},
+        {"ia32_gathersiv16sf", "gatherdps"},
+        {"ia32_gathersiv8di", "pgatherdq"},
+        {"ia32_gathersiv8df", "gatherdpd"},
+        {"ia32_gatherd_d256", "pgatherdd"},
+        {"ia32_gatherd_ps256", "gatherdps"},
+        {"ia32_gatherd_q256", "pgatherdq"},
+        {"ia32_gatherd_pd256", "gatherdpd"},
+    });
+    const cc::Node *x = N(n);
+    if (x->aux != cc::CcBuiltinX86Stencil || x->c != 6 ||
+        !codegen_type_is_vector(c, x->ty))
+        return false;
+    const uint32_t *arg = &c->lists[x->b];
+    const char *name =
+        x64_stencil_name(static_cast<unsigned>(c->ipool[N(arg[5])->a]));
+    const char *mnemonic = nullptr;
+    for (const auto &[builtin, instruction] : gathers)
+        if (!strcmp(name, builtin))
+            mnemonic = instruction;
+    int64_t scale = 0, mask = 0;
+    if (!mnemonic || !x64_known_argument(c, e, arg[4], &scale) || scale < 1 ||
+        scale > 8 || !std::has_single_bit(static_cast<uint64_t>(scale)))
+        return false;
+    if (codegen_type_size(c, x->ty) == 64) {
+        /* (a dword index: a lane of the result for each of its lanes) */
+        int64_t lanes = 0xffff;
+        if (codegen_type_size(c, N(arg[2])->ty) == 32)
+            lanes = 0xff;
+        if (!x86_feature_has(cc::x86_features_get(c, fn),
+                             X86_FEATURE_AVX512BW) ||
+            !x64_known_argument(c, e, arg[3], &mask) || (mask & lanes) != lanes)
+            return false;
+    } else if (!e) {
+        return false;
+    }
+    *out = {};
+    out->kind = X86Operator::Kind::Gather;
+    if (!x64_x86_operator_find(mnemonic, &out->code))
+        return false;
+    out->code |= X64X86Immediate | static_cast<uint32_t>(scale) << 16;
+    return true;
+}
+
+VPRIV bool x64_gather_builtin_code(CodegenContext *e, uint32_t n,
+                                   X86Operator *out)
+{
+    uint32_t fn = e->walk_state->function_symbol;
+    return codegen::x64_gather_code(e->compile_context, e, n, fn, out);
+}
+
+VPRIV bool x64_mixed_builtin_code(CodegenContext *e, uint32_t n,
+                                  X86Operator *out)
+{
+    uint32_t fn = e->walk_state->function_symbol;
+    return codegen::x64_mixed_code(e->compile_context, e, n, fn, out);
+}
+
+/* the stencils on whole vectors that are one instruction of a register: max,
+   min, sqrt, round, the permutes, and as vir::Op::X86Dot the fused
+   multiply-add and the blends (all lanes, the current rounding), node n in
+   function fn; e: the walker's state, for the constants it holds, or null */
+static bool x64_float_code(cc::Context *c, CodegenContext *e, uint32_t n,
+                           uint32_t fn, X86Operator *out)
+{
+    const cc::Node *x = N(n);
+    if (x->aux != cc::CcBuiltinX86Stencil || !x->c ||
+        !codegen_type_is_vector(c, x->ty))
+        return false;
+    uint64_t bytes = codegen_type_size(c, x->ty);
+    const X86Features features = cc::x86_features_get(c, fn);
+    /* (whole zmm float operations need AVX-512F alone, not the BW that
+       VIR's other 64-byte values want) */
+    bool foundation_only = false;
+    if (bytes == 64) {
+        foundation_only = !x86_feature_has(features, X86_FEATURE_AVX512BW);
+        if (!x86_feature_has(features, X86_FEATURE_AVX512F))
+            return false;
+    } else if (bytes == 32) {
+        if (!x86_feature_has(features, X86_FEATURE_AVX2))
+            return false;
+    } else if (bytes != 16 || !x86_feature_has(features, X86_FEATURE_SSE2)) {
+        return false; /* (16 bytes: only the square root below) */
+    }
+    const uint32_t *arg = &c->lists[x->b];
+    unsigned count = x->c - 1;
+    const char *name =
+        x64_stencil_name(static_cast<unsigned>(c->ipool[N(arg[count])->a]));
+    auto constant = [&](unsigned i, int64_t *known) {
+        return x64_known_argument(c, e, arg[i], known);
+    };
+    /* a name's spelling at this width: ymm 256, zmm 512 */
+    std::array<char, 64> spelled{};
+    const char *ymm_or_zmm = "512", *lanes = "64";
+    if (bytes == 32) {
+        ymm_or_zmm = "256";
+        lanes = "32";
+    } else if (bytes == 16) {
+        ymm_or_zmm = "128";
+        lanes = "16";
+    }
+    auto is = [&](const char *pattern) {
+        snprintf(spelled.data(), sizeof spelled, pattern, ymm_or_zmm, lanes);
+        return !strcmp(name, spelled.data());
+    };
+    const char *mnemonic = nullptr;
+    unsigned operands = 2;
+    uint32_t bits = 0;
+    int64_t rounding = 0, mask = 0, control = 0;
+    bool fused = false, blend = false, swap_operands = false;
+    uint32_t select = 0;
+    /* (the AVX-512 forms take the rounding mode; 4 is the current one) */
+    if ((is("ia32_maxps%s") && bytes == 32 && count == 2) ||
+        (is("ia32_maxps%s") && count == 3 && constant(2, &rounding) &&
+         rounding == 4)) {
+        mnemonic = "maxps";
+    } else if ((is("ia32_minps%s") && bytes == 32 && count == 2) ||
+               (is("ia32_minps%s") && count == 3 && constant(2, &rounding) &&
+                rounding == 4)) {
+        mnemonic = "minps";
+    } else if (bytes == 64 && is("elementwise_popcount/%.0s%si1/1") &&
+               count == 1 &&
+               x86_feature_has(features, X86_FEATURE_AVX512BITALG)) {
+        /* (AVX512_BITALG's vpopcntb on the whole zmm) */
+        mnemonic = "popcntb";
+        operands = 1;
+        bits = X64X86Unary;
+    } else if (is("elementwise_sqrt/%.0s%sf4/1") && count == 1) {
+        mnemonic = "sqrtps";
+        operands = 1;
+        bits = X64X86Unary;
+    } else if (bytes == 32 && !strcmp(name, "ia32_roundps256") && count == 2 &&
+               constant(1, &control)) {
+        mnemonic = "roundps";
+        operands = 1;
+        bits = X64X86Unary | X64X86Immediate |
+               static_cast<uint32_t>(control & 0xff) << 16;
+    } else if (bytes == 64 && !strcmp(name, "ia32_rndscaleps_mask") &&
+               count == 5 && constant(1, &control) && constant(3, &mask) &&
+               (mask & 0xffff) == 0xffff && constant(4, &rounding) &&
+               rounding == 4) {
+        mnemonic = "rndscaleps";
+        operands = 1;
+        bits = X64X86Unary | X64X86Immediate |
+               static_cast<uint32_t>(control & 0xff) << 16;
+    } else if ((bytes == 32 && !strcmp(name, "ia32_cvtps2dq256") &&
+                count == 1) ||
+               (bytes == 64 && !strcmp(name, "ia32_cvtps2dq512_mask") &&
+                count == 4 && constant(2, &mask) && (mask & 0xffff) == 0xffff &&
+                constant(3, &rounding) && rounding == 4)) {
+        mnemonic = "cvtps2dq";
+        operands = 1;
+        bits = X64X86Unary;
+    } else if ((bytes == 32 && !strcmp(name, "ia32_rcpps256") && count == 1) ||
+               (bytes == 64 && !strcmp(name, "ia32_rcp14ps512_mask") &&
+                count == 3 && constant(2, &mask) &&
+                (mask & 0xffff) == 0xffff)) {
+        mnemonic = "rcpps";
+        if (bytes == 64)
+            mnemonic = "rcp14ps";
+        operands = 1;
+        bits = X64X86Unary;
+    } else if ((bytes == 32 && !strcmp(name, "ia32_rsqrtps256") &&
+                count == 1) ||
+               (bytes == 64 && !strcmp(name, "ia32_rsqrt14ps512_mask") &&
+                count == 3 && constant(2, &mask) &&
+                (mask & 0xffff) == 0xffff)) {
+        mnemonic = "rsqrtps";
+        if (bytes == 64)
+            mnemonic = "rsqrt14ps";
+        operands = 1;
+        bits = X64X86Unary;
+    } else if (bytes == 32 &&
+               (!strcmp(name, "ia32_cmpps256") ||
+                !strcmp(name, "ia32_cmppd256")) &&
+               count == 3 && constant(2, &control) && control >= 0 &&
+               control < 32) {
+        mnemonic = "cmpps";
+        if (!strcmp(name, "ia32_cmppd256"))
+            mnemonic = "cmppd";
+        bits = X64X86Immediate | static_cast<uint32_t>(control) << 16;
+    } else if (bytes == 32 && !strcmp(name, "ia32_permdi256") && count == 2 &&
+               constant(1, &control)) {
+        mnemonic = "permq";
+        operands = 1;
+        bits = X64X86Unary | X64X86Immediate |
+               static_cast<uint32_t>(control & 0xff) << 16;
+    } else if (bytes == 32 && count == 2 &&
+               (!strcmp(name, "ia32_permvarsf256") ||
+                !strcmp(name, "ia32_permvarsi256"))) {
+        mnemonic = "permd";
+        if (!strcmp(name, "ia32_permvarsf256"))
+            mnemonic = "permps";
+        swap_operands = true;
+    } else if (bytes == 64 && count == 2 &&
+               (!strcmp(name, "ia32_permvardf512") ||
+                !strcmp(name, "ia32_permvardi512") ||
+                !strcmp(name, "ia32_permvarsf512") ||
+                !strcmp(name, "ia32_permvarsi512"))) {
+        /* the data, the indices: the instruction names the indices first */
+        mnemonic = "permpd";
+        if (!strcmp(name, "ia32_permvardi512"))
+            mnemonic = "permq";
+        else if (!strcmp(name, "ia32_permvarsf512"))
+            mnemonic = "permps";
+        else if (!strcmp(name, "ia32_permvarsi512"))
+            mnemonic = "permd";
+        swap_operands = true;
+    } else if (bytes == 32 && !strcmp(name, "ia32_pblendd256") && count == 3 &&
+               constant(2, &control)) {
+        mnemonic = "pblendd";
+        bits = X64X86Immediate | static_cast<uint32_t>(control & 0xff) << 16;
+    } else if (bytes == 32 &&
+               (!strcmp(name, "ia32_permti256") ||
+                !strcmp(name, "ia32_vperm2f128_ps256")) &&
+               count == 3 && constant(2, &control)) {
+        mnemonic = "perm2i128";
+        if (!strcmp(name, "ia32_vperm2f128_ps256"))
+            mnemonic = "perm2f128";
+        bits = X64X86Immediate | static_cast<uint32_t>(control & 0xff) << 16;
+    } else if (bytes == 64 && count == 3 &&
+               (!strcmp(name, "ia32_selectps_512") ||
+                !strcmp(name, "ia32_selectd_512"))) {
+        /* mask, the lanes where it is set, the others */
+        operands = 3;
+        fused = true;
+        select = vir::VirInsnFlagDotMaskBlendPs;
+        if (!strcmp(name, "ia32_selectd_512"))
+            select = vir::VirInsnFlagDotMaskBlendD;
+    } else if (bytes == 32 && !strcmp(name, "ia32_blendvps256") && count == 3) {
+        operands = 3;
+        fused = true;
+        blend = true;
+    } else if (bytes == 64 && !strcmp(name, "ia32_vpermi2varpd512") &&
+               count == 3) {
+        operands = 3;
+        fused = true;
+        select = vir::VirInsnFlagDotPermi2pd;
+    } else if (is("elementwise_fma/%.0s%sf4/3") && count == 3 &&
+               (bytes == 64 || x86_feature_has(features, X86_FEATURE_FMA))) {
+        operands = 3;
+        fused = true;
+    } else {
+        return false;
+    }
+    if (bytes == 16 && (fused || strcmp(mnemonic, "sqrtps")))
+        return false;
+    if (foundation_only &&
+        ((fused && select != vir::VirInsnFlagDotPermi2pd) || swap_operands))
+        return false;
+    *out = {};
+    out->operands = static_cast<uint8_t>(operands);
+    if (!fused) {
+        out->kind = X86Operator::Kind::Whole;
+        if (swap_operands)
+            out->order = {1, 0, 2};
+        else if (operands == 1)
+            out->order = {0, 0, 0};
+        if (!x64_x86_operator_find(mnemonic, &out->code))
+            return false;
+        out->code |= bits;
+        return true;
+    }
+    out->kind = X86Operator::Kind::Dot;
+    out->code = select;
+    if (select == vir::VirInsnFlagDotPermi2pd) {
+        /* (vpermi2pd writes over the indices: they accumulate) */
+        out->order = {1, 0, 2};
+    } else if (select) {
+        out->order = {2, 1, 0};
+        out->mask_first = true;
+    } else if (blend) { /* a, b, mask: b where the mask's sign bit is set */
+        out->code = vir::VirInsnFlagDotBlend;
+    } else { /* a * b + c: c accumulates */
+        out->code = vir::VirInsnFlagDotFma;
+        out->order = {2, 0, 1};
+    }
+    return true;
+}
+
+VPRIV bool x64_float_builtin_code(CodegenContext *e, uint32_t n,
+                                  X86Operator *out)
+{
+    uint32_t fn = e->walk_state->function_symbol;
+    return codegen::x64_float_code(e->compile_context, e, n, fn, out);
+}
+
 X86Operator x64_operator_of(cc::Context *c, uint32_t n, uint32_t fn)
 {
     X86Operator out;
@@ -1358,6 +1864,11 @@ X86Operator x64_operator_of(cc::Context *c, uint32_t n, uint32_t fn)
         out.operands = 2;
         return out;
     }
+    if (codegen::x64_float_code(c, nullptr, n, fn, &out) ||
+        codegen::x64_mixed_code(c, nullptr, n, fn, &out) ||
+        codegen::x64_gather_code(c, nullptr, n, fn, &out))
+        return out;
+    out = {};
     unsigned operands = 0;
     /* vmovmskps of a whole ymm register */
     if (x->aux == cc::CcBuiltinX86Stencil && x->c == 2 &&
@@ -1402,6 +1913,32 @@ bool x64_operator_named(const char *mnemonic, int count, uint32_t *code)
     return true;
 }
 
+bool x64_operator_with_immediate(const char *mnemonic, uint32_t immediate,
+                                 uint32_t *code)
+{
+    if (!x64_x86_operator_find(mnemonic, code))
+        return false;
+    *code |= X64X86Immediate | immediate << 16;
+    return true;
+}
+
+bool x64_unary_operator_named(const char *mnemonic, uint32_t *code)
+{
+    if (!x64_x86_operator_find(mnemonic, code))
+        return false;
+    *code |= X64X86Unary;
+    return true;
+}
+
+bool x64_unary_operator_with_immediate(const char *mnemonic, uint32_t immediate,
+                                       uint32_t *code)
+{
+    if (!x64_operator_with_immediate(mnemonic, immediate, code))
+        return false;
+    *code |= X64X86Unary;
+    return true;
+}
+
 bool x64_shuffle_of(const int *bytes, X86Shuffle *out)
 {
     return codegen::x64_shuffle_instructions(bytes, out);
@@ -1438,30 +1975,6 @@ VPRIV int x64_x86_crossing_builtin(CodegenContext *e, uint32_t n)
         (!strcmp(name, "ia32_vpdpbusd512") ||
          !strcmp(name, "ia32_vpdpbusd256")))
         return 8;
-    if (zmm && !strcmp(name, "ia32_cmpd512_mask") && x->c == 5) {
-        /* a, b, the predicate, the mask: only an unmasked one */
-        const uint32_t *argument = &c->lists[x->b];
-        cc::Value predicate, mask;
-
-        if (x64_x86_constant_argument(e, argument[2], &predicate) &&
-            x64_x86_constant_argument(e, argument[3], &mask) &&
-            (mask.i & 0xffff) == 0xffff) {
-            if (predicate.i == 6)
-                return 9;
-            if (predicate.i == 0)
-                return 10;
-            if (predicate.i == 1)
-                return 11;
-            /* not equal, not greater, not less: the compare's complement */
-            if (predicate.i == 4)
-                return 13;
-            if (predicate.i == 2)
-                return 14;
-            if (predicate.i == 5)
-                return 15;
-        }
-        return 0;
-    }
     if (!x86_feature_has(cc::x86_features_get(c, fn), X86_FEATURE_AVX2))
         return 0;
     if (!strcmp(name, "ia32_movmskps256"))
@@ -1470,8 +1983,6 @@ VPRIV int x64_x86_crossing_builtin(CodegenContext *e, uint32_t n)
         return 2;
     if (!strcmp(name, "ia32_permvarsf256"))
         return 12;
-    if (!strcmp(name, "ia32_extract128i256"))
-        return 3;
     return 0;
 }
 } // namespace codegen

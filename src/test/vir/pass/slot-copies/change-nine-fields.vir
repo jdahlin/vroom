@@ -1,0 +1,72 @@
+; FORMAT: diff
+-; PASSES: canon,slot-copies
+-; CHANGES: yes
+-; EQUIV: @f 3
+-; nine fields
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> none
+-func @f %s {
++sig %s0 = (int, int) -> none
++
++func @f %s0 {
+  slot $0 size 36 align 4
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i64 = load.8u v0
+  v3:i32 = trunc v2
+-  v5:f32 = load.4 v0
+-  v6:f32 = load.4 v1
+-  v7:f64 = load.8 v0
+-  store.4 $0+0, v5
+-  store.4 $0+4, v6
+-  store.4 $0+8, v5
+-  store.4 $0+12, v6
+-  store.4 $0+16, v5
+-  store.4 $0+20, v6
+-  store.4 $0+24, v5
+-  store.4 $0+28, v6
+-  store.4 $0+32, v5
+-  memcpy v1, $0, 36:i64
++  v4:f32 = load.4 v0
++  v5:f32 = load.4 v1
++  v6:f64 = load.8 v0
++  store.4 $0, v4
++  store.4 $0+4, v5
++  store.4 $0+8, v4
++  store.4 $0+12, v5
++  store.4 $0+16, v4
++  store.4 $0+20, v5
++  store.4 $0+24, v4
++  store.4 $0+28, v5
++  store.4 $0+32, v4
++  v7:f32 = load.4 $0
++  store.4 v1, v7
++  v8:f32 = load.4 $0+4
++  v9:ptr = ptradd v1, 4
++  store.4 v9, v8
++  v10:f32 = load.4 $0+8
++  v11:ptr = ptradd v1, 8
++  store.4 v11, v10
++  v12:f32 = load.4 $0+12
++  v13:ptr = ptradd v1, 12
++  store.4 v13, v12
++  v14:f32 = load.4 $0+16
++  v15:ptr = ptradd v1, 16
++  store.4 v15, v14
++  v16:f32 = load.4 $0+20
++  v17:ptr = ptradd v1, 20
++  store.4 v17, v16
++  v18:f32 = load.4 $0+24
++  v19:ptr = ptradd v1, 24
++  store.4 v19, v18
++  v20:f32 = load.4 $0+28
++  v21:ptr = ptradd v1, 28
++  store.4 v21, v20
++  v22:f32 = load.4 $0+32
++  v23:ptr = ptradd v1, 32
++  store.4 v23, v22
+  ret
+}
++; pass slot-copies @f: changed, 1 instructions

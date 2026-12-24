@@ -78,6 +78,7 @@ Plans, specifications, research notes and reviews. `TODO.md` is at the repositor
 ## Reviews and audits
 
 - [REVIEW-sema2-main.md](REVIEW-sema2-main.md): Review: sema2 on main after the one-owner refactorings (2026-12-23)
+- [CODEGEN-miscompiles.md](CODEGEN-miscompiles.md): Log of miscompiles: root causes, why nothing caught them, the structure that would have
 - [REVIEW-cxx-codegen.md](REVIEW-cxx-codegen.md): Review: the C++ front end and code generation
 - [REVIEW-vir-lowering.md](REVIEW-vir-lowering.md): Review: VIR builder, format and arm64 lowering (2026-11-12)
 

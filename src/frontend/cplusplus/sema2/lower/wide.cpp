@@ -276,50 +276,15 @@ void Lowering::wide_convert(Value out, WideKind to, Value x, WideKind from,
     float_convert(out, to, x, from, b);
 }
 
-/* [expr.shift]: the object at `x` shifted by `count` (an i32 of 0 to 127),
-   without branches */
+/* [expr.shift]: the object at `x` shifted by `count` (an i32 of 0 to 127) */
 void Lowering::wide_shift(Value out, bool left, bool is_signed, Value x,
                           Value count, FunctionBuilder &b)
 {
-    auto word = [&](uint64_t value) {
-        return b.integer(vir::Type::I64, static_cast<int64_t>(value));
-    };
-    auto op = [&](Binary o, Value l, Value r) {
-        return b.binary(o, l, r, false, false);
-    };
-    Value low = wide_word(x, 0, false, b);
-    Value high = wide_word(x, 1, false, b);
-    Value by = b.convert(count, Scalar::I32, Scalar::U64);
-    Value within = op(Binary::And, by, word(63));
-    Value whole =
-        b.compare(Compare::Ne, op(Binary::And, by, word(64)), word(0), false);
-    Value rest = op(Binary::Sub, word(63), within);
-    auto choose = [&](Value set, Value otherwise) {
-        /* (all ones when whole) */
-        Value mask = op(Binary::Sub, word(0),
-                        b.convert(whole, Scalar::U32, Scalar::U64));
-        return op(Binary::Or, op(Binary::And, set, mask),
-                  op(Binary::And, otherwise,
-                     op(Binary::Xor, mask, word(UINT64_MAX))));
-    };
-    if (left) {
-        Value carried = op(Binary::Shr, op(Binary::Shr, low, word(1)), rest);
-        Value shifted = op(Binary::Shl, low, within);
-        Value upper = op(Binary::Or, op(Binary::Shl, high, within), carried);
-        store_wide(out, choose(word(0), shifted), choose(shifted, upper), false,
-                   b);
-        return;
-    }
-    auto right = [&](Value v, Value n) {
-        return b.binary(Binary::Shr, v, n, is_signed, false);
-    };
-    Value carried = op(Binary::Shl, op(Binary::Shl, high, word(1)), rest);
-    Value shifted = right(high, within);
-    Value lower = op(Binary::Or, op(Binary::Shr, low, within), carried);
-    Value filled = word(0);
-    if (is_signed)
-        filled = right(high, word(63));
-    store_wide(out, choose(shifted, lower), choose(filled, shifted), false, b);
+    auto [low, high] = b.shift_words(
+        left, is_signed,
+        {.low = wide_word(x, 0, false, b), .high = wide_word(x, 1, false, b)},
+        count);
+    store_wide(out, low, high, false, b);
 }
 
 /* [expr.mul] to [expr.or] of wide operands (the right one of a shift has

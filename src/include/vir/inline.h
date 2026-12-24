@@ -33,6 +33,12 @@ struct InlineHost {
    promotion removes */
 uint32_t inline_cost(const vir::Function *g);
 
+/* the same of a g that the passes are done with, as LLVM weighs a callee: without what an address
+   or another type of the same bits takes no instruction for, and less when g is one block (which a
+   copy leaves the caller's as well: +50% on the threshold) or computes with vectors (+150% when
+   more than half its instructions do, +75% for more than a tenth) */
+uint32_t inline_optimized_cost(const vir::Function *g);
+
 /* f canonical, canonical again afterwards; the number of calls replaced.
    A failure (vir::is_failed) leaves f unusable */
 uint32_t inline_calls(vir::Function *f, const vir::InlineHost &host);

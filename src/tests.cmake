@@ -108,6 +108,11 @@ vcc_test_properties(equiv-dump-cut PROPERTIES LABELS "passes;vir;fast"
 vcc_add_test(NAME equiv-dump-lost-width COMMAND ${OUT}/virtest --equiv-dump --seeds 8 ${SRC}/test/vir-equiv/lost-width.txt)
 vcc_test_properties(equiv-dump-lost-width PROPERTIES LABELS "passes;vir;fast"
   PASS_REGULAR_EXPRESSION "@pick: after hoist-loop-addresses: differs")
+# a load that saw bytes nothing had written, but whose value is not used that round, excuses no difference in the rounds
+# after a store: the runs that show whether a log depends on such bytes keep the memory outside the frame as it is
+vcc_add_test(NAME equiv-dump-unwritten-unused COMMAND ${OUT}/virtest --equiv-dump ${SRC}/test/vir-equiv/unwritten-unused.txt)
+vcc_test_properties(equiv-dump-unwritten-unused PROPERTIES LABELS "passes;vir;fast"
+  PASS_REGULAR_EXPRESSION "@f: after pair-loads: differs")
 # vtest --tests itself on a made-up list (src/test/test-list/selftest.list): a pass, an exit status, an output
 # pattern across lines, a skip code, a failed fixture setup and the test that needs it, a timeout, WILL_FAIL and an
 # environment value with a semicolon
@@ -340,7 +345,7 @@ if(vtest_dep)
     endforeach()
   endif()
   # VIR: units, shape tests, vectorizer, random mutants (no Python; doc/PLAN-tests.md T7)
-  foreach(suite vir vir-shape vir-vectorize vir-mutate asm-shape vir-roundtrip vir-roundtrip-x86 tail-controls switch-bitsets constant-control slot-observable opt-rules-compile interrupt host-dispatch vlink-dyn x86features x86target opt-debug x86-leaf-frame vir-x86 vir-run-check volatile explain)
+  foreach(suite vir vir-shape vir-vectorize vir-mutate vir-slots asm-shape vir-roundtrip vir-roundtrip-x86 tail-controls switch-bitsets constant-control slot-observable opt-rules-compile interrupt host-dispatch vlink-dyn x86features x86target opt-debug x86-leaf-frame vir-x86 vir-run-check volatile explain)
     if(MSVC AND suite MATCHES "^vir-roundtrip") # (they dump the functions of the C suites, not ported to Windows yet: 200 s there)
       continue()
     endif()
