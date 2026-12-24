@@ -188,8 +188,9 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    in a loop that moves it along), and `slot-lanes` (`vir/pass/slot-lanes.cpp`) reads 16 bytes
    that are written as one vector whole where a lane of them is read (a rectangle computed on
    two paths and returned as two f64), and puts a float lane written alone in the vector when
-   the whole is read too; two doubles stored one after the other (the result of an inlined call)
-   and read as a vector are joined in a register; then the second
+   the whole is read too; two doubles or four floats stored one after the other (the result of an
+   inlined call, a vector built from its elements in front of a loop) and read as a vector are
+   joined in a register, also where the stores to several objects are mixed; then the second
    promotion (`promote-again`, `vir/pass/slot-promotion.cpp`, its rules in
    `vir/alias.cpp`).
    `simplify` makes a choice written with a mask, `(t & m) | (e & ~m)`, one `vbitsel` (the mask's
@@ -198,6 +199,9 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    On x86-64 `x86-operators` makes such a choice between the two values a strict float compare
    compared `minps`, `maxps`, `minpd` or `maxpd`, which give the second operand where the two are
    equal or unordered, as the choice does; `<=` stays a compare.
+   An x86-64 conversion to a float, or a scalar `sqrtss`, writes only the low lane and so waits for
+   its register's old value: from `-O1`, not at `-Oz`, the lowering zeroes the register first
+   (`x64_vir_float_wait_break`), and an unsigned conversion of 8 or 16 bits is the signed one.
    On x86-64 `lane-moves` (`vir/pass/lane-moves.cpp`), in front of `pair-loads` and again after
    `join-blocks`, follows each byte of a private slot back to the vector it is from: a vector
    put together of the lanes of one or two others is one shuffle (`vshuffle`), not a store of

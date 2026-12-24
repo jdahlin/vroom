@@ -42,10 +42,32 @@ Template:
 |---|---|---|
 | Data without an initializer is an explicit state: a referenced static whose definition was never lowered is an internal error, never zeros | 2026-12-24 | open |
 | A function's body and what belongs to it (static locals, guards) are lowered as one unit, whether it is emitted, inlined or both | 2026-12-24 | open |
+| Random programs of the shape a pass edits, run in VIR's interpreter before and after it | 2026-12-24 (lost store) | open |
 | A multi-result instruction's outputs are live from the instruction, in the liveness model | 2026-12-15 | see PLAN-invariants.md |
 | A checker that does not share the checked code's view | 2026-12-15 | see PLAN-invariants.md |
 
 ## Entries
+
+### 2026-12-24 A store is lost when two objects are filled in turn
+- **Symptom**: none in a project; found while extending the pass, before it reached main.
+  x86-64 at `-O1` and up; arm64's code for the program below is the same with and without the fix.
+- **Reduced**:
+  ```
+  struct Pair { double low, high; } x, y;
+  x.low = a; y.low = b; x.high = b; y.high = a;   // then both read as vectors, in another block
+  ```
+- **Root cause**: `slot-lanes` joins the two halves of 16 bytes that are stored one after the
+  other.  It remembered one open half per block, while its search for the other half skipped
+  stores to other objects.  The first half of `y` replaced that of `x`, whose own store
+  had already been left out.
+- **Why nothing caught it**: the fixtures filled one object at a time.  vir-equiv compares
+  every pass on the C and C++ suites' functions, and none of them fills two objects in turn.
+- **Fix and test**: the commit that adds this entry; `cxx/run/slot-lanes-interleaved.cpp`
+  (fails at `-O1` and `-O2` without the fix), `vir/pass/slot-lanes/change-interleaved*.vir`,
+  `change-nested.vir`.
+- **Class**: B (which stores form a group was decided twice, by the search and by the rewrite).
+- **Structure**: one description of a group (`Filling`), made by the search and used by the
+  rewrite; and random slot programs, which find the old bug in 12 of 4,800 functions.
 
 ### 2026-12-24 Every index of a shuffle is 0 when it is a function's value
 - **Symptom**: none in a project; a new test of all shuffle sizes failed 7518 lanes at

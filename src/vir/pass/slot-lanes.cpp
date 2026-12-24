@@ -18,15 +18,16 @@
  *
  * A float or double lane written alone is put in the vector where the 16 bytes are also read as a
  * whole; without a whole read the members are values of their own, four floats and no vector.
- * Two doubles need no whole written at all: the result of an inlined call, stored as the two
- * registers it is returned in, is one unpcklpd, and a load of both would wait for the stores.
+ * Two doubles or four floats stored one after the other (the result of an inlined call, stored as
+ * the two registers it is returned in; a vector built from its elements, read in a loop) need no
+ * whole written at all: they are joined in a register and stored once, at the last store of the
+ * group.  A load of all would wait for the stores.  Groups of several objects may be mixed.
  *
  * What rules the 16 bytes out: the slot's address escapes or it is pinned (vir/alias.h), a
  * volatile access, one of any other width or place, an integer lane written (SSE2 has no
  * instruction for 4 bytes), a memset of a part.
  */
 #include <array>
-#include <utility>
 
 #include "../vir-internal.h"
 #include "halves.h"
@@ -45,6 +46,15 @@ constexpr int64_t UnitSize = 16;
 /* what the accesses of 16 bytes of a slot are */
 constexpr uint8_t UnitWholeRead = 1, UnitWholeWritten = 2, UnitLaneRead = 4,
                   UnitLaneWritten = 8, UnitOther = 16, UnitFloatWritten = 32;
+
+/* the stores to one unit that fill it, lane by lane, with no other access of it between */
+struct Filling {
+    int32_t unit = 0;
+    uint32_t last = 0;
+    /* the value stored at each 4 bytes (a double at the first of its two) */
+    std::array<uint32_t, 4> value = {};
+    bool doubles = false;
+};
 
 /* the units of the slots, 16 bytes each: of the first ones, the rest stay in memory */
 struct Units {
@@ -101,9 +111,86 @@ uint8_t access_use(const vir::Function *f, const vir::Insn &in,
     return UnitOther;
 }
 
+/* in, of range, stores a float or a double to a lane */
+bool lane_stored(const vir::Function *f, const vir::Insn &in,
+                 const vir::alias::SlotRange &range)
+{
+    return in.op == vir::Op::Store &&
+           (access_use(f, in, range) & UnitLaneWritten);
+}
+
+/* how far behind its first store the last of a filling may be */
+constexpr uint32_t FILLING_WINDOW = 64;
+
+/* the filling that store i of a float lane, in range, begins; end: the block's */
+bool filling_find(const vir::Function *f, const Units &units, uint32_t i,
+                  const vir::alias::SlotRange &range, uint32_t end,
+                  Filling *out)
+{
+    const int64_t begin = range.offset / UnitSize * UnitSize;
+    const vir::alias::SlotRange whole = {
+        .slot = range.slot, .offset = begin, .size = UnitSize};
+    const vir::Type type = f->insns[f->insns[i].b].type;
+    const auto lanes = static_cast<uint32_t>(UnitSize / range.size);
+    uint32_t count = 0;
+
+    *out = {.unit = units.of(range.slot, range.offset),
+            .last = i,
+            .value = {},
+            .doubles = type == vir::Type::F64};
+    for (uint32_t j = i; j < end && j - i <= FILLING_WINDOW; j++) {
+        const vir::Insn &in = f->insns[j];
+        vir::alias::SlotRange next = {};
+        if (!vir::alias::slot_access(f, &in, &next) ||
+            !vir::alias::overlap(next, whole))
+            continue;
+        if (in.op != vir::Op::Store || next.size != range.size ||
+            access_use(f, in, next) == UnitOther || f->insns[in.b].type != type)
+            return false;
+        uint32_t &value =
+            out->value[static_cast<uint32_t>(next.offset - begin) / 4];
+        if (value)
+            return false;
+        value = in.b;
+        out->last = j;
+        if (++count == lanes)
+            return true;
+    }
+    return false;
+}
+
+/* the fillings begun and not ended, as a block is walked */
+struct Fillings {
+    std::array<Filling, 8> open = {};
+    uint32_t count = 0;
+
+    /* the filling that store i, a float lane in range, is of; null: none */
+    const Filling *of(const vir::Function *f, const Units &units, uint32_t i,
+                      const vir::alias::SlotRange &range, uint32_t end)
+    {
+        const int32_t unit = units.of(range.slot, range.offset);
+        for (uint32_t k = 0; k < count; k++) {
+            if (open[k].unit != unit)
+                continue;
+            if (i <= open[k].last)
+                return &open[k];
+            open[k] = open[--count];
+            break;
+        }
+        if (count == open.size()) /* (one that has ended makes room) */
+            for (uint32_t k = 0; k < count; k++)
+                if (open[k].last < i)
+                    open[k--] = open[--count];
+        if (count == open.size() ||
+            !filling_find(f, units, i, range, end, &open[count]))
+            return nullptr;
+        return &open[count++];
+    }
+};
+
 /* access in, of range, in the units it touches, up to the slot's end */
 void range_use(const vir::Function *f, const vir::Insn &in,
-               const vir::alias::SlotRange &range, Units &units)
+               const vir::alias::SlotRange &range, bool filling, Units &units)
 {
     const auto end = static_cast<int64_t>(f->slot[range.slot].size);
     const auto stop = range.offset + static_cast<int64_t>(range.size);
@@ -112,6 +199,8 @@ void range_use(const vir::Function *f, const vir::Insn &in,
 
     if (access)
         use = access_use(f, in, range);
+    if (filling)
+        use = UnitLaneWritten;
     for (int64_t at = range.offset / UnitSize * UnitSize; at < stop && at < end;
          at += UnitSize) {
         /* (a memset or copy of the whole unit is no obstacle) */
@@ -140,13 +229,18 @@ void units_collect(const vir::Function *f, Units &units)
         return;
     for (uint32_t b = 0; b < f->block_count; b++) {
         const vir::Block &block = f->blocks[b];
+        const uint32_t end = block.first + block.insn_count;
+        Fillings fillings;
 
-        for (uint32_t i = block.first; i < block.first + block.insn_count;
-             i++) {
+        for (uint32_t i = block.first; i < end; i++) {
+            const vir::Insn &in = f->insns[i];
             vir::alias::SlotRange range = {};
-            if (vir::alias::slot_access(f, &f->insns[i], &range) &&
-                units.of(range.slot, range.offset) >= 0)
-                range_use(f, f->insns[i], range, units);
+            if (!vir::alias::slot_access(f, &in, &range) ||
+                units.of(range.slot, range.offset) < 0)
+                continue;
+            const bool filling = lane_stored(f, in, range) &&
+                                 fillings.of(f, units, i, range, end);
+            range_use(f, in, range, filling, units);
         }
     }
 }
@@ -177,32 +271,30 @@ bool block_changes(const vir::Function *f, const Units &units,
     return false;
 }
 
-/* i stores one half of its unit: the store of the other half further on in the block, with no
-   access of the unit between; 0: none */
-uint32_t other_half(const vir::Function *f, const Units &units, uint32_t i,
-                    const vir::alias::SlotRange &range, uint32_t end)
+/* the vector of a filling's lanes */
+uint32_t filling_value(const HalfBuilder &make, const Filling &filling,
+                       vir::Type lanes)
 {
-    if (f->insns[i].op != vir::Op::Store || range.size != UnitSize / 2)
-        return 0;
-    const int32_t unit = units.of(range.slot, range.offset);
-    for (uint32_t j = i + 1; j < end && j - i <= UnitSize; j++) {
-        vir::alias::SlotRange next = {};
-        if (!vir::alias::slot_access(f, &f->insns[j], &next) ||
-            next.slot != range.slot)
-            continue;
-        if (f->insns[j].op == vir::Op::Store && next.size == range.size &&
-            units.of(next.slot, next.offset) == unit &&
-            next.offset != range.offset)
-            return j;
-        return 0;
-    }
-    return 0;
+    std::array<uint32_t, 4> value = {};
+
+    for (uint32_t k = 0; k < value.size(); k++)
+        if (filling.value[k])
+            value[k] = make.ed->resolve(filling.value[k]);
+    if (filling.doubles)
+        return make.vector_pair(value[0], value[2], lanes);
+    if (value[0] == value[1] && value[0] == value[2] && value[0] == value[3])
+        return make.insn(vir::Op::Vsplat, lanes, value[0], 0, 0);
+    const uint32_t low = make.pair(value[0], value[1], vir::Type::F64);
+    uint32_t high = low;
+    if (value[2] != value[0] || value[3] != value[1])
+        high = make.pair(value[2], value[3], vir::Type::F64);
+    return make.vector_pair(low, high, lanes);
 }
 
-/* writes instruction i, an access of a lane, as one of the whole unit; half: the value stored
-   to the other half just before, 0: none */
+/* writes instruction i, an access of a lane, as one of the whole unit; filling: i is the last
+   store of it, null: of none */
 void access_rewrite(const vir::Function *f, vir::Editor &ed, uint32_t i,
-                    const vir::alias::SlotRange &range, uint32_t half)
+                    const vir::alias::SlotRange &range, const Filling *filling)
 {
     /* (aligned to 4 bytes, log2 in bits 4 to 7: all the lanes prove) */
     constexpr uint16_t ALIGNED_4 = 2 << 4;
@@ -221,12 +313,9 @@ void access_rewrite(const vir::Function *f, vir::Editor &ed, uint32_t i,
         lanes = vir::Type::F32x4, access = ALIGNED_4 | 2;
     else if (type == vir::Type::F64)
         lanes = vir::Type::F64x2;
-    if (half) {
-        uint32_t low = ed.resolve(half), high = ed.resolve(in.b);
-        if (!lane)
-            std::swap(low, high);
+    if (filling) {
         make.insn(vir::Op::Store, vir::Type::Void, address,
-                  make.vector_pair(low, high, lanes), 0, access);
+                  filling_value(make, *filling, lanes), 0, access);
         return;
     }
     const uint32_t whole =
@@ -265,18 +354,17 @@ bool slot_lanes_run(vir::Function *f, vir::PassContext *ctx)
             continue;
         ed.block_restart(b);
         const uint32_t end = old.first + old.insn_count;
-        uint32_t second = 0, half = 0; /* a store joined with one before it */
+        Fillings fillings;
         for (uint32_t i = old.first; i < end; i++) {
             if (!changes(f, units, i, &range)) {
                 ed.copy(i);
-            } else if (i == second) {
-                access_rewrite(f, ed, i, range, half);
-            } else if (const uint32_t next =
-                           other_half(f, units, i, range, end)) {
-                second = next, half = f->insns[i].b;
-            } else {
-                access_rewrite(f, ed, i, range, 0);
+                continue;
             }
+            const Filling *filling = nullptr;
+            if (lane_stored(f, f->insns[i], range))
+                filling = fillings.of(f, units, i, range, end);
+            if (!filling || filling->last == i)
+                access_rewrite(f, ed, i, range, filling);
         }
     }
     ctx->changes += ed.changes;
