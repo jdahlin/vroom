@@ -42,7 +42,8 @@ Analysed<Expression> Substitution::overload_set(Expression pattern)
 {
     Location at = pattern.where();
     auto written = pattern.overload_arguments();
-    if ((!written || !pattern.is_type_dependent()) && instances.empty())
+    if ((!written || !pattern.is_type_dependent()) && instances.empty() &&
+        !outside_of)
         return pattern;
     /* ([temp.dep.type]/1: the current instantiation's members are the
        specialization's) */

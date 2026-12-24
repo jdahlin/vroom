@@ -541,10 +541,14 @@ Analysed<Satisfaction> Substitution::satisfied(Expression constraint)
         context.constraint_failures.on_diagnosed++;
         return Satisfaction::Unsatisfied;
     }
-    if (!*constant)
-        return context.ill_formed(leftmost(constraint), "temp.constr.atomic",
-                                  "substitution into constraint expression "
-                                  "resulted in a non-constant expression");
+    if (!*constant) {
+        Failed failed = context.ill_formed(
+            leftmost(constraint), "temp.constr.atomic",
+            "substitution into constraint expression resulted in a "
+            "non-constant expression");
+        initialization.explain_not_constant(*value, type);
+        return failed;
+    }
     if (!(**constant == ConstantValue{}))
         return Satisfaction::Satisfied;
     ScratchFrame<Type> types(context.scratch);
