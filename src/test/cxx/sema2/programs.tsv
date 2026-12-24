@@ -118,6 +118,7 @@ alias-template-type-constraint	compiles
 alias-unused-parameter-call	compiles
 allocation-default-argument	compiles
 allocation-default-placement-delete	compiles
+always-inline-static-local	compiles
 ambiguous-reversed-operator-prefer-nonreversed	compiles
 analyzer-noreturn-attribute	compiles
 anonymous-struct-mem-initializers	compiles
