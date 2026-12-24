@@ -512,6 +512,7 @@ class.inhctor.init-virtual-base	compiles
 class.local-decltype-member	compiles
 class.mem-flexible-array-only-size-zero	compiles
 class.mem-friend-default-argument	compiles
+class.mem-layout-compatible-pairs	compiles
 class.mem-nested-auto-member-before-outer-body	compiles
 class.mem-nested-base-member-in-sibling	compiles
 class.mem-nested-class-member-type	compiles
@@ -2298,6 +2299,7 @@ qualified-type-conversion	compiles
 qualified-variable-concept-id	compiles
 range-for-adl-template	compiles
 range-for	compiles
+raw-string-digit-separator	compiles
 redeclaration-transformed-return	compiles
 ref-qualified-members	compiles
 reference-binding-class-temporary	compiles

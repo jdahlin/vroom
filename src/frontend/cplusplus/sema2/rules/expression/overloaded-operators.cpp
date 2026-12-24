@@ -13,6 +13,7 @@
 #include "../class/access.h"
 #include "../class/member-lookup.h"
 #include "../class/special-members.h"
+#include "../overload/candidate-functions.h"
 #include "../overload/overload-resolution.h"
 #include "../template/templates.h"
 #include "../overload/built-in-candidates.h"
@@ -101,24 +102,19 @@ Checked ExpressionRules::consider_operator(OverloadResolution &resolution,
                                            const OperandOrder &operands,
                                            Optional<Declaration> introduction)
 {
-    Optional<Function> f = d.as_function();
+    if (d.as_template() && !resolution.deduces_templates())
+        return done;
     /* (a member's object is the first operand: [temp.deduct.call] of the
        others) */
     bool member = static_cast<bool>(form.of);
-    if (auto t = d.as_template()) {
-        if (!resolution.deduces_templates())
-            return done;
-        bool apart = member;
-        if (auto pattern = t->pattern();
-            pattern && pattern->as_function() &&
-            pattern->as_function()->has_explicit_object())
-            apart = false;
-        auto candidate =
-            templates.call_candidate(*t, operands.arguments(apart));
-        if (!candidate)
-            return candidate.failure();
-        f = *candidate;
-    }
+    Optional<Expression> object;
+    if (member)
+        object = operands.all[0];
+    auto candidate =
+        CandidateFunctions(context, operands.arguments(member), object).of(d);
+    if (!candidate)
+        return candidate.failure();
+    Optional<Function> f = *candidate;
     if (!f || (!member && !of_enumeration_operand(*f, operands.all)))
         return done;
     if (form.reversed && form.name == PreprocessingOpOrPunc::EqualEqual &&
