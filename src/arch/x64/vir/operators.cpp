@@ -9,12 +9,14 @@
  *   - a < b ? a : b and b < a ? a : b of float lanes, a strict compare whose mask chooses
  *     between the values it compares: minps a, b and maxps a, b, whose second operand is the
  *     result where the two are equal or unordered, as the choice's (Skia's min and max);
+ *   - x < y ? x : y and the like of integer lanes, signed or unsigned, whatever the compare is
+ *     made of: pmin or pmax of them (all but unsigned bytes and signed words need SSE4.1);
  *   - x + (y - z) as (x + y) - z, integer lanes: the sum takes y from memory and the
  *     difference z, with no register for y - z (Stockfish's accumulator updates fit the 16
  *     vector registers); z's load moves behind the sum when it is right before it;
  *   - pand with all ones: the other operand;
  *   - a sum, a difference, por or pxor with zeros: the other operand;
- *   - a shift by a constant count in a vector: by an immediate;
+ *   - a shift by a constant count in a vector: by an immediate; by 0: what it shifts;
  *   - movq (64 bits to a vector's low lane, the high one unspecified) of a vector's low lane:
  *     that vector (an operator on 8-byte vectors reading another's result);
  *   - the low 64 bits of (x, y, x, x), two floats joined (vir/pass/pair-loads.cpp): of
@@ -42,6 +44,7 @@ namespace
 struct Operators {
     vir::Function *f;
     uint32_t *uses; /* f->scratch: uses per value */
+    bool sse41 = false;
     uint32_t replaced_count = 0;
     std::array<std::array<uint32_t, 2>, 256>
         replaced; /* (value, its replacement) */
@@ -191,6 +194,193 @@ bool float_minmax_combine(Operators &operators, uint32_t q)
     return true;
 }
 
+/* what `in`, a sum, a difference or bits joined, joins with zeros, else 0 (a vector filled with a
+   scalar is written `V{} + s`) */
+uint32_t joined_with_zeros(const vir::Function *f, const vir::Insn &in)
+{
+    static constexpr auto either = std::to_array<const char *>(
+        {"paddb", "paddw", "paddd", "paddq", "por", "pxor"});
+    static constexpr auto second =
+        std::to_array<const char *>({"psubb", "psubw", "psubd", "psubq"});
+    uint32_t sides = 0;
+
+    if (in.op != vir::Op::X86)
+        return 0;
+    for (const char *name : either)
+        if (x64_x86_operator_is(in.c, name))
+            sides = 2;
+    for (const char *name : second)
+        if (x64_x86_operator_is(in.c, name))
+            sides = 1;
+    for (uint32_t side = 0; side < sides; side++) {
+        uint32_t zeros = in.b, kept = in.a;
+        int64_t k = 0;
+
+        if (side)
+            zeros = in.a, kept = in.b;
+        const vir::Insn &splat = f->insns[bits_of(f, zeros)];
+        if (splat.op == vir::Op::Vsplat && integer_constant(f, splat.a, &k) &&
+            !k && f->insns[kept].type == in.type)
+            return kept;
+    }
+    return 0;
+}
+
+/* ... and through what joins them with zeros */
+uint32_t lanes_of(const vir::Function *f, uint32_t v)
+{
+    v = bits_of(f, v);
+    while (const uint32_t kept = joined_with_zeros(f, f->insns[v]))
+        v = bits_of(f, kept);
+    return v;
+}
+
+/* what a mask of integer lanes says: set where a > b (or >=: the greater of equals is either) */
+struct LaneOrder {
+    uint32_t a = 0, b = 0;
+    uint32_t log2 = 0; /* the lanes' size: bytes, words, dwords */
+    bool is_unsigned = false;
+};
+
+constexpr auto LANE_GREATER =
+    std::to_array<const char *>({"pcmpgtb", "pcmpgtw", "pcmpgtd"});
+constexpr auto LANE_EQUAL =
+    std::to_array<const char *>({"pcmpeqb", "pcmpeqw", "pcmpeqd"});
+/* [unsigned][log2 of the lane's size] */
+constexpr std::array<std::array<const char *, 3>, 2> LANE_MIN = {
+    {{"pminsb", "pminsw", "pminsd"}, {"pminub", "pminuw", "pminud"}}};
+constexpr std::array<std::array<const char *, 3>, 2> LANE_MAX = {
+    {{"pmaxsb", "pmaxsw", "pmaxsd"}, {"pmaxub", "pmaxuw", "pmaxud"}}};
+constexpr std::array<uint64_t, 3> LANE_SIGNS = {
+    0x8080808080808080, 0x8000800080008000, 0x8000000080000000};
+
+/* v fills its lanes with the 64 bits *k */
+bool splat_known(const vir::Function *f, uint32_t v, uint64_t *k)
+{
+    const vir::Insn &in = f->insns[lanes_of(f, v)];
+    int64_t bits = 0;
+
+    if (in.op != vir::Op::Vsplat || vir::type_size(f->insns[in.a].type) != 8 ||
+        !integer_constant(f, in.a, &bits))
+        return false;
+    *k = static_cast<uint64_t>(bits);
+    return true;
+}
+
+/* v is `pxor kept, k` with k in every 64 bits: kept, else 0 */
+uint32_t flipped_by(const vir::Function *f, uint32_t v, uint64_t k)
+{
+    const vir::Insn &in = f->insns[lanes_of(f, v)];
+    uint64_t known = 0;
+
+    if (in.op != vir::Op::X86 || !x64_x86_operator_is(in.c, "pxor"))
+        return 0;
+    if (splat_known(f, in.b, &known) && known == k)
+        return in.a;
+    if (splat_known(f, in.a, &known) && known == k)
+        return in.b;
+    return 0;
+}
+
+/* v holds the same bits as w, both with every lane's sign turned over when `flip` */
+bool same_lanes(const vir::Function *f, uint32_t v, uint32_t w, uint64_t flip)
+{
+    uint64_t k = 0, chosen = 0;
+
+    uint32_t kept = v;
+    if (flip)
+        kept = flipped_by(f, v, flip);
+    if (kept && (flip || lanes_of(f, v) == lanes_of(f, w)))
+        return lanes_of(f, kept) == lanes_of(f, w);
+    return splat_known(f, v, &k) && splat_known(f, w, &chosen) &&
+           k == (chosen ^ flip);
+}
+
+bool lane_order(const vir::Function *f, uint32_t mask, LaneOrder *order)
+{
+    bool negated = false;
+
+    mask = lanes_of(f, mask);
+    while (const uint32_t kept = flipped_by(f, mask, ~uint64_t{0})) {
+        mask = lanes_of(f, kept);
+        negated = !negated;
+    }
+    const vir::Insn &compare = f->insns[mask];
+    if (compare.op != vir::Op::X86)
+        return false;
+    bool found = false;
+    for (uint32_t w = 0; w < LANE_GREATER.size() && !found; w++) {
+        if (x64_x86_operator_is(compare.c, LANE_GREATER[w])) {
+            *order = {.a = compare.a, .b = compare.b, .log2 = w};
+            found = true;
+        }
+        if (!x64_x86_operator_is(compare.c, LANE_EQUAL[w]))
+            continue;
+        /* max(a, b) == a where a >= b, min(a, b) == a where b >= a */
+        for (const auto &[extreme, a] : {std::array{compare.a, compare.b},
+                                         std::array{compare.b, compare.a}}) {
+            const vir::Insn &in = f->insns[lanes_of(f, extreme)];
+            if (in.op != vir::Op::X86 || found)
+                continue;
+            uint32_t b = in.b;
+            if (same_lanes(f, in.b, a, 0))
+                b = in.a;
+            else if (!same_lanes(f, in.a, a, 0))
+                continue;
+            for (uint32_t u = 0; u < LANE_MAX.size(); u++) {
+                if (x64_x86_operator_is(in.c, LANE_MAX[u][w]))
+                    *order = {.a = a, .b = b, .log2 = w, .is_unsigned = u != 0};
+                else if (x64_x86_operator_is(in.c, LANE_MIN[u][w]))
+                    *order = {.a = b, .b = a, .log2 = w, .is_unsigned = u != 0};
+                else
+                    continue;
+                found = true;
+            }
+        }
+    }
+    if (found && negated)
+        std::swap(order->a, order->b);
+    return found;
+}
+
+/* integer lanes chosen by which of the two is the greater: pmin or pmax.  An unsigned compare is
+   one with the signs turned over or with the maximum (the front end's, by what the CPU has) */
+bool lane_minmax_combine(Operators &operators, uint32_t q)
+{
+    vir::Function *f = operators.f;
+    const vir::Insn in = f->insns[q];
+    LaneOrder order;
+
+    if (in.op != vir::Op::Vbitsel || !lane_order(f, in.a, &order))
+        return false;
+    const char *mnemonic = nullptr;
+    for (const uint64_t flip : {uint64_t{0}, LANE_SIGNS[order.log2]}) {
+        const bool is_unsigned = order.is_unsigned || flip;
+
+        if (mnemonic || (order.is_unsigned && flip))
+            continue;
+        if (same_lanes(f, order.a, in.b, flip) &&
+            same_lanes(f, order.b, in.c, flip))
+            mnemonic = LANE_MAX[size_t{is_unsigned}][order.log2];
+        else if (same_lanes(f, order.a, in.c, flip) &&
+                 same_lanes(f, order.b, in.b, flip))
+            mnemonic = LANE_MIN[size_t{is_unsigned}][order.log2];
+        /* (SSE2 has those of unsigned bytes and signed words) */
+        if (mnemonic && !operators.sse41 &&
+            order.log2 != static_cast<uint32_t>(!is_unsigned))
+            return false;
+    }
+    if (!mnemonic)
+        return false;
+    operators.uses[in.a]--;
+    f->insns[q] = {.op = vir::Op::X86,
+                   .type = in.type,
+                   .a = in.b,
+                   .b = in.c,
+                   .c = x64_x86_operator_code(mnemonic)};
+    return true;
+}
+
 bool add_reassociate(Operators &operators, uint32_t q)
 {
     static constexpr auto adds =
@@ -295,42 +485,28 @@ bool all_ones_and(Operators &operators, uint32_t q)
     return false;
 }
 
-/* a sum, a difference or bits joined with zeros: the other operand (a vector filled with a scalar
-   is written `V{} + s`) */
+/* a sum, a difference or bits joined with zeros: the other operand (above) */
 bool zeros_joined(Operators &operators, uint32_t q)
 {
-    static constexpr auto either = std::to_array<const char *>(
-        {"paddb", "paddw", "paddd", "paddq", "por", "pxor"});
-    static constexpr auto second =
-        std::to_array<const char *>({"psubb", "psubw", "psubd", "psubq"});
-    const vir::Function *f = operators.f;
-    const vir::Insn &in = f->insns[q];
-    uint32_t sides = 0;
-
-    for (const char *name : either)
-        if (x64_x86_operator_is(in.c, name))
-            sides = 2;
-    for (const char *name : second)
-        if (x64_x86_operator_is(in.c, name))
-            sides = 1;
     if (operators.replaced_count == 64)
         return false;
-    for (uint32_t side = 0; side < sides; side++) {
-        uint32_t zeros = in.b, kept = in.a;
-        int64_t k = 0;
+    const uint32_t kept = joined_with_zeros(operators.f, operators.f->insns[q]);
+    if (kept)
+        operators.replaced[operators.replaced_count++] = {q, kept};
+    return kept != 0;
+}
 
-        if (side)
-            zeros = in.a, kept = in.b;
-        while (f->insns[zeros].op == vir::Op::Bitcast)
-            zeros = f->insns[zeros].a;
-        if (f->insns[zeros].op == vir::Op::Vsplat &&
-            integer_constant(f, f->insns[zeros].a, &k) && !k &&
-            f->insns[kept].type == in.type) {
-            operators.replaced[operators.replaced_count++] = {q, kept};
-            return true;
-        }
-    }
-    return false;
+/* a shift of a vector's lanes by an immediate of 0: what it shifts */
+bool shift_by_zero(Operators &operators, uint32_t q)
+{
+    const vir::Insn &in = operators.f->insns[q];
+
+    if (!(in.c & X64X86Shift) || in.c >> 16 & 0xff ||
+        operators.f->insns[in.a].type != in.type ||
+        operators.replaced_count == 64)
+        return false;
+    operators.replaced[operators.replaced_count++] = {q, in.a};
+    return true;
 }
 
 /* a shift by a constant in a vector: by an immediate */
@@ -364,6 +540,7 @@ bool shift_immediate(Operators &operators, uint32_t q)
     use_moved(operators, in.b, in.a);
     f->insns[q].b = in.a;
     f->insns[q].c = code;
+    shift_by_zero(operators, q);
     return true;
 }
 
@@ -840,9 +1017,9 @@ static uint32_t constants_broadcast(vir::Function *f)
 }
 
 /* one instruction for what several compute (above) */
-static bool operators_combine(vir::Function *f, uint64_t *changes)
+static bool operators_combine(vir::Function *f, bool sse41, uint64_t *changes)
 {
-    Operators operators{.f = f, .uses = f->scratch};
+    Operators operators{.f = f, .uses = f->scratch, .sse41 = sse41};
     uint32_t changed = splats_low(f, f->scratch);
 
     for (uint32_t v = 0; v < f->insn_count; v++)
@@ -858,14 +1035,16 @@ static bool operators_combine(vir::Function *f, uint64_t *changes)
         }
     for (uint32_t q = f->constant_count; q < f->insn_count; q++)
         if (floats_join(operators, q) || blend_by_lanes(operators, q) ||
-            float_minmax_combine(operators, q))
+            float_minmax_combine(operators, q) ||
+            lane_minmax_combine(operators, q))
             changed++;
     for (uint32_t q = f->constant_count; q < f->insn_count; q++)
         if (f->insns[q].op == vir::Op::X86 &&
             (minmax_combine(operators, q) || add_reassociate(operators, q) ||
              all_ones_and(operators, q) || zeros_joined(operators, q) ||
-             shift_immediate(operators, q) || low_lane_reenter(operators, q) ||
-             lanes_again(operators, q) || float_broadcast(operators, q)))
+             shift_immediate(operators, q) || shift_by_zero(operators, q) ||
+             low_lane_reenter(operators, q) || lanes_again(operators, q) ||
+             float_broadcast(operators, q)))
             changed++;
     if (!vir::cfg_build(
             f)) /* (commutative_swap asks who goes to a loop's header) */
@@ -933,10 +1112,11 @@ static bool operators_combine(vir::Function *f, uint64_t *changes)
 }
 
 /* the pass (pass-table.cpp's x86-operators row); whether it changed f */
-VPRIV bool x64_vir_operators_combine(vir::Function *f, uint64_t *changes)
+VPRIV bool x64_vir_operators_combine(vir::Function *f, bool sse41,
+                                     uint64_t *changes)
 {
     const uint32_t constants = constants_broadcast(f);
-    const bool combined = operators_combine(f, changes);
+    const bool combined = operators_combine(f, sse41, changes);
     const uint32_t lanes = low_lanes_last(f);
 
     *changes += constants + lanes;

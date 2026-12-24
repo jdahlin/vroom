@@ -42,8 +42,12 @@ namespace codegen
 static bool virbuild_pass_x86_operators(CodegenContext *e)
 {
     uint64_t changes = 0;
+    const bool sse41 =
+        x86_feature_has(cc::x86_features_get(e->compile_context,
+                                             e->walk_state->function_symbol),
+                        X86_FEATURE_SSE4_1);
     bool changed =
-        codegen::x64_vir_operators_combine(&e->vir_builder->f, &changes);
+        codegen::x64_vir_operators_combine(&e->vir_builder->f, sse41, &changes);
 
     /* (a rebuild that failed leaves f partly rebuilt: no later row may see it) */
     if (vir::is_failed())

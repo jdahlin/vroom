@@ -217,6 +217,8 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    On x86-64 `x86-operators` makes such a choice between the two values a strict float compare
    compared `minps`, `maxps`, `minpd` or `maxpd`, which give the second operand where the two are
    equal or unordered, as the choice does; `<=` stays a compare.
+   Between the two integers a compare is of, signed or unsigned, it is `pmin` or `pmax`, however the
+   compare is made (the signs turned over, or the maximum compared with one of the two).
    An x86-64 conversion to a float, or a scalar `sqrtss`, writes only the low lane and so waits for
    its register's old value: from `-O1`, not at `-Oz`, the lowering zeroes the register first
    (`x64_vir_float_wait_break`), and an unsigned conversion of 8 or 16 bits is the signed one.
