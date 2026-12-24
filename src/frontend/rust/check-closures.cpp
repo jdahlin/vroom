@@ -352,11 +352,9 @@ void CaptureWalk::value(Expression *e)
     if (is_place(e)) {
         const Adjustment how = e->adjustment;
         e->adjustment = Adjustment::None;
-        if (how == Adjustment::Read)
-            place(e, Use::Read);
-        else if (e->is_reborrowed)
+        if (how != Adjustment::Read && e->is_reborrowed)
             through(e, 1, Use::Write);
-        else if (is_copy(e->type))
+        else if (how == Adjustment::Read || is_copy(e->type))
             place(e, Use::Read);
         else
             place(e, Use::Move);
