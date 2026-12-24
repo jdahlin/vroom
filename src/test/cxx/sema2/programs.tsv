@@ -354,6 +354,7 @@ class-head-gnu-attributes	compiles
 class-hidden-by-enumerator	compiles
 class-matching-recursion	compiles
 class-member-default-before-parameter	compiles
+class-member-in-c-linkage-specification	compiles
 class-pointer-cycle-layout	compiles
 class-template-alignas-declaration	compiles
 class-template-argument	compiles
@@ -475,6 +476,7 @@ class.copy.elision-retarget-declared-temporary	compiles
 class.copy.elision-template-constructor	compiles
 class.copy.elision-thrown-variable-moved	compiles
 class.copy.elision.object-keeps-its-address	compiles
+class.ctor-in-const-aggregate	compiles
 class.default.ctor-base-constructor-template-no-copy	compiles
 class.default.ctor-deleted-new-and-copy-only	compiles
 class.default.ctor-implicit-with-base	compiles
@@ -571,6 +573,7 @@ cleanup-header-function	compiles
 clear-padding	compiles
 closure-default-argument-constructor-template	compiles
 closure-in-default-argument-as-template-argument	compiles
+closure-in-member-initializer-of-local-class	compiles
 closure-of-variable-template-as-argument	compiles
 compiler-builtins	compiles
 complex-initialized-from-call	compiles
@@ -744,6 +747,7 @@ constructor-braced-argument-copy-list	compiles
 constructor-default-arguments	compiles
 constructor-defined-after-specialization	compiles
 constructor-definition-requires-clause	compiles
+constructor-template-of-incomplete-member-argument	compiles
 constructor-template-only-deleted-copy	compiles
 constructor-template-passed-by-value	compiles
 constructor-template	compiles
@@ -837,6 +841,7 @@ dcl.fct.def.default.nonpublic-move-ctor	compiles
 dcl.fct.def.delete-called-in-requires	compiles
 dcl.fct.def.delete-sfinae	compiles
 dcl.fct.def.general-by-value-parameter-instantiated-after-body	compiles
+dcl.fct.def.general-pretty-function-of-partial-specialization	compiles
 dcl.fct.default-added-by-constructor-definition	compiles
 dcl.fct.default-added-out-of-class	compiles
 dcl.fct.default-argument-calls-function-with-default-arguments	compiles
@@ -1611,6 +1616,7 @@ logical-condition-temporaries	compiles
 logical-operator-through-conversion	compiles
 long-double-libm	compiles
 long-double-literal-narrowing	compiles
+long-literal-spellings	compiles
 lookup-past-horizon-goes-outward	compiles
 loop-bases	compiles
 loop-bound-reload-fold	compiles
@@ -2180,6 +2186,7 @@ over.match.ref-explicit-conversions	compiles
 over.match.ref-one-lvalue-conversion-of-several	compiles
 over.match.ref-rvalue-reference-one-candidate	compiles
 over.match.ref-rvalue-reference-rejects-const-lvalue-conversion	compiles
+over.match.viable-const-array-loses-qualifier	compiles
 over.match.viable-failed-default-argument	compiles
 over.match.viable-static-member-default-argument-via-object	compiles
 over.oper-called-by-name	compiles
@@ -2958,7 +2965,7 @@ static-destruction	compiles
 static-destructors	compiles
 static-inline-array-bound	compiles
 static-local-init-throws	compiles
-static-local-of-uncalled-function	not-yet	temp.arg.nontype
+static-local-of-uncalled-function	compiles
 static-local-unused-function	compiles
 static-member-array-bound-instantiated	compiles
 static-member-call-object-sequenced	compiles
@@ -3273,6 +3280,7 @@ temp.inst-deduced-member-incomplete-argument	compiles
 temp.inst-default-argument-specialization	compiles
 temp.inst-deferred-member-class-bodies	compiles
 temp.inst-deferred-specialization-required	compiles
+temp.inst-destructors-of-pattern-objects	compiles
 temp.inst-explicit-names-only	compiles
 temp.inst-ill-formed-leading-default-argument	compiles
 temp.inst-implicit-move-forwarding-ctor	compiles
@@ -3399,6 +3407,7 @@ template-members-out-of-class	compiles
 template-names	compiles
 template-no-instrument	compiles
 template-overloads	compiles
+template-parameter-default-names-outer-template	compiles
 template-parameter-dependent-array-bound	compiles
 template-parameters	compiles
 template-redeclared-without-defaults	compiles
