@@ -106,12 +106,10 @@ by its effect, whoever found it and however sure it is.
   `cv1A_E`.  `-fsema2`: `requires Sm<decltype(a)>` of a generic lambda is `SmIS1_E` for `SmIDtfp_EE`.  Both: `decltype(vz<T>)` in a signature is
   `DT2vzIS0_EE` for `Dt2vzIS0_EE`.  Reported by a reviewer,
   not reproduced: a member function of a local class in a non-template `auto` function has a tag that clang leaves out.
-- [ ] **R24-111 [R] C++: a closure in the initializer of a static data member is each unit's own**:
-  `struct M { static inline auto lam = [](int x) { return x + 1; }; };` gives a local `M::lam` and a closure called `$_0`, so
-  each unit has its own object, and a function that takes `decltype(M::lam)` cannot be called from another unit; clang has the
-  weak `_ZN1M3lamE` and `_ZNK1M3lamMUliE_clEi`.  The first analysis for every member; `-fsema2` only for a `constexpr` one.
-  Setting `closure_variable` is not enough: the mangler then leaves out `1M`, and the closures of two classes get one name.
-  *Validate:* `cxx/abi/shared_entities`.
+- [ ] **R24-111 [R] sema2: a closure in the initializer of a constexpr or a class template's static member is each unit's own**:
+  `struct C { static constexpr auto k = [](int x) { return x + 1; }; };` and `template <class T> struct Q { static inline auto s =
+  [](T x) { return x; }; };` give local members and closures called `$_N`; clang has the weak `_ZN1C1kE`,
+  `_ZNK1C1kMUliE_clEi`, `_ZN1QIiE1sE`.  The first analysis is right.  *Validate:* `cxx/abi/shared_entities` with `-fsema2`.
 - [ ] **R24-112 [R] C++, first analysis: refused or not emitted, clang accepts.**
   `struct S { template <class T> static inline D a; };` without an initializer is never emitted (link error);
   `template int s<int>;` of a variable template declared static is refused; so is a friend defined in its class with a
