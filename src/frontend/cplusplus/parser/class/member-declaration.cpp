@@ -528,6 +528,36 @@ NodeIndex Parser::member_declaration()
     return recover_declaration(&Parser::member_declaration_alternative);
 }
 
+/* [ext:clang_later_edition_features] C++26's friend-type-declaration
+   (P2893R3), after its first decl-specifier-seq:
+ *
+ *     clang-friend-type-declaration:
+ *         clang-friend-type-specifier-list ;
+ *
+ *     clang-friend-type-specifier-list:
+ *         decl-specifier-seq ..._opt
+ *         clang-friend-type-specifier-list , decl-specifier-seq ..._opt
+ */
+NodeIndex Parser::clang_friend_type_declaration(size_t mark, TokenIndex first)
+{
+    accept(PreprocessingOpOrPunc::Ellipsis);
+    while (accept(PreprocessingOpOrPunc::Comma)) {
+        DeclSpecifierFacts specifiers;
+        specifiers.implicit_typename =
+            tokens.files.behavior.has(LanguageFeature::ImplicitTypename);
+        decl_specifier_seq(specifiers, false);
+        if (failed())
+            return 0;
+        if (!specifiers.node)
+            return violates("a type-specifier in all declarations", "dcl.type",
+                            position);
+        accept(PreprocessingOpOrPunc::Ellipsis);
+    }
+    if (!accept(PreprocessingOpOrPunc::Semicolon))
+        return expected("';' after a friend declaration", "class.friend");
+    return finish_node(SyntaxKind::ClangFriendTypeDeclaration, mark, first);
+}
+
 /*
  * Which alternative of member-declaration the tokens are, by their first
  * ones.  template-declaration, explicit-specialization and deduction-guide
@@ -558,11 +588,9 @@ NodeIndex Parser::member_declaration_alternative()
     if (at(StandardKeyword::Export))
         return violates("an export-declaration only at namespace scope",
                         "module.interface", position);
-    /* an attribute-specifier-seq before a using-declaration: clang's
-       extension, P9's */
     unsigned after_attributes = attribute_specifier_seq_end(0);
     if (after_attributes && at(StandardKeyword::Using, after_attributes))
-        return beyond_this_step();
+        return attributed_using_declaration(after_attributes);
 
     /* [ext:clang_access_declarations] "using-declaration:
        using-declarator ;": C++03's access declaration, a qualified-id
@@ -606,11 +634,9 @@ NodeIndex Parser::member_declaration_alternative()
         return violates("a decl-specifier-seq, omitted only by a "
                         "constructor, destructor or conversion function",
                         "class.mem", position);
-    /* C++26's friend-type-specifier-list (P2893R3, friend T, U; and
-       friend Ts...;): a later edition's, P9's */
     if (specifiers.friend_ && (at(PreprocessingOpOrPunc::Comma) ||
                                at(PreprocessingOpOrPunc::Ellipsis)))
-        return beyond_this_step();
+        return clang_friend_type_declaration(mark, first);
     if (at(PreprocessingOpOrPunc::Semicolon)) {
         /* [dcl.type.elab]/1: an elaborated-type-specifier alone only as
            class-key attribute-specifier-seq_opt identifier ;, or in a
@@ -757,11 +783,14 @@ NodeIndex Parser::member_declarator(const DeclSpecifierFacts &specifiers,
         facts.name != member_class_name)
         declare_declarator(specifiers, facts);
     bool function = facts.first == Derivation::Function;
+    if (function && specifiers.auto_type)
+        return auto_type_misplaced(specifiers.auto_type);
     placeholder_parameter =
         placeholder_parameter || facts.placeholder_parameter;
     if (facts.name && specifiers.friend_ && function)
         friend_names.append(facts.name);
     bool virt = false;
+    bool constrained = false;
     /* [class.mem]/1: member-declarator: declarator requires-clause */
     /* a requires-clause after a member that is no function: clang's
        error is semantic, [dcl.decl]/3 */
@@ -776,6 +805,8 @@ NodeIndex Parser::member_declarator(const DeclSpecifierFacts &specifiers,
             names.reenter(outside_parameters);
         if (failed())
             return 0;
+        /* (of one of several, its own) */
+        constrained = !first_one || at(PreprocessingOpOrPunc::Comma);
     } else if (function && at_virt_specifier()) {
         virt_specifier_seq();
         if (failed())
@@ -797,7 +828,7 @@ NodeIndex Parser::member_declarator(const DeclSpecifierFacts &specifiers,
         *definition = true;
         return 0;
     }
-    bool more = virt;
+    bool more = virt || constrained;
     if (at(PreprocessingOpOrPunc::Equal) && function &&
         spelled_zero(*this, 1)) {
         size_t pure_mark = begin_node();

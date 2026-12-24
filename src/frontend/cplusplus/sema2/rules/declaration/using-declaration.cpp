@@ -22,8 +22,19 @@
 namespace cplusplus::sema2
 {
 
+void using_attribute_extension(Context &context, SyntaxElement written)
+{
+    if (written && syntax::lists_standard_attribute(written))
+        context.extension_warning(context.location(written),
+                                  "cxx-attribute-extension",
+                                  "ISO C++ does not allow an attribute list "
+                                  "to appear here");
+}
+
 Checked DeclarationRules::using_declaration(UsingDeclaration written)
 {
+    using_attribute_extension(context,
+                              syntax::using_leading_attributes(written));
     if (Checked checked =
             attributes(context, syntax::using_leading_attributes(written),
                        AttributeSubject::Declared);
@@ -47,6 +58,8 @@ Checked DeclarationRules::using_declaration(UsingDeclaration written)
         }
         AttributeEffects effects;
         Checked read = done;
+        for (uint32_t i = 0; i < listed.attribute_count; i++)
+            using_attribute_extension(context, listed.attributes[i]);
         for (uint32_t i = 0; i < listed.attribute_count; i++)
             if (Checked one = attributes(context, listed.attributes[i],
                                          AttributeSubject::Declared, effects);
@@ -159,6 +172,8 @@ Checked DeclarationRules::using_declarator(UsingDeclarator written,
             context.note(target.where(), "target of using declaration");
             return failed;
         }
+        if (Checked exported = exported_target(id, target); !exported)
+            return exported.failure();
         if (auto introduced = introduce(context.location(id), target);
             !introduced)
             return introduced.failure();
@@ -229,11 +244,9 @@ Analysed<Optional<Declaration>> DeclarationRules::introduce(Location id,
             continue;
         auto function = target.as_function();
         auto other = earlier.as_function();
-        /* two using-declarations of a namespace or block may introduce
-           functions of one signature: a call of them is ambiguous */
-        bool in_class =
-            context.scope().owner() && context.scope().owner()->as_class();
-        if (entry.entry().is_using() && !in_class && function && other)
+        /* two using-declarations may introduce functions of one signature:
+           a call of them is ambiguous */
+        if (entry.entry().is_using() && function && other)
             continue;
         /* [namespace.udecl]/14: functions of other parameter-type-lists
            overload one another */
@@ -262,6 +275,10 @@ Analysed<Optional<Declaration>> DeclarationRules::introduce(Location id,
         if (target_function_template && earlier_function_template) {
             Equivalence equivalence = TemplateRules(context).equivalent(
                 *target_template, *earlier_template);
+            /* (as two functions introduced, in a class) */
+            if (entry.entry().is_using() && context.scope().owner() &&
+                context.scope().owner()->as_class())
+                continue;
             if (equivalence == Equivalence::Unknown)
                 return context.not_yet(id, "temp.over.link",
                                        "a using-declaration of a function "
@@ -270,11 +287,6 @@ Analysed<Optional<Declaration>> DeclarationRules::introduce(Location id,
             if (equivalence == Equivalence::Different)
                 continue;
         }
-        /* ([impl.clang]: in a class the second is hidden, not an error) */
-        if (context.scope().owner() && context.scope().owner()->as_class() &&
-            entry.entry().is_using() &&
-            ((function && other) || target_function_template))
-            return Optional<Declaration>();
         /* (clang's words, of any other declaration of the name in the
            region) */
         Failed failed = context.ill_formed(

@@ -14,18 +14,18 @@ and need rechecking against VIR.
 
 ## Review of 2026-12-24
 
-From reading main at `20d057578a` module by module.  "Reviewer" marks what a
+From reading main at `20d057578a` module by module; checked again in part at `94116f7718`.  "Reviewer" marks what a
 reviewing agent reproduced and nobody repeated.
 
 **Wrong code or programs that do not build**
 
-- [ ] **R24-1 [P] sema2: a definition made on demand inherits the state of its use.**  An
-  instantiation started inside a discarded statement or a defaulted comparison runs with
-  `nesting.discarded` or `comparing` still set, so its own uses are not recorded and their
-  definitions never emitted: a valid program fails to link (undefined `_Z1fIiEiv`).
-  `rules/template/instantiation.cpp`, `variable-template.cpp`, `defaulted-comparison.cpp`.
-  *Validate:* one guard that every on-demand definition enters; `cxx/run` programs for both.
-- [ ] **R24-2 [P] x86-64: 40 `int` arguments, then a `double`, is refused** ("too many call
+- [ ] **R24-1 [P] sema2: a definition made on demand by a defaulted comparison inherits its state.**  A body
+  instantiated for its deduced type while `context.comparing` is set leaves its own uses to the comparison, so their
+  definitions are never emitted: with `template <class T> int f() { return 1; }`, `K<T>`'s
+  `auto operator==(const K &) const { return f<T>() == 1; }` and `struct S { K<int> k; bool operator==(const S &) const =
+  default; };`, comparing two `K<int>` does not link (`rules/template/instantiation.cpp`, `defaulted-comparison.cpp`).  The
+  same through a discarded statement works now.  *Validate:* a `cxx/run` program.
+- [ ] **R24-2 [P] x86-64: 40 `int` arguments, then a `double`, is refused at `-O0`** ("too many call
   arguments"): `x64_vir_call_rest_on_stack` in `arch/x64/vir/function.cpp`.
 - [ ] **R24-3 [P, reviewer] A loop header with over 64 parameters, one of them narrowable, is "cannot
   compile function"** from `-O1`: `vir/pass/narrow-parameters.cpp`.
@@ -35,8 +35,6 @@ reviewing agent reproduced and nobody repeated.
 - [ ] **R24-5 [P, reviewer] `-fno-optimize-sibling-calls` is ignored by `tail-recursion.cpp`**, as are
   `disable_tail_calls` and `not_tail_called`: seen in `void` functions; a function returning a
   value kept its call.
-- [ ] **R24-6 [P, reviewer] sema2 accepts `void f() throw(int)` in C++20**, removed in C++17.
-- [ ] **R24-7 [P, reviewer] sema2 prints `C<&HX::x>` as `C<std>`** in `__PRETTY_FUNCTION__` and in diagnostics.
 - [ ] **R24-8 [R] Returns-twice functions are listed in four places** (`prepass.cpp` twice,
   `lowering-driver.cpp`, `opt/tail.cpp`); none has `vfork` or `getcontext`.
 
@@ -78,8 +76,8 @@ reviewing agent reproduced and nobody repeated.
   `-fsema2` can.
 - [ ] **R24-36 [P] MSVC target: a name the mangler refuses becomes its Itanium name** (templates, special members, vtables,
   RTTI) instead of an error, so it cannot link with cl's objects.  `[[msvc::no_unique_address]]` has no effect.
-- [ ] **R24-37 Modules, coroutine code generation, contracts and reflection** are not implemented in either analysis.  Modules
-  stop at the lexer, which never makes the `module`, `import` and `export` tokens the parser waits for.
+- [ ] **R24-37 Modules, coroutine code generation, contracts and reflection** are missing.  sema2 parses and checks a
+  module unit but makes no code for it, and no compiled module interface is written or read, so every import fails.
 - [ ] **R24-38 The C++ prefix path** ignores `-fsema2` and `-fcxx-dump` and bypasses the normal diagnostics output
   (`driver/compile.cpp`); found by reading.
 - [ ] **R24-39 Pragma lookups scan linearly** (`parser/token-stream.cpp`): many `#pragma pack` cost quadratic time; found by
@@ -121,11 +119,7 @@ reviewing agent reproduced and nobody repeated.
 
 - [ ] **R24-9 [P, reviewer] C++ divides by constants with `div`/`idiv` at `-O2`**: the multiplication
   recipe is only in the C walker.
-- [ ] **R24-10 [P, reviewer] `delete-loops` is superlinear**: 1,000 loops 0.62 s, 2,000 loops 3.4 s.
-- [ ] **R24-11 [P] sema2: two traits visit a member's class once per member**, so nested members make them exponential:
-  `struct Ti { Tprev a, b; };` takes `__has_unique_object_representations` 0.25 s at 20 levels and 1.7 s at 23, and with a
-  defaulted `==` `__is_trivially_equality_comparable` 0.24 s at 16 and 1.1 s at 18.  clang is exponential too (1.9 s at 18
-  for the second).  Record the answer on the completed class.
+- [ ] **R24-10 [P, reviewer] `delete-loops` is superlinear**: 1,000 loops 0.17 s, 2,000 loops 0.81 s.
 - [ ] **R24-52 [P] Casts to a reference that the default analysis still refuses** and clang accepts: to a known bound from an
   array of unknown bound (`extern const int u[]; (const int (&)[5])u`), `(int (&&)[5])c5` of a const array,
   `(const int *&&)ip`, and `(const int (&)[5])cv5` of a const volatile array.
@@ -156,7 +150,7 @@ reviewing agent reproduced and nobody repeated.
 
 **Tests**
 
-- [ ] **R24-17 [P] `vtest sema2-run -O 0` fails 24 of 3,663** (symbols differ from clang's), and neither
+- [ ] **R24-17 [P] `vtest sema2-run -O 0` fails 25 of 3,759** (symbols differ from clang's), and neither
   `sema2-run` nor `sema2-claims` is in CI.
 - [ ] **R24-18 [P] `v++ x.cpp -o /dev/null` fails** ("cannot create a temporary object next to /dev/null").
 - [ ] **R24-19 [P] vtest suites ignore `VROOM_WORK`**, while `fetch-testsuites.sh` writes to the main checkout's `work/`.
@@ -180,6 +174,9 @@ reviewing agent reproduced and nobody repeated.
 - [ ] **R24-59 VEX rows that follow from the SSE row**, 99 of 132 in `arch/x64/as`.  *Validate:* `vtest vas-obj`.
 - [ ] **R24-60 C through the shared VIR library**: the owner's decision of 2026-12-08 (doc/DECISIONS.md), 13,000 to 18,000
   lines fewer by a rough estimate.
+- [ ] **R24-61 x86-64's own passes to `arch/x64/vir/`**: `lane-moves`, `vector-constants`, `lane-division`,
+  `float-extremes`, `load-sink`, `wide-products`, `rotate-form` and `address-sink` act on x86-64 only but are in
+  `vir/pass/`.  Needs a pass list per target first (from #1574).  *Validate:* `vtest vir-shape vir-equiv`.
 
 ## Test infrastructure
 
@@ -1132,6 +1129,13 @@ Refused with an error, not miscompiled; clang and gcc compile them.  The generat
   `__clang_call_terminate` is not defined where clang's would be (the tests that flag `cxx-run-symbols-differ` or
   `cxx-run-local-names-differ` have no `.symbols`).  Validated by: `vtest cxx-run -O 0` XPASS on each.
 
+## vlink, PE: a section aligned past the image's section alignment (2026-12-24)
+An object whose section asks for 8192 bytes (`alignas(1 << 13) int x = 7;`,
+x86_64-pc-windows-msvc) is linked at the default section alignment of 4096
+without a word: `&x % 8192` is 4096 at run time.  link.exe is documented to
+refuse it (LNK1164) unless /ALIGN is as large; vlink is to refuse it too.
+Validate: `vtest vlink-msvc-cmdline`, a case with such an object.
+
 ## C++ layout: Microsoft's vbptr/vtordisp layout for classes with virtual bases (2026-12-13, CodeRabbit on #1315)
 A class with virtual bases keeps the Itanium layout on x86_64-pc-windows-msvc
 (`class_definition_body`): vcc's own sources need it to compile, and the
@@ -1412,6 +1416,12 @@ but `__CxxFrameHandler4` and the `.xdata` unwind and handler tables are not
   `break`/`continue` in constant evaluation: `clang-failures.txt`'s
   `cxx2b-consteval-propagate`, `cxx2c-constexpr-placement-new`,
   `labeled-break-continue-constexpr`.
+
+- The old analysis (not `-fsema2`) copies a class object by its implicit copy
+  constructor as a bitwise copy in constant evaluation, also where a member's
+  own copy constructor is user-provided: `struct W { C c; }`, `W y = x;` in a
+  constexpr function gives C's values unchanged (run-time code is right).
+  Checked for sema2 by `src/test/diag/sema2-constexpr-lambda-bodies.cpp`.
 
 ## From CodeRabbit on the combined exceptions PR (#1383)
 - C++ constant evaluation: `locate_element_array` gives a recovered array

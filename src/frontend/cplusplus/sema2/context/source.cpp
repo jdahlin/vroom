@@ -5,6 +5,8 @@
 #include "../storage/storage.h"
 #include "../syntax/syntax.h"
 
+#include "../../cplusplus-internal.h"
+
 #include "common/constant-arithmetic.h"
 #include "common/softfloat.h"
 #include <bit>
@@ -52,6 +54,11 @@ bool SourceReader::in_system_header(Location at) const
     return severities && severities->files &&
            severities->files->in_system_header(tokens.location(at.token) +
                                                severities->location_base);
+}
+
+bool SourceReader::in_system_macro(Location at) const
+{
+    return tokens.spelled_in_system_header(at.token);
 }
 
 SourceFiles::FloatingRoundingMode SourceReader::rounding_at(Location at) const
@@ -154,6 +161,14 @@ bool SourceReader::is_reserved(Name name) const
         if (text[i] == '_' && text[i + 1] == '_')
             return true;
     return false;
+}
+
+bool SourceReader::is_builtin_of_clang(Name name) const
+{
+    size_t length = 0;
+    const char *text = spelling(name, &length);
+    return is_reserved(name) &&
+           clang_has_builtin(tokens.files.behavior, text, length);
 }
 
 Location SourceReader::location(SyntaxElement written) const
@@ -266,28 +281,24 @@ SourceReader::attribute_token(const syntax::SyntaxAttribute &a)
     return made;
 }
 
-Optional<SourceReader::AttributeToken>
-SourceReader::dropped_attribute_after(SyntaxRef written)
+const char *SourceReader::annotation_name(SyntaxElement name)
 {
-    /* (such an attribute may be among the node's tokens, after its last
-       child) */
-    SyntaxElement last = written;
-    while (!last.is_token()) {
-        SyntaxElement within = last;
-        for (SyntaxElement child : within.elements())
-            last = child;
-        if (last == within)
-            return none_value;
-    }
-    TokenIndex after = last.token() + 1;
-    if (SyntaxElement::from_token(after).extension_keyword() !=
-        ExtensionKeyword::Attribute)
-        return none_value;
-    /* __attribute__ ( ( NAME */
-    AttributeToken made;
-    made.length = unreserved_spelling(tokens, after + 3, made.identifier);
-    made.scope = AttributeNamespace::Gnu;
-    return made;
+    TokenIndex at = name.token();
+    if (tokens[at - 1].op_or_punc != PreprocessingOpOrPunc::ColonColon)
+        return "annotate";
+    AttributeToken scope;
+    scope.length = unreserved_spelling(tokens, at - 2, scope.identifier);
+    if (scope.names("gnu"))
+        return "gnu::annotate";
+    return "clang::annotate";
+}
+
+bool SourceReader::names_register(Name name) const
+{
+    size_t length = 0;
+    const char *given = spelling(name, &length);
+    int number = gnu_register_variable_number(is_x86_64(), given, length);
+    return number != gnu_register_unknown && number != gnu_register_foreign;
 }
 
 Name SourceReader::name(SyntaxElement identifier)
@@ -320,9 +331,14 @@ Name SourceReader::name(SyntaxElement identifier)
         return literal_operator_name({text.data() + from, n - from});
     }
     /* [class.dtor]/1: ~ class-name, a destructor's name */
-    if (!identifier.is_token() && DestructorTypeId::accepts(identifier.kind()))
-        return Name::destructor_of(
-            name(DestructorTypeId(identifier).identifier()));
+    if (!identifier.is_token() &&
+        DestructorTypeId::accepts(identifier.kind())) {
+        DestructorTypeId destructor(identifier);
+        SyntaxElement of = destructor.identifier();
+        if (!of && syntax::is_template_id(destructor[1]))
+            of = syntax::unqualified_name(destructor[1]).name;
+        return Name::destructor_of(name(of));
+    }
     return Name(tokens.identifier(identifier.token()));
 }
 
@@ -357,6 +373,12 @@ Name SourceReader::name_of(const char *spelled)
 size_t SourceReader::spelling(SyntaxElement token, common::Buffer *out) const
 {
     return tokens.spelling(token.token(), out);
+}
+
+void SourceReader::tokens_spelled(SyntaxRef written, common::Buffer *out) const
+{
+    for (TokenIndex at = written.first_token(); at < written.end_token(); at++)
+        tokens.spelling(at, out);
 }
 
 bool SourceReader::spells(SyntaxElement identifier, const char *text)

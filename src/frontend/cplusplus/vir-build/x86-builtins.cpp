@@ -92,28 +92,100 @@ void Emitter::vector_operator(const Address &x, vir::Type type, uint32_t code,
     b->store_vector(x.at, b->x86(type, l, m, code), x.align);
 }
 
-void Emitter::shuffled(const Address &x, const ::codegen::X86Shuffle &s,
-                       const Address &first, const Address &second)
+/* a builtin of three operands (X86Operator::Kind::Dot) */
+Value Emitter::dot_call(const SemanticNode &n, const ::codegen::X86Operator &op,
+                        Optional<const Address &> into)
 {
-    std::array<Value, 2> v;
-    for (size_t i = 0; i < 2; i++) {
-        int from = s.first;
-        if (i)
-            from = s.second;
-        if (from < 0) {
-            v[1] = v[0];
-            break;
+    const Operands operands = builtin_operands(n);
+    NodeList items = a.semantics.nodes(operands.first);
+    std::array<Address, 3> x;
+    Value mask;
+    for (uint32_t i = 0; i < 3; i++) {
+        if (i || !op.mask_first) {
+            if (!materialize(items[i], x[i]))
+                return {};
+            continue;
         }
-        const Address *at = &first;
-        if (from)
-            at = &second;
-        v[i] = b->load_vector(at->at, vir::Type::I64x2, at->align);
-        for (int k = 0; k < s.steps; k++)
-            v[i] = b->x86(vir::Type::I64x2, v[i], v[i],
-                          s.before[i][static_cast<size_t>(k)]);
+        Scalar s = Scalar::I32;
+        mask = value(items[0]);
+        if (!mask || !scalar_of(node(items[0]).type, s))
+            return refused("a builtin's mask of this type");
+        mask = b->convert(mask, s, Scalar::U32);
     }
-    b->store_vector(x.at, b->x86(vir::Type::I64x2, v[0], v[1], s.code),
-                    x.align);
+    const uint64_t bytes = a.size_of_type(n.type);
+    const vir::Type type = whole_vector(bytes);
+    if (type == vir::Type::Void)
+        return refused("an operator on this vector");
+    std::array<Value, 3> v;
+    for (size_t i = 0; i < 3; i++) {
+        const Address &from = x[op.order[i]];
+        if (op.mask_first && !op.order[i])
+            v[i] = mask;
+        else
+            v[i] = b->load_vector(from.at, type, from.align);
+    }
+    Address out;
+    if (into && into->align >= 8)
+        out = *into;
+    else
+        out = temporary_object(n.type);
+    b->store_vector(out.at, b->x86_dot(type, op.code, v[0], v[1], v[2]),
+                    out.align);
+    if (into && into->at.id != out.at.id) {
+        copy_object(*into, out, n.type);
+        return into->at;
+    }
+    return out.at;
+}
+
+/* a builtin whose vectors are of several widths, a compare to a mask, or a
+   vector of any value */
+Value Emitter::mixed_call(const SemanticNode &n,
+                          const ::codegen::X86Operator &op,
+                          Optional<const Address &> into)
+{
+    using Kind = ::codegen::X86Operator::Kind;
+    NodeList items = a.semantics.nodes(builtin_operands(n).first);
+    std::array<Address, 2> x;
+    std::array<Value, 2> v;
+    if (op.kind == Kind::Gather) {
+        v[1] = value(items[1]);
+        if (!v[1] || !materialize(items[2], x[0]))
+            return {};
+        v[0] = b->load_vector(
+            x[0].at, integer_vector(a.size_of_type(node(items[2]).type)),
+            x[0].align);
+    }
+    for (uint32_t i = 0; i < op.operands; i++)
+        if (!materialize(items[i], x[i]))
+            return {};
+    for (uint32_t i = 0; i < op.operands; i++)
+        v[i] = b->load_vector(
+            x[i].at, integer_vector(a.size_of_type(node(items[i]).type)),
+            x[i].align);
+    if (op.operands == 1)
+        v[1] = v[0];
+    if (!in_memory(n.type))
+        return b->x86(vir::Type::I32, v[0], v[1], op.code);
+    const vir::Type type = integer_vector(a.size_of_type(n.type));
+    Address out;
+    if (into && into->align >= 8)
+        out = *into;
+    else
+        out = temporary_object(n.type);
+    Value made;
+    if (op.kind == Kind::Zero)
+        made = b->splat_lanes(type, b->integer(vir::Type::I64, 0));
+    else if (op.kind == Kind::Gather)
+        made = b->x86_gather(type, v[0], v[1], op.code);
+    else
+        made = b->x86(type, v[0], v[1], op.code);
+    b->store_vector(out.at, made, out.align);
+    if (into && into->at.id != out.at.id) {
+        copy_object(*into, out, n.type);
+        return into->at;
+    }
+    return out.at;
 }
 
 Value Emitter::operator_call(const SemanticNode &n,
@@ -123,6 +195,14 @@ Value Emitter::operator_call(const SemanticNode &n,
     const Operands operands = builtin_operands(n);
     using Kind = ::codegen::X86Operator::Kind;
     NodeList items = a.semantics.nodes(operands.first);
+    for (uint32_t i = 0; i < operands.count; i++)
+        if (op.drops(i) && !discard(items[i]))
+            return {};
+    if (op.kind == Kind::Dot)
+        return dot_call(n, op, into);
+    if (op.kind == Kind::Mixed || op.kind == Kind::Gather ||
+        op.kind == Kind::Zero)
+        return mixed_call(n, op, into);
     std::array<Address, 2> x;
     uint32_t vectors = op.operands;
     if (op.kind == Kind::Count)
@@ -130,6 +210,8 @@ Value Emitter::operator_call(const SemanticNode &n,
     for (uint32_t i = 0; i < vectors; i++)
         if (!materialize(items[i], x[i]))
             return {};
+    if (vectors > 1 && op.order[0])
+        std::swap(x[0], x[1]);
     if (vectors == 1)
         x[1] = x[0];
     Value count;

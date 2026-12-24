@@ -1,0 +1,3 @@
+sema2-comparison-declared-before-ill-formed.cpp:9:17: error: defaulting this equality comparison operator is not allowed because it was already declared outside the class [class.compare.default]
+sema2-comparison-declared-before-ill-formed.cpp:6:6: note: previous declaration is here
+sema2-comparison-declared-before-ill-formed.cpp:28:26: error: only virtual member functions can be marked 'override' [class.virtual]

@@ -110,7 +110,11 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   `keeps`), `pass-list.cpp` (the registry), `compact.cpp` (`vir_function_compact`), `alias.cpp` (which accesses touch which bytes and which slots escape, `include/vir/alias.h`), `known-bits.cpp` (known bits of
   integer values), `edit.cpp` (the editing layer, `include/vir/edit.h`: rebuilt blocks
   appended, a replacement map, then canon), one pass per file in `pass/`
-  (`address-clone.cpp`, `address-sink.cpp` (-O0 and -O1, x86-64: an access's address computed right before it), `slot-promotion.cpp` (the `promote` and `promote-again` rows), `slot-address-loads.cpp`, `vector-elements.cpp`, `aggregate-copy.cpp`, `carry-placement.cpp`, `vectorize.cpp`, `unroll.cpp` (full unrolling of a constant-trip loop, the `unroll` and `unroll-converted` rows), `if-conversion.cpp`, `condition-merge.cpp` (with `trivial-parameters.cpp` and `block-order.cpp`, which it shares with if-conversion), `simplify.cpp` with `simplify/`: the simplifier, asking the compiler through `vir::SimplifyHost`, `dead-params.cpp`, `hoist-loop-constants.cpp`, `hoist-loop-loads.cpp`, `slot-forwarding.cpp` (a slot load is the value stored to it), `dead-stores.cpp` (stores to slots nothing reads), `increment-sink.cpp`, `delete-loops.cpp` (a loop that ends, has no effect and computes nothing read after it goes; termination is proven, or assumed where the source language allows it, the `finite` mark on a back edge `br`; affine final values are computed first), `join-blocks.cpp`, `redundant-extensions.cpp`, `rotate-form.cpp` (x86-64: two shifts and their or as `rotl`)); `virtest --passes` runs them.
+  ([OPTIMIZATION.md](../doc/OPTIMIZATION.md), "The passes", says what each does and when it runs).  Shared
+  there: `accessed-bytes.h` (`merge-stores`, `pair-stores`), `halves.h` (`slot-halves`, `pair-loads`,
+  `lane-moves`), `block-order.cpp` and `trivial-parameters.cpp`
+  (`condition-merge`, if-conversion).  `simplify/` is the simplifier, which asks the compiler through
+  `vir::SimplifyHost`.  `virtest --passes` runs them.
   Depends on nothing in `frontend/`, `codegen/` or `arch/`.
   `bin/virtest/` is the tool
   (`virtest FILE`; `--no-verify`, `--bless`, `--selftest` for the builder API and, in `edit-test.cpp`, the editing layer).
@@ -149,6 +153,10 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   also the Windows frame and its `.seh_*`), calls by System V's rules
   (`abi.cpp`) and Microsoft's (`abi-win64.cpp`, chosen per call by `e->msabi`).
   Both CPUs go through the walker and VIR.
+  `lane-operations.cpp` and `lane-shuffles.cpp` (`include/codegen/lane-operations.h`):
+  operators, conversions and shuffles of vector types of any width in whole registers, for
+  the front ends that build VIR through `gen.h`; what they plan no instruction for the
+  caller does lane by lane.
   Every walker function is a template over its target (`walk/target.h`: the
   VIR builder), compiled once;
 - `arch/x64/as/`: the x86-64 assembler, AT&T syntax with MC's encodings:

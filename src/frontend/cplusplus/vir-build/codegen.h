@@ -17,6 +17,7 @@
 
 #include "codegen/x86-stencil.h"
 #include "codegen/gen.h"
+#include "codegen/lane-operations.h"
 #include "frontend/cplusplus/constant-data.h"
 #include "frontend/cplusplus/sema.h"
 #include "frontend/cplusplus/sema/enum.h"
@@ -144,7 +145,7 @@ struct Synthesis {
 /* What the unit's owner answers while a function is built: the symbols of
    the entities it refers to, and what the lowering of the body made.  The
    direct builder calls it; CEmitter implements it today. */
-class UnitServices
+class UnitServices : public ::codegen::gen::LaneTables
 {
   protected:
     /* (never deleted through the interface: no operator delete to link) */
@@ -318,12 +319,16 @@ struct FunctionRequest {
     /* Windows x64 (the Microsoft convention; target is X8664linux for the
        instruction set): signatures say so, aggregates by address */
     bool windows = false;
+    /* the Microsoft C++ ABI: a Windows target that is not MinGW */
+    bool microsoft_abi = false;
     /* a population count instruction may be used (x86-64: POPCNT) */
     bool popcount = true;
     /* the widest vector register's bytes */
     uint32_t vector_bytes = 16;
     /* ... and of those with integer instructions */
     uint32_t integer_vector_bytes = 16;
+    /* a register's bytes may be picked by a table (x86-64: SSSE3) */
+    bool byte_shuffle = false;
     /* main: falling off its end returns 0 ([basic.start.main]/5) */
     bool is_main = false;
     /* the TU has exceptions: a call from a function that cannot throw needs

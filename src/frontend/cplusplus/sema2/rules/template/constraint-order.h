@@ -60,6 +60,10 @@ class ConstraintOrder
         ExpressionIndex constraint;
         uint32_t mapping = 0, form = 0;
     };
+    /* (a constraint compared has none: it is not ordered) */
+    bool no_normal_form = false;
+    /* the concept-ids whose concepts are being normalized */
+    OwnedArray<Location> normalizing;
     uint32_t normalize(Expression e, uint16_t depth,
                        Optional<uint32_t> mapping);
     Optional<uint32_t> map(Expression e, uint16_t depth,

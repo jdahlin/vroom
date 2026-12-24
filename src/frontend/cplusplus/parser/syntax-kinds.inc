@@ -238,6 +238,7 @@ SYNTAX_NODE(MicrosoftSehTryStatement, "microsoft-seh-try-statement", "ext.micros
 SYNTAX_NODE(MicrosoftSehHandler, "microsoft-seh-handler", "ext.microsoft")
 SYNTAX_NODE(MicrosoftSehLeaveStatement, "microsoft-seh-leave-statement", "ext.microsoft")
 SYNTAX_NODE(GnuOffsetofExpression, "gnu-offsetof-expression", "ext.gnu")
+SYNTAX_NODE(ClangFriendTypeDeclaration, "clang-friend-type-declaration", "ext.clang")
 SYNTAX_NODE(ClangTypeTraitExpression, "clang-type-trait-expression", "ext.clang")
 SYNTAX_NODE(ClangTypeTransformation, "clang-type-transformation", "ext.clang")
 SYNTAX_NODE(GnuVaArgExpression, "gnu-va-arg-expression", "ext.gnu")
@@ -249,6 +250,8 @@ SYNTAX_NODE(ClangAtomicTypeSpecifier, "clang-atomic-type-specifier", "ext.clang"
 SYNTAX_NODE(ClangBitIntTypeSpecifier, "clang-bit-int-type-specifier", "ext.clang")
 SYNTAX_NODE(ClangPackIndexSpecifier, "clang-pack-index-specifier", "ext.clang")
 SYNTAX_NODE(ClangPackIndexExpression, "clang-pack-index-expression", "ext.clang")
+SYNTAX_NODE(ClangGenericSelection, "clang-generic-selection", "ext.clang")
+SYNTAX_NODE(ClangGenericAssociation, "clang-generic-association", "ext.clang")
 SYNTAX_NODE(ClangBlockLiteral, "clang-block-literal", "ext.clang")
 
 /*

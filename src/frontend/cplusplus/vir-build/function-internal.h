@@ -3,6 +3,7 @@
  * emitter of one function and its helper types.
  */
 #pragma once
+#include "codegen/lane-operations.h"
 #include "common/int128.h"
 #include "frontend/cplusplus/vtable-layout.h"
 #include "frontend/c/ast-builder.h"
@@ -51,7 +52,15 @@ struct Local {
 struct Address {
     Value at;
     uint32_t align = 1;
+    /* a vector operator's scalar operand, in every lane: no object yet
+       (Emitter::splat_object makes it) */
+    Value every;
 };
+
+inline ::codegen::gen::LaneOperand lane_operand(const Address &x)
+{
+    return {.address = x.at, .align = x.align, .every = x.every};
+}
 
 /* [expr.new]/28: a placement argument's node, evaluated once for the
    allocation function and the deallocation one: its value, or a glvalue's
@@ -867,14 +876,12 @@ class Emitter
     bool elementwise_operator(uint8_t kind, Scalar s, uint64_t bytes,
                               uint32_t &code) const;
     /* a builtin that is one x86 operator on its operands */
+    Value dot_call(const SemanticNode &n, const ::codegen::X86Operator &op,
+                   Optional<const Address &> into);
+    Value mixed_call(const SemanticNode &n, const ::codegen::X86Operator &op,
+                     Optional<const Address &> into);
     Value operator_call(const SemanticNode &n, const ::codegen::X86Operator &op,
                         Optional<const Address &> into);
-    void shuffled(const Address &x, const ::codegen::X86Shuffle &s,
-                  const Address &first, const Address &second);
-    bool vector_compare(const Address &x, vir::Type type,
-                        PreprocessingOpOrPunc op, const Address &first,
-                        QualifiedType first_type, const Address &second,
-                        Scalar mask);
     /* x = the operator code of the vectors at first and second */
     void vector_operator(const Address &x, vir::Type type, uint32_t code,
                          const Address &first, const Address &second);
@@ -896,6 +903,16 @@ class Emitter
                       PreprocessingOpOrPunc op, const Address &first,
                       QualifiedType first_type, const Address &second,
                       QualifiedType second_type);
+    ::codegen::gen::LaneOperations lane_operations() const;
+    uint64_t inline_copy_limit() const;
+    bool vector_registers(const Address &x, QualifiedType t,
+                          PreprocessingOpOrPunc op, const Address &first,
+                          QualifiedType first_type, const Address &second,
+                          QualifiedType second_type);
+    bool unary_registers(const Address &x, PreprocessingOpOrPunc op, Scalar s,
+                         uint64_t count, const Address &held);
+    void splat_object(Address &x, QualifiedType t);
+    void vector_splat(const Address &x, QualifiedType t, Value v);
     bool vector_unary(const Address &x, QualifiedType t,
                       PreprocessingOpOrPunc op, SemanticIndex operand);
     bool vector_builtin(const Address &x, QualifiedType t,
@@ -973,6 +990,10 @@ class Emitter
     /* a scalar, or a reference passed as its address */
     bool piece_of(QualifiedType t, Scalar &s) const;
     uint32_t align_of(QualifiedType t) const;
+    /* the alignment to claim for a t that is reached through a pointer, a reference or a name:
+       the type of `*p` does not say through which typedef-name p was declared, so it is the
+       lowest that any typedef-name gives t ([ext:gnu_attributes], __m128i_u's aligned(1)) */
+    uint32_t pointed_align(QualifiedType t) const;
     QualifiedType sole_member(QualifiedType t) const;
     /* the scalars of a class at base, its bases and members flattened */
     bool fields_of(QualifiedType t, uint64_t base,

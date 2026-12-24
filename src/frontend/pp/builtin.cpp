@@ -158,7 +158,7 @@ VPRIV bool header_name_read(pp::Context *p, char *buf, size_t cap, size_t *len,
 
 /* "(" ... ")" as one spelling, for the feature tests */
 static bool feature_argument_read(pp::Context *p, char *buf, size_t cap,
-                                  uint32_t loc, bool identifier)
+                                  uint32_t loc, bool identifier, bool expanded)
 {
     const char *bad = nullptr;
     bool first = true;
@@ -172,7 +172,10 @@ static bool feature_argument_read(pp::Context *p, char *buf, size_t cap,
         return false;
     }
     for (;;) {
-        pp::token_raw_next(p, &t);
+        if (expanded)
+            pp::token_expanded_next(p, &t);
+        else
+            pp::token_raw_next(p, &t);
         if (t.kind == lex::LexTokenEof)
             return false;
         if (t.kind == lex::LexTokenLeftParen)
@@ -622,13 +625,17 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
         break;
     case pp::PpBuiltinIsIdentifier:
         if (!pp::feature_argument_read(p, buf.data(), sizeof(buf), t->loc,
-                                       false))
+                                       false, false))
             return 1;
         pp::token_number_make(p, t, 1);
         break;
     default:
-        if (!pp::feature_argument_read(p, buf.data(), sizeof(buf), t->loc,
-                                       m->builtin != pp::PpBuiltinHasWarning)) {
+        /* (clang expands macros in the operand of these two alone) */
+        if (!pp::feature_argument_read(
+                p, buf.data(), sizeof(buf), t->loc,
+                m->builtin != pp::PpBuiltinHasWarning,
+                m->builtin == pp::PpBuiltinHasCppAttribute ||
+                    m->builtin == pp::PpBuiltinHasCAttribute)) {
             PP_ERROR(p, t->loc, "malformed feature test");
             return 1;
         }

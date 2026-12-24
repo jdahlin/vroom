@@ -13,6 +13,9 @@
 namespace cplusplus::sema2
 {
 
+/* Class::has_undestroyable_subobject, of the members declared so far */
+bool undestroyable_subobject(Class c);
+
 class ClassCompletion
 {
   public:

@@ -1,0 +1,5 @@
+sema2-extraneous-heads.cpp:4:1: error: extraneous template parameter list in template specialization or out-of-line template definition [temp.mem]
+sema2-extraneous-heads.cpp:5:1: error: extraneous template parameter list in template specialization or out-of-line template definition [temp.mem]
+sema2-extraneous-heads.cpp:6:1: error: extraneous template parameter list in template specialization or out-of-line template definition [temp.mem]
+sema2-extraneous-heads.cpp:7:37: error: extraneous template parameter list in alias template declaration [temp.mem]
+sema2-extraneous-heads.cpp:8:45: error: extraneous template parameter list in concept definition [temp.concept]

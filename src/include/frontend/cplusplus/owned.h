@@ -641,7 +641,7 @@ class Scratch
         OwnedArray<unsigned char> larger;
         larger.reserve(
             std::max({n, size_t{bytes.room()} * 2, size_t{first_room}}));
-        if (bytes.size())
+        if (!bytes.empty())
             memcpy(larger.extend(bytes.size()), bytes.data(), bytes.size());
         outgrown[grown++] = std::move(bytes);
         bytes = std::move(larger);

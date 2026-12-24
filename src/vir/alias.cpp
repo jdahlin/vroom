@@ -1,5 +1,6 @@
 /* Which accesses touch which bytes: include/vir/alias.h. */
 #include "vir-internal.h"
+#include "port/reserve.h"
 #include "vir/alias.h"
 
 namespace vir::alias
@@ -36,6 +37,19 @@ bool integer_constant(const vir::Function *f, uint32_t v, int64_t *value)
     return true;
 }
 
+uint32_t without_constants(const vir::Function *f, uint32_t v, uint64_t *offset)
+{
+    int64_t k = 0;
+
+    while (
+        (f->insns[v].op == vir::Op::Add || f->insns[v].op == vir::Op::Ptradd) &&
+        integer_constant(f, f->insns[v].b, &k)) {
+        *offset += static_cast<uint64_t>(k);
+        v = f->insns[v].a;
+    }
+    return v;
+}
+
 bool memset_zero_length(const vir::Function *f, const vir::Insn *in,
                         int64_t *length)
 {
@@ -64,7 +78,14 @@ bool slot_access(const vir::Function *f, const vir::Insn *in,
     return false;
 }
 
-void slots_escaping(const vir::Function *f, uint8_t *escaped)
+bool memcpy_length(const vir::Function *f, const vir::Insn *in, int64_t *length)
+{
+    return in->op == vir::Op::Memcpy &&
+           vir::alias::integer_constant(f, in->c, length) && *length > 0;
+}
+
+void slots_escaping(const vir::Function *f, uint8_t *escaped,
+                    bool copies_followed)
 {
     auto *g = const_cast<vir::Function *>(
         f); /* const_cast: the iterator only reads */
@@ -76,6 +97,8 @@ void slots_escaping(const vir::Function *f, uint8_t *escaped)
         bool address_only = in->op == vir::Op::Load ||
                             in->op == vir::Op::Store ||
                             vir::alias::memset_zero_length(f, in, &length);
+        const bool copy =
+            copies_followed && vir::alias::memcpy_length(f, in, &length);
         vir::OperandIterator it;
         uint32_t slot = 0;
         int64_t offset = 0;
@@ -83,13 +106,24 @@ void slots_escaping(const vir::Function *f, uint8_t *escaped)
         vir::operand_iterator_init(&it, g, in, false);
         for (const uint32_t *p = nullptr;
              (p = vir::operand_iterator_next(&it));) {
-            if (address_only && it.pos == 0)
+            if ((address_only && it.pos == 0) || (copy && it.pos <= 1))
                 continue;
             if (vir::alias::slot_address(f, *p, &slot, &offset) &&
                 slot < f->slot_count)
                 escaped[slot] = 1;
         }
     }
+}
+
+const uint8_t *slots_escaping(const vir::Function *f)
+{
+    thread_local uint8_t *escaped;
+
+    if (!escaped)
+        escaped = static_cast<uint8_t *>(
+            port::vreserve(VIR_MAX_SLOT, "vir: escaping slots"));
+    slots_escaping(f, escaped);
+    return escaped;
 }
 
 bool may_write(vir::Op op)

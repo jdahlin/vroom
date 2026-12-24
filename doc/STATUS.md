@@ -1,7 +1,7 @@
 # What vroom is and what it does today
 
-Reviewed 2026-12-24 at main `20d057578a`, module by module, by reading the code and
-running the suites on x86-64 Linux.  "How much was read" at the end says what this
+Reviewed 2026-12-24 at main `20d057578a`, module by module, by reading the code; the
+numbers and test results are of main `94116f7718` the same day, x86-64 Linux.  "How much was read" at the end says what this
 does not cover.  The first commit is from 2026-11-07.  Update this file when a module
 gains or loses something a user would notice.
 
@@ -32,16 +32,16 @@ Lines are source lines without tests.
 | `frontend/c` | 50,300 | C89 to C23, GNU extensions | maintained |
 | `frontend/cplusplus/parser`, `lexer` | 30,800 | C++ parser written against the standard's grammar | in use |
 | `frontend/cplusplus/sema` | 145,700 | the first C++ analysis, C++98 to C++26 | the default; to be replaced |
-| `frontend/cplusplus/sema2` | 158,900 | the second, with its own lowering; C++20 and later | `-fsema2` |
+| `frontend/cplusplus/sema2` | 172,700 | the second, with its own lowering; C++20 and later | `-fsema2` |
 | `frontend/cplusplus/{vir-build,emit}` | 27,500 | the first analysis's code and data | goes with it |
 | `frontend/cplusplus/abi` | 10,400 | Itanium and Microsoft names and layouts | in use |
 | `codegen/walk`, `codegen/vir` | 26,900 | C's walker; the VIR builder and pass pipeline | in use |
-| `vir` | 40,000 | VIR: format, verifier, interpreter, passes, register allocator | in use |
-| `arch/x64`, `arch/a64` | 29,000 / 23,000 | lowering, assembler, relocations | in use |
+| `vir` | 48,400 | VIR: format, verifier, interpreter, passes, register allocator | in use |
+| `arch/x64`, `arch/a64` | 33,300 / 23,200 | lowering, assembler, relocations | in use |
 | `as`, `obj`, `ld` | 24,500 | GNU assembler syntax, objects, the ELF linker | in use |
 | `platform/win`, `platform/darwin` | 11,900 | COFF and PE; Mach-O | in use |
 | `driver`, `diag` | 15,000 | clang's command line; diagnostics | in use |
-| `bin/vtest` | 63,300 | every test | in use |
+| `bin/vtest` | 64,700 | every test | in use |
 | `bin/vbuild` | 4,300 | a ninja that compiles in its own process | prototype to daily use |
 | `runtime` | 4,300 | `libvccrt.a` for MinGW | builds only with `-DVCC_WIN64=ON` |
 
@@ -77,13 +77,13 @@ judges them, by `-std=`:
 
 "We accept" is the column to read: programs clang rejects and vcc does not.
 
-**C++, `sema2`.**  Of clang's 1,017 C++20 runs 677 agree, 313 meet something not
-written yet and 27 are not parsed; none is wrong.  All 3,663 of our C++20 programs
-compile and run.  It does not stand alone yet: no debug information, no edition below
+**C++, `sema2`.**  Of clang's 1,017 C++20 runs 950 agree, 43 meet something not
+written yet and 24 are not parsed; none is wrong.  Of our 3,760 C++20 programs 3,759
+compile and run (`static-local-of-uncalled-function` is refused).  It does not stand alone yet: no debug information, no edition below
 C++20.  The list is in
 [PLAN-sema2-migration.md](PLAN-sema2-migration.md), "Switching".
 
-**In neither analysis:** modules and header units (they do not parse), code for coroutines, contracts, reflection.
+**In neither analysis:** importing a module or header unit and code for a module unit (sema2 parses and checks a module unit, the default analysis refuses it), code for coroutines, contracts, reflection.
 `std::format` and `std::println` compile with `sema2` only.
 
 ## Optimization
@@ -94,20 +94,20 @@ optimization of compiled programs, and `-fsanitize=` is accepted and ignored.
 
 ## Test results
 
-x86-64 Linux, `20d057578a`:
+x86-64 Linux, `94116f7718`:
 
 | Suites | Result |
 |---|---|
-| C: `vcc` -O0, `gcc` -O2, `tcc` -O2, `gcc-dg` -O0, `gcc-execute` | 568, 1,615, 105, 1,850, 120 pass; 36 expected failures in `gcc-dg` |
-| C++: `cxx-run` -O0 and -O2 | 3,776 and 3,786 pass; 10 expected failures at -O0 |
+| C: `vcc` -O0, `gcc` -O2, `tcc` -O2, `gcc-dg` -O0, `gcc-execute` | 570, 1,615, 105 pass; the last two at `20d057578a`: 1,850 and 120 pass, 36 expected failures in `gcc-dg` |
+| C++: `cxx-run` -O0 and -O2 | 3,873 and 3,883 pass; 10 expected failures at -O0 |
 | C++: `cxx-spec`, `cxx-mangle`, `cxx-mangle-unit`, `cxx-abi` | 590, 15, 45, 23 pass |
 | C++: `cxx-sema` | 4,955 as recorded (the record includes disagreements with clang, above) |
-| `sema2-programs`, `sema2-run` -O2, `sema2-claims` | 3,663, 3,663, 4,704 pass |
-| `sema2-run` -O0 | **24 of 3,663 fail**: symbols differ from clang's.  Not in CI |
-| VIR: `vir`, `vir-shape`, `vir-vectorize` | 633, 75, 4 pass |
+| `sema2-programs`, `sema2-run` -O2, `sema2-claims` | 3,759, 3,759, 4,802 pass; 1 program refused, as recorded |
+| `sema2-run` -O0 | **25 of 3,759 fail**: symbols differ from clang's.  Not in CI |
+| VIR: `vir`, `vir-shape`, `vir-vectorize`, `vir-slots` | 1,523, 84, 4, 44 pass |
 | `abi`, `eh`, `bitint`, `x86-intrinsics`, `builtin-consistency` | 44, 43, 76, 2,101, 2 pass; 2 expected failures in `bitint` |
-| `vas-obj`, `vlink-opts`, `vlink-dyn` | 222, 79, 48 pass; 1 expected failure in `vas-obj` |
-| `diag`, `debug-info` | 753, 20 pass |
+| `vas-obj`, `vlink-opts`, `vlink-dyn` | 226, 79, 48 pass; 1 expected failure in `vas-obj` |
+| `diag`, `debug-info` | 823, 20 pass |
 | `vtest --check all` | clean |
 
 Not run for this review: arm64, macOS, Windows, the sanitizer builds, fuzzing.
@@ -121,12 +121,13 @@ Always through vcpkg ports in `packages/` ([HOWTO-project-bringup.md](HOWTO-proj
 | PostgreSQL 18.6 | built at `-O2` with assertions; 663 regression and isolation tests pass (2026-12-24) |
 | V8 15.9.135 | all 2,079 C++ files with `sema2`; its `mjsunit`: 9,415 of 9,416 (2026-12-23) |
 | SQLite, FFmpeg, Stockfish, OpenTTD, nlohmann/json | ports exist; not rerun for this review |
-| Skia 2026-11-11 | its `dm` on the CPU: 2,205 unit tests and 1,064 drawings pass (2026-12-24); needs the C++ fixes of PR 1575; the port is PR 1577, with PostgreSQL's |
+| Skia 2026-11-11 | its `dm` on the CPU: 2,205 unit tests and 1,064 drawings pass (2026-12-24).  Speed against clang at the same level, 485 benchmarks, cycles: 1.07 times at `-O1`; an earlier round gave 0.90 at `-O0` and 1.46 at `-O2` (#1574) |
 
 ## What is most wrong
 
 All in [TODO.md](../TODO.md), "Review of 2026-12-24", with where and how each was
-confirmed.  First the ones that give a wrong result without a message:
+confirmed.  First the ones that give a wrong result without a message
+(#1580 fixes 1 to 3):
 
 1. `v++ -c a.c b.c` compiles only the last file and reports success.
 2. Linking for a target without a link step writes preprocessed text as the program.
@@ -135,8 +136,8 @@ confirmed.  First the ones that give a wrong result without a message:
 5. The x86-64 assembler cuts immediates and displacements that do not fit; `vlink` makes a program that uses `ifunc`
    print garbage.
 6. C++ ignores `#pragma GCC visibility`, `#pragma weak` and `#pragma redefine_extname`.
-7. `sema2`: valid programs do not link when a template is first used inside a discarded
-   statement or a defaulted comparison.
+7. `sema2`: a valid program does not link when a template's operator is first used by a
+   defaulted comparison.
 8. Wrong values in the debugger at `-O2 -g` after one arithmetic rewrite.
 
 Then valid programs that are refused, slow paths, and dead code.

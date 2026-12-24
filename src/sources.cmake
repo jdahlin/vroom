@@ -32,7 +32,7 @@ set(LEX_SRC frontend/lex/lex.cpp frontend/c/keywords.cpp)
 set(PP_SRC frontend/pp/dircache.cpp driver/declaration-cache.cpp)
 vcc_glob(vir_pass vir/pass/*.cpp)
 set(vir_SRC vir/opcode-table.cpp vir/vir.cpp vir/print.cpp vir/parse.cpp vir/verify.cpp
-  vir/slot-colouring.cpp vir/facts.cpp vir/layout.cpp vir/compact.cpp vir/dead-values.cpp vir/alias.cpp vir/edit.cpp vir/inline.cpp vir/known-bits.cpp vir/interpret.cpp vir/pass-list.cpp ${vir_pass})
+  vir/slot-colouring.cpp vir/facts.cpp vir/layout.cpp vir/compact.cpp vir/dead-values.cpp vir/alias.cpp vir/edit.cpp vir/inline.cpp vir/known-bits.cpp vir/byte-shuffle.cpp vir/interpret.cpp vir/pass-list.cpp ${vir_pass})
 set(VIRA_SRC vir/loops.cpp vir/register-allocation.cpp vir/register-allocation-check.cpp vir/debug-locations.cpp
   vir/register-allocation-print.cpp)
 set(obj_SRC obj/obj.cpp arch/a64/obj/fixup.cpp arch/x64/obj/fixup.cpp platform/linux/elf.cpp
@@ -65,7 +65,7 @@ set(cplusplus_SRC "")
 foreach(g frontend/cplusplus/*/*.cpp frontend/cplusplus/parser/*/*.cpp
           frontend/cplusplus/sema/*/*.cpp
           frontend/cplusplus/sema2/*/*.cpp frontend/cplusplus/sema2/*/*/*.cpp
-          frontend/cplusplus/sema/ext/*/*.cpp frontend/cplusplus/parser/ext/*/*.cpp
+          frontend/cplusplus/ext/*/*.cpp frontend/cplusplus/sema/ext/*/*.cpp frontend/cplusplus/parser/ext/*/*.cpp
           frontend/cplusplus/abi/*/*.cpp frontend/cplusplus/abi/*/*/*.cpp)
   vcc_glob(part ${g})
   list(APPEND cplusplus_SRC ${part})

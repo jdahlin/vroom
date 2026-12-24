@@ -106,6 +106,12 @@ Analysed<Sequence> ConversionSequenceRules::list_elements(Expression list,
 Analysed<Sequence> ConversionSequenceRules::list_object(Expression list,
                                                         Type to)
 {
+    /* ([over.best.ics]/2: a deleted constructor chosen is a conversion, ill-
+       formed when used) */
+    if (auto deleted = to.as_class()->default_constructor();
+        list.argument_count() == 0 && deleted && deleted->is_deleted() &&
+        !deleted->is_explicit() && !to.as_class()->is_aggregate())
+        return user_sequence(to, deleted);
     Diagnostics::Trap trap(context);
     InitializationRules initialization(
         context,
@@ -138,7 +144,7 @@ Analysed<Sequence> ConversionSequenceRules::list_object(Expression list,
 
 Analysed<Sequence> ConversionSequenceRules::list(Expression list, Type to)
 {
-    if (Checked made = complete_inspected(list.type(), to); !made)
+    if (Checked made = complete_inspected(list.type(), to, list.where()); !made)
         return made.failure();
     uint32_t count = list.argument_count();
     bool designated = false;

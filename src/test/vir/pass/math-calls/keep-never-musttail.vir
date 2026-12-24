@@ -1,0 +1,18 @@
+; FORMAT: diff
+-; PASSES: canon,math-calls
+-; CHANGES: no
+-; a tail call the program asks for stays one
+vir 1
+target x86_64-linux
+extern @sqrtf
+-sig %s = (f32) -> f32
+-func @f %s {
++sig %s0 = (f32) -> f32
++
++func @f %s0 {
+b0:
+  v0:f32 = param 0.0
+-  v1:f32 = call @sqrtf %s (v0) musttail
++  v1:f32 = call @sqrtf %s0 (v0) musttail
+  ret v1
+}

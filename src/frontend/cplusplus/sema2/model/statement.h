@@ -123,6 +123,7 @@ class Statement : public Handle<StatementIndex>
        for-range-declaration declares and the type it declares it with */
     Expression range() const;
     Variable range_variable() const;
+    bool range_awaits() const;
     Type range_declared_type() const;
     Statement then_statement() const;
     Optional<Statement> else_statement() const;

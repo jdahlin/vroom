@@ -14,6 +14,7 @@
 #include "../basic/name-lookup.h"
 #include "../initialization/initialization.h"
 #include "../template/templates.h"
+#include "../template/unexpanded-packs.h"
 
 namespace cplusplus::sema2
 {
@@ -211,10 +212,10 @@ Analysed<Expression> LambdaRules::captured(Location at, Declaration entity,
             entity.name());
         context.note(entity.where(), "'{}' declared here", entity.name());
         context.note(lambda.introducer, "lambda expression begins here");
-        if (lambda.outer && lambda.in_template)
-            return context.not_yet(lambda.introducer, "temp.inst",
-                                   "the instantiation of an ill-formed "
-                                   "lambda-expression");
+        /* (the body goes on) */
+        if (auto variable = entity.as_variable();
+            variable && !context.is_trapping())
+            return new (context) VariableName(at, *variable);
         return failed;
     }
     auto value = outside(at, entity, lambda);
@@ -260,9 +261,46 @@ bool LambdaRules::usable_in_constants(Variable variable, Location at)
     return value && *value;
 }
 
+/* [expr.prim.id.unqual]/2: whether "the type of a class member access
+   expression naming the non-static data member that would be declared for
+   such a capture in the closure object of the innermost such intervening
+   lambda-expression", one that captures `entity` by copy, is const */
+bool LambdaRules::const_copy(Declaration entity, LambdaBody &innermost)
+{
+    for (Optional<LambdaBody &> lambda = innermost; lambda;
+         lambda = lambda->outer) {
+        Declaration closure = lambda->closure;
+        if (closure.index().precedes(entity.index()) || !lambda->call)
+            return false;
+        bool copied = lambda->capture_default == CaptureDefault::Copy;
+        if (auto earlier = find(*lambda->closure.closure(), entity))
+            copied = earlier->kind.by_copy;
+        if (copied)
+            return lambda->call->object_qualifiers().const_;
+    }
+    return false;
+}
+
+/* whether `member`, a closure type's, is named in its lambda-expression's
+   head: none of the bodies being analysed, `lambda` the innermost, is its */
+static bool in_head(DataMember member, Optional<Context::LambdaBody &> lambda)
+{
+    Declaration closure = *Declaration(member).scope().owner();
+    bool head = true;
+    for (; lambda; lambda = lambda->outer)
+        head = head && !(Declaration(lambda->closure) == closure);
+    return head;
+}
+
 Analysed<Expression> LambdaRules::named(Location at, Declaration entity)
 {
     auto variable = entity.as_variable();
+    /* (an array whose initializer was in error has no bound) */
+    if (variable && variable->type().as_array() &&
+        !variable->type().as_array()->is_variable() &&
+        !variable->type().as_array()->has_bound())
+        if (context.refused(entity.scope(), entity.name()))
+            return Failed{Failure::Diagnosed};
     auto lambda = context.active_lambda();
     bool own =
         !lambda ||
@@ -271,10 +309,26 @@ Analysed<Expression> LambdaRules::named(Location at, Declaration entity)
           Declaration(lambda->closure).index().precedes(entity.index())));
     /* [expr.prim.id.unqual]/2: "naming it from outside of an unevaluated
        operand" alone captures the entity */
+    if (variable && !own && context.within.unevaluated > 0 &&
+        const_copy(entity, *lambda))
+        return new (context)
+            VariableName(at, *variable,
+                         VariableName::referred(variable->type())
+                             .qualified(CvQualifiers{.const_ = true}));
     if (variable && (own || context.within.unevaluated > 0))
         return new (context) VariableName(at, *variable);
     /* (an init-capture outside its lambda-expression's body: in its
        lambda-declarator) */
+    if (auto member = entity.as_data_member();
+        member && in_head(*member, lambda) && context.within.unevaluated > 0 &&
+        context.lambda_closure &&
+        context.lambda_closure->members() == entity.scope()) {
+        Type object = Type::of_class(*context.lambda_closure);
+        Expression pointer =
+            new (context) ThisPointer(at, context.pointer_to(object));
+        return ExpressionRules(context).data_member_access(
+            at, new (context) Indirection(at, pointer, object), *member, false);
+    }
     if (!lambda)
         return context.not_yet(at, "expr.prim.lambda.capture",
                                "an init-capture named in its "
@@ -340,6 +394,10 @@ LambdaRules::this_outside(Location at, Optional<LambdaBody &> outer,
 {
     if (outer)
         return captured_this(at, *outer);
+    if (ExpressionRules(context).this_in_default_argument())
+        return context.ill_formed(at, "expr.prim.lambda.capture",
+                                  "lambda expression in default argument "
+                                  "cannot capture any entity");
     Optional<Class> class_ = context.enclosing_initializer_class();
     CvQualifiers cv;
     if (enclosing) {
@@ -486,6 +544,8 @@ Checked LambdaRules::explicit_capture(const syntax::CaptureParts &parts,
     auto value = outside(at, entity, lambda);
     if (!value)
         return value.failure();
+    if (!parts.ellipsis)
+        left_to_expansion(context, *lambda.closure.closure(), *value);
     Analysed<Captured> held = Failed{Failure::Diagnosed};
     if (parts.reference)
         held = by_reference(at, *value, lambda.in_template);
@@ -532,7 +592,6 @@ Checked LambdaRules::init_capture(const syntax::CaptureParts &parts,
                                   "list",
                                   name);
     DeclarationRules declarations(context);
-    uint32_t immediate = context.pending_invocations.size();
     auto initial = declarations.placeholder_initializer(
         parts.identifier, parts.identifier, parts.initializer);
     if (!initial)
@@ -545,12 +604,8 @@ Checked LambdaRules::init_capture(const syntax::CaptureParts &parts,
         return context.ill_formed(parts.ellipsis, "temp.variadic",
                                   "pack expansion does not contain any "
                                   "unexpanded parameter packs");
-    /* (clang 23 accepts one that is no constant expression, later editions
-       do not) */
-    if (context.pending_invocations.size() != immediate)
-        return context.not_yet(at, "expr.const",
-                               "an immediate invocation without a value in an "
-                               "init-capture of a default member initializer");
+    if (!pack)
+        left_to_expansion(context, *lambda.closure.closure(), *initial);
     Type declared = Type::placeholder();
     if (parts.reference)
         declared = context.reference_to(declared, true);
@@ -621,7 +676,9 @@ Checked LambdaRules::captures(LambdaIntroducer written, LambdaBody &lambda)
        corresponding class scope" */
     bool local = lambda.outer || lambda.enclosing ||
                  context.enclosing_return_type() ||
-                 context.enclosing_initializer_class();
+                 context.enclosing_initializer_class() ||
+                 /* [impl.clang] */
+                 context.in_member_declarator;
     if (capture_default && !local)
         return context.ill_formed(capture_default, "expr.prim.lambda.capture",
                                   "non-local lambda expression cannot have a "

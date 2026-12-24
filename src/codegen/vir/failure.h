@@ -102,7 +102,6 @@ namespace codegen
     X(switch_lowering, "VIR lowering: switch")                                 \
     X(vector_fma_without_register,                                             \
       "VIR lowering: a vector fma without a free register")                    \
-    X(vector_select, "VIR lowering: select of vectors")                        \
     X(vector_compare_without_scratch,                                          \
       "VIR lowering: a vector compare without a scratch register")             \
     X(constant_remainder, "VIR lowering: a remainder of a constant")           \

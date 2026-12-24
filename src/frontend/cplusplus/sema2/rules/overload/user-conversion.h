@@ -8,6 +8,8 @@
 #pragma once
 
 #include "implicit-conversion-sequence.h"
+#include "../../model/index-set.h"
+#include "../../model/index-map.h"
 
 namespace cplusplus::sema2
 {
@@ -47,6 +49,9 @@ class UserConversionRules
         : context(context), direct(direct)
     {
     }
+    /* [dcl.init.ref]/5.4.1, [over.match.copy]: a reference's temporary, which
+       no explicit constructor makes, directly initialized or not */
+    bool by_converting_constructor = false;
     /* [over.match.copy]: an object of class `to` from `a`, of another
        class or of none */
     Analysed<UserConversion> to_class(Expression a, Type to);
@@ -89,6 +94,19 @@ class UserConversionRules
     best(const OwnedArray<ViableConversion> &candidates);
 
   private:
+    /* the base classes asked for theirs, each once however many paths lead
+       to it: those that have none, and the others' runs of `declared` */
+    struct BaseConversions {
+        struct Run {
+            uint32_t first = 0;
+            uint32_t count = 0;
+        };
+        IndexSet<DeclarationIndex> without;
+        IndexMap<Run> runs;
+        OwnedArray<Declaration> declared;
+    };
+    Checked visible(Class c, OwnedArray<Declaration> &out,
+                    BaseConversions &known);
     enum class Yields : uint8_t { Value, Lvalue, Rvalue };
     /* the conversion functions of `a`'s class that yield what a standard
        conversion sequence converts to `to`, appended to `candidates` */

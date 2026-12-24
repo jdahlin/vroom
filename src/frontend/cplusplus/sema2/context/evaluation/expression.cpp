@@ -173,6 +173,11 @@ Evaluated Evaluator::conversion(Expression e)
             return value(static_cast<uint64_t>(operand.value != 0));
         if (from == to && !e.type().is_enumeration())
             return operand;
+        if (is_address_number(operand.constant(), from)) {
+            if (context.width(to) == 64 && e.type().is_integral())
+                return operand;
+            return violated(Violation::None, e);
+        }
         /* [dcl.enum]/8: values of a negative one and one of 2^63 or more
            need M of 65 bits, which no 64-bit value models ([impl.clang]'s
            range wraps there): refused */
@@ -197,8 +202,12 @@ Evaluated Evaluator::conversion(Expression e)
              (e.operand().kind() == ExpressionKind::Call &&
               e.operand().called().name().is_allocation())))
             return cast_storage(e);
-        if (!casts_addresses())
+        if (!casts_addresses()) {
+            /* ([impl.clang]: an operand that is not known comes first) */
+            if (defining && !prvalue(e.operand()))
+                return {};
             return violated(Violation::CastFromVoid, e);
+        }
         break;
     /* /5.15: by the cast notation too; lowering's fold has the address */
     case ConversionKind::Pointer:
@@ -208,6 +217,20 @@ Evaluated Evaluator::conversion(Expression e)
     /* (an address is no number, but a null pointer's) */
     case ConversionKind::PointerToIntegral:
     case ConversionKind::IntegralToPointer: {
+        /* [impl.clang] -fms-compatibility: a pointer that is a number
+           (FIELD_OFFSET) is one */
+        if (!casts_addresses() && context.microsoft_compatible() &&
+            e.conversion() == ConversionKind::PointerToIntegral) {
+            Restore<EvaluationPurpose> as(purpose,
+                                          EvaluationPurpose::StaticData);
+            Evaluated operand = prvalue(e.operand());
+            Optional<uint64_t> number;
+            if (operand)
+                number = number_of(operand.address());
+            if (number)
+                return value(
+                    context.integral_value(*number, e.type().representation()));
+        }
         if (!casts_addresses())
             return violated(Violation::ReinterpretCast, e);
         Evaluated operand = prvalue(e.operand());
@@ -224,11 +247,8 @@ Evaluated Evaluator::conversion(Expression e)
         }
         /* [impl.clang]: what __builtin_constant_p folds keeps an address
            as a number, which the model does not */
-        if (operand.value != 0 && reads_floating) {
-            if (!probing)
-                return address_as_number(e.where());
-            return probed_cast(e, operand);
-        }
+        if (operand.value != 0 && reads_floating)
+            return address_as_number(e, operand);
         if (operand.value != 0)
             return violated(Violation::None, e);
         return value(0);
@@ -310,13 +330,26 @@ Evaluated Evaluator::binary(Expression e)
                            "a comparison of block pointers in a constant "
                            "expression");
     Evaluated left = prvalue(l);
-    if (!left)
-        return left;
+    if (!left) {
+        if (overlooked())
+            (void)prvalue(r);
+        return {};
+    }
     ConstantValue x = held(left, left_type);
     Evaluated right = prvalue(r);
     if (!right)
         return right;
     ConstantValue y = held(right, right_type);
+    if (is_address_number(x, left_type.representation()) ||
+        is_address_number(y, right_type.representation())) {
+        /* (an address plus a number is one more relocation) */
+        if (!probing && !folding() &&
+            (e.binary_operator() == BinaryOperator::Add ||
+             e.binary_operator() == BinaryOperator::Subtract))
+            return unsupported(e.where(), "expr.const",
+                               "arithmetic on an address as an integer");
+        return violated(Violation::None, e);
+    }
     if (e.binary_operator() == BinaryOperator::ThreeWay)
         return three_way(e, x, y);
     if (left_type.as_member_pointer() && right_type.as_member_pointer())
@@ -335,46 +368,48 @@ Evaluated Evaluator::binary(Expression e)
 /* [impl.clang]: __builtin_constant_p inside a constexpr function's
    evaluation asks of the operand with the call's objects; elsewhere the
    analysis has answered */
-/* [impl.clang]: an address converted to an integer, or back, in what
-   __builtin_constant_p speculates on: a number is the pointer of that number;
-   an address's number is kept as its value, which only the end of the probe
-   may tell apart from another (`address_cast`) */
-Evaluated Evaluator::probed_cast(Expression e, Evaluated operand)
+/* [impl.clang]: an address converted to an integer, or back, in what is
+   folded: a number is the pointer of that number; an address's number is
+   kept as its value, which no arithmetic is done on */
+Evaluated Evaluator::address_as_number(Expression e, Evaluated operand)
 {
-    if (e.conversion() == ConversionKind::IntegralToPointer)
+    if (e.conversion() == ConversionKind::IntegralToPointer) {
+        if (is_address_number(operand.constant(),
+                              e.operand().type().representation()))
+            return operand;
         return value(number_address(operand.value));
+    }
     if (auto number = number_of(operand.address()))
         return value(
             context.integral_value(*number, e.type().representation()));
-    if (address_cast && *address_cast != operand.value)
-        return address_as_number(e.where());
-    address_cast = operand.value;
+    if (context.width(e.type().representation()) < 64)
+        return violated(Violation::None, e);
+    address_numbers.append(operand.value);
     return value(operand.value);
 }
 
-Evaluated Evaluator::address_as_number(Location at)
+bool Evaluator::is_address_number(ConstantValue v, FundamentalType type) const
 {
-    return unsupported(
-        at, "expr.const",
-        "an address as a number in a __builtin_constant_p operand");
+    if (address_numbers.empty() || type == FundamentalType::None)
+        return false;
+    bool found = false;
+    for (uint64_t number : address_numbers)
+        found = found || number == v.low;
+    return found;
 }
 
-Evaluated Evaluator::probed_constant(Location at, Type type, uint64_t probed)
+bool Evaluator::probed_constant(Type type, ConstantValue probed) const
 {
-    if (address_cast && probed != *address_cast)
-        return address_as_number(at);
-    if (!address_cast && !type.as_pointer())
-        return value(1);
-    return value(static_cast<uint64_t>(
-        constant_pointer(ConstantAddress::from_value(probed))));
+    if (!type.as_pointer() && !is_address_number(probed, type.representation()))
+        return true;
+    return constant_pointer(ConstantAddress::from_value(probed.low));
 }
 
-/* [impl.clang]: whether __builtin_constant_p takes a pointer for a constant:
-   null, a number, or a string literal's first element */
 bool Evaluator::constant_pointer(ConstantAddress at) const
 {
     return number_of(at).has_value() ||
-           (at.base() == Base::StringLiteral && at.offset() == 0);
+           (at.base() == Base::StringLiteral && at.offset() == 0) ||
+           at.base() == Base::TypeInfo;
 }
 
 Evaluated Evaluator::probe(Expression e)
@@ -394,7 +429,6 @@ Evaluated Evaluator::probe(Expression e)
        integer kept */
     Restore<bool> folds(reads_floating, true);
     Restore<bool> speculative(probing, true);
-    Restore<Optional<uint64_t>> cast(address_cast, Optional<uint64_t>());
     Evaluated probed = prvalue(operand);
     memory.truncate(mark);
     if (!probed && failure.status == EvaluationStatus::Unsupported)
@@ -402,13 +436,8 @@ Evaluated Evaluator::probe(Expression e)
     /* (a pointer is one when it is to a string literal's first element or
        null) */
     bool known = probed.known;
-    if (known) {
-        Evaluated constant =
-            probed_constant(e.where(), operand.type(), probed.value);
-        if (!constant)
-            return constant;
-        known = constant.value != 0;
-    }
+    if (known)
+        known = probed_constant(operand.type(), probed.constant());
     /* [impl.clang]: a condition's: the code asks again, but of an operand
        with a side effect, which is no constant there either */
     bool writes = !probed && failure.violation == Violation::Modification;
@@ -425,7 +454,7 @@ Evaluated Evaluator::discard(Expression e)
             e.conversion() == ConversionKind::ToVoid)
             return discard(e.operand());
         if (e.kind() == ExpressionKind::Comma) {
-            if (Evaluated left = discard(e.left()); !left)
+            if (Evaluated left = discard(e.left()); !left && !overlooked())
                 return left;
             return discard(e.right());
         }
@@ -442,14 +471,7 @@ Evaluated Evaluator::discard(Expression e)
         }
         Type type = e.type();
         if (!type.as_class() && !type.as_array()) {
-            /* (an address's number, when nothing takes it, is not one the
-               probe must answer for) */
-            Optional<uint64_t> before = address_cast;
-            Evaluated made = prvalue(e);
-            if (e.kind() == ExpressionKind::Conversion &&
-                e.conversion() == ConversionKind::PointerToIntegral)
-                address_cast = before;
-            return made;
+            return prvalue(e);
         }
         if (folding())
             return violated(Violation::None, e);
@@ -584,6 +606,8 @@ Evaluated Evaluator::node(Expression e)
            to bool before) */
         if (e.type().as_pointer())
             return operand;
+        if (is_address_number(operand.constant(), e.type().representation()))
+            return violated(Violation::None, e);
         return operated(e,
                         context.unary_value(e.unary_operator(),
                                             held(operand, e.type()),
@@ -683,7 +707,7 @@ Evaluated Evaluator::node(Expression e)
             return shared;
         Evaluated condition = prvalue(e.condition());
         if (!condition)
-            return condition;
+            return either_arm(e);
         /* [impl.clang]: `__builtin_constant_p(e) ? e : other` folds e as
            the probe did */
         Expression chooses = e.condition().without_conversions();
@@ -696,7 +720,7 @@ Evaluated Evaluator::node(Expression e)
     }
     /* [expr.comma]/1: the left operand, then the right's value */
     case ExpressionKind::Comma: {
-        if (Evaluated left = discard(e.left()); !left)
+        if (Evaluated left = discard(e.left()); !left && !overlooked())
             return left;
         if (e.type().is_void() || e.type().as_class())
             return discard(e.right());

@@ -1,0 +1,23 @@
+sema2-member-lifetimes.cpp:15:19: error: reference member 'r' binds to a temporary object whose lifetime would be shorter than the lifetime of the constructed object [class.base.init]
+sema2-member-lifetimes.cpp:12:19: note: reference member declared here
+sema2-member-lifetimes.cpp:15:30: error: reference member 'x' binds to a temporary object whose lifetime would be shorter than the lifetime of the constructed object [class.base.init]
+sema2-member-lifetimes.cpp:13:14: note: reference member declared here
+sema2-member-lifetimes.cpp:15:37: error: reference member 'i' binds to a temporary object whose lifetime would be shorter than the lifetime of the constructed object [class.base.init]
+sema2-member-lifetimes.cpp:14:16: note: reference member declared here
+sema2-member-lifetimes.cpp:20:30: error: reference member 'n' binds to a temporary object whose lifetime would be shorter than the lifetime of the constructed object [class.base.init]
+sema2-member-lifetimes.cpp:19:16: note: reference member declared here
+sema2-member-lifetimes.cpp:24:5: error: reference member 'd' binds to a temporary object whose lifetime would be shorter than the lifetime of the constructed object [class.base.init]
+sema2-member-lifetimes.cpp:23:16: note: initializing field 'd' with default member initializer
+sema2-member-lifetimes.cpp:27:8: error: reference member 'd' binds to a temporary object whose lifetime would be shorter than the lifetime of the constructed object [class.base.init]
+sema2-member-lifetimes.cpp:28:16: note: initializing field 'd' with default member initializer
+sema2-member-lifetimes.cpp:31:10: note: in implicit default constructor for 'Implicit' first required here
+sema2-member-lifetimes.cpp:34:5: error: reference member 'd' binds to a temporary object whose lifetime would be shorter than the lifetime of the constructed object [class.base.init]
+sema2-member-lifetimes.cpp:35:16: note: initializing field 'd' with default member initializer
+sema2-member-lifetimes.cpp:37:11: note: in defaulted default constructor for 'Defaulted' first required here
+sema2-member-lifetimes.cpp:61:38: error: 'n' is a protected member of 'Object' [class.access]
+sema2-member-lifetimes.cpp:59:20: note: constrained by protected inheritance here
+sema2-member-lifetimes.cpp:9:9: note: member is declared here
+sema2-member-lifetimes.cpp:69:22: error: invalid use of 'this' outside of a non-static member function [expr.prim.this]
+sema2-member-lifetimes.cpp:40:21: error: reference member 't' binds to a temporary object whose lifetime would be shorter than the lifetime of the constructed object [class.base.init]
+sema2-member-lifetimes.cpp:39:14: note: reference member declared here
+sema2-member-lifetimes.cpp:42:16: note: in instantiation of member function 'Dependent::Dependent' requested here

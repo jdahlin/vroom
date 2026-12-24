@@ -92,14 +92,8 @@ bool Mangler::is_exempt(Declaration entity) const
         variable && variable->specialization())
         return false;
     /* (a structured binding declaration's variable has no name) */
-    if (auto variable = entity.as_variable();
-        variable && !variable->binding()) {
-        auto after = entity.scope().members_after(entity);
-        if (!(after.begin() == after.end()))
-            if (auto next = (*after.begin()).as_variable();
-                next && next->binding())
-                return false;
-    }
+    if (Context::is_bound_variable(entity))
+        return false;
     /* ([impl.clang]: a variable with abi tags is mangled) */
     return entity.scope().is_global() && !entity.declared_internal() &&
            tags_of(entity).names.empty();
@@ -224,6 +218,7 @@ void Mangler::type_name(Type of)
 
 void Mangler::symbol(Declaration entity)
 {
+    named_at = entity.where();
     if (auto variable = entity.as_variable();
         variable && variable->parameter_object()) {
         parameter_object_symbol(*variable);
@@ -238,7 +233,8 @@ void Mangler::symbol(Declaration entity)
     }
     if (is_exempt(entity)) {
         size_t length = 0;
-        const char *identifier = context.spelling(entity.name(), &length);
+        const char *identifier =
+            context.spelling(Context::symbol_name(entity), &length);
         common::buffer_append(out, identifier, length);
         return;
     }
@@ -376,8 +372,8 @@ bool Mangler::same_template_head(Closure a, Closure b) const
     auto y = b.call_operator()->as_template();
     if (!x || !y)
         return !x && !y;
-    Template first = x->origin();
-    Template second = y->origin();
+    Template first = x->constraints_written();
+    Template second = y->constraints_written();
     if (!same_constraint(first.requires_clause(), second.requires_clause()))
         return false;
     uint32_t i = 0;
@@ -446,12 +442,12 @@ void Mangler::closure_type_name(Closure closure)
             /* (an instantiation's parameters keep their pattern's
                type-constraints and requires-clause) */
             parameter.type_constraint =
-                generic->origin().parameter(i).type_constraint;
+                generic->constraints_written().parameter(i).type_constraint;
             template_param_decl(parameter);
         }
     /* [impl.clang]: its requires-clause after them */
     if (auto generic = closure.call_operator()->as_template())
-        if (auto clause = generic->origin().requires_clause()) {
+        if (auto clause = generic->constraints_written().requires_clause()) {
             Restore<bool> levels(in_constraint, true);
             writer.write(itanium::Terminal::QRequiresClause);
             expression(*clause);
@@ -636,7 +632,7 @@ void Mangler::specialization_encoding(Specialization specialization,
     Optional<Class> member_like;
     if (declared.friend_constraint_enclosing())
         member_like = declared.friend_of_instance();
-    if (of.origin().trailing_requires_clause() &&
+    if (of.constraints_written().trailing_requires_clause() &&
         (declared.friend_of_instance() || declared.is_befriended_pattern()))
         nested = true;
     if (nested) {
@@ -691,7 +687,10 @@ void Mangler::specialization_encoding(Specialization specialization,
     }
     /* [impl.clang]: a trailing requires-clause, Q <expression> after the
        function's type */
-    requires_clause(of.origin().trailing_requires_clause(), pattern);
+    Restore<bool> specialized(in_specialized_head,
+                              !(of.constraints_written() == of.origin()));
+    requires_clause(of.constraints_written().trailing_requires_clause(),
+                    pattern);
 }
 
 void Mangler::requires_clause(Optional<Expression> trailing, Function of)
@@ -850,7 +849,7 @@ Mangler::encoded_position(TemplateParameterPosition position) const
     /* (a pack is another parameter than one that is none) */
     TemplateParameterPosition encoded{.index = position.index,
                                       .pack = position.pack};
-    if (in_constraint)
+    if (in_constraint && !in_specialized_head)
         encoded.depth = position.depth;
     return encoded;
 }
@@ -913,7 +912,7 @@ bool Mangler::takes_parameters_of(Template parameter,
         context.equivalent_depths =
             Context::Depths{.a = parameter.depth(), .b = given.depth()};
     if (!same_constraint(parameter.requires_clause(),
-                         given.origin().requires_clause()))
+                         given.constraints_written().requires_clause()))
         return false;
     for (uint32_t i = 0; i < parameter.parameter_count(); i++) {
         TemplateParameter a = parameter.parameter(i);
@@ -1032,7 +1031,7 @@ void Mangler::dependent_unqualified(const Type::DependentNameParts &parts)
 void Mangler::written_args(Specialization written, uint32_t from,
                            uint32_t count)
 {
-    common::keep_min(count, written.argument_count());
+    common::keep_min(count, written.written_argument_count());
     writer.write(itanium::Terminal::ITemplateArgs);
     for (uint32_t i = from; i < count; i++) {
         TemplateArgument argument = written.argument(i);
@@ -1052,8 +1051,11 @@ void Mangler::template_args(Specialization specialization,
     /* (a member template's constraints are its declaration's in the class
        template, [temp.constr.decl]) */
     Optional<Template> declared;
-    if (constrained)
-        declared = constrained->origin();
+    Restore<bool> specialized(in_specialized_head, false);
+    if (constrained) {
+        declared = constrained->constraints_written();
+        in_specialized_head = !(*declared == constrained->origin());
+    }
     writer.write(itanium::Terminal::ITemplateArgs);
     for (uint32_t i = from; i < specialization.argument_count(); i++) {
         /* [impl.clang]: <template-arg> ::= Tk <type-constraint> <type>, of
@@ -1125,7 +1127,7 @@ void Mangler::concept_name(Specialization written)
     Template concept_ = written.of();
     Scope region = concept_.scope();
     bool any = false;
-    for (uint32_t i = 1; i < written.argument_count(); i++)
+    for (uint32_t i = 1; i < written.written_argument_count(); i++)
         any = any || written.argument(i).kind != TemplateArgumentKind::Pack ||
               written.elements(i).argument_count() != 0;
     bool nested = !is_std(region) && !region.is_global();
@@ -1198,6 +1200,10 @@ void Mangler::name(Declaration entity, Optional<Specialization> dependent)
     /* (a closure type of a default argument that no function scopes) */
     if (region.kind() == ScopeKind::FunctionParameters)
         region = region.namespace_or_block();
+    /* (the function a template declares, around a local entity that a
+       constraint in its body names) */
+    while (region.kind() == ScopeKind::TemplateParameters)
+        region = *region.enclosing();
     /* [impl.clang]: a constrained friend, "member-like"
        ([temp.friend]/9), is F <unqualified-name> of its class (a
        template's: specialization_encoding) */
@@ -1226,6 +1232,8 @@ void Mangler::name(Declaration entity, Optional<Specialization> dependent)
         variable && region.is_block() && variable->is_defined()) {
         function_scope(*region.function());
         unqualified_name(entity);
+        if (variable->storage_duration() == StorageDuration::Automatic)
+            return;
         if (uint32_t earlier = context.local_static_number(*variable))
             writer.discriminator(earlier - 1);
         return;
@@ -1316,6 +1324,8 @@ void Mangler::nested_name(Declaration entity,
         writer.write(itanium::Terminal::HExplicitObject);
     }
     Scope region = enclosing_region(entity);
+    if (region.is_template_parameters())
+        region = *region.enclosing();
     /* (a <template-prefix> written before stands for the whole of it) */
     if (auto with = written_specialization(entity, dependent);
         with && is_candidate(with->of())) {
@@ -1789,6 +1799,9 @@ void Mangler::unqualified_name_without_tags(Declaration entity)
             internal = pattern->declared_internal();
     if (internal && !entity.scope().in_unnamed_namespace())
         names_unit_local = true;
+    /* ([impl.clang]: one internal by its type alone is not named so) */
+    if (entity.is_without_linkage())
+        internal = false;
     if (entity.name().is_allocation()) {
         writer.write(allocation_name(entity.name()));
         return;
@@ -1820,10 +1833,13 @@ void Mangler::unqualified_name_without_tags(Declaration entity)
     /* [abi:mangle.name]: "<unqualified-name> ::= DC <source-name>+ E", the
        variable of a structured binding declaration: its bindings' names,
        declared after it */
-    if (entity.as_variable() && !entity.as_variable()->binding()) {
+    if (entity.as_variable() && !entity.as_variable()->binding() &&
+        !entity.as_variable()->held_binding()) {
         bool bindings = false;
         for (Declaration next : entity.scope().members_after(entity)) {
             auto variable = next.as_variable();
+            if (variable && variable->held_binding())
+                continue;
             if (!variable || !variable->binding())
                 break;
             if (!bindings)
@@ -1860,7 +1876,7 @@ void Mangler::unqualified_name_without_tags(Declaration entity)
                         "an unnamed class or enumeration in a mangled name");
         return;
     }
-    source_name(entity.name());
+    source_name(Context::symbol_name(entity));
 }
 
 /* the <type> of a conversion function's name; of a template's specialization
@@ -2142,6 +2158,12 @@ static itanium::Builtin builtin(FundamentalType which)
  */
 void Mangler::type(Type written)
 {
+    if (named_at && !is_encodable && !encodable(context, written)) {
+        context.not_yet(*named_at, "abi:mangling-type",
+                        "this type in a mangled name");
+        return;
+    }
+    Restore<bool> parts(is_encodable, true);
     CvQualifiers cv = written.qualifiers();
     bool qualified = cv.any() && !written.as_array();
     /* [abi:mangling-builtin]: Da is auto, Dc is decltype(auto) */
@@ -2399,6 +2421,11 @@ void Mangler::compound_type(Type written)
     /* [abi:mangling-type]: "<type> ::= u <source-name> [<template-args>]"
        (clang's, of a transformation) */
     if (auto made = written.as_transformation()) {
+        /* ([impl.clang]: a typeof as the decltype of its operand) */
+        if (made->which == TypeTransformation::Typeof) {
+            type(made->operand);
+            return;
+        }
         writer.write(itanium::Terminal::UVendorType);
         const char *keyword = type_transformation_name(made->which);
         writer.source_name(keyword, strlen(keyword));

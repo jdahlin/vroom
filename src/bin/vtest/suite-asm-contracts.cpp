@@ -107,12 +107,13 @@ long label_position(const char *text, const char *label)
 
 /* ---- switch-bitsets ---- */
 
-const std::array<const char *, 12> bitset_positive = {
-    "bs32",     "bs64",          "bs_negative", "bs_min",
-    "bs_umax",  "bs_u32",        "bs_ranges",   "bs_reverse",
-    "bs_first", "bs_no_default", "bs_selector", "bs_fallthrough"};
-const std::array<const char *, 5> bitset_negative = {
-    "bs_few", "bs_nonstacked", "bs_dense", "bs_wide", "bs_shared_default"};
+const std::array<const char *, 13> bitset_positive = {
+    "bs32",         "bs64",          "bs_negative", "bs_min",
+    "bs_umax",      "bs_u32",        "bs_ranges",   "bs_reverse",
+    "bs_first",     "bs_no_default", "bs_selector", "bs_fallthrough",
+    "bs_nonstacked"};
+const std::array<const char *, 4> bitset_negative = {
+    "bs_few", "bs_dense", "bs_wide", "bs_shared_default"};
 
 /* loop rotation can branch into the in-range arm instead of past it: that target before the shift and an
    out-of-range fallthrough ending in a return or a jump past the shift */

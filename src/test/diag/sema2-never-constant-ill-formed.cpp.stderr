@@ -1,0 +1,30 @@
+vcc: note: -fsema2: analysed what parsed, after syntax errors
+sema2-never-constant-ill-formed.cpp:15:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+sema2-never-constant-ill-formed.cpp:18:14: note: division by zero
+sema2-never-constant-ill-formed.cpp:27:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+sema2-never-constant-ill-formed.cpp:30:12: note: non-constexpr function 'run_time' cannot be used in a constant expression
+sema2-never-constant-ill-formed.cpp:26:5: note: declared here
+sema2-never-constant-ill-formed.cpp:36:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+sema2-never-constant-ill-formed.cpp:39:16: note: division by zero
+sema2-never-constant-ill-formed.cpp:49:15: error: constexpr constructor never produces a constant expression [dcl.constexpr]
+sema2-never-constant-ill-formed.cpp:49:36: note: non-constexpr constructor 'Plain' cannot be used in a constant expression
+sema2-never-constant-ill-formed.cpp:42:5: note: declared here
+sema2-never-constant-ill-formed.cpp:55:13: error: use of undeclared identifier 'undeclared' [basic.lookup.unqual]
+sema2-never-constant-ill-formed.cpp:53:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+sema2-never-constant-ill-formed.cpp:56:9: note: constexpr evaluation hit maximum step limit; possible infinite loop?
+sema2-never-constant-ill-formed.cpp:65:16: error: constexpr variable 'compared' must be initialized by a constant expression [dcl.constexpr]
+sema2-never-constant-ill-formed.cpp:65:34: note: comparison of addresses of potentially overlapping literals has unspecified value
+sema2-never-constant-ill-formed.cpp:69:16: error: constexpr variable 'with_another' must be initialized by a constant expression [dcl.constexpr]
+sema2-never-constant-ill-formed.cpp:69:36: note: comparison of addresses of potentially overlapping literals has unspecified value
+sema2-never-constant-ill-formed.cpp:72:20: error: use of undeclared identifier 'undeclared' [basic.lookup.unqual]
+sema2-never-constant-ill-formed.cpp:74:5: error: definition of variable with array type needs an explicit size or an initializer [dcl.array]
+sema2-never-constant-ill-formed.cpp:84:17: error: target of using declaration conflicts with declaration already in scope [namespace.udecl]
+sema2-never-constant-ill-formed.cpp:80:12: note: target of using declaration
+sema2-never-constant-ill-formed.cpp:78:21: note: conflicting declaration
+sema2-never-constant-ill-formed.cpp:86:14: note: in instantiation of template class 'Later<Named>' requested here
+sema2-never-constant-ill-formed.cpp:88:12: error: variable is not an enumerated type [enum.udecl]
+sema2-never-constant-ill-formed.cpp:91:14: error: the parameter for an explicitly-defaulted copy assignment operator must be an lvalue reference type [dcl.fct.def.default]
+sema2-never-constant-ill-formed.cpp:93:21: error: an attribute list cannot appear here
+   93 | namespace Misplaced [[deprecated]]
+      |                     ^
+1 error generated.

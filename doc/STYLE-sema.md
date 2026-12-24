@@ -282,6 +282,15 @@ all declarations of that name in declaration order. Scanning every member
 for each fresh name costs N(N−1)/2 visits for N distinct names, even if a
 hash table exists elsewhere.
 
+A question about a class that asks the classes of its members and bases goes
+into each class once, not once per member: `struct Ti { Tprev a, b; };` doubles
+the work at every level otherwise.  Record the answer in the class when it is
+stable at completion (`is_empty`, `is_structural`); where it is not, as with an
+exception specification that may not be instantiated yet, keep an `IndexSet`
+(`model/index-set.h`) of the classes met and record nothing.  A walk over base
+classes enters a virtual base once.  `vtest sema2-growth` holds each program shape
+to linear or quadratic growth: add the shape a new question walks.
+
 ## Use modern C++ where it enforces a contract
 
 Prefer defaulted equality when all fields participate, designated

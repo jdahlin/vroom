@@ -1,5 +1,6 @@
 sema2-instantiated-body-apart-ill-formed.cpp:7:60: error: calling 'g' with incomplete return type 'Inc' [expr.call]
 sema2-instantiated-body-apart-ill-formed.cpp:6:24: note: 'g' declared here
+sema2-instantiated-body-apart-ill-formed.cpp:10:9: note: while substituting deduced template arguments into function template 'h'
 sema2-instantiated-body-apart-ill-formed.cpp:16:12: error: call to consteval function 'k' is not a constant expression [expr.const]
 sema2-instantiated-body-apart-ill-formed.cpp:16:14: note: read of non-const variable 'z' is not allowed in a constant expression
 sema2-instantiated-body-apart-ill-formed.cpp:15:7: note: declared here

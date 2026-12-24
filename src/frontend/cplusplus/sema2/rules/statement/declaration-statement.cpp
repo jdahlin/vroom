@@ -23,6 +23,7 @@ StatementRules::declaration_statement(syntax::SimpleDeclaration written)
     Optional<Declaration> before = block.last();
     DeclarationRules declarations(context);
     uint32_t refusals = context.refusals();
+    uint32_t functions_before = context.block_functions.size();
     /* [ext:clang_vla] a typedef-name's bounds, which the variables' are
        not: evaluated where it is declared */
     BoundsCollector bounds(context);
@@ -45,28 +46,52 @@ StatementRules::declaration_statement(syntax::SimpleDeclaration written)
         else if (!type && (member.as_class() || member.as_enumeration()))
             type = member.index();
     }
+    /* (each specialization of a template declares its own) */
+    bool functions = context.block_functions.size() != functions_before;
+    if (functions &&
+        (type || context.block_functions.size() != functions_before + 1))
+        return context.not_yet(written, "temp.inst",
+                               "a block-scope function declaration of a "
+                               "dependent type with another declaration");
+    if (functions)
+        type = context.block_functions[functions_before];
+    if (functions && !declared.empty())
+        return context.not_yet(written, "temp.inst",
+                               "a block-scope function declaration of a "
+                               "dependent type with a variable");
     /* [dcl.constexpr]/3: the function-body shall not enclose "a definition
        of a variable of non-literal type" (clang's words) */
-    auto function = context.enclosing_function();
-    /* ([expr.prim.lambda.closure]/4: a lambda-expression not written
-       constexpr is then no constexpr function) */
-    Optional<Class> owner;
-    if (function)
-        owner = function->member_of();
-    auto lambda = context.active_lambda();
-    bool implied =
-        owner && owner->is_closure() && !(lambda && lambda->constexpr_);
-    if (function && !implied &&
-        function->constexpr_kind() != ConstexprKind::None &&
-        !context.has(LanguageFeature::NonLiteralConstexprVariables) &&
-        !function->is_templated())
-        for (Variable variable : declared)
-            if (!variable.type().is_dependent() && !is_literal(variable.type()))
-                return context.ill_formed(
-                    variable.where(), "dcl.constexpr",
-                    "variable of non-literal type '{}' cannot be defined in "
-                    "a constexpr function before C++23",
-                    variable.type());
+    bool editions = !context.has(LanguageFeature::NonLiteralConstexprVariables);
+    for (Variable variable : declared) {
+        if (!editions)
+            break;
+        /* ([ext:clang_later_edition_features]: "a variable of static or
+           thread storage duration" is a warning) */
+        if (variable.storage_duration() != StorageDuration::Automatic) {
+            const char *duration = "static";
+            if (variable.is_thread_local())
+                duration = "thread_local";
+            if (auto function = constexpr_function();
+                function &&
+                function->instantiation() == Instantiation::NotBegun)
+                context.extension_warning(
+                    variable.where(), "c++23-extensions",
+                    "definition of a {} variable in a constexpr function is a "
+                    "C++23 extension",
+                    duration);
+        }
+        if (variable.type().is_dependent() || is_literal(variable.type()))
+            continue;
+        if (auto function = constexpr_function();
+            function && !function->is_templated()) {
+            Function(*function).mark_non_literal_variable(context);
+            return context.ill_formed(
+                variable.where(), "dcl.constexpr",
+                "variable of non-literal type '{}' cannot be defined in "
+                "a constexpr function before C++23",
+                variable.type());
+        }
+    }
     if (typedef_bounds) {
         if (!declared.empty() || type)
             return context.not_yet(written, "ext:clang_vla",
@@ -77,6 +102,28 @@ StatementRules::declaration_statement(syntax::SimpleDeclaration written)
     }
     return new (context)
         DeclarationNode(context.location(written), declared, type);
+}
+
+void StatementRules::instantiated_in_lambda(Variable variable)
+{
+    if (!context.has(LanguageFeature::NonLiteralConstexprVariables) &&
+        !variable.type().is_dependent() && !is_literal(variable.type()))
+        (void)constexpr_function();
+}
+
+Optional<Function> StatementRules::constexpr_function()
+{
+    auto function = context.enclosing_function();
+    if (!function || function->constexpr_kind() == ConstexprKind::None)
+        return none_value;
+    Function analysed = *function;
+    auto owner = analysed.member_of();
+    auto lambda = context.active_lambda();
+    if (!owner || !owner->is_closure() || (lambda && lambda->constexpr_))
+        return analysed;
+    if (analysed.constexpr_kind() == ConstexprKind::Constexpr)
+        analysed.mark_not_constexpr(context);
+    return none_value;
 }
 
 /* [stmt.dcl]/1: an alias-declaration in a block, its typedef-name the

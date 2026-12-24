@@ -1,0 +1,39 @@
+sema2-constexpr-lambda-bodies.cpp:9:33: warning: use of this statement in a constexpr function is a C++23 extension [-Wc++23-extensions]
+sema2-constexpr-lambda-bodies.cpp:13:37: warning: definition of a static variable in a constexpr function is a C++23 extension [-Wc++23-extensions]
+sema2-constexpr-lambda-bodies.cpp:13:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+sema2-constexpr-lambda-bodies.cpp:13:37: note: control flows through the definition of a static variable
+sema2-constexpr-lambda-bodies.cpp:22:62: error: variable of non-literal type 'N' cannot be defined in a constexpr function before C++23 [dcl.constexpr]
+sema2-constexpr-lambda-bodies.cpp:34:15: error: constexpr variable 'm' must be initialized by a constant expression [dcl.constexpr]
+sema2-constexpr-lambda-bodies.cpp:34:19: note: non-constexpr function 'operator()' cannot be used in a constant expression
+sema2-constexpr-lambda-bodies.cpp:33:10: note: declared here
+sema2-constexpr-lambda-bodies.cpp:39:15: error: constexpr variable 'm' must be initialized by a constant expression [dcl.constexpr]
+sema2-constexpr-lambda-bodies.cpp:39:19: note: non-constexpr function 'operator()' cannot be used in a constant expression
+sema2-constexpr-lambda-bodies.cpp:38:10: note: declared here
+sema2-constexpr-lambda-bodies.cpp:43:39: warning: use of this statement in a constexpr function is a C++23 extension [-Wc++23-extensions]
+sema2-constexpr-lambda-bodies.cpp:48:43: warning: definition of a static variable in a constexpr function is a C++23 extension [-Wc++23-extensions]
+sema2-constexpr-lambda-bodies.cpp:48:10: error: constexpr function never produces a constant expression [dcl.constexpr]
+sema2-constexpr-lambda-bodies.cpp:48:43: note: control flows through the definition of a static variable
+sema2-constexpr-lambda-bodies.cpp:49:15: error: constexpr variable 'm' must be initialized by a constant expression [dcl.constexpr]
+sema2-constexpr-lambda-bodies.cpp:48:43: note: control flows through the definition of a static variable
+sema2-constexpr-lambda-bodies.cpp:59:15: error: constexpr variable 'm' must be initialized by a constant expression [dcl.constexpr]
+sema2-constexpr-lambda-bodies.cpp:59:19: note: non-constexpr function 'operator()' cannot be used in a constant expression
+sema2-constexpr-lambda-bodies.cpp:58:10: note: declared here
+sema2-constexpr-lambda-bodies.cpp:70:15: error: constexpr variable 'm' must be initialized by a constant expression [dcl.constexpr]
+sema2-constexpr-lambda-bodies.cpp:70:19: note: non-constexpr function 'operator()' cannot be used in a constant expression
+sema2-constexpr-lambda-bodies.cpp:69:10: note: declared here
+sema2-constexpr-lambda-bodies.cpp:76:15: error: constexpr variable 'm' must be initialized by a constant expression [dcl.constexpr]
+sema2-constexpr-lambda-bodies.cpp:76:19: note: non-constexpr function 'operator()' cannot be used in a constant expression
+sema2-constexpr-lambda-bodies.cpp:75:10: note: declared here
+sema2-constexpr-lambda-bodies.cpp:81:106: error: constexpr variable 'm' must be initialized by a constant expression [dcl.constexpr]
+sema2-constexpr-lambda-bodies.cpp:81:110: note: non-constexpr function 'operator()' cannot be used in a constant expression
+sema2-constexpr-lambda-bodies.cpp:81:48: note: declared here
+sema2-constexpr-lambda-bodies.cpp:87:15: error: constexpr variable 'm' must be initialized by a constant expression [dcl.constexpr]
+sema2-constexpr-lambda-bodies.cpp:87:19: note: non-constexpr function 'operator()' cannot be used in a constant expression
+sema2-constexpr-lambda-bodies.cpp:86:10: note: declared here
+sema2-constexpr-lambda-bodies.cpp:92:55: error: a member of a lambda should not be the target of a friend declaration [class.friend]
+sema2-constexpr-lambda-bodies.cpp:97:55: error: a member of a lambda should not be the target of a friend declaration [class.friend]
+sema2-constexpr-lambda-bodies.cpp:102:37: error: a member of a lambda should not be the target of a friend declaration [class.friend]
+sema2-constexpr-lambda-bodies.cpp:107:37: error: a member of a lambda should not be the target of a friend declaration [class.friend]
+sema2-constexpr-lambda-bodies.cpp:113:27: error: a member of a lambda should not be the target of a friend declaration [class.friend]
+sema2-constexpr-lambda-bodies.cpp:118:21: error: a 'decltype' specifier cannot be used in a declarative nested name specifier [dcl.meaning]
+sema2-constexpr-lambda-bodies.cpp:128:20: error: a 'decltype' specifier cannot be used in a declarative nested name specifier [dcl.meaning]

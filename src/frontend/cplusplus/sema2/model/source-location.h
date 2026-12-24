@@ -14,6 +14,7 @@ enum class SourceLocationKind : uint8_t {
     File,
     FileName,
     Function,
+    Signature, /* __builtin_FUNCSIG(), of -fms-extensions */
     Line,
     Column,
     Object, /* __builtin_source_location() */
@@ -22,6 +23,11 @@ enum class SourceLocationKind : uint8_t {
        the place it is written at */
     Func,
     PrettyFunction,
+    /* [impl.clang] -fms-extensions' __FUNCSIG__ and, of -fms-compatibility,
+       __FUNCTION__: the signature and the qualified name as Microsoft's
+       compiler spells them */
+    MicrosoftSignature,
+    MicrosoftFunction,
 };
 
 /* an expression the rules made as a builtin's value: a use of the default
@@ -35,15 +41,6 @@ struct SourceLocationUse {
     /* the function that place is in (an implicit constructor's: its
        class), none at namespace scope */
     Optional<DeclarationIndex> in;
-};
-
-/* a default member initializer as the constructor `of` uses it (none:
-   the implicit default constructor), its builtins naming the
-   constructor */
-struct BoundInitializer {
-    Optional<DeclarationIndex> of;
-    DeclarationIndex member;
-    ExpressionIndex value;
 };
 
 } // namespace cplusplus::sema2

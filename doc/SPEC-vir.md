@@ -244,7 +244,11 @@ instruction. Constants are never in a block and have no position in time.
 6.1 Memory is a set of disjoint **objects**, each an array of concrete bytes:
 the function's slots (one instance per activation), the objects behind
 symbols, and everything else ("outside memory": heap, other frames, device
-memory). Uninitialized bytes are unspecified but fixed (R1).
+memory). Uninitialized bytes are unspecified but fixed (R1): a value that
+was loaded is one value for all its readers.  Two loads of a byte of a slot that nothing
+has written may give different values, since a pass may choose a value for such a byte
+where it replaces a load (`promote` and
+`pair-loads` choose 0, and `pair-loads` for the upper half of a vector the lower half) and leave another load.
 
 6.2 An access is a `load`, `store`, `memcpy`, `memset`, atomic operation,
 `va_start`, `va_arg`, or the accesses a call or asm performs. An access outside
@@ -465,10 +469,13 @@ Lane 0 is at the lowest address.
 field is the lane's, and its alignment is at least the lane's, never 16 by
 default.
 7.5.1a `i16x8` (eight 16-bit lanes) is a vector type of `load`, `store`,
-`vsplat` (of an `i32`, its low half), `add`, `sub`, `and`, `or`, `xor`
-and `vicmp` only, and the result of an `asm` or of a `proj` of one (an
+`vsplat` (of an `i32`, its low half), `add`, `sub`, `and`, `or`, `xor`,
+`vicmp`, `udiv`, `umulhi` (the high 16 bits of each product) and `lshr` (every
+lane by one constant `i32` below 16) only, and the result of an `asm` or of a `proj` of one (an
 `int16x8_t` output of `<arm_neon.h>`'s asm); its `load` and `store` have
-width 2.  There is no 16-bit scalar.
+width 2.  There is no 16-bit scalar.  `udiv` of a lane that is zero is
+undefined; no lowering has it: the required x86-64 row `lane-division` makes
+products, or divisions lane by lane, of it.
 
 7.5.1c `i64x4` is 256 bits, x86-64 with AVX2: the type of `load`, `store`,
 block parameters and `x86` (whose instruction is then the VEX form on `ymm`
@@ -481,6 +488,8 @@ have an `i16x8` result: a word instruction on 16-bit lanes (`psubusw`, the
 vectorizer's unsigned saturating difference, `m >= w ? m - w : 0`).  `x86dot a, b, c`
 (`i64x8`, AVX-512 VNNI) is `vpdpbusd`: each dword of `a` plus the four
 products of the unsigned bytes of `b` and the signed bytes of `c`.
+Its flag 32 is `vpermi2d`: each dword of the result is the dword of `b` and
+`c`, one after the other, that the low 5 bits of `a`'s name.
 `prefetch a, b` (x86-64) prefetches the line at `a`; `b` is 0 to 3 for
 `prefetchnta`, `t2`, `t1`, `t0`, 4 for `prefetchw`.  It writes nothing and
 is never removed.
@@ -503,13 +512,20 @@ any vector type, I(V) the integer and F(V) the float vector of V's lane width.
 | 73 | `vseries` | integer V | - | - | - | P | Lanes 0, 1, 2, ... |
 | 74 | `vicmp.cc` | integer V | V | V | - | P | `icmp`'s codes per lane: -1 or 0 |
 | 75 | `vfcmp.cc` | integer V | F(V) | F(V) | - | P | `fcmp`'s codes per lane: -1 or 0 |
-| 76 | `vbitsel` | V | I(V) | V | V | P | Per bit: `a` set takes `b`, clear takes `c` |
+| 76 | `vbitsel` | V, or `i64x4`/`i64x8` where the target has them | I(V) | V | V | P | Per bit: `a` set takes `b`, clear takes `c` |
 | 77 | `vs2f` | float V | I(V) | - | - | P,F | Signed lanes to float of the same width |
 | 78 | `vrev` | V | V | - | - | P | The lanes in reverse order |
 | 79 | `vreduce` | `i32` `i64` | the vector of such lanes | - | - | P | The lanes' wrapping sum |
 | 87 | `vinsert` | V | V | lane type | lane immediate | P | Replace lane `c` of `a` with `b` |
 | 88 | `vextract` | lane type | V | lane immediate | - | P | Extract lane `b` of `a` |
 | 108 | `x87` | V, i32, i64, f32, f64 | ptr | v | code | R W | An x87 instruction on the 16-byte objects at `a` (and `b`): 7.6.3 |
+| 111 | `vshuffle` | 16-byte V | V | V | list | P | x86-64: `vshuffle a, b, n0, ..., n15`: byte i is byte `n` of `a` (0-15) or `b` (16-31), or zero (32); the choices in `extra` from `c`, 4 to a word.  Only what `vir/byte-shuffle.h` classifies can be lowered; the `lane-moves` pass makes no other |
+| 112 | `vjoin` | `i64x4`, `i64x8` | V of half the size | V of half the size | - | P | x86-64: the vector whose low half is `a` and whose high half is `b`.  The `pair-loads` pass makes it |
+| 113 | `vhalf` | 16-byte V, `i64x4` | the vector of twice the size | half immediate | - | P | x86-64: the low (`b` 0) or high (`b` 1) half of `a`, of any lanes |
+| 114 | `fmin` | `f32`, `f64` | T | T | - | P F | x86-64: `a < b ? a : b`: `b` where the two are equal (0.0 and -0.0) or unordered.  The `float-extremes` pass makes it |
+| 115 | `fmax` | `f32`, `f64` | T | T | - | P F | x86-64: `a > b ? a : b`, `b` likewise |
+| 110 | `vconst` | V, `i64x4`, `i64x8` | list | - | - | P | x86-64: a constant vector, `vconst w0, w1, ...`: its 32-bit words, low first, 4, 8 or 16 of them in `extra` from `a`.  Loaded from read-only data; the `vector-constants` pass makes it |
+| 116 | `umulwide` | multi | v:i64 | v:i64 | - | P | x86-64: the unsigned 128-bit product, `proj 0` its low half and `proj 1` its high one, right behind it.  `wide-products` makes it of a `mul` and a `umulhi` of the same two values |
 | 109 | `rotl` | i32 i64 | v:T | v:T | - | P | `a` rotated left by `b` modulo the width.  `rotate-form` makes it with a constant `b` in 1 .. width - 1, all the x86-64 lowering takes (arm64 has no lowering yet) |
 | 94 | `x86` | V | v | v | code | P | An x86 instruction on `a` and `b` (a unary one reads `a`): `c` names it (bits 0-11 the mnemonic, 12 from the builtin table, 13 an immediate, 14 unary, 16-23 the immediate). Pure: it reads no memory and no state |
 

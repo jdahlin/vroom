@@ -21,6 +21,10 @@ StatementRules::statement_expression(ParenthesizedOrThis written)
     while (region && region->kind() != ScopeKind::FunctionParameters &&
            region->kind() != ScopeKind::Namespace)
         region = region->enclosing();
+    if (context.within.in_default_argument && !context.active_lambda())
+        return context.ill_formed(at, "ext:gnu_statement_expressions",
+                                  "default argument may not use a GNU "
+                                  "statement expression");
     if (!region || region->kind() == ScopeKind::Namespace)
         return context.ill_formed(at, "ext:gnu_statement_expressions",
                                   "statement expression not allowed at file "
@@ -34,7 +38,8 @@ StatementRules::statement_expression(ParenthesizedOrThis written)
     return block_expression(at, *body);
 }
 
-Expression StatementRules::block_expression(Location at, Statement block)
+Expression StatementRules::block_expression(Location at, Statement block,
+                                            bool dependent)
 {
     Type type = Type::fundamental(FundamentalType::Void);
     Optional<Statement> last;
@@ -43,7 +48,7 @@ Expression StatementRules::block_expression(Location at, Statement block)
     if (last && last->kind() == StatementKind::Expression && last->operand() &&
         (last->operand()->is_prvalue() || last->operand()->is_type_dependent()))
         type = last->operand()->type();
-    return new (context) StatementExpressionNode(at, block, type);
+    return new (context) StatementExpressionNode(at, block, type, dependent);
 }
 
 /* GCC manual 6.1: "The last thing in the compound statement should be an

@@ -70,6 +70,9 @@ class Variable : public Declaration
        denotes: part of the object of a variable before it, no object of its
        own */
     Optional<Expression> binding() const;
+    /* ... /4: of the variable one element of a tuple-like class is held in,
+       the structured binding that names it, declared right after it */
+    Optional<Variable> held_binding() const;
     /* [basic.def]: where it is defined (where(): first declared) */
     Location definition_where() const;
     /* [dcl.init]: the value its initializer gives it; none: it is

@@ -6,6 +6,7 @@
  *
  * and [except.spec]/6, which expressions are potentially-throwing.
  */
+#include "../class/defaulted-comparison.h"
 #include "../../context/exception-specification.h"
 #include "../../context/restore.h"
 #include "expressions.h"
@@ -100,6 +101,15 @@ ExpressionRules::noexcept_expression(NoexceptExpression written)
     auto operand = expression(written_operand);
     if (!operand)
         return operand.failure();
+    /* (the exception specification of a defaulted comparison is its
+       definition's: [except.spec]/11) */
+    Expression called = *operand;
+    while (called.kind() == ExpressionKind::Unary ||
+           called.kind() == ExpressionKind::Conversion)
+        called = called.operand();
+    if (called.kind() == ExpressionKind::Call ||
+        called.kind() == ExpressionKind::MemberCall)
+        ComparisonRules::needed(context, called.called(), operand->where());
     /* [impl.clang] -Wunevaluated-expression: an effect the unevaluated
        operand does not have */
     if (temporary_effects(*operand).side_effects)
@@ -157,7 +167,7 @@ Analysed<Type> ExpressionRules::needed_type(Location at, Function named)
     if (Checked known = TemplateRules(context).exception_needed(named); !known)
         return known.failure();
     ExceptionState state = named.parameters().exception_state();
-    if (state != ExceptionState::Known && state != ExceptionState::Dependent)
+    if (!exception_state_usable(state) && state != ExceptionState::Dependent)
         return exception_unknown(at, named);
     return context.type_of(named);
 }

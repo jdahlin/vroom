@@ -120,6 +120,33 @@ subclauses or rejected in its rules, and `sema2-run` passes at `-O0` and
 | with vector types | | 2,067 of 3,315 | 7 | 382 of 978 | |
 | with classes, lambdas, templates and names (thread_local, attributes) | | 2,790 of 3,356 | 2 | 503 of 978 | 3,191 |
 | 2026-12-23, with R1-R20 (the remaining programs) | | 3,429 of 3,429 | 0 | 660 of 1,017 | 2,391 |
+| 2026-12-23, with module units | | | | 689 of 1,017 | 2,104 |
+| 2026-12-23, with defaulted comparisons | | | | 699 of 1,017 | 2,046 |
+| 2026-12-23, with undefined used entities, static tuple bindings | | | | 736 of 1,017 | 1,721 |
+| 2026-12-24, with construct_at, _Generic, unexpanded packs, declaration rules | | | | 752 of 1,017 | 1,685 |
+| 2026-12-24, structured bindings of nothing, `for co_await`, expansions a placeholder is deduced from, `-Wkeyword-macro`, exception specifications of named specializations | | | | 763 of 1,017 | 1,716 |
+| 2026-12-24, with clang's check of never-constant functions, string literals evaluated twice, recovery after failed initializers | | | | 768 of 1,017 | 1,716 |
+| 2026-12-24, qualified pseudo-destructors, layout-compatible unions, constrained non-generic lambdas, template arguments that name union members, unnamed classes' linkage | | | | 787 of 1,017 | 1,590 |
+| 2026-12-24, enumerations defined outside their namespace, reference-temporary traits of conversions, init-captures in the lambda-declarator, atomic placeholders | | | | 798 of 1,017 | 1,501 |
+| 2026-12-24, unsatisfied assignability constraints explained, unresolved names compared by what they find, lambdas whose body no constexpr function has, friends and declarators qualified by decltype | | | | 806 of 1,017 | 1,487 |
+| 2026-12-24, with #1573 and #1579 (redeclarations and specializations, lambdas in signatures, constraints, immediate functions, inherited constructors, clang's DR tests; the list is in #1573) | | 3,759 of 3,760 | 0 | 950 of 1,017 | 325 |
+
+Module units (`rules/module/export-declaration.cpp`): the parser recognizes
+the module-keyword and import-keyword, and sema2 has the rules of
+[module.unit], [module.interface] and what [basic.link] says of a named
+module.  vcc writes and reads no compiled module interfaces, so an import, and
+an implementation unit's implicit one, is clang's "module not found"; the code
+of a module unit refuses (its names' mangling carries the module's, and it has
+an initializer of its own).
+
+Defaulted comparisons (`rules/class/defaulted-comparison.cpp`): a `<=>` of
+any return type but a reference; one whose definition is ill-formed is an
+error at its first use; one defaulted after its first declaration, a class
+template's member among them; one declared before its class; the implicit
+`==` of a `<=>` that is virtual or overrides.  Left, each refused: a
+reference return, an ill-formed virtual one, an ill-formed subobject
+comparison under `auto`, and the constant evaluation of one declared again
+after its class (clang 23 calls it undefined, a FIXME of its own).
 
 M10's coroutines came after M5 (`rules/declaration/coroutine-definition.cpp`):
 the analysis only, as in the old one; lowering refuses a coroutine's code, and
@@ -130,14 +157,16 @@ type, `clang::musttail`, `clang::code_align`, register variables.
 
 ## Where it stands (2026-12-24)
 
-- **Results**, x86-64 Linux: `vtest sema2` 677 of 1,017 agree, 313 not yet, 27 not
-  parsed, 0 wrong, 0 crash, 2,169 refusals; all 3,663 programs compile, and
-  `sema2-run -O 2` passes; `sema2-run -O 0`, which also compares symbols with
-  clang's, fails 24; `sema2-claims` 4,704 files, 0 differ.
-- **The refusals** by subclause: [dcl.pre] 227, [expr.const] 190,
-  [dcl.attr.grammar] 145, [lex.name] 144, [basic.scope.param] 89,
-  [module.interface] 65, [dcl.fct.def.coroutine] 63.
-- **Whole features missing**: modules; code for coroutines (they are analysed);
+- **Results**, x86-64 Linux: `vtest sema2` 950 of 1,017 agree, 43 not yet, 24 not
+  parsed, 0 wrong, 0 crash, 325 refusals; 3,759 of 3,760 programs compile
+  (`static-local-of-uncalled-function` is refused), and `sema2-run -O 2` passes;
+  `sema2-run -O 0`, which also compares symbols with clang's, fails 25;
+  `sema2-claims` 4,802 files, 0 differ.
+- **The refusals** by subclause: [expr.const] 81, [dcl.attr.grammar] 63,
+  [ext:gnu_vector_size] 55, [ext:gnu_attributes] 12, [ext:clang_vla] 11,
+  [lex.name] 10, [namespace.udecl] 9.
+- **Whole features missing**: compiled module interfaces, so every import, and code for
+  module units; code for coroutines (they are analysed);
   function multiversioning; `_BitInt` over 128 bits; blocks; structured exception
   handling; on the Microsoft target exceptions and dynamic `thread_local`.
 - **The inventory**: 489 rows ported, 379 replaced, 395 partial, 182 missing, 40
@@ -685,8 +714,8 @@ sema2 becomes the default when all of this holds; then sema1 (`sema/`, `emit/`,
 |---|---|
 | **Debug information**: `-g` gives what the old path gives (PLAN-debuginfo.md) | a function and one line row; no locals, no types.  Not started |
 | **Editions**: C++11 to C++26 in sema2, or a written decision to keep some on sema1 | C++20 and later; an older edition, and a command without `-std=`, is an error.  **No decision** |
-| `vtest cxx-run` and `cxx-sema` give at least sema1's results with `-fsema2` | C++20 programs: all.  clang's tests: 677 of 1,017 |
-| `sema2-run` at `-O0` and `-O2` and `sema2-claims` pass in CI | not in CI; 24 symbol differences at `-O0` |
+| `vtest cxx-run` and `cxx-sema` give at least sema1's results with `-fsema2` | C++20 programs: all.  clang's tests: 950 of 1,017 |
+| `sema2-run` at `-O0` and `-O2` and `sema2-claims` pass in CI | not in CI; 25 symbol differences at `-O0` |
 | The packages of `packages/` build and run | V8 does; the others not recorded |
 | Compile time and peak memory at most sema1's on Stockfish and OpenTTD | Skia's files: 1,209 G instructions against 1,103 G (2026-12-23) |
 | The Microsoft target: names, layout with virtual bases, exceptions | Itanium names and layout there |

@@ -1366,6 +1366,9 @@ AnalysisResult SemanticAnalysis::predefined_name(TokenIndex t,
     PredefinedNameForm form = PredefinedNameForm::Func;
     OwnedBuffer spelling;
     tokens.spelling(t, spelling.get());
+    if (spelling.size() == 11)
+        return not_supported_because(current_declaration, "ext.clang",
+                                     "__FUNCSIG__");
     if (spelling.size() == 12)
         form = PredefinedNameForm::Function;
     if (spelling.size() == 19)

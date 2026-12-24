@@ -1,4 +1,4 @@
-sema2-explicit-instantiation-forms.cpp:5:10: error: an explicit instantiation cannot have a definition [temp.explicit]
+sema2-explicit-instantiation-forms.cpp:5:10: error: explicit template instantiation cannot have a definition [temp.explicit]
 sema2-explicit-instantiation-forms.cpp:10:10: error: explicit instantiation of the non-templated type 'C::B' [temp.explicit]
 sema2-explicit-instantiation-forms.cpp:21:21: error: a constructor's declarator-id shall not be a template-id [class.ctor]
 sema2-explicit-instantiation-forms.cpp:25:21: error: explicit instantiation declaration of 'internal', which has internal linkage [temp.explicit]

@@ -11,10 +11,10 @@ namespace vir
 {
 
 struct LoopFinder {
-    vir::Function *f;
-    uint32_t *in_loop,
-        *queue; /* per block: the stamp of the loop it is in; the loop's blocks */
-    uint32_t stamp;
+    vir::Function *f = nullptr;
+    /* per block: the stamp of the loop it is in; the loop's blocks */
+    uint32_t *in_loop = nullptr, *queue = nullptr;
+    uint32_t stamp = 0;
 
     bool dominates(uint32_t a, uint32_t b) const
     {

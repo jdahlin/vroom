@@ -125,6 +125,36 @@ uint32_t Editor::copy(uint32_t old)
     return v;
 }
 
+/* the address k bytes past base, made at the end of the open block */
+uint32_t address_past(vir::Editor &ed, uint32_t base, int64_t k, uint32_t at)
+{
+    const vir::Insn x = ed.f->insns[base];
+
+    if (!k)
+        return base;
+    if (x.op == vir::Op::Slotaddr) {
+        uint64_t offset =
+            (static_cast<uint64_t>(x.c) << 32 | x.b) + static_cast<uint64_t>(k);
+        return ed.insert(vir::Insn{.op = vir::Op::Slotaddr,
+                                   .type = vir::Type::Ptr,
+                                   .a = x.a,
+                                   .b = static_cast<uint32_t>(offset),
+                                   .c = static_cast<uint32_t>(offset >> 32)},
+                         at);
+    }
+    uint32_t displacement = ed.insert(
+        vir::Insn{.op = vir::Op::Iconst,
+                  .type = vir::Type::I64,
+                  .b = static_cast<uint32_t>(k),
+                  .c = static_cast<uint32_t>(static_cast<uint64_t>(k) >> 32)},
+        at);
+    return ed.insert(vir::Insn{.op = vir::Op::Ptradd,
+                               .type = vir::Type::Ptr,
+                               .a = base,
+                               .b = displacement},
+                     at);
+}
+
 uint32_t Editor::insert(vir::Insn y, uint32_t at)
 {
     return append(y, location_of(at));

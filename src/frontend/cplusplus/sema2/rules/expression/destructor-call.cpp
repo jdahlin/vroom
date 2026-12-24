@@ -42,9 +42,10 @@ ExpressionRules::destructor_call(PostfixOperationCall written,
         return object.failure();
     Expression glvalue = *object;
     if (access.op().is(PreprocessingOpOrPunc::Arrow)) {
-        if (glvalue.type().as_class())
-            return context.not_yet(access.op(), "over.ref",
-                                   "operator-> of a class");
+        object = arrow_operand(context.location(access.op()), glvalue);
+        if (!object)
+            return object.failure();
+        glvalue = *object;
         if (!glvalue.is_type_dependent()) {
             auto pointer = InitializationRules(context).pointer_value(glvalue);
             if (!pointer)
@@ -72,6 +73,24 @@ ExpressionRules::destructor_call(PostfixOperationCall written,
              context.lookup_in(c->members(), context.name(name.type)))
             if (auto alias = d.as_type_alias())
                 named = *alias;
+    /* ... and a member template's, T of ~T<int> */
+    if (c && !named && !name.type.is_token() &&
+        SimpleTemplateId::accepts(name.type.kind())) {
+        SimpleTemplateId id(name.type);
+        SyntaxElement written_name = id.template_id().name();
+        Optional<Template> member;
+        if (written_name.is_identifier())
+            for (Declaration d :
+                 context.lookup_in(c->members(), context.name(written_name)))
+                if (auto t = d.as_template())
+                    member = t;
+        if (member) {
+            auto type = DeclarationRules(context).template_id_type(id, *member);
+            if (!type)
+                return type.failure();
+            named = *type;
+        }
+    }
     /* [basic.lookup.classref]/3: the name of a specialization's template is
        its injected-class-name, found in the class wherever the call is */
     if (!named && !name.qualifier) {
@@ -97,33 +116,62 @@ ExpressionRules::destructor_call(PostfixOperationCall written,
                 context.name(template_name), template_name);
             if (!visible)
                 return visible.failure();
-            if (name.type.is_identifier() || visible->empty())
+            if (name.type.is_identifier() || visible->empty()) {
                 named = destroyed.unqualified();
+            } else if (!visible->first()->as_template() && c) {
+                auto type = DeclarationRules(context).template_id_type(
+                    SimpleTemplateId(name.type), *of);
+                if (!type)
+                    return type.failure();
+                named = *type;
+            }
         }
     }
     /* (a pseudo-destructor's I::~I names the scalar type twice, of an
        object that is one or is still dependent) */
     bool twice = false;
-    if (name.qualifier && name.type.is_identifier()) {
+    SyntaxElement last;
+    if (name.qualifier) {
         ScratchFrame<SyntaxElement> levels(context.scratch);
         (void)syntax::nested_name_components(name.qualifier, &levels);
-        twice = levels.size() == 1 && levels[0].is_identifier() &&
-                context.name(levels[0]) == context.name(name.type);
+        last = levels.back();
+        twice = levels.size() == 1 && last.is_identifier() &&
+                name.type.is_identifier() &&
+                context.name(last) == context.name(name.type);
     }
     bool scalar = glvalue.type().is_scalar();
-    if (name.qualifier && scalar && !twice)
-        return context.not_yet(name.type, "basic.lookup.qual",
-                               "a qualified pseudo-destructor of two names");
+    if (name.qualifier && scalar && !twice) {
+        auto destroyed = scalar_qualified(at, name, glvalue.type());
+        if (!destroyed)
+            return destroyed.failure();
+        named = *destroyed;
+    }
     if (name.qualifier && !scalar && !(twice && glvalue.is_type_dependent())) {
-        auto written_qualifier = qualifier(context, name.qualifier);
+        QualifyingScalar first;
+        auto written_qualifier =
+            qualifier(context, name.qualifier, false, first);
         if (!written_qualifier)
             return written_qualifier.failure();
         /* [temp.dep]: what both names mean is known at instantiation,
            where the object's type says whether they named it */
-        if (written_qualifier->dependent) {
+        if (first.named) {
+            auto destroyed = second_type_name(name, first);
+            if (!destroyed)
+                return destroyed.failure();
+            named = *destroyed;
+        } else if (written_qualifier->dependent) {
             named = *written_qualifier->dependent;
+            /* [basic.lookup.qual]/6: another name is a member of what the
+               type's own is one of */
+            auto member = named->as_dependent_name();
+            if (member && last.is_identifier() && name.type.is_identifier() &&
+                context.name(last) == member->name &&
+                context.name(name.type) != member->name)
+                named = context.dependent_name_type(member->qualifier,
+                                                    context.name(name.type));
         } else {
-            auto qualified = destroyed_qualified(*written_qualifier, name.type);
+            auto qualified = destroyed_qualified(*written_qualifier, last,
+                                                 first.searched, name.type);
             if (!qualified)
                 return qualified.failure();
             named = *qualified;
@@ -154,17 +202,142 @@ ExpressionRules::destructor_call(PostfixOperationCall written,
     return Optional<Expression>(*made);
 }
 
+/* [class.dtor]/14, [class.mfct.non-static]/3: X::~X() in a member function,
+   (*this).X::~X() */
+Analysed<Expression>
+ExpressionRules::own_destructor_call(PostfixOperationCall written,
+                                     syntax::DestructorName name)
+{
+    Location at = context.location(SyntaxElement(written.node));
+    QualifyingScalar first;
+    auto class_ = qualifier(context, name.qualifier, false, first);
+    if (!class_)
+        return class_.failure();
+    Optional<Type> named = class_->dependent;
+    if (first.named)
+        named = first.named;
+    if (!named) {
+        ScratchFrame<SyntaxElement> levels(context.scratch);
+        (void)syntax::nested_name_components(name.qualifier, &levels);
+        auto destroyed = destroyed_qualified(*class_, levels.back(),
+                                             first.searched, name.type);
+        if (!destroyed)
+            return destroyed.failure();
+        named = *destroyed;
+    }
+    Optional<Type> own = this_object();
+    if (own && !own->is_dependent() && !named->is_dependent()) {
+        Optional<Class> c = own->as_class();
+        Optional<Class> of = named->as_class();
+        if (!c || !of ||
+            (!same_unqualified(*own, *named) && !c->derives_from(*of)))
+            own = none_value;
+    }
+    if (!own)
+        return context.ill_formed(at, "class.mfct.non-static",
+                                  "call to non-static member function "
+                                  "without an object argument");
+    if (SyntaxElement(written.arguments()))
+        return context.ill_formed(written.arguments(), "class.dtor",
+                                  "a destructor takes no arguments");
+    auto pointer = this_expression(at);
+    if (!pointer)
+        return pointer.failure();
+    Expression object = new (context)
+        Indirection(at, *pointer, pointer->type().as_pointer()->pointee());
+    return destructor_values(at, object, *named, true);
+}
+
+/* [basic.lookup.qual]/6: "the second type-name is looked up in the same
+   scope as the first": the type it names, of an object of the scalar type
+   `object` */
+Analysed<Type> ExpressionRules::scalar_qualified(Location at,
+                                                 syntax::DestructorName name,
+                                                 Type object)
+{
+    QualifyingScalar first;
+    auto before = qualifier(context, name.qualifier, false, first);
+    if (!before)
+        return before.failure();
+    if (before->dependent)
+        return *before->dependent;
+    if (before->region) {
+        Optional<Declaration> owner = before->region->owner();
+        if (owner)
+            if (auto e = owner->as_enumeration())
+                first.named = Type::of_enumeration(*e);
+        if (owner && !first.named)
+            return context.ill_formed(
+                at, "expr.prim.id.dtor",
+                "'{}' does not refer to a type name in pseudo-destructor "
+                "expression; expected the name of type '{}'",
+                *owner, object);
+        if (!first.named)
+            return context.ill_formed(at, "expr.prim.id.dtor",
+                                      "expected a type name before '::~'");
+    }
+    if (!first.named->is_dependent() && !same_unqualified(object, *first.named))
+        return context.ill_formed(
+            at, "expr.prim.id.dtor",
+            "the type of object expression ('{}') does not match the type "
+            "being destroyed ('{}') in pseudo-destructor expression",
+            object, *first.named);
+    return second_type_name(name, first);
+}
+
+/* /6: `name`, after the `~`, looked up where `first` was */
+Analysed<Type> ExpressionRules::second_type_name(syntax::DestructorName name,
+                                                 const QualifyingScalar &first)
+{
+    bool template_id =
+        !name.type.is_token() && SimpleTemplateId::accepts(name.type.kind());
+    SyntaxElement id = name.type;
+    if (template_id)
+        id = SimpleTemplateId(name.type).template_id().name();
+    if (first.searched && id.is_identifier()) {
+        auto found = QualifiedNameRules(context).lookup(
+            *first.searched, context.name(id), id, LookupFor::Any);
+        if (!found)
+            return found.failure();
+        if (auto declared = found->first()) {
+            if (auto of = declared->as_template(); of && template_id)
+                return DeclarationRules(context).template_id_type(
+                    SimpleTemplateId(name.type), *of);
+            if (auto alias = declared->as_type_alias(); alias && !template_id)
+                return *alias;
+            if (auto e = declared->as_enumeration(); e && !template_id)
+                return Type::of_enumeration(*e);
+        }
+    }
+    return DeclarationRules(context).simple_type_specifier(name.type);
+}
+
+static Optional<Class> class_of(Declaration named)
+{
+    if (auto alias = named.as_type_alias())
+        return alias->as_class();
+    return named.as_class();
+}
+
 /* [basic.lookup.qual]/6: "in a qualified-id of the form
    nested-name-specifier_opt type-name :: ~ type-name the second type-name
    is looked up in the same scope as the first": the class the qualifier
-   names, which the second name names too (its injected-class-name, or a
-   typedef-name found where the qualified-id is) */
-Analysed<Type> ExpressionRules::destroyed_qualified(const Qualifier &qualifier,
-                                                    SyntaxElement name)
+   names, which the second name names too, or a base of it ([impl.clang]:
+   its injected-class-name and, after a qualifier, a typedef-name found where
+   the qualified-id is are extensions).  `last` is the qualifier's last name,
+   looked up in `searched` */
+Analysed<Type> ExpressionRules::destroyed_qualified(
+    const Qualifier &qualifier, SyntaxElement last,
+    Optional<QualifiedRegion> searched, SyntaxElement name)
 {
     Optional<Class> of;
-    if (auto owner = qualifier.region->owner())
+    Optional<Declaration> owner = qualifier.region->owner();
+    if (owner)
         of = owner->as_class();
+    if (owner && owner->as_namespace() && name.is_identifier())
+        return context.ill_formed(name, "basic.lookup.qual",
+                                  "no member named '~{}' in namespace '{}'",
+                                  context.name(name), *owner);
     if (!of)
         return context.not_yet(name, "expr.prim.id.dtor",
                                "a qualified pseudo-destructor");
@@ -177,21 +350,61 @@ Analysed<Type> ExpressionRules::destroyed_qualified(const Qualifier &qualifier,
             return destroyed;
     } else {
         Name written = context.name(name);
-        if (written == Declaration(*of).name())
+        SyntaxElement last_name = last;
+        if (!last.is_token() && SimpleTemplateId::accepts(last.kind()))
+            last_name = SimpleTemplateId(last).template_id().name();
+        bool own = written == Declaration(*of).name();
+        /* (N::E<int>::~E finds the template E in N, not the class) */
+        if (own && last_name.is_identifier() &&
+            context.name(last_name) == written &&
+            (!searched || last.is_token()))
             return destroyed;
-        auto found = NameLookup(context).unqualified(written, name);
-        if (!found)
-            return found.failure();
-        if (auto first = found->first()) {
-            Optional<Class> c = first->as_class();
-            if (auto alias = first->as_type_alias())
-                c = alias->as_class();
-            if (auto t = first->as_template())
-                if (auto made = of->specialization(); made && made->of() == *t)
-                    c = *of;
-            if (c && *c == *of)
-                return destroyed;
+        Optional<Class> c;
+        Optional<Declaration> lexical;
+        if (searched) {
+            auto found = QualifiedNameRules(context).lookup(
+                *searched, written, name, LookupFor::Type);
+            if (!found)
+                return found.failure();
+            if (auto first = found->first())
+                c = class_of(*first);
         }
+        if (!c) {
+            auto found =
+                NameLookup(context, LookupFor::Type).unqualified(written, name);
+            if (!found)
+                return found.failure();
+            if (auto first = found->first())
+                c = class_of(*first);
+            if (searched && c)
+                lexical = found->first();
+        }
+        if ((!c || lexical) && own) {
+            context.extension_warning(
+                context.location(name), "dtor-name",
+                "ISO C++ requires the name after '::~' to be found in the same "
+                "scope as the name before '::~'");
+            return destroyed;
+        }
+        if (lexical) {
+            context.extension_warning(
+                context.location(name), "dtor-name",
+                "qualified destructor name only found in lexical scope; omit "
+                "the qualifier to find this type name by unqualified lookup");
+            context.note(lexical->where(),
+                         "type '{}' found by destructor name lookup",
+                         Type::of_class(*c));
+        }
+        if (!c)
+            return context.ill_formed(name, "class.dtor",
+                                      "undeclared identifier '{}' in "
+                                      "destructor name",
+                                      written);
+        if (*c == *of || of->derives_from(*c))
+            return Type::of_class(*c);
+        return context.ill_formed(name, "class.dtor",
+                                  "no member named '~{}' in '{}'", written,
+                                  destroyed);
     }
     return context.ill_formed(name, "class.dtor",
                               "destructor type does not match the type '{}' "
@@ -240,19 +453,16 @@ Analysed<Expression> ExpressionRules::destructor_values(Location at,
                                   "the object being destroyed",
                                   named, type);
     if (!same_unqualified(type, named)) {
-        /* (a base's: of the base class subobject) */
-        if (!c->derives_from(*of))
+        /* (a base's: of the base class subobject; [impl.clang]: in an
+           instantiation without a qualifier too) */
+        bool of_base = qualified || context.instantiation_depth > 0;
+        if (!of_base || !c->derives_from(*of))
             return context.ill_formed(
                 at, "class.dtor",
                 "destructor type '{}' in object destruction expression does "
                 "not match the type '{}' of the object being destroyed",
                 named, type);
-        if (auto destructor = of->destructor())
-            object = to_member_class(object, *destructor);
-        else
-            return context.not_yet(at, "class.dtor",
-                                   "a base's implicit destructor called by "
-                                   "name");
+        object = new (context) BaseSubobject(object, *of);
     }
     auto destructor = of->destructor();
     if (destructor && destructor->is_deleted()) {
@@ -271,7 +481,8 @@ Analysed<Expression> ExpressionRules::destructor_values(Location at,
     /* [temp.inst]: a destructor written and not defined here destroys the
        subobjects where it is, so their destructors are not needed here (one
        defined later marks the class then) */
-    if (!context.within.unevaluated && !of->is_destroyed_elsewhere())
+    if (!context.within.unevaluated && !of->is_pattern() &&
+        !of->is_destroyed_elsewhere())
         context.mark_constructed(*of, at);
     return new (context) DestructorCall(at, object, Type::of_class(*of),
                                         !qualified && virtual_destructor(*of));

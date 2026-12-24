@@ -2,9 +2,28 @@
  * usual-deallocation.cpp: [basic.stc.dynamic.deallocation] (the header's).
  */
 #include "usual-deallocation.h"
+#include "../../model/index-set.h"
 
 namespace cplusplus::sema2
 {
+
+/* those `std_` declares */
+static void add_types(Context &context, Namespace std_, AllocationTypes &types)
+{
+    for (Declaration d :
+         context.lookup_in(std_.members(), context.name_of("align_val_t")))
+        if (auto e = d.as_enumeration())
+            types.align = Type::of_enumeration(*e);
+    for (Declaration d : context.lookup_in(
+             std_.members(), context.name_of("destroying_delete_t")))
+        if (auto c = d.as_class())
+            types.destroying = Type::of_class(*c);
+    for (Declaration d :
+         context.lookup_in(std_.members(), context.name_of("nothrow_t")))
+        if (auto c = d.as_class())
+            types.nothrow = context.reference_to(
+                context.qualified(Type::of_class(*c), {.const_ = true}), true);
+}
 
 AllocationTypes allocation_types(Context &context)
 {
@@ -15,25 +34,11 @@ AllocationTypes allocation_types(Context &context)
         .nothrow = none_value,
     };
     for (Declaration named :
-         context.lookup_in(context.global_scope(), context.name_of("std"))) {
-        auto std_ = named.as_namespace();
-        if (!std_)
-            continue;
-        for (Declaration d :
-             context.lookup_in(std_->members(), context.name_of("align_val_t")))
-            if (auto e = d.as_enumeration())
-                types.align = Type::of_enumeration(*e);
-        for (Declaration d : context.lookup_in(
-                 std_->members(), context.name_of("destroying_delete_t")))
-            if (auto c = d.as_class())
-                types.destroying = Type::of_class(*c);
-        for (Declaration d :
-             context.lookup_in(std_->members(), context.name_of("nothrow_t")))
-            if (auto c = d.as_class())
-                types.nothrow = context.reference_to(
-                    context.qualified(Type::of_class(*c), {.const_ = true}),
-                    true);
-    }
+         context.lookup_in(context.global_scope(), context.name_of("std")))
+        if (auto std_ = named.as_namespace())
+            add_types(context, *std_, types);
+    if (auto std_ = context.undeclared_std())
+        add_types(context, *std_, types);
     return types;
 }
 
@@ -97,21 +102,28 @@ Optional<Function> virtual_destructor(Class c)
             return declared;
         return none_value;
     }
+    /* (a base's is known: only one that has it is looked into) */
     for (BaseClass base : c.bases())
-        if (auto inherited = virtual_destructor(base.base))
-            return inherited;
+        if (base.base.virtual_destructor_slot())
+            return virtual_destructor(base.base);
     return none_value;
+}
+
+/* (a class once, however many paths lead to it) */
+static LookupResult deallocation_functions(Context &context, Class c, Name name,
+                                           IndexSet<DeclarationIndex> &searched)
+{
+    LookupResult found = context.lookup_in(c.members(), name);
+    for (BaseClass base : c.bases())
+        if (found.empty() && searched.insert(base.base.index()))
+            found = deallocation_functions(context, base.base, name, searched);
+    return found;
 }
 
 LookupResult class_deallocation_functions(Context &context, Class c, Name name)
 {
-    LookupResult found = context.lookup_in(c.members(), name);
-    for (BaseClass base : c.bases()) {
-        if (!found.empty())
-            break;
-        found = class_deallocation_functions(context, base.base, name);
-    }
-    return found;
+    IndexSet<DeclarationIndex> searched;
+    return deallocation_functions(context, c, name, searched);
 }
 
 } // namespace cplusplus::sema2

@@ -55,18 +55,40 @@ StatementRules::compound_statement(syntax::CompoundStatement written,
                             !context.collecting_obligations &&
                                 context.scope().is_templated());
         ImpliedChecks checks(context, context.saved_checks);
+        uint32_t asserted = context.statement_assertions.size();
         auto analysed = statement(s);
+        for (uint32_t i = asserted; i < context.statement_assertions.size();
+             i++) {
+            const Context::StatementAssertion &kept =
+                context.statement_assertions[i];
+            statements.append(new (context) StaticAssertNode(
+                kept.at, kept.condition, kept.written));
+        }
+        context.statement_assertions.truncate(asserted);
+        checks.take_redeclared(context.location(s), statements);
         if (!checks.empty()) {
             Location at = context.location(s);
             Expression held = checks.requires_expression(at);
             statements.append(new (context) StaticAssertNode(at, held, 0));
         }
+        /* [impl.clang]: a template's definition is without its ill-formed
+           expression statements, and instantiated so (a constexpr
+           function's is in no constant expression) */
+        auto enclosing = context.enclosing_function();
+        if (!analysed && analysed.failure().why == Failure::Diagnosed &&
+            context.scope().is_templated() && !context.is_trapping() &&
+            !(enclosing &&
+              enclosing->constexpr_kind() != ConstexprKind::None) &&
+            ExpressionStatement::accepts(s.kind())) {
+            previous = none_value;
+            continue;
+        }
         if (!analysed) {
             /* (a refusal is never hidden behind a diagnosed error) */
             failed.add(analysed);
             previous = none_value;
-            if (declares_names(s))
-                context.names_refused(s);
+            if (syntax::in_error(s) || declares_names(s))
+                context.names_refused(s, {.why = analysed.failure().why});
             continue;
         }
         statements.append(*analysed);

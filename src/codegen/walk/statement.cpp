@@ -2163,6 +2163,9 @@ bool walk_call_can_inline_t(CodegenContext *e, uint32_t s, uint32_t call)
     if (!(y->flags & cc::AstSymbolFlagDefined) || !y->body ||
         (ft->flags & cc::AstTypeFlagVariadic) || N(y->body)->aux > 64)
         return false;
+    /* (fmin and its like mean the library's function: math-calls computes the call) */
+    if (codegen_math_function(e->unit, c, s))
+        return false;
     if ((ft->flags & cc::AstTypeFlagNoPrototype) &&
         !codegen::walk_unprototyped_call_fits(c, y, call))
         return false;

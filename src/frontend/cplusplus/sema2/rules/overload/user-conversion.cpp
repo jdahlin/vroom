@@ -70,6 +70,13 @@ static bool is_known(const OwnedArray<Declaration> &out, uint32_t own,
 
 Checked UserConversionRules::visible(Class c, OwnedArray<Declaration> &out)
 {
+    BaseConversions known;
+    return visible(c, out, known);
+}
+
+Checked UserConversionRules::visible(Class c, OwnedArray<Declaration> &out,
+                                     BaseConversions &known)
+{
     if (c.is_closure()) {
         LambdaRules(context).declare_conversion(c);
         /* (a generic one's are a template's specializations: functions()) */
@@ -82,11 +89,27 @@ Checked UserConversionRules::visible(Class c, OwnedArray<Declaration> &out)
         out.append(d);
     uint32_t own = out.size();
     for (BaseClass base : c.bases()) {
-        OwnedArray<Declaration> inherited;
-        if (Checked found = visible(base.base, inherited); !found)
-            return found;
-        for (Declaration d : inherited)
-            if (!is_known(out, own, d))
+        DeclarationIndex index = base.base.index();
+        if (known.without.contains(index))
+            continue;
+        auto run = known.runs.find(index);
+        if (!run) {
+            OwnedArray<Declaration> inherited;
+            if (Checked found = visible(base.base, inherited, known); !found)
+                return found;
+            if (inherited.empty()) {
+                known.without.insert(index);
+                continue;
+            }
+            run = BaseConversions::Run{.first = known.declared.size(),
+                                       .count = inherited.size()};
+            for (Declaration d : inherited)
+                known.declared.append(d);
+            known.runs.replace(index, *run);
+        }
+        for (uint32_t i = 0; i < run->count; i++)
+            if (Declaration d = known.declared[run->first + i];
+                !is_known(out, own, d))
                 out.append(d);
     }
     return done;
@@ -199,6 +222,7 @@ UserConversionRules::best(const OwnedArray<ViableConversion> &candidates)
     struct Order {
         Context &context;
         const OwnedArray<ViableConversion> &candidates;
+        bool direct;
         static bool candidate(uint32_t)
         {
             return true;
@@ -210,14 +234,18 @@ UserConversionRules::best(const OwnedArray<ViableConversion> &candidates)
             BetterFunction order(context, 1);
             order.argument(first.first, second.first);
             /* /2.2 (of two conversion functions) */
-            if (!first.function.is_constructor() &&
-                !second.function.is_constructor())
+            bool constructor = first.function.is_constructor();
+            if (constructor != second.function.is_constructor()) {
+                if (direct)
+                    order.constructs(constructor);
+            } else if (!constructor) {
                 order.result(first.second, second.second);
+            }
             return order.better({.function = first.function},
                                 {.function = second.function});
         }
     };
-    Order order{.context = context, .candidates = candidates};
+    Order order{.context = context, .candidates = candidates, .direct = direct};
     auto choice = best_choice(order, candidates.size());
     if (!choice)
         return choice.failure();
@@ -270,7 +298,7 @@ Analysed<UserConversion> UserConversionRules::to_class(Expression a, Type to)
 {
     OwnedArray<ViableConversion> candidates;
     OneArgument which = OneArgument::Converting;
-    if (direct)
+    if (direct && !by_converting_constructor)
         which = OneArgument::Direct;
     if (Checked found = InitializationRules(
                             context, {.kind = InitializedEntity::Kind::Variable,

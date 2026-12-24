@@ -2125,7 +2125,8 @@ VPRIV void virbuild_finish(CodegenContext *e, uint32_t s)
     }
     /* (labels whose address is taken without a goto *: the lowerings name them behind the
        blocks) */
-    if (!virbuild_function_finish(e) || !virbuild_function_emit(e, 0))
+    if (!virbuild_function_finish(e) ||
+        !virbuild_function_emit(e, 0, UINT32_MAX))
         virbuild_fail(e, context->failure_reason
                              ? context->failure_reason
                              : VIRBUILD_FAILURE(build_failed));

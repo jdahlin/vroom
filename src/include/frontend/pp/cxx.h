@@ -21,10 +21,17 @@ struct CxxToken {
     /* a user-defined literal's ud-suffix, the last bytes of the spelling
        ([lex.ext]); 0: none */
     uint32_t suffix_length;
+    /* an identifier that touches the literal and is no ud-suffix of it */
+    bool reserved_suffix;
     /* where the outermost macro that made the token was invoked, 0: none
        (loc is then the token's own place; for a macro's body token, the same) */
     uint32_t expansion;
 };
+
+/* [lex.pptoken]/1: the module-keyword or import-keyword phase 4 made of an
+   identifier that starts a directive ([cpp.module]/3, [cpp.import]/4) */
+enum class CxxDirectiveKeyword : uint8_t { None, Module, Import };
+CxxDirectiveKeyword cxx_directive_keyword(const pp::CxxToken &t);
 
 /* token_next for C++ ([lex.pptoken]); use one of the two for a whole
    translation unit */

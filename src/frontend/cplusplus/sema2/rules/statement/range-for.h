@@ -17,8 +17,10 @@ namespace cplusplus::sema2
 class RangeForRules
 {
   public:
-    RangeForRules(Context &context, Location where)
-        : context(context), where(where)
+    /* `awaits`: [ext:clang_for_co_await]: begin-expr and each ++begin are
+       operands of co_await */
+    RangeForRules(Context &context, Location where, bool awaits)
+        : context(context), where(where), awaits(awaits)
     {
     }
     /* the variables range, begin and end, of the for-range-initializer
@@ -64,6 +66,7 @@ class RangeForRules
     Context &context;
     /* where the for-range-initializer is: the place of what is made of it */
     Location where;
+    bool awaits;
     Optional<MemberEnds> looked_up;
     Optional<Variable> range, first, last;
     Optional<Expression> condition, increment;

@@ -1,10 +1,10 @@
 # PLAN-sema2: the C++ semantic rules rewritten, behind -fsema2
 
-Status (2026-12-24): sema2 compiles most C++20.  All 3,663 C++20 programs of
-`src/test/cxx/run` compile with it and run correctly at `-O0` and `-O2`, and it
+Status (2026-12-24): sema2 compiles most C++20.  Of the 3,760 C++20 programs of
+`src/test/cxx/run` 3,759 compile with it and run correctly at `-O2`, and it
 built all of V8 (2,079 C++ files; `packages/` port `v8`, feature `sema2`).  Of
-clang's 1,017 C++20 test runs 677 agree with clang, 313 stop at something sema2
-refuses and 27 at a parse error; none is wrong.  It is not the default: what is
+clang's 1,017 C++20 test runs 950 agree with clang, 43 stop at something sema2
+refuses and 24 at a parse error; none is wrong.  It is not the default: what is
 missing for that is in [PLAN-sema2-migration.md](PLAN-sema2-migration.md),
 "Switching".  This document is the design; how it was built, step by step, is in
 the git history of this file (steps S2-0 to S2-P, T1-T27, TS0-TS10).

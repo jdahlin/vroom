@@ -83,7 +83,7 @@ class ConversionSequenceRules
     Analysed<ConversionSequence> implicit(Expression argument, Type parameter);
     /* [temp.inst]/2: the classes a conversion from `from` to `to`
        inspects, completed */
-    Checked complete_inspected(Type from, Type to);
+    Checked complete_inspected(Type from, Type to, Location at);
     /* [over.match.funcs]/4: the implied object argument `object` (a
        glvalue of class type) to the implicit object parameter of the
        non-static member function `function`, "lvalue reference to cv X" or

@@ -435,28 +435,6 @@ CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
     AST_NODE(n)->flags |=
         aflags &
         cc::AstNodeFlagError; /* clang: a call with an invalid argument is invalid */
-    if (!c->o->no_builtin && !c->in_musttail &&
-        !(aflags & cc::AstNodeFlagError) &&
-        AST_NODE(callee)->op == cc::AstNodeVariable) {
-        const cc::Sym *y = &c->syms[AST_NODE(callee)->a];
-
-        /* (a sqrt the unit defines is called, as clang: seen only when the
-           definition comes first) */
-        if (y->kind == cc::AstSymbolFunction &&
-            !(y->body && !strncmp(cc::identifier_string(y->name), "sqrt", 4)) &&
-            (y->flags & cc::AstSymbolFlagGlobal) &&
-            y->sc != cc::AstStorageStatic &&
-            !(y->attrs && c->attr[y->attrs].asmname) &&
-            !cc::library_builtin_is_disabled(
-                c->o, cc::identifier_string(y->name),
-                static_cast<size_t>(cc::identifier_length(y->name)))) {
-            uint32_t computed = cc::builtin_math_inline_build(
-                c, cc::identifier_string(y->name),
-                static_cast<size_t>(cc::identifier_length(y->name)), n, loc);
-            if (computed)
-                return computed;
-        }
-    }
     return n;
 }
 

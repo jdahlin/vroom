@@ -171,6 +171,10 @@ argument in the thread.
   runs (`doc/TESTING.md`).
 - All documentation, comments and messages are in English (prompts may be
   in Swedish).
+- **Every miscompile fix adds an entry to `doc/CODEGEN-miscompiles.md`**, in the same
+  pull request, with a test that was seen to fail without the fix.  The file has the
+  template and what counts; its table collects the structures the entries ask for.
+  Read it before redesigning a part of the code generator.
 - Commit after each completed step (small, self-contained commits with a
   message saying what changed and how it was verified).
 - Every pull request's base is main.  A PR stacked on another PR's branch

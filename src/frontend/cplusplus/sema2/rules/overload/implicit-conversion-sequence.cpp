@@ -121,7 +121,8 @@ bool ConversionSequenceRules::function_pointer_convertible(Type from, Type to)
    one (its conversion functions).  The same class on both sides (an
    identity), a null pointer converted to a pointer to a class, or a
    pointer to a class converted to void* inspects no class */
-Checked ConversionSequenceRules::complete_inspected(Type from, Type to)
+Checked ConversionSequenceRules::complete_inspected(Type from, Type to,
+                                                    Location at)
 {
     bool through_pointer = static_cast<bool>(to.as_pointer());
     Optional<Class> target;
@@ -137,7 +138,7 @@ Checked ConversionSequenceRules::complete_inspected(Type from, Type to)
                                             reference->is_lvalue() &&
                                             !reference->referred().is_const()) {
         if (auto source = from.as_class())
-            return TemplateRules(context).complete(*source);
+            return TemplateRules(context).complete(from, at);
         return done;
     }
     Optional<Class> source;
@@ -150,10 +151,12 @@ Checked ConversionSequenceRules::complete_inspected(Type from, Type to)
         return done;
     TemplateRules templates(context);
     if (target && (source || !through_pointer))
-        if (Checked made = templates.complete(*target); !made)
+        if (Checked made = templates.complete(Type::of_class(*target), at);
+            !made)
             return made;
     if (source && (target || !through_pointer))
-        if (Checked made = templates.complete(*source); !made)
+        if (Checked made = templates.complete(Type::of_class(*source), at);
+            !made)
             return made;
     return done;
 }
@@ -169,7 +172,8 @@ Analysed<Sequence> ConversionSequenceRules::implicit(Expression argument,
         if (auto referred = parameter.as_reference())
             of_class = referred->referred();
         if (of_class.as_class()) {
-            if (Checked made = complete_inspected(argument.type(), parameter);
+            if (Checked made = complete_inspected(argument.type(), parameter,
+                                                  argument.where());
                 !made)
                 return made.failure();
             return standard(argument, of_class);
@@ -187,7 +191,9 @@ Analysed<Sequence> ConversionSequenceRules::implicit(Expression argument,
         referred && referred->is_lvalue() && referred->referred().as_class() &&
         !referred->referred().is_const() && !argument.type().as_class())
         return bad();
-    if (Checked made = complete_inspected(argument.type(), parameter); !made)
+    if (Checked made =
+            complete_inspected(argument.type(), parameter, argument.where());
+        !made)
         return made.failure();
     if (auto referred = parameter.as_reference())
         return reference(argument, *referred);

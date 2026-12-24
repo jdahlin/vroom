@@ -178,8 +178,16 @@ uint32_t CSymbolTable::symbol(sema::Declared e, TokenIndex at, int variant)
                 failure = d.failure;
                 return 0;
             }
-    if (!declaring_symbols)
+    if (!declaring_symbols) {
         worklist.use(e);
+        /* [stmt.dcl]/4: a static local's initial value is written with its
+           function's definition, which an always_inline function's body built
+           in place of its only calls does not otherwise need */
+        if (x.kind == Entity::Kind::Variable && !x.automatic_variable())
+            if (EntityIndex owner =
+                    cplusplus::enclosing_function(analysis.entity_table, e))
+                worklist.use(owner);
+    }
     /* [impl.clang] (-mconstructor-aliases, every ELF target): the complete
        object variant of a structor with internal linkage and no virtual
        base is not an alias but the base object one itself (clang replaces

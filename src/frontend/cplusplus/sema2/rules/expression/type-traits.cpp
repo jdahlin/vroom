@@ -69,6 +69,9 @@ static WithoutExtents without_extents(Type t)
    a literal class */
 bool is_literal(Type type)
 {
+    /* ([ext:clang_vla]: no array whose size the run gives is one) */
+    if (type.is_variably_modified() && type.as_array())
+        return false;
     Type element = without_extents(type).element;
     if (auto c = element.as_class())
         return c->is_literal();
@@ -109,7 +112,7 @@ static bool within_incomplete_class(Type t)
     if (t.as_array())
         return false;
     auto c = t.unqualified().as_class();
-    if (!c || !c->specialization())
+    if (!c)
         return false;
     Class within = *c;
     while (auto outer = within.scope().owner()) {
@@ -301,7 +304,7 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
     case TypeTraitKind::IsDestructible:
     case TypeTraitKind::IsNothrowDestructible:
         if (auto element = e.as_class(); element && !w.unbounded) {
-            Destruction ended = destruction(context, *element);
+            Destruction ended = destruction(*element);
             if (!ended.accessible() ||
                 (trait == TypeTraitKind::IsNothrowDestructible &&
                  destructor_effects(*element).throwing) ||
@@ -365,16 +368,35 @@ ExpressionRules::type_trait(ClangTypeTraitExpression written)
         if (argument[i].is(PreprocessingOpOrPunc::Ellipsis))
             continue;
         SyntaxElement id = syntax::trait_argument_type_id(argument[i]);
-        if (!id) {
-            failures.add(context.not_yet(argument[i], "ext:clang_type_traits",
-                                         "a type trait of an expression"));
+        if (!id && trait == TypeTraitKind::VectorElements) {
+            auto operand = operand_type(argument[i]);
+            failures.add(operand);
+            if (operand)
+                types.append(*operand);
             continue;
         }
+        if (!id) {
+            failures.add(context.ill_formed(
+                argument[i], "ext:clang_type_traits", "expected a type"));
+            continue;
+        }
+        /* (an unevaluated operand: its bounds are not evaluated) */
+        BoundsCollector bounds(context);
         auto type = declarations.type_id(id);
         failures.add(type);
         if (!type)
             continue;
-        if (auto array = type->as_array(); array && array->is_variable()) {
+        (void)bounds.take(context.location(id));
+        if (auto array = type->as_array();
+            array && array->is_variable() &&
+            trait == TypeTraitKind::StructuredBindingSize) {
+            failures.add(context.ill_formed(
+                id, "dcl.struct.bind", "type '{}' cannot be bound", *type));
+            continue;
+        }
+        if (auto array = type->as_array();
+            array && array->is_variable() &&
+            trait != TypeTraitKind::IsCppTriviallyRelocatable) {
             failures.add(
                 context.not_yet(id, "ext:clang_vla",
                                 "a type trait of a variable length array"));
@@ -393,6 +415,20 @@ ExpressionRules::type_trait(ClangTypeTraitExpression written)
                        {types.data(), types.size()});
 }
 
+/* the type of an unevaluated operand (its reference gone, as in typeof) */
+Analysed<Type> ExpressionRules::operand_type(SyntaxElement written)
+{
+    Restore<uint32_t> operand_of(context.within.unevaluated,
+                                 context.within.unevaluated + 1);
+    auto e = expression(written);
+    if (!e)
+        return e.failure();
+    if (e->type() == context.dependent_type())
+        return context.type_transformation(TypeTransformation::Typeof,
+                                           context.dependent_decltype(*e));
+    return e->type();
+}
+
 /* [ext:clang_type_traits] `which` asked about `types`; of a dependent
    type, a value-dependent expression, asked again at each instantiation
    ([temp.dep.constexpr]) */
@@ -401,7 +437,9 @@ Analysed<Expression> ExpressionRules::trait_value(Location at,
                                                   CheckedSpan<const Type> types)
 {
     Type result = Type::fundamental(FundamentalType::Bool);
-    if (which == TypeTraitKind::ArrayRank)
+    if (which == TypeTraitKind::ArrayRank ||
+        which == TypeTraitKind::VectorElements ||
+        which == TypeTraitKind::StructuredBindingSize)
         result = Type::fundamental(context.size_type());
     bool dependent = false;
     for (Type type : types)
@@ -409,17 +447,44 @@ Analysed<Expression> ExpressionRules::trait_value(Location at,
     if (dependent)
         return new (context) TypeTraitExpression(at, result, 0, which, types);
     const TraitRow &shape = trait_row(which);
+    /* [impl.clang], [class.mem]/6: the implicit default constructor of a
+       class with default member initializers is not usable until the class
+       around it is complete: it is not constructible, there alone */
     if (which == TypeTraitKind::IsConstructible && types.size() == 1 &&
-        within_incomplete_class(types[0]))
-        return context.not_yet(at, "class.mem",
-                               "constructing a member template's "
-                               "specialization within the enclosing class");
+        within_incomplete_class(types[0])) {
+        Class c = *types[0].unqualified().as_class();
+        if (Checked made = TemplateRules(context).complete(c); !made)
+            return made.failure();
+        if (c.has_default_member_initializer() &&
+            c.default_constructor_is_implicit())
+            return new (context)
+                TypeTraitExpression(at, result, 0, which, types);
+    }
     if (types.size() < shape.arity ||
         (types.size() != shape.arity && !shape.variadic))
         return context.ill_formed(at, "ext:clang_type_traits",
                                   "type trait requires {} arguments; have {}",
                                   common::Int128{shape.arity},
                                   common::Int128{types.size()});
+    if (which == TypeTraitKind::VectorElements) {
+        auto vector = types[0].as_vector();
+        if (!vector)
+            return context.ill_formed(at, "ext:clang_type_traits",
+                                      "argument to __builtin_vectorelements "
+                                      "must be of vector type");
+        return new (context)
+            TypeTraitExpression(at, result, vector->lanes(), which, types);
+    }
+    if (which == TypeTraitKind::StructuredBindingSize) {
+        auto size = DeclarationRules(context).binding_size(at, types[0]);
+        if (!size)
+            return size.failure();
+        if (!*size)
+            return context.ill_formed(at, "ext:clang_type_traits",
+                                      "type '{}' cannot be bound", types[0]);
+        return new (context) TypeTraitExpression(
+            at, result, static_cast<uint32_t>(**size), which, types);
+    }
     if (which == TypeTraitKind::IsSame)
         return new (context)
             TypeTraitExpression(at, result, types[0] == types[1], which, types);

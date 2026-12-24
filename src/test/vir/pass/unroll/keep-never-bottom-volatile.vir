@@ -1,0 +1,32 @@
+; FORMAT: diff
+-; PASSES: canon,unroll
+-; CHANGES: no
+-; EQUIV: @f 3
+-; volatile accesses stay in the loop as written
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> int
+-func @f %s {
++sig %s0 = (int, int) -> int
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = param 1.0
+  v2:ptr = ptradd v0, 8
+  br b1(v0)
+b1(v3:ptr):
+-  v5:i32 = load.4 v3 volatile
+-  v7:ptr = ptradd v3, 4
+-  v8:i32 = icmp.ne v7, v2
+-  brif v8, b2, b3
++  v4:i32 = load.4u v3 volatile
++  v5:ptr = ptradd v3, 4
++  v6:i32 = icmp.ne v5, v2
++  brif v6, b2, b3
+b2:
+-  br b1(v7)
++  br b1(v5)
+b3:
+  ret v1
+}

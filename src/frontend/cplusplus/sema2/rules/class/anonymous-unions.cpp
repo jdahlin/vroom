@@ -24,11 +24,18 @@ Checked DeclarationRules::anonymous_object(Type type,
                                            const DeclSpecifiers &specifiers)
 {
     SyntaxElement at = specifiers.anonymous;
-    Class c = *type.as_class();
+    Type plain = type;
+    if (type.as_atomic())
+        plain = type.atomic_value();
+    Class c = *plain.as_class();
     const char *what = "struct";
     bool union_ = c.key() == ClassKey::Union;
     if (union_)
         what = "union";
+    /* [ext:clang_atomic]: ignored */
+    if (type.as_atomic())
+        context.warning(context.location(at), "ignored-qualifiers",
+                        "anonymous {} cannot be '_Atomic'", what);
     if (!attributes(context, specifiers.attributes,
                     AttributeSubject::Declared) ||
         !no_effects(context, specifiers.effects))
@@ -68,6 +75,11 @@ Checked DeclarationRules::anonymous_object(Type type,
         failed.add(anonymous_member(context, d, what));
     if (c.has_lost_members())
         failed.add(context.refused_quietly(context.last_refusal()));
+    /* [dcl.pre]/5: "the decl-specifier-seq shall introduce one or more names
+       into the program" (a member that failed would have) */
+    if (!failed && !context.member_was_refused(c) && !c.members().last())
+        context.extension_warning(context.location(at), "missing-declarations",
+                                  "declaration does not declare anything");
     if (!member) {
         failed.add(anonymous_variable(c, type, specifiers));
         if (failed)
@@ -81,10 +93,8 @@ Checked DeclarationRules::anonymous_object(Type type,
         return context.ill_formed(specifiers.storage.at, "class.union.anon",
                                   "anonymous union at class scope must not "
                                   "have a storage specifier");
-    if (storage != StorageClass::None)
-        return context.not_yet(at, "class.union.anon",
-                               "an anonymous struct with a storage class");
-    /* ([impl.clang]: its cv-qualifiers are dropped, with a warning) */
+    /* ([impl.clang]: an anonymous struct's storage class says nothing, and
+       its cv-qualifiers are dropped, with a warning) */
     DataMember object = context.declare_data_member(
         context.location(at), Name(0), type.unqualified(), false);
     c.become_anonymous(context, object);
@@ -114,6 +124,19 @@ Checked DeclarationRules::no_reference_in_union(Class of, Location at,
                               type);
 }
 
+/* [impl.clang] (clang's words, -Wnested-anon-types) */
+static void nested_anonymous(Context &context, Location at, const char *what)
+{
+    if (std::string_view(what) == "union")
+        context.pedantic_extension(at, "nested-anon-types",
+                                   "anonymous types declared in an anonymous "
+                                   "union are an extension");
+    else
+        context.pedantic_extension(at, "nested-anon-types",
+                                   "anonymous types declared in an anonymous "
+                                   "struct are an extension");
+}
+
 /* /1: "Each member-declaration in the member-specification of an anonymous
    union shall either define a non-static data member or be a
    static_assert-declaration. ... Nested types, anonymous unions, and
@@ -124,6 +147,11 @@ static Checked anonymous_member(Context &context, Declaration member,
                                 const char *what)
 {
     if (auto data = member.as_data_member()) {
+        /* [impl.clang]: a class defined in it without a name */
+        auto inner = data->type().element_type().as_class();
+        if (inner && Declaration(*inner).name() == Name(0) &&
+            inner->scope() == member.scope())
+            nested_anonymous(context, Declaration(*inner).where(), what);
         const char *access = "private";
         if (member.member_access() == MemberAccess::Public)
             return done;
@@ -274,6 +302,8 @@ Checked DeclarationRules::one_variant_initializer(
         return done;
     Optional<Declaration> first;
     for (const DeferredInitializer &deferred : initializers) {
+        if (deferred.locks)
+            continue;
         Declaration variant = deferred.member;
         while (!(variant.scope().owner() == Optional<Declaration>(defined)))
             variant = *variant.scope().owner()->as_class()->anonymous_object();

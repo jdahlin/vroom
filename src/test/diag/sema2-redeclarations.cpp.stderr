@@ -1,0 +1,22 @@
+sema2-redeclarations.cpp:5:31: error: declaration of 'linked' has a different language linkage [dcl.link]
+sema2-redeclarations.cpp:4:6: note: previous declaration is here
+sema2-redeclarations.cpp:7:17: error: declaration of 'later' has a different language linkage [dcl.link]
+sema2-redeclarations.cpp:6:21: note: previous declaration is here
+sema2-redeclarations.cpp:10:6: error: conflicting types for 'taken' [dcl.link]
+sema2-redeclarations.cpp:9:6: note: previous declaration is here
+sema2-redeclarations.cpp:19:17: error: redeclaration of using declaration [class.mem]
+sema2-redeclarations.cpp:22:16: error: member 'Named' has the same name as its class [class.mem]
+sema2-redeclarations.cpp:25:9: error: member 'Constructed' has the same name as its class [class.mem]
+sema2-redeclarations.cpp:29:10: error: constructor cannot have a return type [class.ctor]
+sema2-redeclarations.cpp:34:15: error: redefinition of 'X' [class.mem]
+sema2-redeclarations.cpp:36:19: error: extra qualification on member 'Z' [class.nest]
+sema2-redeclarations.cpp:45:17: error: cannot befriend target of using declaration [class.friend]
+sema2-redeclarations.cpp:39:6: note: target of using declaration
+sema2-redeclarations.cpp:42:10: note: using declaration
+sema2-redeclarations.cpp:46:17: error: redefinition of 'type' as different kind of symbol [basic.scope.declarative]
+sema2-redeclarations.cpp:43:13: note: previous definition is here
+sema2-redeclarations.cpp:47:18: error: 'operator new' cannot be declared inside a namespace [basic.stc.dynamic.allocation]
+sema2-redeclarations.cpp:50:6: error: friend declaration specifying a default argument must be the only declaration [dcl.fct.default]
+sema2-redeclarations.cpp:48:17: note: previous declaration is here
+sema2-redeclarations.cpp:55:12: error: 'new' expression with placement arguments refers to non-placement 'operator delete' [expr.new]
+sema2-redeclarations.cpp:54:17: note: 'operator delete' declared here

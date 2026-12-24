@@ -13,6 +13,8 @@
 #include "../../cplusplus-internal.h"
 #include "attribute-names.h"
 
+#include <string_view>
+
 namespace cplusplus
 {
 namespace
@@ -54,6 +56,47 @@ bool parser_ignores(const char *name, size_t length)
 
 } // namespace
 
+/* [impl.clang] an annotate attribute whose arguments have a rule to be asked:
+   its string alone or with literals, each a constant expression, has none
+   (the old analysis asks none) */
+bool Parser::at_annotation(unsigned ahead, std::string_view name)
+{
+    if (!tokens.files.behavior.sema2 || name != "annotate")
+        return false;
+    if (!at(PreprocessingOpOrPunc::LeftParenthesis, ahead + 1))
+        return true;
+    unsigned after = group_end(ahead + 1);
+    bool literals = after > ahead + 3;
+    for (unsigned k = ahead + 2; k + 1 < after; k++)
+        literals = literals && (at(PreprocessingOpOrPunc::Comma, k) ||
+                                peek(k).kind == TokenKind::Literal);
+    return !literals;
+}
+
+bool Parser::at_annotation(unsigned ahead)
+{
+    if (!tokens.files.behavior.sema2)
+        return false;
+    OwnedBuffer spelling;
+    tokens.spelling(position + ahead, spelling.get());
+    const char *name = {};
+    size_t length = 0;
+    attribute_name(spelling, &name, &length);
+    return at_annotation(ahead, {name, length});
+}
+
+/* [impl.clang] a thread-safety attribute of __attribute__ with arguments,
+   which name declarations */
+bool Parser::at_named_lock(unsigned ahead, std::string_view name)
+{
+    if (!tokens.files.behavior.sema2 ||
+        !at(PreprocessingOpOrPunc::LeftParenthesis, ahead + 1) ||
+        at(PreprocessingOpOrPunc::RightParenthesis, ahead + 2))
+        return false;
+    return name != "capability" && name != "lockable" &&
+           one_of(name.data(), name.size(), thread_safety);
+}
+
 /*
  * [impl.clang] Whether the standard-syntax attribute-specifier at the
  * position is of
@@ -66,17 +109,28 @@ bool parser_ignores(const char *name, size_t length)
 bool Parser::at_ignored_attribute_specifier()
 {
     if (!at(PreprocessingOpOrPunc::LeftBracket) ||
-        !at(PreprocessingOpOrPunc::LeftBracket, 1) ||
-        at(StandardKeyword::Using, 2))
+        !at(PreprocessingOpOrPunc::LeftBracket, 1))
         return false;
     unsigned i = 2;
+    /* [dcl.attr.grammar]/3: an attribute-using-prefix is each one's
+       attribute-namespace */
+    OwnedBuffer prefix;
+    const char *using_ = "";
+    size_t using_length = 0;
+    if (at(StandardKeyword::Using, 2)) {
+        if (!at_attribute_identifier(3) || !at(PreprocessingOpOrPunc::Colon, 4))
+            return false;
+        tokens.spelling(position + 3, prefix.get());
+        attribute_name(prefix, &using_, &using_length);
+        i = 5;
+    }
     bool any = false;
     bool unread = false;
     while (at_attribute_identifier(i)) {
         OwnedBuffer first, second;
         tokens.spelling(position + i, first.get());
-        const char *ns = "", *name = "";
-        size_t ns_length = 0, length = 0;
+        const char *ns = using_, *name = "";
+        size_t ns_length = using_length, length = 0;
         attribute_name(first, &name, &length);
         if (at(PreprocessingOpOrPunc::ColonColon, i + 1)) {
             if (!at_attribute_identifier(i + 2))
@@ -90,7 +144,8 @@ bool Parser::at_ignored_attribute_specifier()
         bool vendor = ns_length && (name_is(ns, ns_length, "clang") ||
                                     name_is(ns, ns_length, "_Clang") ||
                                     name_is(ns, ns_length, "gnu"));
-        bool ignored = vendor && parser_ignores(name, length);
+        bool ignored = vendor && parser_ignores(name, length) &&
+                       !at_annotation(i, {name, length});
         if (!ignored && ns_length && name_is(ns, ns_length, "gsl"))
             ignored = name_is(name, length, "Owner") ||
                       name_is(name, length, "Pointer");
@@ -106,15 +161,8 @@ bool Parser::at_ignored_attribute_specifier()
             unsigned after = group_end(i);
             if (after <= i + 1)
                 return false;
-            /* [impl.clang]: annotate's arguments after its string are
-               constant expressions (a literal is one); unsafe_buffer_usage
-               takes none */
-            bool literals = true;
-            for (unsigned k = i + 1; k + 1 < after; k++)
-                literals = literals && (at(PreprocessingOpOrPunc::Comma, k) ||
-                                        peek(k).kind == TokenKind::Literal);
-            unread = unread || name_is(name, length, "unsafe_buffer_usage") ||
-                     (name_is(name, length, "annotate") && !literals);
+            /* [impl.clang]: unsafe_buffer_usage takes no arguments */
+            unread = unread || name_is(name, length, "unsafe_buffer_usage");
             i = after;
         }
         if (!at(PreprocessingOpOrPunc::Comma, i))
@@ -129,7 +177,21 @@ bool Parser::at_ignored_attribute_specifier()
     return any;
 }
 
-/* the same for __attribute__ ( ( ... ) ): parser_ignores' names only */
+/* [ext:gnu_attributes]: whether analysis is to see the attribute `name`:
+   clang's of this target, also where __has_attribute answers no here
+   (musttail, preserve_most); dllimport and dllexport, which are Windows' and
+   what follows its object model; GCC's noipa, which has a rule */
+static bool
+gnu_attribute_analysed(const ImplementationDefinedBehavior &behavior,
+                       const char *name, size_t length)
+{
+    std::string_view given(name, length);
+    return given == "dllimport" || given == "dllexport" || given == "noipa" ||
+           gnu_attribute_known_to_clang(behavior, name, length);
+}
+
+/* [ext:gnu_attributes] the same for __attribute__ ( ( ... ) ):
+   parser_ignores' names, and unknown ones */
 bool Parser::at_ignored_gnu_attribute_specifier()
 {
     if (extension_keyword_of(peek(0)) != ExtensionKeyword::Attribute ||
@@ -144,7 +206,10 @@ bool Parser::at_ignored_gnu_attribute_specifier()
         const char *name = {};
         size_t length = 0;
         attribute_name(spelling, &name, &length);
-        if (!parser_ignores(name, length))
+        if (at_annotation(i, {name, length}) ||
+            at_named_lock(i, {name, length}) ||
+            (!parser_ignores(name, length) &&
+             gnu_attribute_analysed(tokens.files.behavior, name, length)))
             return false;
         any = true;
         i++;
@@ -270,9 +335,7 @@ NodeIndex Parser::attribute_specifier_seq(bool appertains_to_type)
  *         attribute-list , attribute ...
  *
  * Which of type-id and constant-expression an alignment-specifier holds is
- * [dcl.ambig.res]/2's rule: a type-id when the tokens can be one.  Its
- * ellipsis ([dcl.align]/1: "An alignment-specifier with an ellipsis is a
- * pack expansion") is P7's.
+ * [dcl.ambig.res]/2's rule: a type-id when the tokens can be one.
  * [dcl.attr.grammar]/2: "If an attribute-specifier contains an
  * attribute-using-prefix, the attribute-list following that
  * attribute-using-prefix shall not contain an attribute-scoped-token".
@@ -295,8 +358,16 @@ NodeIndex Parser::attribute_specifier(AttributeFacts &facts)
         add_token();
         if (!at(PreprocessingOpOrPunc::LeftParenthesis))
             return expected("'(' after alignas", "dcl.align");
-        if (at(PreprocessingOpOrPunc::Ellipsis, group_end(0) - 2))
-            return beyond_this_step();
+        if (at(PreprocessingOpOrPunc::Ellipsis, group_end(0) - 2)) {
+            TentativeParse attempt(*this);
+            add_token(); /* ( */
+            type_id();
+            if (!failed() && accept(PreprocessingOpOrPunc::Ellipsis) &&
+                accept(PreprocessingOpOrPunc::RightParenthesis)) {
+                attempt.commit();
+                return finish_node(SyntaxKind::AlignmentSpecifier, mark, first);
+            }
+        }
         if (!parenthesized_type_id(false)) {
             if (failed())
                 return 0;
@@ -304,6 +375,7 @@ NodeIndex Parser::attribute_specifier(AttributeFacts &facts)
             constant_expression();
             if (failed())
                 return 0;
+            (void)accept(PreprocessingOpOrPunc::Ellipsis);
             if (!accept(PreprocessingOpOrPunc::RightParenthesis))
                 return expected("')' to close the alignment-specifier",
                                 "dcl.align");

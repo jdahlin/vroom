@@ -1,0 +1,2 @@
+sema2-recovery-attributes.cpp:4:1: error: 'clang::unsafe_buffer_usage' attribute takes no arguments [ext:gnu_attributes]
+sema2-recovery-attributes.cpp:5:1: error: 'clang::unsafe_buffer_usage' attribute takes no arguments [ext:gnu_attributes]

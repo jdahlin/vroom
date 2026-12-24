@@ -37,7 +37,7 @@ uint32_t SemanticAnalysis::typedef_alignment_of(const Specified &s,
     if (!s.typedef_aligned)
         return 0;
     TypeIndex t = declared.unqualified();
-    while (type_table[t].kind == Type::Kind::Array)
+    while (t != s.type.unqualified() && type_table[t].kind == Type::Kind::Array)
         t = type_table[t].operand.unqualified();
     if (t != s.type.unqualified())
         return 0;
@@ -46,19 +46,25 @@ uint32_t SemanticAnalysis::typedef_alignment_of(const Specified &s,
 
 /*
  * clang: "size of array element of type 'T' (N bytes) isn't a multiple of
- * its alignment (M bytes)": an array of a typedef-name declared with
- * aligned, whose alignment (`through`, typedef_alignment_of) the element
- * size must divide.
+ * its alignment (M bytes)": an array of `element`, a typedef-name declared
+ * with aligned, whose alignment (`through`, typedef_alignment_of) must divide
+ * its size (not of one that names an array, whose alignment is the whole array's).
  */
 AnalysisResult SemanticAnalysis::array_element_alignment(SyntaxRef at,
                                                          QualifiedType declared,
+                                                         QualifiedType element,
                                                          uint32_t through)
 {
     if (!through ||
         type_table[declared.unqualified()].kind != Type::Kind::Array)
         return AnalysisResult::WellFormed;
-    QualifiedType element = declared;
-    element = element_type(element);
+    if (type_table[element.unqualified()].kind == Type::Kind::Array) {
+        if (size_of_type(declared) % through &&
+            declared.unqualified() != element.unqualified())
+            return not_supported_because(
+                at, "ext.gnu", "an array padded to its element's alignment");
+        return AnalysisResult::WellFormed;
+    }
     uint64_t size = size_of_type(element);
     if (size && size % through)
         return ill_formed(at,
@@ -139,7 +145,7 @@ SemanticAnalysis::type_id(TypeId n, Optional<uint32_t &> typedef_alignment)
         return not_supported_because(
             n, "dcl.name", "an abstract declarator that declares a name");
     const uint32_t through = typedef_alignment_of(s, type);
-    VTRY(checked, array_element_alignment(n, type, through));
+    VTRY(checked, array_element_alignment(n, type, s.type, through));
     if (typedef_alignment)
         typedef_alignment.value() = through;
     return type;

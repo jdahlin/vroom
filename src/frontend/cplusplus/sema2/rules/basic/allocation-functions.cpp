@@ -7,6 +7,7 @@
 #include "../class/special-members.h"
 #include "../expression/expressions.h"
 #include "../template/templates.h"
+#include <utility>
 
 namespace cplusplus::sema2
 {
@@ -79,10 +80,16 @@ Checked AllocationRules::declaration(SyntaxElement id, Name name, Type returns,
        specified as inline.  No diagnostic is required." (clang's one) */
     if (!of && inline_ &&
         replaceable(context, name, parameters) != ReplaceableAllocation::None)
-        return context.ill_formed(inline_, "replacement.functions",
+        context.extension_warning(context.location(inline_),
+                                  "inline-new-delete",
                                   "replacement function '{}' cannot be "
                                   "declared 'inline'",
                                   name);
+    if (!of && replaceable(context, name, parameters) ==
+                   ReplaceableAllocation::Implicit)
+        if (Checked checked = implicit_exception(id, name, parameters);
+            !checked)
+            return checked.failure();
     Type void_ = Type::fundamental(FundamentalType::Void);
     Type returned = context.pointer_to(void_);
     if (name.is_deallocation())
@@ -96,12 +103,12 @@ Checked AllocationRules::declaration(SyntaxElement id, Name name, Type returns,
                                   name);
     Parameter first = *parameters.begin();
     Type given = first.type.unqualified();
-    if (given.is_dependent())
-        return done;
     if (!name.is_deallocation()) {
         /* "The first parameter shall have type std::size_t.  The first
            parameter shall not have an associated default argument" */
         Type size = Type::fundamental(context.size_type());
+        if (given.is_dependent() && !(given == size))
+            return dependent_first_parameter(id, name, false, size);
         if (!(given == size))
             return context.ill_formed(id, "basic.stc.dynamic.allocation",
                                       "'{}' takes type size_t ('{}') as first "
@@ -120,25 +127,91 @@ Checked AllocationRules::declaration(SyntaxElement id, Name name, Type returns,
     Type wanted = context.pointer_to(void_);
     AllocationTypes types = allocation_types(context);
     bool destroying = false;
+    bool usual = true;
     uint32_t i = 0;
-    for (Parameter parameter : parameters)
-        if (i++ == 1 && types.destroying &&
-            parameter.type.unqualified() == *types.destroying)
-            destroying = true;
-    if (destroying && !of)
-        return done;
-    if (destroying && name.is_array_allocation())
+    for (Parameter parameter : parameters) {
+        Type type = parameter.type.unqualified();
+        if (i == 1)
+            destroying = types.destroying && type == *types.destroying;
+        /* /3: "additional optional parameters": a size, then an alignment */
+        bool size = i == 2 && type == types.size;
+        bool alignment = types.align && type == *types.align &&
+                         (i == 2 || (i == 3 && parameters.size() == 4));
+        usual = usual && (i < 2 || size || alignment);
+        i++;
+    }
+    if (destroying && of && name.is_array_allocation())
         return context.ill_formed(id, "basic.stc.dynamic.deallocation",
                                   "destroying operator delete can only be a "
                                   "class member named operator delete");
-    if (destroying)
+    if (destroying && of)
         wanted = context.pointer_to(Type::of_class(*of));
+    if (of && destroying && !usual)
+        return context.ill_formed(id, "basic.stc.dynamic.deallocation",
+                                  "destroying operator delete can have only an "
+                                  "optional size and optional alignment "
+                                  "parameter");
+    if (given.is_dependent() && !(given == wanted))
+        return dependent_first_parameter(id, name, destroying, wanted);
     if (!(given == wanted))
         return context.ill_formed(id, "basic.stc.dynamic.deallocation",
                                   "first parameter of '{}' must have type "
                                   "'{}'",
                                   name, wanted);
     return done;
+}
+
+/* [except.spec]/4, [basic.stc.dynamic]/2: the first declaration of a function
+   every translation unit declares implicitly has the exception
+   specification of that declaration (clang's words) */
+Checked AllocationRules::implicit_exception(SyntaxElement id, Name name,
+                                            ParameterList parameters)
+{
+    if (parameters.exception_state() != ExceptionState::Known)
+        return done;
+    /* (each declaration is compared with the one before) */
+    bool written = true;
+    bool declared = false;
+    for (Declaration d : context.lookup_in(context.global_scope(), name))
+        if (auto f = d.as_function(); f && f->parameters() == parameters) {
+            written = f->parameters().declared().noexcept_written;
+            declared = true;
+        }
+    if (name.is_deallocation() && parameters.non_throwing() &&
+        written != parameters.declared().noexcept_written) {
+        const char *before = "implicit";
+        const char *now = "explicit";
+        if (written)
+            std::swap(before, now);
+        context.warning(context.location(id),
+                        "implicit-exception-spec-mismatch",
+                        "function previously declared with an {} exception "
+                        "specification redeclared with an {} exception "
+                        "specification",
+                        before, now);
+    }
+    if (declared || parameters.non_throwing() == name.is_deallocation())
+        return done;
+    return context.ill_formed(id, "except.spec",
+                              "exception specification in declaration does "
+                              "not match previous declaration");
+}
+
+/* [basic.stc.dynamic.allocation]/1, [basic.stc.dynamic.deallocation]/2: the
+   first parameter's type is the one required in the template already
+   (clang's words) */
+Failed AllocationRules::dependent_first_parameter(SyntaxElement id, Name name,
+                                                  bool destroying, Type wanted)
+{
+    if (destroying)
+        return context.ill_formed(id, "basic.stc.dynamic.deallocation",
+                                  "destroying '{}' cannot take a dependent "
+                                  "type as its 1st parameter; use '{}' instead",
+                                  name, wanted);
+    return context.ill_formed(id, "basic.stc.dynamic.deallocation",
+                              "'{}' cannot take a dependent type as its 1st "
+                              "parameter; use '{}' instead",
+                              name, wanted);
 }
 
 /* one implicit declaration, unless the program declared the function */
@@ -198,6 +271,18 @@ void AllocationRules::implicit_declarations(Location at)
     context.allocation_declared = Context::AllocationDeclared::Plain;
     if (types.align)
         context.allocation_declared = Context::AllocationDeclared::Aligned;
+}
+
+/* [support.dynamic]: enum class align_val_t : size_t {}; */
+void AllocationRules::declare_alignment(Location at)
+{
+    if (!allocation_types(context).align) {
+        EnteredScope std_(context, context.std_namespace(at).members());
+        LinkageSpecified language(context, false, false);
+        context.declare_enumeration(at, context.name_of("align_val_t"), true,
+                                    context.size_type(), context.size_type());
+    }
+    implicit_declarations(at);
 }
 
 Analysed<AllocationRules::Found>
@@ -297,6 +382,22 @@ Checked AllocationRules::destructor_deallocation(Class c, Location at)
     auto chosen = for_destructor(c, at);
     if (!chosen)
         return chosen.failure();
+    /* [expr.delete]/10: a destroying one is given `this`, converted to its
+       parameter's type in the destructor's context */
+    if (chosen->function && chosen->parameters.destroying) {
+        Parameter object = *chosen->function->parameters().begin();
+        auto base = object.type.as_pointer()->pointee().as_class();
+        if (base && !(*base == c)) {
+            EnteredScope member(context, c.members());
+            if (Checked checked = AccessRules(context).base_accessible(
+                    object.where, c, *base);
+                !checked) {
+                context.note(at, "while checking implicit 'delete this' for "
+                                 "virtual destructor");
+                return checked;
+            }
+        }
+    }
     context.set_deallocation(c, *chosen);
     /* [temp.inst]/4 */
     if (chosen->function)
@@ -328,11 +429,11 @@ void AllocationRules::completed_class_deallocation(Class c)
     /* [class.virtual]/17: a deleted destructor overrides a base's virtual
        one, implicitly declared or not */
     if (!c.has_restricted_destructor() || Type::of_class(c).is_dependent() ||
-        !destruction(context, c).subobject_deleted)
+        !destruction(c).subobject_deleted)
         return;
     for (BaseClass base : c.bases()) {
         auto overridden = virtual_destructor(base.base);
-        if (!overridden || destruction(context, base.base).subobject_deleted)
+        if (!overridden || destruction(base.base).subobject_deleted)
             continue;
         Location at = Declaration(c).where();
         if (auto declared = c.destructor())

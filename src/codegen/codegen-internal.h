@@ -734,6 +734,7 @@ struct CodegenContext {
     bool
         vir_try; /* the VIR walker runs: an error is not reported, it makes the function fall back */
     const char *vir_failure_reason;  /* ... and why (NULL: it did not fail) */
+    bool measures_inline_cost;       /* virbuild_inline_cost_measure */
     uint32_t vir_local_variable_max; /* the locals and promoted fields the VIR
                                         builder makes variables (0: its limit,
                                         VIRBUILD_LOCAL_VARIABLE_MAX) */
@@ -1373,6 +1374,7 @@ VPRIV void a64_canary_check_emit(CodegenContext *e);
 namespace vir
 {
 struct Function;
+struct MathFunction;
 struct TargetRegisters;
 } // namespace vir
 namespace codegen
@@ -1703,6 +1705,9 @@ VPRIV void virbuild_statistics_print(
     CodegenUnit
         *unit); /* -fvir-stats: one line of totals, one per reason (stderr) */
 VPRIV void virbuild_function_compile(CodegenContext *e, uint32_t s);
+/* the size of s once it is optimized, where that decides whether its calls are
+   inlined, into c->prebuilt_functions */
+VPRIV void virbuild_inline_cost_measure(CodegenContext *e, uint32_t s);
 VPRIV bool virbuild_allocation_check(CodegenContext *e, vir::Function *f,
                                      const vir::TargetRegisters *registers,
                                      bool returns_twice);
@@ -1755,6 +1760,9 @@ VPRIV bool codegen_inline_has_constant_argument(const CodegenUnit *unit,
                                                 uint32_t call);
 VPRIV bool virbuild_asm_is_crc32q(cc::Context *c, const AstAsmStatement *a);
 VPRIV bool codegen_statement_is_tiny(cc::Context *c, uint32_t n, bool vir);
+VPRIV const vir::MathFunction *codegen_math_function(const CodegenUnit *unit,
+                                                     const cc::Context *c,
+                                                     uint32_t index);
 VPRIV bool codegen_inline_is_candidate(CodegenUnit *unit, cc::Context *c,
                                        uint32_t s);
 /* bytes of a callee's own locals: a larger frame stays a call */

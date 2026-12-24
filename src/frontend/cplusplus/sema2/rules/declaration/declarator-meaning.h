@@ -47,6 +47,8 @@ struct DeclaratorMeaning {
     }
     /* [dcl.fct]/2: `type` is a trailing-return-type's */
     bool trailing_return = false;
+    /* [class.conv.fct]/1: ... an ill-formed one's, of a conversion function */
+    Optional<Type> conversion_return;
     /* [dcl.fct]/21, [temp.param]/17: it declares a parameter pack */
     bool pack = false;
     /* [dcl.decl]/4: a function's trailing requires-clause */

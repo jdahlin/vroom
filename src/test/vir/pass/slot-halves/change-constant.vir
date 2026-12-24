@@ -1,0 +1,35 @@
+; FORMAT: diff
+-; PASSES: canon,slot-halves
+-; CHANGES: yes
+-; EQUIV: @f 3
+-; a constant whole is two constant halves
+vir 1
+target x86_64-linux
+-sig %s = (f64, int, int) -> none
+-func @f %s {
++sig %s0 = (f64, int, int) -> none
++
++func @f %s0 {
+  slot $0 size 8 align 8
+b0:
+  v0:f64 = param 0.0
+  v1:ptr = param 1.0
+  v2:i64 = param 2.0
+-  store.8 $0, 0x1p+0:f64
++  store.4 $0, 0x0p+0:f32
++  store.4 $0+4, 0x1.ep+0:f32
+  v3:f32 = load.4 $0
+  v4:f32 = fadd v3, v3
+  store.4 $0, v4
+-  v9:f64 = load.8 $0
+-  store.8 v1, v9
++  v5:f32 = load.4 $0
++  v6:f32 = load.4 $0+4
++  v7:f32x4 = vsplat v5
++  v8:f32x4 = vinsert v7, v6, 1
++  v9:f64x2 = bitcast v8
++  v10:f64 = vextract v9, 0
++  store.8 v1, v10
+  ret
+}
++; pass slot-halves @f: changed, 23 instructions

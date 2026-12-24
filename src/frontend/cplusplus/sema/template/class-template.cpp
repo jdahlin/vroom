@@ -102,11 +102,16 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
        namespace, or type in the same scope" */
     if (const Optional<sema::Declared> same = outer.bound(name);
         same && same->enclosing() == outer &&
-        same->entity().kind == Entity::Kind::Enumerator)
-        return ill_formed_at_token(head_name.token(),
-                                   "a class template shall not have the same "
-                                   "name as an enumerator in the same scope",
-                                   "temp.pre");
+        !entity_table.bound_by_using(outer, name)) {
+        Entity::Kind other = same->entity().kind;
+        if (other == Entity::Kind::Enumerator ||
+            other == Entity::Kind::Variable || other == Entity::Kind::Function)
+            return ill_formed_at_token(
+                head_name.token(),
+                "a class template shall not have the same name as an "
+                "enumerator, a variable or a function in the same scope",
+                "temp.pre");
+    }
     /* [temp.mem]/3: "A member function template shall not be virtual.":
        diagnosed in the definition, which is analysed only per
        specialization (member_function_template's check) */

@@ -26,21 +26,36 @@ Analysed<Statement> CoroutineRules::returned(CoroutineReturnStatement statement)
     keyword = "co_return";
     if (Checked started = start(); !started)
         return started.failure();
-    ScratchFrame<Expression> arguments(context.scratch);
-    Optional<Expression> discarded;
-    if (SyntaxElement operand = syntax::co_returned_operand(statement)) {
-        auto value = InitializationRules(context).clause(operand);
+    Optional<Expression> operand;
+    if (SyntaxElement written = syntax::co_returned_operand(statement)) {
+        auto value = InitializationRules(context).clause(written);
         if (!value)
             return value.failure();
-        if (value->type().is_void() &&
-            value->kind() != ExpressionKind::BracedList)
-            discarded = *value;
+        operand = *value;
+    }
+    if (context.coroutine.templated)
+        return new (context)
+            ReturnNode(at, suspend(CoroutineKeyword::Return, operand));
+    auto returned = return_value(operand);
+    if (!returned)
+        return returned.failure();
+    return new (context) ReturnNode(at, *returned);
+}
+
+Analysed<Expression> CoroutineRules::return_value(Optional<Expression> operand)
+{
+    ScratchFrame<Expression> arguments(context.scratch);
+    Optional<Expression> discarded;
+    if (operand) {
+        if (operand->type().is_void() &&
+            operand->kind() != ExpressionKind::BracedList)
+            discarded = *operand;
         /* (an xvalue without a second resolution as an lvalue,
            [impl.clang]: P2266R3's) */
-        else if (InitializationRules::is_implicitly_movable(*value))
-            arguments.append(new (context) XvalueOf(*value));
+        else if (InitializationRules::is_implicitly_movable(*operand))
+            arguments.append(new (context) XvalueOf(*operand));
         else
-            arguments.append(*value);
+            arguments.append(*operand);
     }
     const char *member = "return_value";
     if (arguments.empty())
@@ -49,10 +64,9 @@ Analysed<Statement> CoroutineRules::returned(CoroutineReturnStatement statement)
                                 "stmt.return.coroutine");
     if (!called)
         return called.failure();
-    Expression value = *called;
     if (discarded)
-        value = new (context) CommaResult(at, *discarded, value);
-    return new (context) ReturnNode(at, value);
+        return new (context) CommaResult(at, *discarded, *called);
+    return *called;
 }
 
 } // namespace cplusplus::sema2

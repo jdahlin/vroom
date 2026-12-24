@@ -18,4 +18,9 @@ Equivalence equivalent(const Context &context, Expression a, Expression b);
 Equivalence equivalent(const Context &context, TemplateArgument a,
                        TemplateArgument b);
 
+/* the template parameter `argument` is by itself (`const T` is another
+   type), a pack's the expansion of its name; none: it is anything else */
+Optional<TemplateParameterPosition> bare_parameter(const Context &context,
+                                                   TemplateArgument argument);
+
 } // namespace cplusplus::sema2

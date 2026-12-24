@@ -95,9 +95,16 @@ class SpecialMemberRules
     void constexpr_defaulted(Class c);
     [[gnu::cold]] Failed not_constexpr(Location at, const char *what);
     /* clang's note on why the implicit default constructor of `c` is
-       deleted */
+       deleted (this and the others of why: nothing while errors are
+       trapped, each subobject's class would be looked into again) */
     [[gnu::cold, gnu::noinline]] void
     deleted_default_constructor_because(Class c);
+    void not_initialized_because(Class c, const UninitializedSubobject &why,
+                                 const char *constructor);
+    /* [class.inhctor.init]/1, [class.default.ctor]/2: a call at `at` of `f`,
+       an inherited constructor, is one of a deleted function: the rest of
+       the object cannot be default-initialized (said) */
+    bool inherited_deleted(Function f, Location at);
     /* [class.base.init]/9: clang's error at the written constructor
        `constructor` of `of` that leaves `missing` uninitialized */
     [[gnu::cold, gnu::noinline]] Failed
@@ -109,6 +116,7 @@ class SpecialMemberRules
     /* [class.dtor]/7: the destructor of `inner`, the class of a base or
        member of `of`, is neither deleted nor inaccessible from `of` */
     bool is_destructible(Class of, Class inner, bool base);
+    bool deletes_destructor(Class c);
     /* clang's notes on why `c`'s destructor is deleted */
     void deleted_destructor_because(Class c);
     /* ... [class.dtor]/7: no operator delete for its virtual one */
@@ -152,6 +160,11 @@ class SpecialMemberRules
                                       OwnedArray<Function> &out);
     /* `f` is one of those (found again by each call that needs it) */
     static bool is_inherited_specialization(Function f);
+    /* what a call of `f`, one with an ellipsis, with the converted
+       `arguments` calls: no function passes on those of an ellipsis, so one
+       that has a parameter for each */
+    Analysed<Function>
+    inherited_ellipsis(Function f, const ScratchFrame<Expression> &arguments);
     /* the definition of `f`, an inherited constructor that is used */
     Checked define_inherited(Function f);
     /* [dcl.fct.def.default]/4: `f`, defaulted at `at` after its first

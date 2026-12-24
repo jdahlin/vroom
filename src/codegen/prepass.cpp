@@ -504,6 +504,9 @@ VPRIV bool codegen_inline_is_candidate(CodegenUnit *unit, cc::Context *c,
         !(y->flags & cc::AstSymbolFlagDefined) ||
         !(y->body || y->definition.defined))
         return false;
+    /* (fmin and its like mean the library's function: math-calls computes the call) */
+    if (codegen_math_function(unit, c, s))
+        return false;
     ft = T(c, y->ty);
     /* (an unprototyped one too: walk_call_can_inline checks each call's
        arguments) */

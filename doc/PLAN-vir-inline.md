@@ -12,15 +12,26 @@ rest of I5 are open.
   most 40000 instructions (`codegen/vir/build-attempt.cpp`).
 - Policy (`virbuild_inline_callee`, same file), from `-O1`: cost
   (`vir::inline_cost`: instructions less parameters, jumps and own-slot accesses)
-  against a limit, higher for `inline` functions and templates and highest for a
+  against a limit: 30, 80 for `inline` functions and templates, 2000 for a
   static function called once.
+- A function above those limits and up to 1000 is measured: compiled as far as
+  `simplify-again` before the unit's code generation starts
+  (`virbuild_inline_cost_measure`), and inlined when at most 45 instructions are
+  left, 65 of an `inline` one (clang's 225 and 325, of 5 an instruction).  The
+  measure (`vir::inline_optimized_cost`) counts as LLVM's: addresses' constants and
+  bitcasts are free, the limit is half as much again for a callee of one block and
+  2.5 times for one mostly of vectors.  Skia at `-O1` (2026-12-24): cycles 1.123 to
+  1.083 times clang's, 3 to 7% more instructions to compile.  What a measured
+  function calls is inlined there by the first limits alone, so the measures need no
+  order.
 - Exceptions: at an `invoke` a callee's calls become invokes of the same pad; a
   callee with pads of its own stays a call there.
 - Not inlined: variadic and noreturn callees, `asm goto`, labels' addresses,
   `va_arg`, `alloca`, `setjmp`, `musttail`.
 - A round leaves the function uncanonical; `canon` runs once after the last one.
 - `-fvir-passes` neither names nor skips it: it runs before the pass table.
-- Open: constant arguments in the cost.  A callee of the caller's recursion
+- Open: the measured function as the copy, which would pay the measure back;
+  constant arguments in the cost.  A callee of the caller's recursion
   group is not rejected (TODO.md).  `sites_find` and `expanded_size` are computed
   again per call site and round.
 

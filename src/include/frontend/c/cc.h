@@ -639,6 +639,7 @@ struct
     X86Features x86_features, x86_disabled, x86_raw, x86_override_on,
         x86_override_off;
     int x86_features_set; /* explicitly resolved by the driver; zero uses x86-64 */
+    int strict_align; /* -mstrict-align: no unaligned access is made of aligned ones */
     int general_regs_only; /* -mgeneral-regs-only: no FP/SIMD registers (variadic: no v0-v7 save area) */
     int no_red_zone; /* -mno-red-zone: an x86-64 leaf's locals stay above the stack pointer */
     int fast_math; /* full fast-math permits finite, unsigned-zero root transforms */
@@ -662,6 +663,7 @@ struct
     int emit; /* generate code (codegen/): 1 = assembly text to outfd, 2 = object into obj */
     int opt; /* -O level for code generation: 0 (default, -O0), 1 (-O1, -Og, -O), 2 (-O2, -Os, -Oz),
 				   3 (-O3 and above, -Ofast); doc/OPTIMIZATION.md */
+    int minimum_size; /* -Oz: no instruction that only saves time */
     cc::Optimizations
         optimize; /* what the level and the -f options turn on (CC_OPTIMIZATIONS) */
     cc::VirAids vir_aid; /* -fvir-*: the developer's aids */

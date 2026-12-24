@@ -78,5 +78,9 @@ class Editor
     uint32_t append(vir::Insn y, uint32_t location);
 };
 
+/* the address k bytes past base, made at the end of ed's open block at the source location of
+   value at: a slot's as a slotaddr, else a ptradd */
+uint32_t address_past(vir::Editor &ed, uint32_t base, int64_t k, uint32_t at);
+
 } // namespace vir
 #endif

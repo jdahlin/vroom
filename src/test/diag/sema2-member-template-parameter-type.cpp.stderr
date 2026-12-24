@@ -1,2 +1,3 @@
 sema2-member-template-parameter-type.cpp:5:45: error: a template parameter's type invalid with the template's arguments [temp.inst]
+sema2-member-template-parameter-type.cpp:7:8: note: in instantiation of template class 'M<int>' requested here
 sema2-member-template-parameter-type.cpp:10:3: error: non-type template parameter with type 'auto *' has incompatible initializer of type 'int' [temp.arg.nontype]

@@ -257,6 +257,10 @@ struct SymbolAttributes {
     /* [ext:gnu_attributes] trivial_abi: a class's, passed by its bytes
        whatever its copies and destructor do */
     bool trivial_abi = false;
+    /* [impl.clang] coro_return_type: a class's, that a function returning it
+       is a coroutine or has coro_wrapper */
+    bool coroutine_return_type = false;
+    bool coroutine_wrapper = false;
     /* [ext:clang_nullability] _Nullable after a class-key: the class takes
        a nullability as a pointer does */
     bool nullable = false;
@@ -358,6 +362,9 @@ struct SymbolAttributes {
             alignment_limit = other.alignment_limit;
         no_unique_address = no_unique_address || other.no_unique_address;
         trivial_abi = trivial_abi || other.trivial_abi;
+        coroutine_return_type =
+            coroutine_return_type || other.coroutine_return_type;
+        coroutine_wrapper = coroutine_wrapper || other.coroutine_wrapper;
         nullable = nullable || other.nullable;
         if (other.alias_alignment)
             alias_alignment = other.alias_alignment;
@@ -391,6 +398,16 @@ struct SymbolAttributes {
     }
     friend bool operator==(const SymbolAttributes &,
                            const SymbolAttributes &) = default;
+};
+
+/* [module.unit]: the parts of a translation unit that say what a declaration
+   is attached to and whether it may be exported */
+enum class ModuleUnitPart : uint8_t {
+    Global,         /* no module unit, or its global module fragment */
+    Interface,      /* a module interface unit's purview */
+    Implementation, /* a module implementation unit's */
+    Partition,      /* ... that is a module partition */
+    Private,        /* [module.private.frag] */
 };
 
 class Declaration : public Handle<DeclarationIndex>
@@ -427,6 +444,15 @@ class Declaration : public Handle<DeclarationIndex>
     /* [basic.link]/3: ... by its own declaration (static, or a constant),
        not by the unnamed namespace it is in or the types it is made of */
     bool declared_internal() const;
+    /* [module.unit]/7: a namespace's member attached to the named module
+       of this translation unit, not to the global module */
+    bool is_attached_to_module() const;
+    /* [basic.link]/4: ... "and is not exported": its name has module
+       linkage */
+    bool has_module_linkage() const;
+    /* [basic.link]/8: a function of a type without linkage */
+    bool is_without_linkage() const;
+    void mark_without_linkage(Context &context) const;
     /* [dcl.link]/1: a function or variable declared with C language
        linkage */
     bool has_c_language_linkage() const;

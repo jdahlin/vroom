@@ -42,10 +42,18 @@ inline constexpr int64_t FAR_LOAD_OFFSET_MAX =
 inline constexpr uint32_t FAR_LOAD_WRITERS_MAX =
     32; /* writers looked at per load */
 
+/* the x86 operator codes of the bitwise instructions, which a vector wider than 16 bytes has in
+   place of and, or and xor; known: the compiler gave them */
+struct BitwiseCodes {
+    bool known;
+    uint32_t op_and, op_or, op_xor;
+};
+
 struct State {
     vir::Function *f;
     const vir::SimplifyHost *host; /* nullptr: no library or string rules */
     bool x64;                      /* the target is x86-64 */
+    BitwiseCodes bitwise;
     bool full; /* the instruction array is full: nothing is committed */
     bool
         constants_only; /* fold-constants (-O0, -O1): only an instruction whose operands are all
@@ -172,6 +180,10 @@ uint32_t constant_make(State *state, vir::Op op, vir::Type ty, uint32_t a,
 uint32_t constant_integer(State *state2, vir::Type ty, int64_t k);
 bool insn_simplify(State *state3, uint32_t q, uint32_t *r);
 void constant_second(State *state4, uint32_t q);
+/* a bitcast, vextract or vinsert (lanes.cpp) */
+bool lanes_simplify(State *state, uint32_t q, uint32_t *r);
+bool halves_simplify(State *state, uint32_t q, uint32_t *r);
+bool mask_choice_simplify(State *state, uint32_t q, uint32_t *r);
 bool opcode_is_commutative(vir::Op op);
 
 /* value-numbering.cpp */

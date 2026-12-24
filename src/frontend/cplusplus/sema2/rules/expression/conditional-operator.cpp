@@ -108,7 +108,7 @@ conditional_sequence(Context &context, Expression from, Expression to)
     ConversionSequenceRules ranking(context);
     Type t1 = from.type();
     Type t2 = to.type();
-    if (Checked made = ranking.complete_inspected(t1, t2); !made)
+    if (Checked made = ranking.complete_inspected(t1, t2, from.where()); !made)
         return made.failure();
     bool class_ = t1.as_class() || t2.as_class();
     if (!to.is_prvalue()) {

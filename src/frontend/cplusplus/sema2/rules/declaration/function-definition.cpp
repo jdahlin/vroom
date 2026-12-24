@@ -33,7 +33,7 @@ namespace cplusplus::sema2
 /* [dcl.fct.def.default]/1: `function`, a member of `of`, defaulted in
    its class */
 static Analysed<Function> defaulted_comparison(Context &context,
-                                               Function function);
+                                               Function function, Location at);
 
 Analysed<Function>
 DeclarationRules::function_definition(syntax::FunctionDefinition written,
@@ -128,6 +128,9 @@ Analysed<Function> DeclarationRules::function_defined(
         named = head_scope(target);
     Analysed<DeclaratorMeaning> meaning = [&] {
         EnteredScope in_head(context, named);
+        Restore<bool> consteval_(immediate_arguments,
+                                 specifiers.constexpr_.kind ==
+                                     ConstexprKind::Consteval);
         auto declared =
             declarator(syntax::function_declarator(written), return_type);
         if (declared)
@@ -242,7 +245,7 @@ Analysed<Function> DeclarationRules::function_defined(
        it is a member or friend of, defaulted after its first declaration */
     if (written.function_body().defaulted() &&
         ComparisonRules::is_comparison(function->name()))
-        return defaulted_comparison(context, *function);
+        return defaulted_comparison(context, *function, *definition_at);
     if (written.function_body().defaulted() && redeclared &&
         function->object_class())
         return defaulted_after_declaration(written.function_body(), *function,
@@ -343,12 +346,26 @@ Checked DeclarationRules::parameter_not_redeclared(SyntaxElement id)
     if (block.kind() != ScopeKind::Block)
         return done;
     Scope around = *block.enclosing();
-    if (around.kind() != ScopeKind::FunctionParameters ||
-        !around.find(context.name(id)))
+    if (around.kind() != ScopeKind::FunctionParameters)
         return done;
-    return context.ill_formed(id, "basic.scope.block",
-                              "a parameter redeclared in the function's "
-                              "outermost block");
+    Name name = context.name(id);
+    auto earlier = around.find(name);
+    /* [expr.prim.lambda.capture]/6: an init-capture's "declarative region is
+       the lambda-expression's compound-statement" */
+    if (auto body = context.lambda_body; !earlier && body) {
+        Closure closure = *body->closure.closure();
+        for (auto c = closure.first_capture(); c; c = closure.next_capture(*c))
+            if (Capture capture = closure.capture(*c);
+                capture.kind.declared &&
+                Declaration(capture.member).name() == name)
+                earlier = Declaration(capture.member);
+    }
+    if (!earlier)
+        return done;
+    Failed failed = context.ill_formed(id, "basic.scope.block",
+                                       "redefinition of '{}'", name);
+    context.note(earlier->where(), "previous definition is here");
+    return failed;
 }
 
 /* [basic.scope.block]/3: "Names declared in the init-statement, the
@@ -491,11 +508,16 @@ static Checked subobject_destructors(Context &context, Class c)
                         member->where(), *inner, AccessRules::Destroyed::Field);
                     !checked)
                     return checked;
-    for (BaseClass base : c.bases())
+    /* [special]/7: a virtual base class of an abstract class is no
+       potentially constructed subobject */
+    for (BaseClass base : c.bases()) {
+        if (base.virtual_ && c.is_abstract())
+            continue;
         if (Checked checked = access.destructor_accessible(
                 base.where, base.base, AccessRules::Destroyed::Base);
             !checked)
             return checked;
+    }
     return done;
 }
 
@@ -564,10 +586,10 @@ Failed DeclarationRules::not_defaulted(syntax::FunctionBody written,
    the implicit one but for a const and an exception specification
    (/2; its reference is const, volatile or neither) */
 Checked DeclarationRules::special_member(syntax::FunctionBody written,
-                                         Function function, Class of)
+                                         Function function, Class of,
+                                         Location at, bool first_declared)
 {
     ParameterList parameters = function.parameters();
-    Location at = function.where();
     if (function.name().is_destructor())
         return done;
     bool assignment =
@@ -599,10 +621,28 @@ Checked DeclarationRules::special_member(syntax::FunctionBody written,
         kind = "copy assignment operator";
     if (assignment && move)
         kind = "move assignment operator";
+    CvQualifiers object = function.object_qualifiers();
+    bool qualified = assignment && (object.const_ || object.volatile_);
+    /* ([impl.clang]: whatever its qualifiers) */
+    if (by_value && first_declared)
+        qualified = false;
+    /* /2: "if F is explicitly defaulted on its first declaration, it is
+       defined as deleted; otherwise, the program is ill-formed" */
+    if ((parameters.variadic() || qualified) && first_declared) {
+        function.mark_deleted(context);
+        context.warning(at, "defaulted-function-deleted",
+                        "explicitly defaulted {} is implicitly deleted", kind);
+        return done;
+    }
     if (parameters.variadic())
         return context.ill_formed(at, "dcl.fct.def.default",
                                   "an explicitly-defaulted {} cannot be "
                                   "variadic",
+                                  kind);
+    if (qualified)
+        return context.ill_formed(at, "dcl.fct.def.default",
+                                  "an explicitly-defaulted {} may not have "
+                                  "'const' or 'volatile' qualifiers",
                                   kind);
     if (parameters.required() != count || (default_ && count))
         return context.ill_formed(at, "dcl.fct.def.default",
@@ -636,16 +676,18 @@ Checked DeclarationRules::special_member(syntax::FunctionBody written,
    [class.copy.ctor]/14, [class.copy.assign]/12, [class.dtor]/10) */
 Analysed<Function>
 DeclarationRules::defaulted_definition(syntax::FunctionBody written,
-                                       Function function, Class of)
+                                       Function function, Class of, bool first)
 {
     if (ComparisonRules::is_comparison(function.name())) {
         if (Checked declared =
-                ComparisonRules(context, of).declared(function, of);
+                ComparisonRules(context, of).declared(function, of, first);
             !declared)
             return declared.failure();
         return function;
     }
-    if (Checked checked = special_member(written, function, of); !checked)
+    if (Checked checked =
+            special_member(written, function, of, function.where(), first);
+        !checked)
         return checked.failure();
     function.mark_defaulted_in(context, of);
     return function;
@@ -655,7 +697,7 @@ DeclarationRules::defaulted_definition(syntax::FunctionBody written,
    where it is explicitly defaulted; if such a function is implicitly
    defined as deleted, the program is ill-formed" */
 static Analysed<Function> defaulted_comparison(Context &context,
-                                               Function function)
+                                               Function function, Location at)
 {
     Optional<Class> of = function.object_class();
     for (Parameter parameter : function.parameters()) {
@@ -679,15 +721,13 @@ static Analysed<Function> defaulted_comparison(Context &context,
                                   "{} is not a friend of '{}'",
                                   ComparisonRules::kind_of(function.name()),
                                   *of);
-    ComparisonRules comparison(context, *of);
-    if (Checked declared = comparison.declared(function, *of, false); !declared)
-        return declared.failure();
-    if (Checked defined = comparison.define(function, *of); !defined)
+    context.comparisons_declared_before.append(
+        {.comparison = function.index(), .at = at});
+    if (Checked defined =
+            ComparisonRules(context, *of)
+                .define_after_declaration(function, *of, function);
+        !defined)
         return defined.failure();
-    if (function.is_deleted())
-        return context.ill_formed(function.where(), "dcl.fct.def.default",
-                                  "defaulting this comparison operator would "
-                                  "delete it after its first declaration");
     return function;
 }
 
@@ -701,7 +741,9 @@ DeclarationRules::defaulted_after_declaration(syntax::FunctionBody written,
                                               FunctionParameters parameters)
 {
     Class of = *function.object_class();
-    if (Checked checked = special_member(written, function, of); !checked)
+    if (Checked checked =
+            special_member(written, function, of, *definition_at, false);
+        !checked)
         return checked.failure();
     SpecialMemberRules special(context);
     /* (a template's: each instantiation's, where it is defined) */
@@ -714,6 +756,14 @@ DeclarationRules::defaulted_after_declaration(syntax::FunctionBody written,
         return function;
     }
     bool destructor = function.name().is_destructor();
+    if (destructor && !pattern && special.deletes_destructor(of)) {
+        Failed failed =
+            context.ill_formed(*definition_at, "dcl.fct.def.default",
+                               "defaulting this destructor would delete it "
+                               "after its first declaration");
+        special.deleted_destructor_because(of);
+        return failed;
+    }
     if (destructor && !pattern)
         if (Checked checked = subobject_destructors(context, of); !checked)
             return checked.failure();
@@ -764,9 +814,19 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
                                 FunctionParameters parameters,
                                 Optional<Function> defined)
 {
+    auto body =
+        function_body_statement(written, return_type, parameters, defined);
+    if (!body && defined)
+        Function(*defined).body_failed(context);
+    return body;
+}
+
+Analysed<Statement> DeclarationRules::function_body_statement(
+    syntax::FunctionBody written, Type return_type,
+    FunctionParameters parameters, Optional<Function> defined)
+{
     if (written.defaulted())
-        return context.not_yet(written, "dcl.fct.def.default",
-                               "an explicitly-defaulted definition");
+        return not_defaulted(written, false);
     if (written.deleted())
         return context.not_yet(written, "dcl.fct.def.delete",
                                "a deleted definition");
@@ -861,8 +921,10 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
     /* (one without a return statement is defined all the same) */
     bool returns = true;
     if (defined)
-        returns = static_cast<bool>(
-            constexpr_result(Function(*defined), static_cast<bool>(body)));
+        returns = static_cast<bool>(constexpr_result(
+            Function(*defined),
+            body && (!context.after_syntax_errors ||
+                     syntax::statements_parsed(context.scratch, written))));
     /* [dcl.fct.def.general]: the definition gives the function its body,
        and its parameters' names */
     if (body && defined) {

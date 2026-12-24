@@ -193,17 +193,28 @@ EXTENSION(ClangAccessDeclarations, "clang_access_declarations", Clang,
 EXTENSION(ClangDeductionGuideAttributes, "clang_deduction_guide_attributes", Clang,
           "an attribute-specifier-seq before a deduction-guide (libc++'s "
           "_LIBCPP_CTAD_SUPPORTED_FOR_TYPE), which the attributes do not change")
+EXTENSION(ClangEmptyStructuredBinding, "clang_empty_structured_binding", Clang,
+          "clang: a structured binding declaration of no identifiers, auto [] = e, "
+          "warned of (-Wempty-decomposition)")
+EXTENSION(ClangStructuredBindingPacks, "clang_structured_binding_packs", Clang,
+          "C++26's structured binding packs (P1061R10) before C++26: "
+          "auto [x, ...rest] = e in a template, warned of (-Wc++26-extensions)")
+EXTENSION(ClangForCoAwait, "clang_for_co_await", Clang,
+          "the Coroutines TS (N4775) [stmt.ranged]: for co_await, a range-based for "
+          "statement that awaits its begin-expr and each increment, deprecated")
 EXTENSION(ClangBlocks, "clang_blocks", Clang,
           "clang Language Extensions, Blocks: ^ a ptr-operator, a block pointer to a "
           "function type (Darwin's SDK declares functions taking one under __BLOCKS__)")
 EXTENSION(ClangSourceLocation, "clang_source_location", Clang,
           "clang Language Extensions, Source location builtins: __builtin_source_location(), "
           "std::source_location::current's primitive, and __builtin_FILE(), __builtin_FILE_NAME(), "
-          "__builtin_FUNCTION(), __builtin_LINE() and __builtin_COLUMN(), which in a default "
+          "__builtin_FUNCTION(), __builtin_FUNCSIG() (with -fms-extensions), "
+          "__builtin_LINE() and __builtin_COLUMN(), which in a default "
           "argument are the call's")
 EXTENSION(ClangPredefinedNames, "clang_predefined_names", Clang,
           "[dcl.fct.def.general]/8's __func__ (a keyword here, as clang lexes it) and "
-          "clang's __FUNCTION__ and __PRETTY_FUNCTION__: the function's name as a "
+          "clang's __FUNCTION__, __PRETTY_FUNCTION__ and, with -fms-extensions, "
+          "__FUNCSIG__: the function's name as a "
           "static const char array")
 EXTENSION(ClangBitCast, "clang_bit_cast", Clang,
           "clang Language Extensions: __builtin_bit_cast (type, expression), "
@@ -211,9 +222,18 @@ EXTENSION(ClangBitCast, "clang_bit_cast", Clang,
 EXTENSION(ClangDatasizeof, "clang_datasizeof", Clang,
           "clang Language Extensions: __datasizeof (type-id) and __datasizeof expression, "
           "the size without the tail padding of a class ([abi:layout]'s data size)")
+EXTENSION(ClangGenericSelection, "clang_generic_selection", Clang,
+          "clang Language Extensions, C11 generic selections: C11 6.5.1.1's _Generic, an "
+          "expression chosen by the type of another one or by a type-id")
+EXTENSION(GnuAutoType, "gnu_auto_type", Gnu,
+          "GCC manual 6.7, Referring to a Type with typeof: __auto_type, the type of a "
+          "variable's initializer (clang takes it in C++ as auto)")
 EXTENSION(ClangVla, "clang_vla", Clang,
           "clang Language Extensions: variable length arrays in C++ (C99's, GCC manual 6.20 "
           "Arrays of Variable Length): an automatic array whose bound is a run-time value")
+EXTENSION(ClangUnnamedParenthesizedPack, "clang_unnamed_parenthesized_pack", Clang,
+          "a function parameter pack without a name in parentheses, T (&...)[3]: no production "
+          "of C++20's, taken with -Wanonymous-pack-parens (CWG1488)")
 EXTENSION(ClangConvertvector, "clang_convertvector", Clang,
           "clang Language Extensions, Vector Operations: __builtin_convertvector (vector, type), "
           "each element converted to the vector type's element type")

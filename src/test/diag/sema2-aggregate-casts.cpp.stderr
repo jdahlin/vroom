@@ -1,0 +1,15 @@
+sema2-aggregate-casts.cpp:5:12: error: no matching conversion for functional-style cast from 'int' to 'a' [expr.static.cast]
+sema2-aggregate-casts.cpp:6:15: error: functions that differ only in their return type cannot be overloaded [over.load]
+sema2-aggregate-casts.cpp:4:62: note: previous declaration is here
+sema2-aggregate-casts.cpp:7:15: error: functions that differ only in their return type cannot be overloaded [over.load]
+sema2-aggregate-casts.cpp:4:62: note: previous declaration is here
+sema2-aggregate-casts.cpp:8:15: error: functions that differ only in their return type cannot be overloaded [over.load]
+sema2-aggregate-casts.cpp:4:62: note: previous declaration is here
+sema2-aggregate-casts.cpp:9:13: error: cannot initialize a variable of type 'int' with an rvalue of type 'void' [dcl.init]
+sema2-aggregate-casts.cpp:10:13: error: excess elements in struct initializer [dcl.init]
+sema2-aggregate-casts.cpp:11:13: error: excess elements in struct initializer [dcl.init]
+sema2-aggregate-casts.cpp:12:15: error: excess elements in struct initializer [dcl.init]
+sema2-aggregate-casts.cpp:13:17: error: cannot initialize a member subobject of type 'int' with an rvalue of type 'void' [dcl.init]
+sema2-aggregate-casts.cpp:14:15: error: no matching constructor for initialization of 'c' [over.match.viable]
+sema2-aggregate-casts.cpp:15:13: error: no matching conversion for C-style cast from 'void' to 'a' [expr.static.cast]
+sema2-aggregate-casts.cpp:16:13: error: no matching conversion for static_cast from 'void' to 'b' [expr.static.cast]

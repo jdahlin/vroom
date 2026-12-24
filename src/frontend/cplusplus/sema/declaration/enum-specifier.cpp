@@ -786,6 +786,13 @@ SemanticAnalysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
             n, "dcl.type.elab",
             "an elaborated enum specifier that is no plain name");
     }
+    /* [dcl.type.elab]/3 ([impl.clang]) */
+    for (SyntaxElement c : n.elements())
+        if (c.is(SyntaxKind::EnumKey))
+            return ill_formed(n,
+                              "reference to enumeration must use 'enum' not "
+                              "'enum class'",
+                              "dcl.type.elab");
     TypeIndex type;
     if (const AnalysisResult r = elaborated_enum_type(n, e, use, type);
         r != AnalysisResult::WellFormed)
