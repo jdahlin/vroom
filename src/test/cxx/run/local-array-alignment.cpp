@@ -27,7 +27,7 @@ template <int Odd> __attribute__((noinline)) int arrays() {
     alignas(2) char own[32];
     misaligned(before);
     misaligned(between);
-#ifdef __x86_64__
+#if defined __x86_64__ && !defined _MSC_VER // (the Microsoft ABI does not have the rule)
     if (misaligned(large) || misaligned(least) || misaligned(objects) || misaligned(rows) ||
         misaligned(typed) || misaligned(lower) || (misaligned(own) & 1))
         return 1;
