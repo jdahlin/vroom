@@ -1110,6 +1110,14 @@ Analysed<Expression> ExpressionRules::qualified_name_call(
     }
     if (found->empty())
         return not_found_in(context, identifier, region, "member");
+    /* [expr.type.conv]/1: "A simple-type-specifier or typename-specifier
+       followed by a parenthesized optional expression-list": the parser
+       takes a name for a type's where it knows the class, which an argument
+       of a template template-parameter may be */
+    if (auto named = found->first();
+        named->as_class() || named->as_type_alias() || named->as_enumeration())
+        return type_conversion(call.written.node, call.written.callee(),
+                               call.written.arguments());
     if (!names_functions(*found))
         return call_through(call);
     /* [class.static]/1: "A static member s of class X may be referred to

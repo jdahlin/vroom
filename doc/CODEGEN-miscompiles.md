@@ -950,3 +950,14 @@ Template:
   `cxx/run/sema2-lambda-in-alias-named-in-templates.cpp`, `cxx/mangle/lambda-in-signature.cpp`.
 - **Class**: a dependent entity lowered.
 - **Structure**: a rebuilt closure is instantiated from nothing: all it needs is remade with it.
+
+### 2026-12-25 A generic lambda in a class template's initializer, friend or default argument (sema2)
+- **Symptom**: found in review: internal error, "a template's dependent expression lowered", on ordinary code.
+- **Reduced**: `template<class T> struct A { T t{1}; int k = [this](auto v) { return t + v; }(3); };`; the same in a friend
+  defined in the class, a default argument, and a local class of a friend.
+- **Root cause**: a closure's operator() is instantiated with the arguments the closure keeps; the class it is written in, whose
+  members its body names, was entered only for a member function's.  A friend's befriending class was never asked for.
+- **Why nothing caught it**: the tests had them in member functions, in non-templates, or naming `T` alone.
+- **Fix and test**: `TemplateRules::enclose(Closure)`, `Function::class_of_instance`.
+  `cxx/run/sema2-lambda-in-class-template.cpp`.
+- **Class**: a dependent entity lowered.

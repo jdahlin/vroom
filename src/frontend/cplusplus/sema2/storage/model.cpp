@@ -1603,6 +1603,13 @@ Optional<Expression> Function::direct_base_initializer(Declaration target) const
     return found;
 }
 
+Optional<Class> Function::class_of_instance() const
+{
+    if (auto befriending = friend_of_instance())
+        return befriending;
+    return member_of();
+}
+
 Optional<Class> Function::friend_of_instance() const
 {
     auto found = record().friend_of_instance;

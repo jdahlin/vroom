@@ -2728,6 +2728,7 @@ sema2-lambda-constraints	compiles
 sema2-lambda-copies	compiles
 sema2-lambda-forms-in-alias	compiles
 sema2-lambda-in-alias-named-in-templates	compiles
+sema2-lambda-in-class-template	compiles
 sema2-lambda-in-decltype-of-a-template	compiles
 sema2-lambda-in-rebuilt-expression	compiles
 sema2-lambda-target-pragma	compiles
@@ -2859,6 +2860,7 @@ sema2-qualified-names	compiles
 sema2-qualified-single-function	compiles
 sema2-qualified-template-id	compiles
 sema2-qualified-through-dependent-base	compiles
+sema2-qualified-type-conversion	compiles
 sema2-range-for-current-instantiation	compiles
 sema2-range-for-dependent-base	compiles
 sema2-range-for-dependent-bound	compiles

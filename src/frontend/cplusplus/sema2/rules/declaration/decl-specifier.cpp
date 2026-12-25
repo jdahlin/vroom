@@ -1001,6 +1001,11 @@ DeclarationRules::simple_type_specifier(SyntaxElement written,
         return type_name(written, alias);
     if (written.is_node() && SimpleTypeName::accepts(written.kind()))
         return qualified_type_name(SimpleTypeName(written), alias);
+    /* (a call's callee that analysis found to be a type's name) */
+    if (written.is_node() && QualifiedId::accepts(written.kind()))
+        if (QualifiedId id(written); id.identifier())
+            return type_named_in(id.nested_name_specifier(), id.identifier(),
+                                 SimpleTemplateId(), {}, alias);
     if (written.is_node() && DecltypeSpecifier::accepts(written.kind()))
         return decltype_specifier(DecltypeSpecifier(written));
     if (written.is(SyntaxKind::ClangAtomicTypeSpecifier))

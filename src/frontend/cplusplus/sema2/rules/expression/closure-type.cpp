@@ -334,6 +334,10 @@ static uint32_t levels_named(const Context &context, Type type, uint32_t all)
         return levels_named(context, pointer->pointee(), all);
     if (auto reference = type.as_reference())
         return levels_named(context, reference->referred(), all);
+    if (auto array = type.as_array(); array && !array->has_dependent_bound())
+        return levels_named(context, array->element(), all);
+    if (type.as_array())
+        return all;
     Type unqualified = type.unqualified();
     if (auto position = unqualified.as_template_parameter();
         position && position->depth < 32)
@@ -447,6 +451,16 @@ void Substitution::instantiates_closure(Closure closure)
                           Specializations(context).pack(given.span()).pack());
 }
 
+/* the class whose member declaration `closure` is written in */
+static Optional<Class> class_around(Closure closure)
+{
+    for (Optional<Scope> s = Declaration(closure.type()).scope(); s;
+         s = s->enclosing())
+        if (auto owner = s->owner(); owner && owner->as_class())
+            return owner->as_class();
+    return none_value;
+}
+
 bool TemplateRules::enclose(Closure closure, Substitution &substitution)
 {
     auto pattern = closure.pattern();
@@ -485,15 +499,18 @@ bool TemplateRules::enclose(Closure closure, Substitution &substitution)
     auto context_ = closure.context();
     Optional<Class> within;
     if (!context_) {
-        if (closure.first_level())
-            return true;
-        if (auto owner = Declaration(closure.type()).scope().owner())
-            within = owner->as_class();
+        /* (an alias's outside the class is given all it names) */
+        if (!closure.first_level() || class_around(*pattern))
+            within = class_around(closure);
     } else if (auto function = context_->as_function()) {
-        within = function->member_of();
-        if (auto specialization = function->specialization())
+        within = function->class_of_instance();
+        if (auto specialization = function->specialization()) {
             substitution.enclosing(specialization->of().depth(),
                                    *specialization);
+            /* (a friend template's: with its class's arguments) */
+            if (!within)
+                (void)enclose(specialization->of(), substitution);
+        }
     } else if (auto owner = context_->scope().owner()) {
         within = owner->as_class();
     }

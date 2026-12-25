@@ -406,6 +406,11 @@ static Analysed<Expression> argument_instance(Context &context, Function used,
         in = function->index();
     Restore<Optional<DeclarationIndex>> used_in(context.within.argument_used_in,
                                                 in);
+    /* (a closure type of it is written in the class, whose members it names) */
+    Scope region = context.scope();
+    if (Optional<Class> of = used.member_of(); of && !of->is_closure())
+        region = of->members();
+    EnteredScope written_in(context, region);
     auto value = substitution.initializer(pattern);
     bool named = in_class || used.is_inline() ||
                  used.constexpr_kind() != ConstexprKind::None;
@@ -450,9 +455,7 @@ TemplateRules::function_default_argument(Function used, uint32_t place,
         return argument_instance(context, used, place, in_class, substitution,
                                  pattern);
     }
-    Optional<Class> made = used.friend_of_instance();
-    if (!made)
-        made = used.member_of();
+    Optional<Class> made = used.class_of_instance();
     /* (a lambda's in a template: the enclosing ones' arguments alone) */
     if (!made)
         return pattern;
@@ -511,9 +514,7 @@ Checked TemplateRules::instantiate_definition(Function used, Needed needed)
     /* [temp.inst]/4: a member function of a class template
        specialization, from the template's member */
     /* (a friend definition's: with the class that befriends it) */
-    Optional<Class> in = used.friend_of_instance();
-    if (!in)
-        in = used.member_of();
+    Optional<Class> in = used.class_of_instance();
     if (!in)
         return context.not_yet(used.where(), "temp.inst",
                                "this function's definition");
@@ -1249,7 +1250,7 @@ bool TemplateRules::enclose_local(Class made, Substitution &substitution)
         substitution.enclosing(of.depth(), *specialization);
         (void)enclose(of, substitution);
     } else {
-        auto of = function->member_of();
+        auto of = function->class_of_instance();
         if (!of || !enclose(*of, substitution))
             return false;
     }
