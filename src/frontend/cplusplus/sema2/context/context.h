@@ -1452,9 +1452,12 @@ class Context : public Diagnostics
         blocks.last++;
     }
     /* [impl.clang]: the number of `local` among its function's static
-       variables, or its thread_local ones (an instantiation's as its
+       variables, no thread_local ones (an instantiation's as its
        template's), which Microsoft's guard is named by */
     uint32_t static_guard_number(Variable local) const;
+    /* the static and thread_local variables of the function that `local`, one
+       of them, is in, in the order of their declarations */
+    OwnedArray<Variable> block_statics(Variable local) const;
     /* ... among those a symbol names, in the order they are asked for */
     /* [abi:mangle.name], [impl.clang]: the name a symbol gives `entity`: the
        binding's for the variable that holds its element */

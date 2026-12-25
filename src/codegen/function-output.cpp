@@ -65,14 +65,23 @@ static void sym_header_coff(CodegenContext *e, common::Buffer *b, uint32_t s,
         common::vtext_string_append(b, c->strs[a->section - 1].s);
         const char *selected_2 = nullptr;
         if (fn) {
-            selected_2 = ",\"xr\"\n";
-        } else if ((AST_QUALIFIED_TYPE_QUALIFIERS(y.type) &
-                    cc::AstQualifierConst)) {
-            selected_2 = ",\"dr\"\n";
+            selected_2 = ",\"xr\"";
+        } else if (strstr(defsec, ".rdata")) {
+            selected_2 = ",\"dr\"";
         } else {
-            selected_2 = ",\"dw\"\n";
+            selected_2 = ",\"dw\"";
         }
         common::vtext_string_append(b, selected_2);
+        /* (dropped with the symbol it is given; one of the run-time library's
+           tables is a section of its own, so that those before and after it
+           are linked in the order they are written) */
+        const char *name = c->strs[a->section - 1].s;
+        if (a->comdat)
+            common::buffer_format_append(b, ",associative,\"%s\"",
+                                         c->strs[a->comdat - 1].s);
+        else if (!strncmp(name, ".CRT$", 5))
+            common::buffer_format_append(b, ",unique,%u", s);
+        common::vtext_char_append(b, '\n');
     } else if (linkonce || (c->o->sections & (fn ? 1 : 2))) {
         static const struct {
             const char *def, *base, *flags;

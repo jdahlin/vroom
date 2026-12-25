@@ -9,10 +9,13 @@
  */
 #include "lowering.h"
 #include "linkage.h"
+#include "microsoft-mangling.h"
 #include "symbol-name.h"
 #include "../model/class.h"
 #include "../context/exception-specification.h"
 #include "../context/restore.h"
+
+#include "frontend/cplusplus/print.h"
 #include <algorithm>
 #include <bit>
 
@@ -25,14 +28,29 @@ using BlockLabel = codegen::gen::Label;
 using codegen::gen::Scalar;
 using codegen::gen::Value;
 
+/* [impl.clang]: ?$RT, the number of the temporary from 1, @ and the symbol
+   of the variable `name` */
+static void microsoft_temporary_name(const OwnedBuffer &name, uint32_t number,
+                                     common::Buffer *out)
+{
+    std::string_view variable{name.data(), name.size()};
+    if (variable.starts_with('?'))
+        variable.remove_prefix(1);
+    print(out, "?$RT", number + 1, "@", variable);
+}
+
 /* the name of the next temporary of the static being initialized: _ZGR,
    the variable's name and _ ([abi:mangling-special-ctor-dtor]) */
 const OwnedBuffer &Lowering::temporary_name()
 {
     static_temporary_name.clear();
     common::Buffer *out = static_temporary_name.get();
-    common::buffer_string_append(out, "_ZGR");
     const OwnedBuffer &name = *naming;
+    if (context.microsoft_layout()) {
+        microsoft_temporary_name(name, naming_count++, out);
+        return static_temporary_name;
+    }
+    common::buffer_string_append(out, "_ZGR");
     size_t skip = 0;
     if (name.size() > 2 && !memcmp(name.data(), "_Z", 2))
         skip = 2;
@@ -69,9 +87,22 @@ Value Lowering::static_temporary(Expression materialized, FunctionBuilder &b)
     Symbol object = back_end.object(name.data(), name.size(), layout.size,
                                     layout.alignment, false, naming_linkage);
     Value at = static_address(object, naming_linkage, b);
+    /* (the initialization may name another) */
+    OwnedBuffer exit;
+    if (context.microsoft_layout())
+        MicrosoftMangler(context, exit.get())
+            .temporary_exit_symbol({name.data(), name.size()});
     initialize(type, materialized.operand(), at, true, b);
-    register_destruction(type, materialized.where(), at,
-                         is_per_thread(naming_linkage), b);
+    if (context.microsoft_layout())
+        destroy_at_exit({.symbol = object,
+                         .type = type,
+                         .at = materialized.where(),
+                         .object = object,
+                         .thread = is_per_thread(naming_linkage)},
+                        exit, b);
+    else
+        register_destruction(type, materialized.where(), at,
+                             is_per_thread(naming_linkage), b);
     return at;
 }
 
@@ -245,7 +276,8 @@ void Lowering::namespace_object(Variable v)
          .initialize = dynamic,
          .guarded = is_vague(linkage) ||
                     linkage == ObjectLinkage::Instantiated ||
-                    linkage == ObjectLinkage::InstantiatedThread,
+                    linkage == ObjectLinkage::InstantiatedThread ||
+                    (context.microsoft_layout() && asked_of(v).selectany),
          .thread = is_per_thread(linkage)});
 }
 
@@ -300,16 +332,22 @@ void Lowering::register_destruction(Type type, Location where, Value at,
     runtime_call(function, {arguments.data(), 3}, Scalar::I32, false, b);
 }
 
-/* the function of an array's destruction, given to __cxa_atexit */
+/* the function of an array's destruction, given to __cxa_atexit, or of any
+   `object`'s, given to Microsoft's atexit */
 void Lowering::array_destroyer(const ArrayDestroyer &d)
 {
     begin_function(d.symbol, false);
     AbiSignature abi;
-    abi_signature({.member = true}, abi);
+    if (!d.object)
+        abi_signature({.member = true}, abi);
     vir::Function built{};
     FunctionBuilder b = body_builder(built, abi.signature);
-    Value at = b.parameter(object_group, Scalar::Ptr);
-    destroy(d.type, at, b);
+    if (!d.object)
+        destroy(d.type, b.parameter(object_group, Scalar::Ptr), b);
+    else if (d.thread)
+        destroy(d.type, back_end.thread_address(*d.object, true, b), b);
+    else
+        destroy(d.type, b.symbol_address(d.object->reference()), b);
     (void)finish_void_body(d.at, built, b);
 }
 
@@ -328,8 +366,20 @@ void Lowering::initialize_static(Variable v, Symbol object, bool initialize_it,
             default_initialize(v.type(), at, b);
         end_full_expression(mark, b);
     }
-    if (!asked_of(v).asks(SymbolRequest::NoDestroy))
+    if (asked_of(v).asks(SymbolRequest::NoDestroy))
+        return;
+    if (!context.microsoft_layout()) {
         register_destruction(v.type(), v.where(), at, v.is_thread_local(), b);
+        return;
+    }
+    OwnedBuffer exit;
+    MicrosoftMangler(context, exit.get()).initializer_symbol(v, true);
+    destroy_at_exit({.symbol = object,
+                     .type = v.type(),
+                     .at = v.where(),
+                     .object = object,
+                     .thread = v.is_thread_local()},
+                    exit, b);
 }
 
 /* [abi:guards]: `v`'s guard variable, eight bytes, of `v`'s visibility:
@@ -339,7 +389,7 @@ Symbol Lowering::guard_variable(Variable v, const OwnedBuffer &name,
 {
     OwnedBuffer guard;
     if (context.microsoft_layout()) {
-        SymbolName(context, guard.get())
+        MicrosoftMangler(context, guard.get())
             .static_guard(v, context.static_guard_number(v));
         return back_end.object(guard.data(), guard.size(), 4, 4, false,
                                linkage);
@@ -392,8 +442,13 @@ void Lowering::dynamic_initializer(uint32_t i)
     /* (a copy: the code may name another variable, which appends) */
     DynamicInitializer d = dynamic_initializers[i];
     dynamic_initializers[i].lowered = true;
-    Symbol symbol =
-        generated_function("__cxx_global_var_init", variable_initializers);
+    bool microsoft = context.microsoft_layout();
+    Symbol symbol;
+    if (microsoft)
+        symbol = microsoft_initializer(d.of, d.guarded);
+    else
+        symbol =
+            generated_function("__cxx_global_var_init", variable_initializers);
     vir::Function built{};
     codegen::gen::Signature own;
     begin_function(symbol, false);
@@ -410,14 +465,9 @@ void Lowering::dynamic_initializer(uint32_t i)
     else if (d.thread)
         naming_linkage = per_thread(naming_linkage);
     /* [basic.start.dynamic]/1: an inline variable's or a
-       specialization's, once in the program ([abi:guards]) */
-    if (d.guarded) {
-        /* ([impl.clang]: Microsoft's has no guard, but one initializer in the
-           group of the variable) */
-        if (itanium_alone(d.of.where(), "basic.start.dynamic",
-                          "the dynamic initialization of an inline or "
-                          "templated variable by Microsoft's ABI"))
-            return;
+       specialization's, once in the program ([abi:guards]; Microsoft's
+       has no guard: initializer_tables()) */
+    if (d.guarded && !microsoft) {
         Symbol guarding = guard_variable(d.of, own_name, naming_linkage);
         if (back_end.elf())
             back_end.in_group(guarding, own_name.data(), own_name.size());
@@ -474,10 +524,14 @@ void Lowering::dynamic_initialization(const char *main_path)
     /* [ext:gnu_attributes]: a smaller priority first, before those
        without one */
     OwnedArray<PrioritizedCall> prioritized;
-    for (uint32_t i = 0; i < dynamic_initializers.size(); i++) {
+    for (uint32_t i = 0; i < dynamic_initializers.size(); i++)
         if (!dynamic_initializers[i].lowered)
             dynamic_initializer(i);
-        const DynamicInitializer &d = dynamic_initializers[i];
+    if (context.microsoft_layout()) {
+        initializer_tables();
+        return;
+    }
+    for (const DynamicInitializer &d : dynamic_initializers) {
         if (!d.function || d.thread)
             continue;
         uint16_t priority = asked_of(d.of).init_priority;
@@ -567,33 +621,6 @@ void Lowering::guard_acquire(Value guard, BlockLabel mine, BlockLabel made,
     b.branch_if(acquired, mine, made);
 }
 
-/* [impl.clang], Microsoft's: a guard no later than the thread's epoch is of
-   an object made; else the run-time library waits or gives it the value -1,
-   and this thread makes the object */
-void Lowering::microsoft_guard_acquire(Value guard, BlockLabel mine,
-                                       BlockLabel made, FunctionBuilder &b)
-{
-    constexpr std::string_view name = "_Init_thread_epoch";
-    if (!initialization_epoch)
-        initialization_epoch =
-            back_end.declared_bytes(name.data(), name.size(), 4, 4, true);
-    const codegen::gen::Place seen = {
-        .address = guard, .scalar = Scalar::I32, .align = 4};
-    Value epoch = b.load(
-        {.address = back_end.thread_address(*initialization_epoch, false, b),
-         .scalar = Scalar::I32,
-         .align = 4});
-    BlockLabel unmade = b.label();
-    b.branch_if(
-        b.compare(codegen::gen::Compare::Gt, b.atomic_load(seen), epoch, true),
-        unmade, made);
-    b.place(unmade);
-    runtime_call("_Init_thread_header", {&guard, 1}, none_value, false, b);
-    b.branch_if(b.compare(codegen::gen::Compare::Eq, b.atomic_load(seen),
-                          b.integer(vir::Type::I32, -1), false),
-                mine, made);
-}
-
 /* [stmt.dcl]/3: a block variable of static storage duration "is
    initialized the first time control passes through its declaration"; a
    constant initialization ([basic.start.static]/2) is done before, so it
@@ -656,19 +683,17 @@ void Lowering::static_local(Variable v, FunctionBuilder &b)
         if (!dynamic && !destroyed_at_exit(v))
             return;
         warn_static_storage(v, dynamic);
-        if (shared && v.is_thread_local() &&
-            itanium_alone(v.where(), "stmt.dcl",
-                          "a guarded static thread_local variable of an "
-                          "inline function by Microsoft's ABI"))
+        StaticLocal local{.of = v, .guard = {}, .initialize = dynamic};
+        if (!v.is_thread_local() || !context.microsoft_layout())
+            local.guard = guard_variable(v, name, linkage);
+        else if (!thread_guard(v, shared, linkage, local))
             return;
-        earlier_body = StaticLocal{.of = v,
-                                   .guard = guard_variable(v, name, linkage),
-                                   .initialize = dynamic};
-        guarded_locals.append(*earlier_body);
+        guarded_locals.append(local);
+        earlier_body = local;
     }
     StaticLocal local = *earlier_body;
     if (v.is_thread_local()) {
-        thread_static_local(v, local.guard, local.initialize, name, linkage, b);
+        thread_static_local(local, name, linkage, b);
         return;
     }
     Value guard = b.symbol_address(local.guard.reference());

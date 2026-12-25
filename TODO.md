@@ -278,12 +278,16 @@ by its effect, whoever found it and however sure it is.
   (`struct D { int q; }; struct Y : D { int v; }; union U { int a; Y b; }; constexpr int f() { U u{1}; u.b.q = 6;
   return u.b.q; }`: `locate_assigned` does not go through the derived-to-base conversion).  An array or pointer is taken for a `bool` template argument,
   `noexcept` or `explicit`, which clang refuses.  Each with a run test.
-- [ ] **R24-167 The rest of C++ for Windows.**  Names, calls, array cookies of `x86_64-pc-windows-msvc` , class layout, virtual tables and RTTI are made; refused are
-  landing pads (so most code needs `-fno-exceptions`), dynamic `thread_local`, pointers to members of classes with virtual bases,
+- [ ] **R24-167 The rest of C++ for Windows.**  Names, calls, array cookies of `x86_64-pc-windows-msvc` , class layout, virtual tables, RTTI and the initialization of variables are made; refused are
+  landing pads (so most code needs `-fno-exceptions`), pointers to members of classes with virtual bases,
   some places of `[[msvc::no_unique_address]]` members, and names that hold the address of a subobject or a pointer to a virtual member; all C++ for MinGW is.  SPEC-msvc-mangling.md has the
   names that are refused.  Of Microsoft's library `<cstdio>` and `<cstring>` compile; `<type_traits>` does not (a partial
   specialization per calling convention, `__vectorcall`, is one of the same type here) and `<vector>`, `<string>`,
-  `<memory>` need `[[msvc::constexpr]]`.  *Validate:* the tests of `289b103f21`: `src/test/cxx/target`,
+  `<memory>` need `[[msvc::constexpr]]`.  The static variables of some blocks have clang's
+  names, not cl's, so objects of the two compilers have one each: in a function template cl counts neither an `if constexpr`
+  nor its discarded branch (`t<char>`'s in `if constexpr (sizeof(T) == 1) { static int a = f(); }` is in block `?2`, here
+  `?4`), and it numbers those of and after `while`, `do` and range-based `for` otherwise (`block-scope.cpp`).
+  *Validate:* the tests of `289b103f21`: `src/test/cxx/target`,
   `asm-shape/x64-windows-long-double-libcalls.cpp`; the cross jobs of `msvc.yml`; in `src/tests.cmake` the
   `cxx-run-O*` rows on Windows, `cxx-run-windows-O*` (under Wine) and `windows-unwind-registers-O*` (a value a landing
   pad reads is in no register the unwinder loses: C makes no landing pad there, so nothing checks it now).
