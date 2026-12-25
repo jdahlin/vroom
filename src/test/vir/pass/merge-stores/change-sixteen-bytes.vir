@@ -1,0 +1,66 @@
+; FORMAT: diff
+-; PASSES: canon,merge-stores
+-; CHANGES: yes
+-; EQUIV: @f 3
+-; sixteen bytes that repeat after eight: a splat
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> none
+-func @f %s {
++sig %s0 = (int, int) -> none
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+-  store.1 v0, 255:i32
+-  v61:ptr = ptradd v0, 1
+-  store.1 v61, 255:i32
+-  v62:ptr = ptradd v0, 2
+-  store.1 v62, 255:i32
+-  v63:ptr = ptradd v0, 3
+-  store.1 v63, 255:i32
+-  v64:ptr = ptradd v0, 4
+-  store.1 v64, 255:i32
+-  v65:ptr = ptradd v0, 5
+-  store.1 v65, 255:i32
+-  v66:ptr = ptradd v0, 6
+-  store.1 v66, 255:i32
+-  v67:ptr = ptradd v0, 7
+-  store.1 v67, 255:i32
+-  v68:ptr = ptradd v0, 8
+-  store.1 v68, 255:i32
+-  v69:ptr = ptradd v0, 9
+-  store.1 v69, 255:i32
+-  v70:ptr = ptradd v0, 10
+-  store.1 v70, 255:i32
+-  v71:ptr = ptradd v0, 11
+-  store.1 v71, 255:i32
+-  v72:ptr = ptradd v0, 12
+-  store.1 v72, 255:i32
+-  v73:ptr = ptradd v0, 13
+-  store.1 v73, 255:i32
+-  v74:ptr = ptradd v0, 14
+-  store.1 v74, 255:i32
+-  v75:ptr = ptradd v0, 15
+-  store.1 v75, 255:i32
++  v2:ptr = ptradd v0, 1
++  v3:ptr = ptradd v0, 2
++  v4:ptr = ptradd v0, 3
++  v5:ptr = ptradd v0, 4
++  v6:ptr = ptradd v0, 5
++  v7:ptr = ptradd v0, 6
++  v8:ptr = ptradd v0, 7
++  v9:ptr = ptradd v0, 8
++  v10:ptr = ptradd v0, 9
++  v11:ptr = ptradd v0, 10
++  v12:ptr = ptradd v0, 11
++  v13:ptr = ptradd v0, 12
++  v14:ptr = ptradd v0, 13
++  v15:ptr = ptradd v0, 14
++  v16:ptr = ptradd v0, 15
++  v17:i64x2 = vsplat -1
++  store.8 v0, v17
+  ret
+}
++; pass merge-stores @f: changed, 1 instructions

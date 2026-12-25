@@ -1,0 +1,4 @@
+clang: accept
+vcc: refused
+verdict: refused
+refused: C++ code generation does not handle an asm that may unwind yet

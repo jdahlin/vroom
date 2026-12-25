@@ -31,7 +31,7 @@ EXTENSION(GnuPushPopMacro, "gnu_push_pop_macro", Gnu,
 EXTENSION(GnuPragmaMessage, "gnu_pragma_message", Gnu, "GCC manual 6.62.11, Diagnostic Pragmas: #pragma message")
 EXTENSION(GnuCommonPredefinedMacros, "gnu_common_predefined_macros", Gnu,
           "GNU cpp manual 3.7.2: __COUNTER__, __INCLUDE_LEVEL__, __BASE_FILE__, __TIMESTAMP__")
-/* GNU's C++ (doc/PLAN-cxx-parse.md P9; ext/gnu/) */
+/* GNU's C++ (ext/gnu/) */
 EXTENSION(GnuAlternateKeywords, "gnu_alternate_keywords", Gnu,
           "GCC manual 6.48, Alternate Keywords: __inline__, __const__, __signed__, "
           "__volatile__, __asm__, __alignof__ for inline, const, signed, volatile, asm, alignof")
@@ -81,6 +81,8 @@ EXTENSION(GnuAlignofExpression, "gnu_alignof_expression", Gnu,
           "__alignof__ of an expression, the alignment of its type")
 EXTENSION(GnuLabelsAsValues, "gnu_labels_as_values", Gnu,
           "GCC manual 6.3, Labels as Values: &&label and goto *expression;")
+EXTENSION(GnuLocalLabels, "gnu_local_labels", Gnu,
+          "GCC manual 6.4, Locally Declared Labels: __label__ a, b; in a block")
 EXTENSION(GnuConditionalOmitted, "gnu_conditional_omitted", Gnu,
           "GCC manual 6.8, Conditionals with Omitted Operands: x ? : y, x evaluated once")
 EXTENSION(GnuDesignatedInitializers, "gnu_designated_initializers", Gnu,
@@ -117,10 +119,13 @@ EXTENSION(ClangLaterEditionFeatures, "clang_later_edition_features", Clang,
           "#warning (C++23), omitted variable arguments (C++20), variadic macros (C++11); "
           "an alias-declaration as an init-statement (P2360R0, C++23); explicit ( constant-expression ) "
           "(P0892R2, C++20); static lambdas (P1169R4), explicit object member functions (P0847R7) and "
-          "[[assume]] (P1774R8), all C++23")
+          "[[assume]] (P1774R8), all C++23; a using-enum-declaration naming an enumeration through "
+          "a simple-template-id (CWG2621)")
 EXTENSION(ClangImportDirective, "clang_import_directive", Clang, "Objective-C's #import, an include done once")
 EXTENSION(ClangEmbed, "clang_embed", Clang,
           "C23 6.10.4 #embed and __has_embed (C++26's [cpp.embed], P1967R14) in C++")
+EXTENSION(ClangPtrauthVtablePointer, "clang_ptrauth_vtable_pointer", Clang,
+          "clang Attributes, ptrauth_vtable_pointer: how a polymorphic class's virtual table pointer is signed")
 EXTENSION(ClangDiagnoseIf, "clang_diagnose_if", Clang,
           "clang Attributes, diagnose_if: an error or warning at a call whose arguments make the condition true")
 EXTENSION(ClangInitializerList, "clang_initializer_list", Clang,
@@ -188,17 +193,28 @@ EXTENSION(ClangAccessDeclarations, "clang_access_declarations", Clang,
 EXTENSION(ClangDeductionGuideAttributes, "clang_deduction_guide_attributes", Clang,
           "an attribute-specifier-seq before a deduction-guide (libc++'s "
           "_LIBCPP_CTAD_SUPPORTED_FOR_TYPE), which the attributes do not change")
+EXTENSION(ClangEmptyStructuredBinding, "clang_empty_structured_binding", Clang,
+          "clang: a structured binding declaration of no identifiers, auto [] = e, "
+          "warned of (-Wempty-decomposition)")
+EXTENSION(ClangStructuredBindingPacks, "clang_structured_binding_packs", Clang,
+          "C++26's structured binding packs (P1061R10) before C++26: "
+          "auto [x, ...rest] = e in a template, warned of (-Wc++26-extensions)")
+EXTENSION(ClangForCoAwait, "clang_for_co_await", Clang,
+          "the Coroutines TS (N4775) [stmt.ranged]: for co_await, a range-based for "
+          "statement that awaits its begin-expr and each increment, deprecated")
 EXTENSION(ClangBlocks, "clang_blocks", Clang,
           "clang Language Extensions, Blocks: ^ a ptr-operator, a block pointer to a "
           "function type (Darwin's SDK declares functions taking one under __BLOCKS__)")
 EXTENSION(ClangSourceLocation, "clang_source_location", Clang,
           "clang Language Extensions, Source location builtins: __builtin_source_location(), "
           "std::source_location::current's primitive, and __builtin_FILE(), __builtin_FILE_NAME(), "
-          "__builtin_FUNCTION(), __builtin_LINE() and __builtin_COLUMN(), which in a default "
+          "__builtin_FUNCTION(), __builtin_FUNCSIG() (with -fms-extensions), "
+          "__builtin_LINE() and __builtin_COLUMN(), which in a default "
           "argument are the call's")
 EXTENSION(ClangPredefinedNames, "clang_predefined_names", Clang,
           "[dcl.fct.def.general]/8's __func__ (a keyword here, as clang lexes it) and "
-          "clang's __FUNCTION__ and __PRETTY_FUNCTION__: the function's name as a "
+          "clang's __FUNCTION__, __PRETTY_FUNCTION__ and, with -fms-extensions, "
+          "__FUNCSIG__: the function's name as a "
           "static const char array")
 EXTENSION(ClangBitCast, "clang_bit_cast", Clang,
           "clang Language Extensions: __builtin_bit_cast (type, expression), "
@@ -206,9 +222,18 @@ EXTENSION(ClangBitCast, "clang_bit_cast", Clang,
 EXTENSION(ClangDatasizeof, "clang_datasizeof", Clang,
           "clang Language Extensions: __datasizeof (type-id) and __datasizeof expression, "
           "the size without the tail padding of a class ([abi:layout]'s data size)")
+EXTENSION(ClangGenericSelection, "clang_generic_selection", Clang,
+          "clang Language Extensions, C11 generic selections: C11 6.5.1.1's _Generic, an "
+          "expression chosen by the type of another one or by a type-id")
+EXTENSION(GnuAutoType, "gnu_auto_type", Gnu,
+          "GCC manual 6.7, Referring to a Type with typeof: __auto_type, the type of a "
+          "variable's initializer (clang takes it in C++ as auto)")
 EXTENSION(ClangVla, "clang_vla", Clang,
           "clang Language Extensions: variable length arrays in C++ (C99's, GCC manual 6.20 "
           "Arrays of Variable Length): an automatic array whose bound is a run-time value")
+EXTENSION(ClangUnnamedParenthesizedPack, "clang_unnamed_parenthesized_pack", Clang,
+          "a function parameter pack without a name in parentheses, T (&...)[3]: no production "
+          "of C++20's, taken with -Wanonymous-pack-parens (CWG1488)")
 EXTENSION(ClangConvertvector, "clang_convertvector", Clang,
           "clang Language Extensions, Vector Operations: __builtin_convertvector (vector, type), "
           "each element converted to the vector type's element type")

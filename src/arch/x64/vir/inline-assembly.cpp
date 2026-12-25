@@ -45,6 +45,10 @@ void x64_vir_asm_operand_set(X64VirContext *context, X64AsmOperand *o,
         return;
     case A64AsmOperandMemory:
         o->kind = X64AsmOperandMemory;
+        if (r == vir::VirRegisterNone) { /* a local's slot: from the frame */
+            o->lvalue = x64_vir_memory_operand(context, v, 0);
+            return;
+        }
         o->lvalue = CodegenLvalue{.kind = CodegenLvalueRegister,
                                   .register_number = x64_vir_asm_register(r)};
         return;
@@ -202,8 +206,14 @@ VPRIV void x64_vir_asm_lower(X64VirContext *context, uint32_t b,
             nplus++;
         }
     }
+    /* r12 is the base of a realigned frame: an operand given it by the
+       lowering (last of all) and not as a stand-in cannot keep it */
+    bool base_taken = false;
     for (uint32_t k = 0; k < no; k++) {
         uint32_t d = f->extra[in->b + 2 + k];
+
+        base_taken |=
+            vir_asm_descriptor_register(d) == R12 && !vir_asm_has_stand_in(d);
 
         x64_vir_asm_operand_set(context, &op[vir_asm_descriptor_index(d)], d,
                                 0);
@@ -213,6 +223,8 @@ VPRIV void x64_vir_asm_lower(X64VirContext *context, uint32_t b,
                  v = f->extra[in->b + 3 + no + 2 * j];
         uint8_t r = vir_asm_descriptor_register(d);
         X64AsmOperand *o = &op[vir_asm_descriptor_index(d)];
+
+        base_taken |= r == R12 && !vir_asm_has_stand_in(d);
 
         if (r != vir::VirRegisterNone && (j >= n || p[j] != r))
             x64_vir_fail(context, VIRBUILD_FAILURE(inline_assembly));
@@ -229,6 +241,8 @@ VPRIV void x64_vir_asm_lower(X64VirContext *context, uint32_t b,
             stand_ins[nstand++] = d;
         x64_vir_asm_operand_set(context, o, d, v);
     }
+    if (base_taken && e->walk_state->frame_alignment > 16)
+        x64_vir_fail(context, VIRBUILD_FAILURE(inline_assembly));
     common::Tbuf *rb = &e->raw;
     size_t start = rb->n;
     uint32_t serial = e->asm_statement_count++;

@@ -1,7 +1,7 @@
 // Once refused by the direct builder: packed boolean vectors (their lanes,
 // reductions and bit casts), volatile objects of 16 bytes, atomics narrower
 // than an int, and a constant long double through an ellipsis.
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 extern "C" int printf(const char *, ...);
 typedef int v8i __attribute__((ext_vector_type(8)));
 typedef bool v8b __attribute__((ext_vector_type(8)));

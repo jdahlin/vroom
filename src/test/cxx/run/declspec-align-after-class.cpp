@@ -1,4 +1,4 @@
-/* cxx-run-flags: -fms-extensions */
+//% flags -fms-extensions
 // [ext:microsoft_declspec] a __declspec(align) after a class-specifier's
 // closing brace aligns the declared variables, not the class.
 struct G {

@@ -19,7 +19,7 @@ namespace cplusplus
  * each prefix is a candidate, the same one as the type it names (Q::a in
  * Q::a::b, as clang 23); the type as a whole is the one type() adds.
  */
-bool ItaniumMangler::nested_name_of_dependent_member(EntityIndex e)
+bool ItaniumMangler::nested_name_of_dependent_member(sema::Declared e)
 {
     enc.write(Terminal::NNestedName);
     if (!prefix_of_dependent_member(
@@ -58,10 +58,11 @@ bool ItaniumMangler::prefix_of_dependent_member(TypeIndex q)
         EntityIndex c = record(t).entity;
         /* (a template template-parameter's specialization, TT<args>::name:
            [abi:mangle.template-param], written as the type is) */
-        bool of_parameter =
-            prefix.instantiation && analysis.template_template_parameter(
-                                        analysis.specialized_template(c));
-        if (!prefix.enclosing || is_std(prefix.enclosing) || of_parameter) {
+        bool of_parameter = prefix.instantiation &&
+                            analysis.template_template_parameter(
+                                analysis.specialized_template(c).value());
+        if (prefix.enclosing.is_global() || is_std(prefix.enclosing) ||
+            of_parameter) {
             if (!class_enum_type(t))
                 return false;
         } else if (analysis.entity_table[prefix.enclosing].kind !=
@@ -72,7 +73,7 @@ bool ItaniumMangler::prefix_of_dependent_member(TypeIndex q)
                the same way, typename sp<int>::get<Y>::type) */
             return false;
         } else if (prefix.instantiation &&
-                   substitution(analysis.specialized_template(c))) {
+                   substitution(analysis.specialized_template(c).value())) {
             /* ns::Q<args> with ns::Q seen: its <substitution>, then the
                arguments */
             if (!template_args(c))
@@ -81,8 +82,9 @@ bool ItaniumMangler::prefix_of_dependent_member(TypeIndex q)
             /* ns::Q<args> in the enclosing <nested-name>: the namespace's
                <prefix>, Q (a candidate as the template-prefix), the
                arguments */
-            if (!this->prefix(prefix.enclosing) || !unqualified_name(c) ||
-                !class_template_args(c))
+            if (!this->prefix(prefix.enclosing) ||
+                !unqualified_name(analysis.declared_of(c)) ||
+                !class_template_args(analysis.declared_of(c)))
                 return false;
         }
     } else {
@@ -116,15 +118,16 @@ bool ItaniumMangler::class_enum_type(QualifiedType t)
     EntityIndex local = local_function(c, local_class);
     /* [abi:mangling-compression]: a template's name seen before, with its
        prefix, is a <substitution> before the arguments */
-    if (x.instantiation && x.enclosing && !is_std(x.enclosing) && !local &&
+    if (x.instantiation && !x.enclosing.is_global() && !is_std(x.enclosing) &&
+        !local &&
         !analysis.template_template_parameter(
-            analysis.specialized_template(c))) {
+            analysis.specialized_template(c).value())) {
         /* [abi:mangle.name]:
 
                <nested-name> ::= N [<CV-qualifiers>] [<ref-qualifier>] <template-prefix> <template-args> E
 
            with the <template-prefix> a <substitution> */
-        size_t seen = candidate_of(analysis.specialized_template(c));
+        size_t seen = candidate_of(analysis.specialized_template(c).value());
         if (seen != no_candidate) {
             enc.write(Terminal::NNestedName);
             enc.substitution(seen);
@@ -134,11 +137,11 @@ bool ItaniumMangler::class_enum_type(QualifiedType t)
             return true;
         }
     } else if (x.instantiation &&
-               substitution(analysis.specialized_template(c))) {
+               substitution(analysis.specialized_template(c).value())) {
         return template_args(c);
     }
     if (x.instantiation && analysis.template_template_parameter(
-                               analysis.specialized_template(c))) {
+                               analysis.specialized_template(c).value())) {
         /* [abi:mangling-type]: a template template-parameter's
            specialization,
 
@@ -149,14 +152,16 @@ bool ItaniumMangler::class_enum_type(QualifiedType t)
                <template-template-param> ::= <template-param>
 
            the parameter a candidate */
-        EntityIndex t2 = analysis.specialized_template(c);
+        sema::Declared t2 = analysis.specialized_template(c).value();
         /* [impl.clang] in the requires-clause of a member template, the
            template's own parameter by its level (TL0__, as a type
            parameter's), a candidate apart from the T_ the signature names
            (V8's OrderedHashTable<..>::Shrink<HandleType>: clang's objects
            named another symbol than vcc's) */
-        if (leveled_template && constraint_level(leveled_template) &&
-            analysis.constraint_parameter_is_own(leveled_template, t2)) {
+        if (leveled_template &&
+            constraint_level(analysis.declared_of(leveled_template)) &&
+            analysis.constraint_parameter_is_own(
+                analysis.template_name_of(leveled_template), t2)) {
             if (!template_param_of_constraint(leveled_template, t2))
                 return false;
             Candidate y;
@@ -171,7 +176,8 @@ bool ItaniumMangler::class_enum_type(QualifiedType t)
         enc.add_candidate(y);
         return template_args(c);
     }
-    if (x.instantiation && is_std(x.enclosing) && !in_inline_namespace(c)) {
+    if (x.instantiation && is_std(x.enclosing) &&
+        !in_inline_namespace(analysis.declared_of(c))) {
         /* [abi:mangling-compression]:
          *
          *     <substitution> ::= Sa
@@ -204,25 +210,52 @@ bool ItaniumMangler::class_enum_type(QualifiedType t)
             return template_args(c);
         }
     }
-    /* [impl.clang] a closure type of a namespace-scope inline variable's
-       initializer: its <data-member-prefix> makes it a <nested-name>,
-       N <source-name> M Ul... E */
-    if ((!x.enclosing || is_std(x.enclosing)) && x.details().closure_variable) {
+    /* [impl.clang] a closure type of an inline variable's or a data member's
+       initializer: its <data-member-prefix> makes it a <nested-name>, in the
+       global namespace too, N [<prefix>] <source-name> M Ul... E */
+    if (!local && x.details().closure_variable) {
+        /* (a variable template's has its parameters' scope around it) */
+        sema::Scope owner = x.enclosing;
+        while (!owner.is_global() &&
+               table[owner].kind == Entity::Kind::BlockScope)
+            owner = table[owner].enclosing;
         enc.write(Terminal::NNestedName);
-        if (!unqualified_name(c))
+        if (!owner.is_global() && !prefix(owner))
+            return false;
+        if (!unqualified_name(analysis.declared_of(c)))
             return false;
         enc.write(Terminal::EEnd);
         return true;
     }
-    if (x.enclosing == 0 || is_std(x.enclosing))
-        return unscoped_name(c) && class_template_args(c);
+    if (x.enclosing.is_global() || is_std(x.enclosing))
+        return unscoped_name(analysis.declared_of(c)) &&
+               class_template_args(analysis.declared_of(c));
+    /* [impl.clang] a closure type of a default argument of a function that
+       is neither inline nor a specialization is unique to the translation
+       unit, $_N: its scope is the function's parameter scope, in a
+       namespace and no other scope (a template's has the template's
+       around it) */
+    if (!local && x.details().lambda && !closure_numbered(c) &&
+        table[x.enclosing].kind == Entity::Kind::BlockScope &&
+        (table[x.enclosing].enclosing.is_global() ||
+         table[table[x.enclosing].enclosing].kind ==
+             Entity::Kind::NamespaceEntity)) {
+        const sema::Scope space = table[x.enclosing].enclosing;
+        if (space.is_global() || is_std(space))
+            return unqualified_name(analysis.declared_of(c));
+        enc.write(Terminal::NNestedName);
+        if (!prefix(space) || !unqualified_name(analysis.declared_of(c)))
+            return false;
+        enc.write(Terminal::EEnd);
+        return true;
+    }
     if (local) {
         /* [abi:mangling-scope]: a local class, or one nested in it */
-        if (!local_name_scope(local))
+        if (!local_name_scope(analysis.function_of(local)))
             return false;
         default_argument_scope(local_class);
         if (c == local_class) {
-            if (!unqualified_name(c, true))
+            if (!unqualified_name(analysis.declared_of(c), true))
                 return false;
             local_class_discriminator(local_class, local);
             return true;
@@ -235,9 +268,9 @@ bool ItaniumMangler::class_enum_type(QualifiedType t)
     enc.write(Terminal::NNestedName);
     if (!prefix(x.enclosing))
         return false;
-    if (!unqualified_name(c))
+    if (!unqualified_name(analysis.declared_of(c)))
         return false;
-    if (!class_template_args(c))
+    if (!class_template_args(analysis.declared_of(c)))
         return false;
     enc.write(Terminal::EEnd);
     if (local)
@@ -342,7 +375,8 @@ bool ItaniumMangler::type(QualifiedType t, EntityIndex member_class)
         /* (its value arguments that name the alias's parameters kept,
            Impl<sizeof...(R) != 0>: alias_mangled_expansion_of; in a
            value-dependent argument clang has the value) */
-        QualifiedType kept = analysis.alias_mangled_expansion_of(r.entity);
+        QualifiedType kept = analysis.alias_mangled_expansion_of(
+            analysis.declared_or_none(r.entity));
         if (!dependent_value_depth && kept.unqualified())
             x = kept;
         return type(QualifiedType::make(x.unqualified(), x.cv() | t.cv()),
@@ -363,7 +397,10 @@ bool ItaniumMangler::type(QualifiedType t, EntityIndex member_class)
        the specialization names it) */
     if (!t.cv() && r.kind == Type::Kind::TemplateParameter)
         for (const auto &o : analysis.outer_parameters)
-            if (o.stand_in == r.entity) {
+            if (analysis.index_of(o.stand_in) == r.entity) {
+                if (leveled_template)
+                    return template_param_of_constraint(
+                        leveled_template, analysis.declared_of(o.parameter));
                 ScopedValue<EntityIndex> unleveled(leveled_template, 0);
                 return type(analysis.entity_table[o.parameter].type);
             }
@@ -373,15 +410,17 @@ bool ItaniumMangler::type(QualifiedType t, EntityIndex member_class)
         partial_alias_pattern) {
         EntityIndex pattern = partial_alias_pattern;
         ScopedValue<EntityIndex> written(partial_alias_pattern, 0);
-        return template_param_of_constraint(pattern, r.entity);
+        return template_param_of_constraint(pattern,
+                                            analysis.declared_of(r.entity));
     }
     if (!t.cv() && r.kind == Type::Kind::TemplateParameter &&
         leveled_template) {
-        EntityIndex own = analysis.constraint_own_type_parameter(
-            leveled_template, analysis.entity_table[r.entity].value);
+        Optional<sema::Declared> own = analysis.constraint_own_type_parameter(
+            analysis.template_name_of(leveled_template),
+            analysis.entity_table[r.entity].value);
         if (!own)
             return refuse("a template parameter in a constraint's type");
-        return template_param_of_constraint(leveled_template, own);
+        return template_param_of_constraint(leveled_template, own.value());
     }
     /* [abi:mangling-type] <type> ::= <substitution> */
     if (substitution(t, member_class))
@@ -486,7 +525,8 @@ bool ItaniumMangler::type_alternative(QualifiedType t, EntityIndex member_class)
     case Type::Kind::Dependent:
         if (analysis.entity_table[r.entity].kind ==
             Entity::Kind::DependentMember)
-            return nested_name_of_dependent_member(r.entity);
+            return nested_name_of_dependent_member(
+                analysis.declared_of(r.entity));
         if (analysis.entity_table[r.entity].kind ==
             Entity::Kind::TypeTransformation)
             return type_transformation(r);
@@ -537,20 +577,24 @@ bool ItaniumMangler::placeholder_type(const struct Type &r)
         {Terminal::DaAutoType, Terminal::DcDecltypeAutoType},
         {Terminal::DkConstrainedAutoType,
          Terminal::DKConstrainedDecltypeAutoType}};
-    uint32_t at = r.entity.index() >> 2;
+    const Type::PlaceholderParts parts = r.placeholder();
+    const uint32_t at = parts.number;
     /* [impl.clang]: a placeholder for a deduced class type is mangled as
        the template's name (<class-enum-type>) */
-    if ((r.entity.index() & 3) == 3)
+    if (parts.form == Type::PlaceholderForm::ClassTemplate)
         return template_template_arg(
-            analysis.deduced_template_name(EntityIndex{at}), 0);
-    EntityIndex concept_entity;
+            analysis.declared_of(
+                analysis.deduced_template_name(EntityIndex{at})),
+            0);
+    Optional<sema::Declared> concept_entity;
     if (at)
         concept_entity = analysis.placeholder_concept(at);
     /* (a type-constraint with arguments or a qualifier: no rule yet) */
     if (at && !concept_entity)
         return false;
-    enc.write(codes[at != 0][(r.entity.index() & 3) == 2]);
-    return !at || name(concept_entity);
+    enc.write(
+        codes[at != 0][parts.form == Type::PlaceholderForm::DecltypeAuto]);
+    return !at || name(concept_entity.value());
 }
 
 /* [abi:mangle.pointer-to-member-type]: "Pointer-to-member types encode the
@@ -705,7 +749,7 @@ bool ItaniumMangler::type_of_written(QualifiedType t, EntityIndex member_class)
     if (n.is(SyntaxKind::TypenameSpecifier))
         return typename_of_written(t, n);
     if (n.is(SyntaxKind::SimpleTemplateId))
-        return make_integer_seq_of_written(t);
+        return builtin_template_id(t);
     DecltypeSpecifierWritten decltype_ = n.decltype_specifier().written();
     if (!decltype_ || !encoding_template)
         return false;
@@ -720,6 +764,8 @@ bool ItaniumMangler::type_of_written(QualifiedType t, EntityIndex member_class)
                                     analysis.entity_table[w].first_member);
         ScopedValue<uint32_t> count(written_count,
                                     analysis.entity_table[w].member_count);
+        ScopedValue<EntityIndex> scope(written_scope,
+                                       analysis.entity_table[w].enclosing);
         done = expression_of_written(operand);
         pack_element = UINT32_MAX;
     }
@@ -745,7 +791,7 @@ bool ItaniumMangler::typename_head_of_written(SyntaxElement head)
     /* (one candidate per element of a pack the qualifier names) */
     EntityIndex pseudo{0x80000000U + n.index().index() * 64U +
                        (pack_element & 63U)};
-    if (substitution(pseudo))
+    if (substitution_of_scope(pseudo))
         return true;
     for (const auto &binding :
          analysis.written_bindings.run(written_first, written_count)) {
@@ -757,7 +803,7 @@ bool ItaniumMangler::typename_head_of_written(SyntaxElement head)
             !source_name(analysis.token_identifier(named.name().token())))
             return false;
         enc.write(Terminal::EEnd);
-        add_candidate(pseudo);
+        add_scope_candidate(pseudo);
         operand_dependent = true;
         return true;
     }
@@ -852,35 +898,69 @@ bool ItaniumMangler::typename_of_written(QualifiedType t, SyntaxRef n)
     return true;
 }
 
+/* a builtin template's name, a candidate as a template prefix is (no
+   entity: a scope of its own) */
+void ItaniumMangler::builtin_template_name(const char *spelled,
+                                           EntityIndex scope)
+{
+    if (substitution_of_scope(scope))
+        return;
+    enc.source_name(spelled);
+    add_scope_candidate(scope);
+}
+
+/* X <expression> E of a value builtin_template_value found */
+bool ItaniumMangler::builtin_template_value(
+    const SemanticAnalysis::WrittenBinding &value)
+{
+    enc.write(Terminal::XTemplateArgExpression);
+    if (!value.specialization)
+        /* ([temp.dep.constexpr]/2: a parameter of the template itself) */
+        template_param(value.pack_position - 1);
+    else if (!dependent_value(analysis.declared_of(value.specialization),
+                              false))
+        return false;
+    enc.write(Terminal::EEnd);
+    return true;
+}
+
 /* [abi:mangling-type]: a template-id's <class-enum-type> <template-args>;
-   [impl.clang] __make_integer_seq<B, T, N> of a dependent length keeps the
-   builtin template's name (builtin_make_integer_seq's bindings) */
-bool ItaniumMangler::make_integer_seq_of_written(QualifiedType t)
+   [impl.clang] a builtin template's of dependent arguments keeps its name
+   (the bindings its analysis recorded): __make_integer_seq<B, T, N>, and
+   __type_pack_element<N, T...> with the types one argument pack */
+bool ItaniumMangler::builtin_template_id(QualifiedType t)
 {
     const Entity &w = analysis.entity_table[record(t).entity];
-    std::array<const SemanticAnalysis::WrittenBinding *, 3> parts = {};
+    OwnedArray<const SemanticAnalysis::WrittenBinding *> parts;
     for (const auto &b :
-         analysis.written_bindings.run(w.first_member, w.member_count)) {
-        if (b.cast == w.value && !b.identifier && b.element < 3)
-            parts[b.element] = &b;
-    }
-    if (!parts[0] || !parts[1] || !parts[2] || !parts[0]->specialization)
+         analysis.written_bindings.run(w.first_member, w.member_count))
+        if (b.cast == w.value && !b.identifier && b.element == parts.size())
+            parts.append(&b);
+    if (parts.empty())
         return false;
-    /* (the builtin template's name a candidate as a template prefix is; no
-       entity: a scope of its own) */
-    if (!substitution(EntityIndex{UINT32_MAX})) {
-        enc.source_name("__make_integer_seq");
-        Candidate builtin;
-        builtin.scope = EntityIndex{UINT32_MAX};
-        enc.add_candidate(builtin);
+    const auto n = SyntaxRef(NodeIndex(static_cast<uint32_t>(w.value)));
+    if (analysis.is_builtin_type_pack_element(analysis.token_identifier(
+            n.simple_template_id().template_name().token()))) {
+        builtin_template_name("__type_pack_element",
+                              EntityIndex{UINT32_MAX - 1});
+        enc.write(Terminal::ITemplateArgs);
+        if (!builtin_template_value(*parts[0]))
+            return false;
+        enc.write(Terminal::JTemplateArgPack);
+        for (size_t i = 1; i < parts.size(); i++)
+            if (!type(parts[i]->type))
+                return false;
+        enc.write(Terminal::EEnd);
+    } else {
+        if (parts.size() != 3 || !parts[0]->specialization)
+            return false;
+        builtin_template_name("__make_integer_seq", EntityIndex{UINT32_MAX});
+        enc.write(Terminal::ITemplateArgs);
+        if (!template_template_arg(
+                analysis.declared_of(parts[0]->specialization), 0) ||
+            !type(parts[1]->type) || !builtin_template_value(*parts[2]))
+            return false;
     }
-    enc.write(Terminal::ITemplateArgs);
-    if (!template_template_arg(parts[0]->specialization, 0) ||
-        !type(parts[1]->type))
-        return false;
-    enc.write(Terminal::XTemplateArgExpression);
-    template_param(parts[2]->pack_position - 1);
-    enc.write(Terminal::EEnd);
     enc.write(Terminal::EEnd);
     add_candidate(t);
     return true;

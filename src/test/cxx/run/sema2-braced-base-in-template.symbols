@@ -1,0 +1,7 @@
+_ZN5MatchI3YesEC2ERKS0_ weak comdat
+_ZN9InterfaceC2Ebb weak comdat
+_ZNK3Yes5matchEv weak comdat
+_ZNK5MatchI3YesE3getEv weak comdat
+_ZTV5MatchI3YesE weak comdat
+_ZTV9Interface weak comdat
+main global

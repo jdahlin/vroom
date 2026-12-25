@@ -1,0 +1,837 @@
+/*
+ * source.cpp: the translation unit as written: the lexer's answers.
+ */
+#include "source.h"
+#include "../storage/storage.h"
+#include "../syntax/syntax.h"
+
+#include "../../cplusplus-internal.h"
+
+#include "common/constant-arithmetic.h"
+#include "common/softfloat.h"
+#include <bit>
+#include <math.h>
+
+#include <array>
+#include <string.h>
+
+#include "common/buffer.h"
+
+namespace cplusplus::sema2
+{
+
+bool SourceReader::is_error(DiagnosticId id, Location at) const
+{
+    if (!severities)
+        return true;
+    if (severities->system_header_suppressed(id, tokens.location(at.token)))
+        return false;
+    DiagnosticSeverity severity =
+        severities->severity_at_token(id, at.token.index());
+    return severity == DiagnosticSeverity::Error ||
+           severity == DiagnosticSeverity::Fatal;
+}
+
+bool SourceReader::is_warning(DiagnosticId id, Location at) const
+{
+    return severities &&
+           !severities->system_header_suppressed(id,
+                                                 tokens.location(at.token)) &&
+           severities->severity_at_token(id, at.token.index()) ==
+               DiagnosticSeverity::Warning;
+}
+
+DiagnosticSeverity SourceReader::severity(const DiagnosticNature &d,
+                                          Location at) const
+{
+    if (!severities)
+        return DiagnosticSeverity::Warning;
+    return severities->severity_at_token(d, at.token.index());
+}
+
+bool SourceReader::in_system_header(Location at) const
+{
+    return severities && severities->files &&
+           severities->files->in_system_header(tokens.location(at.token) +
+                                               severities->location_base);
+}
+
+bool SourceReader::in_system_macro(Location at) const
+{
+    return tokens.spelled_in_system_header(at.token);
+}
+
+SourceFiles::FloatingRoundingMode SourceReader::rounding_at(Location at) const
+{
+    if (!tokens.files.floating_point_pragma_seen)
+        return SourceFiles::FloatingRoundingMode::Default;
+    return tokens.floating_pragma_at(at.token);
+}
+
+SourcePosition SourceReader::position(Location at) const
+{
+    return tokens.position(at.token);
+}
+
+SourcePosition SourceReader::position(SourceLocation at) const
+{
+    return tokens.files.position(at);
+}
+
+SourceLocation SourceReader::source_location(Location at) const
+{
+    return tokens.location(at.token);
+}
+
+/* [over.oper]/1: an operator-function-id's spelling, operator and the
+   operator's (of () and [], both tokens) */
+static const char *operator_spelling(PreprocessingOpOrPunc op)
+{
+    static constexpr auto spellings = std::to_array<const char *>({
+    // NOLINTNEXTLINE(cppcoreguidelines-macro-usage): the lexer's table
+#define PREPROCESSING_OP_OR_PUNC(name, spelling, primary, clang_name)          \
+    "operator" spelling,
+#include "../../lexer/operator-or-punctuator.inc"
+#undef PREPROCESSING_OP_OR_PUNC
+    });
+    if (op == PreprocessingOpOrPunc::Count)
+        return "operator co_await";
+    if (op == PreprocessingOpOrPunc::LeftParenthesis)
+        return "operator()";
+    if (op == PreprocessingOpOrPunc::LeftBracket)
+        return "operator[]";
+    return spellings[static_cast<size_t>(op)];
+}
+
+const char *SourceReader::spelling(Name name, size_t *length) const
+{
+    if (name.is_conversion()) {
+        const char *text = "operator";
+        *length = strlen(text);
+        return text;
+    }
+    if (name.is_allocation()) {
+        const char *text = "operator new";
+        if (name.is_deallocation() && name.is_array_allocation())
+            text = "operator delete[]";
+        else if (name.is_deallocation())
+            text = "operator delete";
+        else if (name.is_array_allocation())
+            text = "operator new[]";
+        *length = strlen(text);
+        return text;
+    }
+    if (name.is_operator()) {
+        const char *text = operator_spelling(name.operator_token());
+        *length = strlen(text);
+        return text;
+    }
+    /* (the member of a closure type a capture makes has no name) */
+    if (name == Name(0)) {
+        *length = 0;
+        return "";
+    }
+    /* (the type is the function's: Diagnostics::append_function_name) */
+    if (name.is_conversion()) {
+        *length = strlen("operator");
+        return "operator";
+    }
+    /* (nor have the constructors and destructor of a class without one) */
+    if (name.identifier_name() == Name(0)) {
+        *length = 0;
+        return "";
+    }
+    /* (the table's number is one less than the token's, 0 being none) */
+    return tokens.files.identifiers.spelling(
+        name.identifier_name().identifier - 1, length);
+}
+
+bool SourceReader::is_reserved(Name name) const
+{
+    size_t length = 0;
+    const char *text = spelling(name, &length);
+    if (length >= 2 && text[0] == '_' && text[1] >= 'A' && text[1] <= 'Z')
+        return true;
+    for (size_t i = 0; i + 1 < length; i++)
+        if (text[i] == '_' && text[i + 1] == '_')
+            return true;
+    return false;
+}
+
+bool SourceReader::is_builtin_of_clang(Name name) const
+{
+    size_t length = 0;
+    const char *text = spelling(name, &length);
+    return is_reserved(name) &&
+           clang_has_builtin(tokens.files.behavior, text, length);
+}
+
+Location SourceReader::location(SyntaxElement written) const
+{
+    if (written.is_token())
+        return Location(written.token());
+    return Location(written.first_token());
+}
+
+uint8_t SourceReader::alignment_limit(SyntaxRef written) const
+{
+    return tokens.layout_pragma_at(written.first_token());
+}
+
+bool SourceReader::writes_bits(Location at) const
+{
+    OwnedBuffer text;
+    size_t n = tokens.spelling(at.token, text.get());
+    return n > 1 && text.data()[0] == '0';
+}
+
+Optional<Name> SourceReader::target_features(SyntaxRef written,
+                                             Optional<Name> own)
+{
+    uint32_t pragma = tokens.target_pragma_at(written.first_token());
+    if (!pragma)
+        return own;
+    OwnedBuffer features;
+    const char *text = tokens.files.target_strings.data() + pragma - 1;
+    common::buffer_append(features.get(), text, strlen(text));
+    if (own) {
+        size_t length = 0;
+        const char *asked = spelling(*own, &length);
+        common::buffer_append(features.get(), ",", 1);
+        common::buffer_append(features.get(), asked, length);
+    }
+    common::buffer_append(features.get(), "", 1);
+    return name_of(features.data());
+}
+
+SymbolVisibility SourceReader::pragma_visibility(Location at)
+{
+    switch (tokens.visibility_pragma_at(at.token)) {
+    case PragmaVisibility::None:
+        break;
+    case PragmaVisibility::Default:
+        return SymbolVisibility::Default;
+    case PragmaVisibility::Protected:
+        return SymbolVisibility::Protected;
+    case PragmaVisibility::Hidden:
+        return SymbolVisibility::Hidden;
+    }
+    return SymbolVisibility::Unsaid;
+}
+
+void SourceReader::attributed_namespace(SyntaxRef written)
+{
+    tokens.attributed_namespace(written.first_token(), written.end_token());
+}
+
+size_t SourceReader::symbol_pragma_count() const
+{
+    return tokens.files.symbol_pragmas.size();
+}
+
+size_t SourceReader::symbol_pragmas_before(SyntaxRef written)
+{
+    return tokens.symbol_pragmas_before(written.first_token());
+}
+
+SymbolPragma SourceReader::symbol_pragma(size_t i) const
+{
+    return tokens.files.symbol_pragmas[i];
+}
+
+void SourceReader::report(const SymbolPragma &pragma, DiagnosticId id)
+{
+    size_t length = 0;
+    const char *name =
+        tokens.files.identifiers.spelling(pragma.name - 1, &length);
+    tokens.pp.diagnostics.issue(id, pragma.at).text(name, length);
+}
+
+void SourceReader::report_not_applied(const SymbolPragma &pragma, bool variable)
+{
+    size_t length = 0;
+    const char *name =
+        tokens.files.identifiers.spelling(pragma.name - 1, &length);
+    (tokens.pp.diagnostics.issue(DiagnosticId::RedefineExtnameNotApplied,
+                                 pragma.at)
+     << static_cast<int>(variable))
+        .text(name, length);
+}
+
+Location SourceReader::location(SyntaxRef written) const
+{
+    return Location(written.first_token());
+}
+
+Location SourceReader::location_after(SyntaxRef written) const
+{
+    return Location(written.end_token());
+}
+
+Location SourceReader::last_location(SyntaxRef written) const
+{
+    return Location(written.end_token() - 1);
+}
+
+Location SourceReader::closing_brace(Location open) const
+{
+    TokenIndex at = open.token;
+    if (tokens[at].op_or_punc != PreprocessingOpOrPunc::LeftBrace)
+        return open;
+    for (uint32_t depth = 0;; at++) {
+        if (tokens[at].kind == TokenKind::EndOfFile)
+            return open;
+        if (tokens[at].op_or_punc == PreprocessingOpOrPunc::LeftBrace)
+            depth++;
+        if (tokens[at].op_or_punc == PreprocessingOpOrPunc::RightBrace &&
+            !--depth)
+            return Location(at);
+    }
+}
+
+/* a token's spelling without the __ before and after it ([lex.name]/3
+   reserves such names to the implementation), into `out` */
+static size_t unreserved_spelling(TokenStream &tokens, TokenIndex token,
+                                  std::array<char, 64> &out)
+{
+    OwnedBuffer spelled;
+    size_t n = tokens.spelling(token, spelled.get());
+    if (n >= out.size())
+        return 0;
+    memcpy(out.data(), spelled.data(), n);
+    if (n > 4 && out[0] == '_' && out[1] == '_' && out[n - 1] == '_' &&
+        out[n - 2] == '_') {
+        memmove(out.data(), out.data() + 2, n - 4);
+        n -= 4;
+    }
+    out[n] = '\0';
+    return n;
+}
+
+SourceReader::AttributeToken
+SourceReader::attribute_token(const syntax::SyntaxAttribute &a)
+{
+    AttributeToken made;
+    made.length = unreserved_spelling(tokens, a.name.token(), made.identifier);
+    if (a.gnu || a.declspec)
+        made.scope = AttributeNamespace::Gnu;
+    if (!a.scope)
+        return made;
+    AttributeToken scope;
+    scope.length =
+        unreserved_spelling(tokens, a.scope.token(), scope.identifier);
+    made.scope = AttributeNamespace::Other;
+    if (scope.names("gnu"))
+        made.scope = AttributeNamespace::Gnu;
+    if (scope.names("clang") || scope.names("_Clang"))
+        made.scope = AttributeNamespace::Clang;
+    if (scope.names("gsl"))
+        made.scope = AttributeNamespace::Gsl;
+    return made;
+}
+
+const char *SourceReader::annotation_name(SyntaxElement name)
+{
+    TokenIndex at = name.token();
+    if (tokens[at - 1].op_or_punc != PreprocessingOpOrPunc::ColonColon)
+        return "annotate";
+    AttributeToken scope;
+    scope.length = unreserved_spelling(tokens, at - 2, scope.identifier);
+    if (scope.names("gnu"))
+        return "gnu::annotate";
+    return "clang::annotate";
+}
+
+bool SourceReader::names_register(Name name) const
+{
+    size_t length = 0;
+    const char *given = spelling(name, &length);
+    int number = gnu_register_variable_number(is_x86_64(), given, length);
+    return number != gnu_register_unknown && number != gnu_register_foreign;
+}
+
+Name SourceReader::name(SyntaxElement identifier)
+{
+    /* [over.oper]/1: operator @ */
+    if (!identifier.is_token() &&
+        OperatorFunctionId::accepts(identifier.kind())) {
+        OperatorFunctionId written(identifier);
+        if (auto allocation = syntax::allocation_function_words(written))
+            return Name::allocation(allocation->delete_, allocation->array);
+        return Name::operator_of(*syntax::operator_function_operator(written));
+    }
+    if (!identifier.is_token() &&
+        ConversionFunctionId::accepts(identifier.kind()))
+        return Name::conversion_function();
+    if (!identifier.is_token() &&
+        LiteralOperatorId::accepts(identifier.kind())) {
+        /* [over.literal]/1: operator "" X, or operator ""X */
+        LiteralOperatorId written(identifier);
+        SyntaxElement suffix = written.suffix_identifier();
+        if (!suffix.is_token())
+            suffix = written.literal();
+        OwnedBuffer text;
+        size_t n = tokens.spelling(suffix.token(), text.get());
+        size_t from = n;
+        while (from > 0 && text.data()[from - 1] != '"')
+            from--;
+        return literal_operator_name({text.data() + from, n - from});
+    }
+    /* [class.dtor]/1: ~ class-name, a destructor's name */
+    if (!identifier.is_token() &&
+        DestructorTypeId::accepts(identifier.kind())) {
+        DestructorTypeId destructor(identifier);
+        SyntaxElement of = destructor.identifier();
+        if (!of && syntax::is_template_id(destructor[1]))
+            of = syntax::unqualified_name(destructor[1]).name;
+        return Name::destructor_of(name(of));
+    }
+    return Name(tokens.identifier(identifier.token()));
+}
+
+Name SourceReader::literal_operator_name(std::string_view suffix)
+{
+    std::array<char, 264> text{'o', 'p', 'e', 'r', 'a',
+                               't', 'o', 'r', '"', '"'};
+    constexpr size_t prefix = 10;
+    size_t n = std::min(suffix.size(), text.size() - prefix);
+    std::copy_n(suffix.data(), n, text.data() + prefix);
+    return Name::literal_operator(
+        Name(tokens.files.identifiers.intern(text.data(), prefix + n) + 1));
+}
+
+size_t SourceReader::literal_suffix_offset(SyntaxElement literal) const
+{
+    return tokens.files.value_of(tokens[literal.token()]).ud_suffix_offset;
+}
+
+ConstantValue SourceReader::long_double_of(std::string_view digits) const
+{
+    return ConstantValue::of_bits(common::softfloat_parse_with_precision(
+        digits.data(), digits.size(),
+        tokens.files.behavior.long_double_fraction_bits));
+}
+
+Name SourceReader::name_of(const char *spelled)
+{
+    return Name(tokens.files.identifiers.intern(spelled, strlen(spelled)) + 1);
+}
+
+size_t SourceReader::spelling(SyntaxElement token, common::Buffer *out) const
+{
+    return tokens.spelling(token.token(), out);
+}
+
+void SourceReader::tokens_spelled(SyntaxRef written, common::Buffer *out) const
+{
+    for (TokenIndex at = written.first_token(); at < written.end_token(); at++)
+        tokens.spelling(at, out);
+}
+
+bool SourceReader::spells(SyntaxElement identifier, const char *text)
+{
+    return tokens.spells(identifier.token(), text);
+}
+
+bool SourceReader::nullable_class(SyntaxRef written, SyntaxElement name)
+{
+    if (!name)
+        return false;
+    TokenIndex end = location(name).token;
+    for (TokenIndex at = written.first_token() + 1; at < end; at++)
+        if (tokens.spells(at, "_Nullable"))
+            return true;
+    return false;
+}
+
+LiteralKind SourceReader::literal_kind(SyntaxElement literal)
+{
+    return tokens[literal.token()].literal;
+}
+
+Type SourceReader::integer_literal_type(SyntaxElement literal)
+{
+    return Type::fundamental(tokens[literal.token()].type());
+}
+
+bool SourceReader::integer_literal_known(SyntaxElement literal)
+{
+    return tokens[literal.token()].value_known;
+}
+
+uint64_t SourceReader::integer_literal_value(SyntaxElement literal)
+{
+    return tokens.files.value_of(tokens[literal.token()]).value;
+}
+
+FundamentalType SourceReader::string_literal_type(SyntaxElement literal) const
+{
+    return tokens[literal.token()].type();
+}
+
+StringUnits SourceReader::string_literal_units(SyntaxElement literal) const
+{
+    const LiteralValue &value = tokens.files.value_of(tokens[literal.token()]);
+    return {.first = value.string_offset, .count = value.string_length};
+}
+
+StringUnits SourceReader::synthesized_units(const char *text, size_t length)
+{
+    return {.first = tokens.files.add_code_units(text, length),
+            .count = static_cast<uint32_t>(length)};
+}
+
+void SourceReader::characters(StringUnits units, common::Buffer *out) const
+{
+    for (uint32_t i = 0; i < units.count; i++) {
+        char c = static_cast<char>(code_unit(units, i));
+        common::buffer_append(out, &c, 1);
+    }
+}
+
+void SourceReader::write_units(StringUnits units, uint32_t count, uint32_t size,
+                               uint8_t *bytes) const
+{
+    for (uint32_t i = 0; i < count; i++) {
+        uint32_t unit = code_unit(units, i);
+        memcpy(bytes + size_t{i} * size, &unit, size);
+    }
+}
+
+uint32_t SourceReader::code_unit(StringUnits units, uint32_t i) const
+{
+    return tokens.files.phase7().string_code_units()[units.first + i];
+}
+
+Optional<Name> SourceReader::string_name(SyntaxElement literal)
+{
+    if (!literal || !literal.is_token() ||
+        literal_kind(literal) != LiteralKind::StringLiteral ||
+        string_literal_type(literal) != FundamentalType::Char)
+        return none_value;
+    StringUnits units = string_literal_units(literal);
+    std::array<char, 1024> text{};
+    size_t length = 0;
+    for (uint32_t i = 0; i < units.count; i++) {
+        uint32_t unit = code_unit(units, i);
+        /* (the terminating null character, if the units have it) */
+        if (unit == 0 && i + 1 == units.count)
+            break;
+        if (unit == 0 || length + 32 > text.size())
+            return none_value;
+        text[length++] = static_cast<char>(unit);
+    }
+    return Name(tokens.files.identifiers.intern(text.data(), length) + 1);
+}
+
+Optional<ConstantValue>
+SourceReader::floating_literal_value(SyntaxElement literal)
+{
+    const Token &token = tokens[literal.token()];
+    if (!token.value_known)
+        return none_value;
+    const LiteralValue &value = tokens.files.value_of(token);
+    switch (token.type()) {
+    case FundamentalType::Float16:
+        return ConstantValue::of(half_kept(
+            static_cast<uint16_t>(value.floating_bits_low), token.type()));
+    /* (a float literal's bits are a float's 32: kept as the double of the
+       same value) */
+    case FundamentalType::Float:
+        return ConstantValue::of(common::kept_of_float(
+            static_cast<uint32_t>(value.floating_bits_low)));
+    case FundamentalType::Double:
+        return ConstantValue::of(value.floating_bits_low);
+    case FundamentalType::LongDouble:
+    case FundamentalType::Float128:
+        /* (one a double holds, else the binary128 value rounded to the
+           type's format by the lexer) */
+        if (value.long_double_in_double)
+            return ConstantValue::of_bits(common::softfloat_of_double(
+                std::bit_cast<double>(value.long_double_bits)));
+        return ConstantValue{.low = value.wide_bits_low,
+                             .high = value.wide_bits_high};
+    default:
+        return none_value;
+    }
+}
+
+/* [basic.fundamental]/1, /2: the standard integer types' widths are
+   the target's, at least those of Table 11; char and its signed and
+   unsigned types and char8_t have 8 bits ([basic.fundamental]/7, /9),
+   char16_t and char32_t those of uint_least16_t and uint_least32_t, and
+   wchar_t's is the target's (/8); bool has one value bit (/10:
+   [impl.clang] its width).  (A switch on the target's data: no table
+   to load, nothing allocated; called for each conversion decided.) */
+unsigned SourceReader::width(FundamentalType type) const
+{
+    const ImplementationDefinedBehavior &target = tokens.files.behavior;
+    if (is_bit_int(type))
+        return bit_int_width(type);
+    switch (type) {
+    case FundamentalType::Bool:
+        return 1;
+    case FundamentalType::Char:
+    case FundamentalType::SignedChar:
+    case FundamentalType::UnsignedChar:
+    case FundamentalType::Char8T:
+        return 8;
+    case FundamentalType::ShortInt:
+    case FundamentalType::UnsignedShortInt:
+    case FundamentalType::Char16T:
+        return 16;
+    case FundamentalType::Char32T:
+        return 32;
+    case FundamentalType::WcharT:
+        return target.wchar_t_width;
+    case FundamentalType::Int:
+    case FundamentalType::UnsignedInt:
+        return target.int_width;
+    case FundamentalType::LongInt:
+    case FundamentalType::UnsignedLongInt:
+        return target.long_width;
+    case FundamentalType::LongLongInt:
+    case FundamentalType::UnsignedLongLongInt:
+        return target.long_long_width;
+    case FundamentalType::Int128:
+    case FundamentalType::UnsignedInt128:
+        return 128;
+    default:
+        return 0;
+    }
+}
+
+Optional<ObjectLayout>
+SourceReader::fundamental_layout(FundamentalType type) const
+{
+    const ImplementationDefinedBehavior &target = tokens.files.behavior;
+    /* [ext:clang_bit_int]: the next power of two of bytes; wider than 64
+       bits, 16 bytes, aligned as clang aligns them on the target */
+    if (is_bit_int(type)) {
+        uint32_t size = std::bit_ceil((bit_int_width(type) + 7) / 8);
+        uint32_t alignment = size;
+        if (size == 16 && is_x86_64())
+            alignment = 8;
+        return ObjectLayout{.size = size, .alignment = alignment};
+    }
+    uint32_t bytes = 0;
+    switch (type) {
+    case FundamentalType::Bool:
+        bytes = 1;
+        break;
+    case FundamentalType::Float16:
+    case FundamentalType::Bfloat16:
+        bytes = 2;
+        break;
+    case FundamentalType::Float:
+        bytes = 4;
+        break;
+    case FundamentalType::Double:
+        bytes = 8;
+        break;
+    /* [basic.fundamental]/12: binary64 where long double is double
+       (Windows, Apple's arm64), else binary128 or x87's 80 bits, kept in
+       16 bytes */
+    case FundamentalType::LongDouble:
+        bytes = 16;
+        if (target.long_double_fraction_bits == 52)
+            bytes = 8;
+        break;
+    case FundamentalType::Float128:
+        bytes = 16;
+        break;
+    case FundamentalType::StdNullptrT:
+        return pointer_layout();
+    /* [impl.clang]: 24 bytes (psABI 3.5.7) and 32 (AAPCS64 B.3) */
+    case FundamentalType::BuiltinVaListTag:
+        return ObjectLayout{.size = 24, .alignment = 8};
+    case FundamentalType::BuiltinVaList:
+        return ObjectLayout{.size = 32, .alignment = 8};
+    default:
+        bytes = width(type) / 8;
+        break;
+    }
+    if (!bytes)
+        return none_value;
+    return ObjectLayout{.size = bytes, .alignment = bytes};
+}
+
+unsigned SourceReader::long_double_fraction_bits() const
+{
+    return tokens.files.behavior.long_double_fraction_bits;
+}
+
+bool SourceReader::has_float128() const
+{
+    return tokens.files.behavior.long_double_fraction_bits == 63;
+}
+
+bool SourceReader::vector_alignment_uncapped() const
+{
+    return tokens.files.behavior.vector_alignment_uncapped;
+}
+
+uint32_t SourceReader::bit_int_maximum() const
+{
+    return tokens.files.behavior.bit_precise_maximum_width;
+}
+
+bool SourceReader::is_x86_64() const
+{
+    return tokens.files.behavior.x86_64;
+}
+
+/* (of the targets, the one whose long is narrower than a pointer) */
+bool SourceReader::is_windows() const
+{
+    return tokens.files.behavior.long_width <
+           tokens.files.behavior.pointer_width;
+}
+
+bool SourceReader::exceptions() const
+{
+    return tokens.files.behavior.exceptions;
+}
+
+bool SourceReader::builtin_memcpy() const
+{
+    return tokens.files.behavior.builtin_memcpy;
+}
+
+VaListForm SourceReader::va_list_form() const
+{
+    const ImplementationDefinedBehavior &target = tokens.files.behavior;
+    if (target.va_list_is_pointer || target.microsoft_abi)
+        return VaListForm::CharPointer;
+    if (target.va_list_is_array)
+        return VaListForm::TagArray;
+    return VaListForm::Struct;
+}
+
+bool SourceReader::microsoft_layout() const
+{
+    return tokens.files.behavior.microsoft_abi;
+}
+
+bool SourceReader::microsoft_extensions() const
+{
+    return tokens.files.behavior.microsoft_extensions;
+}
+
+bool SourceReader::unnamed_bit_fields_align() const
+{
+    const ImplementationDefinedBehavior &target = tokens.files.behavior;
+    return !target.x86_64 && !target.va_list_is_pointer;
+}
+
+ObjectLayout SourceReader::pointer_layout() const
+{
+    uint32_t bytes = tokens.files.behavior.pointer_width / 8u;
+    return {.size = bytes, .alignment = bytes};
+}
+
+/* [basic.fundamental]/1: the signed integer types; /7: whether char is
+   signed is the implementation's; /8: wchar_t's underlying type */
+Optional<uint64_t> SourceReader::nan_payload(Expression argument) const
+{
+    Expression text = argument.without_conversions();
+    if (text.kind() != ExpressionKind::StringLiteral)
+        return none_value;
+    StringUnits units = text.string_units();
+    uint64_t base = 10;
+    uint64_t value = 0;
+    uint32_t digits = 0;
+    uint32_t i = 0;
+    if (units.count != 0 && code_unit(units, 0) == '0') {
+        base = 8;
+        digits = 1;
+        i = 1;
+        if (units.count > 1 && (code_unit(units, 1) | 0x20) == 'x') {
+            base = 16;
+            digits = 0;
+            i = 2;
+        }
+    }
+    for (; i < units.count; i++, digits++) {
+        uint32_t unit = code_unit(units, i);
+        uint64_t digit = base;
+        if (unit >= '0' && unit <= '9')
+            digit = unit - '0';
+        else if ((unit | 0x20) >= 'a' && (unit | 0x20) <= 'f')
+            digit = (unit | 0x20) - 'a' + 10;
+        if (digit >= base)
+            return none_value;
+        value = value * base + digit;
+    }
+    if (units.count != 0 && digits == 0)
+        return none_value;
+    return value;
+}
+
+FundamentalType SourceReader::size_type() const
+{
+    if (width(FundamentalType::UnsignedLongInt) < 64)
+        return FundamentalType::UnsignedLongLongInt;
+    return FundamentalType::UnsignedLongInt;
+}
+
+/* (Apple's is unsigned long long, though its long has 64 bits) */
+FundamentalType SourceReader::uint64_type() const
+{
+    if (tokens.files.behavior.va_list_is_pointer)
+        return FundamentalType::UnsignedLongLongInt;
+    return size_type();
+}
+
+FundamentalType SourceReader::difference_type() const
+{
+    if (width(FundamentalType::LongInt) < 64)
+        return FundamentalType::LongLongInt;
+    return FundamentalType::LongInt;
+}
+
+bool SourceReader::is_signed(FundamentalType type) const
+{
+    const ImplementationDefinedBehavior &target = tokens.files.behavior;
+    if (is_bit_int(type))
+        return !bit_int_is_unsigned(type);
+    switch (type) {
+    case FundamentalType::Char:
+        return target.plain_char_is_signed;
+    case FundamentalType::WcharT:
+        return target.wchar_t_is_signed;
+    case FundamentalType::SignedChar:
+    case FundamentalType::ShortInt:
+    case FundamentalType::Int:
+    case FundamentalType::LongInt:
+    case FundamentalType::LongLongInt:
+    case FundamentalType::Int128:
+        return true;
+    default:
+        return false;
+    }
+}
+
+CheckedSpan<const Name> SourceReader::preferred_names()
+{
+    if (!preferred_found) {
+        preferred_found = true;
+        for (auto i = TokenIndex(0); !tokens.at_end(i); i++) {
+            if (!tokens.identifier(i) ||
+                (!tokens.spells(i, "preferred_name") &&
+                 !tokens.spells(i, "__preferred_name__")))
+                continue;
+            /* the last identifier of N or ns::N, before ")" */
+            Optional<TokenIndex> named;
+            TokenIndex k = i;
+            for (k++; !tokens.at_end(k) && !tokens.spells(k, ")"); k++)
+                if (tokens.identifier(k))
+                    named = k;
+            if (named)
+                preferred.append(name(SyntaxElement::from_token(*named)));
+        }
+    }
+    return {preferred.begin(), preferred.size()};
+}
+
+} // namespace cplusplus::sema2

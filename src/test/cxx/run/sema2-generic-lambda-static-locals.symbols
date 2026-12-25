@@ -1,0 +1,11 @@
+_Z5sizesIcEiv weak comdat
+_Z5sizesIiEiv weak comdat
+_ZZ5sizesIcEivE5calls weak comdat
+_ZZ5sizesIcEivE5width weak comdat
+_ZZ5sizesIcEivENKUlT_E_clIiEEDaS0_ weak comdat
+_ZZ5sizesIiEivE5calls weak comdat
+_ZZ5sizesIiEivE5width weak comdat
+_ZZ5sizesIiEivENKUlT_E_clIiEEDaS0_ weak comdat
+_ZZZ5sizesIcEivENKUlT_E_clIiEEDaS0_ENKUlS0_E_clIiEEDaS0_ weak comdat
+_ZZZ5sizesIiEivENKUlT_E_clIiEEDaS0_ENKUlS0_E_clIiEEDaS0_ weak comdat
+main global

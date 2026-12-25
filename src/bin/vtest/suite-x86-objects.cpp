@@ -5,6 +5,7 @@
  * compiles (it needs headers this host lacks) is not counted.
  */
 #include "check.h"
+#include "collector.h"
 #include "port/tree.h"
 #include "collect.h"
 #include <stdio.h>
@@ -18,14 +19,27 @@ namespace vtest_suite
 namespace
 {
 
+/* the fixture: the host, the options and the scratch directory of the objects */
 struct ObjectsContext {
     Host host = {};
     Options options;
     char *directory = nullptr;
-    CheckCases cases = {};
 };
 
-ObjectsContext objects_context;
+Host suite_host;
+Options suite_options;
+FixtureRef<ObjectsContext> workspace;
+
+const char *workspace_up(FixtureFrame &, ObjectsContext &c)
+{
+    c.host = suite_host;
+    c.options = suite_options;
+    c.directory = text_format("%s/build/vtest-x86-objects%s",
+                              suite_host.source_root, suite_options.level);
+    if (!port::tree_remove(c.directory) || !port::tree_make(c.directory))
+        return "cannot make the scratch directory";
+    return nullptr;
+}
 
 void flags_of(const ObjectsContext &c, const char *source, Array<char *> *flags)
 {
@@ -46,10 +60,10 @@ void flags_of(const ObjectsContext &c, const char *source, Array<char *> *flags)
     }
 }
 
-char *judge_objects(void *context, int index)
+char *judge_objects(void *, const Instance &instance)
 {
-    auto *c = static_cast<ObjectsContext *>(context);
-    const char *name = c->cases.names[index];
+    const ObjectsContext *c = &instance.get(workspace);
+    const char *name = instance.test;
     char *path = text_format("%s/src/test/vcc/%s.c", c->host.source_root, name);
     char *dir = text_format("%s/src/test/vcc", c->host.source_root);
     size_t length = 0;
@@ -130,14 +144,11 @@ char *judge_objects(void *context, int index)
 
 int run_objects(const Host &h, const Options &o)
 {
-    objects_context.host = h;
-    objects_context.options = o;
-    objects_context.cases.suite = "x86-objects";
-    char *scratch =
-        text_format("%s/build/vtest-x86-objects%s", h.source_root, o.level);
-    if (!port::tree_remove(scratch) || !port::tree_make(scratch))
-        return 2;
-    objects_context.directory = scratch;
+    suite_host = h;
+    suite_options = o;
+    Collector collector;
+    workspace = collector.fixtures().add<ObjectsContext, workspace_up>(
+        "workspace", FixtureSuite);
     char *dir = text_format("%s/src/test/vcc", h.source_root);
     char **names = nullptr;
     int n = directory_names(dir, ".c", &names);
@@ -146,20 +157,20 @@ int run_objects(const Host &h, const Options &o)
         stem[strlen(stem) - 2] = 0;
         /* x86_pcmpstr (256 repetitive switch cases, 60% of CPU) and init_large
            (350 MB initializer) are covered by suite vcc; --full includes them here too */
-        if (!o.full && !o.filters.n && !o.replay &&
+        if (!o.full && !o.filters.n && !o.nodes.n && !o.replay &&
             (!strcmp(stem, "x86_pcmpstr") || !strcmp(stem, "init_large"))) {
             free(stem);
             continue;
         }
-        objects_context.cases.names.add() = stem;
+        collector.test(stem).uses({workspace});
     }
-    objects_context.cases.judge = judge_objects;
-    objects_context.cases.context = &objects_context;
-    return check_run(&objects_context.cases, o);
+    return collector_run("x86-objects", collector, judge_objects, nullptr, o,
+                         true);
 }
 
 Suite objects_suite = {
     .name = "x86-objects",
+    .covers = "src/arch/x64 src/test/vcc",
     .about = "v++ -c = the object of v++ -S's text (src/test/vcc)",
     .run = run_objects};
 SuiteRegistration objects_registration(&objects_suite);

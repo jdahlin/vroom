@@ -45,15 +45,16 @@ SyntaxElement without_parentheses(SyntaxElement e)
 
 } // namespace
 
-bool SemanticAnalysis::function_set_at(TokenIndex at, FunctionSet &out) const
+bool SemanticAnalysis::function_set_at(TokenIndex at, FunctionSet &out)
 {
     /* (the name of N::f, the one qualified form named_function_set takes:
        an argument's overload set is kept as its name's token) */
     if (is_scope_operator_before(at)) {
         for (size_t i = overload_qualifiers.size(); i-- > 0;)
             if (overload_qualifiers[i].at == at)
-                return scoped_function_set(overload_qualifiers[i].scope, at,
-                                           out);
+                return scoped_function_set(
+                    declared_or_none(index_of(overload_qualifiers[i].scope)),
+                    at, out);
         /* (A::B::f: the names before it, outermost first) */
         std::array<TokenIndex, 8> names;
         size_t count = 0;
@@ -75,7 +76,7 @@ bool SemanticAnalysis::function_set_at(TokenIndex at, FunctionSet &out) const
         return qualifier_chain_function_set(names.data(), count, at, out);
     }
     out.at = at;
-    OwnedArray<EntityIndex> declared;
+    OwnedArray<sema::Declared> declared;
     LookupResult found = with_value(collected_names, declared, [&] {
         return lookup_unqualified(tokens.identifier(at), LookupFilter::Any);
     });
@@ -85,8 +86,8 @@ bool SemanticAnalysis::function_set_at(TokenIndex at, FunctionSet &out) const
        using-directives) are one overload set; those declared after the
        template being instantiated are told apart only for a call */
     if (!lookup_horizon && functions_of_several_namespaces(found, declared)) {
-        for (EntityIndex d : declared)
-            overload_set(d, out.functions);
+        for (sema::Declared d : declared)
+            overload_set(function_or_none(d), out.functions);
         return true;
     }
     if (found.unknown) {
@@ -102,9 +103,16 @@ bool SemanticAnalysis::function_set_at(TokenIndex at, FunctionSet &out) const
             if (!function_templates[t].friend_declaration)
                 visible.append(t);
         out.templates = static_cast<OwnedArray<TemplateRef> &&>(visible);
-        inline_set_functions(found.unknown_entity, out.functions);
+        inline_set_functions(found.unknown_entity.value(), out.functions);
         if (found.entity)
-            overload_set(found.entity, out.functions);
+            overload_set(function_or_none(index_of(found.entity)),
+                         out.functions);
+        /* [namespace.udir]/6: the functions of the name in the scope and in
+           a namespace a using-directive nominates stand beside a template
+           of the other (lookup leaves none in found when one is unknown) */
+        for (sema::Declared d : declared)
+            if (entity_table[d].kind == Entity::Kind::Function)
+                overload_set(function_or_none(d), out.functions);
         return true;
     }
     if (!found.entity)
@@ -112,17 +120,16 @@ bool SemanticAnalysis::function_set_at(TokenIndex at, FunctionSet &out) const
     const Entity &first = entity_table[found.entity];
     if (first.kind != Entity::Kind::Function || !first.details().next_overload)
         return false;
-    overload_set(found.entity, out.functions);
+    overload_set(function_or_none(index_of(found.entity)), out.functions);
     return true;
 }
 
 /* [expr.prim.id.qual]: ::f or ::operator new[], the global namespace
    (entity 0) nominated by a nested-name-specifier of the one `::` */
-bool SemanticAnalysis::global_function_set(SyntaxElement id,
-                                           FunctionSet &out) const
+bool SemanticAnalysis::global_function_set(SyntaxElement id, FunctionSet &out)
 {
     if (id.is_identifier())
-        return scoped_function_set(0, id.token(), out);
+        return scoped_function_set({}, id.token(), out);
     auto function = id.operator_function_id();
     if (!function || (function.size() != 2 && function.size() != 4) ||
         !function.symbol().is(StandardKeyword::New, StandardKeyword::Delete))
@@ -139,11 +146,10 @@ bool SemanticAnalysis::global_function_set(SyntaxElement id,
         kind = AllocationFunction::DeleteArray;
     TokenIndex keyword = function.operator_keyword().token();
     tokens.name_token(keyword, allocation_function_name(kind));
-    return scoped_function_set(0, keyword, out);
+    return scoped_function_set({}, keyword, out);
 }
 
-bool SemanticAnalysis::named_function_set(SyntaxElement e,
-                                          FunctionSet &out) const
+bool SemanticAnalysis::named_function_set(SyntaxElement e, FunctionSet &out)
 {
     auto name = without_parentheses(e);
     if (name.is(SyntaxKind::UnaryExpression) && name.size() == 2 &&
@@ -216,7 +222,8 @@ bool SemanticAnalysis::template_id_argument_types(
     if (parts != AnalysisResult::WellFormed || !found)
         return false;
     OwnedArray<TemplateRef> group;
-    function_template_overloads(function_templates[found].name, group);
+    function_template_overloads(
+        declared_or_none(function_templates[found].name), group);
     if (group.empty())
         group.append(found);
     /* (one template whose parameters are all given, none a pack: the
@@ -224,13 +231,14 @@ bool SemanticAnalysis::template_id_argument_types(
     if (group.size() == 1) {
         const FunctionTemplate &t = function_templates[group[0]];
         bool pack = false;
-        for (EntityIndex p : template_parameters_of(t))
-            if (template_parameter_entity_is_pack(p))
+        for (Optional<sema::Declared> p : template_parameters_of(t))
+            if (template_parameter_entity_is_pack(p.value()))
                 pack = true;
         one_specialization = !pack && specified.size() == t.parameter_count;
     }
     auto add = [&](QualifiedType t) {
-        OwnedArray<EntityIndex> classes, namespaces;
+        OwnedArray<sema::Class> classes;
+        OwnedArray<sema::Scope> namespaces;
         if (associated_with(t, classes, namespaces, false))
             types.append(t);
     };
@@ -252,9 +260,9 @@ bool SemanticAnalysis::is_scope_operator_before(TokenIndex at) const
 
 bool SemanticAnalysis::qualifier_chain_function_set(const TokenIndex *names,
                                                     size_t count, TokenIndex at,
-                                                    FunctionSet &out) const
+                                                    FunctionSet &out)
 {
-    EntityIndex scope = 0;
+    sema::Scope scope = global_scope();
     for (size_t i = 0; i < count; i++) {
         uint32_t name = tokens.identifier(names[i]);
         LookupResult found = lookup_unqualified(name, LookupFilter::Any);
@@ -262,56 +270,60 @@ bool SemanticAnalysis::qualifier_chain_function_set(const TokenIndex *names,
             found = lookup_qualified(scope, name, LookupFilter::Any);
         if (!found.entity || found.ambiguous || found.unknown)
             return false;
-        scope = named_scope(found.entity);
-        if (!is_class_entity(scope) && !is_namespace(scope))
+        scope = scope_at(named_scope(found.entity.value()).index());
+        if (!is_class_entity(scope) && !scope.namespace_scope())
             return false;
     }
-    return scoped_function_set(scope, at, out);
+    return scoped_function_set(declared_or_none(scope), at, out);
 }
 
 /* [basic.lookup.qual]/1: the scope a nested-name-specifier's name
    nominates: a class or namespace, or the class a typedef-name (an alias, a
    template parameter bound to a class in an instantiation: V8's
    static_cast<Sig>(&T::Process)) denotes */
-EntityIndex SemanticAnalysis::named_scope(EntityIndex e) const
+sema::Declared SemanticAnalysis::named_scope(sema::Declared e) const
 {
-    if (!e || entity_table[e].kind != Entity::Kind::TypedefName)
+    if (entity_table[e].kind != Entity::Kind::TypedefName)
         return e;
     const struct Type &t = type_table[entity_table[e].type.unqualified()];
     if (t.kind == Type::Kind::ClassType && is_class_entity(t.entity))
-        return t.entity;
+        return declared_of(t.entity);
     return e;
 }
 
 bool SemanticAnalysis::qualified_function_set(TokenIndex qualifier,
-                                              TokenIndex at,
-                                              FunctionSet &out) const
+                                              TokenIndex at, FunctionSet &out)
 {
     LookupResult scope =
         lookup_unqualified(tokens.identifier(qualifier), LookupFilter::Any);
     if (!scope.entity || scope.ambiguous || scope.unknown)
         return false;
-    return scoped_function_set(named_scope(scope.entity), at, out);
+    return scoped_function_set(named_scope(scope.entity.value()), at, out);
 }
 
-bool SemanticAnalysis::scoped_function_set(EntityIndex c, TokenIndex at,
-                                           FunctionSet &out) const
+bool SemanticAnalysis::scoped_function_set(Optional<sema::Declared> c_declared,
+                                           TokenIndex at, FunctionSet &out)
 {
-    if (!is_class_entity(c) && !is_namespace(c))
+    if (!is_class_entity(index_of(c_declared)) && !is_namespace(c_declared))
         return false;
     LookupResult found =
-        lookup_qualified(c, tokens.identifier(at), LookupFilter::Any);
+        lookup_qualified(scope_at(index_of(c_declared)), tokens.identifier(at),
+                         LookupFilter::Any);
     if (found.ambiguous)
         return false;
     out.at = at;
     if (found.unknown) {
+        /* Lookup can be inconclusive without a held declaration. */
+        if (!found.unknown_entity)
+            return false;
         if (!function_template_of(found.unknown_entity) &&
-            !member_function_template_of(found.unknown_entity))
+            !member_function_template_of(found.unknown_entity.value()))
             return false;
         function_template_overloads(found.unknown_entity, out.templates);
-        inline_set_functions(found.unknown_entity, out.functions);
+        inline_set_functions(found.unknown_entity.value(), out.functions);
         if (found.entity)
-            overload_set(found.entity, out.functions);
+            overload_set(function_or_none(index_of(found.entity)),
+                         out.functions);
         return !out.templates.empty() || !out.functions.empty();
     }
     if (!found.entity)
@@ -321,15 +333,15 @@ bool SemanticAnalysis::scoped_function_set(EntityIndex c, TokenIndex at,
         return false;
     if (!first.details().next_overload && !first.details().member_templates)
         return false;
-    overload_set(found.entity, out.functions);
+    overload_set(function_or_none(index_of(found.entity)), out.functions);
     if (first.details().member_templates)
-        function_template_overloads(first.details().member_templates,
-                                    out.templates);
+        function_template_overloads(
+            declared_or_none(first.details().member_templates), out.templates);
     return true;
 }
 
 bool SemanticAnalysis::overload_set_operand(SyntaxElement e,
-                                            ExpressionMeaning &m) const
+                                            ExpressionMeaning &m)
 {
     FunctionSet set;
     if (!named_function_set(e, set))
@@ -341,10 +353,10 @@ bool SemanticAnalysis::overload_set_operand(SyntaxElement e,
 
 bool SemanticAnalysis::function_target(
     QualifiedType target, QualifiedType &ft,
-    Optional<EntityIndex &> member_class) const
+    Optional<Optional<sema::Class> &> member_class)
 {
     if (member_class)
-        member_class.value() = 0;
+        member_class.value() = {};
     ft = target;
     const struct Type &t = type_table[target.unqualified()];
     if (t.kind == Type::Kind::Pointer ||
@@ -354,7 +366,7 @@ bool SemanticAnalysis::function_target(
     } else if (t.kind == Type::Kind::PointerToMember) {
         ft = t.operand;
         if (member_class)
-            member_class.value() = t.entity;
+            member_class.value() = class_or_none(t.entity);
     }
     return type_table[ft.unqualified()].kind == Type::Kind::Function;
 }
@@ -372,12 +384,12 @@ bool SemanticAnalysis::function_target(
  */
 AnalysisResult SemanticAnalysis::select_for_target(
     SyntaxRef at, const FunctionSet &set, QualifiedType ft, SetSelection &how,
-    EntityIndex &function, TemplateRef &template_index,
+    Optional<sema::Declared> &function, TemplateRef &template_index,
     OwnedArray<TemplateArgument> &deduced, const char *&why,
-    EntityIndex member_class)
+    Optional<sema::Class> member_class)
 {
     how = SetSelection::None;
-    function = 0;
+    function = {};
     template_index = {};
     why = "over.over";
     if (depends_on_template_parameter(ft)) {
@@ -398,7 +410,7 @@ AnalysisResult SemanticAnalysis::select_for_target(
             type_table.function_qualified(ft.unqualified(), cv_none,
                                           RefQualifier::None),
             ft.cv());
-    for (EntityIndex f : set.functions) {
+    for (sema::Function f : set.functions) {
         const Entity &x = entity_table[f];
         if (member_class) {
             if (!x.nonstatic_member)
@@ -427,7 +439,7 @@ AnalysisResult SemanticAnalysis::select_for_target(
                 how = SetSelection::Unknown;
                 return AnalysisResult::WellFormed;
             }
-            function = f;
+            function = declared_or_none(f);
         } else if (same_parameters(type_table, x.type.unqualified(),
                                    wanted_type.unqualified())) {
             /* An exception specification that differs, or a return type
@@ -456,7 +468,8 @@ AnalysisResult SemanticAnalysis::select_for_target(
         if (member_class) {
             if (!te.nonstatic_member)
                 continue;
-        } else if (!is_namespace(te.enclosing) && te.nonstatic_member) {
+        } else if (!is_namespace(declared_or_none(te.enclosing)) &&
+                   te.nonstatic_member) {
             how = SetSelection::Unknown;
             return AnalysisResult::WellFormed;
         }
@@ -509,20 +522,19 @@ AnalysisResult SemanticAnalysis::select_for_target(
             names_unknown_specialization(
                 entity_table[function_templates[t].entity].type);
         if (return_type_compared) {
-            EntityIndex specialization{};
+            Optional<sema::Declared> specialization;
             size_t unsupported_before = unsupported.size();
             AnalysisResult inst = AnalysisResult::WellFormed;
             {
                 DiagnosticsSuppressedIf hush(diagnostics, true);
-                inst = instantiate(at, function_templates[t].entity,
-                                   arguments.data(), arguments.size(),
-                                   specialization);
+                inst = instantiate(
+                    at, template_name_of(function_templates[t].entity),
+                    arguments.data(), arguments.size(), specialization);
             }
             unsupported.resize(unsupported_before);
             if (inst == AnalysisResult::IllFormed)
                 continue;
-            if (inst == AnalysisResult::WellFormed &&
-                specialization != EntityIndex{} &&
+            if (inst == AnalysisResult::WellFormed && specialization &&
                 entity_table[specialization].type.unqualified() !=
                     target.unqualified() &&
                 entity_table[specialization].type.unqualified() !=
@@ -537,14 +549,14 @@ AnalysisResult SemanticAnalysis::select_for_target(
                return type to find: not a match, as for clang) */
             if (!function_templates[t].definition)
                 continue;
-            EntityIndex specialization = 0;
+            Optional<sema::Declared> specialization;
             size_t unsupported_before = unsupported.size();
             AnalysisResult inst = AnalysisResult::WellFormed;
             {
                 DiagnosticsSuppressedIf hush(diagnostics, true);
-                inst = instantiate(at, function_templates[t].entity,
-                                   arguments.data(), arguments.size(),
-                                   specialization);
+                inst = instantiate(
+                    at, template_name_of(function_templates[t].entity),
+                    arguments.data(), arguments.size(), specialization);
             }
             unsupported.resize(unsupported_before);
             if (inst != AnalysisResult::WellFormed || !specialization)
@@ -668,7 +680,8 @@ AnalysisResult SemanticAnalysis::template_id_for_target(SyntaxElement e,
     handled = true;
     OwnedArray<TemplateRef> group;
     if (written_at)
-        function_template_overloads(function_templates[found].name, group);
+        function_template_overloads(
+            declared_or_none(function_templates[found].name), group);
     else
         group.append(found);
     for (TemplateRef g : group)
@@ -702,11 +715,12 @@ AnalysisResult SemanticAnalysis::template_id_for_target(SyntaxElement e,
     TemplateRef g = candidates[0].template_index;
     uint32_t begin = first[0];
     uint32_t count = all.size() - begin;
-    EntityIndex chosen = 0;
-    VTRY_SET(parts, instantiate(id, function_templates[g].entity,
-                                all.data() + begin, count, chosen));
+    Optional<sema::Declared> chosen;
+    VTRY_SET(parts,
+             instantiate(id, template_name_of(function_templates[g].entity),
+                         all.data() + begin, count, chosen));
     overload_target_token = at;
-    overload_target_choice = chosen;
+    overload_target_choice = index_of(chosen);
     uses_before = name_uses.size();
     size_t expressions_before = expressions.size();
     parts = expression(e, m);
@@ -726,24 +740,27 @@ AnalysisResult SemanticAnalysis::template_id_for_target(SyntaxElement e,
 /*
  * [over.ics.scs]: an overload set converts to a parameter of function
  * pointer or function reference type when [over.over] finds one function
- * for it, by an Exact Match; to a parameter of another type (a class's
- * constructors take it by a conversion not analysed), not at all.
+ * for it, by an Exact Match; to one of class type by a converting
+ * constructor that takes such a parameter ([over.ics.user]), where
+ * user_defined conversions are considered; to another, not at all.
  */
-SemanticAnalysis::ConversionSequence
-SemanticAnalysis::overload_set_sequence(const ExpressionMeaning &a,
-                                        QualifiedType parameter)
+SemanticAnalysis::ConversionSequence SemanticAnalysis::overload_set_sequence(
+    const ExpressionMeaning &a, QualifiedType parameter, bool user_defined)
 {
     ConversionSequence s;
     QualifiedType ft;
-    const struct Type &p = type_table[parameter.unqualified()];
-    if (p.kind == Type::Kind::ClassType ||
-        depends_on_template_parameter(parameter)) {
+    const struct Type p = type_table[parameter.unqualified()];
+    if (depends_on_template_parameter(parameter)) {
         s.kind = ConversionSequence::Form::Unknown;
-        if (p.kind == Type::Kind::ClassType)
-            s.user_defined_if_viable = true;
         return s;
     }
-    EntityIndex member_class = 0;
+    if (type_table[referenced_type(parameter).unqualified()].kind ==
+        Type::Kind::ClassType) {
+        if (user_defined)
+            return user_defined_conversion(a, parameter, false);
+        return s;
+    }
+    Optional<sema::Class> member_class;
     /* [over.over]/1: "a reference being initialized" to a pointer or a
        pointer to member: the pointer the set's function gives is a
        temporary ([dcl.init.ref]/5.4), which a const lvalue reference or an
@@ -769,8 +786,6 @@ SemanticAnalysis::overload_set_sequence(const ExpressionMeaning &a,
             if (referred != Type::Kind::Fundamental &&
                 referred != Type::Kind::Enumeration)
                 s.kind = ConversionSequence::Form::Unknown;
-            if (referred == Type::Kind::ClassType)
-                s.user_defined_if_viable = true;
         }
         return s;
     }
@@ -782,9 +797,9 @@ SemanticAnalysis::overload_set_sequence(const ExpressionMeaning &a,
     /* [expr.unary.op]/4: a pointer to member is formed only by a
        qualified name (&C::f); an unqualified one names no member pointer */
     if (!is_scope_operator_before(a.overload_name))
-        member_class = 0;
+        member_class = {};
     SetSelection how = SetSelection::None;
-    EntityIndex function = 0;
+    Optional<sema::Declared> function;
     TemplateRef template_index;
     OwnedArray<TemplateArgument> deduced;
     const char *why = "";
@@ -802,11 +817,13 @@ SemanticAnalysis::overload_set_sequence(const ExpressionMeaning &a,
        when that is the same or derived from it (&While::children to a
        parameter of Stmt::*: no conversion, the candidate not viable) */
     if (function && member_class && entity_table[function].nonstatic_member) {
-        EntityIndex declaring = entity_table[function].enclosing;
-        if (declaring != member_class &&
+        const sema::Class declaring =
+            entity_table[function].enclosing.to_class();
+        if (declaring != member_class.value() &&
             entity_table[declaring].kind == Entity::Kind::ClassType &&
-            entity_table[member_class].kind == Entity::Kind::ClassType &&
-            !derived_from(member_class, declaring))
+            entity_table[member_class.value()].kind ==
+                Entity::Kind::ClassType &&
+            !derived_from(member_class.value(), declaring))
             return s;
     }
     s.kind = ConversionSequence::Form::Standard;
@@ -840,7 +857,7 @@ AnalysisResult SemanticAnalysis::target_expression(SyntaxElement e,
                                                    ExpressionMeaning &m)
 {
     QualifiedType ft;
-    EntityIndex member_class = 0;
+    Optional<sema::Class> member_class;
     /* (a reference to a pointer or pointer to member: the pointer's
        target, overload_set_sequence) */
     const struct Type &tr = type_table[target.unqualified()];
@@ -848,8 +865,42 @@ AnalysisResult SemanticAnalysis::target_expression(SyntaxElement e,
          tr.kind == Type::Kind::RvalueReference) &&
         (is_pointer(tr.operand) || is_member_pointer(tr.operand)))
         target = tr.operand;
-    if (!function_target(target, ft, member_class))
-        return expression(e, m);
+    if (function_target(target, ft, member_class))
+        return function_target_expression(e, ft, member_class, m);
+    if (type_table[referenced_type(target).unqualified()].kind ==
+        Type::Kind::ClassType) {
+        const QualifiedType parameter = converting_function_type(e, target);
+        if (parameter.unqualified())
+            return target_expression(e, parameter, m);
+    }
+    return expression(e, m);
+}
+
+/* [over.match.copy]: where e names an overload set and initializes an object
+   of the class type target: the parameter type of the converting constructor
+   that takes a function of the set; no type when there is none */
+QualifiedType SemanticAnalysis::converting_function_type(SyntaxElement e,
+                                                         QualifiedType target)
+{
+    FunctionSet set;
+    if (!named_function_set(e, set))
+        return {};
+    ExpressionMeaning named;
+    named.overload_name = set.at;
+    const ConversionSequence s = user_defined_conversion(named, target, false);
+    if (s.kind != ConversionSequence::Form::UserDefined || s.ambiguous)
+        return {};
+    return type_table.parameters(
+        entity_table[s.function].type.unqualified())[0];
+}
+
+/* target_expression for a target that is, or points to, the function type ft
+   (a member of member_class) */
+AnalysisResult
+SemanticAnalysis::function_target_expression(SyntaxElement e, QualifiedType ft,
+                                             Optional<sema::Class> member_class,
+                                             ExpressionMeaning &m)
+{
     FunctionSet set;
     if (!named_function_set(e, set)) {
         if (!member_class) {
@@ -875,7 +926,7 @@ AnalysisResult SemanticAnalysis::target_expression(SyntaxElement e,
     if (without_parentheses(e).is_node())
         at = without_parentheses(e);
     SetSelection how = SetSelection::None;
-    EntityIndex chosen = 0;
+    Optional<sema::Declared> chosen;
     TemplateRef template_index;
     OwnedArray<TemplateArgument> deduced;
     const char *why = "";
@@ -898,7 +949,9 @@ AnalysisResult SemanticAnalysis::target_expression(SyntaxElement e,
                                    "type of the target",
                                    "over.over");
     if (template_index) {
-        VTRY_SET(r, instantiate(at, function_templates[template_index].entity,
+        VTRY_SET(r, instantiate(at,
+                                template_name_of(
+                                    function_templates[template_index].entity),
                                 deduced.data(), deduced.size(), chosen));
     }
     /* [basic.def.odr]/4: the function chosen is odr-used (its node, an
@@ -906,11 +959,11 @@ AnalysisResult SemanticAnalysis::target_expression(SyntaxElement e,
     if (!unevaluated && entity_table[chosen].kind == Entity::Kind::Function) {
         if (!instantiation_depth && !entity_table[chosen].member_needed_by)
             entity_table[chosen].member_needed_by = current_declaration;
-        mark_needed(chosen);
+        mark_needed(function_or_variable_of(index_of(chosen)));
     }
     /* the name is analysed as the function chosen (id_expression) */
     overload_target_token = set.at;
-    overload_target_choice = chosen;
+    overload_target_choice = index_of(chosen);
     size_t uses_before = name_uses.size();
     r = expression(e, m);
     overload_target_token = 0;

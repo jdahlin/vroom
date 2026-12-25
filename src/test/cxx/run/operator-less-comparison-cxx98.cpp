@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++98 */
+//% flags -std=c++98
 /* before C++20 an operator-function-id followed by < is a template-id
    only when it names a template ([temp.names]/2): operator- < (...) is a
    comparison of two function pointers */

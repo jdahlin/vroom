@@ -1,0 +1,60 @@
+; FORMAT: diff
+-; PASSES: canon,rotate-loops
+-; CHANGES: yes
+-; EQUIV: @f 0 0 0 ; @f 0 0 1 ; @f 0 0 5
+-; the latch ends in a branch, to the header or out: it passes nothing
+vir 1
+target x86_64-linux
+-sig %s = (int, int, int) -> none
+-func @f %s {
++sig %s0 = (int, int, int) -> none
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i64 = param 2.0
+  v3:i32 = trunc v2
+-  br b1
+-  b1:
+-  brif v3, b2, b3
+-  b2:
+-  v40:ptr = ptradd v0, 64:i64
+-  v41:ptr = ptradd v0, 68:i64
+-  v10:i32 = load.4u v0
+-  store.4 v41, v10
+-  v12:i32 = load.4u v40
+-  v13:i32 = add v12, 1
+-  v14:i32 = and v13, 3
+-  store.4 v40, v14
+-  brif v14, b1, b4
+-  b4:
++  brif v3, b2, b1
++b1:
++  br b8
++b2:
++  br b3
++b3:
++  v4:ptr = ptradd v0, 64
++  v5:ptr = ptradd v0, 68
++  v6:i32 = load.4u v0
++  store.4 v5, v6
++  v7:i32 = load.4u v4
++  v8:i32 = add v7, 1
++  v9:i32 = and v8, 3
++  store.4 v4, v9
++  brif v9, b4, b6
++b4:
++  brif v3, b5, b7
++b5:
++  br b3
++b6:
+  store.4 v1, v3
+  ret
+-  b3:
++b7:
++  br b8
++b8:
+  ret
+}
++; pass rotate-loops @f: changed, 20 instructions

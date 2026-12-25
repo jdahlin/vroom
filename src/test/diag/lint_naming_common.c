@@ -1,4 +1,4 @@
-/* diag-vxx-flags: --lint */
+//% flags --lint
 /* diag-differs: --lint is vcc's own mode; clang has no such check */
 /* common/ and port/: "v" + facility + "_" (doc/STYLE.md, Module prefixes). */
 #line 1 "src/common/lint_naming_common.c"

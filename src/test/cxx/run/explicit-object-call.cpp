@@ -4,7 +4,7 @@
    object (deducing this), by value, by reference, const, in a template, in
    an overload set, through a pointer, a derived class and a temporary; its
    Itanium name has H after N (_ZNH...) */
-/* cxx-run-flags: -std=c++23 */
+//% flags -std=c++23
 struct S {
     int v = 5;
     int get(this S &self) { return self.v; }

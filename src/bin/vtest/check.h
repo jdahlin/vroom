@@ -1,6 +1,6 @@
 /*
  * Check suites: a suite whose cases are judged by a function in this process, with no program to build
- * and run (VIR's units, shape tests, generated checks; doc/PLAN-tests.md T7).  A suite sets Suite::run;
+ * and run (VIR's units, shape tests, generated checks).  A suite sets Suite::run;
  * this file does the rest: the name filter, the pool, a case in a forked child when it can crash or must
  * own the standard streams, and the report.
  */
@@ -13,12 +13,29 @@
 namespace vtest_suite
 {
 
-/* A judge returns null when the case passes, else why not (malloc'ed). */
+/* A judge returns null when the case passes, else why not (malloc'ed).  A judge that cannot run the case on this host or
+   in this configuration returns unsupported("reason") instead: the archive says UNSUPPORTED, not FAIL.
+       char *judge(void *, int)
+       {
+           if (!host_has_avx512())
+               return unsupported("needs AVX-512");
+           ...
+       }
+   (An unsupported case still counts in the summary's failures: the usual CI rules, where UNSUPPORTED is not a pass.) */
+inline constexpr const char *unsupported_marker = "\x01unsupported\x01";
+char *unsupported(const char *why);
+/* ERROR: the case could not run (a fixture failed), as opposed to a verdict of its own */
+inline constexpr const char *error_marker = "\x01error\x01";
+char *error(const char *why);
+/* the label a judge's reason asks for (UNSUPPORTED, ERROR, else FAIL), `why` moved past its marker */
+const char *marker_label(const char **why);
 using JudgeFunction = char *(*)(void *context, int index);
 
 struct CheckCases {
     const char *suite = nullptr;
     Array<char *> names;
+    Array<int>
+        timeouts; /* Test::timeout in ms by collected index, 0 inherits */
     Array<char *> skipped; /* "name: reason", dropped at collection */
     JudgeFunction judge = nullptr;
     void *context = nullptr;

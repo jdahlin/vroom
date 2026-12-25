@@ -1,9 +1,9 @@
 # vcc test suites
 
-Run them with `vtest suite vcc -j 6` (and gcc, tcc, inline, alias; `src/scripts/vcc-ctests.py` is the macOS runner only).  Each test is
-built by clang (the oracle) and by vcc, linked with the bare-metal runtime in
-`rt/` and run under `qemu-system-aarch64 -M virt`; vcc passes when it prints
-and exits like clang's build.
+Run them with `vtest vcc -j 6` (and gcc, tcc, inline, alias; `src/scripts/vcc-ctests.py` is the macOS runner only).  Each test is
+built by vcc, linked by vlink against the host's C library and run natively
+(arm64 under qemu-aarch64 with `VTEST_QEMU=1`); vcc passes when it prints and
+exits as the checked-in `NAME.expect` says (clang's output, taken once).
 
 | dir | what | source | upstream commit | license |
 |---|---|---|---|---|
@@ -14,7 +14,7 @@ and exits like clang's build.
 | `rt/` | our runtime: start.S, link.ld, a tiny libc (rt.c, include/) | here | | |
 | `emit/` | emitter tests (run.sh) | here | | |
 | `vcc/` | our regression tests, one per bug found outside the kernel (`--suite vcc`; self-checking: exit 0 or `abort()`, output compared with clang's) | here | | |
-| `vas/` | assembler encodings checked against llvm-mc: `vtest suite vas-obj` | here | | |
+| `vas/` | assembler encodings checked against llvm-mc: `vtest vas-obj` | here | | |
 
 The files are vendored as they are (no local edits), so updating is a copy.
 
@@ -39,7 +39,7 @@ and tcc tests2 covers the same ground).
 
 `src/scripts/fetch-testsuites.sh [NAME...]` downloads these (shallow, sparse) at
 the commits pinned in the script; `work/testsuites/MANIFEST` records what is
-there.  About 320 MB, half a minute.  clang's -verify tests are TODO.md T20 (their Python driver is gone, doc/PLAN-tests.md T10); see TEST.plan for the other suite harnesses.
+there.  About 320 MB, half a minute.  clang's -verify tests are TODO.md T20 (their Python driver is gone).
 
 | name | what (C files) | license |
 |---|---|---|
@@ -48,7 +48,7 @@ there.  About 320 MB, half a minute.  clang's -verify tests are TODO.md T20 (the
 | `c-testsuite` | small self-checking programs with expected output (220) | per test (`.c.tags`), runner under its own LICENSE |
 | `llvm-test-suite` | `SingleSource/` UnitTests, Regression/C, Benchmarks, with reference outputs (2520) | Apache-2.0 WITH LLVM-exception |
 | `csmith`, `yarpgen` | random-program generators (T10); source only, not built | BSD-2 / Apache-2.0 |
-| `kefir` | 875 end2end host/test runtime pairs (1764 C files); 231 compiler-internal snapshot directories inventoried separately. its Python driver (Clang oracle, four host/test compiler combinations) is deleted, doc/PLAN-tests.md T10 | GPL-3.0-only; runtime headers BSD-3-Clause |
+| `kefir` | 875 end2end host/test runtime pairs (1764 C files); 231 compiler-internal snapshot directories inventoried separately. No runner today | GPL-3.0-only; runtime headers BSD-3-Clause |
 | `libc-test` | musl's libc tests: functional, regression, math edge cases (466) | MIT |
 | `chibicc`, `cproc` | the compilers' own C11 tests (50, 213) | MIT / ISC |
 
@@ -69,7 +69,7 @@ git clone --depth 1 https://repo.or.cz/tinycc.git
 rm -r src/test/tcc-tests2; mkdir src/test/tcc-tests2
 cp tinycc/tests/tests2/* src/test/tcc-tests2/; cp tinycc/COPYING src/test/tcc-tests2/
 ```
-Then update the commits above and the `TCC_SKIP` list in the runner (it
+Then update the commits above and the suite's skip table (it
 mirrors the SKIP/FLAGS lines in `tcc-tests2/Makefile`).
 
 The inline suite, from `src/scripts/fetch-testsuites.sh gcc llvm-test-suite`:
@@ -84,22 +84,20 @@ grep -l 'dg-additional-sources\|dg-do link\|lto' $D/gcc/*.c | xargs rm -f
 cp $L/SingleSource/Regression/C/2004-08-12-InlinerAndAllocas.c $L/SingleSource/UnitTests/2008-07-13-InlineSetjmp.c \
    $L/SingleSource/UnitTests/Integer/extern-inline-redef.c $D/llvm/
 ```
-The runner keeps from their `dg-options` only what clang also understands
-(`INLINE_FLAGS`: gcc's pass switches such as `-fipa-pta` only steer gcc), and
-lists compiler-specific tests (`INLINE_SKIP`) and known gaps (`INLINE_XFAIL`).
+`vtest inline` keeps from their `dg-options` only what vcc understands.
 
 ## The runtime
 
 `rt/rt.c` is enough libc for these tests: printf family (with %f/%e/%g),
 string and ctype functions, a bump malloc, exit/atexit/abort, setjmp/longjmp
-(in start.S), qsort.  stdout and stderr both go to the UART.  There's no
+(in start.S), qsort.  There's no
 compiler-rt for aarch64-linux here, so clang's build of a test that does
 `long double` arithmetic fails to link and the test is skipped (ref-fail).
 
 ## Beginner diagnostic repair stories
 
 `onboarding/` contains 25 broken examples, 25 justified repairs and 25 intentional
-neighbors. `vtest suite onboarding` checks semantic message contracts, locations,
+neighbors. `vtest onboarding` checks semantic message contracts, locations,
 structured output, and clean compilation of the repairs/neighbors on Linux x86 and
 ARM. Missing diagnostic coverage is explicit; see [the corpus README](onboarding/README.md)
 for the distinction between a strict run and the known-gap CI baseline.

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [temp.concept], [temp.names]/8, [temp.constr]: concept-ids are bool
    constants, conjunctions and disjunctions short-circuit, a substitution
    failure leaves an atomic constraint unsatisfied; [temp.deduct]/5: a

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++11 */
+//% flags -std=c++11
 /* [except.terminate], [except.spec]/2: before C++17 noexcept is no part of the type: a call in an inlined function
    whose noexcept-specifier is true, inside a function that can throw, goes to the terminate pad (libstdc++'s
    new_allocator::construct and destroy, called by _Sp_counted_ptr_inplace) */

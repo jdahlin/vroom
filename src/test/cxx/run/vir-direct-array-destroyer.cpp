@@ -1,4 +1,4 @@
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 /* a static array's elements destroyed at exit, the last first */
 extern "C" int printf(const char *, ...);
 

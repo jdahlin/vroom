@@ -18,6 +18,7 @@
 #include "vir-internal.h"
 #include "common/span.h"
 #include "common/fail.h"
+#include "vir/byte-shuffle.h"
 
 /* ---------------- growable vectors and name maps ---------------- */
 
@@ -811,6 +812,10 @@ static uint32_t parse_group(vir::ParseState *p, uint32_t *w1)
             if (!vir::parse_punctuation_accept(p, ':'))
                 break;
         }
+        t = vir::parse_token_current(p);
+        if (n == 1 && cl[0] == vir::VirClassInt &&
+            t->kind == vir::VirParseTokenInt)
+            *w1 = vir::parse_unsigned_expect(p, "the bytes of the group", 4);
         return VIR_GROUP_WORD0(vir::VirGroupReg, n, cl[0], cl[1], cl[2], cl[3],
                                0);
     }
@@ -1366,6 +1371,9 @@ static void parse_flags(vir::ParseState *p, vir::Insn *in)
         {.n = "nuw", .bit = vir::VirInsnFlagNuw, .low = true},
         {.n = "exact", .bit = vir::VirInsnFlagExact, .low = true},
         {.n = "nz", .bit = vir::VirInsnFlagNz, .low = true},
+        {.n = "byte", .bit = vir::VirInsnFlagNarrowByte, .low = true},
+        {.n = "half", .bit = vir::VirInsnFlagNarrowHalf, .low = true},
+        {.n = "signed", .bit = vir::VirInsnFlagMs, .low = true},
         {.n = "volatile", .bit = vir::VirInsnFlagVol, .low = false},
         {.n = "noreturn", .bit = vir::VirInsnFlagCallNoreturn, .low = true},
         {.n = "pure", .bit = vir::VirInsnFlagCallPure, .low = true},
@@ -1675,6 +1683,31 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
         (void)g;
         vir::parse_punctuation_expect(p, '.');
         in.b = vir::parse_unsigned_expect(p, "the piece", 0xffff);
+        break;
+    }
+    case vir::VirFormVshuffle: {
+        std::array<uint32_t, 4> words = {};
+        in.a = vir::parse_field_value(p, 0);
+        vir::parse_punctuation_expect(p, ',');
+        in.b = vir::parse_field_value(p, 1);
+        for (uint32_t k = 0; k < 16; k++) {
+            vir::parse_punctuation_expect(p, ',');
+            words[k / 4] |=
+                vir::parse_unsigned_expect(p, "a byte", vir::BYTE_SHUFFLE_ZERO)
+                << (k % 4 * 8);
+        }
+        in.c = vir::extra_add(&p->function, words.data(), 4);
+        break;
+    }
+    case vir::VirFormVconst: {
+        std::array<uint32_t, 16> words = {};
+        const uint32_t n = vir::type_size(in.type) / 4;
+        for (uint32_t k = 0; k < n && k < words.size(); k++) {
+            if (k)
+                vir::parse_punctuation_expect(p, ',');
+            words[k] = vir::parse_unsigned_expect(p, "a word", UINT32_MAX);
+        }
+        in.a = vir::extra_add(&p->function, words.data(), n);
         break;
     }
     case vir::VirFormTls: {
@@ -2215,6 +2248,9 @@ static void parse_block_header(vir::ParseState *p)
         else if (vir::parse_token_is_identifier(t, "lpad"))
             p->parsed_block.v[p->parsed_block.n - 1].flags |=
                 vir::VirBlockFlagLpad;
+        else if (vir::parse_token_is_identifier(t, "short"))
+            p->parsed_block.v[p->parsed_block.n - 1].flags |=
+                vir::VirBlockFlagShort;
         else
             break;
         p->position++;

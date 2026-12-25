@@ -59,6 +59,11 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
     c->p = p;
     c->ext_off = -1; /* (cc_extension_is_enabled: computed at its first use) */
     c->o = o;
+    /* a set this thread's last TU still holds: that job failed out of
+       translation_unit_run (job_fail's longjmp) before translation_unit_free.
+       Back to the pool, its regions marked busy are mapped afresh */
+    if (cc::regions)
+        port::job_region_pool_give(&cc::region_pool, cc::regions);
     cc::regions = port::job_region_pool_take(&cc::region_pool);
     c->types.ty = static_cast<cc::Ctype *>(port::job_region_acquire(
         &cc::regions[0], static_cast<size_t>(1) << 30, "cc.ty"));
@@ -393,17 +398,24 @@ static void tables_init()
     cc::attribute_table_init();
 }
 
+/* the tables once in a process, whichever front end is first: a second
+   tables_init would change them under a thread that parses */
+static void tables_ready()
+{
+    static port::Once once = PORT_ONCE_INIT;
+    port::once(&once, cc::tables_init);
+}
+
 /* a translation unit's tables for a front end that builds the AST itself
    (frontend/c/ast-builder.cpp): no tokens, no parse */
 CC_PRIVATE cc::Context *translation_unit_open(pp::Context *p,
                                               const cc::Options *o)
 {
-    static port::Once once = PORT_ONCE_INIT;
     auto *c = static_cast<cc::Context *>(malloc(sizeof(cc::Context)));
 
     if (!c)
         common::out_of_memory();
-    port::once(&once, cc::tables_init);
+    tables_ready();
     cc::keyword_map = cc::keyword_map_gnu;
     cc::translation_unit_init(c, p, o);
     return c;
@@ -419,11 +431,10 @@ CC_PRIVATE void translation_unit_close(cc::Context *c)
 
 int translation_unit_run(pp::Context *p, const cc::Options *o)
 {
-    static port::Once once = PORT_ONCE_INIT;
     auto *c = static_cast<cc::Context *>(malloc(sizeof(cc::Context)));
     int errors = 0;
 
-    port::once(&once, cc::tables_init);
+    tables_ready();
     if (o->std == 23) {
         cc::keyword_map = cc::keyword_map_c23;
     } else if (o->strict_std) {

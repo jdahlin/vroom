@@ -1,5 +1,5 @@
 /* [class.copy.ctor]/6: a copy constructor whose constraints are not satisfied is user-declared: none is implicit */
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 template <bool B> struct X {
     X() = default;
     X(const X &) requires B = default;

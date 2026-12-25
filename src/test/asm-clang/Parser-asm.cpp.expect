@@ -1,0 +1,4 @@
+clang: reject
+vcc: refused
+verdict: refused
+refused: the C++ front end does not handle a declaration the parser kept as tokens yet

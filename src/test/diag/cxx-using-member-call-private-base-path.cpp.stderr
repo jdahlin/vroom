@@ -1,0 +1,11 @@
+cxx-using-member-call-private-base-path.cpp:15:9: error: 'f' is a private member of 'B' [class.access]
+   10 | struct C : private B {};
+      |            - constrained by private inheritance here
+  ...
+   15 |         f(&x);
+      |         ^
+cxx-using-member-call-private-base-path.cpp:10:12: note: constrained by private inheritance here
+cxx-using-member-call-private-base-path.cpp:8:14: note: member is declared here
+    8 |     using A::f;
+      |              ^
+1 error generated.

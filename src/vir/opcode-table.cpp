@@ -37,10 +37,6 @@ const vir::OpcodeInfo *opcode_find(const char *s, size_t n)
     return nullptr;
 }
 
-bool opcode_is_constant(vir::Op op)
-{
-    return op >= vir::Op::Iconst && op <= vir::Op::Labeladdr;
-}
 bool opcode_is_terminator(vir::Op op)
 {
     return (op >= vir::Op::Br && op <= vir::Op::Trap &&
@@ -115,6 +111,12 @@ vir::Type operand_type_fixed(vir::Op op, vir::Type ty, uint32_t k)
             return vir::Type::F64x2;
         }
         return vir::Type::Void;
+    }
+    case vir::VirOperandKindVwide: {
+        if (vir::type_size(ty) == 32) {
+            return vir::Type::I64x8;
+        }
+        return vir::Type::I64x4;
     }
     case vir::VirOperandKindVred: {
         if (ty == vir::Type::I32) {

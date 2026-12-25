@@ -1,0 +1,23 @@
+/* diag-vxx-flags: -std=c++20 -fsema2 -pedantic-errors -Wno-reorder-init-list */
+/* sema2: -pedantic-errors makes errors of the extensions' warnings only */
+struct Pair {
+    int a, b;
+};
+unsigned char narrow = 300;
+Pair order() { return Pair{.b = 1, .a = 2}; }
+char *text = "abc";
+void statements(int a)
+{
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wconstant-conversion"
+    unsigned char quiet = 301;
+#pragma GCC diagnostic pop
+    unsigned char loud = 302;
+#pragma GCC diagnostic push
+#pragma GCC diagnostic error "-Wunused-comparison"
+    a == 2;
+#pragma GCC diagnostic pop
+    a == 3;
+#pragma GCC diagnostic warning "-Wshift-count-overflow"
+    a = 1 << 40;
+}

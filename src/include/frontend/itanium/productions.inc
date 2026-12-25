@@ -27,6 +27,19 @@ ITANIUM_TERMINAL(Underscore, "_")
  *     <unqualified-name> ::= DC <source-name>+ E
  */
 ITANIUM_TERMINAL(NNestedName, "N")
+/*
+ * [abi:mangling.named]:
+ *
+ *     <class-enum-type> ::= <name>
+ *     <class-enum-type> ::= Ts <name>
+ *     <class-enum-type> ::= Tu <name>
+ *     <class-enum-type> ::= Te <name>
+ *
+ * a dependent elaborated-type-specifier's class-key or enum
+ */
+ITANIUM_TERMINAL(TsElaboratedClass, "Ts")
+ITANIUM_TERMINAL(TuElaboratedUnion, "Tu")
+ITANIUM_TERMINAL(TeElaboratedEnum, "Te")
 /* an explicit object member function (C++23): N H <prefix> <unqualified-name> E */
 ITANIUM_TERMINAL(HExplicitObject, "H")
 ITANIUM_TERMINAL(DCStructuredBinding, "DC")
@@ -192,7 +205,9 @@ ITANIUM_TERMINAL(UVendorType, "u")
  */
 ITANIUM_TERMINAL(FFunctionType, "F")
 ITANIUM_TERMINAL(DoNonThrowing, "Do")
+ITANIUM_TERMINAL(DOComputedNoexcept, "DO")
 ITANIUM_TERMINAL(DpPackExpansion, "Dp")
+ITANIUM_TERMINAL(DyPackIndexing, "Dy")
 /*
  * [abi:mangle.decltype]:
  *
@@ -251,12 +266,14 @@ ITANIUM_TERMINAL(PParameterOfLevel, "p")
  *     <template-arg> ::= X <expression> E
  *                    ::= J <template-arg>* E
  *
- * and [impl.clang]'s Q <requires-clause expression> before the E.
+ * and [impl.clang]'s Q <requires-clause expression> before the E, and its
+ * F before the name of a constrained friend.
  */
 ITANIUM_TERMINAL(ITemplateArgs, "I")
 ITANIUM_TERMINAL(XTemplateArgExpression, "X")
 ITANIUM_TERMINAL(JTemplateArgPack, "J")
 ITANIUM_TERMINAL(QRequiresClause, "Q")
+ITANIUM_TERMINAL(FMemberLikeFriend, "F")
 /*
  * [abi:expressions]:
  *
@@ -270,6 +287,7 @@ ITANIUM_TERMINAL(QRequiresClause, "Q")
  *                  ::= sz <expression>
  *                  ::= at <type>
  *                  ::= az <expression>
+ *                  ::= nx <expression>
  *                  ::= dt <expression> <unresolved-name>
  *                  ::= sZ <template-param>
  *                  ::= sp <expression>
@@ -282,21 +300,36 @@ ITANIUM_TERMINAL(QRequiresClause, "Q")
  * requirement, so of a subobject (clang's spelling of each).
  */
 ITANIUM_TERMINAL(DcDynamicCast, "dc")
+/* a throw-expression, a rethrow, typeid of a type and of an expression, a
+   destructor's name */
+ITANIUM_TERMINAL(TwThrow, "tw")
+ITANIUM_TERMINAL(TrRethrow, "tr")
+ITANIUM_TERMINAL(TiTypeidType, "ti")
+ITANIUM_TERMINAL(TeTypeidExpression, "te")
+ITANIUM_TERMINAL(DnDestructorName, "dn")
+/* a designated member of a braced list */
+ITANIUM_TERMINAL(DiDesignatedMember, "di")
 ITANIUM_TERMINAL(ScStaticCast, "sc")
 ITANIUM_TERMINAL(CcConstCast, "cc")
 ITANIUM_TERMINAL(RcReinterpretCast, "rc")
 ITANIUM_TERMINAL(TlBracedCast, "tl")
+ITANIUM_TERMINAL(IlBracedList, "il")
 ITANIUM_TERMINAL(StSizeofType, "st")
 ITANIUM_TERMINAL(SzSizeofExpression, "sz")
 ITANIUM_TERMINAL(AtAlignofType, "at")
 ITANIUM_TERMINAL(AzAlignofExpression, "az")
+ITANIUM_TERMINAL(NxNoexcept, "nx")
 ITANIUM_TERMINAL(DtMemberAccess, "dt")
 ITANIUM_TERMINAL(OnOperatorFunctionId, "on")
 ITANIUM_TERMINAL(SZSizeofPack, "sZ")
+ITANIUM_TERMINAL(SyPackIndexing, "sy")
 ITANIUM_TERMINAL(SpPackExpansionExpression, "sp")
 /* a unary fold: left and right */
 ITANIUM_TERMINAL(FlLeftFold, "fl")
 ITANIUM_TERMINAL(FrRightFold, "fr")
+/* a binary fold: left and right */
+ITANIUM_TERMINAL(FLBinaryLeftFold, "fL")
+ITANIUM_TERMINAL(FRBinaryRightFold, "fR")
 ITANIUM_TERMINAL(GsGlobalScope, "gs")
 ITANIUM_TERMINAL(PiParenthesizedInitializer, "pi")
 ITANIUM_TERMINAL(SrUnresolvedScope, "sr")

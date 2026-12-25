@@ -1,6 +1,5 @@
 /*
- * vcc front end: declaration replay per region (RESEARCH-preprocessor.md
- * §6.9), step 2.
+ * vcc front end: declaration replay per region.  Runs only with VCC_DR=1.
  *
  * A region is a header-cache hit that starts and ends at file-scope
  * declaration boundaries.  Its tokens are a function of (entry, __COUNTER__
@@ -251,6 +250,7 @@ static int attr_fd(Fd *o)
     o[n++] = FDR(Attrs, packed, destructor, cc::KImm);
     o[n++] = FDR(Attrs, nonstring, error_fn, cc::KImm);
     o[n++] = FDR(Attrs, overloadable, noinstr, cc::KImm);
+    o[n++] = FD(Attrs, enable_if, cc::KImm);
     return n;
 }
 
@@ -627,13 +627,15 @@ static uint32_t key_hash(const void *he, unsigned ctr, uint32_t pack,
     return static_cast<uint32_t>(h >> 40) & (DR_NB - 1);
 }
 
-/* the #pragma pack state a region sees: its depth (lazy bodies) and the alignment in effect */
+/* the #pragma state a region sees: pack's depth (lazy bodies) and the alignment in effect,
+   ms_struct and STDC's */
 static uint32_t pack_key(const cc::Context *c)
 {
     return (c->npack
                 ? static_cast<uint32_t>(c->npack) << 24 | c->pack[c->npack - 1]
                 : 0) |
-           (static_cast<uint32_t>(c->ms_struct) << 23);
+           (static_cast<uint32_t>(c->ms_struct) << 23) |
+           (static_cast<uint32_t>(c->fp_state) << 20);
 }
 
 /*

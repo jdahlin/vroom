@@ -26,9 +26,11 @@ namespace cplusplus
 
 /* the expression a __builtin_invoke call stands for, of the arguments'
    meanings ops (the callable first) */
-AnalysisResult SemanticAnalysis::builtin_invoke(
-    SyntaxRef n, EntityIndex called, const OwnedArray<SyntaxElement> &written,
-    const OwnedArray<ExpressionMeaning> &ops, ExpressionMeaning &m)
+AnalysisResult
+SemanticAnalysis::builtin_invoke(SyntaxRef n, sema::Function called,
+                                 const OwnedArray<SyntaxElement> &written,
+                                 const OwnedArray<ExpressionMeaning> &ops,
+                                 ExpressionMeaning &m)
 {
     if (ops.empty())
         return ill_formed(n,
@@ -66,12 +68,12 @@ AnalysisResult SemanticAnalysis::builtin_invoke(
            its conversion to that reference */
         if (type_table[object.type.unqualified()].kind ==
             Type::Kind::ClassType) {
-            EntityIndex c = type_table[object.type.unqualified()].entity;
+            const sema::Class c = class_of(object.type);
             uint32_t made = entity_table[c].instantiation.number();
             if (made && c != pointer.entity && named(c, "reference_wrapper") &&
                 has_conversion_functions(c) &&
                 specialization_argument_count(c) == 1 &&
-                !base_subobjects(c, pointer.entity)) {
+                !base_subobjects(c, declared_or_none(pointer.entity))) {
                 QualifiedType referred =
                     specialization_template_argument(c, 0).type;
                 QualifiedType to = QualifiedType::make(
@@ -83,7 +85,8 @@ AnalysisResult SemanticAnalysis::builtin_invoke(
         if (own.kind == Type::Kind::ClassType) {
             arrow = false;
             if (own.entity != pointer.entity &&
-                !base_subobjects(own.entity, pointer.entity)) {
+                !base_subobjects(class_of(object.type),
+                                 declared_or_none(pointer.entity))) {
                 /* (1.3, 1.7): any other class is dereferenced, (*t1).*f
                    (a std::unique_ptr) */
                 OwnedArray<SyntaxElement> operand_syntax;
@@ -116,7 +119,7 @@ AnalysisResult SemanticAnalysis::builtin_invoke(
             if (i < written.size())
                 rest_syntax.append(written[i]);
         }
-        return call_with(n, access, access.type, {}, 0, rest_syntax, rest, m);
+        return call_with(n, access, access.type, {}, {}, rest_syntax, rest, m);
     }
     if (type_table[t.unqualified()].kind == Type::Kind::ClassType) {
         OwnedArray<SyntaxElement> operand_syntax;
@@ -169,7 +172,7 @@ AnalysisResult SemanticAnalysis::builtin_invoke(
         if (i < written.size())
             rest_syntax.append(written[i]);
     }
-    return call_with(n, f, function_type, {}, 0, rest_syntax, rest, m);
+    return call_with(n, f, function_type, {}, {}, rest_syntax, rest, m);
 }
 
 } // namespace cplusplus

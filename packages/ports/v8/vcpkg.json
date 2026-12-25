@@ -1,0 +1,13 @@
+{
+  "name": "v8",
+  "version": "15.9.135",
+  "description": "V8's d8 shell, built from the GN build by v++",
+  "homepage": "https://v8.dev",
+  "license": "BSD-3-Clause",
+  "supports": "linux & (x64 | arm64)",
+  "features": {
+    "sema2": {
+      "description": "Compile the C++ sources with -fsema2"
+    }
+  }
+}

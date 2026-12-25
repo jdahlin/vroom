@@ -104,7 +104,20 @@ int SemanticAnalysis::compare_conversions(const ConversionSequence &a,
         bool same_aggregate = a.from_list && b.from_list && !a.function &&
                               !b.function &&
                               a.target.unqualified() == b.target.unqualified();
-        if ((!same_aggregate && (!a.function || a.function != b.function)) ||
+        /* (a constructor template specialized by a closure type of the
+           list's lambda, made once per candidate's probe: the same
+           constructor template, the same list) */
+        bool same_list_template = false;
+        if (a.from_list && b.from_list && a.function && b.function &&
+            a.function != b.function) {
+            InstantiationRef made_a = entity_table[a.function].instantiation;
+            InstantiationRef made_b = entity_table[b.function].instantiation;
+            same_list_template = made_a && made_b &&
+                                 instantiations[made_a].template_entity ==
+                                     instantiations[made_b].template_entity;
+        }
+        if ((!same_aggregate && !same_list_template &&
+             (!a.function || a.function != b.function)) ||
             a.ambiguous || b.ambiguous)
             return 0;
         return compare_standard_conversions(a, b);
@@ -257,8 +270,10 @@ int SemanticAnalysis::compare_standard_conversions(
             return 1;
         if (a.base_to && b.base_to && a.base_to != b.base_to) {
             bool ambiguous = false;
-            bool a_derived = base_step(a.base_to, b.base_to, ambiguous) != 0;
-            bool b_derived = base_step(b.base_to, a.base_to, ambiguous) != 0;
+            bool a_derived =
+                static_cast<bool>(base_step(a.base_to, *b.base_to, ambiguous));
+            bool b_derived =
+                static_cast<bool>(base_step(b.base_to, *a.base_to, ambiguous));
             return prefer(a_derived, b_derived);
         }
     }
@@ -270,9 +285,9 @@ int SemanticAnalysis::compare_standard_conversions(
         a.base_from != b.base_from) {
         bool ambiguous = false;
         bool a_derived =
-            static_cast<bool>(base_step(a.base_from, b.base_from, ambiguous));
+            static_cast<bool>(base_step(a.base_from, *b.base_from, ambiguous));
         bool b_derived =
-            static_cast<bool>(base_step(b.base_from, a.base_from, ambiguous));
+            static_cast<bool>(base_step(b.base_from, *a.base_from, ambiguous));
         return prefer(b_derived, a_derived);
     }
     return 0;

@@ -1,0 +1,4 @@
+clang: accept
+vcc: refused
+verdict: refused
+refused: cannot compile function 'foo2': VIR: inline asm: a register variable not in a general register

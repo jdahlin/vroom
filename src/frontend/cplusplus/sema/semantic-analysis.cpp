@@ -1,7 +1,6 @@
 /*
  * semantic-analysis.cpp: the analysis of a translation unit, declaration
- * by declaration, and the result for what has no rules yet
- * (doc/PLAN-cxx-sema.md).
+ * by declaration, and the result for what has no rules yet.
  *
  * The rules themselves are in the file of their subclause, beside the
  * grammar: a function of semantic_analysis named as the nonterminal.
@@ -188,45 +187,45 @@ bool SemanticAnalysis::unparsed_may_declare(uint32_t name) const
    namespace target: it is in target or encloses it (a namespace definition
    in it), or encloses a namespace a using-directive nominates, or it is in
    no namespace */
-bool SemanticAnalysis::unparsed_scope_reaches(EntityIndex scope,
-                                              EntityIndex target) const
+bool SemanticAnalysis::unparsed_scope_reaches(sema::Scope scope,
+                                              sema::Scope target) const
 {
-    if (!is_namespace(scope) || namespace_encloses(scope, target))
+    if (!is_namespace(declared_or_none(scope)) || scope.encloses(target))
         return true;
     return std::any_of(using_directives.begin(), using_directives.end(),
                        [&](const UsingDirectiveRecord &u) {
-                           return namespace_encloses(scope, u.nominated);
+                           return scope.encloses(u.nominated);
                        });
 }
 
 bool SemanticAnalysis::unparsed_may_declare_visible(
-    uint32_t name, const OwnedArray<EntityIndex> &spaces) const
+    uint32_t name, const OwnedArray<sema::Scope> &spaces) const
 {
-    EntityIndex here = enclosing_namespace(current_scope);
-    auto visible = [&](EntityIndex scope) {
+    sema::Scope here = current_scope.innermost_namespace();
+    auto visible = [&](sema::Scope scope) {
         return unparsed_scope_reaches(scope, here) ||
-               std::any_of(spaces.begin(), spaces.end(), [&](EntityIndex s) {
-                   return namespace_encloses(scope, s);
-               });
+               std::any_of(spaces.begin(), spaces.end(),
+                           [&](sema::Scope s) { return scope.encloses(s); });
     };
-    return std::any_of(
-        unparsed_declarations.begin(), unparsed_declarations.end(),
-        [&](const UnparsedRange &u) {
-            return visible(u.scope) && range_may_declare(tokens, syntax_parser,
-                                                         u.first, u.end, name);
-        });
+    return std::any_of(unparsed_declarations.begin(),
+                       unparsed_declarations.end(),
+                       [&](const UnparsedRange &u) {
+                           return visible(u.scope.value()) &&
+                                  range_may_declare(tokens, syntax_parser,
+                                                    u.first, u.end, name);
+                       });
 }
 
 bool SemanticAnalysis::unparsed_may_declare_in(uint32_t name,
-                                               EntityIndex nominated) const
+                                               sema::Scope nominated) const
 {
     /* (a class's members are declared in it, or by a declaration in its
        namespace that defines it) */
-    EntityIndex target = nominated;
-    if (!is_namespace(target))
-        target = enclosing_namespace(target);
+    sema::Scope target = nominated;
+    if (!is_namespace(declared_or_none(target)))
+        target = target.innermost_namespace();
     for (const UnparsedRange &u : unparsed_declarations) {
-        if (!unparsed_scope_reaches(u.scope, target) ||
+        if (!unparsed_scope_reaches(u.scope.value(), target) ||
             !range_may_declare(tokens, syntax_parser, u.first, u.end, name))
             continue;
         /* [namespace.memdef]/2: a declaration of an enclosing namespace
@@ -234,15 +233,16 @@ bool SemanticAnalysis::unparsed_may_declare_in(uint32_t name,
            definition, or target reaches its own namespace by a
            using-directive (X::X() at the global scope declares no X of
            N::N) */
-        bool strictly_enclosing = is_namespace(u.scope) && u.scope != target &&
-                                  namespace_encloses(u.scope, target);
+        bool strictly_enclosing =
+            is_namespace(declared_or_none(index_of(u.scope))) &&
+            u.scope != target && u.scope.value().encloses(target);
         if (!strictly_enclosing)
             return true;
         /* ([namespace.qual]/2: the directives qualified lookup in target
            follows are those of target, or of a namespace inline in it) */
         for (const UsingDirectiveRecord &d : using_directives)
-            if (namespace_encloses(target, d.scope) &&
-                namespace_encloses(u.scope, d.nominated))
+            if (target.encloses(d.scope) &&
+                u.scope.value().encloses(d.nominated))
                 return true;
         for (TokenIndex t = u.first; t < u.end; t++)
             if (tokens[t].kind == TokenKind::Keyword &&
@@ -328,10 +328,11 @@ const char *template_name_names(const Entity &e)
 
 /* the last refusal of a template-id whose template-name at t is no
    template the use wants: why lookup found nothing, or what it found */
-void SemanticAnalysis::template_name_detail(TokenIndex t,
-                                            const LookupResult &found,
-                                            EntityIndex named)
+void SemanticAnalysis::template_name_detail(
+    TokenIndex t, const LookupResult &found,
+    Optional<sema::Declared> named_declared)
 {
+    Optional<sema::Declared> named = named_declared;
     if (!found.entity) {
         name_lookup_detail(t, found);
         return;
@@ -402,8 +403,10 @@ void SemanticAnalysis::last_unsupported_detail(const char *text, size_t size)
     unsupported[unsupported.size() - 1].detail = detail.c_str();
 }
 
-void SemanticAnalysis::last_unsupported_held_by(EntityIndex e)
+void SemanticAnalysis::last_unsupported_held_by(
+    Optional<sema::Declared> e_declared)
 {
+    Optional<sema::Declared> e = e_declared;
     if (!e)
         return;
     UnsupportedConstruct &u = unsupported[unsupported.size() - 1];
@@ -465,13 +468,13 @@ void SemanticAnalysis::instantiation_detail(const UnsupportedConstruct &in)
 
 AnalysisResult SemanticAnalysis::not_supported_builtin(SyntaxRef n,
                                                        const char *subclause,
-                                                       EntityIndex called,
+                                                       sema::Function called,
                                                        const char *what,
                                                        CallSite where)
 {
     size_t length = 0;
-    const char *spelling =
-        tokens.pp.identifier_spelling(entity_table[called].name - 1, &length);
+    const char *spelling = tokens.files.identifiers.spelling(
+        entity_table[called].name - 1, &length);
     char text[256];
     snprintf(text, sizeof text, "%.*s %s", static_cast<int>(length), spelling,
              what);
@@ -527,12 +530,25 @@ void SemanticAnalysis::count_error()
 AnalysisResult SemanticAnalysis::extension_used(DiagnosticId id, TokenIndex at,
                                                 const char *argument)
 {
-    DiagnosticSeverity severity = diagnostics.severity_now(id);
-    if (diagnostics.system_header_suppressed(id, tokens.location(at)))
+    DiagnosticSeverity severity = diagnostics.severity_at_token(id, at.index());
+    /* [impl.clang] clang's narrowing error is a substitution
+       failure whatever header it is in (libc++'s variant converting
+       constructor tests list-initialization from the argument) */
+    /* (not when -Wno-error=narrowing made it a warning: clang goes on) */
+    const bool sfinae_error = substituting &&
+                              id == DiagnosticId::SemaNarrowing &&
+                              severity != DiagnosticSeverity::Warning;
+    if (diagnostics.system_header_suppressed(id, tokens.location(at)) &&
+        !sfinae_error)
         severity = DiagnosticSeverity::Ignored;
-    DiagnosticMessage &m = diagnostics.issue(id, tokens.location(at));
+    DiagnosticMessage &m =
+        diagnostics.issue_as(id, tokens.location(at), severity);
     if (*argument)
         m << argument;
+    if (sfinae_error && severity != DiagnosticSeverity::Fatal) {
+        count_error();
+        return AnalysisResult::IllFormed;
+    }
     if (severity == DiagnosticSeverity::Error ||
         severity == DiagnosticSeverity::Fatal) {
         count_error();
@@ -646,9 +662,8 @@ bool SemanticAnalysis::in_main_file(TokenIndex at) const
 {
     if (!diagnostics.files)
         return true;
-    Optional<const SourceFiles::Entry &> file = diagnostics.files->find(
-        tokens.location(at) + diagnostics.location_base);
-    return !file || file->main;
+    return diagnostics.files->in_main_file(tokens.location(at) +
+                                           diagnostics.location_base);
 }
 
 bool SemanticAnalysis::parsed_completely(SyntaxRef n) const
@@ -688,10 +703,14 @@ static bool is_namespace_definition(const SyntaxTree &tree, SyntaxRef n)
 
 AnalysisResult SemanticAnalysis::declaration(SyntaxRef n)
 {
+    if (tokens.files.symbol_pragmas.size() > symbol_pragmas_read ||
+        !symbol_pragmas_waiting.empty()) [[unlikely]]
+        apply_symbol_pragmas(tokens.symbol_pragmas_before(n.first_token()));
     AnalysedDeclaration d;
     d.node = n;
     current_declaration = n;
     size_t unsupported_before = unsupported.size();
+    invalid_specialization_called = false;
     ScopedValue refusals(declaration_refusals, unsupported_before);
     size_t held_before = held_pending.size();
     size_t scopes_before = unknown_scopes_pending.size();
@@ -774,7 +793,10 @@ AnalysisResult SemanticAnalysis::declaration(SyntaxRef n)
     /* (a linkage-specification holds the names of its own declarations) */
     /* (nor one only a specialization it required was refused in: its own
        analysis declared what it declares) */
+    /* (nor one only erroneous that is not parsed: a use of what it may
+       declare is a follow-on anyway, and a later declaration declares it) */
     if (d.result != AnalysisResult::WellFormed && !declares && !refused_use &&
+        !(d.result == AnalysisResult::NotParsed && only_erroneous(n)) &&
         tree[n].kind != SyntaxKind::LinkageSpecification) {
         /* [basic.scope.declarative]: a function redeclared ill-formed is
            still the function its first declaration declared */
@@ -834,8 +856,8 @@ AnalysisResult SemanticAnalysis::declaration_by_kind(SyntaxRef n)
                 /* [temp.mem]/1: a member of a class that is no template
                    defined outside it (int S::m(auto) {...}) */
                 if (SyntaxRef nested = out_of_class_nested(f))
-                    if (EntityIndex c = plain_class_nominated(nested))
-                        return define_plain_member_template(f, f, c);
+                    if (Optional<sema::Class> c = plain_class_nominated(nested))
+                        return define_plain_member_template(f, f, c.value());
                 return function_template_definition(f, f);
             }
             /* (a declaration of the translation unit's own, not a
@@ -873,8 +895,8 @@ AnalysisResult SemanticAnalysis::declaration_by_kind(SyntaxRef n)
                std::swap) a block-scope using-declaration, not a member's */
             if (!defining_class || !at_block_scope())
                 return using_declaration(u);
-            EntityIndex saved = defining_class;
-            defining_class = EntityIndex();
+            Optional<sema::Class> saved = defining_class;
+            defining_class = {};
             AnalysisResult r = using_declaration(u);
             defining_class = saved;
             return r;
@@ -905,19 +927,189 @@ AnalysisResult SemanticAnalysis::declaration_by_kind(SyntaxRef n)
                 if (ignored)
                     return AnalysisResult::WellFormed;
             }
+            /* [module.interface]/1: "An export-declaration shall ...
+               appear in the purview of a module interface unit": a
+               translation unit with no module-declaration has none */
+            if (r.is(SyntaxKind::ExportDeclaration))
+                return export_declaration(r);
             return not_supported_because(
                 d, syntax_kind_subclause(d.kind()),
                 "a declaration of a kind that is not analysed");
         }});
 }
 
+/*
+ * [module.interface]/1: export-declaration: export name-declaration |
+ * export { declaration-seq_opt } | export-import.  "An export-declaration
+ * shall inhabit a namespace scope and appear in the purview of a module
+ * interface unit"; not "directly or indirectly within an unnamed namespace";
+ * /3 (P2615R1): an exported declaration that is not a namespace-definition
+ * "shall not declare a name with internal linkage"; /6: a redeclaration is
+ * exported only if its entity was.  Each declaration it holds is otherwise
+ * analysed as one that is not exported.
+ */
+AnalysisResult SemanticAnalysis::export_declaration(SyntaxRef d)
+{
+    if (!module_keyword_seen() || !module_interface_found ||
+        d.first_token() < module_interface_at ||
+        (module_private_found && module_private_at < d.first_token()))
+        return ill_formed(d,
+                          "an export-declaration shall appear in the "
+                          "purview of a module interface unit",
+                          "module.interface");
+    if (exporting)
+        return ill_formed(d,
+                          "an export-declaration shall not appear within "
+                          "another export-declaration",
+                          "module.interface");
+    for (sema::Scope s = current_scope; !s.is_global(); s = s.parent())
+        if (is_namespace(declared_or_none(s)) && !entity_table[s].name)
+            return ill_formed(d,
+                              "an export-declaration shall not appear "
+                              "within an unnamed namespace",
+                              "module.interface");
+    OwnedArray<SyntaxRef> held;
+    for (SyntaxElement c : d.elements(1)) {
+        if (c.is_token())
+            continue;
+        if (c.is(SyntaxKind::DeclarationSeq)) {
+            for (SyntaxElement inner : c.elements())
+                if (!inner.is_token())
+                    held.append(SyntaxRef(inner.index()));
+            continue;
+        }
+        held.append(SyntaxRef(c.index()));
+    }
+    AnalysisResult result = AnalysisResult::WellFormed;
+    for (SyntaxRef inner : held) {
+        if (inner.is(SyntaxKind::UnnamedNamespaceDefinition))
+            return ill_formed(inner,
+                              "an unnamed namespace shall not be exported",
+                              "module.interface");
+        if (inner.is(SyntaxKind::UsingDeclaration,
+                     SyntaxKind::ExportDeclaration,
+                     SyntaxKind::ModuleImportDeclaration))
+            return not_supported_because(
+                inner, "module.interface",
+                "an exported using-declaration or import");
+        /* the head of the declaration, before its body, initializer,
+           parameters or base-clause: static there is internal linkage
+           ([basic.link]/3.1); a qualified name or a name the scope already
+           declares is a redeclaration (/6) or a member's, not followed */
+        bool redeclares = false, internal = false;
+        unsigned angle = 0, nested = 0;
+        for (TokenIndex t = inner.first_token(); t < inner.end_token(); t++) {
+            const Token &k = tokens[t];
+            if (k.kind == TokenKind::OperatorOrPunctuator) {
+                PreprocessingOpOrPunc op =
+                    preprocessing_op_or_punc_primary(k.op_or_punc);
+                if (op == PreprocessingOpOrPunc::Less)
+                    angle++;
+                else if (op == PreprocessingOpOrPunc::Greater && angle)
+                    angle--;
+                else if (angle &&
+                         (op == PreprocessingOpOrPunc::LeftBrace ||
+                          op == PreprocessingOpOrPunc::LeftParenthesis ||
+                          op == PreprocessingOpOrPunc::LeftBracket))
+                    nested++;
+                else if (angle && nested &&
+                         (op == PreprocessingOpOrPunc::RightBrace ||
+                          op == PreprocessingOpOrPunc::RightParenthesis ||
+                          op == PreprocessingOpOrPunc::RightBracket))
+                    nested--;
+                else if (op == PreprocessingOpOrPunc::ColonColon)
+                    redeclares = true;
+                else if (!angle &&
+                         (op == PreprocessingOpOrPunc::LeftBrace ||
+                          op == PreprocessingOpOrPunc::Equal ||
+                          op == PreprocessingOpOrPunc::LeftParenthesis ||
+                          op == PreprocessingOpOrPunc::Colon ||
+                          op == PreprocessingOpOrPunc::Semicolon))
+                    break;
+                continue;
+            }
+            if (syntax_parser.keyword_of(k) == StandardKeyword::Static &&
+                !nested)
+                internal = true;
+            if (k.kind == TokenKind::Identifier && !angle &&
+                entity_table.find(current_scope, tokens.identifier(t)))
+                redeclares = true;
+        }
+        if (internal)
+            return ill_formed(inner,
+                              "an exported declaration shall not declare a "
+                              "name with internal linkage",
+                              "module.interface");
+        if (redeclares)
+            return not_supported_because(
+                inner, "module.interface",
+                "an exported declaration of a qualified or already declared "
+                "name");
+        ScopedValue<bool> inside(exporting, true);
+        result = worse(result, declaration(inner));
+    }
+    return result;
+}
+
+/* whether a module keyword (phase 4's, [lex.pptoken]/1) is among the
+   translation unit's tokens: without one it is no module unit; with export
+   before it, an interface unit's (module_interface_found) */
+bool SemanticAnalysis::module_keyword_seen()
+{
+    if (module_keyword_scanned)
+        return module_keyword_found;
+    module_keyword_scanned = true;
+    /* (the preprocessor's module keyword is spelled
+       __preprocessed_module) */
+    const char *spelled = "__preprocessed_module";
+    const uint32_t name = tokens.files.identifiers.intern(
+                              spelled, static_cast<uint32_t>(strlen(spelled))) +
+                          1;
+    for (TokenIndex t = {}; !tokens.at_end(t); t++)
+        if (tokens[t].preprocessing_kind ==
+                PreprocessingTokenKind::ModuleKeyword ||
+            (tokens[t].kind == TokenKind::Identifier &&
+             tokens.identifier(t) == name))
+            module_keyword_found = true;
+    bool after_export = false;
+    for (TokenIndex t = {}; !tokens.at_end(t); t++) {
+        if (after_export && tokens[t].kind == TokenKind::Identifier &&
+            tokens.identifier(t) == name) {
+            module_interface_found = true;
+            module_interface_at = t;
+        }
+        /* module :private; */
+        if (tokens[t].kind == TokenKind::Identifier &&
+            tokens.identifier(t) == name && !module_private_found) {
+            TokenIndex colon = t, word = t;
+            colon++;
+            word++;
+            word++;
+            if (!tokens.at_end(word) &&
+                tokens[colon].kind == TokenKind::OperatorOrPunctuator &&
+                preprocessing_op_or_punc_primary(tokens[colon].op_or_punc) ==
+                    PreprocessingOpOrPunc::Colon &&
+                syntax_parser.keyword_of(tokens[word]) ==
+                    StandardKeyword::Private) {
+                module_private_found = true;
+                module_private_at = t;
+            }
+        }
+        after_export =
+            syntax_parser.keyword_of(tokens[t]) == StandardKeyword::Export;
+    }
+    return module_keyword_found;
+}
+
+/* [dcl.typedef] the typedef-names a translation unit starts with */
 void SemanticAnalysis::begin_translation_unit()
 {
     /* [impl.clang] a typedef-name every translation unit starts with
        (the parser's names know it too) */
     {
         static constexpr char name[] = "__builtin_va_list";
-        uint32_t id = tokens.pp.identifier(name, sizeof name - 1) + 1;
+        uint32_t id =
+            tokens.files.identifiers.intern(name, sizeof name - 1) + 1;
         TypeIndex va_list =
             type_table.fundamental(FundamentalType::BuiltinVaList);
         if (tokens.files.behavior.microsoft_abi) {
@@ -932,7 +1124,8 @@ void SemanticAnalysis::begin_translation_unit()
                 cv_none);
             va_list = type_table.array_of(tag, 1);
         }
-        make_typedef_name(0, id, QualifiedType::make(va_list, cv_none));
+        make_typedef_name(global_scope(), id,
+                          QualifiedType::make(va_list, cv_none));
     }
     /* [impl.clang] __int128_t and __uint128_t, as the parser's names */
     static const struct {
@@ -942,9 +1135,10 @@ void SemanticAnalysis::begin_translation_unit()
         {.name = "__int128_t", .type = FundamentalType::Int128},
         {.name = "__uint128_t", .type = FundamentalType::UnsignedInt128}};
     for (const auto &t : int128_names) {
-        uint32_t id = tokens.pp.identifier(t.name, strlen(t.name)) + 1;
+        uint32_t id =
+            tokens.files.identifiers.intern(t.name, strlen(t.name)) + 1;
         make_typedef_name(
-            0, id,
+            global_scope(), id,
             QualifiedType::make(type_table.fundamental(t.type), cv_none));
     }
 }
@@ -958,7 +1152,7 @@ void SemanticAnalysis::analyse_declarations(const NodeIndex *first,
 }
 
 void SemanticAnalysis::note_late_undeclared_call(
-    TokenIndex at, uint32_t name, const OwnedArray<EntityIndex> &spaces)
+    TokenIndex at, uint32_t name, const OwnedArray<sema::Scope> &spaces)
 {
     for (const LateUndeclaredCall &c : late_undeclared_calls)
         if (c.at == at)
@@ -968,7 +1162,7 @@ void SemanticAnalysis::note_late_undeclared_call(
     c.name = name;
     c.first_space = late_undeclared_spaces.size();
     c.space_count = spaces.size();
-    for (EntityIndex s : spaces)
+    for (sema::Scope s : spaces)
         late_undeclared_spaces.append(s);
     late_undeclared_calls.append(c);
 }
@@ -999,8 +1193,9 @@ void SemanticAnalysis::check_late_undeclared_calls()
             continue;
         bool found = false;
         for (uint32_t i = 0; i < c.space_count && !found; i++)
-            found = declared_in(late_undeclared_spaces[c.first_space + i],
-                                c.name, LookupFilter::Any) != EntityIndex{};
+            found = late_undeclared_spaces[c.first_space + i]
+                        .find(c.name, LookupFilter::Any)
+                        .has_value();
         if (found)
             continue;
         (void)ill_formed_at_token(c.at, "use of an undeclared identifier",
@@ -1028,8 +1223,19 @@ void SemanticAnalysis::check_late_undeclared_calls()
 void SemanticAnalysis::end_translation_unit()
 {
     finishing = true;
+    apply_symbol_pragmas(tokens.files.symbol_pragmas.size());
+    for (const SymbolPragma &p : symbol_pragmas_waiting) {
+        if (!p.weak)
+            continue;
+        size_t length = 0;
+        const char *name =
+            tokens.files.identifiers.spelling(p.subject() - 1, &length);
+        diagnostics.issue(DiagnosticId::WeakIdentifierUndeclared, p.at)
+            .text(name, length);
+    }
     instantiate_pending();
     check_late_undeclared_calls();
+    report_lambda_escapes();
     for (const UndefinedExplicitInstantiation &u :
          undefined_explicit_instantiations)
         if (!function_templates[u.pattern].definition) {
@@ -1041,7 +1247,7 @@ void SemanticAnalysis::end_translation_unit()
             use_ill_formed(u.node);
         }
     for (const UndefinedExplicitMember &u : undefined_explicit_members)
-        if (!member_definition_written(u.name, u.pattern)) {
+        if (!member_definition_written(u.name, template_name_of(u.pattern))) {
             const char *rule = "explicit instantiation of an undefined "
                                "member function";
             if (u.variable)

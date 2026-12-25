@@ -1,0 +1,18 @@
+vtest-expect exit=0
+copy 4 0
+~ 3 0
+~ 4 0
+~ 0 0
+ref 4 0
+copy 10 0
+~ 9 0
+~ 10 0
+derived 10 0
+copy 2 0
+~ 1 0
+copy 3 0
+~ 8 0
+~ 2 0
+value 8 0
+one 2 1
+G 8 0

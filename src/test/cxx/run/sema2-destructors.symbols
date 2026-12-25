@@ -1,0 +1,22 @@
+_Z12inner_returnv global
+_Z4notei global
+_Z4takev global
+_Z5basesv global
+_Z6copiedv global
+_Z7membersv global
+_Z8implicitv global
+_Z8returnedv global
+_ZN4PairC2Ev weak comdat
+_ZN4PairD2Ev weak comdat
+_ZN5QuietC2Ev weak comdat
+_ZN5QuietD2Ev weak comdat
+_ZN6HolderC2Ev weak comdat
+_ZN6HolderD2Ev weak comdat
+_ZN6LoggedC2ERKS_ weak comdat
+_ZN6LoggedC2Ei weak comdat
+_ZN6LoggedD1Ev global
+_ZN6LoggedD2Ev global
+_ZN7DerivedC2Ev weak comdat
+_ZN7DerivedD2Ev weak comdat
+main global
+trace global

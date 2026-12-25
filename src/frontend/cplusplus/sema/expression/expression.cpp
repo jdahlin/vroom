@@ -114,7 +114,7 @@ AnalysisResult SemanticAnalysis::expression(SyntaxElement e,
         m.evaluation = Constness::Unknown;
     if ((k == Type::Kind::Atomic &&
          (m.category == ValueCategory::Prvalue ||
-          (!atomic_value_type(m.type) && !atomic_class_value_type(m.type)))) ||
+          (!atomic_value_type(m.type) && !atomic_moved_value_type(m.type)))) ||
         (k == Type::Kind::BitInt &&
          type_table[m.type.unqualified()].bound > 64) ||
         (k == Type::Kind::ExtVector &&
@@ -308,6 +308,9 @@ AnalysisResult SemanticAnalysis::expression_kind(SyntaxElement e,
         return clang_bit_cast(e, m);
     case SyntaxKind::ClangConvertvectorExpression:
         return clang_convertvector(e, m);
+    case SyntaxKind::ClangGenericSelection:
+        return not_supported_because(e, "ext:clang_generic_selection",
+                                     "a generic selection");
     case SyntaxKind::ClangPackIndexExpression:
         return pack_index_expression(e, m);
     case SyntaxKind::ClangSourceLocationExpression:
@@ -322,17 +325,23 @@ AnalysisResult SemanticAnalysis::expression_kind(SyntaxElement e,
             operator_name(PreprocessingOpOrPunc::Equal)) {
             LookupResult found = lookup_unqualified(
                 tokens.identifier(function_name.id), LookupFilter::Any);
-            EntityIndex in = {};
-            if (found.entity)
-                in = entity_table[found.entity].enclosing;
-            if (in && entity_table[in].kind == Entity::Kind::ClassType) {
-                VTRY(declared, named_assignment_operators(in, e));
+            if (found.entity) {
+                const sema::Scope in = entity_table[found.entity].enclosing;
+                if (!in.is_global() &&
+                    entity_table[in].kind == Entity::Kind::ClassType) {
+                    VTRY(declared,
+                         named_assignment_operators(in.to_class(), e));
+                }
             }
         }
         return id_expression(function_name.id, m);
     }
     case SyntaxKind::ConversionFunctionId:
         return implicit_conversion_function(e, m);
+    case SyntaxKind::AwaitExpression:
+        return await_expression(e, m);
+    case SyntaxKind::YieldExpression:
+        return yield_expression(e, m);
     default:
         return not_supported_because(
             e, syntax_kind_subclause(e.kind()),
@@ -363,23 +372,22 @@ SemanticAnalysis::implicit_conversion_function(SyntaxElement e,
             e, "class.conv.fct",
             "a conversion function named on an object of no class type");
     bool ambiguous = false, unknown = false;
-    EntityIndex f =
+    Optional<sema::Function> f =
         conversion_function_for(m, target, true, ambiguous, unknown);
     /* [class.conv.fct]/1, [basic.lookup]: the name operator T finds the
        conversion functions to T alone; with none to T and no template
        among the class's, it names nothing ("use of undeclared 'operator
        float'", whatever converts to T) */
-    EntityIndex c = type_table[m.type.unqualified()].entity;
-    OwnedArray<EntityIndex> functions, templates;
+    const sema::Class c = class_of(m.type);
+    OwnedArray<sema::Function> functions;
+    OwnedArray<sema::Declared> templates;
     if (!unknown && entity_table[c].kind == Entity::Kind::ClassType &&
-        entity_table[c].details().size &&
-        visible_conversion_functions(c, functions, templates) &&
+        c.complete() && visible_conversion_functions(c, functions, templates) &&
         templates.empty()) {
         size_t named = 0;
-        EntityIndex exact;
-        for (EntityIndex g : functions)
-            if (type_table[entity_table[g].type.unqualified()].operand ==
-                target) {
+        Optional<sema::Function> exact = {};
+        for (sema::Function g : functions)
+            if (signature(g).result() == target) {
                 named++;
                 exact = g;
             }
@@ -394,13 +402,12 @@ SemanticAnalysis::implicit_conversion_function(SyntaxElement e,
                               "function to its type, and the class has none",
                               "class.conv.fct");
     }
-    if (unknown || ambiguous || !f ||
-        type_table[entity_table[f].type.unqualified()].operand != target)
+    if (unknown || ambiguous || !f || signature(f.value()).result() != target)
         return not_supported_because(e, "class.conv.fct",
                                      "a conversion function name with no "
                                      "single exactly matching function");
-    VTRY_SET(r, need_specialization_definition(e, f));
-    return member_access(e.first_token(), f, m);
+    VTRY_SET(r, need_specialization_definition(e, f.value()));
+    return member_access(e.first_token(), f.value(), m);
 }
 
 } // namespace cplusplus

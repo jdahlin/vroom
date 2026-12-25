@@ -24,7 +24,7 @@ static inline void token_eof_make(pp::Ptok *t)
     t->kind = lex::LexTokenEof;
 }
 
-static size_t splice_length(const char *s, size_t i, size_t n)
+VPRIV size_t splice_length(const char *s, size_t i, size_t n)
 {
     size_t j;
 
@@ -217,6 +217,8 @@ VPRIV VNOINLINE void token_raw_next(pp::Context *p, pp::Ptok *t)
             if (p->output_text_mode > 1) [[unlikely]]
                 pp::comments_flush(p, c, c->source + c->lex_file->size);
             if (p->file_context_count == 1) {
+                if (p->unused_macro_count) [[unlikely]]
+                    pp::unused_macros_report(p);
                 pp::token_eof_make(t);
                 return;
             }
@@ -309,6 +311,11 @@ VPRIV VNOINLINE void token_expanded_next_slow(pp::Context *p, pp::Ptok *t,
             t->flags |= pp::PpTokenFlagNoExpand;
             return;
         }
+        /* [lex.ext]: a literal's suffix is part of it, no macro's name */
+        if (pp::literal_suffix_touches(p, t)) [[unlikely]] {
+            t->flags |= pp::PpTokenFlagNoExpand;
+            return;
+        }
         m = e.macro();
         if (m->kind == pp::PpMacroFunctionLike && !pp::next_is_left_paren(p))
             return;
@@ -327,35 +334,6 @@ VPRIV VNOINLINE void token_expanded_next_slow(pp::Context *p, pp::Ptok *t,
         e = pp::macro_read_token(p, t, 0);
         if (!e) [[likely]]
             return;
-    }
-}
-
-/*
- * assembler-with-cpp: '$' is no identifier character (clang), so in "$APIC_ID"
- * the macro APIC_ID expands: t becomes the '$' and the name is read next.
- * (vcc's lexer is shared with C, where '$' is one: the split is made here.)
- */
-VPRIV VNOINLINE VCOLD void dollar_split(pp::Context *p, pp::Ptok *t)
-{
-    uint32_t id;
-
-    if (t->len < 2 || t->s[0] != '$' || (t->flags & lex::LexTokenFlagSpliced) ||
-        t->s[1] == '$' || (t->s[1] >= '0' && t->s[1] <= '9'))
-        return;
-    id = common::intern_find(t->s + 1, t->len - 1,
-                             common::intern_hash(t->s + 1, t->len - 1));
-    if (!id || !pp::macro_table_get(p, id))
-        return;
-    {
-        auto *n = static_cast<pp::Ptok *>(
-            common::arena_alloc(&p->temporary_region, sizeof(pp::Ptok)));
-
-        *n = *t;
-        n->s = t->s + 1, n->len = t->len - 1, n->id = id, n->loc = t->loc + 1;
-        n->flags &= static_cast<uint8_t>(
-            ~(lex::LexTokenFlagLineStart | lex::LexTokenFlagSpaceBefore));
-        pp::context_tokens_push(p, n, 1, 0, 0, 0);
-        t->len = 1, t->id = 0, t->kind = lex::LexTokenUnknown;
     }
 }
 

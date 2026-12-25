@@ -11,10 +11,12 @@
 #define file_get_hook vlex_get_hook_ref
 #define cache_flush vlex_cache_flush_ref
 #define vcache_epoch vcache_epoch_ref
+#define cache_epoch_advance vlex_cache_epoch_advance_ref
 #define file_trigraphs_replace vlex_trigraphs_ref
-#define file_digit_separators_remove vlex_digitsep_ref
+#define file_digit_separators_join vlex_digitsep_ref
 #define file_c89_convert vlex_c89_ref
 #define file_without_digraphs vlex_nodigraphs_ref
+#define file_dollars_split vlex_dollars_ref
 #define file_load_uncached vlex_load_uncached_ref
 #define identifiers_not_interned vlex_no_intern_ref
 #define file_prefetch vlex_prefetch_ref

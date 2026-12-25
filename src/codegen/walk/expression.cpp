@@ -621,7 +621,7 @@ static CodegenLvalue walk_lvalue_emit_node_t(CodegenContext *e, uint32_t n)
                 b->ty); /* a record rvalue is its address */
         if (KIND(c, b->ty) == cc::AstTypeUnion)
             l.may_alias = 1;
-        l.offset += static_cast<int64_t>(f->off / 8);
+        codegen_lvalue_advance(&l, f->off / 8);
         if (f->bitfield) {
             l.is_bitfield = 1;
             l.bit_offset = static_cast<uint16_t>(f->off % 8);
@@ -920,7 +920,7 @@ static CodegenValue walk_bitfield_wide_load_t(CodegenContext *e,
     Target::op_store(e, lo.register_number, &dst, 8);
     if (l->width > 64) {
         walk_value_free_t<Target>(e, &lo);
-        src.offset += 8;
+        codegen_lvalue_advance(&src, 8);
         hi = walk_bitfield_split_load_t<Target>(e, src, l->bit_offset,
                                                 l->width - 64);
         if (l->is_signed && l->width < 128) {
@@ -937,7 +937,7 @@ static CodegenValue walk_bitfield_wide_load_t(CodegenContext *e,
         hi = codegen_value_constant(0);
         Target::op_toreg(e, &hi);
     }
-    dst.offset += 8;
+    codegen_lvalue_advance(&dst, 8);
     Target::op_store(e, hi.register_number, &dst, 8);
     walk_value_free_t<Target>(e, &hi);
     dst.offset -= 8;
@@ -961,7 +961,7 @@ static CodegenValue walk_bitfield_big_load_t(CodegenContext *e,
     CodegenValue v = codegen_value_constant(0);
     unsigned n =
         static_cast<unsigned>(codegen_type_size(e->compile_context, t)) / 8;
-    for (unsigned i = 0; i < n; i++, out.offset += 8) {
+    for (unsigned i = 0; i < n; i++, codegen_lvalue_advance(&out, 8)) {
         if (i * 64 < l->width) {
             unsigned bits = l->width - i * 64;
             bits = std::min<unsigned int>(bits, 64);
@@ -974,7 +974,7 @@ static CodegenValue walk_bitfield_big_load_t(CodegenContext *e,
                 v = Target::op_bin(e, lex::LexTokenGreaterGreater, 8, true, v,
                                    codegen_value_constant(64 - bits));
             }
-            src.offset += 8;
+            codegen_lvalue_advance(&src, 8);
         } else if ((i - 1) * 64 < l->width) {
             if (l->is_signed)
                 v = Target::op_bin(e, lex::LexTokenGreaterGreater, 8, true, v,
@@ -1006,7 +1006,7 @@ static void walk_bitfield_wide_store_t(CodegenContext *e,
         Target::op_load(e, part, &src, 8, false);
         walk_bitfield_split_store_t<Target>(e, dst, l->bit_offset,
                                             static_cast<int>(bits), part);
-        src.offset += 8, dst.offset += 8;
+        codegen_lvalue_advance(&src, 8), codegen_lvalue_advance(&dst, 8);
     }
     Target::op_tfree(e, part);
 }
@@ -1546,7 +1546,7 @@ static CodegenValue walk_cast_emit_t(CodegenContext *e, uint32_t n)
                     unsigned bit = i * 8;
                     CodegenValue v = codegen_value_constant(0);
                     CodegenLvalue byte = d;
-                    byte.offset += i;
+                    codegen_lvalue_advance(&byte, i);
                     if (bit < src.width || src.is_signed) {
                         CodegenLvalue part = src;
                         unsigned start = 0;
@@ -1684,6 +1684,15 @@ static CodegenValue walk_cast_emit_t(CodegenContext *e, uint32_t n)
                 x->a); /* one representation (vectors of one size, records) */
         walk_scalar_check_t<Target>(e, n, x->ty);
         walk_scalar_check_t<Target>(e, x->a, from);
+        if (x->aux == cc::AstCastPointerToInteger) {
+            CodegenValue address = walk_value_emit_t<Target>(e, x->a);
+
+            /* (a symbol's address plus a constant stays a constant) */
+            if (address.kind == CodegenValueRegister)
+                Target::op_number(e, &address);
+            return walk_value_convert_t<Target>(
+                e, address, e->compile_context->t_size, x->ty);
+        }
         return walk_value_convert_t<Target>(
             e, walk_value_emit_t<Target>(e, x->a),
             codegen_type_is_pointer(c, from) ? e->compile_context->t_size
@@ -1792,21 +1801,6 @@ static CodegenValue walk_arithmetic_emit_t(CodegenContext *e, int op,
                 return walker_divide_signed_power_of_two<Target>(e, t, a,
                                                                  &recipe);
         }
-        if ((op == lex::LexTokenSlash || op == lex::LexTokenPercent) &&
-            e->unit->options->opt && !e->unit->cleanups_disabled) {
-            EmUdivconstRecipe recipe;
-            EmSdivconstRecipe signed_recipe;
-            /* Bound the extra live temporaries; pressure retains native divide. */
-            if (em_udivconst(c, t, op, b.integer, &recipe) &&
-                walker_divide_unsigned_constant_check<Target>(e, a, &recipe))
-                return walker_divide_unsigned_constant<Target>(e, t, a,
-                                                               &recipe);
-            if (em_sdivconst(c, t, op, b.integer, &signed_recipe) &&
-                walker_divide_signed_constant_check<Target>(e, a,
-                                                            &signed_recipe))
-                return walker_divide_signed_constant<Target>(e, t, a,
-                                                             &signed_recipe);
-        }
         em_divpow2(c, t, &op, &b.integer);
     }
     if (a.kind == CodegenValueAddress && b.kind == CodegenValueConstant &&
@@ -1815,6 +1809,9 @@ static CodegenValue walk_arithmetic_emit_t(CodegenContext *e, int op,
             CodegenValue, .kind = CodegenValueAddress, .reference = a.reference,
             .integer = op == lex::LexTokenPlus ? a.integer + b.integer
                                                : a.integer - b.integer);
+    /* (a pointer's sums are walk_pointer_offset_t's: here an address is a number, also one in a register) */
+    Target::op_number(e, &a);
+    Target::op_number(e, &b);
     {
         CodegenValue v =
             Target::op_bin(e, op, walk_operation_width_t<Target>(c, t),
@@ -1825,6 +1822,51 @@ static CodegenValue walk_arithmetic_emit_t(CodegenContext *e, int op,
                            walk_type_is_signed_t<Target>(c, t));
         return v;
     }
+}
+
+/* p +- i bytes, i of 8 bytes: what stays in the object p points at (SPEC-vir 6.7).  An address in i is a number: it must
+   not be taken for the pointer of the sum. */
+template <class Target>
+static CodegenValue walk_pointer_offset_t(CodegenContext *e, CodegenValue p,
+                                          CodegenValue i, bool sub)
+{
+    if (i.kind == CodegenValueConstant) {
+        I128 offset = i.integer;
+
+        if (sub)
+            offset = -offset;
+        if (!offset)
+            return p;
+        if (p.kind == CodegenValueConstant)
+            return codegen_value_constant(p.integer + offset);
+        if (p.kind == CodegenValueAddress) {
+            p.integer += offset;
+            return p;
+        }
+    } else {
+        Target::op_number(e, &i);
+    }
+    int op = lex::LexTokenPlus;
+    if (sub)
+        op = lex::LexTokenMinus;
+    return Target::op_bin(e, op, 8, false, p, i);
+}
+
+/* the bytes between two pointers */
+template <class Target>
+static CodegenValue walk_pointer_difference_t(CodegenContext *e, CodegenValue a,
+                                              CodegenValue b)
+{
+    if (a.kind == CodegenValueConstant || b.kind == CodegenValueConstant)
+        return walk_arithmetic_emit_t<Target>(
+            e, lex::LexTokenMinus, e->compile_context->t_ptrdiff, a, b);
+    /* (one that was made of an integer is a number still: with a pointer on the other side alone, the difference would be
+       taken for a pointer less an offset) */
+    if (!Target::op_is_pointer(e, a) || !Target::op_is_pointer(e, b)) {
+        Target::op_number(e, &a);
+        Target::op_number(e, &b);
+    }
+    return Target::op_bin(e, lex::LexTokenMinus, 8, true, a, b);
 }
 
 /* p +- i for p a pointer to elements of es bytes, i of type it */
@@ -1843,10 +1885,8 @@ static CodegenValue walk_pointer_add_t(CodegenContext *e, CodegenValue p,
     }
 
     if (i.kind == CodegenValueConstant)
-        return walk_arithmetic_emit_t<Target>(
-            e, sub ? lex::LexTokenMinus : lex::LexTokenPlus,
-            e->compile_context->t_size, p,
-            codegen_value_constant(i.integer * es));
+        return walk_pointer_offset_t<Target>(
+            e, p, codegen_value_constant(i.integer * es), sub);
     {
         int ri = walk_value_to_register_t<Target>(e, &i);
 
@@ -1857,13 +1897,7 @@ static CodegenValue walk_pointer_add_t(CodegenContext *e, CodegenValue p,
         if (es != 1)
             i = Target::op_bin(e, lex::LexTokenStar, 8, false, i,
                                codegen_value_constant(es));
-        int selected = 0;
-        if (sub) {
-            selected = lex::LexTokenMinus;
-        } else {
-            selected = lex::LexTokenPlus;
-        }
-        return Target::op_bin(e, selected, 8, false, p, i);
+        return walk_pointer_offset_t<Target>(e, p, i, sub);
     }
 }
 
@@ -1975,14 +2009,7 @@ static CodegenValue walk_pointer_add_vla_t(CodegenContext *e, CodegenValue p,
         e, lex::LexTokenStar, e->compile_context->t_size,
         walk_value_from_register_t<Target>(ri),
         walk_vla_bytes_t<Target>(e, T(c, pt)->base));
-    int selected = 0;
-    if (sub) {
-        selected = lex::LexTokenMinus;
-    } else {
-        selected = lex::LexTokenPlus;
-    }
-    return walk_arithmetic_emit_t<Target>(e, selected,
-                                          e->compile_context->t_size, p, i);
+    return walk_pointer_offset_t<Target>(e, p, i, sub);
 }
 
 template <class Target>
@@ -1996,7 +2023,7 @@ void walk_vla_declare_t(CodegenContext *e, uint32_t s, bool zero)
     int r = 0;
 
     uint32_t align = codegen_symbol_alignment(c, s);
-    lsp.offset += 8, ln.offset += 16;
+    codegen_lvalue_advance(&lsp, 8), codegen_lvalue_advance(&ln, 16);
     r = walk_value_to_register_t<Target>(e, &n);
     Target::op_store(e, r, &ln, 8);
     if (e->walk_state->vla_zero_generations[s] == e->walk_state->generation) {
@@ -2355,6 +2382,23 @@ static CodegenValue walk_binary_emit_t(CodegenContext *e, uint32_t n)
                 op, walk_type_is_signed_t<Target>(c, lt),
                 codegen_integer_truncate(c, a.integer, lt),
                 codegen_integer_truncate(c, b.integer, lt)));
+        /* a string literal's address is not null (props[N - 1].name == NULL for a const table of names) */
+        if ((op == lex::LexTokenEqualEqual ||
+             op == lex::LexTokenExclamationEqual) &&
+            codegen_type_is_pointer(c, lt)) {
+            bool a_string = a.kind == CodegenValueAddress &&
+                            CODEGEN_REFERENCE_KIND(a.reference) ==
+                                CodegenReferenceString,
+                 b_string = b.kind == CodegenValueAddress &&
+                            CODEGEN_REFERENCE_KIND(b.reference) ==
+                                CodegenReferenceString;
+
+            if ((a_string && b.kind == CodegenValueConstant &&
+                 b.integer == 0) ||
+                (b_string && a.kind == CodegenValueConstant && a.integer == 0))
+                return codegen_value_constant(op ==
+                                              lex::LexTokenExclamationEqual);
+        }
         return Target::op_cmp(e, op,
                               codegen_type_is_pointer(c, lt)
                                   ? 8
@@ -2366,8 +2410,7 @@ static CodegenValue walk_binary_emit_t(CodegenContext *e, uint32_t n)
     b = walk_right_operand_emit_t<Target>(e, &a, x->b, lt);
     if (codegen_type_is_pointer(c, lt) && codegen_type_is_pointer(c, rt) &&
         op == lex::LexTokenMinus && codegen_type_is_pointer_to_vla(c, lt)) {
-        CodegenValue d = walk_arithmetic_emit_t<Target>(
-            e, lex::LexTokenMinus, e->compile_context->t_ptrdiff, a, b);
+        CodegenValue d = walk_pointer_difference_t<Target>(e, a, b);
 
         return walk_arithmetic_emit_t<Target>(
             e, lex::LexTokenSlash, e->compile_context->t_ptrdiff, d,
@@ -2384,8 +2427,7 @@ static CodegenValue walk_binary_emit_t(CodegenContext *e, uint32_t n)
     if (codegen_type_is_pointer(c, lt) && codegen_type_is_pointer(c, rt) &&
         op == lex::LexTokenMinus) {
         auto es = static_cast<int64_t>(codegen_type_size(c, T(c, lt)->base));
-        CodegenValue d = walk_arithmetic_emit_t<Target>(
-            e, lex::LexTokenMinus, e->compile_context->t_ptrdiff, a, b);
+        CodegenValue d = walk_pointer_difference_t<Target>(e, a, b);
 
         if (es <= 1)
             return d;
@@ -2910,12 +2952,6 @@ static CodegenValue walk_increment_value_t(CodegenContext *e,
                                            CodegenValue a)
 {
     cc::Context *c = e->compile_context;
-    int64_t d = 0;
-    if (codegen_type_is_pointer(c, t)) {
-        d = static_cast<int64_t>(codegen_type_size(c, T(c, t)->base));
-    } else {
-        d = 1;
-    }
 
     if (KIND(c, t) == cc::AstTypeBool) {
         /* ++ gives 1; -- gives a - 1 != 0, which is !a */
@@ -2930,14 +2966,19 @@ static CodegenValue walk_increment_value_t(CodegenContext *e,
         return walk_pointer_add_vla_t<Target>(e, a, codegen_value_constant(1),
                                               e->compile_context->t_ptrdiff, t,
                                               dec);
+    if (codegen_type_is_pointer(c, t))
+        return walk_pointer_offset_t<Target>(
+            e, a,
+            codegen_value_constant(common::nonzero_or<int64_t>(
+                static_cast<int64_t>(codegen_type_size(c, T(c, t)->base)), 1)),
+            dec);
     return walk_arithmetic_emit_t<Target>(
-        e, dec ? lex::LexTokenMinus : lex::LexTokenPlus,
-        codegen_type_is_pointer(c, t) ? e->compile_context->t_size : t, a,
+        e, dec ? lex::LexTokenMinus : lex::LexTokenPlus, t, a,
         codegen_type_is_float(c, t)
             ? walk_value_convert_t<Target>(
                   e, codegen_value_constant(1),
                   codegen_type_primitive(cc::AstTypeInt), t)
-            : codegen_value_constant(d ? d : 1));
+            : codegen_value_constant(1));
 }
 
 /*
@@ -3793,8 +3834,10 @@ VNOINLINE static CodegenValue walk_call_emit_t(CodegenContext *e, uint32_t n)
            generated (as the direct emitter and clang, which then neither
            reference nor emit what only that code calls) */
         if (direct_sym &&
-            (c->syms[direct_sym].flags & cc::AstSymbolFlagNoreturn))
+            (c->syms[direct_sym].flags & cc::AstSymbolFlagNoreturn)) {
+            Target::op_trap(e); /* (what is live behind it is not kept) */
             e->is_reachable = false;
+        }
         CodegenLvalue l = {
             .kind = CodegenLvalueFrame, .align = 8, .offset = r.slot};
 
@@ -3847,6 +3890,147 @@ static CodegenValue walk_statement_expression_emit_t(CodegenContext *e,
 
 /* ---------------- builtins ---------------- */
 
+/* the initializer of the const global object that expression n names (a variable, an element at a constant
+   index, a member): *init is its AST node, 0 for a zero-initialized part; *ty its type */
+template <class Target>
+static bool walk_const_object_find_t(CodegenContext *e, uint32_t n,
+                                     uint32_t *init, cc::AstQualifiedType *ty)
+{
+    cc::Context *c = e->compile_context;
+    const cc::Node *x = N(n);
+
+    switch (x->op) {
+    case cc::AstNodeCast:
+        if (x->aux != cc::AstCastArrayDecay)
+            return false;
+        return walk_const_object_find_t<Target>(e, x->a, init, ty);
+    case cc::AstNodeVariable: {
+        uint32_t s = codegen_symbol_canonical(c, x->a);
+        const cc::Sym *y = &c->syms[s];
+        cc::AstQualifiedType et = y->ty;
+
+        while (codegen_type_is_array(c, et))
+            et = T(c, et)->base;
+        if (y->kind != cc::AstSymbolVariable ||
+            codegen_symbol_is_local_variable(c, s) || !y->body ||
+            N(y->body)->op != cc::AstNodeInitializer ||
+            (AST_QUALIFIED_TYPE_QUALIFIERS(et) &
+             (cc::AstQualifierConst | cc::AstQualifierVolatile)) !=
+                cc::AstQualifierConst ||
+            (y->flags & cc::AstSymbolFlagWeak))
+            return false;
+        *init = y->body;
+        *ty = y->ty;
+        return true;
+    }
+    case cc::AstNodeIndex: {
+        uint32_t base = 0;
+        cc::AstQualifiedType bt = 0;
+        const cc::Node *b = nullptr;
+
+        if (x->aux == 1 || codegen_expression_has_side_effects(c, x->b) ||
+            !walk_const_object_find_t<Target>(e, x->a, &base, &bt) ||
+            !codegen_type_is_array(c, bt))
+            return false;
+        if (!walk_expression_is_constant_t<Target>(e, x->b))
+            return false;
+        CodegenValue iv = walk_value_emit_t<Target>(e, x->b);
+        if (iv.kind != CodegenValueConstant)
+            return false;
+        I128 k = iv.integer;
+        uint64_t es = codegen_type_size(c, T(c, bt)->base);
+        if (k < 0 || !es ||
+            static_cast<uint64_t>(k) >= codegen_type_size(c, bt) / es)
+            return false;
+        *ty = T(c, bt)->base;
+        *init = 0;
+        if (!base)
+            return true;
+        b = N(base);
+        if (b->op != cc::AstNodeInitializer || b->aux != 1)
+            return false;
+        const uint32_t *v = &c->lists[b->b];
+        for (uint32_t i = 0; i < b->c; i++)
+            if (static_cast<I128>(v[3 * i]) <= k &&
+                k <= static_cast<I128>(v[3 * i + 1]))
+                *init = v[3 * i +
+                          2]; /* (the last initializer of the element wins) */
+        return true;
+    }
+    case cc::AstNodeMember: {
+        uint32_t base = 0;
+        cc::AstQualifiedType bt = 0;
+        const cc::Field *f = &c->types.tags[x->b].f[x->c];
+        const cc::Node *b = nullptr;
+
+        if (f->bitfield ||
+            !walk_const_object_find_t<Target>(e, x->a, &base, &bt) ||
+            !codegen_type_is_record(c, bt))
+            return false;
+        *ty = f->ty;
+        *init = 0;
+        if (!base)
+            return true;
+        b = N(base);
+        if (b->op != cc::AstNodeInitializer || b->aux == 1)
+            return false;
+        if (b->aux == 2) { /* a union: its initialized member */
+            if (b->a != x->c)
+                return false;
+            *init = c->lists[b->b + x->c];
+            return true;
+        }
+        if (x->c < b->c)
+            *init = c->lists[b->b + x->c];
+        return true;
+    }
+    default:
+        return false;
+    }
+}
+
+/* a read of a scalar element of a const global object with a visible initializer: that initializer (clang -O2
+   folds it; an error() call under `if (props[N - 1].name == NULL)` depends on it).  probe: only whether it does */
+template <class Target>
+static bool walk_const_object_read_t(CodegenContext *e, uint32_t n,
+                                     CodegenValue *out, bool probe)
+{
+    cc::Context *c = e->compile_context;
+    const cc::Node *x = N(n);
+    uint32_t init = 0;
+    cc::AstQualifiedType ty = 0;
+    cc::Value cv = {};
+
+    if ((x->op != cc::AstNodeMember && x->op != cc::AstNodeIndex) ||
+        !(codegen_type_is_integer(c, x->ty) ||
+          codegen_type_is_pointer(c, x->ty)) ||
+        codegen_type_is_bitint(c, x->ty) ||
+        (AST_QUALIFIED_TYPE_QUALIFIERS(x->ty) & cc::AstQualifierVolatile) ||
+        !walk_const_object_find_t<Target>(e, n, &init, &ty))
+        return false;
+    if (!init) { /* zero-initialized */
+        *out = codegen_value_constant(0);
+        return true;
+    }
+    if (N(init)->op == cc::AstNodeInitializer ||
+        codegen_expression_has_side_effects(c, init))
+        return false;
+    if (codegen_type_is_integer(c, ty) && cc::eval(c, init, &cv) &&
+        cv.kind == cc::CcValueInteger) {
+        *out = codegen_value_constant(codegen_integer_truncate(c, cv.i, ty));
+        return true;
+    }
+    if (codegen_type_is_pointer(c, ty) &&
+        N(codegen_expression_casts_strip(c, init))->op == cc::AstNodeString) {
+        /* a string's address is not null */
+        if (!probe)
+            *out = walk_value_emit_t<Target>(
+                e, codegen_expression_casts_strip(c, init));
+        return true;
+    }
+    return false;
+}
+
 /* n is a constant once the bound constants are known (no loads, calls or side effects) */
 template <class Target>
 bool walk_expression_is_constant_t(CodegenContext *e, uint32_t n)
@@ -3855,7 +4039,19 @@ bool walk_expression_is_constant_t(CodegenContext *e, uint32_t n)
     const cc::Node *x = N(n);
     CodegenValue k;
 
-    if (!codegen_type_is_integer(c, x->ty))
+    if ((x->op == cc::AstNodeMember || x->op == cc::AstNodeIndex) &&
+        e->walk_state->const_object_probe_depth < 4) {
+        CodegenValue unused = {};
+        bool known = false;
+
+        e->walk_state->const_object_probe_depth++;
+        known = walk_const_object_read_t<Target>(e, n, &unused, true);
+        e->walk_state->const_object_probe_depth--;
+        return known;
+    }
+    if (!codegen_type_is_integer(c, x->ty) &&
+        !(codegen_type_is_pointer(c, x->ty) &&
+          (x->op == cc::AstNodeCast || x->op == cc::AstNodeNumber)))
         return false;
 
     switch (x->op) {
@@ -3875,6 +4071,8 @@ bool walk_expression_is_constant_t(CodegenContext *e, uint32_t n)
     case cc::AstNodeUnary:
         return walk_expression_is_constant_t<Target>(e, x->a);
     case cc::AstNodeBinary:
+    case cc::AstNodeLogicalAnd:
+    case cc::AstNodeLogicalOr:
         return walk_expression_is_constant_t<Target>(e, x->a) &&
                walk_expression_is_constant_t<Target>(e, x->b);
     case cc::AstNodeConditional:
@@ -4220,7 +4418,7 @@ static CodegenValue walk_float_pattern_t(CodegenContext *e,
 
     if (k == cc::AstTypeLongDouble && walk_type_size_t<Target>(c, t) == 8)
         k = cc::AstTypeDouble; /* (MSVC's long double is a double) */
-    h.offset += 8;
+    codegen_lvalue_advance(&h, 8);
     if (k == cc::AstTypeFloat16 || k == cc::AstTypeBfloat16) {
         Target::op_load(e, r, &l, 2, false);
         if (k == cc::AstTypeBfloat16) {
@@ -4406,17 +4604,17 @@ static CodegenValue walk_float_class_emit_t(CodegenContext *e, uint32_t n)
                      sg;
 
         if (k == cc::AstTypeFloat16 || k == cc::AstTypeBfloat16) {
-            l.offset += 1;
+            codegen_lvalue_advance(&l, 1);
         } else if (k == cc::AstTypeFloat) {
-            l.offset += 3;
+            codegen_lvalue_advance(&l, 3);
         } else if (k == cc::AstTypeDouble ||
                    (k == cc::AstTypeLongDouble &&
                     walk_type_size_t<Target>(c, t) == 8)) {
-            l.offset += 7;
+            codegen_lvalue_advance(&l, 7);
         } else if (walk_type_is_quad_t<Target>(c, t)) {
-            l.offset += 15;
+            codegen_lvalue_advance(&l, 15);
         } else {
-            l.offset += 9;
+            codegen_lvalue_advance(&l, 9);
         }
         r = Target::op_treg(e);
         Target::op_load(e, r, &l, 1, false);
@@ -4464,7 +4662,7 @@ static CodegenValue walk_float_constant_t(CodegenContext *e,
         v = codegen_value_constant(static_cast<I128>(hi));
         r = Target::op_toreg(e, &v);
         h = l;
-        h.offset += 8;
+        codegen_lvalue_advance(&h, 8);
         Target::op_store(e, r, &h, 8);
         Target::op_tfree(e, r);
         return walk_value_from_register_t<Target>(Target::op_laddr(e, &l));
@@ -5439,7 +5637,7 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
 			   and a clear quiet bit. Preserve the low word as sticky. */
             CodegenLvalue l = walk_lvalue_from_value_t<Target>(e, v, at), h = l;
             int lo = Target::op_treg(e), hi = Target::op_treg(e);
-            h.offset += 8;
+            codegen_lvalue_advance(&h, 8);
             Target::op_load(e, lo, &l, 8, false);
             Target::op_load(e, hi, &h, 8, false);
             walk_lvalue_free_t<Target>(e, &l);
@@ -5465,7 +5663,7 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
             int re = Target::op_treg(e);
             CodegenValue exp, mant;
 
-            hi.offset += 8;
+            codegen_lvalue_advance(&hi, 8);
             Target::op_load(e, re, &hi, 2, false);
             exp = Target::op_bin(e, lex::LexTokenAmpersand, 4, false,
                                  walk_value_from_register_t<Target>(re),
@@ -5618,9 +5816,9 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
             int r = Target::op_treg(e);
 
             if (walk_type_is_quad_t<Target>(c, at)) {
-                l.offset += 14;
+                codegen_lvalue_advance(&l, 14);
             } else {
-                l.offset += 8;
+                codegen_lvalue_advance(&l, 8);
             }
             Target::op_load(e, r, &l, 2, false);
             walk_lvalue_free_t<Target>(e, &l);
@@ -5836,7 +6034,10 @@ static CodegenValue walk_value_emit_inner_t(CodegenContext *e, uint32_t n)
         uint32_t as = 0;
         int64_t ak = 0;
         int i = 0;
+        CodegenValue folded = {};
 
+        if (walk_const_object_read_t<Target>(e, n, &folded, false))
+            return folded;
         if (walk_array_element_of_t<Target>(e, n, &as, &ak) &&
             (i = walk_array_element_find_t<Target>(e, as, ak)) >= 0)
             return codegen_value_constant(
@@ -5880,6 +6081,11 @@ static CodegenValue walk_value_emit_inner_t(CodegenContext *e, uint32_t n)
     case cc::AstNodeString:
     case cc::AstNodeMember:
     case cc::AstNodeDereference: {
+        CodegenValue folded = {};
+
+        if (x->op == cc::AstNodeMember &&
+            walk_const_object_read_t<Target>(e, n, &folded, false))
+            return folded;
         if (!codegen_type_is_array(c, x->ty) &&
             !codegen_type_is_function(c, x->ty))
             walk_scalar_check_t<Target>(e, n, x->ty);
@@ -6016,7 +6222,8 @@ static CodegenValue walk_value_emit_inner_t(CodegenContext *e, uint32_t n)
                                e, 2 * static_cast<uint64_t>(es),
                                codegen_type_alignment(c, x->ty))};
 
-        for (int k = 0; k < 2; k++, d.offset += es) {
+        for (int k = 0; k < 2;
+             k++, codegen_lvalue_advance(&d, static_cast<uint64_t>(es))) {
             uint32_t selected = 0;
             if (k) {
                 selected = x->b;
@@ -6069,6 +6276,39 @@ static CodegenValue walk_value_emit_inner_t(CodegenContext *e, uint32_t n)
 }
 
 /* ---------------- conditions: branches, not values ---------------- */
+
+/* whether pointer expression n is null (1) or not (0) from what the walker knows: a null pointer constant, a string
+   literal, a read of a const table's pointer element; -1 unknown */
+template <class Target>
+static int walk_pointer_nullness_t(CodegenContext *e, uint32_t n)
+{
+    cc::Context *c = e->compile_context;
+    cc::Value cv = {};
+    CodegenValue v = {};
+
+    n = codegen_expression_casts_strip(c, n);
+    if (N(n)->op == cc::AstNodeString)
+        return 0;
+    if (N(n)->op == cc::AstNodeNumber && cc::eval(c, n, &cv) &&
+        cv.kind == cc::CcValueInteger)
+        return cv.i == 0;
+    if ((N(n)->op == cc::AstNodeMember || N(n)->op == cc::AstNodeIndex) &&
+        codegen_type_is_pointer(c, N(n)->ty) &&
+        walk_const_object_read_t<Target>(e, n, &v, true)) {
+        if (!codegen_type_is_pointer(c, N(n)->ty))
+            return -1;
+        /* probe: the read folds; zero-initialized or a string's address */
+        CodegenValue r = {};
+        if (walk_const_object_read_t<Target>(e, n, &r, false)) {
+            if (r.kind == CodegenValueConstant)
+                return r.integer == 0;
+            if (r.kind == CodegenValueAddress &&
+                CODEGEN_REFERENCE_KIND(r.reference) == CodegenReferenceString)
+                return 0;
+        }
+    }
+    return -1;
+}
 
 /* Evaluate integer expressions after binding locals, without emitting code or
    changing the shared AST. The caller rejects side effects and volatile reads. */
@@ -6155,6 +6395,23 @@ static bool walk_integer_value_evaluate_t(CodegenContext *e, uint32_t n,
         *out = codegen_integer_truncate(c, v, x->ty);
         return true;
     case cc::AstNodeBinary:
+        if ((x->aux == lex::LexTokenEqualEqual ||
+             x->aux == lex::LexTokenExclamationEqual) &&
+            codegen_type_is_pointer(c, N(x->a)->ty) &&
+            codegen_type_is_pointer(c, N(x->b)->ty)) {
+            int ln = walk_pointer_nullness_t<Target>(e, x->a),
+                rn = walk_pointer_nullness_t<Target>(e, x->b);
+
+            /* one side a null constant or a non-null address and the other known too (string literals alone are
+               not compared: two distinct ones may be merged) */
+            if (ln >= 0 && rn >= 0 && (ln == 1 || rn == 1)) {
+                bool same = ln == rn; /* both null */
+                *out = static_cast<I128>(same);
+                if (x->aux != lex::LexTokenEqualEqual)
+                    *out = static_cast<I128>(!same);
+                return true;
+            }
+        }
         if (!walk_integer_value_evaluate_t<Target>(e, x->a, &a)) {
             int known = 0;
             if (codegen_type_is_integer(c, N(x->a)->ty)) {
@@ -6182,6 +6439,13 @@ static bool walk_integer_value_evaluate_t(CodegenContext *e, uint32_t n,
         else if (!walk_integer_fold_t<Target>(c, x->aux, x->ty, a, b, &v))
             return false;
         *out = codegen_integer_truncate(c, v, x->ty);
+        return true;
+    case cc::AstNodeMember:
+    case cc::AstNodeIndex:
+        if (!walk_const_object_read_t<Target>(e, n, &k, false) ||
+            k.kind != CodegenValueConstant)
+            return false;
+        *out = codegen_integer_truncate(c, k.integer, x->ty);
         return true;
     case cc::AstNodeComma:
         return walk_integer_value_evaluate_t<Target>(e, x->b, out);

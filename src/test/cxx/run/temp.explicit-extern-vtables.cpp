@@ -2,7 +2,7 @@
    of a class an explicit instantiation declaration names: the unit with the
    definition has them */
 /* cxx-run-units: extern-template-vtables.cpp */
-/* cxx-run-flags: -frtti */
+//% flags -frtti
 #include "units/extern-template-vtables.h"
 
 extern "C" {

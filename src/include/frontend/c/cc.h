@@ -354,7 +354,7 @@ struct Sym {
 
 /*
  * A symbol as the back end reads it, for a unit another front end built
- * (ast_builder_emit; doc/PLAN-cxx-emit.md U2c): the unit symbol table, one
+ * (ast_builder_emit): the unit symbol table, one
  * entry per symbol of the unit, same numbering as c->syms.  The back end
  * reads a C++ unit's symbols here and never in c->syms, which stays the C
  * front end's.  The fields are what SymbolInfo (codegen-internal.h) reports.
@@ -480,6 +480,14 @@ enum { AstCallMusttail = 1 };
 /* AST_NODE_COMMA result facts, attached by semantic lowering. NaNs are permitted. */
 enum { AstNodeCommaFpNonnegative = 1 };
 
+/* flags of a function's body block: what #pragma STDC said in it (C11 7.12.2, 7.6.1) */
+/* FP_CONTRACT OFF, somewhere in the body */
+inline constexpr uint8_t AstBodyFlagNoContraction = 1;
+/* FP_CONTRACT ON at each statement of the body (over -ffp-contract=off) */
+inline constexpr uint8_t AstBodyFlagContraction = 2;
+/* FENV_ACCESS ON */
+inline constexpr uint8_t AstBodyFlagFenvAccess = 4;
+
 struct Node {
     uint8_t op, flags;
     uint16_t aux;
@@ -523,28 +531,34 @@ enum { CcDisabledBuiltinWords = 6 }; /* generated libbuiltins.inc indices */
  * what each row does and what else a level contains.  Every function goes through VIR
  * (codegen/vir/) at every level.
  */
-#define CC_OPTIMIZATIONS(X)                                                    \
-    X(rotate_loops, "rotate-loops",                                            \
-      1) /* the lowering puts a loop's test at its end */                      \
-    X(shrink_wrap, "shrink-wrap",                                              \
-      2) /* arm64: the prologue moves to the paths that need a frame */        \
-    X(vectorize, "vectorize",                                                  \
-      2) /* the loop vectorizer (vir/pass/vectorize.cpp) */                    \
-    X(hoist_loop_constants, "hoist-loop-constants",                            \
-      1) /* a loop's constants are made once in front of it */                 \
-    X(address_clone, "address-clone",                                          \
-      1) /* x86-64: a constant offset several accesses use is added at each */ \
-    X(carry_flags, "carry-flags",                                              \
-      1) /* an unsigned carry or borrow test reads the addition's flags */     \
-    X(redundant_extensions, "redundant-extensions",                            \
-      1) /* VIR: an extension or mask of a value that already fits goes */     \
-    X(sink_increments, "sink-increments",                                      \
-      1) /* VIR: an addition of a constant moves behind its base's last use */ \
-    X(hoist_loop_loads, "hoist-loop-loads",                                    \
-      1) /* VIR: a load nothing in the loop writes moves in front of it */     \
-    X(hoist_loop_addresses, "hoist-loop-addresses",                            \
-      1) /* VIR: an invariant address addition of a loop is made before it */  \
-    X(strict_aliasing, "strict-aliasing",                                      \
+#define CC_OPTIMIZATIONS(X)                                                     \
+    X(rotate_loops, "rotate-loops",                                             \
+      1) /* the lowering puts a loop's test at its end */                       \
+    X(shrink_wrap, "shrink-wrap",                                               \
+      1) /* the prologue moves to the paths that need a frame */                \
+    X(vectorize, "vectorize",                                                   \
+      2) /* the loop vectorizer (vir/pass/vectorize.cpp) */                     \
+    X(unroll_loops, "unroll-loops",                                             \
+      2) /* VIR: small counted loops run several rounds at a time */            \
+    X(hoist_loop_constants, "hoist-loop-constants",                             \
+      1) /* a loop's constants are made once in front of it */                  \
+    X(address_clone, "address-clone",                                           \
+      1) /* x86-64: a constant offset several accesses use is added at each */  \
+    X(carry_flags, "carry-flags",                                               \
+      1) /* an unsigned carry or borrow test reads the addition's flags */      \
+    X(redundant_extensions, "redundant-extensions",                             \
+      1) /* VIR: an extension or mask of a value that already fits goes */      \
+    X(sink_increments, "sink-increments",                                       \
+      1) /* VIR: an addition of a constant moves behind its base's last use */  \
+    X(hoist_loop_loads, "hoist-loop-loads",                                     \
+      1) /* VIR: a load nothing in the loop writes moves in front of it */      \
+    X(hoist_loop_values, "hoist-loop-values",                                   \
+      1) /* VIR: what a loop computes from values it keeps is made before it */ \
+    X(hoist_loop_addresses, "hoist-loop-addresses",                             \
+      1) /* VIR: an invariant address addition of a loop is made before it */   \
+    X(delete_null_pointer_checks, "delete-null-pointer-checks",                 \
+      1) /* VIR: a pointer that was accessed is not null */                     \
+    X(strict_aliasing, "strict-aliasing",                                       \
       1) /* type-based aliasing: an access of one type does not write another \
             (codegen/walk alias classes, the tag of VIR's load and store) */
 
@@ -639,9 +653,13 @@ struct
     X86Features x86_features, x86_disabled, x86_raw, x86_override_on,
         x86_override_off;
     int x86_features_set; /* explicitly resolved by the driver; zero uses x86-64 */
+    int strict_align; /* -mstrict-align: no unaligned access is made of aligned ones */
     int general_regs_only; /* -mgeneral-regs-only: no FP/SIMD registers (variadic: no v0-v7 save area) */
     int no_red_zone; /* -mno-red-zone: an x86-64 leaf's locals stay above the stack pointer */
     int fast_math; /* full fast-math permits finite, unsigned-zero root transforms */
+    /* -frounding-math, -ftrapping-math: the rounding mode may be another one, or the
+       exceptions raised are looked at */
+    bool fp_environment;
     int no_math_errno;  /* -fno-math-errno: sqrt of a negative sets no errno */
     int no_fp_contract; /* -ffp-contract=off: a * b + c is two operations (default on, as clang: fused within an expression) */
     int no_jump_tables; /* -fno-jump-tables: switches are compare trees */
@@ -662,6 +680,7 @@ struct
     int emit; /* generate code (codegen/): 1 = assembly text to outfd, 2 = object into obj */
     int opt; /* -O level for code generation: 0 (default, -O0), 1 (-O1, -Og, -O), 2 (-O2, -Os, -Oz),
 				   3 (-O3 and above, -Ofast); doc/OPTIMIZATION.md */
+    int minimum_size; /* -Oz: no instruction that only saves time */
     cc::Optimizations
         optimize; /* what the level and the -f options turn on (CC_OPTIMIZATIONS) */
     cc::VirAids vir_aid; /* -fvir-*: the developer's aids */
@@ -681,7 +700,8 @@ struct
     int no_seh; /* Windows: -fno-asynchronous-unwind-tables without -funwind-tables: no .seh_* (no .pdata/.xdata) */
     const char *dbg_dir,
         *dbg_name; /* the compilation directory and the main file, as named */
-    int tlsmodel;  /* -ftls-model=: VCC_TLS_*, 0: the default */
+    const char *fail_walk; /* -fvcc-fail-walk=NAME (tests), or null */
+    int tlsmodel;          /* -ftls-model=: VCC_TLS_*, 0: the default */
     int pic; /* ELF: 0 none (-fno-pic), 1 PIE (-fpie, the hosted default), 2 PIC (-fpic) */
     /* ELF: -fvisibility=: the STV_* of a definition without a visibility attribute or #pragma GCC
        visibility (declarations keep STV_DEFAULT, as clang); C++: -fvisibility-inlines-hidden */

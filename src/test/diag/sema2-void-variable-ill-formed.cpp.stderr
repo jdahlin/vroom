@@ -1,0 +1,28 @@
+sema2-void-variable-ill-formed.cpp:3:24: error: variable has incomplete type 'void' [basic.def]
+    3 | struct M { static void v; static const void w; };
+      |                        ^
+sema2-void-variable-ill-formed.cpp:3:45: error: variable has incomplete type 'const void' [basic.def]
+    3 | struct M { static void v; static const void w; };
+      |                                             ^
+sema2-void-variable-ill-formed.cpp:4:40: error: variable has incomplete type 'void' [basic.def]
+    4 | template <class T> struct D { static T t; static const T u; };
+      |                                        ^
+sema2-void-variable-ill-formed.cpp:4:58: error: variable has incomplete type 'const void' [basic.def]
+    4 | template <class T> struct D { static T t; static const T u; };
+      |                                                          ^
+    5 | template struct D<void>;
+      |          - in instantiation of template class 'D<void>' requested here
+sema2-void-variable-ill-formed.cpp:5:10: note: in instantiation of template class 'D<void>' requested here
+sema2-void-variable-ill-formed.cpp:6:13: error: variable has incomplete type 'void' [basic.def]
+    6 | extern void e;
+      |             ^
+sema2-void-variable-ill-formed.cpp:7:23: error: variable has incomplete type 'const void' [basic.def]
+    7 | extern "C" const void c;
+      |                       ^
+sema2-void-variable-ill-formed.cpp:8:24: error: variable has incomplete type 'void' [basic.def]
+    8 | void f() { extern void b; }
+      |                        ^
+sema2-void-variable-ill-formed.cpp:9:43: error: variable has incomplete type 'void' [basic.def]
+    9 | template <class T> struct P { static void v; };
+      |                                           ^
+8 errors generated.

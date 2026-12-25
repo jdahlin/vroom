@@ -466,6 +466,58 @@ F128_UNUSED static double softfloat_to_double(F128U a)
     return d;
 }
 
+/* a float or double as a double's bits (a value model that keeps both so),
+   a NaN's payload and whether it signals with it: a conversion of the host's
+   or softfloat_of_double would quiet it */
+F128_UNUSED static F128U softfloat_of_kept(uint64_t u)
+{
+    if ((u << 1) > 0xffe0000000000000u)
+        return static_cast<F128U>(u >> 63) << 127 |
+               static_cast<F128U>(0x7fff) << 112 |
+               static_cast<F128U>(u & 0xfffffffffffffu) << 60;
+    double d = 0.0;
+    memcpy(&d, &u, 8);
+    return common::softfloat_of_double(d);
+}
+
+/* (a NaN's payload beyond a double's is cut) */
+F128_UNUSED static uint64_t softfloat_to_kept(F128U a)
+{
+    if (common::softfloat_is_nan(a))
+        return static_cast<uint64_t>(a >> 127) << 63 |
+               static_cast<uint64_t>(0x7ff) << 52 |
+               (static_cast<uint64_t>(a >> 60) & 0xfffffffffffffu);
+    return common::softfloat_truncate(a, 52, 0x7ff, 1023);
+}
+
+/* a float's 32 bits from the double it is kept as, and back */
+F128_UNUSED static uint32_t float_of_kept(uint64_t u)
+{
+    if ((u << 1) > 0xffe0000000000000u)
+        return static_cast<uint32_t>(u >> 63) << 31 | 0x7f800000u |
+               (static_cast<uint32_t>(u >> 29) & 0x7fffffu);
+    double d = 0.0;
+    memcpy(&d, &u, 8);
+    auto f = static_cast<float>(d);
+    uint32_t bits = 0;
+    memcpy(&bits, &f, 4);
+    return bits;
+}
+
+F128_UNUSED static uint64_t kept_of_float(uint32_t bits)
+{
+    if ((bits << 1) > 0xff000000u)
+        return static_cast<uint64_t>(bits >> 31) << 63 |
+               static_cast<uint64_t>(0x7ff) << 52 |
+               static_cast<uint64_t>(bits & 0x7fffffu) << 29;
+    float f = 0.0;
+    memcpy(&f, &bits, 4);
+    double d = f;
+    uint64_t u = 0;
+    memcpy(&u, &d, 8);
+    return u;
+}
+
 F128_UNUSED static float softfloat_to_float(F128U a)
 {
     auto u =
@@ -515,7 +567,7 @@ F128_UNUSED static F128U softfloat_to_precision(F128U a, int p)
 
 /* the 10 bytes of an x87 extended value held as above (little endian:
    64-bit significand with its explicit integer bit, then sign and exponent) */
-F128_UNUSED static void softfloat_to_x87(F128U a, uint8_t out[10])
+F128_UNUSED static void softfloat_to_x87(F128U a, uint8_t *out)
 {
     unsigned e = static_cast<unsigned>(a >> 112) & 0x7fff;
     uint64_t m = static_cast<uint64_t>(a >> 49) & ((1ull << 63) - 1);
@@ -526,6 +578,17 @@ F128_UNUSED static void softfloat_to_x87(F128U a, uint8_t out[10])
     for (int i = 0; i < 8; i++)
         out[i] = static_cast<uint8_t>(m >> (8 * i));
     out[8] = static_cast<uint8_t>(se), out[9] = static_cast<uint8_t>(se >> 8);
+}
+
+/* softfloat_to_x87's inverse: the ten bytes as the value held here */
+F128_UNUSED static F128U softfloat_of_x87(const uint8_t *in)
+{
+    uint64_t m = 0;
+    for (int i = 0; i < 8; i++)
+        m |= static_cast<uint64_t>(in[i]) << (8 * i);
+    unsigned se = in[8] | static_cast<unsigned>(in[9]) << 8;
+    return static_cast<F128U>(se) << 112 |
+           static_cast<F128U>(m & ((1ull << 63) - 1)) << 49;
 }
 
 /* truncated toward zero to a bits-wide integer, saturating out of range
@@ -561,7 +624,8 @@ F128_UNUSED static F128I softfloat_to_integer_saturating(F128U a, int bits,
     if (s && m > max + 1)
         return -static_cast<F128I>(max) - 1;
     if (s) {
-        return -static_cast<F128I>(m);
+        /* (unsigned negation: m may be 2^127, the minimum) */
+        return static_cast<F128I>(static_cast<F128U>(0) - m);
     }
     return static_cast<F128I>(m);
 }
@@ -584,7 +648,8 @@ F128_UNUSED static F128I softfloat_to_integer_wrapping(F128U a)
         m = m >> (112 - e);
     }
     if (s) {
-        return -static_cast<F128I>(m);
+        /* (unsigned negation: m may be 2^127, the minimum) */
+        return static_cast<F128I>(static_cast<F128U>(0) - m);
     }
     return static_cast<F128I>(m);
 }

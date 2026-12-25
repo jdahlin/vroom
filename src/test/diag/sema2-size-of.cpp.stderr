@@ -1,0 +1,54 @@
+sema2-size-of.cpp:8:20: error: invalid application of 'sizeof' to an incomplete type 'S' [expr.sizeof]
+    5 | struct S;
+      |        - forward declaration of 'S'
+  ...
+    8 | unsigned long a1 = sizeof(S);
+      |                    ^
+sema2-size-of.cpp:5:8: note: forward declaration of 'S'
+sema2-size-of.cpp:9:20: error: invalid application of 'alignof' to an incomplete type 'S' [expr.alignof]
+    5 | struct S;
+      |        - forward declaration of 'S'
+  ...
+    9 | unsigned long a2 = alignof(S);
+      |                    ^
+sema2-size-of.cpp:5:8: note: forward declaration of 'S'
+sema2-size-of.cpp:10:20: error: invalid application of 'sizeof' to an incomplete type 'int[]' [expr.sizeof]
+   10 | unsigned long a3 = sizeof(int[]);
+      |                    ^
+sema2-size-of.cpp:11:26: error: invalid application of 'sizeof' to a function type [expr.sizeof]
+   11 | unsigned long a4 = sizeof(f);
+      |                          ^
+sema2-size-of.cpp:12:20: error: invalid application of 'sizeof' to an incomplete type 'void' [expr.sizeof]
+   12 | unsigned long a5 = sizeof(void);
+      |                    ^
+sema2-size-of.cpp:14:27: error: invalid application of 'sizeof' to an incomplete type 'S' [expr.sizeof]
+   14 | unsigned long a6 = sizeof *p;
+      |                           ^
+sema2-size-of.cpp:5:8: note: forward declaration of 'S'
+    5 | struct S;
+      |        ^
+sema2-size-of.cpp:16:15: error: static assertion failed due to requirement 'sizeof(E) == 2' [dcl.pre]
+   16 | static_assert(sizeof(E) == 2);
+      |               ^         - expression evaluates to '1 == 2'
+sema2-size-of.cpp:16:25: note: expression evaluates to '1 == 2'
+sema2-size-of.cpp:17:15: error: static assertion failed due to requirement 'sizeof a == 2' [dcl.pre]
+   17 | static_assert(sizeof a == 2);
+      |               ^        - expression evaluates to '4 == 2'
+sema2-size-of.cpp:17:24: note: expression evaluates to '4 == 2'
+sema2-size-of.cpp:18:15: error: static assertion failed due to requirement 'alignof(int) == 2' [dcl.pre]
+   18 | static_assert(alignof(int) == 2);
+      |               ^            - expression evaluates to '4 == 2'
+sema2-size-of.cpp:18:28: note: expression evaluates to '4 == 2'
+sema2-size-of.cpp:19:15: error: static assertion failed due to requirement 'sizeof(int *) == 2' [dcl.pre]
+   19 | static_assert(sizeof(int *) == 2);
+      |               ^             - expression evaluates to '8 == 2'
+sema2-size-of.cpp:19:29: note: expression evaluates to '8 == 2'
+sema2-size-of.cpp:20:15: error: static assertion failed due to requirement 'sizeof (a) == 2' [dcl.pre]
+   20 | static_assert(sizeof (a) == 2);
+      |               ^          - expression evaluates to '4 == 2'
+sema2-size-of.cpp:20:26: note: expression evaluates to '4 == 2'
+sema2-size-of.cpp:21:15: error: static assertion failed due to requirement 'sizeof(E[2]) == 3' [dcl.pre]
+   21 | static_assert(sizeof(E[2]) == 3);
+      |               ^            - expression evaluates to '2 == 3'
+sema2-size-of.cpp:21:28: note: expression evaluates to '2 == 3'
+12 errors generated.

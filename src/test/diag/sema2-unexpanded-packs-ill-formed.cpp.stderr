@@ -1,0 +1,190 @@
+sema2-unexpanded-packs-ill-formed.cpp:8:38: error: expression contains unexpanded parameter pack 't' [temp.variadic]
+    8 | template<class...T> void e1(T...t) { swallow(t); }
+      |                                      ^
+sema2-unexpanded-packs-ill-formed.cpp:9:46: error: initializer contains unexpanded parameter pack 't' [temp.variadic]
+    9 | template<class...T> void e2(T...t) { int x = t; }
+      |                                              ^
+sema2-unexpanded-packs-ill-formed.cpp:10:40: error: declaration type contains unexpanded parameter pack 'T' [temp.variadic]
+   10 | template<class...T> void e3(T...t) { T x; }
+      |                                        ^
+sema2-unexpanded-packs-ill-formed.cpp:11:42: error: expression contains unexpanded parameter pack 't' [temp.variadic]
+   11 | template<class...T> void e4(T...t) { if (t) {} }
+      |                                          ^
+sema2-unexpanded-packs-ill-formed.cpp:12:45: error: expression contains unexpanded parameter pack 't' [temp.variadic]
+   12 | template<class...T> void e5(T...t) { return t; }
+      |                                             ^
+sema2-unexpanded-packs-ill-formed.cpp:13:26: error: declaration type contains unexpanded parameter pack 'T' [temp.variadic]
+   13 | template<class...T> void e6(T t) { }
+      |                          ^
+sema2-unexpanded-packs-ill-formed.cpp:14:23: error: declaration type contains unexpanded parameter pack 'T' [temp.variadic]
+   14 | template<class...T> T e7();
+      |                       ^
+sema2-unexpanded-packs-ill-formed.cpp:15:35: error: data member type contains unexpanded parameter pack 'T' [temp.variadic]
+   15 | template<class...T> struct s1 { T x; };
+      |                                   ^
+sema2-unexpanded-packs-ill-formed.cpp:16:41: error: bit-field size contains unexpanded parameter pack 'T' [temp.variadic]
+   16 | template<class...T> struct s2 { int x : sizeof(T); };
+      |                                         ^
+sema2-unexpanded-packs-ill-formed.cpp:17:47: error: static assertion contains unexpanded parameter pack 'T' [temp.variadic]
+   17 | template<class...T> struct s3 { static_assert(sizeof(T)); };
+      |                                               ^
+sema2-unexpanded-packs-ill-formed.cpp:18:44: error: enumerator value contains unexpanded parameter pack 'T' [temp.variadic]
+   18 | template<class...T> struct s4 { enum { a = sizeof(T) }; };
+      |                                            ^
+sema2-unexpanded-packs-ill-formed.cpp:19:42: error: fixed underlying type contains unexpanded parameter pack 'T' [temp.variadic]
+   19 | template<class...T> struct s5 { enum E : T { a }; };
+      |                                          ^
+sema2-unexpanded-packs-ill-formed.cpp:20:33: error: base type contains unexpanded parameter pack 'T' [temp.variadic]
+   20 | template<class...T> struct s6 : T { };
+      |                                 ^
+sema2-unexpanded-packs-ill-formed.cpp:21:39: error: using declaration contains unexpanded parameter pack 'T' [temp.variadic]
+   21 | template<class...T> struct s7 { using T::x; };
+      |                                       ^
+sema2-unexpanded-packs-ill-formed.cpp:22:33: error: friend declaration contains unexpanded parameter pack 'T' [temp.variadic]
+   22 | template<class...T> struct s8 { friend T; };
+      |                                 ^
+sema2-unexpanded-packs-ill-formed.cpp:23:41: error: initializer contains unexpanded parameter pack 'T' [temp.variadic]
+   23 | template<class...T> struct s9 { int a = sizeof(T); };
+      |                                         ^
+sema2-unexpanded-packs-ill-formed.cpp:24:48: error: default argument contains unexpanded parameter pack 'T' [temp.variadic]
+   24 | template<class...T> struct t1 { void f(int a = sizeof(T)); };
+      |                                                ^
+sema2-unexpanded-packs-ill-formed.cpp:25:44: error: non-type template parameter type contains unexpanded parameter pack 'T' [temp.variadic]
+   25 | template<class...T> struct t2 { template<T t> struct U; };
+      |                                            ^
+sema2-unexpanded-packs-ill-formed.cpp:26:48: error: exception type contains unexpanded parameter pack 'T' [temp.variadic]
+   26 | template<class...T> struct t3 { void f() throw(T); };
+      |                                                ^
+sema2-unexpanded-packs-ill-formed.cpp:26:42: error: ISO C++17 does not allow dynamic exception specifications [diff.cpp14.except]
+   26 | template<class...T> struct t3 { void f() throw(T); };
+      |                                          ^
+sema2-unexpanded-packs-ill-formed.cpp:27:39: error: declaration type contains unexpanded parameter pack 'T' [temp.variadic]
+   27 | template<class...T> struct t4 { using U = One<T>; };
+      |                                       ^
+sema2-unexpanded-packs-ill-formed.cpp:28:48: error: declaration type contains unexpanded parameter pack 'T' [temp.variadic]
+   28 | template<class...T> struct t5 { typedef One<T> U; };
+      |                                                ^
+sema2-unexpanded-packs-ill-formed.cpp:29:52: error: exception type contains unexpanded parameter pack 'T' [temp.variadic]
+   29 | template<class...T> void f1(T...t) { try {} catch (T) {} }
+      |                                                    ^
+sema2-unexpanded-packs-ill-formed.cpp:30:51: error: expression contains unexpanded parameter pack 't' [temp.variadic]
+   30 | template<class...T> void f2(T...t) { for (int i : t) {} }
+      |                                                   ^
+sema2-unexpanded-packs-ill-formed.cpp:31:45: error: expression contains unexpanded parameter pack 't' [temp.variadic]
+   31 | template<class...T> void f3(T...t) { while (t) {} }
+      |                                             ^
+sema2-unexpanded-packs-ill-formed.cpp:32:46: error: expression contains unexpanded parameter pack 't' [temp.variadic]
+   32 | template<class...T> void f4(T...t) { switch (t) {} }
+      |                                              ^
+sema2-unexpanded-packs-ill-formed.cpp:33:38: error: expression contains unexpanded parameter pack 'T' [temp.variadic]
+   33 | template<class...T> void f5(T...t) { [] { T x; }; }
+      |                                      ^
+sema2-unexpanded-packs-ill-formed.cpp:34:38: error: expression contains unexpanded parameter pack 'T' [temp.variadic]
+   34 | template<class...T> void f6(T...t) { [](T x) { }; }
+      |                                      ^
+sema2-unexpanded-packs-ill-formed.cpp:35:38: error: expression contains unexpanded parameter pack 't' [temp.variadic]
+   35 | template<class...T> void f7(T...t) { [t] { }; }
+      |                                      ^
+sema2-unexpanded-packs-ill-formed.cpp:36:38: error: expression contains unexpanded parameter pack 't' [temp.variadic]
+   36 | template<class...T> void f8(T...t) { [&] { swallow(t); }; }
+      |                                      ^
+sema2-unexpanded-packs-ill-formed.cpp:38:38: error: expression contains unexpanded parameter pack 't' [temp.variadic]
+   38 | template<class...T> void g1(T...t) { swallow([&] { swallow(t); }); }
+      |                                      ^
+sema2-unexpanded-packs-ill-formed.cpp:40:49: error: declaration type contains unexpanded parameter pack 'T' [temp.variadic]
+   40 | template<class...T> void g3(T...t) { static int a[sizeof(T)]; }
+      |                                                 ^
+sema2-unexpanded-packs-ill-formed.cpp:41:43: error: expression contains unexpanded parameter pack 't' [temp.variadic]
+   41 | template<class...T> void g4(T...t) { for (t; ;) {} for(;t;) {} for (;;t) {} do {} while (t); }
+      |                                           ^
+sema2-unexpanded-packs-ill-formed.cpp:41:57: error: expression contains unexpanded parameter pack 't' [temp.variadic]
+   41 | template<class...T> void g4(T...t) { for (t; ;) {} for(;t;) {} for (;;t) {} do {} while (t); }
+      |                                                         ^
+sema2-unexpanded-packs-ill-formed.cpp:41:71: error: expression contains unexpanded parameter pack 't' [temp.variadic]
+   41 | template<class...T> void g4(T...t) { for (t; ;) {} for(;t;) {} for (;;t) {} do {} while (t); }
+      |                                                                       ^
+sema2-unexpanded-packs-ill-formed.cpp:41:90: error: expression contains unexpanded parameter pack 't' [temp.variadic]
+   41 | template<class...T> void g4(T...t) { for (t; ;) {} for(;t;) {} for (;;t) {} do {} while (t); }
+      |                                                                                          ^
+sema2-unexpanded-packs-ill-formed.cpp:42:38: error: expression contains unexpanded parameter pack 'T' [temp.variadic]
+   42 | template<class...T> void g5(T...t) { alignas(T) int x; }
+      |                                      ^
+sema2-unexpanded-packs-ill-formed.cpp:43:38: error: expression contains unexpanded parameter pack 't' [temp.variadic]
+   43 | template<class...T> void g6(T...t) { throw t; }
+      |                                      ^
+sema2-unexpanded-packs-ill-formed.cpp:44:41: error: requires clause contains unexpanded parameter pack 'T' [temp.variadic]
+   44 | template<class...T> requires (sizeof(T) > 1) void g7();
+      |                                         ^
+sema2-unexpanded-packs-ill-formed.cpp:45:51: error: requires clause contains unexpanded parameter pack 'T' [temp.variadic]
+   45 | template<class...T> void g8() requires (sizeof(T) > 1);
+      |                                                   ^
+sema2-unexpanded-packs-ill-formed.cpp:46:26: error: declaration type contains unexpanded parameter pack 'T' [temp.variadic]
+   46 | template<class...T> auto g9() -> T;
+      |                          ^
+sema2-unexpanded-packs-ill-formed.cpp:47:45: error: declaration type contains unexpanded parameter pack 'T' [temp.variadic]
+   47 | template<class...T> void h1() { extern void q(T); }
+      |                                             ^
+sema2-unexpanded-packs-ill-formed.cpp:48:49: error: expression contains unexpanded parameter pack 'T' [temp.variadic]
+   48 | template<class...T> void h2() noexcept(sizeof(T)>1);
+      |                                                 ^
+sema2-unexpanded-packs-ill-formed.cpp:49:44: error: base type contains unexpanded parameter pack 'T' [temp.variadic]
+   49 | template<class...T> void h3() { struct Q : T {}; }
+      |                                            ^
+sema2-unexpanded-packs-ill-formed.cpp:50:46: error: data member type contains unexpanded parameter pack 'T' [temp.variadic]
+   50 | template<class...T> void h4() { struct Q { T m; }; }
+      |                                              ^
+sema2-unexpanded-packs-ill-formed.cpp:51:39: error: declaration type contains unexpanded parameter pack 'T' [temp.variadic]
+   51 | template<class...T> void h5() { using Q = T; }
+      |                                       ^
+sema2-unexpanded-packs-ill-formed.cpp:52:33: error: expression contains unexpanded parameter pack 'T' [temp.variadic]
+   52 | template<class...T> void h6() { requires { T(); }; }
+      |                                 ^
+sema2-unexpanded-packs-ill-formed.cpp:53:42: error: initializer contains unexpanded parameter pack 'T' [temp.variadic]
+   53 | template<class...T> void h7() { auto x = sizeof(T); auto y{T()}; int z(T{}); }
+      |                                          ^
+sema2-unexpanded-packs-ill-formed.cpp:53:60: error: initializer contains unexpanded parameter pack 'T' [temp.variadic]
+   53 | template<class...T> void h7() { auto x = sizeof(T); auto y{T()}; int z(T{}); }
+      |                                                            ^
+sema2-unexpanded-packs-ill-formed.cpp:53:73: error: initializer contains unexpanded parameter pack 'T' [temp.variadic]
+   53 | template<class...T> void h7() { auto x = sizeof(T); auto y{T()}; int z(T{}); }
+      |                                                                         ^
+sema2-unexpanded-packs-ill-formed.cpp:54:42: error: initializer contains unexpanded parameter pack 'T' [temp.variadic]
+   54 | template<class...T> struct h8 { h8() : a(T()) {} int a; };
+      |                                          ^
+sema2-unexpanded-packs-ill-formed.cpp:55:42: error: expression contains unexpanded parameter pack 'T' [temp.variadic]
+   55 | template<class...T> struct h9 { explicit(sizeof(T)) h9(int); };
+      |                                          ^
+sema2-unexpanded-packs-ill-formed.cpp:56:68: error: partial specialization contains unexpanded parameter pack 'T' [temp.variadic]
+   56 | template<class T, class...U> struct i1; template<class...T> struct i1<T> {};
+      |                                                                    ^
+sema2-unexpanded-packs-ill-formed.cpp:57:29: error: initializer contains unexpanded parameter pack 'T' [temp.variadic]
+   57 | template<class...T> int v = sizeof(T);
+      |                             ^
+sema2-unexpanded-packs-ill-formed.cpp:58:23: error: declaration type contains unexpanded parameter pack 'T' [temp.variadic]
+   58 | template<class...T> T v2;
+      |                       ^
+sema2-unexpanded-packs-ill-formed.cpp:59:43: error: requires clause contains unexpanded parameter pack 'T' [temp.variadic]
+   59 | template<class...T> concept C = sizeof(T) > 1;
+      |                                           ^
+sema2-unexpanded-packs-ill-formed.cpp:60:26: error: declaration type contains unexpanded parameter pack 'T' [temp.variadic]
+   60 | template<class...T> void i2(One<T> x);
+      |                          ^
+sema2-unexpanded-packs-ill-formed.cpp:61:53: error: expression contains unexpanded parameter pack 'x' [temp.variadic]
+   61 | template<class...T> void i3() { swallow([](T...x) { swallow(x); }); }
+      |                                                     ^
+sema2-unexpanded-packs-ill-formed.cpp:62:58: error: expression contains unexpanded parameter packs 't' and 'u' [temp.variadic]
+   62 | template<class...T, class...U> void g4(T...t, U...u) { t + u; }
+      |                                                          ^
+sema2-unexpanded-packs-ill-formed.cpp:64:56: error: expression contains unexpanded parameter pack 'x' [temp.variadic]
+   64 | template<class...T> void a(T...t) { sw([&](auto...x) { sw(x); }...); }
+      |                                                        ^
+sema2-unexpanded-packs-ill-formed.cpp:70:37: error: expression contains unexpanded parameter pack 't' [temp.variadic]
+   70 | template<class...T> void e(T...t) { sw([&] { return [=] { return t; }(); }()); }
+      |                                     ^
+sema2-unexpanded-packs-ill-formed.cpp:71:60: error: expression contains unexpanded parameter pack 'x' [temp.variadic]
+   71 | template<class...T> void h(T...t) { sw([...x = t] { return x; }); }
+      |                                                            ^
+sema2-unexpanded-packs-ill-formed.cpp:73:64: error: pack expansion does not contain any unexpanded parameter packs [temp.variadic]
+   73 | template<class...T> void j(T...t) { sw([&] { return ({ t; }); }...); }
+      |                                                                ^
+63 errors generated.

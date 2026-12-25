@@ -42,6 +42,42 @@ ValueEntry *value_table_lookup(State *state, const ValueEntry *x)
     }
 }
 
+void debug_values_widen(const State *state, uint32_t v)
+{
+    vir::Function *f = state->f;
+
+    for (uint32_t i = 0; i < f->debug_value_count; i++)
+        if (f->debug_values[i].value &&
+            state->resolve(f->debug_values[i].value) == v)
+            f->debug_values[i].constant.flags |= vir::VIR_DEBUG_VALUE_LOW32;
+}
+
+void debug_values_narrow(const State *state, uint32_t v)
+{
+    vir::Function *f = state->f;
+
+    for (uint32_t i = 0; i < f->debug_value_count; i++) {
+        vir::DebugValue &d = f->debug_values[i];
+
+        if (d.value && state->resolve(d.value) == v &&
+            !(d.constant.flags & vir::VIR_DEBUG_VALUE_LOW32))
+            d.value = 0;
+    }
+}
+
+void debug_values_forget(const State *state, uint32_t v)
+{
+    vir::Function *f = state->f;
+
+    /* (a debug value may name one that v replaced) */
+    for (uint32_t i = 0; i < f->debug_value_count; i++) {
+        uint32_t &value = f->debug_values[i].value;
+
+        if (value && state->resolve(value) == v)
+            value = 0;
+    }
+}
+
 namespace
 {
 
@@ -101,6 +137,63 @@ bool load_from_store_rewrite(State *state, uint32_t q, uint32_t v)
     else
         return false;
     use_count_decrement(state, in.a), use_count_increment(state, v);
+    return true;
+}
+
+/* load q through an address that a select chose, `*(c ? p : q)`, where both *p and *q are known: the
+   choice of the two values (std::min's and std::max's, which hand on references).  Floats only
+   where c compares the two: then it is a minimum or a maximum, else it would be a branch. */
+bool chosen_load_rewrite(State *state, uint32_t q)
+{
+    vir::Function *f = state->f;
+    const vir::Insn in = f->insns[q];
+    Address address = {};
+
+    address_decompose(state, in.a, &address);
+    if (address.slot || state->is_constant(address.base) ||
+        f->insns[address.base].op != vir::Op::Select)
+        return false;
+    const vir::Insn choice = f->insns[address.base];
+    std::array<uint32_t, 2> values = {choice.b, choice.c};
+
+    for (uint32_t &side : values) {
+        Address known = {};
+        bool ok = false;
+
+        address_decompose(state, side, &known);
+        known.off = static_cast<int64_t>(static_cast<uint64_t>(known.off) +
+                                         static_cast<uint64_t>(address.off));
+        if (known.off <= -FAR_LOAD_OFFSET_MAX ||
+            known.off >= FAR_LOAD_OFFSET_MAX)
+            return false;
+        const ValueEntry *entry = far_load_find(state, q, &known, &ok);
+        if (!ok)
+            return false;
+        side = state->resolve(entry->value);
+        if (f->insns[side].type != in.type)
+            return false;
+    }
+    const uint32_t condition = state->resolve(choice.a);
+    const vir::Insn &compare = f->insns[condition];
+    if (in.type != vir::Type::I32 && in.type != vir::Type::I64 &&
+        in.type != vir::Type::Ptr) {
+        const uint32_t a = state->resolve(compare.a),
+                       b = state->resolve(compare.b);
+
+        if (compare.op != vir::Op::Fcmp ||
+            !((a == values[0] && b == values[1]) ||
+              (a == values[1] && b == values[0])))
+            return false;
+    }
+    f->insns[q] = {.op = vir::Op::Select,
+                   .type = in.type,
+                   .a = condition,
+                   .b = values[0],
+                   .c = values[1]};
+    use_count_decrement(state, in.a);
+    use_count_increment(state, condition);
+    use_count_increment(state, values[0]);
+    use_count_increment(state, values[1]);
     return true;
 }
 
@@ -228,32 +321,18 @@ void zero_memset_remember(State *state, uint32_t q)
 ValueEntry pure_key(const State *state, uint32_t q)
 {
     vir::Insn in = state->f->insns[q];
-    /* x86-64: index arithmetic from a dominating block is reused (the same address also lets
-       the numbering of loads see it) */
-    uint32_t generation = state->block;
+    /* a value of a dominating block is reused: every operation but a comparison, which is
+       tested where it is made (its flags are gone in another block, and it would be made a
+       value).  arm64's integers stay in their block */
+    uint32_t generation = 0;
+    const bool floating = vir::opcode_info(in.op).effects & vir::VirEffectF;
 
-    if (state->x64 && (in.type == vir::Type::I32 || in.type == vir::Type::I64 ||
-                       in.type == vir::Type::Ptr)) {
-        switch (in.op) {
-        case vir::Op::Ext:
-        case vir::Op::Trunc:
-        case vir::Op::Shl:
-        case vir::Op::Lshr:
-        case vir::Op::Mul:
-        case vir::Op::Add:
-        case vir::Op::Ptradd:
-        case vir::Op::P2i:
-        case vir::Op::I2p:
-            generation = 0;
-            break;
-        default:
-            break;
-        }
-    }
-    /* (a floating-point operation reads the environment, which only a write (a call, a store
-       through a pointer) may change: the same operation before the next write is one value,
-       as clang's IR does at the default environment) */
-    if (vir::opcode_info(in.op).effects & vir::VirEffectF)
+    if (in.op == vir::Op::Icmp || in.op == vir::Op::Fcmp ||
+        (!state->x64 && !floating))
+        generation = state->block;
+    /* (SPEC-vir.md 7.3: a floating-point operation reads an environment that only a write, a
+       call or a store through a pointer, may change, where the function says so) */
+    if (floating && (state->f->flags & vir::VirFunctionFlagFenv))
         generation = state->memory_generation;
     ValueEntry key = {.opcode = in.op,
                       .type = in.type,
@@ -432,6 +511,7 @@ Step insn_number(State *state, uint32_t q)
                 VIR_INSN_FLAG_WIDTH_LOG2(f->insns[x].flags) == 2 &&
                 !(f->insns[x].flags & vir::VirInsnFlagVol) &&
                 state->use_counts[x] == 1) {
+                debug_values_narrow(state, x);
                 f->insns[x].type = vir::Type::I32;
                 f->insns[x].flags &= ~vir::VirInsnFlagMs;
                 value_forward(state, q, x);
@@ -509,6 +589,7 @@ Step insn_number(State *state, uint32_t q)
                 VIR_INSN_FLAG_WIDTH_LOG2(f->insns[x].flags) == 2 &&
                 !(f->insns[x].flags & vir::VirInsnFlagVol) &&
                 state->use_counts[x] == 1) {
+                debug_values_widen(state, x);
                 f->insns[x].type = vir::Type::I64;
                 f->insns[x].flags = (f->insns[x].flags & ~vir::VirInsnFlagMs) |
                                     (f->insns[q].flags & vir::VirInsnFlagMs);
@@ -586,6 +667,13 @@ Step insn_number(State *state, uint32_t q)
     vir::Op op = f->insns[q].op;
     uint32_t eff = vir::opcode_info(op).effects;
 
+    if (op == vir::Op::Store && !slot_is_pinned(f, f->insns[q].a) &&
+        store_is_of_loaded(state, q)) {
+        use_count_decrement(state, f->insns[q].a);
+        use_count_decrement(state, f->insns[q].b);
+        f->insns[q] = vir::Insn{.op = vir::Op::Nop, .type = vir::Type::Void};
+        return Step::Next;
+    }
     if (vir::alias::may_write(op)) {
         vir::alias::SlotRange written;
 
@@ -622,6 +710,9 @@ Step insn_number(State *state, uint32_t q)
             value_forward(state, q, literal);
             return Step::Next;
         }
+        /* (before q's own lookup, whose empty slot another lookup would take) */
+        if (state->positions[q] && chosen_load_rewrite(state, q))
+            return Step::Again;
         key = {.opcode = vir::Op::Load,
                .type = load_key_type(in.type),
                .flags =
@@ -650,11 +741,12 @@ Step insn_number(State *state, uint32_t q)
             if (v && load_from_store_rewrite(state, q, state->resolve(v)))
                 return Step::Again;
         }
-    } else if ((eff &
-                static_cast<uint32_t>(~(vir::VirEffectUf | vir::VirEffectF))) ==
-                   vir::VirEffectP &&
-               op != vir::Op::Bparam && op != vir::Op::Param &&
-               op != vir::Op::Proj) {
+    } else if (((eff & static_cast<uint32_t>(
+                           ~(vir::VirEffectUf | vir::VirEffectF))) ==
+                    vir::VirEffectP &&
+                op != vir::Op::Bparam && op != vir::Op::Param &&
+                op != vir::Op::Proj) ||
+               vir::division_is_pure(f, f->insns[q])) {
         key = pure_key(state, q);
     } else {
         return Step::Next;
@@ -730,19 +822,66 @@ Step insn_number(State *state, uint32_t q)
     return Step::Next;
 }
 
+/* q in block b reads a compare that a branch above b decided: it reads 0 or 1.  Mostly the branch
+   alone needs the compare then, and the CPU's flags are enough */
+void decided_compares_fold(State *state, uint32_t b, uint32_t q)
+{
+    vir::Function *f = state->f;
+    vir::OperandIterator it = {};
+
+    if (!state->compares_shared)
+        return;
+    vir::operand_iterator_init(&it, f, &f->insns[q], false);
+    for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));) {
+        const uint32_t v = state->resolve(*o);
+        const vir::Insn &compare = f->insns[v];
+        int64_t k = 0;
+
+        /* (one of this block: numbering it asked already) */
+        if ((compare.op != vir::Op::Icmp && compare.op != vir::Op::Fcmp) ||
+            state->block_of[v] == b)
+            continue;
+        int decided = dominating_comparison(state, b, v, 1, 0);
+        if (decided < 0 && compare.op == vir::Op::Icmp &&
+            value_integer_constant(state, state->resolve(compare.b), &k))
+            decided = dominating_comparison(state, b, state->resolve(compare.a),
+                                            compare.flags & 15, k);
+        if (decided < 0)
+            continue;
+        const uint32_t constant =
+            constant_integer(state, f->insns[v].type, decided);
+        if (!constant)
+            return;
+        use_count_decrement(state, v);
+        *o = constant;
+        state->reordered[b] =
+            1; /* (an argument is no field of the instruction) */
+    }
+}
+
 } // namespace
 
 /* the block's instructions, rewritten and numbered (the table holds what its dominators
    computed) */
 void block_values_number(State *state, uint32_t b)
 {
+    const uint32_t t = vir::block_terminator(state->f, b);
     state->block_entry_first = state->value_entry_count;
     for (uint32_t q = state->first[b]; q; q = state->next[q]) {
         if (state->resolve(q) != q)
             continue;
+        if (!state->constants_only)
+            decided_compares_fold(state, b, q);
         while (insn_number(state, q) == Step::Again)
             ;
+        const vir::Op op = state->f->insns[q].op;
+        if ((op == vir::Op::Icmp || op == vir::Op::Fcmp) &&
+            (state->resolve(q) != q || state->use_counts[q] > 1 ||
+             state->f->insns[t].a != q))
+            state->compares_shared = true;
     }
+    if (t && !state->constants_only)
+        decided_compares_fold(state, b, t);
 }
 
 } // namespace vir::simplify

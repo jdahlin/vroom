@@ -1,0 +1,20 @@
+; FORMAT: diff
+-; PASSES: canon,row-offsets
+-; CHANGES: no
+-; the sum is no displacement of 32 bits
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> int
+-func @f %s {
++sig %s0 = (int, int) -> int
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = param 1.0
+  v2:ptr = ptradd v0, 2147483640
+  v3:ptr = ptradd v2, v1
+  v4:ptr = ptradd v3, 8
+  v5:i64 = load.8u v4
+  ret v5
+}

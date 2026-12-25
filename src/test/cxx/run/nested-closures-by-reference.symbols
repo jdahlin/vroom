@@ -1,0 +1,13 @@
+_Z7closureP4FourPKS_f global
+_ZL3allf local
+_ZL4fourDv4_f local
+_ZL4laneRK4Fouri local
+_ZL4plusRK4FourS1_ local
+_ZL5timesRK4FourS1_ local
+_ZL6vectorRK4Four local
+_ZL8expectedPK4Fourfi local
+_ZNK3TwoixEi weak comdat
+_ZNK4FourixEi weak comdat
+_ZZ7closureP4FourPKS_fENK3$_0clERS1_S4_S4_ local
+_ZZZ7closureP4FourPKS_fENK3$_0clERS1_S4_S4_ENKUlS4_E_clES4_ local
+main global

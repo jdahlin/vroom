@@ -116,7 +116,8 @@ bool SemanticAnalysis::pointer_to_non_deduced(QualifiedType t) const
 /* [temp.deduct.partial]/12: whether type t may name template tt (a
    template template parameter), as a specialization's template or as a
    template argument; true where this does not look inside */
-bool SemanticAnalysis::may_name_template(QualifiedType t, EntityIndex tt) const
+bool SemanticAnalysis::may_name_template(QualifiedType t,
+                                         sema::TemplateName tt) const
 {
     const struct Type &r = type_table[t.unqualified()];
     switch (r.kind) {
@@ -139,9 +140,10 @@ bool SemanticAnalysis::may_name_template(QualifiedType t, EntityIndex tt) const
         !entity_table[r.entity].instantiation ||
         specialized_template(r.entity) == tt)
         return true;
-    for (uint32_t i = 0; i < specialization_argument_count(r.entity); i++) {
+    for (uint32_t i = 0;
+         i < specialization_argument_count(declared_of(r.entity)); i++) {
         const TemplateArgument &a =
-            specialization_template_argument(r.entity, i);
+            specialization_template_argument(declared_of(r.entity), i);
         if (a.kind != TemplateArgument::KindT::Type ||
             may_name_template(a.type, tt))
             return true;
@@ -165,9 +167,10 @@ bool SemanticAnalysis::orderable(QualifiedType t, bool packs,
             return false;
         if (!entity_table[r.entity].instantiation)
             return false;
-        for (uint32_t i = 0; i < specialization_argument_count(r.entity); i++) {
+        for (uint32_t i = 0;
+             i < specialization_argument_count(declared_of(r.entity)); i++) {
             const TemplateArgument &x =
-                specialization_template_argument(r.entity, i);
+                specialization_template_argument(declared_of(r.entity), i);
             /* a non-type argument that is a value or a non-type parameter
                (deduce_type's TT<i>), not an expression naming parameters
                (a non-deduced context, [temp.deduct.type]/5.3) */
@@ -203,7 +206,7 @@ bool SemanticAnalysis::orderable(QualifiedType t, bool packs,
                    auto ones, and the caller refuses auto against another
                    type; decltype(auto) and a constraint are not ordered) */
                 bool decltype_auto = false;
-                EntityIndex named_concept = EntityIndex();
+                uint32_t named_concept = 0;
                 bool placeholder = contains_placeholder(
                     parameter.type, decltype_auto, named_concept);
                 if (placeholder &&
@@ -543,14 +546,15 @@ bool SemanticAnalysis::function_type_at_least_as_specialized(
  * is replaced by the type referred to", /7 "Remove any top-level
  * cv-qualifiers", and /9 for two references identical after that.
  */
-int SemanticAnalysis::conversion_template_order(EntityIndex t1, EntityIndex t2)
+int SemanticAnalysis::conversion_template_order(sema::TemplateName t1,
+                                                sema::TemplateName t2)
 {
     const FunctionTemplate ft1 =
         function_templates[entity_table[t1].template_record];
     const FunctionTemplate ft2 =
         function_templates[entity_table[t2].template_record];
-    QualifiedType o1 = type_table[entity_table[t1].type.unqualified()].operand;
-    QualifiedType o2 = type_table[entity_table[t2].type.unqualified()].operand;
+    QualifiedType o1 = signature(t1).result();
+    QualifiedType o2 = signature(t2).result();
     Qualifiers cv1 = cv_none, cv2 = cv_none;
     QualifiedType r1 = transformed(type_table, o1, cv1);
     QualifiedType r2 = transformed(type_table, o2, cv2);
@@ -705,7 +709,7 @@ int SemanticAnalysis::function_template_order(TemplateRef f, TemplateRef g,
             if (!template_parameter_form(parameter_node, form))
                 unknown = true;
             else if (dependent_types && form.template_template) {
-                EntityIndex pe = template_parameters_of(t)[i];
+                Optional<sema::Declared> pe = template_parameters_of(t)[i];
                 /* [temp.deduct.type]/8: TT<A> is compared with the other's
                    parameter where that is a template parameter alone or
                    itself a specialization */
@@ -713,7 +717,8 @@ int SemanticAnalysis::function_template_order(TemplateRef f, TemplateRef g,
                 if (x == f)
                     other = g;
                 for (uint32_t k = 0; k < d.parameter_count; k++)
-                    if (may_name_template(types_of[k], pe) &&
+                    if (may_name_template(types_of[k],
+                                          template_name_of(index_of(pe))) &&
                         (f_reversed || g_reversed ||
                          (!template_parameter_alone(other, k) &&
                           !template_specialization_parameter(other, k))))
@@ -724,7 +729,9 @@ int SemanticAnalysis::function_template_order(TemplateRef f, TemplateRef g,
                 if (whole_type && !non_deduced(d.operand) &&
                     !member_of_unknown_specialization(d.operand))
                     template_used =
-                        template_used || may_name_template(d.operand, pe);
+                        template_used ||
+                        may_name_template(d.operand,
+                                          template_name_of(index_of(pe)));
                 if (template_used)
                     unknown = true;
             } else if (dependent_types && !form.type && form.pack)
@@ -927,7 +934,8 @@ int SemanticAnalysis::constraint_subsumption_order(TemplateRef f, TemplateRef g)
  * pattern's, so a name of the enclosing template stands for the same
  * parameter in both and needs no mapping.
  */
-int SemanticAnalysis::member_constraint_order(EntityIndex f, EntityIndex g)
+int SemanticAnalysis::member_constraint_order(sema::Function f,
+                                              sema::Function g)
 {
     SyntaxElement cf(entity_table[f].details().trailing_constraint);
     SyntaxElement cg(entity_table[g].details().trailing_constraint);
@@ -936,7 +944,7 @@ int SemanticAnalysis::member_constraint_order(EntityIndex f, EntityIndex g)
         return 0;
     OwnedArray<uint64_t> a, b;
     OwnedArray<ConstraintBinding> env;
-    EntityIndex scope = entity_table[f].enclosing;
+    const sema::Scope scope = declaring_scope(f);
     disjunctions_expanded = 0;
     constraint_atoms_truncated = false;
     constraint_atoms(first_element(cf.elements(1)), scope, env, a, 0);
@@ -958,10 +966,10 @@ void SemanticAnalysis::function_template_atoms(TemplateRef f,
 {
     specialization_atoms(f.number(), atoms);
     const FunctionTemplate ft = function_templates[f];
-    EntityIndex scope = entity_table[ft.entity].enclosing;
+    sema::Scope scope = declaring_scope(ft.entity);
     OwnedArray<ConstraintBinding> env;
     for (uint32_t i = 0; i < ft.parameter_count; i++) {
-        EntityIndex p = template_parameters_of(ft)[i];
+        Optional<sema::Declared> p = template_parameters_of(ft)[i];
         env.append(
             ConstraintBinding{.name = entity_table[p].name, .value = i + 1});
     }
@@ -986,33 +994,34 @@ void SemanticAnalysis::function_template_atoms(TemplateRef f,
 
 /* the scope the nested-name-specifier q nominates, from scope (its names
    looked up as members, through inline namespaces), scope if unknown */
-EntityIndex SemanticAnalysis::constraint_qualifier(EntityIndex scope,
+sema::Scope SemanticAnalysis::constraint_qualifier(sema::Scope scope,
                                                    SyntaxElement q)
 {
-    EntityIndex from = 0;
+    Optional<sema::Scope> from = {};
     for (SyntaxElement x : q.elements()) {
         if (!x.is_identifier())
             continue;
-        EntityIndex named = 0;
+        Optional<sema::Declared> named = {};
         if (from)
-            named = lookup_qualified(from, tokens.identifier(x.token()),
+            named = lookup_qualified(scope_at(index_of(from)),
+                                     tokens.identifier(x.token()),
                                      LookupFilter::Any)
                         .entity;
         else
             named = constraint_name(scope, x.token());
         if (!named)
             return scope;
-        from = named;
+        from = optional_scope(index_of(named));
     }
     if (!from)
         return scope;
-    return from;
+    return from.value();
 }
 
-EntityIndex SemanticAnalysis::constraint_member_concept(EntityIndex scope,
-                                                        TokenIndex i)
+Optional<sema::Declared>
+SemanticAnalysis::constraint_member_concept(sema::Scope scope, TokenIndex i)
 {
-    EntityIndex e = constraint_concept(scope, i);
+    Optional<sema::Declared> e = constraint_concept(scope, i);
     if (!e)
         e = lookup_qualified(scope, tokens.identifier(i), LookupFilter::Any)
                 .entity;
@@ -1021,7 +1030,7 @@ EntityIndex SemanticAnalysis::constraint_member_concept(EntityIndex scope,
         e = constraint_member(scope, i);
     if (e && concept_of(e))
         return e;
-    return 0;
+    return {};
 }
 
 void SemanticAnalysis::conjoin_atom(OwnedArray<uint64_t> &atoms, uint64_t atom)
@@ -1039,7 +1048,7 @@ void SemanticAnalysis::conjoin_atom(OwnedArray<uint64_t> &atoms, uint64_t atom)
 /* [temp.constr.order]: p subsumes q where each disjunctive clause of p
    holds all the atoms of some clause of q */
 bool SemanticAnalysis::atoms_subsume(const OwnedArray<uint64_t> &p,
-                                     const OwnedArray<uint64_t> &q)
+                                     const OwnedArray<uint64_t> &q) const
 {
     size_t start = 0;
     for (size_t end = 0; end <= p.size(); end++) {
@@ -1054,13 +1063,72 @@ bool SemanticAnalysis::atoms_subsume(const OwnedArray<uint64_t> &p,
             }
             bool found = false;
             for (size_t i = start; i < end; i++)
-                found |= p[i] == q[k];
+                found |= p[i] == q[k] || fold_subsumes(p[i], q[k]);
             all &= found;
         }
         if (!some)
             return false;
         start = end + 1;
     }
+    return true;
+}
+
+/* [temp.constr.order] (C++26): a fold expanded constraint subsumes
+   another of the same fold operator whose pattern its own subsumes */
+bool SemanticAnalysis::fold_subsumes(uint64_t p, uint64_t q) const
+{
+    for (const FoldAtom &a : fold_atoms) {
+        if (a.atom != p)
+            continue;
+        for (const FoldAtom &b : fold_atoms) {
+            if (b.atom != q || a.conjunction != b.conjunction)
+                continue;
+            OwnedArray<uint64_t> first, second;
+            for (uint32_t i = 0; i < a.count; i++)
+                first.append(fold_patterns[a.first + i]);
+            for (uint32_t i = 0; i < b.count; i++)
+                second.append(fold_patterns[b.first + i]);
+            return atoms_subsume(first, second);
+        }
+    }
+    return false;
+}
+
+/* [temp.constr.normal]/1.4 (C++26): a unary fold over && or || is one
+   fold expanded constraint of its pattern's normal form */
+bool SemanticAnalysis::fold_atom(SyntaxElement e, sema::Scope scope,
+                                 const OwnedArray<ConstraintBinding> &env,
+                                 OwnedArray<uint64_t> &atoms, unsigned depth)
+{
+    if (tokens.files.behavior.edition < StandardEdition::Cplusplus26 ||
+        !e.is(SyntaxKind::FoldExpression) || e.size() != 5 || depth >= 32)
+        return false;
+    OwnedArray<SyntaxElement> parts;
+    for (SyntaxElement x : e.elements())
+        parts.append(x);
+    /* ( E op ... ) or ( ... op E ) */
+    const bool left = parts[1].is(PreprocessingOpOrPunc::Ellipsis);
+    size_t written = 1;
+    if (left)
+        written = 3;
+    const bool conjunction =
+        parts[2].is(PreprocessingOpOrPunc::AmpersandAmpersand);
+    if (!conjunction && !parts[2].is(PreprocessingOpOrPunc::BarBar))
+        return false;
+    OwnedArray<uint64_t> pattern;
+    constraint_atoms(parts[written], scope_at(scope), env, pattern, depth + 1);
+    uint64_t atom = 0x84222325cbf29ce4ull;
+    if (conjunction)
+        atom = 0x9ce484222325cbf2ull;
+    for (uint64_t x : pattern)
+        atom = (atom ^ x) * 0x100000001b3ull;
+    fold_atoms.append(FoldAtom{.atom = atom,
+                               .conjunction = conjunction,
+                               .first = fold_patterns.size(),
+                               .count = pattern.size()});
+    for (uint64_t x : pattern)
+        fold_patterns.append(x);
+    conjoin_atom(atoms, atom);
     return true;
 }
 
@@ -1073,7 +1141,7 @@ bool SemanticAnalysis::atoms_subsume(const OwnedArray<uint64_t> &p,
  * disjunctive normal form (clause_end).
  */
 void SemanticAnalysis::constraint_atoms(
-    SyntaxElement e, EntityIndex scope,
+    SyntaxElement e, sema::Scope scope,
     const OwnedArray<ConstraintBinding> &env, OwnedArray<uint64_t> &atoms,
     unsigned depth)
 {
@@ -1111,13 +1179,16 @@ void SemanticAnalysis::constraint_atoms(
             return;
         }
     }
+    if (fold_atom(e, scope, env, atoms, depth))
+        return;
     SyntaxElement id = e;
-    EntityIndex from = scope;
+    Optional<sema::Scope> from = optional_scope(scope);
     while (id.is_node() && !id.is(SyntaxKind::SimpleTemplateId) && id.size()) {
         SyntaxElement last = last_element(id.elements());
         if (id.size() == 2 &&
             first_element(id.elements()).is(SyntaxKind::NestedNameSpecifier)) {
-            from = constraint_qualifier(from, first_element(id.elements()));
+            from = optional_scope(constraint_qualifier(
+                scope_at(index_of(from)), first_element(id.elements())));
         } else if (id.size() != 1) {
             break;
         }
@@ -1125,8 +1196,8 @@ void SemanticAnalysis::constraint_atoms(
     }
     if (id.is(SyntaxKind::SimpleTemplateId) && id.size() >= 4 &&
         first_element(id.elements()).is_token() && depth < 32) {
-        EntityIndex named = constraint_member_concept(
-            from, first_element(id.elements()).token());
+        Optional<sema::Declared> named = constraint_member_concept(
+            scope_at(index_of(from)), first_element(id.elements()).token());
         TemplateRef ct;
         if (named)
             ct = concept_of(named);
@@ -1167,7 +1238,8 @@ void SemanticAnalysis::concept_atoms(TemplateRef ct,
     const FunctionTemplate c = function_templates[ct];
     OwnedArray<ConstraintBinding> env;
     for (uint32_t i = 0; i < c.parameter_count && i < arguments.size(); i++) {
-        EntityIndex p = template_parameter_entities[c.first_parameter + i];
+        Optional<sema::Declared> p =
+            template_parameter_entities[c.first_parameter + i];
         env.append(ConstraintBinding{.name = entity_table[p].name,
                                      .value = arguments[i]});
     }
@@ -1192,7 +1264,7 @@ void SemanticAnalysis::concept_atoms(TemplateRef ct,
                 composite_concept_arguments++;
     }
     constraint_atoms(first_element(c.definition.elements(3)),
-                     entity_table[c.entity].enclosing, env, atoms, depth);
+                     declaring_scope(c.entity), env, atoms, depth);
 }
 
 /* constraint_mapping of a concept's argument; a reference type is
@@ -1214,10 +1286,83 @@ uint64_t SemanticAnalysis::concept_argument_mapping(
     return mapped;
 }
 
-/* the tokens of a, each name env binds replaced by what it stands for */
-uint64_t SemanticAnalysis::constraint_mapping(
-    SyntaxElement a, const OwnedArray<ConstraintBinding> &env) const
+/* whether e names nothing and has a literal: its value is the same wherever
+   it is written */
+bool SemanticAnalysis::only_literals(SyntaxElement e) const
 {
+    if (e.is(SyntaxKind::TypeId))
+        return false;
+    TokenIndex first = 0, end = 0;
+    if (e.is_token()) {
+        first = e.token();
+        end = first + 1;
+    } else {
+        first = e.first_token();
+        end = tree[e.index()].end_token;
+    }
+    bool literal = false;
+    for (TokenIndex t = first; t < end; t++) {
+        if (tokens[t].kind == TokenKind::Identifier)
+            return false;
+        literal |= tokens[t].kind == TokenKind::Literal;
+    }
+    return literal;
+}
+
+/*
+ * [temp.type]/1: template-ids are the same type when their constant template
+ * arguments are equivalent in value, however written: each argument below e
+ * that only_literals, with its value's and type's hash
+ */
+void SemanticAnalysis::literal_arguments(SyntaxElement e,
+                                         OwnedArray<LiteralArgument> &out)
+{
+    if (!e.is_node())
+        return;
+    const bool list = e.is(SyntaxKind::TemplateArgumentList);
+    for (SyntaxElement x : e.elements()) {
+        if (!list || !only_literals(x)) {
+            literal_arguments(x, out);
+            continue;
+        }
+        LiteralArgument one;
+        if (x.is_token()) {
+            one.first = x.token();
+            one.end = one.first + 1;
+        } else {
+            one.first = x.first_token();
+            one.end = tree[x.index()].end_token;
+        }
+        bool known = false;
+        for (const LiteralArgument &k : known_literal_arguments)
+            if (k.first == one.first && k.end == one.end) {
+                out.append(k);
+                known = true;
+                break;
+            }
+        if (known)
+            continue;
+        ScopedValue<unsigned> quiet(diagnostics.suppressed,
+                                    diagnostics.suppressed + 1);
+        ExpressionMeaning m;
+        if (expression(x, m) != AnalysisResult::WellFormed ||
+            m.evaluation != Constness::Constant || !is_integral(m.type))
+            continue;
+        one.hash =
+            (m.value * 0x9e3779b97f4a7c15ull) ^ m.type.unqualified().index();
+        known_literal_arguments.append(one);
+        out.append(one);
+    }
+}
+
+/* the tokens of a, each name env binds replaced by what it stands for, each
+   literal template argument by its value */
+uint64_t
+SemanticAnalysis::constraint_mapping(SyntaxElement a,
+                                     const OwnedArray<ConstraintBinding> &env)
+{
+    OwnedArray<LiteralArgument> literals;
+    literal_arguments(a, literals);
     uint64_t h = 0xcbf29ce484222325ull;
     TokenIndex first = 0, end = 0;
     if (a.is_token()) {
@@ -1230,6 +1375,15 @@ uint64_t SemanticAnalysis::constraint_mapping(
     bool alone = end == first + 1;
     for (TokenIndex t = first; t < end; t++) {
         auto x = static_cast<uint64_t>(tokens[t].kind);
+        bool replaced = false;
+        for (const LiteralArgument &l : literals)
+            if (l.first == t) {
+                h = (h ^ l.hash) * 0x100000001b3ull;
+                t = l.end - 1;
+                replaced = true;
+            }
+        if (replaced)
+            continue;
         if (tokens[t].kind == TokenKind::Identifier) {
             uint32_t name = tokens.identifier(t);
             x = name;
@@ -1253,10 +1407,10 @@ void SemanticAnalysis::specialization_atoms(uint32_t s,
                                             OwnedArray<uint64_t> &atoms)
 {
     const FunctionTemplate ft = function_templates[TemplateRef::from_number(s)];
-    EntityIndex scope = entity_table[ft.entity].enclosing;
+    sema::Scope scope = declaring_scope(ft.entity);
     OwnedArray<ConstraintBinding> env;
     for (uint32_t i = 0; i < ft.parameter_count; i++) {
-        EntityIndex p = template_parameters_of(ft)[i];
+        Optional<sema::Declared> p = template_parameters_of(ft)[i];
         env.append(
             ConstraintBinding{.name = entity_table[p].name, .value = i + 1});
     }
@@ -1269,18 +1423,20 @@ void SemanticAnalysis::specialization_atoms(uint32_t s,
             continue;
         SyntaxElement q = parts.constraint;
         uint32_t at = 0;
-        EntityIndex from = scope;
+        Optional<sema::Scope> from = optional_scope(scope);
         if (!q.is_token() && q.size() >= 2 &&
             first_element(q.elements()).is(SyntaxKind::NestedNameSpecifier)) {
             at = 1;
-            from = constraint_qualifier(from, first_element(q.elements()));
+            from = optional_scope(constraint_qualifier(
+                scope_at(index_of(from)), first_element(q.elements())));
         }
         SyntaxElement name = q;
         if (!q.is_token())
             name = first_element(q.elements(at));
         TemplateRef ct;
         if (name.is_token()) {
-            EntityIndex named = constraint_member_concept(from, name.token());
+            Optional<sema::Declared> named = constraint_member_concept(
+                scope_at(index_of(from)), name.token());
             if (named)
                 ct = concept_of(named);
         }

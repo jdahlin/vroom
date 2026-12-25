@@ -13,6 +13,8 @@
 
 #include "common/buffer.h"
 #include "common/format.h"
+#include "common/int128.h"
+#include <array>
 #include <stdint.h>
 #include <string.h>
 
@@ -104,6 +106,20 @@ class Writer
         if (negative)
             write(Terminal::NNegative);
         number(magnitude);
+    }
+    /* ... of up to 128 bits */
+    void value_number(bool negative, common::UInt128 magnitude)
+    {
+        if (negative)
+            write(Terminal::NNegative);
+        std::array<char, 40> digits{};
+        size_t at = digits.size();
+        do {
+            digits[--at] =
+                static_cast<char>('0' + static_cast<int>(magnitude % 10));
+            magnitude /= 10;
+        } while (magnitude);
+        common::buffer_append(out, digits.data() + at, digits.size() - at);
     }
     void signed_number(int64_t n)
     {

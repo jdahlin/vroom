@@ -1,4 +1,4 @@
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 /* [dcl.init.list]/6, [class.temporary]/6: the backing array of a static
    std::initializer_list lives as long as the list, and its elements with
    destructors are destroyed at exit ([basic.start.term]). */

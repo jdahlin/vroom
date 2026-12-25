@@ -1,6 +1,6 @@
 /* D8.5: -Wuninitialized follows #pragma clang diagnostic (the flag state is asked per
    function then, not once per TU) */
-/* diag-flags: -Wno-uninitialized */
+//% flags -Wno-uninitialized
 int off(void) { int x; return x; }
 #pragma clang diagnostic push
 #pragma clang diagnostic warning "-Wuninitialized"

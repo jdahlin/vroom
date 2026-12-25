@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [abi:expressions]: a call of an overloaded static member function of a non-template class in a requirement, Utils::ToMaybeLocal(v): Xcl sr5UtilsE12ToMaybeLocal fL0p_ E (V8 EnterV8InternalScope::EscapeMaybe). */
 namespace v8 {
 struct H1 {}; struct H2 {};

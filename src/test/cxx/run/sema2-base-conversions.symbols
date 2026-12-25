@@ -1,0 +1,8 @@
+_Z10read_b_ptrPK1B global
+_Z4pickRK1B global
+_Z4pickRK1C global
+_Z5set_bR1Bi global
+_Z6read_bRK1B global
+_Z7is_nullPK1B global
+_ZNK1B3getEv weak comdat
+main global

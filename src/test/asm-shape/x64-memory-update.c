@@ -1,6 +1,6 @@
 /* `x = *p; x op= y; *p = x` with the load and the result used once is one instruction on memory:
  * zlib's `s->strstart++`, `s->lookahead--` and `s->dyn_ltree[lc].Freq++` (the store's address is
- * its own clone of the load's pointer addition: address-clone.cpp).  Read-modify-write is
+ * its own clone of the load's pointer addition: address-clone.cpp, and the array's place in the struct its displacement: row-offsets.cpp).  Read-modify-write is
  * X64OpRmw; a volatile access stays a load and a store.
  *
  * TARGET: x86_64-linux-gnu
@@ -8,7 +8,7 @@
  * MATCH: bump: \tsubq\t\$1, 8\(%rdi\)
  * MATCH: bump: \taddw\t\$3, 16\(%rdi\)
  * NO-MATCH: bump: \tleal
- * MATCH: tally: \taddw\t\$1, \(%r
+ * MATCH: tally: \taddw\t\$1, 18\(%rdi,%r
  * NO-MATCH: tally: \tmovzwl
  * MATCH: mask: \torl\t%esi, \(%rdi\)
  * MATCH: byte: \taddb\t%sil, \(%rdi\)

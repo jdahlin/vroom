@@ -7,10 +7,11 @@
  *   batch     several files in one `v++ --batch -j 4`, some invalid: exit 1
  *   batch-ok  the same, all valid: exit 0
  * A signal, a timeout, vcc's internal-error status or a sanitizer report is a failure.  Cases compile in this process,
- * on the pool (a crash ends the run); --isolate runs each in a process of its own, as the batch, closed-stdout
+ * on the pool (a crash ends the run); --isolate runs each in a process of its own, as the batch, closed-stdout, budget
  * and address-space cases always are.
  */
 #include "check.h"
+#include "collector.h"
 #include "collect.h"
 #include "port/tree.h"
 #include "regex.h"
@@ -41,16 +42,22 @@ struct StressCase {
     const char *pattern;
     int budget_seconds;
     bool closed_stdout;
-    long address_space;
+    long address_space; /* bytes, or every_address_space */
     const char *main_file;
 };
+
+/* the case runs under many limits, from the least v++ starts under to 64 MB:
+   16 KB apart where start-up runs out of space, then a megabyte */
+constexpr long every_address_space = -1;
+constexpr long megabyte = 1L << 20;
+constexpr long fine_step = 16L << 10;
 
 constexpr int internal_error_status = 70;
 /* a sanitizer build (src-asan, src-tsan) is 2-20x slower */
 int timeout_seconds = 60;
 bool isolate_all = false; /* --isolate */
 
-constexpr std::array<StressCase, 48> table = {{
+constexpr std::array<StressCase, 54> table = {{
     {.name = "paren-200k",
      .expect = Expect::Error,
      .args = "",
@@ -159,6 +166,22 @@ constexpr std::array<StressCase, 48> table = {{
      .expect = Expect::Any,
      .args = "",
      .pattern = nullptr,
+     .budget_seconds = 0,
+     .closed_stdout = false,
+     .address_space = 0,
+     .main_file = "a.c"},
+    {.name = "pp-if-parens-200k-preprocess",
+     .expect = Expect::Error,
+     .args = "-E",
+     .pattern = "nested too deeply",
+     .budget_seconds = 0,
+     .closed_stdout = false,
+     .address_space = 0,
+     .main_file = "a.c"},
+    {.name = "pp-embed-limit-parens-200k",
+     .expect = Expect::Error,
+     .args = "-std=c23 -E",
+     .pattern = "nested too deeply",
      .budget_seconds = 0,
      .closed_stdout = false,
      .address_space = 0,
@@ -307,6 +330,14 @@ constexpr std::array<StressCase, 48> table = {{
      .closed_stdout = false,
      .address_space = 0,
      .main_file = "a.S"},
+    {.name = "asm-x86-branches-1500k",
+     .expect = Expect::Ok,
+     .args = "--target=x86_64-linux-gnu",
+     .pattern = nullptr,
+     .budget_seconds = 0,
+     .closed_stdout = false,
+     .address_space = 0,
+     .main_file = "a.s"},
     {.name = "asm-macro-recursion",
      .expect = Expect::Error,
      .args = "",
@@ -339,6 +370,30 @@ constexpr std::array<StressCase, 48> table = {{
      .closed_stdout = false,
      .address_space = 0,
      .main_file = "a.s"},
+    {.name = "parameters-30k",
+     .expect = Expect::Ok,
+     .args = "--target=x86_64-linux-gnu -std=c++20 -fsema2",
+     .pattern = nullptr,
+     .budget_seconds = 3,
+     .closed_stdout = false,
+     .address_space = 0,
+     .main_file = "a.cpp"},
+    {.name = "spill-slots-16k",
+     .expect = Expect::Ok,
+     .args = "--target=x86_64-linux-gnu -O0",
+     .pattern = nullptr,
+     .budget_seconds = 3,
+     .closed_stdout = false,
+     .address_space = 0,
+     .main_file = "a.c"},
+    {.name = "locals-120k",
+     .expect = Expect::Ok,
+     .args = "--target=x86_64-linux-gnu -O0",
+     .pattern = nullptr,
+     .budget_seconds = 3,
+     .closed_stdout = false,
+     .address_space = 0,
+     .main_file = "a.c"},
     {.name = "errors-40k",
      .expect = Expect::Error,
      .args = "-ferror-limit=0",
@@ -403,13 +458,13 @@ constexpr std::array<StressCase, 48> table = {{
      .closed_stdout = false,
      .address_space = 64L << 20,
      .main_file = "a.c"},
-    {.name = "cxx-address-space-25M",
+    {.name = "cxx-address-space-every",
      .expect = Expect::Error,
      .args = "-x c++",
      .pattern = "out of (memory|address space)|Cannot allocate memory",
      .budget_seconds = 0,
      .closed_stdout = false,
-     .address_space = 25L << 20,
+     .address_space = every_address_space,
      .main_file = "a.cpp"},
     {.name = "cxx-asm-clobber-x99-only",
      .expect = Expect::Error,
@@ -575,7 +630,12 @@ void generate(const StressCase &c, const char *dir, const char *root)
         t.add("int x;");
         t.repeat("} x;", 100000);
         t.add("\n");
-    } else if (!strcmp(name, "pp-if-parens-200k")) {
+    } else if (!strcmp(name, "pp-embed-limit-parens-200k")) {
+        t.add("int x[] = {\n#embed __FILE__ limit(");
+        nest(t, "(", ")", 200000, "1");
+        t.add(")\n};\n");
+    } else if (!strcmp(name, "pp-if-parens-200k") ||
+               !strcmp(name, "pp-if-parens-200k-preprocess")) {
         t.add("#if ");
         nest(t, "(", ")", 200000, "1");
         t.add("\nint x;\n#endif\n");
@@ -652,6 +712,9 @@ void generate(const StressCase &c, const char *dir, const char *root)
         t.add(".rept 200000000\nnop\n.endr\n");
     } else if (!strcmp(name, "asm-space-512G")) {
         t.add(".space 0x7fffffffff\n");
+    } else if (!strcmp(name, "asm-x86-branches-1500k")) {
+        /* each branch closes a fragment: more than the object's old 1M */
+        t.add(".rept 1500000\njmp 1f\n1:\n.endr\n");
     } else if (!strcmp(name, "asm-macro-recursion")) {
         t.add(".macro m\nm\n.endm\nm\n");
     } else if (!strcmp(name, "asm-x86-high-byte-rex-reg")) {
@@ -660,6 +723,24 @@ void generate(const StressCase &c, const char *dir, const char *root)
         t.add("movzbq %ah,%rax\n");
     } else if (!strcmp(name, "asm-x86-high-byte-rex-base")) {
         t.add("addb %ch,(%r9)\n");
+    } else if (!strcmp(name, "parameters-30k")) {
+        /* (each one's place once found by going over those before it) */
+        t.add("int f(int a");
+        for (int i = 0; i < 30000; i++)
+            t.addf(", int a%d", i);
+        t.add(") { return a29999; }\n");
+    } else if (!strcmp(name, "spill-slots-16k")) {
+        /* (parameters all live at once, each in a spill slot of its own) */
+        t.add("int f(int a");
+        for (int i = 0; i < 16383; i++)
+            t.addf(", int a%d", i);
+        t.add(") { return a16382; }\n");
+    } else if (!strcmp(name, "locals-120k")) {
+        /* (each one's place in the frame once compared with all before it: 11 s, now 0.2 s) */
+        t.add("int f(int n) {\n");
+        for (int i = 0; i < 120000; i++)
+            t.addf("int a%d = n;\n", i);
+        t.add("return a119999; }\n");
     } else if (!strcmp(name, "errors-40k")) {
         t.add("int counter;\n");
         for (int i = 0; i < 40000; i++)
@@ -738,7 +819,8 @@ bool is_batch(const StressCase &c)
 struct RunResult {
     int status = 0; /* exit status; 128 + signal; -1 timeout */
     char *output = nullptr;
-    double seconds = 0;
+    /* its own, however busy the machine is */
+    double cpu_seconds = 0;
 };
 
 double now()
@@ -808,10 +890,15 @@ RunResult process_run(char **argv, const char *cwd,
     }
     close(pipe_fds[0]);
     int status = 0;
-    waitpid(pid, &status, 0);
+    rusage used = {};
+    wait4(pid, &status, 0, &used);
     text[length] = 0;
     result.output = text;
-    result.seconds = now() - started;
+    /* (the system's part too: page faults are the program's) */
+    result.cpu_seconds =
+        static_cast<double>(used.ru_utime.tv_sec + used.ru_stime.tv_sec) +
+        static_cast<double>(used.ru_utime.tv_usec + used.ru_stime.tv_usec) *
+            1e-6;
     if (timed_out) {
         result.status = -1;
     } else if (WIFEXITED(status)) {
@@ -820,6 +907,23 @@ RunResult process_run(char **argv, const char *cwd,
         result.status = 128 + WTERMSIG(status);
     }
     return result;
+}
+
+/* the least address space, in steps above `from`, `program` starts in: less,
+   and the kernel or the loader ends it before main */
+long starting_space(char *program, const char *dir, long from, long step)
+{
+    std::array<char *, 3> argv = {program, const_cast<char *>("--version"),
+                                  nullptr};
+    long limit = from;
+    for (int status = -1; status != 0 && limit < 64 * megabyte;) {
+        limit += step;
+        RunResult r =
+            process_run(argv.data(), dir, nullptr, nullptr, false, limit);
+        status = r.status;
+        free(r.output);
+    }
+    return limit;
 }
 
 bool crashed(int status, const char *err)
@@ -846,12 +950,27 @@ char *first_line(const char *err)
     return text_dup("");
 }
 
+/* the fixture: the checkout and the directory of v++ (the one this vtest is in) */
 struct StressContext {
     char *root = nullptr, *build = nullptr;
-    CheckCases cases = {};
 };
 
-StressContext stress_context;
+Host suite_host;
+FixtureRef<StressContext> workspace;
+
+const char *workspace_up(FixtureFrame &, StressContext &c)
+{
+    c.root = text_dup(suite_host.source_root);
+    std::array<char, PATH_MAX> self = {};
+    ssize_t length = port::process_executable(self.data(), self.size());
+    if (length > 0) {
+        char *slash = strrchr(self.data(), '/');
+        if (slash)
+            *slash = 0;
+    }
+    c.build = text_dup(self.data());
+    return nullptr;
+}
 
 /* the argv of one compile */
 void arguments_build(const StressCase &c, const char *program, const char *dir,
@@ -884,10 +1003,74 @@ void arguments_build(const StressCase &c, const char *program, const char *dir,
     argv->add() = text_dup(c.main_file);
 }
 
-char *judge_stress(void *context, int index)
+/* what is wrong with how a run of the case ended; none: nullptr */
+char *outcome_problem(const StressCase &c, int status, const char *err)
 {
-    auto *ctx = static_cast<StressContext *>(context);
-    char *full = text_dup(ctx->cases.names[index]); /* MODE/NAME */
+    char *problem = nullptr;
+    if (status == -1)
+        problem = text_format("timeout after %d s", timeout_seconds);
+    else if (crashed(status, err))
+        problem = text_format("crash: status %d: %s", status, err);
+    else if (c.expect == Expect::Batch && status != 1)
+        problem = text_format("status %d, want 1", status);
+    else if (c.expect == Expect::BatchOk && status != 0)
+        problem = text_format("status %d, want 0: %s", status, err);
+    else if (c.expect == Expect::Ok && status != 0)
+        problem = text_format("rejected valid input: status %d: %s", status,
+                              first_line(err));
+    else if (c.expect == Expect::Error || c.expect == Expect::Any) {
+        if (status == 0 && c.expect == Expect::Error) {
+            problem = text_dup("accepted, want an error");
+        } else if (status != 0) {
+            if (!strstr(err, "error"))
+                problem = text_format("status %d without a diagnostic", status);
+            else if (c.pattern) {
+                const char *why = nullptr;
+                Regex *r = regex_compile(c.pattern, &why);
+                if (r && !regex_search(r, err, strlen(err)))
+                    problem = text_format("diagnostic does not match /%s/: %s",
+                                          c.pattern, first_line(err));
+            }
+        }
+    }
+    return problem;
+}
+
+/* the case under each limit of every_address_space: a run compiles, or fails as
+   the case expects; and some do fail */
+char *every_limit_problem(const StressCase &c, char *program, char **argv,
+                          const char *dir)
+{
+    long most = starting_space(program, dir, 0, megabyte);
+    long limit =
+        starting_space(program, dir, most - megabyte, fine_step) + fine_step;
+    long fine_until = limit + 6 * megabyte;
+    int failures = 0;
+    char *problem = nullptr;
+    while (limit <= 64 * megabyte && !problem) {
+        RunResult r =
+            process_run(argv, dir, nullptr, nullptr, c.closed_stdout, limit);
+        if (r.status != 0) {
+            failures++;
+            problem = outcome_problem(c, r.status, r.output);
+        }
+        if (problem)
+            fprintf(stderr, "stress: under a limit of %ld KB\n", limit / 1024);
+        free(r.output);
+        if (limit < fine_until)
+            limit += fine_step;
+        else
+            limit += megabyte;
+    }
+    if (!problem && !failures)
+        problem = text_dup("no limit was too small");
+    return problem;
+}
+
+char *judge_stress(void *, const Instance &instance)
+{
+    const StressContext *ctx = &instance.get(workspace);
+    char *full = text_dup(instance.test); /* MODE/NAME */
     char *slash = strchr(full, '/');
     *slash = 0;
     const StressCase *found = nullptr;
@@ -947,54 +1130,33 @@ char *judge_stress(void *context, int index)
         RunResult r = process_run(argv.data(), dir, nullptr, nullptr, false, 0);
         status = r.status;
         err = r.output;
-        seconds = r.seconds;
+        seconds = r.cpu_seconds;
     } else {
         Array<char *> argv;
         arguments_build(c, program, dir, &argv);
-        if (c.closed_stdout || c.address_space || isolate_all ||
-            !strcmp(c.name, "idents-7M") || !strcmp(c.args, "@INCLUDE_DIRS")) {
+        if (c.closed_stdout || c.address_space || c.budget_seconds ||
+            isolate_all || !strcmp(c.name, "idents-7M") ||
+            !strcmp(c.args, "@INCLUDE_DIRS")) {
             /* (a closed descriptor or an address-space limit belongs to a process of its own, as do
                idents-7M, which fills the identifier table every job shares, and 5000 arguments; VTEST_ISOLATE=1: every case does,
-               so a crash is one failed case, not the run) */
+               so a crash is one failed case, not the run; a budget is of the case's own CPU time) */
             argv.add() = nullptr;
-            RunResult r = process_run(argv.v, dir, nullptr, nullptr,
-                                      c.closed_stdout, c.address_space);
-            status = r.status;
-            err = r.output;
-            seconds = r.seconds;
+            if (c.address_space == every_address_space) {
+                problem = every_limit_problem(c, vxx, argv.v, dir);
+            } else {
+                RunResult r = process_run(argv.v, dir, nullptr, nullptr,
+                                          c.closed_stdout, c.address_space);
+                status = r.status;
+                err = r.output;
+                seconds = r.cpu_seconds;
+            }
         } else {
             /* in this process, on the pool: a crash is a failure of the whole run */
-            double started = now();
             status = compile_capture(dir, argv.v + 1, argv.n - 1, &err);
-            seconds = now() - started;
         }
     }
-    if (status == -1)
-        problem = text_format("timeout after %d s", timeout_seconds);
-    else if (crashed(status, err))
-        problem = text_format("crash: status %d: %s", status, err);
-    else if (c.expect == Expect::Batch && status != 1)
-        problem = text_format("status %d, want 1", status);
-    else if (c.expect == Expect::BatchOk && status != 0)
-        problem = text_format("status %d, want 0: %s", status, err);
-    else if (c.expect == Expect::Ok && status != 0)
-        problem = text_format("rejected valid input: status %d: %s", status,
-                              first_line(err));
-    else if (c.expect == Expect::Error || c.expect == Expect::Any) {
-        if (status == 0 && c.expect == Expect::Error) {
-            problem = text_dup("accepted, want an error");
-        } else if (status != 0) {
-            if (!strstr(err, "error"))
-                problem = text_format("status %d without a diagnostic", status);
-            else if (c.pattern) {
-                const char *why = nullptr;
-                Regex *r = regex_compile(c.pattern, &why);
-                if (r && !regex_search(r, err, strlen(err)))
-                    problem = text_format("diagnostic does not match /%s/: %s",
-                                          c.pattern, first_line(err));
-            }
-        }
-    }
+    if (c.address_space != every_address_space)
+        problem = outcome_problem(c, status, err);
     if (!problem) {
         char **left = nullptr;
         if (directory_names(dir, ".tmp", &left) > 0)
@@ -1002,7 +1164,8 @@ char *judge_stress(void *context, int index)
     }
     if (!problem && c.budget_seconds && timeout_seconds == 60 &&
         seconds > c.budget_seconds)
-        problem = text_format("%.1f s, budget %d s", seconds, c.budget_seconds);
+        problem = text_format("%.1f s of CPU, budget %d s", seconds,
+                              c.budget_seconds);
     if (!port::tree_remove(dir))
         fprintf(stderr, "cannot remove %s\n", dir);
     return problem;
@@ -1010,9 +1173,11 @@ char *judge_stress(void *context, int index)
 
 int run_stress(const Host &h, const Options &o)
 {
-    stress_context.cases.suite = "stress";
     isolate_all = o.isolate;
-    stress_context.root = text_dup(h.source_root);
+    suite_host = h;
+    Collector collector;
+    workspace = collector.fixtures().add<StressContext, workspace_up>(
+        "workspace", FixtureSuite);
     std::array<char, PATH_MAX> self = {};
     ssize_t length = port::process_executable(self.data(), self.size());
     if (length > 0) {
@@ -1020,7 +1185,6 @@ int run_stress(const Host &h, const Options &o)
         if (slash)
             *slash = 0;
     }
-    stress_context.build = text_dup(self.data());
     bool sanitized = strstr(self.data(), "san") != nullptr;
     if (sanitized)
         timeout_seconds = 240;
@@ -1040,14 +1204,13 @@ int run_stress(const Host &h, const Options &o)
              !strcmp(c.name, "pp-expansion-33M") || /* (1.2 GB) */
              !strcmp(c.name, "idents-7M")))         /* (0.8 GB) */
             continue;
-        stress_context.cases.names.add() = text_format("v++/%s", c.name);
+        collector.test(text_format("v++/%s", c.name)).uses({workspace});
     }
-    stress_context.cases.judge = judge_stress;
-    stress_context.cases.context = &stress_context;
-    return check_run(&stress_context.cases, o);
+    return collector_run("stress", collector, judge_stress, nullptr, o, false);
 }
 
 Suite stress_suite = {.name = "stress",
+                      .covers = "src/test/vcc",
                       .about = "pathological inputs fail cleanly",
                       .run = run_stress};
 SuiteRegistration stress_registration(&stress_suite);

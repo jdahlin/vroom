@@ -1,7 +1,7 @@
 // The direct builder's variable length arrays: the bound evaluated once,
 // sizeof at run time, over-alignment, and the stack given back when the scope
 // is left by falling off, continue, break or return.
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 extern "C" int printf(const char *, ...);
 
 int calls;

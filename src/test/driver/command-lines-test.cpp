@@ -1,0 +1,397 @@
+/*
+ * command-lines-test.cpp: command lines whose result was wrong without a message: several inputs, a target
+ * vcc has no code for, and a program for a target v++ cannot link for.  Runs the driver in this process, for
+ * the directory it is given.
+ */
+#include <array>
+#include <atomic>
+#include <stdio.h>
+#include <string.h>
+
+#include "driver/driver.h"
+#include "frontend/lex/lex.h"
+#include "port/fd.h"
+#include "port/path.h"
+#include "port/task.h"
+#include "../common/check.h"
+
+namespace
+{
+
+const char *directory;
+
+FILE *open_here(const char *name, const char *mode)
+{
+    std::array<char, 4096> path{};
+
+    snprintf(path.data(), path.size(), "%s/%s", directory, name);
+    return fopen(path.data(), mode);
+}
+
+int create_here(const char *name)
+{
+    std::array<char, 4096> path{};
+
+    snprintf(path.data(), path.size(), "%s/%s", directory, name);
+    return port::file_create(path.data());
+}
+
+void remove_here(const char *name)
+{
+    std::array<char, 4096> path{};
+
+    snprintf(path.data(), path.size(), "%s/%s", directory, name);
+    port::path_remove(path.data());
+}
+
+/* the ELF header's machine, 0 when there is no such object */
+int object_machine(const char *path)
+{
+    std::array<unsigned char, 20> header{};
+    FILE *f = open_here(path, "rb");
+
+    if (!f)
+        return 0;
+    size_t n = fread(header.data(), 1, header.size(), f);
+    fclose(f);
+    if (n != header.size() || memcmp(header.data(), "\177ELF", 4) != 0)
+        return 0;
+    return header[18] | header[19] << 8;
+}
+
+bool contains(const char *path, const char *text)
+{
+    static std::array<char, 1 << 20> contents;
+    size_t length = strlen(text);
+    FILE *f = open_here(path, "rb");
+
+    if (!f)
+        return false;
+    size_t n = fread(contents.data(), 1, contents.size(), f);
+    fclose(f);
+    for (size_t i = 0; i + length <= n; i++)
+        if (!memcmp(contents.data() + i, text, length))
+            return true;
+    return false;
+}
+
+void write_text(const char *path, const char *text)
+{
+    FILE *f = open_here(path, "wb");
+
+    if (!f) {
+        CHECK(!"the test's directory can be written");
+        return;
+    }
+    fputs(text, f);
+    fclose(f);
+}
+
+/* the driver on WORDS; its output and its messages are in "out" and "messages" */
+template <size_t N> int run(const char *const (&words)[N])
+{
+    std::array<char *, N + 2> argv{};
+    std::array<char, 5> name{"v++"};
+
+    for (const char *old : {"a.o", "b.o", "c.o", "r.o", "x.o", "x.d", "out", "messages"})
+        remove_here(old);
+    argv[0] = name.data();
+    for (size_t i = 0; i < N; i++)
+        argv[i + 1] = const_cast<char *>(
+            words[i]); // const_cast: the driver only reads its arguments
+    driver::Environment environment = {.cwd = directory,
+                                       .outfd = create_here("out"),
+                                       .errfd = create_here("messages")};
+    int status =
+        driver::job_run(static_cast<int>(N) + 1, argv.data(), &environment);
+    port::file_close(environment.outfd);
+    port::file_close(environment.errfd);
+    return status;
+}
+
+constexpr int machine_x64 = 62, machine_arm64 = 183;
+#define LINUX "--target=x86_64-linux-gnu"
+
+void several_inputs()
+{
+    CHECK(run({LINUX, "-c", "a.c", "b.c"}) == 0);
+    CHECK(contains("a.o", "in_a"));
+    CHECK(contains("b.o", "in_b"));
+
+    /* an error in one does not stop the others, and is not forgotten */
+    CHECK(run({LINUX, "-c", "wrong.c", "b.c"}) != 0);
+    CHECK(object_machine("b.o") == machine_x64);
+    CHECK(run({LINUX, "-c", "b.c", "wrong.c"}) != 0);
+    CHECK(run({LINUX, "-fsyntax-only", "wrong.c", "b.c"}) != 0);
+
+    CHECK(run({LINUX, "-c", "a.c", "b.c", "-o", "x.o"}) != 0);
+    CHECK(contains("messages", "cannot specify -o when generating multiple"));
+    CHECK(object_machine("x.o") == 0);
+    CHECK(run({LINUX, "-S", "a.c", "b.c", "-o", "x.o"}) != 0);
+    CHECK(contains("messages", "cannot specify -o when generating multiple"));
+    CHECK(run({LINUX, "-fsyntax-only", "a.c", "b.c", "-o", "x.o"}) == 0);
+    /* -fsyntax-only wins over -c and -S */
+    CHECK(run({LINUX, "-c", "-fsyntax-only", "a.c", "b.c", "-o", "x.o"}) == 0);
+    CHECK(run({LINUX, "-S", "-fsyntax-only", "a.c", "-o", "x.o"}) == 0);
+    CHECK(!contains("x.o", "in_"));
+    CHECK(run({LINUX, "-c", "-fsyntax-only", "-MD", "-MF", "x.d", "a.c"}) == 0);
+    CHECK(contains("x.d", "a.c"));
+    CHECK(run({LINUX, "-x", "c++", "-fsyntax-only", "-MD", "-MF", "x.d",
+               "a.c"}) == 0);
+    CHECK(contains("x.d", "a.c"));
+    CHECK(run({LINUX, "-c", "-fsyntax-only", "c.s"}) == 0);
+    CHECK(object_machine("c.o") == 0);
+
+    /* -x is for the inputs after it */
+    CHECK(run({LINUX, "-c", "-x", "c++", "a.c", "-x", "c", "b.c"}) == 0);
+    CHECK(contains("a.o", "_Z4in_av"));
+    CHECK(object_machine("b.o") == machine_x64 && !contains("b.o", "_Z4in_bv"));
+    CHECK(run({LINUX, "-c", "-x", "c++", "a.c", "-x", "none", "b.c"}) == 0);
+    CHECK(contains("a.o", "_Z4in_av"));
+    CHECK(object_machine("b.o") == machine_x64 && !contains("b.o", "_Z4in_bv"));
+
+    CHECK(run({LINUX, "-c", "-xc++", "a.c", "-xc", "b.c"}) == 0);
+    CHECK(contains("a.o", "_Z4in_av"));
+    CHECK(object_machine("b.o") == machine_x64 && !contains("b.o", "_Z4in_bv"));
+    CHECK(run({LINUX, "-c", "-xc++", "a.c"}) == 0);
+    CHECK(contains("a.o", "_Z4in_av"));
+
+    /* ... and an -x with none after it does nothing */
+    CHECK(run({LINUX, "-c", "a.c", "-xc++"}) == 0);
+    CHECK(object_machine("a.o") == machine_x64 && !contains("a.o", "_Z4in_av"));
+    CHECK(contains("messages", "'-x c++' after last input file"));
+    CHECK(run({LINUX, "-c", "-x", "c", "a.c", "-x", "none", "c.s"}) == 0);
+    CHECK(contains("c.o", "in_c"));
+    CHECK(run({LINUX, "-c", "-x", "c++", "-x", "none", "a.c"}) == 0);
+    CHECK(object_machine("a.o") == machine_x64 && !contains("a.o", "_Z4in_av"));
+    CHECK(run({LINUX, "-c", "-x", "rust", "r.txt", "-x", "none", "a.c"}) == 0);
+    CHECK(contains("r.o", "in_r") && contains("a.o", "in_a"));
+    CHECK(run({LINUX, "-c", "r.rs"}) == 0 && contains("r.o", "in_r"));
+    CHECK(run({LINUX, "-c", "-xfoo", "a.c"}) != 0);
+    CHECK(contains("messages", "language not recognized: 'foo'"));
+    CHECK(object_machine("a.o") == 0);
+
+    CHECK(run({LINUX, "-E", "a.c", "b.c"}) == 0);
+    CHECK(contains("out", "in_a") && contains("out", "in_b"));
+
+    /* an object is no input of a compile, and an option's value is none */
+    CHECK(run({LINUX, "-c", "a.c", "other.o"}) == 0);
+    CHECK(object_machine("a.o") == machine_x64);
+    CHECK(run({LINUX, "-c", "-include", "b.c", "a.c", "-o", "x.o"}) == 0);
+    CHECK(contains("x.o", "in_a") && contains("x.o", "in_b"));
+    /* ... after -x too, where any word may be an input, and with an option
+       that vcc ignores */
+    for (const char *option :
+         {"-iframework", "-F", "-MJ", "-ivfsoverlay", "-T", "-isysroot", "-L",
+          "-working-directory", "--serialize-diagnostics", "-framework"}) {
+        CHECK(run({LINUX, "-x", "c", option, "value", "-c", "a.c", "-o",
+                   "x.o"}) == 0);
+        CHECK(contains("x.o", "in_a"));
+        CHECK(run({LINUX, "-x", "c", "-c", "a.c", "-o", "x.o", option,
+                   "value"}) == 0);
+        CHECK(contains("x.o", "in_a"));
+    }
+}
+
+void targets()
+{
+    for (const char *target : {"--target=amd64", "--target=amd64-linux-gnu"}) {
+        CHECK(run({target, "-c", "a.c"}) == 0);
+        CHECK(object_machine("a.o") == machine_x64);
+    }
+    CHECK(run({"--target=aarch64-linux-gnu", "-c", "a.c"}) == 0);
+    CHECK(object_machine("a.o") == machine_arm64);
+    for (const char *target :
+         {"--target=riscv64-linux-gnu", "--target=i386-linux-gnu",
+          "--target=x86_64-apple-macos", "--target=x86_64-linux-gnux32",
+ "--target=x86_64-linux-muslx32", "--target=x86_64-pc-cygwin", "--target=x86_64-unknown-uefi",
+          "--target=aarch64_be-linux-gnu", "--target=aarch64-w64-mingw32"}) {
+        CHECK(run({target, "-c", "a.c"}) != 0);
+        CHECK(contains("messages", "unsupported target"));
+        CHECK(object_machine("a.o") == 0);
+        CHECK(run({target, "-S", "a.c", "-o", "x.o"}) != 0);
+        CHECK(run({target, "-fsyntax-only", "a.c"}) == 0);
+    }
+}
+
+/* an option whose value is not there is an error, also for one that a handler reads */
+void missing_values()
+{
+    for (const char *option : {"-MT", "-MQ", "-MF", "-o", "-target", "-I", "-isystem", "-iquote", "-D",
+          "-include", "-x", "--sysroot", "-Xclang", "-L", "-l", "-T", "-arch", "-framework"}) {
+        std::array<char, 64> message{};
+
+        snprintf(message.data(), message.size(), "argument to '%s' is missing",
+                 option);
+        CHECK(run({LINUX, "-c", "a.c", option}) == 1);
+        CHECK(contains("messages", message.data()));
+        CHECK(object_machine("a.o") == 0);
+    }
+}
+
+/* a failure on a thread that helps with the code is the job's: its message in the job's messages,
+   no object, and this process goes on */
+void failure_on_helper()
+{
+    FILE *f = open_here("many.c", "wb");
+
+    CHECK(f != nullptr);
+    if (!f)
+        return;
+    for (int i = 0; i < 400; i++)
+        fprintf(f, "int many%d(int a) { return a * %d; }\n", i, i + 3);
+    fclose(f);
+    port::task_budget_set(4);
+    for (int i = 0; i < 20; i++) {
+        CHECK(run({LINUX, "-O2", "-fvcc-threads=4", "-fvir-passes=nonsense",
+                   "-c", "many.c", "-o", "x.o"}) == 1);
+        CHECK(contains("messages", "-fvir-passes: unknown item nonsense"));
+        CHECK(object_machine("x.o") == 0);
+        CHECK(port::task_stats_get().running == 0);
+    }
+    CHECK(run({LINUX, "-O2", "-fvcc-threads=4", "-c", "many.c", "-o",
+               "x.o"}) == 0);
+    CHECK(contains("x.o", "many399"));
+    port::task_budget_set(0);
+}
+
+/* ... also when the others wait for the function it was walking: every function calls that one */
+void failure_in_walk()
+{
+    FILE *f = open_here("calls.c", "wb");
+
+    CHECK(f != nullptr);
+    if (!f)
+        return;
+    fprintf(f, "static int shared(int a) { return a * 3 + 1; }\n");
+    for (int i = 0; i < 400; i++)
+        fprintf(f, "int calls%d(int a) { return shared(a) ^ %d; }\n", i, i);
+    fclose(f);
+    port::task_budget_set(4);
+    for (const char *level : {"-O0", "-O1", "-O2"})
+        for (const char *threads : {"-fvcc-threads=1", "-fvcc-threads=4"})
+            for (int i = 0; i < 10; i++) {
+                CHECK(run({LINUX, level, threads, "-fvcc-fail-walk=shared", "-c",
+                           "calls.c", "-o", "x.o"}) == 1);
+                CHECK(contains("messages", "out of memory"));
+                CHECK(object_machine("x.o") == 0);
+                CHECK(port::task_stats_get().running == 0);
+            }
+    CHECK(run({LINUX, "-O2", "-fvcc-threads=4", "-c", "calls.c", "-o", "x.o"}) ==
+          0);
+    CHECK(contains("x.o", "calls399"));
+    port::task_budget_set(0);
+}
+
+/* a header made between two jobs of one process is found by the second, after a new cache epoch */
+void header_made_later()
+{
+    std::array<char, 4096> made{};
+
+    snprintf(made.data(), made.size(), "%s/made", directory);
+    port::path_make_directory(made.data());
+    remove_here("made/later.h");
+    write_text("later.c", "#include <later.h>\n#if __has_include(<made.h>)\n"
+                          "int has_made;\n#endif\n");
+    write_text("later.h", "int in_first;\n");
+    remove_here("made/made.h");
+    CHECK(run({LINUX, "-c", "-Imade", "-I.", "later.c", "-o", "x.o"}) == 0);
+    CHECK(contains("x.o", "in_first") && !contains("x.o", "has_made"));
+    write_text("made/later.h", "int in_second;\n");
+    write_text("made/made.h", "\n");
+    lex::cache_epoch_advance();
+    CHECK(run({LINUX, "-c", "-Imade", "-I.", "later.c", "-o", "x.o"}) == 0);
+    CHECK(contains("x.o", "in_second") && contains("x.o", "has_made"));
+}
+
+int no_linker(int, char **, void *)
+{
+    CHECK(!"the linker is not reached");
+    return 1;
+}
+
+/* a --sysroot with Rust's library is looked past for the C one only where a
+   Rust crate is linked */
+void rust_sysroot()
+{
+    std::array<char, 4096> path{}, option{};
+
+    for (const char *part : {"rust", "rust/lib", "rust/lib/rustlib"}) {
+        snprintf(path.data(), path.size(), "%s/%s", directory, part);
+        port::path_make_directory(path.data());
+    }
+    snprintf(option.data(), option.size(), "--sysroot=%s/rust", directory);
+    for (const char *source : {"a.c", "a.o"}) {
+        std::array<char *, 6> argv{};
+        std::array<const char *, 5> words = {"v++", option.data(), source, "-o",
+                                             "x"};
+
+        for (size_t i = 0; i < words.size(); i++)
+            argv[i] = const_cast<char *>(
+                words[i]); // const_cast: the driver only reads its arguments
+        driver::Environment environment = {.cwd = directory,
+                                           .outfd = create_here("out"),
+                                           .errfd = create_here("messages")};
+        CHECK(driver::linux_link_run(static_cast<int>(words.size()),
+                                     argv.data(), &environment, no_linker,
+                                     nullptr) != 0);
+        port::file_close(environment.outfd);
+        port::file_close(environment.errfd);
+        CHECK(contains("messages", "no GCC installation"));
+    }
+}
+
+} // namespace
+
+/* a unit with a precompiled header goes to the analysis it has without one: sema2 from C++20, whose
+   messages end in the rule */
+static void precompiled_header()
+{
+    write_text("p.h", "int in_header();\n");
+    write_text("p.cpp", "int a = in_header() + nowhere;\n");
+    CHECK(run({"-std=c++20", "-x", "c++-header", "p.h", "-o", "p.pch"}) == 0);
+    CHECK(run({"-std=c++20", "-Xclang", "-include-pch", "-Xclang", "p.pch", "-c", "p.cpp", "-o", "x.o"}) != 0);
+    CHECK(contains("messages", "use of undeclared identifier 'nowhere' [basic.lookup.unqual]"));
+    CHECK(!contains("messages", "undeclared identifier 'in_header'"));
+
+    /* the header keeps the macros it was built with; the unit's own hold behind it.  The same for a header
+       built on another one, and for C */
+    write_text("p.h", "#ifdef M\nenum { in_p = M };\n#else\nenum { in_p = 0 };\n#endif\n");
+    write_text("q.h", "enum { in_q = M };\n");
+    write_text("p.cpp", "static_assert(in_p == 0 && M == 7);\n");
+    write_text("q.cpp", "static_assert(in_p == 0 && in_q == 7 && M + N == 8);\n");
+    write_text("m.h", "#define M 7\n");
+    write_text("p.c", "_Static_assert(in_p == 0 && M == 7, \"\");\n");
+    CHECK(run({"-std=c++20", "-x", "c++-header", "p.h", "-o", "p.pch"}) == 0);
+    CHECK(run({"-std=c++20", "-DM=7", "-include-pch", "p.pch", "-c", "p.cpp", "-o", "x.o"}) == 0);
+    CHECK(run({"-std=c++20", "-imacros", "m.h", "-include-pch", "p.pch", "-c", "p.cpp", "-o", "x.o"}) == 0);
+    CHECK(run({"-std=c++20", "-DM=7", "-include-pch", "p.pch", "-x", "c++-header", "q.h", "-o", "q.pch"}) == 0);
+    CHECK(run({"-std=c++20", "-DM=7", "-DN=1", "-include-pch", "q.pch", "-c", "q.cpp", "-o", "x.o"}) == 0);
+    CHECK(run({"-x", "c-header", "p.h", "-o", "p.pch"}) == 0);
+    CHECK(run({"-DM=7", "-include-pch", "p.pch", "-c", "p.c", "-o", "x.o"}) == 0);
+}
+
+int main(int argc, char **argv)
+{
+    if (argc != 2) {
+        fprintf(stderr, "usage: command-lines-test DIRECTORY\n");
+        return 2;
+    }
+    directory = argv[1];
+    port::path_make_directory(directory); /* (it may be there) */
+    write_text("a.c", "int in_a(void) { return 1; }\n");
+    write_text("b.c", "int in_b(void) { return 2; }\n");
+    write_text("r.txt", "#[no_mangle]\npub fn in_r() {}\nfn main() {}\n");
+    write_text("r.rs", "#[no_mangle]\npub fn in_r() {}\nfn main() {}\n");
+    write_text("c.s", "\t.globl in_c\nin_c:\n\tnop\n");
+    write_text("wrong.c", "int wrong( {\n");
+    several_inputs();
+    targets();
+    missing_values();
+    failure_on_helper();
+    failure_in_walk();
+    header_made_later();
+    rust_sysroot();
+    precompiled_header();
+    return check_failures != 0;
+}

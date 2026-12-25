@@ -1,0 +1,7 @@
+sema2-mem-initializer-twice-ill-formed.cpp:6:55: error: multiple initializations given for base 'X' [class.base.init]
+    6 | template <class A, class B> struct D : A { D() : A(), B() {} };
+      |                                                       ^
+    7 | D<X, X> d;
+      |         - in instantiation of member function 'D::D' requested here
+sema2-mem-initializer-twice-ill-formed.cpp:7:9: note: in instantiation of member function 'D::D' requested here
+1 error generated.

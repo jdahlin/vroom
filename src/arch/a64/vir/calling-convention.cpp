@@ -148,6 +148,9 @@ VPRIV uint32_t a64_vir_arguments_assign(bool darwin, const uint32_t *w,
                     piece = 4;
                 else if (pc == vir::VirClassV128)
                     piece = 16;
+                /* (_Float16's are of the f32 class too) */
+                if (pc == vir::VirClassF32 && size && size <= 2 * n)
+                    piece = 2;
                 if (in_registers && nfr + n <= 8) {
                     for (uint32_t j = 0; j < n; j++)
                         put(A64VirArgument{.reg = VIR_REGISTER_MAKE(1, nfr++),
@@ -265,6 +268,28 @@ static uint8_t a64_vir_return_register(vir::Type ty)
     if (ty == vir::Type::F32 || ty == vir::Type::F64 || vir::type_is_vector(ty))
         return VIR_REGISTER_MAKE(1, 0);
     return VIR_REGISTER_MAKE(0, 0);
+}
+
+VPRIV uint32_t a64_vir_result_registers(const vir::Function *f)
+{
+    uint32_t mask = 0;
+
+    for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
+        const auto *in = &f->insns[i];
+        if (in->op != vir::Op::Ret)
+            continue;
+        uint32_t n = f->extra[in->c];
+        for (uint32_t j = 0; j < n; j++) {
+            uint8_t r = VIR_REGISTER_MAKE(0, 0);
+            if (n == 1)
+                r = a64_vir_return_register(f->insns[f->extra[in->c + 1]].type);
+            else
+                r = a64_vir_result_register(f->extra[f->signature + 1], j);
+            if (VIR_REGISTER_CLASS(r) == 0)
+                mask |= 1u << VIR_REGISTER_NUMBER(r);
+        }
+    }
+    return mask;
 }
 
 constexpr auto A64_VIR_CALLER_SAVED_INTEGER = (1ull << 16) - 1; /* x0-x15 */
@@ -465,6 +490,11 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
              a64_vir_constant_is_multiplier(&f->insns[in->b])))
             x->mem |= 2;
         return;
+    case vir::Op::Bitcast: /* (vectors: the same register, no copy) */
+        if (vir::register_class(f->insns[in->a].type) ==
+            vir::register_class(in->type))
+            x->flags |= vir::VirConstraintFlagTied;
+        return;
     case vir::Op::I2p:
     case vir::Op::P2i:
     case vir::Op::Trunc:
@@ -514,6 +544,7 @@ static constexpr auto a64_vir_operand_fixes =
          {std::to_underlying(vir::Op::P2i), 1},
          {std::to_underlying(vir::Op::Trunc), 1},
          {std::to_underlying(vir::Op::Ext), 1},
+         {std::to_underlying(vir::Op::Bitcast), 1},
          {std::to_underlying(vir::Op::Select), 1},
          {std::to_underlying(vir::Op::Tlsaddr), 1},
          {std::to_underlying(vir::Op::Setjmp), 1},

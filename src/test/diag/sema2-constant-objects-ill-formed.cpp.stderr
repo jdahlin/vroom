@@ -1,0 +1,108 @@
+sema2-constant-objects-ill-formed.cpp:7:20: warning: definition of a static variable in a constexpr function is a C++23 extension [-Wc++23-extensions]
+    7 |   static const int m = n;
+      |                    ^
+sema2-constant-objects-ill-formed.cpp:6:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+    6 | constexpr int h(int n) {
+      |               ^
+    7 |   static const int m = n;
+      |                    - control flows through the definition of a static variable
+sema2-constant-objects-ill-formed.cpp:7:20: note: control flows through the definition of a static variable
+sema2-constant-objects-ill-formed.cpp:13:26: warning: definition of a thread_local variable in a constexpr function is a C++23 extension [-Wc++23-extensions]
+   13 |   thread_local const int m = n;
+      |                          ^
+sema2-constant-objects-ill-formed.cpp:12:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   12 | constexpr int i(int n) {
+      |               ^
+   13 |   thread_local const int m = n;
+      |                          - control flows through the definition of a thread_local variable
+sema2-constant-objects-ill-formed.cpp:13:26: note: control flows through the definition of a thread_local variable
+sema2-constant-objects-ill-formed.cpp:18:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   18 | constexpr int htonl(int x) {
+      |               ^
+   19 |   unsigned char arr[4] = { 1, 2, 3, 4 };
+   20 |   return *reinterpret_cast<int*>(arr); }
+      |           - reinterpret_cast is not allowed in a constant expression
+sema2-constant-objects-ill-formed.cpp:20:11: note: reinterpret_cast is not allowed in a constant expression
+sema2-constant-objects-ill-formed.cpp:24:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   24 | constexpr int h2() {
+      |               ^
+   25 |     ({ if (true) {} });
+      |     - this use of statement expressions is not supported in a constant expression
+sema2-constant-objects-ill-formed.cpp:25:5: note: this use of statement expressions is not supported in a constant expression
+sema2-constant-objects-ill-formed.cpp:39:15: error: constexpr variable 'test2' must be initialized by a constant expression [dcl.constexpr]
+   34 |     case 0: { E e(a); return 0; }
+      |                   - read of non-constexpr variable 'e2' is not allowed in a constant expression
+  ...
+   39 | constexpr int test2 = f(e2, 0);
+      |               ^
+sema2-constant-objects-ill-formed.cpp:34:19: note: read of non-constexpr variable 'e2' is not allowed in a constant expression
+sema2-constant-objects-ill-formed.cpp:30:13: note: declared here
+   30 | union E2 {} e2;
+      |             ^
+sema2-constant-objects-ill-formed.cpp:40:15: error: constexpr variable 'test5' must be initialized by a constant expression [dcl.constexpr]
+   35 |     case 1: { E e(static_cast<E&&>(a)); return 0; }
+      |                   - read of non-constexpr variable 'e2' is not allowed in a constant expression
+  ...
+   40 | constexpr int test5 = f(e2, 1);
+      |               ^
+sema2-constant-objects-ill-formed.cpp:35:19: note: read of non-constexpr variable 'e2' is not allowed in a constant expression
+sema2-constant-objects-ill-formed.cpp:30:13: note: declared here
+   30 | union E2 {} e2;
+      |             ^
+sema2-constant-objects-ill-formed.cpp:41:15: error: constexpr variable 'test8' must be initialized by a constant expression [dcl.constexpr]
+   36 |     case 2: { E e; e = a; return 0; }
+      |                      - read of non-constexpr variable 'e2' is not allowed in a constant expression
+  ...
+   41 | constexpr int test8 = f(e2, 2);
+      |               ^
+sema2-constant-objects-ill-formed.cpp:36:22: note: read of non-constexpr variable 'e2' is not allowed in a constant expression
+sema2-constant-objects-ill-formed.cpp:30:13: note: declared here
+   30 | union E2 {} e2;
+      |             ^
+sema2-constant-objects-ill-formed.cpp:42:15: error: constexpr variable 'testb' must be initialized by a constant expression [dcl.constexpr]
+   37 |     case 3: { E e; e = static_cast<E&&>(a); return 0; }
+      |                      - read of non-constexpr variable 'e2' is not allowed in a constant expression
+  ...
+   42 | constexpr int testb = f(e2, 3);
+      |               ^
+sema2-constant-objects-ill-formed.cpp:37:22: note: read of non-constexpr variable 'e2' is not allowed in a constant expression
+sema2-constant-objects-ill-formed.cpp:30:13: note: declared here
+   30 | union E2 {} e2;
+      |             ^
+sema2-constant-objects-ill-formed.cpp:57:16: error: constexpr function never produces a constant expression [dcl.constexpr]
+   57 | constexpr void PR28739(int n) {
+      |                ^
+   58 |   int *p = &n;
+   59 |   p += (__int128)(unsigned long)-1; }
+      |     - cannot refer to element -1 of array of 1 element in a constant expression
+sema2-constant-objects-ill-formed.cpp:59:5: note: cannot refer to element -1 of array of 1 element in a constant expression
+sema2-constant-objects-ill-formed.cpp:68:13: error: constexpr variable 'bad' must be initialized by a constant expression [dcl.constexpr]
+   65 |     constexpr B(bool mutate) { if (mutate) const_cast<A &>(a).n = 3; } };
+      |                                                                 - modification of object of const-qualified type is not allowed in a constant expression
+  ...
+   68 | constexpr B bad(true);
+      |             ^
+sema2-constant-objects-ill-formed.cpp:65:65: note: modification of object of const-qualified type is not allowed in a constant expression
+sema2-constant-objects-ill-formed.cpp:77:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   75 |     return get ? const_cast<int&>(c.n) : 0; }
+      |                  - read of volatile object is not allowed in a constant expression
+   76 | static_assert(f(false) == 0, "");
+   77 | static_assert(f(true) == 2, "");
+      |               ^ in call to 'f(true)'
+sema2-constant-objects-ill-formed.cpp:75:18: note: read of volatile object is not allowed in a constant expression
+sema2-constant-objects-ill-formed.cpp:77:15: note: in call to 'f(true)'
+sema2-constant-objects-ill-formed.cpp:82:16: error: constexpr function never produces a constant expression [dcl.constexpr]
+   82 | constexpr bool f() {
+      |                ^
+   83 |   int &r  = arr[3];
+      |                - read of dereferenced one-past-the-end pointer is not allowed in a constant expression
+sema2-constant-objects-ill-formed.cpp:83:16: note: read of dereferenced one-past-the-end pointer is not allowed in a constant expression
+sema2-constant-objects-ill-formed.cpp:85:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   83 |   int &r  = arr[3];
+      |                - read of dereferenced one-past-the-end pointer is not allowed in a constant expression
+   84 |   return true; }
+   85 | static_assert(f(), "");
+      |               ^ in call to 'f()'
+sema2-constant-objects-ill-formed.cpp:83:16: note: read of dereferenced one-past-the-end pointer is not allowed in a constant expression
+sema2-constant-objects-ill-formed.cpp:85:15: note: in call to 'f()'
+2 warnings and 13 errors generated.

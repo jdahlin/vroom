@@ -1,0 +1,384 @@
+#include "directive.h"
+#include <array>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+namespace vtest_suite
+{
+
+namespace
+{
+
+struct Line {
+    const char *text;
+    size_t length;
+};
+
+bool is_blank(char c)
+{
+    return c == ' ' || c == '\t';
+}
+
+/* the directive text after the marker, or null when the line carries none; `continued` when two or more blanks follow */
+const char *marker_rest(const char *marker, const Line &line, size_t *length)
+{
+    size_t m = strlen(marker);
+    size_t i = 0;
+    while (i < line.length && is_blank(line.text[i]))
+        i++;
+    if (line.length - i < m || strncmp(line.text + i, marker, m))
+        return nullptr;
+    size_t end = line.length;
+    if (!strcmp(marker, "/*%")) {
+        while (end > i + m && is_blank(line.text[end - 1]))
+            end--;
+        if (end < i + m + 2 || strncmp(line.text + end - 2, "*/", 2))
+            return nullptr;
+        end -= 2;
+    }
+    *length = end - (i + m);
+    return line.text + i + m;
+}
+
+void words(const char *text, size_t length, Array<char *> *out)
+{
+    size_t i = 0;
+    while (i < length) {
+        while (i < length && is_blank(text[i]))
+            i++;
+        size_t start = i;
+        while (i < length && !is_blank(text[i]))
+            i++;
+        if (i > start)
+            out->add() =
+                text_format("%.*s", static_cast<int>(i - start), text + start);
+    }
+}
+
+char *fail(const char *path, int line, const char *what)
+{
+    return text_format("%s:%d: %s", path, line, what);
+}
+
+bool known_when(const char *when)
+{
+    return !strncmp(when, "opt:", 4) || !strncmp(when, "os:", 3) ||
+           !strncmp(when, "arch:", 5);
+}
+
+bool in_list(const char *list, const char *value)
+{
+    size_t n = strlen(value);
+    for (const char *at = list; *at;) {
+        size_t k = strcspn(at, ",");
+        if (k == n && !strncmp(at, value, n))
+            return true;
+        at += k;
+        if (*at == ',')
+            at++;
+    }
+    return false;
+}
+
+const char *level_digit(const Options &o)
+{
+    static std::array<char, 2> digit;
+    digit[0] = o.level[strlen(o.level) - 1];
+    digit[1] = 0;
+    return digit.data();
+}
+
+bool when_holds(const char *when, const Host &h, const Options &o)
+{
+    if (!strncmp(when, "opt:", 4))
+        return in_list(when + 4, level_digit(o));
+    if (!strncmp(when, "os:", 3))
+        return in_list(when + 3, h.os);
+    return in_list(when + 5, h.cpu);
+}
+
+} // namespace
+
+bool directives_parse(const char *source, const char *path, DirectiveSpec *out,
+                      char **error)
+{
+    const char *dot = strrchr(path, '.');
+    const bool vir = dot && !strcmp(dot, ".vir");
+    const std::array<const char *, 2> markers = {"//%", ";%"};
+    const char *marker = markers[vir];
+    bool in_rows = false;
+    bool seen_parametrize = false;
+    int number = 0;
+    for (const char *at = source; *at;) {
+        Line line = {.text = at, .length = strcspn(at, "\n")};
+        if (line.length && at[line.length - 1] == '\r')
+            line.length--; /* CRLF: the CR is not part of the directive */
+        at += line.length;
+        if (*at == '\r')
+            at++;
+        if (*at == '\n')
+            at++;
+        number++;
+        size_t length = 0;
+        const char *rest = marker_rest(marker, line, &length);
+        if (!rest && !vir)
+            rest = marker_rest("/*%", line, &length);
+        if (!rest) {
+            in_rows = false;
+            continue;
+        }
+        out->present = true;
+        size_t spaces = 0;
+        while (spaces < length && is_blank(rest[spaces]))
+            spaces++;
+        if (spaces == length)
+            continue;
+        Array<char *> w;
+        words(rest, length, &w);
+        if (spaces >= 2) {
+            if (!in_rows) {
+                *error = fail(path, number,
+                              "a continuation line outside parametrize");
+                return false;
+            }
+            if (w.n != out->columns.n) {
+                *error = fail(
+                    path, number,
+                    text_format("a parametrize row of %d cells, %d columns",
+                                w.n, out->columns.n));
+                return false;
+            }
+            for (char *cell : w)
+                out->cells.add() = cell;
+            continue;
+        }
+        in_rows = false;
+        const char *key = w[0];
+        const char *text = rest + spaces + strlen(key);
+        const size_t text_length = length - spaces - strlen(key);
+        if (!strcmp(key, "test")) {
+            if (w.n != 2) {
+                *error = fail(path, number, "test takes one word");
+                return false;
+            }
+            if (out->kind && strcmp(out->kind, w[1])) {
+                *error = fail(path, number,
+                              text_format("conflicting values for test: %s, %s",
+                                          out->kind, w[1]));
+                return false;
+            }
+            if (strcmp(w[1], "compile") && strcmp(w[1], "run") &&
+                strcmp(w[1], "syntax")) {
+                *error = fail(path, number,
+                              text_format("unknown test kind '%s'", w[1]));
+                return false;
+            }
+            out->kind = w[1];
+        } else if (!strcmp(key, "tags")) {
+            for (int i = 1; i < w.n; i++)
+                out->tags.add() = w[i];
+        } else if (!strcmp(key, "parametrize")) {
+            if (seen_parametrize) {
+                *error = fail(path, number, "a second parametrize");
+                return false;
+            }
+            seen_parametrize = true;
+            Array<char *> names;
+            char *copy =
+                text_format("%.*s", static_cast<int>(text_length), text);
+            for (char *c = copy; *c; c++)
+                if (*c == '(' || *c == ')' || *c == ',')
+                    *c = ' ';
+            words(copy, strlen(copy), &names);
+            if (!names.n) {
+                *error = fail(path, number, "parametrize names no column");
+                return false;
+            }
+            for (char *n : names)
+                out->columns.add() = n;
+            in_rows = true;
+        } else if (!strcmp(key, "requires")) {
+            for (int i = 1; i < w.n; i++) {
+                char *eq = strchr(w[i], '=');
+                if (!eq || eq == w[i] || !eq[1]) {
+                    *error = fail(path, number,
+                                  text_format("requires wants KEY=VALUE, not "
+                                              "'%s'",
+                                              w[i]));
+                    return false;
+                }
+                DirectiveRequire &r = out->requires_.add();
+                r.key = text_format("%.*s", static_cast<int>(eq - w[i]), w[i]);
+                r.values = text_dup(eq + 1);
+                r.line = number;
+                if (strcmp(r.key, "os") && strcmp(r.key, "arch") &&
+                    strcmp(r.key, "abi") && strcmp(r.key, "opt")) {
+                    *error =
+                        fail(path, number,
+                             text_format("unknown requirement '%s'", r.key));
+                    return false;
+                }
+            }
+        } else if (!strcmp(key, "units")) {
+            for (int i = 1; i < w.n; i++)
+                out->units.add() = w[i];
+        } else if (!strcmp(key, "flags")) {
+            for (int i = 1; i < w.n; i++) {
+                out->flags.add() = w[i];
+                out->flag_lines.add() = number;
+            }
+        } else if (!strcmp(key, "xfail")) {
+            DirectiveXfail &x = out->xfails.add();
+            x.line = number;
+            for (int i = 1; i < w.n; i++) {
+                char *eq = strchr(w[i], '=');
+                if (!eq) {
+                    *error = fail(path, number,
+                                  text_format("xfail wants KEY=VALUE, not "
+                                              "'%s'",
+                                              w[i]));
+                    return false;
+                }
+                char *name =
+                    text_format("%.*s", static_cast<int>(eq - w[i]), w[i]);
+                char **slot = nullptr;
+                if (!strcmp(name, "bug"))
+                    slot = &x.bug;
+                else if (!strcmp(name, "when"))
+                    slot = &x.when;
+                else if (!strcmp(name, "stage"))
+                    slot = &x.stage;
+                else if (!strcmp(name, "kind"))
+                    slot = &x.kind;
+                if (!slot) {
+                    *error = fail(path, number,
+                                  text_format("unknown xfail key '%s'", name));
+                    return false;
+                }
+                if (*slot) {
+                    *error = fail(path, number,
+                                  text_format("xfail repeats '%s'", name));
+                    return false;
+                }
+                *slot = eq + 1;
+            }
+            if (!x.bug || !x.bug[0]) {
+                *error = fail(path, number, "xfail needs bug=ID");
+                return false;
+            }
+            if (x.when && !known_when(x.when)) {
+                *error = fail(path, number,
+                              text_format("unknown when '%s' (opt:, os: or "
+                                          "arch:)",
+                                          x.when));
+                return false;
+            }
+        } else {
+            *error =
+                fail(path, number, text_format("unknown directive '%s'", key));
+            return false;
+        }
+    }
+    if (seen_parametrize && out->cells.n == 0) {
+        *error = fail(path, 1, "parametrize has no rows");
+        return false;
+    }
+    /* every ${name} of the flags is a column */
+    for (int t = 0; t < out->flags.n; t++)
+        for (const char *token = out->flags[t], *p = token;
+             (p = strstr(p, "${")); p += 2) {
+            const char *close = strchr(p, '}');
+            bool bound = false;
+            if (close)
+                for (char *c : out->columns)
+                    if (strlen(c) == static_cast<size_t>(close - p - 2) &&
+                        !strncmp(c, p + 2, strlen(c)))
+                        bound = true;
+            if (!bound) {
+                *error = text_format("%s:%d: unbound parameter in '%s'", path,
+                                     out->flag_lines[t], token);
+                return false;
+            }
+        }
+    return true;
+}
+
+char *directive_row_suffix(const DirectiveSpec &spec, int row)
+{
+    if (!spec.columns.n)
+        return text_dup("");
+    char *text = text_dup("[");
+    for (int c = 0; c < spec.columns.n; c++) {
+        const char *comma = ",";
+        if (!c)
+            comma = "";
+        text = text_format("%s%s%s=%s", text, comma, spec.columns[c],
+                           spec.cells[row * spec.columns.n + c]);
+    }
+    return text_format("%s]", text);
+}
+
+void directive_row_flags(const DirectiveSpec &spec, int row, Array<char *> *out)
+{
+    /* one pass over each token: a value that contains "${name}" is not scanned again */
+    for (char *token : spec.flags) {
+        Array<char> text;
+        for (const char *at = token; *at;) {
+            const char *value = nullptr;
+            size_t name_length = 0;
+            if (at[0] == '$' && at[1] == '{') {
+                const char *close = strchr(at, '}');
+                if (close) {
+                    name_length = static_cast<size_t>(close - at - 2);
+                    for (int c = 0; c < spec.columns.n; c++)
+                        if (strlen(spec.columns[c]) == name_length &&
+                            !strncmp(spec.columns[c], at + 2, name_length))
+                            if (!value) /* a repeated column name: the first cell */
+                                value = spec.cells[row * spec.columns.n + c];
+                }
+            }
+            if (value) {
+                for (const char *v = value; *v; v++)
+                    text.add() = *v;
+                at += name_length + 3;
+            } else {
+                text.add() = *at++;
+            }
+        }
+        text.add() = 0;
+        out->add() = text_dup(text.v);
+    }
+}
+
+char *directive_unmet(const DirectiveSpec &spec, const Host &h,
+                      const Options &o)
+{
+    for (const DirectiveRequire &r : spec.requires_) {
+        const char *have = nullptr;
+        if (!strcmp(r.key, "os"))
+            have = h.os;
+        else if (!strcmp(r.key, "arch"))
+            have = h.cpu;
+        else if (!strcmp(r.key, "opt"))
+            have = level_digit(o);
+        else
+            have = choose_text(strstr(h.native_triple, "windows") != nullptr,
+                               "llp64", "lp64");
+        if (!in_list(r.values, have))
+            return text_format("requires %s=%s, this is %s", r.key, r.values,
+                               have);
+    }
+    return nullptr;
+}
+
+const char *directive_xfail(const DirectiveSpec &spec, const Host &h,
+                            const Options &o)
+{
+    for (const DirectiveXfail &x : spec.xfails)
+        if (!x.when || when_holds(x.when, h, o))
+            return x.bug;
+    return nullptr;
+}
+
+} // namespace vtest_suite

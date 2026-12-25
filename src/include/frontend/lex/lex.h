@@ -161,14 +161,21 @@ const lex::File *file_from_text(const char *path, const char *text,
                                 size_t size);
 /* f with trigraphs replaced (C phase 1), lexed into a new uncached file;
  * f itself when it has none */
-const lex::File *file_trigraphs_replace(const lex::File *f);
-/* C23: f with digit separators (1'000) dropped from pp-numbers, as lex_file_trigraphs_replace */
-const lex::File *file_digit_separators_remove(const lex::File *f);
+const lex::File *file_trigraphs_replace(const lex::File *f, bool raw_strings);
+/* C23, C++14: f with tokens that take digit separators (1'000) into their pp-numbers */
+const lex::File *file_digit_separators_join(const lex::File *f);
 const lex::File *file_c89_convert(const lex::File *f);
 const lex::File *file_without_digraphs(const lex::File *f);
+/* assembler-with-cpp: f with '$' a token of its own, no identifier character;
+ * f itself when it has none in a name or number */
+const lex::File *file_dollars_split(const lex::File *f);
 void cache_flush(); /* only with no lookups in flight */
 /* The cache epoch: an answer of an older epoch is checked against the file system once before it is used again. */
 uint32_t vcache_epoch();
+/* A new epoch: files may have changed since the last one (a build ran a generator).  Any time, lookups in flight or not.
+   C's header cache (pp/header-cache-key.cpp) does not ask the epoch: a header that has not changed is replayed with what
+   it included before, changed or not.  A C++ compile does not use that cache (its -E does). */
+void cache_epoch_advance();
 /*
  * Read-ahead hint: path will probably be needed.  I/O threads open and read
  * it, so that lex_file_get() only lexes.  Never required for correctness.

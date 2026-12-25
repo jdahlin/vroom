@@ -5,25 +5,24 @@
 namespace cplusplus
 {
 
-SymbolRefusal symbol_refusal_early(const SemanticAnalysis &analysis,
-                                   EntityIndex e, bool declaring, bool made)
+SymbolRefusal symbol_refusal_early(sema::Declared e, bool declaring, bool made)
 {
+    const SemanticAnalysis &analysis = sema::current_analysis();
     const Entity &x = analysis.entity_table[e];
     if (x.details().unsupported_body && !declaring)
         return SymbolRefusal::UnsupportedBody;
-    if (x.kind == Entity::Kind::Variable && x.automatic && !x.defined &&
-        !declaring && !made)
+    if (x.automatic_variable() && !x.defined && !declaring && !made)
         return SymbolRefusal::AggregateMemberInitializer;
     if (x.member_body_deferred && !declaring &&
-        analysis.explicitly_instantiated(e) !=
+        analysis.explicitly_instantiated(analysis.declared_of(e)) !=
             EntityDetails::InstantiationKind::Declaration)
         return SymbolRefusal::DeferredMemberBody;
     return SymbolRefusal::None;
 }
 
-SymbolRefusal symbol_refusal_entity(const SemanticAnalysis &analysis,
-                                    EntityIndex e)
+SymbolRefusal symbol_refusal_entity(sema::Declared e)
 {
+    const SemanticAnalysis &analysis = sema::current_analysis();
     const Entity &x = analysis.entity_table[e];
     if (x.kind != Entity::Kind::Function && x.kind != Entity::Kind::Variable)
         return SymbolRefusal::NotFunctionOrVariable;
@@ -34,37 +33,38 @@ SymbolRefusal symbol_refusal_entity(const SemanticAnalysis &analysis,
     return SymbolRefusal::None;
 }
 
-bool structor_with_virtual_bases(const SemanticAnalysis &analysis,
-                                 EntityIndex e)
+bool structor_with_virtual_bases(sema::Declared e)
 {
+    const SemanticAnalysis &analysis = sema::current_analysis();
     const Entity &x = analysis.entity_table[e];
     return x.special != Entity::SpecialMember::None &&
            analysis.entity_table[x.enclosing].details().virtual_base_count;
 }
 
-int structor_variant_used(const SemanticAnalysis &analysis, EntityIndex e,
-                          int variant, bool aliases)
+int structor_variant_used(sema::Declared e, int variant, bool aliases)
 {
+    const SemanticAnalysis &analysis = sema::current_analysis();
     const Entity &x = analysis.entity_table[e];
     if (variant == 1 && x.special != Entity::SpecialMember::None &&
-        !x.inline_ && aliases && !structor_with_virtual_bases(analysis, e) &&
-        symbol_linkage_of(analysis, e).storage == SymbolStorage::Local)
+        !x.inline_ && aliases && !structor_with_virtual_bases(e) &&
+        symbol_linkage_of(e).storage == SymbolStorage::Local)
         return 2;
     return variant;
 }
 
-bool has_mutable_subobject(const SemanticAnalysis &analysis, QualifiedType type)
+bool has_mutable_subobject(QualifiedType type)
 {
+    const SemanticAnalysis &analysis = sema::current_analysis();
     QualifiedType object = type;
     while (analysis.type_table[object.unqualified()].kind == Type::Kind::Array)
         object = analysis.type_table[object.unqualified()].operand;
     const Type &t = analysis.type_table[object.unqualified()];
     if (t.kind != Type::Kind::ClassType)
         return false;
-    for (EntityIndex member :
-         analysis.members_of(analysis.entity_table[t.entity])) {
+    const sema::Class walked_class = analysis.class_of(t.entity);
+    for (sema::Field member : walked_class.members()) {
         const Entity &m = analysis.entity_table[member];
-        if (m.mutable_member || has_mutable_subobject(analysis, m.type))
+        if (m.mutable_member || has_mutable_subobject(m.type))
             return true;
     }
     return false;
@@ -72,8 +72,9 @@ bool has_mutable_subobject(const SemanticAnalysis &analysis, QualifiedType type)
 
 /* a static-storage variable with a definition whose type is const (an
    array's const is its elements') */
-bool symbol_object_const(const SemanticAnalysis &analysis, EntityIndex e)
+bool symbol_object_const(sema::Declared e)
 {
+    const SemanticAnalysis &analysis = sema::current_analysis();
     const Entity &x = analysis.entity_table[e];
     if (x.kind != Entity::Kind::Variable || x.automatic || !x.definition)
         return false;
@@ -89,14 +90,14 @@ bool symbol_object_const(const SemanticAnalysis &analysis, EntityIndex e)
    runs, [class.dtor]/5: "const and volatile semantics are not applied on
    an object under destruction"; nor is an object with a mutable
    subobject, [dcl.stc]/8 */
-bool symbol_object_written(const SemanticAnalysis &analysis, EntityIndex e,
-                           bool constant_initializer)
+bool symbol_object_written(sema::Declared e, bool constant_initializer)
 {
+    const SemanticAnalysis &analysis = sema::current_analysis();
     QualifiedType element;
     const QualifiedType type = analysis.entity_table[e].type;
     return !constant_initializer ||
-           analysis.element_destructor(type, element) ||
-           has_mutable_subobject(analysis, type);
+           analysis.emitted_destructor(type, element) ||
+           has_mutable_subobject(type);
 }
 
 } // namespace cplusplus

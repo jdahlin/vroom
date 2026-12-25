@@ -1,7 +1,7 @@
 // [except.handle]/1: the ninth handler of a try block, and the ninth type of
 // a dynamic exception specification, are in the exception table too
-/* cxx-run-flags: -std=c++14 -Wno-deprecated -fexceptions */
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -std=c++14 -Wno-deprecated -fexceptions
+//% flags -fvir-cxx=only
 /* cxx-run-symbols-differ: vcc names its LSDA and personality reference
    differently */
 #include <stdio.h>

@@ -51,7 +51,7 @@ void SemanticAnalysis::fold_reinterpreted_integer(ExpressionMeaning &m,
  * padding bits, with an initializer or attributes are not
  * analysed yet.
  */
-AnalysisResult SemanticAnalysis::member_bit_field(EntityIndex c,
+AnalysisResult SemanticAnalysis::member_bit_field(sema::Class c,
                                                   SyntaxRef declaration,
                                                   SyntaxElement d,
                                                   const Specified &s,
@@ -159,6 +159,18 @@ AnalysisResult SemanticAnalysis::member_bit_field(EntityIndex c,
     bool constant_width = false;
     VTRY_SET(r, integral_constant_expression(declaration, w, constant_width));
     fold_reinterpreted_integer(w, constant_width);
+    /* [impl.clang] a width that is no constant expression and folds
+       (clang warns), an allocation not deallocated too */
+    if (!constant_width && w.node) {
+        ConstantEvaluation state;
+        state.folding = true;
+        ConstantValue folded;
+        if (evaluate_node(state, w.node, folded) == Constness::Constant &&
+            folded.kind == ConstantValue::Kind::Integer) {
+            constant_width = true;
+            w.value = static_cast<uint64_t>(folded.integer);
+        }
+    }
     if (!constant_width)
         return not_a_constant_expression(declaration);
     common::Int128 width_value =
@@ -181,10 +193,10 @@ AnalysisResult SemanticAnalysis::member_bit_field(EntityIndex c,
                                      "bits) or of unknown alignment");
     auto width = static_cast<uint64_t>(width_value);
     uint32_t name = 0;
-    EntityIndex hides;
+    Optional<sema::Declared> hides;
     if (id) {
         name = tokens.identifier(id);
-        EntityIndex prior = entity_table.find(c, name);
+        Optional<sema::Declared> prior = c.scope().bound(name);
         /* [basic.lookup]/4: a data member hides a class or enumeration
            of its name declared in the class (clang's
            Decl::IdentifierNamespace) */
@@ -197,17 +209,18 @@ AnalysisResult SemanticAnalysis::member_bit_field(EntityIndex c,
                 declaration, "class.mem",
                 "a bit-field with the name of an earlier member");
     }
-    EntityIndex e = make_data_member(c, name, type);
+    sema::Field e = make_data_member(c, name, type);
     entity_table[e].bit_field = true;
     if (hides)
-        entity_table.set(entity_table[e], &EntityDetails::hidden_type, hides);
+        entity_table.set(entity_table[e], &EntityDetails::hidden_type,
+                         index_of(hides));
     entity_table[e].mutable_member = s.mutable_;
     entity_table.set(entity_table[e], &EntityDetails::bit_width,
                      static_cast<uint16_t>(width));
     if (default_init)
         entity_table.set(entity_table[e], &EntityDetails::default_initializer,
                          default_init);
-    entity_table[e].linkage_of_name = entity_table[c].linkage_of_name;
+    entity_table[e].linkage_of_name = c.linkage_of_name();
     entity_table[e].access = access;
     entity_table.add_declaration(e, declaration);
     if (name)

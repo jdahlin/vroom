@@ -1,0 +1,61 @@
+sema2-decltype-call-results-ill-formed.cpp:55:21: error: calling 'h' with incomplete return type 'Inc' [expr.call]
+   55 | using E1 = decltype(h(1), 0);
+      |                     ^
+sema2-decltype-call-results-ill-formed.cpp:19:5: note: 'h' declared here
+   19 | Inc h(int);
+      |     ^
+sema2-decltype-call-results-ill-formed.cpp:56:21: error: attempt to use a deleted function [dcl.fct.def.delete]
+   56 | using E2 = decltype(hd(A()), 0);
+      |                     ^
+sema2-decltype-call-results-ill-formed.cpp:8:5: note: '~D' has been explicitly marked deleted here
+    8 |     ~D() = delete;
+      |     ^
+sema2-decltype-call-results-ill-formed.cpp:57:24: error: attempt to use a deleted function [dcl.fct.def.delete]
+   57 | using E3 = decltype(tl(hd(A())));
+      |                        ^
+sema2-decltype-call-results-ill-formed.cpp:8:5: note: '~D' has been explicitly marked deleted here
+    8 |     ~D() = delete;
+      |     ^
+sema2-decltype-call-results-ill-formed.cpp:58:23: error: calling 'h' with incomplete return type 'Inc' [expr.call]
+   58 | using E4 = decltype(e(h(A())));
+      |                       ^
+sema2-decltype-call-results-ill-formed.cpp:19:5: note: 'h' declared here
+   19 | Inc h(int);
+      |     ^
+sema2-decltype-call-results-ill-formed.cpp:59:21: error: attempt to use a deleted function [dcl.fct.def.delete]
+   59 | using E5 = decltype(hd(1), ti(A()));
+      |                     ^
+sema2-decltype-call-results-ill-formed.cpp:8:5: note: '~D' has been explicitly marked deleted here
+    8 |     ~D() = delete;
+      |     ^
+sema2-decltype-call-results-ill-formed.cpp:60:44: error: attempt to use a deleted function [dcl.fct.def.delete]
+   60 | using E6 = decltype(static_cast<const D &>(hd(1)));
+      |                                            ^
+sema2-decltype-call-results-ill-formed.cpp:8:5: note: '~D' has been explicitly marked deleted here
+    8 |     ~D() = delete;
+      |     ^
+sema2-decltype-call-results-ill-formed.cpp:61:30: error: attempt to use a deleted function [dcl.fct.def.delete]
+   61 | using E7 = decltype(decltype(hd(A()), 1)());
+      |                              ^
+sema2-decltype-call-results-ill-formed.cpp:8:5: note: '~D' has been explicitly marked deleted here
+    8 |     ~D() = delete;
+      |     ^
+sema2-decltype-call-results-ill-formed.cpp:62:28: error: attempt to use a deleted function [dcl.fct.def.delete]
+   62 | using E8 = decltype(sizeof(hd(1)));
+      |                            ^
+sema2-decltype-call-results-ill-formed.cpp:8:5: note: '~D' has been explicitly marked deleted here
+    8 |     ~D() = delete;
+      |     ^
+sema2-decltype-call-results-ill-formed.cpp:63:27: error: attempt to use a deleted function [dcl.fct.def.delete]
+   63 | using E9 = decltype((void)hd(1));
+      |                           ^
+sema2-decltype-call-results-ill-formed.cpp:8:5: note: '~D' has been explicitly marked deleted here
+    8 |     ~D() = delete;
+      |     ^
+sema2-decltype-call-results-ill-formed.cpp:64:29: error: attempt to use a deleted function [dcl.fct.def.delete]
+   64 | using E10 = decltype(true ? hd(1) : hd(2));
+      |                             ^
+sema2-decltype-call-results-ill-formed.cpp:8:5: note: '~D' has been explicitly marked deleted here
+    8 |     ~D() = delete;
+      |     ^
+10 errors generated.

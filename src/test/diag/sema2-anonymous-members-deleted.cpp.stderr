@@ -1,0 +1,77 @@
+sema2-anonymous-members-deleted.cpp:4:99: error: call to implicitly-deleted copy constructor of 'A' [class.copy.ctor]
+    4 | struct A { union { struct { S s; int q; }; int i; }; A() : i(1) { } ~A() { } }; void ta(A &a) { A b(a); }
+      |                    -                                                                              ^
+      |                    |
+      |                    copy constructor of 'A' is implicitly deleted because variant field 'A::(anonymous union at sema2-anonymous-members-deleted.cpp:4:12)::(anonymous struct at sema2-anonymous-members-deleted.cpp:4:20)' has a non-trivial copy constructor
+sema2-anonymous-members-deleted.cpp:4:20: note: copy constructor of 'A' is implicitly deleted because variant field 'A::(anonymous union at sema2-anonymous-members-deleted.cpp:4:12)::(anonymous struct at sema2-anonymous-members-deleted.cpp:4:20)' has a non-trivial copy constructor
+sema2-anonymous-members-deleted.cpp:5:66: error: call to implicitly-deleted copy constructor of 'B' [class.copy.ctor]
+    3 | struct S { S(); S(const S &); ~S(); int s; }; struct ND { ND() = delete; ND(int); ND(const ND &) = delete; ~ND(); int n; };
+      |                                                                                   - 'ND' has been explicitly marked deleted here
+    4 | struct A { union { struct { S s; int q; }; int i; }; A() : i(1) { } ~A() { } }; void ta(A &a) { A b(a); }
+    5 | struct B { struct { ND n; }; B() : n(1) { } }; void tb(B &b) { B c(b); }
+      |            -           -                                         ^
+      |            |           |
+      |            |           copy constructor of 'B::(anonymous struct at sema2-anonymous-members-deleted.cpp:5:12)' is implicitly deleted because field 'n' has a deleted copy constructor
+      |            |
+      |            copy constructor of 'B' is implicitly deleted because field 'B::(anonymous struct at sema2-anonymous-members-deleted.cpp:5:12)' has a deleted copy constructor
+sema2-anonymous-members-deleted.cpp:5:12: note: copy constructor of 'B' is implicitly deleted because field 'B::(anonymous struct at sema2-anonymous-members-deleted.cpp:5:12)' has a deleted copy constructor
+sema2-anonymous-members-deleted.cpp:5:24: note: copy constructor of 'B::(anonymous struct at sema2-anonymous-members-deleted.cpp:5:12)' is implicitly deleted because field 'n' has a deleted copy constructor
+sema2-anonymous-members-deleted.cpp:3:83: note: 'ND' has been explicitly marked deleted here
+sema2-anonymous-members-deleted.cpp:6:71: error: call to implicitly-deleted default constructor of 'C' [class.default.ctor]
+    6 | struct C { union { struct { S s; int q; }; int i; }; }; void tc() { C c; }
+      |                    -                                                  ^
+      |                    |
+      |                    default constructor of 'C' is implicitly deleted because variant field 'C::(anonymous union at sema2-anonymous-members-deleted.cpp:6:12)::(anonymous struct at sema2-anonymous-members-deleted.cpp:6:20)' has a non-trivial default constructor
+sema2-anonymous-members-deleted.cpp:6:20: note: default constructor of 'C' is implicitly deleted because variant field 'C::(anonymous union at sema2-anonymous-members-deleted.cpp:6:12)::(anonymous struct at sema2-anonymous-members-deleted.cpp:6:20)' has a non-trivial default constructor
+sema2-anonymous-members-deleted.cpp:7:57: error: call to implicitly-deleted default constructor of 'D' [class.default.ctor]
+    7 | struct D { struct { union { S s; }; }; }; void td() { D d; }
+      |                               -                         ^
+      |                               |
+      |                               default constructor of 'D' is implicitly deleted because variant field 's' has a non-trivial default constructor
+sema2-anonymous-members-deleted.cpp:7:31: note: default constructor of 'D' is implicitly deleted because variant field 's' has a non-trivial default constructor
+sema2-anonymous-members-deleted.cpp:8:95: error: attempt to use a deleted function [dcl.fct.def.delete]
+    8 | struct F { union { struct { S s; int q; }; int i; }; F() : i(1) { } }; F *tf(); void tg() { F f; }
+      |                    -                                                                          ^
+      |                    |
+      |                    destructor of 'F' is implicitly deleted because variant field 'F::(anonymous union at sema2-anonymous-members-deleted.cpp:8:12)::(anonymous struct at sema2-anonymous-members-deleted.cpp:8:20)' has a non-trivial destructor
+sema2-anonymous-members-deleted.cpp:8:20: note: destructor of 'F' is implicitly deleted because variant field 'F::(anonymous union at sema2-anonymous-members-deleted.cpp:8:12)::(anonymous struct at sema2-anonymous-members-deleted.cpp:8:20)' has a non-trivial destructor
+sema2-anonymous-members-deleted.cpp:9:48: error: call to implicitly-deleted default constructor of 'G' [class.default.ctor]
+    9 | struct G { struct { ND n; }; }; void tg1() { G g; }
+      |                        -                       ^
+      |                        |
+      |                        default constructor of 'G' is implicitly deleted because field 'n' has a deleted default constructor
+sema2-anonymous-members-deleted.cpp:9:24: note: default constructor of 'G' is implicitly deleted because field 'n' has a deleted default constructor
+sema2-anonymous-members-deleted.cpp:3:59: note: 'ND' has been explicitly marked deleted here
+    3 | struct S { S(); S(const S &); ~S(); int s; }; struct ND { ND() = delete; ND(int); ND(const ND &) = delete; ~ND(); int n; };
+      |                                                           ^
+sema2-anonymous-members-deleted.cpp:10:81: error: call to implicitly-deleted default constructor of 'H' [class.default.ctor]
+   10 | struct ND2 { ~ND2() = delete; }; struct H { struct { ND2 n; }; }; void th() { H h; }
+      |              -                                           -                      ^
+      |              |                                           |
+      |              |                                           default constructor of 'H' is implicitly deleted because field 'n' has a deleted destructor
+      |              |
+      |              '~ND2' has been explicitly marked deleted here
+sema2-anonymous-members-deleted.cpp:10:58: note: default constructor of 'H' is implicitly deleted because field 'n' has a deleted destructor
+sema2-anonymous-members-deleted.cpp:10:14: note: '~ND2' has been explicitly marked deleted here
+sema2-anonymous-members-deleted.cpp:11:105: error: object of type 'K' cannot be assigned because its copy assignment operator is implicitly deleted [class.copy.assign]
+   11 | struct K { union { S s; S r; }; K &operator=(K &&) = default; K() {} ~K() {} }; void tk(K &a, K &b) { a = b; }
+      |                                    -                                                                    ^
+      |                                    |
+      |                                    copy assignment operator is implicitly deleted because 'K' has a user-declared move assignment operator
+sema2-anonymous-members-deleted.cpp:11:36: note: copy assignment operator is implicitly deleted because 'K' has a user-declared move assignment operator
+sema2-anonymous-members-deleted.cpp:12:64: error: object of type 'L' cannot be assigned because its copy assignment operator is implicitly deleted [class.copy.assign]
+   12 | struct L { struct { const int c; }; }; void tl(L &a, L &b) { a = b; }
+      |            -                  -                                ^
+      |            |                  |
+      |            |                  copy assignment operator of 'L::(anonymous struct at sema2-anonymous-members-deleted.cpp:12:12)' is implicitly deleted because field 'c' is of const-qualified type 'const int'
+      |            |
+      |            copy assignment operator of 'L' is implicitly deleted because field 'L::(anonymous struct at sema2-anonymous-members-deleted.cpp:12:12)' has a deleted copy assignment operator
+sema2-anonymous-members-deleted.cpp:12:12: note: copy assignment operator of 'L' is implicitly deleted because field 'L::(anonymous struct at sema2-anonymous-members-deleted.cpp:12:12)' has a deleted copy assignment operator
+sema2-anonymous-members-deleted.cpp:12:31: note: copy assignment operator of 'L::(anonymous struct at sema2-anonymous-members-deleted.cpp:12:12)' is implicitly deleted because field 'c' is of const-qualified type 'const int'
+sema2-anonymous-members-deleted.cpp:13:83: error: object of type 'M' cannot be assigned because its copy assignment operator is implicitly deleted [class.copy.assign]
+   13 | struct M { union { S s; const int c; }; M() {} ~M() {} }; void tm(M &a, M &b) { a = b; }
+      |                                   -                                               ^
+      |                                   |
+      |                                   copy assignment operator of 'M' is implicitly deleted because field 'c' is of const-qualified type 'const int'
+sema2-anonymous-members-deleted.cpp:13:35: note: copy assignment operator of 'M' is implicitly deleted because field 'c' is of const-qualified type 'const int'
+10 errors generated.

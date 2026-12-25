@@ -9,7 +9,7 @@
  * and the few TU-wide values codegen/ and arch/<cpu>/codegen/ read.  A
  * front end owns a struct ast and fills it; the C front end embeds it as the
  * first member of struct cc (ccint.h), which the layout measurement
- * (doc/quality/MEASURE-ast-split.md) requires: the per-node tables first, o
+ * of 2026-11 requires: the per-node tables first, o
  * next to ty, under 504 bytes in all.
  */
 #include "common/int128.h"
@@ -45,6 +45,8 @@ enum {
         << 3, /* currently prevents the new sibling-call transformation */
     CcAttributeFlagNodebug = 1u
         << 4, /* clang's nodebug (AstSymbolFlagNodebug) */
+    CcAttributeFlagRetain = 1u
+        << 5, /* ELF: in a section of its own, SHF_GNU_RETAIN */
 };
 
 /*
@@ -111,8 +113,10 @@ struct Attrs { /* the attributes of one declaration */
     uint8_t pure; /* 1: pure, 2: const (-Wunused-value) */
     uint8_t
         unavail; /* unavailable("msg"): depr/deprmsg say where and why, uses are errors */
-    uint8_t fmtarg;   /* format_arg(i) */
-    uint16_t prio;    /* constructor(N)/destructor(N), 0: none (65535) */
+    uint8_t fmtarg; /* format_arg(i) */
+    uint8_t
+        enable_if; /* how many enable_if(...) attributes: clang prefers the overload with more (glibc's fortify) */
+    uint16_t prio; /* constructor(N)/destructor(N), 0: none (65535) */
     uint8_t tlsmodel; /* tls_model(): VCC_TLS_*, 0: none */
     uint32_t
         debug_name; /* string index: C++'s source identifier, for -g (0: none) */
@@ -121,6 +125,8 @@ struct Attrs { /* the attributes of one declaration */
     uint32_t debug_type;  /* the type -g says in place of C's (0: C's) */
     uint32_t debug_class; /* a class's member: the class's struct, for -g */
     uint32_t debug_owner; /* a static local: its function's symbol, for -g */
+    uint32_t
+        emit_owner; /* a symbol emitted only with this function's (a static local, its guard) */
 };
 
 struct AstAsmOperand {

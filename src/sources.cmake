@@ -22,8 +22,9 @@ set(as_SRC as/as.cpp as/symbol.cpp as/expression.cpp as/section.cpp as/data-dire
   arch/x64/as/x87.cpp arch/x64/as/sse.cpp arch/x64/as/avx.cpp arch/x64/as/intel.cpp)
 set(common_SRC common/archive-reader.cpp common/constant-arithmetic.cpp
   common/fail.cpp common/response-files.cpp
-  common/intern.cpp common/digest-xxh3.cpp common/digest-blake3.cpp common/digest-sha256.cpp)
-set(port_SRC port/reserve.cpp port/page-snapshot.cpp port/image-zone.cpp port/crc32c.cpp port/stack-guard.cpp port/job-regions.cpp port/task.cpp port/pure-virtual.cpp port/msvc-toolchain.cpp)
+  common/intern.cpp common/digest-xxh3.cpp common/digest-blake3.cpp common/digest-sha256.cpp
+  common/itanium-demangle.cpp)
+set(port_SRC port/reserve.cpp port/page-snapshot.cpp port/crc32c.cpp port/stack-guard.cpp port/fault.cpp port/job-regions.cpp port/task.cpp port/pure-virtual.cpp port/msvc-toolchain.cpp)
 if(CMAKE_HOST_WIN32)
   list(APPEND port_SRC port/windows/directory.cpp)
 endif()
@@ -32,8 +33,8 @@ set(LEX_SRC frontend/lex/lex.cpp frontend/c/keywords.cpp)
 set(PP_SRC frontend/pp/dircache.cpp driver/declaration-cache.cpp)
 vcc_glob(vir_pass vir/pass/*.cpp)
 set(vir_SRC vir/opcode-table.cpp vir/vir.cpp vir/print.cpp vir/parse.cpp vir/verify.cpp
-  vir/slot-colouring.cpp vir/facts.cpp vir/layout.cpp vir/compact.cpp vir/dead-values.cpp vir/alias.cpp vir/edit.cpp vir/inline.cpp vir/known-bits.cpp vir/interpret.cpp vir/pass-list.cpp ${vir_pass})
-set(VIRA_SRC vir/loops.cpp vir/register-allocation.cpp vir/register-allocation-check.cpp vir/debug-locations.cpp
+  vir/slot-colouring.cpp vir/facts.cpp vir/layout.cpp vir/loops.cpp vir/compact.cpp vir/dead-values.cpp vir/alias.cpp vir/edit.cpp vir/inline.cpp vir/known-bits.cpp vir/byte-shuffle.cpp vir/interpret.cpp vir/pass-list.cpp ${vir_pass})
+set(VIRA_SRC vir/dying-reloads.cpp vir/register-allocation.cpp vir/register-allocation-check.cpp vir/debug-locations.cpp
   vir/register-allocation-print.cpp)
 set(obj_SRC obj/obj.cpp arch/a64/obj/fixup.cpp arch/x64/obj/fixup.cpp platform/linux/elf.cpp
   platform/win/coff.cpp platform/win/unwind.cpp)
@@ -64,12 +65,14 @@ endforeach()
 set(cplusplus_SRC "")
 foreach(g frontend/cplusplus/*/*.cpp frontend/cplusplus/parser/*/*.cpp
           frontend/cplusplus/sema/*/*.cpp
-          frontend/cplusplus/sema/ext/*/*.cpp frontend/cplusplus/parser/ext/*/*.cpp
+          frontend/cplusplus/sema2/*/*.cpp frontend/cplusplus/sema2/*/*/*.cpp
+          frontend/cplusplus/ext/*/*.cpp frontend/cplusplus/sema/ext/*/*.cpp frontend/cplusplus/parser/ext/*/*.cpp
           frontend/cplusplus/abi/*/*.cpp frontend/cplusplus/abi/*/*/*.cpp)
   vcc_glob(part ${g})
   list(APPEND cplusplus_SRC ${part})
 endforeach()
 list(REMOVE_ITEM cplusplus_SRC ${cxxlower_SRC})
+vcc_glob(rust_SRC frontend/rust/*.cpp)
 # the ELF linker's parts, in the order ld/ld.cpp includes them
 file(STRINGS "${SRC}/ld/ld.cpp" ld_includes REGEX "^#include \"[^\"]*\\.cpp\"$")
 set(ld_SRC "")

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 // [over.match.class.deduct]/3: a placeholder for a deduced class type named
 // by an alias template `template<class R> using guard = guard_impl<R>`: the
 // guides are those of guard_impl (libc++'s __exception_guard, which locale.cpp

@@ -1,0 +1,20 @@
+cxx_enum_declared_over_using.cpp:14:6: error: declaration conflicts with target of using declaration already in scope [namespace.udecl]
+   10 | enum E : int;
+      |      - target of using declaration
+  ...
+   13 | using N::E;
+      |          - using declaration
+   14 | enum E : int { a };
+      |      ^
+cxx_enum_declared_over_using.cpp:10:6: note: target of using declaration
+cxx_enum_declared_over_using.cpp:13:10: note: using declaration
+cxx_enum_declared_over_using.cpp:17:6: error: declaration conflicts with target of using declaration already in scope [namespace.udecl]
+   16 | using N::F;
+      |          - using declaration
+   17 | enum F : int;
+      |      ^
+cxx_enum_declared_over_using.cpp:11:6: note: target of using declaration
+   11 | enum F : int;
+      |      ^
+cxx_enum_declared_over_using.cpp:16:10: note: using declaration
+2 errors generated.

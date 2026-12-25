@@ -1,9 +1,11 @@
 // The cxx-libcxx-apps suite: small programs using libc++ headers never crash v++.  Each program of
 // src/test/libcxx-apps includes one std header and uses it; `v++ -x c++ -std=c++20 -c` compiles it
 // against libc++ (no run) at -O0 for all, and -O1..-O3 for the ones in DEEP.  A refusal (an error with
-// a reason, exit 1) or success passes; a signal, an abort or any other status fails.  LIBCXX_INC names
+// a reason, exit 1) or success passes; a signal, an abort or any other status fails.  With -fsema2 (x86-64, at
+// -O0) each shall compile, in C++20 and C++23: a refusal of what libc++'s headers write fails too.  LIBCXX_INC names
 // libc++'s headers (default /usr/lib/llvm-23/include/c++/v1); without them the suite fails.
 #include "check.h"
+#include "collector.h"
 #include "port/tree.h"
 #include <array>
 #include <stdio.h>
@@ -17,14 +19,36 @@ namespace vtest_suite
 namespace
 {
 
+/* the fixture: the programs' directory, the libc++ headers and the scratch directory */
 struct AppsContext {
     char *directory = nullptr;
     char *scratch = nullptr;
     char *library = nullptr;
-    CheckCases cases = {};
 };
 
-AppsContext apps;
+Host suite_host;
+Options suite_options;
+FixtureRef<AppsContext> workspace;
+
+const char *workspace_up(FixtureFrame &, AppsContext &c)
+{
+    c.directory =
+        text_format("%s/src/test/libcxx-apps", suite_host.source_root);
+    const char *lib = getenv("LIBCXX_INC");
+    c.library = text_dup("/usr/lib/llvm-23/include/c++/v1");
+    if (lib && *lib)
+        c.library = text_dup(lib);
+    struct stat st = {};
+    if (stat(c.library, &st))
+        return "needs libc++ headers (LIBCXX_INC)";
+    char *scratch = text_format("%s/build", suite_host.source_root);
+    if (suite_options.out_directory)
+        scratch = text_dup(suite_options.out_directory);
+    c.scratch = text_format("%s/cxx-libcxx-apps", scratch);
+    if (!port::tree_make(c.scratch))
+        return "cannot make the scratch directory";
+    return nullptr;
+}
 
 bool deep(const char *name)
 {
@@ -37,68 +61,95 @@ bool deep(const char *name)
     return found;
 }
 
-char *judge_apps(void *, int index)
+/* the status of `path` compiled at -O`level` in the edition `standard`, its
+   messages in `err` */
+int compile_app(const AppsContext &apps, const char *path, int index, int level,
+                bool sema2, const char *standard, char **err)
 {
-    const char *name = apps.cases.names.v[index];
+    char *object =
+        text_format("%s/apps-%d-%d-%d.o", apps.scratch, index, level, sema2);
+    Array<char *> args;
+    for (const char *a : std::array<const char *, 5>{"-x", "c++", standard,
+                                                     "-nostdinc++", "-isystem"})
+        args.add() = text_dup(a);
+    args.add() = apps.library;
+    if (sema2)
+        args.add() = text_dup("-fsema2");
+    args.add() = text_format("-O%d", level);
+    args.add() = text_dup("-c");
+    args.add() = text_dup(path);
+    args.add() = text_dup("-o");
+    args.add() = object;
+    int status = compile_capture(apps.directory, args.v, args.n, err, nullptr);
+    unlink(object);
+    return status;
+}
+
+char *judge_apps(void *, const Instance &instance)
+{
+    const AppsContext &apps = instance.get(workspace);
+    const char *name = instance.test;
     char *path = text_format("%s/%s", apps.directory, name);
+    char *err = nullptr;
     int levels = 1;
     if (deep(name))
         levels = 4;
     for (int level = 0; level < levels; level++) {
-        char *object =
-            text_format("%s/apps-%d-%d.o", apps.scratch, index, level);
-        Array<char *> args;
-        for (const char *a : std::array<const char *, 5>{
-                 "-x", "c++", "-std=c++20", "-nostdinc++", "-isystem"})
-            args.add() = text_dup(a);
-        args.add() = apps.library;
-        args.add() = text_format("-O%d", level);
-        args.add() = text_dup("-c");
-        args.add() = path;
-        args.add() = text_dup("-o");
-        args.add() = object;
-        char *err = nullptr;
-        int status =
-            compile_capture(apps.directory, args.v, args.n, &err, nullptr);
-        unlink(object);
+        int status = compile_app(apps, path, instance.index, level, false,
+                                 "-std=c++20", &err);
         if (status != 0 && status != 1)
             return text_format("-O%d: exit %d", level, status);
+    }
+    /* (arm64's glibc has SVE vectors in <math.h>, which the C++ front end
+       does not know: chrono.cpp is refused there, by either analysis) */
+    if (strcmp(suite_host.cpu, "x86_64"))
+        return nullptr;
+    for (const char *standard :
+         std::array<const char *, 2>{"-std=c++20", "-std=c++23"}) {
+        int status =
+            compile_app(apps, path, instance.index, 0, true, standard, &err);
+        if (status != 0)
+            return text_format("-fsema2 %s: exit %d: %.300s", standard, status,
+                               err);
     }
     return nullptr;
 }
 
 int run_apps(const Host &h, const Options &o)
 {
-    apps.directory = text_format("%s/src/test/libcxx-apps", h.source_root);
+    suite_host = h;
+    suite_options = o;
+    /* (without the libc++ headers the suite does not run: said once, here, as before) */
     const char *lib = getenv("LIBCXX_INC");
-    apps.library = text_dup("/usr/lib/llvm-23/include/c++/v1");
+    char *library = text_dup("/usr/lib/llvm-23/include/c++/v1");
     if (lib && *lib)
-        apps.library = text_dup(lib);
+        library = text_dup(lib);
     struct stat st = {};
-    if (stat(apps.library, &st)) {
+    if (stat(library, &st)) {
         fprintf(
             stderr,
             "cxx-libcxx-apps: needs libc++ headers (none in %s, LIBCXX_INC)\n",
-            apps.library);
+            library);
         return 2;
     }
-    char *scratch = text_format("%s/build", h.source_root);
-    if (o.out_directory)
-        scratch = text_dup(o.out_directory);
-    apps.scratch = text_format("%s/cxx-libcxx-apps", scratch);
-    if (!port::tree_make(apps.scratch))
-        return 1;
+    Collector collector;
+    workspace = collector.fixtures().add<AppsContext, workspace_up>(
+        "workspace", FixtureSuite);
+    char *directory = text_format("%s/src/test/libcxx-apps", h.source_root);
     const std::array<const char *, 1> suffixes = {".cpp"};
-    files_below(apps.directory, suffixes.data(), 1, &apps.cases.names);
-    apps.cases.suite = "cxx-libcxx-apps";
-    apps.cases.judge = judge_apps;
-    apps.cases.forked = true;
-    return check_run(&apps.cases, o);
+    Array<char *> files;
+    files_below(directory, suffixes.data(), 1, &files);
+    for (char *file : files)
+        collector.test(file).uses({workspace});
+    return collector_run("cxx-libcxx-apps", collector, judge_apps, nullptr, o,
+                         true);
 }
 
 Suite apps_suite = {.name = "cxx-libcxx-apps",
+                    .covers = "src/test/libcxx-apps",
                     .about = "small programs using libc++ headers never crash "
-                             "v++ (src/test/libcxx-apps)",
+                             "v++, and compile with -fsema2 "
+                             "(src/test/libcxx-apps)",
                     .run = run_apps};
 SuiteRegistration apps_registration(&apps_suite);
 

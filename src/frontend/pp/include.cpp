@@ -111,14 +111,16 @@ VPRIV const lex::File *path_try(const pp::Opts *o, const char *path, size_t len)
     const lex::File *f = pp::path_try_inner(o->cwd, path, len);
 
     if (f && o->trigraphs)
-        f = lex::file_trigraphs_replace(f);
+        f = lex::file_trigraphs_replace(f, o->cxx != 0);
     if (f && o->c89)
         f = lex::file_c89_convert(f);
     if (f && o->no_digraphs)
         f = lex::file_without_digraphs(f);
-    if (f && pp::digit_separators(o)) {
-        return lex::file_digit_separators_remove(f);
-    }
+    if (f && pp::digit_separators(o))
+        f = lex::file_digit_separators_join(f);
+    /* (last: what is before it lexes the text again) */
+    if (f && o->split_dollars)
+        f = lex::file_dollars_split(f);
     return f;
 }
 
@@ -518,6 +520,7 @@ static void file_entry_add(pp::Context *p, pp::PpContext *c, const lex::File *f,
         name = d;
         nl = tl + nl - fl;
     }
+    e->hidden = 0;
     e->location_base = p->next_location_base;
     e->diagnostic_state = p->diagnostic_current;
     e->lex_file = f;
@@ -562,6 +565,7 @@ void diag_source_line_mark(pp::Context *p, uint32_t base, uint32_t offset,
     m->physical_line = physical_line;
     m->line = line;
     m->name = nullptr;
+    m->system = pp::LineMarkSystem::None;
     if (name) {
         m->name = pp::string_copy(p, name, strlen(name));
         m->name_length = static_cast<uint32_t>(strlen(name));
@@ -795,14 +799,25 @@ VPRIV void file_enter(pp::Context *p, const lex::File *f, const char *path,
     pp::PpContext *c;
 
     sys = pp::include_system_kind(p, sdir);
-    if (fi->guard_macro && pp::macro_guard_is_defined(p, fi->guard_macro) &&
+    if (p->prefix && from && f != &p->builtin_file) [[unlikely]]
+        pp::prefix_included(p, from->lex_file, f, path, sys);
+    /* (the main file is entered whatever a prefix has defined or marked) */
+    if (p->file_context_count && fi->guard_macro &&
+        pp::macro_guard_is_defined(p, fi->guard_macro) &&
         !((p->options->show_includes || p->output_text_mode) &&
           !pp::include_guard_is_known(p, f))) [[unlikely]] {
         if (p->options->deps)
             pp::dependency_add(p, path, sys);
+        /* (clang runs the #ifndef, which uses the macro, until it has learnt
+           the guard: -Wunused-macros) */
+        if (p->unused_macro_count && !pp::include_guard_is_known(p, f))
+            [[unlikely]]
+            pp::unused_macro_used(p, fi->guard_macro);
         return;
     }
-    oi = pp::once_file_find(p, f);
+    oi = -1;
+    if (p->file_context_count)
+        oi = pp::once_file_find(p, f);
     if (p->recording.on &&
         p->recording.once_mark_count < PP_HEADER_CACHE_ONCE_MARK_MAX &&
         (oi < 0 ||
@@ -989,10 +1004,17 @@ VPRIV void include_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
         p->in_directive--;
         if (!ok) {
             pp::context_pop_to(p, d);
-            PP_ERROR(p, loc, "expected \"FILENAME\" or <FILENAME>");
+            PP_ERROR(p, floc, "expected \"FILENAME\" or <FILENAME>");
+            return;
+        }
+        if (!n) {
+            pp::context_pop_to(p, d);
+            PP_ERROR(p, floc, "empty filename");
             return;
         }
     } else {
+        if (t.kind != lex::LexTokenEof)
+            loc = t.loc;
         pp::context_pop_to(p, d);
         PP_ERROR(p, loc, "expected \"FILENAME\" or <FILENAME>");
         return;

@@ -1,0 +1,1285 @@
+/*
+ * check.cpp: a function's instance or a constant checked, and what is
+ * checked once every type in it is known (checker.h).
+ */
+#include "checker.h"
+#include "intrinsics.h"
+
+namespace rust
+{
+
+void Checker::mismatch(Location at, Type *expected, Type *found)
+{
+    Spelled wanted(types, expected), got(types, found);
+    unit.error(at, "E0308", "mismatched types: expected `%s`, found `%s`",
+               wanted.c_str(), got.c_str());
+}
+
+void Checker::require_unsafe(Location at, const char *what)
+{
+    /* (core has been compiled by rustc) */
+    if (!in_unsafe && !environment.module->in_core)
+        unit.error(at, "E0133", "%s is unsafe and requires unsafe block", what);
+}
+
+void Checker::enter(const Environment &in)
+{
+    environment = in;
+    environment.allows_unknown = true;
+    scope.resize(0);
+    expressions.resize(0);
+    patterns.resize(0);
+    locals.resize(0);
+    open_instances.resize(0);
+    program.projections.resize(0);
+    contradictions.resize(0);
+    irrefutable.resize(0);
+    closures.resize(0);
+    hidden.resize(0);
+    open_values.resize(0);
+    closure = nullptr;
+    loops = nullptr;
+    in_alternative = false;
+    in_unsafe = false;
+    ended = false;
+    environment.block = in.module;
+    pattern_scope = 0;
+}
+
+/* a t in a type that is written, where its size matters */
+bool Checker::require_size(Location at, Type *t)
+{
+    if (!program.unsized_tail(t))
+        return require_parts(at, t);
+    Spelled spelled(types, t);
+    unit.error(at, "E0277",
+               "the size for values of type `%s` cannot be known at "
+               "compilation time",
+               spelled.c_str());
+    return false;
+}
+
+/* ... and of the types in t.  Core's own are taken as they are */
+bool Checker::require_parts(Location at, Type *t)
+{
+    t = TypeTable::known(t);
+    if (t->is(Type::Kind::Reference) || t->is(Type::Kind::Pointer))
+        return require_parts(at, t->element);
+    if (t->is(Type::Kind::Array) || t->is(Type::Kind::Slice))
+        return require_size(at, t->element);
+    if (!t->is(Type::Kind::Tuple) && !t->is(Type::Kind::Adt))
+        return true;
+    for (uint32_t i = 0; i < t->arguments.count; i++) {
+        bool may_be_unsized = false;
+        if (t->is(Type::Kind::Adt))
+            may_be_unsized = t->adt->generics[i].may_be_unsized;
+        bool holds = true;
+        if (may_be_unsized)
+            holds = require_parts(at, t->arguments[i]);
+        else
+            holds = require_size(at, t->arguments[i]);
+        if (!holds)
+            return false;
+    }
+    return true;
+}
+
+bool Checker::check_function(Type *of)
+{
+    /* (its types may need what another instance of it returns, whose check
+       leaves other types in the tree: that one is known the second time) */
+    constexpr uint32_t most = 8;
+    Function &f = *of->function;
+    for (uint32_t i = 0; i < most; i++) {
+        f.checked_for = of;
+        if (!check_body(of))
+            return false;
+        if (f.checked_for == of)
+            return true;
+    }
+    unit.unsupported(f.at, "a function that returns this many types of itself");
+    return false;
+}
+
+bool Checker::check_body(Type *of)
+{
+    uint32_t before = unit.errors;
+    const Function &f = *of->function;
+    if (f.body->refused) {
+        unit.unsupported(f.at, f.body->refused);
+        return false;
+    }
+    Type *viewed = program.with_parameters(of);
+    enter(program.environment_of(viewed));
+    checked = of;
+    checked_constant = f.constant;
+    is_constant = f.constant || f.is_constant;
+    features = f.features;
+    if (features && !f.is_unsafe && (f.trait || (f.impl && f.impl->trait)))
+        unit.error(f.at, nullptr,
+                   "the `target_feature` attribute cannot be applied to a safe "
+                   "method of a trait");
+    SignatureTypes signature = program.signature_of(viewed);
+    result = program.opened_result(f, environment);
+    for (uint32_t i = 0; i < f.opaques.count; i++)
+        hidden.append({.syntax = f.opaques[i], .type = environment.opened[i]});
+    if (f.result)
+        require_size(f.result->at, result);
+    in_unsafe = f.is_unsafe;
+    for (uint32_t i = 0; i < f.parameters.count; i++) {
+        check_pattern(f.parameters[i].pattern, signature.parameters[i],
+                      Binding::Value);
+        irrefutable.append(f.parameters[i].pattern);
+        require_size(f.parameters[i].type->at, signature.parameters[i]);
+    }
+    Type *body = check_block(f.body, result, true);
+    /* (a tail expression has been checked against it) */
+    if (!f.body->tail && !TypeTable::known(body)->is(Type::Kind::Never) &&
+        !types.unify(result, body))
+        mismatch(f.body->at, result, body);
+    return finish(before);
+}
+
+void Checker::used_constants(OwnedArray<Type *> &out) const
+{
+    for (const Expression *e : expressions)
+        if (e->kind == Expression::Kind::Path && e->constant && e->callee)
+            out.append(e->callee);
+}
+
+bool Checker::check_constant(Constant &c)
+{
+    return check_value(c, program.environment_of(c));
+}
+
+bool Checker::check_value(Constant &c, const Environment &in)
+{
+    if (c.state == Constant::State::Checked || !c.value)
+        return true;
+    if (c.state == Constant::State::Checking) {
+        unit.error(c.at, "E0391", "cycle detected when evaluating `%.*s`",
+                   unit.length_of(c.name), unit.text_of(c.name));
+        return false;
+    }
+    uint32_t before = unit.errors;
+    c.state = Constant::State::Checking;
+    enter(in);
+    program.open_scope(environment);
+    checked = nullptr;
+    checked_constant = &c;
+    is_constant = true;
+    result = nullptr;
+    demand(c.value, program.constant_type(c));
+    bool good = finish(before);
+    /* (once: what overflows is part of all that uses it) */
+    if (good)
+        if (const Expression *e = program.overflowing(c.value, environment)) {
+            unit.error(e->at, "E0080", "evaluation of constant value failed");
+            good = false;
+        }
+    c.state = Constant::State::Checked;
+    return good;
+}
+
+/* own of impl i against what its trait declares */
+void Checker::check_impl_function(const Impl &i, Function *own,
+                                  Function *declared)
+{
+    const char *what = "method";
+    if (own->constant)
+        what = "const";
+    if (own->has_self != declared->has_self ||
+        own->parameters.count != declared->parameters.count) {
+        unit.error(own->at, "E0050",
+                   "method `%.*s` does not take the parameters its trait "
+                   "declares",
+                   unit.length_of(own->name), unit.text_of(own->name));
+        return;
+    }
+    if (own->generics.count != declared->generics.count) {
+        unit.error(own->at, "E0049",
+                   "method `%.*s` does not have the generic parameters its "
+                   "trait declares",
+                   unit.length_of(own->name), unit.text_of(own->name));
+        return;
+    }
+    /* (for any arguments: what the parameters stand for is not looked at) */
+    OwnedArray<Type *> given;
+    for (const Generic &g : i.generics)
+        given.append(program.some_argument(g));
+    for (const Generic &g : own->generics)
+        given.append(program.some_argument(g));
+    Type *of_impl =
+        program.with_parameters(types.definition(own, unit.pool.list(given)));
+    const uint32_t errors = unit.errors;
+    TraitRef trait = program.environment_of(of_impl).trait;
+    if (!trait)
+        return;
+    OwnedArray<Type *> arguments;
+    for (Type *argument : trait.arguments)
+        arguments.append(argument);
+    for (uint32_t n = i.generics.count; n < of_impl->arguments.count; n++)
+        arguments.append(of_impl->arguments[n]);
+    SignatureTypes a = program.signature_of(of_impl);
+    SignatureTypes b = program.signature_of(
+        types.definition(declared, unit.pool.list(arguments)));
+    if (unit.errors != errors)
+        return;
+    /* (`-> impl A` of the trait: any type that has A) */
+    Environment in = program.environment_of(
+        types.definition(declared, unit.pool.list(arguments)));
+    b.result = program.opened_result(*declared, in);
+    bool agrees = types.unify(a.result, b.result);
+    for (uint32_t n = 0; n < a.parameters.count; n++)
+        agrees = agrees && types.unify(a.parameters[n], b.parameters[n]);
+    Location at = own->at;
+    if (own->result)
+        at = own->result->at;
+    for (uint32_t n = 0; agrees && n < in.opened.count; n++)
+        for (const Path *bound : declared->opaques[n]->bounds) {
+            Unmet missing;
+            if (!program.bound_holds(*bound, in.opened[n], in, missing)) {
+                unsatisfied(at, missing);
+                return;
+            }
+        }
+    if (agrees)
+        return;
+    const char *code = "E0053";
+    if (own->constant)
+        code = "E0326";
+    unit.error(own->at, code,
+               "%s `%.*s` has an incompatible type for trait `%.*s`", what,
+               unit.length_of(own->name), unit.text_of(own->name),
+               unit.length_of(i.trait->name), unit.text_of(i.trait->name));
+}
+
+/* what t is as to whose it is: &A, Box<A> and Pin<A> are A's
+   (reference.items.impl.trait.fundamental) */
+Type *Checker::inside_fundamental(Type *t) const
+{
+    for (;;) {
+        t = TypeTable::known(t);
+        if (t->is(Type::Kind::Reference))
+            t = t->element;
+        else if (program.is_box(*t) || program.is_lang(*t, "pin"))
+            t = t->arguments[0];
+        else
+            return t;
+    }
+}
+
+/* whether an impl of one of core's traits that say something about the type
+   itself may be for self: Drop, Copy, Send, Sync and other auto traits
+   (reference.special-types-traits) */
+bool Checker::check_implementer(const Impl &i, Type *self)
+{
+    const bool is_own =
+        self->is(Type::Kind::Adt) && !self->adt->module->in_core;
+    if (i.trait == program.drop_trait && !is_own) {
+        unit.error(i.self_type->at, "E0120",
+                   "the `Drop` trait may only be implemented for local "
+                   "structs, enums, and unions");
+        return false;
+    }
+    if (i.trait->marker == Marker::Always && !is_own) {
+        unit.error(i.at, "E0321",
+                   "`%.*s` can only be implemented for a struct, enum or union "
+                   "of this crate",
+                   unit.length_of(i.trait->name), unit.text_of(i.trait->name));
+        return false;
+    }
+    if (i.trait != program.copy_trait)
+        return true;
+    if (!self->is(Type::Kind::Adt)) {
+        unit.error(i.self_type->at, "E0206",
+                   "the trait `Copy` cannot be implemented for this type");
+        return false;
+    }
+    if (!program.is_box(*self) && !i.generics.empty())
+        return true;
+    return may_be_copy(i.self_type->at, self);
+}
+
+/* whether t, which is to be Copy, has no destructor and only fields that are
+   Copy */
+bool Checker::may_be_copy(Location at, Type *t)
+{
+    if (program.is_box(*t) || program.has_destructor(t)) {
+        unit.error(at, "E0184",
+                   "the trait `Copy` cannot be implemented for a type with a "
+                   "destructor");
+        return false;
+    }
+    bool all = true;
+    for (const Variant &v : t->adt->variants)
+        for (uint32_t i = 0; i < v.fields.count; i++)
+            if (!program.is_copy(program.field_type(t, v, i))) {
+                all = false;
+                unit.error(v.fields[i].at, "E0204",
+                           "`%.*s` cannot be `Copy`: this field is not",
+                           unit.length_of(t->adt->name),
+                           unit.text_of(t->adt->name));
+            }
+    return all;
+}
+
+/* the trait or a type of the impl is the crate's own, before any type that
+   may be anything (reference.items.impl.trait.orphan-rule), and no impl
+   before it is for the same type */
+void Checker::check_coherence(Impl &i)
+{
+    if (i.trait->module->in_core) {
+        OwnedArray<Type *> unknown;
+        for (uint32_t n = 0; n < i.generics.count; n++)
+            unknown.append(types.unknown());
+        Environment in{
+            .outer = i.generics,
+            .arguments = {.items = unknown.data(), .count = i.generics.count},
+            .module = i.module};
+        in.self = program.self_of(i, in);
+        in.trait = program.convert_trait(*i.trait_path, in.self, in, false);
+        bool is_own = false, is_open = false;
+        for (Type *t : in.trait.arguments) {
+            t = inside_fundamental(t);
+            is_open = is_open || (t->is(Type::Kind::Unknown) && !is_own);
+            const Module *home = nullptr;
+            if (t->is(Type::Kind::Adt))
+                home = t->adt->module;
+            else if (t->is(Type::Kind::Object))
+                home = t->trait->module;
+            is_own = is_own || (home && !is_open && !home->in_core);
+        }
+        if (is_open)
+            unit.error(i.at, "E0210",
+                       "a type parameter must be used as an argument of a type "
+                       "of this crate");
+        else if (!is_own)
+            unit.error(i.at, "E0117",
+                       "only traits defined in the current crate can be "
+                       "implemented for types defined outside of it");
+        if (is_open || !is_own)
+            return;
+        Type *self = TypeTable::known(in.self);
+        if (!check_implementer(i, self))
+            return;
+        if (i.trait == program.copy_trait && self->is(Type::Kind::Adt) &&
+            (self->adt->derives & derive::Copy)) {
+            unit.error(i.at, "E0119",
+                       "conflicting implementations of trait `Copy`");
+            return;
+        }
+    }
+    /* (an impl is in the list before those that come before it) */
+    for (Impl *other = i.next_of_trait; other; other = other->next_of_trait)
+        if (program.overlaps(i, *other)) {
+            unit.error(
+                i.at, "E0119", "conflicting implementations of trait `%.*s`",
+                unit.length_of(i.trait->name), unit.text_of(i.trait->name));
+            return;
+        }
+}
+
+/* the traits a derive needs of its type */
+struct DerivedNeed {
+    uint32_t derived, needed;
+    const char *name, *needed_name;
+};
+static constexpr auto derived_needs = std::to_array<DerivedNeed>({
+    {.derived = derive::Copy,
+     .needed = derive::Clone,
+     .name = "Copy",
+     .needed_name = "Clone"},
+    {.derived = derive::Eq,
+     .needed = derive::PartialEq,
+     .name = "Eq",
+     .needed_name = "PartialEq"},
+    {.derived = derive::PartialOrd,
+     .needed = derive::PartialEq,
+     .name = "PartialOrd",
+     .needed_name = "PartialEq"},
+    {.derived = derive::Ord,
+     .needed = derive::Eq,
+     .name = "Ord",
+     .needed_name = "Eq"},
+    {.derived = derive::Ord,
+     .needed = derive::PartialOrd,
+     .name = "Ord",
+     .needed_name = "PartialOrd"},
+});
+
+/* #[derive(...)]: what the traits need of the type, and of its fields.
+   (with generics: where the derived function is made) */
+void Checker::check_derives(Adt &a)
+{
+    if (!a.derives || !a.generics.empty())
+        return;
+    Type *t = types.adt(&a, {});
+    const std::array<const Trait *, 7> traits = {
+        program.debug_trait, program.clone_trait, program.copy_trait,
+        program.equal_trait, program.total_trait, program.compare_trait,
+        program.order_trait};
+    for (const DerivedNeed &need : derived_needs) {
+        const Trait &wanted =
+            *traits[static_cast<size_t>(std::countr_zero(need.needed))];
+        if ((a.derives & need.derived) && !program.satisfies(t, wanted))
+            unit.error(a.at, "E0277",
+                       "the trait bound `%.*s: %s`, which deriving `%s` "
+                       "needs, is not satisfied",
+                       unit.length_of(a.name), unit.text_of(a.name),
+                       need.needed_name, need.name);
+    }
+    if (a.derives & derive::Copy)
+        may_be_copy(a.at, t);
+    /* (type-layout.repr.alignment.packed: a derived function copies a field to
+       refer to it; Eq's reads none) */
+    if (a.representation.packed &&
+        (a.derives & ~(derive::Default | derive::Eq)))
+        for (const Variant &v : a.variants)
+            for (uint32_t i = 0; i < v.fields.count; i++)
+                if (Type *of = program.field_type(t, v, i);
+                    !program.is_copy(of) && !program.unsized_tail(of))
+                    unit.error(v.fields[i].at, "E0507",
+                               "a trait cannot be derived for the packed "
+                               "`%.*s`, whose field is not `Copy`",
+                               unit.length_of(a.name), unit.text_of(a.name));
+    for (size_t n = 0; n < traits.size(); n++)
+        if ((a.derives & 1u << n & ~derive::Copy) && !a.is_union)
+            check_parts(t, *traits[n]);
+}
+
+/* a field that nothing drops (reference.items.union.fields) */
+bool Checker::may_be_in_union(Type *t) const
+{
+    if (t->is(Type::Kind::Array))
+        return may_be_in_union(t->element);
+    if (t->is(Type::Kind::Tuple)) {
+        bool all = true;
+        for (Type *element : t->arguments)
+            all = all && may_be_in_union(element);
+        return all;
+    }
+    if (t->is(Type::Kind::Reference))
+        return true;
+    return program.is_lang(*t, "manually_drop") || program.is_copy(t);
+}
+
+/* what may be the type of a const parameter (reference.items.generics.const) */
+void Checker::check_generics(const Generics &of)
+{
+    for (const Generic &g : of) {
+        if (!g.constant)
+            continue;
+        const Type *t = program.convert(*g.constant, {});
+        if (t->is_wide())
+            unit.unsupported(g.constant->at, "a const parameter of 128 bits");
+        else if (!t->is(Type::Kind::Integer) && !t->is(Type::Kind::Bool) &&
+                 !t->is(Type::Kind::Character) && !t->is(Type::Kind::Unknown))
+            unit.error(g.constant->at, nullptr,
+                       "this type is forbidden as the type of a const generic "
+                       "parameter");
+    }
+}
+
+/* the types of a struct's fields, whatever it is made of */
+void Checker::check_fields(Adt &a)
+{
+    check_generics(a.generics);
+    Environment in{.module = a.module};
+    program.open_generics(a.generics, in);
+    in.self = types.adt(&a, in.arguments);
+    for (const Variant &v : a.variants)
+        for (uint32_t i = 0; i < v.fields.count; i++) {
+            const FieldSyntax &field = v.fields[i];
+            Type *t = program.convert(*field.type, in);
+            /* (a struct's last field may have no size) */
+            if (a.is_enum || a.is_union || i + 1 < v.fields.count)
+                require_size(field.type->at, t);
+            else
+                require_parts(field.type->at, t);
+        }
+    program.scope = nullptr;
+}
+
+/* each of i's parameters is in its type or trait, or found by a bound that
+   names a type (reference.items.impl.generics.usage) */
+void Checker::check_parameters_used(Impl &i)
+{
+    bool has_bindings = false;
+    for (const Generic &g : i.generics)
+        for (const Path *bound : g.bounds)
+            has_bindings = has_bindings || !bound->last().bindings.empty();
+    for (const Predicate &p : i.generics.predicates)
+        for (const Path *bound : p.bounds)
+            has_bindings = has_bindings || !bound->last().bindings.empty();
+    if (i.generics.empty() || has_bindings)
+        return;
+    Environment in{.module = i.module};
+    program.open_generics(i.generics, in);
+    OwnedArray<Type *> used;
+    in.self = program.self_of(i, in);
+    used.append(in.self);
+    if (i.trait)
+        for (Type *t :
+             program.convert_trait(*i.trait_path, in.self, in, false).arguments)
+            used.append(t);
+    program.scope = nullptr;
+    for (uint32_t n = 0; n < i.generics.count; n++) {
+        const Generic &g = i.generics[n];
+        bool is_used = g.is_implicit;
+        for (Type *t : used)
+            is_used =
+                is_used || types.replaced(t, in.arguments[n], types.never) != t;
+        if (!is_used)
+            unit.error(g.at, "E0207",
+                       "the parameter `%.*s` is not constrained by the impl",
+                       unit.length_of(g.name), unit.text_of(g.name));
+    }
+}
+
+void Checker::check_union(Adt &a)
+{
+    if (a.variants[0].fields.empty())
+        unit.error(a.at, nullptr, "unions cannot have zero fields");
+    constexpr uint32_t good = derive::Clone | derive::Copy | derive::Eq;
+    if (a.derives & ~good)
+        unit.error(a.at, nullptr, "this trait cannot be derived for unions");
+    if ((a.derives & derive::Clone) && !(a.derives & derive::Copy))
+        unit.error(a.at, "E0277",
+                   "the trait bound `%.*s: Copy`, which deriving `Clone` for "
+                   "a union needs, is not satisfied",
+                   unit.length_of(a.name), unit.text_of(a.name));
+    if (!a.generics.empty())
+        return;
+    Type *t = types.adt(&a, {});
+    for (uint32_t i = 0; i < a.variants[0].fields.count; i++)
+        if (!may_be_in_union(program.field_type(t, a.variants[0], i)))
+            unit.error(a.variants[0].fields[i].at, "E0740",
+                       "field must implement `Copy` or be wrapped in "
+                       "`ManuallyDrop<...>` to be used in a union");
+}
+
+void Checker::check_impl(Impl &i)
+{
+    check_generics(i.generics);
+    check_parameters_used(i);
+    if (!i.trait)
+        return;
+    uint32_t before = unit.errors;
+    Environment in{.outer = i.generics, .module = i.module};
+    if (i.generics.empty()) {
+        in.self = program.self_of(i, in);
+        in.trait = program.convert_trait(*i.trait_path, in.self, in, false);
+        if (unit.errors != before)
+            return;
+    }
+    for (Function *own : i.functions)
+        for (Function *declared : i.trait->functions)
+            if (own->name == declared->name)
+                check_impl_function(i, own, declared);
+    for (const Constant *own : i.constants)
+        for (const Constant *declared : i.trait->constants)
+            if (own->name == declared->name)
+                check_impl_function(i, own->function, declared->function);
+    program.scope = nullptr;
+    if (unit.errors == before)
+        check_coherence(i);
+    if (!i.generics.empty())
+        return;
+    const Environment of{.outer = i.trait->generics,
+                         .arguments = {.items = in.trait.arguments.items + 1,
+                                       .count = in.trait.arguments.count - 1},
+                         .self = in.self,
+                         .trait = in.trait};
+    Unmet missing;
+    for (const Path *super : i.trait->supertraits)
+        if (!program.bound_holds(*super, in.self, of, missing))
+            unsatisfied(i.at, missing);
+}
+
+/* ---- once the types are known ---- */
+
+void Checker::unsatisfied(Location at, const Unmet &missing)
+{
+    if (program.has_overflowed)
+        return;
+    const Trait &t = *missing.trait.trait;
+    if (missing.wanted) {
+        Spelled self(types, missing.trait.self());
+        Spelled wanted(types, missing.wanted);
+        unit.error(at, "E0271",
+                   "type mismatch resolving `<%s as %.*s>::%.*s == %s`",
+                   self.c_str(), unit.length_of(t.name), unit.text_of(t.name),
+                   unit.length_of(missing.binding),
+                   unit.text_of(missing.binding), wanted.c_str());
+        return;
+    }
+    const Type *self = TypeTable::known(missing.trait.self());
+    if (t.marker == Marker::Callable && self->is(Type::Kind::Closure)) {
+        const ClosureType &c = *self->closure;
+        Type *wanted = TypeTable::known(missing.trait.arguments[1]);
+        Spelled takes(types, types.tuple(c.parameters)), asked(types, wanted);
+        if (types.tuple(c.parameters) == wanted) {
+            const char *use = "moves a variable out of it";
+            if (c.use == Use::Write)
+                use = "changes a variable";
+            unit.error(c.expression->at, "E0525",
+                       "expected a closure that is `%.*s`, but this one %s",
+                       unit.length_of(t.name), unit.text_of(t.name), use);
+            return;
+        }
+        const char *code = "E0631";
+        if (wanted->arguments.count != c.parameters.count)
+            code = "E0593";
+        unit.error(c.expression->at, code,
+                   "expected a closure that is `%.*s` of `%s`, found one of "
+                   "`%s`",
+                   unit.length_of(t.name), unit.text_of(t.name), asked.c_str(),
+                   takes.c_str());
+        return;
+    }
+    if (&t == program.sized_trait) {
+        require_size(at, missing.trait.self());
+        return;
+    }
+    if (&t == program.display_trait || &t == program.debug_trait) {
+        Spelled spelled(types, missing.trait.self());
+        unit.error(at, "E0277", "`%s` doesn't implement `%.*s`",
+                   spelled.c_str(), unit.length_of(t.name),
+                   unit.text_of(t.name));
+        return;
+    }
+    Spelled spelled(types, missing.trait);
+    unit.error(at, "E0277", "the trait bound `%s` is not satisfied",
+               spelled.c_str());
+}
+
+void Checker::check_bounds(Location at, Type *definition)
+{
+    const Function &f = *definition->function;
+    Environment in = program.environment_of(definition);
+    Unmet missing{.trait = in.trait};
+    bool fails = false;
+    if (f.trait)
+        fails = program.satisfies(in.trait, false) == Match::None ||
+                program.fails(f.trait->generics, 0, in, missing);
+    else if (f.impl)
+        fails = program.fails(f.impl->generics, 0, in, missing);
+    if (fails || program.fails(f.generics, in.outer.count, in, missing))
+        unsatisfied(at, missing);
+}
+
+/* a derived function goes through of's fields: each has the trait */
+void Checker::check_parts(Type *of, const Trait &trait)
+{
+    if (!of->is(Type::Kind::Adt))
+        return;
+    for (const Variant &v : of->adt->variants)
+        for (uint32_t i = 0; i < v.fields.count; i++) {
+            Type *field = program.field_type(of, v, i);
+            if (program.satisfies(field, trait))
+                continue;
+            Spelled spelled(types, field);
+            unit.error(v.fields[i].at, "E0277",
+                       "the trait bound `%s: %.*s`, which a derive needs, is "
+                       "not satisfied",
+                       spelled.c_str(), unit.length_of(trait.name),
+                       unit.text_of(trait.name));
+        }
+}
+
+static bool is_thin_pointer(Program &program, const Type &t)
+{
+    return (t.is(Type::Kind::Pointer) || t.is(Type::Kind::Reference)) &&
+           !program.unsized_tail(t.element);
+}
+
+void Checker::finish_call(Expression *e)
+{
+    const Function &f = *e->callee->function;
+    /* (a call's path is checked as one) */
+    if (e->kind == Expression::Kind::MethodCall)
+        check_bounds(e->at, e->callee);
+    /* (which of core's are not const, its version says) */
+    if (e->is_in_constant && !f.is_constant && !f.module->in_core &&
+        !environment.module->in_core)
+        unit.error(e->at, "E0015",
+                   "cannot call non-const function `%.*s` in a constant",
+                   unit.length_of(f.name), unit.text_of(f.name));
+    switch (f.intrinsic) {
+    case Intrinsic::EqualParts:
+        check_parts(e->callee->arguments[0], *program.equal_trait);
+        break;
+    case Intrinsic::CompareParts:
+        check_parts(e->callee->arguments[0], *program.compare_trait);
+        break;
+    case Intrinsic::OrderParts:
+        check_parts(e->callee->arguments[0], *program.order_trait);
+        break;
+    case Intrinsic::CloneParts:
+        check_parts(e->callee->arguments[0], *program.clone_trait);
+        break;
+    case Intrinsic::FormatParts:
+        check_parts(e->callee->arguments[0], *program.debug_trait);
+        break;
+    default:
+        break;
+    }
+    if (e->kind == Expression::Kind::MethodCall && e->peeled && !e->borrows) {
+        Type *of = used_type(e->left);
+        for (uint32_t i = 0; i < e->peeled; i++)
+            of = of->element;
+        if (!program.is_copy(of))
+            unit.error(e->at, "E0507",
+                       "cannot move out of a reference to call this method");
+    }
+    if (!f.is_variadic)
+        return;
+    for (uint32_t i = f.parameters.count; i < e->items.count; i++) {
+        const Type &t = *used_type(e->items[i]);
+        bool passes = t.is(Type::Kind::Pointer) || t.is(Type::Kind::Function) ||
+                      is_thin_pointer(program, t);
+        if (t.is_number())
+            passes = t.bits >= 32 && !(t.is(Type::Kind::Float) && t.bits == 32);
+        if (!passes)
+            unit.error(e->items[i]->at, "E0617",
+                       "can't pass this type to a variadic function");
+    }
+}
+
+/* whether two pointers have the same beside their addresses: a length, or the
+   table of an object */
+static bool has_same_metadata(Program &program, const Type &a, const Type &b)
+{
+    const Type *x = program.unsized_tail(a.element);
+    const Type *y = program.unsized_tail(b.element);
+    if (!x || !y)
+        return false;
+    /* (what stands for a parameter is checked for each instance) */
+    return x->is(Type::Kind::Parameter) || y->is(Type::Kind::Parameter) ||
+           x->is(Type::Kind::Object) == y->is(Type::Kind::Object);
+}
+
+/* reference.expressions.operator-expr.type-cast */
+void Checker::finish_cast(Expression *e)
+{
+    const Type &from = *used_type(e->left), &to = *e->type;
+    if (&from == &to)
+        return;
+    bool from_integer = from.is(Type::Kind::Integer);
+    bool to_integer = to.is(Type::Kind::Integer);
+    bool good = from.is_number() && to.is_number();
+    if (to_integer)
+        good = good || from.is(Type::Kind::Bool) ||
+               from.is(Type::Kind::Character) || Program::is_plain_enum(from) ||
+               from.is(Type::Kind::Function) ||
+               from.is(Type::Kind::Definition) ||
+               (from.is(Type::Kind::Pointer) && is_thin_pointer(program, from));
+    else if (to.is(Type::Kind::Character))
+        good = from_integer && from.bits == 8 && !from.is_signed;
+    else if (to.is(Type::Kind::Pointer) && is_thin_pointer(program, to))
+        good = from_integer || is_thin_pointer(program, from) ||
+               from.is(Type::Kind::Pointer) || from.is(Type::Kind::Function) ||
+               from.is(Type::Kind::Definition);
+    else if (to.is(Type::Kind::Pointer) && from.is(Type::Kind::Pointer))
+        /* (what stands for a parameter is checked for each instance) */
+        good = to.element->is(Type::Kind::Parameter) ||
+               has_same_metadata(program, from, to);
+    /* (a reference's coercion to the pointer has been tried; one to an array is
+       also cast to its elements' pointer) */
+    if (from.is(Type::Kind::Reference))
+        good = to.is(Type::Kind::Pointer) &&
+               from.element->is(Type::Kind::Array) &&
+               from.element->element == to.element &&
+               (from.is_mutable || !to.is_mutable);
+    if (good)
+        return;
+    Spelled source(types, used_type(e->left)), target(types, e->type);
+    if ((to_integer && from.is(Type::Kind::Pointer)) ||
+        (from.is(Type::Kind::Reference) && to.is(Type::Kind::Pointer)))
+        unit.error(e->at, "E0606", "casting `%s` as `%s` is invalid",
+                   source.c_str(), target.c_str());
+    else if (to.is(Type::Kind::Character) && from_integer)
+        unit.error(e->at, "E0604", "only `u8` can be cast as `char`, not `%s`",
+                   source.c_str());
+    else
+        unit.error(e->at, "E0605", "non-primitive cast: `%s` as `%s`",
+                   source.c_str(), target.c_str());
+}
+
+void Checker::finish_operator(Expression *e)
+{
+    if (e->callee)
+        return;
+    Type *left = used_type(e->left);
+    const char *spelling = "-";
+    bool good = left->is_number();
+    if (left->is(Type::Kind::Never))
+        return;
+    if (e->kind == Expression::Kind::Negate) {
+        if (good && left->is(Type::Kind::Integer) && !left->is_signed)
+            good = false;
+    } else if (e->kind == Expression::Kind::Not) {
+        spelling = "!";
+        good = left->is(Type::Kind::Integer) || left->is(Type::Kind::Bool);
+    } else {
+        spelling = operator_spelling(e->op);
+        bool is_bits = e->op == Operator::And || e->op == Operator::Or ||
+                       e->op == Operator::Xor;
+        if (e->op == Operator::Equal || e->op == Operator::NotEqual)
+            good = program.satisfies(left, *program.equal_trait);
+        else if (operator_compares(e->op))
+            good = program.satisfies(left, *program.compare_trait);
+        else if (operator_shifts(e->op))
+            good = left->is(Type::Kind::Integer) &&
+                   used_type(e->right)->is(Type::Kind::Integer);
+        else if (is_bits)
+            good = left->is(Type::Kind::Integer) || left->is(Type::Kind::Bool);
+    }
+    if (good)
+        return;
+    Spelled spelled(types, left);
+    const char *code = "E0369";
+    if (e->kind == Expression::Kind::Negate || e->kind == Expression::Kind::Not)
+        code = "E0600";
+    else if (e->kind == Expression::Kind::CompoundAssign)
+        code = "E0368";
+    unit.error(e->at, code, "operator `%s` cannot be applied to type `%s`",
+               spelling, spelled.c_str());
+}
+
+void Checker::finish_expression(Expression *e)
+{
+    finish_closure_use(e);
+    switch (e->kind) {
+    case Expression::Kind::Integer: {
+        if (!e->type->is(Type::Kind::Integer))
+            return;
+        Bits greatest = integer_greatest(*e->type);
+        /* -128i8 */
+        if (e->is_negated && e->type->is_signed)
+            greatest++;
+        if (e->value > greatest) {
+            Spelled spelled(types, e->type);
+            unit.error(e->at, nullptr, "literal out of range for `%s`",
+                       spelled.c_str());
+        }
+        return;
+    }
+    case Expression::Kind::Negate:
+    case Expression::Kind::Not:
+    case Expression::Kind::Binary:
+    case Expression::Kind::CompoundAssign:
+        finish_operator(e);
+        return;
+    case Expression::Kind::Cast:
+        finish_cast(e);
+        return;
+    case Expression::Kind::Path:
+        if (e->type->is(Type::Kind::Definition))
+            check_bounds(e->at, e->type);
+        if (e->constant && e->callee)
+            check_bounds(e->at, e->callee);
+        return;
+    case Expression::Kind::Call:
+    case Expression::Kind::MethodCall:
+        if (e->callee)
+            finish_call(e);
+        return;
+    case Expression::Kind::Repeat:
+        if ((e->type->length > 1 ||
+             !e->type->arguments[0]->is(Type::Kind::Constant)) &&
+            !program.is_copy(e->type->element) && !e->left->constant &&
+            e->left->kind != Expression::Kind::Constant) {
+            Spelled spelled(types, e->type->element);
+            unit.error(e->left->at, "E0277",
+                       "the trait bound `%s: Copy` is not satisfied",
+                       spelled.c_str());
+        }
+        return;
+    case Expression::Kind::For: {
+        if (e->source != LoopSource::Range)
+            return;
+        const Type *t = used_type(e->left->left);
+        if (!t->is(Type::Kind::Integer) && !t->is(Type::Kind::Character))
+            unit.unsupported(e->left->at, "a range of this type");
+        return;
+    }
+    case Expression::Kind::Match: {
+        OwnedArray<Pattern *> arms;
+        for (const Arm &arm : e->arms)
+            if (!arm.guard)
+                arms.append(arm.pattern);
+        const Variant *missing = nullptr;
+        switch (patterns_cover(program, arms, used_type(e->left), missing)) {
+        case Coverage::All:
+            return;
+        case Coverage::TooLarge:
+            unit.unsupported(e->at, "a match this complicated");
+            return;
+        case Coverage::Missing:
+            break;
+        }
+        if (missing)
+            unit.error(e->left->at, "E0004",
+                       "non-exhaustive patterns: `%.*s` not covered",
+                       unit.length_of(missing->name),
+                       unit.text_of(missing->name));
+        else
+            unit.error(e->left->at, "E0004",
+                       "non-exhaustive patterns: some values are not covered");
+        return;
+    }
+    default:
+        return;
+    }
+}
+
+/* what the impl's own function returns where its trait's says `impl A` */
+Type *Program::implemented_result(const Type &opaque, Type *of, Type *own)
+{
+    Environment in = environment_of(of);
+    Type *declared = opened_result(*of->function, in);
+    /* (what does not agree is found where the impl is checked) */
+    bool agrees = types.unify(signature_of(own).result, declared);
+    /* (impl Iterator<Item = impl A>: the bounds say what the second is) */
+    Unmet missing;
+    for (uint32_t i = 0; agrees && i < in.opened.count; i++)
+        for (const Path *bound : of->function->opaques[i]->bounds)
+            agrees = agrees && bound_holds(*bound, in.opened[i], in, missing);
+    Type *result = in.opened[static_cast<uint32_t>(opaque.length)];
+    if (!agrees || TypeTable::known(result)->is(Type::Kind::Unknown))
+        return undecided(*of->function);
+    return types.erase(result);
+}
+
+/* what stands for a result's `impl A` that is not found: an error, or caller
+   and callee could disagree about its layout; not where `()` is Self */
+Type *Program::undecided(const Function &f)
+{
+    if (!unit.errors && !is_for_any)
+        unit.unsupported(f.result->at, "the type of this `impl Trait`");
+    return types.unit_type;
+}
+
+Type *Program::hidden_type(Type *opaque)
+{
+    Type *of = types.definition(opaque->function, opaque->arguments);
+    if (of->function->trait) {
+        /* (what asks is in the middle of a check of its own) */
+        GenericScope *asker = scope;
+        OwnedArray<Projection> open = std::move(projections);
+        scope = nullptr;
+        Type *own = implementation_of(of), *found = nullptr;
+        if (!own)
+            found = undecided(*of->function);
+        else if (own != of)
+            found = implemented_result(*opaque, of, own);
+        projections = std::move(open);
+        scope = asker;
+        if (found)
+            return found;
+    }
+    if (of->hidden.empty() && of->is_revealing)
+        unit.error(of->function->result->at, "E0720",
+                   "cannot resolve opaque type");
+    if (of->hidden.empty() && !of->is_revealing) {
+        if (port::stack_guard_low()) {
+            unit.unsupported(of->function->at,
+                             "`impl Trait` results nested this deep");
+            return types.unit_type;
+        }
+        /* (its own result needs another instance's, without an end) */
+        constexpr uint32_t deepest = 64;
+        if (revealing >= deepest) {
+            if (!has_overflowed)
+                unit.error(of->function->at, nullptr,
+                           "reached the recursion limit while instantiating "
+                           "`%.*s`",
+                           unit.length_of(of->function->name),
+                           unit.text_of(of->function->name));
+            has_overflowed = true;
+            return types.unknown();
+        }
+        /* (what asks is in the middle of a check of its own) */
+        GenericScope *asker = scope;
+        OwnedArray<Projection> open = std::move(projections);
+        const uint32_t outer_depth = depth, outer_matching = matching;
+        depth = matching = 0;
+        of->is_revealing = true;
+        revealing++;
+        Checker(*this).check_function(of);
+        revealing--;
+        of->is_revealing = false;
+        depth = outer_depth;
+        matching = outer_matching;
+        projections = std::move(open);
+        scope = asker;
+    }
+    if (of->hidden.empty())
+        return undecided(*of->function);
+    return of->hidden[static_cast<uint32_t>(opaque->length)];
+}
+
+/* false: nothing new was found */
+bool Checker::settle_once()
+{
+    size_t before = types.mark();
+    uint32_t serial = types.serial();
+    size_t kept = 0;
+    for (Type *instance : open_instances) {
+        Type *definition = types.resolve(instance, false);
+        const Function &f = *definition->function;
+        Environment in = program.environment_of(definition);
+        Unmet missing;
+        if (f.trait) {
+            program.satisfies(in.trait, true);
+            program.fails(f.trait->generics, 0, in, missing);
+        } else if (f.impl) {
+            program.fails(f.impl->generics, 0, in, missing);
+        }
+        program.fails(f.generics, in.outer.count, in, missing);
+        if (is_open(definition))
+            open_instances[kept++] = instance;
+    }
+    open_instances.resize(kept);
+    Unmet unmet;
+    settle_hidden(unmet);
+    kept = 0;
+    for (size_t i = 0; i < program.projections.size(); i++) {
+        Projection p = program.projections[i];
+        Type *found = nullptr;
+        Match match = program.project(p.from, p.name, found);
+        if (match == Match::Several)
+            program.projections[kept++] = p;
+        else if (found && !types.unify(p.result, found))
+            contradictions.append(
+                {.expected = p.result, .found = found, .at = reached});
+    }
+    program.projections.resize(kept);
+    return types.found_older(before, serial);
+}
+
+bool Checker::settle_hidden(Unmet &missing)
+{
+    for (const Hidden &h : hidden)
+        for (const Path *bound : h.syntax->bounds)
+            if (!program.bound_holds(*bound, h.type, environment, missing))
+                return false;
+    return true;
+}
+
+void Checker::settle()
+{
+    /* (impls that make a type of the one they are asked for would go on) */
+    constexpr uint32_t most_rounds = 100;
+    bool goes_on = !open_instances.empty() || !program.projections.empty() ||
+                   !hidden.empty();
+    for (uint32_t i = 0; goes_on && i < most_rounds; i++)
+        goes_on = settle_once();
+}
+
+Type *Checker::settled(Type *t)
+{
+    t = TypeTable::known(t);
+    if (!t->is_open())
+        return t;
+    settle();
+    return TypeTable::known(t);
+}
+
+/* (`(p as *const _).add(1)`: it must be known here) */
+Type *Checker::required(Type *t)
+{
+    t = settled(t);
+    if (t->is_open() && settle_casts())
+        t = TypeTable::known(t);
+    return t;
+}
+
+/* the casts whose type nothing else has said: false: there were none */
+bool Checker::settle_casts()
+{
+    if (open_casts.empty())
+        return false;
+    /* (the first first: b"a" as *const _ as *const i8.  A coercion asks for
+       settled types again) */
+    while (!open_casts.empty()) {
+        const OpenCast cast = open_casts[0];
+        for (size_t i = 1; i < open_casts.size(); i++)
+            open_casts[i - 1] = open_casts[i];
+        open_casts.resize(open_casts.size() - 1);
+        coerce_cast(cast.value, cast.to);
+    }
+    settle();
+    return true;
+}
+
+/* (before what uses it in the function's own body) */
+void Checker::reveal()
+{
+    if (hidden.empty() || !checked->hidden.empty())
+        return;
+    const bool outer = checked->is_revealing;
+    checked->is_revealing = true;
+    OwnedArray<Type *> found;
+    for (const Hidden &h : hidden)
+        found.append(types.erase(types.resolve(h.type, true)));
+    checked->hidden = unit.pool.list(found);
+    checked->is_revealing = outer;
+}
+
+void Checker::erase_closures()
+{
+    for (const Type *t : closures) {
+        ClosureType &c = *t->closure;
+        for (Type *&parameter : c.parameters)
+            parameter = types.erase(parameter);
+        c.result = types.erase(c.result);
+        for (Capture &capture : c.captures) {
+            capture.type = types.erase(capture.type);
+            capture.held->type = types.erase(capture.held->type);
+        }
+    }
+}
+
+/* the types the parameters stand for, in all that the lowering reads */
+void Checker::erase()
+{
+    for (Expression *e : expressions) {
+        e->type = types.erase(e->type);
+        if (e->adjusted)
+            e->adjusted = types.erase(e->adjusted);
+        if (e->callee)
+            e->callee = types.erase(e->callee);
+        for (Type *&helper : e->helpers)
+            if (helper)
+                helper = types.erase(helper);
+        for (DereferenceStep &step : e->steps)
+            if (step.callee)
+                step.callee = types.erase(step.callee);
+    }
+    for (Pattern *p : patterns)
+        p->type = types.erase(p->type);
+    for (Local *local : locals)
+        local->type = types.erase(local->type);
+    for (Expression *e : expressions) {
+        /* f() of an F: Fn() that stands for a function or references to one */
+        if (e->kind != Expression::Kind::Call || e->callee || e->variant)
+            continue;
+        Expression *f = e->left;
+        uint32_t count = 0;
+        Type *t = peel(f->type, count);
+        e->peeled = count;
+        /* (a type with impls of the Fn traits: core's own do) */
+        if (t->is(Type::Kind::Object))
+            e->calls_by = program.use_of_call(t);
+        if (t->is(Type::Kind::Closure) || t->is(Type::Kind::Adt) ||
+            t->is(Type::Kind::Object)) {
+            /* (called where it is) */
+            adjust(f, Adjustment::None, nullptr);
+        } else if (count) {
+            adjust(f, Adjustment::Read, t);
+            f->adjusted_count = count;
+        }
+        if (t->is(Type::Kind::Definition))
+            e->callee = t;
+    }
+    /* (nor do the bounds say anything of those types) */
+    program.scope = nullptr;
+}
+
+bool Checker::finish(uint32_t errors_before)
+{
+    if (unit.errors != errors_before)
+        return false;
+    settle();
+    settle_casts();
+    settle_results();
+    if (!open_instances.empty() || !program.projections.empty()) {
+        /* (a number that nothing decides may decide others) */
+        for (Expression *e : expressions)
+            types.resolve(e->type, true);
+        settle();
+    }
+    for (Type *definition : open_instances)
+        for (const Expression *e : expressions)
+            if (unit.errors == errors_before &&
+                (e->type == definition || e->callee == definition))
+                check_bounds(e->at, types.resolve(definition, false));
+    if (unit.errors != errors_before)
+        return false;
+    const Expression *open = nullptr;
+    for (Expression *e : expressions) {
+        e->type = types.resolve(e->type, true);
+        if (e->adjusted)
+            e->adjusted = types.resolve(e->adjusted, true);
+        if (e->callee)
+            e->callee = types.resolve(e->callee, true);
+        for (Type *&helper : e->helpers)
+            if (helper)
+                helper = types.resolve(helper, true);
+        for (DereferenceStep &step : e->steps)
+            if (step.callee)
+                step.callee = types.resolve(step.callee, true);
+        bool is_open = e->type->has_unknown ||
+                       (e->adjusted && e->adjusted->has_unknown) ||
+                       (e->callee && e->callee->has_unknown);
+        if (is_open && !open)
+            open = e;
+    }
+    for (Pattern *p : patterns)
+        p->type = types.resolve(p->type, true);
+    for (Local *local : locals) {
+        local->type = types.resolve(local->type, true);
+        if (local->type->has_unknown) {
+            unit.error(local->at, "E0282", "type annotations needed for `%.*s`",
+                       unit.length_of(local->name), unit.text_of(local->name));
+            return false;
+        }
+    }
+    if (open) {
+        unit.error(open->at, "E0282", "type annotations needed");
+        return false;
+    }
+    find_captures();
+    for (Pattern *p : patterns)
+        finish_pattern(p);
+    for (const Local *local : locals)
+        require_size(local->at, local->type);
+    if (unit.errors != errors_before)
+        return false;
+    for (Expression *e : expressions)
+        finish_expression(e);
+    Unmet unmet;
+    if (!settle_hidden(unmet))
+        unsatisfied(checked->function->result->at, unmet);
+    for (Pattern *p : irrefutable) {
+        OwnedArray<Pattern *> one;
+        one.append(p);
+        const Variant *missing = nullptr;
+        Type *t = p->type;
+        if (patterns_cover(program, one, t, missing) != Coverage::All)
+            unit.error(p->at, "E0005", "refutable pattern in local binding");
+    }
+    /* (most of them are a bound's too, which says more) */
+    for (const Contradiction &c : contradictions)
+        if (unit.errors == errors_before)
+            mismatch(c.at, c.expected, c.found);
+    if (unit.errors != errors_before)
+        return false;
+    erase_closures();
+    reveal();
+    erase();
+    if (program.is_for_any)
+        return unit.errors == errors_before;
+    for (const Expression *e : expressions) {
+        Type *t = e->type;
+        while (t->is(Type::Kind::Reference) || t->is(Type::Kind::Pointer))
+            t = t->element;
+        program.layout_of(t);
+    }
+    return unit.errors == errors_before;
+}
+
+} // namespace rust

@@ -6,6 +6,7 @@
 #define VCC_CODEGEN_X86_STENCIL_H
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 
 namespace cc
@@ -29,10 +30,33 @@ struct X86Operator {
         Halved, /* each 128-bit part alone, or the whole in a wide register */
         Count,  /* ... the second operand a shift count */
         Scalar, /* one 16-byte vector to a general register */
+        Dot,    /* vir::Op::X86Dot, its flag in code, of three operands */
+        Mixed,  /* operands of their own widths, the result a vector of another
+                   or the bits of a mask in an integer */
+        Gather, /* argument 2 the indices, 1 the address they count from; 0 the source of the
+                   lanes that the mask, 3, leaves out (masked) */
+        Zero, /* no operand: a vector of any value, zero here */
     };
     uint32_t code = 0;
     Kind kind = Kind::None;
     uint8_t operands = 0;
+    /* Whole and Dot: the builtin's argument that is each operand */
+    std::array<uint8_t, 3> order = {0, 1, 2};
+    /* Dot: argument 0 is a mask's bits in an integer */
+    bool mask_first = false;
+    /* Gather: the mask is a vector, whatever its value */
+    bool masked = false;
+
+    /* the result does not depend on the builtin's argument i: a source whose
+       lanes a mask of all ones replaces, that mask (a gather's is argument 3),
+       a rounding mode.  What evaluating it does is still done, by every
+       lowering */
+    bool drops(std::size_t i) const
+    {
+        if (kind == Kind::Gather)
+            return !masked && (i == 0 || i == 3);
+        return i >= operands;
+    }
 };
 
 /* the operator of builtin call n (a C AST node) in function symbol fn; kind
@@ -42,6 +66,22 @@ X86Operator x64_operator_of(cc::Context *c, uint32_t n, uint32_t fn);
 /* the code of the operator named mnemonic; with count >= 0, of the shift by
    that constant */
 bool x64_operator_named(const char *mnemonic, int count, uint32_t *code);
+
+/* ... of the operator with an immediate byte (cmpps's predicate), of the one
+   that reads its first operand alone, and of one that is both */
+bool x64_operator_with_immediate(const char *mnemonic, uint32_t immediate,
+                                 uint32_t *code);
+bool x64_unary_operator_named(const char *mnemonic, uint32_t *code);
+/* a shift of each lane by a constant count (psrlw, pslldq, ...) */
+bool x64_operator_by_count(const char *mnemonic, uint32_t count,
+                           uint32_t *code);
+bool x64_unary_operator_with_immediate(const char *mnemonic, uint32_t immediate,
+                                       uint32_t *code);
+
+/* ... of any instruction of the back end's tables, with an immediate byte if it
+   is not negative; no shift by a count */
+bool x64_instruction_named(const char *mnemonic, bool is_unary, int immediate,
+                           uint32_t *code);
 
 /* a 16-byte shuffle as instructions */
 struct X86Shuffle {

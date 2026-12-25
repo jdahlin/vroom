@@ -1,0 +1,104 @@
+sema2-atomic-ill-formed.cpp:11:1: error: _Atomic cannot be applied to array type 'int[3]' [ext:clang_atomic]
+   11 | _Atomic(int[3]) array;
+      | ^
+sema2-atomic-ill-formed.cpp:12:1: error: _Atomic cannot be applied to function type 'void ()' [ext:clang_atomic]
+   12 | _Atomic(void()) function;
+      | ^
+sema2-atomic-ill-formed.cpp:13:1: error: _Atomic cannot be applied to reference type 'int &' [ext:clang_atomic]
+   13 | _Atomic(int &) reference;
+      | ^
+sema2-atomic-ill-formed.cpp:14:1: error: _Atomic cannot be applied to qualified type 'const int' [ext:clang_atomic]
+   14 | _Atomic(const int) qualified;
+      | ^
+sema2-atomic-ill-formed.cpp:15:1: error: _Atomic cannot be applied to atomic type '_Atomic(int)' [ext:clang_atomic]
+   15 | _Atomic(_Atomic(int)) twice;
+      | ^
+sema2-atomic-ill-formed.cpp:16:1: error: _Atomic cannot be applied to type 'NT' which is not trivially copyable [ext:clang_atomic]
+   16 | _Atomic(NT) copied;
+      | ^
+sema2-atomic-ill-formed.cpp:17:1: error: _Atomic cannot be applied to incomplete type 'Incomplete' [ext:clang_atomic]
+   17 | _Atomic(Incomplete) incomplete;
+      | ^
+sema2-atomic-ill-formed.cpp:24:19: error: accessing a member of an atomic structure or union is undefined behavior [ext:clang_atomic]
+   24 |     int member = s.a;
+      |                   ^
+sema2-atomic-ill-formed.cpp:25:14: error: illegal initializer type '_Atomic(int)' [ext:clang_atomic]
+   25 |     AI braced{a};
+      |              ^
+sema2-atomic-ill-formed.cpp:26:17: error: illegal initializer type '_Atomic(S)' [ext:clang_atomic]
+   26 |     AS listed = {1, 2};
+      |                 ^
+sema2-atomic-ill-formed.cpp:27:7: error: invalid operands to binary expression ('_Atomic(int *)' and 'double') [expr.compound]
+   27 |     p += 1.5;
+      |       ^
+sema2-atomic-ill-formed.cpp:28:5: error: ISO C++17 does not allow incrementing expression of type bool [expr.pre.incr]
+   28 |     ++b;
+      |     ^
+sema2-atomic-ill-formed.cpp:29:19: error: invalid operands to binary expression ('_Atomic(S)' and '_Atomic(S)') [expr.compound]
+   29 |     bool same = s == s;
+      |                   ^
+sema2-atomic-ill-formed.cpp:34:5: error: address argument to atomic operation must be a pointer to _Atomic type ('int *' invalid) [expr.call]
+   34 |     __c11_atomic_load(i, 5);
+      |     ^
+sema2-atomic-ill-formed.cpp:35:5: error: address argument to atomic operation must be a pointer to non-const _Atomic type ('const _Atomic(int) *' invalid) [expr.call]
+   35 |     __c11_atomic_store(ci, 1, 5);
+      |     ^
+sema2-atomic-ill-formed.cpp:36:5: error: address argument to atomic operation must be a pointer to a trivially-copyable type ('NT *' invalid) [expr.call]
+   36 |     __atomic_load(nt, nt, 5);
+      |     ^
+sema2-atomic-ill-formed.cpp:37:5: error: address argument to atomic builtin must be a pointer to integer or pointer ('float *' invalid) [expr.call]
+   37 |     __sync_fetch_and_add(f, 1);
+      |     ^
+sema2-atomic-ill-formed.cpp:38:24: warning: memory order argument to atomic operation is invalid [-Watomic-memory-ordering]
+   38 |     __atomic_load_n(i, 3);
+      |                        ^
+sema2-atomic-ill-formed.cpp:39:28: warning: memory order argument to atomic operation is invalid [-Watomic-memory-ordering]
+   39 |     __atomic_store_n(i, 1, 2);
+      |                            ^
+sema2-atomic-ill-formed.cpp:45:8: error: cannot initialize a member subobject of type '_Atomic(S)' with an lvalue of type 'const _Atomic(S)' [class.copy.ctor]
+   45 | struct Holds {
+      |        ^
+sema2-atomic-ill-formed.cpp:63:11: note: in implicit copy constructor for 'Holds' first required here
+   63 |     Holds copy = a;
+      |           ^
+sema2-atomic-ill-formed.cpp:45:8: error: cannot initialize a member subobject of type '_Atomic(S)' with an rvalue of type '_Atomic(S)' [class.copy.ctor]
+   45 | struct Holds {
+      |        ^
+sema2-atomic-ill-formed.cpp:64:11: note: in implicit move constructor for 'Holds' first required here
+   64 |     Holds moved(static_cast<Holds &&>(a));
+      |           ^
+sema2-atomic-ill-formed.cpp:45:8: error: cannot initialize a member subobject of type '_Atomic(S)' with an lvalue of type 'const _Atomic(S)' [class.copy.ctor]
+   45 | struct Holds {
+      |        ^
+  ...
+   48 | struct Around {
+      |        - in implicit copy constructor for 'Holds' first required here
+sema2-atomic-ill-formed.cpp:48:8: note: in implicit copy constructor for 'Holds' first required here
+sema2-atomic-ill-formed.cpp:65:12: note: in implicit copy constructor for 'Around' first required here
+   65 |     Around copies = r;
+      |            ^
+sema2-atomic-ill-formed.cpp:54:5: error: cannot initialize a member subobject of type '_Atomic(S)' with an lvalue of type 'const _Atomic(S)' [class.copy.ctor]
+   54 |     Holds2(const Holds2 &) = default;
+      |     ^
+sema2-atomic-ill-formed.cpp:66:12: note: in defaulted copy constructor for 'Holds2' first required here
+   66 |     Holds2 written = b;
+      |            ^
+sema2-atomic-ill-formed.cpp:73:28: error: too few arguments to function call, expected 3, have 2 [expr.call]
+   73 |     __c11_atomic_store(a, 1);
+      |                            ^
+sema2-atomic-ill-formed.cpp:74:23: error: too few arguments to function call, expected 2, have 0 [expr.call]
+   74 |     __c11_atomic_load();
+      |                       ^
+sema2-atomic-ill-formed.cpp:75:33: error: too many arguments to function call, expected 3, have 4 [expr.call]
+   75 |     __atomic_add_fetch(i, 1, 5, 5);
+      |                                 ^
+sema2-atomic-ill-formed.cpp:76:27: error: too few arguments to function call, expected at least 2, have 1 [expr.call]
+   76 |     __sync_fetch_and_add(i);
+      |                           ^
+sema2-atomic-ill-formed.cpp:77:26: error: too few arguments to function call, expected at least 1, have 0 [expr.call]
+   77 |     __sync_fetch_and_add();
+      |                          ^
+sema2-atomic-ill-formed.cpp:78:6: error: member reference base type 'int' is not a structure or union [expr.ref]
+   78 |     a->x;
+      |      ^
+2 warnings and 27 errors generated.

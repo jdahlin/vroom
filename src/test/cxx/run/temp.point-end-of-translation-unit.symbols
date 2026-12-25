@@ -1,0 +1,6 @@
+_Z3usev global
+_Z5laterIiEiT_ weak comdat
+_Z5namedIN1n1SEEiT_ weak comdat
+_ZN1n3getENS_1SE global
+_ZN3BoxIiE1fEi weak comdat
+main global

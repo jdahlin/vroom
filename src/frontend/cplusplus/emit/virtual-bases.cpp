@@ -7,23 +7,24 @@ namespace cplusplus::emission
 
 /* [abi:vtable-ctor-vtt]: a virtual base's is one of the virtual VTTs,
    which only the complete object variants pass */
-bool CEmitter::base_sub_vtt(EntityIndex k, EntityIndex b, uint32_t &index) const
+bool CEmitter::base_sub_vtt(sema::Class k, sema::Base b, uint32_t &index) const
 {
     const Entity &base = analysis.entity_table[b];
-    EntityIndex of = record(base.type).entity;
+    const sema::Class of = analysis.base_class_of(b);
+    const sema::Class derived = k;
     index = UINT32_MAX;
-    if (!analysis.entity_table[of].details().virtual_base_count)
+    if (!of.has_virtual_bases())
         return true;
     uint64_t offset = base.details().offset;
     if (base.virtual_base)
-        offset = vtable_layout.virtual_base_offset(k, of);
+        offset = vtable_layout.virtual_base_offset(derived, of);
     else if (base.enclosing != k)
         return true;
-    index = vtable_layout.sub_vtt_index(k, of, offset);
+    index = vtable_layout.sub_vtt_index(derived, of, offset);
     return index != UINT32_MAX;
 }
 
-uint32_t CEmitter::vtt_group_index(EntityIndex k, uint32_t group) const
+uint32_t CEmitter::vtt_group_index(sema::Class k, uint32_t group) const
 {
     VttLayout layout;
     vtable_layout.vtt_of(k, layout);
@@ -60,7 +61,7 @@ cc::AstQualifiedType CEmitter::structor_type(EntityIndex e, TokenIndex at)
  * variant.  It is defined where f is (with f's linkage), declared
  * elsewhere.
  */
-uint32_t CEmitter::thunk(EntityIndex f, int64_t adjustment, TokenIndex at,
+uint32_t CEmitter::thunk(sema::Function f, int64_t adjustment, TokenIndex at,
                          int64_t vcall, int variant, int64_t result)
 {
     for (const ThunkRecord &t : thunks)
@@ -94,7 +95,7 @@ uint32_t CEmitter::thunk(EntityIndex f, int64_t adjustment, TokenIndex at,
    (the Microsoft ABI's vcall thunk, here named by the function's symbol and
    a prefix: no Microsoft rule yet): a weak function with f's signature that
    calls what f's slot of this's table holds */
-uint32_t CEmitter::vcall_thunk(EntityIndex f, TokenIndex at)
+uint32_t CEmitter::vcall_thunk(sema::Function f, TokenIndex at)
 {
     for (const ThunkRecord &t : thunks)
         if (t.f == f && t.variant == 3)
@@ -140,7 +141,7 @@ bool CEmitter::vcall_thunk_definitions()
         const Entity &x = analysis.entity_table[r.f];
         cc::ast_builder_symbol_define(c, r.symbol);
         if (!direct_function(
-                r.f, r.symbol, TokenIndex(), 0,
+                analysis.declared_of(r.f), r.symbol, TokenIndex(), 0,
                 {.kind = codegen::Synthesis::Kind::Thunk,
                  .through_table = true,
                  .vcall = static_cast<int64_t>(x.details().vtable_slot) *
@@ -153,10 +154,11 @@ bool CEmitter::vcall_thunk_definitions()
 /* where virtual function f is defined: its thunks, one per adjustment
    its class's virtual table group has for it (a destructor's slot pair
    two, D1's and D0's) */
-bool CEmitter::thunk_definitions(EntityIndex f, TokenIndex at)
+bool CEmitter::thunk_definitions(sema::Function f, TokenIndex at)
 {
     const Entity &x = analysis.entity_table[f];
-    Optional<const DynamicClass &> d = analysis.dynamic_of(x.enclosing);
+    Optional<const DynamicClass &> d =
+        analysis.dynamic_of(x.enclosing.as_class().value());
     if (!d)
         return true;
     for (uint32_t g = 0; g < d->group_count; g++) {
@@ -212,15 +214,15 @@ bool CEmitter::thunk_body(const ThunkRecord &r, TokenIndex at)
            function it calls */
     uint32_t callee = 0;
     if (x.special == Entity::SpecialMember::Destructor && r.variant == 1)
-        callee = special_callee(f, at);
+        callee = special_callee(analysis.declared_of(f), at);
     else
-        callee = symbol(f, at, r.variant);
+        callee = symbol(analysis.declared_of(f), at, r.variant);
     if (!callee)
         return false;
     cc::ast_builder_symbol_flags_add(c, callee, cc::AstSymbolFlagUsed);
     cc::ast_builder_symbol_define(c, r.symbol);
     return direct_function(
-        f, r.symbol, at, 0,
+        analysis.declared_of(f), r.symbol, at, 0,
         {.kind = codegen::Synthesis::Kind::Thunk,
          .returns_this =
              x.special == Entity::SpecialMember::Destructor && r.variant != 0,
@@ -237,7 +239,7 @@ bool CEmitter::thunk_body(const ThunkRecord &r, TokenIndex at)
  * deallocation function of [class.dtor]/12 given this
  * (and the class's size when it takes one, [expr.delete]/11).
  */
-bool CEmitter::deleting_destructor(EntityIndex e, TokenIndex at, bool define)
+bool CEmitter::deleting_destructor(sema::Declared e, TokenIndex at, bool define)
 {
     const Entity &x = analysis.entity_table[e];
     uint32_t s = symbol(e, at, 0);
@@ -245,7 +247,7 @@ bool CEmitter::deleting_destructor(EntityIndex e, TokenIndex at, bool define)
         return false;
     if (!define)
         return true;
-    EntityIndex k = x.enclosing;
+    const sema::Class k = x.enclosing.to_class();
     Optional<const DynamicClass &> d = analysis.dynamic_of(k);
     if (!d || !d->deallocation) {
         fail("a deleting destructor without a deallocation function", at);
@@ -253,18 +255,23 @@ bool CEmitter::deleting_destructor(EntityIndex e, TokenIndex at, bool define)
     }
     /* no C body: the symbols of the destructor and the deallocation
            function, which the direct builder calls */
-    uint32_t freeing = symbol(d->deallocation, at);
+    uint32_t freeing = symbol(analysis.declared_of(d->deallocation), at);
     uint32_t destroying = special_callee(e, at);
     if (!freeing || !destroying)
         return false;
     cc::ast_builder_symbol_flags_add(c, freeing, cc::AstSymbolFlagUsed);
     cc::ast_builder_symbol_flags_add(c, destroying, cc::AstSymbolFlagUsed);
+    /* [expr.delete]/6: a destroying operator delete (its second parameter
+       the tag) destroys the object itself */
+    const bool destroys =
+        analysis.is_destroying_delete(analysis.function_of(d->deallocation));
     cc::ast_builder_symbol_define(c, s);
     return direct_function(e, s, at, 0,
                            {.kind = codegen::Synthesis::Kind::Deleting,
                             .target = destroying,
                             .deallocation = freeing,
                             .sized = d->deallocation_sized,
+                            .destroying = destroys,
                             .size = analysis.entity_table[k].details().size});
 }
 
@@ -274,7 +281,7 @@ bool CEmitter::deleting_destructor(EntityIndex e, TokenIndex at, bool define)
  * initialization; [impl.clang] a destructor's calls the base object
  * destructor with the class's own VTT, then destroys the virtual bases.
  */
-bool CEmitter::complete_variant(EntityIndex e)
+bool CEmitter::complete_variant(sema::Declared e)
 {
     const Entity &x = analysis.entity_table[e];
     const SemanticNode &body = node(x.definition);
@@ -285,7 +292,7 @@ bool CEmitter::complete_variant(EntityIndex e)
         return definition_body(e, complete, 1);
     /* no C body: the class's VTT and the base object destructor, which
            the direct builder calls */
-    uint32_t table = vtt(x.enclosing, body.at);
+    uint32_t table = vtt(x.enclosing.to_class(), body.at);
     uint32_t base = symbol(e, body.at, 2);
     if (!table || !base)
         return false;
@@ -296,13 +303,14 @@ bool CEmitter::complete_variant(EntityIndex e)
 
 bool CEmitter::complete_variants()
 {
-    return worklist.drain_variants(
-        [&](EntityIndex e) { return complete_variant(e); });
+    return worklist.drain_variants([&](EntityIndex e) {
+        return complete_variant(analysis.declared_of(e));
+    });
 }
 
 bool CEmitter::with_virtual_bases(EntityIndex e) const
 {
-    return structor_with_virtual_bases(analysis, e);
+    return structor_with_virtual_bases(analysis.declared_of(e));
 }
 
 } // namespace cplusplus::emission

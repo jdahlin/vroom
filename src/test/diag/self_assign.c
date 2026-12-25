@@ -1,4 +1,4 @@
-/* diag-flags: -Wall */
+//% flags -Wall
 int g; struct S { int f; } s;
 #define SELF(x) x = x
 void f(int p) {

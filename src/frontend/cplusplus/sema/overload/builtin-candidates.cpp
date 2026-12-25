@@ -149,13 +149,14 @@ AnalysisResult SemanticAnalysis::builtin_operand(SyntaxRef n,
             add_builtin_types(m, types);
         return AnalysisResult::WellFormed;
     }
-    OwnedArray<EntityIndex> functions, templates;
-    if (!visible_conversion_functions(t.entity, functions, templates))
+    OwnedArray<sema::Function> functions;
+    OwnedArray<sema::Declared> templates;
+    if (!visible_conversion_functions(class_of(m.type), functions, templates))
         return not_supported_because(n, "over.built",
                                      "a built-in operator on a class whose "
                                      "conversion functions are unknown");
     size_t arithmetic = 0;
-    for (EntityIndex f : functions) {
+    for (sema::Function f : functions) {
         if (entity_table[f].explicit_)
             continue;
         const ExpressionMeaning yields = conversion_function_result(f);
@@ -163,7 +164,7 @@ AnalysisResult SemanticAnalysis::builtin_operand(SyntaxRef n,
         arithmetic += arithmetic_or_enumeration(yields.type);
     }
     types.any_arithmetic = arithmetic > 1;
-    for (EntityIndex held : templates)
+    for (sema::Declared held : templates)
         types.any_arithmetic =
             types.any_arithmetic || implicit_conversion_template(held);
     return AnalysisResult::WellFormed;
@@ -362,11 +363,13 @@ void SemanticAnalysis::binary_builtin_candidates(
                 const struct Type pointee =
                     type_table[type_table[p.unqualified()]
                                    .operand.unqualified()];
-                const EntityIndex of = type_table[member.unqualified()].entity;
+                const Optional<sema::Class> of =
+                    class_or_none(type_table[member.unqualified()].entity);
                 bool ambiguous = false;
-                if (pointee.kind == Type::Kind::ClassType &&
-                    (pointee.entity == of ||
-                     base_step(pointee.entity, of, ambiguous)))
+                if (pointee.kind == Type::Kind::ClassType && of &&
+                    (pointee.entity == of.value().index() ||
+                     base_step(class_or_none(pointee.entity), of.value(),
+                               ambiguous)))
                     add_builtin_candidate(p, member, candidates);
             }
 }
@@ -403,14 +406,15 @@ AnalysisResult SemanticAnalysis::builtin_candidates(
  * function".  [impl.clang] A conversion function template makes none.
  */
 AnalysisResult SemanticAnalysis::surrogate_candidates(
-    SyntaxRef n, EntityIndex c, OwnedArray<OverloadCandidate> &candidates)
+    SyntaxRef n, sema::Class c, OwnedArray<OverloadCandidate> &candidates)
 {
-    OwnedArray<EntityIndex> functions, templates;
+    OwnedArray<sema::Function> functions;
+    OwnedArray<sema::Declared> templates;
     if (!visible_conversion_functions(c, functions, templates))
         return not_supported_because(n, "over.call.object",
                                      "a call of an object whose conversion "
                                      "functions are unknown");
-    for (EntityIndex f : functions) {
+    for (sema::Function f : functions) {
         if (entity_table[f].explicit_)
             continue;
         const ExpressionMeaning yields = conversion_function_result(f);
@@ -423,8 +427,8 @@ AnalysisResult SemanticAnalysis::surrogate_candidates(
         else if (t.kind == Type::Kind::Function)
             to = QualifiedType::make(type_table.lvalue_reference_to(to),
                                      cv_none);
-        const struct Type function = type_table[called.unqualified()];
-        if (function.kind != Type::Kind::Function)
+        const Optional<sema::FunctionType> function = as_function_type(called);
+        if (!function)
             continue;
         OwnedArray<QualifiedType> parameters;
         parameters.append(to);
@@ -432,9 +436,9 @@ AnalysisResult SemanticAnalysis::surrogate_candidates(
             parameters.append(p);
         OverloadCandidate one;
         one.type = QualifiedType::make(
-            type_table.function(function.operand,
+            type_table.function(function->result(),
                                 {parameters.data(), parameters.size()},
-                                function.variadic),
+                                function->variadic()),
             cv_none);
         one.builtin = OverloadCandidate::Builtin::Surrogate;
         candidates.append(one);
@@ -469,7 +473,8 @@ SemanticAnalysis::convert_for_builtin(SyntaxRef n, const OverloadCandidate &c,
                 n, "over.built",
                 "a built-in operator whose class operand no conversion "
                 "function converts");
-        VTRY(r, call_conversion_function(n, operands[i], s.function, false));
+        VTRY(r, call_conversion_function(n, operands[i],
+                                         function_of(s.function), false));
     }
     return AnalysisResult::WellFormed;
 }

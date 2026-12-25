@@ -1,0 +1,18 @@
+sema2-list-initialization-ill-formed.cpp:13:20: error: excess elements in struct initializer [dcl.init.aggr]
+   13 | Point excess{1, 2, 3};
+      |                    ^
+sema2-list-initialization-ill-formed.cpp:14:16: error: type 'double' cannot be narrowed to 'int' in initializer list [-Wc++11-narrowing]
+   14 | Point narrowed{1.5, 2};
+      |                ^ insert an explicit cast to silence this issue
+sema2-list-initialization-ill-formed.cpp:14:16: note: insert an explicit cast to silence this issue
+sema2-list-initialization-ill-formed.cpp:15:26: error: type 'double' cannot be narrowed to 'int' in initializer list [-Wc++11-narrowing]
+   15 | Sum argument_narrowed{1, 2.5};
+      |                          ^ insert an explicit cast to silence this issue
+sema2-list-initialization-ill-formed.cpp:15:26: note: insert an explicit cast to silence this issue
+sema2-list-initialization-ill-formed.cpp:16:5: error: no matching constructor for initialization of 'Sum' [over.match.viable]
+   16 | Sum none{1};
+      |     ^
+sema2-list-initialization-ill-formed.cpp:10:5: note: candidate constructor not viable: requires 2 arguments, but 1 was provided
+   10 |     Sum(int a, int b);
+      |     ^
+4 errors generated.

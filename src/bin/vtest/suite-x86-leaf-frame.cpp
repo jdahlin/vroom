@@ -6,6 +6,7 @@
  * unwinding probe, llvm-dwarfdump --verify.
  */
 #include "check.h"
+#include "collector.h"
 #include "native.h"
 #include "regex.h"
 #include <array>
@@ -48,13 +49,24 @@ const std::array<Variant, 9> variants = {{
      .omit = false},
 }};
 
+/* the fixture: where the probes are made (fixture.h) */
 struct Context {
     Host host = {};
     char *root = nullptr, *work = nullptr;
-    CheckCases cases = {};
 };
 
-Context context;
+Host suite_host; /* (the suite's host: the setup of `workspace` reads it) */
+FixtureRef<Context> workspace;
+
+const char *workspace_up(FixtureFrame &, Context &c)
+{
+    c.host = suite_host;
+    c.root = text_dup(suite_host.source_root);
+    mkdir(text_format("%s/build", c.root), 0777);
+    c.work = text_format("%s/build/vtest-x86-leaf-frame", c.root);
+    mkdir(c.work, 0777);
+    return nullptr;
+}
 
 bool framed(const char *text)
 {
@@ -203,12 +215,20 @@ char *check_extras(const Context *c, int which)
     return nullptr;
 }
 
-char *judge(void *ctx, int index)
+char *judge(void *, const Instance &instance)
 {
-    auto *c = static_cast<Context *>(ctx);
-    if (index < static_cast<int>(variants.size()))
-        return check_variant(c, variants[static_cast<size_t>(index)]);
-    return check_extras(c, index - static_cast<int>(variants.size()));
+    const Context *c = &instance.get(workspace);
+    if (!strcmp(instance.test, "variant")) {
+        for (const Variant &v : variants)
+            if (!strcmp(v.name, instance.value("name")))
+                return check_variant(c, v);
+        return text_dup("no such variant");
+    }
+    if (!strcmp(instance.test, "noopt"))
+        return check_extras(c, 0);
+    if (!strcmp(instance.test, "hardening"))
+        return check_extras(c, 1);
+    return check_extras(c, 2);
 }
 
 int run_suite(const Host &h, const Options &o)
@@ -217,26 +237,24 @@ int run_suite(const Host &h, const Options &o)
         fprintf(stderr, "x86-leaf-frame: needs x86-64 Linux with glibc\n");
         return 0;
     }
-    context.host = h;
-    context.root = text_dup(h.source_root);
-    mkdir(text_format("%s/build", h.source_root), 0777);
-    context.work = text_format("%s/build/vtest-x86-leaf-frame", h.source_root);
-    mkdir(context.work, 0777);
-    CheckCases &k = context.cases;
-    k.suite = "x86-leaf-frame";
-    for (const Variant &v : variants)
-        k.names.add() = text_dup(v.name);
-    k.names.add() = text_dup("noopt");
-    k.names.add() = text_dup("hardening");
-    k.names.add() = text_dup("stack-protector");
-    k.judge = judge;
-    k.context = &context;
-    k.forked = true;
-    return check_run(&k, o);
+    suite_host = h;
+    Collector collector;
+    workspace = collector.fixtures().add<Context, workspace_up>("workspace",
+                                                                FixtureSuite);
+    Test &variant = collector.test("variant");
+    variant.parametrize("name",
+                        {"O0", "O1", "O2", "O3", "no-cfi", "O0-explicit",
+                         "keep", "last-omit", "last-keep"});
+    variant.uses({workspace});
+    collector.test("noopt").uses({workspace});
+    collector.test("hardening").uses({workspace});
+    collector.test("stack-protector").uses({workspace});
+    return collector_run("x86-leaf-frame", collector, judge, nullptr, o, true);
 }
 
 Suite leaf_suite = {
     .name = "x86-leaf-frame",
+    .covers = "src/arch/x64 src/test/x86-leaf-frame",
     .about = "frame-free x86-64 leaves: policy, exclusions, CFI, runtime",
     .run = run_suite};
 SuiteRegistration leaf_registration(&leaf_suite);

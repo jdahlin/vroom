@@ -1,0 +1,9 @@
+_Z6leavesb global
+_ZN7CountedC2Ev weak comdat
+_ZN7CountedD2Ev weak comdat
+_ZTI7Counted weak comdat
+_ZTS7Counted weak comdat
+__clang_call_terminate weak comdat hidden
+alive global
+destroyed global
+main global

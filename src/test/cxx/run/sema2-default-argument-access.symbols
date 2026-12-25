@@ -1,0 +1,7 @@
+_Z1g3OwnIiEi weak comdat
+_ZN3OwnIiE1fEi weak comdat
+_ZN5ScopeIiEC2ENS0_4TypeE weak comdat
+_ZN7ParsingIiE1fEii weak comdat
+_ZN7ParsingIiE5InnerC2Ei weak comdat
+_ZN7ParsingIiEC2EiN5ScopeIiE4TypeE weak comdat
+main global

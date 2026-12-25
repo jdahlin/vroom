@@ -3,12 +3,12 @@
  * purviews, [module.interface] Export declaration, [module.import] Import
  * declaration, [module.global.frag] and [module.private.frag].
  *
- * The keywords: [lex.pptoken] export-keyword, import-keyword and
- * module-keyword are the preprocessing tokens phase 4 makes of export,
- * import and module at the start of a line that [cpp.module] and
- * [cpp.import] recognize; phase 7 gives them no token kind, so the parser
- * reads them by their preprocessing kind (at_phase4_keyword).  export
- * anywhere else is the keyword of [lex.key].  P1103R3 (C++20).
+ * The keywords: [lex.pptoken] import-keyword and module-keyword are the
+ * preprocessing tokens phase 4 makes of import and module at the start of a
+ * line that [cpp.module] and [cpp.import] recognize; phase 7 gives them no
+ * token kind, so the parser reads them by their preprocessing kind
+ * (at_phase4_keyword).  The export-keyword is the keyword export right
+ * before one.  P1103R3 (C++20).
  */
 #include "../../cplusplus-internal.h"
 
@@ -24,7 +24,7 @@ bool Parser::at_phase4_keyword(PreprocessingTokenKind kind, unsigned ahead)
 
 bool Parser::at_module_declaration()
 {
-    if (at_phase4_keyword(PreprocessingTokenKind::ExportKeyword))
+    if (at(StandardKeyword::Export))
         return at_phase4_keyword(PreprocessingTokenKind::ModuleKeyword, 1);
     return at_phase4_keyword(PreprocessingTokenKind::ModuleKeyword) &&
            !at(PreprocessingOpOrPunc::Semicolon, 1) &&
@@ -101,7 +101,7 @@ NodeIndex Parser::module_declaration()
 {
     size_t mark = begin_node();
     TokenIndex first = position;
-    if (at_phase4_keyword(PreprocessingTokenKind::ExportKeyword))
+    if (at(StandardKeyword::Export))
         add_token();
     add_token(); /* module-keyword */
     module_name();
@@ -186,15 +186,11 @@ NodeIndex Parser::export_declaration()
     if (in_export_declaration)
         return violates("no export-declaration in an export-declaration",
                         "module.interface", position);
-    bool keyword = at_phase4_keyword(PreprocessingTokenKind::ExportKeyword);
     add_token(); /* export */
     FlagSet inside(in_export_declaration, true);
-    if (keyword) {
-        if (!at_phase4_keyword(PreprocessingTokenKind::ImportKeyword))
-            return expected("import after export", "module.interface");
+    if (at_phase4_keyword(PreprocessingTokenKind::ImportKeyword)) {
         module_import_declaration();
-    } else if (at_phase4_keyword(PreprocessingTokenKind::ImportKeyword) ||
-               at_phase4_keyword(PreprocessingTokenKind::ModuleKeyword)) {
+    } else if (at_phase4_keyword(PreprocessingTokenKind::ModuleKeyword)) {
         return expected("a declaration after export", "module.interface");
     } else if (at(PreprocessingOpOrPunc::LeftBrace)) {
         add_token();
@@ -232,14 +228,14 @@ NodeIndex Parser::module_unit_rest(bool global_fragment)
         TokenIndex first = position;
         add_token();
         add_token(); /* module ; */
-        declaration_seq_until_module(false);
+        declaration_seq_until(ModulePartEnd::ModuleDeclaration);
         finish_node(SyntaxKind::GlobalModuleFragment, mark, first);
         /* no module-declaration: the declarations run to the end */
         if (!at_module_declaration())
             return 0;
     }
     recover_declaration(&Parser::module_declaration);
-    declaration_seq_until_module(true);
+    declaration_seq_until(ModulePartEnd::PrivateFragment);
     if (at_private_module_fragment()) {
         size_t mark = begin_node();
         TokenIndex first = position;
@@ -249,20 +245,25 @@ NodeIndex Parser::module_unit_rest(bool global_fragment)
         if (!accept(PreprocessingOpOrPunc::Semicolon))
             expected("';' after module : private", "module.private.frag");
         else
-            declaration_seq_until_module(false);
+            declaration_seq_until(ModulePartEnd::TranslationUnit);
         finish_node(SyntaxKind::PrivateModuleFragment, mark, first);
     }
     return 0;
 }
 
-/* declarations until the end, a module-declaration, or (with private_)
-   a private-module-fragment */
-void Parser::declaration_seq_until_module(bool private_)
+/* declarations until what ends this part of the module unit (a second
+   module-declaration is declaration's error) */
+void Parser::declaration_seq_until(ModulePartEnd part_end)
 {
     size_t mark = begin_node();
     TokenIndex first = position;
-    while (!at_end() && !at_module_declaration() &&
-           !(private_ && at_private_module_fragment())) {
+    while (!at_end()) {
+        if (part_end == ModulePartEnd::ModuleDeclaration &&
+            at_module_declaration())
+            break;
+        if (part_end == ModulePartEnd::PrivateFragment &&
+            at_private_module_fragment())
+            break;
         declaration();
     }
     if (position != first)

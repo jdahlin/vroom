@@ -2,6 +2,7 @@
 #include <algorithm>
 
 #include "frontend/cplusplus/c-headers.h"
+#include "../cplusplus-internal.h"
 #include "frontend/cplusplus/constant-data.h"
 #include "frontend/cplusplus/string-literal-data.h"
 
@@ -27,7 +28,7 @@ static bool is_character_type(FundamentalType f)
 /*
  * [basic.start.static]/2: a constant-initialized object of scalar types is
  * its bytes, as the target stores them (both targets are little-endian),
- * with no C node (PLAN-cxx-emit.md U3).  Written at `base` in `bytes`
+ * with no C node.  Written at `base` in `bytes`
  * (zeros already): a constant integer, enumeration, bool, float or double; a
  * Zero value; an array of such; a null pointer, a plain class of such (no virtual bases or
  * functions, no union, no bit-field, no const member).  False for anything
@@ -63,7 +64,7 @@ bool ConstantData::bytes_of(SemanticIndex index, QualifiedType object,
     if (n.kind == SemanticNode::Kind::Zero) {
         /* (a dynamic class's zero value is not zero bits: its table pointer) */
         if (r.kind == Type::Kind::ClassType)
-            return !analysis.dynamic_of(r.entity);
+            return !analysis.dynamic_of(analysis.class_of(r.entity));
         return r.kind == Type::Kind::Fundamental ||
                r.kind == Type::Kind::Enumeration ||
                r.kind == Type::Kind::Pointer ||
@@ -71,6 +72,10 @@ bool ConstantData::bytes_of(SemanticIndex index, QualifiedType object,
                r.kind == Type::Kind::Array;
     }
     if (n.kind == SemanticNode::Kind::InitializerList) {
+        ScopedValue<bool> list(
+            parenthesized,
+            parenthesized ||
+                n.as<SemanticNode::Kind::InitializerList>().parenthesized());
         NodeList items = analysis.semantics.nodes(
             n.as<SemanticNode::Kind::InitializerList>().elements_first());
         /* ([ext:gnu_vector_size], [ext:clang_ext_vector_type]: lanes in order, as
@@ -119,7 +124,8 @@ bool ConstantData::bytes_of(SemanticIndex index, QualifiedType object,
             /* the active member's value alone, the rest of the bytes zero */
             if (n.as<SemanticNode::Kind::InitializerList>().elements_count() >
                     1 ||
-                analysis.dynamic_of(r.entity) || x.details().base_count)
+                analysis.dynamic_of(analysis.class_of(r.entity)) ||
+                x.details().base_count)
                 return false;
             if (!n.as<SemanticNode::Kind::InitializerList>().elements_count())
                 return true;
@@ -130,8 +136,8 @@ bool ConstantData::bytes_of(SemanticIndex index, QualifiedType object,
                 active = n.entity_a();
             if (!active) {
                 for (uint32_t i = 0; i < x.member_count && !active; i++)
-                    if (analysis.initializer_member(
-                            analysis.class_members[x.first_member + i]))
+                    if (analysis.initializer_member(analysis.field_of(
+                            analysis.class_members[x.first_member + i])))
                         active = analysis.class_members[x.first_member + i];
             }
             if (!active)
@@ -151,12 +157,13 @@ bool ConstantData::bytes_of(SemanticIndex index, QualifiedType object,
         /* [basic.start.static]/2, [abi:class-types]: a constant dynamic
            object's table pointer is part of its value: the address point,
            in the complete object's table, of the group at this subobject */
-        Optional<const DynamicClass &> dynamic = analysis.dynamic_of(r.entity);
+        Optional<const DynamicClass &> dynamic =
+            analysis.dynamic_of(analysis.class_of(r.entity));
         if (dynamic && !dynamic->primary_base) {
             if (analysis.entity_table[complete].details().virtual_base_count)
                 return false;
             Optional<const DynamicClass &> whole =
-                analysis.dynamic_of(complete);
+                analysis.dynamic_of(analysis.class_of(complete));
             uint32_t group = 0;
             while (group < whole->group_count &&
                    analysis.vtable_groups[whole->first_group + group].offset !=
@@ -165,8 +172,8 @@ bool ConstantData::bytes_of(SemanticIndex index, QualifiedType object,
             if (group == whole->group_count)
                 return false;
             TableSpec t;
-            t.k = complete;
-            t.layout = complete;
+            t.k = analysis.class_of(complete);
+            t.layout = t.k;
             TableShape sh;
             vtable_layout.table_shape(t, sh);
             relocations.append(
@@ -185,7 +192,7 @@ bool ConstantData::bytes_of(SemanticIndex index, QualifiedType object,
             if (i >= x.member_count)
                 return false;
             EntityIndex member = analysis.class_members[x.first_member + i];
-            if (!analysis.initializer_member(member))
+            if (!analysis.initializer_member(analysis.field_of(member)))
                 continue;
             const Entity &m = analysis.entity_table[member];
             uint64_t member_at = at + m.details().offset;
@@ -223,7 +230,7 @@ bool ConstantData::bytes_of(SemanticIndex index, QualifiedType object,
     if (n.kind == SemanticNode::Kind::StringLiteral &&
         r.kind == Type::Kind::Array) {
         StringLiteralData data;
-        string_literal_data(analysis, n, data);
+        string_literal_data(n, data);
         if (data.size != analysis.size_of_type(r.operand) ||
             record(r.operand).kind != Type::Kind::Fundamental ||
             !is_character_type(record(r.operand).fundamental))
@@ -237,8 +244,34 @@ bool ConstantData::bytes_of(SemanticIndex index, QualifiedType object,
        object's address */
     if (r.kind == Type::Kind::LvalueReference ||
         r.kind == Type::Kind::RvalueReference) {
-        return base + analysis.pointer_size() <= bytes.size() &&
-               address_bytes(index, base, bytes, relocations);
+        if (base + analysis.pointer_size() > bytes.size())
+            return false;
+        if (n.kind != SemanticNode::Kind::BindReference ||
+            is_glvalue(
+                node(n.as<SemanticNode::Kind::BindReference>().operand())))
+            return address_bytes(index, base, bytes, relocations);
+        /* [class.temporary]/6: bound to a temporary, which lives as long as
+           the object and is constant data as well, but for one whose
+           destructor is registered at start-up, and a thread's, whose
+           address is no constant; one of a parenthesized list ends with the
+           initialization */
+        const SemanticIndex temporary =
+            n.as<SemanticNode::Kind::BindReference>().operand();
+        const QualifiedType type = node(temporary).type;
+        QualifiedType element;
+        RawObject held;
+        if (per_thread || parenthesized ||
+            analysis.emitted_destructor(type, element) ||
+            !as_written(type, temporary, held))
+            return false;
+        relocations.append(
+            {.offset = static_cast<uint32_t>(base),
+             .target = {.kind = RawObjectTarget::Kind::MemberTemporary,
+                        .literal = index,
+                        .at = n.at},
+             .addend = 0,
+             .size = static_cast<uint8_t>(analysis.pointer_size())});
+        return true;
     }
     if (r.kind == Type::Kind::Pointer && size == 8 &&
         n.kind != SemanticNode::Kind::Constant)
@@ -301,8 +334,16 @@ bool ConstantData::bytes_of(SemanticIndex index, QualifiedType object,
                 return true;
         }
         if (floating) {
-            if (!evaluator.floating_constant(index, value, manifest))
-                return false;
+            if (!evaluator.floating_constant(index, value, manifest)) {
+                /* [basic.start.static]/3, as clang: a fold reads a const
+                   floating variable */
+                ConstantValue folded;
+                if (evaluator.fold_constant(index, folded, manifest) !=
+                        Constness::Constant ||
+                    folded.kind != ConstantValue::Kind::Floating)
+                    return false;
+                value = std::bit_cast<uint64_t>(folded.floating);
+            }
         } else if (!evaluator.integer_constant(index, value, manifest)) {
             /* (the old offsetof's distance, which only a fold evaluates) */
             ConstantValue folded;
@@ -419,9 +460,9 @@ bool ConstantData::member_pointer_bytes(
     if (record(record(object).operand).kind != Type::Kind::Function) {
         int64_t value = -1;
         if (member)
-            value =
-                static_cast<int64_t>(analysis.member_pointer_offset(member)) +
-                adjustment;
+            value = static_cast<int64_t>(analysis.member_pointer_offset(
+                        analysis.field_of(member))) +
+                    adjustment;
         if (size != 4 && size != 8)
             return false;
         store(0, size, static_cast<uint64_t>(value));
@@ -551,7 +592,8 @@ bool ConstantData::address_bytes(SemanticIndex index, uint64_t base,
             EntityIndex member = x.as<SemanticNode::Kind::Member>().member();
             const Entity &m = analysis.entity_table[member];
             if (m.bit_field || m.virtual_base ||
-                (!m.base_subobject && !analysis.initializer_member(member)))
+                (!m.base_subobject &&
+                 !analysis.initializer_member(analysis.field_of(member))))
                 return false;
             addend += static_cast<int64_t>(m.details().offset);
             place = x.as<SemanticNode::Kind::Member>().object();
@@ -692,7 +734,8 @@ bool ConstantData::null_member_pointers(QualifiedType t, uint64_t base,
     const Entity &x = analysis.entity_table[r.entity];
     if (x.details().virtual_base_count)
         return false;
-    for (EntityIndex member : analysis.members_of(x)) {
+    const sema::Class walked_class = analysis.class_of(r.entity);
+    for (sema::Field member : walked_class.members()) {
         const Entity &m = analysis.entity_table[member];
         if (m.bit_field)
             continue;
@@ -743,6 +786,18 @@ ConstantData::Verdict ConstantData::built(QualifiedType object,
                                           SemanticIndex definition,
                                           EntityIndex variable, RawObject &out)
 {
+    /* [impl.clang] before C++11 there is no constexpr: the implicitly
+       declared constructor of a class that needs one (a virtual function)
+       is code */
+    if (before_cxx11 &&
+        analysis.type_table[object.unqualified()].kind ==
+            Type::Kind::ClassType &&
+        !analysis.trivial_default_constructor(analysis.class_of(
+            analysis.type_table[object.unqualified()].entity)))
+        return Verdict::RunTime;
+    const Entity &of = analysis.entity_table[variable];
+    ScopedValue<bool> thread(per_thread,
+                             of.c11_thread_local || of.cxx_thread_local);
     const bool outer_asked = evaluator.asked_constant_evaluated();
     evaluator.asked_constant_evaluated() = false;
     const bool outer_mode = manifest;
@@ -754,8 +809,8 @@ ConstantData::Verdict ConstantData::built(QualifiedType object,
     if (written && !asked)
         return Verdict::AsWritten;
     SemanticIndex tree;
-    const Constness constant =
-        evaluator.constant_tree(object, definition, variable, tree);
+    const Constness constant = evaluator.constant_tree(
+        object, definition, analysis.variable_of(variable), tree);
     evaluator.asked_constant_evaluated() = outer_asked;
     /* (a reference's referent is read again at run time: not AsWritten when
        it may be another one then) */
@@ -785,6 +840,7 @@ bool ConstantData::build(QualifiedType object, SemanticIndex definition,
     if (definition != analysis.entity_table[variable].definition)
         return built(object, definition, variable, out) != Verdict::RunTime;
     const Verdict known = remembered(initializers, variable);
+    /* (known: no reference member holds a thread's temporary) */
     if (known == Verdict::AsWritten)
         return as_written(object, definition, out);
     if (known != Verdict::RunTime)

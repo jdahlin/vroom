@@ -11,7 +11,7 @@ namespace cplusplus::emission
    is emitted as its base object variant alone, which its calls use (clang
    makes the complete object one an alias of it); another's calls use the
    complete object variant */
-uint32_t CEmitter::special_callee(EntityIndex e, TokenIndex at)
+uint32_t CEmitter::special_callee(sema::Declared e, TokenIndex at)
 {
     int variant = 1;
     const Entity &x = analysis.entity_table[e];

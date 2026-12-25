@@ -1,0 +1,9 @@
+_ZN1BIlE3setEli weak comdat
+_ZN1BIlE3sumEii weak comdat
+_ZN1BIlE5threeEv weak comdat
+_ZN1BIlEC2Ev weak comdat
+_ZN1BIlED2Ev weak comdat
+_ZNK1BIlE3getEv weak comdat
+_ZNK1BIlE5twiceEv weak comdat
+destroyed global
+main global

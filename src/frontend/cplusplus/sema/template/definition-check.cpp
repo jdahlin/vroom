@@ -567,7 +567,7 @@ void SemanticAnalysis::undeclared_operands(SyntaxRef body)
                 is(t + 1, PreprocessingOpOrPunc::Less))
                 continue;
             size_t length = 0;
-            const char *spelling = tokens.pp.identifier_spelling(
+            const char *spelling = tokens.files.identifiers.spelling(
                 tokens.identifier(t) - 1, &length);
             if (!length || spelling[0] == '_' ||
                 !spelled_once(tokens.identifier(t)))
@@ -700,9 +700,10 @@ bool SemanticAnalysis::names_current_instantiation(
  * the rules that need to know every name of the class leave it out.
  */
 void SemanticAnalysis::class_template_definition_checks(
-    SyntaxRef n, SyntaxRef specifier, uint32_t name, EntityIndex outer,
-    uint32_t first, uint32_t count)
+    SyntaxRef n, SyntaxRef specifier, uint32_t name, sema::Scope outer_scope,
+    sema::Scope parameter_scope, uint32_t first, uint32_t count)
 {
+    Optional<sema::Scope> outer = optional_scope(outer_scope);
     if (instantiation_depth || substituting ||
         !specifier.is(SyntaxKind::ClassSpecifier) || !specifier.size() ||
         !n.is(SyntaxKind::TemplateDeclaration) || !n.size())
@@ -722,7 +723,7 @@ void SemanticAnalysis::class_template_definition_checks(
     for (auto [i, parameter] :
          enumerate(template_parameter_entities.run(first, count))) {
         packs = packs || template_parameter_is_pack(first + i);
-        EntityIndex p = parameter;
+        Optional<sema::Declared> p = parameter;
         if (p)
             parameters.append(entity_table[p].name);
     }
@@ -733,6 +734,7 @@ void SemanticAnalysis::class_template_definition_checks(
     if (!members)
         return;
     atomic_function_qualifiers(members);
+    dependent_using_enum(members, parameter_scope, name, base_clause);
     for (SyntaxElement m : members.elements()) {
         /* [impl.clang] a member whose syntax error the parser reported:
            the class template's error, as a class's (class_specifier) */
@@ -863,8 +865,8 @@ void SemanticAnalysis::class_template_definition_checks(
             if (bases && q.size() == 2 && qualifier.is_token() &&
                 tokens[qualifier.token()].kind == TokenKind::Identifier &&
                 tokens.identifier(qualifier.token()) == name &&
-                ambiguous_injected_base(outer, base_clause, members,
-                                        member_name, parameters))
+                ambiguous_injected_base(scope_at(index_of(outer)), base_clause,
+                                        members, member_name, parameters))
                 (void)recovered_error_at(
                     member,
                     "an injected-class-name found in more than one base "
@@ -884,7 +886,7 @@ void SemanticAnalysis::class_template_definition_checks(
  * members declares it.
  */
 bool SemanticAnalysis::ambiguous_injected_base(
-    EntityIndex outer, SyntaxRef base_clause, SyntaxRef members, uint32_t name,
+    sema::Scope outer, SyntaxRef base_clause, SyntaxRef members, uint32_t name,
     const OwnedArray<uint32_t> &parameters)
 {
     auto is = [&](TokenIndex t, PreprocessingOpOrPunc op) {
@@ -933,10 +935,10 @@ bool SemanticAnalysis::ambiguous_injected_base(
         return false;
     /* the name a class template's ([temp.local]/1: its specializations'
        injected-class-names) */
-    EntityIndex s = outer;
-    while (s && !entity_table.find(s, name))
-        s = entity_table[s].enclosing;
-    if (!class_template_of(entity_table.find(s, name)))
+    sema::Scope s = outer;
+    while (!s.is_global() && !s.bound(name))
+        s = s.parent();
+    if (!class_template_of(s.bound(name)))
         return false;
     /* no member of the class of the name: each use of it in the members
        follows :: */
@@ -990,8 +992,8 @@ bool SemanticAnalysis::unparsed_template_checks(SyntaxRef n)
 {
     if (!n.is(SyntaxKind::TemplateDeclaration) || n.size() != 2 ||
         !last_element(n.elements()).is(SyntaxKind::FunctionDefinition) ||
-        defining_class || !is_namespace(current_scope) || instantiation_depth ||
-        substituting)
+        defining_class || !current_scope.namespace_scope() ||
+        instantiation_depth || substituting)
         return false;
     SyntaxRef f = last_element(n.elements());
     DeclarationTail definition(f, 0);
@@ -1033,7 +1035,7 @@ void SemanticAnalysis::value_parameter_names(
          enumerate(template_parameter_entities.run(first_parameter, count))) {
         if (template_parameter_is_pack(first_parameter + i))
             continue;
-        EntityIndex p = parameter;
+        Optional<sema::Declared> p = parameter;
         if (!p || entity_table[p].kind != Entity::Kind::None)
             continue;
         switch (type_table[entity_table[p].type.unqualified()].kind) {
@@ -1064,12 +1066,12 @@ void SemanticAnalysis::template_template_argument_counts(SyntaxRef n,
 {
     if (instantiation_depth || substituting || !n)
         return;
-    OwnedArray<EntityIndex> templates;
+    OwnedArray<sema::Declared> templates;
     for (uint32_t i = 0; i < count; i++) {
-        EntityIndex p = template_parameter_entities[first + i];
+        Optional<sema::Declared> p = template_parameter_entities[first + i];
         if (entity_table[p].kind == Entity::Kind::TemplateEntity &&
             entity_table[p].template_record && entity_table[p].name)
-            templates.append(p);
+            templates.append(*p);
     }
     if (templates.empty())
         return;
@@ -1091,8 +1093,8 @@ void SemanticAnalysis::template_template_argument_counts(SyntaxRef n,
         SyntaxElement name = first_element(x.elements());
         if (!name.is_identifier())
             continue;
-        EntityIndex named = {};
-        for (EntityIndex p : templates)
+        Optional<sema::Declared> named;
+        for (sema::Declared p : templates)
             if (entity_table[p].name == tokens.identifier(name.token()))
                 named = p;
         if (!named)
@@ -1191,6 +1193,7 @@ void SemanticAnalysis::generic_lambdas_before_cxx14(SyntaxRef n)
  */
 void SemanticAnalysis::definition_checks(SyntaxRef n, SyntaxRef declarator,
                                          SyntaxRef body,
+                                         sema::Scope parameter_scope,
                                          uint32_t first_parameter,
                                          uint32_t count)
 {
@@ -1205,6 +1208,7 @@ void SemanticAnalysis::definition_checks(SyntaxRef n, SyntaxRef declarator,
         nontype_parameter_value_uses(body, value_parameters);
     template_template_argument_counts(body, first_parameter, count);
     generic_lambdas_before_cxx14(body);
+    dependent_using_enum(body, parameter_scope, 0, {});
     OwnedArray<uint32_t> objects;
     dependent_function_parameters(declarator, body, type_parameters, objects);
     if (!objects.empty() || !type_parameters.empty())

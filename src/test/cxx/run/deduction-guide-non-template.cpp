@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 // [over.match.class.deduct]/1.3, [over.match.best]/2.4: a deduction guide with
 // no template-head is a non-template function among the candidates, better than
 // a guide template (or an implicit guide) whose conversions are the same.

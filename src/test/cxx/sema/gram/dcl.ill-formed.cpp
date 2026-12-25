@@ -1,5 +1,5 @@
 // Declarations the rules of S1a find ill-formed, one per line, and their
-// near misses that are well-formed: vtest suite cxx-sema compares each
+// near misses that are well-formed: vtest cxx-sema compares each
 // verdict with clang's.
 static extern int h;
 int &r;

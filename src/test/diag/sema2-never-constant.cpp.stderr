@@ -1,0 +1,388 @@
+sema2-never-constant.cpp:10:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+    8 | int nc();
+      |     - declared here
+    9 | constexpr int g() { return 0; }
+   10 | constexpr int a1() { g(); nc(); return 0; }
+      |               ^           - non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:10:27: note: non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:8:5: note: declared here
+sema2-never-constant.cpp:11:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+    8 | int nc();
+      |     - declared here
+  ...
+   11 | constexpr int a2() { int (*p)() = &g; p(); nc(); return 0; }
+      |               ^                            - non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:11:44: note: non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:8:5: note: declared here
+sema2-never-constant.cpp:13:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+    8 | int nc();
+      |     - declared here
+  ...
+   13 | constexpr int a3() { S s{}; s.p(); nc(); return 0; }
+      |               ^                    - non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:13:36: note: non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:8:5: note: declared here
+sema2-never-constant.cpp:14:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   14 | constexpr int a4() { S s{}; s.k; nc(); return 0; }
+      |               ^                  - non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:14:34: note: non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:8:5: note: declared here
+    8 | int nc();
+      |     ^
+sema2-never-constant.cpp:15:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   15 | constexpr int a5() { S s{}; nc(); return 0; }
+      |               ^             - non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:15:29: note: non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:8:5: note: declared here
+    8 | int nc();
+      |     ^
+sema2-never-constant.cpp:16:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   16 | constexpr int a6() { S s; int x = s.k; nc(); return 0; }
+      |               ^                        - non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:16:40: note: non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:8:5: note: declared here
+    8 | int nc();
+      |     ^
+sema2-never-constant.cpp:17:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   17 | constexpr int a7() { S s{}; int x = s.k; nc(); return 0; }
+      |               ^                          - non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:17:42: note: non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:8:5: note: declared here
+    8 | int nc();
+      |     ^
+sema2-never-constant.cpp:18:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   18 | constexpr int a8() { S s{}; (s.q[1])(); return 0; }
+      |               ^                 - read of dereferenced one-past-the-end pointer is not allowed in a constant expression
+sema2-never-constant.cpp:18:33: note: read of dereferenced one-past-the-end pointer is not allowed in a constant expression
+sema2-never-constant.cpp:19:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   19 | constexpr int a9() { S s{}; (s.q[0])(); nc(); return 0; }
+      |               ^                         - non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:19:41: note: non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:8:5: note: declared here
+    8 | int nc();
+      |     ^
+sema2-never-constant.cpp:20:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   20 | constexpr int b1() { S s = {&g}; s.p(); nc(); return 0; }
+      |               ^                         - non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:20:41: note: non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:8:5: note: declared here
+    8 | int nc();
+      |     ^
+sema2-never-constant.cpp:21:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   21 | constexpr int b2(int n) { return n + nc(); }
+      |               ^                      - non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:21:38: note: non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:8:5: note: declared here
+    8 | int nc();
+      |     ^
+sema2-never-constant.cpp:22:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   22 | constexpr int b3(int n) { int x = n; nc(); return x; }
+      |               ^                      - non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:22:38: note: non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:8:5: note: declared here
+    8 | int nc();
+      |     ^
+sema2-never-constant.cpp:23:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   23 | constexpr int b4(int n) { n = 1; nc(); return n; }
+      |               ^                  - non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:23:34: note: non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:8:5: note: declared here
+    8 | int nc();
+      |     ^
+sema2-never-constant.cpp:25:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   25 | constexpr int b6(int n) { return n ? nc() : nc(); }
+      |               ^                  - both arms of conditional operator are unable to produce a constant expression
+sema2-never-constant.cpp:25:34: note: both arms of conditional operator are unable to produce a constant expression
+sema2-never-constant.cpp:26:34: error: use of undeclared identifier 'g2' [basic.lookup.unqual]
+   26 | constexpr int b7(int n) { return g2(n, nc()); }
+      |                                  ^
+sema2-never-constant.cpp:28:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   28 | constexpr int b8(int n) { return g3(n, nc()); }
+      |               ^                        - non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:28:40: note: non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:8:5: note: declared here
+    8 | int nc();
+      |     ^
+sema2-never-constant.cpp:29:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   29 | constexpr int b9(int n) { int a[2] = {n, nc()}; return 1; }
+      |               ^                          - non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:29:42: note: non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:8:5: note: declared here
+    8 | int nc();
+      |     ^
+sema2-never-constant.cpp:31:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   31 | constexpr int c2(int n) { return nc() && n; }
+      |               ^                  - non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:31:34: note: non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:8:5: note: declared here
+    8 | int nc();
+      |     ^
+sema2-never-constant.cpp:32:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   32 | constexpr int c3(int n) { n; nc(); return 1; }
+      |               ^              - non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:32:30: note: non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:8:5: note: declared here
+    8 | int nc();
+      |     ^
+sema2-never-constant.cpp:33:29: warning: expression result unused [-Wunused-value]
+   33 | constexpr int c4(int n) { n + 1; nc(); return 1; }
+      |                             ^
+sema2-never-constant.cpp:33:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   33 | constexpr int c4(int n) { n + 1; nc(); return 1; }
+      |               ^                  - non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:33:34: note: non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:8:5: note: declared here
+    8 | int nc();
+      |     ^
+sema2-never-constant.cpp:34:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   34 | constexpr int c5(int n) { int x = 0; x = n; nc(); return 1; }
+      |               ^                             - non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:34:45: note: non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:8:5: note: declared here
+    8 | int nc();
+      |     ^
+sema2-never-constant.cpp:35:40: warning: division by zero is undefined [-Wdivision-by-zero]
+   35 | constexpr int c6(int n) { return -n + 1/0; }
+      |                                        ^
+sema2-never-constant.cpp:35:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   35 | constexpr int c6(int n) { return -n + 1/0; }
+      |               ^                        - division by zero
+sema2-never-constant.cpp:35:40: note: division by zero
+sema2-never-constant.cpp:36:33: error: constexpr function never produces a constant expression [dcl.constexpr]
+   36 | struct T { int k; constexpr int f() { k = 1; nc(); return k; } constexpr int f2() const { return k + nc(); } constexpr int f3() const { int j = k; nc(); return 1; } constexpr T(int a) : k(a) { nc(); } };
+      |                                 ^            - non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:36:46: note: non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:8:5: note: declared here
+    8 | int nc();
+      |     ^
+sema2-never-constant.cpp:36:78: error: constexpr function never produces a constant expression [dcl.constexpr]
+   36 | struct T { int k; constexpr int f() { k = 1; nc(); return k; } constexpr int f2() const { return k + nc(); } constexpr int f3() const { int j = k; nc(); return 1; } constexpr T(int a) : k(a) { nc(); } };
+      |                                                                              ^                       - non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:36:102: note: non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:8:5: note: declared here
+    8 | int nc();
+      |     ^
+sema2-never-constant.cpp:36:124: error: constexpr function never produces a constant expression [dcl.constexpr]
+   36 | struct T { int k; constexpr int f() { k = 1; nc(); return k; } constexpr int f2() const { return k + nc(); } constexpr int f3() const { int j = k; nc(); return 1; } constexpr T(int a) : k(a) { nc(); } };
+      |                                                                                                                            ^                       - non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:36:148: note: non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:8:5: note: declared here
+    8 | int nc();
+      |     ^
+sema2-never-constant.cpp:38:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   38 | constexpr int c8(int n) { for (int i = 0; i < 2; i++) { int q = n; nc(); } return 1; }
+      |               ^                                                    - non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:38:68: note: non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:8:5: note: declared here
+    8 | int nc();
+      |     ^
+sema2-never-constant.cpp:39:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   39 | constexpr int c9(int n) { int *p = &n; *p; nc(); return 1; }
+      |               ^                            - non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:39:44: note: non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:8:5: note: declared here
+    8 | int nc();
+      |     ^
+sema2-never-constant.cpp:41:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   41 | constexpr int d2(int *n) { int &r = *n; nc(); return 1; }
+      |               ^                         - non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:41:41: note: non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:8:5: note: declared here
+    8 | int nc();
+      |     ^
+sema2-never-constant.cpp:42:35: warning: left operand of comma operator has no effect [-Wunused-value]
+   42 | constexpr int d3(int n) { return (n, nc()); }
+      |                                   ^
+sema2-never-constant.cpp:42:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   42 | constexpr int d3(int n) { return (n, nc()); }
+      |               ^                      - non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:42:38: note: non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:8:5: note: declared here
+    8 | int nc();
+      |     ^
+sema2-never-constant.cpp:43:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   43 | constexpr int d4(int n) { int y = n; int z = y; return nc(); }
+      |               ^                                        - non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:43:56: note: non-constexpr function 'nc' cannot be used in a constant expression
+sema2-never-constant.cpp:8:5: note: declared here
+    8 | int nc();
+      |     ^
+sema2-never-constant.cpp:50:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   48 | struct L { int k; int bg() const; constexpr int cg() const { return k; } static int s(int); };
+      |                       - declared here
+   49 | int nc(int); int nc0();
+   50 | constexpr int f1(L l) { l.bg(); return 1; }
+      |               ^           - non-constexpr function 'bg' cannot be used in a constant expression
+sema2-never-constant.cpp:50:27: note: non-constexpr function 'bg' cannot be used in a constant expression
+sema2-never-constant.cpp:48:23: note: declared here
+sema2-never-constant.cpp:51:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   48 | struct L { int k; int bg() const; constexpr int cg() const { return k; } static int s(int); };
+      |                       - declared here
+  ...
+   51 | constexpr int f2(L l) { return l.bg(); }
+      |               ^                  - non-constexpr function 'bg' cannot be used in a constant expression
+sema2-never-constant.cpp:51:34: note: non-constexpr function 'bg' cannot be used in a constant expression
+sema2-never-constant.cpp:48:23: note: declared here
+sema2-never-constant.cpp:53:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   48 | struct L { int k; int bg() const; constexpr int cg() const { return k; } static int s(int); };
+      |                       - declared here
+  ...
+   53 | constexpr int f4(L l) { int x = l.bg(); return x; }
+      |               ^                   - non-constexpr function 'bg' cannot be used in a constant expression
+sema2-never-constant.cpp:53:35: note: non-constexpr function 'bg' cannot be used in a constant expression
+sema2-never-constant.cpp:48:23: note: declared here
+sema2-never-constant.cpp:54:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   54 | constexpr int f5(std::initializer_list<int> l) { for (int i : l) return i; return 1; }
+      |               ^                                               - non-constexpr function 'begin' cannot be used in a constant expression
+sema2-never-constant.cpp:54:63: note: non-constexpr function 'begin' cannot be used in a constant expression
+sema2-never-constant.cpp:47:102: note: declared here
+   47 | namespace std { template<class E> struct initializer_list { const E*first; __SIZE_TYPE__ n; const E *begin() const {return first;} const E*end() const {return first+n;} }; }
+      |                                                                                                      ^
+sema2-never-constant.cpp:55:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   55 | constexpr int f6(std::initializer_list<int> l) { return *l.begin(); }
+      |               ^                                            - non-constexpr function 'begin' cannot be used in a constant expression
+sema2-never-constant.cpp:55:60: note: non-constexpr function 'begin' cannot be used in a constant expression
+sema2-never-constant.cpp:47:102: note: declared here
+   47 | namespace std { template<class E> struct initializer_list { const E*first; __SIZE_TYPE__ n; const E *begin() const {return first;} const E*end() const {return first+n;} }; }
+      |                                                                                                      ^
+sema2-never-constant.cpp:59:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   59 | constexpr int g2(int n) { nc(n); nc0(); return 1; }
+      |               ^                  - non-constexpr function 'nc0' cannot be used in a constant expression
+sema2-never-constant.cpp:59:34: note: non-constexpr function 'nc0' cannot be used in a constant expression
+sema2-never-constant.cpp:49:18: note: declared here
+   49 | int nc(int); int nc0();
+      |                  ^
+sema2-never-constant.cpp:60:15: error: no return statement in constexpr function [dcl.constexpr]
+   60 | constexpr int g3(int n) { throw n; }
+      |               ^
+sema2-never-constant.cpp:61:15: error: no return statement in constexpr function [dcl.constexpr]
+   61 | constexpr int g4(int n) { throw 1; }
+      |               ^
+sema2-never-constant.cpp:62:15: error: no return statement in constexpr function [dcl.constexpr]
+   62 | constexpr int g5() { throw 1; }
+      |               ^
+sema2-never-constant.cpp:63:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   63 | constexpr int g6(int n) { L l(n); return nc0(); }
+      |               ^                          - non-constexpr function 'nc0' cannot be used in a constant expression
+sema2-never-constant.cpp:63:42: note: non-constexpr function 'nc0' cannot be used in a constant expression
+sema2-never-constant.cpp:49:18: note: declared here
+   49 | int nc(int); int nc0();
+      |                  ^
+sema2-never-constant.cpp:64:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   64 | constexpr int g7(const char *p) { return *reinterpret_cast<const int*>(p); }
+      |               ^                           - reinterpret_cast is not allowed in a constant expression
+sema2-never-constant.cpp:64:43: note: reinterpret_cast is not allowed in a constant expression
+sema2-never-constant.cpp:66:22: error: constexpr function never produces a constant expression [dcl.constexpr]
+   66 | constexpr const int* g9() { int a = 1; const void *p = &a; return static_cast<const int*>(p); }
+      |                      ^                                            - cast from 'const void *' is not allowed in a constant expression in C++ standards before C++2c
+sema2-never-constant.cpp:66:67: note: cast from 'const void *' is not allowed in a constant expression in C++ standards before C++2c
+sema2-never-constant.cpp:69:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   69 | constexpr int h2(int n) { glob = 1; return 1; }
+      |               ^                - a constant expression cannot modify an object that is visible outside that expression
+sema2-never-constant.cpp:69:32: note: a constant expression cannot modify an object that is visible outside that expression
+sema2-never-constant.cpp:70:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   67 | extern int glob;
+      |            - declared here
+  ...
+   70 | constexpr int h3(int n) { return glob; }
+      |               ^                  - read of non-const variable 'glob' is not allowed in a constant expression
+sema2-never-constant.cpp:70:34: note: read of non-const variable 'glob' is not allowed in a constant expression
+sema2-never-constant.cpp:67:12: note: declared here
+sema2-never-constant.cpp:71:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   71 | constexpr int h4(int n) { glob++; return n; }
+      |               ^               - a constant expression cannot modify an object that is visible outside that expression
+sema2-never-constant.cpp:71:31: note: a constant expression cannot modify an object that is visible outside that expression
+sema2-never-constant.cpp:72:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   67 | extern int glob;
+      |            - declared here
+  ...
+   72 | constexpr int h5(int n) { return n + glob; }
+      |               ^                      - read of non-const variable 'glob' is not allowed in a constant expression
+sema2-never-constant.cpp:72:38: note: read of non-const variable 'glob' is not allowed in a constant expression
+sema2-never-constant.cpp:67:12: note: declared here
+sema2-never-constant.cpp:75:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   75 | constexpr int h8(int n) { delete (int *)0; asm(""); return 1; }
+      |               ^         - subexpression not valid in a constant expression
+sema2-never-constant.cpp:75:25: note: subexpression not valid in a constant expression
+sema2-never-constant.cpp:83:34: error: constexpr constructor never produces a constant expression [dcl.constexpr]
+   82 | int nc(int); int nc0(); void sink(int);
+      |                  - declared here
+   83 | struct A1 { int b = 0; constexpr A1(int n) { nc0(); } };
+      |                                  ^           - non-constexpr function 'nc0' cannot be used in a constant expression
+sema2-never-constant.cpp:83:46: note: non-constexpr function 'nc0' cannot be used in a constant expression
+sema2-never-constant.cpp:82:18: note: declared here
+sema2-never-constant.cpp:88:34: error: constexpr constructor never produces a constant expression [dcl.constexpr]
+   88 | struct A6 { int b = 0; constexpr A6(int n) { for (;;) { nc0(); } } };
+      |                                  ^                      - non-constexpr function 'nc0' cannot be used in a constant expression
+sema2-never-constant.cpp:88:57: note: non-constexpr function 'nc0' cannot be used in a constant expression
+sema2-never-constant.cpp:82:18: note: declared here
+   82 | int nc(int); int nc0(); void sink(int);
+      |                  ^
+sema2-never-constant.cpp:89:34: error: constexpr constructor never produces a constant expression [dcl.constexpr]
+   89 | struct A7 { int b = 0; constexpr A7(int n) { int x = nc0(); } };
+      |                                  ^                   - non-constexpr function 'nc0' cannot be used in a constant expression
+sema2-never-constant.cpp:89:54: note: non-constexpr function 'nc0' cannot be used in a constant expression
+sema2-never-constant.cpp:82:18: note: declared here
+   82 | int nc(int); int nc0(); void sink(int);
+      |                  ^
+sema2-never-constant.cpp:90:34: error: constexpr constructor never produces a constant expression [dcl.constexpr]
+   90 | struct A8 { int b = 0; constexpr A8() { nc0(); } };
+      |                                  ^      - non-constexpr function 'nc0' cannot be used in a constant expression
+sema2-never-constant.cpp:90:41: note: non-constexpr function 'nc0' cannot be used in a constant expression
+sema2-never-constant.cpp:82:18: note: declared here
+   82 | int nc(int); int nc0(); void sink(int);
+      |                  ^
+sema2-never-constant.cpp:92:16: error: constexpr function never produces a constant expression [dcl.constexpr]
+   92 | constexpr void v1(L l) { for (int i = l.bg();;) {} }
+      |                ^                        - non-constexpr function 'bg' cannot be used in a constant expression
+sema2-never-constant.cpp:92:41: note: non-constexpr function 'bg' cannot be used in a constant expression
+sema2-never-constant.cpp:81:23: note: declared here
+   81 | struct L { int k; int bg() const; };
+      |                       ^
+sema2-never-constant.cpp:93:16: error: constexpr function never produces a constant expression [dcl.constexpr]
+   93 | constexpr void v2(L l) { auto &&r = l; r.bg(); }
+      |                ^                         - non-constexpr function 'bg' cannot be used in a constant expression
+sema2-never-constant.cpp:93:42: note: non-constexpr function 'bg' cannot be used in a constant expression
+sema2-never-constant.cpp:81:23: note: declared here
+   81 | struct L { int k; int bg() const; };
+      |                       ^
+sema2-never-constant.cpp:94:16: error: constexpr function never produces a constant expression [dcl.constexpr]
+   94 | constexpr void v3(L l) { L &r = l; int k = r.bg(); }
+      |                ^                             - non-constexpr function 'bg' cannot be used in a constant expression
+sema2-never-constant.cpp:94:46: note: non-constexpr function 'bg' cannot be used in a constant expression
+sema2-never-constant.cpp:81:23: note: declared here
+   81 | struct L { int k; int bg() const; };
+      |                       ^
+sema2-never-constant.cpp:95:16: error: constexpr function never produces a constant expression [dcl.constexpr]
+   95 | constexpr void v4(std::initializer_list<int> l) { for (int i : l) ; }
+      |                ^                                               - non-constexpr function 'begin' cannot be used in a constant expression
+sema2-never-constant.cpp:95:64: note: non-constexpr function 'begin' cannot be used in a constant expression
+sema2-never-constant.cpp:80:102: note: declared here
+   80 | namespace std { template<class E> struct initializer_list { const E*first; __SIZE_TYPE__ n; const E *begin() const {return first;} const E*end() const {return first+n;} }; }
+      |                                                                                                      ^
+sema2-never-constant.cpp:96:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   96 | constexpr int v5(std::initializer_list<int> l) { for (int i : l) ; return 1; }
+      |               ^                                               - non-constexpr function 'begin' cannot be used in a constant expression
+sema2-never-constant.cpp:96:63: note: non-constexpr function 'begin' cannot be used in a constant expression
+sema2-never-constant.cpp:80:102: note: declared here
+   80 | namespace std { template<class E> struct initializer_list { const E*first; __SIZE_TYPE__ n; const E *begin() const {return first;} const E*end() const {return first+n;} }; }
+      |                                                                                                      ^
+sema2-never-constant.cpp:97:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   97 | constexpr int v6(std::initializer_list<int> l) { int b = 0; for (int i : l) b = i; return 1; }
+      |               ^                                                          - non-constexpr function 'begin' cannot be used in a constant expression
+sema2-never-constant.cpp:97:74: note: non-constexpr function 'begin' cannot be used in a constant expression
+sema2-never-constant.cpp:80:102: note: declared here
+   80 | namespace std { template<class E> struct initializer_list { const E*first; __SIZE_TYPE__ n; const E *begin() const {return first;} const E*end() const {return first+n;} }; }
+      |                                                                                                      ^
+sema2-never-constant.cpp:98:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   98 | constexpr int v7(std::initializer_list<int> l) { int b = 0; for (int i : l) b |= 1; return 1; }
+      |               ^                                                          - non-constexpr function 'begin' cannot be used in a constant expression
+sema2-never-constant.cpp:98:74: note: non-constexpr function 'begin' cannot be used in a constant expression
+sema2-never-constant.cpp:80:102: note: declared here
+   80 | namespace std { template<class E> struct initializer_list { const E*first; __SIZE_TYPE__ n; const E *begin() const {return first;} const E*end() const {return first+n;} }; }
+      |                                                                                                      ^
+sema2-never-constant.cpp:101:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+  101 | constexpr int v9(int n) { return static_cast<const int*>((const void*)0) ? 1 : n; }
+      |               ^                  - cast from 'const void *' is not allowed in a constant expression in C++ standards before C++2c
+sema2-never-constant.cpp:101:34: note: cast from 'const void *' is not allowed in a constant expression in C++ standards before C++2c
+3 warnings and 59 errors generated.

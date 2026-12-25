@@ -1,0 +1,4 @@
+_ZN5TableIcE6memberIJiEEEiDpOT_ weak comdat
+_ZN5TableIcE8variableIJcEEEiDpOT_ weak comdat
+_ZN5TableIcE8variableIJiEEEiDpOT_ weak comdat
+main global

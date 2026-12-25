@@ -133,19 +133,19 @@ void walk_constexpr_body(const SemanticTree &tree, SemanticIndex n,
 /* [temp.inst]/4: an instantiated function nobody is known to use needs
    nothing yet: what its body needs waits for its own use (the caller
    restores needs_deferred_by) */
-void SemanticAnalysis::defer_needs_of_instantiated_body(EntityIndex f)
+void SemanticAnalysis::defer_needs_of_instantiated_body(sema::Function f)
 {
     /* (a body analysed while another's needs wait, an instantiation that
        body asked for: its needs are its own function's, which may be
        needed without the other, emitted_functions_needed) */
     bool defer = defer_next_body_needs || needs_deferred_by;
     defer_next_body_needs = false;
-    if (!defer || !f)
+    if (!defer || !f.index())
         return;
     if (!entity_table[f].member_definition_needed && !entity_table[f].virtual_)
-        needs_deferred_by = f;
+        needs_deferred_by = sema::FunctionOrVariable(f);
     else
-        needs_deferred_by = 0;
+        needs_deferred_by = {};
 }
 
 /*
@@ -155,7 +155,7 @@ void SemanticAnalysis::defer_needs_of_instantiated_body(EntityIndex f)
  * attributes before the body; the lowering gives them to the symbol.
  */
 void SemanticAnalysis::record_target_features(SyntaxRef definition,
-                                              EntityIndex f, TokenIndex body)
+                                              sema::Function f, TokenIndex body)
 {
     TokenIndex first = definition.first_token();
     uint32_t pragma = tokens.target_pragma_at(first);
@@ -183,10 +183,10 @@ void SemanticAnalysis::record_target_features(SyntaxRef definition,
     }
     /* (a token compared without its spelling: an identifier by its
        number, the punctuators by kind) */
-    uint32_t gnu = tokens.pp.identifier("gnu", 3) + 1;
-    uint32_t gnu_ = tokens.pp.identifier("__gnu__", 7) + 1;
-    uint32_t target = tokens.pp.identifier("target", 6) + 1;
-    uint32_t target_ = tokens.pp.identifier("__target__", 10) + 1;
+    uint32_t gnu = tokens.files.identifiers.intern("gnu", 3) + 1;
+    uint32_t gnu_ = tokens.files.identifiers.intern("__gnu__", 7) + 1;
+    uint32_t target = tokens.files.identifiers.intern("target", 6) + 1;
+    uint32_t target_ = tokens.files.identifiers.intern("__target__", 10) + 1;
     auto word = [&](TokenIndex i, uint32_t a, uint32_t b) {
         if (tokens[i].kind != TokenKind::Identifier)
             return false;
@@ -259,40 +259,43 @@ AnalysisResult SemanticAnalysis::analyse_function_body(SyntaxRef definition,
                                                        SyntaxElement ctor_init,
                                                        SyntaxElement handlers)
 {
-    EntityIndex f = last_declared;
+    Optional<sema::Declared> f = last_declared;
     /* the body's own declarations (a local alias, a variable) are not the
        function: its definition's caller asks which function it defined */
     ScopedValue defined(last_declared);
     if (skip_unneeded_member_body) {
         skip_unneeded_member_body = false;
-        if (f && !entity_table[f].member_definition_needed &&
-            !entity_table[f].virtual_ &&
-            explicitly_instantiated(f) !=
+        if (f && !entity_table[f.value()].member_definition_needed &&
+            !entity_table[f.value()].virtual_ &&
+            explicitly_instantiated(f.value()) !=
                 EntityDetails::InstantiationKind::Definition) {
-            entity_table[f].defined = false;
-            skipped_member_body = f;
+            entity_table[f.value()].defined = false;
+            skipped_member_body = as_function(f.value());
             return AnalysisResult::WellFormed;
         }
     }
     if (f)
-        record_target_features(definition, f, first_token(compound));
+        record_target_features(definition, function_of(f.value()),
+                               first_token(compound));
     size_t before = unsupported.size();
-    ScopedValue<EntityIndex> deferring(needs_deferred_by, needs_deferred_by);
-    defer_needs_of_instantiated_body(f);
+    ScopedValue<Optional<sema::FunctionOrVariable>> deferring(
+        needs_deferred_by, needs_deferred_by);
+    defer_needs_of_instantiated_body(function_of(f.value()));
     AnalysisResult result =
         analyse_function_body_of(definition, compound, ctor_init, handlers);
     if (f) {
-        AnalysisResult uses = resolve_not_odr_usable_uses(f);
+        AnalysisResult uses =
+            resolve_not_odr_usable_uses(function_of(f.value()));
         if (result == AnalysisResult::WellFormed)
             result = uses;
     }
     if (result == AnalysisResult::IllFormed && f &&
-        !entity_table[f].immediate &&
-        entity_table[f].kind == Entity::Kind::Function &&
-        !entity_table[f].placeholder_return &&
+        !entity_table[f.value()].immediate &&
+        entity_table[f.value()].kind == Entity::Kind::Function &&
+        !entity_table[f.value()].placeholder_return &&
         tokens.files.behavior.has(
             LanguageFeature::ConstexprWithoutConstantResult))
-        entity_table[f].constexpr_ = false;
+        entity_table[f.value()].constexpr_ = false;
     /* [impl.clang] an error in a function's body leaves the function
        declared (clang marks the body's statements invalid, not the
        function): the definition is judged ill-formed at its end, and its
@@ -301,13 +304,13 @@ AnalysisResult SemanticAnalysis::analyse_function_body(SyntaxRef definition,
     if (result == AnalysisResult::IllFormed && analysing &&
         !instantiation_depth && f &&
         tree[definition].kind == SyntaxKind::FunctionDefinition &&
-        !entity_table[f].placeholder_return) {
+        !entity_table[f.value()].placeholder_return) {
         record_recovered_error();
         result = AnalysisResult::WellFormed;
     }
     if (result == AnalysisResult::Unsupported && unsupported.size() > before &&
-        f && !entity_table[f].details().held_because[0])
-        entity_table.set(entity_table[f], &EntityDetails::held_because,
+        f && !entity_table[f.value()].details().held_because[0])
+        entity_table.set(entity_table[f.value()], &EntityDetails::held_because,
                          unsupported[before].subclause);
     return result;
 }
@@ -316,7 +319,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
     SyntaxRef definition, SyntaxElement compound, SyntaxElement ctor_init,
     SyntaxElement handlers)
 {
-    EntityIndex f = last_declared;
+    sema::Declared f = last_declared.value();
     /* [class.mem]/6, [class.base.init]/2: a member's body names the class's
        members and bases, which a class whose definition was not analysed
        (its entity is none) does not have: the body's names would be
@@ -328,8 +331,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
             definition, "class.mem",
             "the body of a member of a class whose definition was not "
             "analysed");
-    QualifiedType returns =
-        type_table[entity_table[f].type.unqualified()].operand;
+    QualifiedType returns = signature(f).result();
     function_state.active = true;
     function_state.returns = returns;
     function_state.returns_argument_dependent = argument_named;
@@ -337,6 +339,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
     function_state.loops = 0;
     function_state.breakable = 0;
     function_state.labels.clear();
+    function_state.local_labels.clear();
     function_state.jump_region = 0;
     function_state.jump_handler = 0;
     function_state.gotos.clear();
@@ -346,6 +349,11 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
     function_state.destroyed.clear();
     function_state.switches.clear();
     function_state.case_values.clear();
+    function_state.coroutine = false;
+    function_state.returned = false;
+    function_state.variable_length = false;
+    function_state.promise = {};
+    function_state.handle = {};
     AnalysisResult result = AnalysisResult::WellFormed;
     collect_labels(compound);
     if (handlers)
@@ -360,12 +368,13 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
                     function_state.labels[i].point.at,
                     "labels shall not be redeclared within a function",
                     "stmt.label");
-    EntityIndex outer_scope = current_scope;
+    sema::Scope outer_scope = current_scope;
     /* [basic.lookup.unqual]/4: the body's names are looked up from the
        scope the definition is in (a C function's first declaration may be
        in another namespace, [dcl.link]/6) */
     if (entity_table[f].c_language_linkage && !instantiation_depth &&
-        outer_scope != entity_table[f].enclosing && is_namespace(outer_scope)) {
+        outer_scope != entity_table[f].enclosing &&
+        outer_scope.namespace_scope()) {
         c_linkage_definition_scopes.append(f);
         c_linkage_definition_scopes.append(outer_scope);
     }
@@ -373,41 +382,43 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
        declaration is evaluated leaves that declaration's claims placeable) */
     ScopedValue outer_claim_scope(claim_scope);
     ScopedValue outer_claim_place(claim_place);
-    EntityIndex parameters = open_scope(0, true);
+    sema::Scope parameters = open_scope({}, true);
     /* the scope the parameters are declared in is the function's
        (entity::enclosing), and its blocks' local names are the function's
        ([abi:mangling-scope]) */
-    entity_table[parameters].enclosing = f;
+    entity_table[parameters].enclosing = scope_at(f);
     OwnedArray<uint32_t> parameter_entities;
-    function_state.function = f;
-    function_state.this_entity = 0;
+    function_state.function = function_or_none(f);
+    function_state.this_entity = {};
     if (entity_table[f].nonstatic_member) {
         /* [class.this]/1: "The type of this in a member function whose
            type has a cv-qualifier-seq cv and whose class is X is "pointer
            to cv X"."  An unnamed variable lowering makes the first
            parameter */
-        EntityIndex c = entity_table[f].enclosing;
+        const sema::Scope c = scope_at(entity_table[f].enclosing);
         QualifiedType object =
             QualifiedType::make(entity_table[c].type.unqualified(),
                                 object_cv(entity_table[f].member_cv));
         /* ([ext:gnu_restrict] a __restrict member function's this is a
            restrict pointer, X *__restrict) */
-        EntityIndex t = make_automatic_variable(
+        sema::Variable t = make_automatic_variable(
             parameters, 0,
             QualifiedType::make(type_table.pointer_to(object),
                                 entity_table[f].member_cv & cv_restrict));
         entity_table[t].argument_bound =
             entity_table[c].kind == Entity::Kind::ClassType &&
             entity_table[c].instantiation;
-        parameter_entities.append(t.index());
+        parameter_entities.append(t.index().index());
         function_state.this_entity = t;
     }
     /* [temp.variadic]/2: a function parameter pack's elements, whose
        name is the pack's */
-    OwnedArray<EntityIndex> pack;
+    OwnedArray<sema::Declared> pack;
     uint32_t pack_name = 0;
+    function_state.parameter_types.clear();
     for (const ParameterMeaning &parameter : function_parameters) {
         parameter_entities.append(0);
+        function_state.parameter_types.append(parameter.type);
         if (parameter.pack_name) {
             /* (a second pack of the list: the first one's elements are
                bound under its own name) */
@@ -417,11 +428,11 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
                                 {pack.data(), pack.size()});
                 pack.clear();
             }
-            EntityIndex e = make_automatic_variable(
+            sema::Variable e = make_automatic_variable(
                 parameters, parameter.pack_name, parameter.type);
             entity_table[e].argument_bound = true;
             entity_table.add_declaration(e, definition);
-            parameter_entities.back() = e.index();
+            parameter_entities.back() = e.index().index();
             pack.append(e);
             pack_name = parameter.pack_name;
             continue;
@@ -442,7 +453,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
                                                   "basic.def.odr"));
             continue;
         }
-        EntityIndex e =
+        sema::Variable e =
             make_automatic_variable(parameters, name, parameter.type);
         entity_table[e].argument_bound =
             parameter.argument_dependent && argument_bound_type(parameter.type);
@@ -451,7 +462,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
            compares them, defaulted_equality) */
         if (name)
             entity_table.bind(parameters, name, e);
-        parameter_entities.back() = e.index();
+        parameter_entities.back() = e.index().index();
     }
     if (current_lambda()) /* [expr.prim.lambda.capture]/6 */
         result = worse(result, bind_init_captures(parameters));
@@ -476,13 +487,14 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
     else if (entity_table[f].special == Entity::SpecialMember::Destructor &&
              !(compound.is(SyntaxKind::CompoundStatement) &&
                compound.size() == 2 &&
-               destructor_vtable_store_unneeded(entity_table[f].enclosing)))
+               destructor_vtable_store_unneeded(
+                   entity_table[f].enclosing.to_class())))
         /* [class.cdtor]/4: in the destructor, a virtual call finds this
            class's final overriders: its virtual table pointer stored on
            entry ([abi:vtable-ctor]) */
-        members = vtable_pointer_store(entity_table[f].enclosing,
+        members = vtable_pointer_store(entity_table[f].enclosing.to_class(),
                                        first_token(compound));
-    open_scope(parameters, false);
+    open_scope(declared_or_none(parameters), false);
     SemanticIndex block = {};
     if (defaulted_comparison)
         result = worse(result, defaulted_equality(first_token(compound),
@@ -496,6 +508,9 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
         jump_region_parents.append(function_state.jump_region);
         ScopedValue<uint32_t> region(function_state.jump_region,
                                      jump_region_parents.size());
+        /* [class.copy.elision]/3.2: a parameter thrown is not moved from,
+           the handlers can name it */
+        ScopedValue<size_t> inside(try_entities, entity_table.size());
         result = worse(result, block_items(compound, block));
     }
     /* [except.handle]/11: "The scope and lifetime of the parameters of a function or constructor extend
@@ -524,11 +539,11 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
            inaccessible or deleted destructor makes the definition
            ill-formed ([class.access], [dcl.fct.def.delete]/2); clang
            reports it at the class */
-        OwnedArray<EntityIndex> subobjects;
-        EntityIndex owner = entity_table[f].enclosing;
-        if (!entity_table[owner].union_)
+        OwnedArray<sema::Class> subobjects;
+        const sema::Class owner = entity_table[f].enclosing.to_class();
+        if (!owner.is_union())
             subobject_classes(owner, subobjects, false);
-        for (EntityIndex sub : subobjects)
+        for (sema::Class sub : subobjects)
             if (entity_table[sub].kind == Entity::Kind::ClassType &&
                 (destructor_deleted(sub) ||
                  subobject_destructor_inaccessible(owner, sub))) {
@@ -549,13 +564,15 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
            one makes the definition ill-formed (an implicit destructor's
            is the class's, virtual-function.cpp) */
         if (entity_table[f].virtual_ && !entity_table[f].deleted &&
-            !entity_table[owner].instantiation) {
-            EntityIndex chosen{};
+            !owner.instantiated()) {
+            Optional<sema::Declared> chosen;
             bool sized = false;
+            Optional<sema::Declared> chosen_out = chosen;
             AnalysisResult dr = usual_deallocation(
                 definition, owner,
                 {Deallocation::ClassComplete, Deallocation::AtDefinition},
-                chosen, sized);
+                chosen_out, sized);
+            chosen = chosen_out;
             if (dr != AnalysisResult::WellFormed)
                 result = worse(result, dr);
             else if (chosen && entity_table[chosen].deleted)
@@ -566,7 +583,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
                                "the deallocation function of a virtual "
                                "destructor",
                                "dcl.fct.def.delete"));
-            else if (chosen && !accessible(chosen, owner) &&
+            else if (chosen && !accessible(chosen.value(), owner) &&
                      entity_table[chosen].enclosing != owner)
                 result =
                     worse(result, not_supported_because(
@@ -629,9 +646,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
        instantiated with it ([temp.inst]/3): [impl.clang] clang does not check /6's
        "no argument values" on it either */
     bool instantiated_member = false;
-    for (EntityIndex c = entity_table[f].enclosing;
-         c && entity_table[c].kind == Entity::Kind::ClassType;
-         c = entity_table[c].enclosing)
+    for (sema::Scope c = declaring_scope(f); c.class_scope(); c = c.parent())
         if (entity_table[c].instantiation)
             instantiated_member = true;
     if (instantiated_member)
@@ -842,12 +857,14 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
                                      "stmt.dcl"));
     }
     result = worse(result, check_indirect_gotos());
+    if (function_state.coroutine)
+        result = worse(result, coroutine_finish(definition));
     if (!function_state.label_addresses.empty())
-        label_address_functions.append(function_state.function);
+        label_address_functions.append(function_state.function.value());
     current_scope = outer_scope;
     function_state.active = false;
-    function_state.function = 0;
-    function_state.this_entity = 0;
+    function_state.function = none_value;
+    function_state.this_entity = {};
     return result;
 }
 
@@ -858,7 +875,8 @@ TokenIndex SemanticAnalysis::non_literal_variable(SemanticIndex block)
     ConstexprBody found;
     walk_constexpr_body(semantics, block, found);
     for (SemanticIndex v : found.variables) {
-        const Entity &e = entity_table[semantics[v].entity_a()];
+        const sema::Declared e_handle = semantics[v].declared_a();
+        const Entity &e = e_handle.entity();
         if (e.automatic && literal_type(e.type) == Constness::NotConstant)
             return semantics[v].at;
     }
@@ -873,7 +891,7 @@ void SemanticAnalysis::require_parameter_destructors(const uint32_t *parameters,
     for (auto parameter : common::vspan(parameters, count)) {
         if (!parameter)
             continue;
-        QualifiedType t = entity_table[entity_index_in(parameter)].type;
+        QualifiedType t = entity_table[declared_of_field(parameter)].type;
         if (!depends_on_template_parameter(t) && destroyed_by_callee(t))
             require_destructor_definition(t);
     }
@@ -881,42 +899,43 @@ void SemanticAnalysis::require_parameter_destructors(const uint32_t *parameters,
 
 /* the definition of a function analysis makes itself
    (synthesized_function): analysed as a function of its own */
-void SemanticAnalysis::begin_synthesized(SynthesizedFunction &s, EntityIndex f,
+void SemanticAnalysis::begin_synthesized(SynthesizedFunction &s,
+                                         sema::Function f,
                                          QualifiedType returns,
                                          QualifiedType this_type)
 {
     function_state = FunctionContext();
     function_state.active = true;
-    function_state.function = f;
+    function_state.function = function_or_none(f);
     function_state.returns = returns;
-    s.function = f;
+    s.function = function_of(f);
     s.outer_scope = current_scope;
-    s.scope = open_scope(0, true);
-    entity_table[s.scope].enclosing = f;
+    s.scope = open_scope({}, true);
+    entity_table[s.scope].enclosing = scope_at(f);
     s.parameters.clear();
     if (this_type.unqualified())
         function_state.this_entity = synthesized_variable(s, this_type, true);
 }
 
-EntityIndex SemanticAnalysis::make_automatic_variable(EntityIndex scope,
-                                                      uint32_t name,
-                                                      QualifiedType type)
+sema::Variable SemanticAnalysis::make_automatic_variable(sema::Scope scope,
+                                                         uint32_t name,
+                                                         QualifiedType type)
 {
-    EntityIndex v = entity_table.make(Entity::Kind::Variable, name, scope);
-    entity_table[v].type = type;
-    entity_table[v].defined = true;
-    entity_table[v].automatic = true;
-    return v;
+    const sema::VariableDeclaration v = new_variable(name, scope);
+    v.declare_type(type);
+    v.define();
+    v.declare_automatic();
+    return variable_of(v);
 }
 
-EntityIndex SemanticAnalysis::synthesized_variable(SynthesizedFunction &s,
-                                                   QualifiedType t,
-                                                   bool parameter)
+sema::Variable SemanticAnalysis::synthesized_variable(SynthesizedFunction &s,
+                                                      QualifiedType t,
+                                                      bool parameter)
 {
-    EntityIndex v = make_automatic_variable(s.scope, 0, t);
+    sema::Variable v = make_automatic_variable(scope_at(s.scope), 0, t);
     if (parameter)
-        s.parameters.append(v.index());
-    return v;
+        s.parameters.append(v.index().index());
+    return variable_of(v);
 }
 
 void SemanticAnalysis::finish_synthesized(SynthesizedFunction &s,
@@ -934,7 +953,7 @@ void SemanticAnalysis::finish_synthesized(SynthesizedFunction &s,
     record.declaration = declaration;
     record.entity = s.function;
     definitions.append(record);
-    current_scope = s.outer_scope;
+    current_scope = scope_at(s.outer_scope);
     function_state = FunctionContext();
 }
 

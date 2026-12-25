@@ -1,0 +1,48 @@
+_GLOBAL__sub_I_sema2_vector_operators.cpp local
+_Z13show_extendedIDv2_iEvPKcT_ weak comdat
+_Z13show_extendedIDv4_fEvPKcT_ weak comdat
+_Z13show_extendedIDv4_iEvPKcT_ weak comdat
+_Z2idIDv1_dET_S1_ weak comdat
+_Z2idIDv2_iET_S1_ weak comdat
+_Z2idIDv4_iET_S1_ weak comdat
+_Z2idIDv8_iET_S1_ weak comdat
+_Z3opsIDv16_hEvT_S1_ weak comdat
+_Z3opsIDv2_dEvT_S1_ weak comdat
+_Z3opsIDv2_iEvT_S1_ weak comdat
+_Z3opsIDv2_sEvT_S1_ weak comdat
+_Z3opsIDv2_xEvT_S1_ weak comdat
+_Z3opsIDv4_fEvT_S1_ weak comdat
+_Z3opsIDv4_iEvT_S1_ weak comdat
+_Z3opsIDv4_jEvT_S1_ weak comdat
+_Z3opsIDv8_fEvT_S1_ weak comdat
+_Z3opsIDv8_iEvT_S1_ weak comdat
+_Z3opsIDv8_sEvT_S1_ weak comdat
+_Z3ret1S global
+_Z4iopsIDv16_hEvT_S1_ weak comdat
+_Z4iopsIDv2_iEvT_S1_ weak comdat
+_Z4iopsIDv2_xEvT_S1_ weak comdat
+_Z4iopsIDv4_iEvT_S1_ weak comdat
+_Z4iopsIDv4_jEvT_S1_ weak comdat
+_Z4iopsIDv8_iEvT_S1_ weak comdat
+_Z4iopsIDv8_sEvT_S1_ weak comdat
+_Z4showIDv16_cEvPKcT_ weak comdat
+_Z4showIDv16_hEvPKcT_ weak comdat
+_Z4showIDv1_dEvPKcT_ weak comdat
+_Z4showIDv2_dEvPKcT_ weak comdat
+_Z4showIDv2_iEvPKcT_ weak comdat
+_Z4showIDv2_sEvPKcT_ weak comdat
+_Z4showIDv2_xEvPKcT_ weak comdat
+_Z4showIDv4_fEvPKcT_ weak comdat
+_Z4showIDv4_iEvPKcT_ weak comdat
+_Z4showIDv4_jEvPKcT_ weak comdat
+_Z4showIDv8_fEvPKcT_ weak comdat
+_Z4showIDv8_iEvPKcT_ weak comdat
+_Z4showIDv8_sEvPKcT_ weak comdat
+_ZL1k local
+_ZL2cv local
+_ZL2gf local
+__cxx_global_var_init local
+dyn global
+g global
+gs global
+main global

@@ -12,5 +12,100 @@ CXX/temp/temp.decls/temp.friend/p5.cpp:171 [temp.friend]/4: template<class T> fr
 CXX/temp/temp.decls/temp.friend/p5.cpp:404 [temp.friend]/4 "The template parameters of the template friend declaration shall be deducible from C"; the test expects clang's "cannot be deduced" error, which clang 23 does not give
 CXX/temp/temp.decls/temp.friend/p5.cpp:409 [temp.friend]/4 "The template parameters of the template friend declaration shall be deducible from C"; the test expects clang's "cannot be deduced" error, which clang 23 does not give
 CXX/temp/temp.decls/temp.friend/p5.cpp:414 [temp.friend]/4 "The template parameters of the template friend declaration shall be deducible from C"; the test expects clang's "cannot be deduced" error, which clang 23 does not give
+CXX/temp/temp.decls/temp.friend/p5.cpp:256 [temp.friend]/5: friend struct D<T>::B; in a class template of its own parameter T names a member of a dependent class; the test expects no error, clang 23 takes D<T> for the current instantiation of D and finds its using-declaration
 SemaCXX/cxx11-default-member-initializers.cpp:22 [class.mem]/6 PR215166: x.n of a member class template specialization X<int> with a default member initializer has type int, so "double &r = x.n" is ill-formed; the test expects clang's error at line 29, which clang 23 does not give
 src/test/cxx/sema/gram/dcl.enum-qualified-enum-head-name.cpp:47 [dcl.enum]/4 "(i.e., neither inherited nor introduced by a using-declaration)": enum U::E names G::E through using G::E; clang 23 accepts it
+SemaCXX/coreturn.cpp:162 [stmt.return.coroutine]/2: "co_return ctx.f(v)" in a template, whose operand has type void in the instantiation, calls return_void; the test expects no error, clang 23 looks return_value up at the definition
+SemaCXX/inline-namespace-redeclarations.cpp:14 [basic.lookup.unqual]/6: a namespace, class or enumeration of an inline namespace, reopened or defined through the enclosing one, looks names up from the namespace it is a member of; the test expects no error, clang 23 starts in the enclosing namespace and finds the name ambiguous
+SemaCXX/inline-namespace-redeclarations.cpp:29 [basic.lookup.unqual]/6: a namespace, class or enumeration of an inline namespace, reopened or defined through the enclosing one, looks names up from the namespace it is a member of; the test expects no error, clang 23 starts in the enclosing namespace and finds the name ambiguous
+SemaCXX/inline-namespace-redeclarations.cpp:32 [basic.lookup.unqual]/6: a namespace, class or enumeration of an inline namespace, reopened or defined through the enclosing one, looks names up from the namespace it is a member of; the test expects no error, clang 23 starts in the enclosing namespace and finds the name ambiguous
+SemaCXX/inline-namespace-redeclarations.cpp:33 [basic.lookup.unqual]/6: a namespace, class or enumeration of an inline namespace, reopened or defined through the enclosing one, looks names up from the namespace it is a member of; the test expects no error, clang 23 starts in the enclosing namespace and finds the name ambiguous
+SemaCXX/concepts-subsumption.cpp:41 [temp.arg.template]/3: a template template-parameter is at least as constrained as an argument whose constraints are the same; the test expects no error, clang 23 calls the argument of a non-type parameter more constrained
+SemaCXX/GH222605.cpp:25 [impl.clang]: "auto* [px, py, pz] = pt" is an error after which the names are bound as with auto; the test expects the error of the declaration of type decltype(px), which clang 23 does not give
+SemaCXX/GH222605.cpp:55 [impl.clang]: "auto* [x, y] = s" is an error of the template's definition; the test expects none at the call that instantiates it, clang 23 repeats it there
+CXX/drs/cwg10xx.cpp:152 [conv.fpint], CWG1094: a floating-point value converted to an enumeration of fixed underlying type bool is converted to bool; the test expects no error (clang 24), clang 23 truncates the value first
+CXX/drs/cwg10xx.cpp:153 [conv.fpint], CWG1094: a floating-point value converted to an enumeration of fixed underlying type bool is converted to bool; the test expects no error (clang 24), clang 23 truncates the value first
+CXX/drs/cwg10xx.cpp:154 [conv.fpint], CWG1094: a floating-point value converted to an enumeration of fixed underlying type bool is converted to bool; the test expects no error (clang 24), clang 23 truncates the value first
+CXX/drs/cwg10xx.cpp:155 [conv.fpint], CWG1094: a floating-point value converted to an enumeration of fixed underlying type bool is converted to bool; the test expects no error (clang 24), clang 23 truncates the value first
+CXX/drs/cwg10xx.cpp:159 [conv.fpint], CWG1094: a floating-point value converted to an enumeration of fixed underlying type bool is converted to bool; the test expects no error (clang 24), clang 23 truncates the value first
+CXX/drs/cwg10xx.cpp:160 [conv.fpint], CWG1094: a floating-point value converted to an enumeration of fixed underlying type bool is converted to bool; the test expects no error (clang 24), clang 23 truncates the value first
+CXX/drs/cwg10xx.cpp:161 [conv.fpint], CWG1094: a floating-point value converted to an enumeration of fixed underlying type bool is converted to bool; the test expects no error (clang 24), clang 23 truncates the value first
+CXX/drs/cwg10xx.cpp:162 [conv.fpint], CWG1094: a floating-point value converted to an enumeration of fixed underlying type bool is converted to bool; the test expects no error (clang 24), clang 23 truncates the value first
+SemaCXX/builtin_vectorelements.cpp:46 the test expects "argument to __builtin_vectorelements must be of vector type" for a name whose declaration is ill-formed; clang 23 says nothing more of it
+SemaCXX/builtin_vectorelements.cpp:49 the test (GH216997) expects "argument to __builtin_vectorelements must be of vector type" for a reference type, which clang 23 accepts
+SemaCXX/builtin_vectorelements.cpp:50 as line 49
+SemaCXX/builtin_vectorelements.cpp:51 as line 49
+SemaCXX/builtin_vectorelements.cpp:54 as line 49
+SemaCXX/builtin_vectorelements.cpp:58 as line 49
+SemaCXX/cxx11-default-member-initializers.cpp:29 the test expects this error (PR215166); clang 23.1.6 still marks the member invalid when a substitution asks for the class's constructor, and gives none
+SemaCXX/member-enum-declarations.cpp:85 the note "in instantiation of template class" S3<char>: clang gives it with the -Wconstant-conversion warning of line 83, before the error, so its record does not list it with the error
+SemaCXX/paren-list-agg-init.cpp:444 the member initializer a({1, 2}) of a class template's constructor initializes the first element of the aggregate; the test expects no error (GH176161), clang 23 loses the inner list at instantiation, and its constant evaluation then fails
+SemaCXX/paren-list-agg-init.cpp:445 as line 444
+SemaCXX/paren-list-agg-init.cpp:446 as line 444
+SemaCXX/paren-list-agg-init.cpp:447 as line 444
+SemaCXX/paren-list-agg-init.cpp:456 arr(1, 2) of an array member in a class template's constructor: the test expects no error (GH176161), clang 23 initializes the elements left again from the array
+SemaCXX/paren-list-agg-init.cpp:458 as line 456
+SemaCXX/paren-list-agg-init.cpp:459 as line 456
+SemaCXX/paren-list-agg-init.cpp:467 u('a') of a union member: as line 444
+SemaCXX/paren-list-agg-init.cpp:477 m({{1}, {2}}) of a nested aggregate: as line 444
+SemaCXX/paren-list-agg-init.cpp:478 as line 477
+SemaCXX/cxx2b-consteval-propagate.cpp:674 the test expects the error (GH183415); clang 23 gives none
+SemaCXX/cxx2b-consteval-propagate.cpp:690 as line 674
+SemaCXX/cxx2b-consteval-propagate.cpp:706 as line 674
+SemaCXX/source_location.cpp:908 the test asserts that __builtin_FILE() is not the bare file name, true of the path a RUN line gives; the recorded run was given the bare name, so the assertion fails there
+SemaTemplate/concepts-out-of-line-def.cpp:419 ill-formed, no diagnostic required: the concept takes one argument, A<T> auto gives it two; clang waits for an instantiation
+SemaTemplate/concepts-out-of-line-def.cpp:420 ill-formed, no diagnostic required: as at 419
+SemaCXX/microsoft-constexpr.cpp:16 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:17 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:18 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:19 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:20 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:21 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:22 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:24 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:25 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:26 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:27 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:28 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:29 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:30 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:52 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:53 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:55 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:59 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:65 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:68 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:70 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:71 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:73 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:74 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:75 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:79 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:81 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:88 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:91 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:94 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:95 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:109 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:112 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:115 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:118 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:121 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:122 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:123 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:124 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:125 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:127 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:128 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:129 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:130 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:131 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:133 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:135 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:136 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:137 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/microsoft-constexpr.cpp:142 -fms-compatibility: FIELD_OFFSET is a constant expression, as cl folds it; the test expects no error, clang 23 has not that rule yet
+SemaCXX/aggregate-default-member-initializers.cpp:46 a temporary a default member initializer binds is destroyed in a constant expression; the test expects no error, clang 23 has it wrong
+SemaCXX/aggregate-default-member-initializers.cpp:47 a temporary a default member initializer binds is destroyed in a constant expression; the test expects no error, clang 23 has it wrong
+SemaCXX/aggregate-default-member-initializers.cpp:48 a temporary a default member initializer binds is destroyed in a constant expression; the test expects no error, clang 23 has it wrong
+SemaCXX/gh196469-default-member-init-lambda-capture.cpp:17 the immediate invocation in the init-capture has no value; the test expects the error, clang 23 reports none

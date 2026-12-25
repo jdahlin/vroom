@@ -6,9 +6,15 @@ namespace vtest_suite
 
 void run_forked(Pool *pool, int)
 {
-    for (int slot = 0; slot < pool->picked.n; slot++)
+    for (int slot = 0; slot < pool->picked.n; slot++) {
         pool->verdicts[slot].why =
             pool->cases->judge(pool->cases->context, pool->picked[slot]);
+        pool->verdicts[slot].judged = true;
+        if (pool->first && pool->verdicts[slot].why &&
+            verdict_is_failure(pool->verdicts[slot].why) &&
+            pool_failure_reached(pool))
+            break; /* -x: the later cases stay unjudged (NOT-RUN) */
+    }
 }
 
 } // namespace vtest_suite

@@ -1,6 +1,6 @@
 /* cxx-run-xfail: x86-64 -O0 symbols differ from clang's (TODO.md: C++ x86-64 -O0 symbol attributes) */
 /* cxx-run-xfail-levels: 0 */
-/* cxx-run-flags: -fexceptions */
+//% flags -fexceptions
 // [except.throw], [except.handle]: a pointer is thrown by value and caught as itself or as
 // void *; a class with virtual functions and a copy constructor of its own is copied by it
 // when a handler takes it by value, and a base reference sees the derived object.

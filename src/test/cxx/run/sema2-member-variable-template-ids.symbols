@@ -1,0 +1,6 @@
+_ZN1MIiEC2Ei weak comdat
+_ZN1MIlEC2El weak comdat
+_ZN1MIlEC2IiQ5otherITL0__EEERKS_IT_E weak comdat
+_ZN1MIlEaSIiQaa5otherITL0__E8convertsIRT_RKS2_EEERS0_RKS_IS3_E weak comdat
+_ZNK1MIlE5sizedIiEEiv weak comdat
+main global

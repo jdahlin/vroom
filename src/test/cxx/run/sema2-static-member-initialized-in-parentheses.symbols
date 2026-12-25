@@ -1,0 +1,4 @@
+_ZN4InitI3StrE1kE weak comdat
+_ZN4InitI3StrE5valueE weak comdat
+_ZN5TakerI5TypedE4sizeEs weak comdat
+main global

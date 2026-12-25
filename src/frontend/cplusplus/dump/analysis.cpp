@@ -2,7 +2,7 @@
  * analysis.cpp: the developer outputs of semantic analysis (dump.h):
  * analysis, unsupported, declaration-claims, type-claims, lookup-claims,
  * check-tree, tree, symbols, layout-claims and stats, which
- * vtest suite cxx-sema checks against clang; and the selftest of the tables
+ * vtest cxx-sema checks against clang; and the selftest of the tables
  * analysis builds on.
  */
 #include "common/int128.h"
@@ -107,7 +107,7 @@ bool dump_analysis_selftest(common::Buffer *out)
         e.add_declaration(x, SyntaxRef(NodeIndex(11u)));
         e.add_declaration(n, SyntaxRef(NodeIndex(5u)));
         e.add_declaration(x, SyntaxRef(NodeIndex(12u)));
-        uint32_t first = e[x].first_declaration;
+        DeclarationIndex first = e[x].first_declaration;
         ok &= analysis_check(
             out,
             e.declaration(first).node == NodeIndex(11u) &&
@@ -119,7 +119,7 @@ bool dump_analysis_selftest(common::Buffer *out)
             "[basic.link]/1: an entity's declarations in order");
     }
     {
-        /* the claims' encoding: what vtest suite cxx-sema compares with clang */
+        /* the claims' encoding: what vtest cxx-sema compares with clang */
         Types t;
         QualifiedType i =
             QualifiedType::make(t.fundamental(FundamentalType::Int), cv_none);
@@ -173,6 +173,45 @@ bool dump_analysis_selftest(common::Buffer *out)
     return ok;
 }
 
+static bool is_pointer_size_keyword(const char *s, size_t n)
+{
+    if (n == 7)
+        return !memcmp(s, "__ptr32", 7) || !memcmp(s, "__ptr64", 7);
+    if (n == 6)
+        return !memcmp(s, "_ptr32", 6) || !memcmp(s, "_ptr64", 6) ||
+               !memcmp(s, "__sptr", 6) || !memcmp(s, "__uptr", 6);
+    return false;
+}
+
+/* `id [] ... initializer`: the initializer completes the bound, so a bound
+   still unknown is of one that was refused */
+static bool initialized_array(TokenStream &tokens, TokenIndex id,
+                              TokenIndex end)
+{
+    OwnedBuffer spelled;
+    auto spelling = [&](TokenIndex t) {
+        spelled.clear();
+        tokens.spelling(t, spelled.get());
+        if (spelled.size() != 1)
+            return '\0';
+        return spelled.data()[0];
+    };
+    TokenIndex t = id + 1;
+    while (t < end && spelling(t) == '[') {
+        for (uint32_t open = 0; t < end; t++) {
+            if (spelling(t) == '[')
+                open++;
+            else if (spelling(t) == ']' && --open == 0)
+                break;
+        }
+        t++;
+    }
+    if (t >= end)
+        return false;
+    char next = spelling(t);
+    return next == '=' || next == '(' || next == '{';
+}
+
 /*
  * declaration-claims: per declared name
  *
@@ -186,10 +225,10 @@ bool dump_analysis_selftest(common::Buffer *out)
  * unknown bound).  A declaration with a token a macro made is left out: its
  * tokens are not at one place in the file.
  */
-static void dump_declaration_claims(const SemanticAnalysis &analysis,
-                                    const SyntaxTree &tree, TokenStream &tokens,
+static void dump_declaration_claims(const SyntaxTree &tree, TokenStream &tokens,
                                     common::Buffer *out)
 {
+    const SemanticAnalysis &analysis = sema::current_analysis();
     OwnedBuffer claim;
     for (const DeclaredName &d : analysis.declared_names) {
         if (!d.claimable)
@@ -206,20 +245,36 @@ static void dump_declaration_claims(const SemanticAnalysis &analysis,
         for (TokenIndex t = node.first_token; t < node.end_token; t++)
             if (tokens.expansion(t))
                 from_macro = true;
-        claim.clear();
-        if (from_macro ||
-            !write_type_claim(analysis.type_table, d.type, claim.get()))
-            continue;
+        /* [impl.clang] __ptr32, __ptr64, __sptr and __uptr are type
+           sugar for clang, whose canonical type of `int *const __ptr64` has
+           lost the const and of a __ptr32 pointer is `__sptr __ptr32 int *`;
+           the types here have no such attributes */
         TokenIndex last = node.end_token - 1;
         auto body = d.declaration.function_definition().function_body();
         if (body && !body.function_try_block())
             last = tree[body.index()].first_token - 1;
+        bool pointer_size = false;
+        OwnedBuffer spelled;
+        for (TokenIndex t = node.first_token; t <= last; t++) {
+            spelled.clear();
+            tokens.spelling(t, spelled.get());
+            pointer_size |=
+                is_pointer_size_keyword(spelled.data(), spelled.size());
+        }
+        claim.clear();
+        if (from_macro || pointer_size ||
+            !write_type_claim(analysis.type_table, d.type, claim.get()))
+            continue;
+        const Type &record = analysis.type_table[d.type.unqualified()];
+        if (d.kind != Entity::Kind::TypedefName &&
+            record.kind == Type::Kind::Array && !record.bound_known &&
+            initialized_array(tokens, d.id, node.end_token))
+            continue;
         SourcePosition end = tokens.position(node.end_token - 1);
         uint32_t extent = tokens.preprocessing(node.end_token - 1).extent;
         print(out, end.file_name, "\t", tokens.position(node.first_token).line,
               "-", tokens.position(last).line, "\t", end.line, ":",
               end.column + extent, "\t");
-        const Type &record = analysis.type_table[d.type.unqualified()];
         if (d.kind == Entity::Kind::TypedefName)
             common::buffer_string_append(out, "type");
         else if (d.kind == Entity::Kind::Function)
@@ -243,10 +298,10 @@ static void dump_declaration_claims(const SemanticAnalysis &analysis,
  * hexadecimal floating literal; false when there is none (a long double, an
  * infinity or a NaN, a pointer).
  */
-static bool dump_value_claim(const SemanticAnalysis &analysis,
-                             const ImplementationDefinedBehavior &b,
+static bool dump_value_claim(const ImplementationDefinedBehavior &b,
                              const ExpressionMeaning &m, common::Buffer *out)
 {
+    const SemanticAnalysis &analysis = sema::current_analysis();
     const Type &record = analysis.type_table[m.type.unqualified()];
     if (m.category != ValueCategory::Prvalue ||
         m.evaluation != Constness::Constant ||
@@ -276,13 +331,13 @@ static bool dump_value_claim(const SemanticAnalysis &analysis,
  * type-claims: a line per expression analysis gave a type, in a
  * declaration that is well-formed or unsupported (type-claims.h); from
  * C++11 on, a fifth field with the value of a constant prvalue, which
- * vtest suite cxx-sema compares with the value clang evaluates.  An expression
+ * vtest cxx-sema compares with the value clang evaluates.  An expression
  * with a token a macro made, or one spelled over lines, is left out.
  */
-static void dump_type_claims(const SemanticAnalysis &analysis,
-                             const SyntaxTree &tree, TokenStream &tokens,
+static void dump_type_claims(const SyntaxTree &tree, TokenStream &tokens,
                              common::Buffer *out)
 {
+    const SemanticAnalysis &analysis = sema::current_analysis();
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
     bool values = b.has(LanguageFeature::ListInitialization);
     OwnedBuffer claim, spelling;
@@ -356,7 +411,7 @@ static void dump_type_claims(const SemanticAnalysis &analysis,
         common::buffer_append(out, claim.data(), claim.size());
         if (values) {
             claim.clear();
-            if (dump_value_claim(analysis, b, x.meaning, claim.get())) {
+            if (dump_value_claim(b, x.meaning, claim.get())) {
                 common::buffer_string_append(out, "\t");
                 common::buffer_append(out, claim.data(), claim.size());
             }
@@ -371,14 +426,15 @@ static void dump_type_claims(const SemanticAnalysis &analysis,
  *
  *     SYMBOL <tab> defined|inline|declared <tab> external|internal|none
  *
- * (itanium_symbol_name); vtest suite cxx-sema compares with clang -O0 on a file
+ * (itanium_symbol_name); vtest cxx-sema compares with clang -O0 on a file
  * it accepts and checks each defined one against its object's symbols.
  * An entity whose symbol needs rules not written yet is "unsupported", a
  * tab and FILE:LINE:COLUMN of its name.
  */
-static void dump_symbols(const SemanticAnalysis &analysis, TokenStream &tokens,
-                         common::Buffer *out, bool microsoft)
+static void dump_symbols(TokenStream &tokens, common::Buffer *out,
+                         bool microsoft)
 {
+    const SemanticAnalysis &analysis = sema::current_analysis();
     OwnedArray<EntityIndex> seen;
     OwnedBuffer symbol;
     for (const DeclaredName &d : analysis.declared_names) {
@@ -388,7 +444,7 @@ static void dump_symbols(const SemanticAnalysis &analysis, TokenStream &tokens,
         if (e.kind != Entity::Kind::Function &&
             e.kind != Entity::Kind::Variable)
             continue;
-        if (e.kind == Entity::Kind::Variable && e.automatic)
+        if (e.automatic_variable())
             continue;
         bool well_formed = false;
         for (const AnalysedDeclaration &a : analysis.declarations)
@@ -396,19 +452,19 @@ static void dump_symbols(const SemanticAnalysis &analysis, TokenStream &tokens,
                 well_formed = a.result == AnalysisResult::WellFormed;
         bool again = false;
         for (EntityIndex s : seen)
-            if (s == d.entity)
+            if (s == analysis.index_of(d.entity))
                 again = true;
         if (!well_formed || again)
             continue;
-        seen.append(d.entity);
+        seen.append(analysis.index_of(d.entity));
         symbol.clear();
         bool encoded = false;
         if (microsoft)
-            encoded =
-                microsoft_symbol_name(analysis, tokens, d.entity, symbol.get());
+            encoded = microsoft_symbol_name(
+                analysis, tokens, analysis.index_of(d.entity), symbol.get());
         else
-            encoded = itanium_symbol_name(analysis, tokens.pp, d.entity,
-                                          symbol.get());
+            encoded = itanium_symbol_name(
+                analysis, tokens.pp, analysis.index_of(d.entity), symbol.get());
         if (!encoded) {
             /* (and where the name is declared) */
             common::buffer_string_append(out, "unsupported");
@@ -433,7 +489,8 @@ static void dump_symbols(const SemanticAnalysis &analysis, TokenStream &tokens,
             defined = "inline";
         /* [temp.explicit]/10 and /11: emitted, or not here */
         EntityDetails::InstantiationKind explicit_ =
-            analysis.explicitly_instantiated(d.entity);
+            analysis.explicitly_instantiated(
+                analysis.declared_of(analysis.index_of(d.entity)));
         if (e.defined &&
             explicit_ == EntityDetails::InstantiationKind::Definition)
             defined = "defined";
@@ -451,7 +508,7 @@ static void dump_symbols(const SemanticAnalysis &analysis, TokenStream &tokens,
             EntityIndex id{i};
             const Entity &e = analysis.entity_table[id];
             bool member_definition = e.kind == Entity::Kind::Function &&
-                                     e.enclosing && e.definition &&
+                                     !e.enclosing.is_global() && e.definition &&
                                      analysis.entity_table[e.enclosing].kind ==
                                          Entity::Kind::ClassType;
             bool c_definition =
@@ -490,15 +547,15 @@ static void dump_symbols(const SemanticAnalysis &analysis, TokenStream &tokens,
  *     FILE <tab> LINE:COLUMN <tab> NAME <tab> KIND <tab> FILE:LINE:COLUMN
  *
  * the place of the name, its spelling, the kind of entity found, and the
- * place of the name in that entity's first declaration.  vtest suite cxx-sema
+ * place of the name in that entity's first declaration.  vtest cxx-sema
  * compares each with the declaration clang's AST says the name at that
  * place refers to (the first of its redeclarations).  A use or a
  * declaration with a token a macro made is left out, and so is an entity
  * without a declared name (a namespace, a built-in function).
  */
-static void dump_lookup_claims(const SemanticAnalysis &analysis,
-                               TokenStream &tokens, common::Buffer *out)
+static void dump_lookup_claims(TokenStream &tokens, common::Buffer *out)
 {
+    const SemanticAnalysis &analysis = sema::current_analysis();
     /* each entity's first declared name, in the order they were declared */
     OwnedArray<TokenIndex, EntityIndex> first;
     first.resize(analysis.entity_table.size());
@@ -508,23 +565,24 @@ static void dump_lookup_claims(const SemanticAnalysis &analysis,
        analysis records no declared_name for (a member's, in its class)
        leaves the entity's claims out rather than naming a later one */
     for (const DeclaredName &d : analysis.declared_names) {
-        if (!d.entity || !d.id || first[d.entity])
+        if (!d.entity || !d.id || first[analysis.index_of(d.entity)])
             continue;
-        uint32_t f = analysis.entity_table[d.entity].first_declaration;
+        DeclarationIndex f = analysis.entity_table[d.entity].first_declaration;
         if (f && analysis.entity_table.declaration(f).node != d.declaration)
             continue;
-        first[d.entity] = d.id;
+        first[analysis.index_of(d.entity)] = d.id;
     }
     /* a function in several target_version versions: a use names its
        resolver, which clang's AST has as the default version's
        declaration, not its first */
-    for (EntityIndex f : analysis.multiversioned_functions)
-        first[f] = TokenIndex{};
+    for (sema::Function f : analysis.multiversioned_functions)
+        first[f.index()] = TokenIndex{};
     OwnedBuffer spelling;
     for (const SemanticAnalysis::NameUse &u : analysis.name_uses) {
-        if (!u.entity || u.entity.index() >= analysis.entity_table.size())
+        if (!u.entity ||
+            analysis.index_of(u.entity).index() >= analysis.entity_table.size())
             continue;
-        TokenIndex declared_at = first[u.entity];
+        TokenIndex declared_at = first[analysis.index_of(u.entity)];
         /* (a use before the specialization names the template's) */
         for (const auto &n : analysis.specialization_names)
             if (n.entity == u.entity && n.id <= u.at)
@@ -580,13 +638,13 @@ static void dump_lookup_claims(const SemanticAnalysis &analysis,
  * namespaces and classes, an unnamed namespace as (anonymous namespace),
  * an inline namespace left out, an unnamed class as (unnamed at
  * LINE:COLUMN), the place of its class-key (clang has the file there too,
- * which vtest suite cxx-sema takes out).  A class of block scope is its name
+ * which vtest cxx-sema takes out).  A class of block scope is its name
  * alone; false for a class nested in one (clang names the function).
  */
-static bool layout_class_name(const SemanticAnalysis &analysis,
-                              TokenStream &tokens, EntityIndex c, bool nested,
+static bool layout_class_name(TokenStream &tokens, EntityIndex c, bool nested,
                               bool base, common::Buffer *out)
 {
+    const SemanticAnalysis &analysis = sema::current_analysis();
     const Entity &x = analysis.entity_table[c];
     /* a class template's specialization: clang writes its arguments
        (A<int>), not written here */
@@ -600,10 +658,9 @@ static bool layout_class_name(const SemanticAnalysis &analysis,
             if (nested)
                 return false;
         } else if (s.kind == Entity::Kind::NamespaceEntity) {
-            if (!layout_class_name(analysis, tokens, scope, true, false, out))
+            if (!layout_class_name(tokens, scope, true, false, out))
                 return false;
-        } else if (!layout_class_name(analysis, tokens, scope, true, false,
-                                      out)) {
+        } else if (!layout_class_name(tokens, scope, true, false, out)) {
             return false;
         }
     }
@@ -623,7 +680,7 @@ static bool layout_class_name(const SemanticAnalysis &analysis,
     if (spelled_name) {
         size_t length = 0;
         const char *spelled =
-            tokens.pp.identifier_spelling(spelled_name - 1, &length);
+            tokens.files.identifiers.spelling(spelled_name - 1, &length);
         common::buffer_append(out, spelled, length);
     } else if (x.kind == Entity::Kind::ClassType && x.defined) {
         SourcePosition at = tokens.position(x.details().class_key);
@@ -652,13 +709,13 @@ static bool layout_class_name(const SemanticAnalysis &analysis,
  *     field <tab> OFFSET <tab> NAME
  *     bits <tab> BIT-OFFSET <tab> WIDTH <tab> NAME
  *
- * vtest suite cxx-sema compares each record with the one of that name in
+ * vtest cxx-sema compares each record with the one of that name in
  * clang -fdump-record-layouts-complete.  A class whose class-key a macro
  * made, or whose name clang would write another way, is left out.
  */
-static void dump_layout_claims(const SemanticAnalysis &analysis,
-                               TokenStream &tokens, common::Buffer *out)
+static void dump_layout_claims(TokenStream &tokens, common::Buffer *out)
 {
+    const SemanticAnalysis &analysis = sema::current_analysis();
     OwnedBuffer name, lines;
     for (EntityIndex c{1u}; c.index() < analysis.entity_table.size(); c++) {
         const Entity &x = analysis.entity_table[c];
@@ -666,7 +723,7 @@ static void dump_layout_claims(const SemanticAnalysis &analysis,
             !x.details().size || tokens.expansion(x.details().class_key))
             continue;
         name.clear();
-        if (!layout_class_name(analysis, tokens, c, false, false, name.get()))
+        if (!layout_class_name(tokens, c, false, false, name.get()))
             continue;
         SourcePosition at = tokens.position(x.details().class_key);
         lines.clear();
@@ -678,7 +735,8 @@ static void dump_layout_claims(const SemanticAnalysis &analysis,
               static_cast<unsigned long long>(x.details().data_size), "\t",
               x.details().alignment, "\n");
         bool nameable = true;
-        Optional<const DynamicClass &> d = analysis.dynamic_of(c);
+        Optional<const DynamicClass &> d =
+            analysis.dynamic_of(analysis.class_of(c));
         if (d && !d->primary_base)
             /* [abi:class-types] I: the virtual table pointer */
             common::buffer_string_append(lines.get(), "vptr\t0\n");
@@ -686,7 +744,8 @@ static void dump_layout_claims(const SemanticAnalysis &analysis,
            ones (clang's dump sorts them: a primary base declared after
            another base comes first) */
         OwnedArray<EntityIndex> bases;
-        for (EntityIndex e : analysis.bases_of(x)) {
+        const sema::Class walked = analysis.class_of(c);
+        for (sema::Base e : walked.bases()) {
             if (analysis.entity_table[e].virtual_base)
                 continue;
             size_t at_slot = bases.size();
@@ -703,16 +762,16 @@ static void dump_layout_claims(const SemanticAnalysis &analysis,
             const Entity &b = analysis.entity_table[e];
             name.clear();
             if (!layout_class_name(
-                    analysis, tokens,
-                    analysis.type_table[b.type.unqualified()].entity, false,
-                    true, name.get()))
+                    tokens, analysis.type_table[b.type.unqualified()].entity,
+                    false, true, name.get()))
                 nameable = false;
             print(lines.get(), "base\t",
                   static_cast<unsigned long long>(b.details().offset), "\t");
             common::buffer_append(lines.get(), name.data(), name.size());
             common::buffer_string_append(lines.get(), "\n");
         }
-        for (EntityIndex member : analysis.members_of(x)) {
+        const sema::Class owner = analysis.class_of(c);
+        for (sema::Field member : owner.members()) {
             const Entity &m = analysis.entity_table[member];
             if (m.base_subobject)
                 continue;
@@ -727,7 +786,7 @@ static void dump_layout_claims(const SemanticAnalysis &analysis,
             if (m.name) {
                 size_t length = 0;
                 const char *spelled =
-                    tokens.pp.identifier_spelling(m.name - 1, &length);
+                    tokens.files.identifiers.spelling(m.name - 1, &length);
                 common::buffer_append(lines.get(), spelled, length);
             }
             common::buffer_string_append(lines.get(), "\n");
@@ -740,9 +799,8 @@ static void dump_layout_claims(const SemanticAnalysis &analysis,
                                           [x.details().first_virtual_base + i]];
             name.clear();
             if (!layout_class_name(
-                    analysis, tokens,
-                    analysis.type_table[b.type.unqualified()].entity, false,
-                    true, name.get()))
+                    tokens, analysis.type_table[b.type.unqualified()].entity,
+                    false, true, name.get()))
                 nameable = false;
             print(lines.get(), "base\t",
                   static_cast<unsigned long long>(b.details().offset), "\t");
@@ -755,10 +813,10 @@ static void dump_layout_claims(const SemanticAnalysis &analysis,
 }
 
 /* Independent Microsoft x64 record claims; never modify the Itanium layout. */
-static void dump_microsoft_layout_claims(const SemanticAnalysis &analysis,
-                                         TokenStream &tokens,
+static void dump_microsoft_layout_claims(TokenStream &tokens,
                                          common::Buffer *out)
 {
+    const SemanticAnalysis &analysis = sema::current_analysis();
     OwnedBuffer name;
     for (EntityIndex c{1u}; c.index() < analysis.entity_table.size(); c++) {
         const Entity &x = analysis.entity_table[c];
@@ -766,10 +824,10 @@ static void dump_microsoft_layout_claims(const SemanticAnalysis &analysis,
             tokens.expansion(x.details().class_key))
             continue;
         name.clear();
-        if (!layout_class_name(analysis, tokens, c, false, false, name.get()))
+        if (!layout_class_name(tokens, c, false, false, name.get()))
             continue;
         MicrosoftLayout layout;
-        if (!microsoft_class_layout(analysis, c, layout)) {
+        if (!microsoft_class_layout(analysis.class_of(c), layout)) {
             print(out, "unsupported\t");
             common::buffer_append(out, name.data(), name.size());
             print(out, "\n");
@@ -788,9 +846,8 @@ static void dump_microsoft_layout_claims(const SemanticAnalysis &analysis,
                 const Type &base =
                     analysis.type_table[member.type.unqualified()];
                 OwnedBuffer base_name;
-                if (base.entity &&
-                    layout_class_name(analysis, tokens, base.entity, false,
-                                      false, base_name.get())) {
+                if (base.entity && layout_class_name(tokens, base.entity, false,
+                                                     false, base_name.get())) {
                     print(out, "base:");
                     common::buffer_append(out, base_name.data(),
                                           base_name.size());
@@ -798,7 +855,7 @@ static void dump_microsoft_layout_claims(const SemanticAnalysis &analysis,
             } else if (member.name) {
                 size_t length = 0;
                 const char *spelled =
-                    tokens.pp.identifier_spelling(member.name - 1, &length);
+                    tokens.files.identifiers.spelling(member.name - 1, &length);
                 common::buffer_append(out, spelled, length);
             }
             print(out, "\n");
@@ -841,6 +898,10 @@ void dump_analysis(const DumpRequest &r, const SemanticAnalysis &analysis,
         print(out, syntax_kind_name(s.kind), " ", first.file_name, ":",
               first.line, ":", first.column, " ", end.file_name, ":", end.line,
               ":", end.column, " ", analysis_result_name(d.result));
+        if (d.result == AnalysisResult::IllFormed)
+            for (SyntaxRef use : analysis.failed_instantiation_uses)
+                if (use == d.node)
+                    print(out, "=[instantiation]");
         if (d.result == AnalysisResult::Unsupported)
             print(out, "=[",
                   analysis.unsupported[d.first_unsupported].subclause, "]");
@@ -871,24 +932,23 @@ void dump_analysis(const DumpRequest &r, const SemanticAnalysis &analysis,
         }
     }
     if (section(r, DumpOutput::DeclarationClaims, out))
-        dump_declaration_claims(analysis, tree, tokens, out);
+        dump_declaration_claims(tree, tokens, out);
     if (section(r, DumpOutput::TypeClaims, out))
-        dump_type_claims(analysis, tree, tokens, out);
+        dump_type_claims(tree, tokens, out);
     if (section(r, DumpOutput::LookupClaims, out))
-        dump_lookup_claims(analysis, tokens, out);
+        dump_lookup_claims(tokens, out);
     if (section(r, DumpOutput::CheckTree, out))
         check_tree(analysis, tree, tokens, out);
     if (section(r, DumpOutput::Tree, out))
         dump_tree(analysis, tokens, out);
     if (section(r, DumpOutput::Symbols, out))
-        dump_symbols(analysis, tokens, out,
-                     tokens.files.behavior.microsoft_abi);
+        dump_symbols(tokens, out, tokens.files.behavior.microsoft_abi);
     if (section(r, DumpOutput::MicrosoftSymbols, out))
-        dump_symbols(analysis, tokens, out, true);
+        dump_symbols(tokens, out, true);
     if (section(r, DumpOutput::MicrosoftLayoutClaims, out))
-        dump_microsoft_layout_claims(analysis, tokens, out);
+        dump_microsoft_layout_claims(tokens, out);
     if (section(r, DumpOutput::LayoutClaims, out))
-        dump_layout_claims(analysis, tokens, out);
+        dump_layout_claims(tokens, out);
     if (section(r, DumpOutput::Stats, out)) {
         print(out, "declarations ", analysis.declarations.size(),
               "\nwell-formed ", by_result[AnalysisResult::WellFormed],

@@ -1,0 +1,13 @@
+sema2-reference-explicit-constructor.cpp:10:13: error: no viable conversion from 'From' to 'Made' [dcl.init]
+   10 | const Made &parenthesized(from);
+      |             ^
+sema2-reference-explicit-constructor.cpp:11:8: error: no viable conversion from 'From' to 'Made' [dcl.init]
+   11 | Made &&rvalue(from);
+      |        ^
+sema2-reference-explicit-constructor.cpp:12:13: error: no viable conversion from 'From' to 'Made' [dcl.init]
+   12 | const Made &copied = from;
+      |             ^
+sema2-reference-explicit-constructor.cpp:21:15: error: no viable conversion from 'Source' to 'Target' [dcl.init]
+   21 | const Target &copy = source;
+      |               ^
+4 errors generated.

@@ -55,6 +55,7 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
                DiagnosticConsumer &diagnostics)
     : tokens(tokens), tree(tree), names(names), diagnostics(diagnostics)
 {
+    names.dependent_bases_last = tokens.files.behavior.microsoft_compatibility;
     /* each entry of the lexer's keyword table as the standard's keyword it
        is, or an extension's */
     struct Named {
@@ -136,7 +137,8 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
     static constexpr char va_list_name[] = "__builtin_va_list";
     names.declare_in(
         DeclaredNames::global_namespace,
-        tokens.pp.identifier(va_list_name, sizeof va_list_name - 1) + 1,
+        tokens.files.identifiers.intern(va_list_name, sizeof va_list_name - 1) +
+            1,
         NameKind::TypeName);
     /* [impl.clang] clang's predeclared typedef-names of __int128 and
        unsigned __int128 (<mach/arm/_structs.h> uses __uint128_t) */
@@ -144,7 +146,8 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
         std::to_array<const char *const>({"__int128_t", "__uint128_t"});
     for (const char *name : int128_names)
         names.declare_in(DeclaredNames::global_namespace,
-                         tokens.pp.identifier(name, strlen(name)) + 1,
+                         tokens.files.identifiers.intern(name, strlen(name)) +
+                             1,
                          NameKind::TypeName);
     /* [ext:clang_builtin_templates] clang's predeclared templates
        (libc++'s common_type derives from the first, tuple_element uses the
@@ -154,21 +157,9 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
          "__builtin_dedup_pack"});
     for (const char *name : builtin_templates)
         names.declare_in(DeclaredNames::global_namespace,
-                         tokens.pp.identifier(name, strlen(name)) + 1,
+                         tokens.files.identifiers.intern(name, strlen(name)) +
+                             1,
                          NameKind::TemplateName);
-}
-
-ExtensionKeyword Parser::extension_keyword_of(const Token &t) const
-{
-    if (t.kind != TokenKind::Keyword || t.keyword < 0 ||
-        static_cast<size_t>(t.keyword) >= extension_kinds.size())
-        return ExtensionKeyword::None;
-    /* __fp16 is a type of its own that promotes to float, which is not
-       analysed: <f16cintrin.h> only casts bits to it, where _Float16 gives
-       the same value, so only a system header has it */
-    if (t.keyword == fp16_keyword && !tokens.files.in_system_header(t.location))
-        return ExtensionKeyword::None;
-    return extension_kinds[static_cast<size_t>(t.keyword)];
 }
 
 bool Parser::later_edition_extension(LanguageFeature feature, TokenIndex at)
@@ -178,11 +169,6 @@ bool Parser::later_edition_extension(LanguageFeature feature, TokenIndex at)
         return false;
     extension_diagnosed_at = at;
     return true;
-}
-
-bool Parser::at(ExtensionKeyword k, unsigned ahead)
-{
-    return extension_keyword_of(peek(ahead)) == k;
 }
 
 /* whether the current token is an extension's keyword that only an
@@ -196,6 +182,7 @@ bool Parser::at_expression_extension_keyword()
     case ExtensionKeyword::VaArg:
     case ExtensionKeyword::BitCast:
     case ExtensionKeyword::Convertvector:
+    case ExtensionKeyword::GenericSelection:
     case ExtensionKeyword::Datasizeof:
     case ExtensionKeyword::SourceLocation:
     case ExtensionKeyword::SourceLocationValue:
@@ -204,29 +191,6 @@ bool Parser::at_expression_extension_keyword()
     default:
         return false;
     }
-}
-
-StandardKeyword Parser::keyword_of(const Token &t) const
-{
-    if (t.kind != TokenKind::Keyword || t.keyword < 0 ||
-        static_cast<size_t>(t.keyword) >= keyword_kinds.size())
-        return StandardKeyword::None;
-    return keyword_kinds[static_cast<size_t>(t.keyword)];
-}
-
-bool Parser::at(PreprocessingOpOrPunc op, unsigned ahead)
-{
-    return is_operator(peek(ahead), op);
-}
-
-bool Parser::at(StandardKeyword k, unsigned ahead)
-{
-    return keyword_of(peek(ahead)) == k;
-}
-
-bool Parser::at_identifier(unsigned ahead)
-{
-    return peek(ahead).kind == TokenKind::Identifier;
 }
 
 bool Parser::accept(PreprocessingOpOrPunc op)
@@ -277,6 +241,12 @@ NodeIndex Parser::violates(const char *rule, const char *subclause,
     return 0;
 }
 
+void Parser::violation(const char *rule, const char *subclause, TokenIndex at)
+{
+    diagnostics.issue(DiagnosticId::ParseViolation, tokens.location(at))
+        << rule << subclause;
+}
+
 NodeIndex Parser::violates_whatever_the_names(const char *rule,
                                               const char *subclause,
                                               TokenIndex at)
@@ -284,6 +254,42 @@ NodeIndex Parser::violates_whatever_the_names(const char *rule,
     if (!failure.failed)
         failure.whatever_the_names = true;
     return violates(rule, subclause, at);
+}
+
+NodeIndex Parser::auto_type_misplaced(TokenIndex at)
+{
+    return violates_whatever_the_names("__auto_type only as the type of a "
+                                       "variable",
+                                       "ext.gnu", at);
+}
+
+/* [temp.names]/4: a dependent name before a '<' names a template only with
+   the keyword template; whether the '<' here starts a
+   template-argument-list whatever the name is: its first argument is
+   certainly a type ([impl.clang] sema says that the keyword is missing) */
+bool Parser::type_argument_follows()
+{
+    bool type = at(PreprocessingOpOrPunc::Greater, 1);
+    bool certainly = type;
+    if (peek(1).kind == TokenKind::Identifier) {
+        NameKind kind =
+            names.lookup_unqualified(tokens.identifier(position + 1));
+        type = kind == NameKind::TypeName;
+    } else {
+        StandardKeyword k = keyword_of(peek(1));
+        if (k == StandardKeyword::Const || k == StandardKeyword::Volatile ||
+            k == StandardKeyword::Class || k == StandardKeyword::Struct ||
+            k == StandardKeyword::Union || k == StandardKeyword::Enum)
+            certainly = true;
+        type = type || is_simple_type_keyword(k);
+    }
+    if (!certainly && (!type || at(PreprocessingOpOrPunc::LeftParenthesis, 2) ||
+                       at(PreprocessingOpOrPunc::LeftBrace, 2) ||
+                       at(PreprocessingOpOrPunc::ColonColon, 2)))
+        return false;
+    /* (the scan to its end last: `a.n < b` is common) */
+    unsigned end = angle_group_end(0);
+    return end && !at(PreprocessingOpOrPunc::ColonColon, end);
 }
 
 /*
@@ -306,7 +312,7 @@ bool Parser::undeclared_for_certain(uint32_t name, bool in_template,
                                     bool type_name)
 {
     /* (the scan of the tree's unparsed declarations last: it costs a
-       pass over the tree) */
+       pass over their tokens) */
     if ((!type_name && collecting_members && !deferring) ||
         lookup_in_member_scope ||
         (!type_name && names.within_class_template_member()) ||
@@ -330,8 +336,8 @@ bool Parser::unparsed_may_declare(uint32_t name) const
        through) */
     if (tree.count(SyntaxKind::Unparsed) > 32)
         return true;
-    for (uint32_t i = 1; i < tree.size(); i++) {
-        const SyntaxNode &s = tree[NodeIndex(i)];
+    for (NodeIndex node : tree.unparsed()) {
+        const SyntaxNode &s = tree[node];
         if (s.kind != SyntaxKind::Unparsed)
             continue;
         for (TokenIndex t = s.first_token; t < s.end_token; t++) {
@@ -379,11 +385,11 @@ NodeIndex Parser::beyond_this_step(const char *where)
 }
 
 NodeIndex Parser::finish_node(SyntaxKind kind, size_t mark,
-                              TokenIndex first_token)
+                              TokenIndex first_token, SyntaxFacts facts)
 {
     NodeIndex n =
         tree.make(kind, {pending.data() + mark, pending.size() - mark},
-                  first_token, position);
+                  first_token, position, facts);
     pending.resize(mark);
     pending.append(SyntaxChild::node(n));
     return n;
@@ -502,9 +508,8 @@ unsigned Parser::group_end(unsigned ahead)
 }
 
 /*
- * Scaffolding (doc/PLAN-cxx-parse.md, "opaque"): the tokens of one
- * declaration, kept as an unparsed node until the step that owns its
- * grammar is written.  Where the declaration ends is found without parsing
+ * Scaffolding: the tokens of one declaration, kept as an unparsed node
+ * until its grammar is written.  Where the declaration ends is found without parsing
  * it: brackets are balanced as in [dcl.attr.grammar]'s
  *
  *     balanced-token:

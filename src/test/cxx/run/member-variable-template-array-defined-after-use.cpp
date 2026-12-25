@@ -1,7 +1,7 @@
 // [temp.mem]/1, [temp.inst]/7: a static data member template of unknown
 // bound used before its out-of-class definition: the specialization is
 // defined (emitted) by that definition, with its bound.
-/* cxx-run-flags: -std=c++14 */
+//% flags -std=c++14
 #include <stdio.h>
 template <typename T> struct A {
     template <typename U> static T x[];

@@ -1,4 +1,4 @@
-/* diag-flags: -std=gnu17 */
+//% flags -std=gnu17
 int f(int c) {
  l: int x = c;
  if (x) goto l;

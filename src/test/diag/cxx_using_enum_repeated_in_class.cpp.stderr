@@ -1,0 +1,4 @@
+cxx_using_enum_repeated_in_class.cpp:8:14: error: redeclaration of using-enum declaration [namespace.udecl]
+    8 |   using enum E;
+      |              ^
+1 error generated.

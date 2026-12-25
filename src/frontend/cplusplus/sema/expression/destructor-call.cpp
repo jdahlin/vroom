@@ -52,7 +52,7 @@ bool SemanticAnalysis::scalar_type(TypeIndex t) const
  */
 AnalysisResult
 SemanticAnalysis::destructor_type_name(SyntaxRef n, SyntaxElement name,
-                                       bool in_scope, EntityIndex scope,
+                                       bool in_scope, sema::Scope scope,
                                        TypeIndex &type, bool &found)
 {
     found = false;
@@ -92,9 +92,7 @@ SemanticAnalysis::destructor_type_name(SyntaxRef n, SyntaxElement name,
             "a destructor name after ~ that is not an identifier");
     TokenIndex t = written.token();
     uint32_t id = tokens.identifier(t);
-    if (in_scope && scope &&
-        entity_table[scope].kind == Entity::Kind::ClassType &&
-        entity_table[scope].name == id) {
+    if (in_scope && scope.class_scope() && entity_table[scope].name == id) {
         /* [class.pre]/2: the injected-class-name, the class's own name in
            its scope */
         type = entity_table[scope].type.unqualified();
@@ -135,8 +133,9 @@ SemanticAnalysis::destructor_type_name(SyntaxRef n, SyntaxElement name,
 
 /* [class.dtor]/14, [class.access]/1: the destructor of class c that a use at
    `at` calls, 0 for a trivial one, which is checked as well */
-AnalysisResult SemanticAnalysis::called_destructor(TokenIndex at, EntityIndex c,
-                                                   EntityIndex &destructor)
+AnalysisResult
+SemanticAnalysis::called_destructor(TokenIndex at, sema::Class c,
+                                    Optional<sema::Declared> &destructor)
 {
     if (destructor_inaccessible(c)) {
         VTRY(denied, access_error(at,
@@ -145,10 +144,10 @@ AnalysisResult SemanticAnalysis::called_destructor(TokenIndex at, EntityIndex c,
                                   "the class in which it is declared",
                                   "class.access"));
     }
-    destructor = entity_table[c].details().destructor;
+    destructor = declared_or_none(index_of(c.destructor()));
     if (!destructor)
         return AnalysisResult::WellFormed;
-    return deleted_use(at, destructor);
+    return deleted_use(at, function_of(index_of(destructor)));
 }
 
 /*
@@ -214,16 +213,16 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
                           "shall be of class type",
                           "expr.ref");
     }
-    EntityIndex c = 0;
+    Optional<sema::Class> c = {};
     if (!scalar) {
-        c = object.entity;
-        require_complete(c);
-        if (entity_table[c].kind != Entity::Kind::ClassType)
+        require_complete(declared_or_none(object.entity));
+        c = as_class(object.entity);
+        if (!c)
             /* a class whose definition was not analysed */
             return not_supported_because(n, "class.pre",
                                          "a destructor call on a class type "
                                          "whose entity is not a class");
-        if (!entity_table[c].details().size)
+        if (!entity_table[*c].details().size)
             return ill_formed(n,
                               "the class type shall be complete unless the "
                               "class member access appears in the "
@@ -243,7 +242,7 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
                 first = part.name;
             parts++;
         }
-        EntityIndex scope = 0;
+        sema::Scope scope;
         bool in_scope = specifier.global();
         TypeIndex qualifier = 0;
         bool names = true;
@@ -298,7 +297,7 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
                                            qualifier, cv));
                     break;
                 }
-                EntityIndex next = x.entity;
+                sema::Declared next = x.entity.value();
                 if (entity_table[next].kind == Entity::Kind::TypedefName) {
                     const struct Type &synonym =
                         type_table[entity_table[next].type.unqualified()];
@@ -306,32 +305,36 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
                         return not_supported_because(
                             n, "basic.lookup.qual",
                             "a typedef before :: ~ that does not name a class");
-                    next = synonym.entity;
+                    next = declared_of(synonym.entity);
                 }
-                if (!is_namespace(next) &&
+                if (!is_namespace(declared_or_none(next)) &&
                     entity_table[next].kind != Entity::Kind::ClassType)
                     return not_supported_because(
                         n, "basic.lookup.qual",
                         "a name before :: ~ that is neither a namespace nor a "
                         "class");
-                scope = next;
+                scope = scope_at(next);
                 in_scope = true;
             }
         } else {
             scalar_qualifier_allowed = true;
             /* (p->template Y<int>::~Y<int>(): a member template of the
                object's class, [basic.lookup.classref]/4) */
+            Optional<sema::Scope> c_scope = {};
+            if (c)
+                c_scope = c->scope();
             Analysed<NominatedScope> analysed =
-                nested_name_specifier(specifier, false, false, c);
+                nested_name_specifier(specifier, false, false, c_scope);
             scalar_qualifier_allowed = false;
             VTRY_VALUE(nominated, analysed);
             if (nominated.scalar) {
                 qualifier = nominated.scalar;
                 scope = nominated.entity;
-                in_scope = scope || nominated.global;
+                in_scope = !scope.is_global() || nominated.global;
             } else {
-                if (!nominated.entity || entity_table[nominated.entity].kind !=
-                                             Entity::Kind::ClassType)
+                if (nominated.entity.is_global() ||
+                    entity_table[nominated.entity].kind !=
+                        Entity::Kind::ClassType)
                     return not_supported_because(
                         n, "basic.lookup.qual",
                         "a nested-name-specifier before ~ that does not name "
@@ -359,7 +362,7 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
             const struct Type &base = type_table[qualifier];
             bool ambiguous = false;
             if (base.kind != Type::Kind::ClassType || !c ||
-                !base_step(c, base.entity, ambiguous))
+                !base_step(c, class_of(base.entity), ambiguous))
                 return not_supported_because(
                     n, "expr.ref",
                     "a destructor name that does not match the object's "
@@ -369,22 +372,24 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
                                   "the base class named is ambiguous in the "
                                   "object's class",
                                   "class.member.lookup");
-            VTRY(rb, to_base(at, base.entity, m));
+            VTRY(rb, to_base(at, class_of(base.entity), m));
             arrow = false;
             object_type = qualifier;
-            c = base.entity;
-            require_complete(c);
+            c = class_of(base.entity);
+            require_complete(*c);
         }
     } else {
         bool matches = false;
         bool ambiguous = false;
         if (c) {
-            VTRY(r4, destructor_type_name(n, name, true, c, named, found));
+            VTRY(r4,
+                 destructor_type_name(n, name, true, c->scope(), named, found));
             matches = found && named == object_type;
             ambiguous = found && !named;
         }
         if (!matches) {
-            VTRY(r3, destructor_type_name(n, name, false, 0, named, found));
+            VTRY(r3, destructor_type_name(n, name, false, global_scope(), named,
+                                          found));
             matches = found && named == object_type;
             ambiguous = ambiguous || (found && !named);
         }
@@ -411,9 +416,9 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
         type_table.fundamental(FundamentalType::Void), cv_none);
     result.category = ValueCategory::Prvalue;
     result.evaluation = Constness::NotConstant;
-    EntityIndex destructor = 0;
+    Optional<sema::Declared> destructor;
     if (c) {
-        VTRY(r2, called_destructor(at, c, destructor));
+        VTRY(r2, called_destructor(at, *c, destructor));
     }
     if (!destructor) {
         /* a pseudo-destructor, a trivial destructor: the object expression
@@ -449,8 +454,9 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
         named_function.category = ValueCategory::Lvalue;
         named_function.evaluation = Constness::Constant;
         named_function.entity = destructor;
-        SemanticIndex callee = expression_node(
-            SemanticNode::Kind::Entity, named_function, at, destructor.index());
+        SemanticIndex callee =
+            expression_node(SemanticNode::Kind::Entity, named_function, at,
+                            index_of(destructor).index());
         result.node =
             expression_node(SemanticNode::Kind::Call, result, at, callee,
                             address.node, 1 /* a virtual call */);
@@ -458,7 +464,7 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
         return AnalysisResult::WellFormed;
     }
     result.node = expression_node(SemanticNode::Kind::Destroy, result, at,
-                                  m.node, destructor.index());
+                                  m.node, index_of(destructor).index());
     m = result;
     return AnalysisResult::WellFormed;
 }

@@ -10,7 +10,7 @@
  *
  * Nothing is stored in the tree or allocated for a view.  SyntaxRef is the
  * untyped handle.  The views are generated (syntax-views.inc, by
- * vtest gen syntax-views, from the grammar):
+ * vtest --gen syntax-views, from the grammar):
  *
  *   - one per node kind, CamelCase (FunctionDefinition), with an accessor
  *     per nonterminal of its productions whose kind tells its position
@@ -218,6 +218,11 @@ class SyntaxRef
     {
         return is(k) || is(k2, more...);
     }
+    /* what the parser recorded of the node (false for an empty view) */
+    bool has(SyntaxFact fact) const
+    {
+        return n && node().facts.has(fact);
+    }
     /* whether child c is a node of kind k */
     bool is(SyntaxChild c, SyntaxKind k) const
     {
@@ -236,8 +241,7 @@ class SyntaxRef
         if (!c.is_token())
             return false;
         const Token &t = syntax_ambient->tokens[TokenIndex{c.index()}];
-        return t.kind == TokenKind::OperatorOrPunctuator &&
-               preprocessing_op_or_punc_primary(t.op_or_punc) == op;
+        return t.kind == TokenKind::OperatorOrPunctuator && t.op_or_punc == op;
     }
 
 #define SYNTAX_VIEWS_ACCESSORS
@@ -356,6 +360,15 @@ class SyntaxElement : public SyntaxRef
         if (!c.is_token())
             return StandardKeyword::None;
         return syntax_ambient->p.keyword_of(
+            syntax_ambient->tokens[TokenIndex{c.index()}]);
+    }
+    /* the extension keyword this child is ([ext:...]): none for a node or
+       another token */
+    ExtensionKeyword extension_keyword() const
+    {
+        if (!c.is_token())
+            return ExtensionKeyword::None;
+        return syntax_ambient->p.extension_keyword_of(
             syntax_ambient->tokens[TokenIndex{c.index()}]);
     }
     bool is_identifier() const
@@ -728,6 +741,30 @@ template <class View> struct SyntaxExtra : SyntaxExtraBase {
 };
 
 /*
+ * [namespace.def]/1:
+ *
+ *     named-namespace-definition:
+ *         inline_opt namespace attribute-specifier-seq_opt identifier { namespace-body }
+ *
+ * its attribute-specifier-seq ({} without one): the node before the
+ * identifier (no generated accessor: a namespace-body may be an
+ * attribute-declaration, a node of the same kinds)
+ */
+template <> struct SyntaxExtra<NamedNamespaceDefinition> : SyntaxExtraBase {
+    using SyntaxExtraBase::SyntaxExtraBase;
+    SyntaxElement attribute_specifier_seq() const
+    {
+        for (SyntaxElement e : elements()) {
+            if (e.is_identifier())
+                return {};
+            if (!e.is_token())
+                return e;
+        }
+        return {};
+    }
+};
+
+/*
  * [dcl.fct.def.general]/1:
  *
  *     function-body:
@@ -857,7 +894,7 @@ template <> struct SyntaxExtra<FunctionDefinition> : SyntaxExtraBase {
 };
 
 /*
- * One alternative of a production, as vtest gen syntax-views writes it for an
+ * One alternative of a production, as vtest --gen syntax-views writes it for an
  * alternative view (a node's children read by the alternative they match,
  * where the kinds alone do not tell positions apart: postfix-expression [
  * expr-or-braced-init-list ] against postfix-expression ( expression-list_opt
@@ -896,13 +933,39 @@ struct SyntaxPatternItem {
     bool (&accepts)(SyntaxKind) = syntax_accepts_nothing;
 };
 
+/* the operator of a binary expression or assignment of kind `of`, whose token
+   is `op`: [temp.names]/3, "the first non-nested >> is treated as two
+   consecutive but distinct > tokens, the first of which is taken as the end of
+   the template-argument-list": the token is whole, and what is left of it
+   behind that > is told by what the parser made of it */
+constexpr PreprocessingOpOrPunc syntax_operator(SyntaxKind of,
+                                                PreprocessingOpOrPunc whole)
+{
+    if (of == SyntaxKind::RelationalExpression &&
+        whole == PreprocessingOpOrPunc::GreaterGreater)
+        return PreprocessingOpOrPunc::Greater;
+    return whole;
+}
+
+/* (Count: `op`, an operand of a fold-expression perhaps, is no operator) */
+inline PreprocessingOpOrPunc syntax_operator(SyntaxKind of, SyntaxElement op)
+{
+    if (!op.is_token())
+        return PreprocessingOpOrPunc::Count;
+    const Token &token = syntax_ambient->tokens[op.token()];
+    if (token.kind != TokenKind::OperatorOrPunctuator)
+        return PreprocessingOpOrPunc::Count;
+    return syntax_operator(of,
+                           preprocessing_op_or_punc_primary(token.op_or_punc));
+}
+
 inline bool syntax_pattern_item_matches(const SyntaxPatternItem &p,
                                         SyntaxElement c)
 {
     switch (p.what) {
     case SyntaxPatternItem::What::Punctuator:
-        /* the > that closes a template-argument-list may be half of a >>
-           ([temp.names]/4) */
+        /* the > that closes a template-argument-list may be the first of a
+           >> ([temp.names]/3) */
         if (static_cast<PreprocessingOpOrPunc>(p.value) ==
                 PreprocessingOpOrPunc::Greater &&
             c.is(PreprocessingOpOrPunc::GreaterGreater))

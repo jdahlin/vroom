@@ -1,0 +1,15 @@
+union-fields.rs:4:11: error: this trait cannot be derived for unions
+    4 |     union U { a: u32, b: f32 }
+      |           ^
+union-fields.rs:6:11: error: this trait cannot be derived for unions
+    6 |     union V { a: u32 }
+      |           ^
+union-fields.rs:8:11: error: the trait bound `W: Copy`, which deriving `Clone` for a union needs, is not satisfied [E0277]
+    8 |     union W { a: u32 }
+      |           ^
+union-fields.rs:13:15: error: field must implement `Copy` or be wrapped in `ManuallyDrop<...>` to be used in a union [E0740]
+   13 |     union U { a: S, b: u8 }
+      |               ^
+union-fields.rs:14:11: error: unions cannot have zero fields
+   14 |     union E { }
+      |           ^

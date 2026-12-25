@@ -1,22 +1,11 @@
 # VIR 1.0 specification
 
-Status: **draft 0.5, 2026-11-11; status notes updated 2026-12-07**. VIR is
-vcc's only code generator, at every level (`OPTIMIZATION.md`). Not built:
-`fuzz-vir`.  Passes run on VIR itself (`src/vir/pass/`); section 14 has not
-been rechecked against them. What the design has not proven
-is in 20.1. Plan and steps
-are in `PLAN-vir.md`; the reasons behind the rules are in `RESEARCH-vir.md`
-(rule numbers R1-R20 refer to its section 5). Changed in 0.5, from the
-allocator's implementation: 15.1 the full `vir_regs`/`vir_fix`; 15.2 spill
-slots in the allocator's own table, preconditions, the loop forest as input;
-15.5 `lend` at every back-edge target, the rule for edges into the middle of a
-loop and slots for blocks entered in slots (all three irreducible-flow fixes
-found by random testing), linear mode as a restart; 15.6 the step order with
-clobbers, the tied fallback, the header rule's count; 15.8 the choice of
-predecessor, cycle breaking; 15.11 what the checker checks. Changed in 0.4: section 15's
-allocator is no longer linear scan over intervals but greedy SSA assignment
-with farthest-next-use spilling, from `RESEARCH-regalloc.md` section 7
-(15.2, 15.3, new 15.5-15.11; 22.6 rows 5 and 6; the sweep count is unchanged).
+Status (2026-12-24): VIR is vcc's only code generator, at every level.  Sections
+1-14 were compared with `include/vir/vir.h`, the opcode table and the verifier on
+that date; 15 and 22 describe the allocator and the budgets as designed and were
+not checked line by line.  What the design has not proven is in 20.1.  The rules
+R1-R20 behind the design are listed in 21; which passes run at which level is
+OPTIMIZATION.md.
 
 This document is the complete definition of the format and of the tools
 around it. Code is written to it, and a disagreement between code and this
@@ -30,14 +19,14 @@ Contents: 1 scope, 2 model, 3 in-memory format, 4 types, 5 values and
 constants, 6 memory model, 7 instructions, 8 control flow, 9 ABI signatures,
 10 effects and what passes may do, 11 text form, 12 verifier, 13 interpreter,
 14 passes, 15 register allocation and lowering, 16 tools, 17 tests, 18 limits,
-19 integration with the walker, 20 open issues, 21 traceability,
+19 who builds VIR, 20 open issues, 21 traceability,
 22 performance design.
 
 ## 1. Scope
 
-1.1 VIR is a per-function SSA representation between the shared AST walker
-(`codegen/walk/`) and a CPU's lowering (`LO()`), used at every optimization
-level.
+1.1 VIR is a per-function SSA representation between the front ends (C through
+the AST walker, `codegen/walk/`; C++ through `codegen/gen/`) and a CPU's lowering
+(`arch/*/vir/`), used at every optimization level.
 
 1.2 A VIR function is built **for one target**: the ABI classification, the
 data model and the choice of what is held in memory are the target's and are
@@ -67,7 +56,7 @@ pair of x registers (C.8-C.9) or a 16-aligned stack slot, a result in
 reference), with `long double` (its helpers).
 
 1.4 Non-goals of 1.0: an on-disk binary form, a stable C API for outside
-users, cross-function optimization.
+users.  A function is optimized alone, except for inlining (`vir/inline.cpp`).
 
 ## 2. Model
 
@@ -107,6 +96,10 @@ any order, there may be `nop`s and unreachable blocks, and `nconst` is 0.
 regions of 2.3 (rule S1), so it is run on canonical or parsed functions.
 
 ## 3. In-memory format
+
+(The structures below are written in C with short names; in `include/vir/vir.h`
+they are `vir::Insn`, `vir::Block`, `vir::Slot` and `vir::Function`, the opcodes
+`vir::Op::Add` and so on, the types `vir::Type::I32`.)
 
 3.1 Instruction, 16 bytes, little-endian fields:
 
@@ -170,11 +163,11 @@ that needs more room writes a new set of arrays and swaps them in.
 
 `vir_loc` is `{ uint32_t first, loc; }`: the index of the first instruction of
 a run, and the compiler's source-location id. The flag values are: `VB_LOOP`
-1, `VB_ADDR` 2, `VB_COLD` 4; `VS_PARAM` 1, `VS_EXPOSED` 2, `VS_PINNED` 4 (6.4a), `VS_EARLY` 8 (6.4b;
+1, `VB_ADDR` 2, `VB_COLD` 4, `VB_LPAD` 8 (8.8); `VS_PARAM` 1, `VS_EXPOSED` 2, `VS_PINNED` 4 (6.4a), `VS_EARLY` 8 (6.4b;
 `VirSlotFlagEarly` in `vir.h`); `VF_NOFP` 1,
 `VF_FENV` 2, `VF_NULLINVALID` 4, `VF_VARIADIC` 8, `VF_NORETURN` 16,
 `VF_LOCAL` 32 (the symbol is local to the unit), `VF_EXPOSURE` 64 (every
-`VS_EXPOSED` is valid: `mem` computes it, rule M1 checks it). The targets are
+`VS_EXPOSED` is valid; rule M1 checks it), `VF_EH` 128 (8.8). The targets are
 `VTG_X86_64_LINUX` 1, `VTG_A64_LINUX` 2, `VTG_A64_DARWIN` 3. Offset 0 of
 `extra` is a reserved word, so an extra offset of 0 means "none".
 
@@ -216,6 +209,9 @@ one sweep when a pass asks for it.
 | 8 | `i32x4` | Four `i32` lanes, 128 bits (section 7.5) |
 | 9 | `f64x2` | Two `f64` lanes, 128 bits (section 7.5) |
 | 10 | `i64x2` | Two `i64` lanes, 128 bits (section 7.5) |
+| 11 | `i16x8` | Eight 16-bit lanes, 128 bits (7.5.1a) |
+| 12 | `i64x4` | 256 bits, x86-64 with AVX2: load, store, block parameters and the `x86` operation |
+| 13 | `i64x8` | 512 bits, x86-64 with AVX-512BW: as `i64x4` |
 
 4.1 There are no 8- or 16-bit scalar values, no booleans, no aggregates. Narrow
 integers exist as load and store widths and as the `ext` operation.
@@ -248,7 +244,11 @@ instruction. Constants are never in a block and have no position in time.
 6.1 Memory is a set of disjoint **objects**, each an array of concrete bytes:
 the function's slots (one instance per activation), the objects behind
 symbols, and everything else ("outside memory": heap, other frames, device
-memory). Uninitialized bytes are unspecified but fixed (R1).
+memory). Uninitialized bytes are unspecified but fixed (R1): a value that
+was loaded is one value for all its readers.  Two loads of a byte of a slot that nothing
+has written may give different values, since a pass may choose a value for such a byte
+where it replaces a load (`promote` and
+`pair-loads` choose 0, and `pair-loads` for the upper half of a vector the lower half) and leave another load.
 
 6.2 An access is a `load`, `store`, `memcpy`, `memset`, atomic operation,
 `va_start`, `va_arg`, or the accesses a call or asm performs. An access outside
@@ -262,7 +262,16 @@ UB.
 - the union of what the alternatives are based on, if it is a `select` or a
   block parameter;
 - **the exposed set**, in every other case (`i2p`, `load`, `param`, `proj`,
-  a call result, a non-symbol `iconst`).
+  a call result, a non-symbol `iconst`), with two exceptions.  A `load` that reads
+  a pointer the function itself stored there, all its bytes from that one store, is
+  based on what the stored pointer is based on, so a pass may replace it by that pointer
+  (LLVM does).  The other is `i2p` of a pointer's own address (6.7).
+
+A `param` is a pointer made before the function's slots were: no slot of the function
+is in its exposed set.  The memory at the `sret` parameter (group `0xffff`) is
+storage the caller made for this call and names in no other way: while that
+parameter is used only as an address and in `ptradd`, an access not based on it does not
+reach that memory (`vir/alias.h`, `pointers_distinct`).
 
 6.4 **Exposed.** A slot is exposed if a pointer based on it is used as
 anything other than: the address operand of `load`, `store`, `memcpy`,
@@ -288,17 +297,41 @@ what a program means.
 outside memory, and never a slot that is not exposed.
 
 6.6 Null is an ordinary address unless the function has `VF_NULLINVALID`; then
-an access at address 0 is immediate UB.
+an access at address 0 is immediate UB.  One pass assumes more, in every
+function: `null-checks` takes an access less than 4096 bytes from address 0, on
+either side, to trap, so that nothing behind it runs with that pointer null.
+`-fno-delete-null-pointer-checks` leaves the pass out, for code that has memory
+there (the Linux kernel).  The interpreter lets such an access be (13.10), so
+an equivalence run of that pass must not be given an argument that makes one.
 
 6.7 `p2i` gives the address. `i2p` gives a pointer to that address based on
-the exposed set. No rule equates `i2p(p2i(p))` with `p`, and no pass may
-replace a pointer by another value because they compare equal (R3).
+the exposed set, with one exception, the round trip: where the integer is the
+value of `p2i q` *identically*, the result is based on what `q` is based on.
+Identically means by what the instructions between them compute, whatever values
+their other operands hold: passed on as it was (as a value, a block parameter or
+through memory), `v + 0`, `v * 1`, `v & -1`, `(v + n) - n`, `(v sdiv 8 exact) * 8`.
+So `i2p(p2i q)` is `q`, and the simplifier makes it that; an access
+through it to another object is immediate UB (6.2). An integer that is `q`'s address
+only for some values of the other operands, `p2i q + i` where `i` happens to be 0 or
+the distance to another object, gives a pointer based on the exposed set: no pass may
+make `i2p(p2i q + i)` a `ptradd q, i`. LLVM folds the same round trips and keeps the same
+sum.
+
+A `p2i` that nothing uses exposes nothing: a pass may drop it (LLVM does too).
+The same goes for one used only by a round trip that folds: the slot is no longer
+exposed after the fold. What is exposed is thus asked of the function as it is
+now, not of the source, and a program that guesses a slot's address reaches it only while
+some `p2i`'s value is used otherwise.
+
+No pass may replace a pointer, or an integer that is a pointer's address, by
+another value because they compare equal (R3): the two may be based on different
+objects. A constant may take the integer's place, since `i2p` of one is based on
+the exposed set.
 
 6.8 **Overlaid slots.** Two slots whose `hint` ranges overlap may occupy the
 same bytes. The builder guarantees that no byte stored to one is read after a
 store to the other. They are still different objects for 6.3-6.5. A pass must
-not move an access to a slot across an access to a slot overlaid with it; no
-1.0 pass moves memory accesses at all.
+not move an access to a slot across an access to a slot overlaid with it.
 
 6.9 The address of a slot compares unequal to the address of a different slot
 only if neither is overlaid with the other; a pass must not fold a comparison
@@ -329,9 +362,12 @@ terminator.
 | `ext` | 0-1 log2 of the source width in bytes (1, 2, 4, 8); 2 `S` |
 | `icmp fcmp` | 0-3 condition code |
 | `memcpy memset` | 4-7 log2 alignment of `a`; 8-11 of `b` (memcpy) |
-| `call` | 0 `NORETURN`, 1 `PURE`, 2 `CONST`, 3 `TAIL` (reserved, 0) |
+| `call` | 0 `NORETURN`, 1 `PURE`, 2 `CONST`, 3 `MUSTTAIL` |
+| `barrier` | the kind (`BarrierKind`): 0 no code, 1 `int3`, 2 `ud2`, 3 `pause`, 4 `nop` |
 | `br` | 2 `FINITE`: the back edge of a source loop that may be taken to end if it has no effect |
 | `brif` | 0 `LIKELY`, 1 `UNLIKELY` |
+| `param` | 0 `BYTE`, 1 `HALF`, 2 `SIGNED`: the caller extended this integer of 1 or 2 bytes to 32 bits (no further), with its sign under `SIGNED`; only where the target's callers do (x86-64 System V) |
+| `ret` | 0 `BYTE`, 1 `HALF`: the caller reads the low 1 or 2 bytes of the one value |
 
 The alias tag of `load` (operand `b`) and `store` (operand `c`; text form `tag N`)
 is the type-based alias class of the access (C11 6.5p7, set by the C front end
@@ -421,14 +457,18 @@ other than to equal values, must clear its UB flags (R2).
 | 69 | `barrier` | void | - | - | - | R,W | Reads and writes all exposed memory; no code |
 | 70 | `frameaddr` | ptr | # level | - | - | R | `__builtin_frame_address(level)` |
 | 71 | `retaddr` | ptr | # level | - | - | R | `__builtin_return_address(level)` |
-| 98 | `alloca` | ptr | v:i64 size | - | - | R,W | `a` bytes rounded up to 16 below the stack pointer, which moves down; their address. Freed by a `stackrestore` to a `stacksave` from before it or at the return |
-| 99 | `stacksave` | ptr | - | - | - | R,W | The stack pointer, for `stackrestore` |
-| 100 | `stackrestore` | void | v:ptr | - | - | R,W | The stack pointer back to `a`, a `stacksave`'s value: what `alloca` took since is freed |
-| 101 | `setjmp` | i32 | v:ptr buffer | - | - | C | `__builtin_setjmp`: the frame, the resume address and the stack pointer to the buffer; 0, then 1 each time `longjmp` comes back, with every register lost. A function using it keeps its locals in their slots |
-| 102 | `longjmp` | void | v:ptr buffer | - | - | T | `__builtin_longjmp` to a `setjmp`'s buffer (a terminator) |
-| 105 | `hint` | void | i:imm word | - | - | R W | arm64: a hint or barrier instruction, its encoding (`__builtin_arm_nop` ... `__builtin_arm_dsb`) |
-| 104 | `fpcontrol` | i64 | - | - | - | R | the floating-point control register as it is now (arm64 FPCR): `__builtin_flt_rounds` |
-| 103 | `debugtrap` | void | i:imm | - | - | R W | a breakpoint execution may resume after: `__builtin_debugtrap` (0xf000), `__builtin_arm_trap(imm)`; arm64 `brk #imm`, x86-64 `int3` |
+| 100 | `alloca` | ptr | v:i64 size | - | - | R,W | `a` bytes rounded up to 16 below the stack pointer, which moves down; their address. Freed by a `stackrestore` to a `stacksave` from before it or at the return |
+| 101 | `stacksave` | ptr | - | - | - | R,W | The stack pointer, for `stackrestore` |
+| 102 | `stackrestore` | void | v:ptr | - | - | R,W | The stack pointer back to `a`, a `stacksave`'s value: what `alloca` took since is freed |
+| 103 | `setjmp` | i32 | v:ptr buffer | - | - | C | `__builtin_setjmp`: the frame, the resume address and the stack pointer to the buffer; 0, then 1 each time `longjmp` comes back, with every register lost. A function using it keeps its locals in their slots |
+| 104 | `longjmp` | void | v:ptr buffer | - | - | T | `__builtin_longjmp` to a `setjmp`'s buffer (a terminator) |
+| 107 | `hint` | void | i:imm word | - | - | R W | arm64: a hint or barrier instruction, its encoding (`__builtin_arm_nop` ... `__builtin_arm_dsb`) |
+| 106 | `fpcontrol` | i64 | - | - | - | R | the floating-point control register as it is now (arm64 FPCR): `__builtin_flt_rounds` |
+| 105 | `debugtrap` | void | i:imm | - | - | R W | a breakpoint execution may resume after: `__builtin_debugtrap` (0xf000), `__builtin_arm_trap(imm)`; arm64 `brk #imm`, x86-64 `int3` |
+| 95 | `x86dot` | `i64x4` `i64x8` | v:T | v:T | v | P | x86-64: `vpdpbusd`, `a` plus the byte products of `b` and `c`; flags select the fused multiply-add and masked blend forms |
+| 96 | `prefetch` | void | v:ptr | # which | - | U | x86-64: prefetch the line at `a`; writes nothing, so loads forward past it |
+| 97 | `x86gather` | `i64x4` `i64x8` | v | v:ptr | - | R,U | x86-64: the lanes at `b + a[i] * scale`. Flags: the scale's log2 in the low two bits, 4 lanes of 8 bytes, 8 the instruction of floats |
+| 120 | `x86gathermask` | `i64x4` | v | v:ptr | v:T mask | R,U | x86-64: `x86gather` of the lanes whose sign bit in `c` is set, the others zero |
 | 80-86 | terminators | | | | | T | Section 8 |
 | 89 | `crc32c64` | i64 | v:i64 | v:i64 | - | P | CRC32C update of the low 32 bits of `a` with the low 2^w bytes of `b` (w the flags' width, 0-3: 1 to 8 bytes), least significant first. Zero-extended result, no initial or final complement. |
 
@@ -457,8 +497,7 @@ and no `fconst`.
 
 ### 7.5 Vectors
 
-Draft (2026-11-12; `RESEARCH-vectors.md` section 5 is the design and says what
-is left out). Lane 0 is at the lowest address.
+Lane 0 is at the lowest address.
 
 7.5.1 A vector is a value like any other: a block parameter, a `select` arm
 (the condition is a scalar and picks a whole vector), a `load` result, a
@@ -466,10 +505,13 @@ is left out). Lane 0 is at the lowest address.
 field is the lane's, and its alignment is at least the lane's, never 16 by
 default.
 7.5.1a `i16x8` (eight 16-bit lanes) is a vector type of `load`, `store`,
-`vsplat` (of an `i32`, its low half), `add`, `sub`, `and`, `or`, `xor`
-and `vicmp` only, and the result of an `asm` or of a `proj` of one (an
+`vsplat` (of an `i32`, its low half), `add`, `sub`, `and`, `or`, `xor`,
+`vicmp`, `udiv`, `umulhi` (the high 16 bits of each product), `lshr` (every
+lane by one constant `i32` below 16), `select` (the whole vector) and block parameters only, and the result of an `asm` or of a `proj` of one (an
 `int16x8_t` output of `<arm_neon.h>`'s asm); its `load` and `store` have
-width 2.  There is no 16-bit scalar.
+width 2.  There is no 16-bit scalar.  `udiv` of a lane that is zero is
+undefined; no lowering has it: the required x86-64 row `lane-division` makes
+products, or divisions lane by lane, of it.
 
 7.5.1c `i64x4` is 256 bits, x86-64 with AVX2: the type of `load`, `store`,
 block parameters and `x86` (whose instruction is then the VEX form on `ymm`
@@ -482,6 +524,8 @@ have an `i16x8` result: a word instruction on 16-bit lanes (`psubusw`, the
 vectorizer's unsigned saturating difference, `m >= w ? m - w : 0`).  `x86dot a, b, c`
 (`i64x8`, AVX-512 VNNI) is `vpdpbusd`: each dword of `a` plus the four
 products of the unsigned bytes of `b` and the signed bytes of `c`.
+Its flag 32 is `vpermi2d`: each dword of the result is the dword of `b` and
+`c`, one after the other, that the low 5 bits of `a`'s name.
 `prefetch a, b` (x86-64) prefetches the line at `a`; `b` is 0 to 3 for
 `prefetchnta`, `t2`, `t1`, `t0`, 4 for `prefetchw`.  It writes nothing and
 is never removed.
@@ -493,6 +537,9 @@ is never removed.
 (no target has a 64-bit lane multiply); `fadd fsub fmul fdiv fneg fabs fsqrt`
 on `f32x4` and `f64x2`, each lane as 7.4. No flag (`nsw`, `nuw`) is allowed to
 mean anything on a vector: lanes wrap.
+`mul` takes `i16x8` and `i32x4`.
+`shl`, `lshr` and `ashr` take an `i32x4`, every lane shifted by the one constant
+`b` (T2: a vector's count is a constant).
 7.5.3 There is no mask type. A mask is the integer vector of the same lane
 width (`i32x4` for `f32x4` and `i32x4`, `i64x2` for the other two) whose
 lanes are 0 or -1; `vbitsel` is defined for every bit pattern. Below, V is
@@ -504,18 +551,35 @@ any vector type, I(V) the integer and F(V) the float vector of V's lane width.
 | 73 | `vseries` | integer V | - | - | - | P | Lanes 0, 1, 2, ... |
 | 74 | `vicmp.cc` | integer V | V | V | - | P | `icmp`'s codes per lane: -1 or 0 |
 | 75 | `vfcmp.cc` | integer V | F(V) | F(V) | - | P | `fcmp`'s codes per lane: -1 or 0 |
-| 76 | `vbitsel` | V | I(V) | V | V | P | Per bit: `a` set takes `b`, clear takes `c` |
+| 76 | `vbitsel` | V, or `i64x4`/`i64x8` where the target has them | I(V) | V | V | P | Per bit: `a` set takes `b`, clear takes `c` |
 | 77 | `vs2f` | float V | I(V) | - | - | P,F | Signed lanes to float of the same width |
+| 117 | `vf2s` | i32x4 | f32x4 | - | - | U | Each lane as `f2s` to i32: truncation toward zero; a lane that is a NaN or out of range is immediate UB |
+| 118 | `vwiden` | i16x8 | f64 | - | - | P | The 8 bytes of `a`, the lowest first, each zero-extended to a lane |
+| 119 | `vnarrow` | f64 | i16x8 | - | - | P | The lanes as signed numbers clamped to 0..255, one byte each (`packuswb`, `sqxtun`) |
 | 78 | `vrev` | V | V | - | - | P | The lanes in reverse order |
 | 79 | `vreduce` | `i32` `i64` | the vector of such lanes | - | - | P | The lanes' wrapping sum |
 | 87 | `vinsert` | V | V | lane type | lane immediate | P | Replace lane `c` of `a` with `b` |
 | 88 | `vextract` | lane type | V | lane immediate | - | P | Extract lane `b` of `a` |
 | 108 | `x87` | V, i32, i64, f32, f64 | ptr | v | code | R W | An x87 instruction on the 16-byte objects at `a` (and `b`): 7.6.3 |
+| 111 | `vshuffle` | 16-byte V | V | V | list | P | x86-64: `vshuffle a, b, n0, ..., n15`: byte i is byte `n` of `a` (0-15) or `b` (16-31), or zero (32); the choices in `extra` from `c`, 4 to a word.  Only what `vir/byte-shuffle.h` classifies can be lowered; the `lane-moves` pass makes no other |
+| 112 | `vjoin` | `i64x4`, `i64x8` | V of half the size | V of half the size | - | P | x86-64: the vector whose low half is `a` and whose high half is `b`.  The `pair-loads` pass makes it |
+| 113 | `vhalf` | 16-byte V, `i64x4` | the vector of twice the size | half immediate | - | P | x86-64: the low (`b` 0) or high (`b` 1) half of `a`, of any lanes |
+| 114 | `fmin` | `f32`, `f64`, `f32x4`, `f64x2` | T | T | - | P F | x86-64: `a < b ? a : b`: `b` where the two are equal (0.0 and -0.0) or unordered.  The `float-extremes` pass makes it |
+| 115 | `fmax` | `f32`, `f64`, `f32x4`, `f64x2` | T | T | - | P F | x86-64: `a > b ? a : b`, `b` likewise |
+| 110 | `vconst` | V, `i64x4`, `i64x8` | list | - | - | P | x86-64: a constant vector, `vconst w0, w1, ...`: its 32-bit words, low first, 4, 8 or 16 of them in `extra` from `a`.  Loaded from read-only data; the `vector-constants` pass makes it |
+| 116 | `umulwide` | multi | v:i64 | v:i64 | - | P | x86-64: the unsigned 128-bit product, `proj 0` its low half and `proj 1` its high one, right behind it.  `wide-products` makes it of a `mul` and a `umulhi` of the same two values |
 | 109 | `rotl` | i32 i64 | v:T | v:T | - | P | `a` rotated left by `b` modulo the width.  `rotate-form` makes it with a constant `b` in 1 .. width - 1, all the x86-64 lowering takes (arm64 has no lowering yet) |
 | 94 | `x86` | V | v | v | code | P | An x86 instruction on `a` and `b` (a unary one reads `a`): `c` names it (bits 0-11 the mnemonic, 12 from the builtin table, 13 an immediate, 14 unary, 16-23 the immediate). Pure: it reads no memory and no state |
 
 Lane indices must be smaller than the number of lanes (T2). Insert and extract
 preserve the lane's bits, including NaN payloads and signed zeros.
+
+7.5.3a What the loop vectorizer must keep to (`vir/pass/vectorize.cpp`): the
+vector body executes only loads and stores the scalar loop executes in the same
+iterations; a conditional store is not vectorized; an induction is known not to
+wrap (its type, or a run-time test); a lane-wise `a < b ? a : b` is not a
+reduction; a floating-point sum keeps its order; the body contracts `a*b+c`
+exactly where scalar code does; accesses carry the element's alignment.
 
 7.5.4 Register allocation: vectors are in the float class; a vector's spill
 slot is 16 bytes (15.2), and no v register keeps a vector across a call. A
@@ -631,8 +695,8 @@ the list ends with the integer and float registers the statement clobbers,
 its outputs' among them.  An asm goto's register outputs go through slots:
 the lowering stores them on every way out, and the asmgoto has no results.
 On x86-64 a register letter (a b c d S D) fixes its register; constraint
-alternatives, flag outputs (`=@cc`), the x87 stack and `A` stay with the
-direct emitter.
+alternatives, flag outputs (`=@cc`), the x87 stack and `A` are refused with an
+error.
 
 8.7 Loops may run forever, and an infinite loop without effects is defined
 behaviour (it must not be removed).
@@ -666,8 +730,7 @@ personality routine in `personality` and may use:
   landing pad is in a callee-saved register or a slot (section 15).
 - The lowering writes the call-site table (`.gcc_except_table`) from the
   invokes and the type table from the catch clauses; `ehtypeid` is the type's
-  index there.  Not in VIR 1.0's interpreter (section 13), which does not
-  exist yet.
+  index there.  The interpreter (section 13) does not run them.
 
 ## 9. ABI signatures
 
@@ -690,7 +753,7 @@ argument groups. A group is two words:
 | `VG_SRET` | Result returned in memory the caller provides | One `ptr`: the result object; the result group only |
 
 Piece classes: `VC_INT` (value type `i64` or `ptr`, a full register),
-`VC_F32`, `VC_F64`.
+`VC_F32`, `VC_F64`, and for vectors `VC_V128`, `VC_V256`, `VC_V512`.
 
 9.2 `call`: `extra[c]` = number of value words, then the values for each
 argument group in order; if the result group is `VG_SRET`, its `ptr` comes
@@ -701,6 +764,10 @@ for one piece, `multi` for more.
 `p` = 0 the address of a `VG_MEM` group's bytes (which belong to the callee
 and behave as a slot that is exposed) or the `VG_SRET` pointer when `g` is the
 result group (written as group index `0xffff`).
+
+In the text form a register group of one integer of at most 4 bytes is written
+with its size (`int 1`): what is above 4 bytes in its register is unspecified.
+`int` alone says nothing of the size.
 
 9.4 `ret`: `extra[c]` = n, then one value per piece of the result group. A
 function whose result group is `VG_SRET` returns no values; the target returns
@@ -739,7 +806,12 @@ exposed memory at return, a `trap`, and non-termination.
 10.3 **Possible write** to a location L between two points: any `store`,
 `memcpy`, `memset`, atomic write or `va_start`/`va_arg` whose pointer may
 access L under 6.3-6.5 and whose byte range is not provably disjoint; any
-call or asm with memory effects, and `barrier`, if L is exposed. Two accesses
+call or asm with memory effects, any atomic operation (`aload` and `afence`
+too) and `barrier`, if L is exposed: these are possible reads of L as well. An
+atomic operation is one wherever its own address points, since it is
+sequentially consistent (7.3) and what another thread wrote before it may be
+seen from there on; LLVM has the same rule for every ordering above relaxed.
+Two accesses
 based on the same slot or symbol with constant offsets are disjoint when their
 ranges do not overlap, and so are two accesses whose addresses are the same
 value plus constant offsets with ranges that do not overlap. Everything else
@@ -781,7 +853,7 @@ fflag     = "nofp" | "fenv" | "nullinvalid" | "noreturn" | "local" | "exposure"
 slotdecl  = "slot" SLOT "size" INT "align" INT [ "hint" INT ] { "param" | "exposed" | "pinned" | "early" } NL .
 block     = BLOCK [ "(" bp { "," bp } ")" ] { bflag } ":" NL { instr NL } term NL .
 bp        = VALUE ":" TYPE .
-bflag     = "loop" | "addr" | "cold" | "lpad" .
+bflag     = "loop" | "addr" | "cold" | "lpad" | "short" .
 instr     = [ VALUE ":" TYPE "=" ] OP [ "." suffix ] [ operands ] { iflag } .
             (* a constant op (`iconst`, `fconst`, `symaddr`, `slotaddr`, `labeladdr`) written as an
                instruction, `v7:i32 = iconst 5`, names a constant of the constant region as written:
@@ -794,6 +866,9 @@ const     = INT | FLOAT | SYM [ addend ] | SLOT [ addend ] | "&" BLOCK .
 iflag     = "nsw" | "nuw" | "exact" | "nz" | "volatile" | "align" INT | "tag" INT
           | "noreturn" | "pure" | "const" | "musttail" | "likely" | "unlikely" | "finite" .
 ```
+
+`short` on a loop's header is a hint, no semantics: the loop runs few rounds, what a loop of several
+rounds at a time (`vectorize`, `unroll-counted`) leaves over, so unrolling it gains nothing.
 
 A `call musttail` (C's `musttail`) is lowered as the frame's end and a jump to the callee: nothing
 after it in its block runs. Its arguments are in registers and none points into the frame; a lowering
@@ -1006,6 +1081,11 @@ change is inconclusive).
   from the seed, the callee's name, the arguments and, unless the call is
   `pure` or `const`, how many calls came before.  A call that is not `pure`
   or `const` is logged with its arguments; a `noreturn` one ends the run.
+  With `--own-calls` (`RunOptions::runs_itself`) a call of the function to itself runs
+  it instead, at most 200 deep, each activation with slots of its own, where its
+  arguments and its result are in registers.
+- `virtest --equiv` takes every NaN that arithmetic makes for the same one
+  (`RunOptions::one_nan`), since 7.4.2 leaves its sign and payload open.
 - Memory is one 64-bit space of 4 KiB pages.  Each slot is an object of its
   own (an access outside `[0, size)` is UB; bytes nobody wrote are drawn from
   the seed), each `alloca` too (at most 1 MiB).  Everything else, symbols
@@ -1026,79 +1106,38 @@ change is inconclusive).
   under `nullinvalid`.
 - `unsupported`: `asm`, `asmgoto`, `va_start`, `va_arg`, `setjmp`,
   `longjmp`, `frameaddr`, `retaddr`, `fpcontrol`, `debugtrap`, `htrunc`, the
-  exception instructions (8.8), `x86`, `x86dot`, `x86gather`, `x87`, and the
-  256- and 512-bit vector types.
+  exception instructions (8.8), `x86`, `x86dot`, `x86gather`, `x86gathermask`, `x87`, the
+  512-bit vector type, and of the 256-bit one all but `load`, `store`, `vjoin`,
+  `vhalf` and block parameters.
 - The step limit defaults to 10^6.
 
-`vtest suite vir-run-check` checks it against compiled code: every suite
+`vtest vir-run-check` checks it against compiled code: every suite
 function it runs without `outside`, `addresses` or `unwritten` is called
 natively with the same arguments and must return the same bits.
 
 ## 14. Passes
 
 Every pass takes a canonical, verified function and returns one that is a
-refinement of it, in canonical form. This section first says what exists
-(14.0); 14.1-14.5 are the target list of passes on VIR itself, not code.
+refinement of it, in canonical form.
 
-14.0 **What exists** (`doc/quality/DESIGN-vir-optimizer.md` has the design).
+14.1 A pass is a row of the registry (`src/vir/pass-list.cpp`) and a file in
+`src/vir/pass/`, or in `src/arch/<cpu>/vir/` when it is about one target's
+opcodes.  Its interface is `include/vir/pass.h`: it sees the function and the
+context, returns whether it changed the function, and uses the thread's scratch
+memory only.  Its row says which analyses it needs and which stay valid
+(`keeps`); `-fvir-passes=analyses` and `verify` compute each analysis `keeps`
+claims again and report a stale one by the pass's name.
 
-- *The builders* make VIR directly: for C `src/codegen/vir/` from the
-  walker, for C++ `codegen::gen::FunctionBuilder`
-  (`src/codegen/gen/function-builder.cpp`); every pass in its
-  table (`pass-table.cpp`) is a pass on VIR.
-- *Passes on VIR* are `vir_pass_info` rows of the registry
-  (`src/include/vir/pass.h`, `src/vir/pass-list.cpp`; one pass per file, to
-  go in `src/vir/pass/`), each `bool run(vir_fn *f, vir_pass_context *ctx)`: it gets
-  a canonical, verified function in the thread's `vir_ctx`, sees only `f` and
-  the context (the unit when `virtest` runs it, a budget for fixed points,
-  the `changes` it adds the instructions it rewrote or removed to), returns
-  whether it changed `f`, and uses no memory but the thread's scratch
-  (`f->tmp`, `vir_ctx.aux`, `bs[]`, 22.2). A pass that only rewrites operands
-  and turns instructions into `nop` ends with `vir_function_compact(f)`
-  (drops the nops and the constants nothing uses, in place, keeping
-  `f->valid`); one that edits blocks or edges ends with `vir_canon`. Its row
-  says which analyses it needs and which stay valid (`keeps`); with
-  `-fvir-passes=analyses`, `virtest` and `-fvir-passes=verify` compute
-  each analysis `keeps` claims again after the pass and report a stale one by
-  the pass's name. The registry has the pass `compact` (`vir_function_compact`)
-  for now. The `-O2` order is the builder's table, which has one row per VIR
-  pass after `canon` (`-fvir-passes` names them like the others; a row may
-  be off by default and asked for with `+NAME`).
-- A pass is tested by `virtest` on `.vir` files (16, 17.1).
+14.2 A pass that only rewrites operands and turns instructions into `nop` ends
+with `vir_function_compact` (`vir/compact.cpp`).  One that edits blocks or edges
+goes through the editing layer (`include/vir/edit.h`), which ends in `vir_canon`.
 
-The target order at `-O2` of the passes on VIR is `simplify`, `gvn`, `mem`,
-`simplify`, `dce` (14.1-14.5).
+14.3 The order, and the level each pass starts at, is the compiler's pass table
+(`codegen/vir/pass-table.cpp`); OPTIMIZATION.md describes it.  `virtest --passes`
+runs any list of them on a `.vir` file.
 
-14.1 **Append-time folding** (part of the builder and of every pass that
-creates instructions, `vir_emit`): an instruction with effects P whose value
-operands are all constants is replaced by its constant, except: a NaN result;
-anything with a UB flag whose condition holds. Identities applied: `x+0`,
-`x-0`, `x*1`, `x*0`, `x&x`, `x|x`, `x^x`, `x&0`, `x|0`, `x^0`, shifts by 0,
-`ext` of a value already known to fit, `trunc(ext)`, `select` on a constant or
-with equal arms, `icmp` of a value with itself, `ptradd p, 0`, `ptradd` of a
-`slotaddr`/`symaddr` and a constant (folded into the addend). Then a
-per-block hash gives each P instruction one definition per block.
-
-14.2 **simplify:** removes a block parameter all of whose arguments are the
-same value or the parameter itself; folds `brif`/`switch`/`ibr` on constants;
-removes unreachable blocks; merges a block with its only predecessor when that
-predecessor ends in `br` to it; re-runs 14.1 on changed users. Budget: each
-instruction is revisited at most 4 times.
-
-14.3 **gvn:** one walk over the dominator tree with a scoped hash table;
-effects P only; replaces by the dominating equal instruction (10.2). Keys
-include `fl`; when two instructions differ only in UB flags the survivor keeps
-the intersection.
-
-14.4 **mem:** computes `VS_EXPOSED` (6.4); per block, then across blocks with
-a single predecessor chain, forwards stored values to loads and removes
-overwritten and unread stores (10.2, 10.3). No memory SSA in 1.0.
-
-14.5 **dce:** removes unused removable instructions (10.2) to a fixpoint by
-worklist; removes unused block parameters with their arguments.
-
-14.6 `vir_canon`, `vir_cfg` (predecessors), `vir_dom` (immediate dominators,
-Cooper-Harvey-Kennedy), `vir_uses` are utilities, not passes.
+14.4 Every pass has tests in the text form and is compared with the interpreter
+(13.9); PLAN-vir-passes.md has the rules for a new one.
 
 ## 15. Register allocation and lowering
 
@@ -1164,8 +1203,7 @@ computes it from the block order.
 Algorithm: a backward sweep builds liveness and next-use chains (15.5); a
 forward sweep over the blocks assigns registers greedily, follows hints, and
 when no register is free evicts the value whose next use is farthest (15.6).
-There are no live intervals, no interference graph and no fixed point. The
-reasons and sources are in `RESEARCH-regalloc.md`.
+There are no live intervals, no interference graph and no fixed point.
 
 15.3 **Lowering** walks the blocks once and calls the target's operations with
 the assigned registers, by the protocol in X7, applying the edits before the
@@ -1286,17 +1324,24 @@ distance a constant goes first. Evicting writes no code: it gives `v` a slot
 if it has none and clears the register. A value with a slot is stored once,
 after its definition (15.3), so its slot is current wherever it is live.
 Stores are otherwise placed where a value first leaves its register; after the
-sweep, a value with such a store (an eviction's or an edge's) deeper in loops
-than its definition is stored after its definition instead, and its other
-stores go.
+sweep, the stores of a value (an eviction's or an edge's) that are deeper in
+loops than its definition become one, at the end of the nearest block that
+dominates them all and is in no loop but the definition's; stores behind that
+block go. When it is the definition's own block (or the value is in no register
+at its end), the value is stored after its definition and every other store
+goes.
 
 A slot is shared with an earlier value of the same size class whose linear
 range ended before `v`'s definition (bounded probe of a free list).
 
-At a loop header, when the loop's largest `W` (recorded by sweep 5, the loops
-inside included; it counts the values live through the loop) exceeds the
-class's registers, that many values of the entry state without a use before
-the loop's end leave it (they get a slot). In the other direction, a live-in
+At a loop header, values of the entry state that the loop does not read on
+each round leave it (they get a slot), as many as the loop needs room for: its
+need is its largest `W` (recorded by sweep 5, the loops inside included)
+without the values that only pass through it, at least its parameters and the
+live-in values it reads, and two for temporaries. Those already in their slots
+go first, then the one read last. In a loop with a call outside `VB_COLD`
+blocks, and in linear mode, all of them go when at most two registers are
+free, those in slots always. In the other direction, a live-in
 value that reaches the header in its slot and has a use before the loop's end
 takes a register in the entry state, soonest use first (at most 16), so the
 edges into the loop load it once instead of the body on every round. It does
@@ -1304,7 +1349,7 @@ so while the registers in use, plus the loop's largest `W` beyond the values
 live at the header, plus one, stay below the class's registers; in a loop
 with a call outside `VB_COLD` blocks only callee-saved registers count and
 are taken. Constants are not taken in this way: measured on sqlite it made
-more rematerializations on the edges than it saved (PLAN-vir.md). At a call
+more rematerializations on the edges than it saved. At a call
 every value in a caller-saved register that is live after it is evicted.
 
 15.7 **Hints.** `hint[v]` is a register or a value whose register `v` should
@@ -1321,18 +1366,24 @@ stored and loaded). A hint is taken only when the register is free.
 15.8 **Blocks and edges.** A block with one predecessor starts from that
 predecessor's end state without the values that are not live in. A block with
 several starts from the end state of one already visited predecessor: the one
-with the most live-in values in registers, then the deepest loop, then
+in the deepest loop (none counts as deeper than the block itself: the way out
+of a loop is taken once), then with the most live-in values in registers, then
 not `VB_COLD`, then the preceding block; that edge needs no moves unless the
 block has parameters. A block with no earlier predecessor (irreducible) starts
 like a `VB_ADDR` block. Every other edge gets a parallel move
 that produces the entry state: a move for a value in another register, a
 reload for a value only in its slot, nothing for a value the entry state has
 in its slot; block arguments are part of the same parallel move. A move whose
-source is neither in a register nor has a slot is omitted (15.5). A `VB_ADDR`
+source is neither in a register nor has a slot is omitted (15.5). A landing pad's
+edges come from invokes and carry no moves (8.8): a value is in a register at
+its entry only when every one of those invokes leaves it in that register, and
+otherwise is in its slot, stored at its definition; so is every value when one
+of the invokes is laid out behind the pad. A `VB_ADDR`
 block starts with every live-in value in its slot and none in a register. A
 cycle is broken with a free register (one the target's entry state does not
-use), else an exchange of two registers, else the scratch register (a cycle
-through a slot); a move an exchange already did is dropped.
+use), else, when it is of two registers, an exchange of them, else the scratch
+register once (a longer cycle, or one through a slot); a move an exchange
+already did is dropped.
 
 **Webs.** A block parameter and its `br` arguments (not constants) are one
 variable, a web (union-find). Two webs are not joined when both have a
@@ -1348,7 +1399,8 @@ members a member's loop ranges cover leave too. The members that stay share:
   to cross a call;
 - the parameter's entry: a web parameter that crosses a call and is not used
   before one (`CALLFIRST`), or is only passed on to the block's `br`, enters in
-  the web's slot. One that is only passed on to a loop header's parameter
+  the web's slot. Inside a loop it keeps the register it is hinted to when
+  that is free and its own block does not call: the paths that do call store it. One that is only passed on to a loop header's parameter
   already placed takes that parameter's place, register or slot.
 On the edge, an argument stored in the web's slot needs no move to a parameter
 that enters in it. Effect on `sqlite3VdbeExec` (1664 functions of sqlite3.c
@@ -1390,6 +1442,24 @@ values in caller-saved registers that live across a call move to free
 callee-saved ones, by edits before S's first instruction. The output names S
 (`spoint`); the lowering places the prologue there and decides, from the code it
 produced, whether the blocks in front can run without the frame.
+With `shrink_spills` (x86-64) S is looked for again when the values are placed: a block that
+reloads, spills or writes a callee-saved register, or has an edge that does, needs the frame
+too, so a function without calls gets a save point, and one whose S did not cover its
+spills a wider one.
+
+15.13 **Copies the target does not make.**  Before allocation a lowering may let the readers of
+a value that is another one's register read that one: arm64 for `i2p` and `p2i`, x86-64 from
+`-O1` for a `bitcast` between vectors and for lane 0 of a vector that `fadd`, `fsub`, `fmul` or
+`fdiv` reads, and for the low half of an `i64` that 32-bit arithmetic or a compare reads.  The
+types no longer fit then, so an instruction whose lowering takes its width from an operand's type
+(a store) has to keep a scalar one, and such an `icmp` is marked `VirInsnFlagLowHalf`.
+
+15.14 **Reloads that die.**  The allocator leaves a reloaded value in its register as long as
+nothing else wants that, mostly for no reader.  `vir::dying_reloads_mark(f, out)` sets `dies` on
+each reload whose register nothing reads after the instruction it stands before, in the block or
+over an edge; x86-64 then reads the slot in that instruction (`cmp 8(%rsp), %eax`).
+A `switch` reads its selector more than once, so its reload is never one; nor is one that a cast
+hands on in the same register, as the cast may be no instruction.
 
 15.11 **Checking.** `vir_alloc_check(f, regs, out, msg)` walks the function
 forward with the allocator's output, tracking which value each register and
@@ -1403,7 +1473,7 @@ a swap is only on a commutative instruction, block parameters at edges, and
 that every callee-saved register written is in the reported set. It runs
 after allocation whenever the verifier does (section 12), and `fuzz-vir` runs
 the allocator with a random number of registers. `viralloc` and
-`ctest -R vir-alloc` run it on a synthetic target (any number of registers,
+`vtest --tests -R vir-alloc` run it on a synthetic target (any number of registers,
 x86-like constraints) until V2 brings real input.
 
 ## 16. Tools
@@ -1412,7 +1482,7 @@ x86-like constraints) until V2 brings real input.
 |---|---|
 | `virtest [--no-verify] [--bless] [--passes A,B,...] FILE` | Parse, run the passes named in the file (`canon` and the registry's, 14.0) or by `--passes` (which overrides the file), verify before the first registry pass and after each pass (`@f bN.I: after PASS: RULE: message`; the first failure stops that function), print, and parse and print the result again (11.1); `--equiv` adds 13.9 (with the interpreter); `--bless` rewrites the expected output |
 | `virrun FILE` | Section 13 (not implemented) |
-| `vtest suite vir` | Generated integer and control-flow units; `vtest suite vir` checks that they verify and round-trip |
+| `vtest vir` | Generated integer and control-flow units; `vtest vir` checks that they verify and round-trip |
 | `v++ -fvir-dump=...` | 11.7 |
 | `src/test/fuzz/fuzz-vir` (not implemented) | libFuzzer over the parser, verifier, passes and interpreter: parse must not crash; a verified function must stay verified and equivalent after each pass |
 
@@ -1448,7 +1518,8 @@ dominator tree (`; dom @f bN idom bM pre P post Q`) as comments. `PASSES:`
 lists `canon` and the names of the registry's passes, run in that order on
 every function; `CHANGES: yes` appends, per registry pass and function,
 `; pass NAME @f: changed, N instructions` or `; pass NAME @f: unchanged`, so
-that a test can say that nothing changed. `RUN:` runs each `@f ARG...` in
+that a test can say that nothing changed; `CHANGES: no` is an error when the
+last pass changes a function. `RUN:` runs each `@f ARG...` in
 the interpreter (section 13; ARG an integer, a float piece's bits) after the
 passes and appends its status and log as comments; `EQUIV:` runs each before
 and after the passes and fails when the logs differ and the run before was
@@ -1457,8 +1528,8 @@ not UB.  The interpreter's own tests are `test/vir/interpret/`. The tests of a p
 `keep-*.vir` (inputs it must not). The tests
 under `test/vir/bad/` must make `virtest` exit with status 1; a file named
 `bad/RULE-name.vir` (`RULE` a rule of section 12) must produce failures of
-exactly that rule. `vtest suite vir -j 6` runs them all; `--bless -k PATTERN`
-rewrites expectations; `vtest suite vir-mutate` (`VTEST_MUTANTS=N`) runs random mutants of the
+exactly that rule. `vtest vir -j 6` runs them all; `--bless -k PATTERN`
+rewrites expectations (not a fixture in diff form: edit its `+` lines); `vtest vir-mutate` (`VTEST_MUTANTS=N`) runs random mutants of the
 units and requires that `virtest` never crashes.
 
 17.2 Required test sets before a step is done:
@@ -1471,7 +1542,7 @@ units and requires that `virtest` never crashes.
   condition in 10.2 that the pass uses.
 
 17.3 End-to-end checks are the existing C suites at `-O2` and `-O3`
-(`src/scripts/vcc-ctests.py -O3`; `PLAN-vir.md`, steps V2-V7).
+(`vtest vcc -O 3`).
 
 ## 18. Limits
 
@@ -1486,268 +1557,23 @@ units and requires that `virtest` never crashes.
 | `switch` cases | 2^20 (the walker's `WK_MAXCASE`) |
 | Loop depth | Saturates at 65,535 |
 
-## 19. Integration with the walker
+## 19. Who builds VIR
 
-Read against `origin/main` on 2026-11-11 (`codegen/walk/walk.h`, `expr.c`,
-`stmt.c`; `arch/x64/codegen/lower.c`, `locals.c`, `abi.c`, `asm.c`). File and
-function names below are from that tree. Each item states what the code does
-today, what VIR needs, and the smallest change that gives it.
+19.1 **C**: the AST walker (`codegen/walk/`) calls its target through one
+interface (`codegen/walk/proto.h`, `target.h`), and the VIR builder
+(`codegen/vir/`, functions `virbuild_*`) is the only target there is.
 
-Summary:
+19.2 **X3, locals as variables.**  A scalar local whose address is not taken is
+a variable of the builder (an lvalue kind of its own, no address); the others are
+slots.  `promote` later turns slots into values.
 
-| # | Subject | Change outside `vir/` | First needed |
-|---|---|---|---|
-| X1 | A second instantiation of the walker | A symbol-prefix mechanism for `codegen/walk/` | V2 |
-| X2 | Slot identity | One notification per frame allocation | V2 |
-| X3 | Locals as variables | A new `lval` kind | V2 |
-| X4 | Calls and parameters | None for building; two new target operations for good code | V4 |
-| X5 | `switch` | None: the walker's lowering is kept | — |
-| X6 | Inline assembly | Split `x64_asm` into planning and emission | its own step |
-| X7 | Result registers | A hint operation and a table of fixed registers | V4 |
-| X8 | Deciding whether to build VIR | A check before the walk; walks must be repeatable | V2 |
-| X9 | 8-bit register numbers | None: VIR uses a bounded pool of names | V2 |
+19.3 **C++**: the front ends call `codegen::gen::FunctionBuilder`
+(`codegen/gen/`) directly: operations on `codegen::Value{id, type}`, labels,
+places.  There is no AST in between.
 
-### X1. A second instantiation of the walker
-
-**Today.** `walk.h` has `#define LO(name) x64_##name`. The walker's own
-functions are `wk_*`, `VPRIV` (static in the unity TU, external with
-`make VCC_UNITY=`). `codegen/tu.c:do_item` picks `wk_function` for x86. Apart
-from `x64_ecx_free` (`stmt.c:48`) the walker names no x86 function.
-
-**Needed.** The same source compiled twice in one program: once with `LO` as
-`x64_`, once as `vir_`, with distinct `wk_*` names, in both the unity and the
-file-by-file build.
-
-**Change (landed).** A generated header `codegen/walk/prefix.h` that, when
-`WK_PREFIX` is defined, maps every `wk_*` function the walker defines (130
-names) to `WK_PREFIX` followed by the name, and `LO(name)` to `LO_PREFIX`
-followed by the name. The paste needs two macro levels (`WK_PASTE`,
-`LO_PASTE`), otherwise the prefix macro is not expanded. `walk.h` includes
-`prefix.h` before `emitimpl.h`, because `emitimpl.h` declares
-`wk_switch_values`. `stmt.c` named `x64_ecx_free` outside `LO()`; it is
-`LO(ecx_free)` now. `src/tools/gen-walkprefix.py [--check]` regenerates the header
-from the definitions (as `gen-diagids.py` does for diagnostics). The VIR
-instantiation is one more file, `codegen/vir/walk.c`, that sets the two prefixes
-and includes `walk/*.c`. It must be its own translation unit, not part of the
-`emit` unity TU: the walker files share types, macros and file-scope names
-that a second inclusion in one TU would redefine (the mechanism was checked
-only file by file, with `-DWK_PREFIX=vw_ -DLO_PREFIX=vw_`). This is the mechanism the arm64 move needs as well (PLAN-x86,
-layer 2), so it is built once. Shared state (`wkst`, `ecx`) is not duplicated:
-only one walker runs for a function at a time.
-
-### X2. Slot identity
-
-**Today.** `wk_pslot` (`stmt.c:110`) bumps `foff` and returns a frame offset.
-`wk_slot` (`stmt.c:85`) reuses a free temporary slot of the same size and
-alignment; `wk_local` (`expr.c:167`) does the same for locals of inline
-copies. The target only ever sees `lval{L_FRAME, off}`. So the same offset
-means different objects at different times, and nothing tells the target when.
-
-**Needed.** Section 6 treats slots as objects (3.3, 6.8). The shared cell
-analysis has the same requirement: `codegen/rec/slots.h` says allocation
-identities "must survive stack-offset reuse".
-
-**Change.** One call each time an offset is handed out, fresh or reused:
-`LO(slot)(e, off, size, align, kind)` from `wk_pslot`, both reuse paths of
-`wk_slot`, and `wk_local`; `kind` is temporary, local, parameter or
-whole-function (`WK_SLOT_TEMP`, `_LOCAL`, `_PARAM`, `_FUNC` in `walk.h`).
-`wk_pslot_kind` is `wk_pslot` with a kind, so a hand-out through
-`wk_slot` or `wk_local` is notified once. The static helper `x64_slot` in
-`arch/x64/codegen/fp.c` was renamed `x64_tmpslot` to free the name. `x64_slot`
-does nothing today (landed) (and can feed `em_slot_*` ids
-when OPT5 wants them). `vir_slot` creates a `vir_slot` with `hint = off` and
-makes it the current object for that offset range; a later `L_FRAME` access is
-resolved to the slot that currently owns its offset. Accesses spanning two
-slots are an internal error.
-
-### X3. Locals as variables
-
-**Today.** `LO(local)(e, s, &l)` already lets the target claim a local:
-`x64_local` (`locals.c:52`) answers with `lval{L_VREG, r}` for up to four
-selected scalars and refuses inside inline copies (`e->wk->inst`). The walker
-never looks at `L_VREG`; it passes the `lval` back to `LO(load)`/`LO(store)`.
-`lval.r` is 8 bits.
-
-**Needed.** Every scalar local without `lnoreg` as an SSA variable, including
-those of inline copies, with no limit of 256.
-
-**Change.** A new kind `L_VAR` in `emitimpl.h`'s `lval` (landed; `x64_load`,
-`x64_store` and `x64_laddr` fail with an internal error on it), with the variable
-number in the existing 32-bit `ref` field. `vir_local` returns it for an
-eligible local, keyed by (symbol, inline instance) so recursive expansion
-gets separate variables. `vir_load`/`vir_store` on `L_VAR` read and write the
-variable (Braun: per-block current definition, block parameters at joins).
-`LO(laddr)` on `L_VAR` is an internal error, as it is for `L_VREG` today;
-`lnoreg` guarantees it does not happen. Eligibility is the existing shared
-rule (`em_select_locals`' type and escape tests in `codegen/opt/locals.c`)
-without the top-K limit. No walker source changes beyond the enum.
-
-### X4. Calls and parameters
-
-**Today.** `wk_argslot` (`expr.c:1990`) stores every argument into a fresh
-8-byte-word frame slot; `LO(call)` receives `wkarg[]` with those slots and
-loads the argument registers itself. `LO(params)` (`abi.c:571`) moves incoming
-registers to slots, or to the home `LO(local)` chose. A record result is
-received in a slot. Because arguments wait in slots, no temporary is live
-across a call.
-
-**Building needs no change.** `vir_store` keeps, per block, the value last
-stored to each frame range. `vir_call` reads each piece through that table and
-gets the SSA value directly; when a label intervened it emits a `load` and the
-`mem` pass forwards it. The stores to the argument slots become dead (the slot
-is not exposed) and `mem` removes them. A memory-class argument passes its
-slot's address (`VG_MEM`). The signature (section 9) is filled from the
-`wkarg` array: `n`, `cls[]`, `mem`, `size`, `align`, `unnamed`. An argument
-with `x87`, `vector` or `wide_record` set makes the function ineligible in 1.0.
-
-**Lowering needs two operations** to keep values in registers at calls:
-- `LO(callv)(e, ref, fn, a, n, variadic, r, rt, const val *pieces)`: as
-  `LO(call)`, but each register-class piece is a `val` (register or constant)
-  instead of a word in `a[i].slot`; the target performs the parallel move into
-  its argument registers.
-- `LO(paramv)(e, a, n, r, variadic, const uint8_t *home)`: as `LO(params)`,
-  with the register each incoming piece must end up in (or none: leave it in
-  its slot).
-
-Until they exist (V2, V3) lowering stores to slots and calls `LO(call)` and
-`LO(params)` unchanged, which is correct and slow.
-
-### X5. `switch`
-
-**Today.** `wk_switch` (`stmt.c:626`) picks a strategy with
-`em_switch_strategy` and emits it through ordinary operations: a compare tree
-(`LO(cmpbr)`), a bit-set test (`LO(switch_bitset)`), or a value table. The
-target never sees a switch.
-
-**Decision.** Keep that. The 1.0 builder therefore never produces the
-`switch` terminator; it sees `brif` trees, and `vir_switch_bitset` expands the
-recipe into `sub`, `lshr`, `and`, `brif`. The `switch` instruction stays in
-the format, verifier, interpreter and `virtest` so that a later walker hook
-(`LO(switch)` with the sorted case list) needs no format change. 15.4's
-reference to `codegen/opt/switch.c` applies from then.
-
-### X6. Inline assembly
-
-**Today.** `LO(asm)(e, n)` gets the AST node. `x64_asm` (`asm.c:214`, about
-600 lines) does everything in one function: chooses a constraint alternative,
-evaluates the operand expressions by calling back into the walker, places
-values in registers and slots (`xopnd`), substitutes the template, emits the
-raw text record, stores outputs, and handles `asm goto` edges. An empty asm
-with only `memory`/`cc` clobbers is `LO(barrier)`.
-
-**Needed.** For VIR the operands must be values before the template is
-emitted, and registers must come from the allocator (8.6, 15.2).
-
-**Change.** Split `x64_asm` in two, with a target-neutral description between
-them:
-
-```c
-typedef struct em_asmop {
-	uint8_t kind;		/* register, memory, immediate */
-	uint8_t dir;		/* in, out, inout */
-	uint8_t cls;		/* integer or float register class */
-	uint8_t size;
-	int16_t fixed;		/* a specific register the constraint names, -1 none */
-	int8_t tied;		/* the output an input shares a register with, -1 none */
-	uint32_t expr;		/* the operand's AST node */
-	qty t;
-} em_asmop;
-bool LO(asm_plan)(ecx *e, uint32_t n, em_asmop *ops, uint64_t *clobber, bool *memory);
-void LO(asm_emit)(ecx *e, uint32_t n, const em_asmop *ops, const val *in, val *out, const uint32_t *labels);
-```
-
-`asm_plan` selects the alternative and classifies; the walker (not the
-target) evaluates the operand expressions; `asm_emit` substitutes and emits
-with the registers it is given. `x64_asm` becomes plan, evaluate, emit in
-sequence with unchanged output, which `src/scripts/vas-corpus.py` and the kernel
-objects check. `vir_asm` records the plan as an `asm`/`asmgoto` instruction.
-
-**Scope.** This is the largest change outside `vir/`, and it touches code the
-x86 kernel build depends on. It is its own step after register allocation.
-Until then `LO(barrier)` is supported and any other asm makes the function
-ineligible (`asm_unsupported`).
-
-### X7. Result registers
-
-**Today.** x86 operations are destructive on physical registers:
-`x64_bin` (`lower.c:432`) brings `a` into a register, emits
-`op ra, ra, rb`, frees `rb` and returns `a`. Operations that need a new
-register take the first free one in a fixed order (`x64_treg`, `lower.c:139`)
-from the `live` mask. Shifts, division, `rep movs` and compare-exchange use
-specific registers.
-
-**Needed.** After allocation every VIR value has a register; lowering must get
-each result there without a copy per instruction, and the target's own scratch
-registers must not hold a live value.
-
-**Protocol** (no change to existing operations):
-1. Before each instruction lowering sets the target's `live` mask to the
-   registers holding values live across it (`tkeep`/`tfree`).
-2. For an operation that returns its first operand's register: if the result
-   register differs from that operand's, lowering emits `LO(mov)` into the
-   result register first and passes that. The allocator hints the result to
-   the first operand's register when the operand dies here, so the move is
-   usually absent.
-3. For an operation that allocates its result, lowering calls
-   `LO(prefer)(e, r)` first: the next `treg`/`ftreg` returns `r` if it is
-   free.
-4. If the returned register is still not the assigned one, lowering emits
-   `LO(mov)` and frees the other. `codegen/rec/copies.c` removes what remains.
-
-**Changes.** `LO(prefer)` (a few lines per target), and a table the allocator
-reads through `vir_regs.fixed` (15.1): per operation and width, the registers
-it writes or requires (x86: variable shifts `rcx`; division `rax`, `rdx`;
-`copy`/`zero` `rdi`, `rsi`, `rcx`; compare-exchange `rax`; calls the
-caller-saved set). The allocator keeps values that live across such an
-instruction out of those registers and leaves two integer registers and one
-float register unallocated as scratch.
-
-### X8. Deciding whether to build VIR
-
-**Today.** A walk has side effects in the emitter (`note_ref`, the asm serial
-`e->asmk`, known-value state) and no restart path: `efatal` jumps to
-`e->bail` and the function is dropped.
-
-**Needed.** A function that VIR cannot handle must come out exactly as it
-does without VIR.
-
-**Change.** Eligibility is decided before any walk, by `vir_eligible(e, s)`,
-from the AST and the prepass tables: a scan of the body for the node kinds and
-types listed in 1.3 and 16 (asm other than a barrier, `setjmp`-like callees,
-`alloca`/VLA, wide integers, `long double`, vectors, record arguments the
-target passes specially). If it says no, `wk_function` runs as today. If it
-says yes, the VIR walker runs and must succeed; a failure after that point is
-an internal compiler error in development builds, and in release builds falls
-back by walking again with the real target. That fallback requires the
-walker's emitter side effects to be repeatable; `-fvir-stats` counts such
-late failures and the target is zero.
-
-### X9. 8-bit register numbers
-
-**Today.** `val.r`, `val.r2` and `lval.r` are `uint8_t`, and the walker casts
-`treg` results to it.
-
-**Decision.** No change. The VIR target hands out names from a pool: 0-191
-integer, 192-254 float, 255 none. A name is a variable for SSA construction
-(`mov`, `ext` and reuse after `tfree` redefine it). The walker holds few
-temporaries at once, so the pool does not run out in practice; if it does the
-function fails with `too_large` (X8). `vir_nfree` reports the free count, so
-the walker's "wait in a slot" paths (`wk_short`, `expr.c:1227`) are not taken.
-Locals do not use these names (X3).
-
-### What VIR's implementation of `LO` consists of
-
-Of the 69 operations the walker calls, by how VIR handles them:
-
-| Handling | Operations |
-|---|---|
-| One instruction, or a constant | `bin un cmp ext mov toreg fconst fbin fneg fsqrt fcmp cvt fbits umulhi smulhi bitop atomic tlsaddr frame trap barrier copy zero laddr load store va_start va_arg` |
-| Control flow | `label jump cmpbr brz jumpr named ret retrec` |
-| Bookkeeping only | `treg ftreg tfree tkeep nfree nffree dbgrow begin locals_begin local finish slot` |
-| Signatures and calls | `classify call params` (the real target classifies) |
-| Expanded into several instructions | `switch_bitset root4 pcmpstr` |
-| Answered by the real target | `ldmem i128mem` |
-| Function not eligible in 1.0 | `wconst wbitint wbin wun wcmp wcvt bigconst bigbin bigcmp bigcvt alloca spget spset setjmp longjmp tail_return asm` |
+19.4 Both build into the same per-thread arrays; what VIR cannot express makes
+the attempt fail with a reason (`codegen/vir/failure.h`), it is tried once more
+with fewer locals promoted, and then it is an error.
 
 ## 20. Open issues
 
@@ -1758,7 +1584,7 @@ Of the 69 operations the walker calls, by how VIR handles them:
 | O3 | `f2s`/`f2u` out of range as immediate UB differs from "defined by default" | Keep: no build flag defines it in C either |
 | O4 | Bit-field extract and insert as dedicated ops (arm64 `ubfx`/`bfi`) | Not in 1.0; lowering matches shift-and-mask pairs |
 | O5 | Atomic orderings other than sequentially consistent | Three flag bits reserved when the walker passes an ordering |
-| O6 | A binary on-disk form for vccd's cache | After 1.0; the arrays are already position-independent |
+| O6 | A binary on-disk form for a cache | After 1.0; the arrays are already position-independent |
 | O7 | The alias tag field on `load`/`store` | Defined in 7.2 (type-based alias class; 0 any), since `hoist-loop-loads` uses it; the interpreter does not check it yet |
 
 ### 20.1 Not yet proven
@@ -1768,42 +1594,42 @@ now than after more passes rely on it.
 
 | # | Choice | What is unproven | Next step |
 |---|---|---|---|
-| P1 | UB flags are immediate UB and are cleared when an instruction moves (R2), instead of poison | Speculation loses `NSW` and the like, which stronger loop optimizations use. No audit has checked that the passes in `codegen/vir/` clear the flags | Audit the passes; reconsider when an optimization is blocked by it |
+| P1 | UB flags are immediate UB and are cleared when an instruction moves (R2), instead of poison | Speculation loses `NSW` and the like, which stronger loop optimizations use. The 2026-12-24 review read sixteen passes for it and found none that forgets | Read the rest; reconsider when an optimization is blocked by it |
 | P2 | The interpreter is the specification and precedes the first pass (R7) | Partly followed: passes existed before it; since 2026-12-07 `vir::run` executes one function (13.10) and checks the UB rules, not provenance (6.5) | Provenance per pointer value, data items, whole units (13.2) |
 | P3 | One alias rule, type tags as a reserved field (R5, O7) | Whether the field is enough once type-based aliasing is wanted | Tags are defined (7.2) and used by `hoist-loop-loads`; the interpreter's check (a store of one tag changing bytes a load of another tag read) is not written |
 | P4 | Atomics are sequentially consistent only (O5) | Weaker orderings are reserved bits with no semantics | Define them when the walker passes an ordering |
-| P5 | Optimizations on VIR itself (14) | The passes are in `src/vir/pass/`; the refinement rules of 10 are only partly tested pass by pass | Port one row at a time (`quality/DESIGN-vir-optimizer.md`) |
+| P5 | The refinement rules of 10 | Tested pass by pass on drawn inputs (`vtest vir-equiv`), which is a test and not a proof | A formal check of the simplifier's rules, after the C++ work |
 
 ## 21. Traceability
 
-| Research rule | Sections |
+| Rule | Sections |
 |---|---|
-| R1 no undef/poison | 5.1, 6.1, 13.5 |
-| R2 flags are immediate UB | 7.2, 10.2 |
-| R3 pointers and exposure | 4.3, 6.3-6.7 |
-| R4 slots, no lifetime markers | 3.3, 6.8, 6.9 |
-| R5 one alias rule, tags as a field | 6.5, 10.3, O7 |
-| R6 effects per opcode | 7.3, 10.2 |
-| R7 interpreter as specification | 13 |
-| R8 flat instructions, no use lists | 3.1, 3.6 |
-| R9 nothing shared between functions | 2.1, 3.4 |
-| R10 block parameters | 3.2, 8.2 |
-| R11 locations in a side array | 3.4, 11.7, 22.7 |
-| R12 two levels | 15.3 |
-| R13 SSA on the fly | X1, X3, X9 |
-| R14 fixed pass list, budgets | 10.4, 14 |
-| R15 calls carry the classification | 9 |
-| R16 asm constraints kept | 8.6, 15.2 |
-| R17 one resolution point for `__builtin_constant_p` | Resolved by the walker before VIR; no VIR instruction |
+| R1 no undef, no poison; values and memory are concrete | 5.1, 6.1, 13.5 |
+| R2 strictness is an instruction flag meaning immediate UB; moving the instruction clears it | 7.2, 10.2 |
+| R3 `ptr` is not an integer; exposure is explicit; a round trip is the pointer it began with, arithmetic on the address is not folded | 4.3, 6.3-6.7 |
+| R4 slots have scopes, not lifetime markers; slot address comparisons are not folded | 3.3, 6.8, 6.9 |
+| R5 one alias rule; type tags are a field, never metadata | 6.5, 7.2, 10.3, O7 |
+| R6 effects are a static property of the opcode, refined by callee attributes | 7.3, 10.2 |
+| R7 the interpreter is the specification | 13 |
+| R8 flat 16-byte instructions, 32-bit indices, no use lists | 3.1, 3.6 |
+| R9 nothing mutable is shared between functions | 2.1, 3.4 |
+| R10 block parameters, not phi nodes | 3.2, 8.2 |
+| R11 source locations in a side array | 3.4, 11.7, 22.7 |
+| R12 two levels: VIR and the machine records | 15.3 |
+| R13 SSA is built on the fly | 19 |
+| R14 a fixed pass list; no pass manager | 10.4, 14 |
+| R15 calls carry the function type; the target classifies | 9 |
+| R16 inline asm keeps its constraints until register allocation | 8.6, 15.2 |
+| R17 `__builtin_constant_p` has one resolution point, the front end | no VIR instruction |
 | R18 `unreachable` is a trap | 8.1, 15.4 |
-| R19 explicit width, alignment, volatility | 6.10, 7.2 |
-| R20 one set of FP operations | 7.3, 7.4 |
+| R19 memory accesses have explicit width, alignment and volatility | 6.10, 7.2 |
+| R20 one set of floating-point operations plus a function flag | 7.3, 7.4 |
 
 ## 22. Performance design
 
 The format in section 3 decides what is stored; this section decides what
 building and transforming it may cost. The numbers are budgets to be measured
-in V1 and V2 with `src/scripts/vbench.py`, not results.
+in instructions (`perf stat`), not results.
 
 ### 22.1 Budgets
 
@@ -1812,9 +1638,8 @@ in V1 and V2 with `src/scripts/vbench.py`, not results.
 | Calls to `malloc`, `mmap`, `free` per function | 0 after the thread's first function | The walker and x86 lowering already work this way |
 | Bytes cleared per function | Proportional to what the function used, never to capacity | — |
 | Building, per VIR instruction (the `vir_*` operations only) | 30 ns | The arm64 emitter spends 103 ns per machine instruction in total (measured 2026-11-08) |
-| Register allocation, sweeps 5 and 6 together, per VIR instruction | 200 ns for now; the target is 60 ns (`RESEARCH-regalloc.md` 7), after code quality | 177 ns on an interpreter-shaped function, 81–83 ns on random functions (PLAN-vir V4) |
+| Register allocation, sweeps 5 and 6 together, per VIR instruction | 200 ns for now; the target is 60 ns, after code quality | 177 ns on an interpreter-shaped function, 81–83 ns on random functions |
 | Sweeps over the instruction array at `-O2`, build to lowered records | 7 | — |
-| `-O0` and `-O1` | No VIR code runs; output byte-identical | — |
 
 ### 22.2 Where the memory comes from
 
@@ -1916,13 +1741,3 @@ pipeline fuses them as above.
   needs a worklist uses `tmp` as an intrusive list.
 - **The verifier is not on this path:** it runs in test and sanitizer builds
   and under `-fvir-verify` and `-fvir-passes=verify` only (section 12).
-
-### 22.8 Measuring
-
-- V1 adds `virgen`-driven microbenchmarks to `src/scripts/vbench.py`: appends per
-  second, canon, each sweep, in instructions executed per VIR instruction.
-- From V2, `vbench.py ab emit` reports the emit phase with VIR (`-O2`)
-  against without (`-O1`), per corpus, and `-fvir-stats` prints per-sweep
-  time and the count of provisional parameters created and removed.
-- The gate from V2 on: without VIR, emit within 0.1 % of the merge
-  base; with it, the numbers go into `PLAN-vir.md` with each step.

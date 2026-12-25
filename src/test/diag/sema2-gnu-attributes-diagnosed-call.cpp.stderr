@@ -1,0 +1,7 @@
+sema2-gnu-attributes-diagnosed-call.cpp:9:5: error: vcc does not analyse a call of a function declared with 'error' or 'warning' attribute yet [ext:gnu_attributes]
+    9 |     never();
+      |     ^
+sema2-gnu-attributes-diagnosed-call.cpp:15:11: error: vcc does not analyse a call of a function declared with 'error' or 'warning' attribute yet [ext:gnu_attributes]
+   15 |     (void)twice(2);
+      |           ^
+2 errors generated.

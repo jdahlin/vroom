@@ -10,10 +10,11 @@
  *   nm           -r of lazy archive members: the symbols of the result
  *   rgrp         -r, then linking its result: the image, and the section groups -r made
  *   err          lld's whole stderr (undefined symbols), the program name aside
- *   ver          --version names LLD, as scripts/ld-version.sh wants
+ *   ver          --version names LLD, as scripts/ld-version.sh wants; --help lists the options
  * rgrp needs llvm-readelf (collection leaves those cases out without it).
  */
 #include "collect.h"
+#include "collector.h"
 #include "common/digest.h"
 #include <array>
 #include <elf.h>
@@ -186,11 +187,22 @@ char *link_render(const char *base, const char *argument)
     return text;
 }
 
-void link_probe_add(Case *c, const char *program, const char *arguments,
-                    bool script, const char *output)
+/* a probe with the program and its arguments (a command line of vlink, vobjcopy or vnm, run in process) */
+void tool_add(Test &test, const char *program, const Array<char *> &arguments,
+              ProbeFormat format, const char *expect)
+{
+    test.probe(
+        {.argv = {}, .format = format, .expectation = expect, .link = true});
+    test.probe_argument(program);
+    for (char *a : arguments)
+        test.probe_argument(a);
+}
+
+void link_add(Test &test, const char *arguments, bool script,
+              const char *output, ProbeFormat format = ProbeFormat::Stderr,
+              const char *expect = "")
 {
     Array<char *> argv;
-    argv.add() = text_dup(program);
     if (script) {
         argv.add() = text_dup("-T");
         argv.add() = text_dup("../rt/link.ld");
@@ -201,37 +213,27 @@ void link_probe_add(Case *c, const char *program, const char *arguments,
             argv.add() = word;
     argv.add() = text_dup("-o");
     argv.add() = text_dup(output);
-    Probe &p = probe_add(c, argv.v, argv.n, nullptr);
-    p.link = true;
+    tool_add(test, "vlink", argv, format, expect);
 }
 
-void tool_probe_add(Case *c, Array<char *> *argv, ProbeFormat format,
-                    const char *expect)
-{
-    Probe &p = probe_add(c, argv->v, argv->n, expect);
-    p.link = true;
-    p.format = format;
-}
-
-void objcopy_probe_add(Case *c, const char *from)
+void objcopy_add(Test &test, const char *from)
 {
     Array<char *> argv;
-    for (const char *a : {"vobjcopy", "-O", "binary"})
+    for (const char *a : {"-O", "binary"})
         argv.add() = text_dup(a);
     argv.add() = text_dup(from);
     argv.add() = text_dup("@THIRD_OBJECT@");
-    tool_probe_add(c, &argv, ProbeFormat::Stderr, nullptr);
+    tool_add(test, "vobjcopy", argv, ProbeFormat::Stderr, "");
 }
 
-void rendered_probe_add(Case *c, const char *argument, const char *expect)
+void rendered_add(Test &test, const char *argument, const char *expect)
 {
-    Array<char *> none;
-    none.add() = text_dup("vlink");
-    Probe &p = probe_add(c, none.v, 0, expect);
-    p.format = ProbeFormat::Rendered;
-    p.render = link_render;
-    p.render_argument = text_dup(argument);
-    p.verify_reads_streams = true;
+    test.probe({.argv = {"vlink"},
+                .format = ProbeFormat::Rendered,
+                .expectation = expect,
+                .render_argument = argument,
+                .verify_reads_streams = true,
+                .render = link_render});
 }
 
 void collect_vlink_opts(const Host &h, const Options &o, Collected *out)
@@ -239,6 +241,7 @@ void collect_vlink_opts(const Host &h, const Options &o, Collected *out)
     readelf_command = tool_path("llvm-readelf");
     char *directory = text_format("%s/src/test/vlink-opts", h.source_root);
     char *list = file_text(text_format("%s/cases.txt", directory), nullptr);
+    Collector collector;
     for (char *line = list; list && *line;) {
         char *end = strchr(line, '\n');
         if (end)
@@ -252,48 +255,41 @@ void collect_vlink_opts(const Host &h, const Options &o, Collected *out)
             if (!strcmp(kind, "rgrp") && !readelf_command) {
                 // dropped: needs llvm-readelf
             } else {
-                Case &c =
-                    case_add(out, "vlink-opts", name,
-                             text_format("%s/cases.txt", directory), o, true);
-                c.cwd = directory;
-                for (char *q = c.id; *q; q++)
-                    if (*q == '.')
-                        *q = '_';
+                Test &test = collector.test(name)
+                                 .source(text_format("%s/cases.txt", directory))
+                                 .directory(directory);
                 if (!strcmp(kind, "img") || !strcmp(kind, "imgmsg")) {
-                    link_probe_add(&c, "vlink", arguments, true, "@OBJECT@");
-                    objcopy_probe_add(&c, "@OBJECT@");
+                    link_add(test, arguments, true, "@OBJECT@");
+                    objcopy_add(test, "@OBJECT@");
                     const char *mode = "";
                     if (!strcmp(kind, "imgmsg"))
                         mode = "msg";
-                    rendered_probe_add(&c, mode, expect);
+                    rendered_add(test, mode, expect);
                 } else if (!strcmp(kind, "out")) {
-                    link_probe_add(&c, "vlink", arguments, true, "@OBJECT@");
-                    c.probes.v[0].format = ProbeFormat::Stdout;
-                    c.probes.v[0].expect_path = expect;
+                    link_add(test, arguments, true, "@OBJECT@",
+                             ProbeFormat::Stdout, expect);
                 } else if (!strcmp(kind, "nm")) {
-                    link_probe_add(&c, "vlink", arguments, false, "@OBJECT@");
+                    link_add(test, arguments, false, "@OBJECT@");
                     Array<char *> nm;
-                    nm.add() = text_dup("vnm");
                     nm.add() = text_dup("@OBJECT@");
-                    tool_probe_add(&c, &nm, ProbeFormat::Stdout, expect);
+                    tool_add(test, "vnm", nm, ProbeFormat::Stdout, expect);
                 } else if (!strcmp(kind, "rgrp")) {
-                    link_probe_add(&c, "vlink", text_format("-r %s", arguments),
-                                   false, "@OBJECT@");
+                    link_add(test, text_format("-r %s", arguments), false,
+                             "@OBJECT@");
                     Array<char *> second;
-                    for (const char *a : {"vlink", "-T", "../rt/link.ld",
-                                          "@OBJECT@", "-o", "@ALT_OBJECT@"})
+                    for (const char *a : {"-T", "../rt/link.ld", "@OBJECT@",
+                                          "-o", "@ALT_OBJECT@"})
                         second.add() = text_dup(a);
-                    tool_probe_add(&c, &second, ProbeFormat::Stderr, nullptr);
-                    objcopy_probe_add(&c, "@ALT_OBJECT@");
-                    rendered_probe_add(&c, "rgrp", expect);
+                    tool_add(test, "vlink", second, ProbeFormat::Stderr, "");
+                    objcopy_add(test, "@ALT_OBJECT@");
+                    rendered_add(test, "rgrp", expect);
                 } else if (!strcmp(kind, "err")) {
-                    link_probe_add(&c, "vlink", arguments, false, "@OBJECT@");
-                    c.probes.v[0].expect_path = expect;
+                    link_add(test, arguments, false, "@OBJECT@",
+                             ProbeFormat::Stderr, expect);
                 } else if (!strcmp(kind, "ver")) {
                     Array<char *> v;
-                    v.add() = text_dup("vlink");
-                    v.add() = text_dup("--version");
-                    tool_probe_add(&c, &v, ProbeFormat::Stdout, expect);
+                    v.add() = text_dup(arguments);
+                    tool_add(test, "vlink", v, ProbeFormat::Stdout, expect);
                 }
             }
         }
@@ -301,9 +297,11 @@ void collect_vlink_opts(const Host &h, const Options &o, Collected *out)
             break;
         line = end + 1;
     }
+    collector_cases("vlink-opts", collector, h, o, out);
 }
 
 Suite vlink_opts_suite = {.name = "vlink-opts",
+                          .covers = "src/ld src/test/rt src/test/vlink-opts",
                           .about = "vlink's options against ld.lld's answers, "
                                    "checked in (src/test/vlink-opts)",
                           .collect = collect_vlink_opts,

@@ -1,13 +1,13 @@
 /*
- * vtest check syntax-conformance: the C++ syntax tree against the grammar the views are generated
- * from (vtest check syntax-conformance before it).
+ * vtest --check syntax-conformance: the C++ syntax tree against the grammar the views are generated
+ * from (vtest --check syntax-conformance before it).
  *
- *   vtest check syntax-conformance [-j N] [--suites]
+ *   vtest --check syntax-conformance [-j N] [--suites]
  *
  * Runs `v++ -x c++ -fsyntax-only -fcxx-dump=syntax-conformance` on every C++ file of src/test/cxx
  * (and, with --suites, clang's test/CXX, SemaCXX and SemaTemplate from work/testsuites/llvm) and
  * fails on any child node its parent's productions do not allow, or a list nested in a list of
- * its kind: the generated accessors (syntax-views.inc, vtest gen syntax-views) read the
+ * its kind: the generated accessors (syntax-views.inc, vtest --gen syntax-views) read the
  * tree as the grammar has it.  A difference is either the parser's (fix it) or a choice of the
  * parser the generator lists in KNOWN_CHILDREN, ALWAYS_NODE or NOT_LISTS.  --suites needs
  * work/testsuites/llvm: it is a requirement of the run, not a skip.

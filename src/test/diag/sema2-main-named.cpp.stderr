@@ -1,0 +1,10 @@
+sema2-main-named.cpp:4:22: error: referring to 'main' within an expression is a Clang extension [-Werror,-Wmain]
+    4 | int again() { return main(); }
+      |                      ^
+sema2-main-named.cpp:5:23: error: referring to 'main' within an expression is a Clang extension [-Werror,-Wmain]
+    5 | using Type = decltype(main);
+      |                       ^
+sema2-main-named.cpp:6:21: error: referring to 'main' within an expression is a Clang extension [-Werror,-Wmain]
+    6 | int (*pointer)() = &main;
+      |                     ^
+3 errors generated.

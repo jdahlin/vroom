@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [abi:mangle.decltype]: a requirement of a requires-expression in a member
    template's constraint naming std::is_same_v<decltype(std::begin(v)),
    decltype(std::end(v))> with v its parameter: Xsr3stdE9is_same_vIDTcl...E

@@ -1,0 +1,55 @@
+cxx-pragma-visibility-weak.cpp:4:23: warning: expected identifier in '#pragma visibility' - ignored [-Wignored-pragmas]
+    4 | #pragma GCC visibility
+      |                       ^
+cxx-pragma-visibility-weak.cpp:5:24: warning: expected identifier in '#pragma visibility' - ignored [-Wignored-pragmas]
+    5 | #pragma GCC visibility hidden
+      |                        ^
+cxx-pragma-visibility-weak.cpp:6:28: warning: missing '(' after '#pragma visibility' - ignoring [-Wignored-pragmas]
+    6 | #pragma GCC visibility push
+      |                            ^
+cxx-pragma-visibility-weak.cpp:7:29: warning: expected identifier in '#pragma visibility' - ignored [-Wignored-pragmas]
+    7 | #pragma GCC visibility push(
+      |                             ^
+cxx-pragma-visibility-weak.cpp:8:35: warning: missing ')' after '#pragma visibility' - ignoring [-Wignored-pragmas]
+    8 | #pragma GCC visibility push(hidden
+      |                                   ^
+cxx-pragma-visibility-weak.cpp:9:13: warning: unknown visibility 'nothing' [-Wignored-attributes]
+    9 | #pragma GCC visibility push(nothing)
+      |             ^
+cxx-pragma-visibility-weak.cpp:10:37: warning: extra tokens at end of '#pragma visibility' - ignored [-Wignored-pragmas]
+   10 | #pragma GCC visibility push(hidden) more
+      |                                     ^
+cxx-pragma-visibility-weak.cpp:11:24: error: #pragma visibility pop with no matching #pragma visibility push
+   11 | #pragma GCC visibility pop
+      |                        ^
+cxx-pragma-visibility-weak.cpp:12:24: error: #pragma visibility pop with no matching #pragma visibility push
+   12 | #pragma GCC visibility pop
+      |                        ^
+cxx-pragma-visibility-weak.cpp:13:13: warning: expected identifier in '#pragma weak' - ignored [-Wignored-pragmas]
+   13 | #pragma weak
+      |             ^
+cxx-pragma-visibility-weak.cpp:14:14: warning: expected identifier in '#pragma weak' - ignored [-Wignored-pragmas]
+   14 | #pragma weak 3
+      |              ^
+cxx-pragma-visibility-weak.cpp:15:16: warning: extra tokens at end of '#pragma weak' - ignored [-Wignored-pragmas]
+   15 | #pragma weak a b
+      |                ^
+cxx-pragma-visibility-weak.cpp:16:17: warning: expected identifier in '#pragma weak' - ignored [-Wignored-pragmas]
+   16 | #pragma weak a =
+      |                 ^
+cxx-pragma-visibility-weak.cpp:18:25: warning: expected identifier in '#pragma redefine_extname' - ignored [-Wignored-pragmas]
+   18 | #pragma redefine_extname
+      |                         ^
+cxx-pragma-visibility-weak.cpp:19:29: warning: expected identifier in '#pragma redefine_extname' - ignored [-Wignored-pragmas]
+   19 | #pragma redefine_extname one
+      |                             ^
+cxx-pragma-visibility-weak.cpp:20:26: warning: #pragma redefine_extname is applicable to external C declarations only; not applied to function 'in_cxx' [-Wpragmas]
+   20 | #pragma redefine_extname in_cxx other
+      |                          ^
+cxx-pragma-visibility-weak.cpp:23:14: error: weak declaration cannot have internal linkage
+   23 | #pragma weak local
+      |              ^
+cxx-pragma-visibility-weak.cpp:17:14: warning: weak identifier 'never' never declared
+   17 | #pragma weak never
+      |              ^
+15 warnings and 3 errors generated.

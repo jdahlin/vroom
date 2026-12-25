@@ -1,4 +1,4 @@
-/* diag-flags: -Wall */
+//% flags -Wall
 int g(int);
 int s1(int c) { int y; if (c) y = 1; return y; }
 int s2(int c) { int y; if (c) y = 1; else g(0); return y; }

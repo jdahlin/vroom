@@ -1,0 +1,48 @@
+; FORMAT: diff
+-; PASSES: canon,vectorize
+-; CHANGES: no
+-; n += (b[i] > 7) * 2: a comparison used as a number, not only counted
+vir 1
+target x86_64-linux
+-sig %s = (int, int, int) -> int
+-func @f %s {
++sig %s0 = (int, int, int) -> int
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i64 = param 2.0
+-  br b1(0:i64, 0:i32)
+-b1(v3:i64, v50:i32):
+-  v4:i32 = icmp.sge v3, v2
+-  brif v4, b4, b2
++  br b1(0, 0)
++b1(v3:i64, v4:i32):
++  v5:i32 = icmp.sge v3, v2
++  brif v5, b4, b2
+b2:
+-  v5:i64 = mul v3, 4
+-  v6:ptr = ptradd v1, v5
+-  v7:i32 = load.4u v6 align 4
+-  v9:i32 = icmp.sgt v7, 7:i32
+-  v10:i32 = shl v9, 1:i32
+-  v51:i32 = add v50, v10
++  v6:i64 = mul v3, 4
++  v7:ptr = ptradd v1, v6
++  v8:i32 = load.4u v7 align 4
++  v9:i32 = icmp.sgt v8, 7
++  v10:i32 = shl v9, 1
++  v11:i32 = add v4, v10
+  br b3
+b3:
+-  v90:i64 = add v3, 1 nsw
+-  br b1(v90, v51)
++  v12:i64 = add v3, 1 nsw
++  br b1(v12, v11)
+b4:
+-  v91:i64 = ext.4u v50
+-  ret v91
++  v13:i64 = ext.4u v4
++  ret v13
+}

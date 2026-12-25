@@ -1,0 +1,33 @@
+sema2-instantiated-body-apart-ill-formed.cpp:7:60: error: calling 'g' with incomplete return type 'Inc' [expr.call]
+    6 | template <class T> Inc g(T);
+      |                        - 'g' declared here
+    7 | template <class T> auto in_decltype(T t) { return noexcept(g(t)); }
+      |                                                            ^
+  ...
+   10 | int x = h(1);
+      |         - while substituting deduced template arguments into function template 'h'
+sema2-instantiated-body-apart-ill-formed.cpp:6:24: note: 'g' declared here
+sema2-instantiated-body-apart-ill-formed.cpp:10:9: note: while substituting deduced template arguments into function template 'h'
+sema2-instantiated-body-apart-ill-formed.cpp:16:12: error: call to consteval function 'k' is not a constant expression [expr.const]
+   15 |     T z = t;
+      |       - declared here
+   16 |     return k(z);
+      |            ^ - read of non-const variable 'z' is not allowed in a constant expression
+   17 | }
+   18 | void f(int a = in_argument(1));
+      |                - in instantiation of function template specialization 'in_argument' requested here
+sema2-instantiated-body-apart-ill-formed.cpp:16:14: note: read of non-const variable 'z' is not allowed in a constant expression
+sema2-instantiated-body-apart-ill-formed.cpp:15:7: note: declared here
+sema2-instantiated-body-apart-ill-formed.cpp:18:16: note: in instantiation of function template specialization 'in_argument' requested here
+sema2-instantiated-body-apart-ill-formed.cpp:23:12: error: call to consteval function 'k' is not a constant expression [expr.const]
+   22 |     T z = t;
+      |       - declared here
+   23 |     return k(z);
+      |            ^ - read of non-const variable 'z' is not allowed in a constant expression
+  ...
+   26 |     int a = in_member(1);
+      |             - in instantiation of function template specialization 'in_member' requested here
+sema2-instantiated-body-apart-ill-formed.cpp:23:14: note: read of non-const variable 'z' is not allowed in a constant expression
+sema2-instantiated-body-apart-ill-formed.cpp:22:7: note: declared here
+sema2-instantiated-body-apart-ill-formed.cpp:26:13: note: in instantiation of function template specialization 'in_member' requested here
+3 errors generated.

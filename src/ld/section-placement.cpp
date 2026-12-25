@@ -167,12 +167,23 @@ VPRIV void section_commit(ld::Context *ctx, ld::OutputSection *os,
  * leading bits (lld getRankProximity) */
 enum {
     LdOrphanRankWrite = 1 << 14,
+    LdOrphanRankExecuteWrite = 1 << 13,
     LdOrphanRankExecute = 1 << 12,
     LdOrphanRankReadOnlyData = 1 << 11,
     LdOrphanRankNotRelro = 1 << 9,
     LdOrphanRankNotTls = 1 << 8,
     LdOrphanRankBss = 1 << 7
 };
+/* lld isRelroSection's names (an array's too: of mixed types, it is PROGBITS) */
+VPRIV bool section_name_is_relro(const char *name)
+{
+    return !strcmp(name, ".data.rel.ro") || !strcmp(name, ".bss.rel.ro") ||
+           !strcmp(name, ".ctors") || !strcmp(name, ".dtors") ||
+           !strcmp(name, ".jcr") || !strcmp(name, ".eh_frame") ||
+           !strcmp(name, ".fini_array") || !strcmp(name, ".init_array") ||
+           !strcmp(name, ".preinit_array");
+}
+
 VPRIV int orphan_section_rank(ld::Context *ctx, uint64_t flags, uint32_t type,
                               const char *name)
 {
@@ -180,22 +191,23 @@ VPRIV int orphan_section_rank(ld::Context *ctx, uint64_t flags, uint32_t type,
 
     if (!(flags & ld::ShfAlloc))
         return -1;
-    if ((flags & ld::ShfWrite)) {
-        r = ld::LdOrphanRankWrite;
-    } else if ((flags & ld::ShfExecinstr)) {
+    if ((flags & ld::ShfExecinstr)) {
         r = ld::LdOrphanRankExecute;
+        if (flags & ld::ShfWrite)
+            r = ld::LdOrphanRankExecuteWrite;
+    } else if ((flags & ld::ShfWrite)) {
+        r = ld::LdOrphanRankWrite;
     } else {
         r = ld::LdOrphanRankReadOnlyData;
     }
     bool relro = (flags & ld::ShfWrite) &&
                  ((flags & ld::ShfTls) || type == ld::ShtInitArray ||
                   type == ld::ShtFiniArray || type == ld::ShtPreinitArray ||
-                  !strcmp(name, ".got") || !strcmp(name, ".data.rel.ro") ||
-                  !strcmp(name, ".bss.rel.ro") || !strcmp(name, ".ctors") ||
-                  !strcmp(name, ".dtors") || !strcmp(name, ".jcr") ||
-                  !strcmp(name, ".eh_frame") ||
+                  !strcmp(name, ".got") || ld::section_name_is_relro(name) ||
                   (ctx->dyn.dynexe && !strcmp(name, ".dynamic")));
-    if (!relro)
+    /* (executable ones come before the RELRO run, not in it: those that are
+       RELRO by name are the last of them, for one PT_GNU_RELRO) */
+    if (relro == ((flags & ld::ShfExecinstr) != 0))
         r |= ld::LdOrphanRankNotRelro;
     if (!(flags & ld::ShfTls))
         r |= ld::LdOrphanRankNotTls;
@@ -205,11 +217,13 @@ VPRIV int orphan_section_rank(ld::Context *ctx, uint64_t flags, uint32_t type,
 }
 
 /* orphans sort by rank; .eh_frame_hdr and .eh_frame are lld synthetics, after
- * the input orphans of their rank, the header first */
-VPRIV uint64_t orphan_section_key(ld::Context *ctx, const ld::InputSection *is)
+ * the input orphans of their rank, the header first (flags, type: those of the
+ * output section) */
+VPRIV uint64_t orphan_section_key(ld::Context *ctx, const ld::InputSection *is,
+                                  uint64_t flags, uint32_t type)
 {
     auto r = static_cast<unsigned>(ld::orphan_section_rank(
-        ctx, is->flags, is->type,
+        ctx, flags, type,
         ctx->dyn.deflayout ? ld::default_output_section_name(is->name)
                            : is->name));
     unsigned syn = 0;
@@ -234,13 +248,15 @@ VPRIV int rank_proximity(int a, int b)
     return std::countl_zero(static_cast<unsigned>(a ^ b));
 }
 
-/* the rank of a script output section, from its first input section */
+/* the rank of an output section: that of the orphans it was made for, or from its first input section */
 VPRIV int output_section_rank(ld::Context *ctx, uint32_t oi)
 {
     ld::OutputSection *os = &ctx->script.sections.v[oi];
     for (const auto &command : os->commands)
         if (command.kind == ld::LdCommandInputSectionDescription &&
             ctx->script.input_descriptions.v[command.index].sections.n) {
+            if (os->orphan_rank)
+                return os->orphan_rank;
             ld::InputSection *is =
                 &ctx->inputs.sections
                      .v[ctx->script.input_descriptions.v[command.index]

@@ -1,0 +1,13 @@
+sema2-default-argument-friends-ill-formed.cpp:3:28: error: missing default argument on parameter [dcl.fct.default]
+    3 | auto l = [](int a = 1, int b) { return a; };
+      |                            ^
+sema2-default-argument-friends-ill-formed.cpp:4:41: error: missing default argument on parameter [dcl.fct.default]
+    4 | struct A { friend void f(A, int = 1, int) {} };
+      |                                         ^
+sema2-default-argument-friends-ill-formed.cpp:5:60: error: missing default argument on parameter [dcl.fct.default]
+    5 | template <class T> struct F { friend void f(F, int = 1, int) {} template <class U> friend void g(F, U, int = 1, int) {} };
+      |                                                            ^
+sema2-default-argument-friends-ill-formed.cpp:5:116: error: missing default argument on parameter [dcl.fct.default]
+    5 | template <class T> struct F { friend void f(F, int = 1, int) {} template <class U> friend void g(F, U, int = 1, int) {} };
+      |                                                                                                                    ^
+4 errors generated.

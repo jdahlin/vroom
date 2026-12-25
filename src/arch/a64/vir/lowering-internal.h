@@ -305,6 +305,10 @@ VPRIV int a64_vir_operand_float_register(A64VirContext *a64_vir_context,
 VPRIV void a64_vir_register_spill(A64VirContext *l_context, uint8_t src,
                                   uint32_t s, int t);
 VPRIV void vl_edit(A64VirContext *context, const vir::Edit *x);
+/* value v, a constant or in its spill slot, to register dst, through general
+   register t */
+VPRIV void a64_vir_register_load(A64VirContext *context, uint8_t dst,
+                                 uint32_t v, int t);
 VPRIV void a64_vir_edge_moves_emit(A64VirContext *context, uint32_t g);
 VPRIV uint32_t a64_vir_block_label(A64VirContext *context, uint32_t t);
 VPRIV bool a64_vir_block_is_skipped(A64VirContext *context2, uint32_t b);
@@ -354,6 +358,8 @@ VPRIV uint32_t a64_vir_block_chase(A64VirContext *context24, uint32_t t);
 VPRIV void a64_vir_callee_saved_float_save(A64VirContext *context25,
                                            bool restore, int t);
 VPRIV void a64_vir_return_lower(A64VirContext *context26);
+/* the general registers the returns leave the result in (bit r: xr) */
+VPRIV uint32_t a64_vir_result_registers(const vir::Function *f);
 VPRIV void a64_vir_goto_emit(A64VirContext *context27, uint32_t b, uint32_t t);
 VPRIV bool a64_vir_call_is_sibling_candidate(A64VirContext *context28,
                                              uint32_t b, uint32_t i);

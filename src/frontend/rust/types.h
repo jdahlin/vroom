@@ -1,0 +1,369 @@
+/*
+ * types.h: the types of a crate, each made once, and the unknown ones that
+ * inference finds (reference.types, .type-layout).
+ *
+ * A type without unknown parts is unique: two are the same type if their
+ * pointers are equal.  One with an unknown part is unique only once resolve()
+ * has replaced each unknown by what it stands for.
+ */
+#ifndef VCC_FRONTEND_RUST_TYPES_H
+#define VCC_FRONTEND_RUST_TYPES_H
+
+#include <optional>
+
+#include "syntax.h"
+#include "unit.h"
+
+namespace rust
+{
+
+/* a variant's fields as laid out */
+struct FieldLayout {
+    Type *type = nullptr;
+    uint64_t offset = 0;
+};
+
+struct Layout {
+    uint64_t size = 0;
+    uint32_t align = 1;
+    /* the most a field is aligned, of a packed type; else 0 */
+    uint32_t packed = 0;
+    /* a tuple's or struct's fields; an enum's variants in order */
+    List<List<FieldLayout>> variants;
+    /* an enum of a pointer, or a number that is not 0, or nothing has no tag:
+       that, at niche_offset, is 0 in the variant that is not pointer_variant */
+    bool is_tagless = false;
+    uint64_t niche_offset = 0;
+    codegen::gen::Scalar niche = codegen::gen::Scalar::Ptr;
+    uint32_t pointer_variant = 0;
+};
+
+/* Trait<A, B> for a type: Self, then the trait's own arguments, as the first
+   arguments of a Definition of one of its functions */
+struct TraitRef {
+    const Trait *trait = nullptr;
+    List<Type *> arguments;
+    explicit operator bool() const
+    {
+        return trait != nullptr;
+    }
+    Type *self() const
+    {
+        return arguments[0];
+    }
+};
+
+struct Environment;
+
+/* from a place to a field of it, or to what it points to */
+struct PlaceStep {
+    bool is_dereference = false;
+    uint32_t field = 0;
+    Type *type = nullptr; /* of the place it leads to */
+
+    bool leads_as(const PlaceStep &other) const
+    {
+        return is_dereference == other.is_dereference && field == other.field;
+    }
+};
+
+struct Capture {
+    /* the place: a variable, or what the steps lead to from there */
+    Local *local = nullptr;
+    List<PlaceStep> steps;
+    /* the place in the closure's body: the variable, if it is captured whole */
+    Local *held = nullptr;
+    Use use = Use::Read;
+    /* the place's type, or a reference to it */
+    Type *type = nullptr;
+    bool is_reference = false;
+};
+
+/* the type of a closure in one instance of the function it is written in */
+struct ClosureType {
+    Expression *expression = nullptr;
+    /* the function's instance, or the constant whose value has it */
+    Type *in = nullptr;
+    const Constant *constant = nullptr;
+    Type *outer = nullptr; /* the closure it is written in */
+    uint32_t number = 0;   /* among those in it */
+    List<Type *> parameters;
+    Type *result = nullptr;
+    /* what is found once its body's types are known */
+    bool has_captures = false;
+    List<Capture> captures;
+    /* Read: it is Fn; Write: FnMut; Move: FnOnce */
+    Use use = Use::Read;
+    Type *next = nullptr; /* Expression::closure_types */
+};
+
+/* what a generic's body knows of its T, of Self in a trait, or of a type of
+   such a one's trait (T::Item): the bounds.  While an instance is checked it
+   is a type of its own, whatever type it stands for there (none: not looked
+   for yet); the lowering has only that one (TypeTable::erase) */
+struct Bound;
+
+struct TypeParameter {
+    Name name;
+    /* <T as from>::name; none: a parameter */
+    TraitRef from;
+    Type *stands_for = nullptr;
+    /* a const parameter's type */
+    Type *constant = nullptr;
+    bool is_self = false;
+    bool may_be_unsized = false;
+    List<Path *> bounds;
+    const Environment *bounds_in = nullptr;
+    /* what says that the T of from has the trait */
+    const Bound *by = nullptr;
+    Type *next = nullptr; /* the scope's next projected one */
+};
+
+struct Type {
+    enum class Kind : uint8_t {
+        Bool,
+        Character,
+        Integer,
+        Float,
+        Str,
+        Never,
+        Tuple, /* arguments; none: () */
+        Array, /* of element, its length a Constant in arguments */
+        Slice,
+        Reference,
+        Pointer,
+        Adt,        /* of arguments */
+        Function,   /* a fn pointer: arguments to element */
+        Definition, /* the type of a function's name: its instance for the
+                       arguments (its impl's, then its own; a trait's
+                       function: Self, the trait's, then its own) */
+        Parameter,
+        Closure,
+        Opaque,   /* a function's `impl A`, the length-th, for its arguments */
+        Object,   /* dyn A<B, C = D>: trait's arguments but Self, then its
+                     types (Program::object_types) */
+        Constant, /* a const parameter's value: length, of type element */
+        Unknown,
+    };
+    enum class Unknown : uint8_t { Any, Integer, Float };
+    Kind kind = Kind::Never;
+    bool is_signed = false;
+    bool is_size = false; /* isize, usize */
+    bool is_mutable = false;
+    Convention convention; /* a fn pointer's */
+    uint8_t bits = 0;
+    Unknown unknown = Unknown::Any;
+    bool has_unknown = false;
+    bool has_parameter = false;
+    /* how many types it is written with, at most most_parts */
+    static constexpr uint32_t most_parts = 1u << 30;
+    static constexpr uint8_t wide_bits = 128;
+    uint32_t parts = 1;
+    uint64_t length = 0;
+    Type *element = nullptr;
+    List<Type *> arguments;
+    Adt *adt = nullptr;
+    Function *function = nullptr;
+    /* an object's; null: only auto traits */
+    const Trait *trait = nullptr;
+    /* what an unknown was found to be */
+    Type *found = nullptr;
+    uint32_t serial = 0; /* an unknown's, by when it was made */
+    TypeParameter *parameter = nullptr;
+    ClosureType *closure = nullptr;
+
+    Type *next_of_hash = nullptr;
+    Layout *layout = nullptr;
+    bool is_laying_out = false;
+    /* what has no size at its end (Program::unsized_tail) */
+    std::optional<Type *> tail;
+    /* whether it, or a part of it, has a destructor (Program::needs_drop) */
+    std::optional<bool> needs_drop;
+    /* whether a part of it is an UnsafeCell (Program::has_cell) */
+    std::optional<bool> has_cell;
+    /* a definition's symbol in the object, and the instance whose lowering
+       asked for it first (lower.cpp) */
+    uint32_t symbol = 0;
+    uint32_t drop_symbol = 0; /* of the function that drops one */
+    /* an associated constant's value, once it is run (0: it has no bytes) */
+    uint32_t value_symbol = 0;
+    enum class Value : uint8_t { None, Running, Known };
+    Value value = Value::None;
+    const Type *asked_by = nullptr;
+    /* a definition's: the types behind its opaque ones, found by its body */
+    List<Type *> hidden;
+    bool is_revealing = false;
+    /* an opaque type's: where its bounds are written */
+    const Environment *bounds_in = nullptr;
+
+    bool is(Kind k) const
+    {
+        return kind == k;
+    }
+    bool is_unit() const
+    {
+        return kind == Kind::Tuple && arguments.empty();
+    }
+    /* an opaque type's, as its function's result has it */
+    const TypeSyntax &opaque_syntax() const
+    {
+        return *function->opaques[static_cast<uint32_t>(length)];
+    }
+    /* no more is known of it than its bounds */
+    bool is_bounded() const
+    {
+        return kind == Kind::Parameter || kind == Kind::Opaque ||
+               kind == Kind::Object;
+    }
+    /* nothing is known of it, not even that it is a number */
+    bool is_open() const
+    {
+        return kind == Kind::Unknown && unknown == Unknown::Any;
+    }
+    bool is_unsized() const
+    {
+        return kind == Kind::Str || kind == Kind::Slice ||
+               kind == Kind::Object ||
+               (kind == Kind::Parameter && parameter->may_be_unsized);
+    }
+    bool is_number() const
+    {
+        return kind == Kind::Integer || kind == Kind::Float ||
+               (kind == Kind::Unknown && unknown != Unknown::Any);
+    }
+    /* what stands where a const parameter does, not a type */
+    bool is_constant() const
+    {
+        return kind == Kind::Constant ||
+               (kind == Kind::Parameter && parameter->constant);
+    }
+    /* of 128 bits: two words in memory, not a scalar */
+    bool is_wide() const
+    {
+        return kind == Kind::Integer && bits == wide_bits;
+    }
+    bool is_integral() const
+    {
+        return kind == Kind::Integer ||
+               (kind == Kind::Unknown && unknown == Unknown::Integer);
+    }
+};
+
+/* an integer type's least and greatest value */
+Bits integer_least(const Type &type);
+Bits integer_greatest(const Type &type);
+
+class Program;
+
+class TypeTable
+{
+  public:
+    TypeTable(Unit &crate_unit, Program &crate_program);
+
+    Type *boolean, *character, *str, *never, *unit_type;
+    Type *i32, *u8, *u32, *isize, *usize, *f32, *f64;
+
+    Type *integer(uint8_t bits, bool is_signed, bool is_size = false);
+    /* bool, u8, f64, str, ...; null: not a type's name */
+    Type *named(Name name);
+    Type *tuple(List<Type *> elements);
+    Type *array(Type *element, Type *length);
+    Type *array(Type *element, uint64_t length)
+    {
+        return array(element, constant(usize, length));
+    }
+    Type *constant(Type *of, Bits value);
+    Type *slice(Type *element);
+    Type *reference(Type *element, bool is_mutable);
+    Type *pointer(Type *element, bool is_mutable);
+    Type *adt(Adt *of, List<Type *> arguments);
+    void write(OwnedArray<char> &out, Name name);
+    Type *function(List<Type *> parameters, Type *result,
+                   Convention convention);
+    Type *definition(Function *of, List<Type *> arguments);
+    Type *closure(const ClosureType &of);
+    Type *object(const Trait *of, List<Type *> arguments);
+    Type *opaque(Function *of, List<Type *> arguments, uint32_t number);
+    Type *unknown(Type::Unknown kind = Type::Unknown::Any);
+
+    /* t, or what it was found to be, as far as its outermost part */
+    static Type *known(Type *t);
+    Type *parameter(const TypeParameter &of);
+    /* t with the types its parameters stand for */
+    Type *erase(Type *t);
+    /* t with `to` in the place of `from` */
+    Type *replaced(Type *t, const Type *from, Type *to);
+    /* t with everything found put in.  defaults: a number nothing decides is
+       an i32 or f64 (reference.expressions.literal) */
+    Type *resolve(Type *t, bool defaults);
+    /* makes a and b the same type by finding their unknowns; false: they
+       differ (some may have been found) */
+    /* (a difference that is dropped is a wrong type that nobody reports) */
+    [[nodiscard]] bool unify(Type *a, Type *b);
+    /* what was found since a mark is unknown again */
+    /* whether an unknown made before the serial was found since mark(): to be
+       more than another unknown that stands for as little */
+    bool found_older(size_t since, uint32_t serial) const;
+    uint32_t serial() const
+    {
+        return next_serial;
+    }
+    size_t mark() const
+    {
+        return trail.size();
+    }
+    void undo(size_t to);
+    /* what was found since the mark, to be found again after undo() */
+    struct Found {
+        Type *variable = nullptr, *to = nullptr;
+    };
+    List<Found> found_since(size_t since);
+    void find_again(const List<Found> &found);
+
+    void spell(Type *t, OwnedArray<char> &out);
+    /* Type: Trait<A> */
+    void spell(const TraitRef &t, OwnedArray<char> &out);
+
+  private:
+    Type *make(const Type &given);
+    void bind(Type *variable, Type *to);
+    bool contains(Type *t, const Type *variable);
+    void write(OwnedArray<char> &out, const char *text);
+    void write_list(List<Type *> list, OwnedArray<char> &out);
+
+    Unit &unit;
+    Program &program;
+    static constexpr size_t bucket_count = 1024;
+    List<Type *> buckets;
+    OwnedArray<Type *> trail;
+    uint32_t next_serial = 0;
+};
+
+/* a type's text for a message, freed with it */
+class Spelled
+{
+  public:
+    Spelled(TypeTable &types, Type *t)
+    {
+        types.spell(types.resolve(t, false), text);
+        text.append('\0');
+    }
+    Spelled(TypeTable &types, const TraitRef &t)
+    {
+        types.spell(t, text);
+        text.append('\0');
+    }
+    const char *c_str() const
+    {
+        return text.data();
+    }
+
+  private:
+    OwnedArray<char> text;
+};
+
+/* how a value of a t that is one number, bool, char or address is kept */
+codegen::gen::Scalar scalar_of(const Type &t);
+
+} // namespace rust
+#endif

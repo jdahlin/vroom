@@ -1,0 +1,13 @@
+_Z17to_atomic_pointerPKU7_AtomicPi global
+_Z5arrayRA4_U7_Atomici global
+_Z5twicePU7_Atomic1SS1_PU7_AtomiciS3_ global
+_Z6class_PU7_Atomic1S global
+_Z7deducedIiEvPU7_AtomicT_ weak comdat
+_Z7pointerPU7_Atomici global
+_Z8argument1WIU7_AtomiccE global
+_Z8constantOKU7_Atomicl global
+_Z8functionPFvU7_AtomicsE global
+_Z8returnedv global
+_Z9referenceRU7_Atomici global
+_ZN1X6memberEPU7_Atomicj global
+main global

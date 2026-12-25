@@ -62,8 +62,8 @@ AnalysisResult SemanticAnalysis::consteval_if_statement(SelectionStatement n,
         ScopedValue<bool> immediate(consteval_branch,
                                     consteval_branch || !negated);
         SemanticIndex made = {};
-        result = worse(result,
-                       substatement(first_element(n.elements(first)), 0, made));
+        result = worse(
+            result, substatement(first_element(n.elements(first)), {}, made));
         if (negated)
             run = made;
         else
@@ -75,7 +75,7 @@ AnalysisResult SemanticAnalysis::consteval_if_statement(SelectionStatement n,
         SemanticIndex made = {};
         result =
             worse(result,
-                  substatement(first_element(n.elements(first + 2)), 0, made));
+                  substatement(first_element(n.elements(first + 2)), {}, made));
         if (negated)
             evaluated = made;
         else
@@ -145,10 +145,11 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
         parts.has_otherwise = true;
         parts.otherwise = part[i + 3];
     }
-    EntityIndex outer = current_scope, statement_scope = 0;
+    const sema::Scope outer = current_scope;
+    Optional<sema::Declared> statement_scope = {};
     if ((parts.has_init && !parts.init.is(SyntaxKind::ExpressionStatement)) ||
         parts.condition.is(SyntaxKind::Condition))
-        statement_scope = open_scope(0, false);
+        statement_scope = declared_or_none(open_scope({}, false));
     AnalysisResult result = AnalysisResult::WellFormed;
     SemanticIndex init = {}, body = {}, otherwise = {};
     if (parts.has_init)
@@ -173,7 +174,7 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
             value.node = semantics[m.node]
                              .as<SemanticNode::Kind::ConditionDeclaration>()
                              .condition();
-            value.entity = 0;
+            value.entity = {};
             value.evaluation = Constness::Unknown;
         }
         if (c == AnalysisResult::WellFormed)
@@ -316,7 +317,7 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
             v.kind == ConstantValue::Kind::Integer) {
             ExpressionMeaning value = m;
             value.node = condition_value;
-            value.entity = 0;
+            value.entity = {};
             value.value = static_cast<uint64_t>(v.integer);
             value.evaluation = Constness::Constant;
             const SemanticIndex folded = expression_node(

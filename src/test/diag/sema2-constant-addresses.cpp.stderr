@@ -1,0 +1,5 @@
+sema2-constant-addresses.cpp:11:15: error: static assertion failed due to requirement '__builtin_strlen("ab") == 3' [dcl.pre]
+   11 | static_assert(__builtin_strlen("ab") == 3);
+      |               ^                      - expression evaluates to '2 == 3'
+sema2-constant-addresses.cpp:11:38: note: expression evaluates to '2 == 3'
+1 error generated.

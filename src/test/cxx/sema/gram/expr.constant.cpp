@@ -1,5 +1,5 @@
 // Expressions S1b types and evaluates, in initializers and array bounds:
-// vtest suite cxx-sema checks against clang each expression's type and value
+// vtest cxx-sema checks against clang each expression's type and value
 // category, and from C++11 on each constant's value.
 const int one = 1;
 const int two = one + one;

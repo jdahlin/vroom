@@ -12,6 +12,7 @@
  * names are checked against a fresh computation; the first failure stops the function.
  * `; CHANGES: yes` appends `; pass NAME @f: changed, N instructions` (or `unchanged`) for each
  * pass of the registry and function, so that a test can state that nothing changed.
+ * `; CHANGES: no`: it is an error if the last pass changes a function.
  * The unit is the text before that line.  Prints the unit (or the errors:
  * `file:line:col: message` for syntax, `@f bN.I: RULE: message` for the
  * verifier) on standard output and exits 0, or 1 on any error.  The printed
@@ -23,18 +24,26 @@
  * `; VERIFY: no` is --no-verify.  `; DOM:` appends each function's dominator tree (idom, preorder, subtree end) as comments.
  * --bless rewrites the part after `; ---` with what was printed.
  *
- *   virtest --equiv [--passes A,B,...] [--seeds N] FILE...
+ *   virtest --equiv [--passes A,B,...] [--each] [--own-calls] [--seeds N] FILE...
  *   virtest --equiv-dump [--seeds N] FILE...
+ *   virtest --rules
+ *   virtest --loops
+ *   virtest --dump FILE...
  *   virtest --run [--seed N] [--steps N] [--args X,Y,...] FILE
  *
  * --equiv runs each function of each file in the interpreter (vir/interpret.h) on N seeds
  * (default 4), runs the passes (default compact), runs it again and compares the logs
  * (SPEC-vir.md 13.9): a function is equal, differs (an error), has UB before the passes (not a
  * difference), or cannot be run (an instruction the interpreter lacks, too many steps).
+ * --rules prints such a dump of made-up functions, for each rule of the simplifier (rule-units.cpp),
+ * and compares their runs.
  * --equiv-dump reads what `v++ -fvir-dump-after=all` printed: each function's runs after
- * a row of the compiler's pass table are compared with those after the row before it.
+ * a row of the compiler's pass table are compared with those after the row before it.  A changed
+ * function whose every run before was undefined or cannot be told is `not compared`.
+ * --dump prints such a dump of the functions of a pass's own tests (test/vir/pass), for virprove.
  * --run prints each function's log, `; status` first; --args gives the argument pieces.
  */
+#include "vir/diff-form.h"
 #include <algorithm>
 #include <array>
 #include "common/cmdlib.h"
@@ -53,6 +62,7 @@
 #include "virtest.h"
 #include "edit-test.h"
 #include "gen-test.h"
+#include "rule-units.h"
 
 /* the streams of the call in progress (one per thread: run_to) */
 static thread_local FILE *virtest_out = stdout, *virtest_err = stderr;
@@ -60,8 +70,12 @@ static thread_local FILE *virtest_out = stdout, *virtest_err = stderr;
 /* the unit's text in memory, for the call in progress (run_text): any path reads it */
 /* --steps N: the interpreter's limit on instructions executed (the default is vir::RunOptions's) */
 static thread_local uint64_t virtest_steps = 0;
+static thread_local bool virtest_own_calls = false; /* --own-calls */
 static thread_local const char *virtest_text = nullptr;
 static thread_local size_t virtest_text_size = 0;
+
+static thread_local bool virtest_diff_form =
+    false; /* the file read last was in diff form (vir/diff-form.h) */
 
 static char *virtest_file_read(const char *path, size_t *n)
 {
@@ -72,7 +86,7 @@ static char *virtest_file_read(const char *path, size_t *n)
         memcpy(copy, virtest_text, virtest_text_size);
         copy[virtest_text_size] = 0;
         *n = virtest_text_size;
-        return copy;
+        return vir::diff_form_expand(copy, n, &virtest_diff_form);
     }
     FILE *fp = fopen(path, "rb");
     char *b{};
@@ -93,7 +107,7 @@ static char *virtest_file_read(const char *path, size_t *n)
     fclose(fp);
     b[sz] = 0;
     *n = static_cast<size_t>(sz);
-    return b;
+    return vir::diff_form_expand(b, n, &virtest_diff_form);
 }
 
 /* the start of the line `; ---`, or n when there is none */
@@ -532,7 +546,8 @@ static int virtest_selftest()
 }
 
 /* the passes of a run, in order: canon, or a pass of the registry */
-constexpr auto MAX_STEPS = 32;
+constexpr auto MAX_STEPS =
+    160; /* (the compiler's order has more than a hundred) */
 struct Step {
     const vir::PassInfo *pass; /* NULL: canon */
 };
@@ -617,6 +632,9 @@ enum {
     OptPasses,
     OptEquiv,
     OptEquivDump,
+    OptRules,
+    OptLoops,
+    OptDump,
     OptRun
 };
 static constexpr common::CmdlibOption virtest_options[] = {
@@ -651,6 +669,23 @@ static constexpr common::CmdlibOption virtest_options[] = {
      .metavar = nullptr,
      .description = "The same from row to row of v++ -fvir-dump-after=all's "
                     "output (FILE...; --seeds N).",
+     .attached = false},
+    {.id = OptDump,
+     .spelling = "--dump",
+     .metavar = nullptr,
+     .description = "Print each function of FILE... before and after each "
+                    "pass its file names, as such a dump.",
+     .attached = false},
+    {.id = OptLoops,
+     .spelling = "--loops",
+     .metavar = nullptr,
+     .description = "As --rules, small loops for the loop passes.",
+     .attached = false},
+    {.id = OptRules,
+     .spelling = "--rules",
+     .metavar = nullptr,
+     .description = "Print small functions that the simplifier's rules "
+                    "rewrite, before and after, as such a dump.",
      .attached = false},
     {.id = OptRun,
      .spelling = "--run",
@@ -890,6 +925,8 @@ void runs_make(Runs *r, const vir::Function *f, const vir::Unit *u, uint32_t n,
         o.slot_numbers = slot_numbers;
         o.check_based = !slot_numbers;
         o.any_result_slot = slot_numbers;
+        o.runs_itself = virtest_own_calls;
+        o.one_nan = true;
         /* (a dump's: three runs of four in small numbers, in words of 8, 4 and 8 bytes) */
         if (slot_numbers && s % 4)
             o.small_word = 8;
@@ -940,7 +977,8 @@ const char *runs_compare(const Runs &before, const Runs &after, uint32_t seeds,
         const vir::RunReport &b = before.reports[s], &a = after.reports[s];
         const char *why = nullptr;
 
-        if (b.status == vir::RunStatus::Ub) {
+        /* (before the pass alone: one that drops a slot still in use differs) */
+        if (b.status == vir::RunStatus::Ub || b.past_slots) {
             why = "ub";
         } else if (b.status == vir::RunStatus::Unsupported ||
                    a.status == vir::RunStatus::Unsupported) {
@@ -1007,14 +1045,161 @@ void runs_print(const Runs &before, const Runs &after, uint32_t at)
             static_cast<int>(after.logs[at].n), after.logs[at].p);
 }
 
+constexpr const char *SLOTS_LINE = "; slots";
+
+/* a function's slots with the numbers its dump gives them */
+struct NumberedSlots {
+    std::array<vir::Slot, 64> slots;
+    std::array<uint32_t, 64> numbers;
+    uint32_t count, next;
+};
+
+/* The `; slots N...` line of f, whose slots were `known` before the pass: it keeps their order when it drops some, and one
+   it made gets a number of its own.  False: too many. */
+bool slots_line_append(common::Buffer *out, const vir::Function *f,
+                       NumberedSlots *known)
+{
+    const NumberedSlots were = *known;
+    uint32_t at = 0;
+
+    if (f->slot_count > known->slots.size())
+        return false;
+    known->count = f->slot_count;
+    common::buffer_string_append(out, SLOTS_LINE);
+    for (uint32_t i = 0; i < f->slot_count; i++) {
+        const vir::Slot &slot = f->slot[i];
+        uint32_t k = at;
+        while (k < were.count && (were.slots[k].size != slot.size ||
+                                  were.slots[k].hint != slot.hint))
+            k++;
+        known->slots[i] = slot;
+        if (k < were.count) {
+            known->numbers[i] = were.numbers[k];
+            at = k + 1;
+        } else {
+            known->numbers[i] = ++known->next;
+        }
+        common::buffer_format_append(out, " %u", known->numbers[i]);
+    }
+    common::buffer_string_append(out, "\n");
+    return true;
+}
+
+/* one file of --dump: each function before and after each pass of the file's `; PASSES:` that changes it, in the form of
+   `v++ -fvir-dump-after=all`.  False: it cannot be read, or a pass fails. */
+bool virtest_dump_file(const char *path)
+{
+    size_t n{};
+    char *src = virtest_file_read(path, &n);
+    vir::Unit u = {.version = 0};
+    vir::ParseError err{};
+    std::array<Step, MAX_STEPS> steps{};
+    uint32_t nsteps = 0;
+    common::Buffer message = {.p = nullptr};
+    const char *name = path;
+    bool ok = src != nullptr;
+
+    for (const char *slash = path; (slash = strchr(slash, '/')) != nullptr;)
+        name = ++slash;
+    vir::unit_init(&u);
+    if (ok) {
+        const size_t end = virtest_separator_find(src, n);
+        const char *passes = strstr(src, "; PASSES:");
+        if (passes && passes < src + end)
+            ok = add_steps(steps.data(), &nsteps, passes + 9,
+                           strcspn(passes + 9, "\r\n"), path, &message);
+        ok = ok && vir::parse(&u, src, end, &err);
+    }
+    if (!ok)
+        fprintf(virtest_err, "virtest: %s: cannot be read %.*s\n", path,
+                static_cast<int>(message.n), message.p);
+    for (uint32_t i = 0; ok && i < u.function_count; i++) {
+        vir::Function f{};
+        NumberedSlots slots = {};
+
+        vir::function_load(&f, &u, i);
+        for (const auto &step : common::vspan(steps.data(), nsteps)) {
+            common::Buffer before = {.p = nullptr}, after = {.p = nullptr};
+            vir::PassContext context = {.unit = &u,
+                                        .budget = vir::VirPassBudget,
+                                        .checked = true,
+                                        .vector_bytes = 32,
+                                        .simplifies_after = true};
+            std::array<char, 200> why = {};
+            vir::Unit one = u; /* (a dump is of one function) */
+
+            if (!step.pass) {
+                ok = vir::canon(&f);
+                vir::function_store(&u, i, &f);
+                if (ok)
+                    continue;
+                break;
+            }
+            one.functions = &u.functions[i];
+            one.function_symbols = &u.function_symbols[i];
+            one.function_count = 1;
+            ok = slots_line_append(&before, &f, &slots);
+            vir::print_unit(&before, &one);
+            vir::function_load(&f, &u, i);
+            const bool changed =
+                vir::pass_run(&f, step.pass, &context, why.data(), why.size());
+            ok = ok && !why[0];
+            vir::function_store(&u, i, &f);
+            ok = ok && slots_line_append(&after, &f, &slots);
+            vir::print_unit(&after, &one);
+            vir::function_load(&f, &u, i);
+            if (ok && changed) {
+                const char *function = vir::function_name(&u, &f);
+                fprintf(virtest_out,
+                        "; function %s.%s after canon\n%.*s\n"
+                        "; function %s.%s after %s\n%.*s\n",
+                        name, function, static_cast<int>(before.n), before.p,
+                        name, function, step.pass->name,
+                        static_cast<int>(after.n), after.p);
+            }
+            free(before.p);
+            free(after.p);
+            if (!ok)
+                break;
+        }
+        if (!ok)
+            fprintf(virtest_err, "virtest: %s: a pass failed\n", path);
+    }
+    free(message.p);
+    vir::unit_free(&u);
+    free(src);
+    return ok;
+}
+
 struct EquivCounts {
     uint32_t functions, equal, differ, unwritten, ub, unsupported, timeout,
         failed;
 };
 
-/* one file of --equiv */
+/* the first difference between f's runs as given and those after some of the passes, printed; whether there is one */
+bool step_differs(const char *path, const vir::Function *f, const vir::Unit *u,
+                  const char *step_name, const Runs &before, uint32_t seeds)
+{
+    Runs after{};
+    uint32_t at = 0;
+    runs_make(&after, f, u, seeds);
+    const bool differs =
+        !strcmp(runs_compare(before, after, seeds, &at), "differ");
+    if (differs) {
+        fprintf(virtest_out, "%s: @%s: after %s: differs (seed %u) %s\n", path,
+                vir::function_name(u, f), step_name, at + 1,
+                after.reports[at].message.data());
+        runs_print(before, after, at);
+    }
+    runs_free(&after);
+    return differs;
+}
+
+/* one file of --equiv; `each`: compared after each pass that changes a function (changes: how many it did, by
+   place in the list), so that a difference names its pass */
 void virtest_equiv_file(const char *path, const char *passes, uint32_t seeds,
-                        bool verbose, EquivCounts *k)
+                        bool verbose, bool each, uint32_t *changes,
+                        EquivCounts *k)
 {
     size_t n{};
     char *src = virtest_file_read(path, &n);
@@ -1066,6 +1251,7 @@ void virtest_equiv_file(const char *path, const char *passes, uint32_t seeds,
                 vir::PassContext ctx = {.unit = &u,
                                         .budget = vir::VirPassBudget,
                                         .checked = true,
+                                        .vector_bytes = 32,
                                         .simplifies_after = true};
                 std::array<char, 200> why = {};
                 vir::pass_run(&g, entry.pass, &ctx, why.data(), why.size());
@@ -1094,7 +1280,9 @@ void virtest_equiv_file(const char *path, const char *passes, uint32_t seeds,
     for (uint32_t i = 0; i < u.function_count; i++) {
         vir::Function f{};
         Runs before{}, after{};
-        bool ok = true;
+        bool ok = true, step_failed = false;
+        std::array<bool, MAX_STEPS> changed_by = {};
+        uint32_t place = 0;
 
         k->functions++;
         vir::function_load(&f, &u, i);
@@ -1111,15 +1299,18 @@ void virtest_equiv_file(const char *path, const char *passes, uint32_t seeds,
         }
         runs_make(&before, &f, &u, seeds);
         for (const auto &entry : common::vspan(steps.data(), nsteps)) {
+            bool changed = false;
             if (!entry.pass) {
                 ok = vir::canon(&f);
             } else {
                 vir::PassContext ctx = {.unit = &u,
                                         .budget = vir::VirPassBudget,
                                         .checked = true,
+                                        .vector_bytes = 32,
                                         .simplifies_after = true};
                 std::array<char, 200> why = {};
-                vir::pass_run(&f, entry.pass, &ctx, why.data(), why.size());
+                changed =
+                    vir::pass_run(&f, entry.pass, &ctx, why.data(), why.size());
                 ok = !why[0];
             }
             /* each pass's output as it is, for the verifier: equal runs of invalid VIR prove
@@ -1135,8 +1326,17 @@ void virtest_equiv_file(const char *path, const char *passes, uint32_t seeds,
                         vir::function_name(&u, &f), step_name,
                         static_cast<int>(rep.n), rep.p);
             free(rep.p);
-            if (!ok)
+            changed_by[place++] = changed;
+            if (ok && each && changed)
+                step_failed =
+                    step_differs(path, &f, &u, step_name, before, seeds);
+            if (!ok || step_failed)
                 break;
+        }
+        if (step_failed) {
+            k->differ++;
+            runs_free(&before);
+            continue;
         }
         if (!ok) {
             fprintf(virtest_out, "%s: @%s: a pass failed\n", path,
@@ -1150,6 +1350,9 @@ void virtest_equiv_file(const char *path, const char *passes, uint32_t seeds,
         const char *verdict = runs_compare(before, after, seeds, &at);
         if (!strcmp(verdict, "equal")) {
             k->equal++;
+            for (uint32_t p = 0; p < place; p++)
+                if (changed_by[p])
+                    changes[p]++;
         } else if (!strcmp(verdict, "unwritten")) {
             k->unwritten++;
         } else if (!strcmp(verdict, "ub")) {
@@ -1187,7 +1390,6 @@ void virtest_equiv_file(const char *path, const char *passes, uint32_t seeds,
 /* --equiv-dump: one function on its way through the compiler's passes */
 /* a run's limit: the loops of the suites' programs that need more are timeouts, not compared */
 constexpr uint64_t EQUIV_DUMP_STEPS = 50000;
-constexpr const char *SLOTS_LINE = "; slots";
 struct Chain {
     std::array<char, 160> name = {};
     const char *text = nullptr; /* its unit after the last row seen */
@@ -1315,20 +1517,23 @@ virtest::PassResult *pass_result(virtest::PassResults *results,
 /* the calls in a log that a pass may do away with and the interpreter cannot follow: of the library functions
    the simplifier evaluates (codegen/vir/simplify.cpp), which it replaces by the result or by stores where the
    interpreter's stub returns something else, and a dump does not hold the string literals they read; and of the
-   function itself, where tail recursion becomes a loop.  A change in their number cannot be compared */
-uint32_t replaceable_calls(const common::Buffer &log, const char *function)
+   function itself, where tail recursion becomes a loop.  A change in the number of any cannot be compared (one gone, the program runs on to another) */
+using ReplaceableCalls = std::array<uint32_t, 5>;
+ReplaceableCalls replaceable_calls(const common::Buffer &log,
+                                   const char *function)
 {
-    uint32_t count = 0;
+    ReplaceableCalls count = {};
+    const std::array<const char *, count.size()> callees = {
+        "strlen", "strcpy", "strcmp", "memcmp", function};
     for (size_t i = 0; i < log.n; i++) {
         if (i && log.p[i - 1] != '\n')
             continue;
-        for (const char *callee :
-             {"strlen", "strcpy", "strcmp", "memcmp", function}) {
+        for (size_t k = 0; k < callees.size(); k++) {
             std::array<char, 176> call{};
             auto length = static_cast<size_t>(
-                snprintf(call.data(), call.size(), "call @%s(", callee));
+                snprintf(call.data(), call.size(), "call @%s(", callees[k]));
             if (log.n - i > length && !memcmp(log.p + i, call.data(), length))
-                count++;
+                count[k]++;
         }
     }
     return count;
@@ -1403,10 +1608,16 @@ int virtest_interpret(int argc, char **argv, int i)
     bool have_args = false;
     EquivCounts k = {};
     int files = 0;
+    bool each = false;
+    std::array<uint32_t, MAX_STEPS> changes = {};
 
     for (i++; i < argc; i++) {
         if (!strcmp(argv[i], "--passes") && i + 1 < argc) {
             passes = argv[++i];
+        } else if (!strcmp(argv[i], "--each")) {
+            each = true;
+        } else if (!strcmp(argv[i], "--own-calls")) {
+            virtest_own_calls = true;
         } else if (!strcmp(argv[i], "--seeds") && i + 1 < argc) {
             seeds = static_cast<uint32_t>(strtoul(argv[++i], nullptr, 0));
             seeds = std::max<uint32_t>(seeds, 1);
@@ -1442,7 +1653,8 @@ int virtest_interpret(int argc, char **argv, int i)
             return 2;
         } else if (equiv) {
             files++;
-            virtest_equiv_file(argv[i], passes, seeds, verbose, &k);
+            virtest_equiv_file(argv[i], passes, seeds, verbose, each,
+                               changes.data(), &k);
         } else if (equiv_dump) {
             size_t n{};
             char *text = virtest_file_read(argv[i], &n);
@@ -1511,7 +1723,8 @@ int virtest_interpret(int argc, char **argv, int i)
     }
     if (!files) {
         fprintf(virtest_err,
-                "usage: virtest --equiv [--passes A,B] [--seeds N] "
+                "usage: virtest --equiv [--passes A,B] [--each] [--own-calls] "
+                "[--seeds N] "
                 "FILE... | --run [--seed N] [--args X,Y] FILE...\n");
         return 2;
     }
@@ -1521,8 +1734,10 @@ int virtest_interpret(int argc, char **argv, int i)
              common::vspan(results.pass.data(), results.count)) {
             fprintf(virtest_out,
                     "equiv: %s: %u functions, %u changed, %u equal, %u "
-                    "failed\n",
+                    "not compared, %u failed\n",
                     pass.name.data(), pass.functions, pass.changed, pass.equal,
+                    pass.changed -
+                        std::min(pass.changed, pass.equal + pass.failed),
                     pass.failed);
             failed = failed || pass.failed;
         }
@@ -1532,6 +1747,18 @@ int virtest_interpret(int argc, char **argv, int i)
     }
     if (!equiv)
         return 0;
+    if (each) {
+        std::array<Step, MAX_STEPS> steps{};
+        uint32_t count = 0;
+        common::Buffer message = {.p = nullptr};
+        add_steps(steps.data(), &count, passes, strlen(passes), "--passes",
+                  &message);
+        free(message.p);
+        for (uint32_t step = 0; step < count; step++)
+            if (steps[step].pass)
+                fprintf(virtest_out, "equiv: %s: %u changed\n",
+                        steps[step].pass->name, changes[step]);
+    }
     fprintf(virtest_out,
             "equiv: %u functions: %u equal, %u differ, %u unwritten before, "
             "%u ub before, %u unsupported, %u timeout, %u failed\n",
@@ -1639,7 +1866,8 @@ int run_to(int argc, char **argv, FILE *out_stream, FILE *err_stream)
         return 0;
     }
 
-    bool verify = true, bless = false, dom = false, changes = false;
+    bool verify = true, bless = false, dom = false, changes = false,
+         keeps = false;
     const char *path = nullptr, *cli_passes = nullptr;
     std::array<Step, MAX_STEPS> steps{};
     uint32_t nsteps = 0;
@@ -1673,7 +1901,16 @@ int run_to(int argc, char **argv, FILE *out_stream, FILE *err_stream)
             bless = true;
         else if (option == OptSelftest)
             return virtest_selftest();
-        else if (option == OptPasses)
+        else if (option == OptLoops)
+            return loop_units_write(virtest_out, virtest_err) != 0;
+        else if (option == OptRules)
+            return rule_units_write(virtest_out, virtest_err) != 0;
+        else if (option == OptDump) {
+            bool ok = i + 1 < argc;
+            for (i++; i < argc; i++)
+                ok = virtest_dump_file(argv[i]) && ok;
+            return !ok;
+        } else if (option == OptPasses)
             cli_passes = argv[++i];
         else if (option == OptEquiv || option == OptEquivDump ||
                  option == OptRun)
@@ -1723,6 +1960,7 @@ int run_to(int argc, char **argv, FILE *out_stream, FILE *err_stream)
                 strstr(l, "yes") <
                     l + (e -
                          i); /* a report of what each pass did, as comments */
+            keeps = e - i >= 13 && !memcmp(l, "; CHANGES: no", 13);
         } else if (e - i >= 12 && !memcmp(l, "; VERIFY: no", 12)) {
             verify =
                 false; /* as --no-verify (a unit that is not valid on purpose) */
@@ -1793,6 +2031,7 @@ int run_to(int argc, char **argv, FILE *out_stream, FILE *err_stream)
                 vir::PassContext ctx = {.unit = &u,
                                         .budget = vir::VirPassBudget,
                                         .checked = true,
+                                        .vector_bytes = 32,
                                         .simplifies_after = true};
                 std::array<char, 200> msg{};
                 bool changed{};
@@ -1816,6 +2055,12 @@ int run_to(int argc, char **argv, FILE *out_stream, FILE *err_stream)
                                 : "; pass %s @%s: unchanged\n",
                         p->name, vir::function_name(&u, &f),
                         static_cast<unsigned long long>(ctx.changes));
+                if (keeps && changed && &entry == &steps[nsteps - 1]) {
+                    common::buffer_format_append(
+                        &ver, "@%s: CHANGES: no, but %s changed it\n",
+                        vir::function_name(&u, &f), p->name);
+                    nbad++;
+                }
                 if (msg[0]) {
                     common::buffer_format_append(&ver, "@%s: after %s: %s\n",
                                                  vir::function_name(&u, &f),
@@ -1961,7 +2206,11 @@ done:
         }
 
         fwrite(text, 1, tn, virtest_out);
-        if (bless) {
+        if (bless && virtest_diff_form) {
+            fprintf(virtest_err,
+                    "virtest: %s is in diff form: edit its + lines\n", path);
+            rc = 2;
+        } else if (bless) {
             FILE *fp = fopen(path, "wb");
 
             if (!fp) {

@@ -1,0 +1,94 @@
+/*
+ * intrinsics.h: the functions the prelude declares in
+ * extern "intrinsic" { }, and core in extern "rust-intrinsic" { }, which the lowering writes in place (lower-calls.cpp).
+ */
+#ifndef VCC_FRONTEND_RUST_INTRINSICS_H
+#define VCC_FRONTEND_RUST_INTRINSICS_H
+
+#include <stdint.h>
+
+namespace rust
+{
+
+/* their names: parse-items.cpp */
+enum class Intrinsic : uint8_t {
+    None,
+    WrappingAdd,
+    WrappingSubtract,
+    WrappingMultiply,
+    AddOverflows,
+    SubtractOverflows,
+    MultiplyOverflows,
+    CountOnes,
+    LeadingZeros,
+    TrailingZeros,
+    SquareRoot,
+    SizeOf,
+    AlignOf,
+    Length,    /* a slice's or str's */
+    Data,      /* ... and its first element's address */
+    MakeSlice, /* one from the two */
+    Transmute, /* a value's bytes as another type of the size */
+    Offset,    /* a pointer some elements on */
+    /* core's */
+    SizeOfValue,
+    AlignOfValue,
+    NeedsDrop,
+    TypeNumber,
+    DropInPlace,
+    Distance, /* between two pointers, in elements */
+    PointersEqual,
+    PointersDiffer,
+    Move, /* elements that may overlap */
+    Fill, /* bytes */
+    Load,
+    Store,
+    FirstOne, /* its bit's number */
+    Discriminant,
+    Nothing,
+    Same, /* its argument */
+    Trap,
+    Divide, /* of what does not overflow, by what is not 0 */
+    Remainder,
+    ShiftLeft, /* by less than the type's bits */
+    ShiftRight,
+    Convert, /* a float to an integer that has it */
+    SwapBytes,
+    /* functions of the prelude */
+    RotateLeft,
+    RotateRight,
+    SaturatingAdd,
+    SaturatingSubtract,
+    ReverseBits,
+    Lesser, /* of two floats */
+    Greater,
+    /* core's atomics (lower-atomics.cpp) */
+    AtomicLoad,
+    AtomicStore,
+    AtomicExchange,
+    AtomicCompareExchange,
+    AtomicAdd,
+    AtomicSubtract,
+    AtomicAnd,
+    AtomicOr,
+    AtomicXor,
+    AtomicNand,
+    AtomicLesser,
+    AtomicGreater,
+    AtomicFence,
+    /* the bodies of derives, which go through a type's fields */
+    EqualParts,
+    CompareParts, /* PartialOrd */
+    OrderParts,   /* Ord */
+    CloneParts,
+    FormatParts,
+    /* an x86 instruction on vectors, which the function is named after
+       (extern "x86", arch.cpp) */
+    Instruction,
+    Splat, /* 64 bits in each lane of a vector */
+    LoadUnaligned,
+    StoreUnaligned,
+};
+
+} // namespace rust
+#endif

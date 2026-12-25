@@ -3,7 +3,7 @@
 
 /*
  * What an entity's GNU attributes and exception specification ask of its
- * symbol, from the analysis alone (doc/PLAN-cxx-emit.md U2b).
+ * symbol, from the analysis alone.
  */
 
 #include "frontend/cplusplus/sema.h"
@@ -22,6 +22,8 @@ struct SymbolAttributes {
     bool nothrow = false;
     /* a weak definition may be replaced at link time (and so is not inlined) */
     bool weak = false;
+    /* the linker keeps one of its definitions (a COMDAT) */
+    bool selectany = false;
     /* an inline gnu_inline function: C's GNU extern inline */
     bool gnu_inline = false;
     PreserveRegisters preserve = PreserveRegisters::None;
@@ -38,8 +40,7 @@ struct SymbolAttributes {
     uint32_t alignment = 0;
 };
 
-SymbolAttributes symbol_attributes_of(const SemanticAnalysis &analysis,
-                                      EntityIndex e);
+SymbolAttributes symbol_attributes_of(sema::Declared e);
 
 } // namespace cplusplus
 

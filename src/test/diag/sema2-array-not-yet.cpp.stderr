@@ -1,0 +1,7 @@
+sema2-array-not-yet.cpp:5:16: error: an rvalue reference bound to an lvalue [dcl.init.ref]
+    5 | int (&&f)[2] = x;              /* [dcl.init.ref] */
+      |                ^
+sema2-array-not-yet.cpp:11:32: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   11 | typedef float l __attribute__((matrix_type(2, 2)));   /* [ext:gnu_attributes] */
+      |                                ^
+2 errors generated.

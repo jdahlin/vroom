@@ -1,0 +1,7 @@
+sema2-explicit-object-position-ill-formed.cpp:3:24: error: an explicit object parameter can only appear as the first parameter of the function [dcl.fct]
+    3 | struct Y { void h(int, this Y s); };
+      |                        ^
+sema2-explicit-object-position-ill-formed.cpp:4:43: error: an explicit object parameter can only appear as the first parameter of the function [dcl.fct]
+    4 | struct Z { template <class T> void h(int, this T s); };
+      |                                           ^
+2 errors generated.

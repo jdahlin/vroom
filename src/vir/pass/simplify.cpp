@@ -18,6 +18,8 @@
  * whose list changed order or gained a ptradd are rebuilt from it, and the new constants go in
  * the entry block (canon moves them to the constant region).
  */
+#include <utility>
+
 #include "simplify/simplify-internal.h"
 #include "vir/edit.h"
 #include "common/scoped-cleanup.h"
@@ -25,6 +27,7 @@
 
 #include "simplify/load-forwarding.cpp"
 #include "simplify/rules.cpp"
+#include "simplify/lanes.cpp"
 #include "simplify/value-numbering.cpp"
 
 namespace vir::simplify
@@ -121,6 +124,15 @@ void state_init(State *state, vir::Function *f, const vir::PassContext *ctx)
     state->f = f;
     state->host = ctx->simplify_host;
     state->x64 = f->target == vir::Target::X8664linux;
+    if (ctx->x86_operator_code) {
+        thread_local BitwiseCodes codes; /* (looked up by name: once) */
+        if (!codes.known)
+            codes = {.known = true,
+                     .op_and = ctx->x86_operator_code("pand"),
+                     .op_or = ctx->x86_operator_code("por"),
+                     .op_xor = ctx->x86_operator_code("pxor")};
+        state->bitwise = codes;
+    }
     state->value_count = n;
     state->block_of = a->block_of, state->forward = a->forward,
     state->next = a->next;
@@ -145,6 +157,7 @@ void state_init(State *state, vir::Function *f, const vir::PassContext *ctx)
     state->slot_text = a->slot_text;
     state->slot_text_size = a->slot_text_size;
     memset(state->slot_text_state, 0, f->slot_count);
+    state->slot_text_scanned = false;
     for (uint32_t v = 0; v < n; v++) {
         state->block_of[v] = NONE, state->forward[v] = v, state->next[v] = 0;
         state->inserted_before[v] = 0, state->use_counts[v] = 0,
@@ -384,10 +397,11 @@ void dead_remove(State *state, bool conversions_only)
         if (op == vir::Op::Load) {
             if (f->insns[q].flags & vir::VirInsnFlagVol)
                 continue;
-        } else if ((eff & static_cast<uint32_t>(
-                              ~(vir::VirEffectUf | vir::VirEffectF))) !=
-                       vir::VirEffectP ||
-                   op == vir::Op::Bparam || op == vir::Op::Param) {
+        } else if (((eff & static_cast<uint32_t>(
+                               ~(vir::VirEffectUf | vir::VirEffectF))) !=
+                        vir::VirEffectP ||
+                    op == vir::Op::Bparam || op == vir::Op::Param) &&
+                   !vir::division_is_pure(f, f->insns[q])) {
             continue;
         }
         vir::OperandIterator it;
@@ -459,22 +473,50 @@ bool known_string(const State *s, uint32_t v, const char **bytes,
     return known_slot_string(s, slot, bytes, length);
 }
 
-/* known_string of the local array `slot` (its address, at offset 0, and what is computed from it) */
-bool known_slot_string(const State *state, uint32_t slot, const char **bytes,
-                       uint64_t *length)
+/* what a local array is, for every slot at once (one scan of the function, not one per slot):
+   state->slot_text_state[slot] is 1 when only copies of one string literal write it and nothing
+   but reads of its elements use its address (slot_text, slot_text_size: that literal's bytes
+   and their count, the terminator included), else 2 */
+void slot_strings_compute(const State *state)
 {
     vir::Function *f = state->f;
-    const char *known = nullptr;
 
+    state->slot_text_scanned = true;
+    memset(state->slot_text_state, 2, f->slot_count);
     if (!state->host || !state->host->library_function ||
         !state->host->string_bytes)
-        return false; /* (virtest: no compiler behind it) */
-    uint64_t known_size = 0;
-    /* the pointers computed from the array's address (an indexed element), which may only be read */
-    common::AutoFree derived = static_cast<uint8_t *>(calloc(f->insn_count, 1));
+        return; /* (virtest: no compiler behind it) */
+    /* the slots a strcpy or a memcpy writes are the only candidates (0), the rest are answered */
+    for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
+        const vir::Insn *in = &f->insns[i];
+        uint32_t destination = 0;
 
-    if (!derived)
-        return false;
+        if (in->op == vir::Op::Memcpy)
+            destination = in->a;
+        else if (in->op == vir::Op::Call &&
+                 state->host->library_function(state->host->host,
+                                               &f->insns[in->a]) ==
+                     vir::LibraryFunction::Strcpy &&
+                 f->extra[in->c] == 2)
+            destination = f->extra[in->c + 1];
+        else
+            continue;
+        uint32_t slot = 0;
+        int64_t offset = 0;
+
+        if (vir::alias::slot_address(f, state->resolve(destination), &slot,
+                                     &offset) &&
+            slot < f->slot_count)
+            state->slot_text_state[slot] = 0;
+    }
+    common::AutoFree derived =
+        static_cast<uint32_t *>(calloc(f->insn_count, sizeof(uint32_t)));
+    if (!derived) {
+        memset(state->slot_text_state, 2, f->slot_count);
+        return;
+    }
+    /* derived[i]: slot + 1 for a pointer computed from that array's address (an indexed
+       element), which may only be read */
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
         vir::Insn *in = &f->insns[i];
         vir::OperandIterator it = {};
@@ -498,18 +540,24 @@ bool known_slot_string(const State *state, uint32_t slot, const char **bytes,
 
                 if (vir::alias::slot_address(
                         f, state->resolve(f->extra[in->c + 1]), &other, &o) &&
-                    other == slot && !o &&
+                    other < f->slot_count && !o &&
+                    state->slot_text_state[other] != 2 &&
                     literal_string(state, source, &length_here) &&
                     !f->insns[source].b && !f->insns[source].c) {
                     uint64_t literal_size = 0;
                     const char *here = state->host->string_bytes(
                         state->host->host, f->insns[source].a, &literal_size);
 
-                    if (known && (known_size != length_here + 1 ||
-                                  memcmp(known, here, known_size)))
-                        return false;
-                    known = here;
-                    known_size = length_here + 1;
+                    if (state->slot_text_state[other] == 1 &&
+                        (state->slot_text_size[other] != length_here + 1 ||
+                         memcmp(state->slot_text[other], here,
+                                length_here + 1))) {
+                        state->slot_text_state[other] = 2;
+                        continue;
+                    }
+                    state->slot_text_state[other] = 1;
+                    state->slot_text[other] = here;
+                    state->slot_text_size[other] = length_here + 1;
                     continue;
                 }
             }
@@ -522,20 +570,21 @@ bool known_slot_string(const State *state, uint32_t slot, const char **bytes,
 
             if (x < f->insn_count)
                 x = state->resolve(x);
-            if (!vir::alias::slot_address(f, x, &other, &o) || other != slot)
+            if (!vir::alias::slot_address(f, x, &other, &o) ||
+                other >= f->slot_count || state->slot_text_state[other] == 2)
                 continue;
             if (in->op == vir::Op::Ptradd && it.pos == 0) {
-                derived[i] = 1;
+                derived[i] = other + 1;
                 continue;
             }
             if (in->op == vir::Op::Load && it.pos == 0)
                 continue; /* (a read of an element, at a constant offset or not) */
-            if (o)
-                return false;
+            if (o || (!library && (in->op != vir::Op::Memcpy || it.pos != 0))) {
+                state->slot_text_state[other] = 2;
+                continue;
+            }
             if (library)
                 continue;
-            if (in->op != vir::Op::Memcpy || it.pos != 0)
-                return false;
             /* a copy of the whole of a literal, its terminator included */
             const vir::Insn *source = &f->insns[state->resolve(in->b)];
             int64_t n = 0;
@@ -544,21 +593,26 @@ bool known_slot_string(const State *state, uint32_t slot, const char **bytes,
             if (!value_integer_constant(state, in->c, &n) || n <= 0 ||
                 !literal_string(state, state->resolve(in->b), &length_here) ||
                 static_cast<uint64_t>(n) != length_here + 1 || source->b ||
-                source->c)
-                return false;
+                source->c) {
+                state->slot_text_state[other] = 2;
+                continue;
+            }
             uint64_t literal_size = 0;
             const char *here = state->host->string_bytes(
                 state->host->host, source->a, &literal_size);
 
-            if (known && (known_size != static_cast<uint64_t>(n) ||
-                          memcmp(known, here, known_size)))
-                return false;
-            known = here;
-            known_size = static_cast<uint64_t>(n);
+            if (state->slot_text_state[other] == 1 &&
+                (state->slot_text_size[other] != static_cast<uint64_t>(n) ||
+                 memcmp(state->slot_text[other], here,
+                        state->slot_text_size[other]))) {
+                state->slot_text_state[other] = 2;
+                continue;
+            }
+            state->slot_text_state[other] = 1;
+            state->slot_text[other] = here;
+            state->slot_text_size[other] = static_cast<uint64_t>(n);
         }
     }
-    if (!known)
-        return false;
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
         vir::Insn *in = &f->insns[i];
         vir::OperandIterator it = {};
@@ -570,10 +624,24 @@ bool known_slot_string(const State *state, uint32_t slot, const char **bytes,
              (p = vir::operand_iterator_next(&it));)
             if (*p < f->insn_count && derived[state->resolve(*p)] &&
                 !(in->op == vir::Op::Load && it.pos == 0))
-                return false;
+                state->slot_text_state[derived[state->resolve(*p)] - 1] = 2;
     }
-    *bytes = known;
-    *length = known_size - 1;
+    /* a slot left a candidate (0) was written by nothing known */
+    for (uint32_t slot = 0; slot < f->slot_count; slot++)
+        if (state->slot_text_state[slot] == 0)
+            state->slot_text_state[slot] = 2;
+}
+
+/* known_string of the local array `slot` (its address, at offset 0, and what is computed from it) */
+bool known_slot_string(const State *state, uint32_t slot, const char **bytes,
+                       uint64_t *length)
+{
+    if (!state->slot_text_scanned)
+        slot_strings_compute(state);
+    if (state->slot_text_state[slot] != 1)
+        return false;
+    *bytes = state->slot_text[slot];
+    *length = state->slot_text_size[slot] - 1;
     return true;
 }
 
@@ -598,17 +666,8 @@ bool literal_load_value(State *state, uint32_t q, uint32_t *value)
         return false;
     uint32_t slot = address.base;
 
-    if (!state->slot_text_state[slot]) {
-        const char *text = nullptr;
-        uint64_t length = 0;
-
-        state->slot_text_state[slot] = 2;
-        if (known_slot_string(state, slot, &text, &length)) {
-            state->slot_text_state[slot] = 1;
-            state->slot_text[slot] = text;
-            state->slot_text_size[slot] = length + 1;
-        }
-    }
+    if (!state->slot_text_scanned)
+        slot_strings_compute(state);
     if (state->slot_text_state[slot] != 1 ||
         static_cast<uint64_t>(address.off) + width >
             state->slot_text_size[slot])
@@ -630,6 +689,41 @@ bool literal_load_value(State *state, uint32_t q, uint32_t *value)
 
 namespace
 {
+
+constexpr uint64_t COPY_BYTES_MAX = 128; /* of a call that becomes a memcpy */
+
+/* a memcpy call whose length became a constant (an inlined class's constructor from an
+   initializer list) and whose result nothing reads is the copy: no call, and the address of a
+   local goes nowhere */
+void memcpy_call_fold(State *state, uint32_t q)
+{
+    vir::Function *f = state->f;
+    const vir::Insn call = f->insns[q];
+    int64_t length = 0;
+
+    if (q >= state->value_count || f->extra[call.c] != 3 ||
+        state->use_counts[q])
+        return;
+    const uint32_t to = state->resolve(f->extra[call.c + 1]),
+                   from = state->resolve(f->extra[call.c + 2]),
+                   bytes = state->resolve(f->extra[call.c + 3]);
+    if (!value_integer_constant(state, bytes, &length) || length < 0 ||
+        static_cast<uint64_t>(length) > COPY_BYTES_MAX ||
+        f->insns[bytes].type != vir::Type::I64 ||
+        f->insns[to].type != vir::Type::Ptr ||
+        f->insns[from].type != vir::Type::Ptr ||
+        state->host->library_function(state->host->host, &f->insns[call.a]) !=
+            vir::LibraryFunction::Memcpy)
+        return;
+    f->insns[q] = vir::Insn{.op = vir::Op::Nop, .type = vir::Type::Void};
+    if (length)
+        f->insns[q] = vir::Insn{.op = vir::Op::Memcpy,
+                                .type = vir::Type::Void,
+                                .flags = 0,
+                                .a = to,
+                                .b = from,
+                                .c = bytes};
+}
 
 /* strlen of a string literal is its length, and strcpy of a short one whose result nothing
    reads is a copy of its bytes: what an inlined argument makes known only here
@@ -789,6 +883,58 @@ void literal_memcmp_fold(State *state, uint32_t q)
     }
 }
 
+/* a branch on `icmp eq c, 0` of a compare c is one on c with its targets exchanged: what is left
+   where compare_negate has no opposite condition (`<` of floats) or c has another reader */
+void negated_branches_swap(State *state)
+{
+    vir::Function *f = state->f;
+
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        const uint32_t t = vir::block_terminator(f, b);
+        if (!t || f->insns[t].op != vir::Op::Brif)
+            continue;
+        const uint32_t condition = state->resolve(f->insns[t].a);
+        const vir::Insn &negated = f->insns[condition];
+        int64_t k = 0;
+        if (negated.op != vir::Op::Icmp || (negated.flags & 15) != 0 ||
+            !value_integer_constant(state, negated.b, &k) || k)
+            continue;
+        const uint32_t compare = state->resolve(negated.a);
+        if (f->insns[compare].op != vir::Op::Icmp &&
+            f->insns[compare].op != vir::Op::Fcmp)
+            continue;
+        use_count_decrement(state, condition);
+        use_count_increment(state, compare);
+        f->insns[t].a = compare;
+        std::swap(f->insns[t].b, f->insns[t].c);
+    }
+}
+
+/* a branch on a value that a branch above it decided is one on a constant (condition-merge makes
+   it a jump) */
+void repeated_branches_fold(State *state)
+{
+    vir::Function *f = state->f;
+
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        const uint32_t t = vir::block_terminator(f, b);
+        if (!t || f->insns[t].op != vir::Op::Brif)
+            continue;
+        const uint32_t condition = state->resolve(f->insns[t].a);
+        if (state->is_constant(condition))
+            continue;
+        const int decided = dominating_comparison(state, b, condition, 1, 0);
+        if (decided < 0)
+            continue;
+        const uint32_t constant =
+            constant_integer(state, vir::Type::I32, decided);
+        if (!constant)
+            return;
+        use_count_decrement(state, condition);
+        f->insns[t].a = constant;
+    }
+}
+
 /* the library and string rules (they ask the host) */
 void library_calls_fold(State *state, bool has_memcmp)
 {
@@ -798,8 +944,11 @@ void library_calls_fold(State *state, bool has_memcmp)
         return;
     for (uint32_t b = 0; b < f->block_count; b++)
         for (uint32_t q = state->first[b]; q; q = state->next[q])
-            if (f->insns[q].op == vir::Op::Call && state->forward[q] == q)
-                literal_string_call_fold(state, q);
+            if (f->insns[q].op == vir::Op::Call && state->forward[q] == q) {
+                memcpy_call_fold(state, q);
+                if (f->insns[q].op == vir::Op::Call)
+                    literal_string_call_fold(state, q);
+            }
     for (uint32_t b = 0; has_memcmp && b < f->block_count; b++) {
         for (uint32_t q = state->first[b]; q; q = state->next[q])
             if (f->insns[q].op == vir::Op::Icmp && state->forward[q] == q)
@@ -921,6 +1070,8 @@ static bool simplify_once(vir::Function *f, vir::PassContext *ctx, bool *folded,
     using vir::simplify::dead_remove;
     using vir::simplify::dominator_tree_walk;
     using vir::simplify::library_calls_fold;
+    using vir::simplify::negated_branches_swap;
+    using vir::simplify::repeated_branches_fold;
     using vir::simplify::State;
     using vir::simplify::state_init;
     using vir::simplify::uses_count;
@@ -940,6 +1091,8 @@ static bool simplify_once(vir::Function *f, vir::PassContext *ctx, bool *folded,
         dead_remove(&state, true);
     if (!constants_only) {
         address_offsets_fold(&state);
+        repeated_branches_fold(&state);
+        negated_branches_swap(&state);
         dead_remove(&state, false);
         library_calls_fold(&state, has_memcmp);
     }

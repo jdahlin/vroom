@@ -1,0 +1,28 @@
+sema2-explicit-specialization-headers.cpp:14:6: error: template specialization requires 'template<>' [temp.expl.spec]
+   14 | void A<int>::f() {}
+      |      ^
+sema2-explicit-specialization-headers.cpp:15:5: error: template specialization requires 'template<>' [temp.expl.spec]
+   15 | int A<long>::s = 1;
+      |     ^
+sema2-explicit-specialization-headers.cpp:16:25: error: template specialization requires 'template<>' [temp.expl.spec]
+   16 | template <> int A<int>::g<char>(char) { return 0; }
+      |                         ^
+sema2-explicit-specialization-headers.cpp:17:28: error: template specialization requires 'template<>' [temp.expl.spec]
+   17 | template <> struct A<int>::B<char> {};
+      |                            ^
+sema2-explicit-specialization-headers.cpp:18:1: error: extraneous template parameter list in template specialization [temp.expl.spec]
+   18 | template <> template <> struct A<int>::N {};
+      | ^
+sema2-explicit-specialization-headers.cpp:19:39: error: no function template matches function template specialization 'f' [temp.expl.spec]
+   19 | template <> template <> void A<char>::f() {}
+      |                                       ^
+sema2-explicit-specialization-headers.cpp:21:28: error: no function template matches function template specialization 'h' [temp.expl.spec]
+   21 | template <> void A<short>::h() {}
+      |                            ^
+sema2-explicit-specialization-headers.cpp:22:1: error: extraneous template parameter list in template specialization [temp.expl.spec]
+   22 | template <> enum A<short>::F : int { f0 };
+      | ^
+sema2-explicit-specialization-headers.cpp:26:18: error: explicit specialization of 'A::E' after instantiation [temp.expl.spec]
+   26 | template <> enum A<int>::E : int { e1 };
+      |                  ^
+9 errors generated.

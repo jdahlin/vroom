@@ -1,7 +1,7 @@
 /* cxx-run-requires: os!=windows */
 /* (the MSVC ABI has no dynamic exception specification filters and no std::set_unexpected) */
-/* cxx-run-flags: -fexceptions -std=c++14 */
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fexceptions -std=c++14
+//% flags -fvir-cxx=only
 /* cxx-run-symbols-differ: clang calls __clang_call_terminate for the filter's cleanups and names its exception tables */
 /* a dynamic exception specification's filter: an allowed type passes, with
    the locals destroyed; another calls std::unexpected.  (The library throws:

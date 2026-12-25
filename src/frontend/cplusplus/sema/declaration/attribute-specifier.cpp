@@ -31,6 +31,8 @@ constexpr auto gnu_without_effect = std::to_array<const char *>(
      /* x86-32 calling conventions: clang ignores them on a target without
         them, "calling convention is not supported for this target" */
      "fastcall", "stdcall", "thiscall", "cdecl", "pascal", "regparm",
+     /* silences clang's static analyzer */
+     "suppress",
      /* [ext:microsoft_declspec] "__declspec attribute 'dllexport' is not
         supported" on clang's target: ignored */
      "dllimport", "dllexport"});
@@ -46,7 +48,9 @@ constexpr auto gnu_without_effect = std::to_array<const char *>(
  * implementation-defined", here as GCC's and clang's.  GCC's, as
  * gnu::NAME: nodebug, unused, deprecated, returns_nonnull, alloc_size,
  * alloc_align, nonnull, pure, const; clang's, as clang::NAME (also _Clang::NAME):
- * preferred_name, no_specializations, lifetimebound, availability (the names clang 23
+ * preferred_name, no_specializations, lifetimebound, availability,
+ * require_explicit_initialization, suppress, noescape,
+ * preferred_type, swift_attr, annotate (the names clang 23
  * knows in each namespace; another is an unknown attribute to clang).
  */
 bool attribute_without_effect(const char *ns, size_t ns_length,
@@ -70,7 +74,21 @@ bool attribute_without_effect(const char *ns, size_t ns_length,
          "lto_visibility_public", "no_speculative_load_hardening",
          "speculative_load_hardening", "optnone",
          /* -Wunsafe-buffer-usage */
-         "unsafe_buffer_usage"});
+         "unsafe_buffer_usage",
+         /* a diagnostic for an aggregate member left out of an initializer
+            (absl's ABSL_REQUIRE_EXPLICIT_INIT); a valid program gives it a
+            value, so nothing is generated for the attribute */
+         "require_explicit_initialization",
+         /* silences clang's static analyzer (WebKit's BCRASH) */
+         "suppress",
+         /* a promise about a pointer or callable parameter, and the type a
+            debugger shows a bit-field's bits as */
+         "noescape", "preferred_type",
+         /* an annotation for Swift's importer */
+         "swift_attr",
+         /* a string for a tool to read in the object file's metadata
+            (googletest's GTEST_INTERNAL_DEPRECATE_AND_INLINE) */
+         "annotate"});
     if (!ns_length) {
         for (const char *s : standard)
             if (name_is(name, length, s))
@@ -140,6 +158,7 @@ SemanticAnalysis::statement_attribute_at(TokenIndex t) const
         {.name = "musttail", .attribute = StatementAttribute::Musttail},
         {.name = "always_inline", .attribute = StatementAttribute::Inlining},
         {.name = "noinline", .attribute = StatementAttribute::Inlining},
+        {.name = "forceinline", .attribute = StatementAttribute::Inlining},
     });
     OwnedBuffer spelling;
     tokens.spelling(t, spelling.get());
@@ -152,8 +171,8 @@ SemanticAnalysis::statement_attribute_at(TokenIndex t) const
     return StatementAttribute::Other;
 }
 
-/* [ext:gnu_attributes] clang::preserve_most and clang::preserve_all, the
-   gnu-attribute's flag; none for another attribute */
+/* [ext:gnu_attributes] clang::preserve_most, clang::preserve_all and
+   clang::no_destroy, the gnu-attribute's flag; none for another attribute */
 static GnuFlags preserve_flag(const char *ns, size_t ns_length,
                               const char *name, size_t length)
 {
@@ -163,6 +182,8 @@ static GnuFlags preserve_flag(const char *ns, size_t ns_length,
         return GnuFlag::PreserveMost;
     if (name_is(name, length, "preserve_all"))
         return GnuFlag::PreserveAll;
+    if (name_is(name, length, "no_destroy"))
+        return GnuFlag::NoDestroy;
     return {};
 }
 
@@ -260,6 +281,7 @@ bool SemanticAnalysis::attributes_as_gnu(SyntaxElement n, GnuFlags &flags) const
             while (!names.empty()) {
                 SyntaxElement a = names.back();
                 names.resize(names.size() - 1);
+                bool with_arguments = false;
                 if (!a.is_token()) {
                     auto an = a;
                     if (an.is(SyntaxKind::AttributeList)) {
@@ -273,6 +295,12 @@ bool SemanticAnalysis::attributes_as_gnu(SyntaxElement n, GnuFlags &flags) const
                     if (!an.is(SyntaxKind::Attribute) || !an.size() ||
                         !first_element(a.elements()).is_token())
                         return false;
+                    /* (an empty clause "()" is none: clang takes it) */
+                    with_arguments =
+                        an.size() > 1 &&
+                        last_element(an.elements()).end_token() -
+                                last_element(an.elements()).first_token() >
+                            2;
                     a = first_element(a.elements());
                 }
                 if (tokens[a.token()].kind == TokenKind::OperatorOrPunctuator)
@@ -283,6 +311,8 @@ bool SemanticAnalysis::attributes_as_gnu(SyntaxElement n, GnuFlags &flags) const
                 size_t length = 0;
                 attribute_name(spelling, &name, &length);
                 GnuFlags kept = preserve_flag(ns, ns_length, name, length);
+                if (kept && with_arguments)
+                    return false;
                 if (name_is(ns, ns_length, "gnu") &&
                     name_is(name, length, "noreturn"))
                     flags |= GnuFlag::Noreturn;
@@ -305,6 +335,26 @@ bool SemanticAnalysis::attributes_as_gnu(SyntaxElement n, GnuFlags &flags) const
             if (!c.size() ||
                 first_element(c.elements()).is(SyntaxKind::Attribute))
                 return false;
+            /* (the attributes that stand for a flag take none: clang's
+               "attribute takes no arguments") */
+            SyntaxElement head = first_element(c.elements());
+            if (c.size() > 1 && head.is(SyntaxKind::AttributeScopedToken) &&
+                head.size() == 3 && first_element(head.elements()).is_token() &&
+                last_element(head.elements()).is_token()) {
+                OwnedBuffer head_ns, head_name;
+                tokens.spelling(first_element(head.elements()).token(),
+                                head_ns.get());
+                tokens.spelling(last_element(head.elements()).token(),
+                                head_name.get());
+                const char *ns = {}, *name = {};
+                size_t ns_length = 0, length = 0;
+                attribute_name(head_ns, &ns, &ns_length);
+                attribute_name(head_name, &name, &length);
+                SyntaxElement clause = last_element(c.elements());
+                if (preserve_flag(ns, ns_length, name, length) &&
+                    clause.end_token() - clause.first_token() > 2)
+                    return false;
+            }
             work.append(first_element(c.elements()));
             continue;
         }
@@ -441,8 +491,9 @@ bool SemanticAnalysis::has_visibility_attribute(SyntaxElement c) const
         return false;
     /* (by identifier number: visibility or __visibility__, attribute_name's
        two spellings of it) */
-    uint32_t plain = tokens.pp.identifier("visibility", 10) + 1;
-    uint32_t reserved = tokens.pp.identifier("__visibility__", 14) + 1;
+    uint32_t plain = tokens.files.identifiers.intern("visibility", 10) + 1;
+    uint32_t reserved =
+        tokens.files.identifiers.intern("__visibility__", 14) + 1;
     for (TokenIndex t = c.first_token(); t < c.end_token(); t++) {
         if (tokens[t].kind != TokenKind::Identifier)
             continue;
@@ -580,6 +631,11 @@ AnalysisResult SemanticAnalysis::attributes_appertain(SyntaxElement c,
             return not_supported_because(use.at, "dcl.attr.grammar",
                                          "an attribute analysis has no rule "
                                          "for here");
+        /* [impl.clang] internal_linkage elsewhere is ignored ("only
+           applies to variables, functions, and classes", a warning) */
+        if (!use.rule.subjects.has(subject) &&
+            use.rule.flag == GnuFlag::InternalLinkage)
+            continue;
         if (!use.rule.subjects.has(subject))
             return ill_formed(use.at, does_not_apply(subject),
                               use.rule.subclause);
@@ -588,15 +644,17 @@ AnalysisResult SemanticAnalysis::attributes_appertain(SyntaxElement c,
     return AnalysisResult::WellFormed;
 }
 
+/* [dcl.enum]/1: "The optional attribute-specifier-seq in the enum-head and
+   the opaque-enum-declaration appertains to the enumeration" */
 AnalysisResult SemanticAnalysis::enum_head_attributes(SyntaxElement c,
-                                                      bool &packed)
+                                                      EnumPacking &packing)
 {
     GnuFlags flags;
     VTRY(r, attributes_appertain(c, AttributeSubject::Enumeration, flags));
     /* [ext:gnu_attributes] packed: the smallest underlying type
-       (Enum::define) */
+       (EnumerationDefinition::choose_underlying) */
     if (flags.has(GnuFlag::Packed)) {
-        packed = true;
+        packing = EnumPacking::Packed;
         flags -= GnuFlag::Packed;
     }
     /* aligned, visibility: the enumeration's layout or symbols */
@@ -635,6 +693,28 @@ bool SemanticAnalysis::alignment_attribute_seq(SyntaxElement c) const
             !class_head_attributes_without_effect(k))
             return false;
     return true;
+}
+
+/* [ext:clang_ptrauth_vtable_pointer] whether the attribute a (an
+   attribute node) is clang::ptrauth_vtable_pointer */
+bool SemanticAnalysis::ptrauth_vtable_attribute(SyntaxElement a) const
+{
+    if (a.is_token() || !a.is(SyntaxKind::Attribute) || !a.size())
+        return false;
+    SyntaxElement scoped = first_element(a.elements());
+    if (scoped.is_token() || !scoped.is(SyntaxKind::AttributeScopedToken) ||
+        scoped.size() != 3)
+        return false;
+    OwnedBuffer ns_spelling, spelling;
+    tokens.spelling(first_element(scoped.elements()).token(),
+                    ns_spelling.get());
+    tokens.spelling(last_element(scoped.elements()).token(), spelling.get());
+    const char *ns = {}, *name = {};
+    size_t ns_length = 0, length = 0;
+    attribute_name(ns_spelling, &ns, &ns_length);
+    attribute_name(spelling, &name, &length);
+    return name_is(ns, ns_length, "clang") &&
+           name_is(name, length, "ptrauth_vtable_pointer");
 }
 
 } // namespace cplusplus

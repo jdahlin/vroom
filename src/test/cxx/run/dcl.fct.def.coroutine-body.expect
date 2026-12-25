@@ -1,0 +1,15 @@
+vtest-expect exit=0
+T5 T7 T8 move1007 move1008 ~T8 ~T7 
+given 1014
+T1 T10 got 3
+[1007 5 1 10] ~T10 T11 got 5
+[1007 5 1 11] ~T11 ~T1 returned 
+~promise ~T1008 ~T1007 
+T7 T8 move1007 move1008 ~T8 ~T7 T1 T10 
+~T10 ~T1 ~promise ~T1008 ~T1007 
+89999900000
+1 87 2 10 5
+6 -1
+1
+frames 0
+~T5 

@@ -1,0 +1,17 @@
+_Z11member_callv global
+_Z14in_constructorv global
+_Z4notei global
+_Z4readRK6Logged global
+_Z4takev global
+_Z8returnedv global
+_Z9argumentsv global
+_Z9discardedv global
+_Z9in_returnv global
+_ZN6HolderC2Ev weak comdat
+_ZN6Logged3getEv weak comdat
+_ZN6LoggedC2Ei weak comdat
+_ZN6LoggedC2Eii weak comdat
+_ZN6LoggedC2Ev weak comdat
+_ZN6LoggedD2Ev weak comdat
+main global
+trace global

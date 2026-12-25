@@ -1,4 +1,4 @@
-/* diag-flags: -std=c++20 */
+//% flags -std=c++20
 /* diag-differs: no note naming the deleted constructor */
 /* A deleted default constructor of an omitted base (CodeRabbit on #1208). */
 struct B {

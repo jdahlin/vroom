@@ -1,6 +1,6 @@
 // [dcl.ref]: an asm operand that names a reference reads the object bound,
 // not a value of the reference.
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 extern "C" int printf(const char *, ...);
 
 #ifdef __x86_64__

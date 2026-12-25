@@ -16,6 +16,8 @@
 // clang's canonical types recorded per place in clang-types-*.tsv (sema-claims.cpp), the lowering with the
 // recorded -O0 symbols; no clang runs here.
 #include "check.h"
+#include "sema2-corpus.h"
+#include "collector.h"
 #include "port/tree.h"
 #include "sema-claims.h"
 #include <algorithm>
@@ -28,6 +30,28 @@
 
 namespace vtest_suite
 {
+
+/* clang's resource include directory: the first lib/clang/N/include below $LLVM (default /usr/lib/llvm-23) */
+char *clang_resource_find()
+{
+    const char *llvm = getenv("LLVM");
+    if (!llvm || !*llvm)
+        llvm = "/usr/lib/llvm-23";
+    char *base = text_format("%s/lib/clang", llvm);
+    port::DirList entries(base);
+    if (!entries)
+        return nullptr;
+    char *found = nullptr;
+    while (const char *name = entries.next()) {
+        if (name[0] == '.')
+            continue;
+        char *candidate = text_format("%s/%s/include", base, name);
+        struct stat st = {};
+        if (!stat(candidate, &st))
+            found = candidate;
+    }
+    return found;
+}
 
 namespace
 {
@@ -58,6 +82,11 @@ struct LayoutRecord {
 /* what a run produced now: its failure lines and its we-accept lines */
 struct Slot {
     Array<char *> failed, accepted;
+    bool ran = false; /* --by-std: judged (not an edition vcc lacks) */
+    int executed =
+        0; /* --by-std: how often (a replay file may repeat a case) */
+    int agree = 0, unsupported = 0, we_reject = 0, we_accept = 0,
+        not_parsed = 0; /* --by-std: the run's declarations by verdict */
 };
 
 /* a use of a name in the test file, with the declaration chains of what clang says it refers to */
@@ -73,13 +102,13 @@ struct SemaContext {
     char *scratch = nullptr; /* the objects of the lowering check */
     Array<SemaRun> runs;
     bool bless = false;
-    Array<Slot> slots; /* --bless: what each run produced now */
+    bool by_std = false; /* --by-std: count verdicts per -std */
+    Array<Slot> slots;   /* --bless, --by-std: what each run produced now */
     Array<LayoutRecord> layouts;
     Array<Use> uses;
     Array<char *> failures;    /* known lines of kind verdict, tree, crash */
     Array<char *> accepted;    /* known lines TEST:LINE OPTS */
     Array<char *> differences; /* TEST:LINE of known-differences.txt */
-    CheckCases cases = {};
 };
 
 SemaContext sema;
@@ -544,6 +573,10 @@ bool analysis_parse(const char *line, const char *name, int *first, int *last,
     }
     if (!known)
         return false;
+    /* an error that is the failure of an instantiation it uses (clang
+       reports that inside the instantiation) */
+    if (!strncmp(r, "ill-formed=[instantiation]", 26))
+        snprintf(result, result_size, "inst-failed");
     *ours = !strcmp(f1.data(), name) && !strcmp(f2.data(), name);
     *first = l1;
     *last = l2;
@@ -565,6 +598,14 @@ int compare_text(const void *a, const void *b)
 {
     return strcmp(*static_cast<char *const *>(a),
                   *static_cast<char *const *>(b));
+}
+
+/* (an empty array's pointer is null: qsort must not get it) */
+void sort_texts(Array<char *> &texts,
+                int (*compare)(const void *, const void *))
+{
+    if (texts.n > 1)
+        qsort(texts.v, static_cast<size_t>(texts.n), sizeof(char *), compare);
 }
 
 /* "1,1,4" as the Python printed the tuple: "(1, 1, 4)" */
@@ -953,6 +994,42 @@ bool exception_handling_symbol(const char *s)
            !strncmp(s, "GCC_except_table", 16);
 }
 
+/* clang's functions for the parts of a coroutine: await_suspend's call, and the frame's release where the caller
+   destroys the coroutine */
+bool coroutine_part(const char *s)
+{
+    if (strstr(s, ".__await_suspend_wrapper__"))
+        return true;
+    const char *dot = strrchr(s, '.');
+    return dot && !strcmp(dot, ".cleanup");
+}
+
+/* the functions that initialize variables before main, whose numbers count what clang made before them, and the
+   functions that call them.  [basic.start.static]/3 permits an implementation to initialize a variable of dynamic
+   initialization statically: one of fewer initializers than clang's is right, one of more is not */
+bool dynamic_initializer_symbol(const char *s)
+{
+    return !strncmp(s, "__cxx_global_var_init", 21) ||
+           !strncmp(s, "_GLOBAL__sub_I_", 15);
+}
+
+/* the names of `from` left when no more of `made` are dynamic initializers' than of `expected` */
+Array<char *> compared_names(const Array<char *> &from,
+                             const Array<char *> &made,
+                             const Array<char *> &expected)
+{
+    int more = 0;
+    for (int i = 0; i < made.n; i++)
+        more += dynamic_initializer_symbol(made.v[i]);
+    for (int i = 0; i < expected.n; i++)
+        more -= dynamic_initializer_symbol(expected.v[i]);
+    Array<char *> names;
+    for (int i = 0; i < from.n; i++)
+        if (more > 0 || !dynamic_initializer_symbol(from.v[i]))
+            names.add() = from.v[i];
+    return names;
+}
+
 bool in_list(const Array<char *> &names, const char *s)
 {
     for (int i = 0; i < names.n; i++)
@@ -999,6 +1076,7 @@ void lowering_check(const SemaRun &r, int index, const char *dir,
     if (!text)
         return;
     Array<char *> made, expected;
+    bool coroutines = false;
     for (char *line = text; line && *line;) {
         char *eol = strchr(line, '\n');
         char *next = nullptr;
@@ -1014,8 +1092,16 @@ void lowering_check(const SemaRun &r, int index, const char *dir,
         const char *s = r.symbols.v[i];
         if (s[0] == '$' || !strncmp(s, ".L", 2))
             continue;
+        if (coroutine_part(s)) {
+            coroutines = true;
+            continue;
+        }
         expected.add() = text_dup(s);
     }
+    Array<char *> all_made = made;
+    Array<char *> all_expected = expected;
+    made = compared_names(all_made, all_made, all_expected);
+    expected = compared_names(all_expected, all_made, all_expected);
     /* a landing pad's symbols are no difference of what lowering does */
     Array<char *> without_handling;
     for (int i = 0; i < expected.n; i++)
@@ -1037,25 +1123,28 @@ void lowering_check(const SemaRun &r, int index, const char *dir,
             !exception_handling_symbol(expected.v[i]))
             kept.add() = expected.v[i];
     Array<char *> extra, missing;
+    /* (clang splits a coroutine by a pass that drops code not reached, -O0 or not: what only it calls of the
+       Promise or promise_type) */
     for (int i = 0; i < made.n; i++)
-        if (!in_list(kept, made.v[i]))
+        if (!in_list(kept, made.v[i]) &&
+            !(coroutines && (strstr(made.v[i], "romise") ||
+                             exception_handling_symbol(made.v[i]))))
             extra.add() = made.v[i];
     for (int i = 0; i < kept.n; i++)
         if (!in_list(made, kept.v[i]))
             missing.add() = kept.v[i];
     if (!extra.n && !missing.n)
         return;
-    qsort(extra.v, static_cast<size_t>(extra.n), sizeof(char *),
-          compare_names_text);
-    qsort(missing.v, static_cast<size_t>(missing.n), sizeof(char *),
-          compare_names_text);
+    sort_texts(extra, compare_names_text);
+    sort_texts(missing, compare_names_text);
     failure_add(failed, r, "lower",
                 text_format("v++ -c defines %s clang -O0 does not, not %s",
                             names_list(extra), names_list(missing)));
 }
 
-char *judge_sema(void *, int index)
+char *judge_sema(void *, const Instance &instance)
 {
+    int index = instance.index;
     const SemaRun &r = sema.runs.v[index];
     if (r.skip)
         return nullptr;
@@ -1085,6 +1174,12 @@ char *judge_sema(void *, int index)
     int status = compile_capture(dir, args.v, args.n, &err, &out);
     if (status != 0 && strstr(err, "invalid value '") && strstr(err, "-std="))
         return nullptr; /* an edition vcc does not have */
+    Slot *tally = nullptr;
+    if (sema.by_std) {
+        tally = &sema.slots.v[index];
+        tally->ran = true;
+        tally->executed++;
+    }
     Array<char *> failed;
     if (status != 0 && status != 1) {
         failure_add(&failed, r, "crash", text_format("status %d", status));
@@ -1152,11 +1247,32 @@ char *judge_sema(void *, int index)
             continue;
         if (r.crash && last >= r.crash)
             continue;
-        if (!strcmp(result.data(), "not-parsed") || any_syntax)
+        if (!strcmp(result.data(), "not-parsed") || any_syntax) {
+            if (tally)
+                tally->not_parsed++;
             continue;
-        if (!strcmp(result.data(), "unsupported"))
+        }
+        if (!strcmp(result.data(), "unsupported")) {
+            if (tally)
+                tally->unsupported++;
             continue;
+        }
+        /* the use of a specialization whose instantiation failed: judged
+           by the error inside it, unless clang rejects the use itself */
+        if (!strcmp(result.data(), "inst-failed")) {
+            if (!clang_rejects)
+                continue;
+            snprintf(result.data(), result.size(), "ill-formed");
+        }
         bool ill = !strcmp(result.data(), "ill-formed");
+        if (tally) {
+            if (ill == clang_rejects)
+                tally->agree++;
+            else if (ill)
+                tally->we_reject++;
+            else
+                tally->we_accept++;
+        }
         if (ill == clang_rejects)
             continue;
         if (ill) {
@@ -1263,10 +1379,8 @@ char *judge_sema(void *, int index)
             continue;
         listed_accepted.add() = const_cast<char *>(line);
     }
-    qsort(now_accepted.v, static_cast<size_t>(now_accepted.n), sizeof(char *),
-          compare_text);
-    qsort(listed_accepted.v, static_cast<size_t>(listed_accepted.n),
-          sizeof(char *), compare_text);
+    sort_texts(now_accepted, compare_text);
+    sort_texts(listed_accepted, compare_text);
     int a = 0, b = 0;
     while (a < now_accepted.n || b < listed_accepted.n) {
         int order = 0;
@@ -1298,26 +1412,98 @@ char *judge_sema(void *, int index)
     return problems;
 }
 
-/* clang's resource include directory: the first lib/clang/N/include below $LLVM (default /usr/lib/llvm-23) */
-char *resource_find()
+/* the run's -std, gnu++ as c++ and an old name as its edition's ("default" without one) */
+char *std_mode(const char *opts)
 {
-    const char *llvm = getenv("LLVM");
-    if (!llvm || !*llvm)
-        llvm = "/usr/lib/llvm-23";
-    char *base = text_format("%s/lib/clang", llvm);
-    port::DirList entries(base);
-    if (!entries)
-        return nullptr;
-    char *found = nullptr;
-    while (const char *name = entries.next()) {
-        if (name[0] == '.')
-            continue;
-        char *candidate = text_format("%s/%s/include", base, name);
-        struct stat st = {};
-        if (!stat(candidate, &st))
-            found = candidate;
+    /* (the last one wins: the driver applies them in order) */
+    const char *p = strstr(opts, "-std=");
+    while (p) {
+        const char *later = strstr(p + 5, "-std=");
+        if (!later)
+            break;
+        p = later;
     }
-    return found;
+    if (!p)
+        return text_dup("default");
+    p += 5;
+    size_t n = strcspn(p, " ");
+    char *mode = text_format("%.*s", static_cast<int>(n), p);
+    if (starts_with(mode, "gnu++"))
+        mode = text_format("c++%s", mode + 5);
+    static const std::array<std::array<const char *, 2>, 6> old_names = {
+        {{"c++0x", "c++11"},
+         {"c++1y", "c++14"},
+         {"c++1z", "c++17"},
+         {"c++2a", "c++20"},
+         {"c++2b", "c++23"},
+         {"c++2c", "c++26"}}};
+    for (const auto &[old, edition] : old_names)
+        if (!strcmp(mode, old))
+            return text_dup(edition);
+    return mode;
+}
+
+/* the order of the table: c++98 and c++03 before c++11, then by year, others last */
+int mode_rank(const char *mode)
+{
+    if (!starts_with(mode, "c++"))
+        return 1000;
+    int year = atoi(mode + 3);
+    if (year >= 90)
+        return year - 100;
+    return year;
+}
+
+/* --by-std: one row per language mode, a test run in several modes counted in each */
+void by_std_print()
+{
+    Array<char *> modes;
+    Array<Slot> totals;
+    Array<int> runs;
+    for (int i = 0; i < sema.runs.n; i++) {
+        const Slot &s = sema.slots.v[i];
+        if (!s.ran)
+            continue;
+        char *mode = std_mode(sema.runs.v[i].opts);
+        int k = 0;
+        while (k < modes.n && strcmp(modes.v[k], mode))
+            k++;
+        if (k == modes.n) {
+            modes.add() = mode;
+            totals.add();
+            runs.add() = 0;
+        }
+        Slot &t = totals.v[k];
+        runs.v[k] += s.executed;
+        t.agree += s.agree;
+        t.unsupported += s.unsupported;
+        t.we_reject += s.we_reject;
+        t.we_accept += s.we_accept;
+        t.not_parsed += s.not_parsed;
+    }
+    printf("| -std | runs | agree | unsupported | we reject | we accept | not "
+           "parsed |\n|---|--:|--:|--:|--:|--:|--:|\n");
+    Slot all;
+    int all_runs = 0;
+    for (int printed = 0; printed < modes.n; printed++) {
+        int k = -1; /* the smallest mode not printed yet */
+        for (int j = 0; j < modes.n; j++)
+            if (runs.v[j] >= 0 &&
+                (k < 0 || mode_rank(modes.v[j]) < mode_rank(modes.v[k])))
+                k = j;
+        const Slot &t = totals.v[k];
+        printf("| %s | %d | %d | %d | %d | %d | %d |\n", modes.v[k], runs.v[k],
+               t.agree, t.unsupported, t.we_reject, t.we_accept, t.not_parsed);
+        all_runs += runs.v[k];
+        runs.v[k] = -1;
+        all.agree += t.agree;
+        all.unsupported += t.unsupported;
+        all.we_reject += t.we_reject;
+        all.we_accept += t.we_accept;
+        all.not_parsed += t.not_parsed;
+    }
+    printf("| total | %d | %d | %d | %d | %d | %d |\n", all_runs, all.agree,
+           all.unsupported, all.we_reject, all.we_accept, all.not_parsed);
 }
 
 /* rewrite clang-failures.txt (every kind) and
@@ -1357,10 +1543,8 @@ void lists_bless(const char *base)
         for (int k = 0; k < sema.slots.v[i].accepted.n; k++)
             accepted.add() = sema.slots.v[i].accepted.v[k];
     }
-    qsort(failures.v, static_cast<size_t>(failures.n), sizeof(char *),
-          compare_text);
-    qsort(accepted.v, static_cast<size_t>(accepted.n), sizeof(char *),
-          compare_text);
+    sort_texts(failures, compare_text);
+    sort_texts(accepted, compare_text);
     char *accepted_path = text_format("%s/clang-accepted.txt", base);
     size_t accepted_length = 0;
     char *accepted_old = file_text(accepted_path, &accepted_length);
@@ -1417,7 +1601,7 @@ int run_sema(const Host &h, const Options &o)
     if (!absolute)
         return 1;
     sema.scratch = absolute;
-    sema.resource = resource_find();
+    sema.resource = clang_resource_find();
     if (!sema.resource) {
         fprintf(stderr, "no clang resource include directory (LLVM=DIR: "
                         "DIR/lib/clang/N/include)\n");
@@ -1447,25 +1631,31 @@ int run_sema(const Host &h, const Options &o)
             sema.differences.add() = diff_lines.v[i];
         }
     }
+    Collector collector;
     for (int i = 0; i < sema.runs.n; i++)
-        sema.cases.names.add() =
-            text_format("%s %s", sema.runs.v[i].rel, sema.runs.v[i].opts);
-    sema.cases.suite = "cxx-sema";
-    sema.cases.judge = judge_sema;
-    sema.cases.forked = true;
+        collector.test(
+            text_format("%s %s", sema.runs.v[i].rel, sema.runs.v[i].opts));
     sema.bless = o.bless;
-    if (o.bless) {
-        sema.cases.forked = false;
+    sema.by_std = o.by_std;
+    if (o.bless || o.by_std) {
         for (int i = 0; i < sema.runs.n; i++)
             sema.slots.add();
     }
-    int status = check_run(&sema.cases, o);
+    /* the slots are read here: a child process's would be lost with it */
+    bool isolated = !o.bless && !o.by_std;
+    int status =
+        collector_run("cxx-sema", collector, judge_sema, nullptr, o, isolated);
     if (o.bless)
         lists_bless(base);
+    if (o.by_std)
+        by_std_print();
     return status;
 }
 
 Suite sema_suite = {.name = "cxx-sema",
+                    .covers =
+                        "src/frontend/cplusplus src/frontend/cplusplus/parser "
+                        "src/frontend/cplusplus/sema src/test/cxx/sema",
                     .about = "the C++ analysis's verdicts against clang's, on "
                              "clang's C++ tests (recorded answers)",
                     .run = run_sema};

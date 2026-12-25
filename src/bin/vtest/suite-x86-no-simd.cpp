@@ -8,6 +8,7 @@
  * scanned.  ldmxcsr and stmxcsr are allowed: _mm_getcsr and _mm_setcsr make them in clang's output too.
  */
 #include "check.h"
+#include "collector.h"
 #include "collect.h"
 #include "regex.h"
 #include <array>
@@ -27,8 +28,19 @@ struct NoSimdContext {
     Array<char *> flags; /* the C suites' shared flags and the level */
 };
 
-CheckCases no_simd_cases;
-NoSimdContext no_simd_context;
+Host suite_host;
+Options suite_options;
+FixtureRef<NoSimdContext> workspace;
+
+const char *workspace_up(FixtureFrame &, NoSimdContext &c)
+{
+    c.root = text_dup(suite_host.source_root);
+    c.directory = text_format("%s/src/test/vcc", suite_host.source_root);
+    c_native_flags(suite_host, suite_options, &c.flags, false, true, false);
+    c.flags.add() = text_dup(
+        "--target=x86_64-linux-gnu"); /* (the target, whatever the host is) */
+    return nullptr;
+}
 
 /* a function's target("...") attribute that names a vector or x87 feature, or such a flag */
 bool opts_in(const char *source)
@@ -74,10 +86,10 @@ bool opts_in(const char *source)
     return false;
 }
 
-char *judge_file(void *context, int index)
+char *judge_file(void *, const Instance &instance)
 {
-    auto *s = static_cast<NoSimdContext *>(context);
-    char *path = text_format("%s/%s", s->directory, no_simd_cases.names[index]);
+    const NoSimdContext *s = &instance.get(workspace);
+    char *path = text_format("%s/%s", s->directory, instance.test);
     size_t length = 0;
     char *text = file_text(path, &length);
     if (!text)
@@ -142,21 +154,23 @@ char *judge_file(void *context, int index)
 
 int run_no_simd(const Host &h, const Options &o)
 {
-    no_simd_cases.suite = "x86-no-simd";
-    no_simd_context.root = text_dup(h.source_root);
-    no_simd_context.directory = text_format("%s/src/test/vcc", h.source_root);
-    c_native_flags(h, o, &no_simd_context.flags, false, true, false);
-    no_simd_context.flags.add() = text_dup(
-        "--target=x86_64-linux-gnu"); /* (the target, whatever the host is) */
+    suite_host = h;
+    suite_options = o;
+    Collector collector;
+    workspace = collector.fixtures().add<NoSimdContext, workspace_up>(
+        "workspace", FixtureSuite);
+    char *directory = text_format("%s/src/test/vcc", h.source_root);
     const std::array<const char *, 1> suffixes = {".c"};
-    files_below(no_simd_context.directory, suffixes.data(), 1,
-                &no_simd_cases.names);
-    no_simd_cases.judge = judge_file;
-    no_simd_cases.context = &no_simd_context;
-    return check_run(&no_simd_cases, o);
+    Array<char *> files;
+    files_below(directory, suffixes.data(), 1, &files);
+    for (char *file : files)
+        collector.test(file).uses({workspace});
+    return collector_run("x86-no-simd", collector, judge_file, nullptr, o,
+                         false);
 }
 
 Suite no_simd_suite = {.name = "x86-no-simd",
+                       .covers = "src/arch/x64 src/test/vcc",
                        .about = "-mgeneral-regs-only: no vector or x87 "
                                 "register in the assembly (src/test/vcc)",
                        .run = run_no_simd};

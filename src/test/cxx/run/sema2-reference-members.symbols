@@ -1,0 +1,4 @@
+_ZL4readRK3Ref local
+_ZN7Counter4bumpEv weak comdat
+_ZN7CounterC2ERi weak comdat
+main global

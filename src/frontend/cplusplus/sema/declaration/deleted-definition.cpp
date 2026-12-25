@@ -37,7 +37,8 @@ bool SemanticAnalysis::explicit_body(SyntaxElement body,
            first_element(body.elements(1)).keyword() == k;
 }
 
-AnalysisResult SemanticAnalysis::deleted_definition(SyntaxRef n, EntityIndex f)
+AnalysisResult SemanticAnalysis::deleted_definition(SyntaxRef n,
+                                                    sema::Function f)
 {
     Entity &x = entity_table[f];
     if (x.first_declaration != x.last_declaration)
@@ -54,7 +55,8 @@ AnalysisResult SemanticAnalysis::deleted_definition(SyntaxRef n, EntityIndex f)
 /* clang: "'f' is unavailable" for a use of an entity declared with the
    unavailable attribute, except where the use is in an unavailable function
    (the diagnostic is delayed there, as a deprecated one is) */
-AnalysisResult SemanticAnalysis::unavailable_use(TokenIndex at, EntityIndex e)
+AnalysisResult SemanticAnalysis::unavailable_use(TokenIndex at,
+                                                 sema::Declared e)
 {
     if (!entity_table[e].gnu_flags.has(GnuFlag::Unavailable))
         return AnalysisResult::WellFormed;
@@ -70,19 +72,25 @@ AnalysisResult SemanticAnalysis::unavailable_use(TokenIndex at, EntityIndex e)
     if (initializing_variable && !function_state.active &&
         entity_table[initializing_variable].gnu_flags.has(GnuFlag::Unavailable))
         return AnalysisResult::WellFormed;
-    if (function_state.active && function_state.function)
-        for (EntityIndex c = function_state.function; c;
-             c = entity_table[c].enclosing)
+    if (function_state.active && function_state.function) {
+        sema::Declared c = function_state.function.value();
+        while (true) {
             if (entity_table[c].gnu_flags.has(GnuFlag::Unavailable))
                 return AnalysisResult::WellFormed;
+            const sema::Scope up = c.enclosing();
+            if (up.is_global())
+                break;
+            c = up.declared();
+        }
+    }
     return ill_formed_at_token(at, "the entity is declared unavailable",
                                "ext.gnu");
 }
 
-AnalysisResult SemanticAnalysis::deleted_use(TokenIndex at, EntityIndex f)
+AnalysisResult SemanticAnalysis::deleted_use(TokenIndex at, sema::Function f)
 {
     VTRY(u, unavailable_use(at, f));
-    if (!declared_deleted(f))
+    if (!as_function(f) || !function_of(f).deleted_as_declared())
         return AnalysisResult::WellFormed;
     /* /2 */
     deleted_references++;

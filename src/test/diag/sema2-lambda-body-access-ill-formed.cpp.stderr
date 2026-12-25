@@ -1,0 +1,20 @@
+sema2-lambda-body-access-ill-formed.cpp:4:38: error: 'p' is a private member of 'Head' [class.access]
+    3 | class Head { static constexpr int p = 1; template <int N> friend struct Befriended; };
+      |                                   - implicitly declared private here
+    4 | template <int N = [] { int x = Head::p; return x; }()> struct Befriended {};
+      |                                      ^
+sema2-lambda-body-access-ill-formed.cpp:3:35: note: implicitly declared private here
+sema2-lambda-body-access-ill-formed.cpp:10:55: error: 'p' is a private member of 'Plain' [class.access]
+    7 | class Plain { static constexpr int p = 1; };
+      |                                    - implicitly declared private here
+  ...
+   10 | template void instantiated(Number<[] { int x = Plain::p; return x; }()>);
+      |                                                       ^
+sema2-lambda-body-access-ill-formed.cpp:7:36: note: implicitly declared private here
+sema2-lambda-body-access-ill-formed.cpp:13:31: error: 'p' is a private member of 'Returned' [class.access]
+   12 | class Returned { static constexpr int p = 1; friend Number<1> returned(); };
+      |                                       - implicitly declared private here
+   13 | Number<[] { int x = Returned::p; return x; }()> returned() { return {}; }
+      |                               ^
+sema2-lambda-body-access-ill-formed.cpp:12:39: note: implicitly declared private here
+3 errors generated.

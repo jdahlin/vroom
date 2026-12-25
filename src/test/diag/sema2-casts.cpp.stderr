@@ -1,0 +1,71 @@
+sema2-casts.cpp:12:24: error: reinterpret_cast from 'int' to 'unsigned int' is not allowed [expr.reinterpret.cast]
+   12 | int g1(int i) { return reinterpret_cast<unsigned>(i); }
+      |                        ^
+sema2-casts.cpp:13:26: error: static_cast from 'int *' to 'long' is not allowed [expr.static.cast]
+   13 | long g2(int *p) { return static_cast<long>(p); }
+      |                          ^
+sema2-casts.cpp:14:18: error: reinterpret_cast from 'int' to 'void' is not allowed [expr.reinterpret.cast]
+   14 | void g3(int i) { reinterpret_cast<void>(i); }
+      |                  ^
+sema2-casts.cpp:15:27: error: excess elements in scalar initializer [dcl.init]
+   15 | int g4(double d) { return int(d, d); }
+      |                           ^
+sema2-casts.cpp:17:15: error: constexpr variable 'm' must be initialized by a constant expression [dcl.constexpr]
+   17 | constexpr int m = (int)1e10;
+      |               ^        - value 1.0E+10 is outside the range of representable values of type 'int'
+sema2-casts.cpp:17:24: note: value 1.0E+10 is outside the range of representable values of type 'int'
+sema2-casts.cpp:18:20: warning: implicit conversion of out of range value from 'double' to 'const int' is undefined [-Wliteral-conversion]
+   18 | constexpr int m2 = 1e10;
+      |                    ^
+sema2-casts.cpp:18:15: error: constexpr variable 'm2' must be initialized by a constant expression [dcl.constexpr]
+   18 | constexpr int m2 = 1e10;
+      |               ^    - value 1.0E+10 is outside the range of representable values of type 'const int'
+sema2-casts.cpp:18:20: note: value 1.0E+10 is outside the range of representable values of type 'const int'
+sema2-casts.cpp:19:9: error: reinterpret_cast from 'double' to 'int' is not allowed [expr.reinterpret.cast]
+   19 | int n = reinterpret_cast<int>(1.5);
+      |         ^
+sema2-casts.cpp:20:6: error: variable has incomplete type 'void' [basic.def]
+   20 | void v = (void)0;
+      |      ^
+sema2-casts.cpp:23:6: error: cannot initialize a variable of type 'int *' with an rvalue of type 'int' [dcl.init]
+   23 | int *identity_static = static_cast<int>(0);
+      |      ^
+sema2-casts.cpp:24:6: error: cannot initialize a variable of type 'int *' with an rvalue of type 'int' [dcl.init]
+   24 | int *identity_notation = (int)0;
+      |      ^
+sema2-casts.cpp:25:6: error: cannot initialize a variable of type 'int *' with an rvalue of type 'int' [dcl.init]
+   25 | int *identity_functional = int(0);
+      |      ^
+sema2-casts.cpp:28:15: error: constexpr variable 'reinterpreted' must be initialized by a constant expression [dcl.constexpr]
+   28 | constexpr int reinterpreted = reinterpret_cast<int>(1);
+      |               ^               - reinterpret_cast is not allowed in a constant expression
+sema2-casts.cpp:28:31: note: reinterpret_cast is not allowed in a constant expression
+sema2-casts.cpp:29:16: error: constexpr variable 'reinterpreted_long' must be initialized by a constant expression [dcl.constexpr]
+   29 | constexpr long reinterpreted_long = reinterpret_cast<long>(1L);
+      |                ^                    - reinterpret_cast is not allowed in a constant expression
+sema2-casts.cpp:29:37: note: reinterpret_cast is not allowed in a constant expression
+sema2-casts.cpp:32:6: error: cannot initialize a variable of type 'int *' with an rvalue of type 'bool' [dcl.init]
+   32 | int *from_false = false;
+      |      ^
+sema2-casts.cpp:33:6: error: cannot initialize a variable of type 'int *' with an rvalue of type 'char' [dcl.init]
+   33 | int *from_character = '\0';
+      |      ^
+sema2-casts.cpp:34:6: error: cannot initialize a variable of type 'int *' with an rvalue of type 'wchar_t' [dcl.init]
+   34 | int *from_wide_character = L'\0';
+      |      ^
+sema2-casts.cpp:35:19: error: cannot cast from type 'bool' to pointer type 'int *' [expr.static.cast]
+   35 | int *cast_false = static_cast<int *>(false);
+      |                   ^
+sema2-casts.cpp:36:23: error: cannot cast from type 'char' to pointer type 'int *' [expr.static.cast]
+   36 | int *cast_character = static_cast<int *>('\0');
+      |                       ^
+sema2-casts.cpp:45:17: error: cannot cast from type 'int' to pointer type 'int *' [expr.static.cast]
+   45 | int *cast_one = static_cast<int *>(1);
+      |                 ^
+sema2-casts.cpp:46:20: error: cannot cast from type 'double' to pointer type 'int *' [expr.static.cast]
+   46 | int *cast_double = (int *)1.0;
+      |                    ^
+sema2-casts.cpp:47:27: error: reinterpret_cast from 'double' to 'int *' is not allowed [expr.reinterpret.cast]
+   47 | int *reinterpret_double = reinterpret_cast<int *>(1.0);
+      |                           ^
+1 warning and 21 errors generated.

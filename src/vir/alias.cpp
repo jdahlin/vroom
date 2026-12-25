@@ -1,5 +1,6 @@
 /* Which accesses touch which bytes: include/vir/alias.h. */
 #include "vir-internal.h"
+#include "port/reserve.h"
 #include "vir/alias.h"
 
 namespace vir::alias
@@ -36,6 +37,19 @@ bool integer_constant(const vir::Function *f, uint32_t v, int64_t *value)
     return true;
 }
 
+uint32_t without_constants(const vir::Function *f, uint32_t v, uint64_t *offset)
+{
+    int64_t k = 0;
+
+    while (
+        (f->insns[v].op == vir::Op::Add || f->insns[v].op == vir::Op::Ptradd) &&
+        integer_constant(f, f->insns[v].b, &k)) {
+        *offset += static_cast<uint64_t>(k);
+        v = f->insns[v].a;
+    }
+    return v;
+}
+
 bool memset_zero_length(const vir::Function *f, const vir::Insn *in,
                         int64_t *length)
 {
@@ -64,7 +78,14 @@ bool slot_access(const vir::Function *f, const vir::Insn *in,
     return false;
 }
 
-void slots_escaping(const vir::Function *f, uint8_t *escaped)
+bool memcpy_length(const vir::Function *f, const vir::Insn *in, int64_t *length)
+{
+    return in->op == vir::Op::Memcpy &&
+           vir::alias::integer_constant(f, in->c, length) && *length > 0;
+}
+
+void slots_escaping(const vir::Function *f, uint8_t *escaped,
+                    bool copies_followed)
 {
     auto *g = const_cast<vir::Function *>(
         f); /* const_cast: the iterator only reads */
@@ -76,6 +97,8 @@ void slots_escaping(const vir::Function *f, uint8_t *escaped)
         bool address_only = in->op == vir::Op::Load ||
                             in->op == vir::Op::Store ||
                             vir::alias::memset_zero_length(f, in, &length);
+        const bool copy =
+            copies_followed && vir::alias::memcpy_length(f, in, &length);
         vir::OperandIterator it;
         uint32_t slot = 0;
         int64_t offset = 0;
@@ -83,7 +106,7 @@ void slots_escaping(const vir::Function *f, uint8_t *escaped)
         vir::operand_iterator_init(&it, g, in, false);
         for (const uint32_t *p = nullptr;
              (p = vir::operand_iterator_next(&it));) {
-            if (address_only && it.pos == 0)
+            if ((address_only && it.pos == 0) || (copy && it.pos <= 1))
                 continue;
             if (vir::alias::slot_address(f, *p, &slot, &offset) &&
                 slot < f->slot_count)
@@ -92,12 +115,93 @@ void slots_escaping(const vir::Function *f, uint8_t *escaped)
     }
 }
 
+const uint8_t *slots_escaping(const vir::Function *f)
+{
+    thread_local uint8_t *escaped;
+
+    if (!escaped)
+        escaped = static_cast<uint8_t *>(
+            port::vreserve(VIR_MAX_SLOT, "vir: escaping slots"));
+    slots_escaping(f, escaped);
+    return escaped;
+}
+
 bool may_write(vir::Op op)
 {
     return (vir::opcode_info(op).effects &
             (vir::VirEffectW | vir::VirEffectC | vir::VirEffectA)) ||
            op == vir::Op::Barrier || op == vir::Op::VaArg ||
            op == vir::Op::VaStart;
+}
+
+/* the value that pointer v is an offset from; 0: too many additions */
+static uint32_t pointer_base(const vir::Function *f, uint32_t v)
+{
+    for (uint32_t depth = 0; depth < 16; depth++) {
+        if (f->insns[v].op != vir::Op::Ptradd)
+            return v;
+        v = f->insns[v].a;
+    }
+    return 0;
+}
+
+/* operand `position` of in is only accessed through, or offset from */
+static bool address_is_kept(const vir::Insn &in, uint32_t position)
+{
+    if (in.op == vir::Op::Memcpy)
+        return position <= 1;
+    return position == 0 &&
+           (in.op == vir::Op::Load || in.op == vir::Op::Store ||
+            in.op == vir::Op::Memset || in.op == vir::Op::Ptradd);
+}
+
+Pointers pointers_describe(const vir::Function *f)
+{
+    Pointers pointers{.f = f};
+    const vir::Block &entry = f->blocks[0];
+    uint32_t result = 0;
+
+    for (uint32_t v = entry.first; v < entry.first + entry.insn_count; v++)
+        if (f->insns[v].op == vir::Op::Param && f->insns[v].a == 0xffff)
+            result = v;
+    if (!result || f->insns[result].type != vir::Type::Ptr)
+        return pointers;
+    auto *g = const_cast<vir::Function *>(
+        f); /* const_cast: the iterator only reads */
+    for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
+        vir::OperandIterator it = {};
+
+        vir::operand_iterator_init(&it, g, &g->insns[i], false);
+        for (const uint32_t *p = nullptr;
+             (p = vir::operand_iterator_next(&it));) {
+            const uint32_t base = pointer_base(f, *p);
+            if ((base == result || !base) &&
+                !address_is_kept(f->insns[i], it.pos))
+                return pointers;
+        }
+    }
+    pointers.result = result;
+    return pointers;
+}
+
+bool pointers_distinct(const Pointers &pointers, uint32_t a, uint32_t b)
+{
+    const vir::Function *f = pointers.f;
+
+    a = pointer_base(f, a);
+    b = pointer_base(f, b);
+    if (!a || !b || a == b)
+        return false;
+    if (a == pointers.result || b == pointers.result)
+        return true;
+    if (f->insns[a].op != vir::Op::Slotaddr)
+        std::swap(a, b);
+    if (f->insns[a].op != vir::Op::Slotaddr)
+        return false;
+    const vir::Insn &other = f->insns[b];
+    if (other.op == vir::Op::Slotaddr)
+        return other.a != f->insns[a].a;
+    return other.op == vir::Op::Param || other.op == vir::Op::Symaddr;
 }
 
 bool slot_may_be_written(const vir::Function *f, const uint8_t *escaped,
@@ -109,7 +213,19 @@ bool slot_may_be_written(const vir::Function *f, const uint8_t *escaped,
         return false;
     if (vir::alias::slot_access(f, w, &wr))
         return vir::alias::overlap(wr, r);
-    return escaped[r.slot] != 0;
+    if (!escaped[r.slot])
+        return false;
+    if (w->op != vir::Op::Store && w->op != vir::Op::Memcpy &&
+        w->op != vir::Op::Memset)
+        return true;
+    /* (a pointer from outside, a global, another slot: not this one) */
+    const uint32_t base = pointer_base(f, w->a);
+    if (!base)
+        return true;
+    const vir::Insn &from = f->insns[base];
+    if (from.op == vir::Op::Slotaddr)
+        return from.a == r.slot;
+    return from.op != vir::Op::Param && from.op != vir::Op::Symaddr;
 }
 
 } // namespace vir::alias

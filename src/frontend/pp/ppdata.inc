@@ -2495,7 +2495,4 @@ static const struct { const char *q, *name; int v[2]; /* aarch64-linux, darwin *
 	{ "__has_feature", "nullability_on_arrays", { 1, 1 } },
 	{ "__has_feature", "objc_bool", { 1, 1 } },
 	{ "__has_feature", "tls", { 1, 1 } },
-	{ "__is_target_os", "darwin", { 0, 1 } },
-	{ "__is_target_os", "macos", { 0, 1 } },
-	{ "__is_target_vendor", "apple", { 0, 1 } },
 };

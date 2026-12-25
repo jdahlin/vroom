@@ -1,0 +1,128 @@
+sema2-final-overriders-ill-formed.cpp:15:8: error: virtual function 'A::f' has more than one final overrider in 'Two' [class.virtual]
+   10 |     void f() override;
+      |          - final overrider of 'A::f' in 'B'
+  ...
+   13 |     void f() override;
+      |          - final overrider of 'A::f' in 'C'
+   14 | };
+   15 | struct Two : B, C {};
+      |        ^
+sema2-final-overriders-ill-formed.cpp:6:18: note: overridden virtual function is here
+    6 |     virtual void f();
+      |                  ^
+sema2-final-overriders-ill-formed.cpp:10:10: note: final overrider of 'A::f' in 'B'
+sema2-final-overriders-ill-formed.cpp:13:10: note: final overrider of 'A::f' in 'C'
+sema2-final-overriders-ill-formed.cpp:29:8: error: virtual function 'A::f' has more than one final overrider in 'Twice' [class.virtual]
+   29 | struct Twice : B1, B2 {};
+      |        ^
+sema2-final-overriders-ill-formed.cpp:6:18: note: overridden virtual function is here
+    6 |     virtual void f();
+      |                  ^
+sema2-final-overriders-ill-formed.cpp:10:10: note: final overrider of 'A::f' in 'B'
+   10 |     void f() override;
+      |          ^
+sema2-final-overriders-ill-formed.cpp:10:10: note: final overrider of 'A::f' in 'B'
+   10 |     void f() override;
+      |          ^
+sema2-final-overriders-ill-formed.cpp:39:8: error: virtual function 'A::f' has more than one final overrider in 'Three' [class.virtual]
+   39 | struct Three : B, C, Own {};
+      |        ^
+sema2-final-overriders-ill-formed.cpp:6:18: note: overridden virtual function is here
+    6 |     virtual void f();
+      |                  ^
+sema2-final-overriders-ill-formed.cpp:10:10: note: final overrider of 'A::f' in 'B'
+   10 |     void f() override;
+      |          ^
+sema2-final-overriders-ill-formed.cpp:13:10: note: final overrider of 'A::f' in 'C'
+   13 |     void f() override;
+      |          ^
+sema2-final-overriders-ill-formed.cpp:19:10: note: final overrider of 'A::f' in 'Own'
+   19 |     void f() override;
+      |          ^
+sema2-final-overriders-ill-formed.cpp:50:8: error: virtual function 'A::f' has more than one final overrider in 'Deep' [class.virtual]
+   45 |     void f() override;
+      |          - final overrider of 'A::f' in 'V1'
+  ...
+   48 |     void f() override;
+      |          - final overrider of 'A::f' in 'V2'
+   49 | };
+   50 | struct Deep : V1, V2 {};
+      |        ^
+sema2-final-overriders-ill-formed.cpp:6:18: note: overridden virtual function is here
+    6 |     virtual void f();
+      |                  ^
+sema2-final-overriders-ill-formed.cpp:45:10: note: final overrider of 'A::f' in 'V1'
+sema2-final-overriders-ill-formed.cpp:48:10: note: final overrider of 'A::f' in 'V2'
+sema2-final-overriders-ill-formed.cpp:50:8: error: virtual function 'V::f' has more than one final overrider in 'Deep' [class.virtual]
+   45 |     void f() override;
+      |          - final overrider of 'V::f' in 'V1'
+  ...
+   48 |     void f() override;
+      |          - final overrider of 'V::f' in 'V2'
+   49 | };
+   50 | struct Deep : V1, V2 {};
+      |        ^
+sema2-final-overriders-ill-formed.cpp:42:10: note: overridden virtual function is here
+   42 |     void f() override;
+      |          ^
+sema2-final-overriders-ill-formed.cpp:45:10: note: final overrider of 'V::f' in 'V1'
+sema2-final-overriders-ill-formed.cpp:48:10: note: final overrider of 'V::f' in 'V2'
+sema2-final-overriders-ill-formed.cpp:51:36: error: virtual function 'A::f' has more than one final overrider in 'Joined<B, C>' [class.virtual]
+   51 | template <class T, class U> struct Joined : T, U {};
+      |                                    ^
+sema2-final-overriders-ill-formed.cpp:6:18: note: overridden virtual function is here
+    6 |     virtual void f();
+      |                  ^
+sema2-final-overriders-ill-formed.cpp:10:10: note: final overrider of 'A::f' in 'B'
+   10 |     void f() override;
+      |          ^
+sema2-final-overriders-ill-formed.cpp:13:10: note: final overrider of 'A::f' in 'C'
+   13 |     void f() override;
+      |          ^
+sema2-final-overriders-ill-formed.cpp:57:17: error: 'static' member function 'f' overrides a virtual function in a base class [class.virtual]
+   57 |     static void f();
+      |                 ^
+sema2-final-overriders-ill-formed.cpp:10:10: note: overridden virtual function is here
+   10 |     void f() override;
+      |          ^
+sema2-final-overriders-ill-formed.cpp:13:10: note: overridden virtual function is here
+   13 |     void f() override;
+      |          ^
+sema2-final-overriders-ill-formed.cpp:60:9: error: virtual function 'f' has a different return type ('int') than the function it overrides (which has return type 'void') [class.virtual]
+   60 |     int f();
+      |         ^
+sema2-final-overriders-ill-formed.cpp:10:10: note: overridden virtual function is here
+   10 |     void f() override;
+      |          ^
+sema2-final-overriders-ill-formed.cpp:66:10: error: declaration of 'f' overrides a 'final' function [class.virtual]
+   63 |     void f() final;
+      |          - overridden virtual function is here
+  ...
+   66 |     void f();
+      |          ^
+sema2-final-overriders-ill-formed.cpp:63:10: note: overridden virtual function is here
+sema2-final-overriders-ill-formed.cpp:69:8: error: virtual function 'A::f' has more than one final overrider in 'Const' [class.virtual]
+   69 | struct Const : B, C {
+      |        ^
+sema2-final-overriders-ill-formed.cpp:6:18: note: overridden virtual function is here
+    6 |     virtual void f();
+      |                  ^
+sema2-final-overriders-ill-formed.cpp:10:10: note: final overrider of 'A::f' in 'B'
+   10 |     void f() override;
+      |          ^
+sema2-final-overriders-ill-formed.cpp:13:10: note: final overrider of 'A::f' in 'C'
+   13 |     void f() override;
+      |          ^
+sema2-final-overriders-ill-formed.cpp:72:8: error: virtual function 'A::f' has more than one final overrider in 'Overload' [class.virtual]
+   72 | struct Overload : B, C {
+      |        ^
+sema2-final-overriders-ill-formed.cpp:6:18: note: overridden virtual function is here
+    6 |     virtual void f();
+      |                  ^
+sema2-final-overriders-ill-formed.cpp:10:10: note: final overrider of 'A::f' in 'B'
+   10 |     void f() override;
+      |          ^
+sema2-final-overriders-ill-formed.cpp:13:10: note: final overrider of 'A::f' in 'C'
+   13 |     void f() override;
+      |          ^
+11 errors generated.

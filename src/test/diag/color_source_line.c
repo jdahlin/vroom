@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -fcolor-diagnostics */
+//% flags -fcolor-diagnostics
 /* the quoted line in clang's colours: keywords, literals and comments, not
    names or C++'s words */
 int f(int class) { /* block */ const void *s = L"w" "x"; return 0x1fULL / 0 + 'a' + sizeof(s) + 1.5f + class; } // line

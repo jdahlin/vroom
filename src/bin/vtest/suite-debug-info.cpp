@@ -10,6 +10,7 @@
  * Needs llvm-dwarfdump and llvm-readelf (collection drops the suite without them).
  */
 #include "collect.h"
+#include "collector.h"
 #include <algorithm>
 #include <array>
 #include <stdint.h>
@@ -478,47 +479,48 @@ void collect_debug_info(const Host &h, const Options &o, Collected *out)
     char *directory = text_format("%s/src/test/debug-info", h.source_root);
     char **names = nullptr;
     int n = directory_names(directory, ".c", &names);
+    Collector collector;
     for (int i = 0; i < n; i++) {
         char *path = text_format("%s/%s", directory, names[i]);
         size_t length = 0;
         char *source = file_text(path, &length);
         bool inlines = source && strstr(source, "inline-frames");
         for (const char *target : {"x86_64-linux-gnu", "aarch64-linux-gnu"}) {
-            Case &c =
-                case_add(out, "debug-info",
-                         text_format("%s %s", names[i], target), path, o, true);
-            c.cwd = directory;
-            for (char *q = c.id; *q; q++)
-                if (*q == '.' || *q == ' ')
-                    *q = '_';
+            Test &test = collector.test(text_format("%s %s", names[i], target))
+                             .source(path)
+                             .directory(directory);
             for (int level = 0; level < 1 + inlines; level++) {
-                Array<char *> argv;
-                argv.add() = text_dup("v++");
-                argv.add() = text_format("--target=%s", target);
-                for (const char *a : {"-nostdinc", "-isystem"})
-                    argv.add() = text_dup(a);
-                argv.add() = text_format("%s/freestanding", h.headers);
-                argv.add() = text_dup("-g");
-                argv.add() = text_dup(choose_text(level != 0, "-O2", "-O0"));
-                for (const char *a : {"-w", "-c"})
-                    argv.add() = text_dup(a);
-                argv.add() = text_dup(names[i]);
-                argv.add() = text_dup("-o");
-                argv.add() = text_dup(
-                    choose_text(level != 0, "@ALT_OBJECT@", "@OBJECT@"));
-                Probe &p = probe_add(&c, argv.v, argv.n, nullptr);
-                if (level == static_cast<int>(inlines)) {
-                    p.format = ProbeFormat::Rendered;
-                    p.render = debug_info_render;
-                    p.expect_path = text_format("%s/%s.%s.expect", directory,
-                                                names[i], target);
-                }
+                const bool rendered = level == static_cast<int>(inlines);
+                const char *expect = "";
+                if (rendered)
+                    expect = text_format("%s/%s.%s.expect", directory, names[i],
+                                         target);
+                ProbeFormat format = ProbeFormat::Stderr;
+                if (rendered)
+                    format = ProbeFormat::Rendered;
+                auto *render =
+                    static_cast<char *(*)(const char *, const char *)>(nullptr);
+                if (rendered)
+                    render = debug_info_render;
+                test.probe(
+                    {.argv = {"v++", text_format("--target=%s", target),
+                              "-nostdinc", "-isystem",
+                              text_format("%s/freestanding", h.headers), "-g",
+                              choose_text(level != 0, "-O2", "-O0"), "-w", "-c",
+                              names[i], "-o",
+                              choose_text(level != 0, "@ALT_OBJECT@",
+                                          "@OBJECT@")},
+                     .format = format,
+                     .expectation = expect,
+                     .render = render});
             }
         }
     }
+    collector_cases("debug-info", collector, h, o, out);
 }
 
 Suite debug_info_suite = {.name = "debug-info",
+                          .covers = "src/test/debug-info",
                           .about =
                               "what -g describes: function signatures and "
                               "types, inlined calls (needs llvm-dwarfdump)",

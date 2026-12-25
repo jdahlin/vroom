@@ -2,13 +2,15 @@
  * x86-64 relocations for vlink (static executables, as ld.lld -static): the
  * scan (GOT slots, what is supported), relaxations and the application.
  * Part of ld/ld.cpp (#included there, after arm64's).  lld's decisions:
- *   - PLT32 and PC32 resolve directly (no PLT in a static link);
+ *   - PLT32 and PC32 resolve directly (no PLT in a static link, but for an
+ *     ifunc's entry: ld/ifunc.cpp);
  *   - [REX_]GOTPCRELX with addend -4 against a defined, non-absolute
  *     symbol relaxes: mov -> lea, call/jmp * -> addr32 call / jmp + nop,
  *     test and the ALU ops (with REX, not PIC) -> their immediate forms;
  *     anything else gets a .got slot;
  *   - initial-exec GOTTPOFF, general-dynamic TLSGD and local-dynamic TLSLD
- *     relax to local-exec;
+ *     relax to local-exec (GOTTPOFF and TLSGD of a shared object's variable
+ *     to initial-exec);
  *     the thread pointer is the TLS block's end rounded to its alignment
  *     (variant 2): tpoff = va - tls_thread_pointer, dtpoff = va - the block's start.
  */
@@ -121,6 +123,8 @@ VPRIV void x64_ld_relocation_scan(void *arg, size_t i)
                 ctx, "%s:(%s+0x%llx): relocation refers to a discarded section",
                 o->path, is->name,
                 static_cast<unsigned long long>(rl->r_offset));
+        if (is->flags & ld::ShfAlloc)
+            ld::ifunc_reference_note(ctx, o, symi);
         if (ctx->dyn.dynexe || ctx->relocations.pic)
             nd += ld::dyn_scan_reloc(ctx, o, is, rl, &t);
         switch (type) {
@@ -144,7 +148,10 @@ VPRIV void x64_ld_relocation_scan(void *arg, size_t i)
         case RX8664Tlsld:
         case RX8664Size32:
         case RX8664Size64:
-            if (type == RX8664Gottpoff && ld::dyn_imported(ctx, o, symi)) {
+            /* (an executable's general-dynamic access becomes initial-exec) */
+            if ((type == RX8664Gottpoff ||
+                 (type == RX8664Tlsgd && !ctx->options.shared)) &&
+                ld::dyn_imported(ctx, o, symi)) {
                 std::atomic_store(
                     &ctx->symbols
                          .globals[o->global_slots[symi - o->first_global_index]]
@@ -152,9 +159,24 @@ VPRIV void x64_ld_relocation_scan(void *arg, size_t i)
                     1);
                 break;
             }
-            if (ctx->options.shared &&
-                (type == RX8664Gottpoff || type == RX8664Tlsgd ||
-                 type == RX8664Tlsld))
+            if (ctx->options.shared && type == RX8664Tlsgd) {
+                /* general dynamic: a pair of .got slots the dynamic linker
+                   fills (DTPMOD64, DTPOFF64), and the call to
+                   __tls_get_addr stays */
+                if (symi < o->first_global_index) {
+                    if (o->local_needs_tlsgd)
+                        std::atomic_store(&o->local_needs_tlsgd[symi], 1);
+                } else {
+                    std::atomic_store(
+                        &ctx->symbols
+                             .globals[o->global_slots[symi -
+                                                      o->first_global_index]]
+                             .needs_tlsgd,
+                        1);
+                }
+            } else if (ctx->options.shared && type == RX8664Tlsld) {
+                std::atomic_store(&ctx->output.tls_ld_needed, 1);
+            } else if (ctx->options.shared && type == RX8664Gottpoff)
                 ld::error_report(
                     ctx,
                     "%s:(%s+0x%llx): TLS relocation %u in a shared "
@@ -216,6 +238,18 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
             continue;
         }
         ld::relocation_target_final_find(ctx, o, symi, rl->r_addend, &t);
+        if (auto dropped = ld::dropped_target_value(is, t)) {
+            if (type == RX866464 || type == RX8664Dtpoff64) {
+                ld::u64_store(loc, *dropped);
+                continue;
+            }
+            if (type == RX866432 || type == RX8664Dtpoff32) {
+                ld::u32_store(loc, static_cast<uint32_t>(*dropped));
+                continue;
+            }
+        }
+        ld::ifunc_target_set(ctx, o, symi, is->flags & ld::ShfAlloc,
+                             rl->r_addend, &t);
         {
             ld::GlobalSymbol *im = ld::dyn_imported(ctx, o, symi);
 
@@ -227,6 +261,24 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
                 t.address =
                     t.symbol_address + static_cast<uint64_t>(rl->r_addend);
             }
+        }
+        if (ctx->options.shared &&
+            (type == RX8664Tlsgd || type == RX8664Tlsld)) {
+            /* the pair of .got slots the dynamic linker fills */
+            uint32_t slot = ctx->output.tls_ld_index;
+
+            if (type == RX8664Tlsgd && symi < o->first_global_index)
+                slot = o->local_tlsgd_index[symi];
+            else if (type == RX8664Tlsgd)
+                slot =
+                    ctx->symbols
+                        .globals[o->global_slots[symi - o->first_global_index]]
+                        .tlsgd_index;
+            ld::u32_store(loc, static_cast<uint32_t>(
+                                   ld::input_section_address(
+                                       ctx, ctx->output.got_section, 8 * slot) +
+                                   static_cast<uint64_t>(rl->r_addend) - p));
+            continue;
         }
         switch (type) {
         case RX8664None:
@@ -436,6 +488,20 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
             if (rl->r_offset < 4 || rl->r_offset + 12 > is->size) {
                 ld::a64_ld_relocation_error_report(
                     ctx, o, is, rl, "malformed TLSGD sequence", 0);
+                break;
+            }
+            if (ld::GlobalSymbol *im = ld::dyn_imported(ctx, o, symi)) {
+                /* -> initial-exec: mov %fs:0, %rax;
+                   add x@gottpoff(%rip), %rax (lld's relaxTlsGdToIe) */
+                static constexpr std::array<uint8_t, 16> initial_exec = {
+                    0x64, 0x48, 0x8b, 0x04, 0x25, 0, 0, 0,
+                    0,    0x48, 0x03, 0x05, 0,    0, 0, 0};
+                uint64_t slot = ld::input_section_address(
+                    ctx, ctx->output.got_section, 8 * im->got_index);
+
+                memcpy(loc - 4, initial_exec.data(), sizeof initial_exec);
+                ld::u32_store(loc + 8, static_cast<uint32_t>(slot - (p + 12)));
+                r++; /* (the call to __tls_get_addr is gone) */
                 break;
             }
             memcpy(loc - 4, in, sizeof in);

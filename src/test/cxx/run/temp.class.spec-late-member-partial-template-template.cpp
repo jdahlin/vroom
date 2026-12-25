@@ -1,5 +1,5 @@
 /* [temp.class.spec]: [impl.clang] a class instantiated before the partial specialization's definition does not get it, one with a template template parameter neither */
-/* cxx-run-flags: -std=c++17 */
+//% flags -std=c++17
 template <class> struct B {};
 template <class T> struct A {
     template <template <class> class TT, class U> static constexpr int v = 0;

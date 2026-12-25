@@ -2,8 +2,8 @@
    '.' for '->', an extra ';', a format flag clang ignores); the others stay (a guessed name,
    parentheses or '==' for an assignment, a conversion specification, a stray ')': perhaps
    a '(' was lost) */
-/* diag-flags: -pedantic -Wno-error=implicit-function-declaration */
-/* diag-fix */
+//% flags -pedantic -Wno-error=implicit-function-declaration
+//% tags fix
 struct point { int x, y; };;
 int printf(const char *, ...);
 int sum(struct point *p, struct point q, long n, int k) {

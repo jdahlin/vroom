@@ -6,3 +6,4 @@
 | [pp/](pp/) | preprocessor, matching clang token for token |
 | [c/](c/) | C parser and sema (in maintenance) |
 | [cplusplus/](cplusplus/) | C++ front end (the main focus) |
+| [rust/](rust/) | Rust front end, a first subset ([doc/PLAN-rust.md](../../doc/PLAN-rust.md)) |

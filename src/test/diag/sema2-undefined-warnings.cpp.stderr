@@ -1,0 +1,27 @@
+sema2-undefined-warnings.cpp:4:12: warning: function 'internal' has internal linkage but is not defined [-Wundefined-internal]
+    4 | static int internal();
+      |            ^
+sema2-undefined-warnings.cpp:15:12: note: used here
+   15 |     return internal() + defined() + inline_() + variable + function() +
+      |            ^
+sema2-undefined-warnings.cpp:7:12: warning: inline function 'inline_' is not defined [-Wundefined-inline]
+    7 | inline int inline_();
+      |            ^
+sema2-undefined-warnings.cpp:15:37: note: used here
+   15 |     return internal() + defined() + inline_() + variable + function() +
+      |                                     ^
+sema2-undefined-warnings.cpp:10:12: warning: variable '(anonymous namespace)::variable' has internal linkage but is not defined [-Wundefined-internal]
+   10 | extern int variable;
+      |            ^
+  ...
+   15 |     return internal() + defined() + inline_() + variable + function() +
+      |                                                 - used here
+sema2-undefined-warnings.cpp:15:49: note: used here
+sema2-undefined-warnings.cpp:11:5: warning: function '(anonymous namespace)::function' has internal linkage but is not defined [-Wundefined-internal]
+   11 | int function();
+      |     ^
+  ...
+   15 |     return internal() + defined() + inline_() + variable + function() +
+      |                                                            - used here
+sema2-undefined-warnings.cpp:15:60: note: used here
+4 warnings generated.

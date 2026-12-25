@@ -1,0 +1,1112 @@
+/*
+ * parse-expressions.cpp: the parser's expressions, statements and the macros
+ * the compiler has built in (reference.expressions, .statements).
+ */
+#include <array>
+
+#include "parser.h"
+
+namespace rust
+{
+
+/* reference.expressions.precedence, the loosest first */
+namespace precedence
+{
+constexpr uint32_t Assign = 1, Range = 2, LogicalOr = 3, LogicalAnd = 4,
+                   Compare = 5, Or = 6, Xor = 7, And = 8, Shift = 9, Sum = 10,
+                   Product = 11, Cast = 12;
+} // namespace precedence
+
+struct BinaryRow {
+    TokenKind token;
+    uint32_t precedence;
+    Expression::Kind kind;
+    Operator op;
+};
+
+static constexpr auto binary_rows = std::to_array<BinaryRow>({
+    {.token = TokenKind::OrOr,
+     .precedence = precedence::LogicalOr,
+     .kind = Expression::Kind::LogicalOr,
+     .op = {}},
+    {.token = TokenKind::AndAnd,
+     .precedence = precedence::LogicalAnd,
+     .kind = Expression::Kind::LogicalAnd,
+     .op = {}},
+    {.token = TokenKind::EqualEqual,
+     .precedence = precedence::Compare,
+     .kind = Expression::Kind::Binary,
+     .op = Operator::Equal},
+    {.token = TokenKind::NotEqual,
+     .precedence = precedence::Compare,
+     .kind = Expression::Kind::Binary,
+     .op = Operator::NotEqual},
+    {.token = TokenKind::Less,
+     .precedence = precedence::Compare,
+     .kind = Expression::Kind::Binary,
+     .op = Operator::Less},
+    {.token = TokenKind::LessEqual,
+     .precedence = precedence::Compare,
+     .kind = Expression::Kind::Binary,
+     .op = Operator::LessEqual},
+    {.token = TokenKind::Greater,
+     .precedence = precedence::Compare,
+     .kind = Expression::Kind::Binary,
+     .op = Operator::Greater},
+    {.token = TokenKind::GreaterEqual,
+     .precedence = precedence::Compare,
+     .kind = Expression::Kind::Binary,
+     .op = Operator::GreaterEqual},
+    {.token = TokenKind::Or,
+     .precedence = precedence::Or,
+     .kind = Expression::Kind::Binary,
+     .op = Operator::Or},
+    {.token = TokenKind::Caret,
+     .precedence = precedence::Xor,
+     .kind = Expression::Kind::Binary,
+     .op = Operator::Xor},
+    {.token = TokenKind::And,
+     .precedence = precedence::And,
+     .kind = Expression::Kind::Binary,
+     .op = Operator::And},
+    {.token = TokenKind::ShiftLeft,
+     .precedence = precedence::Shift,
+     .kind = Expression::Kind::Binary,
+     .op = Operator::ShiftLeft},
+    {.token = TokenKind::ShiftRight,
+     .precedence = precedence::Shift,
+     .kind = Expression::Kind::Binary,
+     .op = Operator::ShiftRight},
+    {.token = TokenKind::Plus,
+     .precedence = precedence::Sum,
+     .kind = Expression::Kind::Binary,
+     .op = Operator::Add},
+    {.token = TokenKind::Minus,
+     .precedence = precedence::Sum,
+     .kind = Expression::Kind::Binary,
+     .op = Operator::Subtract},
+    {.token = TokenKind::Star,
+     .precedence = precedence::Product,
+     .kind = Expression::Kind::Binary,
+     .op = Operator::Multiply},
+    {.token = TokenKind::Slash,
+     .precedence = precedence::Product,
+     .kind = Expression::Kind::Binary,
+     .op = Operator::Divide},
+    {.token = TokenKind::Percent,
+     .precedence = precedence::Product,
+     .kind = Expression::Kind::Binary,
+     .op = Operator::Remainder},
+    {.token = TokenKind::Equal,
+     .precedence = precedence::Assign,
+     .kind = Expression::Kind::Assign,
+     .op = {}},
+    {.token = TokenKind::PlusEqual,
+     .precedence = precedence::Assign,
+     .kind = Expression::Kind::CompoundAssign,
+     .op = Operator::Add},
+    {.token = TokenKind::MinusEqual,
+     .precedence = precedence::Assign,
+     .kind = Expression::Kind::CompoundAssign,
+     .op = Operator::Subtract},
+    {.token = TokenKind::StarEqual,
+     .precedence = precedence::Assign,
+     .kind = Expression::Kind::CompoundAssign,
+     .op = Operator::Multiply},
+    {.token = TokenKind::SlashEqual,
+     .precedence = precedence::Assign,
+     .kind = Expression::Kind::CompoundAssign,
+     .op = Operator::Divide},
+    {.token = TokenKind::PercentEqual,
+     .precedence = precedence::Assign,
+     .kind = Expression::Kind::CompoundAssign,
+     .op = Operator::Remainder},
+    {.token = TokenKind::CaretEqual,
+     .precedence = precedence::Assign,
+     .kind = Expression::Kind::CompoundAssign,
+     .op = Operator::Xor},
+    {.token = TokenKind::AndEqual,
+     .precedence = precedence::Assign,
+     .kind = Expression::Kind::CompoundAssign,
+     .op = Operator::And},
+    {.token = TokenKind::OrEqual,
+     .precedence = precedence::Assign,
+     .kind = Expression::Kind::CompoundAssign,
+     .op = Operator::Or},
+    {.token = TokenKind::ShiftLeftEqual,
+     .precedence = precedence::Assign,
+     .kind = Expression::Kind::CompoundAssign,
+     .op = Operator::ShiftLeft},
+    {.token = TokenKind::ShiftRightEqual,
+     .precedence = precedence::Assign,
+     .kind = Expression::Kind::CompoundAssign,
+     .op = Operator::ShiftRight},
+});
+
+static const BinaryRow *binary_row(TokenKind token)
+{
+    for (const BinaryRow &row : binary_rows)
+        if (row.token == token)
+            return &row;
+    return nullptr;
+}
+
+/* by Operator */
+static constexpr auto operator_spellings =
+    std::to_array<const char *>({"+", "-", "*", "/", "%", "&", "|", "^", "<<",
+                                 ">>", "==", "!=", "<", "<=", ">", ">="});
+
+const char *operator_spelling(Operator op)
+{
+    return operator_spellings[static_cast<size_t>(op)];
+}
+
+bool operator_compares(Operator op)
+{
+    return op >= Operator::Equal;
+}
+
+bool operator_shifts(Operator op)
+{
+    return op == Operator::ShiftLeft || op == Operator::ShiftRight;
+}
+
+Expression *Parser::make(Expression::Kind kind, Location where)
+{
+    auto *e = unit.pool.make<Expression>();
+    e->kind = kind;
+    e->at = where;
+    return e;
+}
+
+/* an expression that ends a statement without a semicolon */
+static bool is_block_like(const Expression &e)
+{
+    if (e.is_parenthesized)
+        return false;
+    switch (e.kind) {
+    case Expression::Kind::Block:
+    case Expression::Kind::If:
+    case Expression::Kind::While:
+    case Expression::Kind::Loop:
+    case Expression::Kind::For:
+    case Expression::Kind::Match:
+    case Expression::Kind::Constant:
+        return true;
+    default:
+        return false;
+    }
+}
+
+Expression *Parser::expression()
+{
+    bool saved = no_struct;
+    no_struct = false;
+    Expression *e = binary(precedence::Assign);
+    no_struct = saved;
+    return e;
+}
+
+Expression *Parser::expression_before_block()
+{
+    bool saved = no_struct;
+    no_struct = true;
+    Expression *e = binary(precedence::Assign);
+    no_struct = saved;
+    return e;
+}
+
+/* whether a token may start the end of a range: `a..` otherwise */
+static bool ends_range(TokenKind kind, bool no_struct)
+{
+    switch (kind) {
+    case TokenKind::RightParenthesis:
+    case TokenKind::RightBracket:
+    case TokenKind::RightBrace:
+    case TokenKind::Comma:
+    case TokenKind::Semicolon:
+    case TokenKind::FatArrow:
+    case TokenKind::End:
+        return true;
+    case TokenKind::LeftBrace:
+        return no_struct;
+    default:
+        return false;
+    }
+}
+
+Expression *Parser::binary(uint32_t least)
+{
+    if (is_too_deep()) {
+        unsupported("an expression nested this deep");
+        return make(Expression::Kind::Tuple, current.at);
+    }
+    depth++;
+    Expression *left = nullptr;
+    if (!at(TokenKind::DotDot) && !at(TokenKind::DotDotEqual))
+        left = unary();
+    for (;;) {
+        Location where = current.at;
+        if ((at(TokenKind::DotDot) || at(TokenKind::DotDotEqual)) &&
+            (least <= precedence::Range || !left)) {
+            Expression *range = make(Expression::Kind::Range, where);
+            range->is_inclusive = at(TokenKind::DotDotEqual);
+            advance();
+            range->left = left;
+            if (!ends_range(current.kind, no_struct))
+                range->right = binary(precedence::Range + 1);
+            left = range;
+            continue;
+        }
+        if (at(TokenKind::As) && least <= precedence::Cast) {
+            Expression *cast = make(Expression::Kind::Cast, where);
+            advance();
+            cast->left = left;
+            cast->annotation = type();
+            left = cast;
+            continue;
+        }
+        const BinaryRow *row = binary_row(current.kind);
+        if (!row || row->precedence < least)
+            break;
+        Expression *made = make(row->kind, where);
+        made->op = row->op;
+        advance();
+        made->left = left;
+        const uint32_t before = constant_blocks;
+        /* (an assignment is right associative) */
+        if (row->precedence == precedence::Assign)
+            made->right = binary(precedence::Assign);
+        else
+            made->right = binary(row->precedence + 1);
+        if (row->kind == Expression::Kind::LogicalAnd ||
+            row->kind == Expression::Kind::LogicalOr)
+            made->left->ends_temporaries = made->right->ends_temporaries = true;
+        made->has_constant_block = constant_blocks != before;
+        left = assignment(made);
+        /* reference.expressions.precedence: a < b < c needs parentheses */
+        const BinaryRow *next = binary_row(current.kind);
+        if (row->precedence == precedence::Compare && next &&
+            next->precedence == precedence::Compare)
+            fail("parentheses around a comparison");
+    }
+    depth--;
+    return left;
+}
+
+/* box value */
+bool Parser::at_box() const
+{
+    if (!at_word("box") || !unit.is_in_core(current.at))
+        return false;
+    const TokenKind after = ahead(1).kind;
+    return after == TokenKind::Identifier || after == TokenKind::LeftBracket ||
+           after == TokenKind::Integer || after == TokenKind::OpenGroup;
+}
+
+void Parser::cannot_remove(Location where)
+{
+    unit.error(where, nullptr,
+               "removing an expression is not supported in this position");
+}
+
+Expression *Parser::unary()
+{
+    Location where = current.at;
+    /* (`#[allow(..)] f()`: a condition may leave out only a whole element or
+       statement, which read their attributes themselves) */
+    if (at(TokenKind::Hash) && attributes().is_left_out && !matching)
+        cannot_remove(where);
+    if (at_box()) {
+        advance();
+        Expression *e = make(Expression::Kind::Box, where);
+        e->left = binary(precedence::Cast + 1);
+        return e;
+    }
+    if (at(TokenKind::Minus) || at(TokenKind::Not) || at(TokenKind::Star)) {
+        Expression::Kind kind = Expression::Kind::Negate;
+        if (at(TokenKind::Not))
+            kind = Expression::Kind::Not;
+        else if (at(TokenKind::Star))
+            kind = Expression::Kind::Dereference;
+        advance();
+        Expression *e = make(kind, where);
+        e->left = binary(precedence::Cast + 1);
+        return e;
+    }
+    if (at(TokenKind::And) || at(TokenKind::AndAnd)) {
+        Expression *e = make(Expression::Kind::Borrow, where);
+        if (at(TokenKind::AndAnd)) {
+            split(TokenKind::And);
+        } else {
+            advance();
+            const TokenKind after = ahead(1).kind;
+            if (at_word("raw") &&
+                (after == TokenKind::Const || after == TokenKind::Mut)) {
+                advance();
+                e->is_raw = true;
+                e->is_mutable = at(TokenKind::Mut);
+                advance();
+            } else {
+                e->is_mutable = take(TokenKind::Mut);
+            }
+        }
+        e->left = binary(precedence::Cast + 1);
+        return e;
+    }
+    if (at(TokenKind::Let)) {
+        Expression *e = make(Expression::Kind::Let, where);
+        advance();
+        e->pattern = pattern();
+        expect(TokenKind::Equal);
+        e->left = binary(precedence::LogicalAnd + 1);
+        return e;
+    }
+    return postfix(primary());
+}
+
+Expression *Parser::postfix(Expression *e)
+{
+    for (;;) {
+        Location where = current.at;
+        if (take(TokenKind::Question)) {
+            Expression *made = make(Expression::Kind::Try, where);
+            made->left = e;
+            e = made;
+        } else if (take(TokenKind::LeftParenthesis)) {
+            Expression *made = make(Expression::Kind::Call, e->at);
+            OwnedArray<Expression *> items;
+            while (!at(TokenKind::RightParenthesis)) {
+                element(items);
+                if (!take(TokenKind::Comma))
+                    break;
+            }
+            expect(TokenKind::RightParenthesis);
+            made->left = e;
+            made->items = unit.pool.list(items);
+            e = made;
+        } else if (take(TokenKind::LeftBracket)) {
+            Expression *made = make(Expression::Kind::Index, e->at);
+            made->left = e;
+            made->right = expression();
+            expect(TokenKind::RightBracket);
+            e = made;
+        } else if (take(TokenKind::Dot)) {
+            Expression *made = make(Expression::Kind::Field, current.at);
+            made->left = e;
+            if (at(TokenKind::Integer)) {
+                made->value = current.value;
+                advance();
+            } else if (at(TokenKind::Float)) {
+                /* t.0.1: lexed as a number */
+                const std::string_view digits = unit.text_at(current);
+                Expression *inner = make(Expression::Kind::Field, current.at);
+                inner->left = e;
+                made->left = inner;
+                Expression *written = inner;
+                for (char c : digits) {
+                    if (c == '.') {
+                        written = made;
+                    } else if (c >= '0' && c <= '9') {
+                        written->value = written->value * 10 +
+                                         static_cast<unsigned char>(c - '0');
+                    } else {
+                        unsupported("this number of a field");
+                        break;
+                    }
+                }
+                advance();
+                /* (`t.0.` before a method) */
+                if (digits.back() == '.') {
+                    unsupported("`.0.name` without parentheses");
+                    return e;
+                }
+            } else if (at(TokenKind::Await)) {
+                unsupported("`.await`");
+            } else {
+                PathSegment s = segment(true);
+                made->name = s.name;
+                if (take(TokenKind::LeftParenthesis)) {
+                    made->kind = Expression::Kind::MethodCall;
+                    made->method = unit.pool.make<PathSegment>();
+                    *made->method = s;
+                    OwnedArray<Expression *> items;
+                    while (!at(TokenKind::RightParenthesis)) {
+                        element(items);
+                        if (!take(TokenKind::Comma))
+                            break;
+                    }
+                    expect(TokenKind::RightParenthesis);
+                    made->items = unit.pool.list(items);
+                }
+            }
+            e = made;
+        } else {
+            return e;
+        }
+    }
+}
+
+Expression *Parser::struct_literal(Path *of)
+{
+    Expression *e = make(Expression::Kind::Struct, of->at);
+    e->path = of;
+    OwnedArray<FieldValue> fields;
+    while (!at(TokenKind::RightBrace) && !at(TokenKind::End)) {
+        if (take(TokenKind::DotDot)) {
+            e->has_rest = at(TokenKind::RightBrace);
+            if (!e->has_rest)
+                e->left = expression(); /* the fields not named are its */
+            break;
+        }
+        const bool is_left_out = attributes().is_left_out;
+        const bool was_matching = matching;
+        matching = matching || is_left_out;
+        FieldValue f;
+        f.at = current.at;
+        f.name = field_name();
+        if (take(TokenKind::Colon)) {
+            f.value = expression();
+        } else {
+            f.value = make(Expression::Kind::Path, f.at);
+            f.value->path = unit.pool.make<Path>();
+            f.value->path->at = f.at;
+            f.value->path->scope = scope;
+            PathSegment s{.name = f.name, .at = f.at};
+            f.value->path->segments = unit.pool.list(&s, 1);
+        }
+        matching = was_matching;
+        if (!is_left_out)
+            fields.append(f);
+        if (!take(TokenKind::Comma))
+            break;
+    }
+    expect(TokenKind::RightBrace);
+    e->fields = unit.pool.list(fields);
+    return e;
+}
+
+/* try { e } of core's files: crate::ops::Try::from_ok({ e }) */
+Expression *Parser::try_block()
+{
+    Expression *e = make(Expression::Kind::Call, current.at);
+    advance();
+    Expression *f = make(Expression::Kind::Path, e->at);
+    f->path = unit.pool.make<Path>();
+    f->path->at = e->at;
+    f->path->scope = scope;
+    OwnedArray<PathSegment> segments;
+    for (const char *name : {"crate", "ops", "Try", "from_ok"}) {
+        PathSegment s;
+        s.name = unit.intern(name);
+        s.at = e->at;
+        segments.append(s);
+    }
+    f->path->segments = unit.pool.list(segments);
+    e->left = f;
+    Expression *value = block_expression();
+    e->items = unit.pool.list(&value, 1);
+    return e;
+}
+
+Expression *Parser::path_expression()
+{
+    if (scope->in_core && at_word("try") &&
+        ahead(1).kind == TokenKind::LeftBrace)
+        return try_block();
+    /* (`$p { x: 1 }` of a $p:path is no expression) */
+    bool is_group = at(TokenKind::OpenGroup);
+    Path *p = path(true);
+    if (at_bang(0) && !p->of)
+        return macro_expression(p);
+    if (!no_struct && !is_group && take(TokenKind::LeftBrace))
+        return struct_literal(p);
+    Expression *e = make(Expression::Kind::Path, p->at);
+    e->path = p;
+    return e;
+}
+
+/* (), (e), (a, b) */
+Expression *Parser::parenthesized()
+{
+    Location where = current.at;
+    advance();
+    OwnedArray<Expression *> items;
+    const bool is_empty = at(TokenKind::RightParenthesis);
+    /* (one behind an element that #[cfg] leaves out makes a tuple too) */
+    bool comma = true, is_tuple = is_empty;
+    while (comma && !at(TokenKind::RightParenthesis)) {
+        element(items);
+        comma = take(TokenKind::Comma);
+        is_tuple = is_tuple || comma;
+    }
+    expect(TokenKind::RightParenthesis);
+    if (items.empty() && !is_tuple && !failed)
+        cannot_remove(where);
+    if (items.size() == 1 && !is_tuple) {
+        items[0]->is_parenthesized = true;
+        return items[0];
+    }
+    Expression *e = make(Expression::Kind::Tuple, where);
+    e->items = unit.pool.list(items);
+    return e;
+}
+
+/* one of a call's, a tuple's or an array's; #[cfg] may leave it out */
+void Parser::element(OwnedArray<Expression *> &items)
+{
+    bool is_left_out = attributes().is_left_out;
+    /* ($e:expr, if it is all of the element: with the attributes in it) */
+    if (at(TokenKind::OpenGroup) && ahead(1).kind == TokenKind::Hash) {
+        const Stream before = here();
+        skip_tree();
+        const bool is_all =
+            at(TokenKind::Comma) || at(TokenKind::End) || closes(current.kind);
+        go_back(before);
+        if (is_all) {
+            advance();
+            is_left_out = attributes().is_left_out || is_left_out;
+            go_back(before);
+        }
+    }
+    /* (what it declares is left out too) */
+    const bool was_matching = matching;
+    matching = matching || is_left_out;
+    Expression *e = expression();
+    matching = was_matching;
+    if (!is_left_out)
+        items.append(e);
+}
+
+Expression *Parser::array()
+{
+    Expression *e = make(Expression::Kind::Array, current.at);
+    advance();
+    OwnedArray<Expression *> items;
+    bool is_first = true;
+    while (!at(TokenKind::RightBracket)) {
+        element(items);
+        const bool may_repeat = is_first && !items.empty();
+        is_first = false;
+        if (may_repeat && take(TokenKind::Semicolon)) {
+            e->kind = Expression::Kind::Repeat;
+            e->left = items[0];
+            e->right = expression();
+            break;
+        }
+        if (!take(TokenKind::Comma))
+            break;
+    }
+    expect(TokenKind::RightBracket);
+    e->items = unit.pool.list(items);
+    return e;
+}
+
+/* a condition: an expression in which `let p = e` may be an operand of &&
+   (unary parses it; the checker refuses it anywhere else) */
+Expression *Parser::condition()
+{
+    Expression *e = expression_before_block();
+    e->ends_temporaries = true;
+    return e;
+}
+
+/* `if let p = v { a } else { b }` as `match v { p => a, _ => b }`: until 2024
+   v's temporaries live as long */
+void Parser::match_of_if(Expression &e)
+{
+    if (!e.right)
+        e.right = make(Expression::Kind::Tuple, e.at);
+    auto *any = unit.pool.make<Pattern>();
+    any->at = e.at;
+    OwnedArray<Arm> arms;
+    arms.append({.pattern = e.left->pattern, .body = e.third});
+    arms.append({.pattern = any, .body = e.right});
+    e.kind = Expression::Kind::Match;
+    e.arms = unit.pool.list(arms);
+    e.left = e.left->left;
+    e.third = e.right = nullptr;
+}
+
+Expression *Parser::if_expression()
+{
+    Expression *e = make(Expression::Kind::If, current.at);
+    if (is_too_deep()) {
+        unsupported("an `else if` chain this long");
+        e->kind = Expression::Kind::Tuple;
+        return e;
+    }
+    depth++;
+    advance();
+    e->left = condition();
+    const uint32_t before = constant_blocks;
+    e->third = block_expression();
+    if (take(TokenKind::Else)) {
+        if (at(TokenKind::If))
+            e->right = if_expression();
+        else
+            e->right = block_expression();
+    }
+    e->has_constant_block = constant_blocks != before;
+    depth--;
+    if (scope->edition < 2024 && e->left &&
+        e->left->kind == Expression::Kind::Let)
+        match_of_if(*e);
+    return e;
+}
+
+Expression *Parser::loop_expression(const Token &label)
+{
+    Expression *e = make(Expression::Kind::Loop, current.at);
+    if (take(TokenKind::While)) {
+        e->kind = Expression::Kind::While;
+        e->left = condition();
+    } else if (take(TokenKind::For)) {
+        e->kind = Expression::Kind::For;
+        e->pattern = pattern();
+        expect(TokenKind::In);
+        e->left = expression_before_block();
+    } else if (at(TokenKind::LeftBrace)) {
+        /* 'a: { v }, as 'a: loop { break 'a { v } } that only a jump which
+           names it leaves */
+        Expression *leaves = make(Expression::Kind::Break, current.at);
+        leaves->name = label.name;
+        leaves->name_at = label.at;
+        leaves->left = make(Expression::Kind::Block, current.at);
+        leaves->left->block = block();
+        e->is_labeled_block = true;
+        e->block = unit.pool.make<Block>();
+        e->block->at = e->at;
+        e->block->scope = leaves->left->block->scope;
+        e->block->tail = leaves;
+        e->name = label.name;
+        e->name_at = label.at;
+        return e;
+    } else {
+        expect(TokenKind::Loop);
+    }
+    e->name = label.name;
+    e->name_at = label.at;
+    e->block = block();
+    return e;
+}
+
+Expression *Parser::match_expression()
+{
+    Expression *e = make(Expression::Kind::Match, current.at);
+    advance();
+    e->left = expression_before_block();
+    if (matching && at(TokenKind::LeftBrace)) {
+        skip_tree();
+        return e;
+    }
+    expect(TokenKind::LeftBrace);
+    OwnedArray<Arm> arms;
+    while (!at(TokenKind::RightBrace) && !at(TokenKind::End)) {
+        Attributes given = attributes();
+        const bool was_matching = matching;
+        matching = matching || given.is_left_out;
+        Arm arm;
+        arm.pattern = pattern();
+        if (take(TokenKind::If))
+            arm.guard = condition();
+        expect(TokenKind::FatArrow);
+        bool braced = at(TokenKind::LeftBrace);
+        if (braced) {
+            arm.body = block_expression();
+            braced = at(TokenKind::Comma) || at(TokenKind::RightBrace) ||
+                     (!at(TokenKind::Dot) && !at(TokenKind::Question));
+            if (!braced)
+                arm.body = postfix(arm.body);
+        } else {
+            arm.body = expression();
+        }
+        matching = was_matching;
+        if (!given.is_left_out)
+            arms.append(arm);
+        if (!take(TokenKind::Comma) && !braced && !at(TokenKind::RightBrace))
+            fail(",");
+    }
+    expect(TokenKind::RightBrace);
+    e->arms = unit.pool.list(arms);
+    return e;
+}
+
+Expression *Parser::block_expression()
+{
+    Expression *e = make(Expression::Kind::Block, current.at);
+    e->is_unsafe = take(TokenKind::Unsafe);
+    e->block = block();
+    return e;
+}
+
+/* return, break and continue */
+Expression *Parser::jump()
+{
+    Expression *e = make(Expression::Kind::Return, current.at);
+    if (at(TokenKind::Break))
+        e->kind = Expression::Kind::Break;
+    else if (at(TokenKind::Continue))
+        e->kind = Expression::Kind::Continue;
+    advance();
+    if (e->kind != Expression::Kind::Return && at(TokenKind::Lifetime)) {
+        e->name = current.name;
+        e->name_at = current.at;
+        advance();
+    }
+    if (e->kind != Expression::Kind::Continue &&
+        !ends_range(current.kind, no_struct))
+        e->left = binary(precedence::Assign);
+    return e;
+}
+
+/* reference.expressions.closure */
+Expression *Parser::closure()
+{
+    Expression *e = make(Expression::Kind::Closure, current.at);
+    if (is_too_deep()) {
+        unsupported("a closure nested this deep");
+        return e;
+    }
+    depth++;
+    e->is_move = take(TokenKind::Move);
+    OwnedArray<Parameter> parameters;
+    if (!take(TokenKind::OrOr)) {
+        expect(TokenKind::Or);
+        while (!at(TokenKind::Or) && !at(TokenKind::End)) {
+            Parameter p;
+            p.pattern = pattern_alternative();
+            if (take(TokenKind::Colon))
+                p.type = type();
+            parameters.append(p);
+            if (!take(TokenKind::Comma))
+                break;
+        }
+        expect(TokenKind::Or);
+    }
+    e->parameters = unit.pool.list(parameters);
+    if (take(TokenKind::Arrow)) {
+        e->annotation = type();
+        e->left = block_expression();
+    } else {
+        e->left = binary(precedence::Assign);
+    }
+    e->left->ends_temporaries = true;
+    depth--;
+    return e;
+}
+
+/* what a macro's fragment matched, as one operand */
+Expression *Parser::group()
+{
+    switch (current.fragment) {
+    case Fragment::Path:
+        return path_expression();
+    case Fragment::Block:
+        return block_expression();
+    case Fragment::Expression:
+    case Fragment::Literal:
+        break;
+    default:
+        fail("an expression");
+        break;
+    }
+    Location where = current.at;
+    advance();
+    if (failed)
+        return make(Expression::Kind::Tuple, where);
+    Expression *e = expression();
+    expect(TokenKind::CloseGroup);
+    /* (`if $c` is not `if let`; one that is a block needs no ; after it) */
+    e->is_parenthesized = !is_block_like(*e);
+    return e;
+}
+
+/* a number's digits without its suffix, for concat! */
+static List<uint8_t> float_text(Unit &unit, const Token &t)
+{
+    std::string_view spelled = unit.text_at(t);
+    if (t.suffix)
+        spelled.remove_suffix(static_cast<size_t>(unit.length_of(t.suffix)));
+    OwnedArray<uint8_t> digits;
+    for (char c : spelled)
+        digits.append(static_cast<uint8_t>(c));
+    return unit.pool.list(digits);
+}
+
+Expression *Parser::primary()
+{
+    Expression *e = make(Expression::Kind::Integer, current.at);
+    switch (current.kind) {
+    case TokenKind::Integer:
+    case TokenKind::Byte:
+    case TokenKind::Character:
+    case TokenKind::Float:
+    case TokenKind::String:
+    case TokenKind::ByteString:
+    case TokenKind::CString:
+    case TokenKind::True:
+    case TokenKind::False:
+        break;
+    case TokenKind::OpenGroup:
+        return group();
+    case TokenKind::LeftParenthesis:
+        return parenthesized();
+    case TokenKind::LeftBracket:
+        return array();
+    case TokenKind::LeftBrace:
+    case TokenKind::Unsafe:
+        return block_expression();
+    case TokenKind::Const: {
+        Expression *constant = make(Expression::Kind::Constant, current.at);
+        advance();
+        constant_blocks++;
+        constant->left = block_expression();
+        return constant;
+    }
+    case TokenKind::If:
+        return if_expression();
+    case TokenKind::Match:
+        return match_expression();
+    case TokenKind::While:
+    case TokenKind::For:
+    case TokenKind::Loop:
+        return loop_expression({});
+    case TokenKind::Lifetime: {
+        Token label = current;
+        advance();
+        expect(TokenKind::Colon);
+        return loop_expression(label);
+    }
+    case TokenKind::Return:
+    case TokenKind::Break:
+    case TokenKind::Continue:
+        return jump();
+    case TokenKind::Or:
+    case TokenKind::OrOr:
+    case TokenKind::Move:
+        return closure();
+    case TokenKind::Identifier:
+    case TokenKind::PathSeparator:
+    case TokenKind::Crate:
+    case TokenKind::DollarCrate:
+    case TokenKind::SelfValue:
+    case TokenKind::SelfType:
+    case TokenKind::Super:
+    case TokenKind::Less:
+    case TokenKind::ShiftLeft:
+        return path_expression();
+    default:
+        fail("an expression");
+        return e;
+    }
+    e->value = current.value;
+    e->floating = current.floating;
+    e->single = current.single;
+    e->text = current.text;
+    e->suffix = current.suffix;
+    switch (current.kind) {
+    case TokenKind::Byte:
+        e->suffix = unit.intern("u8");
+        break;
+    case TokenKind::Character:
+        e->kind = Expression::Kind::Character;
+        break;
+    case TokenKind::Float:
+        e->kind = Expression::Kind::Float;
+        e->text = float_text(unit, current);
+        break;
+    case TokenKind::String:
+        e->kind = Expression::Kind::String;
+        break;
+    case TokenKind::ByteString:
+        e->kind = Expression::Kind::ByteString;
+        break;
+    case TokenKind::CString:
+        e->kind = Expression::Kind::CString;
+        break;
+    case TokenKind::True:
+    case TokenKind::False:
+        e->kind = Expression::Kind::Bool;
+        e->value = static_cast<uint64_t>(at(TokenKind::True));
+        break;
+    default:
+        break;
+    }
+    advance();
+    return e;
+}
+
+/* ---- statements ---- */
+
+Block *Parser::block()
+{
+    auto *b = unit.pool.make<Block>();
+    if (at(TokenKind::OpenGroup) && current.fragment == Fragment::Block) {
+        advance();
+        b = block();
+        expect(TokenKind::CloseGroup);
+        return b;
+    }
+    b->at = current.at;
+    if (matching && at(TokenKind::LeftBrace)) {
+        skip_tree();
+        return b;
+    }
+    if (is_too_deep()) {
+        unsupported("a block nested this deep");
+        return b;
+    }
+    depth++;
+    b->scope = unit.pool.make<Module>();
+    b->scope->at = current.at;
+    b->scope->parent = scope;
+    b->scope->in_core = scope->in_core;
+    b->scope->is_block = true;
+    b->scope->edition = scope->edition;
+    scope = b->scope;
+    const MacroRules *outside = textual;
+    bool saved = no_struct;
+    no_struct = false;
+    expect(TokenKind::LeftBrace);
+    Attributes given;
+    inner_attributes(given);
+    OwnedArray<Statement> statements;
+    while (!at(TokenKind::RightBrace) && !at(TokenKind::End))
+        statement(statements, b->tail);
+    expect(TokenKind::RightBrace);
+    if (b->tail && scope->edition >= 2024)
+        b->tail->ends_temporaries = true;
+    no_struct = saved;
+    scope = scope->parent;
+    textual = outside;
+    b->statements = unit.pool.list(statements);
+    depth--;
+    return b;
+}
+
+void Parser::let_statement(OwnedArray<Statement> &out)
+{
+    Statement s;
+    s.at = current.at;
+    advance();
+    s.pattern = pattern();
+    if (take(TokenKind::Colon))
+        s.annotation = type();
+    if (take(TokenKind::Equal))
+        s.value = expression();
+    if (s.value && take(TokenKind::Else))
+        s.otherwise = block();
+    s.has_semicolon = true;
+    expect(TokenKind::Semicolon);
+    out.append(s);
+}
+
+/* `{ 1 } #[cfg(...)] { 2 }`: behind what is left out, the block's end is that
+   of the statement before */
+void Parser::last_is_tail(OwnedArray<Statement> &out, Expression *&tail)
+{
+    if (out.empty() || (!at(TokenKind::RightBrace) && !at(TokenKind::End)))
+        return;
+    const Statement &last = out[out.size() - 1];
+    if (last.has_semicolon || last.pattern || !last.value)
+        return;
+    tail = last.value;
+    out.resize(out.size() - 1);
+}
+
+void Parser::statement(OwnedArray<Statement> &out, Expression *&tail)
+{
+    if (take(TokenKind::Semicolon))
+        return;
+    Attributes given = attributes();
+    size_t before = out.size();
+    if (at_item()) {
+        if (!scope->number)
+            scope->number = ++unit.blocks_numbered;
+        Statement s;
+        s.at = current.at;
+        bool defines = at_word("macro_rules") && !given.is_left_out;
+        item(given);
+        s.defines = textual;
+        if (defines && !failed)
+            out.append(s);
+        if (given.is_left_out)
+            last_is_tail(out, tail);
+        return;
+    }
+    bool was_matching = matching;
+    matching = matching || given.is_left_out;
+    if (at(TokenKind::Let))
+        let_statement(out);
+    else if (!macro_statement(out, tail))
+        expression_statement(out, tail);
+    matching = was_matching;
+    if (given.is_left_out) {
+        out.resize(before);
+        tail = nullptr;
+        last_is_tail(out, tail);
+    }
+}
+
+static bool starts_with_block(TokenKind first)
+{
+    switch (first) {
+    case TokenKind::LeftBrace:
+    case TokenKind::Unsafe:
+    case TokenKind::If:
+    case TokenKind::While:
+    case TokenKind::Loop:
+    case TokenKind::For:
+    case TokenKind::Match:
+    case TokenKind::Lifetime:
+    case TokenKind::Const:
+        return true;
+    default:
+        return false;
+    }
+}
+
+/* whether the group here has no more in it than what a primary() reads */
+bool Parser::is_one_primary()
+{
+    const Stream before = here();
+    bool was_matching = matching;
+    matching = true;
+    advance();
+    primary();
+    bool is_all = at(TokenKind::CloseGroup);
+    matching = was_matching;
+    go_back(before);
+    return is_all;
+}
+
+void Parser::expression_statement(OwnedArray<Statement> &out, Expression *&tail)
+{
+    Statement s;
+    s.at = current.at;
+    bool starts_block = starts_with_block(current.kind);
+    /* ($e:expr too, if a block is all it is) */
+    if (at(TokenKind::OpenGroup) && (current.fragment == Fragment::Block ||
+                                     current.fragment == Fragment::Expression))
+        starts_block = starts_with_block(ahead(1).kind) && is_one_primary();
+    /* reference.statements.expression: a block-like expression is a statement
+       of its own, `*x` after it another one; only a . or ? goes on with it */
+    if (starts_block) {
+        s.value = primary();
+        if (at(TokenKind::Dot) || at(TokenKind::Question))
+            s.value = postfix(s.value);
+    } else {
+        s.value = expression();
+    }
+    if (at(TokenKind::RightBrace) || at(TokenKind::End)) {
+        tail = s.value;
+        return;
+    }
+    s.has_semicolon = take(TokenKind::Semicolon);
+    if (!s.has_semicolon && !(starts_block && is_block_like(*s.value)))
+        fail(";");
+    out.append(s);
+}
+
+} // namespace rust

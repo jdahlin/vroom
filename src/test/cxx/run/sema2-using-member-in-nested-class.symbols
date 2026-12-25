@@ -1,0 +1,6 @@
+_ZN6HolderIjEC2Ej weak comdat
+_ZN6LayoutILi1EE7doubledEv weak comdat
+_ZN7StorageILi0EE4Part3topEv weak comdat
+_ZN7StorageILi0EE4PartCI26HolderIjEEj weak comdat
+_ZN7StorageILi1EE4Part4bothEv weak comdat
+main global

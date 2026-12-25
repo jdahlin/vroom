@@ -1,4 +1,4 @@
-/* diag-flags: -std=gnu17 */
+//% flags -std=gnu17
 int m5(a) struct s { int q; } *a; { struct s z = *a; return z.q + sizeof(struct s); }
 int n5(struct t { int r; } *p) { struct t z = *p; return z.r; }
 struct q;

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++14 */
+//% flags -std=c++14
 /* [except.handle]/3: std::nullptr_t and a qualification conversion of a
    pointer to member are allowed by the target's specification; an aligned
    typedef-name keeps its alignment past a using-declaration of its class */

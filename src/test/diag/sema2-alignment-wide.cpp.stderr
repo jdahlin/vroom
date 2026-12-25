@@ -1,0 +1,13 @@
+sema2-alignment-wide.cpp:8:11: error: requested alignment is not a power of 2 [expr.call]
+    8 |     (void)__builtin_align_up(wide, ((I)1 << 64) + 1);
+      |           ^
+sema2-alignment-wide.cpp:9:11: error: requested alignment must be 1 or greater [expr.call]
+    9 |     (void)__builtin_align_up(x, (I)-1);
+      |           ^
+sema2-alignment-wide.cpp:10:11: error: requested alignment is too big [expr.call]
+   10 |     (void)__builtin_is_aligned(x, ((I)1 << 70) + 8);
+      |           ^
+sema2-alignment-wide.cpp:11:11: error: argument 2 of __builtin_assume_aligned has the type '__int128': it shall be an integer of at most 64 bits [expr.call]
+   11 |     (void)__builtin_assume_aligned(p, ((I)1 << 64) + 8);
+      |           ^
+4 errors generated.

@@ -1,0 +1,30 @@
+; FORMAT: diff
+-; PASSES: canon,simplify
+-; CHANGES: yes
+-; EQUIV: @f 1069547520 4611686018427387904 ; @f 0 4607182418800017408
+-; a conversion made before a call is the one behind it: without the fenv mark no call changes the rounding
+-; (SkPoint::setLength, around its sqrt)
+vir 1
+target x86_64-linux
+extern @g
+-sig %q = (f64) -> f64
+-sig %p = (f32, f64) -> f64
+-func @f %p {
++sig %s0 = (f64) -> f64
++sig %s1 = (f32, f64) -> f64
++
++func @f %s1 {
+b0:
+  v0:f32 = param 0.0
+  v1:f64 = param 1.0
+  v2:f64 = fext v0
+  v3:f64 = fmul v2, v1
+-  v4:f64 = call @g %q (v3)
+-  v5:f64 = fext v0
+-  v6:f64 = fadd v5, v4
+-  ret v6
++  v4:f64 = call @g %s0 (v3)
++  v5:f64 = fadd v2, v4
++  ret v5
+}
++; pass simplify @f: changed, 2 instructions

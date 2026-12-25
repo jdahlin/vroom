@@ -7,6 +7,7 @@
  * returns_twice must not be lost across redeclarations or the cache.  x86-64 and arm64, no runner needed.
  */
 #include "check.h"
+#include "collector.h"
 #include "port/tree.h"
 #include "regex.h"
 #include <array>
@@ -91,10 +92,16 @@ const std::array<Variant, 12> variants = {{
 
 struct TailContext {
     char *root = nullptr;
-    CheckCases cases = {};
 };
 
-TailContext tail_context;
+Host suite_host;
+FixtureRef<TailContext> workspace;
+
+const char *workspace_up(FixtureFrame &, TailContext &c)
+{
+    c.root = text_dup(suite_host.source_root);
+    return nullptr;
+}
 
 bool body_matches(const char *body, const char *pattern)
 {
@@ -142,13 +149,11 @@ char *check_assembly(const char *assembly, bool tail)
     return nullptr;
 }
 
-char *judge_tail(void *context, int index)
+char *judge_tail(void *, const Instance &instance)
 {
-    auto *c = static_cast<TailContext *>(context);
-    char *name = text_dup(c->cases.names[index]); /* TARGET:replay */
-    char *colon = strchr(name, ':');
-    *colon = 0;
-    bool replay = colon[1] == '1';
+    const TailContext *c = &instance.get(workspace);
+    char *name = text_dup(instance.value("target"));
+    bool replay = !strcmp(instance.value("replay"), "1");
     std::array<char, 4096> directory = {};
     snprintf(directory.data(), directory.size(), "%s/build/vtest-tail-XXXXXX",
              c->root);
@@ -211,17 +216,17 @@ char *judge_tail(void *context, int index)
 
 int run_tail(const Host &h, const Options &o)
 {
-    tail_context.cases.suite = "tail-controls";
-    tail_context.root = text_dup(h.source_root);
-    for (const char *target : {"x86_64-linux-gnu", "aarch64-linux-gnu"}) {
-        tail_context.cases.names.add() = text_format("%s:0", target);
-        tail_context.cases.names.add() = text_format("%s:1", target);
-    }
-    tail_context.cases.judge = judge_tail;
-    tail_context.cases.context = &tail_context;
-    tail_context.cases.forked =
-        true; /* (the environment and the declaration cache are the child's) */
-    return check_run(&tail_context.cases, o);
+    suite_host = h;
+    Collector collector;
+    workspace = collector.fixtures().add<TailContext, workspace_up>(
+        "workspace", FixtureSuite);
+    collector.test("tail")
+        .parametrize("target", {"x86_64-linux-gnu", "aarch64-linux-gnu"})
+        .parametrize("replay", {"0", "1"})
+        .uses({workspace});
+    /* (the environment and the declaration cache are the child's: each case is forked) */
+    return collector_run("tail-controls", collector, judge_tail, nullptr, o,
+                         true);
 }
 
 Suite tail_suite = {.name = "tail-controls",

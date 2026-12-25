@@ -63,7 +63,9 @@ VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv)
         if (a[0] != '-' || !a[1]) {
             VVEC_PUSH(ctx->options.inputs,
                       (VCC_LITERAL(ld::InputArgument, .path = a, .whole = whole,
-                                   .as_needed = ctx->options.as_needed)),
+                                   .as_needed = ctx->options.as_needed,
+                                   .static_only =
+                                       ctx->options.static_libraries_only)),
                       ld::region_alloc);
             continue;
         }
@@ -186,13 +188,17 @@ VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv)
         if (LD_ARGUMENT_IS("--version") || LD_ARGUMENT_IS("-v") ||
             LD_ARGUMENT_IS("-V")) {
             /* scripts/ld-version.sh takes the word after "LLD" */
-            fprintf(ctx->out,
-                    "vld (vroom) LLD 23.1.4 (compatible with GNU linkers)\n");
+            fputs(ld::version_text, ctx->out);
             if (argc == 2) {
                 ctx->finished = true; /* (--version alone: nothing to link) */
                 return true;
             }
             continue;
+        }
+        if (LD_ARGUMENT_IS("--help")) {
+            fputs(ld::help_text, ctx->out);
+            ctx->finished = true;
+            return true;
         }
         if (LD_ARGUMENT_IS("-static") || LD_ARGUMENT_IS("-Bstatic") ||
             LD_ARGUMENT_IS("--Bstatic") || LD_ARGUMENT_IS("-dn") ||
@@ -293,10 +299,16 @@ VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv)
                 VVEC_PUSH(
                     ctx->options.inputs,
                     (VCC_LITERAL(ld::InputArgument, .path = f, .whole = whole,
-                                 .as_needed = ctx->options.as_needed)),
+                                 .as_needed = ctx->options.as_needed,
+                                 .static_only =
+                                     ctx->options.static_libraries_only)),
                     ld::region_alloc);
             else
                 ld::error_report(ctx, "unable to find library -l%s", v);
+            continue;
+        }
+        if ((v = LD_ARGUMENT_VALUE("--dynamic-list"))) {
+            path_append(ctx->options.dynamic_lists, v);
             continue;
         }
         if ((v = LD_ARGUMENT_VALUE("--version-script"))) {

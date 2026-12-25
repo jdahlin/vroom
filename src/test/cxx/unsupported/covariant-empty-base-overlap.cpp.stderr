@@ -1,0 +1,2 @@
+[class.virtual] function-definition covariant-empty-base-overlap.cpp:8:5	a covariant return of the class itself to a base without virtual functions	frontend/cplusplus/sema/class/virtual-function.cpp:N
+[class.virtual] decl-specifier-seq covariant-empty-base-overlap.cpp:12:5	D is declared by a declaration with no rules yet	frontend/cplusplus/sema/declaration/decl-specifier.cpp:N	held=covariant-empty-base-overlap.cpp:7:1

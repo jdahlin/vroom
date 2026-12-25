@@ -1,8 +1,8 @@
 # vcc: our own regression tests (TODO.md T1)
 
-Self-checking programs, built by clang (the oracle) and by vcc, run under
-qemu by `vtest suite vcc`.  A test passes when vcc's build
-exits 0 and prints what clang's prints.  One file per bug; name it after
+Self-checking programs, built by vcc and run natively by `vtest vcc`.  A test
+passes when vcc's build exits 0 and prints what `NAME.expect` holds (clang's
+output, checked in).  One file per bug; name it after
 what it checks, not after the bug number.
 
 Markers (C comments anywhere in the file):
@@ -13,5 +13,4 @@ Markers (C comments anywhere in the file):
   failure as xfail; once vcc passes, it reports XPASS as an error, so the
   commit that fixes the bug also removes the marker.
 
-The runtime is `../rt` (bare metal, one core): no threads, no files.
-Tests that need threads, the system libc or Darwin go in the host suite (T3).
+Programs link against the host's C library.

@@ -1,0 +1,4 @@
+_ZN7VisitorIL4Mode1EE5visitILNS1_6ObjectE1ELi4EiEEiT1_ weak comdat
+_ZN7VisitorIL4Mode1EE7pointerILPNS1_6ObjectE0EEEbv weak comdat
+_ZN7VisitorIL4Mode1EE7severalIiJLNS1_6ObjectE0ELS3_1EEEEiT_ weak comdat
+main global

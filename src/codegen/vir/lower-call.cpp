@@ -684,7 +684,7 @@ VPRIV uint32_t virbuild_bool_vector_result_pack16(CodegenContext *e, int raddr)
         }
         virbuild_register_write(e, q, acc);
         virbuild_store(e, q, &at, 8);
-        at.offset += 8;
+        codegen_lvalue_advance(&at, 8);
     }
     virbuild_tfree(e, q);
     at.offset -= 16;
@@ -1049,17 +1049,20 @@ static uint32_t virbuild_call_signature_make(CodegenContext *e,
     context->f.extra[o] = VIR_SIGNATURE_HEADER((uint32_t)n, variadic);
     if (CODEGEN_IS_X64(c) && e->msabi)
         context->f.extra[o] |= vir::VIR_SIGNATURE_MS;
-    if (KIND(c, rt) == cc::AstTypeVoid ||
-        codegen_type_size(c, rt) ==
-            0) { /* (an empty record: nothing, as clang) */
+    WalkArgument r;
+    bool none = KIND(c, rt) == cc::AstTypeVoid;
+    if (!none) {
+        virbuild_classify(e, rt, &r, false);
+        /* (an empty record: nothing, as clang; Microsoft's convention returns
+           it in memory) */
+        none = !codegen_type_size(c, rt) && !r.is_in_memory;
+    }
+    if (none) {
         context->f.extra[o + 1] =
             VIR_GROUP_WORD0(vir::VirGroupNone, 0, 0, 0, 0, 0, 0),
                              context->f.extra[o + 2] = 0;
         *rpc = 0;
     } else {
-        WalkArgument r;
-
-        virbuild_classify(e, rt, &r, false);
         virbuild_register_result(&r);
         uint32_t lanes = 0, es = 0, stride = 0;
         int bool_kind = codegen::virbuild_bool_vector_result(e, rt, &lanes);
@@ -1507,7 +1510,7 @@ VPRIV CodegenValue virbuild_call(CodegenContext *e, uint32_t ref,
                         e, vir::Op::Lshr, vir::Type::I64, 0, bits,
                         virbuild_constant_integer(e, vir::Type::I64, 8 * i), 0);
             }
-            at.offset += 8;
+            codegen_lvalue_advance(&at, 8);
         }
         virbuild_tfree(e, q);
         virbuild_bool_lanes_store(e, lane_values.data(), 16, r->slot);
@@ -2037,6 +2040,7 @@ VPRIV void virbuild_begin(CodegenContext *e, uint32_t s)
     context->indirect_dispatch = VIRBUILD_BLOCK_NONE;
     context->indirect_count = 0;
     virbuild_function_start(e);
+    context->pad_slot = 0;
     context->slot_count = context->active_slot_count = context->location_count =
         0;
     context->debug_memory_record_count = 0;
@@ -2122,7 +2126,8 @@ VPRIV void virbuild_finish(CodegenContext *e, uint32_t s)
     }
     /* (labels whose address is taken without a goto *: the lowerings name them behind the
        blocks) */
-    if (!virbuild_function_finish(e) || !virbuild_function_emit(e, 0))
+    if (!virbuild_function_finish(e) ||
+        !virbuild_function_emit(e, 0, UINT32_MAX))
         virbuild_fail(e, context->failure_reason
                              ? context->failure_reason
                              : VIRBUILD_FAILURE(build_failed));
@@ -2153,6 +2158,7 @@ VPRIV void virbuild_ecx_free(CodegenContext *e)
     free(context->lowering_slots), free(context->lowering_spills),
         free(context->lowering_labels), free(context->lowering_uses),
         free(context->lowering_edge_labels), free(context->lowering_layout);
+    free(context->lowering_parameters);
     free(context->eh_pad_blocks), free(context->eh_node_slots),
         free(context->eh_run_blocks);
     free(context);

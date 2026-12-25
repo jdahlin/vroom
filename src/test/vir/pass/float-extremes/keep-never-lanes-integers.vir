@@ -1,0 +1,27 @@
+; FORMAT: diff
+-; PASSES: canon,float-extremes
+-; CHANGES: no
+-; integer lanes with a float mask: the bits are chosen, not the smaller number
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> none
+-func @f %s {
++sig %s0 = (int, int) -> none
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:f32x4 = load.4 v0 align 4
+  v3:f32x4 = load.4 v1 align 4
+  v4:i32x4 = vfcmp.olt v2, v3
+-  v6:i32x4 = bitcast v2
+-  v7:i32x4 = bitcast v3
+-  v5:i32x4 = vbitsel v4, v6, v7
+-  store.4 v0, v5 align 4
++  v5:i32x4 = bitcast v2
++  v6:i32x4 = bitcast v3
++  v7:i32x4 = vbitsel v4, v5, v6
++  store.4 v0, v7 align 4
+  ret
+}

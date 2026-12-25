@@ -1,0 +1,10 @@
+_Z10of_elementv weak comdat
+_Z21of_member_beside_basev weak comdat
+_Z9of_memberv weak comdat
+_ZN1B3getEv weak comdat
+_ZN1BC2Ev weak comdat
+_ZN1DC2Ev weak comdat
+_ZN4HeldC2Ev weak comdat
+_ZN6MemberC2Ev weak comdat
+_ZN6NestedC2Ev weak comdat
+main global

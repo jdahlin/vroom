@@ -30,7 +30,7 @@ bool CEmitter::source_location(const SemanticNode &n)
     /* (a constant value's object stays where it was made) */
     if (call_site_at && which != SourceLocationBuiltin::PlacedObject) {
         at = call_site_at;
-        function = call_site_function;
+        function = analysis.index_of(call_site_function);
     }
     SourcePosition p = tokens.position(at);
     /* (a line or a column is a number: no object) */
@@ -70,9 +70,9 @@ bool CEmitter::source_location(const SemanticNode &n)
             fname = p.file_name;
         /* (the function's name as __PRETTY_FUNCTION__ has it) */
         OwnedBuffer func_text;
-        if (function &&
-            !analysis.predefined_name_text(function, PredefinedNameForm::Pretty,
-                                           func_text, n.at))
+        if (function && !analysis.predefined_name_text(
+                            analysis.function_or_none(function),
+                            PredefinedNameForm::Pretty, func_text, n.at))
             spelling(function, func_text);
         /* the object is { const char *file, *function; unsigned line,
            column; }: the strings' addresses and the numbers, little-endian */
@@ -124,11 +124,11 @@ bool CEmitter::source_location(const SemanticNode &n)
     OwnedBuffer text;
     if (which == SourceLocationBuiltin::Function) {
         /* (__FUNCTION__'s text: a destructor is "~C") */
-        if (function &&
-            (analysis.entity_table[function].special !=
-                 Entity::SpecialMember::Destructor ||
-             !analysis.predefined_name_text(
-                 function, PredefinedNameForm::Function, text, n.at)))
+        if (function && (analysis.entity_table[function].special !=
+                             Entity::SpecialMember::Destructor ||
+                         !analysis.predefined_name_text(
+                             analysis.function_or_none(function),
+                             PredefinedNameForm::Function, text, n.at)))
             spelling(function, text);
     } else {
         const char *name = p.file_name;

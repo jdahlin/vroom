@@ -5,9 +5,9 @@
 namespace cplusplus
 {
 
-void string_literal_data(const SemanticAnalysis &analysis,
-                         const SemanticNode &n, StringLiteralData &out)
+void string_literal_data(const SemanticNode &n, StringLiteralData &out)
 {
+    const SemanticAnalysis &analysis = sema::current_analysis();
     const Type &array = analysis.type_table[n.type.unqualified()];
     const Type &element = analysis.type_table[array.operand.unqualified()];
     out.size = 1;
@@ -47,12 +47,13 @@ void string_literal_data(const SemanticAnalysis &analysis,
     }
 }
 
-void predefined_name_data(const SemanticAnalysis &analysis,
-                          const SemanticNode &n, StringLiteralData &out)
+void predefined_name_data(const SemanticNode &n, StringLiteralData &out)
 {
+    const SemanticAnalysis &analysis = sema::current_analysis();
     OwnedBuffer text;
-    analysis.predefined_name_text(
-        n.entity_b(), static_cast<PredefinedNameForm>(n.op), text, n.at);
+    analysis.predefined_name_text(n.function_or_none_b(),
+                                  static_cast<PredefinedNameForm>(n.op), text,
+                                  n.at);
     out.size = 1;
     out.kind = lex::LexTokenString;
     out.count = static_cast<uint32_t>(text.size() + 1);

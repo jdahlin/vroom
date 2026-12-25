@@ -1,0 +1,49 @@
+qualified-member-inaccessible-base.cpp:7:33: error: cannot cast 'Q' to its private base class 'z::A' [class.access.base]
+    6 | class P:z::A{int k(){return z::A::f()+P::A::x;} friend struct F;}; 
+      |         - constrained by private inheritance here
+    7 | struct Q:P{int g(){return z::A::f();} // bad
+      |                                 ^
+qualified-member-inaccessible-base.cpp:6:9: note: constrained by private inheritance here
+qualified-member-inaccessible-base.cpp:8:25: error: cannot cast 'Q' to its private base class 'z::A' [class.access.base]
+    6 | class P:z::A{int k(){return z::A::f()+P::A::x;} friend struct F;}; 
+      |         - constrained by private inheritance here
+    7 | struct Q:P{int g(){return z::A::f();} // bad
+    8 |  int h(){return ::z::A::x;} // bad
+      |                         ^
+qualified-member-inaccessible-base.cpp:6:9: note: constrained by private inheritance here
+qualified-member-inaccessible-base.cpp:11:20: error: cannot cast 'Q' to its private base class 'z::A' [class.access.base]
+    6 | class P:z::A{int k(){return z::A::f()+P::A::x;} friend struct F;}; 
+      |         - constrained by private inheritance here
+  ...
+   11 |  void k2(){::z::A::m(1);} // bad
+      |                    ^
+qualified-member-inaccessible-base.cpp:6:9: note: constrained by private inheritance here
+qualified-member-inaccessible-base.cpp:12:33: error: cannot cast 'Q' to its private base class 'z::A' [class.access.base]
+   12 |  int sz(){return sizeof(::z::A::x);} 
+      |                                 ^
+qualified-member-inaccessible-base.cpp:6:9: note: constrained by private inheritance here
+    6 | class P:z::A{int k(){return z::A::f()+P::A::x;} friend struct F;}; 
+      |         ^
+qualified-member-inaccessible-base.cpp:17:76: error: 'q' is a private member of 'G1' [class.access]
+   17 | struct G1{int q;}; struct H1:private G1{}; struct I1:H1{int g(){return H1::q;}}; // bad
+      |               -              -                                             ^
+      |               |              |
+      |               |              constrained by private inheritance here
+      |               |
+      |               member is declared here
+qualified-member-inaccessible-base.cpp:17:30: note: constrained by private inheritance here
+qualified-member-inaccessible-base.cpp:17:15: note: member is declared here
+qualified-member-inaccessible-base.cpp:18:95: error: cannot cast 'I2' to its private base class 'G1' [class.access.base]
+   18 | struct H2:private G1{using G1::q;}; struct I2:H2{int g(){return H2::q+q;}int h(){return ::G1::q;}}; // h bad
+      |           -                                                                                   ^
+      |           |
+      |           constrained by private inheritance here
+qualified-member-inaccessible-base.cpp:18:11: note: constrained by private inheritance here
+qualified-member-inaccessible-base.cpp:26:45: error: cannot cast 'J6' to its private base class 'J1' [class.access.base]
+   23 | class J2:J1{public: using J1::b;using J1::m;using J1::d;}; struct J3:J2{};
+      |          - constrained by private inheritance here
+  ...
+   26 | struct J6:J2{int i(){return ::J1::m()+::J1::m(::J1::m());}}; // bad
+      |                                             ^
+qualified-member-inaccessible-base.cpp:23:10: note: constrained by private inheritance here
+7 errors generated.

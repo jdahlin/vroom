@@ -1,0 +1,63 @@
+sema2-binding-and-expansion-ill-formed.cpp:4:9: warning: keyword is hidden by macro definition [-Wkeyword-macro]
+    4 | #define private public
+      |         ^
+vcc: note: -fsema2: analysed what parsed, after syntax errors
+sema2-binding-and-expansion-ill-formed.cpp:7:9: warning: keyword is hidden by macro definition [-Wkeyword-macro]
+    7 | #define override
+      |         ^
+sema2-binding-and-expansion-ill-formed.cpp:27:48: error: a trailing-return-type before the requires-clause ([dcl.decl])
+   27 | template <class T> auto after(T) requires true -> bool;
+      |                                                ^
+sema2-binding-and-expansion-ill-formed.cpp:12:7: warning: ISO C++17 does not allow a structured binding group to be empty [-Wempty-decomposition]
+   12 | auto [] = nothing;
+      |       ^
+sema2-binding-and-expansion-ill-formed.cpp:13:7: warning: ISO C++17 does not allow a structured binding group to be empty [-Wempty-decomposition]
+   13 | auto [] = one;
+      |       ^
+sema2-binding-and-expansion-ill-formed.cpp:13:6: error: type 'int[1]' binds to 1 element, but no names were provided [dcl.struct.bind]
+   13 | auto [] = one;
+      |      ^
+sema2-binding-and-expansion-ill-formed.cpp:20:10: error: cannot bind lambda closure type [dcl.struct.bind]
+   20 |     auto [x] = [n] {};
+      |          ^
+sema2-binding-and-expansion-ill-formed.cpp:22:10: error: no matching constructor for initialization of 'Explicit' [over.match.viable]
+   22 |     auto [copied] = from;
+      |          ^
+sema2-binding-and-expansion-ill-formed.cpp:15:5: note: candidate constructor not viable: requires 0 arguments, but 1 was provided
+   15 |     Explicit() = default;
+      |     ^
+sema2-binding-and-expansion-ill-formed.cpp:31:6: error: initializer missing for lambda capture 'y' [expr.prim.lambda.capture]
+   31 |     [y(a...)] { return y; }();
+      |      ^
+  ...
+   34 | template void deduced();
+      |               - in instantiation of function template specialization 'deduced' requested here
+sema2-binding-and-expansion-ill-formed.cpp:34:15: note: in instantiation of function template specialization 'deduced' requested here
+sema2-binding-and-expansion-ill-formed.cpp:31:8: error: initializer for lambda capture 'y' contains multiple expressions [expr.prim.lambda.capture]
+   31 |     [y(a...)] { return y; }();
+      |        ^
+  ...
+   35 | template void deduced(int, int);
+      |               - in instantiation of function template specialization 'deduced' requested here
+sema2-binding-and-expansion-ill-formed.cpp:35:15: note: in instantiation of function template specialization 'deduced' requested here
+sema2-binding-and-expansion-ill-formed.cpp:38:10: error: initializer for variable 'y' with type 'auto' is empty [dcl.spec.auto]
+   38 |     auto y{a...};
+      |          ^
+   39 | }
+   40 | template void variable();
+      |               - in instantiation of function template specialization 'variable' requested here
+sema2-binding-and-expansion-ill-formed.cpp:40:15: note: in instantiation of function template specialization 'variable' requested here
+sema2-binding-and-expansion-ill-formed.cpp:43:14: error: initializer contains unexpanded parameter pack 'a' [temp.variadic]
+   43 |     auto l = [a] {};
+      |              ^
+sema2-binding-and-expansion-ill-formed.cpp:64:12: error: no matching constructor for initialization of 'Loops' [over.match.viable]
+   64 |     return l;
+      |            ^
+sema2-binding-and-expansion-ill-formed.cpp:47:21: error: type 'Bases<>' does not provide a call operator [over.call.object]
+   47 |     void g(int n) { (*this)(n); }
+      |                     ^
+  ...
+   52 |     none.g(1);
+      |          - in instantiation of member function 'Bases::g' requested here
+sema2-binding-and-expansion-ill-formed.cpp:52:10: note: in instantiation of member function 'Bases::g' requested here
+4 warnings and 10 errors generated.

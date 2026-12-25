@@ -1,0 +1,6 @@
+test-places-without.rs:3:1: error: the `#[test]` attribute may only be used on a free function
+    3 | struct S;
+      | ^
+test-places-without.rs:6:5: error: the `#[test]` attribute may only be used on a free function
+    6 |     fn method() {}
+      |     ^

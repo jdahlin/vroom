@@ -1,0 +1,6 @@
+clang: reject
+vcc: reject
+verdict: other-lines
+error: 'strnlen' is unavailable: 'maxlen' is larger than the buffer size
+reference lines: 20 70 83 97 109 113 115 117 120 131 135 139 143 152 155 158 161 168 169 174 175 176 186 187 188 195 196 197
+our lines: 61 63 65 67 70 80 81 83 94 95 97 174 175 176

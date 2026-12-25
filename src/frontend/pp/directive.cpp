@@ -104,6 +104,9 @@ static bool conditional_is_true(pp::Context *p, const pp::PpContext *c,
                      "macro name missing");
             return false;
         }
+        if (pp::alternative_token_macro_name(
+                p, c->lexed_tokens[b].id, c->location + c->lexed_tokens[b].off))
+            return false;
         def = pp::macro_is_defined(p, c->lexed_tokens[b].id);
         if ((d->kind == pp::PpDirectiveIfdef ||
              d->kind == pp::PpDirectiveElifdef)) {
@@ -162,10 +165,13 @@ VPRIV const char *define_parse(const lex::Token *vt, uint32_t b, uint32_t e,
                                pp::Macro *m, void *(*mem)(void *, size_t),
                                void *mc, uint32_t *eoff)
 {
-    std::array<uint32_t, 256> params;
+    /* (C++ asks for 256, [implimits]; clang has no limit) */
+    std::array<uint32_t, 256> few;
+    uint32_t *params = few.data();
+    uint32_t room = few.size();
     uint32_t np = 0;
     uint32_t i = b + 1;
-    uint8_t *pidx = nullptr;
+    uint32_t *pidx = nullptr;
     bool va = false;
 
     memset(m, 0, sizeof(*m));
@@ -182,11 +188,19 @@ VPRIV const char *define_parse(const lex::Token *vt, uint32_t b, uint32_t e,
             for (;;) {
                 if (i >= e)
                     return "invalid macro parameter list";
+                if (np == room) {
+                    auto *more = static_cast<uint32_t *>(
+                        mem(mc, 2 * sizeof(uint32_t) * room));
+
+                    memcpy(more, params, sizeof(uint32_t) * room);
+                    params = more;
+                    room *= 2;
+                }
                 if (vt[i].kind == lex::LexTokenEllipsis) {
                     params[np++] = cc::KwVaArgs;
                     va = true;
                     i++;
-                } else if (vt[i].kind == lex::LexTokenIdentifier && np < 256) {
+                } else if (vt[i].kind == lex::LexTokenIdentifier) {
                     params[np++] = vt[i++].id;
                     if (i < e && vt[i].kind == lex::LexTokenEllipsis) {
                         va = true; /* GNU named variadic */
@@ -207,15 +221,9 @@ VPRIV const char *define_parse(const lex::Token *vt, uint32_t b, uint32_t e,
     m->body_count = e - i;
     if (m->kind == pp::PpMacroFunctionLike) {
         m->parameter_list = vt + b + 1;
-        uint16_t selected;
-        if (i - b - 1 < 0xffff) {
-            selected = static_cast<uint16_t>(i - b - 1);
-        } else {
-            selected = 0;
-        }
-        m->parameter_list_count = static_cast<uint16_t>(selected);
+        m->parameter_list_count = i - b - 1;
     }
-    m->parameter_count = static_cast<uint16_t>(np);
+    m->parameter_count = np;
     if (va)
         m->flags |= pp::PpMacroFlagVariadic;
     for (uint32_t j = i; j < e; j++) {
@@ -233,14 +241,15 @@ VPRIV const char *define_parse(const lex::Token *vt, uint32_t b, uint32_t e,
          m->body[m->body_count - 1].kind == lex::LexTokenHashHash))
         return "'##' cannot appear at either end of a macro expansion";
     if (np) {
-        pidx = static_cast<uint8_t *>(mem(mc, m->body_count + 1));
+        pidx = static_cast<uint32_t *>(
+            mem(mc, sizeof(uint32_t) * (m->body_count + 1)));
         for (uint32_t j = 0; j < m->body_count; j++) {
             pidx[j] = 0;
             if (m->body[j].kind != lex::LexTokenIdentifier)
                 continue;
             for (uint32_t k = 0; k < np; k++)
                 if (params[k] == m->body[j].id) {
-                    pidx[j] = static_cast<uint8_t>(k + 1);
+                    pidx[j] = k + 1;
                     break;
                 }
         }
@@ -289,6 +298,42 @@ static uint32_t pragma_macro_name_read(const char *s, size_t n)
         memcpy(b, s, static_cast<size_t>(q - s));
         memset(b + (q - s), 0, 17);
         return common::intern_copy(b, static_cast<size_t>(q - s));
+    }
+}
+
+static bool poison_word_char(char c)
+{
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+           (c >= '0' && c <= '9') || c == '_' || c == '$';
+}
+
+/* #pragma GCC poison NAME...: a name that is a macro now is warned about (the
+   use of a poisoned name is not diagnosed here) */
+static void pragma_poison_warn(pp::Context *p, const char *text, const char *s,
+                               const char *e, uint32_t sloc, uint32_t loc)
+{
+    while (s < e) {
+        if (!poison_word_char(*s) || (*s >= '0' && *s <= '9')) {
+            s++;
+            continue;
+        }
+        const char *const w = s;
+
+        while (s < e && poison_word_char(*s))
+            s++;
+        auto n = static_cast<size_t>(s - w);
+        auto *b = VALLOCA(char, n + 17);
+
+        memcpy(b, w, n);
+        memset(b + n, 0, 17);
+        if (pp::macro_read(p, common::intern_copy(b, n)).macro()) {
+            PP_HEADER_CACHE_REGION_REJECT(p); /* (a replay would not warn) */
+            uint32_t at = loc;
+
+            if (sloc)
+                at = sloc + static_cast<uint32_t>(w - text);
+            PP_WARN(p, at, "poisoning existing macro");
+        }
     }
 }
 
@@ -422,22 +467,34 @@ VPRIV int pragma_run(pp::Context *p, const char *s, size_t n, uint32_t loc,
             /* -E with line markers: clang's FileChanged(SystemHeaderPragma), a marker for the
 			   next line with the system flag (from here on the file is a system header) */
             const pp::PpContext *fc =
-                p->markers_on && sloc ? pp::file_context_current(p) : nullptr;
+                sloc ? pp::file_context_current(p) : nullptr;
 
             if (fc && fc->lex_file != &p->builtin_file &&
                 !pp::location_is_in_main_file(p, loc)) {
-                if (!p->files[fc->file_index].is_system)
-                    p->files[fc->file_index].is_system = 1,
-                    p->marker_is_system = 1;
-                pp::line_marker_file_rename(p, nullptr, 0,
-                                            pp::location_line(p, loc) + 1);
+                if (!p->files[fc->file_index].is_system) {
+                    p->files[fc->file_index].is_system = 1;
+                    if (p->markers_on)
+                        p->marker_is_system = 1;
+                }
+                if (p->markers_on)
+                    pp::line_marker_file_rename(p, nullptr, 0,
+                                                pp::location_line(p, loc) + 1);
+                else /* the pragma says more than a marker before it */
+                    for (uint32_t i = 0; i < p->line_mark_count; i++)
+                        if (p->line_marks[i].file == fc->file_index)
+                            p->line_marks[i].system = pp::LineMarkSystem::None;
             }
             return 0;
         }
         r = q;
         if (pp::pragma_word_match(&r, e, "GCC") &&
-            (pp::pragma_word_match(&r, e, "poison") ||
-             pp::pragma_word_match(&r, e, "dependency")))
+            pp::pragma_word_match(&r, e, "poison")) {
+            pp::pragma_poison_warn(p, s, r, e, sloc, loc);
+            return 0;
+        }
+        r = q;
+        if (pp::pragma_word_match(&r, e, "GCC") &&
+            pp::pragma_word_match(&r, e, "dependency"))
             return 0;
         r = q;
         /* clang's macro pragmas: run by its preprocessor (only diagnostics, not modelled) and not
@@ -477,7 +534,28 @@ VPRIV int pragma_run(pp::Context *p, const char *s, size_t n, uint32_t loc,
     out->len = static_cast<uint32_t>(n);
     out->loc = loc;
     out->flags = lex::LexTokenFlagLineStart;
+    /* C++: where the text is, for what its pragma handling says */
+    if (p->options->cxx && sloc) {
+        out->loc = sloc;
+        out->flags |= pp::PpTokenFlagSourceText;
+    }
     return 1;
+}
+
+/* the flags after a line marker's file name ([GNU cpp manual 9]): 3 is a
+   system header's lines */
+static pp::LineMarkSystem line_marker_flags_read(pp::Context *p)
+{
+    pp::LineMarkSystem system = pp::LineMarkSystem::User;
+    pp::Ptok x{};
+
+    for (;;) {
+        pp::token_raw_next(p, &x);
+        if (x.kind == lex::LexTokenEof)
+            return system;
+        if (x.len == 1 && x.s[0] == '3')
+            system = pp::LineMarkSystem::System;
+    }
 }
 
 /* #line N ["file"] (macro-expanded) or # N "file" flags (GNU line marker) */
@@ -501,6 +579,8 @@ static void line_directive_run(pp::Context *p, pp::PpContext *c, uint32_t b,
         pp::token_raw_next(p, &f);
     }
     if (n.kind != lex::LexTokenNumber) {
+        if (n.kind != lex::LexTokenEof)
+            loc = n.loc;
         pp::context_pop_to(p, d);
         PP_ERROR(p, loc,
                  "#line directive requires a positive integer argument");
@@ -518,6 +598,7 @@ static void line_directive_run(pp::Context *p, pp::PpContext *c, uint32_t b,
         pp::file_line_of_offset(c->lex_file, c->skeleton, m->offset) + 1;
     m->line = static_cast<uint32_t>(v.v);
     m->name = nullptr;
+    m->system = pp::LineMarkSystem::None;
     if (f.kind == lex::LexTokenString) {
         char *tmp = VALLOCA(char, f.len + 1), *w;
         size_t l;
@@ -531,6 +612,7 @@ static void line_directive_run(pp::Context *p, pp::PpContext *c, uint32_t b,
                 i++;
             *w++ = s[i];
         }
+        *w = '\0';
         m->name_length = static_cast<uint32_t>(w - m->name);
         if (expand_line) {
             pp::Ptok x;
@@ -540,6 +622,8 @@ static void line_directive_run(pp::Context *p, pp::PpContext *c, uint32_t b,
             p->in_directive--;
             if (x.kind != lex::LexTokenEof)
                 pp::directive_extra_tokens_location(p, x.loc, "line", 4);
+        } else {
+            m->system = pp::line_marker_flags_read(p);
         }
     }
     pp::context_pop_to(p, d);
@@ -628,6 +712,15 @@ VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
         pp::directive_extra_tokens_check(p, c, d);
         if (b + 1 < e &&
             c->lexed_tokens[b + 1].kind == lex::LexTokenIdentifier) {
+            if (c->lexed_tokens[b + 1].id == cc::KW_defined) {
+                PP_ERROR(p, c->location + c->lexed_tokens[b + 1].off,
+                         "'defined' cannot be used as a macro name");
+                return 0;
+            }
+            if (pp::alternative_token_macro_name(
+                    p, c->lexed_tokens[b + 1].id,
+                    c->location + c->lexed_tokens[b + 1].off))
+                return 0;
             /* -dD: the predefines' #undef of a macro they never defined (x86's feature macros) is
 			   not clang's: it prints the predefined macros, not how vcc builds them */
             bool shown =
@@ -637,6 +730,8 @@ VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
                  static_cast<bool>(
                      pp::macro_table_get(p, c->lexed_tokens[b + 1].id)));
 
+            if (p->unused_macro_count) [[unlikely]]
+                pp::unused_macro_end(p, c->lexed_tokens[b + 1].id);
             pp::macro_define_record(p, c->lexed_tokens[b + 1].id, nullptr);
             if (shown)
                 pp::macro_define_event_record(p, c->lexed_tokens[b + 1].id,
@@ -684,7 +779,8 @@ VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
         }
         if (p->options->asm_mode)
             goto pass;
-        PP_ERROR(p, loc, "invalid preprocessing directive");
+        PP_ERROR(p, c->location + c->lexed_tokens[b].off,
+                 "invalid preprocessing directive");
         return 0;
     case pp::PpDirectivePragma: {
         const lex::Token *f = &c->lexed_tokens[b], *l = &c->lexed_tokens[e - 1];
@@ -770,7 +866,8 @@ VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
     default:
         if (p->options->asm_mode)
             goto pass;
-        PP_ERROR(p, loc, "invalid preprocessing directive");
+        PP_ERROR(p, c->location + c->lexed_tokens[b].off,
+                 "invalid preprocessing directive");
         return 0;
     }
 pass:

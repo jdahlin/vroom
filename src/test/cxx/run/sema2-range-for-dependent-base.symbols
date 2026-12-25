@@ -1,0 +1,9 @@
+_ZN2ItdeEv weak comdat
+_ZN2ItppEv weak comdat
+_ZN8SequenceIiE3endEv weak comdat
+_ZN8SequenceIiE5beginEv weak comdat
+_ZN9AutomatonIiE3sumEv weak comdat
+_ZN9AutomatonIiE9in_lambdaEv weak comdat
+_ZNK2ItneES_ weak comdat
+_ZZN9AutomatonIiE9in_lambdaEvENKUlvE_clEv weak comdat
+main global

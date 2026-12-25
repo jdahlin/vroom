@@ -1,0 +1,40 @@
+sema2-names-ill-formed.cpp:5:12: error: use of undeclared identifier 'undeclared' [basic.lookup.unqual]
+    5 |     return undeclared;
+      |            ^
+sema2-names-ill-formed.cpp:11:16: error: use of undeclared identifier 'inner' [basic.lookup.unqual]
+   11 |         return inner;
+      |                ^
+sema2-names-ill-formed.cpp:15:15: error: constexpr variable 'c' must be initialized by a constant expression [dcl.constexpr]
+   14 | int x = 1;
+      |     - declared here
+   15 | constexpr int c = x;
+      |               ^   - read of non-const variable 'x' is not allowed in a constant expression
+sema2-names-ill-formed.cpp:15:19: note: read of non-const variable 'x' is not allowed in a constant expression
+sema2-names-ill-formed.cpp:14:5: note: declared here
+sema2-names-ill-formed.cpp:18:19: error: constexpr variable 'd' must be initialized by a constant expression [dcl.constexpr]
+   16 | int h(int p)
+      |           - declared here
+   17 | {
+   18 |     constexpr int d = p;
+      |                   ^   - function parameter 'p' with unknown value cannot be used in a constant expression
+sema2-names-ill-formed.cpp:18:23: note: function parameter 'p' with unknown value cannot be used in a constant expression
+sema2-names-ill-formed.cpp:16:11: note: declared here
+sema2-names-ill-formed.cpp:26:15: error: constexpr variable 'from_runtime' must be initialized by a constant expression [dcl.constexpr]
+   25 | const int runtime_const = runtime();
+      |           - declared here
+   26 | constexpr int from_runtime = runtime_const;
+      |               ^              - initializer of 'runtime_const' is not a constant expression
+sema2-names-ill-formed.cpp:26:30: note: initializer of 'runtime_const' is not a constant expression
+sema2-names-ill-formed.cpp:25:11: note: declared here
+sema2-names-ill-formed.cpp:28:15: error: constexpr variable 'from_volatile' must be initialized by a constant expression [dcl.constexpr]
+   28 | constexpr int from_volatile = volatile_const;
+      |               ^               - read of volatile-qualified type 'const volatile int' is not allowed in a constant expression
+sema2-names-ill-formed.cpp:28:31: note: read of volatile-qualified type 'const volatile int' is not allowed in a constant expression
+sema2-names-ill-formed.cpp:30:15: error: constexpr variable 'before_definition' must be initialized by a constant expression [dcl.constexpr]
+   29 | extern const int defined_later;
+      |                  - declared here
+   30 | constexpr int before_definition = defined_later;
+      |               ^                   - initializer of 'defined_later' is unknown
+sema2-names-ill-formed.cpp:30:35: note: initializer of 'defined_later' is unknown
+sema2-names-ill-formed.cpp:29:18: note: declared here
+7 errors generated.

@@ -1,0 +1,18 @@
+const-generic-arguments.rs:16:15: error: type provided when a constant was expected [E0747]
+   16 |     counted::<i32>();
+      |               ^
+const-generic-arguments.rs:17:13: error: constant provided when a type was expected [E0747]
+   17 |     typed::<3>();
+      |             ^
+const-generic-arguments.rs:18:11: error: mismatched types: expected `Count<3>`, found `Count<4>` [E0308]
+   18 |     takes(Count::<4>);
+      |           ^
+const-generic-arguments.rs:19:20: error: evaluation of constant value failed [E0080]
+   19 |     let a = Byte::<300>;
+      |                    ^
+const-generic-arguments.rs:20:20: error: mismatched types: expected `u8`, found `bool` [E0308]
+   20 |     let b = Byte::<true>;
+      |                    ^
+const-generic-arguments.rs:21:20: error: mismatched types: expected `u8`, found `bool` [E0308]
+   21 |     let c = Byte::<YES>;
+      |                    ^

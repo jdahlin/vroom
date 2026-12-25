@@ -1,0 +1,5 @@
+_Z7size_ofIlEmT_ weak comdat
+_ZNK4PairIccLi1EE4sizeEv weak comdat
+_ZNK4PairIciLi4EE4sizeEv weak comdat
+_ZNK4PairIciLi4EE5bytesEv weak comdat
+main global

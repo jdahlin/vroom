@@ -1,0 +1,8 @@
+_ZN5MaybeIN7Visitor5ErrorEEC2Ev weak comdat
+_ZN5MaybeIN7Visitor5ErrorEEaSIS1_EERS2_OT_Qaau18__is_constructibleS5_TL0__Eu15__is_assignableRS5_S7_E weak comdat
+_ZN6HandleIiEC2EPi weak comdat
+_ZN7Visitor5visitEPi weak comdat
+_ZN7VisitorC2Ev weak comdat
+_ZN8IndirectIiEC2Ev weak comdat
+_ZNK6HandleIiE4readEv weak comdat
+main global

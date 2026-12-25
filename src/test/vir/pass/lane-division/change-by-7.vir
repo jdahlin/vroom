@@ -1,0 +1,29 @@
+; FORMAT: diff
+-; PASSES: canon,lane-division
+-; CHANGES: yes
+-; EQUIV: @f 3
+-; by 7: a multiplier of 17 bits, whose highest bit is an addition
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> none
+-func @f %s {
++sig %s0 = (int, int) -> none
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i16x8 = load.2 v0
+-  v3:i16x8 = vsplat 7:i32
+-  v4:i16x8 = udiv v2, v3
+-  store.2 v1, v4
++  v3:i16x8 = vsplat 9363
++  v4:i16x8 = umulhi v2, v3
++  v5:i16x8 = sub v2, v4
++  v6:i16x8 = lshr v5, 1:i32
++  v7:i16x8 = add v6, v4
++  v8:i16x8 = lshr v7, 2:i32
++  store.2 v1, v8
+  ret
+}
++; pass lane-division @f: changed, 1 instructions

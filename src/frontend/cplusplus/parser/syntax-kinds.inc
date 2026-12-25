@@ -217,7 +217,7 @@ SYNTAX_NODE(CompoundRequirement, "compound-requirement", "expr.prim.req.compound
 SYNTAX_NODE(ReturnTypeRequirement, "return-type-requirement", "expr.prim.req.compound")
 SYNTAX_NODE(NestedRequirement, "nested-requirement", "expr.prim.req.nested")
 
-/* the extensions' (ext/VENDOR/, doc/PLAN-cxx-parse.md P9): the vendor and
+/* the extensions' (ext/VENDOR/): the vendor and
    the name its manual gives the construct, the subclause "ext.VENDOR" */
 SYNTAX_NODE(GnuAttributeSpecifier, "gnu-attribute-specifier", "ext.gnu")
 SYNTAX_NODE(GnuAttributeList, "gnu-attribute-list", "ext.gnu")
@@ -229,6 +229,7 @@ SYNTAX_NODE(GnuDeclarator, "gnu-declarator", "ext.gnu")
 SYNTAX_NODE(GnuExtensionDeclaration, "gnu-extension-declaration", "ext.gnu")
 SYNTAX_NODE(GnuExtensionExpression, "gnu-extension-expression", "ext.gnu")
 SYNTAX_NODE(GnuCompoundLiteral, "gnu-compound-literal", "ext.gnu")
+SYNTAX_NODE(GnuLocalLabelDeclaration, "gnu-local-label-declaration", "ext.gnu")
 SYNTAX_NODE(GnuLabelAddress, "gnu-label-address", "ext.gnu")
 SYNTAX_NODE(GnuComputedGoto, "gnu-computed-goto", "ext.gnu")
 SYNTAX_NODE(GnuInitializerList, "gnu-initializer-list", "ext.gnu")
@@ -237,6 +238,7 @@ SYNTAX_NODE(MicrosoftSehTryStatement, "microsoft-seh-try-statement", "ext.micros
 SYNTAX_NODE(MicrosoftSehHandler, "microsoft-seh-handler", "ext.microsoft")
 SYNTAX_NODE(MicrosoftSehLeaveStatement, "microsoft-seh-leave-statement", "ext.microsoft")
 SYNTAX_NODE(GnuOffsetofExpression, "gnu-offsetof-expression", "ext.gnu")
+SYNTAX_NODE(ClangFriendTypeDeclaration, "clang-friend-type-declaration", "ext.clang")
 SYNTAX_NODE(ClangTypeTraitExpression, "clang-type-trait-expression", "ext.clang")
 SYNTAX_NODE(ClangTypeTransformation, "clang-type-transformation", "ext.clang")
 SYNTAX_NODE(GnuVaArgExpression, "gnu-va-arg-expression", "ext.gnu")
@@ -248,6 +250,8 @@ SYNTAX_NODE(ClangAtomicTypeSpecifier, "clang-atomic-type-specifier", "ext.clang"
 SYNTAX_NODE(ClangBitIntTypeSpecifier, "clang-bit-int-type-specifier", "ext.clang")
 SYNTAX_NODE(ClangPackIndexSpecifier, "clang-pack-index-specifier", "ext.clang")
 SYNTAX_NODE(ClangPackIndexExpression, "clang-pack-index-expression", "ext.clang")
+SYNTAX_NODE(ClangGenericSelection, "clang-generic-selection", "ext.clang")
+SYNTAX_NODE(ClangGenericAssociation, "clang-generic-association", "ext.clang")
 SYNTAX_NODE(ClangBlockLiteral, "clang-block-literal", "ext.clang")
 
 /*

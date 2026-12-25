@@ -1,0 +1,31 @@
+cxx-preprocessor-errors.cpp:2:8: error: expected value in expression
+    2 | #if 1 +
+      |        ^
+cxx-preprocessor-errors.cpp:4:5: error: invalid token at start of a preprocessor expression
+    4 | #if "a"
+      |     ^
+cxx-preprocessor-errors.cpp:6:7: error: division by zero in preprocessor expression
+    6 | #if 1 / 0
+      |       ^
+cxx-preprocessor-errors.cpp:8:7: error: #line directive requires a positive integer argument
+    8 | #line x
+      |       ^
+cxx-preprocessor-errors.cpp:10:14: error: too many arguments provided to function-like macro invocation
+   10 | int x = F(1, 2);
+      |              ^
+cxx-preprocessor-errors.cpp:11:15: error: '#' is not followed by a macro parameter
+   11 | #define S(a) #b
+      |               ^
+cxx-preprocessor-errors.cpp:12:2: error: invalid preprocessing directive
+   12 | #frob
+      |  ^
+cxx-preprocessor-errors.cpp:13:10: error: expected "FILENAME" or <FILENAME>
+   13 | #include nope
+      |          ^
+cxx-preprocessor-errors.cpp:14:8: error: 'defined' cannot be used as a macro name
+   14 | #undef defined
+      |        ^
+cxx-preprocessor-errors.cpp:10:9: error: use of undeclared identifier 'F' [basic.lookup.unqual]
+   10 | int x = F(1, 2);
+      |         ^
+10 errors generated.

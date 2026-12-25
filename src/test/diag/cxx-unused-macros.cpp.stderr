@@ -1,0 +1,19 @@
+cxx-unused-macros.cpp:6:9: warning: macro is not used [-Wunused-macros]
+    6 | #define AGAIN 1
+      |         ^
+cxx-unused-macros.cpp:8:9: warning: macro is not used [-Wunused-macros]
+    8 | #define UNDONE 1
+      |         ^
+cxx-unused-macros.cpp:2:9: warning: macro is not used [-Wunused-macros]
+    2 | #define UNUSED 1
+      |         ^
+cxx-unused-macros.cpp:7:9: warning: macro is not used [-Wunused-macros]
+    7 | #define AGAIN 1
+      |         ^
+cxx-unused-macros.cpp:10:9: warning: macro is not used [-Wunused-macros]
+   10 | #define FN(x) x
+      |         ^
+cxx-unused-macros.cpp:19:9: error: macro is not used [-Werror,-Wunused-macros]
+   19 | #define LOUD 1
+      |         ^
+5 warnings and 1 error generated.

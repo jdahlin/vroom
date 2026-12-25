@@ -11,38 +11,125 @@
  *
  * [dcl.enum]/2: "The enumeration type declared with an enum-key of only
  * enum is an unscoped enumeration, and its enumerators are unscoped
- * enumerators."  An unscoped enumerator is declared in the scope the
- * enumeration is in ([basic.scope.enum]); a scoped one in the
- * enumeration's own, which declared_names does not keep.
+ * enumerators."  [dcl.enum]/11: "Each enum-name and each unscoped
+ * enumerator is declared in the scope that immediately contains the
+ * enum-specifier.  Each scoped enumerator is declared in the scope of the
+ * enumeration."
  */
 #include "common/int128.h"
-#include <algorithm>
-#include "common/keep-extremum.h"
-#include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 #include "frontend/cplusplus/sema/enum.h"
+#include "frontend/cplusplus/syntax-parts.h"
 
 namespace cplusplus
 {
-namespace
-{
 
-/* the bits a value needs: as an unsigned number (0 for 0), or as a
-   two's complement one, sign bit included */
-unsigned active_bits(common::Int128 v)
-{
-    unsigned n = 0;
-    for (auto u = static_cast<common::UInt128>(v); u; u >>= 1)
-        n++;
-    return n;
-}
+/* [dcl.enum]/1: what an enum-head and the braces after it say */
+struct EnumHeadMeaning {
+    /* an enum-specifier, or an opaque-enum-declaration: its head and no
+       enumerator-list */
+    EnumDeclarationKind declaration = EnumDeclarationKind::Specifier;
+    /* an enum-key of enum, or of enum class or enum struct */
+    EnumKind kind = EnumKind::Unscoped;
+    /* the enum-head-name's identifier (0 for none), its token, and its
+       nested-name-specifier */
+    uint32_t name = 0;
+    TokenIndex name_at;
+    NestedNameSpecifier qualifier;
+    /* its enum-base, and the underlying type that is fixed ([dcl.enum]/5),
+       if there is one */
+    EnumBase base;
+    Optional<FundamentalType> fixed;
+    /* [ext:gnu_attributes] packed */
+    EnumPacking packing = EnumPacking::Natural;
 
-unsigned signed_bits(common::Int128 v)
-{
-    return active_bits(~v) + 1;
-}
-} // namespace
+    bool opaque() const
+    {
+        return declaration == EnumDeclarationKind::Opaque;
+    }
+    bool scoped() const
+    {
+        return kind == EnumKind::Scoped;
+    }
+    /* [ext.gnu] enum E; redeclaring an unscoped enumeration without an
+       enum-base (the parser takes it only after E's declaration): GCC's and
+       clang's, it changes nothing (in a class too, clang's warning) */
+    bool is_gnu_redeclaration_of(sema::Enumeration previous) const
+    {
+        return opaque() && !scoped() && !fixed && !previous.scoped() &&
+               !previous.fixed_underlying() && !qualifier;
+    }
+    /* [dcl.enum]/3: what makes this a redeclaration of previous that is
+       ill-formed, if anything; defining: the class being
+       defined, whose member-specification it is in ([class.mem]/5) */
+    enum class RedeclarationFault : uint8_t {
+        None,
+        /* "shall not be later redeclared as unscoped or with a different
+           underlying type" */
+        DifferentKeyOrUnderlyingType,
+        /* "A member shall not be declared twice in the member-specification" */
+        MemberDeclaredTwice,
+    };
+    RedeclarationFault redeclaration_fault(sema::Enumeration previous,
+                                           Optional<sema::Class> defining) const
+    {
+        const bool other_underlying =
+            previous.complete() && fixed && previous.underlying() != *fixed;
+        if (!previous.fixed_underlying() || !fixed || previous.kind() != kind ||
+            other_underlying)
+            return RedeclarationFault::DifferentKeyOrUnderlyingType;
+        if (opaque() && defining)
+            return RedeclarationFault::MemberDeclaredTwice;
+        return RedeclarationFault::None;
+    }
+    /* [basic.scope.declarative]/4: what the name of an enumeration, taken by
+       a declaration already in its scope that is no enumeration this one
+       declares again, comes to */
+    enum class NameTaken : uint8_t {
+        /* an enumeration: [basic.def.odr]/1, defined twice */
+        Enumeration,
+        /* an opaque declaration over a name an earlier declaration in error
+           held */
+        ChangedKind,
+        /* a typedef-name or a name a declaration not analysed holds */
+        NotJudged,
+        /* a class, namespace or template: the name is declared otherwise */
+        Conflict,
+    };
+    NameTaken name_taken_by(sema::Declared taken) const
+    {
+        if (taken.as_enumeration())
+            return NameTaken::Enumeration;
+        if (opaque() && taken.unanalysed())
+            return NameTaken::ChangedKind;
+        if (!taken.excludes_enumeration_name())
+            return NameTaken::NotJudged;
+        return NameTaken::Conflict;
+    }
+};
+
+/* [dcl.enum]/3, /4: the enumeration an enum-head declares, and what the
+   declaration did */
+struct DeclaredEnumeration {
+    enum class Status : uint8_t {
+        /* nothing: a redeclaration that changes nothing (a GNU extension) */
+        Unchanged,
+        /* a new enumeration */
+        New,
+        /* one declared before, declared again */
+        Redeclared,
+    };
+    Status status = Status::Unchanged;
+    sema::Enumeration enumeration;
+};
+
+/* [dcl.enum]/2: an enumerator-definition: the enumerator's token and its
+   initializer, if it has one */
+struct EnumeratorSyntax {
+    TokenIndex at;
+    Optional<SyntaxElement> initializer;
+};
 
 /*
  * [dcl.enum]/1: "An enumeration is a distinct type ([basic.compound]) with
@@ -52,14 +139,14 @@ unsigned signed_bits(common::Int128 v)
  *         enum-head { enumerator-list_opt }
  *         enum-head { enumerator-list , }
  *
- * What analysis has rules for: an enum-head without attributes or a
- * nested-name-specifier, in any scope; the enumeration is defined there
- * once.  The underlying type of an enumeration whose underlying type is
- * not fixed is clang's ([dcl.enum]/7, "implementation-defined"): unsigned
- * int, unsigned long or unsigned long long when no enumerator is negative,
- * else int, long or long long, the first that holds every value, and the
- * promoted type of such an enumeration ([conv.prom]/4) is int when every
- * value fits in it.
+ * The rules are the steps of enum_specifier_rules: the enum-head, the
+ * enumeration declared in its scope ([dcl.enum]/3, /4), its enumerator-list
+ * (sema::EnumerationDefinition) and the closing brace.  The underlying type of
+ * an enumeration whose underlying type is not fixed is clang's ([dcl.enum]/7,
+ * "implementation-defined"): unsigned int, unsigned long or unsigned long long
+ * when no enumerator is negative, else int, long or long long, the first that
+ * holds every value, and the promoted type of such an enumeration
+ * ([conv.prom]/3) is int when every value fits in it.
  */
 AnalysisResult SemanticAnalysis::enum_specifier(SyntaxRef n, TypeIndex &type)
 {
@@ -73,139 +160,116 @@ AnalysisResult SemanticAnalysis::enum_specifier(SyntaxRef n, TypeIndex &type)
         type_table[type].kind == Type::Kind::Enumeration) {
         auto enumeration = as_enumeration(type_table[type].entity).value();
         if (!enumeration.defined())
-            enumeration.abandon();
+            declaring(enumeration).abandon();
     }
     /* [basic.scope.enum]/1: an unscoped enumeration's enumerators are
        declared in the scope it is in; a definition analysis gave up in
        declared only some, or none: the scope's names are not all known */
     if (r == AnalysisResult::Unsupported &&
         !n.is(SyntaxKind::OpaqueEnumDeclaration)) {
-        bool scoped = false;
-        if (EnumHead head = EnumSpecifier(n).enum_head(); head.enum_key())
-            scoped = true;
-        EntityIndex scope = current_scope;
+        const EnumKind key = enum_parts_of(n).kind;
+        sema::Scope scope = current_scope;
         if (defining_class)
-            scope = defining_class;
-        if (!scoped)
+            scope = scope_of(defining_class);
+        if (key == EnumKind::Unscoped)
             note_unknown_scope(scope);
     }
     return r;
 }
 
+/*
+ * [dcl.enum]/1: the enum-specifier or opaque-enum-declaration n: its
+ * enum-head, the enumeration it declares, and its enumerator-list.
+ */
 AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
                                                       TypeIndex &type)
 {
-    const ImplementationDefinedBehavior &b = tokens.files.behavior;
-    OwnedArray<SyntaxElement> head;
+    const EnumParts parts = enum_parts_of(n);
+    const auto head_analysed = enum_head(n, parts);
+    if (head_analysed.result() != AnalysisResult::WellFormed)
+        return head_analysed.result();
+    const EnumHeadMeaning &head = head_analysed.value();
+    const auto declared_analysed = declare_enumeration(n, head);
+    if (declared_analysed.result() != AnalysisResult::WellFormed)
+        return declared_analysed.result();
+    const auto &declared = declared_analysed.value();
+    if (declared.status == DeclaredEnumeration::Status::Unchanged)
+        return AnalysisResult::WellFormed;
+    type = declared.enumeration.type().unqualified();
+    if (head.opaque())
+        return AnalysisResult::WellFormed;
+    /* (an enumeration declared again has its list where it was declared) */
+    if (declared.status == DeclaredEnumeration::Status::New &&
+        defer_enumerator_list(n, head, declared.enumeration))
+        return AnalysisResult::WellFormed;
+    return enumerator_list(n, head, parts.enumerators, declared.enumeration);
+}
+
+/*
+ * [dcl.enum]/1: enum-head: enum-key attribute-specifier-seq_opt
+ * enum-head-name_opt enum-base_opt.  What analysis has rules for: an
+ * enum-head-name with or without a nested-name-specifier and attributes that
+ * change nothing generated.
+ */
+Analysed<EnumHeadMeaning> SemanticAnalysis::enum_head(SyntaxRef n,
+                                                      const EnumParts &parts)
+{
+    EnumHeadMeaning head;
     /* [dcl.enum]/3: "An opaque-enum-declaration is either a redeclaration
        of an enumeration in the current scope or a declaration of a new
        enumeration": its head and no enumerator-list */
-    bool opaque = n.is(SyntaxKind::OpaqueEnumDeclaration);
-    /* the enum-head's parts (an opaque-enum-declaration's are its own),
-       then what follows the enum-specifier's { */
-    OwnedArray<SyntaxElement> braced;
-    bool brace = false;
-    bool headed = false;
-    for (SyntaxElement c : n.elements()) {
-        if (brace) {
-            braced.append(c);
-            continue;
-        }
-        if (c.is(PreprocessingOpOrPunc::LeftBrace)) {
-            brace = true;
-            continue;
-        }
-        /* an enum-head not followed by its { */
-        if (headed)
-            break;
-        if (EnumHead h = c.enum_head()) {
-            for (SyntaxElement part : h.elements())
-                head.append(part);
-            headed = true;
-            continue;
-        }
-        head.append(c);
+    head.declaration = parts.declaration;
+    head.kind = parts.kind;
+    head.base = parts.base;
+    head.qualifier = parts.qualifier;
+    head.name_at = n.first_token();
+    if (parts.identifier) {
+        head.name = tokens.identifier(parts.identifier.token());
+        head.name_at = parts.identifier.token();
     }
-    bool scoped = false;
-    uint32_t name = 0;
-    TokenIndex name_at = n.first_token();
-    SyntaxRef base = 0;
-    SyntaxRef qualifier = 0;
-    bool packed = false;
-    for (SyntaxElement c : head) {
-        if (c.is(SyntaxKind::EnumKey)) {
-            scoped = true;
-            continue;
-        }
-        if (c.is(SyntaxKind::EnumBase)) {
-            base = c;
-            continue;
-        }
-        if (c.is_token() && c.keyword() == StandardKeyword::Enum)
-            continue;
-        if (opaque && c.is(PreprocessingOpOrPunc::Semicolon))
-            continue;
-        if (c.is_identifier()) {
-            name = tokens.identifier(c.token());
-            name_at = c.token();
-            continue;
-        }
-        /* enum-head-name with a nested-name-specifier */
-        if (EnumHeadName parts = c.enum_head_name(); !opaque && parts) {
-            SyntaxElement identifier = parts.identifier();
-            if (NestedNameSpecifier q = parts.nested_name_specifier();
-                q && identifier) {
-                qualifier = q;
-                name = tokens.identifier(identifier.token());
-                name_at = identifier.token();
-                continue;
-            }
-        }
-        /* [dcl.enum]/1's attribute-specifier-seq, one that changes nothing
-           generated ([[maybe_unused]], [[deprecated]]) */
-        if (c.is(SyntaxKind::AttributeSpecifierSeq,
-                 SyntaxKind::AttributeSpecifier, SyntaxKind::AlignmentSpecifier,
-                 SyntaxKind::GnuAttributeSpecifier)) {
-            VTRY(r, enum_head_attributes(c, packed));
-            continue;
-        }
-        /* another enum-head-name */
+    /* [dcl.enum]/1's attribute-specifier-seq, one that changes nothing
+       generated ([[maybe_unused]], [[deprecated]]) */
+    for (SyntaxElement attributes : parts.attributes) {
+        if (const AnalysisResult r =
+                enum_head_attributes(attributes, head.packing);
+            r != AnalysisResult::WellFormed)
+            return r;
+    }
+    if (parts.unexpected)
         return not_supported_because(n, "dcl.enum",
                                      "an unexpected part in an enum-head");
-    }
-    if (!opaque && !brace)
+    if (!head.opaque() && !parts.braced)
         return not_supported_because(
             n, "dcl.enum", "an enum-specifier with no enumerator braces");
-    OwnedArray<SyntaxElement> enumerators;
-    for (SyntaxElement c : braced) {
-        if (c.is(SyntaxKind::EnumeratorList)) {
-            for (SyntaxElement item : c.elements())
-                if (!item.is(PreprocessingOpOrPunc::Comma))
-                    enumerators.append(item);
-            continue;
-        }
-        if (c.is(PreprocessingOpOrPunc::Comma,
-                 PreprocessingOpOrPunc::RightBrace))
-            continue;
-        enumerators.append(c);
-    }
+    const auto fixed = enum_base(n, head);
+    if (fixed.result() != AnalysisResult::WellFormed)
+        return fixed.result();
+    head.fixed = fixed.value();
+    return head;
+}
 
-    /* [dcl.enum]/5: "For a scoped enumeration type, the underlying type is
-       int if it is not explicitly specified.  In both of these cases, the
-       underlying type is said to be fixed." */
-    FundamentalType fixed = FundamentalType::None;
-    if (scoped)
+/*
+ * [dcl.enum]/5: "For a scoped enumeration type, the underlying type is int if
+ * it is not explicitly specified.  In both of these cases, the underlying
+ * type is said to be fixed."  /2: "The type-specifier-seq of an enum-base
+ * shall name an integral type; any cv-qualification is ignored."
+ */
+Analysed<Optional<FundamentalType>>
+SemanticAnalysis::enum_base(SyntaxRef n, const EnumHeadMeaning &head)
+{
+    Optional<FundamentalType> fixed;
+    if (head.scoped())
         fixed = FundamentalType::Int;
-    if (base) {
-        TypeSpecifierSeq seq = EnumBase(base).type_specifier_seq();
-        if (base.size() != 2 || !seq)
+    if (head.base) {
+        TypeSpecifierSeq seq = head.base.type_specifier_seq();
+        if (head.base.size() != 2 || !seq)
             return not_supported_because(n, "dcl.enum",
                                          "an enum-base of an unexpected shape");
         Specified s;
         placeholder_forbidden = "in an enum-base";
-        VTRY(r, decl_specifier_seq(seq, s, true));
-        /* [dcl.enum]/2: "The type-specifier-seq of an enum-base shall name
-           an integral type; any cv-qualification is ignored." */
+        if (const AnalysisResult r = decl_specifier_seq(seq, s, true);
+            r != AnalysisResult::WellFormed)
+            return r;
         if (!s.has_type)
             return not_supported_because(n, "dcl.enum",
                                          "an enum-base that names no type");
@@ -214,7 +278,7 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
            warning that is an error by default
            (-Wunderlying-atomic-qualifier-ignored) */
         if (type_table[named.unqualified()].kind == Type::Kind::Atomic)
-            return ill_formed(base,
+            return ill_formed(head.base,
                               "an _Atomic qualifier on an enum-base is "
                               "ignored, so the enumeration is not atomic",
                               "ext.clang");
@@ -228,185 +292,329 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
                     n, "dcl.enum", "an enum-base of a dependent type");
             /* a class, an enumeration, _BitInt ([ext:clang_bit_int]: clang's
                "invalid underlying type"), a floating-point or compound type */
-            return ill_formed(base,
+            return ill_formed(head.base,
                               "the type-specifier-seq of an enum-base shall "
                               "name an integral type",
                               "dcl.enum");
         }
         fixed = fundamental_of(named);
     }
+    return fixed;
+}
 
-    /* the scope the enumeration is declared in: [basic.scope.enum]/1 the
-       unscoped enumerators are declared there too */
-    EntityIndex scope = current_scope;
+/*
+ * [dcl.enum]/11: the scope the enum-name is declared in, and the unscoped
+ * enumerators.  [dcl.enum]/4: a qualified enum-head-name declares again an
+ * enumeration declared before, in that enumeration's scope.
+ */
+AnalysisResult
+SemanticAnalysis::enum_declaration_scope(const EnumHeadMeaning &head,
+                                         sema::Scope &home)
+{
+    home = current_scope;
     if (defining_class)
-        scope = defining_class;
-    /* [dcl.enum]/4: a qualified enum-head-name redeclares an enumeration
-       declared before; the redeclaration is in that enumeration's scope */
-    if (qualifier) {
-        VTRY(pr, enumeration_previously_declared(NestedNameSpecifier(qualifier),
-                                                 name, name_at, scope));
+        home = scope_of(defining_class);
+    if (head.qualifier) {
+        if (const AnalysisResult previously = enumeration_previously_declared(
+                head.qualifier, head.name, head.name_at, home);
+            previously != AnalysisResult::WellFormed)
+            return previously;
     }
-    Optional<sema::Enum> redeclaration;
+    return AnalysisResult::WellFormed;
+}
+
+/*
+ * [dcl.enum]/3: "A scoped enumeration shall not be later redeclared as
+ * unscoped or with a different underlying type.  An unscoped enumeration
+ * shall not be later redeclared as scoped and each redeclaration shall
+ * include an enum-base specifying the same underlying type as in the
+ * original declaration."  (A definition analysis gave up in has no
+ * underlying type: enum_specifier takes it away, so there is none to
+ * compare.)  [class.mem]/5: "A member shall not be declared twice in the
+ * member-specification, except ..."; an enumeration introduced by an
+ * opaque-enum-declaration may be redeclared with an enum-specifier.
+ */
+AnalysisResult
+SemanticAnalysis::check_enumeration_redeclaration(const EnumHeadMeaning &head,
+                                                  sema::Enumeration previous)
+{
+    switch (head.redeclaration_fault(previous, defining_class)) {
+    case EnumHeadMeaning::RedeclarationFault::DifferentKeyOrUnderlyingType:
+        return ill_formed_at_token(head.name_at,
+                                   "each redeclaration of an enumeration "
+                                   "shall have the same enum-key and "
+                                   "underlying type",
+                                   "dcl.enum");
+    case EnumHeadMeaning::RedeclarationFault::MemberDeclaredTwice:
+        return ill_formed_at_token(head.name_at,
+                                   "a member shall not be declared twice in "
+                                   "the member-specification",
+                                   "class.mem");
+    case EnumHeadMeaning::RedeclarationFault::None:
+        break;
+    }
+    return AnalysisResult::WellFormed;
+}
+
+/*
+ * [basic.scope.declarative]/4: the name of an enumeration that is declared
+ * already in its scope and is no enumeration this one declares again:
+ * [basic.def.odr]/1 for an enumeration defined, else a name another kind of
+ * declaration holds.
+ */
+AnalysisResult SemanticAnalysis::enumeration_name_taken(
+    SyntaxRef n, const EnumHeadMeaning &head, sema::Declared taken)
+{
+    switch (head.name_taken_by(taken)) {
+    case EnumHeadMeaning::NameTaken::Enumeration:
+        /* [basic.def.odr]/1: "No translation unit shall contain more than
+           one definition of any variable, function, class type, enumeration
+           type, template, default argument for a parameter (for a function
+           in a given scope), or default template argument." */
+        return ill_formed_at_token(head.name_at,
+                                   "no translation unit shall contain more "
+                                   "than one definition of any enumeration "
+                                   "type",
+                                   "basic.def.odr");
+    case EnumHeadMeaning::NameTaken::ChangedKind:
+        /* (the name of an earlier declaration that was ill-formed: this one
+           is judged with that error already made) */
+        return ill_formed_at_token(head.name_at,
+                                   "each redeclaration of an enumeration "
+                                   "shall have the same enum-key and "
+                                   "underlying type",
+                                   "dcl.enum");
+    case EnumHeadMeaning::NameTaken::NotJudged:
+        return not_supported_because(
+            n, "basic.scope.declarative",
+            "an enum definition whose name is a typedef-name or held by a "
+            "declaration not analysed");
+    case EnumHeadMeaning::NameTaken::Conflict:
+        break;
+    }
+    /* in one scope an enumeration name may share its name only with
+       variables, data members, enumerators or functions (which hide it); a
+       class, namespace, template or alias of that name makes the program
+       ill-formed (a typedef-name naming this enumeration is [dcl.typedef]'s) */
+    return ill_formed_at_token(head.name_at,
+                               "an enumeration name shall not be declared in "
+                               "a scope that declares the name otherwise",
+                               "basic.scope.declarative");
+}
+
+/*
+ * [dcl.enum]/1: the enumeration an enum-specifier or opaque-enum-declaration
+ * declares: a new one, whose name is declared in its scope
+ * ([basic.scope.pdecl]; hiding the name hider, [basic.scope.hiding]/2) with
+ * the linkage of the scope ([basic.link]/4, /5), or one it declares again.
+ */
+sema::Enumeration
+SemanticAnalysis::make_enumeration(uint32_t name, sema::Scope scope,
+                                   Optional<sema::Declared> hider)
+{
+    sema::EnumerationDeclaration e = new_enumeration(name, scope);
+    e.declare_access(declaration_access);
+    e.declare_linkage_in(scope, defining_class);
+    e.declare_type(QualifiedType::make(
+        type_table.of_entity(Type::Kind::Enumeration, e), cv_none));
+    e.declare_in(scope, current_declaration, hider);
+    return e;
+}
+
+/*
+ * [dcl.enum]/3, /4, /6: the enumeration of the enum-head: a new one or the
+ * one this declares again.  A redeclaration that changes nothing is
+ * Unchanged.
+ */
+Analysed<DeclaredEnumeration>
+SemanticAnalysis::declare_enumeration(SyntaxRef n, const EnumHeadMeaning &head)
+{
+    DeclaredEnumeration declared;
+    sema::Scope home;
+    if (const AnalysisResult scoped_in = enum_declaration_scope(head, home);
+        scoped_in != AnalysisResult::WellFormed)
+        return scoped_in;
     sema::PriorDeclaration prior;
-    bool is_fixed = fixed != FundamentalType::None;
-    if (name) {
-        prior = find_prior_declaration(scope, name);
-        if (prior.enumeration && (opaque || !prior.enumeration->defined())) {
-            /* [dcl.enum]/3: "If an enum-head-name contains a
-               nested-name-specifier ...  Otherwise, ... the enumeration
-               ... shall be a redeclaration ...: the enum-key and the
-               underlying type shall be the same" ("An enumeration whose
-               underlying type is fixed ... both shall specify the same
-               underlying type"; scoped-ness the same) */
-            /* (a definition analysis gave up in has no underlying type:
-               enum_specifier takes it away, so there is none to compare) */
-            const EnumProperties &was = prior.enumeration->properties();
-            /* [ext.gnu] enum E; redeclaring an unscoped enumeration
-               without an enum-base (the parser takes it only after E's
-               declaration): GCC's and clang's, it changes nothing (in a
-               class too, clang's warning) */
-            if (opaque && !scoped && !is_fixed && !was.scoped &&
-                !was.fixed_underlying && !qualifier)
-                return AnalysisResult::WellFormed;
-            bool other_underlying = was.complete() && was.underlying != fixed;
-            if (!was.fixed_underlying || !is_fixed || was.scoped != scoped ||
-                other_underlying)
-                return ill_formed_at_token(name_at,
-                                           "each redeclaration of an "
-                                           "enumeration shall have the same "
-                                           "enum-key and underlying type",
-                                           "dcl.enum");
-            /* [class.mem]/5: a member is declared once, but an enumeration
-               introduced by an opaque-enum-declaration may be redeclared
-               with an enum-specifier */
-            if (opaque && defining_class)
-                return ill_formed_at_token(name_at,
-                                           "a member shall not be declared "
-                                           "twice in the member-specification",
-                                           "class.mem");
-            prior.enumeration->redeclare();
-            type = prior.enumeration->type().unqualified();
-            if (opaque) {
-                return AnalysisResult::WellFormed;
-            }
-            redeclaration = prior.enumeration;
-        } else if (prior.enumeration || prior.other) {
-            if (prior.enumeration)
-                /* [basic.def.odr]/1: "No translation unit shall contain
-                   more than one definition of any variable, function, class
-                   type, enumeration type, template, default argument for a
-                   parameter (for a function in a given scope), or default
-                   template argument." */
-                return ill_formed_at_token(name_at,
-                                           "no translation unit shall "
-                                           "contain more than one definition "
-                                           "of any enumeration type",
-                                           "basic.def.odr");
-            /* [basic.scope.declarative]/4: in one scope an enumeration name
-               may share its name only with variables, data members,
-               enumerators or functions (which hide it); a class, namespace,
-               template or alias of that name makes the program ill-formed
-               (a typedef-name naming this enumeration is [dcl.typedef]'s) */
-            Entity::Kind other = entity_table[prior.other_entity].kind;
-            /* (the name of an earlier declaration that was ill-formed:
-               this one is judged with that error already made) */
-            if (opaque && other == Entity::Kind::None)
-                return ill_formed_at_token(name_at,
-                                           "each redeclaration of an "
-                                           "enumeration shall have the same "
-                                           "enum-key and underlying type",
-                                           "dcl.enum");
-            if (other != Entity::Kind::ClassType &&
-                other != Entity::Kind::NamespaceEntity &&
-                other != Entity::Kind::TemplateEntity)
-                return not_supported_because(
-                    n, "basic.scope.declarative",
-                    "an enum definition whose name is a typedef-name or "
-                    "held by a declaration not analysed");
-            return ill_formed_at_token(name_at,
-                                       "an enumeration name shall not be "
-                                       "declared in a scope that declares the "
-                                       "name otherwise",
-                                       "basic.scope.declarative");
-        }
+    if (head.name)
+        prior = home.prior_declaration(head.name);
+    Optional<sema::Enumeration> previous;
+    if (prior.type_name)
+        previous = prior.type_name->as_enumeration();
+    /* [namespace.udecl]/12, [basic.scope.declarative]/4: the name a
+       using-declaration brought in from another scope is that scope's
+       enumeration, not one this declaration declares again (clang's
+       "declaration conflicts with target of using declaration") */
+    if (previous && previous->enclosing() != home &&
+        entity_table.bound_by_using(home, head.name))
+        return ill_formed_at_token(head.name_at,
+                                   "an enumeration declaration conflicts "
+                                   "with the target of a using-declaration "
+                                   "in its scope",
+                                   "basic.scope.declarative");
+    if (previous && (head.opaque() || !previous->defined())) {
+        if (head.is_gnu_redeclaration_of(previous.value()))
+            return declared;
+        if (const AnalysisResult checked =
+                check_enumeration_redeclaration(head, previous.value());
+            checked != AnalysisResult::WellFormed)
+            return checked;
+        declaring(previous.value()).redeclare();
+        declared.enumeration = previous.value();
+        declared.status = DeclaredEnumeration::Status::Redeclared;
+        if (head.opaque())
+            return declared;
+    } else if (prior.type_name) {
+        return enumeration_name_taken(n, head, prior.type_name.value());
     }
-    if (opaque && !is_fixed)
+    if (head.opaque() && !head.fixed)
         /* (the parser requires an unscoped one's enum-base) */
         return not_supported_because(
             n, "dcl.enum",
             "an opaque enum declaration with no fixed underlying type");
-    bool redeclared = redeclaration.has_value();
     /* [class.access.spec]/4: "When a member is redeclared within its class
        definition, the access specified at its redeclaration shall be the
        same as at its initial declaration." (a redeclaration elsewhere keeps
        the member's access) */
-    if (redeclared && defining_class && scope == defining_class &&
-        redeclaration->access() != declaration_access)
-        return ill_formed_at_token(name_at,
+    if (declared.status == DeclaredEnumeration::Status::Redeclared &&
+        defining_class && home == scope_of(defining_class) &&
+        previous->access() != declaration_access)
+        return ill_formed_at_token(head.name_at,
                                    "the access of a member's redeclaration "
                                    "within its class shall be the same as at "
                                    "its initial declaration",
                                    "class.access.spec");
-    sema::Enum enumeration;
-    if (redeclared)
-        enumeration = redeclaration.value();
-    else
-        enumeration = make_enumeration(name, scope, prior.hider);
-    type = enumeration.type().unqualified();
+    if (declared.status != DeclaredEnumeration::Status::Redeclared) {
+        declared.enumeration = make_enumeration(head.name, home, prior.hider);
+        declared.status = DeclaredEnumeration::Status::New;
+    }
     /* [dcl.enum]/6: "An enumeration whose underlying type is fixed is an
        incomplete type from its point of declaration
        ([basic.scope.pdecl]) to immediately after its enum-base (if any),
        at which point it becomes a complete type." */
-    enumeration.declare(scoped, is_fixed, fixed);
-    if (opaque)
-        return AnalysisResult::WellFormed;
-    /* [temp.inst]/3: a scoped member enumeration of a class template's
-       implicit instantiation is defined where it is needed */
-    if (scoped && !redeclared && !defining_deferred_enum && defining_class &&
-        scope == defining_class && implicitly_instantiated_class(scope)) {
-        DeferredMemberEnum d;
-        d.enumeration = enumeration.index();
-        d.scope = current_scope;
-        d.defining_class = defining_class;
-        d.specifier = n;
-        d.declaration = current_declaration;
-        d.class_instantiating = class_instantiating;
-        d.access = declaration_access;
-        deferred_member_enums.append(d);
-        return AnalysisResult::WellFormed;
-    }
+    declaring(declared.enumeration).declare_head(head.kind, head.fixed);
+    return declared;
+}
 
-    OwnedArray<EntityIndex> enumerators_declared;
+/* [temp.inst]/3: a scoped member enumeration of a class template's implicit
+   instantiation is defined where it is needed */
+bool SemanticAnalysis::defer_enumerator_list(SyntaxRef n,
+                                             const EnumHeadMeaning &head,
+                                             sema::Enumeration enumeration)
+{
+    sema::Scope home = enumeration.enclosing();
+    if (!head.scoped() || defining_deferred_enum || !defining_class ||
+        home != scope_of(defining_class) ||
+        !implicitly_instantiated_class(home.to_class()))
+        return false;
+    DeferredMemberEnum d;
+    d.enumeration = enumeration.index();
+    d.scope = current_scope;
+    d.defining_class = scope_of(defining_class);
+    d.specifier = n;
+    d.declaration = current_declaration;
+    d.class_instantiating = class_instantiating;
+    d.access = declaration_access;
+    deferred_member_enums.append(d);
+    return true;
+}
+
+/*
+ * [dcl.enum]/2: an enumerator-definition: the enumerator (with the
+ * attribute-specifier-seq that appertains to it) and, after =, its
+ * constant-expression.
+ */
+Analysed<EnumeratorSyntax>
+SemanticAnalysis::enumerator_syntax(SyntaxRef n, SyntaxElement definition)
+{
+    EnumeratorSyntax syntax;
+    SyntaxElement id = definition;
+    if (definition.is(SyntaxKind::EnumeratorDefinition)) {
+        EnumeratorWithValueValued valued =
+            EnumeratorWithValue(definition).valued();
+        if (!valued)
+            return not_supported_because(
+                n, "dcl.enum",
+                "an enumerator-definition of an unexpected shape");
+        id = valued.enumerator();
+        syntax.initializer = valued.value();
+    }
+    /* [dcl.enum]/2: "The optional attribute-specifier-seq in an enumerator
+       appertains to that enumerator": one without effect (Apple's
+       availability) is passed over */
+    if (Enumerator e = id.enumerator()) {
+        for (SyntaxElement attrs : e.elements())
+            if (attrs.is_node() && !class_head_attributes_without_effect(attrs))
+                return not_supported_because(
+                    n, "dcl.enum",
+                    "an enumerator attribute that has an effect");
+        id = e.identifier();
+    }
+    if (!id.is_token() || tokens[id.token()].kind != TokenKind::Identifier)
+        return not_supported_because(n, "dcl.enum",
+                                     "an enumerator that is no identifier");
+    syntax.at = id.token();
+    return syntax;
+}
+
+/*
+ * [dcl.enum]/5: an enumerator's initializer: "the constant-expression shall
+ * be an integral constant expression" (or, with a fixed underlying type, a
+ * converted constant expression of it, which the definition checks), its
+ * value and the type it has.
+ */
+Analysed<IntegralConstant>
+SemanticAnalysis::enumerator_initializer(SyntaxRef n, SyntaxElement init,
+                                         Optional<FundamentalType> fixed)
+{
+    if (fixed)
+        return converted_constant_expression(n, init, *fixed);
+    return integral_constant_expression(n, init);
+}
+
+/*
+ * [dcl.enum]/2: the value of an enumerator-definition: the initializer's,
+ * else the previous enumerator's plus one.  A refused initializer leaves the
+ * value unknown, and the list goes on, so a later enumerator with an
+ * initializer of its own is declared with its value.
+ */
+Analysed<sema::EnumeratorValue>
+SemanticAnalysis::enumerator_value(SyntaxRef n,
+                                   sema::EnumerationDefinition &definition,
+                                   const EnumeratorSyntax &syntax)
+{
+    if (!syntax.initializer)
+        return definition.next_value(syntax.at);
+    const SyntaxElement initializer = syntax.initializer.value();
+    const Analysed<IntegralConstant> given =
+        enumerator_initializer(n, initializer, definition.fixed_underlying());
+    if (given.result() == AnalysisResult::Unsupported)
+        return definition.unknown_value();
+    if (given.result() != AnalysisResult::WellFormed)
+        return given.result();
+    return definition.converted_value(first_token(initializer),
+                                      given.value().value, given.value().type);
+}
+
+/*
+ * [dcl.enum]/1: enumerator-list: the enumerators declared one after the
+ * other, then the closing brace.  [basic.scope.enum]/1: a scoped
+ * enumeration's enumerator-list is its own scope, so a later initializer
+ * names an earlier enumerator unqualified; the enclosing scope again after
+ * the list.
+ */
+AnalysisResult
+SemanticAnalysis::enumerator_list(SyntaxRef n, const EnumHeadMeaning &head,
+                                  const OwnedArray<SyntaxElement> &enumerators,
+                                  sema::Enumeration enumeration)
+{
     /* [dcl.enum]/5: "Following the closing brace of an enum-specifier, each
        enumerator has the type of its enumeration", so a claim placed after
        the declaration about an expression of the enumerator-list would be
        about another type: none is made (the scope claims are placed in is
        no scope while the list is analysed) */
-    struct ClaimsOff {
-        EntityIndex &scope;
-        EntityIndex saved;
-        ~ClaimsOff()
-        {
-            scope = saved;
-        }
-    } no_claims = {.scope = claim_scope, .saved = claim_scope};
-    claim_scope = EntityIndex{UINT32_MAX};
-    common::Int128 previous = -1;
-    FundamentalType previous_type = FundamentalType::Int;
-    if (is_fixed)
-        previous_type = fixed;
-    bool any = false;
-    /* an enumerator after a refused initializer, with none of its own,
-       has no known value either */
-    bool value_unknown = false;
-    AnalysisResult deferred = AnalysisResult::WellFormed;
-    unsigned positive_bits = 0, negative_bits = 0;
-    /* [basic.scope.enum]/1: a scoped enumeration's enumerator-list is its
-       own scope, so a later initializer names an earlier enumerator
-       unqualified; the enclosing scope again after the list */
+    ScopedValue no_claims(claim_scope, no_claim_scope());
     struct ScopeRestore {
-        EntityIndex &current, saved;
+        sema::Scope &current, saved;
         ~ScopeRestore()
         {
             current = saved;
@@ -421,222 +629,67 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
        follow; n4861's /12 names "the ... scopes containing the
        enum-specifier", and clang 23 and GCC 15 find both namespaces'
        names (ambiguous) */
-    if (scoped || qualifier)
-        current_scope = enumeration.index();
-    EntityIndex context = access_class;
-    if (qualifier && !is_namespace(scope))
-        context = scope;
-    ScopedValue<EntityIndex> enumerator_access(access_class, context);
+    if (head.scoped() || head.qualifier)
+        current_scope = enumeration.scope();
+    Optional<sema::Scope> context = access_class;
+    if (head.qualifier && !enumeration.enclosing().namespace_scope())
+        context = enumeration.enclosing();
+    ScopedValue<Optional<sema::Scope>> enumerator_access(access_class, context);
     /* [temp.spec]/6: an enumerator-list is checked */
     FlagSet checked(explicit_declaration_names, false);
-    for (SyntaxElement c : enumerators) {
-        SyntaxElement id = c;
-        SyntaxElement init;
-        bool has_init = false;
-        if (c.is(SyntaxKind::EnumeratorDefinition)) {
-            EnumeratorWithValueValued valued = EnumeratorWithValue(c).valued();
-            if (!valued)
-                return not_supported_because(
-                    n, "dcl.enum",
-                    "an enumerator-definition of an unexpected shape");
-            id = valued.enumerator();
-            init = valued.value();
-            has_init = true;
-        }
-        /* [dcl.enum]/2: "The optional attribute-specifier-seq in an
-           enumerator appertains to that enumerator": one without effect
-           (Apple's availability) is passed over */
-        if (Enumerator e = id.enumerator()) {
-            for (SyntaxElement attrs : e.elements())
-                if (attrs.is_node() &&
-                    !class_head_attributes_without_effect(attrs))
-                    return not_supported_because(
-                        n, "dcl.enum",
-                        "an enumerator attribute that has an effect");
-            id = e.identifier();
-        }
-        if (!id.is_token() || tokens[id.token()].kind != TokenKind::Identifier)
-            return not_supported_because(n, "dcl.enum",
-                                         "an enumerator that is no identifier");
-        TokenIndex at = id.token();
-        common::Int128 value = 0;
-        FundamentalType value_type = previous_type;
-        if (has_init) {
-            /* a refused initializer leaves this enumerator's value unknown
-               ([dcl.enum]/2); the list goes on, so a later enumerator with
-               an initializer of its own is declared with its value */
-            auto explicit_value = [&]() -> AnalysisResult {
-                ExpressionMeaning m;
-                AnalysisResult r = expression(init, m);
-                if (r != AnalysisResult::WellFormed)
-                    return r;
-                VTRY_SET(r, operand_value(node_of(init), m));
-                /* "If the expression has unscoped enumeration type, the
-                   enumerator has the underlying type of that enumeration
-                   type" */
-                /* [conv]/5, [expr.const]/8 of C++14: an expression of class
-                   type where an integral constant expression is required is
-                   contextually implicitly converted to an integral or
-                   unscoped enumeration type (a converted constant expression
-                   of a fixed underlying type takes the same user-defined
-                   conversion) */
-                if (r == AnalysisResult::WellFormed &&
-                    type_table[m.type.unqualified()].kind ==
-                        Type::Kind::ClassType) {
-                    VTRY_SET(r, switch_class_condition(n, m));
-                }
-                if (r != AnalysisResult::WellFormed)
-                    return r;
-                /* [dcl.enum]/6: the enumeration is incomplete in its own
-                   enumerator-list unless its underlying type is fixed */
-                if (auto own = as_enumeration(m.type);
-                    own && own->known_incomplete())
-                    return ill_formed_at_token(first_token(init),
-                                               "an expression of an "
-                                               "incomplete enumeration type "
-                                               "is no integral constant "
-                                               "expression",
-                                               "dcl.enum");
-                if (enumeration_of(m.type) && unscoped_enumeration(m.type))
-                    enumeration_as_underlying(m);
-                if (!is_integral(m.type)) {
-                    Type::Kind kind = type_table[m.type.unqualified()].kind;
-                    if (kind == Type::Kind::Dependent ||
-                        kind == Type::Kind::TemplateParameter ||
-                        kind == Type::Kind::Placeholder ||
-                        kind == Type::Kind::PackExpansion ||
-                        kind == Type::Kind::None ||
-                        (kind == Type::Kind::Enumeration &&
-                         !scoped_enumeration(m.type)))
-                        return not_supported_because(
-                            n, "dcl.enum",
-                            "an enumerator value of a dependent type or of "
-                            "an enumeration with no known underlying type");
-                    /* (a scoped enumeration's value converts to no integer
-                       type implicitly, [conv.integral]/1) */
-                    /* [dcl.enum]/5: "the constant-expression shall be an
-                       integral constant expression" (or a converted constant
-                       expression of the fixed underlying type) */
-                    return ill_formed_at_token(
-                        first_token(init),
-                        "the constant-expression shall be an "
-                        "integral constant expression",
-                        "dcl.enum");
-                }
-                bool constant = false;
-                VTRY_SET(r, integral_constant_expression(n, m, constant));
-                fold_reinterpreted_integer(m, constant);
-                /* [dcl.enum]/5: "the constant-expression shall be an
-                   integral constant expression" */
-                if (!constant)
-                    return not_a_constant_expression(n);
-                FundamentalType f = fundamental_of(m.type);
-                value = integer_value(b, f, m.value);
-                if (is_fixed) {
-                    /* "the constant-expression in the enumerator-definition
-                       shall be a converted constant expression of the
-                       underlying type": [expr.const]/10, no narrowing */
-                    /* bool to an integer type is an integral promotion
-                       ([conv.prom]/6); an integer to bool a boolean conversion
-                       that clang allows for 0 and 1 (P1401R5, a defect report
-                       against C++20): both when the value fits */
-                    if (!integer_holds(b, fixed, value))
-                        return ill_formed_at_token(
-                            first_token(init),
-                            "the constant-expression in the "
-                            "enumerator-definition shall be a "
-                            "converted constant expression of the "
-                            "underlying type",
-                            "dcl.enum");
-                } else {
-                    value_type = f;
-                }
-                return AnalysisResult::WellFormed;
-            };
-            AnalysisResult given = explicit_value();
-            if (given == AnalysisResult::Unsupported) {
-                deferred = given;
-                value_unknown = true;
-                value = 0;
-            } else if (given != AnalysisResult::WellFormed) {
-                return given;
-            } else {
-                value_unknown = false;
-            }
-        } else {
-            /* "If the first enumerator has no initializer, the value of
-               the corresponding constant is zero.  An enumerator-definition
-               without an initializer gives the enumerator the value
-               obtained by increasing the value of the previous enumerator
-               by one." */
-            value = previous + 1;
-            if (value_unknown) {
-                value = 0;
-            } else if (!integer_holds(b, value_type, value)) {
-                if (is_fixed)
-                    return ill_formed_at_token(at,
-                                               "an enumerator's value shall "
-                                               "be representable in the "
-                                               "fixed underlying type",
-                                               "dcl.enum");
-                /* "in which case the type is an unspecified integral type
-                   sufficient to contain the incremented value.  If no such
-                   type exists, the program is ill-formed." */
-                static const auto wider = std::to_array<const FundamentalType>(
-                    {FundamentalType::Int, FundamentalType::UnsignedInt,
-                     FundamentalType::LongInt, FundamentalType::UnsignedLongInt,
-                     FundamentalType::LongLongInt,
-                     FundamentalType::UnsignedLongLongInt});
-                value_type = FundamentalType::None;
-                for (FundamentalType w : wider)
-                    if (integer_holds(b, w, value)) {
-                        value_type = w;
-                        break;
-                    }
-                /* (none: clang's -Wenum-too-large, a warning: the value
-                   wraps in the widest unsigned type) */
-                if (value_type == FundamentalType::None) {
-                    VTRY(r, extension_used(
-                                DiagnosticId::SemaEnumeratorIncrementTooLarge,
-                                at));
-                    value_type = FundamentalType::UnsignedLongLongInt;
-                    value = integer_wrap(b, value_type,
-                                         static_cast<common::UInt128>(value));
-                }
-            }
-        }
-        if (!value_unknown && value < 0) {
-            unsigned bits = signed_bits(value);
-            common::keep_max(negative_bits, bits);
-        } else if (!value_unknown && active_bits(value) > positive_bits) {
-            positive_bits = active_bits(value);
-        }
-        any = true;
-        previous = value;
-        previous_type = value_type;
-        EntityIndex enumerator;
-        VTRY(added, enumeration.add_enumerator(n, at, value_type, value,
-                                               value_unknown, enumerator));
-        enumerators_declared.append(enumerator);
+    sema::EnumerationDefinition definition =
+        enumeration.begin_definition(*this);
+    for (SyntaxElement item : enumerators) {
+        const auto syntax_analysed = enumerator_syntax(n, item);
+        if (syntax_analysed.result() != AnalysisResult::WellFormed)
+            return syntax_analysed.result();
+        const EnumeratorSyntax &syntax = syntax_analysed.value();
+        const auto value_analysed = enumerator_value(n, definition, syntax);
+        if (value_analysed.result() != AnalysisResult::WellFormed)
+            return value_analysed.result();
+        const auto &value = value_analysed.value();
+        if (const AnalysisResult added =
+                definition.declare(n, syntax.at, value);
+            added != AnalysisResult::WellFormed)
+            return added;
     }
-    if (deferred != AnalysisResult::WellFormed) {
-        /* [dcl.enum]/5: after the closing brace each enumerator has the
-           type of its enumeration; an enumeration without a fixed
-           underlying type is not complete (its range is unknown) */
-        enumeration.type_enumerators(enumerators_declared);
-        return deferred;
+    return definition.finish(head.packing, head.name_at);
+}
+
+/*
+ * [enum.udecl]/1 as CWG2621 amends it (clang 23 implements it): a
+ * using-enum-declaration names the enumeration through a simple-template-id,
+ * nested-name-specifier_opt simple-template-id, an alias template's
+ * specialization (template<class T> using A = T; using enum A<E>;) or a
+ * member alias template's; [ext:clang_later_edition_features] "enum
+ * nested-name-specifier_opt simple-template-id".  The specialization is a
+ * type, which the caller requires to be an enumeration.
+ */
+Analysed<TypeIndex>
+SemanticAnalysis::enum_named_by_template_id(ElaboratedEnumSpecifier n)
+{
+    sema::Scope scope;
+    bool qualified = false;
+    if (const NestedNameSpecifier qualifier = n.nested_name_specifier()) {
+        const auto q_analysed = nested_name_specifier(qualifier);
+        if (q_analysed.result() != AnalysisResult::WellFormed)
+            return q_analysed.result();
+        scope = q_analysed.value().entity;
+        qualified = true;
+        if (!scope.namespace_scope() && !scope.class_scope())
+            return not_supported_because(
+                n, "temp.names",
+                "a template-id qualified by neither namespace nor class");
     }
-    if (!any)
-        positive_bits = 1;
-    /* [dcl.enum]/5: "Following the closing brace of an enum-specifier,
-       each enumerator has the type of its enumeration." */
-    if (!enumeration.define(positive_bits, negative_bits, packed,
-                            enumerators_declared)) {
-        /* [dcl.enum]/7: "If no integral type can represent all the
-           enumerator values, the enumeration is ill-formed." */
-        VTRY(r, extension_used(DiagnosticId::SemaEnumTooLarge, name_at));
-    }
-    return AnalysisResult::WellFormed;
+    /* (template_type checks a member alias template's access by
+       [class.access]/4 as the identifier path does) */
+    TypeIndex type;
+    Qualifiers cv = cv_none;
+    if (const AnalysisResult r =
+            template_type(n.simple_template_id(), scope, qualified, type, cv);
+        r != AnalysisResult::WellFormed)
+        return r;
+    return type;
 }
 
 /*
@@ -651,11 +704,13 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
  * declaration to which the name in the elaborated-type-specifier refers":
  * an enumeration not declared yet is not declared by it.
  */
-AnalysisResult
+Analysed<TypeIndex>
 SemanticAnalysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
-                                            TypeIndex &type)
+                                            ElaboratedEnumUse use)
 {
-    EntityIndex e = 0;
+    if (n.simple_template_id())
+        return enum_named_by_template_id(n);
+    Optional<sema::Declared> e = {};
     /* the parts an enum-head-name in a decl-specifier-seq, beside each
        other in a using-enum-declaration */
     SyntaxElement qualifier = n.nested_name_specifier();
@@ -695,7 +750,10 @@ SemanticAnalysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
     } else if (identifier) {
         /* [basic.lookup.elab]/3: with a nested-name-specifier, qualified
            name lookup "ignoring any non-type names" */
-        VTRY_VALUE(q, nested_name_specifier(qualifier));
+        const auto q_analysed = nested_name_specifier(qualifier);
+        if (q_analysed.result() != AnalysisResult::WellFormed)
+            return q_analysed.result();
+        const auto &q = q_analysed.value();
         TokenIndex t = identifier.token();
         LookupResult found = lookup_qualified(q.entity, tokens.identifier(t),
                                               LookupFilter::Types);
@@ -704,11 +762,10 @@ SemanticAnalysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
            instantiation the member's failure is not the instantiation's
            yet: left refused) */
         bool complete_scope =
-            q.entity &&
-            (is_namespace(q.entity) ||
-             (entity_table[q.entity].kind == Entity::Kind::ClassType &&
-              entity_table[q.entity].defined &&
-              !class_defined_with_errors(q.entity)));
+            !q.entity.is_global() &&
+            (q.entity.namespace_scope() ||
+             (q.entity.class_scope() && q.entity.declared().defined() &&
+              !class_defined_with_errors(q.entity.to_class())));
         if (!found.ambiguous && !found.unknown && !found.entity &&
             !found.unknown_entity && complete_scope && !instantiation_depth &&
             !unparsed_may_declare_in(tokens.identifier(t), q.entity))
@@ -721,13 +778,26 @@ SemanticAnalysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
                 n, "basic.lookup.elab",
                 "a qualified elaborated enum name that was not found");
         e = found.entity;
-        VTRY(allowed, member_access_allowed(t, e));
+        if (const AnalysisResult allowed = member_access_allowed(t, e.value());
+            allowed != AnalysisResult::WellFormed)
+            return allowed;
     } else {
         return not_supported_because(
             n, "dcl.type.elab",
             "an elaborated enum specifier that is no plain name");
     }
-    return elaborated_enum_type(n, e, type);
+    /* [dcl.type.elab]/3 ([impl.clang]) */
+    for (SyntaxElement c : n.elements())
+        if (c.is(SyntaxKind::EnumKey))
+            return ill_formed(n,
+                              "reference to enumeration must use 'enum' not "
+                              "'enum class'",
+                              "dcl.type.elab");
+    TypeIndex type;
+    if (const AnalysisResult r = elaborated_enum_type(n, e, use, type);
+        r != AnalysisResult::WellFormed)
+        return r;
+    return type;
 }
 
 } // namespace cplusplus

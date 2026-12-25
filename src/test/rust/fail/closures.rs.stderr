@@ -1,0 +1,51 @@
+closures.rs:14:29: error: mismatched types: expected `fn(i32) -> i32`, found `{closure@closures.rs:14:29}` [E0308]
+   14 |     let f: fn(i32) -> i32 = |x| x + k;
+      |                             ^
+closures.rs:18:10: error: expected a closure that is `Fn` of `(i32,)`, found one of `()` [E0593]
+   18 |     call(|| ());
+      |          ^
+closures.rs:21:10: error: expected a closure that is `Fn` of `(i32,)`, found one of `(u8,)` [E0631]
+   21 |     call(|_: u8| ());
+      |          ^
+closures.rs:25:10: error: expected a closure that is `Fn`, but this one changes a variable [E0525]
+   25 |     call(|x| n += x);
+      |          ^
+closures.rs:29:12: error: expected a closure that is `FnMut`, but this one moves a variable out of it [E0525]
+   29 |     change(|| eat(s));
+      |            ^
+closures.rs:32:31: error: mismatched types: expected `i32`, found `&str` [E0308]
+   32 |     let f = |x: i32| -> i32 { "a" };
+      |                               ^
+closures.rs:37:5: error: this function takes 1 arguments but 2 were supplied [E0057]
+   37 |     f(1, 2);
+      |     ^
+closures.rs:42:7: error: mismatched types: expected `{integer}`, found `&str` [E0308]
+   42 |     f("a");
+      |       ^
+closures.rs:47:5: error: cannot change `f`, as it is not declared as mutable [E0596]
+   47 |     f();
+      |     ^
+closures.rs:51:20: error: `break` or `continue` outside of a loop [E0267]
+   51 |         let f = || break;
+      |                    ^
+closures.rs:56:14: error: type annotations needed for `x` [E0282]
+   56 |     let f = |x| ();
+      |              ^
+closures.rs:60:9: error: mismatched types: expected `{closure@closures.rs:59:17}`, found `{closure@closures.rs:60:9}` [E0308]
+   60 |     f = |x: i32| x + 2;
+      |         ^
+closures.rs:64:5: error: the trait bound `{closure@closures.rs:64:10}: Copy` is not satisfied [E0277]
+   64 |     copy(|| n += 1);
+      |     ^
+closures.rs:66:16: error: the trait bound `S: Copy` is not satisfied [E0277]
+   66 | fn opaque() -> impl Copy {
+      |                ^
+closures.rs:73:18: error: mismatched types: expected `i32`, found `impl Copy` [E0308]
+   73 |     let x: i32 = hidden();
+      |                  ^
+closures.rs:75:25: error: cannot resolve opaque type [E0720]
+   75 | fn in_itself(n: u32) -> impl Sized {
+      |                         ^
+closures.rs:97:5: error: `arguments` takes 0 generic arguments but 1 were supplied [E0107]
+   97 |     arguments::<i32>(1);
+      |     ^

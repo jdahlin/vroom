@@ -1,0 +1,16 @@
+sema2-inactive-vector-assignment-ill-formed.cpp:9:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+    9 | constexpr int h()
+      |               ^
+  ...
+   13 |     *p = V{1, 2};
+      |     - assignment to an inactive member of a union is not allowed in a constant expression
+sema2-inactive-vector-assignment-ill-formed.cpp:13:5: note: assignment to an inactive member of a union is not allowed in a constant expression
+sema2-inactive-vector-assignment-ill-formed.cpp:16:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   13 |     *p = V{1, 2};
+      |     - assignment to an inactive member of a union is not allowed in a constant expression
+  ...
+   16 | static_assert(h() == 0);
+      |               ^ in call to 'h()'
+sema2-inactive-vector-assignment-ill-formed.cpp:13:5: note: assignment to an inactive member of a union is not allowed in a constant expression
+sema2-inactive-vector-assignment-ill-formed.cpp:16:15: note: in call to 'h()'
+2 errors generated.

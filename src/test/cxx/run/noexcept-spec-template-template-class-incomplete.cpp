@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++17 */
+//% flags -std=c++17
 /* [temp.inst]/15: as noexcept-spec-argument-class-incomplete, the class being
    defined a specialization whose template arguments are templates
    (nlohmann::basic_json<ordered_map, ...> holding a vector of

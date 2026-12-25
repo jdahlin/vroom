@@ -1,15 +1,16 @@
 # Style: files, names, comments
 
-The rules a module follows once it has had its quality pass
-(`PLAN-quality.md`).  The aim is that someone new can find the code for a
+The rules for vcc's source.  The aim is that someone new can find the code for a
 job from its name, and understand a file from its first lines.  Formatting is
 `src/.clang-format`'s and not covered here.
 
 vcc is C++ (gnu++23).  The base for what this file does not say is LLVM's
-coding standards; the reasons are `PLAN-cxx-style.md`'s.  Where one of
+coding standards.  Where one of
 `.clang-tidy`'s checks disagrees with a rule here, the check wins.  The tree
-does not meet every rule yet: `vtest check lint` holds what exists in
+does not meet every rule yet: `vtest --check lint` holds what exists in
 `src/scripts/cxx-lint-baseline.json`, whose counts may only fall.
+
+For the C++ semantic rules, see the [sema style guide](STYLE-sema.md).
 
 ## Files
 
@@ -79,10 +80,9 @@ For the modules still without a namespace, and the library's `v` names.
 | `diag/` | `diag_` | `obj/` | `obj_` |
 | AST and types (language-neutral) | `ast_` | `ld/` | `ld_` |
 | `frontend/c/` (parser, sema) | `cc_` | `driver/` | `driver_` |
-| `codegen/` shared | `codegen_` | `server/` | `vccd_` |
-| `codegen/walk/` | `walk_` | `utils/` | the tool: `ar_`, `shell_`, `fixdep_` |
-| `codegen/rec/` | `record_` | `arch/a64/` | `a64_` |
-| `platform/OS/` | the format: `elf_`, `macho_` | `arch/x64/` | `x64_` |
+| `codegen/` shared | `codegen_` | `arch/a64/` | `a64_` |
+| `codegen/walk/` | `walk_` | `arch/x64/` | `x64_` |
+| `codegen/rec/` | `record_` | `platform/OS/` | the format: `elf_`, `macho_` |
 
 A target's code in a shared module carries both: `a64_as_`, `x64_ld_`.
 
@@ -127,7 +127,7 @@ A target's code in a shared module carries both: `a64_as_`, `x64_ld_`.
 ## Library
 
 - Only the header-only, non-allocating standard headers that
-  `vtest check std-headers` allows (`RESEARCH-std-freestanding.md`).
+  `vtest --check std-headers` allows (`RESEARCH-std-freestanding.md`).
   Containers, strings, streams, `std::function` and smart pointers allocate
   and are banned.  `std::sort` gets a comparator; `std::atomic` only of
   lock-free sizes.
@@ -148,15 +148,32 @@ A target's code in a shared module carries both: `a64_as_`, `x64_ld_`.
 - A comment says why, or what must hold; code that needs a comment to say
   what it does gets a better name instead.
 - A comment that names another file, function or number is checked when
-  that thing moves (`src/scripts/quality.py` will check file names).
+  that thing moves.
 
 ## Errors
 
-From `PLAN-quality.md`'s decisions: bad input, a limit or out-of-memory
-ends the job with a diagnostic (`vjob_fail`) and never the server; `VBUG()`
+Bad input, a limit or out-of-memory
+ends the job with a diagnostic (`vjob_fail`); `VBUG()`
 is the one way to stop on an internal inconsistency; a standalone tool
 prints and exits through the same two.  No `abort()`, `exit()` or
 `fprintf(stderr, ...)` elsewhere.
+
+## Speed
+
+For code that runs per character, token, node, type or entity:
+
+- A type stored once per element asserts its size (`static_assert(sizeof(Token) == 40)`), has no padding and uses the
+  smallest enumeration types that hold its values.
+- Tables and 32-bit indexes, not pointers between nodes.  What the common path reads is one array; what few elements
+  have is a side table.
+- The per-token path makes and grows no owner: scratch storage is a member reused across calls or comes from a region.
+  A buffer's first allocation fits what it usually holds.
+- Nothing per character searches a table by comparing strings; a spelling is hashed once, after the lexer names are
+  numbers.
+- No virtual call, function pointer or type-erased callable per token.
+- At most 16 bytes are passed by value, more by reference; loops do not copy larger records.
+- The uncommon path is out of line: making a diagnostic is a call to a cold function.
+- A hint (`[[likely]]`, `always_inline`, `__restrict`) comes with a measurement in its commit.
 
 ## Glossary of reserved words
 

@@ -1,4 +1,4 @@
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 /* cxx-run-symbols-differ: the numbering of __cxx_global_var_init */
 /* dynamic initialization of namespace-scope variables: scalars, objects,
    references, destructors registered, inline variables, init_priority */

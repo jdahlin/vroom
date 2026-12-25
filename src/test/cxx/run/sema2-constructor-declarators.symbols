@@ -1,0 +1,31 @@
+_ZL9destroyed local
+_ZN3BoxIbEC1Ei global
+_ZN3BoxIbEC2Ei global
+_ZN3BoxIcEC1Ev global
+_ZN3BoxIcEC2Ev global
+_ZN3BoxIcED2Ev weak comdat
+_ZN3BoxIiE4PartC2Ei weak comdat
+_ZN3BoxIiEC2Ei weak comdat
+_ZN3BoxIiEC2Ev weak comdat
+_ZN3BoxIiEC2IcEET_i weak comdat
+_ZN3BoxIiED2Ev weak comdat
+_ZN3BoxIlEC1El weak comdat
+_ZN3BoxIlEC2El weak comdat
+_ZN5NamedC1Ei global
+_ZN5NamedC2Ei global
+_ZN5Plain5InnerC1Ei global
+_ZN5Plain5InnerC2Ei global
+_ZN5Plain5InnerD1Ev global
+_ZN5Plain5InnerD2Ev global
+_ZN5PlainC1Ei global
+_ZN5PlainC1Ev global
+_ZN5PlainC2Ec weak comdat
+_ZN5PlainC2Ei global
+_ZN5PlainC2Eii weak comdat
+_ZN5PlainC2Ev global
+_ZN5PlainD1Ev global
+_ZN5PlainD2Ev global
+_ZN6ReaderC2Ev weak comdat
+_ZNK5PlaincvbEv global
+_ZNK5PlaincviEv weak comdat
+main global

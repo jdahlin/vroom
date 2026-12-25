@@ -2,6 +2,6 @@
 /* cxx-unsupported: lowering */
 template<class T> struct X {
   int ok() { return 1; }
-  int bad(T t) { return __builtin_va_arg_pack(); }
+  int bad(T t) { return sizeof((_Complex double){}); }
 };
 template class X<int>;

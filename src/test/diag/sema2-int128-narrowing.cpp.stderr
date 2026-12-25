@@ -1,0 +1,30 @@
+sema2-int128-narrowing.cpp:10:11: error: non-constant-expression cannot be narrowed from type '__int128' to 'int' in initializer list [-Wc++11-narrowing]
+   10 |     int a{w};
+      |           ^ insert an explicit cast to silence this issue
+sema2-int128-narrowing.cpp:10:11: note: insert an explicit cast to silence this issue
+sema2-int128-narrowing.cpp:11:12: error: constant expression evaluates to 1000 which cannot be narrowed to type 'char' [-Wc++11-narrowing]
+   11 |     char c{small};
+      |            ^ insert an explicit cast to silence this issue
+sema2-int128-narrowing.cpp:11:12: note: insert an explicit cast to silence this issue
+sema2-int128-narrowing.cpp:11:12: warning: implicit conversion from 'const __int128' to 'char' changes value from 1000 to 232 [-Wconstant-conversion]
+   11 |     char c{small};
+      |            ^
+sema2-int128-narrowing.cpp:12:26: error: constant expression evaluates to 340282366920938463463374607431768211455 which cannot be narrowed to type 'unsigned long long' [-Wc++11-narrowing]
+   12 |     unsigned long long u{ones};
+      |                          ^ insert an explicit cast to silence this issue
+sema2-int128-narrowing.cpp:12:26: note: insert an explicit cast to silence this issue
+sema2-int128-narrowing.cpp:12:26: warning: implicit conversion from 'const unsigned __int128' to 'unsigned long long' changes value from 340282366920938463463374607431768211455 to 18446744073709551615 [-Wconstant-conversion]
+   12 |     unsigned long long u{ones};
+      |                          ^
+sema2-int128-narrowing.cpp:15:12: error: non-constant-expression cannot be narrowed from type '__int128' to 'long' in initializer list [-Wc++11-narrowing]
+   15 |     long l{wide};
+      |            ^ insert an explicit cast to silence this issue
+sema2-int128-narrowing.cpp:15:12: note: insert an explicit cast to silence this issue
+sema2-int128-narrowing.cpp:16:11: error: constant expression evaluates to 1208925819614629174706176 which cannot be narrowed to type 'int' [-Wc++11-narrowing]
+   16 |     int e{big};
+      |           ^ insert an explicit cast to silence this issue
+sema2-int128-narrowing.cpp:16:11: note: insert an explicit cast to silence this issue
+sema2-int128-narrowing.cpp:16:11: warning: implicit conversion from 'const __int128' to 'int' changes value from 1208925819614629174706176 to 0 [-Wconstant-conversion]
+   16 |     int e{big};
+      |           ^
+3 warnings and 5 errors generated.

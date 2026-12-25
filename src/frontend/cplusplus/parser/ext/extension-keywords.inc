@@ -1,6 +1,6 @@
 /*
  * The keywords of the lexer's table that an extension gives a meaning in
- * the grammar (doc/PLAN-cxx-parse.md P9).  The parser maps each entry of
+ * the grammar.  The parser maps each entry of
  * the table that is one of these, when the extension is on; otherwise the
  * keyword stays standard_keyword::extension, which no production of the
  * standard accepts.
@@ -50,6 +50,8 @@ ALTERNATE_KEYWORD("_Alignas", Alignas, ClangC11Keywords)
 ALTERNATE_KEYWORD("_Alignof", Alignof, ClangC11Keywords)
 /* [ext:clang_decltype] */
 ALTERNATE_KEYWORD("__decltype", Decltype, ClangDecltype)
+/* [ext:gnu_auto_type] */
+ALTERNATE_KEYWORD("__auto_type", Auto, GnuAutoType)
 
 EXTENSION_KEYWORD(Attribute, "__attribute", GnuAttributes)
 EXTENSION_KEYWORD(Attribute, "__attribute__", GnuAttributes)
@@ -85,6 +87,7 @@ EXTENSION_KEYWORD(SehFinally, "_finally", MicrosoftSeh)
 EXTENSION_KEYWORD(SehLeave, "__leave", MicrosoftSeh)
 EXTENSION_KEYWORD(SehLeave, "_leave", MicrosoftSeh)
 EXTENSION_KEYWORD(Extension, "__extension__", GnuExtensionKeyword)
+EXTENSION_KEYWORD(LocalLabel, "__label__", GnuLocalLabels)
 EXTENSION_KEYWORD(Int128, "__int128", GnuInt128)
 EXTENSION_KEYWORD(Float128, "__float128", GnuFloat128)
 EXTENSION_KEYWORD(Float16, "_Float16", ClangFloat16)
@@ -125,6 +128,7 @@ EXTENSION_KEYWORD(Offsetof, "__builtin_offsetof", GnuOffsetof)
 EXTENSION_KEYWORD(VaArg, "__builtin_va_arg", GnuVaArg)
 EXTENSION_KEYWORD(BitCast, "__builtin_bit_cast", ClangBitCast)
 EXTENSION_KEYWORD(Convertvector, "__builtin_convertvector", ClangConvertvector)
+EXTENSION_KEYWORD(GenericSelection, "_Generic", ClangGenericSelection)
 EXTENSION_KEYWORD(Datasizeof, "__datasizeof", ClangDatasizeof)
 EXTENSION_KEYWORD(Atomic, "_Atomic", ClangAtomic)
 EXTENSION_KEYWORD(C11ThreadLocal, "_Thread_local", ClangC11ThreadLocal)
@@ -134,11 +138,13 @@ EXTENSION_KEYWORD(SourceLocation, "__builtin_source_location", ClangSourceLocati
 EXTENSION_KEYWORD(SourceLocationValue, "__builtin_FILE", ClangSourceLocation)
 EXTENSION_KEYWORD(SourceLocationValue, "__builtin_FILE_NAME", ClangSourceLocation)
 EXTENSION_KEYWORD(SourceLocationValue, "__builtin_FUNCTION", ClangSourceLocation)
+EXTENSION_KEYWORD(SourceLocationValue, "__builtin_FUNCSIG", ClangSourceLocation)
 EXTENSION_KEYWORD(SourceLocationValue, "__builtin_LINE", ClangSourceLocation)
 EXTENSION_KEYWORD(SourceLocationValue, "__builtin_COLUMN", ClangSourceLocation)
 EXTENSION_KEYWORD(PredefinedName, "__func__", ClangPredefinedNames)
 EXTENSION_KEYWORD(PredefinedName, "__FUNCTION__", ClangPredefinedNames)
 EXTENSION_KEYWORD(PredefinedName, "__PRETTY_FUNCTION__", ClangPredefinedNames)
+EXTENSION_KEYWORD(PredefinedName, "__FUNCSIG__", ClangPredefinedNames)
 
 /* [ext:clang_type_traits] (clang Language Extensions, Type Trait
  * Primitives): an expression trait ( type-id, ... ) and a type
@@ -153,6 +159,8 @@ EXTENSION_KEYWORD(TypeTrait, "__builtin_is_implicit_lifetime", ClangTypeTraits)
 EXTENSION_KEYWORD(TypeTrait, "__builtin_is_virtual_base_of", ClangTypeTraits)
 EXTENSION_KEYWORD(TypeTrait, "__builtin_le_synthesizes_from_spaceship", ClangTypeTraits)
 EXTENSION_KEYWORD(TypeTrait, "__builtin_lt_synthesizes_from_spaceship", ClangTypeTraits)
+EXTENSION_KEYWORD(TypeTrait, "__builtin_structured_binding_size", ClangTypeTraits)
+EXTENSION_KEYWORD(TypeTrait, "__builtin_vectorelements", ClangTypeTraits)
 EXTENSION_KEYWORD(TypeTrait, "__can_pass_in_regs", ClangTypeTraits)
 EXTENSION_KEYWORD(TypeTrait, "__has_nothrow_assign", ClangTypeTraits)
 EXTENSION_KEYWORD(TypeTrait, "__has_nothrow_constructor", ClangTypeTraits)

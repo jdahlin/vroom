@@ -10,7 +10,7 @@ shows it, the exact version and command, and how it affects a harness.
 
 ## 1. SemaCXX/using-decl-templates.cpp: segmentation fault
 
-Noted in `src/scripts/cxx-sema.py` (`check`): the harness compares only up to the
+Noted in `vtest cxx-sema` (`check`): the harness compares only up to the
 place clang crashed.  Not re-checked or reduced here.
 
 ## 2. Recursive noexcept specification: stack overflow, segmentation fault
@@ -32,14 +32,22 @@ it does with a small `-ftemplate-depth`.  g++ reports the depth.
 In the suite this is `SemaTemplate/instantiation-depth.cpp -std=c++11
 -DNOEXCEPT` (the harness does not pass the test's `-ftemplate-depth=5`).
 Where clang crashes, line 21 on is not compared; where it does not (the
-premerge run of 2026-11-25 on jdahlin/vroom#594), `cxx-sema.py --check`
+premerge run of 2026-11-25 on jdahlin/vroom#594), `vtest cxx-sema --check`
 failed with a new "we accept" at `instantiation-depth.cpp:21`: vcc accepted
 the program, which the crash hid.  vcc now refuses this self-growing shape
 ([temp.inst]/15's deferred specifications are still not instantiated).
 
+## 3. asm goto with outputs: a spilled output is stored on the fall-through only
+
+Found 2026-12-25, clang 23.1.6, x86-64, `-O1` to `-O3` (`-O0` is right, as is GCC).  An
+output of an `asm goto` that the register allocator spills is stored to its slot behind the
+asm where it falls through; the blocks at the labels reload the slot, which nothing wrote on
+their way (`addl %r13d, 4(%rsp)` at the label, with the value of before the asm in it).
+Reproducer: `src/test/cxx/run/asm-goto-outputs-on-every-way.cpp`, which exits 2.
+
 ## Related: warning analysis
 
-`src/scripts/cxx-sema.py` also notes that clang 23's `-Wthread-safety` crashes on
+`vtest cxx-sema` also notes that clang 23's `-Wthread-safety` crashes on
 SemaCXX/warn-thread-safety-analysis.cpp; the harness retries without the
 `-W` options.  Not re-checked here.
 
@@ -66,3 +74,26 @@ Met in clang's SemaCXX/inline-namespace-redeclarations.cpp:32, while
 checking vcc's [dcl.enum]/4 against a second compiler
 (doc/audit/dcl.enum.md).  No harness runs GCC on it.
 
+# MSVC
+
+## M1. A view of an 8-byte by-value argument indexes with all 64 bits
+
+Found 2026-12-21, cl 19.52.37032 for x64 (`/O2`, vcc's Windows host build),
+under Wine and on the CI's windows2025 runner.  `SyntaxElement` is 8 bytes,
+a node index and a child word, passed by value in one register.
+`InitializationRules::initialize(Type, SyntaxElement written)` made the
+4-byte view `Initializer(written)` (the node index alone) and called
+`visit` on it.  After the view's inlined kind check, the code indexed the
+syntax tree's nodes with `lea (%r9,%r9,4)` on the whole 64-bit register, as
+if it held the zero-extended index.  Its high half is the child word, so
+for every node the address is non-canonical and the read faults (Wine
+reports `FFFFFFFFFFFFFFFF`, vtest "signal 5": exit 0xC0000005).  On the
+path where the check fails, the compiler zeroes the register with
+`xor %r9d, %r9d`; it seems to assume the same of the other path.
+
+Making the view in a local first faults the same way.  Taking `written` as
+`const SyntaxElement &` loads the index with a 32-bit `mov`, and the fault
+goes away.  No standalone reproducer yet; the instance is vcc's tree at
+`7bd2a8333f`, with `initialize` taking `written` by value.  Every `-fsema2`
+compile with an initializer crashes the MSVC-built `v++`; clang's and GCC's
+builds are correct.

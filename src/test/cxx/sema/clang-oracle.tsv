@@ -1,6 +1,6 @@
 # the verdicts: TEST TAB OPTIONS TAB skip=WHY | err=LINES TAB syn=LINES [TAB inst=LINES: of err, only the outermost use of an instantiation the clang error is in] [TAB fatal=LINE] [TAB crash=LINE]
 # (an error in an instantiation counts at its outermost use; the suite stops where clang crashed)
-# recorded by src/scripts/cxx-sema-snapshot.py (vtest snapshot cxx-sema)
+# recorded by src/scripts/cxx-sema-snapshot.py (vtest --snapshot cxx-sema)
 # Ubuntu clang version 23.1.6 (++20261116013916+5b10d2d74929-1~exp1~20261116133927.96)
 # clang -cc1 -triple aarch64-unknown-linux-gnu -fno-signed-char -fcxx-exceptions -fexceptions -x c++ OPTIONS (options with @RESOURCE@ for clang's resource include directory)
 CXX/basic/basic.def.odr/p1-var.cpp	-std=gnu++17	err=9,21	syn=
@@ -4224,6 +4224,7 @@ src/test/cxx/sema/gram/basic.lookup.qual-unparsed-elsewhere.cpp	-std=c++98	err=1
 src/test/cxx/sema/gram/basic.lookup.qual.destructor-namespace.ill-formed.cpp	-std=c++20	err=7	syn=
 src/test/cxx/sema/gram/basic.lookup.unqual-unknown-template-name-holds-nothing.cpp	-std=c++98	err=6	syn=
 src/test/cxx/sema/gram/basic.lookup.unqual-unparsed-class-using-declares-nothing.cpp	-std=c++98	err=9,10,15	syn=8,9,10,11
+src/test/cxx/sema/gram/basic.scope-after-erroneous-declaration.cpp	-std=c++17	err=	syn=4
 src/test/cxx/sema/gram/basic.scope.declarative-class-named-like-namespace.cpp	-std=c++98	err=8,9,11	syn=
 src/test/cxx/sema/gram/basic.scope.param-lambda.cpp	-std=c++20	err=	syn=
 src/test/cxx/sema/gram/basic.scope.param-later-parameter.cpp	-std=c++20	err=	syn=
@@ -4259,7 +4260,7 @@ src/test/cxx/sema/gram/clang-trivially-constructible-copy.cpp	-std=c++20	err=	sy
 src/test/cxx/sema/gram/clang-unique-representation-bitfields.cpp	-std=c++20	err=	syn=
 src/test/cxx/sema/gram/clang-unique-representation-types.cpp	-std=c++20	err=	syn=
 src/test/cxx/sema/gram/clang-vector-scalar-splat.cpp	-std=c++20	err=15,16,17,18,19,20,21	syn=
-src/test/cxx/sema/gram/class.abstract-declaration-parameter-and-return.cpp	-std=c++98	err=16,17,18	syn=
+src/test/cxx/sema/gram/class.abstract-declaration-parameter-and-return.cpp	-std=c++98	err=16,17,18,22,24,26	syn=
 src/test/cxx/sema/gram/class.abstract.construction.cpp	-std=c++17	err=14,17	syn=
 src/test/cxx/sema/gram/class.access-error-keeps-declaration.cpp	-std=c++98	err=9	syn=
 src/test/cxx/sema/gram/class.access.base-inherited-access.cpp	-std=c++98	err=13,19,20,21	syn=
@@ -4352,6 +4353,7 @@ src/test/cxx/sema/gram/class.union.anon-empty-member-struct-with-storage-class.c
 src/test/cxx/sema/gram/class.union.anon-namespace-static.cpp	-std=c++20	err=	syn=
 src/test/cxx/sema/gram/class.union.anon-static-member.ill-formed.cpp	-std=c++20	err=5	syn=
 src/test/cxx/sema/gram/class.union.anon-storage-class-and-non-member-anonymous-struct.cpp	-std=c++98	err=5,6,9,11	syn=
+src/test/cxx/sema/gram/class.virtual-covariant-return-specialization.cpp	-std=c++17	err=	syn=
 src/test/cxx/sema/gram/class.virtual-local-undefined.cpp	-std=c++20	err=	syn=
 src/test/cxx/sema/gram/constant-parameter-read.cpp	-std=c++20	err=11,15,19,23,27,31	syn=
 src/test/cxx/sema/gram/constexpr-declaration-paths.cpp	-std=c++20	err=5,7,11,13,15,17,21	syn=
@@ -4378,10 +4380,12 @@ src/test/cxx/sema/gram/dcl.enum-refused-initializer-continues.cpp	-std=c++20	err
 src/test/cxx/sema/gram/dcl.enum-verdicts.cpp	-std=c++17	err=11,12,13,16,19,22,25,27,29,30,70,74,76	syn=
 src/test/cxx/sema/gram/dcl.fct-substituted-void-parameter.cpp	-std=c++98	err=7	syn=
 src/test/cxx/sema/gram/dcl.fct.def-body-error-keeps-function.cpp	-std=c++98	err=9,10	syn=
+src/test/cxx/sema/gram/dcl.fct.def.coroutine.cpp	-std=c++20	err=82,85,88,91,93,96,100,102,103	syn=
 src/test/cxx/sema/gram/dcl.fct.def.default-assign-nonconst.cpp	-std=c++20	err=	syn=
 src/test/cxx/sema/gram/dcl.fct.def.default-would-delete.cpp	-std=c++20	err=5,15	syn=
 src/test/cxx/sema/gram/dcl.fct.def.unparsed-body.cpp	-std=c++20	err=	syn=
 src/test/cxx/sema/gram/dcl.fct.default-copy-constructor-lvalue-default.cpp	-std=c++98	err=8	syn=
+src/test/cxx/sema/gram/dcl.fct.default-ill-formed-argument-recovered.cpp	-std=c++17	err=4	syn=
 src/test/cxx/sema/gram/dcl.fct.default-in-error-call.cpp	-std=c++98	err=5	syn=
 src/test/cxx/sema/gram/dcl.fct.default-lambda-local-class-member-names.cpp	-std=c++98 -Wno-c++11-extensions	err=19	syn=
 src/test/cxx/sema/gram/dcl.fct.default-scope-and-lambdas.cpp	-std=c++20	err=	syn=
@@ -4414,6 +4418,7 @@ src/test/cxx/sema/gram/dcl.mptr-incomplete-class.cpp	-std=c++20	err=	syn=
 src/test/cxx/sema/gram/dcl.pre-specifiers-ignored-on-class-declaration.cpp	-std=c++98	err=	syn=
 src/test/cxx/sema/gram/dcl.spec.auto-before-cxx11-unknown-name.cpp	-std=c++98	err=17,25	syn=
 src/test/cxx/sema/gram/dcl.spec.auto-forbidden.cpp	-std=c++20	err=8,9,10,11,13,14,36,37,42,51	syn=
+src/test/cxx/sema/gram/dcl.spec.auto-non-static-member-recovered.cpp	-std=c++17	err=6	syn=
 src/test/cxx/sema/gram/dcl.spec.auto-parameter-of-function-pointer.cpp	-std=c++98	err=8,9,10,11,12	syn=
 src/test/cxx/sema/gram/dcl.spec.auto-static-member-without-initializer.cpp	-std=c++98 -Wno-c++11-extensions	err=5	syn=
 src/test/cxx/sema/gram/dcl.spec.auto-use-of-variable-deduced-in-error.cpp	-std=c++98 -Wno-c++11-extensions	err=6,7	syn=
@@ -4690,6 +4695,7 @@ src/test/cxx/sema/gram/ext.gnu-typeof.cpp	-std=c++20	err=14	syn=
 src/test/cxx/sema/gram/ext.gnu-unavailable-template.ill-formed.cpp	-std=gnu++17	err=5	syn=
 src/test/cxx/sema/gram/ext.gnu-unavailable.ill-formed.cpp	-std=c++20	err=11,14,19	syn=
 src/test/cxx/sema/gram/ext.gnu-va-arg-promotable-type.cpp	-std=c++98	err=17	syn=
+src/test/cxx/sema/gram/ext.gnu-vector-invalid-element-still-declares.cpp	-std=c++17	err=4	syn=
 src/test/cxx/sema/gram/ext.gnu-vector-logical-scalar-operand.cpp	-std=c++98	err=	syn=
 src/test/cxx/sema/gram/ext.gnu-vector-scalar-initialized-in-error.cpp	-std=c++98	err=6,7	syn=
 src/test/cxx/sema/gram/ext.gnu-vector-scalar-truncation.cpp	-std=c++20	err=8	syn=
@@ -4796,6 +4802,7 @@ src/test/cxx/sema/gram/temp.alias-specialized-or-elaborated-through-template-par
 src/test/cxx/sema/gram/temp.alias-value-dependent-array-bound-qualifier.cpp	-std=c++98 -Wno-c++11-extensions	err=12	syn=
 src/test/cxx/sema/gram/temp.arg-template-template-parameter-argument-count.cpp	-std=c++98	err=8,12,22	syn=
 src/test/cxx/sema/gram/temp.arg.explicit-empty-pack.cpp	-std=c++20	err=	syn=
+src/test/cxx/sema/gram/temp.arg.explicit-expanded-non-type-pack.cpp	-std=c++11	err=	syn=
 src/test/cxx/sema/gram/temp.arg.explicit-template-id-incomplete-beside-other.cpp	-std=c++98	err=	syn=
 src/test/cxx/sema/gram/temp.arg.nontype-dependent-parameter-type.cpp	-std=c++98	err=14,15	syn=
 src/test/cxx/sema/gram/temp.arg.nontype-function-template-id-argument.cpp	-std=c++98	err=	syn=
@@ -4827,6 +4834,9 @@ src/test/cxx/sema/gram/temp.class.spec.mfunc-variable-partial.cpp	-std=c++98 -Wn
 src/test/cxx/sema/gram/temp.class.spec.permuted.cpp	-std=c++20	err=3,5	syn=
 src/test/cxx/sema/gram/temp.class.spec.qualified-head.cpp	-std=c++20	err=	syn=
 src/test/cxx/sema/gram/temp.class.spec.variable-declaration.cpp	-std=c++20	err=	syn=
+src/test/cxx/sema/gram/temp.constr.fold-disjunction.cpp	-std=c++2c	err=	syn=
+src/test/cxx/sema/gram/temp.constr.order-equivalent-template-arguments.cpp	-std=c++20	err=17	syn=
+src/test/cxx/sema/gram/temp.constr.order-fold-expanded.cpp	-std=c++2c	err=	syn=
 src/test/cxx/sema/gram/temp.deduct-all-explicit-failure.cpp	-std=c++98	err=9,10,12	syn=
 src/test/cxx/sema/gram/temp.deduct-default-template-argument-substitution-failure.cpp	-std=c++98 -Wno-c++11-extensions	err=19	syn=
 src/test/cxx/sema/gram/temp.deduct-friend-access.cpp	-std=c++20	err=	syn=
@@ -4853,6 +4863,7 @@ src/test/cxx/sema/gram/temp.expl.spec-member-class-after-instantiation.cpp	-std=
 src/test/cxx/sema/gram/temp.expl.spec-member-class-declared-only.cpp	-std=c++98	err=12	syn=
 src/test/cxx/sema/gram/temp.expl.spec-member-class-template-definition.cpp	-std=c++98	err=	syn=
 src/test/cxx/sema/gram/temp.expl.spec-member-of-specialized-member-template.cpp	-std=c++98	err=18,22	syn=
+src/test/cxx/sema/gram/temp.expl.spec-replaces-class-scope.cpp	-std=c++17	err=	syn=
 src/test/cxx/sema/gram/temp.expl.spec-template-headers-of-member-templates.cpp	-std=c++98	err=16,17,20	syn=
 src/test/cxx/sema/gram/temp.expl.spec-template-id-declarator-without-template-head.cpp	-std=c++98 -Wno-c++14-extensions	err=5,7	syn=
 src/test/cxx/sema/gram/temp.expl.spec-variable-array.cpp	-std=c++98 -Wno-c++14-extensions -Wno-c++11-extensions	err=	syn=
@@ -4900,6 +4911,7 @@ src/test/cxx/sema/gram/temp.inst-member-after-ill-formed-member.cpp	-std=c++98	e
 src/test/cxx/sema/gram/temp.inst-member-of-defining-class-argument.cpp	-std=c++20	err=	syn=
 src/test/cxx/sema/gram/temp.inst-nested-member-class-deferred.cpp	-std=c++98	err=9,15	syn=	inst=15
 src/test/cxx/sema/gram/temp.inst-operator-on-ill-formed-specialization.cpp	-std=c++98	err=6,10,13	syn=	inst=10,13
+src/test/cxx/sema/gram/temp.inst-recovered-member-error.cpp	-std=c++17	err=7,9	syn=
 src/test/cxx/sema/gram/temp.inst-scoped-member-enum.cpp	-std=c++17	err=10,21,26,37	syn=	inst=26
 src/test/cxx/sema/gram/temp.inst-type-conversion-to-ill-formed-specialization-in-instantiation.cpp	-std=c++98	err=5,8	syn=	inst=8
 src/test/cxx/sema/gram/temp.inst-type-conversion-to-ill-formed-specialization.cpp	-std=c++98	err=5,8	syn=	inst=8
@@ -4939,6 +4951,7 @@ src/test/cxx/sema/gram/temp.res.non-dependent-error.cpp	-std=c++20	err=5,7,9	syn
 src/test/cxx/sema/gram/temp.spec-explicit-access.cpp	-std=c++20	err=13,15	syn=
 src/test/cxx/sema/gram/temp.static-member-variable-array.cpp	-std=c++98 -Wno-c++14-extensions -Wno-c++11-extensions	err=	syn=
 src/test/cxx/sema/gram/temp.static.member-variable-template-outside.cpp	-std=c++20	err=	syn=
+src/test/cxx/sema/gram/temp.variadic-extension-still-declares.cpp	-std=c++98 -pedantic-errors	err=3,5	syn=
 src/test/cxx/sema/gram/temp.variadic-pack-not-last.cpp	-std=c++20	err=	syn=
 src/test/cxx/sema/gram/temp.variadic.empty-fold.ill-formed.cpp	-std=c++20	err=3,4	syn=	inst=4
 src/test/cxx/sema/gram/type-traits-arrays.cpp	-std=c++20	err=	syn=

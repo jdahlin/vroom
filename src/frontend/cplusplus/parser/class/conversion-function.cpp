@@ -41,11 +41,18 @@ NodeIndex Parser::conversion_type_id()
     TokenIndex first = position;
     DeclSpecifierFacts specifiers;
     specifiers.type_specifier_seq = true;
+    specifiers.definitions_parsed = true;
     /* CWG2413: a conversion-type-id is a type-id-only context (C++20,
        with [temp.res]/5) */
     specifiers.implicit_typename =
         tokens.files.behavior.has(LanguageFeature::ImplicitTypename);
-    decl_specifier_seq(specifiers, true);
+    {
+        /* [basic.lookup.unqual]/8: the names of A::operator DV's
+           conversion-type-id are looked up in A, which the parser does not:
+           in a type-only context one it does not know is a type's */
+        ScopedValue<bool> as_types(unknown_names_are_types, true);
+        decl_specifier_seq(specifiers, true);
+    }
     if (failed())
         return 0;
     /* (a punctuator other than :: starts no type-specifier-seq,

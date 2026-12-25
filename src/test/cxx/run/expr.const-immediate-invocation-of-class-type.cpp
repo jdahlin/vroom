@@ -1,6 +1,5 @@
 /* [expr.const]/13: an immediate invocation of class type is its value
    (V8's consteval UniqueMapOfInstanceTypeCheck, returning std::optional). */
-/* cxx-run-symbols-differ: clang folds what vcc does not */
 template <class T> struct Opt {
     T v{}; bool has = false;
     constexpr Opt() = default;

@@ -1,0 +1,6 @@
+_Z7consume3Sub global
+_ZN3StrC2EPKc weak comdat
+_ZN3SubC2IZ4mainE3$_0EE3StrOT_ local
+_ZNO3Sub11with_suffixEi weak comdat
+_ZZ4mainENK3$_0clEv local
+main global

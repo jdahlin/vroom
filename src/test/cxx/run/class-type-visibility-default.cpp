@@ -1,4 +1,4 @@
-/* cxx-run-flags: -fvisibility=hidden -frtti */
+//% flags -fvisibility=hidden -frtti
 /* [impl.clang] type_visibility("default") (libc++abi's _LIBCXXABI_TYPE_VIS)
    on a class under -fvisibility=hidden: its virtual table and type_info
    objects are default, its member functions stay hidden. */

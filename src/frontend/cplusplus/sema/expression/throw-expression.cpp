@@ -55,12 +55,12 @@ AnalysisResult SemanticAnalysis::throw_expression(ThrowExpression n,
             /* [class.copy.elision]/3: "An implicitly movable entity ... If the expression in a throw-expression
                is an id-expression that names an implicitly movable entity ... overload resolution to select the
                constructor for the copy is first performed as if the expression were an rvalue" */
-            EntityIndex movable =
+            Optional<sema::Variable> movable =
                 implicitly_movable(first_element(n.elements(1)));
-            if (movable && movable.index() >= try_entities &&
+            if (movable && movable->index().index() >= try_entities &&
                 operand.category == ValueCategory::Lvalue &&
                 operand.type.unqualified() == object.unqualified() &&
-                declares_move_constructor(k.entity))
+                declares_move_constructor(class_of(object)))
                 operand.category = ValueCategory::Xvalue;
         } else {
             VTRY_SET(r, operand_value(n, operand));

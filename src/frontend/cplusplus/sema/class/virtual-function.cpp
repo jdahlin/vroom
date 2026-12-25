@@ -1,6 +1,6 @@
 /*
  * virtual-function.cpp: [class.virtual] virtual functions and [class.abstract]
- * abstract classes (doc/PLAN-cxx-sema.md R6).
+ * abstract classes.
  *
  * A member function is virtual when declared so or when it overrides a
  * virtual function of a base ([class.virtual]/1, /2); at the class's
@@ -19,6 +19,7 @@
  * not pure ones; no virtual operator functions, no virtual functions in
  * unions.
  */
+#include <utility>
 #include "common/attributes.h"
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
@@ -29,25 +30,27 @@ namespace cplusplus
 
 /* (CWG2553, C++23) whether explicit object member function e has the
    name and the parameters but the object's of virtual function g */
-VNOINLINE bool SemanticAnalysis::overrides_but_for_object(EntityIndex e,
-                                                          EntityIndex g) const
+VNOINLINE bool
+SemanticAnalysis::overrides_but_for_object(sema::Function e,
+                                           sema::Function g) const
 {
     const Entity &gx = entity_table[g];
     const struct Type &gt = type_table[gx.type.unqualified()];
-    const struct Type &et = type_table[entity_table[e].type.unqualified()];
-    bool same = gx.name == entity_table[e].name &&
+    const sema::FunctionType et = signature(e);
+    bool same = gx.name == e.name() &&
                 gx.special == Entity::SpecialMember::None &&
-                gt.parameter_count + 1 == et.parameter_count &&
-                gt.variadic == et.variadic;
+                gt.parameter_count + 1 == et.parameter_count() &&
+                gt.variadic == et.variadic();
     for (uint32_t p = 0; same && p < gt.parameter_count; p++)
         same = type_table.parameters(gx.type.unqualified())[p] ==
-               type_table.parameters(entity_table[e].type.unqualified())[p + 1];
+               signature(e).parameters()[p + 1];
     return same;
 }
 
 /* [class.virtual]/2: whether member function e has the name,
    parameter-type-list and cv-qualification of virtual function g */
-bool SemanticAnalysis::overrides_function(EntityIndex e, EntityIndex g) const
+bool SemanticAnalysis::overrides_function(sema::Function e,
+                                          sema::Function g) const
 {
     const Entity &gx = entity_table[g];
     /* [class.virtual]/7: "Even though destructors are not inherited, a
@@ -61,13 +64,11 @@ bool SemanticAnalysis::overrides_function(EntityIndex e, EntityIndex g) const
     if (gx.conversion_function != entity_table[e].conversion_function)
         return false;
     if (gx.conversion_function &&
-        type_table[gx.type.unqualified()].operand !=
-            type_table[entity_table[e].type.unqualified()].operand)
+        type_table[gx.type.unqualified()].operand != signature(e).result())
         return false;
-    return gx.name == entity_table[e].name &&
-           gx.same_qualifiers(entity_table[e]) &&
+    return gx.name == e.name() && gx.same_qualifiers(entity_table[e]) &&
            same_parameters(type_table, gx.type.unqualified(),
-                           entity_table[e].type.unqualified());
+                           e.type().unqualified());
 }
 
 /*
@@ -76,29 +77,31 @@ bool SemanticAnalysis::overrides_function(EntityIndex e, EntityIndex g) const
  * from both could make the parameter of its implicit assignment operator.
  */
 bool SemanticAnalysis::virtual_assignment_may_be_overridden_implicitly(
-    EntityIndex c, EntityIndex e) const
+    sema::Class c, sema::Function e) const
 {
-    CheckedSpan<const QualifiedType> p =
-        type_table.parameters(entity_table[e].type.unqualified());
-    Optional<sema::Class> cls = as_class(c);
+    CheckedSpan<const QualifiedType> p = signature(e).parameters();
+    Optional<sema::Class> cls = c.if_declared();
     if (!cls)
         return false;
+    bool unrelated = false;
     for (QualifiedType parameter : p) {
         Optional<sema::Class> of = as_class(referenced_type(parameter));
-        if (of && of.value() != cls.value() && !cls->derives_from(of.value()))
-            return true;
+        unrelated =
+            of && of.value() != cls.value() && !cls->derives_from(of.value());
+        if (unrelated)
+            break;
     }
-    return false;
+    return unrelated;
 }
 
 /* [class.virtual]/8: whether a direct base step is accessible where the
    overrider is declared: public, or its derived class declares it or is
    a friend of the step's class */
-bool SemanticAnalysis::base_step_accessible(EntityIndex step)
+bool SemanticAnalysis::base_step_accessible(sema::Field step)
 {
-    EntityIndex c = entity_table[step].enclosing;
-    return entity_table[step].access == Access::Public ||
-           current_class() == c || in_friend_of(c);
+    sema::Scope c = scope_at(step.enclosing());
+    return step.access() == Access::Public || scope_of(current_class()) == c ||
+           in_friend_of(c.to_class());
 }
 
 /*
@@ -157,38 +160,37 @@ bool SemanticAnalysis::covariant_override(TypeIndex base_function,
     if (!entity_table[dt.entity].details().size &&
         !entity_table[dt.entity].defined)
         return false;
-    Optional<sema::Class> derived = as_class(dt.entity),
-                          base = as_class(bt.entity);
-    OwnedArray<EntityIndex> steps;
+    Optional<sema::Class> derived = as_class(dc), base = as_class(bc);
+    OwnedArray<sema::Field> steps;
     if (!derived || !base ||
         !single_nonvirtual_path(derived.value(), base.value()) ||
         !nonvirtual_path(derived.value(), base.value(), steps))
         return false;
     bool accessible = true;
-    for (EntityIndex step : steps) {
+    for (sema::Field step : steps) {
         /* "unambiguous and accessible": a private or protected base is not
            analysed */
-        accessible = accessible && base_step_accessible(step);
+        accessible = accessible && base_step_accessible(field_of(step));
     }
     return accessible;
 }
 
 /* the class of the pointer or reference virtual function f returns, 0 for
    another return type */
-EntityIndex SemanticAnalysis::returned_class(EntityIndex f) const
+Optional<sema::Class> SemanticAnalysis::returned_class(sema::Function f) const
 {
-    const struct Type &ft = type_table[entity_table[f].type.unqualified()];
+    const struct Type &ft = type_table[f.type().unqualified()];
     if (ft.kind != Type::Kind::Function)
-        return 0;
+        return {};
     const struct Type &r = type_table[ft.operand.unqualified()];
     if (r.kind != Type::Kind::Pointer &&
         r.kind != Type::Kind::LvalueReference &&
         r.kind != Type::Kind::RvalueReference)
-        return 0;
+        return {};
     const struct Type &k = type_table[r.operand.unqualified()];
     if (k.kind != Type::Kind::ClassType)
-        return 0;
-    return k.entity;
+        return {};
+    return class_or_none(r.operand);
 }
 
 /* the offset in class c, laid out, of its base class base, reached by
@@ -198,42 +200,62 @@ uint64_t SemanticAnalysis::base_path_offset(sema::Class c,
 {
     uint64_t at = 0;
     while (c != base) {
-        EntityIndex step = nonvirtual_step(c, base);
+        sema::Field step = nonvirtual_step(c, base).value();
         at += entity_table[step].details().offset;
-        c = class_of(base_class_of(step));
+        c = base_class_of(step);
     }
     return at;
 }
 
+/* whether an object of class c has a subobject of class k, at any depth */
+bool SemanticAnalysis::holds_subobject(sema::Class c, sema::Class k) const
+{
+    for (sema::Class base : c.base_classes())
+        if (base == k || holds_subobject(base, k))
+            return true;
+    bool holds = false;
+    for (sema::Field field : c.data_members()) {
+        const Optional<sema::Class> of = element_class(field.type());
+        holds = of && (of.value() == k || holds_subobject(of.value(), k));
+        if (holds)
+            break;
+    }
+    return holds;
+}
+
 /* A dynamic base is at offset 0 exactly when it is on the primary base
    chain ([abi:class-types] I); another one's offset is in the layout */
-Optional<bool> SemanticAnalysis::returned_at_start(EntityIndex k,
-                                                   EntityIndex base,
-                                                   EntityIndex c,
-                                                   EntityIndex primary) const
+Optional<bool>
+SemanticAnalysis::returned_at_start(Optional<sema::Class> k_class,
+                                    sema::Class base, sema::Class c,
+                                    Optional<sema::Field> primary_field) const
 {
-    if (k == base)
+    Optional<sema::Class> k = k_class;
+    Optional<sema::Field> primary = primary_field;
+    if (k && k.value() == base)
         return true;
-    if (!entity_table[base].details().dynamic) {
-        if (k == c) {
+    if (!base.dynamic()) {
+        if (k && k.value() == c) {
             /* (an empty base of a dynamic class shares its offset 0) */
-            if (empty_class(base))
+            if (empty_class(base) &&
+                !(primary &&
+                  holds_subobject(base_class_of(primary.value()), base)))
                 return true;
             return none_value;
         }
-        return base_path_offset(class_of(k), class_of(base)) == 0;
+        return base_path_offset(k.value(), base) == 0;
     }
-    while (k != base) {
-        EntityIndex step = primary;
-        if (k != c) {
-            Optional<const DynamicClass &> d = dynamic_of(k);
+    while (!k || k.value() != base) {
+        Optional<sema::Field> step = primary;
+        if (!k || k.value() != c) {
+            Optional<const DynamicClass &> d = dynamic_of(k.value());
             if (!d || d->primary_is_virtual)
                 return false;
-            step = d->primary_base;
+            step = field_or_none(d->primary_base);
         }
-        if (!step || entity_table[step].virtual_base)
+        if (!step || entity_table[step.value()].virtual_base)
             return false;
-        k = base_class_of(step);
+        k = base_class_of(step.value());
     }
     return true;
 }
@@ -245,7 +267,7 @@ Optional<bool> SemanticAnalysis::returned_at_start(EntityIndex k,
  * class"), with the virt-specifiers and pure-specifier its
  * member-declarator had (virt_override, virt_final, virt_pure).
  */
-AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
+AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, sema::Function e,
                                                 SyntaxRef declaration,
                                                 TokenIndex id,
                                                 bool virtual_specified)
@@ -257,12 +279,11 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
        (any slot of a direct base's virtual table group is one, inherited
        or not, under its first declaration's name); each function
        overridden is checked below, in every base it is in */
-    EntityIndex overridden = {};
+    Optional<sema::Function> overridden;
     /* [class.virtual]/17 holds against every function overridden */
     bool overrides_deleted = false, overrides_live = false;
-    const Entity &x = entity_table[c];
-    for (EntityIndex base_index : bases_of(x)) {
-        EntityIndex b = base_class_of(base_index);
+    for (sema::Base base_index : c.bases()) {
+        const sema::Class b = base_index.cls();
         Optional<const DynamicClass &> d = dynamic_of(b);
         if (!d)
             continue;
@@ -271,14 +292,14 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
             vtable_groups[d->first_group + d->group_count - 1];
         for (uint32_t k = first.first_slot;
              k < last.first_slot + last.slot_count; k++) {
-            EntityIndex g = vtable_slots[k];
+            sema::Function g = vtable_slots[k];
             if (entity_table[e].explicit_object) {
                 /* [class.virtual]/? (CWG2553, C++23): an explicit object
                    member function with the name and the other
                    parameters of a virtual function of a base would
                    override it were it not for its object parameter:
                    ill-formed */
-                bool same = overrides_but_for_object(e, g);
+                bool same = overrides_but_for_object(e, function_of(g));
                 if (same)
                     return ill_formed_at_token(
                         id,
@@ -287,24 +308,25 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
                         "class.virtual");
                 continue;
             }
-            if (!overrides_function(e, g))
+            if (!overrides_function(e, function_of(g)))
                 continue;
             /* (the slot's class, maybe two overrides up, may be twice
                in the overrider's though the one between is once: its
                thunk would not know which) */
-            EntityIndex returned = returned_class(e);
+            Optional<sema::Class> returned = returned_class(e);
             if (returned && vtable_returns[k] &&
-                base_subobjects(returned, vtable_returns[k]) > 1)
+                base_subobjects(returned.value(),
+                                declared_of(vtable_returns[k].value())) > 1)
                 return not_supported_because(
                     declaration, "class.virtual",
                     "a covariant return whose class has an overridden "
                     "function's twice");
-            if (declared_deleted(g))
+            if (function_of(g).deleted_as_declared())
                 overrides_deleted = true;
             else
                 overrides_live = true;
-            if (overridden && overridden != g &&
-                entity_table[g].type != entity_table[overridden].type)
+            if (overridden && overridden.value() != g &&
+                entity_table[g].type != entity_table[overridden.value()].type)
                 return not_supported_because(
                     declaration, "class.virtual",
                     "an override of functions of different types in several "
@@ -321,8 +343,8 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
     if ((entity_table[e].operator_function &&
          entity_table[e].details().implemented ==
              PreprocessingOpOrPunc::EqualEqual &&
-         declared_defaulted(e)) ||
-        entity_table[c].union_)
+         e.defaulted_as_declared()) ||
+        c.is_union())
         /* a defaulted virtual operator==, which a defaulted operator<=>
            declares again ([class.compare.default]/4), [class.union]/2's "A
            union shall not have virtual functions": not analysed (a
@@ -359,49 +381,42 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
     }
     /* [expr.const]/5: a constexpr virtual function of a local class, whose
        calls and destructions constant evaluation does not diagnose yet */
-    if (is_local_class(c) && entity_table[e].constexpr_)
+    if (is_local_class(c) && e.constexpr_function())
         return not_supported_because(
             declaration, "class.virtual",
             "a constexpr virtual function of a local class");
     if (overridden) {
-        const Entity &g = entity_table[overridden];
+        /* [class.virtual]/8: a covariant return type's class is complete,
+           so a specialization in it is instantiated here */
+        if (Optional<sema::Class> covariant = returned_class(e)) {
+            /* (an identical return type needs no completion) */
+            Optional<sema::Class> same =
+                returned_class(function_of(overridden.value()));
+            bool identical =
+                same && scope_of(same.value()) == scope_of(covariant.value());
+            if (!identical)
+                (void)require_complete(
+                    entity_table[scope_of(covariant.value())].type);
+        }
+        const Entity &g = entity_table[overridden.value()];
         /* [class.virtual]/8: "The return type of an overriding function
            shall be either identical to the return type of the overridden
            function or covariant" */
         /* [except.spec]/8: the overrider may add noexcept, which is no
            part of the return type */
         bool stricter =
-            g.type != entity_table[e].type &&
+            g.type != e.type() &&
             function_pointer_convertible(
-                QualifiedType::make(type_table.pointer_to(entity_table[e].type),
-                                    cv_none),
+                QualifiedType::make(type_table.pointer_to(e.type()), cv_none),
                 QualifiedType::make(type_table.pointer_to(g.type), cv_none));
-        if (g.type != entity_table[e].type && !stricter &&
-            !covariant_override(g.type.unqualified(),
-                                entity_table[e].type.unqualified())) {
+        if (g.type != e.type() && !stricter &&
+            !covariant_override(g.type.unqualified(), e.type().unqualified())) {
             const struct Type &gt = type_table[g.type.unqualified()];
-            const struct Type &et =
-                type_table[entity_table[e].type.unqualified()];
+            const struct Type &et = type_table[e.type().unqualified()];
             if (gt.kind == Type::Kind::Function &&
                 et.kind == Type::Kind::Function && gt.operand != et.operand) {
                 const struct Type &br = type_table[gt.operand.unqualified()];
                 const struct Type &dr = type_table[et.operand.unqualified()];
-                auto simple = [](Type::Kind k) {
-                    return k == Type::Kind::Fundamental ||
-                           k == Type::Kind::Enumeration ||
-                           k == Type::Kind::ClassType;
-                };
-                /* "both are pointers to classes, both are lvalue
-                   references to classes, or both are rvalue references to
-                   classes": a return type that is neither, differing */
-                if (simple(br.kind) || simple(dr.kind))
-                    return ill_formed_at_token(
-                        id,
-                        "the return type of an overriding function shall be "
-                        "either identical to the return type of the "
-                        "overridden function or covariant with the classes "
-                        "of the functions",
-                        "class.virtual");
                 /* "the class type in the return type of D::f shall be
                    complete at the point of declaration of D::f or shall be
                    the class type D" */
@@ -438,14 +453,14 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
                 if (bp.kind == dp.kind && bp.kind == Type::Kind::Pointer) {
                     Optional<sema::Class> bc = as_class(bp.operand),
                                           dc = as_class(dp.operand);
-                    OwnedArray<EntityIndex> steps;
+                    OwnedArray<sema::Field> steps;
                     if (bc && dc && bc.value() != dc.value() &&
                         single_nonvirtual_path(dc.value(), bc.value()) &&
                         nonvirtual_path(dc.value(), bc.value(), steps)) {
                         bool accessible = true;
-                        for (EntityIndex step : steps)
-                            accessible =
-                                accessible && base_step_accessible(step);
+                        for (sema::Field step : steps)
+                            accessible = accessible &&
+                                         base_step_accessible(field_of(step));
                         if (!accessible)
                             return ill_formed_at_token(
                                 id,
@@ -457,8 +472,9 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
                     }
                 }
             }
-            Optional<sema::Class> derived = as_class(returned_class(e)),
-                                  base = as_class(returned_class(overridden));
+            Optional<sema::Class> derived = returned_class(e),
+                                  base = returned_class(
+                                      function_of(overridden.value()));
             if (derived && base && derived->derives_from(base.value()) &&
                 !nonvirtual_subobjects(derived.value(), base.value()))
                 return not_supported_because(
@@ -469,17 +485,31 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
             if (gt.kind == Type::Kind::Function &&
                 et.kind == Type::Kind::Function &&
                 !depends_on_template_parameter(g.type) &&
-                !depends_on_template_parameter(entity_table[e].type))
-                return ill_formed_at_token(
-                    id,
+                !depends_on_template_parameter(e.type())) {
+                const struct Type &overrider =
+                    type_table[e.type().unqualified()];
+                /* [impl.clang] clang reports it and keeps the override; not
+                   with a pointer or reference, whose thunk has no class */
+                const char *rule =
                     "the return type of an overriding function shall be "
                     "either identical to the return type of the overridden "
-                    "function or covariant with the classes of the functions",
-                    "class.virtual");
-            return not_supported_because(
-                declaration, "class.virtual",
-                "an override with another return type that is not an accepted "
-                "covariant return");
+                    "function or covariant with the classes of the functions";
+                Type::Kind to =
+                    type_table[overrider.operand.unqualified()].kind;
+                if (to != Type::Kind::Fundamental &&
+                    to != Type::Kind::Enumeration &&
+                    to != Type::Kind::ClassType)
+                    return ill_formed_at_token(id, rule, "class.virtual");
+                AnalysisResult checked =
+                    access_error(id, rule, "class.virtual");
+                if (checked != AnalysisResult::WellFormed)
+                    return checked;
+            } else {
+                return not_supported_because(
+                    declaration, "class.virtual",
+                    "an override with another return type that is not an "
+                    "accepted covariant return");
+            }
         }
         /* [class.virtual]/4: "If a virtual function f in some class B is
            marked with the virt-specifier final and in a class D derived
@@ -522,7 +552,7 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
            definition.  Likewise, a function that does not have a deleted
            definition shall not override a function with a deleted
            definition."  ([impl.clang] the class is complete all the same) */
-        bool own_deleted = declared_deleted(e);
+        bool own_deleted = e.deleted_as_declared();
         if (declaration.is(SyntaxKind::FunctionDefinition) &&
             declaration.function_definition().function_body().deleted())
             own_deleted = true;
@@ -553,7 +583,7 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
                                    "of a virtual function",
                                    "class.mem");
     }
-    if (entity_table[e].deleted)
+    if (e.deleted())
         return not_supported_because(
             declaration, "class.virtual",
             "a deleted virtual function that overrides nothing");
@@ -575,25 +605,25 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
  * bases' groups for v (other than v itself); v's own function if none
  * overrides it, ambiguous when two bases have different overriders.
  */
-EntityIndex SemanticAnalysis::virtual_base_overrider(sema::Class c,
-                                                     sema::Class v,
-                                                     const VtableGroup &bg,
-                                                     uint32_t k,
-                                                     bool &ambiguous) const
+sema::Function SemanticAnalysis::virtual_base_overrider(sema::Class c,
+                                                        sema::Class v,
+                                                        const VtableGroup &bg,
+                                                        uint32_t k,
+                                                        bool &ambiguous) const
 {
-    EntityIndex own = vtable_slots[bg.first_slot + k];
-    EntityIndex found = own;
+    sema::Function own = vtable_slots[bg.first_slot + k];
+    sema::Function found = own;
     for (sema::Class b : c.base_classes()) {
-        Optional<const DynamicClass &> bd = dynamic_of(b.index());
+        Optional<const DynamicClass &> bd = dynamic_of(b);
         if (b == v || !bd)
             continue;
         for (const VtableGroup &h :
              vtable_groups.run(bd->first_group, bd->group_count)) {
-            if (h.in_virtual_base != v.index() ||
+            if (h.in_virtual_base != Optional<sema::Class>(v) ||
                 h.offset_in_virtual != bg.offset ||
                 h.subobject_class != bg.subobject_class)
                 continue;
-            EntityIndex f = vtable_slots[h.first_slot + k];
+            sema::Function f = vtable_slots[h.first_slot + k];
             if (f == own || f == found)
                 continue;
             if (found != own)
@@ -606,26 +636,26 @@ EntityIndex SemanticAnalysis::virtual_base_overrider(sema::Class c,
 
 /* [abi:class-types] I: the primary base, "the first non-virtual dynamic
    base class" (its subobject), 0 if none */
-EntityIndex SemanticAnalysis::primary_base_choice(sema::Class c) const
+Optional<sema::Field> SemanticAnalysis::primary_base_choice(sema::Class c) const
 {
-    for (EntityIndex specifier : c.bases()) {
+    for (sema::Base specifier : c.bases()) {
         if (entity_table[specifier].virtual_base)
             continue;
-        Optional<sema::Class> base = as_class(base_class_of(specifier));
+        Optional<sema::Class> base = base_class_of(specifier).if_declared();
         if (base && base->dynamic())
-            return specifier;
+            return field_of(specifier);
     }
-    return 0;
+    return {};
 }
 
 bool SemanticAnalysis::primary_chain_has(sema::Class k, sema::Class v) const
 {
     Optional<sema::Class> at = k;
     while (at) {
-        Optional<const DynamicClass &> d = dynamic_of(at->index());
+        Optional<const DynamicClass &> d = dynamic_of(class_of(at->index()));
         if (!d || !d->primary_base)
             return false;
-        at = as_class(base_class_of(d->primary_base));
+        at = base_class_of(d->primary_base).if_declared();
         if (d->primary_is_virtual && at && at.value() == v)
             return true;
     }
@@ -645,7 +675,7 @@ bool SemanticAnalysis::primary_chain_has(sema::Class k, sema::Class v) const
  * [abi:vague-vtable]: the key function is "the first non-pure virtual
  * function that is not inline at the point of class definition".
  */
-AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
+AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
                                                       SyntaxRef n)
 {
     /* (reads through the const table: a non-const access to a prefix's
@@ -654,8 +684,8 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
     /* a copy: declare_implicit below adds an entity, which may move
        entity_table's (its bases, members and type, read here, stay) */
     const Entity x = entity_table[c];
-    const sema::Class cls = class_of(c);
-    EntityIndex primary = primary_base_choice(cls);
+    const sema::Class cls = c;
+    Optional<sema::Field> primary = primary_base_choice(cls);
     /* [abi:class-types] I: without a non-virtual dynamic base, "a nearly
        empty virtual base class" (one with nothing but its virtual table
        pointer) is the primary base, the first in inheritance graph order,
@@ -699,7 +729,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
     /* the virtual bases allocated with the primary base chain */
     Optional<sema::Class> primary_class;
     if (primary)
-        primary_class = as_class(base_class_of(primary));
+        primary_class = base_class_of(primary.value()).if_declared();
     auto allocated_with_primary = [&](sema::Class v) {
         return primary_class &&
                ((primary_virtual && primary_class.value() == v) ||
@@ -709,15 +739,18 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
        a non-virtual base's primary chain is allocated with that base (an
        indirect primary base): it has no virtual table of its own in c's */
     auto primary_of_nonvirtual_base = [&](sema::Class v) {
-        for (EntityIndex specifier : bases_of(x)) {
-            if (entities[specifier].virtual_base)
+        for (sema::Base specifier : c.bases()) {
+            if (specifier.is_virtual())
                 continue;
-            EntityIndex k = base_class_of(specifier);
-            for (Optional<const DynamicClass &> bd = dynamic_of(k);
-                 bd && bd->primary_base; bd = dynamic_of(k)) {
-                EntityIndex next = type_table[entity_table[bd->primary_base]
-                                                  .type.unqualified()]
-                                       .entity;
+            sema::Scope k = scope_at(specifier.cls());
+            for (Optional<const DynamicClass &> bd =
+                     dynamic_of(k.as_class().value());
+                 bd && bd->primary_base;
+                 bd = dynamic_of(k.as_class().value())) {
+                const sema::Class next =
+                    class_of(type_table[entity_table[bd->primary_base]
+                                            .type.unqualified()]
+                                 .entity);
                 if (bd->primary_is_virtual && next == v.index())
                     return true;
                 k = next;
@@ -728,7 +761,8 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
     /* [abi:definitions]: a dynamic class "requires a virtual table pointer
        (because it or its bases have one or more virtual member functions
        or virtual base classes)" */
-    bool any = primary != 0 || entity_table[c].details().virtual_base_count;
+    bool any =
+        primary.has_value() || entity_table[c].details().virtual_base_count;
     for (const DeclaredVirtual &v : declared_virtuals)
         if (v.c == c)
             any = true;
@@ -738,24 +772,23 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
        destructor, its destructor (whether user- or implicitly-declared)
        is virtual": the implicit one declared here, before the virtual
        table that has it ([class.dtor]/4) */
-    EntityIndex written = entity_table[c].details().destructor;
-    if (!written ||
-        (entity_table[written].implicit && !entity_table[written].virtual_)) {
+    Optional<sema::Function> written = c.destructor();
+    if (!written || (entity_table[written.value()].implicit &&
+                     !entity_table[written.value()].virtual_)) {
         bool virtual_destructor = false;
-        for (EntityIndex base_index : bases_of(x)) {
-            EntityIndex b = base_class_of(base_index);
-            EntityIndex bd = entity_table[b].details().destructor;
-            if (bd && entity_table[bd].virtual_)
-                virtual_destructor = true;
+        for (sema::Base base_index : c.bases()) {
+            const sema::Class b = base_index.cls();
+            Optional<sema::Function> bd = b.destructor();
+            virtual_destructor |= bd && entity_table[bd.value()].virtual_;
         }
         if (virtual_destructor) {
-            EntityIndex e = written;
+            Optional<sema::Function> e = written;
             if (!e)
                 e = declare_implicit(c, ImplicitMember::Destructor);
-            entity_table[e].virtual_ = true;
+            entity_table[e.value()].virtual_ = true;
             DeclaredVirtual v;
             v.c = c;
-            v.f = e;
+            v.f = e.value();
             v.declaration = n;
             declared_virtuals.append(v);
         }
@@ -765,21 +798,23 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
        slots point at __cxa_deleted_virtual ([abi:pure-virtual]) */
     /* (C++03 has no deleted functions: the implicit destructor's
        definition destroys no element of a zero-length array) */
-    OwnedArray<EntityIndex> classes;
+    OwnedArray<sema::Class> classes;
     subobject_classes(
         c, classes,
         tokens.files.behavior.has(LanguageFeature::RvalueReferences));
-    for (EntityIndex k : classes) {
-        EntityIndex kd = entities[k].details().destructor;
+    for (sema::Class k : classes) {
+        Optional<sema::Function> kd =
+            function_or_none(entities[k].details().destructor);
         if (!(subobject_destructor_inaccessible(c, k) ||
-              (kd && entities[kd].deleted)))
+              (kd && entities[kd.value()].deleted)))
             continue;
-        EntityIndex own = entity_table[c].details().destructor;
+        Optional<sema::Function> own = c.destructor();
         /* (a user-provided destructor's subobject destructions are checked
            where it is defined, [class.dtor]/13) */
-        if (own && !entity_table[own].implicit && !declared_defaulted(own))
+        if (own && !entity_table[own.value()].implicit &&
+            !own.value().defaulted_as_declared())
             continue;
-        if (own && !entity_table[own].implicit)
+        if (own && !entity_table[own.value()].implicit)
             return not_supported_because(
                 n, "class.dtor",
                 "a subobject's destructor is deleted or inaccessible (the "
@@ -787,7 +822,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
         /* C++03 has no deleted functions: [impl.clang] a virtual implicit
            destructor is defined with the class (its virtual table), whose
            definition is ill-formed, the class complete all the same */
-        if (own && entity_table[own].virtual_ &&
+        if (own && entity_table[own.value()].virtual_ &&
             !tokens.files.behavior.has(LanguageFeature::RvalueReferences)) {
             /* (an instantiated class's: reported where its destructor is
                first used, require_destructor_definition; nothing is
@@ -814,13 +849,13 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
             /* (the functions it overrides are its direct bases'
                destructors, [class.virtual]/2: an indirect base's is
                overridden through them) */
-            for (EntityIndex base : bases_of(c)) {
-                EntityIndex bd =
-                    entity_table[base_class_of(base)].details().destructor;
+            for (sema::Base base : c.bases()) {
+                Optional<sema::Function> bd = function_or_none(
+                    entity_table[base.cls()].details().destructor);
                 /* ([impl.clang] the class is complete all the same: its
                    later uses are analysed) */
-                if (bd && entity_table[bd].virtual_ &&
-                    !entity_table[bd].deleted && instantiation_depth)
+                if (bd && entity_table[bd.value()].virtual_ &&
+                    !entity_table[bd.value()].deleted && instantiation_depth)
                     return ill_formed(n,
                                       "a function with a deleted "
                                       "definition shall not override a "
@@ -841,9 +876,9 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
         }
         break;
     }
-    EntityIndex destructor = entities[c].details().destructor;
+    Optional<sema::Function> destructor = c.destructor();
     DynamicClass d;
-    d.primary_base = primary;
+    d.primary_base = index_of(primary);
     d.primary_is_virtual = primary_virtual;
     d.first_slot = vtable_slots.size();
     d.first_group = vtable_groups.size();
@@ -860,7 +895,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
        overrides none of the primary base's functions */
     Optional<const DynamicClass &> pd;
     if (primary) {
-        EntityIndex b = base_class_of(primary);
+        const sema::Class b = base_class_of(primary.value());
         pd = dynamic_of(b);
         for (uint32_t k = 0; k < pd->slot_count; k++)
             copy(pd->first_slot + k);
@@ -874,7 +909,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
         uint32_t first = ~0u, last = ~0u;
         for (uint32_t k = 0; k < d.slot_count; k++) {
             uint32_t s = d.first_slot + k;
-            if (!overrides_function(v.f, vtable_slots[s]))
+            if (!overrides_function(v.f, function_of(vtable_slots[s])))
                 continue;
             vtable_slots[s] = v.f;
             vtable_adjustments[s] = 0;
@@ -883,15 +918,16 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
                 first = k;
             last = k;
         }
-        EntityIndex returned = returned_class(v.f);
+        Optional<sema::Class> returned = returned_class(v.f);
         if (last != ~0u) {
             uint32_t use = first;
             if (entity_table[v.f].special != Entity::SpecialMember::Destructor)
                 use = last;
-            EntityIndex expected = vtable_returns[d.first_slot + use];
+            Optional<sema::Class> expected = vtable_returns[d.first_slot + use];
             Optional<bool> unchanged = true;
             if (returned && expected)
-                unchanged = returned_at_start(returned, expected, c, primary);
+                unchanged = returned_at_start(returned.value(),
+                                              expected.value(), c, primary);
             if (!unchanged)
                 return not_supported_because(
                     v.declaration, "class.virtual",
@@ -946,9 +982,9 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
     for (sema::Class v : virtual_order) {
         bool seen = false;
         for (uint32_t k = d.first_vbase_entry; k < vbase_entries.size(); k++)
-            seen = seen || vbase_entries[k] == v.index();
+            seen = seen || vbase_entries[k] == v;
         if (!seen)
-            vbase_entries.append(v.index());
+            vbase_entries.append(v);
     }
     d.vbase_entry_count = vbase_entries.size() - d.first_vbase_entry;
     /* then the secondary virtual tables: the primary base's own secondary
@@ -958,7 +994,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
     /* the groups of a base's virtual table group that are not in one of
        its virtual bases (each virtual base's are the class's own, after
        the others) */
-    auto secondary = [&](EntityIndex base, EntityIndex virtual_class,
+    auto secondary = [&](auto base, Optional<sema::Class> virtual_class,
                          const DynamicClass &bd, uint32_t from) {
         for (uint32_t g = from; g < bd.group_count; g++) {
             /* a copy: vtable_groups grows below */
@@ -974,13 +1010,13 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
             group.virtual_primary = virtual_class && g == 0;
             for (uint32_t k = 0; k < bg.slot_count; k++) {
                 copy(bg.first_slot + k);
-                EntityIndex own = vtable_slots.back();
+                sema::Function own = vtable_slots.back();
                 bool ambiguous = false;
                 if (virtual_class) {
                     /* [class.virtual]/2: the final overrider another base
                        of c has for the virtual base's function */
                     vtable_slots.back() = virtual_base_overrider(
-                        cls, class_of(virtual_class), bg, k, ambiguous);
+                        cls, virtual_class.value(), bg, k, ambiguous);
                 }
                 for (const DeclaredVirtual &v : declared_virtuals)
                     if (v.c == c && overrides_function(v.f, own)) {
@@ -1011,21 +1047,21 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
         }
     };
     if (pd)
-        secondary(primary, {}, *pd, 1);
-    for (EntityIndex base : bases_of(x)) {
-        if (base == primary || entities[base].virtual_base)
+        secondary(primary.value(), {}, *pd, 1);
+    for (sema::Base base : c.bases()) {
+        if ((primary && field_of(base) == primary.value()) || base.is_virtual())
             continue;
-        Optional<const DynamicClass &> bd = dynamic_of(base_class_of(base));
+        Optional<const DynamicClass &> bd = dynamic_of(base.cls());
         if (bd)
             secondary(base, {}, *bd, 0);
     }
     /* [abi:vtable-construction] category 3: then a virtual table for each
        dynamic virtual base, in inheritance graph order */
     for (sema::Class v : virtual_order) {
-        Optional<const DynamicClass &> vd = dynamic_of(v.index());
+        Optional<const DynamicClass &> vd = dynamic_of(v);
         /* the primary virtual base's table is the class's own */
         if (vd && !allocated_with_primary(v) && !primary_of_nonvirtual_base(v))
-            secondary(virtual_base_of(cls, v), v.index(), *vd, 0);
+            secondary(virtual_base_of(cls, v).value(), v, *vd, 0);
     }
     d.group_count = vtable_groups.size() - d.first_group;
     /* [class.virtual]/2: "In a derived class, if a virtual member function
@@ -1034,18 +1070,18 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
        base class subobjects of c that override its function, less those
        another of them has as a base class subobject (dominance), shall be
        one (c's own overrider decides it) */
-    auto declares_overrider = [&](EntityIndex k, EntityIndex g) {
+    auto declares_overrider = [&](sema::Scope k, sema::Function g) {
         for (const DeclaredVirtual &v : declared_virtuals)
             if (v.c == k && (v.f == g || overrides_function(v.f, g)))
-                return v.f;
-        return EntityIndex{};
+                return true;
+        return false;
     };
     OwnedArray<SubobjectNode> graph;
     OwnedArray<uint32_t> graph_edges;
     if (!virtual_order.empty())
         subobject_graph(c, graph, graph_edges);
     for (sema::Class virtual_base : virtual_order) {
-        EntityIndex v = virtual_base.index();
+        sema::Scope v = scope_at(virtual_base.index());
         for (const DeclaredVirtual &dv : declared_virtuals) {
             if (dv.c != v || declares_overrider(c, dv.f))
                 continue;
@@ -1102,9 +1138,12 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
         AnalysisResult dr = AnalysisResult::WellFormed;
         {
             DiagnosticsSuppressedIf hush(diagnostics, !dtor_defined);
+            Optional<sema::Declared> deallocation_out =
+                declared_or_none(d.deallocation);
             dr = usual_deallocation(
                 n, c, {Deallocation::ClassComplete, Deallocation::AtDefinition},
-                d.deallocation, d.deallocation_sized);
+                deallocation_out, d.deallocation_sized);
+            d.deallocation = index_of(deallocation_out);
         }
         /* (before C++11, no usual deallocation function, reported: clang
            [impl.clang] goes on with the class, which stays declared and
@@ -1125,8 +1164,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
         if (dr == AnalysisResult::IllFormed && dtor_defined &&
             tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
             unsupported.size() == unsupported_before &&
-            entity_table[destructor].implicit &&
-            !bases_of(entity_table[c]).empty()) {
+            entity_table[destructor].implicit && !c.bases().empty()) {
             record_recovered_error();
             entity_table[destructor].deleted = true;
             implicit_destructor_errors.append(c);
@@ -1178,15 +1216,17 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
            function's parameter or return type): [basic.def]/5 and
            [class.abstract]/3, which clang applies at the closing } */
         TypeIndex self = x.type.unqualified();
-        for (EntityIndex e = c + 1; e.index() < entity_table.size(); e++) {
-            const Entity &m = entities[e];
+        const EntityMark after_class = entity_mark_after(c);
+        for (uint32_t created = 0;
+             created < entities_created_since(after_class); created++) {
+            const Entity &m = std::as_const(
+                entity_table)[entity_created_since(after_class, created)];
             if (m.enclosing != c)
                 continue;
             const struct Type &t = type_table[m.type.unqualified()];
             if (m.kind == Entity::Kind::Variable && !m.nonstatic_member) {
                 QualifiedType u = m.type;
-                while (type_table[u.unqualified()].kind == Type::Kind::Array)
-                    u = type_table[u.unqualified()].operand;
+                u = element_type(u);
                 if (u.unqualified() == self)
                     return ill_formed(n,
                                       "a static data member of the class's "
@@ -1213,7 +1253,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
         }
     }
     dynamic_classes.append(d);
-    dynamic_marks.resize_zeroed(c.index() + 1);
+    dynamic_marks.resize_zeroed(c.index().index() + 1);
     dynamic_marks[c] = 1;
     entity_table.set(entity_table[c], &EntityDetails::dynamic,
                      dynamic_classes.size());
@@ -1229,7 +1269,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
  */
 void SemanticAnalysis::dynamic_class_offsets(sema::Class c)
 {
-    Optional<const DynamicClass &> d = dynamic_of(c.index());
+    Optional<const DynamicClass &> d = dynamic_of(class_of(c.index()));
     if (!d)
         return;
     for (uint32_t g = d->first_group; g < d->first_group + d->group_count;
@@ -1243,16 +1283,19 @@ void SemanticAnalysis::dynamic_class_offsets(sema::Class c)
             uint32_t slot = group.first_slot + k;
             if (vtable_own[slot])
                 vtable_adjustments[slot] = -static_cast<int64_t>(group.offset);
-            EntityIndex expected = vtable_returns[slot];
+            Optional<sema::Class> expected = vtable_returns[slot];
             if (!expected)
                 continue;
-            EntityIndex returned = returned_class(vtable_slots[slot]);
+            Optional<sema::Class> returned =
+                returned_class(function_of(vtable_slots[slot]));
             /* (the same class needs none, whether it was analysed or not) */
             vtable_return_adjustments[slot] = 0;
-            if (returned == expected)
+            /* (an override recovered after a return type error returns no
+               class: nothing to adjust) */
+            if (!returned || returned == expected)
                 continue;
             vtable_return_adjustments[slot] = static_cast<int64_t>(
-                base_path_offset(class_of(returned), class_of(expected)));
+                base_path_offset(returned.value(), expected->to_class()));
         }
     }
 }
@@ -1260,10 +1303,10 @@ void SemanticAnalysis::dynamic_class_offsets(sema::Class c)
 /* [class.abstract]/2: whether t is (an array of) an abstract class */
 bool SemanticAnalysis::abstract_class(QualifiedType t) const
 {
-    EntityIndex k = element_class(t);
+    Optional<sema::Class> k = element_class(t);
     if (!k)
         return false;
-    Optional<const DynamicClass &> d = dynamic_of(k);
+    Optional<const DynamicClass &> d = dynamic_of(k.value());
     return d && d->abstract;
 }
 
@@ -1276,10 +1319,10 @@ bool SemanticAnalysis::abstract_class(QualifiedType t) const
  * bases are constructed, before the members.  The statement that does,
  * 0 when class c is not dynamic.
  */
-SemanticIndex SemanticAnalysis::vtable_pointer_store(EntityIndex c,
+SemanticIndex SemanticAnalysis::vtable_pointer_store(sema::Class c,
                                                      TokenIndex at)
 {
-    if (!entity_table[c].details().dynamic)
+    if (!c.dynamic())
         return {};
     ExpressionMeaning self;
     if (this_pointer(at, self) != AnalysisResult::WellFormed)
@@ -1302,17 +1345,21 @@ SemanticIndex SemanticAnalysis::vtable_pointer_store(EntityIndex c,
  * and every virtual function of a class template's specialization that
  * nothing else needs.
  */
-bool SemanticAnalysis::destructor_vtable_store_unneeded(EntityIndex c)
+bool SemanticAnalysis::destructor_vtable_store_unneeded(sema::Class c)
 {
     const Entity &x = entity_table[c];
     if (x.final_)
         return true;
-    for (EntityIndex member : class_of(c).data_members()) {
-        EntityIndex k = element_class(entity_table[member].type);
-        if (k && entity_table[k].kind == Entity::Kind::ClassType && destroys(k))
-            return false;
+    bool destroyed = false;
+    for (sema::Field field : c.data_members()) {
+        Optional<sema::Class> k = element_class(field.type());
+        destroyed = k &&
+                    entity_table[k.value()].kind == Entity::Kind::ClassType &&
+                    destroys(k.value());
+        if (destroyed)
+            break;
     }
-    return true;
+    return !destroyed;
 }
 
 } // namespace cplusplus

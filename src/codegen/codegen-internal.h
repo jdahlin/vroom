@@ -56,6 +56,7 @@
 #include "codegen/x86-stencil.h"
 #include "port/sync.h"
 #include <stdarg.h>
+#include <algorithm>
 #include <atomic>
 #include <stddef.h>
 #include <stdio.h>
@@ -89,7 +90,7 @@ namespace codegen
 /* Apple arm64 (Mach-O): '_' names, GOT for symbols outside the TU, variadic
  * arguments on the stack, va_list a char *, stack arguments packed */
 #define CODEGEN_IS_DARWIN(c) ((c)->o->target == pp::PpDarwin)
-/* the x86-64 CPU: codegen/walk/ and arch/x64/codegen/ generate the functions (PLAN-x86.md), for
+/* the x86-64 CPU: codegen/walk/ and arch/x64/codegen/ generate the functions, for
  * x86-64 Linux and Windows x64 */
 #define CODEGEN_IS_X64(c) PP_IS_X86_64((c)->o->target)
 /* Windows x64 (MinGW-w64, PLAN-win64.md): the OS branches (COFF, SEH unwind directives, the
@@ -227,6 +228,7 @@ struct CodegenCallEdge {
 struct CodegenInlineSearchState {
     uint32_t *index, *low, *stack, *calls, *next, count;
     uint8_t *on_stack;
+    bool running; /* true to one that takes the mutex: the last one failed */
 };
 
 inline constexpr auto CODEGEN_RECORD_PASS_MAX = 24;
@@ -379,7 +381,10 @@ struct CodegenDebugFrame {
 struct CodegenUnit {
     cc::Context *compile_context;
     const cc::Options *options;
-    std::atomic<uint8_t> *claimed;      /* per sym: queued for emission */
+    std::atomic<uint8_t> *claimed; /* per sym: queued for emission */
+    uint32_t *
+        owned_head; /* per function: its first emit_owner'd symbol, a chain through owned_next */
+    uint32_t *owned_next;
     std::atomic<uint8_t> *strings_done; /* per string: emitted */
     std::atomic<uint8_t> *
         symbol_referenced; /* per sym: referenced (.weak/.hidden of undefined syms) */
@@ -434,6 +439,8 @@ struct CodegenUnit {
     uint32_t *queue;
     uint32_t queue_head, queue_tail;
     int busy_count, thread_count, done;
+    /* a slot left through the job's exit: the others stop */
+    std::atomic<bool> failed;
     /* output */
     port::Mutex chunk_mutex;
     CodegenChunk *chunks;
@@ -675,9 +682,9 @@ struct CodegenContext {
        needs it (an array, aggregate or address-taken local, alloca, a VLA; -all: always) */
     int64_t canary_slot;
     bool canary_needed;
-    /* the VIR returns a value the C function type has not (Apple's C++
-       constructors and destructors return this) */
-    bool returns_in_register;
+    /* arm64: the general registers the function's returns leave its result in
+       (bit r: xr), from the VIR: not every front end gives a C type */
+    uint32_t result_registers;
     bool
         discarded_scalar; /* lowering exposed an already-emitted unused scalar result */
     int64_t variadic_register_save_slot; /* variadic register save area */
@@ -727,10 +734,11 @@ struct CodegenContext {
     struct X64LoweringContext
         *x64_context; /* X86: arch/x64/codegen/ state (x64-internal.h) */
     struct VirbuildContext
-        *vir_builder; /* the VIR builder's state (codegen/vir/, PLAN-vir.md) */
+        *vir_builder; /* the VIR builder's state (codegen/vir/) */
     bool
         vir_try; /* the VIR walker runs: an error is not reported, it makes the function fall back */
     const char *vir_failure_reason;  /* ... and why (NULL: it did not fail) */
+    bool measures_inline_cost;       /* virbuild_inline_cost_measure */
     uint32_t vir_local_variable_max; /* the locals and promoted fields the VIR
                                         builder makes variables (0: its limit,
                                         VIRBUILD_LOCAL_VARIABLE_MAX) */
@@ -822,6 +830,14 @@ enum {
     CodegenLibraryMuldc3,
     CodegenLibraryDivsc3,
     CodegenLibraryDivdc3,
+    CodegenLibraryMulxc3,
+    CodegenLibraryDivxc3,
+    CodegenLibraryMultc3,
+    CodegenLibraryDivtc3,
+    CodegenLibraryAtomicLoad,
+    CodegenLibraryAtomicStore,
+    CodegenLibraryAtomicExchange,
+    CodegenLibraryAtomicCompareExchange,
     FnMain,                      /* (MinGW: main calls __main first) */
     CodegenLibraryStackChkGuard, /* -fstack-protector on arm64 (data, through the GOT) */
     CodegenLibraryStackChkFail
@@ -835,6 +851,7 @@ VPRIV bool x64_x86_shift_immediate_code(uint32_t code, uint32_t count,
                                         uint32_t *out);
 VPRIV bool x64_x86_operator_is(uint32_t code, const char *is);
 VPRIV uint32_t x64_x86_operator_code(const char *mnemonic);
+VPRIV bool x64_x86_operator_of_floats(uint32_t code);
 using X64X86Shuffle = codegen::X86Shuffle;
 
 /* ---------------- object backend: records -> machine code ---------------- */
@@ -956,7 +973,7 @@ enum {
     CodegenLvalueVariable
 };
 /* CODEGEN_LVALUE_LOCAL_REGISTER: a CODEGEN_BINDING_LOCAL_REGISTER variable, value in r (no address).
-   CODEGEN_LVALUE_VARIABLE: a variable of a virtual lowering target (PLAN-vir.md, SPEC-vir.md
+   CODEGEN_LVALUE_VARIABLE: a variable of a virtual lowering target (SPEC-vir.md
    X3), its number in lval.ref, no address.  Only that target makes one; the
    real targets treat it as an internal error. */
 
@@ -979,6 +996,15 @@ struct CodegenLvalue {
     int64_t record_offset;
     uint64_t record_size;
 };
+
+/* a member or an element `bytes` into the object at l: aligned as far as that offset keeps l's alignment */
+static inline void codegen_lvalue_advance(CodegenLvalue *l, uint64_t bytes)
+{
+    l->offset += static_cast<int64_t>(bytes);
+    if (bytes)
+        l->align =
+            static_cast<uint32_t>(std::min<uint64_t>(l->align, bytes & -bytes));
+}
 
 #define CODEGEN_LOG_CAPACITY ((size_t)1 << 28)
 
@@ -1093,33 +1119,6 @@ VPRIV bool em_sdivpow2(cc::Context *c, cc::AstQualifiedType ty, int op,
 /* opt/mulconst.c: shift for x + (x << shift), or zero to retain multiply. */
 VPRIV unsigned em_mulconst(unsigned bits, I128 rhs);
 
-/* opt/udivconst.c: unsigned32/64 reciprocal; quotient = high_bits(n*magic),
- * optional ((n-q)>>1)+q correction, then shift. compare means q=(n>=d). */
-struct EmUdivconstRecipe {
-    uint64_t divisor, magic;
-    uint8_t bits, shift;
-    bool add, compare, remainder;
-};
-VPRIV bool em_udivconst32(uint32_t divisor, bool remainder,
-                          EmUdivconstRecipe *r);
-VPRIV bool em_udivconst64(uint64_t divisor, bool remainder,
-                          EmUdivconstRecipe *r);
-VPRIV bool em_udivconst(cc::Context *c, cc::AstQualifiedType ty, int op,
-                        I128 rhs, EmUdivconstRecipe *r);
-/* opt/sdivconst.c: reciprocal for a positive divisor magnitude. Signed high
- * product, optional numerator addition, arithmetic shift, then sign correction. */
-struct EmSdivconstRecipe {
-    uint64_t divisor;
-    int64_t magic;
-    uint8_t bits, shift;
-    bool add, negative, remainder;
-};
-VPRIV bool em_sdivconst32(int32_t divisor, bool remainder,
-                          EmSdivconstRecipe *r);
-VPRIV bool em_sdivconst64(int64_t divisor, bool remainder,
-                          EmSdivconstRecipe *r);
-VPRIV bool em_sdivconst(cc::Context *c, cc::AstQualifiedType ty, int op,
-                        I128 rhs, EmSdivconstRecipe *r);
 /* opt/mulshift.c and opt/xor-not.c: machine recipes, no operand evaluation. */
 VPRIV bool em_bound_constant(cc::Context *c, uint32_t n, I128 *value);
 VPRIV int em_cmpbounds(CodegenContext *e, uint32_t n, uint32_t *operand);
@@ -1239,8 +1238,7 @@ VPRIV VFORMAT(3, 4) VNORETURN
                               ...);
 /* type.c */
 /*
- * What the back end reads of a symbol, in one place (doc/PLAN-cxx-emit.md,
- * U2c): today built from the C builder's cc::Sym, later from the unit's own
+ * What the back end reads of a symbol, in one place: today built from the C builder's cc::Sym, later from the unit's own
  * symbol table.  `index` is the canonical declaration's.  A consumer that
  * reads this and not c->syms[] moves with the table.
  */
@@ -1323,9 +1321,11 @@ inline bool symbol_defined_here(const SymbolInfo &y)
     return !codegen_symbol_is_inline_only(y);
 }
 VPRIV uint32_t codegen_symbol_canonical(const cc::Context *c, uint32_t s);
+/* cc::AstBodyFlag* of C function s: 0 without a body, and for C++, whose functions have no tree */
+VPRIV uint8_t codegen_body_flags(const cc::Context *c, uint32_t s);
 /* how many symbols the unit has: the size of every per-symbol array of the
    back end.  The one place that reads the C context's count, so a unit's
-   own symbol table replaces it in one step (doc/PLAN-cxx-emit.md U2c) */
+   own symbol table replaces it in one step */
 static inline uint32_t codegen_symbol_count(const cc::Context *c)
 {
     if (c->usyms)
@@ -1367,6 +1367,7 @@ VPRIV void a64_canary_check_emit(CodegenContext *e);
 namespace vir
 {
 struct Function;
+struct MathFunction;
 struct TargetRegisters;
 } // namespace vir
 namespace codegen
@@ -1515,6 +1516,8 @@ static inline void codegen_log_append(CodegenContext *e, uint32_t tag,
                                       uint32_t v);
 VPRIV void codegen_reference_note(CodegenContext *e, uint32_t ref);
 VPRIV void codegen_reference_claim(CodegenContext *e, uint32_t ref);
+/* the symbols emitted with function s (its static locals and their guards) */
+VPRIV void codegen_claim_owned(CodegenUnit *unit, uint32_t s);
 VPRIV int regvar_reg(cc::Context *c, uint32_t s);
 VPRIV uint32_t codegen_symbol_alignment(cc::Context *c, uint32_t s);
 VPRIV bool codegen_symbol_is_local_variable(cc::Context *c, uint32_t s);
@@ -1695,6 +1698,9 @@ VPRIV void virbuild_statistics_print(
     CodegenUnit
         *unit); /* -fvir-stats: one line of totals, one per reason (stderr) */
 VPRIV void virbuild_function_compile(CodegenContext *e, uint32_t s);
+/* the size of s once it is optimized, where that decides whether its calls are
+   inlined, into c->prebuilt_functions */
+VPRIV void virbuild_inline_cost_measure(CodegenContext *e, uint32_t s);
 VPRIV bool virbuild_allocation_check(CodegenContext *e, vir::Function *f,
                                      const vir::TargetRegisters *registers,
                                      bool returns_twice);
@@ -1747,6 +1753,9 @@ VPRIV bool codegen_inline_has_constant_argument(const CodegenUnit *unit,
                                                 uint32_t call);
 VPRIV bool virbuild_asm_is_crc32q(cc::Context *c, const AstAsmStatement *a);
 VPRIV bool codegen_statement_is_tiny(cc::Context *c, uint32_t n, bool vir);
+VPRIV const vir::MathFunction *codegen_math_function(const CodegenUnit *unit,
+                                                     const cc::Context *c,
+                                                     uint32_t index);
 VPRIV bool codegen_inline_is_candidate(CodegenUnit *unit, cc::Context *c,
                                        uint32_t s);
 /* bytes of a callee's own locals: a larger frame stays a call */

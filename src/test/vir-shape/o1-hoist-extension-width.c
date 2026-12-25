@@ -6,6 +6,7 @@
 // ROW: hoist-loop-addresses
 // LEVEL: -O1
 // STAGE: hoist-loop-addresses
+// FLAGS: -fno-hoist-loop-values
 // CHECK: header: ext.4u v\d+
 // CHECK-NEXT: header: mul v\d+, 4
 // CHECK-NEXT: header: ptradd v\d+, v\d+

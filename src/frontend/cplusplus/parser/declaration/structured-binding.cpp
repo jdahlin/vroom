@@ -55,6 +55,31 @@ bool Parser::structured_binding_follows()
            !at(PreprocessingOpOrPunc::LeftBracket, i + 1);
 }
 
+/* [impl.clang] ptr-operators between the decl-specifier-seq and the [,
+   which the analysis rejects ("declared type must be 'auto' or reference
+   to 'auto'") */
+bool Parser::structured_binding_after_pointers()
+{
+    /* (seen of the tokens for the operators * & &&: a [ after them) */
+    unsigned i = 0;
+    while (at(PreprocessingOpOrPunc::Star, i) ||
+           at(PreprocessingOpOrPunc::Ampersand, i) ||
+           at(PreprocessingOpOrPunc::AmpersandAmpersand, i))
+        i++;
+    if (!at_ptr_operator() ||
+        (at_identifier(i) && !at(PreprocessingOpOrPunc::ColonColon, i + 1)))
+        return false;
+    TentativeParse attempt(*this);
+    while (!failed() && at_ptr_operator()) {
+        Derivation kind = Derivation::None;
+        ptr_operator(&kind);
+    }
+    return !failed() && at(PreprocessingOpOrPunc::LeftBracket) &&
+           at_identifier(1) &&
+           (at(PreprocessingOpOrPunc::Comma, 2) ||
+            at(PreprocessingOpOrPunc::RightBracket, 2));
+}
+
 /*
  * ref-qualifier_opt [ identifier-list ]: the tokens are added to the
  * caller's node, the identifier-list is a node when it has more than one
@@ -65,6 +90,11 @@ NodeIndex Parser::structured_binding_identifiers()
 {
     if (!tokens.files.behavior.has(LanguageFeature::StructuredBindings))
         return beyond_this_step();
+    if (!structured_binding_follows())
+        while (!failed() && at_ptr_operator()) {
+            Derivation kind = Derivation::None;
+            ptr_operator(&kind);
+        }
     if (!accept(PreprocessingOpOrPunc::Ampersand))
         accept(PreprocessingOpOrPunc::AmpersandAmpersand);
     add_token(); /* [ */
@@ -74,7 +104,11 @@ NodeIndex Parser::structured_binding_identifiers()
     /* [basic.scope.pdecl]/10: "The point of declaration of a structured
        binding is immediately after the identifier-list of the structured
        binding declaration." */
-    for (;;) {
+    /* ([ext:clang_empty_structured_binding]: none) */
+    while (!at(PreprocessingOpOrPunc::RightBracket) || count) {
+        /* [ext:clang_structured_binding_packs] */
+        if (tokens.files.behavior.sema2)
+            accept(PreprocessingOpOrPunc::Ellipsis);
         if (!at_identifier())
             return expected("an identifier", "dcl.struct.bind");
         names.declare(tokens.identifier(position), NameKind::Other);

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++98 */
+//% flags -std=c++98
 /* [ext.clang] a braced-init-list in a return statement before C++11 */
 extern "C" int printf(const char *, ...);
 

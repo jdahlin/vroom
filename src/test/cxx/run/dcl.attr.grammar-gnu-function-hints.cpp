@@ -1,6 +1,6 @@
 /* [dcl.attr.grammar]/6, [ext:gnu_attributes]: [[gnu::target]] and
    [[gnu::noinline]] before a function's declaration and definition */
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 [[gnu::noinline]] static int twice(int x) { return 2 * x; }
 [[gnu::noinline]] int declared(int x);
 int declared(int x) { return x + 1; }

@@ -533,6 +533,8 @@ struct RecoveryPoint {
     bool sw_default, has_pend, for_head;
     uint32_t
         again; /* the token of the last recovery: an error there again skips it */
+    uint8_t fp_state;
+    cc::OpenTag *open_tags;
 };
 CC_PRIVATE void recovery_save(cc::Context *c, cc::RecoveryPoint *r);
 CC_PRIVATE void recovery_skip_statement(cc::Context *c, bool top);
@@ -601,7 +603,7 @@ CC_PRIVATE uint32_t id_list_freeze(cc::Context *c, const cc::IdList *v);
 CC_PRIVATE uint32_t node_integer_new(cc::Context *c, I128 v,
                                      cc::AstQualifiedType ty, uint32_t loc);
 CC_PRIVATE uint32_t node_error_new(cc::Context *c, uint32_t loc);
-/* rustc's delay_bug (PLAN-diag D2.1): code that goes quiet because an error was
+/* rustc's delay_bug: code that goes quiet because an error was
    reported (an error node, an invalid declaration) says so; a TU that ends
    with no error reports "internal error" instead of compiling wrongly */
 CC_PRIVATE VNOINLINE VCOLD void report_delayed_bug(cc::Context *c, uint32_t loc,
@@ -760,9 +762,6 @@ builtin_body_find(const cc::Context *c, const cc::Builtin *b);
 CC_PRIVATE uint32_t builtin_abs_build(cc::Context *c, const char *name,
                                       size_t length, uint32_t arg,
                                       uint32_t loc);
-CC_PRIVATE uint32_t builtin_math_inline_build(cc::Context *c, const char *name,
-                                              size_t length, uint32_t call,
-                                              uint32_t loc);
 /* a call of the library function the builtin `name` names, with its
    arguments converted to the parameters' types */
 CC_PRIVATE uint32_t library_call_build(cc::Context *c, const char *name,
@@ -1027,7 +1026,7 @@ CC_PRIVATE void lazy_body_token_append(cc::Context *c, const pp::Ptok *t);
 CC_PRIVATE void lazy_body_capture(cc::Context *c, uint32_t s,
                                   const cc::Declarator *d);
 CC_PRIVATE void
-lazy_body_replayed(common::VspanRange<const cc::LazyFunction> list);
+lazy_body_replayed(common::VspanRange<const cc::LazyFunction> lazy_function);
 CC_PRIVATE void lazy_body_closure(cc::Context *c);
 /* func.c */
 CC_PRIVATE void function_definition_parse(cc::Context *c, uint32_t s,
@@ -1378,7 +1377,7 @@ static inline uint32_t typedef_sugar_declared(cc::Context *c, uint32_t td,
 static inline bool attribute_is_empty(const Attrs *a)
 {
     const auto *p = reinterpret_cast<const unsigned char *>(a);
-    unsigned o = a->prio | a->tlsmodel | a->fmtarg;
+    unsigned o = a->prio | a->tlsmodel | a->fmtarg | a->enable_if;
 
     for (size_t i = 0; i <= offsetof(Attrs, unavail); i++)
         o |= p[i];

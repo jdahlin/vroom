@@ -27,24 +27,24 @@ namespace cplusplus
 /* the member `name` of class c or of its base classes
    ([class.member.lookup]): added to found, its subobject's offset in c to
    offset.  False for a virtual base, whose offset is not one of the class */
-bool SemanticAnalysis::offsetof_member(EntityIndex c, uint32_t name,
+bool SemanticAnalysis::offsetof_member(sema::Class c, uint32_t name,
                                        uint64_t at,
-                                       OwnedArray<EntityIndex> &found,
+                                       OwnedArray<sema::Declared> &found,
                                        uint64_t &offset)
 {
-    EntityIndex member = declared_in(c, name, LookupFilter::Any);
+    const Optional<sema::Declared> member =
+        c.scope().find(name, LookupFilter::Any);
     if (member) {
-        found.append(member);
+        found.append(member.value());
         offset = at;
         return true;
     }
-    const Entity &x = entity_table[c];
-    for (EntityIndex base_index : bases_of(x)) {
+    for (sema::Base base_index : c.bases()) {
         const Entity &b = entity_table[base_index];
-        const struct Type &t = type_table[b.type.unqualified()];
-        if (b.virtual_base || t.kind != Type::Kind::ClassType ||
-            !offsetof_member(t.entity, name, at + b.details().offset, found,
-                             offset))
+        const struct Type &t = type_table[base_index.type().unqualified()];
+        if (base_index.is_virtual() || t.kind != Type::Kind::ClassType ||
+            !offsetof_member(class_of(base_index.type()), name,
+                             at + b.details().offset, found, offset))
             return false;
     }
     return true;
@@ -122,25 +122,28 @@ AnalysisResult SemanticAnalysis::gnu_offsetof(SyntaxRef n, ExpressionMeaning &m)
                       size_of_type(t);
             continue;
         }
-        require_complete(record.entity);
+        require_complete(declared_or_none(record.entity));
         if (record.kind != Type::Kind::ClassType ||
             !entity_table[record.entity].details().size)
             return ill_formed(n, "offsetof requires a complete class type",
                               "ext.gnu");
-        OwnedArray<EntityIndex> found;
+        OwnedArray<sema::Declared> found;
         uint64_t base_offset = 0;
-        if (!offsetof_member(record.entity, tokens.identifier(c.token()), 0,
-                             found, base_offset) ||
+        if (!offsetof_member(class_of(record.entity),
+                             tokens.identifier(c.token()), 0, found,
+                             base_offset) ||
             found.size() != 1) {
             /* [impl.clang] a data member of a virtual base: "invalid
                application of 'offsetof' to a field of a virtual base" */
-            LookupResult named = lookup_qualified(
-                record.entity, tokens.identifier(c.token()), LookupFilter::Any);
+            LookupResult named = lookup_qualified(scope_at(record.entity),
+                                                  tokens.identifier(c.token()),
+                                                  LookupFilter::Any);
             if (named.entity && !named.ambiguous && !named.unknown &&
                 entity_table[named.entity].kind == Entity::Kind::Variable &&
                 entity_table[named.entity].nonstatic_member &&
-                virtual_base_of(class_of(record.entity),
-                                class_of(entity_table[named.entity].enclosing)))
+                virtual_base_of(
+                    class_of(record.entity),
+                    entity_table[named.entity].enclosing.to_class()))
                 return ill_formed(n, "offsetof of a field of a virtual base",
                                   "ext.gnu");
             return not_supported_because(
@@ -148,7 +151,7 @@ AnalysisResult SemanticAnalysis::gnu_offsetof(SyntaxRef n, ExpressionMeaning &m)
                 "offsetof of a member name not found once in the class and "
                 "its non-virtual bases");
         }
-        EntityIndex member = found[0];
+        const sema::Declared member = found[0];
         offset += base_offset;
         const Entity &e = entity_table[member];
         if (e.kind != Entity::Kind::Variable || !e.nonstatic_member ||
@@ -160,7 +163,7 @@ AnalysisResult SemanticAnalysis::gnu_offsetof(SyntaxRef n, ExpressionMeaning &m)
         /* [class.union.anon]/1: a member of an anonymous union is one of the
            class whose member its unnamed object is, at that object's offset
            (and so on, outwards) */
-        EntityIndex member_of = e.enclosing;
+        sema::Scope member_of = e.enclosing;
         while (entity_table[member_of].details().anonymous_object) {
             const Entity &object = entity_table
                 [entity_table[member_of].details().anonymous_object];

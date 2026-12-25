@@ -1,6 +1,4 @@
-/* cxx-run-flags: -fexceptions */
-/* cxx-run-symbols-differ: at -O0 vcc names the personality directly, clang
-   through DW.ref, and clang names its exception tables */
+//% flags -fexceptions
 // [except.terminate]: a call in the body of an inlined noexcept function inside a try block of the caller
 // is covered by the terminate pad, not by the caller's handlers (libstdc++'s _Rb_tree::_M_create_node)
 extern "C" void abort();

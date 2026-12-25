@@ -1,7 +1,7 @@
 /* #pragma clang/GCC diagnostic and _Pragma: push, pop, ignored, warning, error, a group,
    -Weverything; the state is by location (clang's DiagStateMap): a warning given at a
    scope's end follows the pragmas before its location, not those read since */
-/* diag-flags: -Wall */
+//% flags -Wall
 #define DIAG_PUSH _Pragma("clang diagnostic push")
 #define DIAG_POP _Pragma("clang diagnostic pop")
 #define DIAG_IGNORE(w) _Pragma(#w)

@@ -57,7 +57,8 @@ static bool x64_vir_carry_follows(X64VirContext *context, uint32_t b,
         (i->type != vir::Type::I32 && i->type != vir::Type::I64))
         return false;
     k = &f->insns[v + 1];
-    if (k->op != vir::Op::Icmp || context->compare_memory_value == v + 1)
+    if (k->op != vir::Op::Icmp || context->compare_memory_value == v + 1 ||
+        (k->flags & vir::VirInsnFlagLowHalf && i->type != vir::Type::I32))
         return false;
     kind = vir::carry_compare_kind(i->op, v, i->a, i->b, k->flags & 15, k->a,
                                    k->b);
@@ -66,6 +67,51 @@ static bool x64_vir_carry_follows(X64VirContext *context, uint32_t b,
     context->carry_value = v + 1;
     context->carry_is_set = kind == vir::Carry::Set;
     return true;
+}
+
+/* cvtsi2ss, cvtss2sd and sqrtss write the low lane of d and keep the rest, so they wait for what
+   wrote d last: in a loop the round before.  xorps d, d first, which waits for nothing, as LLVM's
+   BreakFalseDeps does from -O1 (at -Oz not) */
+static void x64_vir_float_wait_break(X64VirContext *context, int d, int source)
+{
+    const cc::Options *options = context->context->unit->options;
+
+    if (options->opt && !options->minimum_size && d != source)
+        x64_record_emit_three_registers(context->context, X64OpFxor, 16, d, d,
+                                        d);
+}
+
+/* d, a float of `size` bytes, from the integer of `from` bytes in general register a */
+static void x64_vir_float_from_integer(X64VirContext *context, int size, int d,
+                                       int a, int from)
+{
+    x64_vir_float_wait_break(context, d, a);
+    x64_record_emit_three_registers(context->context, X64OpCvti2f, size, d, a,
+                                    X64RegisterNone)
+        ->shift = static_cast<uint8_t>(from);
+}
+
+/* the bytes that icmp `in` compares */
+static int compare_size(const vir::Function *f, const vir::Insn &in)
+{
+    if (in.flags & vir::VirInsnFlagLowHalf)
+        return 4;
+    return x64_vir_type_size(f->insns[in.a].type);
+}
+
+/* the instruction behind v compares it with 0 or -1: v is an add, whose flags the compare may
+   read (x64_vir_flags_are_of_result), not a lea */
+static bool x64_vir_compared_next(X64VirContext *context, uint32_t b,
+                                  uint32_t v)
+{
+    const vir::Function *f = context->function;
+    int64_t k = 0;
+
+    if (v + 1 >= f->blocks[b].first + f->blocks[b].insn_count)
+        return false;
+    const vir::Insn &next = f->insns[v + 1];
+    return next.op == vir::Op::Icmp && next.a == v &&
+           x64_vir_value_immediate(f, next.b, &k) && (k == 0 || k == -1);
 }
 
 /* the carry compare v finds the flags of its add or sub: nothing emitted since wrote them */
@@ -439,6 +485,320 @@ void x64_vir_x87_lower(X64VirContext *context, const vir::Insn *i, int d, int a,
 }
 } // namespace
 
+/* d = a op c, vectors; one operand may be the load the lowering left in memory */
+static void vector_operation_emit(X64VirContext *context, const vir::Insn &in,
+                                  int d, int a, int c)
+{
+    const char *op = x64_vir_vector_mnemonic(in);
+    if (context->vector_load &&
+        (in.a == context->vector_load || in.b == context->vector_load)) {
+        int first = a;
+        if (in.b != context->vector_load)
+            first = c; /* (they trade places) */
+        x64_vir_simd_memory_emit(context, op, d, first,
+                                 context->vector_address);
+        context->vector_load = 0;
+        return;
+    }
+    x64_vir_simd_emit(context, op, d, a, c);
+}
+
+/* the moves of one side of the run, in order; how many there are (emit: writes them) */
+static uint32_t x64_vir_select_moves(CodegenContext *e, const X64SelectRun &run,
+                                     bool yes, bool emit)
+{
+    uint32_t moves = 0;
+
+    for (uint32_t k = 0; k < run.count; k++) {
+        const X64SelectRun::Choice &choice = run.choice[k];
+        int from = choice.no;
+        if (yes)
+            from = choice.yes;
+        if (from == choice.result)
+            continue;
+        moves++;
+        if (emit)
+            x64_record_emit_three_registers(
+                e, X64OpMov, choice.size, choice.result, from, X64RegisterNone);
+    }
+    return moves;
+}
+
+/* whether the moves of the side that is not `yes` may be made in front of the branch: none of them
+   writes a register that this side then reads */
+static bool x64_vir_select_moves_first(const X64SelectRun &run, bool yes)
+{
+    for (uint32_t k = 0; k < run.count; k++)
+        for (uint32_t j = 0; j <= k; j++) {
+            int read = run.choice[j].no;
+            if (yes)
+                read = run.choice[j].yes;
+            if (run.choice[k].result == read)
+                return false;
+        }
+    return true;
+}
+
+/* A select of floats or vectors, which have no cmov: a branch around the moves of one side, those of
+   the other in front of it.  Selects of one condition in a row (the fields of `c ? a : b`) are
+   written again as one, with one branch. */
+static void x64_vir_vector_select(X64VirContext *context, uint32_t b,
+                                  uint32_t v,
+                                  const X64SelectRun::Choice &choice,
+                                  int condition_register)
+{
+    CodegenContext *e = context->context;
+    X64SelectRun &run = context->select_run;
+    const uint32_t condition = context->function->insns[v].a;
+
+    if (run.condition == condition && run.end == e->x64_context->record_count &&
+        run.count < run.choice.size()) {
+        e->x64_context->record_count = run.start;
+    } else {
+        run.count = 0;
+        run.condition = condition;
+        run.compare_flags = false;
+        const uint32_t before = e->x64_context->record_count;
+        run.code = x64_vir_condition_lower(context, b, v, condition,
+                                           condition_register);
+        run.start = e->x64_context->record_count;
+        run.compare_flags = run.start == before &&
+                            context->compare_condition == condition &&
+                            context->compare_block == b;
+        run.label = virbuild_walk_label_new(e);
+        run.label_else = virbuild_walk_label_new(e);
+    }
+    run.choice[run.count++] = choice;
+    /* (the last read of a comparison whose flags were read: no setcc, as x64_vir_condition_lower
+       for the only one) */
+    if (run.compare_flags && context->uses[condition] == run.count &&
+        run.count > 1 &&
+        context->allocation->slot[condition] == VIR_BLOCK_NONE) {
+        const uint32_t setcc = context->setcc_record;
+        memmove(&e->x64_context->records[setcc],
+                &e->x64_context->records[setcc + 1],
+                (run.start - setcc - 1) * sizeof(Record));
+        run.start--;
+        e->x64_context->record_count = run.start;
+        run.compare_flags = false;
+        codegen::debug_rows_record_delete(e, setcc);
+        virbuild_value_unwritten(&context->drv, condition);
+    }
+    const uint32_t yes_moves = x64_vir_select_moves(e, run, true, false),
+                   no_moves = x64_vir_select_moves(e, run, false, false);
+    const bool no_first = x64_vir_select_moves_first(run, true),
+               yes_first = x64_vir_select_moves_first(run, false);
+    /* the side in front, if one may be: the shorter */
+    bool side = true;
+    bool first = false;
+    if (no_first && (!yes_first || no_moves <= yes_moves)) {
+        first = true;
+    } else if (yes_first) {
+        first = true;
+        side = false;
+    } else if (!yes_moves) {
+        side = false;
+    }
+    /* `side` is behind the branch */
+    if (first)
+        x64_vir_select_moves(e, run, !side, true);
+    uint32_t behind = no_moves, others = yes_moves;
+    if (side) {
+        behind = yes_moves;
+        others = no_moves;
+    }
+    if (behind) {
+        Record *branch = x64_record_emit(e, X64OpJcc);
+        branch->condition = run.code;
+        if (side)
+            branch->condition ^= 1;
+        branch->label = run.label;
+        const bool two_sides = !first && others;
+        if (two_sides)
+            branch->label = run.label_else;
+        x64_vir_select_moves(e, run, side, true);
+        if (two_sides) {
+            x64_record_emit(e, X64OpJmp)->label = run.label;
+            x64_label(e, run.label_else);
+            x64_vir_select_moves(e, run, !side, true);
+        }
+        x64_label(e, run.label);
+    }
+    run.end = e->x64_context->record_count;
+}
+
+/* the only reader of v, a float compare for equality, is the branch or the integer select right behind
+   it, which reads the flags: equal is ZF set and PF not */
+static bool x64_vir_equality_is_flags(const X64VirContext *context, uint32_t b,
+                                      uint32_t v)
+{
+    const vir::Function *f = context->function;
+    const vir::Block &block = f->blocks[b];
+
+    if (context->uses[v] != 1 ||
+        context->allocation->slot[v] != VIR_BLOCK_NONE ||
+        v + 1 >= block.first + block.insn_count)
+        return false;
+    const vir::Insn &next = f->insns[v + 1];
+    return next.a == v &&
+           (next.op == vir::Op::Brif ||
+            (next.op == vir::Op::Select && !vir::register_class(next.type)));
+}
+
+/* registers of an integer select */
+struct X64SelectOperands {
+    int result, yes, no, size;
+};
+
+/* select v on the float equality in front of it: two conditional moves on its flags, for unequal
+   and for unordered; false where they are not live */
+static bool x64_vir_select_by_equality(X64VirContext *context, uint32_t b,
+                                       uint32_t v, X64SelectOperands at)
+{
+    CodegenContext *e = context->context;
+    X64LoweringContext *x = e->x64_context;
+    const uint32_t compare = context->function->insns[v].a;
+
+    if (context->fsetcc_value != compare || context->fsetcc_block != b ||
+        v != compare + 1 || !x64_vir_equality_is_flags(context, b, compare) ||
+        context->fsetcc_record + 1 != x->record_count)
+        return false;
+    /* (what an unequal or unordered compare selects is moved in) */
+    int equal = at.yes, other = at.no;
+    if (x->records[context->fsetcc_record].condition == 1) {
+        equal = at.no;
+        other = at.yes;
+    }
+    x->record_count--;
+    context->fsetcc_value = 0;
+    if (other == at.result && equal != at.result) {
+        x64_record_emit_three_registers(e, X64OpMov, 8, R11, other,
+                                        X64RegisterNone);
+        other = R11;
+    }
+    x64_record_emit_three_registers(e, X64OpCmov, at.size, at.result, equal,
+                                    other)
+        ->condition = X64ConditionNe;
+    x64_record_emit_three_registers(e, X64OpCmov, at.size, at.result, at.result,
+                                    other)
+        ->condition = X64ConditionP;
+    return true;
+}
+
+/* condition, of a compare whose operands changed places */
+static uint8_t x64_condition_exchanged(uint8_t condition)
+{
+    switch (condition) {
+    case X64ConditionB:
+        return X64ConditionA;
+    case X64ConditionA:
+        return X64ConditionB;
+    case X64ConditionAe:
+        return X64ConditionBe;
+    case X64ConditionBe:
+        return X64ConditionAe;
+    case X64ConditionL:
+        return X64ConditionG;
+    case X64ConditionG:
+        return X64ConditionL;
+    case X64ConditionGe:
+        return X64ConditionLe;
+    case X64ConditionLe:
+        return X64ConditionGe;
+    default:
+        return condition;
+    }
+}
+
+/* The compare just emitted is the one before it in the block, whose flags nothing changed since: it
+   goes.  With its operands exchanged too; *condition is then the exchanged one. */
+static void compare_again_drop(X64VirContext *context, uint32_t b,
+                               uint8_t *condition)
+{
+    X64LoweringContext *x = context->context->x64_context;
+    const uint32_t made = context->setcc_record, last = x->record_count - 1;
+
+    if (context->compare_block != b || !made || made > last)
+        return;
+    const Record &one = x->records[made - 1], &again = x->records[last];
+    if (one.opcode != again.opcode || one.size != again.size ||
+        (again.opcode != X64OpCmp && again.opcode != X64OpCmpi &&
+         again.opcode != X64OpTest) ||
+        one.immediate != again.immediate)
+        return;
+    const bool same = one.registers[1] == again.registers[1] &&
+                      one.registers[2] == again.registers[2];
+    if (!same &&
+        (again.opcode != X64OpCmp || one.registers[1] != again.registers[2] ||
+         one.registers[2] != again.registers[1]))
+        return;
+    const uint64_t operands = x64_record_effects(context->context, &again).used;
+    for (uint32_t j = made; j < last; j++) {
+        const RecordEffects f =
+            x64_record_effects(context->context, &x->records[j]);
+        if (f.branch != RecordBranchNone || (f.defines & operands) ||
+            (f.flags & (RecordEffectWritesFlags | RecordEffectLabel |
+                        RecordEffectBarrier | RecordEffectCall)))
+            return;
+    }
+    x->record_count--;
+    if (!same)
+        *condition = x64_condition_exchanged(*condition);
+}
+
+/* v is `x == 0`, x the comparison just made: the other condition of the same flags.  (Of two floats
+   there is no such comparison on VIR: `!(a > b)` holds for a NaN, `a <= b` does not.) */
+static bool negated_flags_set(X64VirContext *context, uint32_t b, uint32_t v,
+                              int result)
+{
+    X64LoweringContext *x = context->context->x64_context;
+    const vir::Insn &in = context->function->insns[v];
+    int64_t zero = 0;
+
+    if ((in.flags & 15) /* eq */ || context->compare_condition != in.a ||
+        context->compare_block != b ||
+        context->setcc_record + 1 != x->record_count ||
+        !x64_vir_value_immediate(context->function, in.b, &zero) || zero)
+        return false;
+    const Record compared = x->records[context->setcc_record];
+    if (compared.opcode != X64OpSetcc)
+        return false;
+    if (context->uses[in.a] == 1 &&
+        context->allocation->slot[in.a] == VIR_BLOCK_NONE) {
+        x->record_count--;
+        codegen::debug_rows_record_delete(context->context, x->record_count);
+    }
+    context->compare_condition = v;
+    context->setcc_record = x->record_count;
+    x64_record_emit_three_registers(context->context, X64OpSetcc, 4, result,
+                                    X64RegisterNone, X64RegisterNone)
+        ->condition = compared.condition ^ 1;
+    return true;
+}
+
+/* The register that store `in` writes, `given` the stored value's: an xmm register's bits that were
+   just moved to a general register for this store alone are stored from the xmm register. */
+static int stored_register(X64VirContext *context, const vir::Insn &in,
+                           int given)
+{
+    X64LoweringContext *x = context->context->x64_context;
+    const vir::Function *f = context->function;
+
+    if (f->insns[in.b].op != vir::Op::Bitcast || context->uses[in.b] != 1 ||
+        context->allocation->slot[in.b] != VIR_BLOCK_NONE || !x->record_count)
+        return given;
+    const Record &move = x->records[x->record_count - 1];
+    const uint32_t bytes = 1U << VIR_INSN_FLAG_WIDTH_LOG2(in.flags);
+    if (move.opcode != X64OpMov || move.registers[0] != given ||
+        given >= Xmm0 || move.registers[1] < Xmm0 ||
+        move.registers[1] > Xmm15 || bytes < 4 || move.size < bytes)
+        return given;
+    const int source = move.registers[1];
+    x->record_count--;
+    codegen::debug_rows_record_delete(context->context, x->record_count);
+    return source;
+}
+
 VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                               const uint8_t *p, uint32_t n, uint8_t res)
 {
@@ -522,6 +882,10 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         context->memory_skip = 0;
         return;
     }
+    if (context->vector_skip == v) {
+        context->vector_skip = 0;
+        return;
+    }
     if (context->scaled_skip == v) {
         context->scaled_skip = 0;
         return;
@@ -583,6 +947,8 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             cmp->a == v + 1 &&
             (cmp->op == vir::Op::Brif ||
              (cmp->op == vir::Op::Icmp && (cmp->flags & 15) < 2 &&
+              compare_size(context->function, *cmp) ==
+                  x64_vir_type_size(i->type) &&
               x64_vir_value_immediate(context->function, cmp->b, &zero) &&
               !zero)) &&
             x64_vir_fold_edits_check(context, b, v + 1, X64RegisterNone) &&
@@ -657,6 +1023,8 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         bool side = next->b == v, ok = false;
         bool narrow_unsigned = false;
         if (next->op == vir::Op::Icmp && (next->a == v || side)) {
+            const auto compared =
+                static_cast<unsigned>(compare_size(context->function, *next));
             uint32_t other = 0;
             if (side) {
                 other = next->a;
@@ -664,7 +1032,8 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                 other = next->b;
             }
             bool imm = x64_vir_value_immediate(context->function, other, &k);
-            if (width == static_cast<unsigned>(x64_vir_type_size(i->type)))
+            width = std::min(width, compared); /* (the low half comes first) */
+            if (width == compared)
                 ok = !imm ||
                      (!side && (width == 4 || k == static_cast<int32_t>(k)));
             else if (!side && imm && (next->flags & 15) < 2) {
@@ -973,36 +1342,28 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             r->registers[2] = X64RegisterNone;
             r->reference = static_cast<uint32_t>(k);
         }
+        virbuild_value_unwritten(&context->drv, v);
         return;
     }
     if (context->vector_load &&
         (i->a == context->vector_load || i->b == context->vector_load) &&
         (i->type == vir::Type::F32 || i->type == vir::Type::F64) &&
-        (i->op == vir::Op::Fadd || i->op == vir::Op::Fsub ||
-         i->op == vir::Op::Fmul || i->op == vir::Op::Fdiv)) {
+        x64_vir_scalar_mnemonic(*i)) {
         /* the scalar float's operand is the load the lowering left in memory */
         int first = a;
-        std::array<char, 96> text = {};
-        const char *name = "add";
 
         if (i->b != context->vector_load)
             first = c; /* (they trade places) */
-        if (d != first)
-            x64_record_emit_three_registers(e, X64OpMov, 16, d, first,
-                                            X64RegisterNone);
-        if (i->op == vir::Op::Fsub)
-            name = "sub";
-        else if (i->op == vir::Op::Fmul)
-            name = "mul";
-        else if (i->op == vir::Op::Fdiv)
-            name = "div";
-        const char *suffix = "ss";
-        if (i->type == vir::Type::F64)
-            suffix = "sd";
-        snprintf(text.data(), sizeof text, "\t%s%s\t%s, %%xmm%d\n", name,
-                 suffix, context->vector_address, d - Xmm0);
-        x64_vir_text_append(context, text.data());
+        x64_vir_simd_memory_emit(context, x64_vir_scalar_mnemonic(*i), d, first,
+                                 context->vector_address);
         context->vector_load = 0;
+        return;
+    }
+    if (i->op == vir::Op::Fmin || i->op == vir::Op::Fmax) {
+        if (vir::type_is_vector(i->type))
+            vector_operation_emit(context, *i, d, a, c);
+        else
+            x64_vir_simd_emit(context, x64_vir_scalar_mnemonic(*i), d, a, c);
         return;
     }
     if (alu[std::to_underlying(i->op)]) {
@@ -1035,6 +1396,11 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                    none when the register is the same) */
                 if (d != a)
                     x64_mov(e, d, a);
+            } else if (i->op == vir::Op::Add && d == a &&
+                       x64_vir_compared_next(context, b, v)) {
+                x64_record_emit_three_registers(e, X64OpAddi, sz, d, a,
+                                                X64RegisterNone)
+                    ->immediate = k;
             } else if (i->op == vir::Op::Ptradd || i->op == vir::Op::Add ||
                        (i->op == vir::Op::Sub && d != a && k > INT32_MIN &&
                         (sz == 4 || sz == 8))) {
@@ -1075,58 +1441,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             return;
         }
         if (vir::type_is_vector(i->type)) {
-            if (i->type == vir::Type::I16x8 &&
-                (i->op == vir::Op::Add || i->op == vir::Op::Sub)) {
-                const char *words = "psubw";
-
-                if (i->op == vir::Op::Add)
-                    words = "paddw";
-                x64_vir_simd_emit(context, words, d, a, c);
-                return;
-            }
-            const char *op = nullptr;
-            if (i->op == vir::Op::Add) {
-                if (i->type == vir::Type::I32x4) {
-                    op = "paddd";
-                } else {
-                    op = "paddq";
-                }
-            } else if (i->op == vir::Op::Sub) {
-                if (i->type == vir::Type::I32x4) {
-                    op = "psubd";
-                } else {
-                    op = "psubq";
-                }
-            } else if (i->op == vir::Op::And) {
-                op = "pand";
-            } else if (i->op == vir::Op::Or) {
-                op = "por";
-            } else if (i->op == vir::Op::Xor) {
-                op = "pxor";
-            } else if (i->op == vir::Op::Fadd) {
-                if (i->type == vir::Type::F32x4) {
-                    op = "addps";
-                } else {
-                    op = "addpd";
-                }
-            } else if (i->op == vir::Op::Fsub) {
-                if (i->type == vir::Type::F32x4) {
-                    op = "subps";
-                } else {
-                    op = "subpd";
-                }
-            } else if (i->op == vir::Op::Fmul) {
-                if (i->type == vir::Type::F32x4) {
-                    op = "mulps";
-                } else {
-                    op = "mulpd";
-                }
-            } else if (i->type == vir::Type::F32x4) {
-                op = "divps";
-            } else {
-                op = "divpd";
-            }
-            x64_vir_simd_emit(context, op, d, a, c);
+            vector_operation_emit(context, *i, d, a, c);
         } else if ((i->op == vir::Op::Add || i->op == vir::Op::Sub) &&
                    x64_vir_carry_follows(context, b, v)) {
             context->carry_record = e->x64_context->record_count;
@@ -1229,48 +1544,63 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         x64_vir_text_append(context, text.data());
         return;
     }
-    case vir::Op::X86Gather: {
-        /* the index in a, the base in the second operand's register; into a
-           scratch register when the destination is the index (the
-           instruction wants the two different) */
+    case vir::Op::X86Gather:
+    case vir::Op::X86GatherMask: {
+        /* the index in a, the base in the second operand's register, the mask in the third; into a
+           scratch register when the destination is the index (the instruction wants the two
+           different).  It clears the mask it reads, a copy.  The destination is zero in front of
+           it: the lanes left out, and no wait for what the register held */
+        static constexpr std::array<const char *, 4> names = {
+            "vpgatherdd", "vpgatherdq", "vgatherdps", "vgatherdpd"};
         std::array<char, 256> text;
-        uint32_t index_size =
+        const uint32_t index_size =
             vir::type_size(context->function->insns[i->a].type);
-        char index_letter = 'x', letter = 'y';
+        const char *name = names[i->flags >> 2 & 3];
+        const unsigned scale = 1u << (i->flags & vir::VirInsnFlagGatherScale);
+        char index_letter = 'x';
         int into = d;
-        const char *name = x64_x86_code_mnemonic(i->c);
-        unsigned scale = i->c >> 16 & 0xff;
 
         if (index_size == 64)
             index_letter = 'z';
         else if (index_size == 32)
             index_letter = 'y';
-        if (i->type == vir::Type::I64x8)
-            letter = 'z';
-        if (d == a)
+        /* (ymm14 has the mask, and is the destination of a gather that nobody reads) */
+        if (d == a || d == Xmm0 + 14)
             into = Xmm0 + 15;
-        if (letter == 'z') {
+        const int number = x64_vector_index(into);
+        if (i->type == vir::Type::I64x8) {
             snprintf(text.data(), sizeof text,
-                     "\tkxnorw\t%%k1, %%k1, %%k1\n\tv%s\t(%%%s,%%%cmm%d,%u), "
-                     "%%zmm%d{%%k1}\n",
-                     name, x64_register_names_64[c], index_letter,
-                     x64_vector_index(a), scale, x64_vector_index(into));
+                     "\tkxnorw\t%%k1, %%k1, %%k1\n\tvpxord\t%%zmm%d, %%zmm%d, "
+                     "%%zmm%d\n\t%s\t(%%%s,%%%cmm%d,%u), %%zmm%d{%%k1}\n",
+                     number, number, number, name, x64_register_names_64[c],
+                     index_letter, x64_vector_index(a), scale, number);
+            x64_vir_text_append(context, text.data());
         } else {
+            if (i->c)
+                snprintf(text.data(), sizeof text,
+                         "\tvmovdqa\t%%ymm%d, %%ymm14\n",
+                         x64_vector_index(x64_vir_register_number(p[2])));
+            else
+                snprintf(text.data(), sizeof text,
+                         "\tvpcmpeqd\t%%ymm14, %%ymm14, %%ymm14\n");
+            x64_vir_text_append(context, text.data());
             snprintf(text.data(), sizeof text,
-                     "\tvpcmpeqd\t%%ymm14, %%ymm14, %%ymm14\n\tv%s\t%%ymm14, "
+                     "\tvpxor\t%%xmm%d, %%xmm%d, %%xmm%d\n\t%s\t%%ymm14, "
                      "(%%%s,%%%cmm%d,%u), %%ymm%d\n",
-                     name, x64_register_names_64[c], index_letter,
-                     x64_vector_index(a), scale, x64_vector_index(into));
+                     number, number, number, name, x64_register_names_64[c],
+                     index_letter, x64_vector_index(a), scale, number);
+            x64_vir_text_append(context, text.data());
         }
-        x64_vir_text_append(context, text.data());
         if (into != d) {
             /* (vmovdqa64 is AVX-512's: a ymm copy is AVX's vmovdqa) */
             const char *copy = "vmovdqa";
-            if (letter == 'z')
+            char letter = 'y';
+            if (i->type == vir::Type::I64x8) {
                 copy = "vmovdqa64";
+                letter = 'z';
+            }
             snprintf(text.data(), sizeof text, "\t%s\t%%%cmm%d, %%%cmm%d\n",
-                     copy, letter, x64_vector_index(into), letter,
-                     x64_vector_index(d));
+                     copy, letter, number, letter, x64_vector_index(d));
             x64_vir_text_append(context, text.data());
         }
         return;
@@ -1290,9 +1620,39 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             if (context->vector_load && i->a == context->vector_load) {
                 /* (the load is its memory operand) */
                 context->vector_load = 0;
-                snprintf(text.data(), sizeof text, "\tv%s\t%s, %%%cmm%d\n",
-                         x64_x86_code_mnemonic(i->c), context->vector_address,
-                         r, x64_vector_index(d));
+                if (!strcmp(x64_x86_code_mnemonic(i->c), "movq"))
+                    snprintf(text.data(), sizeof text, "\tmovq\t%s, %%xmm%d\n",
+                             context->vector_address, x64_vector_index(d));
+                else
+                    snprintf(text.data(), sizeof text, "\tv%s\t%s, %%%cmm%d\n",
+                             x64_x86_code_mnemonic(i->c),
+                             context->vector_address, r, x64_vector_index(d));
+                x64_vir_text_append(context, text.data());
+                return;
+            }
+            if (!strcmp(x64_x86_code_mnemonic(i->c), "unpcklps")) {
+                /* two floats to the low lanes; nothing reads the high half */
+                int high = c;
+                if (d == c && d != a) {
+                    high = Xmm0 + 14;
+                    x64_mov(e, high, c);
+                }
+                x64_mov(e, d, a);
+                snprintf(text.data(), sizeof text,
+                         "\tunpcklps\t%%xmm%d, %%xmm%d\n",
+                         x64_vector_index(high), x64_vector_index(d));
+                x64_vir_text_append(context, text.data());
+                return;
+            }
+            if (!strcmp(x64_x86_code_mnemonic(i->c), "movq")) {
+                /* 64 bits to the low lane; nothing reads the high one */
+                x64_mov(e, d, a);
+                return;
+            }
+            if (a >= Xmm0) { /* (a float is in a vector register already) */
+                snprintf(text.data(), sizeof text, "\tv%s\t%%xmm%d, %%%cmm%d\n",
+                         x64_x86_code_mnemonic(i->c), x64_vector_index(a), r,
+                         x64_vector_index(d));
                 x64_vir_text_append(context, text.data());
                 return;
             }
@@ -1326,10 +1686,16 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             /* a compare of two zmm registers: its mask's bits */
             std::array<char, 128> text;
 
+            std::array<char, 8> predicate = {};
+
+            if (i->c & X64X86Immediate)
+                snprintf(predicate.data(), sizeof predicate, "$%u, ",
+                         i->c >> 16 & 0xff);
             snprintf(text.data(), sizeof text,
-                     "\tv%s\t%%zmm%d, %%zmm%d, %%k1\n\tkmovw\t%%k1, %%%s\n",
-                     x64_x86_code_mnemonic(i->c), x64_vector_index(c),
-                     x64_vector_index(a), x64_register_names_32[d]);
+                     "\tv%s\t%s%%zmm%d, %%zmm%d, %%k1\n\tkmovw\t%%k1, %%%s\n",
+                     x64_x86_code_mnemonic(i->c), predicate.data(),
+                     x64_vector_index(c), x64_vector_index(a),
+                     x64_register_names_32[d]);
             x64_vir_text_append(context, text.data());
             return;
         }
@@ -1371,6 +1737,10 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             std::array<char, 96> text;
             const char *source = "ymm", *result = "xmm";
 
+            /* (vextractf128 $0: the low half is there already) */
+            if (a == d && (i->c & X64X86Immediate) && !(i->c >> 16 & 0xff) &&
+                !strncmp(x64_x86_code_mnemonic(i->c), "extract", 7))
+                return;
             if (vir::type_size(context->function->insns[i->a].type) == 64)
                 source = "zmm";
             if (vir::type_size(i->type) == 32)
@@ -1430,13 +1800,17 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
 
             if (i->b != context->vector_load)
                 first = c; /* (they trade places) */
-            x64_vir_x86_wide_emit(context, i->c, d, first, X64RegisterNone,
-                                  i->type, context->vector_address);
+            if (vir::type_size(i->type) == 16)
+                x64_vir_x86_emit(context, i->c, d, first, X64RegisterNone,
+                                 context->vector_address);
+            else
+                x64_vir_x86_wide_emit(context, i->c, d, first, X64RegisterNone,
+                                      i->type, context->vector_address);
             context->vector_load = 0;
         } else if (vir::type_size(i->type) > 16)
             x64_vir_x86_wide_emit(context, i->c, d, a, c, i->type, nullptr);
         else
-            x64_vir_x86_emit(context, i->c, d, a, c);
+            x64_vir_x86_emit(context, i->c, d, a, c, nullptr);
         return;
     case vir::Op::Ehtypeid: /* the type's index in the function's type table */
         x64_record_emit_three_registers(e, X64OpMovi, 4, d, X64RegisterNone,
@@ -1469,6 +1843,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
     case vir::Op::Memset:
         if (x64_vir_memory_block_is_small(context->function, i)) {
             x64_vir_memory_block_lower(context, i, a, c);
+            x64_vir_words_note(context, *i);
             return;
         }
         x64_record_emit(e, X64OpRep)->condition = i->op == vir::Op::Memset;
@@ -1515,14 +1890,13 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         bool callms = vir::signature_is_ms(context->function->extra[i->b]);
         int total = 0, nf = 0;
         bool stacked = false; /* (an argument on the stack) */
+        bool late = false;    /* (one in memory whose place is a register) */
+        X64Arguments counted(context->function, i->b, callms);
         for (uint32_t k = 0; k < ng; k++) {
-            int off = 0;
-            uint8_t r = x64_vir_argument_register(context->function, i->b, k,
-                                                  &off, callms);
-            if (r == vir::VirRegisterNone) {
+            X64Argument argument = counted.next();
+            if (argument.reg == vir::VirRegisterNone) {
                 stacked = true;
-                uint32_t bytes = x64_vir_stack_object_size(context->function,
-                                                           i->b, k, callms);
+                uint32_t bytes = argument.object_size;
                 int word_bytes = 8;
                 if (bytes)
                     word_bytes = static_cast<int>(bytes);
@@ -1534,9 +1908,12 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                         context->function
                             ->insns[context->function->extra[i->c + 1 + k]]
                             .type));
-                total = off - 16 + word_bytes;
-            } else if (VIR_REGISTER_CLASS(r))
-                nf++;
+                total = argument.stack - 16 + word_bytes;
+            } else {
+                late = late || k + 1 >= VIR_REGISTER_CONSTRAINT_MAX;
+                if (VIR_REGISTER_CLASS(argument.reg))
+                    nf++;
+            }
         }
         if (callms && total < 32)
             total = 32; /* the shadow space */
@@ -1563,19 +1940,32 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                                      context->tail, b, v);
         if (total && (!musttail || stacked))
             x64_record_emit(e, X64OpAdjsp)->immediate = -total;
+        X64Arguments stored(context->function, i->b, callms);
         for (uint32_t k = 0; k < ng; k++) {
-            int off = 0;
-            if (x64_vir_argument_register(context->function, i->b, k, &off,
-                                          callms) != vir::VirRegisterNone)
+            X64Argument argument = stored.next();
+            if (argument.reg != vir::VirRegisterNone)
                 continue;
+            int off = argument.stack;
             uint32_t value = context->function->extra[i->c + 1 + k];
             uint8_t r = p[k + 1];
-            uint32_t bytes =
-                x64_vir_stack_object_size(context->function, i->b, k, callms);
+            uint32_t bytes = argument.object_size;
             if (bytes) {
+                /* (past the constraint's operands: the record's address is in
+                   memory, read again before each part of the copy, which may
+                   take the one free register) */
+                bool reload =
+                    r == vir::VirRegisterNone &&
+                    context->function->insns[value].op != vir::Op::Slotaddr;
+                if (reload)
+                    r = static_cast<uint8_t>(context->general_temporary);
                 for (uint32_t pos = 0; pos < bytes;) {
                     uint32_t left = bytes - pos;
                     int width = 0;
+                    if (reload && value < context->function->constant_count)
+                        x64_vir_constant_materialize(context, r, value);
+                    else if (reload)
+                        x64_vir_slot_access(context, true, r,
+                                            context->allocation->slot[value]);
                     /* (-mgeneral-regs-only, -mno-sse: no vector register) */
                     if (left >= 16 && !x64_target_has_no_simd(e)) {
                         width = 16;
@@ -1643,14 +2033,14 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                rsp first (a value may still be read from an incoming one), go
                to the caller's own incoming words at (%rbp + off), where the
                callee finds them after the jump (as clang) */
+            X64Arguments moved(context->function, i->b, callms);
             for (uint32_t k = 0; k < ng; k++) {
-                int off = 0;
-                if (x64_vir_argument_register(context->function, i->b, k, &off,
-                                              callms) != vir::VirRegisterNone)
+                X64Argument argument = moved.next();
+                if (argument.reg != vir::VirRegisterNone)
                     continue;
+                int off = argument.stack;
                 uint32_t value = context->function->extra[i->c + 1 + k];
-                uint32_t bytes = x64_vir_stack_object_size(context->function,
-                                                           i->b, k, callms);
+                uint32_t bytes = argument.object_size;
                 uint32_t width = 8;
                 if (bytes)
                     width = bytes;
@@ -1680,36 +2070,73 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         /* the callee's own register, as clang's callq *%rax; r11 when al is set for a variadic
            call (the callee may be in rax) or for a tail call */
         int callee_register = R11;
-        if (indirect &&
+        if (indirect && !late &&
             !VIR_SIGNATURE_IS_VARIADIC(context->function->extra[i->b]) &&
             !musttail && !sibling)
             callee_register = a;
-        else if (indirect)
+        else if (indirect && !late &&
+                 !VIR_SIGNATURE_IS_VARIADIC(context->function->extra[i->b]) &&
+                 !callms) {
+            /* (a tail call: a register that the epilogue leaves alone; Windows' unwinder knows
+               the jump to *%rax) */
+            callee_register = Rax;
+            if (!context->ms && (X64_TEMPORARIES >> a & 1))
+                callee_register = a;
+            x64_mov(e, callee_register, a);
+        } else if (indirect)
             x64_mov(e, R11, a);
-        if (callms && VIR_SIGNATURE_IS_VARIADIC(context->function->extra[i->b]))
+        /* (last: nothing else is read from an argument's register now) */
+        X64Arguments loaded(context->function, i->b, callms);
+        /* (a constant may be built in the temporary, which can be r11, the
+           callee's now; rax is no argument's, and al is set below) */
+        int temporary = context->general_temporary;
+        context->general_temporary = Rax;
+        for (uint32_t k = 0; late && k < ng; k++) {
+            uint8_t r = loaded.next().reg;
+            if (k + 1 < VIR_REGISTER_CONSTRAINT_MAX ||
+                r == vir::VirRegisterNone)
+                continue;
+            uint32_t value = context->function->extra[i->c + 1 + k];
+            if (value < context->function->constant_count)
+                x64_vir_constant_materialize(context, r, value);
+            else
+                x64_vir_slot_access(context, true, r,
+                                    context->allocation->slot[value]);
+        }
+        context->general_temporary = temporary;
+        if (callms &&
+            VIR_SIGNATURE_IS_VARIADIC(context->function->extra[i->b])) {
+            X64Arguments arguments(context->function, i->b, true);
             for (uint32_t k = 0; k < ng && k < 4;
                  k++) { /* a float also in its integer register */
-                int off = 0;
-                uint8_t r = x64_vir_argument_register(context->function, i->b,
-                                                      k, &off, true);
+                uint8_t r = arguments.next().reg;
                 if (VIR_REGISTER_CLASS(r))
                     x64_record_emit_three_registers(
                         e, X64OpMov, 8, x64w_argreg(static_cast<int>(k)),
                         x64_vir_register_number(r), X64RegisterNone);
             }
-        else if (VIR_SIGNATURE_IS_VARIADIC(context->function->extra[i->b]))
+        } else if (VIR_SIGNATURE_IS_VARIADIC(context->function->extra[i->b]))
             x64_record_emit_move_immediate(e, Rax, nf);
         if (musttail || sibling) {
-            if (indirect)
+            /* (the epilogue checks the canary with r11; else al, set for a variadic callee, stays) */
+            if (indirect && callee_register == R11 &&
+                (context->ms || e->walk_state->stack_pointer_needed)) {
+                callee_register = Rax;
                 x64_mov(e, Rax, R11);
+            }
             Record *jump = x64_record_emit(e, X64OpTailcall);
             jump->condition = indirect;
+            if (indirect)
+                jump->registers[1] = static_cast<uint8_t>(callee_register);
             if (!indirect) {
                 const vir::Insn *callee = &context->function->insns[i->a];
                 codegen_reference_note(e, callee->a);
                 jump->reference = callee->a;
             }
-            e->has_calls = true;
+            /* (the jump is behind the epilogue: it needs no aligned frame,
+               and only stack arguments go below rsp before it) */
+            if (stacked || callms)
+                e->has_calls = true;
             context->skip = v + 1;
             return;
         }
@@ -1748,15 +2175,13 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         return;
     }
     case vir::Op::Param: {
-        int stack = 0;
-        uint32_t word = x64_vir_param_word(context->function, i);
-        if (x64_vir_argument_register(
-                context->function, context->function->signature, word, &stack,
-                context->ms) == vir::VirRegisterNone) {
-            CodegenLvalue at = {.kind = CodegenLvalueFrame, .offset = stack};
-            bool mem = x64_vir_stack_object_size(context->function,
-                                                 context->function->signature,
-                                                 word, context->ms) != 0;
+        if (res == vir::VirRegisterNone || !context->uses[v])
+            return; /* (nothing reads it) */
+        X64Argument argument = x64_vir_parameter(context, i);
+        if (argument.reg == vir::VirRegisterNone) {
+            CodegenLvalue at = {.kind = CodegenLvalueFrame,
+                                .offset = argument.stack};
+            bool mem = argument.object_size != 0;
             int selected_3 = 0;
             if (mem) {
                 selected_3 = X64OpLea;
@@ -1781,18 +2206,21 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             context->memory_value = 0;
         }
         bool load = i->op != vir::Op::Store;
+        if (i->op == vir::Op::Store) {
+            x64_vir_words_note(context, *i);
+            c = stored_register(context, *i, c);
+        }
         vir::Type ty{};
         if (load) {
             ty = i->type;
         } else {
             ty = context->function->insns[i->b].type;
         }
-        int width = 0;
-        if (vir::type_is_vector(ty)) {
+        const bool sign = load && i->flags & vir::VirInsnFlagMs;
+        int width = 1 << VIR_INSN_FLAG_WIDTH_LOG2(i->flags);
+        if (vir::type_is_vector(ty) &&
+            (load || !(i->flags & vir::VirInsnFlagLowLane)))
             width = static_cast<int>(vir::type_size(ty));
-        } else {
-            width = 1 << VIR_INSN_FLAG_WIDTH_LOG2(i->flags);
-        }
         if (i->op == vir::Op::Load && at.kind == CodegenLvalueRegister) {
             int index = X64RegisterNone;
 
@@ -1816,6 +2244,17 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                              static_cast<size_t>(length),
                          ")");
                 context->vector_load = v;
+                const uint32_t lane = x64_vir_broadcast_embeds(
+                    context, b, v, at.register_number, index);
+                if (lane) {
+                    /* (vector_address holds the longest operand and this) */
+                    length = static_cast<int>(strlen(context->vector_address));
+                    snprintf(context->vector_address + length,
+                             sizeof context->vector_address -
+                                 static_cast<size_t>(length),
+                             "{1to%u}", 64 / lane);
+                    context->vector_load = context->vector_skip = v + 1;
+                }
                 return;
             }
         }
@@ -1861,7 +2300,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                 selected_5);
             r->registers[3] = static_cast<uint8_t>(context->memory_index);
             r->shift = context->memory_shift;
-            r->condition = !!(i->flags & vir::VirInsnFlagMs);
+            r->condition = sign;
             r->offset = static_cast<int32_t>(at.offset);
             /* (an integer load that dies at its one reader: codegen::x64_load_operand_fold_at) */
             if (load && context->context->unit->options->opt &&
@@ -1880,8 +2319,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                 static_cast<int32_t>(k));
         } else {
             x64_record_emit_memory(e, load ? X64OpLd : X64OpSt, width,
-                                   load ? d : c, &at,
-                                   i->flags & vir::VirInsnFlagMs);
+                                   load ? d : c, &at, sign);
             /* (the register dies at its one reader: codegen::x64_load_operand_fold_at) */
             Record *r =
                 &e->x64_context->records[e->x64_context->record_count - 1];
@@ -1977,6 +2415,24 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
     case vir::Op::Lshr:
     case vir::Op::Ashr: {
         int64_t count = 0;
+        if (vir::type_is_vector(i->type)) { /* (by a constant) */
+            std::array<char, 48> text = {};
+            const char *name = "psrad";
+            x64_vir_value_immediate(context->function, i->b, &count);
+            if (d != a)
+                x64_record_emit_three_registers(e, X64OpMov, 16, d, a,
+                                                X64RegisterNone);
+            if (i->type == vir::Type::I16x8)
+                name = "psrlw";
+            else if (i->op == vir::Op::Shl)
+                name = "pslld";
+            else if (i->op == vir::Op::Lshr)
+                name = "psrld";
+            snprintf(text.data(), sizeof text, "\t%s\t$%d, %%xmm%d\n", name,
+                     static_cast<int>(count), d - Xmm0);
+            x64_vir_text_append(context, text.data());
+            return;
+        }
         if (x64::vir_shift_is_narrow(context, b, v, &count)) {
             int64_t m = 0;
 
@@ -2058,6 +2514,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
              X64ConditionG, X64ConditionGe, X64ConditionB, X64ConditionBe,
              X64ConditionA, X64ConditionAe});
         bool narrow_unsigned = false;
+        uint8_t selected_condition = cc[i->flags & 15];
         if (x64_vir_carry_flags_hold(context, v)) {
             uint8_t carry = X64ConditionAe;
 
@@ -2071,6 +2528,8 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                 ->condition = carry;
             return;
         }
+        if (negated_flags_set(context, b, v, d))
+            return;
         if (context->compare_memory_value == v) {
             int other = 0;
             if (context->compare_memory_side) {
@@ -2102,45 +2561,58 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         } else if (p[1] == vir::VirRegisterNone) {
             int64_t k = 0;
             x64_vir_value_immediate(context->function, i->b, &k);
-            int size = x64_vir_type_size(context->function->insns[i->a].type);
+            const int size = compare_size(context->function, *i);
 
-            if (k || !codegen::x64_vir_flags_are_of_and(context, a, size))
+            if (!codegen::x64_vir_flags_are_of_result(context, i->a, a, size, k,
+                                                      &selected_condition))
                 x64_vir_constant_compare_emit(context, a, size,
                                               static_cast<uint64_t>(k));
         } else
-            x64_record_emit_three_registers(
-                e, X64OpCmp,
-                x64_vir_type_size(context->function->insns[i->a].type),
-                X64RegisterNone, a, c);
+            x64_record_emit_three_registers(e, X64OpCmp,
+                                            compare_size(context->function, *i),
+                                            X64RegisterNone, a, c);
+        compare_again_drop(context, b, &selected_condition);
         context->compare_condition = v;
         context->compare_block = b;
         context->setcc_record = e->x64_context->record_count;
-        unsigned condition = i->flags & 15;
+        const unsigned condition = i->flags & 15;
         if (narrow_unsigned && condition >= 2 && condition <= 5)
-            condition += 4; /* slt, sle, sgt, sge -> ult, ule, ugt, uge */
+            /* slt, sle, sgt, sge -> ult, ule, ugt, uge */
+            selected_condition = cc[condition + 4];
         x64_record_emit_three_registers(e, X64OpSetcc, 4, d, X64RegisterNone,
                                         X64RegisterNone)
-            ->condition = cc[condition];
+            ->condition = selected_condition;
         return;
     }
     case vir::Op::Fcmp: {
         int cc = i->flags & 15;
-        const char *extremum = nullptr;
-        uint32_t extremum_dst = 0, extremum_src = 0;
-
-        /* (a select of its operands is maxss or minss: no compare of its own) */
-        if (x64_vir_float_extremum(context, b, v, &extremum, &extremum_dst,
-                                   &extremum_src))
-            return;
         /* (une x, x is uno x, x: only a NaN is unequal to itself, so jp, not jne and jp) */
         if (cc == 1 && i->a == i->b)
             cc = 6;
+        /* (and oeq x, x is `ordered`: jnp) */
+        const bool is_ordered = !cc && i->a == i->b;
         bool swap = cc == 2 || cc == 3;
+        /* a value, not the flags of a branch: the mask's low bit, not setcc of two flags */
+        if (cc < 2 && !is_ordered &&
+            !x64_vir_equality_is_flags(context, b, v)) {
+            const int mask = Xmm0 + 15;
+            const int size =
+                x64_vir_type_size(context->function->insns[i->a].type);
+
+            x64_record_emit_three_registers(e, X64OpFequal, size, mask, a, c)
+                ->condition = static_cast<uint8_t>(cc);
+            x64_record_emit_three_registers(e, X64OpMov, 4, d, mask,
+                                            X64RegisterNone);
+            x64_record_emit_three_registers(e, X64OpAndi, 4, d, d,
+                                            X64RegisterNone)
+                ->immediate = 1;
+            return;
+        }
         x64_record_emit_three_registers(
             e, X64OpFcmp,
             x64_vir_type_size(context->function->insns[i->a].type),
             X64RegisterNone, swap ? c : a, swap ? a : c);
-        if (cc < 2) {
+        if (cc < 2 && !is_ordered) {
             context->fsetcc_value = v;
             context->fsetcc_block = b;
             context->fsetcc_record = e->x64_context->record_count;
@@ -2152,7 +2624,11 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             context->compare_condition = v;
             context->compare_block = b;
             context->setcc_record = e->x64_context->record_count;
-            if (cc == 6) {
+            if (is_ordered) {
+                x64_record_emit_three_registers(
+                    e, X64OpSetcc, 4, d, X64RegisterNone, X64RegisterNone)
+                    ->condition = X64ConditionNp;
+            } else if (cc == 6) {
                 x64_record_emit_three_registers(
                     e, X64OpSetcc, 4, d, X64RegisterNone, X64RegisterNone)
                     ->condition = X64ConditionP;
@@ -2174,8 +2650,12 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
     }
     case vir::Op::Select: {
         if (!vir::register_class(i->type)) {
-            uint8_t cc = x64_vir_condition_lower(context, b, v, i->a, a);
             int no = x64_vir_register_number(p[2]);
+            if (x64_vir_select_by_equality(
+                    context, b, v,
+                    {.result = d, .yes = c, .no = no, .size = sz}))
+                return;
+            uint8_t cc = x64_vir_condition_lower(context, b, v, i->a, a);
             if (d == c) {
                 int swap = c;
                 c = no;
@@ -2186,43 +2666,17 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                 ->condition = cc;
             return;
         }
-        const char *extremum = nullptr;
-        uint32_t extremum_dst = 0, extremum_src = 0;
-
-        if (x64_vir_float_extremum(context, b, i->a, &extremum, &extremum_dst,
-                                   &extremum_src) == v) {
-            int no_register = x64_vir_register_number(p[2]);
-            int dst = no_register, src = c;
-
-            if (extremum_dst == i->b)
-                dst = c, src = no_register;
-            x64_vir_simd_emit(context, extremum, d, dst, src);
-            return;
-        }
-        int tmp = 0;
-        if (vir::register_class(i->type)) {
-            tmp = Xmm0 + 14;
-        } else {
-            tmp = context->general_temporary;
-        }
-        uint32_t done = virbuild_walk_label_new(e);
-        /* (the compare's flags when they are still there, else the boolean tested) */
-        uint8_t condition = x64_vir_condition_lower(context, b, v, i->a, a);
-        x64_record_emit_three_registers(e, X64OpMov, sz, tmp,
-                                        x64_vir_register_number(p[2]),
-                                        X64RegisterNone);
-        Record *r = x64_record_emit(e, X64OpJcc);
-        r->condition = condition ^ 1;
-        r->label = done;
-        x64_record_emit_three_registers(e, X64OpMov, sz, tmp, c,
-                                        X64RegisterNone);
-        x64_label(e, done);
-        x64_record_emit_three_registers(e, X64OpMov, sz, d, tmp,
-                                        X64RegisterNone);
+        x64_vir_vector_select(context, b, v,
+                              {.result = d,
+                               .yes = c,
+                               .no = x64_vir_register_number(p[2]),
+                               .size = sz},
+                              a);
         return;
     }
     case vir::Op::Fext:
     case vir::Op::Ftrunc:
+        x64_vir_float_wait_break(context, d, a);
         x64_record_emit_three_registers(e, X64OpCvtf2f, sz, d, a,
                                         X64RegisterNone);
         return;
@@ -2236,19 +2690,13 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             x64_record_emit_three_registers(e, X64OpShri, 8, t, t,
                                             X64RegisterNone)
                 ->immediate = 32;
-            x64_record_emit_three_registers(e, X64OpCvti2f, 8, d, t,
-                                            X64RegisterNone)
-                ->shift = 8;
+            x64_vir_float_from_integer(context, 8, d, t, 8);
             x64_record_emit_move_immediate(e, t, static_cast<int64_t>(1) << 32);
-            x64_record_emit_three_registers(e, X64OpCvti2f, 8, x, t,
-                                            X64RegisterNone)
-                ->shift = 8;
+            x64_vir_float_from_integer(context, 8, x, t, 8);
             x64_record_emit_three_registers(e, X64OpFmul, 8, d, d, x);
             x64_record_emit_three_registers(e, X64OpMov, 4, t, a,
                                             X64RegisterNone);
-            x64_record_emit_three_registers(e, X64OpCvti2f, 8, x, t,
-                                            X64RegisterNone)
-                ->shift = 8;
+            x64_vir_float_from_integer(context, 8, x, t, 8);
             x64_record_emit_three_registers(e, X64OpFadd, 8, d, d, x);
             return;
         }
@@ -2261,9 +2709,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             a = context->general_temporary;
             from = 8;
         }
-        x64_record_emit_three_registers(e, X64OpCvti2f, sz, d, a,
-                                        X64RegisterNone)
-            ->shift = static_cast<uint8_t>(from);
+        x64_vir_float_from_integer(context, sz, d, a, from);
         return;
     }
     case vir::Op::F2s:
@@ -2334,10 +2780,36 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             snprintf(text.data(), sizeof text, "\t%s %%xmm%d, %%xmm%d\n",
                      selected_15, a - Xmm0, d - Xmm0);
             x64_vir_text_append(context, text.data());
-        } else
+        } else {
+            x64_vir_float_wait_break(context, d, a);
             x64_record_emit_three_registers(e, X64OpFsqrt, sz, d, a,
                                             X64RegisterNone);
+        }
         return;
+    case vir::Op::
+        Vwiden: /* (each byte twice in its lane, the upper one kept) */
+    case vir::Op::Vnarrow: {
+        std::array<char, 64> text = {};
+        const char *format =
+            "\tpunpcklbw %%xmm%d, %%xmm%d\n\tpsrlw $8, %%xmm%d\n";
+
+        if (i->op == vir::Op::Vnarrow)
+            format = "\tpackuswb %%xmm%d, %%xmm%d\n";
+        if (d != a)
+            x64_record_emit_three_registers(e, X64OpMov, 16, d, a,
+                                            X64RegisterNone);
+        snprintf(text.data(), sizeof text, format, d - Xmm0, d - Xmm0,
+                 d - Xmm0);
+        x64_vir_text_append(context, text.data());
+        return;
+    }
+    case vir::Op::Vf2s: {
+        std::array<char, 48> text = {};
+        snprintf(text.data(), sizeof text, "\tcvttps2dq %%xmm%d, %%xmm%d\n",
+                 a - Xmm0, d - Xmm0);
+        x64_vir_text_append(context, text.data());
+        return;
+    }
     case vir::Op::Vs2f:
         if (i->type == vir::Type::F32x4) {
             std::array<char, 100> text;
@@ -2351,17 +2823,13 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             x64_vir_text_append(context, text.data());
             x64_record_emit_three_registers(
                 e, X64OpMov, 8, context->general_temporary, a, X64RegisterNone);
-            x64_record_emit_three_registers(e, X64OpCvti2f, 8, d,
-                                            context->general_temporary,
-                                            X64RegisterNone)
-                ->shift = 8;
+            x64_vir_float_from_integer(context, 8, d,
+                                       context->general_temporary, 8);
             x64_record_emit_three_registers(e, X64OpMov, 8,
                                             context->general_temporary,
                                             Xmm0 + 14, X64RegisterNone);
-            x64_record_emit_three_registers(e, X64OpCvti2f, 8, Xmm15,
-                                            context->general_temporary,
-                                            X64RegisterNone)
-                ->shift = 8;
+            x64_vir_float_from_integer(context, 8, Xmm15,
+                                       context->general_temporary, 8);
             snprintf(text.data(), sizeof text, "\tunpcklpd %%xmm15, %%xmm%d\n",
                      d - Xmm0);
             x64_vir_text_append(context, text.data());
@@ -2391,21 +2859,24 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             x64_vir_text_append(context, text.data());
             return;
         }
-        if (i->flags & vir::VirInsnFlagDotBlend) {
+        if (i->flags &
+            (vir::VirInsnFlagDotBlend | vir::VirInsnFlagDotBlendPd)) {
             /* the four-operand form writes only its destination */
+            const char *blend = "vblendvps";
+
+            if (i->flags & vir::VirInsnFlagDotBlendPd)
+                blend = "vblendvpd";
             snprintf(text.data(), sizeof text,
-                     "\tvblendvps\t%%ymm%d, %%ymm%d, %%ymm%d, %%ymm%d\n",
+                     "\t%s\t%%ymm%d, %%ymm%d, %%ymm%d, %%ymm%d\n", blend,
                      x64_vector_index(third), x64_vector_index(c),
                      x64_vector_index(a), x64_vector_index(d));
             x64_vir_text_append(context, text.data());
             return;
         }
-        if ((i->flags & vir::VirInsnFlagDotFma) &&
-            i->type == vir::Type::I64x4) {
-            copy = "vmovaps";
-            letter = 'y';
+        if (i->flags & vir::VirInsnFlagDotFma) {
+            x64_vir_fused_emit(context, i, d, a, c, third);
+            return;
         }
-
         if (d != a && (d == c || (!memory && d == third)))
             into = Xmm0 + 15;
         if (into != a) {
@@ -2415,15 +2886,12 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             x64_vir_text_append(context, text.data());
         }
         const char *accumulate = "vpdpbusd";
-        /* (the fused multiply-add of a ymm value is the VEX instruction;
-           a 256-bit vpdpbusd is computed on zmm) */
+        /* (a 256-bit vpdpbusd is computed on zmm) */
         char reg = 'z';
         if (i->flags & vir::VirInsnFlagDotPermi2pd) {
             accumulate = "vpermi2pd";
-        } else if (i->flags & vir::VirInsnFlagDotFma) {
-            accumulate = "vfmadd231ps";
-            if (i->type == vir::Type::I64x4)
-                reg = 'y';
+        } else if (i->flags & vir::VirInsnFlagDotPermi2d) {
+            accumulate = "vpermi2d";
         }
         if (memory)
             snprintf(text.data(), sizeof text, "\t%s\t%s, %%%cmm%d, %%%cmm%d\n",
@@ -2446,12 +2914,67 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
     }
     case vir::Op::Vbitsel: {
         std::array<char, 300> text;
-        snprintf(text.data(), sizeof text,
-                 "\tmovaps %%xmm%d, %%xmm14\n\tmovaps %%xmm%d, %%xmm15\n"
-                 "\tpand %%xmm%d, %%xmm14\n\tpandn %%xmm%d, %%xmm15\n\tpor "
-                 "%%xmm14, %%xmm15\n\tmovaps %%xmm15, %%xmm%d\n",
-                 a - Xmm0, a - Xmm0, c - Xmm0,
-                 x64_vir_register_number(p[2]) - Xmm0, d - Xmm0);
+        const int mask = x64_vector_index(a), set = x64_vector_index(c);
+        const int clear = x64_vector_index(x64_vir_register_number(p[2]));
+        const int into = x64_vector_index(d);
+        if (i->type == vir::Type::I64x8) {
+            /* the immediate is the table of the three's bits; the first is the destination's */
+            if (into == set && into != mask) {
+                snprintf(text.data(), sizeof text,
+                         "\tvpternlogd\t$226, %%zmm%d, %%zmm%d, %%zmm%d\n",
+                         clear, mask, into);
+            } else if (into == clear && into != mask) {
+                snprintf(text.data(), sizeof text,
+                         "\tvpternlogd\t$184, %%zmm%d, %%zmm%d, %%zmm%d\n", set,
+                         mask, into);
+            } else {
+                if (into != mask) {
+                    snprintf(text.data(), sizeof text,
+                             "\tvmovdqa64\t%%zmm%d, %%zmm%d\n", mask, into);
+                    x64_vir_text_append(context, text.data());
+                }
+                snprintf(text.data(), sizeof text,
+                         "\tvpternlogd\t$202, %%zmm%d, %%zmm%d, %%zmm%d\n",
+                         clear, set, into);
+            }
+            x64_vir_text_append(context, text.data());
+            return;
+        }
+        if (i->type == vir::Type::I64x4) {
+            snprintf(text.data(), sizeof text,
+                     "\tvandps\t%%ymm%d, %%ymm%d, %%ymm14\n"
+                     "\tvandnps\t%%ymm%d, %%ymm%d, %%ymm15\n"
+                     "\tvorps\t%%ymm14, %%ymm15, %%ymm%d\n",
+                     set, mask, clear, mask, into);
+            x64_vir_text_append(context, text.data());
+            return;
+        }
+        if (context->avx) {
+            snprintf(text.data(), sizeof text,
+                     "\tvpand\t%%xmm%d, %%xmm%d, %%xmm14\n"
+                     "\tvpandn\t%%xmm%d, %%xmm%d, %%xmm%d\n"
+                     "\tvpor\t%%xmm14, %%xmm%d, %%xmm%d\n",
+                     set, mask, clear, mask, into, into, into);
+        } else if (into == mask) {
+            snprintf(text.data(), sizeof text,
+                     "\tmovaps\t%%xmm%d, %%xmm14\n"
+                     "\tpand\t%%xmm%d, %%xmm14\n"
+                     "\tpandn\t%%xmm%d, %%xmm%d\n"
+                     "\tpor\t%%xmm14, %%xmm%d\n",
+                     set, mask, clear, into, into);
+        } else {
+            /* clear ^ ((set ^ clear) & mask), made in the result's register, or beside it
+               where that holds clear */
+            int made = into, last = clear;
+            if (into == clear)
+                made = 14, last = 14;
+            x64_mov(e, Xmm0 + made, Xmm0 + set);
+            snprintf(text.data(), sizeof text,
+                     "\tpxor\t%%xmm%d, %%xmm%d\n"
+                     "\tpand\t%%xmm%d, %%xmm%d\n"
+                     "\tpxor\t%%xmm%d, %%xmm%d\n",
+                     clear, made, mask, made, last, into);
+        }
         x64_vir_text_append(context, text.data());
         return;
     }
@@ -2477,9 +3000,19 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             op = "cmppd";
         }
         std::array<char, 300> text;
+        int left = a, right = c;
+        if (swap)
+            std::swap(left, right);
+        if (cc != 7 && (d != right || left == right)) {
+            x64_mov(e, d, left);
+            snprintf(text.data(), sizeof text, "\t%s $%d, %%xmm%d, %%xmm%d\n",
+                     op, pred, right - Xmm0, d - Xmm0);
+            x64_vir_text_append(context, text.data());
+            return;
+        }
         snprintf(text.data(), sizeof text,
                  "\tmovaps %%xmm%d, %%xmm14\n\t%s $%d, %%xmm%d, %%xmm14\n",
-                 (swap ? c : a) - Xmm0, op, pred, (swap ? a : c) - Xmm0);
+                 left - Xmm0, op, pred, right - Xmm0);
         x64_vir_text_append(context, text.data());
         if (cc == 7) {
             snprintf(text.data(), sizeof text,
@@ -2548,17 +3081,20 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         x64_mov(e, d, Xmm0 + 14);
         return;
     }
+    case vir::Op::Vshuffle:
+        x64_vir_shuffle_lower(context, i, d, a, c);
+        return;
+    case vir::Op::Vconst:
+        x64_vir_constant_vector_lower(context, b, v, i, d);
+        return;
     case vir::Op::Vsplat: {
         std::array<char, 160> s;
         int lane = x64_vir_type_size(vir::type_element(i->type));
-        int64_t k = 0;
 
-        if (vir::type_size(i->type) > 16 && !X64_REGISTER_IS_HIGH_VECTOR(d) &&
-            x64_vir_value_immediate(context->function, i->a, &k) && !k) {
-            /* zero: the VEX xor of the low half clears the whole register */
-            snprintf(s.data(), sizeof s, "\tvpxor\t%%xmm%d, %%xmm%d, %%xmm%d\n",
-                     d - Xmm0, d - Xmm0, d - Xmm0);
-            x64_vir_text_append(context, s.data());
+        if (x64_vir_is_constant_splat(context->function, i)) {
+            if (x64_vir_constant_splat_fold(context, b, v))
+                return;
+            x64_vir_constant_splat_lower(context, i, d);
             return;
         }
         if (vir::type_size(i->type) > 16) { /* the 64 bits to all lanes */
@@ -2577,22 +3113,18 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             x64_vir_text_append(context, s.data());
             return;
         }
-        if (x64_vir_value_immediate(context->function, i->a, &k) && !k) {
-            snprintf(s.data(), sizeof s, "\tpxor\t%%xmm%d, %%xmm%d\n", d - Xmm0,
-                     d - Xmm0);
-            x64_vir_text_append(context, s.data());
-            return;
-        }
-        x64_record_emit_three_registers(e, X64OpMov, lane, d, a,
-                                        X64RegisterNone);
-        /* (read only by the zeroing of the upper 64 bits that follows, which keeps the
-           low ones: movq has them there) */
+        if (d != a)
+            x64_record_emit_three_registers(e, X64OpMov, lane, d, a,
+                                            X64RegisterNone);
+        /* (read only by the insert into the upper 64 bits that follows, which keeps the
+           low ones: they are there.  Its lanes may be narrower than the splat's: one of 4
+           bytes leaves the upper 64 bits to the splat) */
         if (lane == 8 && context->uses[v] == 1 &&
             v + 1 < context->function->insn_count) {
             const vir::Insn &next = context->function->insns[v + 1];
 
             if (next.op == vir::Op::Vinsert && next.a == v && next.c == 1 &&
-                x64_vir_value_immediate(context->function, next.b, &k) && !k)
+                x64_vir_type_size(vir::type_element(next.type)) == 8)
                 return;
         }
         if (i->type == vir::Type::I16x8) { /* the low word to all eight */
@@ -2640,21 +3172,24 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         x64_vir_text_append(context, s.data());
         return;
     }
-    case vir::Op::Smulhi:
-    case vir::Op::Umulhi:
-        x64_record_emit_three_registers(e, X64OpMov, sz, R11, c,
+    case vir::Op::Umulwide: /* (its projs name rax and rdx) */
+        x64_record_emit_three_registers(e, X64OpMulw, 8, X64RegisterNone, c,
                                         X64RegisterNone);
-        {
-            int selected_20 = 0;
-            if (i->op == vir::Op::Smulhi) {
-                selected_20 = X64OpSmulw;
-            } else {
-                selected_20 = X64OpMulw;
-            }
-            x64_record_emit_three_registers(e, selected_20, sz, X64RegisterNone,
-                                            R11, X64RegisterNone);
+        return;
+    case vir::Op::Smulhi:
+    case vir::Op::Umulhi: {
+        if (vir::type_is_vector(i->type)) {
+            vector_operation_emit(context, *i, d, a, c);
             return;
         }
+        /* (c may be rdx, or rax: it is read before either is written) */
+        auto multiply = X64OpMulw;
+        if (i->op == vir::Op::Smulhi)
+            multiply = X64OpSmulw;
+        x64_record_emit_three_registers(e, multiply, sz, X64RegisterNone, c,
+                                        X64RegisterNone);
+        return;
+    }
     case vir::Op::Sdiv:
     case vir::Op::Udiv:
     case vir::Op::Srem:
@@ -2684,44 +3219,118 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         unsigned perm = 0;
         if (width == 4) {
             perm = swap32[i->c];
-        } else if (i->c) {
-            perm = 78;
         } else {
             perm = 228;
         }
-        int64_t k = 0;
 
         /* zero into the upper 64-bit lane: movq keeps the lower and clears
-		 * it (the zero extension of an 8-byte load) */
-        if (width == 8 && i->c &&
-            x64_vir_value_immediate(context->function, i->b, &k) && !k) {
+		 * it, as the movsd of an 8-byte load did already */
+        if (x64::vir_clears_upper_lane(context->function, *i)) {
+            const vir::Insn &low = context->function->insns[i->a];
+            /* (a splat of them, or the movq that x86-operators made of it; one of 4 bytes has filled
+               the upper lane) */
+            const bool spread =
+                (low.op == vir::Op::Vsplat &&
+                 x64_vir_type_size(vir::type_element(low.type)) == 8) ||
+                (low.op == vir::Op::X86 &&
+                 low.c == x64_x86_operator_code("movq") &&
+                 !vir::type_is_vector(context->function->insns[low.a].type));
+            if (spread && i->a + 1 == v && context->uses[i->a] == 1 &&
+                context->function->insns[low.a].op == vir::Op::Load) {
+                x64_mov(e, d, a);
+                return;
+            }
             snprintf(text.data(), sizeof text, "\tmovq\t%%xmm%d, %%xmm%d\n",
                      a - Xmm0, d - Xmm0);
             x64_vir_text_append(context, text.data());
             return;
         }
-        /* Save the scalar first: the result may share its register. Swap the
+        if (width == 8 && i->c) { /* the two low lanes joined */
+            int high = c;
+
+            if (high < Xmm0 || (high == d && d != a)) {
+                high = Xmm0 + 14;
+                x64_record_emit_three_registers(e, X64OpMov, 8, high, c,
+                                                X64RegisterNone);
+            }
+            x64_mov(e, d, a);
+            snprintf(text.data(), sizeof text, "\tunpcklpd\t%%xmm%d, %%xmm%d\n",
+                     x64_vector_index(high), x64_vector_index(d));
+            x64_vir_text_append(context, text.data());
+            return;
+        }
+        /* The scalar from its own register, unless the result shares that. Swap the
 		 * destination lane to lane zero, replace just that lane, then swap back. */
-        x64_record_emit_three_registers(e, X64OpMov, width, Xmm0 + 14, c,
-                                        X64RegisterNone);
+        int scalar = c;
+        if (c < Xmm0 || c == d) {
+            scalar = Xmm0 + 14;
+            x64_record_emit_three_registers(e, X64OpMov, width, scalar, c,
+                                            X64RegisterNone);
+        }
         const char *selected_22 = nullptr;
         if (width == 4) {
             selected_22 = "movss";
         } else {
             selected_22 = "movsd";
         }
+        if (width == 4 && i->c == 1) { /* the low half joined, then the high */
+            int made = d;
+            if (d == a)
+                made = Xmm0 + 15;
+            x64_mov(e, made, a);
+            snprintf(text.data(), sizeof text,
+                     "\tunpcklps %%xmm%d, %%xmm%d\n"
+                     "\tshufps $228, %%xmm%d, %%xmm%d\n",
+                     scalar - Xmm0, made - Xmm0, a - Xmm0, made - Xmm0);
+            x64_vir_text_append(context, text.data());
+            x64_mov(e, d, made);
+            return;
+        }
+        if (!i->c) { /* the low lane: none to swap down */
+            x64_mov(e, d, a);
+            snprintf(text.data(), sizeof text, "\t%s %%xmm%d, %%xmm%d\n",
+                     selected_22, scalar - Xmm0, d - Xmm0);
+            x64_vir_text_append(context, text.data());
+            return;
+        }
         snprintf(text.data(), sizeof text,
-                 "\tpshufd $%u, %%xmm%d, %%xmm15\n\t%s %%xmm14, "
-                 "%%xmm15\n\tpshufd $%u, %%xmm15, %%xmm%d\n",
-                 perm, a - Xmm0, selected_22, perm, d - Xmm0);
+                 "\tpshufd $%u, %%xmm%d, %%xmm%d\n\t%s %%xmm%d, "
+                 "%%xmm%d\n\tpshufd $%u, %%xmm%d, %%xmm%d\n",
+                 perm, a - Xmm0, d - Xmm0, selected_22, scalar - Xmm0, d - Xmm0,
+                 perm, d - Xmm0, d - Xmm0);
         x64_vir_text_append(context, text.data());
         return;
     }
+    case vir::Op::Vjoin:
+        x64_vir_join_lower(context, i, d, a, c);
+        return;
+    case vir::Op::Vhalf:
+        x64_vir_half_lower(context, i, d, a);
+        return;
     case vir::Op::Vextract: {
         std::array<char, 160> text;
-        snprintf(text.data(), sizeof text,
-                 "\tmovaps %%xmm%d, %%xmm14\n\tpsrldq $%d, %%xmm14\n", a - Xmm0,
-                 static_cast<int>(i->b) * x64_vir_type_size(i->type));
+        if (!i->b) { /* (the register's low lane is the scalar) */
+            if (d == a)
+                return;
+            x64_record_emit_three_registers(
+                e, X64OpMov, x64_vir_type_size(i->type), d, a, X64RegisterNone);
+            return;
+        }
+        if (d >= Xmm0) { /* the lane to the low one of the result */
+            unsigned order = i->b;
+            if (x64_vir_type_size(i->type) == 8)
+                order = 0xee;
+            snprintf(text.data(), sizeof text,
+                     "\tpshufd $%u, %%xmm%d, %%xmm%d\n", order, a - Xmm0,
+                     d - Xmm0);
+            x64_vir_text_append(context, text.data());
+            return;
+        }
+        unsigned order = i->b; /* (the lane to the low one of a scratch) */
+        if (x64_vir_type_size(i->type) == 8)
+            order = 0xee;
+        snprintf(text.data(), sizeof text, "\tpshufd $%u, %%xmm%d, %%xmm14\n",
+                 order, a - Xmm0);
         x64_vir_text_append(context, text.data());
         x64_record_emit_three_registers(e, X64OpMov, x64_vir_type_size(i->type),
                                         d, Xmm0 + 14, X64RegisterNone);
@@ -2895,6 +3504,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                          1) *
                             sizeof(Record));
                 e->x64_context->record_count--;
+                virbuild_value_unwritten(&context->drv, i->a);
                 context->fsetcc_value = 0;
                 context->test_value = 0;
                 /* une: not equal or unordered goes to yes; oeq: those go to no */
@@ -2911,7 +3521,8 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
 
                 r2->condition = X64ConditionP;
                 r2->label = go;
-                if (other == context->label[context->chase[other_target]])
+                if (other ==
+                    x64_vir_block_label(context, context->chase[other_target]))
                     x64_vir_goto_emit(context, b, other_target);
                 else
                     x64_jump(e, other);
@@ -2947,7 +3558,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         Record *r = x64_record_emit(e, X64OpJcc);
         r->condition = cc;
         r->label = yes;
-        if (no == context->label[context->chase[nt]])
+        if (no == x64_vir_block_label(context, context->chase[nt]))
             x64_vir_goto_emit(context, b, nt);
         else
             x64_jump(e, no);
@@ -2959,7 +3570,10 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             !x64_vir_passes_wide(context->function,
                                  context->function->signature, true))
             x64_vir_text_append(context, "\tvzeroupper\n");
-        x64_jump(e, context->ret);
+        if (context->is_before_save_point)
+            x64_record_emit(e, X64OpReturn)->condition = 1;
+        else
+            x64_jump(e, context->ret);
         return;
     case vir::Op::Trap:
         x64_record_emit(e, X64OpUd2);

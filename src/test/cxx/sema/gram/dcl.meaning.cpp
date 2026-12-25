@@ -1,5 +1,5 @@
 // [dcl.meaning] and its subclauses: the types declarators give names at
-// global namespace scope (doc/PLAN-cxx-sema.md S1a).  vtest suite cxx-sema has
+// global namespace scope.  vtest cxx-sema has
 // clang check every declared type and every verdict.
 typedef unsigned long T, *P;
 int f(void), (*g(int a[3], char))[2];

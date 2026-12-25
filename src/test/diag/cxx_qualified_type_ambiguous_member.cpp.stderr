@@ -1,0 +1,11 @@
+cxx_qualified_type_ambiguous_member.cpp:7:4: error: member 'T' found in multiple base classes of different types [class.member.lookup]
+    4 | struct A { using T = int; };
+      |                  - member found by ambiguous name lookup
+    5 | struct B { using T = long; };
+      |                  - member found by ambiguous name lookup
+    6 | struct C : A, B {};
+    7 | C::T x;
+      |    ^
+cxx_qualified_type_ambiguous_member.cpp:4:18: note: member found by ambiguous name lookup
+cxx_qualified_type_ambiguous_member.cpp:5:18: note: member found by ambiguous name lookup
+1 error generated.

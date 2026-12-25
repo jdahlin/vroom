@@ -51,6 +51,13 @@ struct LazyFunction {
     pp::Lazy z;
     uint32_t
         pack; /* #pragma pack in force at the definition (bytes, 0: none): its local records */
+    uint8_t fp_state; /* cc_context.fp_state at the definition */
+};
+
+/* a tag whose body is being parsed, on the parser's stack: C11 6.7.2.3p6, no nested body */
+struct OpenTag {
+    uint32_t tag;
+    cc::OpenTag *outer;
 };
 
 struct Pweak {
@@ -90,7 +97,7 @@ struct RecoveryPoint;
 struct TypeName;
 struct Context {
     /* the AST code generation reads (frontend/ast.h), first: its per-node tables stay in reach of
-	   a scaled load and of ldp (doc/quality/MEASURE-ast-split.md); c->syms and c->ast.syms are
+	   a scaled load and of ldp; c->syms and c->ast.syms are
 	   the same field */
     union {
         struct Ast ast;
@@ -108,7 +115,7 @@ struct Context {
     const char *
         eh_personality; /* __gxx_personality_v0 or C's __gcc_personality_v0 (0: no exceptions in the TU) */
     uint32_t eh_personality_sym; /* ... as a symbol (VIR's personality) */
-    /* functions a front end built as VIR (doc/PLAN-cxx-vir.md): the code
+    /* functions a front end built as VIR: the code
        generator compiles them in place of their symbols' bodies */
     codegen::gen::PrebuiltFunctions *prebuilt_functions;
     /* the AST was made by another front end (ast-builder.h): C++'s */
@@ -161,6 +168,8 @@ struct Context {
     uint16_t cnd;
     uint32_t in_proto;
     uint32_t
+        param_prefer; /* the last parameter list's pass_object_size and enable_if count: its function's overload preference */
+    uint32_t
         nconv; /* conversion errors (clang's DefaultError warnings): later checks still run */
     uint32_t
         constexpr_init; /* symbol being initialized as a C23 constant object, 0 otherwise */
@@ -168,6 +177,12 @@ struct Context {
         sie; /* cc_initializer_static_is_ok looks through AST_NODE_FLAG_ERROR (after such an error) */
     uint32_t tn_tdef; /* the last cc_type_name_parse's typedef (sym), 0: none */
     cc::PsabiSite *psabi_sites;
+    /* the direct-call sites of psabi_sites by (caller, location): open
+       addressing, power-of-two size, 0 slots empty; the list's first site
+       the table has seen (a restore of the list resets the table) */
+    cc::PsabiSite **psabi_table;
+    uint32_t psabi_table_size, psabi_table_count;
+    const cc::PsabiSite *psabi_table_seen;
     bool built; /* made by ast_builder_open (C++'s lowering): no source
 				   locations, no typedef names */
     /* C++'s diagnostics, for -Wpsabi (ast_builder_psabi_reporter) */
@@ -274,6 +289,14 @@ struct Context {
         [16]; /* #pragma GCC visibility push: the visibilities (string + 1), innermost last */
     int nvis;
     bool ms_struct; /* #pragma ms_struct on/off/reset */
+    /* a pragma was seen after which code reads the floating-point environment
+       (pragma_reads_environment) */
+    bool floating_environment;
+    /* #pragma STDC FP_CONTRACT and FENV_ACCESS (cc::AstBodyFlag*): in force here; in force
+       anywhere in the function so far; at each statement of it so far; and what the function's
+       body gets, of the block that ended last */
+    uint8_t fp_state, fp_state_seen, fp_state_throughout, fp_state_block;
+    struct cc::OpenTag *open_tags; /* the tags whose bodies are being parsed */
     /* #pragma weak (decl.c): waiting for key's declaration (alias: 0, or the weak alias of key) */
     struct cc::Pweak *pweak;
     uint32_t npweak,

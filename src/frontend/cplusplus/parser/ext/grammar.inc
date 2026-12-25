@@ -217,6 +217,13 @@ PRODUCTION(gnu_labels_as_values, "gnu-label-address", "&& identifier")
 PRODUCTION(gnu_labels_as_values, "jump-statement", "gnu-computed-goto")
 PRODUCTION(gnu_labels_as_values, "gnu-computed-goto", "goto * expression ;")
 
+/* ---- GCC manual 6.4, Locally Declared Labels ---- */
+
+PRODUCTION(gnu_local_labels, "statement", "gnu-local-label-declaration")
+PRODUCTION(gnu_local_labels, "gnu-local-label-declaration", "__label__ gnu-local-label-list ;")
+PRODUCTION(gnu_local_labels, "gnu-local-label-list", "identifier")
+PRODUCTION(gnu_local_labels, "gnu-local-label-list", "gnu-local-label-list , identifier")
+
 /* ---- GCC manual 6.8, Conditionals with Omitted Operands ---- */
 
 PRODUCTION(gnu_conditional_omitted, "conditional-expression",
@@ -269,6 +276,32 @@ PRODUCTION(clang_bit_cast, "clang-bit-cast-expression", "__builtin_bit_cast ( ty
 PRODUCTION(clang_convertvector, "primary-expression", "clang-convertvector-expression")
 PRODUCTION(clang_convertvector, "clang-convertvector-expression", "__builtin_convertvector ( assignment-expression , type-id )")
 
+/* ---- clang Language Extensions, C11 generic selections ---- */
+
+PRODUCTION(clang_generic_selection, "primary-expression", "clang-generic-selection")
+/* clang: auto [] = e; */
+PRODUCTION(clang_empty_structured_binding, "simple-declaration",
+           "attribute-specifier-seq_opt decl-specifier-seq ref-qualifier_opt [ ] initializer ;")
+/* P1061R10 [dcl.pre] sb-identifier */
+PRODUCTION(clang_structured_binding_packs, "identifier-list", "... identifier")
+PRODUCTION(clang_structured_binding_packs, "identifier-list", "identifier-list , ... identifier")
+/* N4775 [stmt.ranged] */
+PRODUCTION(clang_for_co_await, "iteration-statement",
+           "for co_await ( init-statement_opt for-range-declaration : for-range-initializer ) statement")
+PRODUCTION(clang_generic_selection, "clang-generic-selection",
+           "_Generic ( assignment-expression , clang-generic-association-list )")
+PRODUCTION(clang_generic_selection, "clang-generic-selection",
+           "_Generic ( type-id , clang-generic-association-list )")
+PRODUCTION(clang_generic_selection, "clang-generic-association-list", "clang-generic-association")
+PRODUCTION(clang_generic_selection, "clang-generic-association-list",
+           "clang-generic-association-list , clang-generic-association")
+PRODUCTION(clang_generic_selection, "clang-generic-association", "type-id : assignment-expression")
+PRODUCTION(clang_generic_selection, "clang-generic-association", "default : assignment-expression")
+
+/* ---- clang's -Wanonymous-pack-parens: T (&...)[3] ---- */
+
+PRODUCTION(clang_unnamed_parenthesized_pack, "ptr-abstract-declarator", "ptr-operator ...")
+
 /* ---- clang Language Extensions, C11 _Atomic in C++ ---- */
 
 PRODUCTION(clang_atomic, "simple-type-specifier", "clang-atomic-type-specifier")
@@ -285,6 +318,8 @@ PRODUCTION(gnu_thread_local, "storage-class-specifier", "__thread")
 
 PRODUCTION(clang_using_declarator_attributes, "using-declaration",
            "using using-declarator-list attribute-specifier-seq ;")
+PRODUCTION(clang_using_declarator_attributes, "using-declaration",
+           "attribute-specifier-seq using using-declarator-list ;")
 PRODUCTION(clang_using_declarator_attributes, "using-declarator-list",
            "using-declarator-list attribute-specifier-seq")
 PRODUCTION(clang_access_declarations, "using-declaration", "using-declarator ;")
@@ -309,6 +344,7 @@ PRODUCTION(clang_source_location, "clang-source-location-expression", "__builtin
 PRODUCTION(clang_source_location, "clang-source-location-expression", "__builtin_FILE ( )")
 PRODUCTION(clang_source_location, "clang-source-location-expression", "__builtin_FILE_NAME ( )")
 PRODUCTION(clang_source_location, "clang-source-location-expression", "__builtin_FUNCTION ( )")
+PRODUCTION(clang_source_location, "clang-source-location-expression", "__builtin_FUNCSIG ( )")
 PRODUCTION(clang_source_location, "clang-source-location-expression", "__builtin_LINE ( )")
 PRODUCTION(clang_source_location, "clang-source-location-expression", "__builtin_COLUMN ( )")
 
@@ -317,6 +353,7 @@ PRODUCTION(clang_source_location, "clang-source-location-expression", "__builtin
 PRODUCTION(clang_predefined_names, "primary-expression", "__func__")
 PRODUCTION(clang_predefined_names, "primary-expression", "__FUNCTION__")
 PRODUCTION(clang_predefined_names, "primary-expression", "__PRETTY_FUNCTION__")
+PRODUCTION(clang_predefined_names, "primary-expression", "__FUNCSIG__")
 
 /* ---- clang Language Extensions, Type Trait Primitives ---- */
 
@@ -341,6 +378,29 @@ PRODUCTION(clang_deleted_function_message, "function-body", "= delete ( string-l
 /* C++23's [[assume]] (P1774R8): its argument is an expression, not a
    balanced-token-seq */
 PRODUCTION(clang_later_edition_features, "attribute-argument-clause", "( conditional-expression )")
+/* CWG2621: a using-enum-declaration names an enumeration through an alias
+   template's specialization */
+PRODUCTION(clang_later_edition_features, "elaborated-enum-specifier",
+           "enum nested-name-specifier_opt simple-template-id")
+/* CWG2363: after an error */
+PRODUCTION(clang_later_edition_features, "elaborated-enum-specifier",
+           "enum-key nested-name-specifier_opt identifier")
+/* CWG2428: attributes of a concept */
+PRODUCTION(clang_later_edition_features, "concept-definition",
+           "concept concept-name attribute-specifier-seq = constraint-expression ;")
+/* CWG2707: a deduction guide's constraint */
+PRODUCTION(clang_later_edition_features, "deduction-guide",
+           "attribute-specifier-seq_opt explicit-specifier_opt template-name ( parameter-declaration-clause ) -> simple-template-id requires-clause ;")
+/* C++26's friend-type-declaration (P2893R3); `friend` is the first's */
+PRODUCTION(clang_later_edition_features, "member-declaration", "clang-friend-type-declaration")
+PRODUCTION(clang_later_edition_features, "clang-friend-type-declaration",
+           "clang-friend-type-specifier-list ;")
+PRODUCTION(clang_later_edition_features, "clang-friend-type-specifier-list",
+           "decl-specifier-seq ..._opt")
+PRODUCTION(clang_later_edition_features, "clang-friend-type-specifier-list",
+           "clang-friend-type-specifier-list , decl-specifier-seq ..._opt")
+/* CWG2450 */
+PRODUCTION(clang_later_edition_features, "template-argument", "braced-init-list")
 
 #undef PRODUCTION
 #undef TERMINALS

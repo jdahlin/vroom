@@ -1,0 +1,5 @@
+_ZNK1S4PairIiE3sumEv weak comdat
+_ZNK5OuterIiE5InnerIcE5totalEv weak comdat
+_ZNK5OuterIsE4makeIlEENS0_5InnerIT_EES3_ weak comdat
+_ZNK5OuterIsE5InnerIlE5totalEv weak comdat
+main global

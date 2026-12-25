@@ -1,0 +1,22 @@
+cxx_using_enum_conflicts.cpp:10:12: error: target of using declaration conflicts with declaration already in scope [namespace.udecl]
+    6 | enum class E { a, b, c };
+      |                   - target of using declaration
+    7 | enum class F { a };
+    8 | void b();
+      |      - conflicting declaration
+    9 | template <class T> void c(T);
+   10 | using enum E;
+      |            ^
+cxx_using_enum_conflicts.cpp:6:19: note: target of using declaration
+cxx_using_enum_conflicts.cpp:8:6: note: conflicting declaration
+cxx_using_enum_conflicts.cpp:11:12: error: target of using declaration conflicts with declaration already in scope [namespace.udecl]
+    6 | enum class E { a, b, c };
+      |                - conflicting declaration
+    7 | enum class F { a };
+      |                - target of using declaration
+  ...
+   11 | using enum F;
+      |            ^
+cxx_using_enum_conflicts.cpp:7:16: note: target of using declaration
+cxx_using_enum_conflicts.cpp:6:16: note: conflicting declaration
+2 errors generated.

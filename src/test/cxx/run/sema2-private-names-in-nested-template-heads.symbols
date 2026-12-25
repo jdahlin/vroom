@@ -1,0 +1,5 @@
+_ZN5Stats3runEv weak comdat
+_ZN5Stats5ScopeILNS_3CatE1EE2goEv weak comdat
+_ZN5Stats5ScopeILNS_3CatE1EE3CatEv weak comdat
+_ZN5Stats5ScopeILNS_3CatE1EE5startIJiEEEvDpT_ weak comdat
+main global

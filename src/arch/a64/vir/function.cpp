@@ -1,5 +1,5 @@
 /*
- * Allocated VIR to arm64 records (PLAN-vir.md V4, SPEC-vir.md 15.3): the
+ * Allocated VIR to arm64 records (SPEC-vir.md 15.3): the
  * registers arm64 offers the allocator, the fixed operands of calls,
  * parameters and returns, then one pass over the blocks that writes the
  * emitter's records with the allocated registers, the edits and the edges'
@@ -220,48 +220,8 @@ static const VirbuildLoweringTarget vl_lowering_target = {
 static void vl_target_order_adjust(void *ctx)
 {
     auto *l = static_cast<A64VirContext *>(ctx);
-    const vir::Function *f = l->function;
-    uint32_t n = f->block_count;
 
-    if (l->save_point != VIR_BLOCK_NONE) {
-        /* the blocks in front of the save point first, then it and what it dominates:
-		 * the prologue stands between them (a64_vir_thread_state_instance.path: scratch here) */
-        uint32_t np = 0, nq = 0, *q = a64_vir_thread_state_instance.path;
-
-        for (auto entry : common::vspan(l->order, n))
-            if (vir::block_dominates(f, l->save_point, entry))
-                q[nq++] = entry;
-            else
-                l->order[np++] = entry;
-        memcpy(&l->order[np], q, static_cast<size_t>(nq) * sizeof *q);
-        if (a64_vir_block_is_skipped(l, l->save_point) ||
-            l->order[np] != l->save_point)
-            l->save_point =
-                VIR_BLOCK_NONE; /* (never the case in dominator order; the order stays) */
-        /* from behind the save point back in front of it only to a block that is a return */
-        for (uint32_t p = np; p < n && l->save_point != VIR_BLOCK_NONE; p++) {
-            vir::Insn t = f->insns[f->blocks[l->order[p]].first +
-                                   f->blocks[l->order[p]].insn_count - 1];
-            vir::OperandIterator it;
-            uint32_t *x = nullptr;
-
-            vir::operand_iterator_init(&it, VUNCONST(vir::Function *, f), &t,
-                                       true);
-            while (l->save_point != VIR_BLOCK_NONE &&
-                   (x = vir::operand_iterator_next(&it))) {
-                const vir::Block *k = &f->blocks[a64_vir_block_chase(l, *x)];
-
-                if (!vir::block_dominates(f, l->save_point,
-                                          a64_vir_block_chase(l, *x)) &&
-                    ((k->flags & vir::VirBlockFlagAddr) ||
-                     k->insn_count - k->parameter_count != 1 ||
-                     f->insns[k->first + k->insn_count - 1].op != vir::Op::Ret))
-                    l->save_point = VIR_BLOCK_NONE;
-            }
-        }
-    }
-    for (uint32_t p = 0; p < n; p++)
-        l->order_positions[l->order[p]] = p;
+    l->save_point = virbuild_save_point_order(&l->drv, l->save_point);
 }
 
 namespace
@@ -435,16 +395,17 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
                 f->insn_count + 1, 1));
         a64_vir_context.ret32 = KIND(c, ft->base) != cc::AstTypeVoid &&
                                 codegen_type_is_integer(c, ft->base) &&
-                                codegen_type_size(c, ft->base) == 4;
+                                codegen_type_size(c, ft->base) <= 4;
         a64_vir_context.tail =
-            !(ft->flags & cc::AstTypeFlagVariadic) && em_tail_caller_ok(e, s) &&
+            !(f->flags & vir::VirFunctionFlagVariadic) &&
+            em_tail_caller_ok(e, s) &&
             !virbuild_tail_call_reason(
                 e, f,
                 static_cast<uint8_t *>(memset(
                     a64_vir_thread_state_instance.low32, 0, f->insn_count)));
         /* (a variadic function's save areas are stored at the entry, in the frame) */
         bool variadic_saves =
-            (ft->flags & cc::AstTypeFlagVariadic) && !CODEGEN_IS_DARWIN(c);
+            (f->flags & vir::VirFunctionFlagVariadic) && !CODEGEN_IS_DARWIN(c);
         if (e->unit->options->optimize.shrink_wrap &&
             !e->unit->cleanups_disabled && !variadic_saves &&
             !(e->unit->options->cfi && !CODEGEN_IS_DARWIN(c))) {
@@ -562,9 +523,9 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
     a64_vir_context.drv.low32 = a64_vir_context.low32;
     a64_vir_context.ret32 = KIND(c, ft->base) != cc::AstTypeVoid &&
                             codegen_type_is_integer(c, ft->base) &&
-                            codegen_type_size(c, ft->base) == 4;
+                            codegen_type_size(c, ft->base) <= 4;
     a64_vir_context.tail =
-        !(ft->flags & cc::AstTypeFlagVariadic) && em_tail_caller_ok(e, s) &&
+        !(f->flags & vir::VirFunctionFlagVariadic) && em_tail_caller_ok(e, s) &&
         !virbuild_tail_call_reason(
             e, f,
             static_cast<uint8_t *>(
@@ -592,34 +553,20 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
     e->eh_cleanup_limit = INT32_MAX;
     e->eh_function = (f->flags & vir::VirFunctionFlagEh) &&
                      e->unit->options->cfi && !CODEGEN_IS_DARWIN(c);
-    if ((f->flags & vir::VirFunctionFlagEh) && !e->eh_function)
+    /* (vtest: what a refusal does, before anything is lowered) */
+    if ((f->flags & vir::VirFunctionFlagEh) &&
+        (!e->eh_function || getenv("VCC_TEST_EXCEPTIONS_LOWERING") != nullptr))
         a64_vir_fail(&a64_vir_context, VIRBUILD_FAILURE(exceptions_lowering));
     e->case_count = 0;
     e->jump_table_count = e->jump_table_label_count = 0;
     e->is_reachable = true;
     e->top_symbol = s;
     e->asm_statement_count = 0;
-    e->is_variadic = (ft->flags & cc::AstTypeFlagVariadic) != 0;
-    e->vir_failure_reason = nullptr;
-    e->vir_try = true; /* efatal, eerror: back here */
-    switch (VSETJMP(e->bail_jump)) {
-    case 0:
-        break;
-    default:
-        *why = e->vir_failure_reason ? e->vir_failure_reason
-                                     : VIRBUILD_FAILURE(lowering_failed);
-        e->vir_try = false;
-        return false;
-    }
+    e->is_variadic = (f->flags & vir::VirFunctionFlagVariadic) != 0;
+    e->result_registers = a64_vir_result_registers(f);
     /* -fstack-protector*: whether the builder's walk asked for a canary (walk_local_slot_t:
        arrays, aggregates, address-taken locals, alloca; every function under -all); its slot
        first, above every local, the guard stored at the entry and checked at each return */
-    e->returns_in_register = false;
-    for (uint32_t i = 1; i < a64_vir_context.function->insn_count; i++)
-        if (a64_vir_context.function->insns[i].op == vir::Op::Ret &&
-            a64_vir_context.function
-                ->extra[a64_vir_context.function->insns[i].c])
-            e->returns_in_register = true;
     e->canary_needed = e->unit->options->sprot && e->walk_state->canary &&
                        e->walk_state->stack_pointer_needed;
     if (e->canary_needed) {
@@ -696,7 +643,6 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
         if (context->allocation.callee[0] >> r & 1)
             e->callee_saved_used |= 1u << r;
     a64_function_finish(e, s);
-    e->vir_try = false;
     return true;
 }
 } // namespace codegen

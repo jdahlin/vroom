@@ -1,0 +1,25 @@
+sema2-several-default-constructors-ill-formed.cpp:7:17: error: call to constructor of 'M' is ambiguous [over.match.best]
+    4 | struct M { M(int = 3); M(long = 4, int = 1); };
+      |            -           - candidate constructor
+      |            |
+      |            candidate constructor
+  ...
+    7 | struct F { M m; F() {} };
+      |                 ^
+sema2-several-default-constructors-ill-formed.cpp:4:12: note: candidate constructor
+sema2-several-default-constructors-ill-formed.cpp:4:24: note: candidate constructor
+sema2-several-default-constructors-ill-formed.cpp:8:3: error: call to implicitly-deleted default constructor of 'D' [class.default.ctor]
+    5 | struct D { M m; };
+      |              - default constructor of 'D' is implicitly deleted because field 'm' has multiple default constructors
+  ...
+    8 | D d;
+      |   ^
+sema2-several-default-constructors-ill-formed.cpp:5:14: note: default constructor of 'D' is implicitly deleted because field 'm' has multiple default constructors
+sema2-several-default-constructors-ill-formed.cpp:9:3: error: call to implicitly-deleted default constructor of 'E' [class.default.ctor]
+    6 | struct E : M {};
+      |            - default constructor of 'E' is implicitly deleted because base class 'M' has multiple default constructors
+  ...
+    9 | E e;
+      |   ^
+sema2-several-default-constructors-ill-formed.cpp:6:12: note: default constructor of 'E' is implicitly deleted because base class 'M' has multiple default constructors
+3 errors generated.

@@ -1,0 +1,4 @@
+sema2-module-not-found-ill-formed.cpp:4:1: error: module 'M.x' not found [module.import]
+    4 | module M.x;
+      | ^
+1 error generated.

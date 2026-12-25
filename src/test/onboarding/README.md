@@ -1,7 +1,7 @@
 # Beginner C diagnostic repair tests
 
 One directory per mistake, 25 in all: the practical teaching targets, not a measured frequency
-ranking.  The learner research is in [compiler-onboarding.md](../../../doc/compiler-onboarding.md).
+ranking.
 
 ## Files of a case
 
@@ -19,8 +19,8 @@ ranking.  The learner research is in [compiler-onboarding.md](../../../doc/compi
 ## Run
 
 ```sh
-build/linux/src/vtest suite onboarding
-build/linux/src/vtest suite onboarding -k B01 --bless    # rewrites the message snapshots; review the diff
+build/linux/src/vtest onboarding
+build/linux/src/vtest onboarding -k B01 --bless    # rewrites the message snapshots; review the diff
 ```
 
 Exact text comparison covers wording, source excerpts, carets, notes, help, fix-it display and

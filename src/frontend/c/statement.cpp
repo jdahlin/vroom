@@ -274,11 +274,12 @@ CC_PRIVATE bool asm_register_name_is_known(cc::Context *c, const char *s)
             const char *prefix;
             int limit;
         } numbered[] = {
-            {.prefix = "x", .limit = 31}, {.prefix = "w", .limit = 31},
-            {.prefix = "r", .limit = 30}, {.prefix = "v", .limit = 31},
-            {.prefix = "d", .limit = 31}, {.prefix = "s", .limit = 31},
-            {.prefix = "z", .limit = 31}, {.prefix = "pn", .limit = 15},
-            {.prefix = "p", .limit = 15}};
+            {.prefix = "x", .limit = 31},  {.prefix = "w", .limit = 31},
+            {.prefix = "r", .limit = 30},  {.prefix = "v", .limit = 31},
+            {.prefix = "d", .limit = 31},  {.prefix = "s", .limit = 31},
+            {.prefix = "q", .limit = 31},  {.prefix = "h", .limit = 31},
+            {.prefix = "b", .limit = 31},  {.prefix = "z", .limit = 31},
+            {.prefix = "pn", .limit = 15}, {.prefix = "p", .limit = 15}};
 
         for (const char *n : names)
             if (!strcmp(s, n))
@@ -403,11 +404,37 @@ static void asm_operands_parse(cc::Context *c, cc::IdList *ops, bool out,
         e = cc::expr(c);
         cc::token_expect(c, lex::LexTokenRightParen, "')'");
         if (out) {
-            if (!(AST_NODE(e)->flags & cc::AstNodeFlagLvalue))
+            if (!(AST_NODE(e)->flags & cc::AstNodeFlagLvalue) &&
+                AST_NODE(e)->op == cc::AstNodeCast)
+                cc::report_error(c, AST_NODE(e)->loc,
+                                 "invalid use of a cast in an inline asm "
+                                 "context requiring an lvalue");
+            else if (!(AST_NODE(e)->flags & cc::AstNodeFlagLvalue))
                 cc::report_error(c, AST_NODE(e)->loc,
                                  "invalid lvalue in asm output");
-        } else
+        } else {
+            /* clang: an input only memory satisfies ("m", "o", "V") is an
+               lvalue */
+            /* (a cast or a statement expression is clang's warning under
+               -fheinous-gnu-extensions, not this error) */
+            if (cons && !(AST_NODE(e)->flags & cc::AstNodeFlagLvalue) &&
+                AST_NODE(e)->op == cc::AstNodeCast && *c->strs[cons - 1].s &&
+                !c->strs[cons - 1].s[strspn(c->strs[cons - 1].s, "moV%&,")])
+                cc::report_error(c, AST_NODE(e)->loc,
+                                 "invalid use of a cast in an inline asm "
+                                 "context requiring an lvalue");
+            else if (cons && !(AST_NODE(e)->flags & cc::AstNodeFlagLvalue) &&
+                     AST_NODE(e)->op != cc::AstNodeCast &&
+                     AST_NODE(e)->op != cc::AstNodeStatementExpression &&
+                     *c->strs[cons - 1].s &&
+                     !c->strs[cons - 1]
+                          .s[strspn(c->strs[cons - 1].s, "moV%&,")])
+                cc::report_error(c, AST_NODE(e)->loc,
+                                 "invalid lvalue in asm input for constraint "
+                                 "'%s'",
+                                 c->strs[cons - 1].s);
             e = cc::conversion_decay(c, e);
+        }
         cc::id_list_append(c, ops, name);
         cc::id_list_append(c, ops, cons);
         cc::id_list_append(c, ops, e);
@@ -450,17 +477,28 @@ CC_PRIVATE uint32_t asm_statement_parse(cc::Context *c, bool toplevel)
     cc::next(c);
     for (;;) {
         int kw = cc::token_keyword(cc::tok(c));
+        const char *qualifier = "";
+        auto *seen = &a->vol;
 
         if (kw == cc::KW_volatile || kw == cc::KW___volatile__ ||
             kw == cc::KW___volatile)
-            a->vol = 1;
+            qualifier = "volatile", seen = &a->vol;
         else if (kw == cc::KW_inline || kw == cc::KW___inline__ ||
                  kw == cc::KW___inline)
-            a->inl = 1;
+            qualifier = "inline", seen = &a->inl;
         else if (kw == cc::KW_goto)
-            a->go = 1;
+            qualifier = "goto", seen = &a->go;
         else
             break;
+        /* clang: a qualifier is given once, and means nothing outside a function */
+        if (*seen)
+            cc::report_error(c, cc::tok(c)->loc, "duplicate asm qualifier '%s'",
+                             qualifier);
+        else if (toplevel)
+            cc::report_error(c, cc::tok(c)->loc,
+                             "meaningless '%s' on asm outside function",
+                             qualifier);
+        *seen = 1;
         cc::next(c);
     }
     cc::id_list_init(&outs), cc::id_list_init(&ins), cc::id_list_init(&clob),
@@ -524,6 +562,17 @@ CC_PRIVATE uint32_t asm_statement_parse(cc::Context *c, bool toplevel)
     for (uint32_t i = 0; i < a->nin; i++)
         a->ops[a->nout + i] = VCC_LITERAL(AstAsmOperand, ins.v[3 * i],
                                           ins.v[3 * i + 1], ins.v[3 * i + 2]);
+    /* clang: a symbolic operand name is used once in a statement */
+    for (uint32_t i = 1; i < a->nout + a->nin; i++)
+        for (uint32_t k = 0; k < i; k++)
+            if (a->ops[i].name && a->ops[i].name == a->ops[k].name) {
+                cc::report_error(
+                    c, AST_NODE(a->ops[i].expr)->loc,
+                    "duplicate use of asm operand name \"%.*s\"",
+                    static_cast<int>(common::intern_ents[a->ops[i].name].len),
+                    common::intern_ents[a->ops[i].name].s);
+                break;
+            }
     a->nclob = clob.n;
     a->clob = static_cast<uint32_t *>(
         cc::heap_allocate(c, (clob.n + 1) * sizeof(uint32_t)));
@@ -694,6 +743,7 @@ CC_PRIVATE uint32_t compound_statement_parse(cc::Context *c,
                                              cc::AstQualifiedType *last)
 {
     uint32_t loc = cc::tok(c)->loc, n = 0, sedone = 0;
+    uint8_t fp_state = c->fp_state;
     cc::IdList items, locals;
 
     cc::id_list_init(&items);
@@ -727,12 +777,20 @@ CC_PRIVATE uint32_t compound_statement_parse(cc::Context *c,
             cc::recovery_restore(
                 c, &r,
                 cc::CcRecoveryBlock); /* after a parse error: on with the next statement */
-        while (!cc::token_is(c, lex::LexTokenRightBrace))
+        while (!cc::token_is(c, lex::LexTokenRightBrace)) {
+            c->fp_state_throughout &= c->fp_state;
             cc::compound_statement_item_parse(
                 c, loc, &items, last != nullptr,
                 &sedone); /* (sedone: in memory across the longjmp) */
+        }
         CC_RECOVERY_POP(c, &r);
     }
+    /* (before the token behind the '}' and a #pragma STDC in front of that) */
+    c->fp_state = fp_state, c->fp_state_block = c->fp_state_seen;
+    /* (the code generator asks once per function: OFF may spread to the statements around its
+       block, which are then not fused, but ON may not) */
+    if (!(c->fp_state_throughout & cc::AstBodyFlagContraction))
+        c->fp_state_block &= static_cast<uint8_t>(~cc::AstBodyFlagContraction);
     cc::next(c);
     if (last) {
         *last = cc::type_basic(cc::AstTypeVoid);

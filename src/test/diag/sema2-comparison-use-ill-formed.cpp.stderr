@@ -1,0 +1,18 @@
+sema2-comparison-use-ill-formed.cpp:15:10: error: value of type 'void' is not contextually convertible to 'bool' [conv]
+   15 |     bool operator==(const Used &) const = default;
+      |          ^
+   16 | };
+   17 | bool used = Used() == Used();
+      |                    - in defaulted equality comparison operator for 'Used' first required here
+sema2-comparison-use-ill-formed.cpp:17:20: note: in defaulted equality comparison operator for 'Used' first required here
+sema2-comparison-use-ill-formed.cpp:20:10: error: a member function's type invalid with the template's arguments [temp.inst]
+   20 |     bool operator==(typename T::Type const &) const;
+      |          ^
+  ...
+   25 |     Lost<int> a;
+      |               - in instantiation of template class 'Lost<int>' requested here
+sema2-comparison-use-ill-formed.cpp:25:15: note: in instantiation of template class 'Lost<int>' requested here
+sema2-comparison-use-ill-formed.cpp:26:14: error: invalid operands to binary expression ('Lost<int>' and 'int') [expr.compound]
+   26 |     (void)(a == 0);
+      |              ^
+3 errors generated.

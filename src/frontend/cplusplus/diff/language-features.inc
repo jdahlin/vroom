@@ -43,6 +43,8 @@ LANGUAGE_FEATURE(SizeTSuffix, "size_t_suffix", Cplusplus23, Never, "P0330R8: lit
 LANGUAGE_FEATURE(NamedUniversalCharacterNames, "named_universal_character_names", Cplusplus23, Never,
                  "P2071R2: named universal character escapes")
 LANGUAGE_FEATURE(DelimitedEscapeSequences, "delimited_escape_sequences", Cplusplus23, Never, "P2290R3: delimited escape sequences")
+LANGUAGE_FEATURE(SimplerImplicitMove, "simpler_implicit_move", Cplusplus23, Never,
+                 "P2266R3: a returned implicitly movable entity is an xvalue")
 /* C++26 */
 LANGUAGE_FEATURE(RawStringDelimiterDollarAtGrave, "raw_string_delimiter_dollar_at_grave", Cplusplus26, Never,
                  "P2558R2: $ @ ` in the basic character set")
@@ -125,6 +127,10 @@ LANGUAGE_FEATURE(BoolIncrement, "bool_increment", Cplusplus98, Cplusplus17,
                  "[diff.cpp14.expr]/1: Remove increment operator with bool operand")
 LANGUAGE_FEATURE(ModularLeftShift, "modular_left_shift", Cplusplus20, Never,
                  "P1236R1: signed integers are two's complement; E1 << E2 is E1 x 2^E2 modulo 2^N")
+LANGUAGE_FEATURE(DecayCopy, "decay_copy", Cplusplus23, Never,
+                 "P0849R8: auto(x) and auto{x}")
+LANGUAGE_FEATURE(ExplicitObjectParameters, "explicit_object_parameters", Cplusplus23, Never,
+                 "P0847R7: a member function's explicit object parameter, this T self")
 LANGUAGE_FEATURE(MultidimensionalSubscript, "multidimensional_subscript", Cplusplus23, Never,
                  "P2128R6: postfix-expression [ expression-list_opt ]")
 LANGUAGE_FEATURE(SizedDeallocation, "sized_deallocation", Cplusplus14, Never,
@@ -170,6 +176,8 @@ LANGUAGE_FEATURE(DefaultConstructibleLambdas, "default_constructible_lambdas", C
                  "default constructor and copy assignment operator")
 LANGUAGE_FEATURE(InitCapturePacks, "init_capture_packs", Cplusplus20, Never,
                  "P0780R2: an init-capture pack, ...identifier initializer")
+LANGUAGE_FEATURE(ConstexprPlacementNew, "constexpr_placement_new", Cplusplus26, Never,
+                 "P2747R2: a placement new-expression in a constant expression")
 LANGUAGE_FEATURE(ConstantCastFromVoidPointer, "constant_cast_from_void_pointer", Cplusplus26, Never,
                  "P2738R1: a cast from cv void* to a pointer to object is allowed in a "
                  "constant expression")

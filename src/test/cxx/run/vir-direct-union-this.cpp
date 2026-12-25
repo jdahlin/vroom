@@ -1,4 +1,4 @@
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 /* [dcl.init.aggr]/5.1: after a union member's list, a later default member
    initializer's `this` is the enclosing aggregate again. */
 extern "C" int printf(const char *, ...);

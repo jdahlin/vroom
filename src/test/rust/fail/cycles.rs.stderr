@@ -1,0 +1,3 @@
+cycles.rs:14:7: error: cycle detected when evaluating `A` [E0391]
+   14 | const A: u32 = B;
+      |       ^

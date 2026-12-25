@@ -90,7 +90,7 @@ bool ConstantData::constant_extended_temporary(EntityIndex e)
         return false;
     QualifiedType element;
     if (r.kind == Type::Kind::Array &&
-        analysis.element_destructor(type, element))
+        analysis.emitted_destructor(type, element))
         return false;
     return judged(temporaries, e, type, prvalue) != Verdict::RunTime;
 }
@@ -192,9 +192,8 @@ bool ConstantData::needs_thread_wrapper(EntityIndex e)
         x.automatic || cplusplus::enclosing_function(analysis.entity_table, e))
         return false;
     QualifiedType object;
-    bool destroyed =
-        analysis.element_destructor(x.type, object) != EntityIndex{};
-    if (!x.defined)
+    bool destroyed = analysis.emitted_destructor(x.type, object).has_value();
+    if (defined_elsewhere(analysis.declared_of(e)))
         /* another translation unit's: [dcl.constinit]/1 says it needs no
            code, unless it is destroyed */
         return destroyed || !x.constinit_;
@@ -204,15 +203,16 @@ bool ConstantData::needs_thread_wrapper(EntityIndex e)
 bool ConstantData::exports_thread_wrapper(EntityIndex e, bool darwin)
 {
     const Entity &x = analysis.entity_table[e];
-    if (x.kind != Entity::Kind::Variable || !x.cxx_thread_local || !x.defined ||
-        x.automatic ||
+    if (x.kind != Entity::Kind::Variable || !x.cxx_thread_local ||
+        defined_elsewhere(analysis.declared_of(e)) || x.automatic ||
         cplusplus::enclosing_function(analysis.entity_table, e) || darwin ||
         needs_thread_wrapper(e))
         return false;
-    SymbolLinkage l = symbol_linkage_of(analysis, e);
+    SymbolLinkage l = symbol_linkage_of(analysis.declared_of(e));
     return l.storage != SymbolStorage::Local &&
            (x.instantiation ||
-            (x.enclosing && analysis.entity_table[x.enclosing].instantiation) ||
+            (!x.enclosing.is_global() &&
+             analysis.entity_table[x.enclosing].instantiation) ||
             !l.linkonce);
 }
 

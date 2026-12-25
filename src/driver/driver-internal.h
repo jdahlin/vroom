@@ -47,6 +47,18 @@ extern port::JobRegionPool buffer_pool;
 extern thread_local port::JobRegion
     *buffer_region; /* this job's (driver_job_run) */
 
+/* what each argument is, for a command line with several inputs (job_run) */
+enum class InputWordKind : uint8_t {
+    Option,
+    Input,
+    Language, /* -x with its value, one word or two: for the inputs after it */
+};
+struct InputWords {
+    char **words; /* the arguments without -Xclang */
+    InputWordKind *kinds;
+    int count, inputs;
+};
+
 /* One job's parsed command line and the state its pieces share: what driver_job_run_one held as
    locals before it was cut by job (Q-drv-02). */
 struct Job {
@@ -58,7 +70,7 @@ struct Job {
     const char *embed_directories[64]; /* --embed-dir */
     const char *cpath_value,
         *c_include_path_value; /* CPATH, C_INCLUDE_PATH of the job's environment */
-    const char *compare_file, *output_file, *main_file, *depfile,
+    const char *compare_file, *fail_walk, *output_file, *main_file, *depfile,
         *dependency_target;
     /* the output's temporary while the compile writes it (job_compile):
        removed by job_run when the job is left through its jump buffer */
@@ -85,6 +97,8 @@ struct Job {
         *pch_cwd; /* pch_cwd: the job's directory (NULL: the process's) */
     std::array<char, 8192>
         pch_header; /* #include lines of the PCH's header and its parents */
+    size_t
+        pch_defines_length; /* the PCH's part of command_line_defines, first */
     int pch_build, pch_emit, pch_no_validate, pch_ignore, pch_content,
         include_file_count; /* pch_emit: -emit-pch (pch_build: also a header language) */
     const char *
@@ -95,18 +109,27 @@ struct Job {
         include_macros_text;
     /* no --target: the host's own userland (Darwin on a Mac, glibc aarch64 or x86-64 on Linux) */
     int darwin;
-    int target_x64; /* the x86-64 CPU: x86_64-linux-gnu (PLAN-x86.md), or Windows x64 (target_win64) */
+    int target_x64; /* the x86-64 CPU: x86_64-linux-gnu, or Windows x64 (target_win64) */
     int target_win64; /* x86_64-w64-mingw32 (PLAN-win64.md): LLP64, MinGW-w64 headers; target_x64 is set too */
     int target_msvc;  /* Microsoft x64 ABI; target_win64 is set too */
     int ms_bitfields; /* -mms-bitfields / -mno-ms-bitfields; -1: the target's default (on for Windows) */
-    const char *sysroot; /* --sysroot= */
+    const char *sysroot;               /* --sysroot= */
+    int rust_edition;                  /* --edition=, or 0 */
+    int rust_library;                  /* --crate-type=lib */
+    int rust_test;                     /* --test */
+    driver::Buffer rust_externals;     /* CompileOptions::externals */
+    driver::Buffer rust_configuration; /* --cfg, each with its NUL */
     const char *
         resource_dir; /* -resource-dir=: Windows takes DIR/include in place of vcc's own headers */
     int no_builtin_includes; /* -nobuiltininc: Windows leaves out vcc's own headers (or DIR/include) */
     int verbose; /* -v: with no input, the version banner configure scripts read (cmdline.c) */
     int version; /* --version: the same banner on stdout, whatever else is given */
-    int linker_version; /* -Wl,--version: with no input, the linker's banner */
+    int linker_version; /* 1: -Wl,--version, 2: -Wl,--help: with no input, the
+                           linker's banner or options */
     const char *target_name; /* --target=T as given */
+    int syntax_only_given; /* -fsyntax-only; syntax_only is also -S and others */
+    bool target_without_code; /* ... and vcc generates no code for it */
+    InputWords *input_words;  /* filled when the inputs are counted */
     char sysroot_directories
         [4]
         [4200]; /* Windows: the system directories under it and -resource-dir's include (searchpath.c) */
@@ -158,12 +181,13 @@ struct Job {
         compare_no_cache, report_time, codegen_threads, emit_assembly,
         object_mode;
     const char *standard_version, *macos_minimum_version;
-    int fast_math, no_fp_contract;
+    int fast_math, no_fp_contract, rounding_math, strict_exceptions;
     int macos_minimum_source, unsigned_char,
         math_flags; /* fmath: 1 finite-only, 2 no errno, 4 __FAST_MATH__, 8 -pthread, 16 errno, 32 __ARM_FP_FAST */
     /* C++: cxx is the standard's year (98 .. 26), 0 for C; cxx_given: -std=c++NN seen */
     int cxx, cxx_given, cxx_libcxx, no_exceptions, no_rtti,
         no_standard_cxx_includes;
+    int rust; /* a Rust crate (frontend/rust): -x rust or a .rs file */
     int c_exceptions; /* C: -fexceptions (clang: off by default; C++ uses no_exceptions) */
     int trigraphs, standard, strict_standard, allow_implicit_int,
         allow_implicit_function, gnu89_inline, vcc_kernel,
@@ -236,7 +260,12 @@ VPRIV int input_read(driver::Job *job, const driver::Environment *env);
 VPRIV int explain_run(int argc, char **argv, const driver::Environment *env);
 /* cmdline.cpp: 0 to continue, 1 to end the job (job->status is set) */
 VPRIV int cmdline_parse(driver::Job *job, int argc, char **argv);
+/* the target as written, or the default one's triple */
+VPRIV const char *selected_triple(const driver::Job &job);
 VPRIV int cmdline_check(driver::Job *job, int outfd);
+/* whether option a, written so, has its value in the next argument
+   (-isystem DIR, not -isystemDIR) */
+VPRIV bool option_value_follows(const char *a);
 /* optimization.c */
 VPRIV int optimization_level(const char *s);
 VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
@@ -245,6 +274,7 @@ VPRIV int pch_use(Job *job);
 VPRIV size_t defines_delta(const char *prefix, size_t prefix_length,
                            const char *unit, size_t unit_length, char *out,
                            size_t cap);
+VPRIV char *pch_own_defines(const Job *job, size_t *length);
 VPRIV void pch_implicit(Job *job);
 VPRIV bool optimization_option(driver::Job *job, const char *a);
 VPRIV cc::Optimizations optimization_resolve(const struct driver::Job *job);

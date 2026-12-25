@@ -9,6 +9,7 @@
  * Needs llvm-dwarfdump and llvm-nm.
  */
 #include "collect.h"
+#include "collector.h"
 #include <array>
 #include <stdint.h>
 #include <stdio.h>
@@ -288,42 +289,43 @@ void collect_cxx_debug_lines(const Host &h, const Options &o, Collected *out)
     char *directory = text_format("%s/src/test/cxx/debug-lines", h.source_root);
     char **names = nullptr;
     int n = directory_names(directory, ".cpp", &names);
+    Collector collector;
     for (int i = 0; i < n; i++) {
         char *path = text_format("%s/%s", directory, names[i]);
         for (int direct = 0; direct < 2; direct++) {
-            Case &c =
-                case_add(out, "cxx-debug-lines",
-                         text_format("%s%s", names[i],
-                                     choose_text(direct != 0, " direct", "")),
-                         path, o, true);
-            c.cwd = directory;
-            for (char *q = c.id; *q; q++)
-                if (*q == '.' || *q == ' ')
-                    *q = '_';
+            Test &test =
+                collector
+                    .test(text_format("%s%s", names[i],
+                                      choose_text(direct != 0, " direct", "")))
+                    .source(path)
+                    .directory(directory);
             for (int level = 0; level < 2; level++) {
-                Array<char *> argv;
-                argv.add() = text_dup("v++");
+                if (level)
+                    test.probe({.argv = {},
+                                .expectation = "",
+                                .render_argument = path,
+                                .verify = debug_lines_verify});
+                else
+                    test.probe({.argv = {}, .expectation = ""});
+                test.probe_argument("v++");
                 if (direct)
-                    argv.add() = text_dup("-fvir-cxx=only");
-                argv.add() = text_dup("-g");
-                argv.add() = text_dup(choose_text(level != 0, "-O0", "-O2"));
-                argv.add() = text_dup("-c");
-                argv.add() = text_dup(names[i]);
-                argv.add() = text_dup("-o");
-                argv.add() = text_dup(
+                    test.probe_argument("-fvir-cxx=only");
+                test.probe_argument("-g");
+                test.probe_argument(choose_text(level != 0, "-O0", "-O2"));
+                test.probe_argument("-c");
+                test.probe_argument(names[i]);
+                test.probe_argument("-o");
+                test.probe_argument(
                     choose_text(level != 0, "@OBJECT@", "@ALT_OBJECT@"));
-                Probe &p = probe_add(&c, argv.v, argv.n, nullptr);
-                if (level) {
-                    p.verify = debug_lines_verify;
-                    p.render_argument = path;
-                }
             }
         }
     }
+    collector_cases("cxx-debug-lines", collector, h, o, out);
 }
 
 Suite cxx_debug_lines_suite = {
     .name = "cxx-debug-lines",
+    .covers = "src/frontend/cplusplus src/test/cxx/debug-lines",
     .about = "C++ -g line tables: marked lines have rows, functions are "
              "described (needs llvm-dwarfdump)",
     .collect = collect_cxx_debug_lines,

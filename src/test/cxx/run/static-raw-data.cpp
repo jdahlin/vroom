@@ -1,6 +1,6 @@
 // [basic.start.static]/2: constant-initialized objects of scalars, arrays,
 // plain classes, null pointers and addresses of objects and functions are
-// emitted as bytes and relocations (PLAN-cxx-emit.md U3).
+// emitted as bytes and relocations.
 int g = 5;
 int h[4] = {1, 2, 3, 4};
 static int s = 6;

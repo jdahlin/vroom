@@ -46,9 +46,10 @@ uint32_t specifiers_position(SyntaxRef declaration, SyntaxRef specifiers)
 bool SemanticAnalysis::constexpr_member_redeclaration(
     const DeclaratorMeaning &m) const
 {
-    if (!m.qualifier || !is_class_entity(m.qualifier))
+    if (m.qualifier.is_global() || !is_class_entity(m.qualifier))
         return false;
-    EntityIndex e = entity_table.find(m.qualifier, tokens.identifier(m.id));
+    Optional<sema::Declared> e =
+        find_declared(m.qualifier, tokens.identifier(m.id));
     return e && entity_table[e].kind == Entity::Kind::Variable &&
            entity_table[e].constexpr_;
 }
@@ -60,9 +61,10 @@ bool SemanticAnalysis::constexpr_member_redeclaration(
 bool SemanticAnalysis::member_initialized_in_class(
     const DeclaratorMeaning &m) const
 {
-    if (!m.qualifier || !is_class_entity(m.qualifier))
+    if (m.qualifier.is_global() || !is_class_entity(m.qualifier))
         return false;
-    EntityIndex e = entity_table.find(m.qualifier, tokens.identifier(m.id));
+    Optional<sema::Declared> e =
+        find_declared(m.qualifier, tokens.identifier(m.id));
     if (!e || entity_table[e].kind != Entity::Kind::Variable ||
         entity_table[e].nonstatic_member)
         return false;
@@ -228,12 +230,14 @@ SemanticAnalysis::alias_type(AliasDeclaration n, bool may_define)
     /* [ext:clang_ext_vector_type] also after the type-specifier */
     s.ext_vector.allowed =
         tokens.files.behavior.has(Extension::ClangExtVectorType);
+    /* [ext:gnu_vector_size] a vector of the type: using V = T __attribute__((vector_size(N))) */
+    s.vector_size_allowed = true;
     VTRY(r, decl_specifier_seq(defining, s, false));
     if (s.ext_vector.given())
         g.ext_vector = s.ext_vector;
     if (!s.has_type || (s.declares_enumeration && !may_define) || s.typedef_ ||
-        s.static_ || s.extern_ || s.inline_ || s.constexpr_ || s.gnu_flags ||
-        s.aligned)
+        s.static_ || s.extern_ || s.inline_ || s.constexpr_ ||
+        s.gnu_flags.without(GnuFlag::VectorSize) || s.aligned)
         return not_supported_because(n, "dcl.typedef",
                                      "these specifiers in this alias");
     type = s.type;
@@ -262,13 +266,13 @@ SemanticAnalysis::alias_type(AliasDeclaration n, bool may_define)
     if (g.ext_vector.given()) {
         VTRY_SET(r, clang_ext_vector_type(n, g, type));
     }
-    VTRY_SET(r, typedef_name_alignment(n, type, g.aligned,
+    VTRY_SET(r, typedef_name_alignment(n, type, g.aligned, s.type,
                                        typedef_alignment_of(s, type),
                                        alias.alignment));
     return alias;
 }
 
-void SemanticAnalysis::set_typedef_alignment(EntityIndex declared,
+void SemanticAnalysis::set_typedef_alignment(sema::Declared declared,
                                              uint32_t alignment)
 {
     if (!alignment)
@@ -282,15 +286,35 @@ void SemanticAnalysis::set_typedef_alignment(EntityIndex declared,
                          alignment);
 }
 
-EntityIndex SemanticAnalysis::make_typedef_name(EntityIndex scope,
-                                                uint32_t name,
-                                                QualifiedType type)
+void SemanticAnalysis::lower_alignment(QualifiedType type, uint32_t alignment)
 {
-    EntityIndex e = entity_table.make(Entity::Kind::TypedefName, name, scope);
-    entity_table[e].type = type;
-    entity_table[e].defined = true;
+    const TypeIndex t = element_type(type).unqualified();
+    for (LoweredAlignment &lowered : lowered_alignments)
+        if (lowered.type == t) {
+            common::keep_min(lowered.alignment, alignment);
+            return;
+        }
+    lowered_alignments.append({.type = t, .alignment = alignment});
+}
+
+uint32_t SemanticAnalysis::lowest_typedef_alignment(QualifiedType t) const
+{
+    const TypeIndex of = element_type(t).unqualified();
+    for (const LoweredAlignment &lowered : lowered_alignments)
+        if (lowered.type == of)
+            return lowered.alignment;
+    return UINT32_MAX;
+}
+
+sema::Typedef SemanticAnalysis::make_typedef_name(sema::Scope scope,
+                                                  uint32_t name,
+                                                  QualifiedType type)
+{
+    const sema::TypedefDeclaration e = new_typedef(name, scope);
+    e.declare_type(type);
+    e.define();
     entity_table.bind(scope, name, e);
-    return e;
+    return typedef_of(e);
 }
 
 Analysed<SemanticAnalysis::TypedefMeaning>
@@ -299,7 +323,16 @@ SemanticAnalysis::typedef_declarator(SyntaxRef declaration, TokenIndex id,
                                      uint64_t aligned)
 {
     TypedefMeaning t{.name = id, .type = type, .alignment = 0};
-    VTRY(r, typedef_name_alignment(declaration, type, aligned,
+    /* [ext:clang_nullability] a nullability specifier is for a pointer
+       (a dependent type is checked in its specializations) */
+    const Type::Kind kind = type_table[type.unqualified()].kind;
+    if (s.nullability &&
+        (kind == Type::Kind::Fundamental || kind == Type::Kind::Enumeration))
+        return ill_formed(declaration,
+                          "a nullability specifier cannot be applied to a "
+                          "non-pointer type",
+                          "ext.clang");
+    VTRY(r, typedef_name_alignment(declaration, type, aligned, s.type,
                                    typedef_alignment_of(s, type), t.alignment));
     return t;
 }
@@ -329,19 +362,17 @@ void SemanticAnalysis::lower_unnamed_class_alignment(QualifiedType type,
  * [ext:gnu_attributes] aligned on a typedef-name changes the alignment of
  * the type through that name (a type the type table does not tell apart
  * from the aliased one): asked is the declaration's attribute, inherited
- * that of a typedef-name it names; 0 where the type's own says the same
+ * that of the typedef-name named, its specifiers'; 0 where the type's own says the same
  * (linux/types.h's __u128, __aligned_u64).  A smaller one than the type's
  * own (clang lets a typedef decrease it) is not supported, except for a
  * vector's (<xmmintrin.h>'s __m128_u, aligned(1)) or an arithmetic type's
- * (gcc's <xmmintrin.h> __x86_float_u): the unaligned loads and stores
- * through them (a packed struct in clang's headers) are plain accesses on
- * the targets here: taken as the type's own.
+ * (gcc's <xmmintrin.h> __x86_float_u).  The type itself keeps its own; code
+ * generation claims no more than the lowest for an object of it that is
+ * reached through a pointer (lower_alignment).
  */
-AnalysisResult SemanticAnalysis::typedef_name_alignment(SyntaxRef at,
-                                                        QualifiedType type,
-                                                        uint64_t asked,
-                                                        uint32_t inherited,
-                                                        uint32_t &alignment)
+AnalysisResult SemanticAnalysis::typedef_name_alignment(
+    SyntaxRef at, QualifiedType type, uint64_t asked, QualifiedType named,
+    uint32_t inherited, uint32_t &alignment)
 {
     alignment = 0;
     if (type_table[type.unqualified()].kind == Type::Kind::Function)
@@ -353,11 +384,20 @@ AnalysisResult SemanticAnalysis::typedef_name_alignment(SyntaxRef at,
             !is_arithmetic(type))
             return not_supported_because(
                 at, "ext.gnu", "a typedef alignment below the type's own");
+        if (asked < natural)
+            lower_alignment(type, static_cast<uint32_t>(asked));
         if (asked > natural)
             alignment = static_cast<uint32_t>(asked);
+        /* (a vector's lower one is its data members': <amxintrin.h>'s
+           __tile1024i) */
+        if (asked < natural &&
+            is_vector_kind(type_table[type.unqualified()].kind)) {
+            alignment = static_cast<uint32_t>(asked);
+            return AnalysisResult::WellFormed;
+        }
     }
     common::keep_max(alignment, inherited);
-    return array_element_alignment(at, type, alignment);
+    return array_element_alignment(at, type, named, inherited);
 }
 
 AnalysisResult SemanticAnalysis::alias_declaration(AliasDeclaration n)
@@ -372,18 +412,18 @@ AnalysisResult SemanticAnalysis::alias_declaration(AliasDeclaration n)
     ScopedValue<bool> constant_bound(constant_bound_declarator,
                                      !function_state.active);
     VTRY_VALUE(alias, alias_type(n, true));
-    EntityIndex declared = {};
+    Optional<sema::Declared> declared;
     AnalysisResult r = declare(
         n, alias.name, Entity::Kind::TypedefName, alias.type,
         alias.specifiers(), ExceptionSpecification{}, false, false, declared);
     if (r == AnalysisResult::WellFormed)
-        set_typedef_alignment(declared, alias.alignment);
+        set_typedef_alignment(declared.value(), alias.alignment);
     /* [ext:clang_vla] the bound is evaluated where the alias is declared */
     if (r == AnalysisResult::WellFormed && function_state.active &&
         has_variable_bound(alias.type)) {
         VTRY_SET(r,
                  variable_length_declaration(n, alias.type, true, false, true));
-        block_variables.append(declared);
+        block_variables.append(declared.value());
         JumpPoint point;
         point.scope = current_scope;
         point.at = alias.name;
@@ -433,9 +473,6 @@ bool SemanticAnalysis::standard_attribute_token(TokenIndex t, TokenIndex first,
  *         decl-specifier-seq init-declarator-list_opt ;
  *         attribute-specifier-seq decl-specifier-seq init-declarator-list ;
  *         attribute-specifier-seq_opt decl-specifier-seq ref-qualifier_opt [ identifier-list ] initializer ;
- *
- * At global namespace scope, the declarations S1 of doc/PLAN-cxx-sema.md
- * has rules for: declarators with no initializer, no attributes.
  */
 AnalysisResult SemanticAnalysis::simple_declaration(SyntaxRef n)
 {
@@ -584,8 +621,8 @@ SemanticAnalysis::function_definition(FunctionDefinition definition)
         return not_supported_because(n, "dcl.fct.def.general",
                                      "a function definition with no parts");
     VTRY(r, init_declarators(n, tail[0], true));
-    EntityIndex f = last_declared;
-    if (!f || entity_table[f].kind != Entity::Kind::Function)
+    Optional<sema::Function> f = function_or_none(index_of(last_declared));
+    if (!f)
         return not_supported_because(
             n, "dcl.fct.def.general",
             "a function definition that declares no function");
@@ -593,24 +630,37 @@ SemanticAnalysis::function_definition(FunctionDefinition definition)
        ctor-initializer and = default are not analysed yet */
     auto body = definition.function_body();
     if (body.deleted())
-        return deleted_definition(n, f);
+        return deleted_definition(n, f.value());
     if (body.defaulted()) {
         /* [class.compare.default]/1: a comparison operator function of
            class C defaulted outside it: a member of C, or a friend of C
            whose first parameter is const C& or C */
-        if (EntityIndex c = defaulted_comparison_class(f)) {
-            VTRY(signature, defaulted_comparison_signature(n, f, c));
-            ScopedValue<EntityIndex> compared(defaulted_comparison, c);
-            last_declared = f;
+        if (Optional<sema::Class> c = defaulted_comparison_class(f.value())) {
+            VTRY(signature,
+                 defaulted_comparison_signature(n, f.value(), c.value()));
+            ScopedValue<Optional<sema::Class>> compared(defaulted_comparison,
+                                                        c);
+            last_declared = f.value();
             /* (inline only as declared: [dcl.fct.def.default]/5's
                definition outside the class is not implicitly inline) */
-            bool declared_inline = entity_table[f].inline_;
+            bool declared_inline = entity_table[f.value()].inline_;
             AnalysisResult defined = analyse_function_body(n, body);
-            entity_table[f].inline_ = declared_inline;
+            entity_table[f.value()].inline_ = declared_inline;
             return defined;
         }
+        /* [impl.clang] a defaulted ++ or -- (rejected by the parser)
+           stays declared */
+        if (entity_table[f.value()].name ==
+                operator_name(PreprocessingOpOrPunc::PlusPlus) ||
+            entity_table[f.value()].name ==
+                operator_name(PreprocessingOpOrPunc::MinusMinus))
+            return recovered_error_at(n.first_token(),
+                                      "only a special member function or a "
+                                      "comparison operator function is "
+                                      "explicitly defaulted",
+                                      "dcl.fct.def.default");
         /* [class.compare.default]/1: "a friend of C" when not a member */
-        const Entity &e = entity_table[f];
+        const Entity &e = entity_table[f.value()];
         if (entity_table[e.enclosing].kind != Entity::Kind::ClassType &&
             (e.name == operator_name(PreprocessingOpOrPunc::EqualEqual) ||
              e.name == operator_name(PreprocessingOpOrPunc::ExclamationEqual) ||
@@ -619,22 +669,22 @@ SemanticAnalysis::function_definition(FunctionDefinition definition)
                               "a defaulted comparison operator function "
                               "shall be a member or a friend of its class",
                               "class.compare.default");
-        return defaulted_assignment_definition(n, f);
+        return defaulted_assignment_definition(n, f.value());
     }
     /* [class.base.init]/1: a ctor-initializer is in the definition of a
        constructor ([dcl.fct.def.general]/1's grammar allows it to any) */
     if (body.any_ctor_initializer() &&
-        entity_table[f].special != Entity::SpecialMember::Constructor)
+        entity_table[f.value()].special != Entity::SpecialMember::Constructor)
         return ill_formed(n, "only a constructor has a ctor-initializer",
                           "class.base.init");
     if (!body.plain() && !(body.try_handlers() && !body.try_ctor_initializer()))
         return not_supported_because(n, "dcl.fct.def.general",
                                      "this form of function body");
-    if (postponable && postpone_inline_definition(n, f))
+    if (postponable && postpone_inline_definition(n, f.value()))
         return AnalysisResult::WellFormed;
     size_t unsupported_before = unsupported.size();
     AnalysisResult result = analyse_any_function_body(n, body);
-    return defer_unsupported_body(n, f, unsupported_before, result);
+    return defer_unsupported_body(n, f.value(), unsupported_before, result);
 }
 
 /*
@@ -643,13 +693,13 @@ SemanticAnalysis::function_definition(FunctionDefinition definition)
  * (queue_body_until_used); most never are.  An error in an unused one is
  * not diagnosed; the main file's are analysed where they are.
  */
-bool SemanticAnalysis::postpone_inline_definition(SyntaxRef n, EntityIndex f)
+bool SemanticAnalysis::postpone_inline_definition(SyntaxRef n, sema::Function f)
 {
     Entity &x = entity_table[f];
     if (!x.inline_ || x.constexpr_ || x.placeholder_return || x.virtual_ ||
         x.member_definition_needed || x.member_body_deferred ||
-        instantiation_depth || !is_namespace(x.enclosing) ||
-        !is_namespace(current_scope) ||
+        instantiation_depth || !is_namespace(declared_or_none(x.enclosing)) ||
+        !current_scope.namespace_scope() ||
         (x.gnu_flags &
          (GnuFlag::Used | GnuFlag::Constructor | GnuFlag::Destructor)) ||
         in_main_file(n.first_token()))
@@ -678,7 +728,7 @@ bool SemanticAnalysis::postpone_inline_definition(SyntaxRef n, EntityIndex f)
  * hundreds of them over the __builtin_ia32_ functions vcc has no rules for.
  */
 AnalysisResult SemanticAnalysis::defer_unsupported_body(SyntaxRef n,
-                                                        EntityIndex f,
+                                                        sema::Function f,
                                                         size_t before,
                                                         AnalysisResult r)
 {
@@ -710,7 +760,7 @@ AnalysisResult SemanticAnalysis::defer_unsupported_body(SyntaxRef n,
  * a typedef of one), 0 if there is none or the lookup is not as simple (the
  * declarator then reports it).
  */
-EntityIndex
+Optional<sema::Class>
 SemanticAnalysis::declarator_access_class(SyntaxRef declaration) const
 {
     if (at_block_scope() || function_state.active || defining_class)
@@ -727,9 +777,10 @@ SemanticAnalysis::declarator_access_class(SyntaxRef declaration) const
 /* the class a nested-name-specifier of plain names nominates, as
    declarator_access_class (a qualified class-head-name's too), or 0; with
    a template-id among the names, the class of the plain names before it */
-EntityIndex SemanticAnalysis::qualifier_class(NestedNameSpecifier nested) const
+Optional<sema::Class>
+SemanticAnalysis::qualifier_class(NestedNameSpecifier nested) const
 {
-    EntityIndex scope = {};
+    sema::Scope scope;
     bool qualified = false;
     if (nested.global())
         qualified = true;
@@ -746,23 +797,24 @@ EntityIndex SemanticAnalysis::qualifier_class(NestedNameSpecifier nested) const
             r = lookup_unqualified(name, LookupFilter::Scopes);
         if (r.ambiguous || r.unknown || !r.entity)
             return {};
-        EntityIndex e = r.entity;
+        sema::Declared e = r.entity.value();
         if (entity_table[e].kind == Entity::Kind::TypedefName) {
             const struct Type &named =
                 type_table[entity_table[e].type.unqualified()];
             if (named.kind != Type::Kind::ClassType)
                 return {};
-            e = named.entity;
+            e = declared_of(named.entity);
         }
         if (entity_table[e].kind != Entity::Kind::ClassType &&
             entity_table[e].kind != Entity::Kind::NamespaceEntity)
             return {};
-        scope = e;
+        scope = scope_at(e);
         qualified = true;
     }
-    if (!scope || entity_table[scope].kind != Entity::Kind::ClassType)
+    if (scope.is_global() ||
+        entity_table[scope].kind != Entity::Kind::ClassType)
         return {};
-    return scope;
+    return scope.as_class();
 }
 
 /* [class.access]/6: the class template S of a declarator-id S<R::Inline>::f
@@ -818,7 +870,8 @@ SemanticAnalysis::ClassHeadContext
 SemanticAnalysis::declarator_function_name(SyntaxRef declaration)
 {
     ClassHeadContext named;
-    if (function_state.active || defining_class || !is_namespace(current_scope))
+    if (function_state.active || defining_class ||
+        !current_scope.namespace_scope())
         return named;
     SyntaxElement id = DeclaratorParts::of_declaration(declaration).id;
     if (!id)
@@ -829,12 +882,12 @@ SemanticAnalysis::declarator_function_name(SyntaxRef declaration)
            member function's name, in its class */
         auto nested = id.qualified_id().nested_name_specifier();
         TokenIndex last = id.end_token() - 1;
-        EntityIndex owner = {};
+        Optional<sema::Class> owner;
         if (nested)
             owner = qualifier_class(nested);
         if (!owner || tokens[last].kind != TokenKind::Identifier)
             return named;
-        named.scope = owner;
+        named.scope = scope_of(owner);
         named.name = tokens.identifier(last);
         return named;
     }
@@ -919,10 +972,12 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
     ScopedValue<QualifiedType> deduced(declaration_deduced, QualifiedType());
     ScopedValue<bool> group(placeholder_group, false);
     /* (a template's declaration being substituted keeps its context) */
-    EntityIndex declarator_context = declarator_access_class(declaration);
+    Optional<sema::Scope> declarator_context =
+        optional_scope(scope_of(declarator_access_class(declaration)));
     if (!declarator_context)
         declarator_context = access_class;
-    ScopedValue<EntityIndex> member_context(access_class, declarator_context);
+    ScopedValue<Optional<sema::Scope>> member_context(access_class,
+                                                      declarator_context);
     ScopedValue<ClassHeadContext> function_context(
         friend_function_head, declarator_function_name(declaration));
     ClassHeadContext template_qualifier =
@@ -944,7 +999,7 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
        declaration, whose initializer analyses them again, is done */
     struct ClosureReuseScope {
         SemanticAnalysis &sa;
-        EntityIndex saved;
+        ClosureKey saved;
         explicit ClosureReuseScope(SemanticAnalysis &a)
             : sa(a), saved(a.closure_reuse)
         {
@@ -966,7 +1021,7 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
        the initialization analyses again (a trial per candidate), is one
        closure type: kept for the declaration */
     if (!function_state.active && !closure_reuse && !instantiation_depth)
-        closure_reuse = EntityIndex{declaration.index().index() | 0x80000000u};
+        closure_reuse = ClosureKey::of_node(declaration.index());
     if (!definition && specifiers.size() == 1 && declaration.size() >= 3) {
         SyntaxElement sole = first_element(specifiers.elements());
         TemplateRef ct = {};
@@ -984,12 +1039,12 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
                     .into(ns) == AnalysisResult::WellFormed) {
                 uint32_t nm =
                     tokens.identifier(last_element(sole.elements()).token());
-                EntityIndex held = {};
-                if (is_namespace(ns.entity))
+                Optional<sema::Declared> held;
+                if (is_namespace(declared_or_none(ns.entity)))
                     held = lookup_in_namespace(ns.entity, nm, LookupFilter::Any)
                                .unknown_entity;
                 else if (is_class_entity(ns.entity))
-                    held = entity_table.find(ns.entity, nm);
+                    held = scope_at(ns.entity).bound(nm);
                 ct = class_template_for_deduction(held);
             }
         }
@@ -1003,12 +1058,12 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
                 initialized.second.is(SyntaxKind::Initializer,
                                       SyntaxKind::BracedInitList,
                                       SyntaxKind::BraceOrEqualInitializer)) {
-                EntityIndex deduced_c = {};
+                Optional<sema::Declared> deduced_c;
                 /* a lambda-expression among the arguments is one closure
                    for the deduction and the initialization
                    ([expr.prim.lambda.closure]/1: one closure type per
                    lambda-expression evaluated) */
-                closure_reuse = EntityIndex{item.index().index() | 0x80000000u};
+                closure_reuse = ClosureKey::of_node(item.index());
                 r = deduced_class(initialized.second, ct, deduced_c);
                 if (r == AnalysisResult::WellFormed && deduced_c) {
                     s.type = entity_table[deduced_c].type;
@@ -1128,6 +1183,32 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
                           "template",
                           "dcl.constexpr");
     if (items.empty() && s.declares_class) {
+        /* [dcl.pre]/5: without a declarator the decl-specifier-seq "shall
+           introduce one or more names": an unnamed enumeration introduces
+           none when it has no enumerator either (clang's "does not declare
+           anything", an error under -pedantic-errors) */
+        for (SyntaxElement c : specifiers.elements()) {
+            if (!c.is(SyntaxKind::EnumSpecifier))
+                continue;
+            bool named = false;
+            for (SyntaxElement h : SyntaxRef(c.index()).elements()) {
+                if (h.is_identifier() || h.is(SyntaxKind::EnumeratorList,
+                                              SyntaxKind::EnumeratorDefinition,
+                                              SyntaxKind::Enumerator))
+                    named = true;
+                if (!h.is(SyntaxKind::EnumHead))
+                    continue;
+                for (SyntaxElement part : SyntaxRef(h.index()).elements())
+                    if (part.is_identifier() ||
+                        part.is(SyntaxKind::EnumHeadName))
+                        named = true;
+            }
+            if (!named &&
+                extension_used(DiagnosticId::SemaUnnamedEnumerationNoDeclarator,
+                               declaration.first_token()) !=
+                    AnalysisResult::WellFormed)
+                return AnalysisResult::IllFormed;
+        }
         /* [dcl.pre]/5: a class declared: a storage class or other
            specifier with it is [dcl.pre]/5's "ill-formed" or clang's
            warning, not analysed */
@@ -1138,13 +1219,13 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
            an anonymous union's or struct's, and inline or constexpr
            (clang's error), stay as below) */
         bool other =
-            (s.static_ && !(anonymous && is_namespace(current_scope))) ||
+            (s.static_ && !(anonymous && current_scope.namespace_scope())) ||
             s.extern_ || s.type.cv();
         if ((s.typedef_ || (other && !anonymous)) && !s.inline_ &&
             !s.constexpr_)
             return AnalysisResult::WellFormed;
         if (s.typedef_ ||
-            (s.static_ && !(anonymous && is_namespace(current_scope))) ||
+            (s.static_ && !(anonymous && current_scope.namespace_scope())) ||
             s.extern_ || s.inline_ || s.constexpr_ || s.type.cv())
             return not_supported_because(
                 declaration, "dcl.pre",
@@ -1153,7 +1234,7 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
            object (an unnamed struct so, clang's extension); in a
            namespace, a static one is a variable ([class.union.anon]/3) */
         if (anonymous) {
-            if (is_namespace(current_scope) ||
+            if (current_scope.namespace_scope() ||
                 entity_table[current_scope].kind == Entity::Kind::BlockScope)
                 return anonymous_union_member(current_scope, declaration, s,
                                               Access::Public);
@@ -1173,7 +1254,8 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
     const QualifiedType written_type = s.type;
     TemplateRef deduced_template = {};
     if (!definition && !ctad_done) {
-        if (EntityIndex named = placeholder_class_template(written_type))
+        if (Optional<sema::Declared> named =
+                placeholder_class_template(written_type))
             deduced_template = class_template_for_deduction(named);
     }
     if (deduced_template && function_templates[deduced_template].is_alias)
@@ -1181,15 +1263,26 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
     QualifiedType first_deduced;
     for (SyntaxElement item : items) {
         s.type = written_type;
-        if (deduced_template && item.is(SyntaxKind::InitDeclarator) &&
-            item.size() == 2 && plain_name(first_element(item.elements())) &&
-            last_element(item.elements())
-                .is(SyntaxKind::Initializer, SyntaxKind::BracedInitList,
-                    SyntaxKind::BraceOrEqualInitializer)) {
-            EntityIndex deduced_c = {};
-            closure_reuse = EntityIndex{item.index().index() | 0x80000000u};
-            r = deduced_class(last_element(item.elements()), deduced_template,
-                              deduced_c);
+        SyntaxElement initializer;
+        if (item.is(SyntaxKind::InitDeclarator) && item.size() == 2 &&
+            plain_name(first_element(item.elements())))
+            initializer = last_element(item.elements());
+        /* (C a; with no initializer is deduced from no arguments) */
+        if (deduced_template &&
+            (plain_name(item) ||
+             (initializer &&
+              initializer.is(SyntaxKind::Initializer,
+                             SyntaxKind::BracedInitList,
+                             SyntaxKind::BraceOrEqualInitializer)))) {
+            /* [dcl.type.class.deduct]/1: "of an initializing declaration" */
+            if (!initializer && s.extern_)
+                return ill_formed(declaration,
+                                  "a variable of a deduced class type needs an "
+                                  "initializer",
+                                  "dcl.type.class.deduct");
+            Optional<sema::Declared> deduced_c;
+            closure_reuse = ClosureKey::of_node(item.index());
+            r = deduced_class(initializer, deduced_template, deduced_c);
             if (r == AnalysisResult::IllFormed)
                 return r;
             if (r == AnalysisResult::WellFormed && deduced_c) {
@@ -1207,6 +1300,9 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
                 return r;
             }
         }
+        /* (a call of an invalid specialization excuses its own
+           declarator's initializer only) */
+        invalid_specialization_called = false;
         r = init_declarator(declaration, item, s, definition);
         if (r == AnalysisResult::IllFormed)
             result = r;
@@ -1234,15 +1330,15 @@ AnalysisResult SemanticAnalysis::thread_local_mismatch(SyntaxRef declaration)
    __declspec(thread) variable (static thread storage, not C++11's
    thread_local): clang requires its initialization be constant ("initializer
    for thread-local variable must be a constant expression") */
-bool SemanticAnalysis::static_thread_local(EntityIndex variable) const
+bool SemanticAnalysis::static_thread_local(
+    Optional<sema::Variable> variable) const
 {
-    return variable && entity_table[variable].kind == Entity::Kind::Variable &&
-           entity_table[variable].c11_thread_local &&
-           !entity_table[variable].cxx_thread_local;
+    return variable && variable.value().entity().c11_thread_local &&
+           !variable.value().entity().cxx_thread_local;
 }
 
 AnalysisResult SemanticAnalysis::dynamic_constinit(SyntaxRef declaration,
-                                                   EntityIndex variable)
+                                                   sema::Variable variable)
 {
     if (static_thread_local(variable) && !entity_table[variable].constinit_)
         return ill_formed(declaration,
@@ -1263,14 +1359,12 @@ AnalysisResult SemanticAnalysis::dynamic_constinit(SyntaxRef declaration,
  * finds constant; its value then is the initializer, which lowering emits as
  * data.  What is not known to be constant is not claimed either way.
  */
-AnalysisResult SemanticAnalysis::constant_initialized(SyntaxRef declaration,
-                                                      QualifiedType type,
-                                                      InitializedValue &value,
-                                                      EntityIndex variable)
+AnalysisResult SemanticAnalysis::constant_initialized(
+    SyntaxRef declaration, QualifiedType type, InitializedValue &value,
+    Optional<sema::Variable> variable_handle)
 {
     QualifiedType element = type;
-    while (type_table[element.unqualified()].kind == Type::Kind::Array)
-        element = type_table[element.unqualified()].operand;
+    element = element_type(element);
     const Type::Kind kind = type_table[type.unqualified()].kind;
     const Type::Kind element_kind = type_table[element.unqualified()].kind;
     const bool object = !(element == type) ||
@@ -1298,9 +1392,12 @@ AnalysisResult SemanticAnalysis::constant_initialized(SyntaxRef declaration,
             VTRY(r, evaluate_constant(declaration, value.node, v, constant));
             if (constant && v.kind == ConstantValue::Kind::LongDouble) {
                 /* a long double literal no double holds: constant
-                   initialization, its value not modelled (the initializer
-                   stays what the variable's data is made from) */
+                   initialization, the initializer stays what the
+                   variable's data is made from; the evaluator keeps the
+                   value for its readers */
                 value.evaluation = Constness::Constant;
+                if (variable_handle)
+                    keep_long_double_value(variable_handle.value(), v);
             } else if (constant) {
                 ExpressionMeaning folded;
                 folded.type = semantics[value.node].type;
@@ -1314,7 +1411,8 @@ AnalysisResult SemanticAnalysis::constant_initialized(SyntaxRef declaration,
         }
     }
     if (value.evaluation == Constness::NotConstant)
-        return dynamic_constinit(declaration, variable);
+        return dynamic_constinit(declaration,
+                                 variable_of(index_of(variable_handle)));
     if (value.evaluation != Constness::Constant)
         return not_supported_because(
             declaration, "dcl.constinit",
@@ -1323,7 +1421,7 @@ AnalysisResult SemanticAnalysis::constant_initialized(SyntaxRef declaration,
 }
 
 AnalysisResult SemanticAnalysis::default_initialize_variable(
-    SyntaxRef declaration, EntityIndex e, QualifiedType type,
+    SyntaxRef declaration, sema::Variable e, QualifiedType type,
     bool constexpr_variable, bool &constructed)
 {
     /* [dcl.init]/12: "If no initializer is specified for an object,
@@ -1333,17 +1431,19 @@ AnalysisResult SemanticAnalysis::default_initialize_variable(
        and the best one for the initializer () is chosen through
        overload resolution" */
     QualifiedType object = element_type(type);
-    EntityIndex record = element_class(object);
+    Optional<sema::Class> record = element_class(object);
     /* [temp.inst]/2: the object's class is instantiated, an array's
        elements' too, before its constructors are asked for */
-    require_complete(record);
-    if (is_class_entity(record) && default_constructor_deleted(record)) {
+    if (record)
+        require_complete(record.value());
+    if (record && record->declared() &&
+        default_constructor_deleted(record.value())) {
         /* C++03 has no deleted functions: the implicit default
            constructor's definition is ill-formed ([class.ctor]/7 there),
            reported at the class */
         /* (C++03: [impl.clang] the error is the class's, the
            declaration that uses it is well-formed) */
-        if (cxx03_default_used(record))
+        if (cxx03_default_used(record.value()))
             return AnalysisResult::WellFormed;
         if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences))
             return not_supported_because(
@@ -1354,8 +1454,8 @@ AnalysisResult SemanticAnalysis::default_initialize_variable(
                           "as deleted",
                           "class.default.ctor");
     }
-    if (is_class_entity(record) && has_constructors(record) &&
-        !constructs_nothing(record)) {
+    if (record && record->declared() && record->has_constructors() &&
+        !record->constructs_nothing()) {
         /* [dcl.init]/7.2: "If T is an array type, each element is
            default-initialized": one element's construction, which the
            lowering repeats for each, first to last, the elements of an
@@ -1375,14 +1475,13 @@ AnalysisResult SemanticAnalysis::default_initialize_variable(
            a member before its lifetime, which the evaluator does not
            see: unless they name nothing, `uint32_t bits_ = 0;`) */
         bool written = false;
-        for (EntityIndex k : constructors_of(record))
+        for (sema::Function k : constructors_of(record.value()))
             if (!entity_table[k].implicit &&
-                type_table[entity_table[k].type.unqualified()]
-                        .parameter_count ==
+                signature(k).parameter_count() ==
                     entity_table[k].details().default_arguments)
                 written = true;
         if (constexpr_variable && entity_table[e].automatic && !written &&
-            !default_initializers_name_nothing(record)) {
+            !default_initializers_name_nothing(record.value())) {
             /* (a constexpr variable not known to be unusable) */
             entity_table[e].usable = Constness::Unknown;
             entity_table[e].constexpr_ = true;
@@ -1398,7 +1497,9 @@ AnalysisResult SemanticAnalysis::default_initialize_variable(
             Constness c = Constness::Unknown;
             /* [class.default.ctor]/4: a constructor of a class with
                virtual bases is not constexpr */
-            if (!entity_table[record].details().virtual_base_count)
+            /* [impl.clang] and before C++11 no constructor is constexpr */
+            if (!entity_table[record.value()].details().virtual_base_count &&
+                tokens.files.behavior.edition >= StandardEdition::Cplusplus11)
                 c = evaluate_variable(object, value.node,
                                       semantics[value.node].at, data, e);
             /* each element's value, an array's elements alike */
@@ -1450,7 +1551,7 @@ AnalysisResult SemanticAnalysis::default_initialize_variable(
  * made by constructors, is one where the evaluator finds the construction
  * constant.  Its value is then data; otherwise it stays dynamic.
  */
-void SemanticAnalysis::constant_construction(EntityIndex variable,
+void SemanticAnalysis::constant_construction(sema::Variable variable,
                                              QualifiedType type,
                                              InitializedValue &value)
 {
@@ -1463,11 +1564,11 @@ void SemanticAnalysis::constant_construction(EntityIndex variable,
     if (made != SemanticNode::Kind::Construct &&
         made != SemanticNode::Kind::InitializerList)
         return;
-    const EntityIndex record = element_class(element_type(type));
+    const Optional<sema::Class> record = element_class(element_type(type));
     /* [class.default.ctor]/4: a constructor of a class with virtual bases
        is not constexpr */
-    if (!is_class_entity(record) ||
-        entity_table[record].details().virtual_base_count)
+    if ((!record || !record->declared()) ||
+        entity_table[record.value()].details().virtual_base_count)
         return;
     SemanticIndex data = {};
     if (evaluate_variable(type, value.node, semantics[value.node].at, data,
@@ -1519,7 +1620,7 @@ AnalysisResult SemanticAnalysis::init_declarator(SyntaxRef declaration,
     if (namespace_function && pending_enable_ifs.size() != pending) {
         if (r == AnalysisResult::WellFormed && last_declared &&
             entity_table[last_declared].kind == Entity::Kind::Function)
-            enable_if_declared(declaration, last_declared);
+            enable_if_declared(declaration, last_declared_function());
         else
             pending_enable_ifs.resize(pending);
     }
@@ -1614,19 +1715,20 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
        (default_arguments, analysed as the class's own) */
     const Entity &qualifier_class = entity_table[m.qualifier];
     bool added_member_defaults =
-        m.qualifier && has_default_arguments &&
+        !m.qualifier.is_global() && has_default_arguments &&
         qualifier_class.kind == Entity::Kind::ClassType &&
         qualifier_class.defined && !qualifier_class.instantiation &&
         !qualifier_class.held_by_template;
-    if (m.qualifier && has_default_arguments && !added_member_defaults) {
+    if (!m.qualifier.is_global() && has_default_arguments &&
+        !added_member_defaults) {
         /* what calls of the member have is not known */
         LookupResult found = lookup_qualified(
             m.qualifier, tokens.identifier(m.id), LookupFilter::Any);
         if (found.entity &&
             entity_table[found.entity].kind == Entity::Kind::Function) {
-            OwnedArray<EntityIndex> set;
-            overload_set(found.entity, set);
-            for (EntityIndex f : set)
+            OwnedArray<sema::Function> set;
+            overload_set(function_or_none(index_of(found.entity)), set);
+            for (sema::Function f : set)
                 entity_table[f].unknown_defaults = true;
         }
         return not_supported_because(
@@ -1653,7 +1755,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     const GnuFlags gnu_flags = g.gnu_flags;
     if (m.mode) {
         /* mode: the type of a typedef-name or of a variable */
-        if (m.qualifier || m.qualified_namespace)
+        if (!m.qualifier.is_global() || m.qualified_namespace)
             return not_supported_because(
                 declaration, "ext.gnu", "a mode attribute on a qualified name");
         r = gnu_mode_type(declaration, m.mode, type);
@@ -1661,7 +1763,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             return r;
     }
     if (m.vector_bytes) {
-        if (m.qualifier || m.qualified_namespace)
+        if (!m.qualifier.is_global() || m.qualified_namespace)
             return not_supported_because(
                 declaration, "ext.gnu",
                 "a vector_size attribute on a qualified name");
@@ -1671,7 +1773,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     }
     if (g.ext_vector.given()) {
         /* [ext:clang_ext_vector_type] only a typedef-name's */
-        if (!s.typedef_ || m.qualifier || m.qualified_namespace)
+        if (!s.typedef_ || !m.qualifier.is_global() || m.qualified_namespace)
             return not_supported_because(
                 declaration, "ext.clang",
                 "ext_vector_type on a declaration that is no typedef");
@@ -1692,10 +1794,14 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     /* [ext:gnu_attributes] an object of a typedef-name's type declared
        with aligned */
     uint32_t object_alignment = 0;
-    if (!s.typedef_ && !is_function_type)
+    if (!s.typedef_ && !is_function_type) {
         object_alignment = typedef_alignment_of(s, type);
+        /* (an object of a lower one is as aligned as its type) */
+        if (object_alignment && object_alignment < alignment_of_type(type))
+            object_alignment = 0;
+    }
     if (!is_function_type) {
-        VTRY(checked, array_element_alignment(declaration, type,
+        VTRY(checked, array_element_alignment(declaration, type, s.type,
                                               typedef_alignment_of(s, type)));
     }
     /* what a definition outside its class or namespace may repeat or add:
@@ -1703,24 +1809,24 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
        a symbol's attributes (abseil's ABSL_ATTRIBUTE_WEAK SetCode), and for a
        member function nodebug, nothrow (its exception specification,
        member_redeclaration) and [ext:microsoft_declspec] dllimport */
-    const bool qualified = m.qualifier || m.qualified_namespace;
+    const bool qualified = !m.qualifier.is_global() || m.qualified_namespace;
     const bool defines_variable = !is_function_type && !s.typedef_;
     GnuFlags allowed = gnu_visibility_flags;
     if (is_function_type)
         allowed |= GnuFlag::Noinline | GnuFlag::AlwaysInline | GnuFlag::Weak |
                    GnuFlag::Noreturn | GnuFlag::NoInstrument |
                    GnuFlag::NoStackProtector;
-    if (m.qualifier)
+    if (!m.qualifier.is_global())
         allowed |= GnuFlag::AbiTag | GnuFlag::AlwaysInline | GnuFlag::Noinline |
                    GnuFlag::ExcludeFromExplicitInstantiation |
                    GnuFlag::PreserveMost | GnuFlag::PreserveAll |
                    GnuFlag::NoInstrument | GnuFlag::NoStackProtector |
                    GnuFlag::Noreturn;
-    if (m.qualifier && is_function_type)
+    if (!m.qualifier.is_global() && is_function_type)
         allowed |= GnuFlag::Nodebug | GnuFlag::Nothrow | GnuFlag::Dllimport |
                    GnuFlag::EnableIf;
-    if (m.qualifier && defines_variable)
-        allowed |= GnuFlag::Section | GnuFlag::Used |
+    if (!m.qualifier.is_global() && defines_variable)
+        allowed |= GnuFlag::Section | GnuFlag::Used | GnuFlag::NoDestroy |
                    GnuFlag::RequireConstantInitialization;
     /* ([dcl.align]/6: the defining declaration of a variable may have an
        alignment its other declarations have not) */
@@ -1734,33 +1840,34 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
        static data member, or of a namespace's variable, defined by a qualified
        name is analysed there */
     struct ScopeRestore {
-        EntityIndex &scope;
-        EntityIndex saved;
+        sema::Scope &scope;
+        sema::Scope saved;
         ~ScopeRestore()
         {
             scope = saved;
         }
     } restore = {.scope = current_scope, .saved = current_scope};
-    EntityIndex declared_in_scope = current_scope;
-    if (m.qualifier && instantiating &&
+    sema::Scope declared_in_scope = scope_at(current_scope);
+    if (!m.qualifier.is_global() && instantiating &&
         type_table[type.unqualified()].kind == Type::Kind::Function) {
         /* [temp.mem]/1: the definition outside the class of a member
            function template's specialization declares the specialization
            (instantiate_definition) */
-        EntityIndex declared = {};
+        Optional<sema::Declared> declared;
         VTRY(r3, declare_specialization(declaration, m.id, type, s,
                                         m.exceptions, declared));
         last_declared = declared;
         return r3;
     }
-    if (m.qualifier &&
+    if (!m.qualifier.is_global() &&
         type_table[type.unqualified()].kind == Type::Kind::Function) {
         if (initialized)
             return not_supported_because(
                 declaration, "dcl.init",
                 "an initializer on a member function's redeclaration");
-        AnalysisResult redeclared = member_redeclaration(
-            declaration, m.id, m.qualifier, type, s, m.exceptions, definition);
+        AnalysisResult redeclared =
+            member_redeclaration(declaration, m.id, m.qualifier.to_class(),
+                                 type, s, m.exceptions, definition);
         /* [ext:gnu_attributes] the definition's inlining hints are the
            member's (V8's ALWAYS_INLINE), and so is nodebug */
         if (redeclared == AnalysisResult::WellFormed && last_declared)
@@ -1797,9 +1904,9 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             return redeclared;
         /* (/6: added to the class's set, analysed as its own in the class's
            scope) */
-        EntityIndex defined = last_declared;
+        sema::Declared defined = last_declared.value();
         ScopedValue keep_declared(last_declared);
-        ScopedValue<EntityIndex> in_class(current_scope, m.qualifier);
+        ScopedValue<sema::Scope> in_class(current_scope, m.qualifier);
         ScopedValue<bool> as_member(analysing_member_defaults, true);
         AnalysisResult added =
             default_arguments(declaration, defined, Entity::Kind::Function);
@@ -1813,11 +1920,11 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
        specialization's is: [temp.mem]) */
     if (function_qualified() &&
         !(instantiating &&
-          !is_namespace(
+          !is_namespace(declared_or_none(
               entity_table[instantiations[InstantiationRef::from_number(
                                               instantiating)]
                                .template_entity]
-                  .enclosing)))
+                  .enclosing))))
         return ill_formed_at_token(m.id,
                                    "a function type with a cv-qualifier-seq "
                                    "shall appear only as the function type "
@@ -1873,7 +1980,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                           "ext.gnu");
     if (require_constant_initialization &&
         (kind != Entity::Kind::Variable || m.qualified_namespace ||
-         !(is_namespace(current_scope) || function_state.active) ||
+         !(current_scope.namespace_scope() || function_state.active) ||
          (at_block_scope() && !s.static_ && !s.extern_ && !s.c11_thread_local)))
         return not_supported_because(
             declaration, "ext.gnu",
@@ -1900,7 +2007,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
        class, redeclared without an initializer outside it (in a template's
        member definition too) is not initialized again */
     bool redundant =
-        m.qualifier && !initialized && !variable_instantiating &&
+        !m.qualifier.is_global() && !initialized && !variable_instantiating &&
         tokens.files.behavior.edition >= StandardEdition::Cplusplus17 &&
         constexpr_member_redeclaration(m);
     /* (a definition whose member has its initializer from the class) */
@@ -1940,8 +2047,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             /* a class with a default constructor that does something is
                default-initialized below, and its evaluation must be a
                constant ([dcl.constexpr]/10) */
-            bool by_constructor = c.details().first_constructor &&
-                                  !constructs_nothing(record.entity);
+            bool by_constructor = class_of(element).has_constructors() &&
+                                  !class_of(element).constructs_nothing();
             /* [dcl.constexpr]/10: "In any constexpr variable declaration,
                the full-expression of the initialization shall be a
                constant expression": the default-initialization of a class
@@ -1951,8 +2058,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                const-default-constructible ([dcl.init]/7) */
             if (!by_constructor &&
                 !entity_table[record.entity].details().dynamic &&
-                !c.details().first_constructor && c.member_count &&
-                !const_default_constructible(record.entity))
+                !class_of(element).has_constructors() && c.member_count &&
+                !const_default_constructible(class_of(element)))
                 return ill_formed_at_token(m.id,
                                            "a constexpr object shall be "
                                            "initialized: its default "
@@ -1962,8 +2069,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             if (!by_constructor &&
                 (entity_table[record.entity].details().dynamic ||
                  c.member_count ||
-                 (c.details().first_constructor &&
-                  !constructs_nothing(record.entity))))
+                 (class_of(element).has_constructors() &&
+                  !class_of(element).constructs_nothing())))
                 return not_supported_because(
                     declaration, "dcl.init",
                     "default-initialization of this class object");
@@ -1994,24 +2101,25 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                 declaration, "dcl.init.ref",
                 "a reference to an array of unknown bound");
     }
-    EntityIndex declared_entity = {};
+    Optional<sema::Declared> declared_entity;
     if (redundant) {
         /* [depr.static.constexpr]/1: the member, inline and defined in its
            class, redeclared without an initializer: no second definition */
-        declared_entity =
-            entity_table.find(m.qualifier, tokens.identifier(m.id));
-        entity_table.add_declaration(declared_entity, declaration);
+        declared_entity = declared_or_none(
+            entity_table.find(m.qualifier, tokens.identifier(m.id)));
+        entity_table.add_declaration(index_of(declared_entity), declaration);
         /* (a class specialization's member is instantiated where it is
            used, [temp.inst]/1; another is defined here) */
         if (!entity_table[m.qualifier].instantiation)
-            weak_static_members.append(declared_entity);
+            weak_static_members.append(variable_of(index_of(declared_entity)));
         /* (lowered from here: clang defines it, internal in an unnamed
            namespace, whether it is used or not) */
         if (!entity_table[m.qualifier].instantiation)
-            declare_name(declaration, declared_entity, m.id, type,
+            declare_name(declaration, declared_entity.value(), m.id, type,
                          declarations_claimable);
         current_scope = m.qualifier;
-    } else if (m.qualifier && (instantiating || variable_instantiating)) {
+    } else if (!m.qualifier.is_global() &&
+               (instantiating || variable_instantiating)) {
         bool var_inst = variable_instantiating != 0;
         if (var_inst)
             r = declare(declaration, m.id, kind, type, s, m.exceptions,
@@ -2021,15 +2129,15 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                                        declared_entity);
         if (r == AnalysisResult::WellFormed && !var_inst)
             current_scope = m.qualifier;
-    } else if (m.qualifier) {
-        r = static_member_definition(declaration, m.id, m.qualifier, type, s,
-                                     definition, declared_entity);
+    } else if (!m.qualifier.is_global()) {
+        r = static_member_definition(declaration, m.id, m.qualifier.to_class(),
+                                     type, s, definition, declared_entity);
         if (r == AnalysisResult::WellFormed)
             current_scope = m.qualifier;
         if (r == AnalysisResult::WellFormed && s.constexpr_ && !s.inline_ &&
             kind == Entity::Kind::Variable &&
             tokens.files.behavior.edition >= StandardEdition::Cplusplus17)
-            weak_static_members.append(declared_entity);
+            weak_static_members.append(variable_of(index_of(declared_entity)));
     } else {
         qualified_declarator = m.qualified_namespace;
         qualified_scope = m.namespace_qualifier;
@@ -2041,13 +2149,13 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         declarator_constinit = false;
         qualified_declarator = false;
         if (r == AnalysisResult::WellFormed && m.qualified_namespace)
-            current_scope = entity_table[declared_entity].enclosing;
+            current_scope = declaring_scope(index_of(declared_entity));
         /* (a function template specialization's definition: its default
            arguments are those instantiate gave it, [temp.inst]/12) */
         if (r == AnalysisResult::WellFormed &&
             !(kind == Entity::Kind::Function &&
               entity_table[declared_entity].instantiation)) {
-            r = default_arguments(declaration, declared_entity, kind);
+            r = default_arguments(declaration, declared_entity.value(), kind);
             if (r != AnalysisResult::WellFormed &&
                 kind == Entity::Kind::Function && declared_entity) {
                 entity_table[declared_entity].unknown_defaults = true;
@@ -2062,22 +2170,29 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                              &EntityDetails::implemented, m.implemented);
             entity_table.set(entity_table[declared_entity],
                              &EntityDetails::allocation, m.allocation);
-            r = operator_function_declaration(declaration, declared_entity);
+            r = operator_function_declaration(
+                declaration, function_of(index_of(declared_entity)));
         }
         if (r == AnalysisResult::WellFormed && m.literal_operator)
-            r = literal_operator_declaration(declaration, declared_entity);
+            r = literal_operator_declaration(
+                declaration,
+                function_or_variable_of(index_of(declared_entity)));
     }
     last_declared = declared_entity;
+    /* what declare made of the declarator: from here on a function or a
+       variable, or neither (a typedef-name, a refused declaration) */
+    const Optional<sema::Function> function =
+        as_function(index_of(declared_entity));
+    const Optional<sema::Variable> variable =
+        as_variable(index_of(declared_entity));
     /* a read of the variable whose value stays unknown (its initializer
        evaluated to unknown, or the declaration is refused after this) is
        refused for this declaration: the evaluator names it
        (entity::holder) */
-    if (r == AnalysisResult::WellFormed && kind == Entity::Kind::Variable &&
-        declared_entity && initialized)
-        entity_table[declared_entity].holder = declaration;
-    if (r == AnalysisResult::WellFormed && kind == Entity::Kind::Variable &&
-        declared_entity && initialized)
-        entity_table[declared_entity].initializer_declared = true;
+    if (r == AnalysisResult::WellFormed && variable && initialized)
+        entity_table[variable.value()].holder = declaration;
+    if (r == AnalysisResult::WellFormed && variable && initialized)
+        entity_table[variable.value()].initializer_declared = true;
     if (r == AnalysisResult::WellFormed && kind == Entity::Kind::Variable &&
         (s.constinit_ || require_constant_initialization)) {
         /* [dcl.constinit]/1: "If the specifier is applied to any
@@ -2091,10 +2206,11 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         /* (clang's attribute there is a warning, -Wrequire-constant-
            initialization's "added after initialization": the variable's
            initialization was checked without it) */
-        if (m.qualifier && !initialized && !x.constinit_ && x.definition &&
-            !s.constinit_)
+        if (!m.qualifier.is_global() && !initialized && !x.constinit_ &&
+            x.definition && !s.constinit_)
             return AnalysisResult::WellFormed;
-        if (m.qualifier && !initialized && !x.constinit_ && x.definition)
+        if (!m.qualifier.is_global() && !initialized && !x.constinit_ &&
+            x.definition)
             return ill_formed(declaration,
                               "the constinit specifier shall be applied to "
                               "the initializing declaration",
@@ -2114,9 +2230,9 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     }
     if (r == AnalysisResult::WellFormed && placeholder &&
         kind == Entity::Kind::Function)
-        entity_table[declared_entity].placeholder_return = true;
+        entity_table[function.value()].placeholder_return = true;
     if (r == AnalysisResult::WellFormed)
-        set_typedef_alignment(declared_entity, typedef_alignment);
+        set_typedef_alignment(declared_entity.value(), typedef_alignment);
     if (r == AnalysisResult::WellFormed && g.gnu_priority && !s.typedef_ &&
         !(gnu_flags & (GnuFlag::Constructor | GnuFlag::Destructor))) {
         /* [ext:gnu_attributes] init_priority(N): "the order of dynamic
@@ -2128,8 +2244,13 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             return ill_formed(declaration,
                               "init_priority applies only to variables",
                               "ext.gnu");
-        if (x.kind != Entity::Kind::Variable || x.automatic ||
-            !is_namespace(x.enclosing) || !element_class(x.type))
+        /* [impl.clang] (a static data member defined at namespace scope is a file-scope
+           definition, as clang takes it) */
+        const bool at_file_scope =
+            is_namespace(declared_or_none(x.enclosing)) ||
+            (is_class_entity(x.enclosing) && !m.qualifier.is_global());
+        if (x.kind != Entity::Kind::Variable || x.automatic || !at_file_scope ||
+            !element_class(x.type))
             /* (clang: "can only use 'init_priority' attribute on
                file-scope definitions of objects of class type") */
             return ill_formed(declaration,
@@ -2138,10 +2259,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                               "ext.gnu");
         entity_table.set(x, &EntityDetails::gnu_priority, g.gnu_priority);
     }
-    if (r == AnalysisResult::WellFormed && pass_object_size_seen &&
-        declared_entity &&
-        entity_table[declared_entity].kind == Entity::Kind::Function)
-        entity_table[declared_entity].gnu_flags |= GnuFlag::PassObjectSize;
+    if (r == AnalysisResult::WellFormed && pass_object_size_seen && function)
+        entity_table[function.value()].gnu_flags |= GnuFlag::PassObjectSize;
     pass_object_size_seen = false;
     if (r == AnalysisResult::WellFormed && !s.typedef_ &&
         (aligned || gnu_flags || object_alignment)) {
@@ -2150,6 +2269,31 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
            a particular section"; on a variable of automatic storage
            duration it is an error (clang: "'section' attribute only
            applies to functions, global variables ...") */
+        /* [ext:gnu_attributes] weakref: clang's "weakref declaration of
+           'X' must also have an alias attribute", "declaration of 'X' must
+           be in a global context", "weakref declaration must have internal
+           linkage"; alias alone defines an alias symbol, which code
+           generation does not make */
+        if (gnu_flags.has(GnuFlag::WeakRef) && !gnu_flags.has(GnuFlag::Alias))
+            return ill_formed(declaration,
+                              "a weakref declaration shall also have an "
+                              "alias attribute",
+                              "ext.gnu");
+        if (gnu_flags.has(GnuFlag::WeakRef) &&
+            (x.automatic || !is_namespace(declared_or_none(x.enclosing))))
+            return ill_formed(declaration,
+                              "a weakref declaration shall be in a global "
+                              "context",
+                              "ext.gnu");
+        if (gnu_flags.has(GnuFlag::WeakRef) &&
+            x.linkage_of_name != Entity::Linkage::Internal)
+            return ill_formed(declaration,
+                              "a weakref declaration shall have internal "
+                              "linkage",
+                              "ext.gnu");
+        if (gnu_flags.has(GnuFlag::Alias) && !gnu_flags.has(GnuFlag::WeakRef))
+            return not_supported_because(declaration, "ext.gnu",
+                                         "an alias attribute");
         if (gnu_flags.has(GnuFlag::Section) && x.automatic)
             return not_supported_because(
                 declaration, "ext.gnu",
@@ -2167,10 +2311,11 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                               "a weak declaration cannot have internal "
                               "linkage",
                               "ext.gnu");
-        if ((gnu_flags & (GnuFlag::AbiTag | GnuFlag::HiddenVisibility)) &&
+        if ((gnu_flags & (GnuFlag::AbiTag | GnuFlag::HiddenVisibility |
+                          GnuFlag::ProtectedVisibility)) &&
             (x.automatic ||
              (x.abi_tag && g.abi_tag && !same_abi_tag(x.abi_tag, g.abi_tag)) ||
-             (m.qualifier && g.abi_tag && !x.abi_tag)))
+             (!m.qualifier.is_global() && g.abi_tag && !x.abi_tag)))
             /* a local's, a second tag, or a tag the member's declaration
                lacks (clang: it must precede the definition) */
             return not_supported_because(
@@ -2189,23 +2334,28 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                                          "a constructor or destructor "
                                          "attribute not alone on a function");
         if (gnu_flags.has(GnuFlag::Cleanup)) {
-            EntityIndex k = element_class(x.type);
-            if (x.kind != Entity::Kind::Variable || !x.automatic ||
-                (k && !trivial_class(k)) ||
-                !gnu_cleanup_takes_pointer(g.gnu_cleanup))
+            Optional<sema::Class> k = element_class(x.type);
+            if (!x.automatic_variable() || (k && !k->trivial()) ||
+                !gnu_cleanup_takes_pointer(g.gnu_cleanup.value()))
                 return not_supported_because(
                     declaration, "ext.gnu",
                     "a cleanup attribute on this variable or function");
-            entity_table.set(x, &EntityDetails::gnu_cleanup, g.gnu_cleanup);
+            entity_table.set(x, &EntityDetails::gnu_cleanup,
+                             index_of(g.gnu_cleanup));
             /* [basic.def.odr]: leaving the scope calls it (a header's
                inline function is analysed only when used) */
-            mark_needed(g.gnu_cleanup);
+            mark_needed(function_or_variable_of(index_of(g.gnu_cleanup)));
         }
-        set_gnu_attributes(declared_entity, g, gnu_flags);
-        if (object_alignment > x.details().alignment)
+        set_gnu_attributes(function_or_variable_of(index_of(declared_entity)),
+                           g, gnu_flags);
+        if (object_alignment > x.details().alignment) {
+            if (!x.details().alignment)
+                entity_table.set(x, &EntityDetails::alignment_of_typedef, true);
             entity_table.set(x, &EntityDetails::alignment, object_alignment);
+        }
         if (gnu_flags.has(GnuFlag::DiagnoseIf))
-            diagnose_if_declared(declaration, declared_entity);
+            diagnose_if_declared(declaration,
+                                 function_of(index_of(declared_entity)));
     }
     /* [ext:clang_c11_thread_local] _Thread_local: a variable of thread
        storage duration; clang: "'_Thread_local' variables must have global
@@ -2221,9 +2371,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                           "__declspec(thread) beside _Thread_local, __thread "
                           "or thread_local",
                           "ext.gnu");
-    bool ms_thread_ignored =
-        ms_thread && !s.thread_keyword &&
-        entity_table[declared_entity].kind != Entity::Kind::Variable;
+    bool ms_thread_ignored = ms_thread && !s.thread_keyword && !variable;
     if (r == AnalysisResult::WellFormed && s.c11_thread_local &&
         !ms_thread_ignored) {
         Entity &x = entity_table[declared_entity];
@@ -2231,8 +2379,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             return ill_formed(declaration,
                               "_Thread_local applies only to a variable",
                               "ext.clang");
-        if (!s.cxx_thread_local && !s.static_ && !s.extern_ && !m.qualifier &&
-            at_block_scope())
+        if (!s.cxx_thread_local && !s.static_ && !s.extern_ &&
+            m.qualifier.is_global() && at_block_scope())
             return ill_formed(declaration,
                               "a _Thread_local variable at block scope is "
                               "declared static",
@@ -2240,19 +2388,19 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         /* (an earlier declaration without it) */
         if (!x.c11_thread_local && !specialization_declares_member &&
             !variable_instantiating &&
-            (m.qualifier || x.first_declaration != x.last_declaration))
+            (!m.qualifier.is_global() ||
+             x.first_declaration != x.last_declaration))
             return thread_local_mismatch(declaration);
         x.c11_thread_local = true;
+        thread_locals_declared = true;
         x.cxx_thread_local |= s.cxx_thread_local;
     }
-    if (r == AnalysisResult::WellFormed && !s.c11_thread_local &&
-        kind == Entity::Kind::Variable && declared_entity &&
-        entity_table[declared_entity].c11_thread_local &&
+    if (r == AnalysisResult::WellFormed && !s.c11_thread_local && variable &&
+        entity_table[variable.value()].c11_thread_local &&
         !specialization_declares_member && !variable_instantiating)
         return thread_local_mismatch(declaration);
     /* C++03 [dcl.stc]/2: auto only on a variable of block scope */
-    if (r == AnalysisResult::WellFormed && s.auto_storage && declared_entity &&
-        entity_table[declared_entity].kind == Entity::Kind::Function)
+    if (r == AnalysisResult::WellFormed && s.auto_storage && function)
         return ill_formed(declaration, "auto applies only to variables",
                           "dcl.stc");
     /* [dcl.stc]: register only on a variable of block scope.
@@ -2261,9 +2409,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
        6.48.5.2); a global one has no rules */
     bool register_variable = false;
     if (r == AnalysisResult::WellFormed && s.register_) {
-        if (m.asm_label && at_block_scope() && declared_entity &&
-            entity_table[declared_entity].kind == Entity::Kind::Variable &&
-            entity_table[declared_entity].automatic) {
+        if (m.asm_label && at_block_scope() && variable &&
+            entity_table[variable.value()].automatic_variable()) {
             OwnedBuffer spelled;
             tokens.spelling(m.asm_label, spelled.get());
             int number = gnu_register_unknown;
@@ -2285,8 +2432,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         if (m.asm_label && !register_variable)
             return not_supported_because(declaration, "ext.gnu",
                                          "a register variable in a register");
-        if (!at_block_scope() ||
-            entity_table[declared_entity].kind != Entity::Kind::Variable)
+        if (!at_block_scope() || !variable)
             return ill_formed(declaration,
                               "register applies only to variables of block "
                               "scope and function parameters",
@@ -2297,7 +2443,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
        different one is clang's error */
     if (r == AnalysisResult::WellFormed && m.asm_label && !register_variable) {
         Entity &x = entity_table[declared_entity];
-        if (s.typedef_ || x.automatic || m.qualifier || m.qualified_namespace ||
+        if (s.typedef_ || x.automatic || !m.qualifier.is_global() ||
+            m.qualified_namespace ||
             (x.kind != Entity::Kind::Function &&
              x.kind != Entity::Kind::Variable))
             return not_supported_because(declaration, "ext.gnu",
@@ -2328,9 +2475,24 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
           s.gnu_flags.has(GnuFlag::Overloadable)) &&
         entity_table[declared_entity].linkage_of_name !=
             Entity::Linkage::Internal)
-        entity_table.give_c_linkage(declared_entity);
+        entity_table.give_c_linkage(index_of(declared_entity));
+    /* [impl.clang] no_destroy: only for a variable of static or thread
+       storage duration, whose destructor is then not odr-used */
+    const bool no_destroy = gnu_flags.has(GnuFlag::NoDestroy);
+    /* (a redeclaration keeps what an earlier one gave the entity) */
+    const bool destructor_unused =
+        no_destroy ||
+        (kind == Entity::Kind::Variable &&
+         entity_table[declared_entity].gnu_flags.has(GnuFlag::NoDestroy));
+    if (r == AnalysisResult::WellFormed && no_destroy &&
+        (kind != Entity::Kind::Variable ||
+         entity_table[declared_entity].automatic))
+        return ill_formed(declaration,
+                          "no_destroy attribute can only be applied to a "
+                          "variable with static or thread storage duration",
+                          "ext.gnu");
     if (r == AnalysisResult::WellFormed && kind == Entity::Kind::Variable &&
-        entity_table[declared_entity].defined)
+        entity_table[declared_entity].defined && !destructor_unused)
         require_destructor_definition(type);
     /* [ext:clang_vla] a variable length array is an automatic variable's */
     if (r == AnalysisResult::WellFormed && kind == Entity::Kind::Variable &&
@@ -2344,16 +2506,17 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         (kind == Entity::Kind::Variable ||
          (kind == Entity::Kind::TypedefName && has_variable_bound(type))) &&
         declared_in_scope == current_scope &&
-        !is_namespace(entity_table[declared_entity].enclosing))
-        block_variables.append(declared_entity);
+        !is_namespace(
+            declared_or_none(entity_table[declared_entity].enclosing)))
+        block_variables.append(declared_entity.value());
     /* [class.dtor]/16, [dcl.fct.def.delete]/2: "the destructor is
        potentially invoked" for an object defined here: a deleted one is
        ill-formed (as clang) [impl.clang] */
     if (r == AnalysisResult::WellFormed && kind == Entity::Kind::Variable &&
         entity_table[declared_entity].defined && !s.extern_ &&
-        !entity_table[declared_entity].nonstatic_member) {
-        EntityIndex record = element_class(element_type(type));
-        if (is_class_entity(record) && destructor_deleted(record))
+        !destructor_unused && !entity_table[declared_entity].nonstatic_member) {
+        Optional<sema::Class> record = element_class(element_type(type));
+        if (record && record->declared() && destructor_deleted(record.value()))
             return ill_formed(declaration,
                               "a program that refers to a deleted function "
                               "implicitly or explicitly is ill-formed: the "
@@ -2361,7 +2524,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                               "class.dtor");
         /* [class.access]/1: a private or protected one is named from
            here, by the declaration's context */
-        if (is_class_entity(record) && destructor_inaccessible(record)) {
+        if (record && record->declared() &&
+            destructor_inaccessible(record.value())) {
             VTRY(denied,
                  access_error(declaration,
                               "the destructor of the object is potentially "
@@ -2373,9 +2537,9 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     if (r == AnalysisResult::WellFormed && !initialized &&
         !initialized_in_class && kind == Entity::Kind::Variable &&
         entity_table[declared_entity].defined && !s.extern_) {
-        VTRY(r2,
-             default_initialize_variable(declaration, declared_entity, type,
-                                         s.constexpr_, default_constructed));
+        VTRY(r2, default_initialize_variable(
+                     declaration, variable_of(index_of(declared_entity)), type,
+                     s.constexpr_, default_constructed));
         /* (a constexpr object of a class whose default constructor is
            trivial: no value, nothing to construct) */
         if (s.constexpr_ && !default_constructed)
@@ -2387,12 +2551,13 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         /* C++03's [stmt.dcl]/3: "unless the variable has POD type and is
            declared without an initializer" (one default constructed is
            recorded below) */
-        EntityIndex k = element_class(entity_table[declared_entity].type);
+        Optional<sema::Class> k =
+            element_class(entity_table[declared_entity].type);
         bool pod = true;
-        if (is_class_entity(k) && !default_constructed &&
+        if (k && k->declared() && !default_constructed &&
             !class_property_trait(
                 static_cast<int>(UnaryTraitKind::IsPod),
-                QualifiedType::make(entity_table[k].type.unqualified(),
+                QualifiedType::make(entity_table[k.value()].type.unqualified(),
                                     cv_none),
                 pod))
             return not_supported_because(
@@ -2434,8 +2599,10 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     }
     if (r == AnalysisResult::WellFormed && function_state.active &&
         entity_table[declared_entity].automatic) {
-        EntityIndex k = element_class(entity_table[declared_entity].type);
-        if (is_class_entity(k) && entity_table[k].details().destructor) {
+        Optional<sema::Class> k =
+            element_class(entity_table[declared_entity].type);
+        if (k && k->declared() &&
+            entity_table[k.value()].details().destructor) {
             JumpPoint point;
             point.scope = current_scope;
             point.at = m.id;
@@ -2487,23 +2654,26 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     if (supplied) {
         /* an initializer analysis made, "= E" ([stmt.ranged]/1) */
         ExpressionMeaning given = supplied.value();
-        ScopedValue<EntityIndex> deducing(deducing_variable, declared_entity);
+        ScopedValue<Optional<sema::Variable>> deducing(
+            deducing_variable, as_variable(index_of(declared_entity)));
         if (placeholder)
-            r = deduced_initialization(declaration, given, false,
-                                       InitForm::Copy, declared_entity, type,
-                                       value);
+            r = deduced_initialization(
+                declaration, given, false, InitForm::Copy,
+                variable_of(index_of(declared_entity)), type, value);
         else
             r = initialize_with(declaration, given, type, InitForm::Copy)
                     .into(value);
     } else if (placeholder) {
-        ScopedValue<EntityIndex> deducing(deducing_variable, declared_entity);
-        r = deduced_initializer(init, declared_entity, type, value);
+        ScopedValue<Optional<sema::Variable>> deducing(
+            deducing_variable, as_variable(index_of(declared_entity)));
+        r = deduced_initializer(init, variable_of(index_of(declared_entity)),
+                                type, value);
     }
     if (!placeholder && !supplied) {
         /* (a constexpr reference to a static temporary: the evaluator has
            no rule for it) */
-        ScopedValue<EntityIndex> initializing(initializing_variable,
-                                              declared_entity);
+        ScopedValue<Optional<sema::Variable>> initializing(
+            initializing_variable, as_variable(index_of(declared_entity)));
         declared_initializer = !s.constexpr_;
         r = initializer(init, type, value);
         declared_initializer = false;
@@ -2524,7 +2694,12 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         /* [dcl.array]/7: an array of unknown bound completed by its
            initializer, whether or not what follows is analysed */
         entity_table[declared_entity].type = type;
-        declared_names.back().type = type;
+        /* (not the last name: a lambda in the initializer declared its own) */
+        for (size_t k = declared_names.size(); k-- > 0;)
+            if (declared_names[k].entity == declared_entity) {
+                declared_names[k].type = type;
+                break;
+            }
     }
     /* [stmt.ranged]/1: "= *begin" reads the variable begin, which is not
        usable in constant expressions ([expr.const]) */
@@ -2557,7 +2732,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         value.node) {
         value.evaluation = evaluate_reference_binding(
             value.node, entity_table[declared_entity].automatic,
-            declared_entity);
+            variable_or_none(index_of(declared_entity)));
         /* (bound through a comma: the object the evaluation found, as
            data, which lowering emits for the binding) */
         SemanticIndex bound = semantics[value.node]
@@ -2568,9 +2743,10 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             bound && semantics[bound].kind == SemanticNode::Kind::Comma &&
             !entity_table[declared_entity].automatic) {
             SemanticIndex data = {};
-            if (evaluate_variable(type, value.node, semantics[value.node].at,
-                                  data,
-                                  declared_entity) == Constness::Constant &&
+            if (evaluate_variable(
+                    type, value.node, semantics[value.node].at, data,
+                    variable_or_none(index_of(declared_entity))) ==
+                    Constness::Constant &&
                 data)
                 value.node = data;
         }
@@ -2647,9 +2823,9 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                 semantics[value.node].kind ==
                     SemanticNode::Kind::InitializerList ||
                 (semantics[value.node].kind == SemanticNode::Kind::Construct &&
-                 entity_table[semantics[value.node].entity_b()].special ==
+                 semantics[value.node].declared_b().entity().special ==
                      Entity::SpecialMember::Constructor &&
-                 defaults_member(type_table[element.unqualified()].entity,
+                 defaults_member(class_of(element),
                                  ImplicitMember::DefaultConstructor));
             /* (a constructor of the class's own: asked, but only a
                constant answer is taken, as the constexpr constructor may
@@ -2668,9 +2844,10 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                 SemanticIndex data = {};
                 /* (data: the value as a tree, which lowering emits; none,
                    and the initialization stays dynamic, unproved) */
-                if (evaluate_variable(type, value.node,
-                                      semantics[value.node].at, data,
-                                      declared_entity) == Constness::Constant &&
+                if (evaluate_variable(
+                        type, value.node, semantics[value.node].at, data,
+                        variable_or_none(index_of(declared_entity))) ==
+                        Constness::Constant &&
                     data) {
                     value.evaluation = Constness::Constant;
                     value.node = data;
@@ -2681,9 +2858,10 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                    constant-initialized when the whole is a constant
                    expression: its value as data, else dynamic */
                 SemanticIndex data = {};
-                if (evaluate_variable(type, value.node,
-                                      semantics[value.node].at, data,
-                                      declared_entity) == Constness::Constant &&
+                if (evaluate_variable(
+                        type, value.node, semantics[value.node].at, data,
+                        variable_or_none(index_of(declared_entity))) ==
+                        Constness::Constant &&
                     data) {
                     value.evaluation = Constness::Constant;
                     value.node = data;
@@ -2692,9 +2870,9 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                        (constinit_here &&
                         (defaulted_construction || address_constant))) {
                 SemanticIndex data = {};
-                Constness c = evaluate_variable(type, value.node,
-                                                semantics[value.node].at, data,
-                                                declared_entity);
+                Constness c = evaluate_variable(
+                    type, value.node, semantics[value.node].at, data,
+                    variable_or_none(index_of(declared_entity)));
                 if (vector_constexpr) {
                     /* what the evaluator does not follow is left to the
                        check below */
@@ -2719,7 +2897,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                     value.node = data;
             }
         } else if (s.constexpr_ &&
-                   keep_wide_value(declared_entity, value.node)) {
+                   keep_wide_value(variable_of(index_of(declared_entity)),
+                                   value.node)) {
             /* (a 128-bit value: the evaluator's, the initializer as
                written) */
         } else if (type_table[type.unqualified()].kind ==
@@ -2730,9 +2909,9 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                constexpr call or constant initializer that names an object of
                static storage duration is initialized statically, as data */
             SemanticIndex data = {};
-            Constness c =
-                evaluate_variable(type, value.node, semantics[value.node].at,
-                                  data, declared_entity);
+            Constness c = evaluate_variable(
+                type, value.node, semantics[value.node].at, data,
+                variable_or_none(index_of(declared_entity)));
             if (!s.constexpr_ && !constinit_here) {
                 if (c == Constness::Constant && data) {
                     value.evaluation = c;
@@ -2756,7 +2935,10 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             VTRY_SET(r,
                      evaluate_constant(declaration, value.node, v, constant));
             if (constant && v.kind == ConstantValue::Kind::LongDouble) {
-                /* (a use of the variable is not folded: no value kept) */
+                /* (a use of the variable is not folded; the evaluator's
+                   readers have the value) */
+                keep_long_double_value(variable_of(index_of(declared_entity)),
+                                       v);
             } else if (constant) {
                 ExpressionMeaning folded;
                 folded.type = semantics[value.node].type;
@@ -2815,7 +2997,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         }
     }
     if (!s.constexpr_ && !constinit_here)
-        constant_construction(declared_entity, type, value);
+        constant_construction(variable_of(index_of(declared_entity)), type,
+                              value);
     /* (a value not folded, a 128-bit one, is lowered as written, with the
        temporaries constant_only let through; one the evaluator calls not
        constant may be an error of ours) */
@@ -2834,16 +3017,17 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                                    "incomplete type",
                                    "basic.def");
     if (entity_table[declared_entity].constinit_ ||
-        static_thread_local(declared_entity)) {
+        static_thread_local(variable_or_none(index_of(declared_entity)))) {
         VTRY(made,
-             constant_initialized(declaration, type, value, declared_entity));
+             constant_initialized(declaration, type, value,
+                                  variable_or_none(index_of(declared_entity))));
     }
     Entity &e = entity_table[declared_entity];
     e.definition = value.node;
     if (!function_state.active) {
         DefinitionRecord d2;
         d2.declaration = current_declaration;
-        d2.entity = declared_entity;
+        d2.entity = index_of(declared_entity);
         definitions.append(d2);
     }
     /* [dcl.constexpr]/10: "In any constexpr variable declaration, the
@@ -2862,8 +3046,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
            operators: the evaluator has no rules for it, so whether it is a
            constant is not known */
         QualifiedType lanes = type;
-        while (type_table[lanes.unqualified()].kind == Type::Kind::Array)
-            lanes = type_table[lanes.unqualified()].operand;
+        lanes = element_type(lanes);
         if (is_vector_kind(type_table[lanes.unqualified()].kind) &&
             !evaluation_trace.not_constant_certain)
             return not_supported_because(declaration, "expr.const",
@@ -2888,7 +3071,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             if (value.node && refuted_by_rule(value.node))
                 entity_table[declared_entity].unusable_initializer = true;
         }
-        if (value.evaluation == Constness::NotConstant)
+        if (value.evaluation == Constness::NotConstant &&
+            !invalid_specialization_called)
             return ill_formed_at_token(m.id,
                                        "in any constexpr variable "
                                        "declaration, the full-expression of "
@@ -2932,7 +3116,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                         .as<SemanticNode::Kind::BindReference>()
                         .operand();
         if (bound && semantics[bound].kind == SemanticNode::Kind::Entity) {
-            EntityIndex referent = semantics[bound].entity_a();
+            sema::Declared referent = semantics[bound].declared_a();
             const Entity &r2 = entity_table[referent];
             if (r2.kind == Entity::Kind::Variable && !r2.automatic &&
                 !r2.c11_thread_local &&
@@ -2941,7 +3125,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                 type_table[r2.type.unqualified()].kind !=
                     Type::Kind::RvalueReference)
                 entity_table.set(entity_table[declared_entity],
-                                 &EntityDetails::constant_referent, referent);
+                                 &EntityDetails::constant_referent,
+                                 referent.index());
         }
     }
     return AnalysisResult::WellFormed;

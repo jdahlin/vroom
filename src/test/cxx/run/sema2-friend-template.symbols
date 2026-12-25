@@ -1,0 +1,7 @@
+_ZN1n3BoxIiEC2Ev weak comdat
+_ZN1n4readIiEEiRKNS_6SecretET_ weak comdat
+_ZN1n5unboxIiEEiRKNS_3BoxIT_EE weak comdat
+_ZN1n6PeekerIcE4peekERKNS_6SecretE weak comdat
+_ZN1n6SecretC2Ev weak comdat
+_ZN1nplIcEEiRKNS_6SecretEPT_ weak comdat
+main global

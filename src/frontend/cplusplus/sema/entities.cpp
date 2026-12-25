@@ -1,6 +1,5 @@
 /*
- * entities.cpp: the entities of a translation unit and their declarations
- * (doc/PLAN-cxx-sema.md).
+ * entities.cpp: the entities of a translation unit and their declarations.
  *
  * [basic.pre]/5: "Every name that denotes an entity is introduced by a
  * declaration."  An entity has one record however often it is declared
@@ -12,8 +11,27 @@
 #include "frontend/cplusplus/c-headers.h"
 #include "frontend/cplusplus/sema.h"
 
+namespace cplusplus::sema
+{
+
+constinit thread_local const SemanticAnalysis *AmbientAnalysis::current = {};
+
+VNORETURN VCOLD void missing_active_analysis()
+{
+    VBUG("semantic query without an active SemanticAnalysis binding");
+}
+
+} // namespace cplusplus::sema
+
 namespace cplusplus
 {
+
+static_assert(sizeof(sema::Class) == 4);
+static_assert(sizeof(sema::Declared) == 4);
+static_assert(sizeof(Optional<sema::Class>) == 4);
+static_assert(sizeof(Optional<sema::Declared>) == 4);
+static_assert(sizeof(sema::Base) == 4);
+static_assert(sizeof(sema::Scope) == 4);
 
 Entities::Entities()
 {
@@ -77,7 +95,7 @@ EntityIndex Entities::find_c_linkage(uint32_t name, Entity::Kind kind) const
         EntityIndex at = c_linkage[i - 1];
         const Entity &e = entries[at];
         if (at.index() < count && e.kind == kind &&
-            (!e.enclosing ||
+            (e.enclosing.is_global() ||
              entries[e.enclosing].kind == Entity::Kind::NamespaceEntity) &&
             (!found || at < found))
             found = at;
@@ -165,44 +183,47 @@ EntityIndex Entities::make(Entity::Kind kind, uint32_t name,
     Entity e;
     e.kind = kind;
     e.name = name;
-    e.enclosing = enclosing;
+    e.enclosing = sema::Scope(sema::indexed, enclosing);
     records.append(e);
     return EntityIndex{(records.size() - 1)};
 }
 
-void Entities::add_declaration(EntityIndex e, SyntaxRef node)
+void Entities::add_declaration(EntityIndex e, SyntaxRef node,
+                               bool after_definition)
 {
     Entity &record = (*this)[e];
     if (record.last_declaration &&
-        record.last_declaration < frozen_declarations) {
+        record.last_declaration.index() < frozen_declarations) {
         /* copy the frozen chain into writable storage so frozen declarations
            stay read-only (HU1) */
-        uint32_t new_first = 0, new_last = 0;
-        for (uint32_t cur = record.first_declaration; cur;
-             cur = declarations[cur].next) {
+        DeclarationIndex new_first, new_last;
+        for (DeclarationIndex cur = record.first_declaration; cur;
+             cur = declarations[cur.index()].next) {
             EntityDeclaration copy;
-            copy.node = declarations[cur].node;
-            auto idx = declarations.size();
+            copy.node = declarations[cur.index()].node;
+            copy.after_definition = declarations[cur.index()].after_definition;
+            const DeclarationIndex made{declarations.size()};
             declarations.append(copy);
             if (new_last)
-                declarations[new_last].next = idx;
+                declarations[new_last.index()].next = made;
             else
-                new_first = idx;
-            new_last = idx;
+                new_first = made;
+            new_last = made;
         }
         record.first_declaration = new_first;
         record.last_declaration = new_last;
     }
     EntityDeclaration d;
     d.node = node;
-    auto index = declarations.size();
+    d.after_definition = after_definition;
+    const DeclarationIndex index{declarations.size()};
     declarations.append(d);
     if (record.last_declaration)
-        declarations[record.last_declaration].next = index;
+        declarations[record.last_declaration.index()].next = index;
     else
         record.first_declaration = index;
     record.last_declaration = index;
-    if (!record.enclosing ||
+    if (record.enclosing.is_global() ||
         records[record.enclosing].kind != Entity::Kind::ClassType)
         visible_changes++;
 }
@@ -219,6 +240,7 @@ void SemanticAnalysis::share_from(const SemanticAnalysis &base)
        detail_texts (the prefix keeps them alive), and member_name_counts
        and function_state, which are of a class or function being analysed */
     prefix_entities = base.prefix_entities;
+    prefix_instantiations = base.prefix_instantiations;
     prefix_tokens = base.prefix_tokens;
     prefix_declared_names = base.prefix_declared_names;
     prefix_lazy = base.prefix_lazy;
@@ -227,6 +249,8 @@ void SemanticAnalysis::share_from(const SemanticAnalysis &base)
     type_table.share_from(base.type_table);
     entity_table.share_from(base.entity_table);
     enum_records.clone_from(base.enum_records);
+    lowered_alignments.clone_from(base.lowered_alignments);
+    enumerator_lists.clone_from(base.enumerator_lists);
     local_entity_ordinals.clone_from(base.local_entity_ordinals);
     closure_entities.clone_from(base.closure_entities);
     wide_variables.clone_from(base.wide_variables);
@@ -239,6 +263,7 @@ void SemanticAnalysis::share_from(const SemanticAnalysis &base)
     declaration_refusals = base.declaration_refusals;
     unknown_scopes_pending.clone_from(base.unknown_scopes_pending);
     body_failures.clone_from(base.body_failures);
+    thread_locals_declared = base.thread_locals_declared;
     target_strings.clear();
     if (base.target_strings.size())
         common::buffer_append(target_strings.get(), base.target_strings.data(),
@@ -319,6 +344,7 @@ void SemanticAnalysis::share_from(const SemanticAnalysis &base)
     typeid_objects.clone_from(base.typeid_objects);
     parameter_objects.clone_from(base.parameter_objects);
     pass_object_size_seen = base.pass_object_size_seen;
+    noescape_parameters = base.noescape_parameters;
     friends.clone_from(base.friends);
     using_accesses.clone_from(base.using_accesses);
     using_conversions.clone_from(base.using_conversions);
@@ -436,6 +462,7 @@ void SemanticAnalysis::share_from(const SemanticAnalysis &base)
     virt_pure = base.virt_pure;
     declared_virtuals.clone_from(base.declared_virtuals);
     using_named_members.clone_from(base.using_named_members);
+    inaccessible_objects.clone_from(base.inaccessible_objects);
     lambdas.clone_from(base.lambdas);
     lambda_captures.clone_from(base.lambda_captures);
     declared_view_used = base.declared_view_used;
@@ -532,6 +559,10 @@ void SemanticAnalysis::share_from(const SemanticAnalysis &base)
         base.late_specializations_by_entity);
     template_name_functions.clone_from(base.template_name_functions);
     using_hidden_types.clone_from(base.using_hidden_types);
+    using_hidden_latest.clone_from(base.using_hidden_latest);
+    using_enumerator_declarations.clone_from(
+        base.using_enumerator_declarations);
+    using_enumerator_latest.clone_from(base.using_enumerator_latest);
     block_function_scopes.clone_from(base.block_function_scopes);
     template_parameter_entities.clone_from(base.template_parameter_entities);
     parameter_slot_of_entity.clone_from(base.parameter_slot_of_entity);
@@ -550,7 +581,6 @@ void SemanticAnalysis::share_from(const SemanticAnalysis &base)
     unevaluated = base.unevaluated;
     unevaluated_operator = base.unevaluated_operator;
     defaulting_conversions.clone_from(base.defaulting_conversions);
-    conversion_receiver = base.conversion_receiver;
     constant_only = base.constant_only;
     constant_only_temporaries = base.constant_only_temporaries;
     substituting = base.substituting;
@@ -569,6 +599,7 @@ void SemanticAnalysis::share_from(const SemanticAnalysis &base)
     deleted_reference_at = base.deleted_reference_at;
     cxx03_ill_formed_defaults.clone_from(base.cxx03_ill_formed_defaults);
     cxx03_ill_formed_copies.clone_from(base.cxx03_ill_formed_copies);
+    temporary_references.clone_from(base.temporary_references);
     cxx03_ill_formed_assignments.clone_from(base.cxx03_ill_formed_assignments);
     undefined_explicit_instantiations.clone_from(
         base.undefined_explicit_instantiations);
@@ -590,6 +621,7 @@ void SemanticAnalysis::share_from(const SemanticAnalysis &base)
     alias_arguments_kept = base.alias_arguments_kept;
     alias_mangled_expansions.clone_from(base.alias_mangled_expansions);
     deduction_through_alias = base.deduction_through_alias;
+    deduction_alias = base.deduction_alias;
     pack_pattern_types.clone_from(base.pack_pattern_types);
     variable_specialization_misplaced = base.variable_specialization_misplaced;
     variable_instantiating = base.variable_instantiating;
@@ -613,6 +645,7 @@ void SemanticAnalysis::share_from(const SemanticAnalysis &base)
         base.explicitly_specialized_enumerations);
     deferred_member_enums.clone_from(base.deferred_member_enums);
     defining_deferred_enum = base.defining_deferred_enum;
+    deferred_static_initializers.clone_from(base.deferred_static_initializers);
     partial_arguments = base.partial_arguments;
     partial_arguments_taken = base.partial_arguments_taken;
     specialized_arguments = base.specialized_arguments;

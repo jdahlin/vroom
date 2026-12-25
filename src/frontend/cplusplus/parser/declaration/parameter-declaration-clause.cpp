@@ -25,6 +25,11 @@ bool Parser::parameters_follow(DeclaratorForm form)
 {
     if (!at(PreprocessingOpOrPunc::LeftParenthesis))
         return false;
+    /* ( ... pack ): a parameter pack's declarator-id in parentheses
+       (int(...pack)[N]), no parameters, which a ... alone ends */
+    if (at(PreprocessingOpOrPunc::Ellipsis, 1) && at_identifier(2) &&
+        at(PreprocessingOpOrPunc::RightParenthesis, 3))
+        return false;
     if (at(PreprocessingOpOrPunc::RightParenthesis, 1) ||
         at(PreprocessingOpOrPunc::Ellipsis, 1))
         return true;
@@ -102,7 +107,8 @@ NodeIndex Parser::parameters_and_qualifiers(Optional<ScopeIndex &> parameters)
     if (parameters)
         parameters.value() = made;
     explicit_object_clause = true;
-    parameter_declaration_clause();
+    bool placeholder = false;
+    parameter_declaration_clause(placeholder);
     if (failed())
         return 0;
     if (!accept(PreprocessingOpOrPunc::RightParenthesis))
@@ -125,7 +131,9 @@ NodeIndex Parser::parameters_and_qualifiers(Optional<ScopeIndex &> parameters)
     attribute_specifier_seq(true);
     if (failed())
         return 0;
-    return finish_node(SyntaxKind::ParametersAndQualifiers, mark, first);
+    return finish_node(
+        SyntaxKind::ParametersAndQualifiers, mark, first,
+        SyntaxFacts().with(SyntaxFact::PlaceholderParameter, placeholder));
 }
 
 /*
@@ -137,9 +145,10 @@ NodeIndex Parser::parameters_and_qualifiers(Optional<ScopeIndex &> parameters)
  *         parameter-declaration
  *         parameter-declaration-list , parameter-declaration
  *
- * Nothing when the clause is empty.
+ * Nothing when the clause is empty.  Sets placeholder when a parameter's
+ * decl-specifier-seq has one ([dcl.fct]/18).
  */
-NodeIndex Parser::parameter_declaration_clause()
+NodeIndex Parser::parameter_declaration_clause(Optional<bool &> placeholder)
 {
     size_t mark = begin_node();
     TokenIndex first = position;
@@ -154,8 +163,10 @@ NodeIndex Parser::parameter_declaration_clause()
     unsigned count = 0;
     bool ellipsis = false;
     for (;;) {
-        explicit_object_ok = explicit_object && count == 0;
-        parameter_declaration();
+        /* (sema2's analysis says that a later one is none) */
+        explicit_object_ok =
+            explicit_object && (count == 0 || tokens.files.behavior.sema2);
+        parameter_declaration(placeholder);
         if (failed())
             return 0;
         count++;
@@ -197,7 +208,7 @@ NodeIndex Parser::parameter_declaration_clause()
  * parameter-declaration this initializer-clause is used as a default
  * argument."
  */
-NodeIndex Parser::parameter_declaration()
+NodeIndex Parser::parameter_declaration(Optional<bool &> placeholder)
 {
     bool explicit_object = explicit_object_ok;
     explicit_object_ok = false;
@@ -218,7 +229,7 @@ NodeIndex Parser::parameter_declaration()
        parameter it may be and what it means are the analysis's
        ([dcl.fct]/6 of C++23: the first parameter of a member function) */
     if (at(StandardKeyword::This)) {
-        /* only the first parameter of a function's declarator.  In a
+        /* only a parameter of a function's declarator.  In a
            template too: what is not analysed before instantiation is
            refused then (parameter_declaration's analysis); a
            redeclaration that conflicts ([over.load]/2.2) in a template
@@ -237,6 +248,10 @@ NodeIndex Parser::parameter_declaration()
         return 0;
     if (!specifiers.node)
         return expected("a decl-specifier-seq", "dcl.fct");
+    if (specifiers.auto_type)
+        return auto_type_misplaced(specifiers.auto_type);
+    if (placeholder && specifiers.placeholder)
+        placeholder.value() = true;
     /* [dcl.typedef]/1: "it shall not be used in the decl-specifier-seq of
        a parameter-declaration" */
     if (specifiers.typedef_)
@@ -246,7 +261,18 @@ NodeIndex Parser::parameter_declaration()
     declarator(DeclaratorForm::Either, facts);
     if (failed())
         return 0;
-    if (facts.name && !facts.qualified_id)
+    if (at(StandardKeyword::Requires) &&
+        !misplaced_requires_clause(
+            "trailing requires clause can only be used when declaring a "
+            "function"))
+        return 0;
+    /* [basic.scope.pdecl]/9: "The point of declaration for a template
+       parameter is immediately after its complete template-parameter."
+       (bool B = B<T>::value) */
+    const bool named = facts.name && !facts.qualified_id;
+    const bool of_template =
+        names.kind_of(names.current()) == ScopeKind::TemplateParameter;
+    if (named && !of_template)
         names.declare_in(names.current(), facts.name, NameKind::Other);
     if (accept(PreprocessingOpOrPunc::Equal)) {
         /* [temp.res]/5: not in a default argument */
@@ -274,6 +300,8 @@ NodeIndex Parser::parameter_declaration()
         if (failed())
             return 0;
     }
+    if (named && of_template)
+        names.declare_in(names.current(), facts.name, NameKind::Other);
     return finish_node(SyntaxKind::ParameterDeclaration, mark, first);
 }
 

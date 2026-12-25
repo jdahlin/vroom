@@ -32,8 +32,7 @@
  * "nlohmann::basic_json<>"), an inline namespace left out where it is
  * redundant (std::__1::vector is "std::vector"), std::nullptr_t, and an
  * instantiated specialization's preferred_name typedef ("std::string").  A
- * template's trailing return type, a parameter of function type and an
- * unusual declarator are not followed.
+ * parameter of function type and an unusual declarator are not followed.
  */
 #include <array>
 #include "../../../cplusplus-internal.h"
@@ -53,7 +52,7 @@ static void append_identifier(SemanticAnalysis &a, uint32_t id,
 
 /* the name a function is declared with (a constructor's class name, ~ and
    the class name for a destructor, operator + its token) */
-static void unqualified_function_name(SemanticAnalysis &a, EntityIndex f,
+static void unqualified_function_name(SemanticAnalysis &a, sema::Function f,
                                       OwnedBuffer &out)
 {
     const Entity &x = a.entity_table[f];
@@ -72,6 +71,8 @@ static void unqualified_function_name(SemanticAnalysis &a, EntityIndex f,
             common::buffer_string_append(out.get(), "()");
         else if (x.details().implemented == PreprocessingOpOrPunc::LeftBracket)
             common::buffer_string_append(out.get(), "[]");
+        else if (x.details().implemented == co_await_operator)
+            common::buffer_string_append(out.get(), " co_await");
         else
             common::buffer_string_append(
                 out.get(),
@@ -92,7 +93,7 @@ static void unqualified_function_name(SemanticAnalysis &a, EntityIndex f,
         append_identifier(a, x.name, out);
 }
 
-static void spell_arguments(SemanticAnalysis &a, EntityIndex spec,
+static void spell_arguments(SemanticAnalysis &a, sema::Class spec,
                             OwnedBuffer &out);
 
 static void append(OwnedBuffer &out, const char *text)
@@ -114,14 +115,14 @@ static void append_number(OwnedBuffer &out, uint64_t v)
 
 static void spell_type(SemanticAnalysis &a, QualifiedType t, OwnedBuffer &decl,
                        OwnedBuffer &out);
-static void spell_argument(SemanticAnalysis &a, EntityIndex spec, uint32_t i,
+static void spell_argument(SemanticAnalysis &a, sema::Declared spec, uint32_t i,
                            uint32_t element, OwnedBuffer &out);
-static void type_scope_prefix(SemanticAnalysis &a, EntityIndex e,
-                              EntityIndex child, OwnedBuffer &out);
+static void type_scope_prefix(SemanticAnalysis &a, sema::Scope e,
+                              Optional<sema::Declared> child, OwnedBuffer &out);
 
 /* the arguments of a specialization: "<int, 3>" (the pack's elements
    flat); a function template's own go in brackets, named */
-static void spell_arguments(SemanticAnalysis &a, EntityIndex spec,
+static void spell_arguments(SemanticAnalysis &a, sema::Class spec,
                             OwnedBuffer &out)
 {
     bool first = true;
@@ -143,13 +144,13 @@ static void spell_arguments(SemanticAnalysis &a, EntityIndex spec,
     }
 }
 
-static void spell_argument(SemanticAnalysis &a, EntityIndex spec, uint32_t i,
+static void spell_argument(SemanticAnalysis &a, sema::Declared spec, uint32_t i,
                            uint32_t element, OwnedBuffer &out)
 {
     uint64_t v = 0;
     bool negative = false;
     uint32_t parameter = 0;
-    EntityIndex named = 0;
+    Optional<sema::Declared> named;
     if (a.specialization_template_name(spec, i, named, parameter, element)) {
         /* a template template-argument: the template's name */
         if (!named) {
@@ -173,6 +174,18 @@ static void spell_argument(SemanticAnalysis &a, EntityIndex spec, uint32_t i,
             append(out, "true");
         else
             append(out, "false");
+        return;
+    }
+    if (r.kind == Type::Kind::Fundamental &&
+        r.fundamental == FundamentalType::Char) {
+        /* (an escape: not followed) */
+        if (negative || v < ' ' || v > '~' || v == '\'' || v == '\\') {
+            a.pretty_sugar_lost = true;
+            return;
+        }
+        const std::array<char, 4> quoted = {'\'', static_cast<char>(v), '\'',
+                                            0};
+        append(out, quoted.data());
         return;
     }
     if (negative)
@@ -206,10 +219,10 @@ static void spell_argument(SemanticAnalysis &a, EntityIndex spec, uint32_t i,
    inline one that is redundant (clang leaves one out where its enclosing
    namespace's lookup of the next name finds no other entity), classes with
    their arguments */
-static void type_scope_prefix(SemanticAnalysis &a, EntityIndex e,
-                              EntityIndex child, OwnedBuffer &out)
+static void type_scope_prefix(SemanticAnalysis &a, sema::Scope e,
+                              Optional<sema::Declared> child, OwnedBuffer &out)
 {
-    for (; e; e = a.entity_table[e].enclosing) {
+    for (; !e.is_global(); e = a.entity_table[e].enclosing) {
         const Entity &x = a.entity_table[e];
         if (x.kind != Entity::Kind::NamespaceEntity &&
             x.kind != Entity::Kind::ClassType)
@@ -217,14 +230,13 @@ static void type_scope_prefix(SemanticAnalysis &a, EntityIndex e,
         /* (an inline namespace is redundant where its enclosing namespace
            finds the next name to the same entity, or to none other) */
         if (x.inline_ && x.kind == Entity::Kind::NamespaceEntity) {
-            EntityIndex found = 0;
-            if (child && a.entity_table[child].name)
-                found = a.entity_table.find(x.enclosing,
-                                            a.entity_table[child].name);
-            if (!found || found == child)
+            Optional<sema::Declared> found;
+            if (child && a.entity_table[child.value()].name)
+                found = x.enclosing.bound(a.entity_table[child.value()].name);
+            if (!found || found.value() == child.value())
                 continue;
         }
-        type_scope_prefix(a, x.enclosing, e, out);
+        type_scope_prefix(a, x.enclosing, e.declared(), out);
         if (x.name)
             append_identifier(a, x.name, out);
         else if (x.details().lambda)
@@ -236,7 +248,7 @@ static void type_scope_prefix(SemanticAnalysis &a, EntityIndex e,
         if (x.kind == Entity::Kind::ClassType && x.instantiation &&
             a.specialized_template(e)) {
             common::buffer_string_append(out.get(), "<");
-            spell_arguments(a, e, out);
+            spell_arguments(a, e.to_class(), out);
             common::buffer_string_append(out.get(), ">");
         }
         common::buffer_string_append(out.get(), "::");
@@ -244,7 +256,45 @@ static void type_scope_prefix(SemanticAnalysis &a, EntityIndex e,
     }
 }
 
-static void spell_class(SemanticAnalysis &a, EntityIndex e, OwnedBuffer &out)
+static bool spelled_token(SemanticAnalysis &a, TokenIndex t, const char *w);
+
+/* " at FILE:LINE:COLUMN": where the closure type, class or enumeration e that
+   has no name is written, its lambda-introducer or its key */
+static void spell_place(SemanticAnalysis &a, sema::Declared e, OwnedBuffer &out)
+{
+    const Entity &x = a.entity_table[e];
+    SourcePosition p = {};
+    if (const SyntaxRef lambda = x.details().lambda) {
+        p = a.token_position(lambda.first_token());
+    } else if (x.kind == Entity::Kind::ClassType) {
+        p = a.class_definition_position(a.class_of(e));
+    } else if (x.first_declaration) {
+        /* (one of several in the declaration is not told apart) */
+        const SyntaxRef n =
+            a.entity_table.declaration(x.first_declaration).node;
+        uint32_t keys = 0;
+        for (TokenIndex t = n.first_token(); t < n.end_token(); t++)
+            if (spelled_token(a, t, "enum") && (spelled_token(a, t + 1, "{") ||
+                                                spelled_token(a, t + 1, ":"))) {
+                p = a.token_position(t);
+                keys++;
+            }
+        if (keys != 1)
+            p = {};
+    }
+    if (!p.file_name) {
+        a.pretty_sugar_lost = true;
+        return;
+    }
+    append(out, " at ");
+    append(out, p.file_name);
+    append(out, ":");
+    append_number(out, p.line);
+    append(out, ":");
+    append_number(out, p.column);
+}
+
+static void spell_class(SemanticAnalysis &a, sema::Declared e, OwnedBuffer &out)
 {
     const Entity &x = a.entity_table[e];
     /* a preferred name of its template that denotes it, once the
@@ -253,28 +303,34 @@ static void spell_class(SemanticAnalysis &a, EntityIndex e, OwnedBuffer &out)
     if (x.instantiation && x.kind == Entity::Kind::ClassType &&
         a.entity_table[e].details().size && a.specialized_template(e))
         for (const SemanticAnalysis::PreferredName &p : a.preferred_names) {
-            if (p.template_entity != a.specialized_template(e))
+            if (p.template_entity != a.index_of(a.specialized_template(e)))
                 continue;
             const Entity &n = a.entity_table[p.name];
             const Type &r = a.type_table[n.type.unqualified()];
             if (n.type.cv() || r.kind != Type::Kind::ClassType || r.entity != e)
                 continue;
-            type_scope_prefix(a, n.enclosing, p.name, out);
+            type_scope_prefix(a, n.enclosing, a.declared_or_none(p.name), out);
             append_identifier(a, n.name, out);
             return;
         }
     type_scope_prefix(a, x.enclosing, e, out);
-    if (x.name)
+    if (x.name) {
         append_identifier(a, x.name, out);
-    else if (x.details().lambda)
-        append(out, "(lambda)");
-    else if (a.entity_table[e].union_)
-        append(out, "(unnamed union)");
-    else
-        append(out, "(unnamed struct)");
+    } else {
+        if (x.details().lambda)
+            append(out, "(lambda");
+        else if (x.kind == Entity::Kind::Enumeration)
+            append(out, "(unnamed enum");
+        else if (x.union_)
+            append(out, "(unnamed union");
+        else
+            append(out, "(unnamed struct");
+        spell_place(a, e, out);
+        append(out, ")");
+    }
     if (x.instantiation && a.specialized_template(e)) {
         append(out, "<");
-        spell_arguments(a, e, out);
+        spell_arguments(a, a.class_of(e), out);
         append(out, ">");
     }
 }
@@ -328,7 +384,7 @@ static void spell_type(SemanticAnalysis &a, QualifiedType t, OwnedBuffer &decl,
         return;
     }
     case Type::Kind::PointerToMember: {
-        spell_class(a, r.entity, next);
+        spell_class(a, a.declared_of(r.entity), next);
         append(next, "::*");
         if (decl.size())
             common::buffer_append(next.get(), decl.data(), decl.size());
@@ -359,6 +415,9 @@ static void spell_type(SemanticAnalysis &a, QualifiedType t, OwnedBuffer &decl,
         else if (r.variadic)
             append(next, "...");
         append(next, ")");
+        /* [conv.fctptr]/1: clang prints the non-throwing specification */
+        if (r.non_throwing)
+            append(next, " noexcept");
         spell_type(a, r.operand, next, out);
         return;
     }
@@ -380,7 +439,7 @@ static void spell_type(SemanticAnalysis &a, QualifiedType t, OwnedBuffer &decl,
         break;
     case Type::Kind::ClassType:
     case Type::Kind::Enumeration:
-        spell_class(a, r.entity, base);
+        spell_class(a, a.declared_of(r.entity), base);
         break;
     case Type::Kind::TemplateParameter:
         append_identifier(a, a.entity_table[r.entity].name, base);
@@ -392,6 +451,13 @@ static void spell_type(SemanticAnalysis &a, QualifiedType t, OwnedBuffer &decl,
     case Type::Kind::Placeholder:
         append(base, "auto");
         break;
+    case Type::Kind::Complex: {
+        /* [ext:gnu_complex] */
+        OwnedBuffer element;
+        append(base, "_Complex ");
+        spell_type(a, r.operand, element, base);
+        break;
+    }
     default:
         append(base, "auto");
         break;
@@ -484,8 +550,8 @@ static bool spell_invented(SemanticAnalysis &a, SyntaxElement list,
     return false;
 }
 
-static void spell_bindings(SemanticAnalysis &a, EntityIndex tmpl,
-                           EntityIndex spec, bool &any, OwnedBuffer &out,
+static void spell_bindings(SemanticAnalysis &a, sema::Declared tmpl,
+                           sema::Declared spec, bool &any, OwnedBuffer &out,
                            SyntaxElement lambda_parameters = SyntaxElement())
 {
     uint32_t count = a.specialization_argument_count(spec);
@@ -550,9 +616,69 @@ static void join(OwnedBuffer &out, const char *s, size_t n)
     common::buffer_append(out.get(), s, n);
 }
 
+/* the template argument that identifier t names in specialization f or in a
+   class around it: argument `index` of `specialization` */
+static bool argument_named(SemanticAnalysis &a, sema::Function f, TokenIndex t,
+                           Optional<sema::Declared> &specialization,
+                           uint32_t &index)
+{
+    if (t.index() && spelled_token(a, t - 1, "::"))
+        return false;
+    const uint32_t name = a.token_identifier(t);
+    if (!name)
+        return false;
+    for (sema::Scope e = a.scope_at(f); !e.is_global(); e = e.parent()) {
+        if (!a.entity_table[e].instantiation || !a.specialized_template(e))
+            continue;
+        const sema::Declared made = e.declared();
+        const sema::Declared pattern = a.specialized_template(e).value();
+        for (index = 0; index < a.specialization_argument_count(made); index++)
+            if (a.template_parameter_name(pattern, index) == name) {
+                specialization = made;
+                return true;
+            }
+    }
+    return false;
+}
+
 static void join_token(SemanticAnalysis &a, TokenIndex t, OwnedBuffer &out)
 {
     OwnedBuffer spelled;
+    Optional<sema::Declared> specialization;
+    uint32_t index = 0;
+    if (a.pretty_substituted && argument_named(a, a.pretty_substituted.value(),
+                                               t, specialization, index)) {
+        const sema::Declared made = specialization.value();
+        /* (its text stands where the name did: not for a type spelled around
+           its declarator, but where it is a whole template argument, nor for
+           a pack) */
+        const Type::Kind kind =
+            a.type_table[a.specialization_argument(made, index).unqualified()]
+                .kind;
+        const bool whole =
+            t.index() &&
+            (spelled_token(a, t - 1, "<") || spelled_token(a, t - 1, ",")) &&
+            (spelled_token(a, t + 1, ">") || spelled_token(a, t + 1, ","));
+        const bool qualified =
+            spelled_token(a, t + 1, "const") ||
+            spelled_token(a, t + 1, "volatile") ||
+            (t.index() && (spelled_token(a, t - 1, "const") ||
+                           spelled_token(a, t - 1, "volatile")));
+        const bool pointer =
+            kind == Type::Kind::Pointer || kind == Type::Kind::PointerToMember;
+        const bool around = kind == Type::Kind::LvalueReference ||
+                            kind == Type::Kind::RvalueReference ||
+                            kind == Type::Kind::Array ||
+                            kind == Type::Kind::Function;
+        if (a.specialization_pack(made, index) ||
+            (!whole && (around || (qualified && pointer)))) {
+            a.pretty_sugar_lost = true;
+            return;
+        }
+        spell_argument(a, made, index, 0, spelled);
+        join(out, spelled.data(), spelled.size());
+        return;
+    }
     a.token_spelling(t, spelled.get());
     join(out, spelled.data(), spelled.size());
 }
@@ -571,20 +697,20 @@ static void join_element(SemanticAnalysis &a, SyntaxElement e, OwnedBuffer &out)
 /* the class template whose specialization encloses f (its
    injected-class-name, which clang prints with the template's parameters,
    C<T, U>), 0 if none */
-static EntityIndex enclosing_specialization(SemanticAnalysis &a, EntityIndex f)
+static Optional<sema::Class> enclosing_specialization(SemanticAnalysis &a,
+                                                      sema::Function f)
 {
-    for (EntityIndex e = a.entity_table[f].enclosing; e;
-         e = a.entity_table[e].enclosing)
+    for (sema::Scope e = a.declaring_scope(f); !e.is_global(); e = e.parent())
         if (a.entity_table[e].kind == Entity::Kind::ClassType &&
             a.entity_table[e].instantiation && a.specialized_template(e))
-            return e;
-    return 0;
+            return e.to_class();
+    return {};
 }
 
 /* a decl-specifier-seq as a type: the specifiers that are no type's left
    out, const and volatile first; false for one not followed */
-static bool written_base(SemanticAnalysis &a, SyntaxElement seq, EntityIndex f,
-                         OwnedBuffer &out)
+static bool written_base(SemanticAnalysis &a, SyntaxElement seq,
+                         sema::Function f, OwnedBuffer &out)
 {
     static const auto dropped = std::to_array<const char *const>({
         "static",
@@ -606,7 +732,7 @@ static bool written_base(SemanticAnalysis &a, SyntaxElement seq, EntityIndex f,
     });
     bool is_const = false, is_volatile = false;
     OwnedBuffer text;
-    EntityIndex injected = enclosing_specialization(a, f);
+    const Optional<sema::Class> injected = enclosing_specialization(a, f);
     OwnedArray<SyntaxElement> specifiers;
     listed_elements(seq, specifiers);
     for (uint32_t i = 0; i < specifiers.size(); i++) {
@@ -640,11 +766,20 @@ static bool written_base(SemanticAnalysis &a, SyntaxElement seq, EntityIndex f,
             join_token(a, first, text);
             /* C alone in a member of C<T>: C<T> */
             if (injected && c.is_identifier() &&
-                a.token_identifier(first) == a.entity_table[injected].name &&
+                a.token_identifier(first) ==
+                    a.entity_table[injected.value()].name &&
                 (i + 1 >= specifiers.size() || !specifiers[i + 1].is_token() ||
                  !spelled_token(a, specifiers[i + 1].token(), "<"))) {
-                EntityIndex t = a.specialized_template(injected);
-                uint32_t count = a.specialization_argument_count(injected);
+                if (a.pretty_substituted) {
+                    append(text, "<");
+                    spell_arguments(a, injected.value(), text);
+                    append(text, ">");
+                    continue;
+                }
+                sema::Declared t =
+                    a.specialized_template(injected.value()).value();
+                uint32_t count =
+                    a.specialization_argument_count(injected.value());
                 common::buffer_string_append(text.get(), "<");
                 for (uint32_t k = 0; k < count; k++) {
                     if (k)
@@ -653,7 +788,7 @@ static bool written_base(SemanticAnalysis &a, SyntaxElement seq, EntityIndex f,
                     if (!name)
                         return false;
                     append_identifier(a, name, text);
-                    if (a.specialization_pack(injected, k))
+                    if (a.specialization_pack(injected.value(), k))
                         common::buffer_string_append(text.get(), "...");
                 }
                 common::buffer_string_append(text.get(), ">");
@@ -673,13 +808,13 @@ static bool written_base(SemanticAnalysis &a, SyntaxElement seq, EntityIndex f,
 }
 
 static bool written_parameters(SemanticAnalysis &a, SyntaxElement list,
-                               EntityIndex f, OwnedBuffer &out);
+                               sema::Function f, OwnedBuffer &out);
 
 /* the declarator of a parameter (or a return type's ptr-operators), its
    name left out; array: set for a declarator whose outermost part is an
    array (a parameter's, which is adjusted to a pointer) */
 static bool written_declarator(SemanticAnalysis &a, SyntaxElement d,
-                               EntityIndex f, OwnedBuffer &out, bool top,
+                               sema::Function f, OwnedBuffer &out, bool top,
                                bool &array)
 {
     if (d.is_token()) {
@@ -766,7 +901,7 @@ static bool written_declarator(SemanticAnalysis &a, SyntaxElement d,
 
 /* one parameter-declaration as clang prints its type */
 static bool written_parameter(SemanticAnalysis &a, SyntaxElement p,
-                              EntityIndex f, OwnedBuffer &out)
+                              sema::Function f, OwnedBuffer &out)
 {
     if (!p.is(SyntaxKind::ParameterDeclaration))
         return false;
@@ -806,7 +941,7 @@ static bool written_parameter(SemanticAnalysis &a, SyntaxElement p,
 /* the parameter types of a parameters-and-qualifiers (or lambda-declarator)
    list, "(int, const char *)" without the parentheses */
 static bool written_parameters(SemanticAnalysis &a, SyntaxElement list,
-                               EntityIndex f, OwnedBuffer &out)
+                               sema::Function f, OwnedBuffer &out)
 {
     bool first = true;
     /* (a ... right after a parameter-declaration expands it, R...; one
@@ -864,29 +999,255 @@ static bool written_parameters(SemanticAnalysis &a, SyntaxElement list,
     return true;
 }
 
+static TokenIndex specifiers_end(SyntaxElement seq)
+{
+    if (seq.is_token())
+        return seq.token() + 1;
+    return seq.end_token();
+}
+
+/* whether the parameter-declaration p names an auto or a template parameter
+   of f's own */
+static bool names_own_parameter(SemanticAnalysis &a, SyntaxElement p,
+                                sema::Function f)
+{
+    const Optional<sema::Declared> pattern = a.specialized_template(f);
+    for (TokenIndex t = p.first_token(); t < p.end_token(); t++) {
+        if (spelled_token(a, t, "auto"))
+            return true;
+        const uint32_t name = a.token_identifier(t);
+        if (!name || !pattern)
+            continue;
+        /* (a pack without elements has no argument) */
+        for (uint32_t i = 0; i < a.template_parameter_count(pattern.value());
+             i++)
+            if (a.template_parameter_name(pattern.value(), i) == name)
+                return true;
+    }
+    return false;
+}
+
+/* whether the ellipsis of parameter-declaration p follows it, outside its
+   syntax: (T...) reads as (T, ...) until T is known to be a pack
+   ([dcl.fct]/17) */
+static bool ellipsis_after(SemanticAnalysis &a, SyntaxElement p)
+{
+    return spelled_token(a, p.end_token(), "...");
+}
+
+/* [impl.clang] of the lambda with call operator f, the innermost generic one
+   among it and those around it, and the function around that: the parameters
+   of f print with that function's template arguments and keep the names of the
+   generic lambda's own.  None where no lambda is generic: as written */
+struct GenericLambda {
+    sema::Function generic;
+    sema::Function around;
+};
+static Optional<GenericLambda> innermost_generic_lambda(SemanticAnalysis &a,
+                                                        sema::Function f)
+{
+    Optional<sema::Function> generic;
+    if (a.pretty_as_written)
+        return {};
+    if (a.entity_table[f].instantiation)
+        generic = f;
+    for (sema::Scope e = a.scope_at(a.entity_table[f].enclosing).parent();
+         !e.is_global(); e = e.parent()) {
+        const Entity &x = a.entity_table[e];
+        if (x.kind != Entity::Kind::Function)
+            continue;
+        const sema::Function function = a.function_of(e.index());
+        if (generic)
+            return GenericLambda{.generic = generic.value(),
+                                 .around = function};
+        const Entity &c = a.entity_table[x.enclosing];
+        if (x.instantiation && c.kind == Entity::Kind::ClassType &&
+            c.details().lambda)
+            generic = function;
+    }
+    return {};
+}
+
+/* whether the parameter-declaration p declares a pack: an ellipsis in its
+   declarator before the name (or its place), not one that expands a pack
+   within a function type's parameters or is that type's own */
+static bool declares_pack(SemanticAnalysis &a, SyntaxElement p,
+                          TokenIndex declarator)
+{
+    for (TokenIndex t = declarator;
+         t < p.end_token() && !spelled_token(a, t, "="); t++) {
+        if (!spelled_token(a, t, "..."))
+            continue;
+        if (t == declarator)
+            return true;
+        for (const char *before : {"*", "&", "&&", "const", "volatile"})
+            if (spelled_token(a, t - 1, before))
+                return true;
+    }
+    return false;
+}
+
+/* [impl.clang] the parameter types of f, a function around the one that is
+   printed: as written, but a specialization's with its arguments in the place
+   of the template parameters.  Of a lambda printed itself: lambda is
+   innermost_generic_lambda's, whose own template parameters stay */
+static bool enclosing_parameters(SemanticAnalysis &a, SyntaxElement list,
+                                 sema::Function f, OwnedBuffer &out,
+                                 const Optional<GenericLambda> &lambda = {})
+{
+    bool specialized = false;
+    for (sema::Scope e = a.scope_at(f); !e.is_global(); e = e.parent())
+        specialized = specialized || a.entity_table[e].instantiation;
+    if (!specialized || a.pretty_as_written)
+        return written_parameters(a, list, f, out);
+    OwnedArray<SyntaxElement> declared, work;
+    for (SyntaxElement part : list.elements()) {
+        if (part.is(PreprocessingOpOrPunc::RightParenthesis))
+            break;
+        work.append(part);
+    }
+    for (uint32_t i = 0; i < work.size(); i++) {
+        const SyntaxElement part = work[i];
+        if (part.is(SyntaxKind::ParameterDeclaration))
+            declared.append(part);
+        else if (part.is_node())
+            for (SyntaxElement one : part.elements())
+                work.append(one);
+    }
+    const Type &type = a.type_table[a.entity_table[f].type.unqualified()];
+    OwnedArray<QualifiedType> types;
+    for (QualifiedType t :
+         a.type_table.parameters(a.entity_table[f].type.unqualified()))
+        types.append(t);
+    const bool variadic = type.variadic;
+    /* (no parameters, or (void); else a pack without elements) */
+    if (types.empty() && !variadic &&
+        (!lambda || declared.empty() ||
+         !names_own_parameter(a, declared.back(), lambda.value().generic)))
+        return true;
+    ScopedValue<Optional<sema::Function>> substituted(
+        a.pretty_substituted, Optional<sema::Function>(f));
+    uint32_t next = 0, packs = 0;
+    bool written_any = false;
+    for (SyntaxElement p : declared) {
+        SyntaxElement seq;
+        for (SyntaxElement part : p.elements())
+            if (part.is(SyntaxKind::DeclSpecifierSeq))
+                seq = part;
+        if (!seq)
+            return false;
+        const bool after = !variadic && ellipsis_after(a, p);
+        const bool pack = after || declares_pack(a, p, specifiers_end(seq));
+        /* (an expansion in it is spelled from the type, which has the
+           elements) */
+        bool expanded = pack, bare = true;
+        for (TokenIndex t = p.first_token(); t < specifiers_end(seq); t++)
+            expanded = expanded || spelled_token(a, t, "...");
+        for (TokenIndex t = specifiers_end(seq);
+             t < p.end_token() && !spelled_token(a, t, "="); t++) {
+            expanded = expanded || spelled_token(a, t, "...");
+            for (const char *operation : {"*", "&", "&&", "[", "("})
+                bare = bare && !spelled_token(a, t, operation);
+        }
+        /* the type-specifier alone: T or auto, whose argument may be spelled
+           around the declarator */
+        bool alone = true;
+        uint32_t named = 0;
+        Qualifiers cv = cv_none;
+        OwnedArray<SyntaxElement> specifiers;
+        listed_elements(seq, specifiers);
+        for (SyntaxElement s : specifiers) {
+            Optional<sema::Declared> specialization;
+            uint32_t index = 0;
+            if (s.is(StandardKeyword::Const))
+                cv |= cv_const;
+            else if (s.is(StandardKeyword::Volatile))
+                cv |= cv_volatile;
+            else if (s.is(StandardKeyword::Auto) ||
+                     (s.is_identifier() &&
+                      argument_named(a, f, s.token(), specialization, index)))
+                named++;
+            else
+                alone = false;
+        }
+        uint32_t count = 1;
+        if (pack) {
+            if (packs++ || types.size() + 1 < declared.size())
+                return false;
+            count = types.size() + 1 - declared.size();
+        }
+        alone = alone && named == 1;
+        if (lambda && names_own_parameter(a, p, lambda.value().generic)) {
+            if (next + count > types.size())
+                return false;
+            if (written_any)
+                append(out, ", ");
+            written_any = true;
+            ScopedValue<Optional<sema::Function>> outer(
+                a.pretty_substituted,
+                Optional<sema::Function>(lambda.value().around));
+            if (!written_parameter(a, p, f, out))
+                return false;
+            if (after)
+                append(out, "...");
+            next += count;
+            continue;
+        }
+        if (next + count > types.size())
+            return false;
+        for (uint32_t end = next + count; next < end; next++) {
+            if (written_any)
+                append(out, ", ");
+            written_any = true;
+            if (!alone && !expanded) {
+                if (!written_parameter(a, p, f, out))
+                    return false;
+                continue;
+            }
+            /* (the function's type has not the parameter's own const) */
+            Qualifiers of_type = types[next].cv();
+            if (bare)
+                of_type |= cv;
+            OwnedBuffer none;
+            spell_type(a,
+                       QualifiedType::make(types[next].unqualified(), of_type),
+                       none, out);
+        }
+    }
+    if (next != types.size())
+        return false;
+    if (variadic) {
+        if (written_any)
+            append(out, ", ");
+        append(out, "...");
+    }
+    return true;
+}
+
 /* the declaration of function f as written: its decl-specifier-seq, the
    ptr-operators before its name and its parameters-and-qualifiers (or a
    lambda's lambda-declarator); false when it has a trailing return type or
    is not found */
-static bool written_signature(SemanticAnalysis &a, EntityIndex f,
+static bool written_signature(SemanticAnalysis &a, sema::Function f,
                               SyntaxElement &seq, OwnedBuffer &operators,
-                              SyntaxElement &parameters, bool &trailing)
+                              SyntaxElement &parameters,
+                              SyntaxElement &trailing)
 {
-    trailing = false;
     const Entity &x = a.entity_table[f];
-    EntityIndex closure = x.enclosing;
-    if (closure && a.entity_table[closure].kind == Entity::Kind::ClassType &&
+    sema::Scope closure = a.scope_at(x.enclosing);
+    if (!closure.is_global() &&
+        a.entity_table[closure].kind == Entity::Kind::ClassType &&
         a.entity_table[closure].details().lambda &&
         (a.entity_table[closure].details().call_operator == f ||
          (a.entity_table[f].instantiation &&
-          a.specialized_template(f) ==
+          a.index_of(a.specialized_template(f)) ==
               a.entity_table[closure].details().call_operator))) {
         SyntaxRef l = a.entity_table[closure].details().lambda;
         for (SyntaxElement d : l.elements())
             if (d.is(SyntaxKind::LambdaDeclarator)) {
                 for (SyntaxElement part : d.elements())
                     if (part.is(SyntaxKind::TrailingReturnType))
-                        trailing = true;
+                        trailing = part;
                 parameters = d;
             }
         return true;
@@ -934,7 +1295,7 @@ static bool written_signature(SemanticAnalysis &a, EntityIndex f,
         SyntaxElement inner;
         for (SyntaxElement part : declarator.elements()) {
             if (part.is(SyntaxKind::TrailingReturnType))
-                trailing = true;
+                trailing = part;
             else if (part.is(SyntaxKind::PtrDeclarator) ||
                      part.is(SyntaxKind::NoptrDeclarator))
                 inner = part;
@@ -959,39 +1320,143 @@ static bool written_signature(SemanticAnalysis &a, EntityIndex f,
         return false;
     for (SyntaxElement c : declarator.elements()) {
         if (c.is(SyntaxKind::TrailingReturnType))
-            trailing = true;
+            trailing = c;
         /* a function returning a pointer to function, (*f(int))(char) */
         if (c.is_token() && spelled_token(a, c.token(), "("))
             return false;
         if (c.is(SyntaxKind::ParametersAndQualifiers)) {
             for (SyntaxElement part : c.elements())
                 if (part.is(SyntaxKind::TrailingReturnType))
-                    trailing = true;
+                    trailing = part;
             parameters = c;
         }
     }
     return static_cast<bool>(parameters);
 }
 
+/* the tokens [first, end) name a template parameter of f or of a class
+   specialization around it, or a parameter of f of a type that does */
+static bool names_template_parameter(SemanticAnalysis &a, TokenIndex first,
+                                     TokenIndex end, SyntaxElement parameters,
+                                     sema::Function f)
+{
+    for (TokenIndex t = first; t < end; t++) {
+        const uint32_t name = a.token_identifier(t);
+        if (!name)
+            continue;
+        for (sema::Scope e = a.scope_at(f); !e.is_global(); e = e.parent()) {
+            if (!a.entity_table[e].instantiation || !a.specialized_template(e))
+                continue;
+            const sema::Declared of = a.specialized_template(e).value();
+            const uint32_t count =
+                a.specialization_argument_count(e.declared());
+            for (uint32_t i = 0; i < count; i++)
+                if (a.template_parameter_name(of, i) == name)
+                    return true;
+        }
+        if (!parameters)
+            continue;
+        for (SyntaxElement p : parameters.elements()) {
+            if (!p.is(SyntaxKind::ParameterDeclaration))
+                continue;
+            for (TokenIndex k = p.first_token() + 1; k < p.end_token(); k++)
+                if (a.token_identifier(k) == name &&
+                    names_template_parameter(a, p.first_token(), k,
+                                             SyntaxElement(), f))
+                    return true;
+        }
+    }
+    return false;
+}
+
+/* [impl.clang] the return type of a specialization f, or of a member of
+   one, whose specifiers are seq with no ptr-operator: as written, but a
+   decltype alone is the type it denotes, "<dependent type>" when it depends
+   on a template parameter.  False for a type not followed */
+static bool written_return(SemanticAnalysis &a, SyntaxElement seq,
+                           SyntaxElement parameters, sema::Function f,
+                           OwnedBuffer &result)
+{
+    OwnedArray<SyntaxElement> specifiers;
+    listed_elements(seq, specifiers);
+    TokenIndex first = {}, end = {};
+    for (SyntaxElement c : specifiers) {
+        TokenIndex t = {};
+        if (c.is_token())
+            t = c.token();
+        else
+            t = c.first_token();
+        if (spelled_token(a, t, "const") || spelled_token(a, t, "volatile"))
+            return written_base(a, seq, f, result);
+        if (!first && spelled_token(a, t, "decltype") &&
+            !spelled_token(a, t + 2, "auto")) {
+            first = t;
+            if (seq.is_token())
+                end = t + 1;
+            else
+                end = seq.end_token();
+        }
+    }
+    if (!first)
+        return written_base(a, seq, f, result);
+    if (names_template_parameter(a, first, end, parameters, f)) {
+        append(result, "<dependent type>");
+        return true;
+    }
+    /* (another name may be a member of the current instantiation) */
+    for (TokenIndex t = first; t < end; t++)
+        if (a.token_identifier(t) || spelled_token(a, t, "this"))
+            return false;
+    OwnedBuffer none;
+    spell_type(a, a.type_table[a.entity_table[f].type.unqualified()].operand,
+               none, result);
+    return true;
+}
+
+/* ... and one with a trailing-return-type, whose ptr-operators go to
+   operators: "const F *", "typename I<F>::t" */
+static bool written_trailing(SemanticAnalysis &a, SyntaxElement trailing,
+                             SyntaxElement parameters, sema::Function f,
+                             OwnedBuffer &operators, OwnedBuffer &result)
+{
+    SyntaxElement seq = last_element(trailing.elements());
+    SyntaxElement declarator;
+    if (seq.is(SyntaxKind::TypeId)) {
+        const SyntaxElement type_id = seq;
+        seq = {};
+        for (SyntaxElement part : type_id.elements())
+            if (!seq)
+                seq = part;
+            else
+                declarator = part;
+    }
+    if (!declarator)
+        return written_return(a, seq, parameters, f, result);
+    bool array = false;
+    return written_declarator(a, declarator, f, operators, true, array) &&
+           !array && written_base(a, seq, f, result);
+}
+
 /* the scope f is declared in, as the prefix of its qualified name: no
    inline namespace, classes with their arguments, a lambda's closure as
    "(lambda)" after its function, "f(int)" */
-static bool function_prefix(SemanticAnalysis &a, EntityIndex e,
+static bool function_prefix(SemanticAnalysis &a, sema::Scope e,
                             OwnedBuffer &out)
 {
-    for (; e; e = a.entity_table[e].enclosing) {
+    for (; !e.is_global(); e = a.entity_table[e].enclosing) {
         const Entity &x = a.entity_table[e];
         if (x.kind == Entity::Kind::Function) {
             if (!function_prefix(a, x.enclosing, out))
                 return false;
-            unqualified_function_name(a, e, out);
-            SyntaxElement seq, parameters;
+            const sema::Function function = a.function_of(e);
+            unqualified_function_name(a, function, out);
+            SyntaxElement seq, parameters, trailing;
             OwnedBuffer operators;
-            bool trailing = false;
-            if (!written_signature(a, e, seq, operators, parameters, trailing))
+            if (!written_signature(a, function, seq, operators, parameters,
+                                   trailing))
                 return false;
             OwnedBuffer list;
-            if (!written_parameters(a, parameters, e, list))
+            if (!enclosing_parameters(a, parameters, function, list))
                 return false;
             append(out, "(");
             common::buffer_append(out.get(), list.data(), list.size());
@@ -1019,7 +1484,7 @@ static bool function_prefix(SemanticAnalysis &a, EntityIndex e,
         if (x.kind == Entity::Kind::ClassType && x.instantiation &&
             a.specialized_template(e)) {
             append(out, "<");
-            spell_arguments(a, e, out);
+            spell_arguments(a, e.to_class(), out);
             append(out, ">");
         }
         append(out, "::");
@@ -1028,21 +1493,20 @@ static bool function_prefix(SemanticAnalysis &a, EntityIndex e,
     return true;
 }
 
-static bool pretty_function(SemanticAnalysis &a, EntityIndex f,
+static bool pretty_function(SemanticAnalysis &a, sema::Function f,
                             OwnedBuffer &out)
 {
     /* (a copy: the types analysed below may add entities, and move the
        table) */
     const Entity x = a.entity_table[f];
     if (!x.nonstatic_member && x.kind == Entity::Kind::Function &&
-        x.enclosing &&
+        !x.enclosing.is_global() &&
         a.entity_table[x.enclosing].kind == Entity::Kind::ClassType)
         append(out, "static ");
     if (x.virtual_)
         append(out, "virtual ");
-    SyntaxElement seq, parameters;
+    SyntaxElement seq, parameters, trailing;
     OwnedBuffer operators;
-    bool trailing = false;
     bool implicit_default_ctor =
         x.implicit && x.special == Entity::SpecialMember::Constructor &&
         !a.type_table[x.type.unqualified()].parameter_count;
@@ -1051,39 +1515,42 @@ static bool pretty_function(SemanticAnalysis &a, EntityIndex f,
         return false;
     /* a trailing return type: clang prints the type it denotes (int for
        -> decltype(42)); of a template's specialization or a member of a
-       class template's, which may name the parameters, not followed */
-    bool templated = false, function_templated = false;
-    for (EntityIndex e = f; e; e = a.entity_table[e].enclosing)
-        if (a.entity_table[e].instantiation &&
-            (a.entity_table[e].kind == Entity::Kind::ClassType ||
-             a.entity_table[e].kind == Entity::Kind::Function)) {
-            templated = true;
-            if (a.entity_table[e].kind == Entity::Kind::Function)
-                function_templated = true;
-        }
-    /* [impl.clang] a lambda's call operator in a member of a class template
-       prints as one without a trailing return type ("auto C<int>::
-       (lambda)::operator()(int) const [T = int]"); in a function template
-       clang prints the pattern's parameters, not followed */
-    EntityIndex closure = x.enclosing;
+       class template's, the type as written (written_trailing) */
+    sema::Scope closure = a.scope_at(x.enclosing);
     bool lambda_call =
-        closure && a.entity_table[closure].kind == Entity::Kind::ClassType &&
+        !closure.is_global() &&
+        a.entity_table[closure].kind == Entity::Kind::ClassType &&
         a.entity_table[closure].details().lambda &&
         (a.entity_table[closure].details().call_operator == f ||
          (x.instantiation &&
-          a.specialized_template(f) ==
+          a.index_of(a.specialized_template(f)) ==
               a.entity_table[closure].details().call_operator));
-    if (trailing && lambda_call && !function_templated)
-        trailing = false;
-    if (trailing && templated)
-        return false;
+    /* [impl.clang] a lambda's call operator prints as one without a trailing
+       return type ("auto C<int>::(lambda)::operator()(int) const [T =
+       int]") */
+    if (lambda_call)
+        trailing = {};
+    bool specialization = false;
+    for (sema::Scope e = a.scope_at(f); !e.is_global(); e = e.parent())
+        if (a.entity_table[e].instantiation &&
+            (a.entity_table[e].kind == Entity::Kind::ClassType ||
+             a.entity_table[e].kind == Entity::Kind::Function))
+            specialization = true;
     OwnedBuffer name;
     if (!function_prefix(a, x.enclosing, name))
         return false;
     unqualified_function_name(a, f, name);
     OwnedBuffer list;
-    if (!implicit_default_ctor && !written_parameters(a, parameters, f, list))
+    Optional<GenericLambda> lambda;
+    if (lambda_call)
+        lambda = innermost_generic_lambda(a, f);
+    if (lambda) {
+        if (parameters && !enclosing_parameters(a, parameters, f, list, lambda))
+            return false;
+    } else if (!implicit_default_ctor &&
+               !written_parameters(a, parameters, f, list)) {
         return false;
+    }
     append(name, "(");
     common::buffer_append(name.get(), list.data(), list.size());
     append(name, ")");
@@ -1099,12 +1566,19 @@ static bool pretty_function(SemanticAnalysis &a, EntityIndex f,
        function's is its target; a lambda's call operator's is auto */
     if (x.special == Entity::SpecialMember::None) {
         OwnedBuffer result;
-        if (x.conversion_function || trailing) {
+        if (specialization && trailing) {
+            if (!written_trailing(a, trailing, parameters, f, operators,
+                                  result))
+                return false;
+        } else if (x.conversion_function || trailing) {
             OwnedBuffer none;
             spell_type(a, a.type_table[x.type.unqualified()].operand, none,
                        result);
         } else if (!seq) {
             append(result, "auto");
+        } else if (specialization && !operators.size()) {
+            if (!written_return(a, seq, parameters, f, result))
+                return false;
         } else if (!written_base(a, seq, f, result)) {
             return false;
         }
@@ -1118,32 +1592,33 @@ static bool pretty_function(SemanticAnalysis &a, EntityIndex f,
         common::buffer_append(out.get(), result.data(), result.size());
     }
     common::buffer_append(out.get(), name.data(), name.size());
-    /* the template arguments of the enclosing specializations, outermost
+    /* the template arguments of f and of the class specializations around it
+       (a function's stand in its parameters: enclosing_parameters), outermost
        first */
-    OwnedArray<EntityIndex> chain;
-    for (EntityIndex e = f; e; e = a.entity_table[e].enclosing) {
+    OwnedArray<sema::Declared> chain;
+    sema::Declared e = f;
+    for (;;) {
         const Entity &y = a.entity_table[e];
-        /* (a lambda's in a function template's specialization has the
-           enclosing classes' bindings, not the function's) */
-        bool bound_function =
-            y.kind == Entity::Kind::Function &&
-            !(lambda_call && function_templated && !x.instantiation);
         if (y.instantiation &&
-            (y.kind == Entity::Kind::ClassType || bound_function) &&
+            (e == f || (y.kind == Entity::Kind::ClassType &&
+                        !a.is_explicit_specialization(a.class_of(e)))) &&
             a.specialized_template(e))
             chain.append(e);
+        if (y.enclosing.is_global())
+            break;
+        e = y.enclosing.declared();
     }
     bool any = false;
     for (size_t i = chain.size(); i-- > 0;)
-        spell_bindings(a, a.specialized_template(chain[i]), chain[i], any, out,
-                       parameters);
+        spell_bindings(a, a.specialized_template(chain[i]).value(), chain[i],
+                       any, out, parameters);
     if (any)
         append(out, "]");
     return true;
 }
 
-bool SemanticAnalysis::note_preferred_names(EntityIndex t, TokenIndex first,
-                                            TokenIndex end)
+bool SemanticAnalysis::note_preferred_names(sema::TemplateName t,
+                                            TokenIndex first, TokenIndex end)
 {
     OwnedArray<PreferredName> found_names;
     for (TokenIndex i = first; i + 2 < end; i++) {
@@ -1153,21 +1628,22 @@ bool SemanticAnalysis::note_preferred_names(EntityIndex t, TokenIndex first,
         if (!spelled_token(*this, i + 1, "("))
             return false;
         TokenIndex k = i + 2;
-        EntityIndex found = 0;
+        Optional<sema::Declared> found;
         TokenIndex close = 0;
         /* N or ns::N, then ) */
         if (tokens[k].kind != TokenKind::Identifier)
             return false;
         if (k + 3 < end && spelled_token(*this, k + 1, "::") &&
             tokens[k + 2].kind == TokenKind::Identifier) {
-            EntityIndex scope =
+            Optional<sema::Declared> scope =
                 lookup_unqualified(tokens.identifier(k), LookupFilter::Any)
                     .entity;
             if (!scope || !is_namespace(scope))
                 return false;
-            found = lookup_qualified(scope, tokens.identifier(k + 2),
-                                     LookupFilter::Any)
-                        .entity;
+            found =
+                lookup_qualified(scope_at(index_of(scope)),
+                                 tokens.identifier(k + 2), LookupFilter::Any)
+                    .entity;
             close = k + 3;
         } else {
             found = lookup_unqualified(tokens.identifier(k), LookupFilter::Any)
@@ -1178,9 +1654,10 @@ bool SemanticAnalysis::note_preferred_names(EntityIndex t, TokenIndex first,
             return false;
         /* clang: "argument ... is not a typedef for a specialization of"
            the template (cv-qualified, another type) */
-        if (!found || entity_table[found].kind != Entity::Kind::TypedefName)
+        if (!found ||
+            entity_table[found.value()].kind != Entity::Kind::TypedefName)
             return false;
-        QualifiedType named = entity_table[found].type;
+        QualifiedType named = entity_table[found.value()].type;
         const Type &r = type_table[named.unqualified()];
         if (named.cv() || r.kind != Type::Kind::ClassType ||
             !entity_table[r.entity].instantiation ||
@@ -1188,7 +1665,7 @@ bool SemanticAnalysis::note_preferred_names(EntityIndex t, TokenIndex first,
             return false;
         PreferredName p;
         p.template_entity = t;
-        p.name = found;
+        p.name = index_of(found);
         found_names.append(p);
         i = close;
     }
@@ -1197,20 +1674,23 @@ bool SemanticAnalysis::note_preferred_names(EntityIndex t, TokenIndex first,
     return !found_names.empty();
 }
 
-EntityIndex SemanticAnalysis::function_around_block(EntityIndex f) const
+Optional<sema::Declared>
+SemanticAnalysis::function_around_block(Optional<sema::Function> f) const
 {
     /* (a nested block's record follows the one around it, so one walk
        from the end reaches the function) */
-    EntityIndex at = f;
+    if (!f)
+        return {};
+    Optional<sema::Declared> at = declared_or_none(index_of(f));
     for (uint32_t i = block_functions.size(); i > 0; i--)
-        if (block_functions[i - 1].call == at)
-            at = block_functions[i - 1].outer;
-    if (at == f)
-        return EntityIndex();
+        if (block_functions[i - 1].call == index_of(at))
+            at = declared_or_none(block_functions[i - 1].outer);
+    if (index_of(at) == index_of(f))
+        return {};
     return at;
 }
 
-bool SemanticAnalysis::predefined_name_text(EntityIndex f,
+bool SemanticAnalysis::predefined_name_text(Optional<sema::Function> f,
                                             PredefinedNameForm form,
                                             OwnedBuffer &out,
                                             TokenIndex at) const
@@ -1230,45 +1710,63 @@ bool SemanticAnalysis::predefined_name_text(EntityIndex f,
         return true;
     /* [ext.clang] blocks: clang's name in a block is the function's around it,
        then "_block_invoke" */
-    if (EntityIndex outer = function_around_block(f)) {
-        if (!predefined_name_text(outer, form, out, at))
+    if (Optional<sema::Declared> outer = function_around_block(f)) {
+        if (!predefined_name_text(function_or_none(index_of(outer)), form, out,
+                                  at))
             return false;
         common::buffer_append(out.get(), "_block_invoke", 13);
         return true;
     }
     if (form == PredefinedNameForm::Pretty) {
         for (const PrettyText &p : pretty_texts)
-            if (p.function == f) {
+            if (p.function == index_of(f)) {
                 common::buffer_append(
                     out.get(), pretty_characters.data() + p.first, p.length);
                 return true;
             }
         return false;
     }
-    unqualified_function_name(lazy(), f, out);
+    unqualified_function_name(lazy(), f.value(), out);
     return true;
+}
+
+void SemanticAnalysis::spell_type_name(QualifiedType t, OwnedBuffer &out)
+{
+    OwnedBuffer none;
+    spell_type(*this, t, none, out);
+}
+
+void SemanticAnalysis::spell_name(uint32_t name, OwnedBuffer &out)
+{
+    append_identifier(*this, name, out);
 }
 
 /* the characters of __PRETTY_FUNCTION__ in f, kept for the lowering
    (predefined_name_text); false when they are not clang's */
-bool SemanticAnalysis::keep_pretty_function(EntityIndex f)
+bool SemanticAnalysis::keep_pretty_function(sema::Function f)
 {
     for (const PrettyText &p : pretty_texts)
         if (p.function == f)
             return true;
     OwnedBuffer text;
-    pretty_sugar_lost = false;
     size_t unsupported_before = unsupported.size();
     bool made = false;
-    {
+    /* (parameters that cannot be spelled with the arguments of the templates
+       around them are printed as they are written, not refused) */
+    for (bool as_written : {false, true}) {
+        ScopedValue<bool> written(pretty_as_written, as_written);
         DiagnosticsSuppressedIf hush(diagnostics, true);
-        made = pretty_function(*this, f, text);
+        pretty_sugar_lost = false;
+        text.get()->n = 0;
+        made = pretty_function(*this, f, text) && !pretty_sugar_lost;
+        if (made)
+            break;
     }
     unsupported.resize(unsupported_before);
-    if (!made || pretty_sugar_lost)
+    if (!made)
         return false;
     PrettyText p;
-    p.function = f;
+    p.function = function_of(f);
     p.first = static_cast<uint32_t>(pretty_characters.size());
     p.length = static_cast<uint32_t>(text.size());
     common::buffer_append(pretty_characters.get(), text.data(), text.size());
@@ -1280,10 +1778,10 @@ bool SemanticAnalysis::keep_pretty_function(EntityIndex f)
    specialization c clang prints: those before the trailing ones that are
    the parameters' default template-arguments for the arguments before them
    (clang leaves out the arguments a default gave) */
-uint32_t SemanticAnalysis::shown_template_arguments(EntityIndex c)
+uint32_t SemanticAnalysis::shown_template_arguments(sema::Class c)
 {
     uint32_t count = specialization_argument_count(c);
-    EntityIndex t = specialized_template(c);
+    Optional<sema::Declared> t = specialized_template(c);
     /* (a template entity's record: function_templates' index plus one) */
     TemplateRef ct = entity_table[t].template_record;
     if (!ct || entity_table[c].kind != Entity::Kind::ClassType ||
@@ -1327,15 +1825,19 @@ AnalysisResult SemanticAnalysis::predefined_name(TokenIndex t,
     PredefinedNameForm form = PredefinedNameForm::Func;
     OwnedBuffer spelling;
     tokens.spelling(t, spelling.get());
+    if (spelling.size() == 11)
+        return not_supported_because(current_declaration, "ext.clang",
+                                     "__FUNCSIG__");
     if (spelling.size() == 12)
         form = PredefinedNameForm::Function;
     if (spelling.size() == 19)
         form = PredefinedNameForm::Pretty;
-    EntityIndex f = function_state.function;
-    EntityIndex named = f;
-    if (EntityIndex outer = function_around_block(f))
-        named = outer;
-    if (f && form == PredefinedNameForm::Pretty && !keep_pretty_function(named))
+    const Optional<sema::Function> f = function_state.function;
+    Optional<sema::Function> named = f;
+    if (Optional<sema::Declared> outer = function_around_block(f))
+        named = function_or_none(index_of(outer));
+    if (f && form == PredefinedNameForm::Pretty &&
+        !keep_pretty_function(named.value()))
         return not_supported_because(current_declaration, "ext.clang",
                                      "__PRETTY_FUNCTION__ in a function whose "
                                      "printed name cannot be formed");
@@ -1353,7 +1855,7 @@ AnalysisResult SemanticAnalysis::predefined_name(TokenIndex t,
     m.category = ValueCategory::Lvalue;
     m.evaluation = Constness::Unknown;
     m.node = expression_node(SemanticNode::Kind::PredefinedName, m, t, 0,
-                             f.index(), static_cast<uint8_t>(form));
+                             index_of(f), static_cast<uint8_t>(form));
     return AnalysisResult::WellFormed;
 }
 

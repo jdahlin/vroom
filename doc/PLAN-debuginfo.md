@@ -2,7 +2,7 @@
 
 `-g` writes line tables (`codegen/debug-rows.cpp`, the assembler) and one
 compile unit (`codegen/debug-unit.cpp`).  This plan adds what a debugger needs
-to name functions and print variables, one pull request per step.  ELF and
+to name functions and print variables, one pull request per step.  **Status (2026-12-24)**: D1-D6 done, D7-D10 open.  ELF and
 COFF; Mach-O has no `-g` yet.
 
 ## Decision (2026-11-28)
@@ -20,10 +20,10 @@ registers; D3 changes that and measures run time and compile time.
   (C++ inline ones too) have no entry.
 - **D2, C types** (done): a C function's result, parameters and the types
   under them: base, `_Complex`, pointer, qualified, atomic, typedef, array,
-  struct, union, enum, function (`src/test/debug-info`, `vtest suite debug-info`).
+  struct, union, enum, function (`src/test/debug-info`, `vtest debug-info`).
   Left: a typedef name is kept only where a parameter or member is declared
   with it exactly (not a result's, not under a pointer, array or qualifier:
-  the AST's types are canonical); vectors, `_BitInt` and scalable types are
+  the AST's types are canonical); `_BitInt` and scalable types are
   `DW_TAG_unspecified_type`.  C++ functions have no types yet (D4).
 - **D3a, locals in memory at -O0** (done): VIR pins the slot of a named local
   or parameter.  x86-64, SQLite amalgamation, `-O0`, against D2: compiler
@@ -32,7 +32,7 @@ registers; D3 changes that and measures run time and compile time.
   to say).
 - **D3b, variables** (done for C): globals, parameters and locals of C
   functions at `-O0` (`codegen/debug-frame.cpp`, `DW_OP_fbreg`);
-  `vtest suite debug-values` prints them.  Left: lexical blocks (locals are the
+  `vtest debug-values` prints them.  Left: lexical blocks (locals are the
   function's, so a shadowed name is ambiguous); no location for VLAs, arm64
   locals aligned over 16, parameters passed by reference (arm64) or left in
   the caller's frame, and x86-64 frames without a frame pointer; thread-local
@@ -40,6 +40,20 @@ registers; D3 changes that and measures run time and compile time.
 - **D4a, C++ variables** (done): the C entries for C++ too: parameters,
   `this`, locals and globals at `-O0`; classes with members, base classes
   (`DW_TAG_inheritance`) and references.
+- **D4f, from sema2** (done, 2026-12-25): sema2's lowering tells the same
+  symbol table of C++ (`sema2/lower/debug-information.cpp`): line rows, lexical
+  blocks, parameters, `this`, locals, globals, classes, enumerations,
+  closures (members named by what they capture), `nodebug`.  Every variable
+  is in memory at `-O0`, with or without `-g` (the decision above).
+  Stockfish, x86-64, `-O0`: `.text` 748 kB -> 940 kB (clang++ 947 kB),
+  `bench 16 1 5` 10.4 G -> 12.5 G instructions (clang++ 11.9 G), compiling
+  +0.3 %; `-g` adds 2.6 % at `-O0` and 2.9 % at `-O2` (more where a unit
+  uses much of the library: 11 % and 17 % measured), `.debug_info` at `-O0`
+  2.26 MB (clang++ 1.94 MB).  Left: a pointer to member is an integer or a
+  pair of words, `std::nullptr_t` a `void *`, `char16_t` its underlying type, structured
+  bindings (TODO.md).  `vtest dwarf` compares C++ code with and without `-g`
+  at `-O0` to `-O2` too: the inliner once counted a caller's size
+  differently with debug values (`Editor::rename` moves them now).
 - **D4b, C++ names** (done): namespaces as `DW_TAG_namespace` around
   functions, globals and classes; a class's name with its template arguments
   (types, integers and packs of them; other arguments are `?`) and the
@@ -66,7 +80,7 @@ registers; D3 changes that and measures run time and compile time.
   (`debug-frame.cpp`); an instruction made in one carries a location id
   `CODEGEN_DEBUG_INLINE_LOCATION | k` through VIR, which the line rows decode.
   At -O0 an inlined call goes in the innermost lexical block around it.
-  `vtest suite debug-info` compares the calls with clang's on programs marked
+  `vtest debug-info` compares the calls with clang's on programs marked
   inline-frames.  Left: the inlined copies' parameters and locals.
 - **D5, optimized code**: location lists at `-O1` and up; until then a
   variable there is optimized out.  VIR keeps a named variable's value
@@ -75,7 +89,7 @@ registers; D3 changes that and measures run time and compile time.
   instruction ranges, and the unit writes the ranges as a location list
   (`.debug_loclists`, `DW_FORM_loclistx` in DWARF 5; `.debug_loc` in 4), a
   constant as `DW_OP_stack_value`, as clang.  `-g` must still not change the
-  code (`vtest suite dwarf` checks `.text`).  Validation: `vtest suite debug-values`
+  code (`vtest dwarf` checks `.text`).  Validation: `vtest debug-values`
   at `-O2` with the values clang's build prints, and a coverage number
   (bytes of each variable's scope with a location, `llvm-dwarfdump
   --statistics`) against clang's.  In five pieces, one pull request each:
@@ -112,8 +126,7 @@ registers; D3 changes that and measures run time and compile time.
     salvaging deleted values as DWARF expressions, once D5e's numbers show
     where values are lost.  Tests: `pass/{hoist-loop-loads,unroll-two,
     vectorize}/debug-values`.
-  - **D5b, records made**: where a named local's slot is promoted (the
-    builder's pre-IR SSA construction and VIR's `slot-promotion`), each store
+  - **D5b, records made**: where a named local's slot is promoted (VIR's `slot-promotion`), each store
     to the variable's field becomes a record of the stored value, and a
     parameter gets one at the entry.  A variable whose slot is not promoted
     keeps its slot's location, as at `-O0`.
@@ -172,14 +185,14 @@ registers; D3 changes that and measures run time and compile time.
     `x86_pcmpstr.c`).  Not yet: floating constants, xmm16-31, a plain
     `DW_AT_location` for a variable with one run over its scope, locals of
     inlined calls (D7).  Checked: gdb's values at -O1/-O2 on x86-64
-    (`debug-info/optimized.c`, `vtest suite debug-values`), `vcc-dwarf.py`
+    (`debug-info/optimized.c`, `vtest debug-values`), `vcc-dwarf.py`
     (verify, `.text` unchanged); arm64's values not run under a debugger.
   - **D5e, measured**: coverage, as a unit test and over the suites
-    (`src/scripts/debug-coverage.py`), and compile time.
+    (`vtest debug-coverage`), and compile time.
     Status: done, except running `debug-values.py` at `-O2` with clang -O2's
     availability as the bar.  Unit test (CI): `src/test/debug-coverage`, per
     variable the least part of the function it is located for, x86-64 and
-    arm64.  `debug-coverage.py suites` (x86-64, `llvm-dwarfdump --statistics`,
+    arm64.  The suites (x86-64, `llvm-dwarfdump --statistics`,
     mean over files, vcc / clang):
 
     | suite | variables located | parameter bytes | local bytes |
@@ -217,7 +230,7 @@ registers; D3 changes that and measures run time and compile time.
   their register is reused as `DW_OP_entry_value`.  clang writes them on
   x86-64 and arm64 by default (DWARF 4: the `DW_TAG_GNU_call_site` forms, as
   clang's `-gdwarf-4`).  Validation: gdb prints a parameter clobbered before
-  a call (`vtest suite debug-values` case), entries vs clang's.
+  a call (`vtest debug-values` case), entries vs clang's.
 - **D10, discriminators**: `-fdebug-info-for-profiling` writes
   `DW_LNE_set_discriminator` for code of one line in different blocks or
   copies, as clang (not by default: clang writes none without the flag; gcc
@@ -232,31 +245,27 @@ registers; D3 changes that and measures run time and compile time.
 
 ## What is left, in order
 
-1. Thread-local variables: done, in clang's format: x86-64 ELF and COFF
-   (COFF: no debugger tried); arm64 has no location, as clang.  vlink and
-   the assembler take `R_AARCH64_TLS_DTPREL64` as lld and clang's do.
-2. Done: lexical blocks (below).
-3. Done: VLAs (without their bound), over-aligned locals, parameters passed
-   by reference or left on the caller's stack, C and C++ function-local
-   statics.  No location in an x86-64 frame without a frame pointer.
-4. `DW_AT_decl_file`/`decl_line` (the `.file` table is written before the
+1. D7, inlined variables; D8, line-table flags; D9, call sites and entry
+   values; D10, discriminators.  clang 23 at `-g -O2` writes all but D10 on x86-64
+   and arm64.
+2. `DW_AT_decl_file`/`decl_line` (the `.file` table is written before the
    unit's entries are known).
-5. C++: constructors and destructors in their class, the artificial vtable
+3. C++: constructors and destructors in their class, the artificial vtable
    pointer, template arguments of functions, other template arguments (`?`).
-6. C: typedef names under a pointer or on a result; vectors, `_BitInt`,
+4. C: typedef names under a pointer or on a result; vectors, `_BitInt`,
    scalable types.
-7. Check on Windows (winedbg), C++ on arm64, and COFF weak functions.
-8. D5: optimized code (location lists), then D7 (inlined variables), D8
-   (line-table flags), D9 (call sites), D10 (discriminators).  clang 23 at
-   `-g -O2` writes all but D10 on x86-64 and arm64 (checked 2026-12-08 on a
-   loop with an inlined call: loclists, inlined parameters, `is_stmt`
-   cleared on some rows, call sites; entry values on x86-64).
+5. Values that are wrong, not missing: a rewrite that changes what a value means
+   without renaming it (`(x + 3) * 5` made `x * 5 + 15`) leaves the variable's
+   record on the changed value (TODO.md, 2026-12-24).
+6. A check on Windows, C++ on arm64 under a debugger, and COFF weak functions.
+7. **The new C++ analysis**: `-fsema2 -g` gives functions with one line row each
+   and no variables or types.  It has to have what this file describes before it
+   can be the default (PLAN-sema2-migration.md).
 
 ## Lexical blocks
 
 A block that declares something is a `DW_TAG_lexical_block` holding its
-variables (`codegen/debug-frame.cpp`).  The walker (and arm64's direct
-emitter) notes each statement's location in the block it is in; after the
+variables (`codegen/debug-frame.cpp`).  The walker notes each statement's location in the block it is in; after the
 function is printed, a block spans the line rows at its statements'
 locations, each such row having a label.  A block whose span meets a
 sibling's (code moved, or one source position on two blocks, as from a
@@ -265,5 +274,5 @@ blocks: statement expressions; the range is one span, not `DW_AT_ranges`.
 
 ## Validation
 
-`llvm-dwarfdump --verify` (`vtest suite dwarf`), the entries compared with
+`llvm-dwarfdump --verify` (`vtest dwarf`), the entries compared with
 clang's; from D3 a scripted debugger session printing values.

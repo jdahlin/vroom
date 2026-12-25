@@ -1,0 +1,29 @@
+sema2-coroutine-template.cpp:61:5: error: return statement not allowed in coroutine; did you mean 'co_return'? [stmt.return.coroutine]
+   61 |     return {};
+      |     ^
+sema2-coroutine-template.cpp:73:45: error: no matching function for call [over.match.viable]
+   73 |     auto generic = [](auto value) -> task { co_return value; };
+      |                                             ^
+   74 |     generic(1);
+   75 |     generic("");
+      |            - in instantiation of function template specialization '(lambda at sema2-coroutine-template.cpp:73:20)::operator()' requested here
+sema2-coroutine-template.cpp:75:12: note: in instantiation of function template specialization '(lambda at sema2-coroutine-template.cpp:73:20)::operator()' requested here
+sema2-coroutine-template.cpp:51:5: error: member reference base type 'int' is not a structure or union [expr.await]
+   51 |     co_await value;
+      |     ^
+sema2-coroutine-template.cpp:71:5: note: in instantiation of function template specialization 'awaits' requested here
+   71 |     awaits(1);
+      |     ^
+sema2-coroutine-template.cpp:54:29: error: the expression 'co_await __promise.final_suspend()' is required to be non-throwing [dcl.fct.def.coroutine]
+   54 | template <class T> throwing suspends(T)
+      |                             ^
+sema2-coroutine-template.cpp:72:5: note: in instantiation of function template specialization 'suspends' requested here
+   72 |     suspends(1);
+      |     ^
+sema2-coroutine-template.cpp:7:11: error: a member typedef's type invalid with the template's arguments [temp.inst]
+    7 |     using promise_type = typename R::promise_type;
+      |           ^
+sema2-coroutine-template.cpp:76:5: note: in instantiation of function template specialization 'none' requested here
+   76 |     none(1);
+      |     ^
+5 errors generated.

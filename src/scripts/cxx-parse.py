@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """The C++ front end's parser (src/frontend/cplusplus, through the driver:
 v++ -fcxx-dump=, src/frontend/cplusplus/dump/dump.h)
-against clang, on clang's parser tests (doc/PLAN-cxx-parse.md, V4-V6).
+against clang, on clang's parser tests.
 
 Tests: clang/test/Parser/*.cpp and clang/test/CXX/**/*.cpp of the
 llvm-project checkout src/scripts/fetch-testsuites.sh llvm makes (work/testsuites),
-work/spec/parse-examples (the standard's examples, vtest gen parse-examples)
+work/spec/parse-examples (the standard's examples, vtest --gen parse-examples)
 and src/test/cxx/parse/gram/*.cpp.  For each %clang_cc1 RUN line (the
 option sets src/scripts/cxx-pp.py reads), per run:
 
@@ -81,7 +81,7 @@ spec.loader.exec_module(cxxpp)
 
 R = cxxpp.R
 OURS = os.path.join(R, 'src', 'test', 'cxx', 'parse')
-# the standard's examples (vtest gen parse-examples; not in the tree)
+# the standard's examples (vtest --gen parse-examples; not in the tree)
 sys.path.insert(0, HERE)
 from work_dir import work_dir
 WORK = work_dir()

@@ -106,6 +106,23 @@ AnalysisResult SemanticAnalysis::explicit_conversion(SyntaxRef at,
 {
     const struct Type target = type_table[to.unqualified()];
     bool by_static = kinds.has(CastKind::Static);
+    /* [impl.vcc] a pointer to a closure that captures by
+       reference as a pointer to void or to characters */
+    if (target.kind == Type::Kind::Pointer &&
+        type_table[m.type.unqualified()].kind == Type::Kind::Pointer) {
+        const struct Type &to_object = type_table[target.operand.unqualified()];
+        const struct Type &from_object =
+            type_table[type_table[m.type.unqualified()].operand.unqualified()];
+        bool raw = to_object.kind == Type::Kind::Fundamental &&
+                   (to_object.fundamental == FundamentalType::Void ||
+                    to_object.fundamental == FundamentalType::Char ||
+                    to_object.fundamental == FundamentalType::SignedChar ||
+                    to_object.fundamental == FundamentalType::UnsignedChar ||
+                    to_object.fundamental == FundamentalType::Char8T);
+        if (raw && from_object.kind == Type::Kind::ClassType &&
+            keeps_reference_closure(class_of(from_object.entity)))
+            lambda_escapes(at.first_token(), "cast");
+    }
     if (!(target.kind == Type::Kind::Fundamental &&
           target.fundamental == FundamentalType::Void) &&
         binary128_conversion(m.type, to))
@@ -218,7 +235,8 @@ AnalysisResult SemanticAnalysis::explicit_conversion(SyntaxRef at,
            variable as the result of the conversion" */
         OwnedArray<ExpressionMeaning> arguments;
         arguments.append(m);
-        return class_direct_initialization(at, target.entity, arguments, m);
+        return class_direct_initialization(at, class_of(target.entity),
+                                           arguments, m);
     }
     if (type_table[m.type.unqualified()].kind == Type::Kind::ClassType) {
         if (!by_static)
@@ -541,7 +559,8 @@ AnalysisResult SemanticAnalysis::member_pointer_cast(SyntaxRef at,
         m.type.unqualified() == to.unqualified() ||
         qualification_convertible(m.type, to))
         return implicit_conversion(at, m, to, true);
-    EntityIndex d = source.entity, b = target.entity;
+    const sema::Declared d = declared_of(source.entity),
+                         b = declared_of(target.entity);
     if (source.operand.unqualified() != target.operand.unqualified() ||
         source.operand.cv().without(target.operand.cv()) || d == b ||
         entity_table[d].kind != Entity::Kind::ClassType ||
@@ -551,16 +570,17 @@ AnalysisResult SemanticAnalysis::member_pointer_cast(SyntaxRef at,
             "a member pointer cast that also changes the member type or cv");
     require_complete(b);
     require_complete(d);
-    if (entity_table[d].details().size && base_subobjects(d, b) == 0 &&
-        entity_table[b].details().size && base_subobjects(b, d)) {
+    const sema::Class source_class = class_of(d), target_class = class_of(b);
+    if (source_class.complete() && base_subobjects(source_class, b) == 0 &&
+        target_class.complete() && base_subobjects(target_class, d)) {
         /* [conv.mem]/2; [expr.cast]/4: "a pointer to member of an
            unambiguous non-virtual base class type may be explicitly
            converted to ... a pointer to member of a derived class type"
            even if the base class is inaccessible */
         if (kinds == CastKind::Static)
             return implicit_conversion(at, m, to, true);
-        if (base_subobjects(b, d) != 1 ||
-            !nonvirtual_subobjects(class_of(b), class_of(d)))
+        if (base_subobjects(target_class, d) != 1 ||
+            !nonvirtual_subobjects(target_class, source_class))
             return ill_formed(at,
                               "if B is an ambiguous or virtual base class of "
                               "D, or a base class of a virtual base class of "
@@ -568,7 +588,7 @@ AnalysisResult SemanticAnalysis::member_pointer_cast(SyntaxRef at,
                               "conversion is ill-formed",
                               "conv.mem");
         r = member_pointer_along_path(
-            at.first_token(), class_of(b), class_of(d),
+            at.first_token(), target_class, source_class,
             QualifiedType::make(type_table.pointer_to_member(b, source.operand),
                                 cv_none),
             false, false, m);
@@ -576,12 +596,12 @@ AnalysisResult SemanticAnalysis::member_pointer_cast(SyntaxRef at,
             member_pointer_qualification(m, to);
         return r;
     }
-    if (!entity_table[d].details().size || !base_subobjects(d, b))
+    if (!source_class.complete() || !base_subobjects(source_class, b))
         return not_supported_because(at, "expr.static.cast",
                                      "a member pointer cast between classes "
                                      "not related as derived and base");
-    if (base_subobjects(d, b) != 1 ||
-        !nonvirtual_subobjects(class_of(d), class_of(b)))
+    if (base_subobjects(source_class, b) != 1 ||
+        !nonvirtual_subobjects(source_class, target_class))
         return ill_formed(at,
                           "if no valid standard conversion from \"pointer to "
                           "member of B of type T\" to \"pointer to member of "
@@ -590,8 +610,9 @@ AnalysisResult SemanticAnalysis::member_pointer_cast(SyntaxRef at,
     /* [expr.cast]/4: "in performing a static_cast in the following
        situations the conversion is valid even if the base class is
        inaccessible" */
-    return member_pointer_along_path(at.first_token(), class_of(d), class_of(b),
-                                     to, true, kinds == CastKind::Static, m);
+    return member_pointer_along_path(at.first_token(), source_class,
+                                     target_class, to, true,
+                                     kinds == CastKind::Static, m);
 }
 
 /*
@@ -812,32 +833,38 @@ AnalysisResult SemanticAnalysis::class_pointer_cast(SyntaxRef at,
        static_cast or the reinterpret_cast interpretation is used"
        ([impl.clang]: the reinterpret_cast's); a static_cast alone needs
        complete classes ([expr.static.cast]/11, [conv.ptr]/3) */
-    require_complete(fp.entity);
-    require_complete(tp.entity);
+    const sema::Declared from_class = declared_of(fp.entity);
+    const sema::Declared to_class = declared_of(tp.entity);
+    require_complete(from_class);
+    require_complete(to_class);
     /* a class whose definition was not analysed may derive from the
        other: no cast is ruled out */
-    const auto both = std::to_array<const EntityIndex>({fp.entity, tp.entity});
-    for (EntityIndex c : both)
+    const auto both = std::to_array<sema::Declared>({from_class, to_class});
+    for (sema::Declared c : both)
         if (entity_table[c].kind != Entity::Kind::ClassType) {
             handled = true;
             return not_supported_because(
                 at, "expr.static.cast",
                 "a cast of a class whose definition was not analysed");
         }
-    if (!entity_table[fp.entity].details().size ||
-        !entity_table[tp.entity].details().size)
+    if (!entity_table[from_class].details().size ||
+        !entity_table[to_class].details().size)
         return AnalysisResult::WellFormed;
     bool ambiguous = false;
-    bool upward = base_step(fp.entity, tp.entity, ambiguous) != 0;
+    const sema::Class tp_class = class_of(target_pointee);
+    bool upward = static_cast<bool>(
+        base_step(class_or_none(pointee), tp_class, ambiguous));
     bool to_derived =
-        !upward && base_step(tp.entity, fp.entity, ambiguous) != 0;
+        !upward && static_cast<bool>(base_step(class_or_none(target_pointee),
+                                               class_of(pointee), ambiguous));
     if (!upward && !to_derived)
         return AnalysisResult::WellFormed;
     handled = true;
-    sema::Class derived = class_of(fp.entity), base = class_of(tp.entity);
+    const sema::Class fp_class = class_of(pointee);
+    sema::Class derived = fp_class, base = tp_class;
     if (to_derived) {
-        derived = class_of(tp.entity);
-        base = class_of(fp.entity);
+        derived = tp_class;
+        base = fp_class;
     }
     /* [expr.cast]/4.2: a pointer to a virtual base is the static_cast's
        too, converted as [conv.ptr]/3's (one that is a public virtual base:
@@ -892,9 +919,9 @@ AnalysisResult SemanticAnalysis::class_pointer_cast(SyntaxRef at,
            inaccessible" */
         r = pointer_along_path(t, derived, base, via, to_derived, false, m);
     else if (upward)
-        r = pointer_to_base(t, fp.entity, tp.entity, via, m);
+        r = pointer_to_base(t, fp_class, tp_class, via, m);
     else
-        r = pointer_to_derived(t, fp.entity, tp.entity, via, m);
+        r = pointer_to_derived(t, fp_class, tp_class, via, m);
     if (r != AnalysisResult::WellFormed || !lesser)
         return r;
     m.type = QualifiedType::make(to.unqualified(), cv_none);
@@ -921,12 +948,12 @@ AnalysisResult SemanticAnalysis::reference_by_conversion_function(
     if (from.kind != Type::Kind::ClassType ||
         referenced.unqualified() == m.type.unqualified())
         return AnalysisResult::WellFormed;
-    EntityIndex source = from.entity;
+    const sema::Class source = class_of(m.type);
     require_complete(source);
     if (!has_conversion_functions(source))
         return AnalysisResult::WellFormed;
     if (into.kind == Type::Kind::ClassType) {
-        EntityIndex destination = into.entity;
+        const sema::Class destination = class_of(referenced);
         require_complete(destination);
         bool ambiguous = false;
         if (base_step(source, destination, ambiguous) ||
@@ -936,7 +963,7 @@ AnalysisResult SemanticAnalysis::reference_by_conversion_function(
     bool const_lvalue = target.kind == Type::Kind::LvalueReference &&
                         referenced.cv() == cv_const;
     if (!const_lvalue) {
-        EntityIndex f = own_conversion_functions(source);
+        Optional<sema::Declared> f = own_conversion_functions(source);
         if (f && entity_table[f].details().next_overload)
             return not_supported_because(
                 at, "over.match.ref",
@@ -1091,6 +1118,30 @@ AnalysisResult SemanticAnalysis::reference_cast(SyntaxRef at, QualifiedType to,
         kinds.has(CastKind::Static) && may_bind_temporary &&
         ((scalars && (m.category == ValueCategory::Prvalue || !same)) ||
          (!scalars && same && m.category == ValueCategory::Prvalue));
+    /* [expr.cast]/4: the cast notation is a reinterpret_cast when no
+       static_cast does the conversion: a glvalue with no conversion to the
+       referenced type is itself referred to, (const char (&)[4])pointer.
+       No conversion yields an array; one of the same elements may still be
+       bound to directly ([dcl.init.ref]/4) */
+    bool refers_to_operand = false;
+    if (temporary && kinds.has(CastKind::Reinterpret) &&
+        m.category != ValueCategory::Prvalue) {
+        const struct Type into = type_table[referenced.unqualified()];
+        const struct Type from = type_table[m.type.unqualified()];
+        if (into.kind == Type::Kind::Array)
+            temporary =
+                from.kind == Type::Kind::Array &&
+                from.operand.unqualified() == into.operand.unqualified() &&
+                (from.bound == into.bound || !from.bound_known ||
+                 !into.bound_known);
+        else
+            temporary =
+                implicit_conversion_sequence(
+                    m, QualifiedType::make(referenced.unqualified(), cv_none),
+                    true)
+                    .kind != ConversionSequence::Form::Bad;
+        refers_to_operand = !temporary;
+    }
     bool by_function = false;
     if (!temporary && kinds.has(CastKind::Static) &&
         (kinds == CastKind::Static || may_bind_temporary)) {
@@ -1164,7 +1215,8 @@ AnalysisResult SemanticAnalysis::reference_cast(SyntaxRef at, QualifiedType to,
             into.kind == Type::Kind::ClassType && !same) {
             bool ambiguous = false;
             /* (copies: completing a specialization adds types) */
-            EntityIndex source = from.entity, destination = into.entity;
+            const sema::Class source = class_of(m.type),
+                              destination = class_of(referenced);
             /* [expr.static.cast]/2: either may be a specialization not yet
                instantiated, whose bases say whether they are related */
             require_complete(source);
@@ -1182,8 +1234,9 @@ AnalysisResult SemanticAnalysis::reference_cast(SyntaxRef at, QualifiedType to,
             into.bound_known == from.bound_known && into.bound == from.bound &&
             !from.operand.cv().without(into.operand.cv());
         bool converted_temporary = false;
-        if (!related && !same && kinds.has(CastKind::Static) &&
-            may_bind_temporary && !adds_qualifiers &&
+        if (!refers_to_operand && !related && !same &&
+            kinds.has(CastKind::Static) && may_bind_temporary &&
+            !adds_qualifiers &&
             implicit_conversion_sequence(
                 m, QualifiedType::make(referenced.unqualified(), cv_none), true)
                     .kind != ConversionSequence::Form::Bad) {
@@ -1212,7 +1265,7 @@ AnalysisResult SemanticAnalysis::reference_cast(SyntaxRef at, QualifiedType to,
             into.kind == Type::Kind::ClassType &&
             from.kind == Type::Kind::ClassType &&
             entity_table[from.entity].defined &&
-            !has_conversion_functions(from.entity))
+            !has_conversion_functions(class_of(m.type)))
             return ill_formed(at,
                               "a static_cast to a reference of an unrelated "
                               "class",
@@ -1269,6 +1322,16 @@ AnalysisResult SemanticAnalysis::cast(SyntaxRef n, ExpressionMeaning &m)
     placeholder_forbidden = "in a cast";
     variable_type_id = true;
     VTRY_VALUE(to, type_id(first_element(n.elements(1))));
+    /* [impl.clang] -Wold-style-cast (off by default): a C-style cast to any
+       type but cv void */
+    const struct Type &target = type_table[to.unqualified()];
+    TokenIndex open = n.first_token();
+    /* (clang: not in a macro of a system header, such as MAP_FAILED) */
+    bool spelled_in_system_header = tokens.spelled_in_system_header(open);
+    if (!(target.kind == Type::Kind::Fundamental &&
+          target.fundamental == FundamentalType::Void) &&
+        !spelled_in_system_header)
+        (void)extension_used(DiagnosticId::SemaOldStyleCast, open);
     /* [over.over]/1: "an explicit type conversion"; [ext:gnu_float128] the
        operand's value is only passed on */
     binary128_value_passes = true;

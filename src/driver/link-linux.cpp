@@ -16,6 +16,7 @@
  * are ignored: the linker is vlink.  -v prints the line.  The linker is the caller's, as for MinGW.
  */
 #include "common/attributes.h"
+#include "common/response-files.h"
 #include "driver-internal.h"
 #include "port/fd.h"
 #include "port/path.h"
@@ -96,47 +97,17 @@ bool called_as_cxx(const char *argv0)
 
 bool linux_link_wanted(int argc, char **argv)
 {
+    const char *triple = nullptr;
+
+    if (!driver::link_requested(argc, argv, &triple))
+        return false;
+    if (triple)
+        return linux_triple(triple);
 #if defined(__linux__) && defined(__x86_64__)
-    bool target_linux = true;
+    return true;
 #else
-    bool target_linux = false;
+    return false;
 #endif
-    bool inputs = false;
-
-    for (int i = 1; i < argc; i++) {
-        const char *a = argv[i];
-
-        if (!strncmp(a, "--target=", 9))
-            target_linux = linux_triple(a + 9);
-        else if ((!strcmp(a, "-target") || !strcmp(a, "--target")) &&
-                 i + 1 < argc)
-            target_linux = linux_triple(argv[++i]);
-        else if (!strcmp(a, "-c") || !strcmp(a, "-S") || !strcmp(a, "-E") ||
-                 !strcmp(a, "-fsyntax-only") || !strcmp(a, "-M") ||
-                 !strcmp(a, "-MM") || !strcmp(a, "--cmp") ||
-                 !strncmp(a, "--vcc-", 6) || !strncmp(a, "--explain", 9) ||
-                 !strcmp(a, "--fix") || !strncmp(a, "-print-", 7) ||
-                 !strcmp(a, "-dumpmachine") || !strcmp(a, "-###") ||
-                 !strcmp(a, "--batch") || !strncmp(a, "-fcxx-dump", 10) ||
-                 !strcmp(a, "--lint") || !strcmp(a, "-emit-pch"))
-            return false;
-        else if (a[0] == '-' && a[1]) {
-            if (!strncmp(a, "-x",
-                         2)) { /* a header is precompiled, not linked */
-                const char *language = a + 2;
-
-                if (!a[2] && i + 1 < argc)
-                    language = argv[i + 1];
-                size_t n = strlen(language);
-                if (n >= 7 && !strcmp(language + n - 7, "-header"))
-                    return false;
-            }
-            if (driver::link_option_takes_value(a))
-                i++;
-        } else
-            inputs = true;
-    }
-    return target_linux && inputs;
 }
 
 int linux_link_run(int argc, char **argv, const driver::Environment *env,
@@ -151,13 +122,24 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
     bool static_libstdcxx = false, relocatable = false;
     size_t commas = 0;
     bool cxx = called_as_cxx(argv[0]);
+    /* an @file's words go through the same -Wl, and input handling */
+    common::ResponseMemory *response_memory = nullptr;
+    common::response_files_expand(&argc, &argv, port::CURRENT_DIR,
+                                  &response_memory);
     int errfd = 2;
     if (env->errfd >= 0)
         errfd = env->errfd;
     int nsrc = 0;
+    bool is_rust = false;
 
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
+        size_t length = strlen(a);
+
+        if ((length > 3 && !strcmp(a + length - 3, ".rs")) ||
+            !strcmp(a, "-xrust") ||
+            (!strcmp(a, "rust") && !strcmp(argv[i - 1], "-x")))
+            is_rust = true;
 
         if (!strcmp(a, "-o") && i + 1 < argc)
             out = argv[++i];
@@ -210,6 +192,12 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
     }
     std::array<char, PATH_MAX> gcc{}, libc{};
 
+    /* a Rust crate's sysroot is Rust's library: the C one is the host's */
+    std::array<char, PATH_MAX> rust{};
+    snprintf(rust.data(), rust.size(), "%s/lib/rustlib", sysroot);
+    if (is_rust && *sysroot &&
+        port::path_access(rust.data(), port::ACCESS_READ) == 0)
+        sysroot = "";
     if (relocatable) {
         nostdlib = true;
         pie = false;
@@ -220,6 +208,7 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
         dprintf(errfd, "vcc: error: no GCC installation with crtbeginS.o and "
                        "no libc start files (crt1.o) found; "
                        "-nostdlib links without them\n");
+        common::response_files_free(response_memory);
         return 1;
     }
     if (nostdlib || nostartfiles) { /* the directories, when there are any */
@@ -244,6 +233,7 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
         free(compile);
         free(made);
         free(objects);
+        common::response_files_free(response_memory);
         return 1;
     }
     /* a string made here, kept until the end: printf-style */
@@ -279,6 +269,12 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
             !strcmp(a, "-static-libstdc++") || !strcmp(a, "-rdynamic") ||
             !strcmp(a, "-v"))
             continue;
+        if (driver::option_takes_value(a) &&
+            !driver::link_option_takes_value(a)) {
+            /* (the compile job would take the next word for its value) */
+            i++;
+            continue;
+        }
         if (a[0] == '-' && a[1]) {
             compile[nc++] = const_cast<char *>(
                 a); // const_cast: the compile job only reads its arguments
@@ -496,6 +492,7 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
     free(compile);
     free(made);
     free(objects);
+    common::response_files_free(response_memory);
     return status;
 }
 

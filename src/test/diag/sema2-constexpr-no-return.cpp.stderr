@@ -1,0 +1,19 @@
+sema2-constexpr-no-return.cpp:3:15: error: no return statement in constexpr function [dcl.constexpr]
+    3 | constexpr int f1(){}
+      |               ^
+sema2-constexpr-no-return.cpp:5:15: error: no return statement in constexpr function [dcl.constexpr]
+    5 | constexpr int f3(){ throw 1; }
+      |               ^
+sema2-constexpr-no-return.cpp:7:18: error: no return statement in constexpr function [dcl.constexpr]
+    7 | void g(){ auto l=[]()constexpr->int{}; auto m=[]()->int{}; }
+      |                  ^
+sema2-constexpr-no-return.cpp:8:15: error: no return statement in consteval function [dcl.constexpr]
+    8 | consteval int f5(){}
+      |               ^
+sema2-constexpr-no-return.cpp:9:24: error: no return statement in constexpr function [dcl.constexpr]
+    9 | struct S{constexpr int f(){} constexpr S(){} constexpr ~S(){} };
+      |                        ^
+sema2-constexpr-no-return.cpp:10:15: error: no return statement in constexpr function [dcl.constexpr]
+   10 | constexpr int f6(){ for(;;); }
+      |               ^
+6 errors generated.

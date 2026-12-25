@@ -4,6 +4,8 @@
  * [abi:mangling-special-ctor-dtor]'s names of operators, constructors and
  * destructors.
  */
+#include <string_view>
+
 #include "mangling-internal.h"
 
 namespace cplusplus
@@ -21,19 +23,20 @@ namespace cplusplus
  * <nested-name>; an entity of a function's block scope a <local-name>
  * ([abi:mangling-scope]).
  */
-bool ItaniumMangler::name(EntityIndex e)
+bool ItaniumMangler::name(sema::Declared e)
 {
     const Entities &table = analysis.entity_table;
-    EntityIndex scope = table[e].enclosing;
+    const sema::Scope scope = table[e].enclosing;
     /* (a closure type with a <data-member-prefix> is a <nested-name>) */
-    if ((scope == 0 || is_std(scope)) && !table[e].details().closure_variable)
+    if ((scope.is_global() || is_std(scope)) &&
+        !table[e].details().closure_variable)
         return unscoped_name(e);
     EntityIndex local_class = 0;
     EntityIndex local = local_function(e, local_class);
     if (local && table[scope].kind == Entity::Kind::ClassType) {
         /* a member of a local class: Z <function encoding> E
            <nested-name> */
-        if (!local_name_scope(local))
+        if (!local_name_scope(analysis.function_of(local)))
             return false;
         /* [abi:mangling-scope] a default argument's scope:
            d [<number>] _ */
@@ -54,7 +57,7 @@ bool ItaniumMangler::name(EntityIndex e)
     if (!function)
         return refuse("an entity whose scope is neither a class, a "
                       "namespace nor a function");
-    return local_name(e, function);
+    return local_name(e, analysis.function_of(function));
 }
 
 /*
@@ -82,7 +85,7 @@ void ItaniumMangler::member_cv_ref_qualifiers(const Entity &x)
  * The CV-qualifiers and ref-qualifier are a non-static member function's
  * (the ones of its declarator).
  */
-bool ItaniumMangler::nested_name(EntityIndex e)
+bool ItaniumMangler::nested_name(sema::Declared e)
 {
     const Entity &x = analysis.entity_table[e];
     enc.write(Terminal::NNestedName);
@@ -113,7 +116,7 @@ bool ItaniumMangler::nested_name(EntityIndex e)
  * no candidate.  A local class starts the prefix: the <local-name>'s
  * function scope is written before the <nested-name> (local_name_scope).
  */
-bool ItaniumMangler::prefix(EntityIndex scope)
+bool ItaniumMangler::prefix(sema::Scope scope)
 {
     const Entities &table = analysis.entity_table;
     const Entity &c = table[scope];
@@ -144,7 +147,7 @@ bool ItaniumMangler::prefix(EntityIndex scope)
         if (length == 12 && !memcmp(identifier, "basic_string", 12))
             code = Terminal::SbStdBasicString;
         if (c.instantiation && is_std(c.enclosing) &&
-            !in_inline_namespace(scope) && code != Terminal::EEnd) {
+            !in_inline_namespace(scope.declared()) && code != Terminal::EEnd) {
             enc.write(code);
             if (!template_args(scope))
                 return false;
@@ -153,23 +156,24 @@ bool ItaniumMangler::prefix(EntityIndex scope)
         }
     }
     if (is_class && c.instantiation &&
-        substitution(analysis.specialized_template(scope))) {
+        substitution(analysis.specialized_template(scope).value())) {
         if (!template_args(scope))
             return false;
         add_candidate(c.type);
         return true;
     }
-    if (!is_class && substitution(scope))
+    if (!is_class && substitution(analysis.declared_of(scope)))
         return true;
     /* a local class: the function scope (local_name_scope) came before the
        <nested-name>, whose prefix starts at the class */
-    bool local = is_class && c.enclosing && !is_class_entity(c.enclosing) &&
+    bool local = is_class && !c.enclosing.is_global() &&
+                 !is_class_entity(c.enclosing) &&
                  table[c.enclosing].kind != Entity::Kind::NamespaceEntity;
-    if (c.enclosing && !local && !prefix(c.enclosing))
+    if (!c.enclosing.is_global() && !local && !prefix(c.enclosing))
         return false;
-    if (!unqualified_name(scope))
+    if (!unqualified_name(scope.declared()))
         return false;
-    if (is_class && !class_template_args(scope))
+    if (is_class && !class_template_args(scope.declared()))
         return false;
     if (is_class) {
         add_candidate(c.type);
@@ -183,12 +187,12 @@ bool ItaniumMangler::prefix(EntityIndex scope)
 
 /* [abi:mangling-compression]: ::std, which St abbreviates: the namespace
    std of the global namespace */
-bool ItaniumMangler::is_std(EntityIndex scope) const
+bool ItaniumMangler::is_std(sema::Scope scope) const
 {
-    return analysis.std_namespace(scope);
+    return scope.std_namespace();
 }
 
-bool ItaniumMangler::in_inline_namespace(EntityIndex e) const
+bool ItaniumMangler::in_inline_namespace(sema::Declared e) const
 {
     EntityIndex s = analysis.entity_table[e].enclosing;
     return s &&
@@ -197,10 +201,11 @@ bool ItaniumMangler::in_inline_namespace(EntityIndex e) const
 }
 
 /* whether e is declared, directly or not, within an unnamed namespace */
-bool ItaniumMangler::in_unnamed_namespace(EntityIndex e) const
+bool ItaniumMangler::in_unnamed_namespace(sema::Declared e) const
 {
     const Entities &table = analysis.entity_table;
-    for (EntityIndex s = table[e].enclosing; s; s = table[s].enclosing)
+    for (sema::Scope s = analysis.scope_at(table[e].enclosing); !s.is_global();
+         s = s.parent())
         if (table[s].kind == Entity::Kind::NamespaceEntity && !table[s].name)
             return true;
     return false;
@@ -214,9 +219,9 @@ bool ItaniumMangler::in_unnamed_namespace(EntityIndex e) const
  *
  * The second for a member of ::std.
  */
-bool ItaniumMangler::unscoped_name(EntityIndex e)
+bool ItaniumMangler::unscoped_name(sema::Declared e)
 {
-    if (analysis.entity_table[e].enclosing)
+    if (!analysis.entity_table[e].enclosing.is_global())
         enc.write(Terminal::StStdPrefix);
     return unqualified_name(e);
 }
@@ -233,7 +238,7 @@ bool ItaniumMangler::unscoped_name(EntityIndex e)
  * unnamed namespace, whose name already keeps the symbol apart: both name
  * an unnamed namespace _GLOBAL__N_1 (_ZN12_GLOBAL__N_11fEv).
  */
-bool ItaniumMangler::unqualified_name(EntityIndex e, bool as_type)
+bool ItaniumMangler::unqualified_name(sema::Declared e, bool as_type)
 {
     if (!unqualified_name_without_tags(e, as_type))
         return false;
@@ -246,7 +251,7 @@ bool ItaniumMangler::unqualified_name(EntityIndex e, bool as_type)
    the function's <name> and its <bare-function-type>.  Each attribute's is
    a template argument, an expression that is no <expr-primary> between X
    and E */
-bool ItaniumMangler::enable_if_qualifier(EntityIndex e)
+bool ItaniumMangler::enable_if_qualifier(sema::Declared e)
 {
     if (!analysis.entity_table[e].gnu_flags.has(GnuFlag::EnableIf))
         return true;
@@ -289,7 +294,7 @@ bool ItaniumMangler::enable_if_term_of(const EnableIfTerm &term)
     case EnableIfTerm::Kind::Literal:
         return expr_primary_value(term.type, term.negative, term.value);
     case EnableIfTerm::Kind::External:
-        return expr_primary_external(term.entity);
+        return expr_primary_external(analysis.declared_of(term.entity));
     case EnableIfTerm::Kind::PrefixOperator:
     case EnableIfTerm::Kind::BinaryOperator: {
         ItaniumOperator o = ItaniumOperator::None;
@@ -325,30 +330,10 @@ bool ItaniumMangler::enable_if_term_of(const EnableIfTerm &term)
        <abi-tags> ::= <abi-tag> [<abi-tags>]
        <abi-tag> ::= B <source-name>
 
-   after the name, from GNU's __attribute__((abi_tag("tag"))) (one tag:
-   the string literal's characters).  [impl.gnu] [impl.clang] A function or
-   variable also has the tag of the class its return type or its type
-   names, through pointers, references and arrays: S f() is _Z1fB1Tv for a
-   tagged S.  Tags are written sorted, once each. */
-/* the abi_tag of the class a type names through pointers, references and
-   arrays */
-TokenIndex ItaniumMangler::class_abi_tag(QualifiedType t)
-{
-    for (;;) {
-        const struct Type &r = record(t);
-        if (r.kind != Type::Kind::Pointer &&
-            r.kind != Type::Kind::LvalueReference &&
-            r.kind != Type::Kind::RvalueReference &&
-            r.kind != Type::Kind::Array)
-            break;
-        t = r.operand;
-    }
-    if (record(t).kind == Type::Kind::ClassType && record(t).entity)
-        return analysis.entity_table[record(t).entity].abi_tag;
-    return TokenIndex{};
-}
-
-/* whether two abi_tag tokens are one spelling */
+   after the name, sorted, each once, from GNU's __attribute__((abi_tag("tag")))
+   (the string literal's characters).  [impl.gnu] [impl.clang] A function or
+   variable also has the tags of its return type or its type that its name does
+   not have already: S f() is _Z1fB1Tv for a tagged S. */
 bool ItaniumMangler::same_tag(TokenIndex a, TokenIndex b)
 {
     OwnedBuffer x;
@@ -358,80 +343,129 @@ bool ItaniumMangler::same_tag(TokenIndex a, TokenIndex b)
     return x.size() == y.size() && !memcmp(x.data(), y.data(), x.size());
 }
 
-/* [impl.gnu] [impl.clang] a function's return-type tag is left out when the
-   mangled name has it already: the specialization of a function template
-   mangles its return type, and a tag of an enclosing name or of a parameter
-   type is written there */
-TokenIndex ItaniumMangler::implicit_abi_tag(EntityIndex e)
+/* whether tag is one of tags, from the from-th on */
+bool ItaniumMangler::has_tag(const OwnedArray<TokenIndex> &tags, TokenIndex tag,
+                             size_t from)
 {
-    const Entities &table = analysis.entity_table;
-    const Entity &x = table[e];
-    if (x.kind == Entity::Kind::Variable)
-        return class_abi_tag(x.type);
-    if (x.kind != Entity::Kind::Function ||
-        record(x.type).kind != Type::Kind::Function)
-        return TokenIndex{};
-    TokenIndex tag = class_abi_tag(record(x.type).operand);
-    if (!tag || x.instantiation)
-        return TokenIndex{};
-    for (EntityIndex s = x.enclosing; s; s = table[s].enclosing)
-        if (table[s].abi_tag && same_tag(table[s].abi_tag, tag))
-            return TokenIndex{};
-    CheckedSpan<const QualifiedType> parameters =
-        analysis.type_table.parameters(x.type.unqualified());
-    for (uint32_t i = 0; i < record(x.type).parameter_count; i++) {
-        TokenIndex p = class_abi_tag(parameters[i]);
-        if (p && same_tag(p, tag))
-            return TokenIndex{};
-    }
-    return tag;
+    bool found = false;
+    for (size_t i = from; i < tags.size(); i++)
+        found = found || same_tag(tags[i], tag);
+    return found;
 }
 
-bool ItaniumMangler::has_abi_tag(EntityIndex e)
+/* e's own abi_tag, or its template's */
+TokenIndex ItaniumMangler::own_abi_tag(sema::Declared e)
 {
-    return analysis.entity_table[e].abi_tag || implicit_abi_tag(e);
+    if (analysis.entity_table[e].abi_tag)
+        return analysis.entity_table[e].abi_tag;
+    return analysis.template_abi_tag(e);
 }
 
-void ItaniumMangler::abi_tags(EntityIndex e)
+/* [impl.clang] derived_tags: those of the type of e, or of its return type,
+   that e's encoding does not write elsewhere.  As clang does, both are
+   written to see which tags they have, and taken back: what is a
+   substitution, or a template parameter in the signature of a
+   specialization, brings none */
+void ItaniumMangler::find_derived_tags(sema::Declared e)
 {
-    TokenIndex own = analysis.entity_table[e].abi_tag;
-    TokenIndex implicit = implicit_abi_tag(e);
-    if (!own) {
-        own = implicit;
-        implicit = TokenIndex{};
-    }
-    if (!own)
+    const Entity &x = analysis.entity_table[e];
+    derived_tags.clear();
+    derived_for = 0;
+    type_tagged = false;
+    if (finding_tags || plain_signature)
         return;
-    OwnedBuffer first;
-    analysis.token_spelling(own, first.get());
-    OwnedBuffer second;
-    const OwnedBuffer *low = &first;
-    const OwnedBuffer *high = &first;
-    bool two = false;
-    if (implicit) {
-        analysis.token_spelling(implicit, second.get());
-        size_t common = std::min(first.size(), second.size());
-        int order = memcmp(first.data(), second.data(), common);
-        if (!order)
-            order = first.size() > second.size();
-        two = order != 0 || first.size() != second.size();
-        if (order > 0) {
-            low = &second;
-            high = &first;
-        } else {
-            high = &second;
+    QualifiedType of = x.type;
+    if (x.kind == Entity::Kind::Function) {
+        if (record(x.type).kind != Type::Kind::Function)
+            return;
+        of = record(x.type).operand;
+    }
+    if (record(of).kind == Type::Kind::Fundamental)
+        return;
+    ScopedValue<bool> finding(finding_tags, true);
+    /* (what has no rule is refused when it is written) */
+    ScopedValue<const char *> no_refusal(refused);
+    ScopedValue<const char *> no_part(refused_in);
+    ScopedValue<uint64_t> parameters(template_params_written);
+    size_t used = written_tags.used.size();
+    size_t spelled = written_tags.spelled.size();
+    ItaniumEncoder::Mark start = enc.position();
+    OwnedArray<TokenIndex> of_type;
+    if (result_type(of))
+        for (size_t i = used; i < written_tags.used.size(); i++)
+            if (!has_tag(of_type, written_tags.used[i]))
+                of_type.append(written_tags.used[i]);
+    enc.rewind(start);
+    written_tags.truncate(used, spelled);
+    if (of_type.empty())
+        return;
+    (void)encoding_with_tags(e);
+    type_tagged = true;
+    enc.rewind(start);
+    derived_tags.clear();
+    for (TokenIndex tag : of_type)
+        if (!has_tag(written_tags.used, tag, used))
+            derived_tags.append(tag);
+    written_tags.truncate(used, spelled);
+    derived_for = e.index();
+}
+
+/* a variable of the global namespace is mangled when it has tags */
+bool ItaniumMangler::has_abi_tag(sema::Declared e)
+{
+    if (analysis.entity_table[e].abi_tag)
+        return true;
+    find_derived_tags(e);
+    bool any = !derived_tags.empty();
+    derived_for = 0;
+    return any;
+}
+
+/* (clang writes no tag for a namespace's own name) */
+void ItaniumMangler::abi_tags(sema::Declared e)
+{
+    TokenIndex own = own_abi_tag(e);
+    if (own)
+        written_tags.used.append(own);
+    if (analysis.entity_table[e].kind == Entity::Kind::NamespaceEntity)
+        return;
+    OwnedArray<TokenIndex> tags;
+    if (own)
+        tags.append(own);
+    if (derived_for == e.index()) {
+        for (TokenIndex tag : derived_tags) {
+            tags.append(tag);
+            written_tags.used.append(tag);
         }
+        derived_for = 0;
     }
-    /* (the spelling has its quotes) */
-    enc.write(Terminal::BAbiTag);
-    enc.source_name(low->data() + 1, low->size() - 2);
-    if (!two)
-        return;
-    enc.write(Terminal::BAbiTag);
-    enc.source_name(high->data() + 1, high->size() - 2);
+    for (TokenIndex tag : tags)
+        written_tags.spelled.append(tag);
+    OwnedBuffer last;
+    for (size_t written = 0; written < tags.size(); written++) {
+        /* the least tag above the last one (the spelling has its quotes) */
+        OwnedBuffer next;
+        for (TokenIndex tag : tags) {
+            OwnedBuffer spelled;
+            analysis.token_spelling(tag, spelled.get());
+            std::string_view text(spelled.data(), spelled.size());
+            if (written && text <= std::string_view(last.data(), last.size()))
+                continue;
+            if (!next.size() ||
+                text < std::string_view(next.data(), next.size())) {
+                next.clear();
+                common::buffer_append(next.get(), text.data(), text.size());
+            }
+        }
+        enc.write(Terminal::BAbiTag);
+        enc.source_name(next.data() + 1, next.size() - 2);
+        last.clear();
+        common::buffer_append(last.get(), next.data(), next.size());
+    }
 }
 
-bool ItaniumMangler::unqualified_name_without_tags(EntityIndex e, bool as_type)
+bool ItaniumMangler::unqualified_name_without_tags(sema::Declared e,
+                                                   bool as_type)
 {
     const Entities &table = analysis.entity_table;
     const Entity &x = table[e];
@@ -452,7 +486,7 @@ bool ItaniumMangler::unqualified_name_without_tags(EntityIndex e, bool as_type)
         return true;
     }
     bool namespace_scope =
-        x.enclosing == 0 ||
+        x.enclosing.is_global() ||
         table[x.enclosing].kind == Entity::Kind::NamespaceEntity;
     /* [impl.clang]: L for a name declared with internal linkage, not for
        a specialization whose internal linkage is its arguments' */
@@ -479,7 +513,7 @@ bool ItaniumMangler::unqualified_name_without_tags(EntityIndex e, bool as_type)
         /* [abi:mangling-operator]: "<operator-name> ::= cv <type> # (cast)" */
         enc.write(Terminal::CvCast);
         if (x.instantiation) {
-            EntityIndex tmpl = analysis.specialized_template(e);
+            sema::Declared tmpl = analysis.specialized_template(e).value();
             ScopedValue<EntityIndex> in_template(encoding_template, tmpl);
             return type(
                 analysis
@@ -504,7 +538,7 @@ bool ItaniumMangler::unqualified_name_without_tags(EntityIndex e, bool as_type)
         }
     }
     if (is_class_entity(e) && x.details().lambda)
-        return closure_type_name(e);
+        return closure_type_name(analysis.class_of(e));
     bool unnamed = !x.name && !x.details().linkage_name &&
                    (is_class_entity(e) || is_enum_entity(e));
     if (unnamed) {
@@ -522,7 +556,7 @@ bool ItaniumMangler::unqualified_name_without_tags(EntityIndex e, bool as_type)
             return true;
         }
     }
-    if (unnamed && x.enclosing && is_class_entity(x.enclosing)) {
+    if (unnamed && !x.enclosing.is_global() && is_class_entity(x.enclosing)) {
         /* [abi:mangling.named]: an unnamed class of a class (clang's
            _ZN1OUt0_C2Ev): Ut, the number of the unnamed classes and
            enumerations of the class before it, less one, and _ */
@@ -542,7 +576,7 @@ bool ItaniumMangler::unqualified_name_without_tags(EntityIndex e, bool as_type)
     }
     /* [impl.clang]: one of namespace scope with no name for linkage
        purposes is unique to the translation unit too */
-    if (unnamed && (!x.enclosing ||
+    if (unnamed && (x.enclosing.is_global() ||
                     table[x.enclosing].kind == Entity::Kind::NamespaceEntity))
         return translation_unit_number(e);
     /* [dcl.typedef]/9: an unnamed class's name for linkage purposes */

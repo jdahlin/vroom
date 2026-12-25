@@ -31,6 +31,9 @@ enum {
 };
 
 enum {
+    /* a PpTokenKindDirectiveLine whose text is the source's own, at loc (the
+       bit of LexTokenFlagRawString, which a line has no use for) */
+    PpTokenFlagSourceText = 8,
     PpTokenFlagNoExpand = 16,  /* painted: never expand (C11 6.10.3.4p2) */
     PpTokenFlagNoPaste = 32,   /* a ## that came from an argument */
     PpTokenFlagFromMacro = 64, /* from a macro expansion (diagnostics) */
@@ -73,8 +76,21 @@ struct Opts {
         *cwd;  /* relative paths are relative to this (NULL: process cwd) */
     int errfd; /* diagnostics (0: stderr) */
     int asm_mode; /* assembler-with-cpp: unknown directives pass, # need not stringify */
+    int split_dollars; /* '$' is no identifier character (an assembler source without -fdollars-in-identifiers) */
+    int no_operator_names; /* C++: -fno-operator-names, `and` is an identifier */
+    /* a front end reads the tokens: a replayed header's lose which of them
+       touch ([lex.pptoken]'s .* and <::) */
+    int no_header_cache;
+    int ms_pragma; /* C++ for MSVC: __pragma(...) is an operator */
     int cxx; /* C++ (its standard's year): true/false in #if, __has_cpp_attribute */
+    /* C++: the front end's answer to the feature query QUERY ("__has_builtin",
+       ...) of OPERAND, and what of the dialect it depends on (CxxDialect) */
+    long long (*cxx_feature)(const Opts *o, const char *query,
+                             const char *operand);
+    unsigned cxx_dialect;
     int target; /* PP_LINUX_AARCH64, PP_DARWIN, PP_LINUX_X86_64 or PP_WIN64 (column of the feature table; x86-64: has_tab_x86, Windows: has_tab_win64) */
+    const char *
+        target_triple; /* the target as written (x86_64-w64-mingw32): __is_target_arch and its like */
     int diag_color; /* diagnostics: 1 colors, -1 none, 0 when errfd is a terminal */
     int diag_nocaret; /* -fno-caret-diagnostics: no source lines */
     int diag_show_id; /* -fdiagnostics-show-id: " [id]" after the flag */
@@ -115,6 +131,17 @@ struct Opts {
     /* predef has -imacros (#__include_macros): no header cache */ /* markers: where predef's command-line part (-D/-U) starts */
 };
 
+// NOLINTNEXTLINE(cppcoreguidelines-use-enum-class): bits of one field
+enum CxxDialect : unsigned {
+    CxxDialectGnu = 1,
+    CxxDialectMicrosoft = 2,
+    CxxDialectChar8 = 4,   /* -fchar8_t */
+    CxxDialectNoChar8 = 8, /* -fno-char8_t */
+    CxxDialectNoExceptions = 16,
+    CxxDialectNoRtti = 32,
+    CxxDialectSema2 = 64, /* -fsema2: what it has, not the old analysis */
+};
+
 /* digit separators (1'000): C23 and C++14 on (98 is C++98) */
 static inline bool digit_separators(const pp::Opts *o)
 {
@@ -133,6 +160,37 @@ struct Context;
 
 /* NULL if the main file cannot be read or has a fatal error (reported) */
 pp::Context *pp_open(const pp::Opts *o);
+/* A main file that is not there yet (-fcxx-prefix=): open with main_src ""
+   and main_len 0, read to the end (what <built-in> and -include say), then
+   main_enter */
+struct LaterMain {
+    const char *path;
+    const char *text; /* the file's bytes (standard input), or NULL */
+    size_t text_length;
+    const char *definitions; /* lines of #define and #undef, run first */
+    size_t definitions_length;
+    const pp::Opts
+        *search; /* the search path from here on, or NULL: the same */
+};
+bool main_enter(pp::Context *p, const pp::LaterMain &main);
+/*
+ * A prefix read once and shared by units on several threads (vbuild): P is
+ * opened with #include of it and LaterMain's placeholder, prefix_track()ed,
+ * read to the end and left as it is; each unit then opens its own, takes P's
+ * state with prefix_share() and goes on with main_enter().  P outlives them.
+ */
+void prefix_track(Context *p);
+void prefix_share(Context *p, const Context *from);
+/* -fcxx-prefix-checked: what the prefix read is hidden until the unit
+   includes it */
+void prefix_hide(Context *p);
+bool prefix_hides(const Context *p);
+bool location_is_hidden(const Context *p, uint32_t loc);
+/* the first use of a hidden macro, "" if none */
+const char *prefix_hidden_macro(Context *p);
+unsigned counter_value(const Context *p);
+/* after main_enter's search path is gone: the unit's own options again */
+void options_restore(pp::Context *p, const pp::Opts *o);
 void pp_close(pp::Context *p);
 /* fatal errors (missing #include) longjmp here instead of exiting */
 void fatal_jump_set(pp::Context *p, jmp_buf *jb);
@@ -179,10 +237,14 @@ const uint32_t *diag_warning_enabled_count_reference(
 int location_is_in_system_header(const pp::Context *p, uint32_t loc);
 /* is loc in the main file (not a header, not <built-in>) */
 int location_is_in_main_file(const pp::Context *p, uint32_t loc);
+/* where the file loc is in was included, 0 if it was not */
+uint32_t location_included_from(const pp::Context *p, uint32_t loc);
 /* presumed file name, line and column of a location; 0 if it has none */
 int location_describe(const pp::Context *p, uint32_t loc, const char **name,
                       uint32_t *namelen, uint32_t *line, uint32_t *col);
 /* a diagnostic at loc ("error", "warning", "note", "fatal error": longjmp/exit) */
+/* an error whose text has no place in the source */
+void diag_report_placeless_va(pp::Context *p, const char *fmt, va_list ap);
 void diag_report_va(pp::Context *p, uint32_t loc, const char *what,
                     const char *fmt, va_list ap);
 
@@ -228,7 +290,7 @@ bool diag_warning_report(pp::Context *p, const char *flag, bool on,
                          const char *const *groups, pp::DiagInfo *d,
                          const char *fmt, ...);
 /*
- * Diagnostic records (PLAN-diag.md D1.1).  Every diagnostic is built as a
+ * Diagnostic records.  Every diagnostic is built as a
  * record in the TU's arena and rendered from it (text, JSON, SARIF); the
  * diag_report* calls above are thin wrappers.  A note reported after its
  * diagnostic becomes that diagnostic's child.  Records are only built on the
@@ -309,6 +371,9 @@ struct DiagRecord {
     uint8_t
         level; /* VDL_* as rendered (a -Werror warning is DIAG_LEVEL_ERROR) */
     uint8_t werror; /* a warning promoted by -Werror */
+    /* the text has no place in the source (the assembler's): loc names the
+       file, and no line of it shows */
+    uint8_t no_snippet;
     uint8_t emitted;
     uint8_t
         dup; /* a header warning another TU of this build printed: not rendered */
@@ -338,6 +403,8 @@ pp::DiagRecord *diag_record_note_add(pp::Context *p, pp::DiagRecord *d,
 void diag_record_macro_set(pp::DiagRecord *d, const char *ms, uint32_t mlen);
 /* a warning's flag (" [-Wflag]"; werror: " [-Werror,-Wflag]") */
 void diag_record_flag_set(pp::DiagRecord *d, const char *flag);
+/* ... and that -Werror made it an error */
+void diag_record_promoted_set(pp::DiagRecord *d);
 /* the level a warning of flag is reported at, at loc: DIAG_LEVEL_WARNING, DIAG_LEVEL_ERROR (-Werror), or -1 (off) */
 int diag_error_level(pp::Context *p, const char *flag,
                      const char *const *groups, uint32_t loc);
@@ -373,6 +440,9 @@ int option_spell_limit(const pp::Context *p);
 int option_error_limit(const pp::Context *p);
 /* "N errors generated." (clang's summary), if there were any */
 void diag_summary_print(pp::Context *p);
+/* a note of the whole unit, a static text, after the summary (in the text
+   formats) */
+void diag_closing_note(pp::Context *p, const char *text);
 /* the end of the token at loc (an identifier, number or punctuator; loc + 1 if unknown) */
 uint32_t token_end_find(const pp::Context *p, uint32_t loc);
 int location_char(const pp::Context *p, uint32_t loc);

@@ -1,0 +1,176 @@
+/*
+ * name-lookup.h: [basic.lookup.unqual] Unqualified name lookup, the
+ * inline namespace set of [namespace.def]/7 and the using-directives of
+ * [namespace.udir], which qualified lookup ([namespace.qual]/2) searches
+ * too (doc/PLAN-sema2.md).  The storage's own searches of one scope are
+ * Context's (lookup_in, declarations_here); the rule over them, which may
+ * report an ambiguity, is here.
+ */
+#pragma once
+
+#include "../../context/context.h"
+#include "../../model/index-set.h"
+#include "../../syntax/syntax.h"
+
+namespace cplusplus::sema2
+{
+
+/* which declarations of the name a lookup considers */
+enum class LookupFor : uint8_t {
+    /* [basic.lookup]/1: all of them */
+    Any,
+    /* [basic.lookup.elab]/1: "ignoring any non-type names" */
+    Type,
+    /* [basic.lookup.qual]/1: before a ::, "only namespaces, types, and
+       templates whose specializations are types" */
+    Qualifier,
+    /* [basic.lookup.udir]/1: "only namespace names are considered" */
+    Namespace,
+};
+
+/* [basic.lookup.argdep]/2: the scopes a call's argument types are associated
+   with, each once, in the order they are found */
+class AssociatedScopes
+{
+  public:
+    explicit AssociatedScopes(Scratch &scratch) : list(scratch)
+    {
+    }
+    /* whether `scope` was not among them */
+    bool add(Scope scope)
+    {
+        if (!known.insert(scope.index()))
+            return false;
+        list.append(scope);
+        return true;
+    }
+    uint32_t size() const
+    {
+        return list.size();
+    }
+    Scope operator[](uint32_t i) const
+    {
+        return list[i];
+    }
+
+  private:
+    ScratchFrame<Scope> list;
+    IndexSet<ScopeIndex> known;
+};
+
+class NameLookup
+{
+  public:
+    /* `found`, or the error of a use of an unresolved using-declaration */
+    static Analysed<LookupResult> resolved(Context &context,
+                                           Analysed<LookupResult> found,
+                                           Name name, Location at);
+
+    explicit NameLookup(Context &context, LookupFor which = LookupFor::Any)
+        : context(context), which(which)
+    {
+    }
+    /* [basic.lookup.unqual]/1: the declarations of this name in the
+       current scope or, outward, the first scope enclosing it that has
+       one, a function's overloads among them ([over.load]) */
+    Analysed<LookupResult> unqualified(Name name, Location at);
+    Analysed<LookupResult> unqualified(Name name, SyntaxElement at)
+    {
+        return unqualified(name, context.location(at));
+    }
+    /* ... and stop at the scope `last` ([namespace.memdef]/3: a friend's
+       "lookup ... shall not consider any scopes outside the innermost
+       enclosing namespace") */
+    Analysed<LookupResult> unqualified_within(Scope last, Name name,
+                                              SyntaxElement at)
+    {
+        outermost = last;
+        return unqualified(name, at);
+    }
+    /* [temp.dep.candidate]/1: the lookup as it was at a template's
+       definition: a namespace's or block's declarations made from `limit`
+       on are not found, and it goes on outward */
+    void before(DeclarationIndex limit)
+    {
+        horizon = limit;
+    }
+    /* [namespace.def]/7: the namespaces of `region`'s inline namespace
+       set, itself among them, that declare `name` (a using-declaration
+       declares no member) */
+    void declaring(Scope region, Name name, ScratchFrame<Scope> &out);
+    /* [namespace.def]/7: the declarations of this name in `region` and its
+       inline namespace set */
+    Analysed<LookupResult> in_scope(Scope region, Name name, Location at);
+    Analysed<LookupResult> in_scope(Scope region, Name name, SyntaxElement at)
+    {
+        return in_scope(region, name, context.location(at));
+    }
+    /* [namespace.qual]/2: S(X, m), of a namespace: its and its inline
+       namespace set's declarations or, there being none, those of the
+       namespaces their using-directives nominate */
+    Analysed<LookupResult> in_namespace(Scope region, Name name, Location at);
+    /* [basic.lookup.argdep]/2: the namespace `region` added to the
+       associated namespaces `set`, with the inline namespaces around and
+       in it, transitively (each one added is an associated namespace the
+       rule applies to in turn) */
+    static void associated_namespace(Scope region, AssociatedScopes &set);
+    /* two declarations of one entity: a C language linkage function's or
+       variable's in two namespaces ([dcl.link]/6), two typedef-names of
+       one type */
+    static bool same_entity(Declaration a, Declaration b);
+    /* [basic.scope.hiding]/2: `d`'s name hides the class's or
+       enumeration's `type` in one scope */
+    static bool hides(Declaration d, Declaration type);
+    /* ... any class's or enumeration's */
+    static bool hides(Declaration d);
+
+    /* [basic.lookup]/1, [basic.lookup.elab]/1: the declaration of `name` in
+       `region` itself that this lookup considers, a class or enumeration
+       another name hides there too */
+    Optional<Declaration> considered(Scope region, Name name) const;
+
+  private:
+    /* [namespace.udir]/2: a nominated namespace, and the namespace "which
+       contains both the using-directive and the nominated namespace", as
+       whose members its names appear to an unqualified lookup */
+    struct Nominated {
+        Scope region;
+        Scope appears_in;
+    };
+    struct Nominations {
+        explicit Nominations(Scratch &scratch) : list(scratch)
+        {
+        }
+        ScratchFrame<Nominated> list;
+        IndexSet<ScopeIndex> known;
+    };
+    /* the introductions found, one for each entity */
+    struct Found {
+        explicit Found(Scratch &scratch) : list(scratch)
+        {
+        }
+        ScratchFrame<Declaration> list;
+        IndexSet<DeclarationIndex> targets;
+    };
+    /* the namespaces the using-directives of `region` nominate, and
+       (/4: "is transitive") theirs, into `nominated`; `directive`: the
+       namespace the first directive is in */
+    void nominations(Scope directive, Scope region, Nominations &nominated);
+    /* the introductions of `name` that `region` and its inline namespace
+       set declare and the lookup considers, each entity once */
+    void collect(Scope region, Name name, Found &found);
+    void add(Declaration introduction, Found &found);
+    /* [namespace.udir]/6: `found` as one result, or an ambiguity */
+    Analysed<LookupResult> together(const ScratchFrame<Declaration> &found,
+                                    Name name, Location at);
+    bool considers(Declaration target) const;
+    /* [impl.sema2]: a declaration of the name in `region` or its inline
+       namespace set was refused */
+    Optional<uint32_t> refused(Scope region, Name name) const;
+    Context &context;
+    LookupFor which;
+    Optional<Scope> outermost;
+    Optional<DeclarationIndex> horizon;
+};
+
+} // namespace cplusplus::sema2

@@ -1,0 +1,6 @@
+clang: reject
+vcc: reject
+verdict: other-lines
+error: expected '{' to begin the try-block's compound-statement ([except.pre])
+reference lines: 15 18 21 24 37 40 64 65
+our lines: 15 18 21 24 38 40 65

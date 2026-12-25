@@ -1,0 +1,35 @@
+sema2-member-template-access.cpp:9:17: error: 'plain' is a private member of 'Access' [class.access]
+    5 |     static int plain(int) { return 0; }
+      |                - implicitly declared private here
+  ...
+    9 | int a = Access::plain(1);
+      |                 ^
+sema2-member-template-access.cpp:5:16: note: implicitly declared private here
+sema2-member-template-access.cpp:10:17: error: 'priv' is a private member of 'Access' [class.access]
+    6 |     template <class T> static int priv(T) { return 1; }
+      |                                   - implicitly declared private here
+  ...
+   10 | int b = Access::priv(1);
+      |                 ^
+sema2-member-template-access.cpp:6:35: note: implicitly declared private here
+sema2-member-template-access.cpp:11:17: error: 'priv' is a private member of 'Access' [class.access]
+    6 |     template <class T> static int priv(T) { return 1; }
+      |                                   - implicitly declared private here
+  ...
+   11 | int c = Access::priv<int>(1);
+      |                 ^
+sema2-member-template-access.cpp:6:35: note: implicitly declared private here
+sema2-member-template-access.cpp:12:38: error: 'object' is a private member of 'Access' [class.access]
+    7 |     template <class T> int object(T) { return 2; }
+      |                            - implicitly declared private here
+  ...
+   12 | int d(Access access) { return access.object(1); }
+      |                                      ^
+sema2-member-template-access.cpp:7:28: note: implicitly declared private here
+sema2-member-template-access.cpp:15:24: error: a destructor shall not be a member template [temp.mem]
+   15 |     template <class T> ~D();
+      |                        ^
+sema2-member-template-access.cpp:19:28: error: static and non-static member functions with the same parameter types cannot be overloaded [over.load]
+   19 |     template <class T> int f(T) const;
+      |                            ^
+6 errors generated.

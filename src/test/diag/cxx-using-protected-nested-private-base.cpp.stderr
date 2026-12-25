@@ -1,0 +1,10 @@
+cxx-using-protected-nested-private-base.cpp:6:30: error: 'Seg' is a private member of 'Mid' [class.access]
+    4 | struct Mid : Base { using Base::Seg; };
+      |                                 - member is declared here
+    5 | struct Derived : private Mid {};
+      |                  - constrained by private inheritance here
+    6 | int main() { return Derived::Seg::k - 1; }
+      |                              ^
+cxx-using-protected-nested-private-base.cpp:5:18: note: constrained by private inheritance here
+cxx-using-protected-nested-private-base.cpp:4:33: note: member is declared here
+1 error generated.

@@ -44,28 +44,6 @@ static int64_t a64_ld_tls_offset(const ld::Context *ctx,
     return static_cast<int64_t>(t.address - ctx->layout.tls_thread_pointer);
 }
 
-/* a reference to an ifunc defined in the link goes to its PLT entry */
-static void a64_ld_ifunc_target(ld::Context *ctx, const ld::Object *o,
-                                uint32_t symi, bool alloc, int64_t addend,
-                                ld::RelocationTarget *t)
-{
-    uint64_t plt = 0;
-
-    if (!alloc || !ctx->dyn.ifuncs.n)
-        return;
-    if (symi < o->first_global_index) {
-        plt = ld::a64_ifunc_plt_local(ctx, o, symi);
-    } else {
-        plt = ld::a64_ifunc_plt_global(
-            ctx, o->global_slots[symi - o->first_global_index]);
-    }
-    if (!plt)
-        return;
-    t->is_undefined = t->is_absolute = false;
-    t->symbol_address = plt;
-    t->address = plt + static_cast<uint64_t>(addend);
-}
-
 VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
                                          uint8_t *buf)
 {
@@ -116,7 +94,17 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
             continue;
         }
         ld::relocation_target_final_find(ctx, o, symi, rl->r_addend, &t);
-        a64_ld_ifunc_target(ctx, o, symi, alloc_, rl->r_addend, &t);
+        if (auto dropped = ld::dropped_target_value(is, t)) {
+            if (type == ld::RAarch64Abs64 || type == ld::RAarch64TlsDtprel64) {
+                ld::u64_store(loc, *dropped);
+                continue;
+            }
+            if (type == ld::RAarch64Abs32) {
+                ld::u32_store(loc, static_cast<uint32_t>(*dropped));
+                continue;
+            }
+        }
+        ld::ifunc_target_set(ctx, o, symi, alloc_, rl->r_addend, &t);
         ld::GlobalSymbol *imported = ld::dyn_imported(ctx, o, symi);
         if (imported && imported->state == ld::LdSymbolStateUndefined &&
             imported->needplt && type != ld::RAarch64AdrGotPage &&
@@ -223,8 +211,8 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
                         rd == (add & 0x1f) && rd == ((add >> 5) & 0x1f)) {
                         ld::relocation_target_final_find(
                             ctx, o, r2->r_info >> 32, 0, &t2);
-                        a64_ld_ifunc_target(ctx, o, r2->r_info >> 32, alloc_, 0,
-                                            &t2);
+                        ld::ifunc_target_set(ctx, o, r2->r_info >> 32, alloc_,
+                                             0, &t2);
                         auto d = static_cast<int64_t>(t2.symbol_address -
                                                       (secva + r2->r_offset));
                         if (d >= -1024 * 1024 && d < 1024 * 1024 &&

@@ -1,0 +1,4 @@
+sema2-template-depth-default-argument.cpp:5:27: error: recursive template instantiation exceeded maximum depth of 4 [temp.inst]
+    5 | template <typename T> int f(T t, int = f(T()));
+      |                           ^
+1 error generated.

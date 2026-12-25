@@ -1,0 +1,33 @@
+macro-hygiene.rs:3:30: error: cannot find value `outside` in this scope [E0425]
+    3 | macro_rules! reads { () => { outside + 1 }; }
+      |                              ^
+macro-hygiene.rs:13:5: note: in a call of `reads!`
+   13 |     reads!();
+      |     ^
+macro-hygiene.rs:14:15: error: cannot find value `inside` in this scope [E0425]
+   14 |     declares!(inside);
+      |               ^
+macro-hygiene.rs:5:30: error: use of undeclared label `out` [E0426]
+    5 | macro_rules! jumps { () => { break 'out }; }
+      |                              ^
+macro-hygiene.rs:15:18: note: in a call of `jumps!`
+   15 |     'out: loop { jumps!() }
+      |                  ^
+macro-hygiene.rs:7:41: error: mismatched types: expected `{integer}`, found `bool` [E0308]
+    7 | macro_rules! adds { ($e:expr) => { $e + true }; }
+      |                                         ^
+macro-hygiene.rs:16:5: note: in a call of `adds!` that this one led to
+   16 |     nested!(1);
+      |     ^
+macro-hygiene.rs:6:35: error: cannot find value `self` in this scope [E0424]
+    6 | macro_rules! takes_self { () => { self.0 }; }
+      |                                   ^
+macro-hygiene.rs:10:33: note: in a call of `takes_self!`
+   10 | impl S { fn get(&self) -> i32 { takes_self!() } }
+      |                                 ^
+macro-hygiene.rs:6:40: error: type annotations needed [E0282]
+    6 | macro_rules! takes_self { () => { self.0 }; }
+      |                                        ^
+macro-hygiene.rs:10:33: note: in a call of `takes_self!`
+   10 | impl S { fn get(&self) -> i32 { takes_self!() } }
+      |                                 ^

@@ -5,6 +5,7 @@
  * skip.tsv lists the tests that test tcc itself (-b, -dt, other targets, several files ...).
  */
 #include "collect.h"
+#include "collector.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -29,6 +30,8 @@ void collect_tcc(const Host &h, const Options &o, Collected *out)
     char *dir = text_format("%s/src/test/tcc-tests2", h.source_root);
     char *skip = text_format("%s/skip.tsv", dir);
     skip_table_read(skip, &table);
+    Collector collector;
+    collector.skip_table(&table);
     char **names = nullptr;
     int n = directory_names(dir, ".c", &names);
     for (int i = 0; i < n; i++) {
@@ -37,25 +40,17 @@ void collect_tcc(const Host &h, const Options &o, Collected *out)
         char *stem = text_dup(names[i]);
         stem[strlen(stem) - 2] = 0;
         char *path = text_format("%s/%s", dir, names[i]);
-        Array<char *> flags;
+        Test &test =
+            collector.test(stem).source(path).native({}, true).expectation(
+                text_format("%s/%s.vcc.expect", dir, stem));
         if (!strncmp(stem, "76_dollars", 10))
-            flags.add() = text_dup("-fdollars-in-identifiers");
-        Case *c =
-            table_case_add(h, o, out, table, "tcc", stem, path, flags, true);
-        if (c) {
-            char *own = text_format("%s/%s.vcc.expect", dir, stem);
-            if (file_exists(own)) {
-                expectation_read(own, &c->expect);
-            }
-            free(c->expect_path);
-            c->expect_path = own;
-        }
-        free(path);
-        free(stem);
+            test.native_flag("-fdollars-in-identifiers");
     }
+    collector_cases("tcc", collector, h, o, out);
 }
 
 Suite tcc_suite = {.name = "tcc",
+                   .covers = "src/codegen src/frontend/c src/test/tcc-tests2",
                    .about = "tcc's tests2 (src/test/tcc-tests2)",
                    .collect = collect_tcc,
                    .native_c = true};

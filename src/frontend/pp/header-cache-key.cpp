@@ -59,41 +59,48 @@ static uint32_t header_cache_signature_intern(char *b, size_t n)
     return r;
 }
 
+inline constexpr size_t signature_capacity = 1 << 17;
+
+/* text (a null one is empty) and its end, behind the n bytes at b; false if
+   it does not fit */
+static bool signature_append(char *b, size_t *n, const char *text)
+{
+    if (!text)
+        text = "";
+    size_t length = strlen(text);
+    if (*n + length + 8 >= signature_capacity)
+        return false;
+    memcpy(b + *n, text, length + 1);
+    *n += length + 1;
+    return true;
+}
+
 /* base signature into *sig, prefix ids into psig[0..ndirs]; false if too long */
 VPRIV bool header_cache_signatures_get(const pp::Opts *o, uint32_t *sig,
                                        uint32_t *psig)
 {
-    char *b = static_cast<char *>(malloc(1 << 17));
+    char *b = static_cast<char *>(malloc(signature_capacity));
     if (!b)
         common::out_of_memory();
     size_t n = 0;
     bool ok = true;
 
-#define SIGS(x)                                                                \
-    do {                                                                       \
-        const char *s_ = (x) ? (x) : "";                                       \
-        size_t l_ = strlen(s_);                                                \
-        if (n + l_ + 8 < (1 << 17)) {                                          \
-            memcpy(b + n, s_, l_);                                             \
-            n += l_;                                                           \
-            b[n++] = 0;                                                        \
-        } else                                                                 \
-            ok = false;                                                        \
-    } while (0)
     n += static_cast<size_t>(snprintf(
              b, 64, "%d %d %d %d %d %d %d %d %d", o->nfwdirs, o->unsigned_char,
-             o->asm_mode, o->target, o->nwargs, o->error_limit, o->trigraphs,
-             o->no_digraphs,
-             o->deps * 8 + o->c89 * 4 + o->c23 * 2 + o->fatal_continue)) +
+             o->asm_mode * 2 + o->split_dollars, o->target, o->nwargs,
+             o->error_limit, o->trigraphs, o->no_digraphs,
+             o->deps * 8 + o->c89 * 4 + o->c23 * 2 + o->fatal_continue +
+                 o->cxx * 64)) +
          1;
     for (int i = 0; i < o->nwargs;
          i++) /* -W/-Werror decide which replayed diagnostics are errors */
-        SIGS(o->wargs[i]);
+        ok = signature_append(b, &n, o->wargs[i]) && ok;
     for (int i = 0; i < o->nfwdirs; i++)
-        SIGS(o->fwdirs[i]);
-    SIGS(o->cwd);
-    SIGS(o->prefix_from);
-    SIGS(o->prefix_to);
+        ok = signature_append(b, &n, o->fwdirs[i]) && ok;
+    ok = signature_append(b, &n, o->cwd) && ok;
+    ok = signature_append(b, &n, o->target_triple) && ok;
+    ok = signature_append(b, &n, o->prefix_from) && ok;
+    ok = signature_append(b, &n, o->prefix_to) && ok;
     *sig = pp::header_cache_signature_intern(b, n);
     n = 0;
     psig[0] = pp::header_cache_signature_intern(b, 0);
@@ -101,10 +108,9 @@ VPRIV bool header_cache_signatures_get(const pp::Opts *o, uint32_t *sig,
         /* each directory with whether it is a quote-only and a system directory */
         b[n++] = static_cast<char>('0' + (i < o->nquote) +
                                    2 * (o->nsys1 && i >= o->nsys1 - 1));
-        SIGS(o->dirs[i]);
+        ok = signature_append(b, &n, o->dirs[i]) && ok;
         psig[i + 1] = pp::header_cache_signature_intern(b, n);
     }
-#undef SIGS
     free(b);
     return ok && *sig != PP_HEADER_CACHE_NONE;
 }

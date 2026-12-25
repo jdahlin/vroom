@@ -1,7 +1,7 @@
 // [expr.call]/1: calls through function pointers in the direct VIR builder:
 // locals, a table, a member, a parameter, class results, and the pointer
 // evaluated before the arguments ([expr.call]/8).
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 struct Pair {
     long a, b;
 };

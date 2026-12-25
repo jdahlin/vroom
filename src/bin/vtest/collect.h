@@ -5,6 +5,7 @@
 namespace vtest_suite
 {
 char *directive_text(const char *source, const char *directive);
+void run_flag_words(const char *source, const char *path, Array<char *> *flags);
 void directive_words(const char *source, const char *directive,
                      Array<char *> *flags);
 void words_add(char **list_flags, int *count, const char *text);
@@ -16,13 +17,15 @@ void c_native_flags(const Host &h, const Options &o, Array<char *> *flags,
                     bool hosted, bool lenient = true, bool run = true);
 /* (run: the program runs on this host, so Windows compiles it for its own target; false: code generation for Linux) */
 void runtime_source_add(const Host &h, Case *c);
+/* the C++ support of src/test/rt/cxx-native.c, compiled into the program (suite-cxx-run.cpp) */
+void cxx_runtime_add_to(const Host &h, Case *c);
 
 /* gcc.dg's dg-options / dg-additional-options that apply here, as flags */
 void dg_flags_add(const char *source, Array<char *> *flags);
 /* the dg options the inline and alias suites keep: what clang-style compilers understand too */
 bool inline_flag_wanted(const char *flag);
 
-/* a suite's skip table, NAME TAB drop|xfail TAB REASON per line (# comments): next to its tests */
+/* a suite's skip table, NAME TAB drop|xfail|xfail@STAGE TAB REASON per line (# comments): next to its tests; xfail@STAGE (compile, link, load, exit, output, symbols, signal, timeout) covers a failure at that stage only */
 struct SkipEntry {
     char *name = nullptr;
     char *verb = nullptr;
@@ -33,7 +36,7 @@ const SkipEntry *skip_find(Array<SkipEntry> &table, const char *name);
 
 char *work_directory(const Host &h);
 
-/* vcc-stdin: TEXT (\\n and \\t escapes), vcc-args: WORDS, vcc-timeout: SECONDS (scaled by VCC_TIMEOUT_SCALE) */
+/* vcc-require: program=process (the only requirement; another key or value ends collection with exit 2), vcc-stdin: TEXT (\\n and \\t escapes), vcc-args: WORDS, vcc-timeout: SECONDS (scaled by VCC_TIMEOUT_SCALE) */
 void case_settings_read(Case *c, const char *source);
 
 /* one native test: the shared flags, FLAGS (the test's own), the vflags, the source, the runtime */

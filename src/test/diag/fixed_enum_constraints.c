@@ -1,4 +1,4 @@
-/* diag-flags: -std=c23 */
+//% flags -std=c23
 enum A : unsigned char;
 enum A : unsigned short { A0 };
 enum B;

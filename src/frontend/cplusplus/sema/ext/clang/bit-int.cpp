@@ -31,14 +31,14 @@ AnalysisResult SemanticAnalysis::clang_bit_int_type(SyntaxRef n,
                                                     QualifiedType &type)
 {
     SyntaxElement width = first_element(n.elements(2));
-    if (EntityIndex named = value_parameter_named(width)) {
+    if (Optional<sema::DependentEntity> named = value_parameter_named(width)) {
         if (!is_integral(entity_table[named].type))
             return not_supported_because(
                 n, "temp.dep.constexpr",
                 "a _BitInt width naming a non-type template parameter of "
                 "non-integral type");
-        type = QualifiedType::make(type_table.bit_int(0, named, is_unsigned),
-                                   cv_none);
+        type = QualifiedType::make(
+            type_table.bit_int(0, named.value().index(), is_unsigned), cv_none);
         return AnalysisResult::WellFormed;
     }
     ExpressionMeaning m;

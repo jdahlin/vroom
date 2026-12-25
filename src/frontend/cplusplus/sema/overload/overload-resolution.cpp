@@ -52,8 +52,8 @@ bool SemanticAnalysis::list_initializer_list(QualifiedType t) const
 {
     const struct Type &x = type_table[t.unqualified()];
     return x.kind == Type::Kind::ClassType &&
-           named(x.entity, "initializer_list") &&
-           std_namespace(entity_table[x.entity].enclosing);
+           named(declared_of(x.entity), "initializer_list") &&
+           declaring_scope(x.entity).std_namespace();
 }
 
 /* the X of the class t that is a std::initializer_list<X>; false when t is
@@ -63,8 +63,8 @@ bool SemanticAnalysis::initializer_list_element(QualifiedType t,
 {
     if (!list_initializer_list(t))
         return false;
-    EntityIndex c = type_table[t.unqualified()].entity;
-    if (!entity_table[c].instantiation)
+    const sema::Class c = class_of(t);
+    if (!c.instantiated())
         return false;
     const InstantiationRecord &inst =
         instantiations[entity_table[c].instantiation];
@@ -114,7 +114,7 @@ bool SemanticAnalysis::is_cast_to(SyntaxElement clause, uint32_t name) const
 
 /* [impl.clang] a candidate is not viable when a list mixing designated and
    positional clauses initializes a member of its aggregate twice */
-bool SemanticAnalysis::overrides_element(SyntaxRef list, EntityIndex c)
+bool SemanticAnalysis::overrides_element(SyntaxRef list, sema::Class c)
 {
     OwnedArray<SyntaxElement> clauses;
     OwnedArray<uint32_t> packs;
@@ -145,7 +145,7 @@ bool SemanticAnalysis::overrides_element(SyntaxRef list, EntityIndex c)
             at = 0;
             while (at < elements.size() &&
                    (!elements[at].member ||
-                    entity_table[elements[at].member].name !=
+                    entity_table[elements[at].member.value()].name !=
                         tokens.identifier(name.token())))
                 at++;
         }
@@ -156,8 +156,9 @@ bool SemanticAnalysis::overrides_element(SyntaxRef list, EntityIndex c)
         if (!d.count && !clauses[i].is(SyntaxKind::BracedInitList)) {
             if (!elements[at].member)
                 return false;
-            const struct Type &e = type_table[entity_table[elements[at].member]
-                                                  .type.unqualified()];
+            const struct Type &e =
+                type_table[entity_table[elements[at].member.value()]
+                               .type.unqualified()];
             /* (B{1} for a member of class B is that whole member) */
             bool whole = e.kind == Type::Kind::ClassType &&
                          is_cast_to(clauses[i], entity_table[e.entity].name);
@@ -180,7 +181,7 @@ bool SemanticAnalysis::list_sequence_possible(SyntaxRef list,
     QualifiedType element = target;
     if (t.kind == Type::Kind::ClassType) {
         if (!initializer_list_element(target, element))
-            return !overrides_element(list, t.entity);
+            return !overrides_element(list, class_of(target));
     } else if (t.kind == Type::Kind::Array) {
         element = t.operand;
     } else {
@@ -297,7 +298,7 @@ static bool designated_list(SyntaxElement list)
  * required to initialize the parameter from that element"; every other
  * list converts to X by a user-defined conversion sequence
  */
-bool SemanticAnalysis::list_is_identity(SyntaxElement list, EntityIndex x)
+bool SemanticAnalysis::list_is_identity(SyntaxElement list, sema::Declared x)
 {
     OwnedArray<SyntaxElement> clauses;
     OwnedArray<uint32_t> packs;
@@ -315,7 +316,8 @@ bool SemanticAnalysis::list_is_identity(SyntaxElement list, EntityIndex x)
     if (t.kind != Type::Kind::ClassType)
         return false;
     bool ambiguous = false;
-    return t.entity == x || base_step(t.entity, x, ambiguous);
+    return t.entity == x ||
+           base_step(class_or_none(e.type), class_of(x), ambiguous);
 }
 
 /*
@@ -540,37 +542,38 @@ SemanticAnalysis::list_array_sequence(SyntaxElement list, QualifiedType array,
 }
 
 /* [basic.lookup.argdep]/4 in a function that is not templated */
-bool SemanticAnalysis::declared_after_source_order(EntityIndex e) const
+bool SemanticAnalysis::declared_after_source_order(sema::Function e) const
 {
-    uint32_t d = entity_table[e].first_declaration;
+    DeclarationIndex d = entity_table[e].first_declaration;
     return d &&
            entity_table.declaration(d).node.first_token() >= source_order.end;
 }
 
-bool SemanticAnalysis::declared_past_horizon(EntityIndex e,
-                                             EntityIndex space) const
+bool SemanticAnalysis::declared_past_horizon(sema::Function e,
+                                             sema::Scope space) const
 {
-    uint32_t d = entity_table[e].first_declaration;
+    DeclarationIndex d = entity_table[e].first_declaration;
     return entity_table[e].enclosing == space && d &&
            entity_table.declaration(d).node.first_token() > lookup_horizon;
 }
 
-void SemanticAnalysis::overload_set(EntityIndex e,
-                                    OwnedArray<EntityIndex> &out) const
+void SemanticAnalysis::overload_set(Optional<sema::Function> e,
+                                    OwnedArray<sema::Function> &out) const
 {
     size_t first = out.size();
-    for (EntityIndex overload : overloads_of(e)) {
+    for (sema::Declared overload : overloads_of(index_of(e))) {
         /* a class's copy of a base's function stands for it, and a copy of
            a copy (a class template's specialization of its pattern's) too:
            the function at the end of the chain, which is the one defined
            (V8's TracedReference<T>::Reset() chose a copy: a symbol nothing
            defined, called at address 0) */
-        e = overload;
-        while (entity_table[e].details().using_shadow_of)
-            e = entity_table[e].details().using_shadow_of;
+        sema::Declared current = overload;
+        while (entity_table[current].details().using_shadow_of)
+            current =
+                declared_of(entity_table[current].details().using_shadow_of);
         bool seen = false;
-        for (EntityIndex other : out)
-            if (other == e)
+        for (sema::Function other : out)
+            if (other == current)
                 seen = true;
         /* [namespace.udecl]/15 (C++20 /14): "When a using-declarator brings
            declarations from a base class into a derived class, member
@@ -581,7 +584,7 @@ void SemanticAnalysis::overload_set(EntityIndex e,
            ends with the base's functions its using-declaration introduced,
            after the class's own, and one of them with the signature of a
            function before it in the chain is hidden */
-        const Entity &x = entity_table[e];
+        const Entity &x = entity_table[current];
         if (x.kind == Entity::Kind::Function &&
             entity_table[x.enclosing].kind == Entity::Kind::ClassType)
             for (size_t i = first; i < out.size() && !seen; i++) {
@@ -594,7 +597,7 @@ void SemanticAnalysis::overload_set(EntityIndex e,
                     seen = true;
             }
         if (!seen)
-            out.append(e);
+            out.append(function_of(current));
     }
 }
 
@@ -614,7 +617,7 @@ AnalysisResult SemanticAnalysis::best_viable_function(
     const OwnedArray<ExpressionMeaning> &arguments, size_t &chosen,
     Optional<bool &> none_viable, bool user_defined,
     Optional<const OwnedArray<SyntaxElement> &> written_arguments,
-    EntityIndex list_class)
+    Optional<sema::Class> list_class)
 {
     /* (ranking asks whether classes are complete: no requirement) */
     return with_value(querying, querying + 1, [&] {
@@ -630,7 +633,7 @@ AnalysisResult SemanticAnalysis::ranked_function(
     const OwnedArray<ExpressionMeaning> &arguments, size_t &chosen,
     Optional<bool &> none_viable, bool user_defined,
     Optional<const OwnedArray<SyntaxElement> &> written_arguments,
-    EntityIndex list_class)
+    Optional<sema::Class> list_class)
 {
     size_t n = arguments.size();
     /* each candidate's conversion sequences: the implicit object
@@ -650,11 +653,13 @@ AnalysisResult SemanticAnalysis::ranked_function(
             first = 1;
         size_t defaults = 0;
         if (c.function)
-            defaults = visible_default_arguments(c.function);
+            defaults =
+                visible_default_arguments(function_of(c.function.value()));
         /* default arguments that are not known: the candidate is taken to
            have them until an argument given rules it out */
         bool assumed =
-            c.function && defaults_unknown_here(c.function) &&
+            c.function &&
+            defaults_unknown_here(function_of(c.function.value())) &&
             n < count + first &&
             !(entity_table[c.function].details().unknown_defaults_through &&
               n >= first + entity_table[c.function]
@@ -673,7 +678,8 @@ AnalysisResult SemanticAnalysis::ranked_function(
            parameters following the mth have default arguments." */
         if (n < first || n - first + defaults < count ||
             (n - first > count && !f.variadic) ||
-            (c.function && constraint_unsatisfied_now(c.function)))
+            (c.function &&
+             constraint_unsatisfied_now(function_of(c.function.value()))))
             v = Viability::NotViable;
         if (at && at == address_of_set_call && c.function &&
             entity_table[c.function].nonstatic_member)
@@ -682,7 +688,8 @@ AnalysisResult SemanticAnalysis::ranked_function(
         s.kind = Sequence::Form::Standard;
         s.any_object = true;
         if (object && c.function && v == Viability::Viable)
-            s = object_sequence(object.value(), c.function);
+            s = object_sequence(object.value(),
+                                function_of(c.function.value()));
         ics.append(s);
         size_t base = ics.size();
         ics.extend(n);
@@ -699,7 +706,7 @@ AnalysisResult SemanticAnalysis::ranked_function(
                 a.kind = Sequence::Form::Bad;
             } else if (i < first) {
                 /* [over.match.funcs]/5: the implied object argument */
-                a = object_sequence(argument, c.function);
+                a = object_sequence(argument, function_of(c.function.value()));
             } else if (i - first < count) {
                 /* [over.match.viable]/3: "for F to be a viable function,
                    there shall exist for each argument an implicit
@@ -714,9 +721,7 @@ AnalysisResult SemanticAnalysis::ranked_function(
                     /* (an array's cv-qualifiers are its elements',
                        [basic.type.qualifier]/3) */
                     QualifiedType referred = tr.operand;
-                    while (type_table[referred.unqualified()].kind ==
-                           Type::Kind::Array)
-                        referred = type_table[referred.unqualified()].operand;
+                    referred = element_type(referred);
                     if (tr.kind == Type::Kind::RvalueReference ||
                         (tr.kind == Type::Kind::LvalueReference &&
                          referred.cv().has(cv_const)))
@@ -729,8 +734,7 @@ AnalysisResult SemanticAnalysis::ranked_function(
                                          .entity]
                             .details()
                             .size &&
-                        !is_aggregate(
-                            type_table[list_target.unqualified()].entity)) {
+                        !is_aggregate(class_of(list_target))) {
                         /* [over.ics.list]/2 (C++20): "If the initializer
                            list is a designated-initializer-list, a
                            conversion is only possible if the parameter has
@@ -740,9 +744,9 @@ AnalysisResult SemanticAnalysis::ranked_function(
                                type_table[list_target.unqualified()].kind ==
                                    Type::Kind::ClassType &&
                                type_table[list_target.unqualified()].entity ==
-                                   list_class &&
+                                   index_of(list_class) &&
                                !list_is_identity(written_arguments.value()[k],
-                                                 list_class)) {
+                                                 list_class.value())) {
                         /* [over.best.ics]/4: "user-defined conversion
                            sequences are not considered" for this
                            parameter, of a copy or move constructor */
@@ -768,7 +772,9 @@ AnalysisResult SemanticAnalysis::ranked_function(
                                          packs) == AnalysisResult::WellFormed &&
                             !list_is_identity(
                                 written_arguments.value()[k],
-                                type_table[list_target.unqualified()].entity))
+                                declared_of(
+                                    type_table[list_target.unqualified()]
+                                        .entity)))
                             elements = list_elements_sequence(
                                 clauses, packs, element, true, argument);
                         SubstitutionMark mark = mark_substitution();
@@ -800,8 +806,7 @@ AnalysisResult SemanticAnalysis::ranked_function(
                                 tr.kind == Type::Kind::LvalueReference ||
                                 tr.kind == Type::Kind::RvalueReference;
                             bool bound_to_element = false;
-                            EntityIndex to_class =
-                                type_table[list_target.unqualified()].entity;
+                            const sema::Class to_class = class_of(list_target);
                             if (list_is_identity(written_arguments.value()[k],
                                                  to_class)) {
                                 /* [over.ics.list]/2: "the one required to
@@ -885,7 +890,7 @@ AnalysisResult SemanticAnalysis::ranked_function(
                         }
                     }
                 } else if (argument.overload_name) {
-                    a = overload_set_sequence(argument, target);
+                    a = overload_set_sequence(argument, target, user_defined);
                 } else if (c.builtin ==
                                OverloadCandidate::Builtin::ContextualBool &&
                            class_operand(argument)) {
@@ -919,8 +924,8 @@ AnalysisResult SemanticAnalysis::ranked_function(
         }
         if (v == Viability::Viable && c.function && !c.template_index &&
             entity_table[c.function].gnu_flags.has(GnuFlag::EnableIf)) {
-            ConditionAnswer answer =
-                enable_if_answer(at, c.function, c.type, arguments);
+            ConditionAnswer answer = enable_if_answer(
+                at, function_of(c.function.value()), c.type, arguments);
             if (answer == ConditionAnswer::Fails)
                 v = Viability::NotViable;
             else if (answer == ConditionAnswer::Unknown &&
@@ -987,14 +992,15 @@ AnalysisResult SemanticAnalysis::ranked_function(
            user-defined conversion: clang does not take that one,
            pr28050) */
         auto converting_copy = [&](size_t f) {
-            EntityIndex k = candidates[f].function;
+            const Optional<sema::Function> k = candidates[f].function;
             /* (slot 0 is the object's: the source is the first argument) */
             if (!k || width < 2 ||
                 at_best(f, 1).kind != Sequence::Form::UserDefined)
                 return false;
-            return entity_table[k].special ==
+            return entity_table[k.value()].special ==
                        Entity::SpecialMember::Constructor &&
-                   copy_or_move_constructor(entity_table[k].enclosing, k);
+                   copy_or_move_constructor(
+                       entity_table[k.value()].enclosing.to_class(), k.value());
         };
         if (writing1 != writing2 && !cxx03 && !converting_copy(f1) &&
             !converting_copy(f2))
@@ -1045,8 +1051,10 @@ AnalysisResult SemanticAnalysis::ranked_function(
             return !made_x && !x.template_index;
         if (made_x && made_y)
             return conversion_template_order(
-                       instantiations[made_x].template_entity,
-                       instantiations[made_y].template_entity) > 0;
+                       template_name_of(
+                           index_of(instantiations[made_x].template_entity)),
+                       template_name_of(index_of(
+                           instantiations[made_y].template_entity))) > 0;
         /* (2.4) "F1 is not a function template specialization and F2 is a
            function template specialization"; (2.5) "F1 and F2 are
            function template specializations, and the function template
@@ -1133,7 +1141,7 @@ AnalysisResult SemanticAnalysis::ranked_function(
         if (x.function && y.function &&
             !entity_table[x.function].gnu_flags.has(GnuFlag::Overloadable) &&
             entity_table[y.function].gnu_flags.has(GnuFlag::Overloadable) &&
-            type_table[entity_table[x.function].type.unqualified()].variadic)
+            signature(x.function.value()).variadic())
             return true;
         /* (2.6) "F1 is a constructor for a class D, F2 is a constructor
            for a base class B of D, and for all arguments the corresponding
@@ -1163,18 +1171,14 @@ AnalysisResult SemanticAnalysis::ranked_function(
               entity_table[x.function].enclosing ==
                   entity_table[y.function].enclosing) ||
              (y.template_index &&
-              derived_from(entity_table[x.function].enclosing,
-                           entity_table[y.function].enclosing)))) {
-            CheckedSpan<const QualifiedType> p1 = type_table.parameters(
-                entity_table[x.function].type.unqualified());
-            CheckedSpan<const QualifiedType> p2 = type_table.parameters(
-                entity_table[y.function].type.unqualified());
-            size_t count1 =
-                type_table[entity_table[x.function].type.unqualified()]
-                    .parameter_count;
-            size_t count2 =
-                type_table[entity_table[y.function].type.unqualified()]
-                    .parameter_count;
+              derived_from(entity_table[x.function].enclosing.to_class(),
+                           entity_table[y.function].enclosing.to_class())))) {
+            CheckedSpan<const QualifiedType> p1 =
+                signature(x.function.value()).parameters();
+            CheckedSpan<const QualifiedType> p2 =
+                signature(y.function.value()).parameters();
+            size_t count1 = signature(x.function.value()).parameter_count();
+            size_t count2 = signature(y.function.value()).parameter_count();
             bool same = true;
             for (size_t i = 0; i < n && same; i++)
                 if (i >= count1 || i >= count2 ||
@@ -1191,7 +1195,8 @@ AnalysisResult SemanticAnalysis::ranked_function(
         if (x.function && y.function && !x.template_index &&
             !y.template_index && entity_table[x.function].trailing_requires &&
             (!entity_table[y.function].trailing_requires ||
-             member_constraint_order(x.function, y.function) > 0) &&
+             member_constraint_order(function_of(x.function.value()),
+                                     function_of(y.function.value())) > 0) &&
             /* ([impl.clang]: the object parameter's qualifiers aside) */
             entity_table[x.function].nonstatic_member ==
                 entity_table[y.function].nonstatic_member) {
@@ -1243,10 +1248,75 @@ AnalysisResult SemanticAnalysis::ranked_function(
             none_viable.value() = true;
             return AnalysisResult::WellFormed;
         }
-        return ill_formed(at,
-                          "overload resolution fails when there is no viable "
-                          "function, and the invocation is ill-formed",
-                          "over.match");
+        OwnedBuffer rule;
+        auto add = [&](const char *text) {
+            common::buffer_append(rule.get(), text, strlen(text));
+        };
+        add("overload resolution fails when there is no viable function");
+        for (const OverloadCandidate &c : candidates)
+            if (c.function && entity_table[c.function].name) {
+                add(" for '");
+                spell_name(entity_table[c.function].name, rule);
+                add("'");
+                break;
+            }
+        add(", and the invocation is ill-formed");
+        common::buffer_append(rule.get(), "", 1);
+        AnalysisResult failed = ill_formed(at, rule.data(), "over.match");
+        /* a candidate's note: the first argument it cannot take */
+        for (size_t i = 0; i < candidates.size(); i++) {
+            const OverloadCandidate &c = candidates[i];
+            if (!c.function)
+                continue;
+            /* an implicit member has no declaration: its class's */
+            TokenIndex declared =
+                declaring_token(declared_of(c.function.value()));
+            if (!declared && !entity_table[c.function].enclosing.is_global())
+                declared = declaring_token(
+                    declared_of(entity_table[c.function].enclosing));
+            SourceLocation here = tokens.location(declared);
+            if (constraint_unsatisfied_now(function_of(c.function.value()))) {
+                diagnostics.issue(DiagnosticId::SemaCandidateConstraints, here);
+                continue;
+            }
+            size_t count = type_table[c.type.unqualified()].parameter_count;
+            size_t first = 0;
+            if (c.member)
+                first = 1;
+            /* as the viability check: visible default arguments count */
+            size_t defaults =
+                visible_default_arguments(function_of(c.function.value()));
+            bool too_many =
+                n - first > count && !type_table[c.type.unqualified()].variadic;
+            if (too_many || n - first + defaults < count) {
+                diagnostics.issue(DiagnosticId::SemaCandidateArity, here)
+                    << static_cast<int64_t>(count)
+                    << static_cast<int64_t>(n - first);
+                continue;
+            }
+            size_t bad = n;
+            for (size_t k = first; k < n && k - first < count; k++)
+                if (ics[i * width + 1 + k].kind == Sequence::Form::Bad) {
+                    bad = k;
+                    break;
+                }
+            if (bad == n) {
+                diagnostics.issue(DiagnosticId::SemaCandidate, here);
+                continue;
+            }
+            size_t k = bad;
+            if (c.reversed)
+                k = n - 1 - bad;
+            OwnedBuffer from, to;
+            spell_type_name(arguments[k].type, from);
+            spell_type_name(
+                type_table.parameters(c.type.unqualified())[bad - first], to);
+            diagnostics.issue(DiagnosticId::SemaCandidateConversion, here)
+                    .text(from.data(), from.size())
+                    .text(to.data(), to.size())
+                << static_cast<int64_t>(bad - first + 1);
+        }
+        return failed;
     }
     /* default arguments that are not known matter only where such a
        candidate is chosen, or is not worse than the one chosen */
@@ -1293,25 +1363,23 @@ AnalysisResult SemanticAnalysis::ranked_function(
         /* the specializations take the same parameter types, so every
            argument's conversion sequence is the same: nothing else in
            [over.match.best]/2 can separate them */
-        const Type &tx =
-            type_table[entity_table[x.function].type.unqualified()];
-        const Type &ty =
-            type_table[entity_table[y.function].type.unqualified()];
+        const sema::FunctionType tx = signature(x.function.value());
+        const sema::FunctionType ty = signature(y.function.value());
         /* ([temp.func.order]/3.1: a parameter the call has no argument for
            takes no part, its default argument or pack element aside) */
         size_t given = n - (x.member && y.member);
-        if (tx.parameter_count != ty.parameter_count &&
-            (tx.parameter_count < given || ty.parameter_count < given ||
-             tx.variadic || ty.variadic))
+        if (tx.parameter_count() != ty.parameter_count() &&
+            (tx.parameter_count() < given || ty.parameter_count() < given ||
+             tx.variadic() || ty.variadic()))
             return false;
-        uint32_t compared = tx.parameter_count;
-        common::keep_min(compared, ty.parameter_count);
+        uint32_t compared = tx.parameter_count();
+        common::keep_min(compared, ty.parameter_count());
         if (compared > given)
             compared = static_cast<uint32_t>(given);
         CheckedSpan<const QualifiedType> px =
-            type_table.parameters(entity_table[x.function].type.unqualified());
+            signature(x.function.value()).parameters();
         CheckedSpan<const QualifiedType> py =
-            type_table.parameters(entity_table[y.function].type.unqualified());
+            signature(y.function.value()).parameters();
         if (!substituting || order_unknown) {
             for (uint32_t k = 0; k < compared; k++)
                 if (px[k] != py[k])
@@ -1365,7 +1433,7 @@ AnalysisResult SemanticAnalysis::ranked_function(
         bool member_against_free = false;
         if (candidates[w].function && candidates[i].function) {
             auto member = [&](size_t k) {
-                EntityIndex in = entity_table[candidates[k].function].enclosing;
+                sema::Scope in = entity_table[candidates[k].function].enclosing;
                 return entity_table[in].kind == Entity::Kind::ClassType;
             };
             member_against_free =

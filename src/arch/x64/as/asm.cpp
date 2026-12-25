@@ -5,6 +5,7 @@
  * assembler relaxes (as/variable-items.cpp: as_variable_item_branch_add).
  */
 #include <array>
+#include <string_view>
 #include "x64as.h"
 #include "common/bytes.h"
 #include "common/span.h"
@@ -577,6 +578,18 @@ VPRIV int fits32(int64_t v)
     return v >= INT32_MIN && v <= INT32_MAX;
 }
 
+/* whether an immediate is one its field holds: a byte of a wider operation is
+ * written signed or unsigned, 4 bytes of a 64-bit one are sign-extended.  An
+ * operation's own size takes any value (x64_imm cuts it there), as MC. */
+static bool x64_immediate_fits(const as::Context *a, const as::XForm *f)
+{
+    if (f->isz == 1 && a->x64_operand_size != 1)
+        return f->imm >= -128 && f->imm <= 255;
+    if (f->isz == 4 && a->x64_operand_size != 4)
+        return as::fits32(f->imm);
+    return true;
+}
+
 /* a constant Val (no symbol): its value */
 VPRIV int isconst(as::Context *a, as::Value *v, int64_t *c)
 {
@@ -753,10 +766,12 @@ VPRIV int x64_emit(as::Context *a, as::XForm *f)
     int rex = 0x40 | (f->w ? 8 : 0) | (f->reg & 8 ? 4 : 0) |
               (f->oreg && (f->oreg - 1) & 8 ? 1 : 0);
     int seg;
+    if (f->isz && !f->immsym && !x64_immediate_fits(a, f))
+        return as::error_report(a, "invalid operand for instruction");
     if (rm && rm->kind != as::XkReg) {
         seg = static_cast<int>(rm->seg);
     } else {
-        seg = 0;
+        seg = f->segment;
     }
     uint8_t modrm = 0, sib = 0;
     int dispsz = 0, ripfix = 0;
@@ -779,6 +794,12 @@ VPRIV int x64_emit(as::Context *a, as::XForm *f)
                 disp = rm->v.c;
             }
         }
+        /* (a 32-bit address wraps; an absolute one is taken at 32 bits, MC) */
+        if (!rm->addr32 && (base >= 0 || index >= 0) && !as::fits32(disp))
+            return as::error_report(a,
+                                    "displacement %lld is not within "
+                                    "[-2147483648, 2147483647]",
+                                    static_cast<long long>(disp));
         if (base == 16) { /* rip-relative */
             modrm = static_cast<uint8_t>((f->reg & 7) << 3 | 5);
             dispsz = 4, ripfix = 1;
@@ -1516,6 +1537,10 @@ static int x64_vex_derive(as::Context *a, char *mn, as::XOp *o, int nops)
 static bool x64_needs_evex(const char *mn, common::VspanRange<const as::XOp> o)
 {
     static const auto evex_only = std::to_array<const char *const>({
+        "vcvtudq2pd",
+        "vcvtudq2ps",
+        "vcvttpd2udq",
+        "vcvttps2udq",
         "vpternlogd",
         "vpternlogq",
         "vpandd",
@@ -1595,8 +1620,76 @@ static bool x64_needs_evex(const char *mn, common::VspanRange<const as::XOp> o)
     return false;
 }
 
+/* MC's aliases vcmp{eq,lt,...,true_us}{ps,pd,ss,sd}: vcmp{ps,pd,ss,sd} with
+   the predicate, by its number in the SDM's table, as the immediate; X64Next
+   for a mnemonic that is none of these */
+static int x64_float_compare_alias(as::Context *a, const char *mn, as::XOp *o,
+                                   int nops)
+{
+    static const auto predicates = std::to_array<const char *const>(
+        {"eq",     "lt",     "le",    "unord",  "neq",    "nlt",     "nle",
+         "ord",    "eq_uq",  "nge",   "ngt",    "false",  "neq_oq",  "ge",
+         "gt",     "true",   "eq_os", "lt_oq",  "le_oq",  "unord_s", "neq_us",
+         "nlt_uq", "nle_uq", "ord_s", "eq_us",  "nge_uq", "ngt_uq",  "false_os",
+         "neq_os", "ge_oq",  "gt_oq", "true_us"});
+    const size_t n = strlen(mn);
+    /* (its operands are vcmpps's without the immediate) */
+    if (nops != 3 || o[0].kind == as::XkImm || strncmp(mn, "vcmp", 4) || n <= 6)
+        return as::X64Next;
+    const char *element = mn + n - 2;
+    if ((element[0] != 'p' && element[0] != 's') ||
+        (element[1] != 's' && element[1] != 'd'))
+        return as::X64Next;
+    for (size_t p = 0; p < predicates.size(); p++) {
+        if (strlen(predicates[p]) != n - 6 ||
+            memcmp(mn + 4, predicates[p], n - 6))
+            continue;
+        std::array<char, 7> name = {'v',        'c',        'm', 'p',
+                                    element[0], element[1], 0};
+        std::array<as::XOp, 4> operands = {};
+        operands[0].kind = as::XkImm;
+        operands[0].v.c = static_cast<int64_t>(p);
+        for (size_t i = 0; i < 3; i++)
+            operands[i + 1] = o[i];
+        return x64_insn(a, name.data(), operands.data(), 4);
+    }
+    return as::X64Next;
+}
+
+/* MC's aliases pclmul{l,h}q{l,h}qdq and vpclmul...: (v)pclmulqdq with the
+   quadwords in the immediate, the first operand's in bit 0 and the second's in
+   bit 4 (SDM order: %xmm2 is pclmulqdq %xmm1, %xmm2's first); X64Next for
+   another mnemonic */
+static int x64_carryless_alias(as::Context *a, const char *mn, as::XOp *o,
+                               int nops)
+{
+    std::string_view name = mn;
+    bool vex = name.starts_with('v');
+    if (vex)
+        name.remove_prefix(1);
+    if (name.size() != 12 || !name.starts_with("pclmul") ||
+        !name.ends_with("qdq") || name[7] != 'q' ||
+        (name[6] != 'l' && name[6] != 'h') ||
+        (name[8] != 'l' && name[8] != 'h') || nops != 2 + int{vex} ||
+        o[0].kind == as::XkImm)
+        return as::X64Next;
+    std::array<as::XOp, 4> operands = {};
+    operands[0].kind = as::XkImm;
+    operands[0].v.c = int{name[6] == 'h'} | int{name[8] == 'h'} << 4;
+    for (int i = 0; i < nops; i++)
+        operands[static_cast<size_t>(i + 1)] = o[i];
+    std::array<char, 11> whole = {"vpclmulqdq"};
+    return x64_insn(a, whole.data() + int{!vex}, operands.data(), nops + 1);
+}
+
 int x64_insn(as::Context *a, char *mn, as::XOp *o, int nops)
 {
+    const int carryless = x64_carryless_alias(a, mn, o, nops);
+    if (carryless != as::X64Next)
+        return carryless;
+    const int compared = x64_float_compare_alias(a, mn, o, nops);
+    if (compared != as::X64Next)
+        return compared;
     if (a->dwarf_row_is_pending)
         as::dwarf_line_row_append(a);
     a->x64_operand_size = 0;

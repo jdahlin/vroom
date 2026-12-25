@@ -1,0 +1,46 @@
+sema2-misplaced-specifiers-ill-formed.cpp:5:5: error: 'explicit' can only appear on non-static member functions [dcl.fct.spec]
+    5 |     explicit int a : 3;
+      |     ^
+sema2-misplaced-specifiers-ill-formed.cpp:6:5: error: 'explicit' can only appear on non-static member functions [dcl.fct.spec]
+    6 |     explicit int : 3;
+      |     ^
+sema2-misplaced-specifiers-ill-formed.cpp:7:5: error: an extern member [dcl.stc]
+    7 |     extern int b : 3;
+      |     ^
+sema2-misplaced-specifiers-ill-formed.cpp:8:5: error: 'thread_local' is only allowed on variable declarations [dcl.stc]
+    8 |     thread_local int c : 3;
+      |     ^
+sema2-misplaced-specifiers-ill-formed.cpp:9:5: error: constinit can only be used in variable declarations [dcl.constinit]
+    9 |     constinit int d : 3;
+      |     ^
+sema2-misplaced-specifiers-ill-formed.cpp:12:11: error: 'virtual' can only appear on non-static member functions [dcl.fct.spec]
+   12 | template <virtual int N> struct V {};
+      |           ^
+sema2-misplaced-specifiers-ill-formed.cpp:13:11: error: 'explicit' can only appear on non-static member functions [dcl.fct.spec]
+   13 | template <explicit int N> struct E {};
+      |           ^
+sema2-misplaced-specifiers-ill-formed.cpp:14:11: error: 'friend' used outside of class [class.friend]
+   14 | template <friend int N> struct F {};
+      |           ^
+sema2-misplaced-specifiers-ill-formed.cpp:15:11: error: constinit can only be used in variable declarations [dcl.constinit]
+   15 | template <constinit int N> struct C {};
+      |           ^
+sema2-misplaced-specifiers-ill-formed.cpp:17:20: error: 'virtual' can only appear on non-static member functions [dcl.fct.spec]
+   17 | template <class T> virtual int v = 0;
+      |                    ^
+sema2-misplaced-specifiers-ill-formed.cpp:18:32: error: mutable on a declaration that is not of a data member [dcl.stc]
+   18 | template <class T> mutable int m = 0;
+      |                                ^
+sema2-misplaced-specifiers-ill-formed.cpp:19:25: error: a reference without an initializer [dcl.ref]
+   19 | template <class T> int &r;
+      |                         ^
+sema2-misplaced-specifiers-ill-formed.cpp:21:20: error: 'virtual' can only appear on non-static member functions [dcl.fct.spec]
+   21 | template <class T> virtual void f();
+      |                    ^
+sema2-misplaced-specifiers-ill-formed.cpp:22:20: error: constinit can only be used in variable declarations [dcl.constinit]
+   22 | template <class T> constinit void g();
+      |                    ^
+sema2-misplaced-specifiers-ill-formed.cpp:25:12: error: constinit can only be used in variable declarations [dcl.constinit]
+   25 |     friend constinit void h();
+      |            ^
+15 errors generated.

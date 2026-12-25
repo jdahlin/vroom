@@ -1,0 +1,12 @@
+vtest-expect exit=0
+p 8 4
+l 3 8
+plus 8 0
+in 6 0
+run0 6 0
+q 2 8
+g 15 0
+c 0 0
+nn 0 0
+n 2 0
+k 9 0

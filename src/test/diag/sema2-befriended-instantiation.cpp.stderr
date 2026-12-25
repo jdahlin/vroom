@@ -1,0 +1,19 @@
+sema2-befriended-instantiation.cpp:13:44: error: 'n' is a private member of 'X' [class.access]
+    9 |     int n;
+      |         - implicitly declared private here
+  ...
+   13 | template <class T> int k(T *) { return X().n; }
+      |                                            ^
+sema2-befriended-instantiation.cpp:9:9: note: implicitly declared private here
+sema2-befriended-instantiation.cpp:12:42: error: 'n' is a private member of 'X' [class.access]
+    9 |     int n;
+      |         - implicitly declared private here
+  ...
+   12 | template <class T> int h(T) { return X().n; }
+      |                                          ^
+   13 | template <class T> int k(T *) { return X().n; }
+   14 | template int h(int);
+      |              - in instantiation of function template specialization 'h' requested here
+sema2-befriended-instantiation.cpp:9:9: note: implicitly declared private here
+sema2-befriended-instantiation.cpp:14:14: note: in instantiation of function template specialization 'h' requested here
+2 errors generated.

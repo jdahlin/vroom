@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [temp.class.spec.match]/2: a partial specialization matches only if the
    deduced arguments satisfy its requires-clause; [temp.class.spec]/9
    Example 1's #2: the primary's own arguments, more constrained than the

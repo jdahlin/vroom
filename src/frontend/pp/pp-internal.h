@@ -135,6 +135,7 @@ enum {
     PpBuiltinIncludeLevel,
     PpBuiltinFltEvalMethod,
     PpBuiltinPragma,
+    PpBuiltinMicrosoftPragma,
     PpBuiltinHasAttribute,
     PpBuiltinHasBuiltin,
     PpBuiltinHasFeature,
@@ -169,11 +170,11 @@ struct Macro {
     const lex::Token *
         parameter_list; /* function-like: "(" ... ")" (plist[0, nplist)), for -dM */
     const char *source;
-    const uint8_t
+    const uint32_t
         *parameter_indices; /* per body token: parameter index + 1, or 0 */
     uint32_t body_count, name;
     uint32_t hash; /* pp_macro_canonical_get */
-    uint16_t parameter_count, parameter_list_count;
+    uint32_t parameter_count, parameter_list_count;
     uint8_t kind, flags, builtin;
 };
 
@@ -243,6 +244,7 @@ struct FileEntry {
         diagnostic_state; /* the #pragma diagnostic state where it was entered (pdnode index) */
     const char *
         comment_position; /* -C: its comments before here are printed or dropped (NULL: none yet) */
+    uint8_t hidden; /* a shared prefix's, not yet included by the unit */
 };
 
 inline constexpr auto PP_CONTEXT_MAX = 1u << 15;
@@ -307,9 +309,16 @@ inline MacroEntry MacroEntry::defined_only()
 namespace pp
 {
 
-/* -pedantic warnings on hot paths (__COUNTER__, every #define of a variadic macro): their
+/* warnings on hot paths (__COUNTER__, every #define of a variadic macro, -Wundef): their
    command-line state, once per TU, so the common case (off, no pragmas) is one test */
-enum { PpWarningC2y, PpWarningVariadicMacro, PpWarningCount };
+enum {
+    PpWarningC2y,
+    PpWarningVariadicMacro,
+    PpWarningKeywordMacro,
+    PpWarningUndef,
+    PpWarningUnusedMacros,
+    PpWarningCount
+};
 
 struct Recording {
     int on; /* n > 0 */
@@ -344,11 +353,15 @@ struct Recording {
     size_t spelling_bytes;
 };
 
+enum class LineMarkSystem : uint8_t { None, System, User };
 struct LineMark {                 /* #line / GNU line markers */
     uint32_t file, offset;        /* in fent fe, from byte offset off on */
     uint32_t physical_line, line; /* physical line pline is line */
     const char *name;             /* presumed file name, or NULL */
     uint32_t name_length;
+    /* a line marker with a file name: its lines are a system header's (flag 3)
+       or not; None: as before it (#line) */
+    pp::LineMarkSystem system;
 };
 
 struct DiagnosticNode {
@@ -358,9 +371,47 @@ struct DiagnosticNode {
 };
 
 struct MacroDefineRecord;
+/* -Wunused-macros: a macro of the main file that nothing has used yet */
+struct UnusedMacro {
+    uint32_t id, loc;
+};
+/* pp::prefix_track's records: what the prefix includes and defines where.
+   The lists are linked through index + 1, 0 their end. */
+struct PrefixLink {
+    uint32_t item, next; /* an edge's included file, or a macro's name */
+};
+struct PrefixFile {
+    const lex::File *file;
+    const char *path;
+    uint32_t includes, macros; /* PrefixLink lists */
+    uint8_t system, hidden;
+};
+struct PrefixState {
+    pp::PrefixFile *files;
+    pp::PrefixLink *links;
+    uint32_t file_count, file_capacity, link_count, link_capacity;
+    uint32_t last_file; /* the one found last */
+    bool hiding;
+    uint64_t *hidden_macros; /* a bit per identifier below hidden_ids */
+    uint32_t hidden_ids;
+    uint32_t first_macro; /* the first hidden macro used, 0: none */
+};
 struct Context {
+    pp::PrefixState *prefix;  /* null: no shared prefix */
+    port::JobRegion *regions; /* pp_open's, pp_close's */
     pp::MacroEntry *macro_directory[PP_MACRO_DIRECTORY_SIZE];
     const pp::Opts *options;
+    uint32_t main_file_index; /* files[] of the main file (main_enter) */
+    pp::UnusedMacro *unused_macros;
+    uint32_t unused_macro_count, unused_macro_capacity;
+    /* C++20: identifiers that are no macro have more to
+       do (identifier_hooks_run); one test for C */
+    bool identifier_hooks;
+    /* cxx_token_next's look ahead */
+    pp::Ptok cxx_ahead;
+    bool cxx_has_ahead;
+    uint32_t cxx_expansion, cxx_ahead_expansion; /* of the last token read */
+    uint32_t cxx_spelling_file; /* the file entry that spelled the last one */
     pp::PpContext *contexts;
     int context_depth, file_context_count;
     common::Arena permanent_region, temporary_region;
@@ -434,7 +485,8 @@ struct Context {
         diagnostic_track; /* VCC_TRACK_DIAG: vcc's call site after each diagnostic */
     bool
         diagnostic_finished; /* diag_finish ran (JSON flushed, SARIF written) */
-    bool diagnostic_fatal_returns; /* (diag_fatal_returns) */
+    bool diagnostic_fatal_returns;       /* (diag_fatal_returns) */
+    const char *diagnostic_closing_note; /* (diag_closing_note) */
     pp::DiagRecord *
         diagnostic_pending_structured; /* -fdiagnostics-format=json: the record not yet written */
     pp::DiagRecord *
@@ -524,6 +576,12 @@ VPRIV void diag_pragma_file_end(pp::Context *p, uint32_t fe);
 
 VPRIV void diag_warning_cache_fill(pp::Context *p);
 
+/* macro.cpp: called while unused_macro_count is not 0 */
+VPRIV void unused_macro_used(pp::Context *p, uint32_t id);
+/* id's definition ends (#undef, another #define): warn if nothing used it */
+VPRIV void unused_macro_end(pp::Context *p, uint32_t id);
+VPRIV void unused_macros_report(pp::Context *p);
+
 /* false: warning k cannot be reported in this TU (off on the command line, no pragmas) */
 static inline bool warning_is_possible(pp::Context *p, int k)
 {
@@ -539,11 +597,22 @@ struct IfValue {
     bool u;
 };
 
+/* cxx-token.cpp: whether `suffix`, touching a literal of `kind`, is that
+   literal's ud-suffix in language mode `cxx` ([lex.ext]) */
+bool literal_suffix(int cxx, int kind, const char *suffix, size_t n);
+/* ... and whether the identifier t, just read, is one, so no macro's name */
+bool literal_suffix_touches(const pp::Context *p, const pp::Ptok *t);
+/* cxx-token.cpp: whether `s`, a literal of `kind` with what ## put after it,
+   is one user-defined literal ([cpp.concat]/3, [lex.ext]) */
+bool pasted_literal(int cxx, int kind, const char *s, size_t n);
+
 /* ---------------- across files ---------------- */
 /* translation-unit.c */
 VPRIV void *address_space_reserve(size_t n);
 static inline int unsigned_format(char *b, unsigned long long v);
 /* next-token.c */
+VPRIV bool token_spelling_equals(const lex::File *f, const lex::Token *v,
+                                 const char *s);
 VPRIV void header_cache_mode_set(pp::Context *p, int mode);
 /* file.c */
 extern std::atomic<size_t> shared_region_used;
@@ -578,6 +647,8 @@ VPRIV void output_reserve(pp::Context *p, size_t n);
 static inline void output_append(pp::Context *p, const char *s, size_t n);
 static inline void output_append_character(pp::Context *p, char ch);
 /* diag/: locations, diagnostics and their rendering; pp_directive_extra_token_warn is directive.c's */
+/* macro-keyword.cpp: -Wkeyword-macro of the C++ macro `m` defined at `loc` */
+VPRIV void macro_keyword_warn(pp::Context *p, const pp::Macro *m, uint32_t loc);
 VPRIV uint32_t location_line(const pp::Context *p, uint32_t loc);
 VPRIV const char *location_presumed_name(const pp::Context *p, uint32_t fe,
                                          uint32_t loc, uint32_t *len);
@@ -688,10 +759,18 @@ static inline pp::MacroEntry macro_read(pp::Context *p, uint32_t id);
 static inline bool macro_is_defined(pp::Context *p, uint32_t id);
 static inline bool macro_guard_is_defined(pp::Context *p, uint32_t id);
 VPRIV void macro_define_record(pp::Context *p, uint32_t id, const pp::Macro *m);
+/* translation-unit.cpp: a shared prefix's records, while p->prefix is set */
+VPRIV void prefix_included(pp::Context *p, const lex::File *from,
+                           const lex::File *to, const char *path, uint8_t sys);
+VPRIV void prefix_macro_defined(pp::Context *p, uint32_t id);
+VPRIV void prefix_macro_used(pp::Context *p, uint32_t id);
 /* header-cache-statistics.c */
 extern pp::HeaderCacheStatisticsCounters header_cache_statistics;
 /* header-cache-key.c */
 extern size_t header_cache_memory_limit;
+/* clang's __is_target_*(operand): query a pp::PpBuiltinIsTarget* */
+VPRIV int target_query_answer(const pp::Opts *options, int query,
+                              const char *operand);
 VPRIV bool header_cache_signatures_get(const pp::Opts *o, uint32_t *sig,
                                        uint32_t *psig);
 VPRIV pp::HeaderCacheKey *header_cache_key_get(uint32_t sig, const lex::File *f,
@@ -702,6 +781,8 @@ VPRIV pp::HeaderCacheKey *header_cache_key_get(uint32_t sig, const lex::File *f,
 static inline void token_fill_from_lexer(pp::Ptok *t, const lex::Token *v,
                                          const char *src, uint32_t loc);
 const char *token_spell(const pp::Ptok *t, char *buf, size_t *len);
+/* the bytes of a line splice at s[i] (n: the end); 0: none */
+VPRIV size_t splice_length(const char *s, size_t i, size_t n);
 VPRIV char *token_spell_to(char *dst, const pp::Ptok *t);
 static inline char *token_spell_to_padded(char *dst, const pp::Ptok *t);
 static inline void scratch_token_push(pp::Context *p, const pp::Ptok *t);
@@ -748,7 +829,7 @@ VPRIV pp::IfValue number_parse(pp::Context *p, const pp::Ptok *t);
 VPRIV bool if_evaluate(pp::Context *p, const pp::PpContext *fc, uint32_t b,
                        uint32_t e);
 VPRIV bool if_tokens_evaluate(pp::Context *p, const pp::Ptok *t, uint32_t n,
-                              uint64_t *v);
+                              uint64_t *v, bool *negative);
 /* include.c: pstrdup, used by embed.c; embed.c: #embed */
 VPRIV char *string_copy(pp::Context *p, const char *s, size_t n);
 VPRIV void embed_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
@@ -960,6 +1041,8 @@ static inline bool macro_is_defined(pp::Context *p, uint32_t id)
 
     if (p->recording.on) [[unlikely]]
         pp::header_cache_read_record(p, id, e, 1);
+    if (p->unused_macro_count) [[unlikely]]
+        pp::unused_macro_used(p, id);
     return static_cast<bool>(e);
 }
 
@@ -1085,7 +1168,7 @@ static inline VALWAYS_INLINE void token_raw_fast_next(pp::Context *p,
 }
 
 /* the next fully expanded token */
-VPRIV VNOINLINE VCOLD void dollar_split(pp::Context *p, pp::Ptok *t);
+VPRIV void identifier_hooks_run(pp::Context *p, pp::Ptok *t);
 
 static inline VALWAYS_INLINE void token_expanded_next(pp::Context *p,
                                                       pp::Ptok *t)
@@ -1098,12 +1181,15 @@ static inline VALWAYS_INLINE void token_expanded_next(pp::Context *p,
         return;
     e = pp::macro_read_token(p, t, 0);
     if (!e) [[likely]] {
-        if (p->options->asm_mode && t->s[0] == '$') [[unlikely]]
-            pp::dollar_split(p, t);
+        if (p->identifier_hooks) [[unlikely]]
+            pp::identifier_hooks_run(p, t);
         return;
     }
     pp::token_expanded_next_slow(p, t, e);
 }
+
+VPRIV bool alternative_token_macro_name(pp::Context *p, uint32_t id,
+                                        uint32_t loc);
 
 static inline VALWAYS_INLINE void token_next_resetting_temporary(pp::Context *p,
                                                                  pp::Ptok *t)

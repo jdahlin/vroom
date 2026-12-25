@@ -349,7 +349,7 @@ walk_initializer_elements_store_t(CodegenContext *e, const CodegenLvalue *d,
                         walk_bitfield_initialize_t<Target>(e, &el, et, vi);
                         continue;
                     }
-                    el.offset += static_cast<int64_t>(k * es);
+                    codegen_lvalue_advance(&el, k * es);
                     walk_initializer_elements_store_t<Target>(e, &el, et, vi);
                 }
             }
@@ -364,7 +364,7 @@ walk_initializer_elements_store_t(CodegenContext *e, const CodegenLvalue *d,
 
                 if ((x->aux == 2 && i != x->a) || !v[i])
                     continue;
-                el.offset += static_cast<int64_t>(f->off / 8);
+                codegen_lvalue_advance(&el, f->off / 8);
                 if (f->bitfield) {
                     if (walk_initializer_is_zero_t<Target>(c, v[i]))
                         continue;
@@ -670,49 +670,6 @@ static void walk_declaration_emit_t(CodegenContext *e, const cc::Node *x)
         }
     }
     e->walk_state->constant_p_generations[s] = 0;
-    if (x->b && !(y->flags & cc::AstSymbolFlagAddressTaken) &&
-        !(e->unit->symbol_flags[s] &
-          (CodegenSymbolWritten | CodegenSymbolConstantWritten)) &&
-        codegen_type_is_vector(c, y->ty)) {
-        uint32_t vec_init = x->b;
-        while (vec_init && (N(vec_init)->op == cc::AstNodeCast ||
-                            N(vec_init)->op == cc::AstNodeCompoundLiteral))
-            vec_init = N(vec_init)->a;
-        if (vec_init && N(vec_init)->op == cc::AstNodeInitializer &&
-            N(vec_init)->c > 0) {
-            const cc::Node *in = N(vec_init);
-            const uint32_t *items = &c->lists[in->b];
-            uint64_t covered = 0;
-            bool ok = true;
-            if (in->aux == 1) {
-                for (uint32_t ti = 0; ti < in->c; ti++) {
-                    uint32_t lo = items[ti * 3], hi = items[ti * 3 + 1],
-                             val = items[ti * 3 + 2];
-                    cc::Value v;
-                    if (!cc::eval(c, val, &v) || v.kind != cc::CcValueInteger ||
-                        v.i != -1) {
-                        ok = false;
-                        break;
-                    }
-                    covered += static_cast<uint64_t>(hi - lo + 1);
-                }
-            } else {
-                for (uint32_t ti = 0; ti < in->c; ti++) {
-                    cc::Value v;
-                    if (!cc::eval(c, items[ti], &v) ||
-                        v.kind != cc::CcValueInteger || v.i != -1) {
-                        ok = false;
-                        break;
-                    }
-                    covered++;
-                }
-            }
-            uint64_t elem_size = codegen_type_size(c, T(c, y->ty)->base);
-            if (ok && elem_size &&
-                covered * elem_size >= codegen_type_size(c, y->ty))
-                e->walk_state->last_all_ones_vector_sym = s;
-        }
-    }
     if (e->unit->options->opt && x->b &&
         !(e->unit->symbol_flags[s] &
           (CodegenSymbolWritten | CodegenSymbolConstantWritten |
@@ -929,7 +886,7 @@ static void walk_vla_scan_t(CodegenContext *e, uint32_t n, uint32_t *top)
    or a label inside a GNU statement expression. Unknown forms conservatively
    keep the branch; declarations/VLA bounds need their own scope traversal. */
 template <class Target>
-bool walk_branch_entry_check_t(cc::Context *c, uint32_t n)
+bool walk_branch_entry_check_t(cc::Context *c, uint32_t n, bool cases_enter)
 {
     if (!n)
         return false;
@@ -948,20 +905,25 @@ bool walk_branch_entry_check_t(cc::Context *c, uint32_t n)
     case cc::AstNodeContinue:
         return false;
     case cc::AstNodeLabel:
+        return true;
     case cc::AstNodeCase:
     case cc::AstNodeDefault:
-        return true;
+        /* (a case of a switch inside the branch is entered only through that switch) */
+        return cases_enter ||
+               walk_branch_entry_check_t<Target>(c, x->c, cases_enter);
     case cc::AstNodeBlock:
     case cc::AstNodeBuiltin:
         for (uint32_t i = 0; i < x->c; i++)
-            if (walk_branch_entry_check_t<Target>(c, c->lists[x->b + i]))
+            if (walk_branch_entry_check_t<Target>(c, c->lists[x->b + i],
+                                                  cases_enter))
                 return true;
         return false;
     case cc::AstNodeCall:
-        if (walk_branch_entry_check_t<Target>(c, x->a))
+        if (walk_branch_entry_check_t<Target>(c, x->a, cases_enter))
             return true;
         for (uint32_t i = 0; i < x->c; i++)
-            if (walk_branch_entry_check_t<Target>(c, c->lists[x->b + i]))
+            if (walk_branch_entry_check_t<Target>(c, c->lists[x->b + i],
+                                                  cases_enter))
                 return true;
         return false;
     case cc::AstNodeMember:
@@ -977,10 +939,10 @@ bool walk_branch_entry_check_t(cc::Context *c, uint32_t n)
     case cc::AstNodeExpression:
     case cc::AstNodeReturn:
     case cc::AstNodeGotoIndirect:
-        return walk_branch_entry_check_t<Target>(c, x->a);
+        return walk_branch_entry_check_t<Target>(c, x->a, cases_enter);
     case cc::AstNodeCast:
         return (T(c, x->ty)->flags & cc::AstTypeFlagVla) ||
-               walk_branch_entry_check_t<Target>(c, x->a);
+               walk_branch_entry_check_t<Target>(c, x->a, cases_enter);
     case cc::AstNodeIndex:
     case cc::AstNodeBinary:
     case cc::AstNodeLogicalAnd:
@@ -990,23 +952,28 @@ bool walk_branch_entry_check_t(cc::Context *c, uint32_t n)
     case cc::AstNodeComplex:
     case cc::AstNodeWhile:
     case cc::AstNodeDo:
+        return walk_branch_entry_check_t<Target>(c, x->a, cases_enter) ||
+               walk_branch_entry_check_t<Target>(c, x->b, cases_enter);
     case cc::AstNodeSwitch:
-        return walk_branch_entry_check_t<Target>(c, x->a) ||
-               walk_branch_entry_check_t<Target>(c, x->b);
+        return walk_branch_entry_check_t<Target>(c, x->a, cases_enter) ||
+               walk_branch_entry_check_t<Target>(c, x->b, false);
     case cc::AstNodeConditional:
     case cc::AstNodeIf:
-        return walk_branch_entry_check_t<Target>(c, x->a) ||
-               walk_branch_entry_check_t<Target>(c, x->b) ||
-               walk_branch_entry_check_t<Target>(c, x->c);
+        return walk_branch_entry_check_t<Target>(c, x->a, cases_enter) ||
+               walk_branch_entry_check_t<Target>(c, x->b, cases_enter) ||
+               walk_branch_entry_check_t<Target>(c, x->c, cases_enter);
     case cc::AstNodeFor:
-        return walk_branch_entry_check_t<Target>(c, x->a) ||
-               walk_branch_entry_check_t<Target>(c, x->b) ||
-               walk_branch_entry_check_t<Target>(c, c->lists[x->c]) ||
-               walk_branch_entry_check_t<Target>(c, c->lists[x->c + 1]);
+        return walk_branch_entry_check_t<Target>(c, x->a, cases_enter) ||
+               walk_branch_entry_check_t<Target>(c, x->b, cases_enter) ||
+               walk_branch_entry_check_t<Target>(c, c->lists[x->c],
+                                                 cases_enter) ||
+               walk_branch_entry_check_t<Target>(c, c->lists[x->c + 1],
+                                                 cases_enter);
     case cc::AstNodeAsm: {
         const AstAsmStatement *a = &c->asms[x->a];
         for (uint32_t i = 0; i < a->nout + a->nin; i++)
-            if (walk_branch_entry_check_t<Target>(c, a->ops[i].expr))
+            if (walk_branch_entry_check_t<Target>(c, a->ops[i].expr,
+                                                  cases_enter))
                 return true;
         return false;
     }
@@ -1020,7 +987,7 @@ bool walk_branch_entry_check_t(cc::Context *c, uint32_t n)
             return true;
         return y->kind == cc::AstSymbolVariable &&
                y->sc != cc::AstStorageStatic && y->sc != cc::AstStorageExtern &&
-               walk_branch_entry_check_t<Target>(c, x->b);
+               walk_branch_entry_check_t<Target>(c, x->b, cases_enter);
     }
     default:
         return true;
@@ -1749,7 +1716,15 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
                  lbrk = walk_label_new_t<Target>(e);
 
         walk_label_place_t<Target>(e, lhead);
+        e->walk_state->condition_jumped = false;
         walk_condition_emit_t<Target>(e, x->a, false, lbrk);
+        if (e->walk_state->condition_jumped && e->is_reachable &&
+            !(e->unit->node_flags[x->b] & CodegenNodeHasLabel)) {
+            /* while (!(sizeof(*p) <= 8)) qemu_build_not_reached(): false whatever its operands, the body is dead */
+            e->walk_state->condition_jumped = false;
+            walk_label_place_t<Target>(e, lbrk);
+            return;
+        }
         walk_loop_push_t<Target>(e, lbrk, lhead);
         walk_statement_emit_t<Target>(e, x->b);
         state->loop_count--;
@@ -1789,8 +1764,22 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
         else
             walk_statement_emit_t<Target>(e, x->a);
         walk_label_place_t<Target>(e, lhead);
-        if (x->b)
+        if (x->b) {
+            e->walk_state->condition_jumped = false;
             walk_condition_emit_t<Target>(e, x->b, false, lbrk);
+            if (e->walk_state->condition_jumped && e->is_reachable &&
+                !(e->unit->node_flags[body] & CodegenNodeHasLabel) &&
+                !(step && (e->unit->node_flags[step] & CodegenNodeHasLabel))) {
+                /* a condition false whatever its operands: neither the body nor the step runs */
+                e->walk_state->condition_jumped = false;
+                walk_label_place_t<Target>(e, lbrk);
+                if (state->cleanup_count > cmark) {
+                    walk_cleanups_run_t<Target>(e, cmark);
+                    state->cleanup_count = cmark;
+                }
+                return;
+            }
+        }
         walk_loop_push_t<Target>(e, lbrk, lcont);
         walk_statement_emit_t<Target>(e, body);
         state->loop_count--;
@@ -1867,7 +1856,7 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
             if (x->a && KIND(c, call->return_type) != cc::AstTypeVoid) {
                 const cc::Node *result = N(x->a);
                 CodegenLvalue t = {.kind = CodegenLvalueFrame,
-                                   .align = 16,
+                                   .align = call->return_slot_align,
                                    .offset = call->return_slot};
 
                 /* The inline result slot is private until the call finishes. */
@@ -2131,6 +2120,15 @@ bool walk_call_can_inline_t(CodegenContext *e, uint32_t s, uint32_t call)
     if (!(y->flags & cc::AstSymbolFlagDefined) || !y->body ||
         (ft->flags & cc::AstTypeFlagVariadic) || N(y->body)->aux > 64)
         return false;
+    /* (fmin and its like mean the library's function: math-calls computes the call) */
+    if (codegen_math_function(e->unit, c, s))
+        return false;
+    /* #pragma STDC FENV_ACCESS ON holds for a whole VIR function: no copy of such a body in
+       one without it, as LLVM's inliner refuses it (strictfp) */
+    if ((codegen_body_flags(c, s) & cc::AstBodyFlagFenvAccess) &&
+        !(codegen_body_flags(c, e->walk_state->function_symbol) &
+          cc::AstBodyFlagFenvAccess))
+        return false;
     if ((ft->flags & cc::AstTypeFlagNoPrototype) &&
         !codegen::walk_unprototyped_call_fits(c, y, call))
         return false;
@@ -2316,15 +2314,15 @@ CodegenValue walk_call_inline_t(CodegenContext *e, uint32_t n, uint32_t s)
            sizeof call.caller_array_elements),
         call.caller_array_element_count = state->array_element_count;
     codegen_function_prepass_request(e, s);
-    if (KIND(c, call.return_type) != cc::AstTypeVoid)
-        call.return_slot = walk_slot_temporary_t<Target>(
-            e,
-            codegen_type_size(c, call.return_type)
-                ? codegen_type_size(c, call.return_type)
-                : 8,
-            codegen_type_alignment(c, call.return_type) < 8
-                ? 8
-                : codegen_type_alignment(c, call.return_type));
+    if (KIND(c, call.return_type) != cc::AstTypeVoid) {
+        uint64_t size = codegen_type_size(c, call.return_type);
+        if (!size)
+            size = 8;
+        call.return_slot_align =
+            std::max<uint32_t>(codegen_type_alignment(c, call.return_type), 8);
+        call.return_slot =
+            walk_slot_temporary_t<Target>(e, size, call.return_slot_align);
+    }
     /* the arguments in order, each parked (a constant kept), then bound to the parameters: an
 	   argument that inlines the same function again cannot overwrite them */
     {
@@ -2531,7 +2529,7 @@ CodegenValue walk_call_inline_t(CodegenContext *e, uint32_t n, uint32_t s)
         return call.constant;
     {
         CodegenLvalue t = {.kind = CodegenLvalueFrame,
-                           .align = 16,
+                           .align = call.return_slot_align,
                            .offset = call.return_slot};
 
         if (walk_type_is_in_memory_t<Target>(e, call.return_type))
@@ -2600,12 +2598,12 @@ static void walk_function_emit_t(CodegenContext *e, uint32_t s)
     e->is_reachable = true;
     e->has_calls = false;
     e->current_location = y->loc;
-    Target::op_begin(e, s);
     if (VSETJMP(e->bail_jump)) {
         if (pa != pabuf.data())
             free(pa);
         return; /* efatal: the function is not emitted, the error counted */
     }
+    Target::op_begin(e, s);
     if (!pa)
         codegen_fatal_report(e, y->loc, "out of memory");
     if (e->unit->options->sprot) {
@@ -2622,7 +2620,7 @@ static void walk_function_emit_t(CodegenContext *e, uint32_t s)
              !Target::op_i128mem()))
             codegen_fatal_report(e, y->loc,
                                  "x86-64: this return type is not supported "
-                                 "yet (PLAN-x86.md X3)");
+                                 "yet");
     }
     state->return_label = walk_label_new_t<Target>(e);
     Target::op_locals_begin(e, s);
@@ -2643,7 +2641,7 @@ static void walk_function_emit_t(CodegenContext *e, uint32_t s)
              !Target::op_i128mem()))
             codegen_fatal_report(e, c->syms[p].loc,
                                  "x86-64: this parameter type is not supported "
-                                 "yet (PLAN-x86.md X3)");
+                                 "yet");
         if ((ft->flags & cc::AstTypeFlagNoPrototype) && k == cc::AstTypeFloat)
             pt = codegen_type_primitive(
                 cc::AstTypeDouble); /* K&R: received as the caller promoted it */
@@ -2740,7 +2738,8 @@ static void walk_function_emit_t(CodegenContext *e, uint32_t s)
 
 /* for the walker files compiled on their own */
 template bool walk_branch_entry_check_t<VirbuildWalkTarget>(cc::Context *c,
-                                                            uint32_t n);
+                                                            uint32_t n,
+                                                            bool cases_enter);
 template bool walk_call_can_inline_t<VirbuildWalkTarget>(CodegenContext *e,
                                                          uint32_t s,
                                                          uint32_t call);

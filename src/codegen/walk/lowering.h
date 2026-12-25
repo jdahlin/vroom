@@ -14,6 +14,8 @@ VPRIV void virbuild_tkeep(
     int r); /* r in use again (an operation consumed it, the walker still holds it) */
 VPRIV int virbuild_nfree(CodegenContext *e);  /* free temporaries left */
 VPRIV int virbuild_nffree(CodegenContext *e); /* free float temporaries left */
+VPRIV void virbuild_number(CodegenContext *e, CodegenValue *v);
+VPRIV bool virbuild_is_pointer(CodegenContext *e, CodegenValue v);
 VPRIV int virbuild_toreg(
     CodegenContext *e,
     CodegenValue *
@@ -32,12 +34,6 @@ virbuild_copy(CodegenContext *e, int rdst, int rsrc,
               uint64_t n); /* n bytes; the address registers stay live */
 VPRIV void virbuild_zero(CodegenContext *e, int rdst, uint64_t n);
 /* integers: size 4 or 8 (the operation's width); results in a's register */
-VPRIV CodegenValue virbuild_umulhi(
-    CodegenContext *e, CodegenValue a,
-    CodegenValue b); /* high64(a*b), consumes both, returns a register */
-VPRIV CodegenValue virbuild_smulhi(
-    CodegenContext *e, CodegenValue a,
-    CodegenValue b); /* signed high64(a*b), same ownership as umulhi */
 VPRIV CodegenValue virbuild_bin(
     CodegenContext *e, int op, int size, bool sgn, CodegenValue a,
     CodegenValue

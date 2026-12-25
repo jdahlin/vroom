@@ -62,7 +62,7 @@ AnalysisResult SemanticAnalysis::diagnose_if_attribute(SyntaxRef at,
    (function_parameters), as a trial: false where analysis cannot follow */
 bool SemanticAnalysis::analyse_with_parameters(SyntaxRef declaration,
                                                DiagnoseIfCondition &d,
-                                               EntityIndex e,
+                                               sema::Function e,
                                                Optional<uint32_t &> chain)
 {
     if (names_dependent_entity(d.source.first_token(), d.source.end_token()))
@@ -75,19 +75,19 @@ bool SemanticAnalysis::analyse_with_parameters(SyntaxRef declaration,
     {
         DiagnosticsSuppressed hush(diagnostics);
         open_parameter_scope();
-        EntityIndex scope = current_scope;
+        sema::Scope scope = current_scope;
         ExpressionMeaning m;
         r = expression(d.source, m);
         if (r == AnalysisResult::WellFormed)
             r = contextual_bool(declaration, m);
         if (r == AnalysisResult::WellFormed) {
             d.condition = m.node;
-            d.function = e;
+            d.function = function_of(e);
             d.first_parameter = diagnose_if_parameters.size();
             for (const ParameterMeaning &p : function_parameters) {
-                EntityIndex named = {};
+                Optional<sema::Declared> named;
                 if (p.id)
-                    named = entity_table.find(scope, tokens.identifier(p.id));
+                    named = scope.bound(tokens.identifier(p.id));
                 diagnose_if_parameters.append(named);
                 d.parameter_count++;
             }
@@ -111,7 +111,7 @@ bool SemanticAnalysis::analyse_with_parameters(SyntaxRef declaration,
    say) leaves the function undiagnosed, as one that is not a constant
    expression does */
 void SemanticAnalysis::diagnose_if_declared(SyntaxRef declaration,
-                                            EntityIndex e)
+                                            sema::Function e)
 {
     if (!entity_table[e].gnu_flags.has(GnuFlag::DiagnoseIf))
         return;
@@ -131,7 +131,7 @@ void SemanticAnalysis::diagnose_if_declared(SyntaxRef declaration,
 }
 
 AnalysisResult
-SemanticAnalysis::diagnose_if_call(TokenIndex at, EntityIndex f,
+SemanticAnalysis::diagnose_if_call(TokenIndex at, sema::Function f,
                                    const SemanticIndex *arguments, size_t count)
 {
     if (!entity_table[f].gnu_flags.has(GnuFlag::DiagnoseIf))
@@ -180,7 +180,8 @@ bool SemanticAnalysis::constant_true_condition(SyntaxRef at,
 
 /* [ext:gnu_attributes] the deferred conditions written in the declaration
    of the constructor e */
-void SemanticAnalysis::enable_if_declared(SyntaxRef declaration, EntityIndex e)
+void SemanticAnalysis::enable_if_declared(SyntaxRef declaration,
+                                          sema::Function e)
 {
     OwnedArray<DiagnoseIfCondition> kept;
     /* the mangling of the deferred conditions, kept where no other
@@ -215,7 +216,7 @@ void SemanticAnalysis::enable_if_declared(SyntaxRef declaration, EntityIndex e)
  * converted to their types ([expr.call]/8).
  */
 SemanticAnalysis::ConditionAnswer SemanticAnalysis::enable_if_answer(
-    SyntaxRef at, EntityIndex f, QualifiedType function,
+    SyntaxRef at, sema::Function f, QualifiedType function,
     const OwnedArray<ExpressionMeaning> &arguments)
 {
     ConditionAnswer answer = ConditionAnswer::Holds;

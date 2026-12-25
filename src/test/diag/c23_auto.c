@@ -1,6 +1,6 @@
 /* D5.5: C23 'auto' infers the type from the initializer (as __auto_type), also with another
    storage class; without one it is clang's error; implicit int has C23's wording */
-/* diag-flags: -std=c23 */
+//% flags -std=c23
 auto g = 2.5;
 static x = 1;
 int f(void)

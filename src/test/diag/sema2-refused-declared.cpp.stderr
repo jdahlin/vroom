@@ -1,0 +1,19 @@
+sema2-refused-declared.cpp:5:13: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+    5 | typedef int REFUSED v4, v5[sizeof(matrix_type)];
+      |             ^
+sema2-refused-declared.cpp:6:28: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+    6 | enum { e1, e2 = sizeof(int REFUSED) };
+      |                            ^
+sema2-refused-declared.cpp:7:8: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+    7 | struct REFUSED Tagged {
+      |        ^
+sema2-refused-declared.cpp:12:31: error: use of undeclared identifier 'matrix_type' [basic.lookup.unqual]
+   12 | int attribute_name() { return matrix_type; }
+      |                               ^
+sema2-refused-declared.cpp:13:31: error: use of undeclared identifier 'parameter' [basic.lookup.unqual]
+   13 | int parameter_name() { return parameter; }
+      |                               ^
+sema2-refused-declared.cpp:14:28: error: use of undeclared identifier 'member' [basic.lookup.unqual]
+   14 | int member_name() { return member; }
+      |                            ^
+6 errors generated.

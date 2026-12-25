@@ -1,0 +1,9 @@
+_Z3addii weak comdat
+_Z4slowi global
+_Z6squarei global
+_Z8first_ofPKi global
+_ZL7counter local
+_ZN3old2v15valueE global
+_ZNK4Pair3sumEv weak comdat
+_ZNK4Pair5twiceEv global
+main global

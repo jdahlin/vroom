@@ -7,12 +7,12 @@
  */
 #include <stdio.h>
 
+#include "frontend/pp/pp.h"
 #include "port/memory.h"
 #include "port/path.h"
 #include "port/fd.h"
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/compile.h"
-#include "port/image-zone.h"
 #include "simd-search.h"
 #include "frontend/cplusplus/print.h"
 
@@ -35,16 +35,6 @@ void SourceFile::take(OwnedArray<char> text, size_t length)
 
 bool SourceFile::open(const char *path)
 {
-    /* a precompiled header's memory image keeps the files' names, not
-       their text (doc/PLAN-pch.md P3) */
-    size_t image_size = 0;
-    if (const char *text = port::image_map_file(path, &image_size)) {
-        name = path;
-        physical_characters = bytes_of(text);
-        size = static_cast<uint32_t>(image_size);
-        index_lines();
-        return true;
-    }
     FILE *f = fopen(path, "rb");
     if (!f)
         return false;
@@ -314,10 +304,16 @@ void SourceFiles::share_from(const SourceFiles &base)
                               base.target_strings.size());
     target_pragma = base.target_pragma;
     target_stack.clone_from(base.target_stack);
+    visibility_pragma = base.visibility_pragma;
+    visibility_stack.clone_from(base.visibility_stack);
+    visibility_pushes = base.visibility_pushes;
+    symbol_pragmas.clone_from(base.symbol_pragmas);
     system_markers.clone_from(base.system_markers);
     scratch_space = 0;
     scratch_capacity = 0;
     conversion.lex.share_from(base.conversion.lex);
+    /* a name keeps the number the prefix's tree and tables hold */
+    identifiers.clone_from(base.identifiers);
 }
 
 void SourceFiles::place(Entry &e)
@@ -419,8 +415,32 @@ void SourceFiles::mark_system_header(SourceLocation location, bool system)
     system_markers.append(m);
 }
 
+bool SourceFiles::in_main_file(SourceLocation location) const
+{
+    if (c_preprocessor)
+        return pp::location_is_in_main_file(&*c_preprocessor,
+                                            c_location(location));
+    Optional<const Entry &> file = find(location);
+    return !file || file->main;
+}
+
+SourceLocation SourceFiles::c_location(SourceLocation location) const
+{
+    if (location < OWN_LOCATIONS)
+        return location;
+    Optional<const Entry &> e = find(location);
+    if (!e || !e->c_origin)
+        return 0;
+    if (!e->c_origin_exact)
+        return e->c_origin;
+    return e->c_origin + (location - e->base);
+}
+
 bool SourceFiles::in_system_header(SourceLocation location) const
 {
+    if (c_preprocessor)
+        return pp::location_is_in_system_header(&*c_preprocessor,
+                                                c_location(location));
     Optional<const Entry &> e = find(location);
     if (!e)
         return false;
@@ -460,8 +480,26 @@ SourceFiles::find(SourceLocation location) const
     return from->files[lo];
 }
 
+SourceLocation SourceFiles::included_from(SourceLocation location) const
+{
+    if (!c_preprocessor)
+        return 0;
+    return pp::location_included_from(&*c_preprocessor, c_location(location));
+}
+
 SourcePosition SourceFiles::position(SourceLocation location) const
 {
+    if (c_preprocessor) {
+        const char *name = "";
+        uint32_t length = 0;
+        SourcePosition p = {};
+
+        if (!pp::location_describe(&*c_preprocessor, c_location(location),
+                                   &name, &length, &p.line, &p.column))
+            return {.file_name = "<unknown>", .line = 0, .column = 0};
+        p.file_name = name; /* (NUL terminated) */
+        return p;
+    }
     Optional<const Entry &> e = find(location);
     if (!e)
         return {.file_name = "<unknown>", .line = 0, .column = 0};

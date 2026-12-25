@@ -1,0 +1,7 @@
+sema2-constexpr-variable-template-declared.cpp:3:41: error: constexpr variable declaration must be a definition [dcl.constexpr]
+    3 | template<typename T> extern constexpr T vc;
+      |                                         ^
+sema2-constexpr-variable-template-declared.cpp:5:74: error: constexpr variable 'k' must be initialized by a constant expression [dcl.constexpr]
+    5 | struct S { template <class T> static constexpr T m; static constexpr int k; };
+      |                                                                          ^
+2 errors generated.

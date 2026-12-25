@@ -1,0 +1,7 @@
+_ZN1FIiE2ItC2ERS0_i weak comdat
+_ZN1FIiE3sumEv weak comdat
+_ZN1FIiE5beginEv weak comdat
+_ZN1FIiE5firstEv weak comdat
+_ZN1FIiEC2Ev weak comdat
+_ZNK1FIiE2It3getEv weak comdat
+main global

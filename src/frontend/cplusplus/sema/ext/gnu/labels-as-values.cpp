@@ -37,7 +37,7 @@ AnalysisResult SemanticAnalysis::gnu_label_address(SyntaxRef n,
             n, "ext.gnu",
             "a label address outside a function body or without a label name");
     GotoRecord g;
-    g.name = tokens.identifier(first_element(n.elements(1)).token());
+    g.name = label_name(first_element(n.elements(1)).token());
     g.point.scope = current_scope;
     g.point.at = first_element(n.elements()).token();
     g.node = n;

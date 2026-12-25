@@ -12,14 +12,14 @@ namespace cplusplus::emission
    initialization ([impl.clang] as clang's -O0) */
 bool CEmitter::unreached_static(const SemanticNode &n)
 {
-    const Entity &x = analysis.entity_table[n.entity_a()];
+    const Entity &x = analysis.entity_table[n.declared_a()];
     if (x.automatic ||
         !n.as<SemanticNode::Kind::DeclarationStatement>().initializer() ||
         constants.static_initialized(
-            n.entity_a(),
+            n.declared_a(),
             n.as<SemanticNode::Kind::DeclarationStatement>().initializer()))
         return false;
-    uint32_t s = symbol(n.entity_a(), n.at);
+    uint32_t s = symbol(n.declared_a(), n.at);
     if (s) {
         cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
         cc::ast_builder_symbol_keep(c, s);
@@ -33,7 +33,7 @@ uint32_t CEmitter::label(uint32_t identifier)
         if (l.identifier == identifier)
             return l.label;
     size_t length = 0;
-    const char *s = tokens.pp.identifier_spelling(identifier - 1, &length);
+    const char *s = tokens.files.identifiers.spelling(identifier - 1, &length);
     LabelRecord made;
     made.identifier = identifier;
     made.label = cc::ast_builder_label(c, s, length);

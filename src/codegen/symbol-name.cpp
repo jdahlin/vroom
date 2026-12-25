@@ -13,6 +13,7 @@
  */
 #include <array>
 #include "codegen-internal.h"
+#include "codegen/gen.h"
 namespace codegen
 {
 
@@ -123,6 +124,14 @@ static const auto codegen_fixed_function_names =
         "__muldc3",
         "__divsc3",
         "__divdc3",
+        "__mulxc3",
+        "__divxc3",
+        "__multc3",
+        "__divtc3",
+        "__atomic_load",
+        "__atomic_store",
+        "__atomic_exchange",
+        "__atomic_compare_exchange",
         "__main",
         "__stack_chk_guard",
         "__stack_chk_fail",
@@ -135,6 +144,15 @@ VPRIV uint32_t codegen_symbol_canonical(const cc::Context *c, uint32_t s)
     while (c->syms[s].next && c->syms[s].depth > 0)
         s = c->syms[s].next;
     return s;
+}
+
+VPRIV uint8_t codegen_body_flags(const cc::Context *c, uint32_t s)
+{
+    const cc::Sym *y = &c->syms[codegen_symbol_canonical(c, s)];
+
+    if (y->kind != cc::AstSymbolFunction || !y->body)
+        return 0;
+    return N(y->body)->flags;
 }
 
 VPRIV const Attrs *codegen_symbol_attributes(const cc::Context *c, uint32_t s)
@@ -315,5 +333,15 @@ VPRIV void codegen_reference_offset_append(cc::Context *c, common::Tbuf *b,
     } else if (off < 0) {
         common::vtext_signed_append(b, off);
     }
+}
+
+const char *gen::runtime_name(uint32_t reference)
+{
+    constexpr uint32_t first = 0x8000000u;
+    const uint32_t i = CODEGEN_REFERENCE_INDEX(reference);
+    if (CODEGEN_REFERENCE_KIND(reference) != CodegenReferenceName ||
+        i < first || i - first >= codegen_fixed_function_names.size())
+        return nullptr;
+    return codegen_fixed_function_names[i - first];
 }
 } // namespace codegen

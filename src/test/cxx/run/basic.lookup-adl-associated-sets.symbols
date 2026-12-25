@@ -1,0 +1,16 @@
+_Z16use_diamond_baseRK4Left global
+_Z7kind_ofN7Diamond4KindE weak comdat
+_Z7kind_ofN7Diamond4KindERKS_ weak comdat
+_Z9base_onlyRK4Base weak comdat
+_ZN2tt5unboxENS_6MarkerE global
+_ZN3tt210payload_fnENS_7PayloadE global
+_ZN4LeftC2Ev weak comdat
+_ZN5RightC2Ev weak comdat
+_ZN5outer2v15whereENS0_3TagE global
+_ZN5outer8outer_fnENS_2v13TagE global
+_ZN7DiamondC1Ev weak comdat
+_ZTC7Diamond0_4Left weak comdat
+_ZTC7Diamond8_5Right weak comdat
+_ZTT7Diamond weak comdat
+_ZTV7Diamond weak comdat
+main global

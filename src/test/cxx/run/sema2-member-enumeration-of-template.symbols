@@ -1,0 +1,11 @@
+_Z8in_rangeIN3SetIiE3TagES2_Qaau9__is_enumT_ElestT0_stS3_EbS3_S4_S4_ weak comdat
+_ZN3SetIiE6insertEPi weak comdat
+_ZN3SetIiEC2EPi weak comdat
+_ZN3SetIiEC2Ev weak comdat
+_ZN4SideIN7ReducerI6BottomE5StateEEixEi weak comdat
+_ZN7PayloadIiN3SetIiE3TagEEC2EPiS2_ weak comdat
+_ZN7PayloadIiN3SetIiE3TagEEC2ES2_ weak comdat
+_ZN7ReducerI6BottomE3fixER4SideINS1_5StateEE weak comdat
+_ZN7ReducerI6BottomE5fixedEv weak comdat
+_ZNK3SetIiE6filledEv weak comdat
+main global

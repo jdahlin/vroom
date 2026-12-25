@@ -1,0 +1,22 @@
+_Z5checkib global
+_ZN7OrderedC2Ei weak comdat
+_ZN8ReversedC2Ei weak comdat
+_ZNK5LargeeqERKS_ weak comdat
+_ZNK5LargessERKS_ weak comdat
+_ZNK7CountedeqERKS_ weak comdat
+_ZNK7CountedssERKS_ weak comdat
+_ZNK7OrderedeqERKS_ weak comdat
+_ZNK7OrderedssERKS_ weak comdat
+_ZNK8ReversedeqERK7Ordered weak comdat
+_ZNK8ReversedssERK7Ordered weak comdat
+_ZNSt15strong_ordering5equalE weak comdat
+_ZSteqSt15strong_orderingi weak comdat
+_ZStgtSt15strong_orderingi weak comdat
+_ZStltSt15strong_orderingi weak comdat
+_ZTV7Ordered weak comdat
+_ZTV8Reversed weak comdat
+_ZZ4mainE1a local
+_ZZ4mainE1b local
+compared global
+failures global
+main global

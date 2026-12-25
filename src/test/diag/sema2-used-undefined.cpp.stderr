@@ -1,0 +1,25 @@
+sema2-used-undefined.cpp:8:19: error: function 'no_linkage1' is used but not defined in this translation unit, and cannot be defined in any other translation unit because its type does not have linkage [basic.link]
+    8 | extern NoLinkage1 no_linkage1();
+      |                   ^
+sema2-used-undefined.cpp:23:5: note: used here
+   23 |     no_linkage1();
+      |     ^
+sema2-used-undefined.cpp:9:19: error: function 'no_linkage2' is used but not defined in this translation unit, and cannot be defined in any other translation unit because its type does not have linkage [basic.link]
+    9 | extern NoLinkage2 no_linkage2();
+      |                   ^
+sema2-used-undefined.cpp:24:5: note: used here
+   24 |     no_linkage2();
+      |     ^
+sema2-used-undefined.cpp:17:10: error: function 'internal' is used but not defined in this translation unit, and cannot be defined in any other translation unit because its type does not have linkage [basic.link]
+   17 | Internal internal();
+      |          ^
+sema2-used-undefined.cpp:26:5: note: used here
+   26 |     internal();
+      |     ^
+sema2-used-undefined.cpp:19:19: error: inline variable 'not_defined' is not defined [dcl.inline]
+   19 | extern inline int not_defined;
+      |                   ^
+sema2-used-undefined.cpp:27:5: note: used here
+   27 |     not_defined = defined_later;
+      |     ^
+4 errors generated.

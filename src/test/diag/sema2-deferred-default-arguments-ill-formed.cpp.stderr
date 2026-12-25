@@ -1,0 +1,49 @@
+sema2-deferred-default-arguments-ill-formed.cpp:8:19: error: use of undeclared identifier 'x1' [basic.lookup.unqual]
+    8 |     int f(int a = x1, int b = later) { return a + b; }
+      |                   ^
+sema2-deferred-default-arguments-ill-formed.cpp:10:23: error: use of undeclared identifier 'y1' [basic.lookup.unqual]
+   10 |         int g(int a = y1, int b = sizeof(Outer)) { return a + b; }
+      |                       ^
+sema2-deferred-default-arguments-ill-formed.cpp:11:47: error: use of undeclared identifier 'y2' [basic.lookup.unqual]
+   11 |         template <class T> int t(T v, int k = y2) { return k; }
+      |                                               ^
+sema2-deferred-default-arguments-ill-formed.cpp:12:35: error: use of undeclared identifier 'z1' [basic.lookup.unqual]
+   12 |         struct Deep { int h(int = z1); };
+      |                                   ^
+sema2-deferred-default-arguments-ill-formed.cpp:14:48: error: use of undeclared identifier 'w1' [basic.lookup.unqual]
+   14 |     template <class T> struct Tm { int i(int = w1); T j(T = T()); };
+      |                                                ^
+sema2-deferred-default-arguments-ill-formed.cpp:15:53: error: use of undeclared identifier 'w2' [basic.lookup.unqual]
+   15 |     template <class T> struct Tm<T *> { int i(int = w2); };
+      |                                                     ^
+sema2-deferred-default-arguments-ill-formed.cpp:16:65: error: use of undeclared identifier 'w3' [basic.lookup.unqual]
+   16 |     template <class T, int N = 3> int m(T a, int b = N, int c = w3) { return b; }
+      |                                                                 ^
+sema2-deferred-default-arguments-ill-formed.cpp:17:36: error: use of undeclared identifier 'v1' [basic.lookup.unqual]
+   17 |     friend int fr(Outer *, int a = v1, int b = later) { return a; }
+      |                                    ^
+sema2-deferred-default-arguments-ill-formed.cpp:18:50: error: use of undeclared identifier 'v2' [basic.lookup.unqual]
+   18 |     template <class T> friend int frt(T, int a = v2) { return a; }
+      |                                                  ^
+sema2-deferred-default-arguments-ill-formed.cpp:19:23: error: use of undeclared identifier 'u1' [basic.lookup.unqual]
+   19 |     int after(int a = u1);
+      |                       ^
+sema2-deferred-default-arguments-ill-formed.cpp:20:29: error: default argument references parameter 'a' [dcl.fct.default]
+   20 |     int self(int a, int b = a);
+      |                             ^
+sema2-deferred-default-arguments-ill-formed.cpp:21:68: error: default argument references parameter 'd' [dcl.fct.default]
+   21 |     int self2(int a, int b = sizeof(a), int c = sizeof(b), int d = d);
+      |                                                                    ^
+sema2-deferred-default-arguments-ill-formed.cpp:22:30: error: use of undeclared identifier 'b2' [basic.lookup.unqual]
+   22 |     int self3(int a = sizeof(b2), int b2 = 1);
+      |                              ^
+sema2-deferred-default-arguments-ill-formed.cpp:27:43: error: use of undeclared identifier 'l3' [basic.lookup.unqual]
+   27 |     int fp(int (*p)(int) = nullptr, int = l3);
+      |                                           ^
+sema2-deferred-default-arguments-ill-formed.cpp:31:57: error: use of undeclared identifier 'q1' [basic.lookup.unqual]
+   31 | template <class U> struct TO { int f(U a = U(), int b = q1); struct In { int g(U = U(), int = q2); }; template <class V> int h(U u, V v = V(), int = N); static const int N = 4; };
+      |                                                         ^
+sema2-deferred-default-arguments-ill-formed.cpp:31:95: error: use of undeclared identifier 'q2' [basic.lookup.unqual]
+   31 | template <class U> struct TO { int f(U a = U(), int b = q1); struct In { int g(U = U(), int = q2); }; template <class V> int h(U u, V v = V(), int = N); static const int N = 4; };
+      |                                                                                               ^
+16 errors generated.

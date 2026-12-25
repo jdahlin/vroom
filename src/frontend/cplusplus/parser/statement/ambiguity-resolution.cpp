@@ -83,7 +83,16 @@ Parser::Reading Parser::reading_at(unsigned ahead)
         /* a '<' after a name is read by what the name is (id_expression,
            decl_specifier_seq) */
         unsigned length = 0;
-        switch (classify_name(ahead, &length, false)) {
+        NameClass named = classify_name(ahead, &length, false);
+        /* [stmt.ambig]: X::~X() and X::X(a), no declaration in a block
+           ([dcl.meaning]/1) */
+        if (tokens.files.behavior.sema2 &&
+            (named == NameClass::Constructor ||
+             at(PreprocessingOpOrPunc::Tilde, ahead + length) ||
+             (length > 1 &&
+              at(PreprocessingOpOrPunc::Tilde, ahead + length - 1))))
+            return Reading::Expression;
+        switch (named) {
         case NameClass::Type:
             return Reading::Either;
         /* a concept-name: C<T> is an expression, C auto x a declaration */
@@ -96,7 +105,8 @@ Parser::Reading Parser::reading_at(unsigned ahead)
         case NameClass::None:
             return Reading::Expression;
         case NameClass::Unknown:
-            if (call_of_undeclared_name(ahead))
+            if (call_of_undeclared_name(ahead) ||
+                call_of_undeclared_template_id(ahead))
                 return Reading::Expression;
             /* a name declared nowhere names no type ([stmt.ambig]/1 needs
                a type-name to begin a declaration): as clang [impl.clang],
@@ -121,6 +131,33 @@ Parser::Reading Parser::reading_at(unsigned ahead)
         }
     }
     return Reading::Expression;
+}
+
+/*
+ * [temp.names]/2 (C++20): an unqualified name followed by a < that lookup
+ * finds nothing for names a template, of a function, which only
+ * argument-dependent lookup finds ([basic.lookup.argdep]): name<...>( ...
+ * is a call of it.  Not where the name may have a declaration the parser
+ * does not know, which could make it a type.
+ */
+bool Parser::call_of_undeclared_template_id(unsigned ahead)
+{
+    if (!tokens.files.behavior.has(LanguageFeature::FunctionNamesBeforeLess) ||
+        !at_identifier(ahead) || !at(PreprocessingOpOrPunc::Less, ahead + 1))
+        return false;
+    unsigned end = angle_group_end(ahead + 1);
+    if (!end || !at(PreprocessingOpOrPunc::LeftParenthesis, end))
+        return false;
+    uint32_t name = tokens.identifier(position + ahead);
+    ScopeIndex found = 0;
+    bool dependent = false;
+    if (names.lookup_unqualified(name, found, dependent) !=
+        NameKind::NotDeclared)
+        return false;
+    for (uint32_t declared : friend_names)
+        if (declared == name)
+            return true;
+    return undeclared_for_certain(name, true);
 }
 
 /*
@@ -157,8 +194,8 @@ bool Parser::call_of_undeclared_name(unsigned ahead)
         bool befriended = false;
         for (uint32_t declared : friend_names)
             befriended = befriended || declared == name;
-        if (!befriended)
-            return false;
+        /* (a function's name, whatever its arguments) */
+        return befriended;
     }
     for (unsigned i = ahead + 2;; i += 2) {
         unsigned length = 0;

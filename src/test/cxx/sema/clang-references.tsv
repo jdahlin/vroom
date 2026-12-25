@@ -1,7 +1,7 @@
 # name uses: "@ TEST TAB OPTIONS" starts a run (only runs clang did not crash in), then per use in the test file
 # ROW:COLUMN TAB CHAIN ...  (a chain: the declarations of what the use refers to, first declaration first,
 # FILE:ROW:COLUMN joined by ;) from -ast-dump=json; !none: no dump
-# recorded by src/scripts/cxx-sema-snapshot.py (vtest snapshot cxx-sema)
+# recorded by src/scripts/cxx-sema-snapshot.py (vtest --snapshot cxx-sema)
 # Ubuntu clang version 23.1.6 (++20261116013916+5b10d2d74929-1~exp1~20261116133927.96)
 # clang -cc1 -triple aarch64-unknown-linux-gnu -fno-signed-char -fcxx-exceptions -fexceptions -x c++ OPTIONS (options with @RESOURCE@ for clang's resource include directory)
 @	CXX/basic/basic.def.odr/p1-var.cpp	-std=gnu++17
@@ -150737,6 +150737,7 @@
 7:3	5:14
 @	src/test/cxx/sema/gram/basic.lookup.unqual-unknown-template-name-holds-nothing.cpp	-std=c++98
 @	src/test/cxx/sema/gram/basic.lookup.unqual-unparsed-class-using-declares-nothing.cpp	-std=c++98
+@	src/test/cxx/sema/gram/basic.scope-after-erroneous-declaration.cpp	-std=c++17
 @	src/test/cxx/sema/gram/basic.scope.declarative-class-named-like-namespace.cpp	-std=c++98
 12:21	6:7
 @	src/test/cxx/sema/gram/basic.scope.param-lambda.cpp	-std=c++20
@@ -151160,6 +151161,7 @@
 @	src/test/cxx/sema/gram/class.union.anon-namespace-static.cpp	-std=c++20
 @	src/test/cxx/sema/gram/class.union.anon-static-member.ill-formed.cpp	-std=c++20
 @	src/test/cxx/sema/gram/class.union.anon-storage-class-and-non-member-anonymous-struct.cpp	-std=c++98
+@	src/test/cxx/sema/gram/class.virtual-covariant-return-specialization.cpp	-std=c++17
 @	src/test/cxx/sema/gram/class.virtual-local-undefined.cpp	-std=c++20
 @	src/test/cxx/sema/gram/constant-parameter-read.cpp	-std=c++20
 11:23	9:25
@@ -151279,6 +151281,24 @@
 9:20	6:3	9:8
 10:20	6:3	10:8
 12:12	11:3
+@	src/test/cxx/sema/gram/dcl.fct.def.coroutine.cpp	-std=c++20
+70:6	34:13	70:6	34:13	70:6	17:8	34:13	70:6	18:8	34:13	70:6	9:27	70:6	19:8	34:13	70:6	35:13	70:6	35:13	70:6	17:8	35:13	70:6	18:8	35:13	70:6	9:27	70:6	19:8	35:13	70:6	36:10	70:6	70:6	70:6	70:6	70:6	33:10	70:6	33:10	70:6
+71:20	22:8	23:8	9:27	70:6	24:7
+72:3	38:13	70:6	38:13	70:6	17:8	38:13	70:6	18:8	38:13	70:6	9:27	70:6	19:8	38:13	70:6
+72:12	71:7	71:7	71:7	71:7	71:7
+73:3	37:10	70:6
+73:13	71:7	71:7
+75:34	70:6
+76:11	44:13	76:11	44:13	76:11	17:8	44:13	76:11	18:8	44:13	76:11	9:27	70:6	19:8	44:13	76:11	45:13	76:11	45:13	76:11	17:8	45:13	76:11	18:8	45:13	76:11	9:27	70:6	19:8	45:13	76:11	46:10	76:11	47:10	76:11	70:6	70:6	70:6	70:6	43:15	76:11	43:15	76:11
+77:12	17:8	18:8	9:27	70:6	19:8
+78:3	47:10	76:11
+80:11	44:13	80:11	44:13	80:11	17:8	44:13	80:11	18:8	44:13	80:11	9:27	70:6	19:8	44:13	80:11	45:13	80:11	45:13	80:11	17:8	45:13	80:11	18:8	45:13	80:11	9:27	70:6	19:8	45:13	80:11	46:10	80:11	47:10	80:11	70:6	70:6	70:6	70:6	43:15	80:11	43:15	80:11
+81:12	17:8	18:8	9:27	70:6	19:8
+84:11	44:13	84:11	44:13	84:11	17:8	44:13	84:11	18:8	44:13	84:11	9:27	70:6	19:8	44:13	84:11	45:13	84:11	45:13	84:11	17:8	45:13	84:11	18:8	45:13	84:11	9:27	70:6	19:8	45:13	84:11	46:10	84:11	47:10	84:11	70:6	70:6	70:6	70:6	43:15	84:11	43:15	84:11
+87:11	44:13	87:11	44:13	87:11	17:8	44:13	87:11	18:8	44:13	87:11	9:27	70:6	19:8	44:13	87:11	45:13	87:11	45:13	87:11	17:8	45:13	87:11	18:8	45:13	87:11	9:27	70:6	19:8	45:13	87:11	46:10	87:11	47:10	87:11	70:6	70:6	70:6	70:6	43:15	87:11	43:15	87:11
+90:6	34:13	90:6	34:13	90:6	17:8	34:13	90:6	18:8	34:13	90:6	9:27	70:6	19:8	34:13	90:6	35:13	90:6	35:13	90:6	17:8	35:13	90:6	18:8	35:13	90:6	9:27	70:6	19:8	35:13	90:6	36:10	90:6	70:6	70:6	70:6	70:6	33:10	90:6	33:10	90:6
+94:3	56:10
+97:3	66:10
 @	src/test/cxx/sema/gram/dcl.fct.def.default-assign-nonconst.cpp	-std=c++20
 5:45	4:9	4:9	5:35
 12:5	11:17
@@ -151299,6 +151319,7 @@
 @	src/test/cxx/sema/gram/dcl.fct.default-copy-constructor-lvalue-default.cpp	-std=c++98
 8:20	7:13
 12:28	11:13
+@	src/test/cxx/sema/gram/dcl.fct.default-ill-formed-argument-recovered.cpp	-std=c++17
 @	src/test/cxx/sema/gram/dcl.fct.default-in-error-call.cpp	-std=c++98
 @	src/test/cxx/sema/gram/dcl.fct.default-lambda-local-class-member-names.cpp	-std=c++98 -Wno-c++11-extensions
 13:5	8:24
@@ -151417,6 +151438,7 @@
 43:18	39:5
 50:34	49:7
 53:31	50:3	53:19
+@	src/test/cxx/sema/gram/dcl.spec.auto-non-static-member-recovered.cpp	-std=c++17
 @	src/test/cxx/sema/gram/dcl.spec.auto-parameter-of-function-pointer.cpp	-std=c++98
 8:19	7:6
 @	src/test/cxx/sema/gram/dcl.spec.auto-static-member-without-initializer.cpp	-std=c++98 -Wno-c++11-extensions
@@ -153095,6 +153117,9 @@
 13:3	13:3
 13:20	6:21
 17:32	16:21
+@	src/test/cxx/sema/gram/ext.gnu-vector-invalid-element-still-declares.cpp	-std=c++17
+5:39	5:30
+5:51	5:18
 @	src/test/cxx/sema/gram/ext.gnu-vector-logical-scalar-operand.cpp	-std=c++98
 8:10	7:35
 8:19	7:53
@@ -153736,6 +153761,17 @@
 8:9	4:37
 8:16	6:5
 9:20	5:54
+@	src/test/cxx/sema/gram/temp.arg.explicit-expanded-non-type-pack.cpp	-std=c++11
+9:22	6:40
+10:26	6:40
+11:23	7:50
+12:25	7:50
+13:26	7:50
+14:28	7:50
+15:34	7:50
+17:64	17:27
+19:23	17:51
+20:29	17:51
 @	src/test/cxx/sema/gram/temp.arg.explicit-template-id-incomplete-beside-other.cpp	-std=c++98
 11:9	7:40
 11:17	8:27
@@ -153806,6 +153842,16 @@
 12:29	7:26
 13:26	10:26
 @	src/test/cxx/sema/gram/temp.class.spec.variable-declaration.cpp	-std=c++20
+@	src/test/cxx/sema/gram/temp.constr.fold-disjunction.cpp	-std=c++2c
+12:23	8:15
+13:23	8:15
+14:23	11:15
+15:23	11:15
+@	src/test/cxx/sema/gram/temp.constr.order-equivalent-template-arguments.cpp	-std=c++20
+12:9	11:5
+@	src/test/cxx/sema/gram/temp.constr.order-fold-expanded.cpp	-std=c++2c
+9:15	8:60
+12:15	11:60
 @	src/test/cxx/sema/gram/temp.deduct-all-explicit-failure.cpp	-std=c++98
 11:8	6:28
 @	src/test/cxx/sema/gram/temp.deduct-default-template-argument-substitution-failure.cpp	-std=c++98 -Wno-c++11-extensions
@@ -153918,6 +153964,11 @@
 20:35	16:52
 20:43	20:30
 20:45	17:52
+@	src/test/cxx/sema/gram/temp.expl.spec-replaces-class-scope.cpp	-std=c++17
+11:25	6:30
+12:25	7:27
+13:25	9:46
+14:25	7:27;10:43
 @	src/test/cxx/sema/gram/temp.expl.spec-template-headers-of-member-templates.cpp	-std=c++98
 @	src/test/cxx/sema/gram/temp.expl.spec-template-id-declarator-without-template-head.cpp	-std=c++98 -Wno-c++14-extensions
 @	src/test/cxx/sema/gram/temp.expl.spec-variable-array.cpp	-std=c++98 -Wno-c++14-extensions -Wno-c++11-extensions
@@ -154019,6 +154070,8 @@
 @	src/test/cxx/sema/gram/temp.inst-operator-on-ill-formed-specialization.cpp	-std=c++98
 11:3	10:19
 14:3	13:20
+@	src/test/cxx/sema/gram/temp.inst-recovered-member-error.cpp	-std=c++17
+11:16	10:13
 @	src/test/cxx/sema/gram/temp.inst-scoped-member-enum.cpp	-std=c++17
 12:27	11:36
 15:29	14:37
@@ -154086,8 +154139,8 @@
 33:20	32:26	32:26	32:26
 35:9	32:14
 35:12	32:18
-40:30	40:18
-40:32	38:9
+40:37	40:18
+40:39	38:9
 @	src/test/cxx/sema/gram/temp.over.link-equivalent-structure.cpp	-std=c++20
 @	src/test/cxx/sema/gram/temp.over.link-lambda-in-noexcept-operator.cpp	-std=c++20
 @	src/test/cxx/sema/gram/temp.over.link-lambda-in-noexcept.cpp	-std=c++20
@@ -154124,6 +154177,7 @@
 6:61	6:34
 7:31	4:35
 8:31	4:35
+@	src/test/cxx/sema/gram/temp.variadic-extension-still-declares.cpp	-std=c++98 -pedantic-errors
 @	src/test/cxx/sema/gram/temp.variadic-pack-not-last.cpp	-std=c++20
 @	src/test/cxx/sema/gram/temp.variadic.empty-fold.ill-formed.cpp	-std=c++20
 3:35	3:18

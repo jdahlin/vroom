@@ -1,13 +1,23 @@
-cxx_elaborated_union_mismatch.cpp:4:9: error: the union class-key shall be used to refer to a union, and only to one ([dcl.type.elab])
+cxx_elaborated_union_mismatch.cpp:4:9: error: use of 'A' with tag type that does not match previous declaration [dcl.type.elab]
+    3 | class A {};
+      |       - previous use is here
     4 | void a3(union A);
       |         ^
-cxx_elaborated_union_mismatch.cpp:6:9: error: the union class-key shall be used to refer to a union, and only to one ([dcl.type.elab])
+cxx_elaborated_union_mismatch.cpp:3:7: note: previous use is here
+cxx_elaborated_union_mismatch.cpp:6:9: error: use of 'B' with tag type that does not match previous declaration [dcl.type.elab]
+    5 | template <class T> struct B { class Member {}; };
+      |                           - previous use is here
     6 | void b3(union B<float>);
       |         ^
-cxx_elaborated_union_mismatch.cpp:7:9: error: the union class-key shall be used to refer to a union, and only to one ([dcl.type.elab])
+cxx_elaborated_union_mismatch.cpp:5:27: note: previous use is here
+cxx_elaborated_union_mismatch.cpp:7:9: error: use of 'Member' with tag type that does not match previous declaration [dcl.type.elab]
+    5 | template <class T> struct B { class Member {}; };
+      |                                     - previous use is here
+    6 | void b3(union B<float>);
     7 | void c3(union B<float>::Member);
       |         ^
-cxx_elaborated_union_mismatch.cpp:9:1: error: the union class-key shall be used to refer to a union, and only to one ([dcl.type.elab])
+cxx_elaborated_union_mismatch.cpp:5:37: note: previous use is here
+cxx_elaborated_union_mismatch.cpp:9:1: error: a class-key that does not agree with the class's declaration [dcl.type.elab]
     9 | struct U {};
       | ^
 4 errors generated.

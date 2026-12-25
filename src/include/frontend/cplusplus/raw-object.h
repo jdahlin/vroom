@@ -4,8 +4,7 @@
 /*
  * [basic.start.static]/2: a constant-initialized object of a variable as its
  * bytes, as the target stores them (both targets are little-endian), and the
- * relocations against the symbols it names, from the analysis alone
- * (doc/PLAN-cxx-emit.md U3).  A constant integer, enumeration, bool, float or
+ * relocations against the symbols it names, from the analysis alone.  A constant integer, enumeration, bool, float or
  * double; a Zero value; an array of such; a null pointer or the address of an
  * object of static storage duration or a function; a plain class of such (no
  * virtual bases, no union with a base, a dynamic class's table pointer).
@@ -30,6 +29,7 @@ struct RawObjectTarget {
         Label, /* the address of the label of LabelAddress node `literal` */
         SourceLocation, /* the object of the source-location node `literal` */
         ExtendedTemporary, /* the temporary the reference variable `entity` extends */
+        MemberTemporary, /* the temporary a reference member extends, bound by the node `literal` */
     };
     Kind kind = Kind::Address;
     EntityIndex entity;

@@ -1,7 +1,23 @@
-cxx_declaration_after_using_variable.cpp:8:12: error: a declaration conflicts with the target of a using-declaration in its scope ([basic.scope.declarative])
+cxx_declaration_after_using_variable.cpp:8:12: error: declaration conflicts with target of using declaration already in scope [namespace.udecl]
+    4 | namespace P { extern int a; void f(); }
+      |                          - target of using declaration
+    5 | namespace X {
+    6 | using P::a;
+      |          - using declaration
+    7 | using P::f;
     8 | extern int a;
       |            ^
-cxx_declaration_after_using_variable.cpp:9:5: error: a declaration conflicts with the target of a using-declaration in its scope ([basic.scope.declarative])
+cxx_declaration_after_using_variable.cpp:4:26: note: target of using declaration
+cxx_declaration_after_using_variable.cpp:6:10: note: using declaration
+cxx_declaration_after_using_variable.cpp:9:5: error: declaration conflicts with target of using declaration already in scope [namespace.udecl]
+    4 | namespace P { extern int a; void f(); }
+      |                                  - target of using declaration
+  ...
+    7 | using P::f;
+      |          - using declaration
+    8 | extern int a;
     9 | int f;
       |     ^
+cxx_declaration_after_using_variable.cpp:4:34: note: target of using declaration
+cxx_declaration_after_using_variable.cpp:7:10: note: using declaration
 2 errors generated.

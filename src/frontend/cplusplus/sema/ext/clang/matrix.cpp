@@ -18,20 +18,20 @@ namespace cplusplus
 static constexpr uint64_t matrix_limit = 0xfffff;
 
 /* one dimension of matrix_type: a positive integral constant expression */
-AnalysisResult SemanticAnalysis::clang_matrix_dimension(SyntaxRef at,
-                                                        SyntaxElement count,
-                                                        uint32_t &dimension,
-                                                        EntityIndex &parameter)
+AnalysisResult
+SemanticAnalysis::clang_matrix_dimension(SyntaxRef at, SyntaxElement count,
+                                         uint32_t &dimension,
+                                         Optional<sema::Declared> &parameter)
 {
     /* in a template's own declaration, a non-type template-parameter of
        integral type */
-    if (EntityIndex named = value_parameter_named(count)) {
+    if (Optional<sema::DependentEntity> named = value_parameter_named(count)) {
         if (!is_integral(entity_table[named].type))
             return not_supported_because(
                 at, "ext.clang",
                 "a matrix_type dimension naming a parameter of "
                 "non-integral type");
-        parameter = named;
+        parameter = declared_or_none(named.value().index());
         return AnalysisResult::WellFormed;
     }
     ExpressionMeaning m;
@@ -71,7 +71,7 @@ AnalysisResult SemanticAnalysis::clang_matrix_dimensions(SyntaxRef at,
                           "-fenable-matrix to enable it",
                           "ext.clang");
     uint32_t rows = 0, columns = 0;
-    EntityIndex rows_parameter, columns_parameter;
+    Optional<sema::Declared> rows_parameter, columns_parameter;
     VTRY(r, clang_matrix_dimension(at, first, rows, rows_parameter));
     VTRY_SET(r, clang_matrix_dimension(at, second, columns, columns_parameter));
     if (static_cast<uint64_t>(rows) * columns > matrix_limit)
@@ -79,8 +79,8 @@ AnalysisResult SemanticAnalysis::clang_matrix_dimensions(SyntaxRef at,
     g.ext_vector.matrix = true;
     g.ext_vector.matrix_rows = rows;
     g.ext_vector.matrix_columns = columns;
-    g.ext_vector.matrix_rows_parameter = rows_parameter;
-    g.ext_vector.matrix_columns_parameter = columns_parameter;
+    g.ext_vector.matrix_rows_parameter = index_of(rows_parameter);
+    g.ext_vector.matrix_columns_parameter = index_of(columns_parameter);
     return AnalysisResult::WellFormed;
 }
 

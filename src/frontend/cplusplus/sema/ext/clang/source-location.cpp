@@ -42,25 +42,28 @@ AnalysisResult
 SemanticAnalysis::clang_source_location_object(SyntaxRef n,
                                                ExpressionMeaning &m)
 {
-    EntityIndex impl = 0;
-    EntityIndex std_ = entity_table.find(0, tokens.pp.identifier("std", 3) + 1);
-    if (std_ && is_namespace(std_)) {
-        EntityIndex named =
-            lookup_in_namespace(std_,
-                                tokens.pp.identifier("source_location", 15) + 1,
-                                LookupFilter::Types)
+    Optional<sema::Declared> impl;
+    const Optional<sema::Scope> std_ = std_scope();
+    if (std_) {
+        const Optional<sema::Declared> named =
+            lookup_in_namespace(
+                std_.value(),
+                tokens.files.identifiers.intern("source_location", 15) + 1,
+                LookupFilter::Types)
                 .entity;
-        if (named && entity_table[named].kind == Entity::Kind::ClassType)
-            impl = declared_in(named, tokens.pp.identifier("__impl", 6) + 1,
-                               LookupFilter::Types);
+        if (named &&
+            entity_table[named.value()].kind == Entity::Kind::ClassType)
+            impl = scope_at(index_of(named))
+                       .find(tokens.files.identifiers.intern("__impl", 6) + 1,
+                             LookupFilter::Types);
     }
-    if (!impl || entity_table[impl].kind != Entity::Kind::ClassType)
+    if (!impl || entity_table[impl.value()].kind != Entity::Kind::ClassType)
         return ill_formed(n,
                           "'std::source_location::__impl' must be defined "
                           "before '__builtin_source_location' is called",
                           "ext.clang");
     QualifiedType object = QualifiedType::make(
-        type_table.of_entity(Type::Kind::ClassType, impl), cv_const);
+        type_table.of_entity(Type::Kind::ClassType, index_of(impl)), cv_const);
     m = ExpressionMeaning();
     m.type = QualifiedType::make(type_table.pointer_to(object), cv_none);
     m.category = ValueCategory::Prvalue;
@@ -73,10 +76,10 @@ SemanticAnalysis::clang_source_location_object(SyntaxRef n,
         call_site_nodes++;
     /* (its function name is __PRETTY_FUNCTION__'s text) */
     else if (function_state.function)
-        keep_pretty_function(function_state.function);
+        keep_pretty_function(function_state.function.value());
     m.node =
         expression_node(SemanticNode::Kind::SourceLocation, m, at, 0,
-                        function_state.function.index(),
+                        index_of(function_state.function),
                         static_cast<uint8_t>(SourceLocationBuiltin::Object));
     return AnalysisResult::WellFormed;
 }
@@ -105,6 +108,9 @@ AnalysisResult SemanticAnalysis::clang_source_location(SyntaxRef n,
         {.name = "__builtin_LINE", .builtin = SourceLocationBuiltin::Line},
         {.name = "__builtin_COLUMN", .builtin = SourceLocationBuiltin::Column},
     };
+    if (spelling.size() == 17 &&
+        !memcmp(spelling.data(), "__builtin_FUNCSIG", 17))
+        return not_supported_because(n, "ext.clang", "__builtin_FUNCSIG");
     bool found = false;
     SourceLocationBuiltin which = SourceLocationBuiltin::File;
     for (const auto &b : builtins)
@@ -164,7 +170,7 @@ AnalysisResult SemanticAnalysis::clang_source_location(SyntaxRef n,
     if (call_site_depth)
         call_site_nodes++;
     m.node = expression_node(SemanticNode::Kind::SourceLocation, m, at, 0,
-                             function_state.function.index(),
+                             index_of(function_state.function),
                              static_cast<uint8_t>(which));
     return AnalysisResult::WellFormed;
 }
@@ -202,12 +208,12 @@ SemanticIndex SemanticAnalysis::bind_call_site(SemanticIndex node,
        member initializer the place is the constructor's) */
     source_location_uses++;
     if (!call_site_depth && function_state.function)
-        keep_pretty_function(function_state.function);
+        keep_pretty_function(function_state.function.value());
     SemanticNode bound = semantics[node];
     bound.at = call;
     if (!call_site_depth && source_location_at)
         bound.at = source_location_at;
-    bound.set_entity_b(function_state.function);
+    bound.set_entity_b(index_of(function_state.function));
     return semantics.add(bound);
 }
 

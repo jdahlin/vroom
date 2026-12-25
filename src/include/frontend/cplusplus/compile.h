@@ -2,7 +2,7 @@
 #define VCC_FRONTEND_CPLUSPLUS_COMPILE_H
 /*
  * compile.h: one C++ translation unit compiled for the driver
- * (driver/job.cpp; doc/PLAN-cxx-sema.md S1e): preprocessed, parsed and
+ * (driver/job.cpp): preprocessed, parsed and
  * analysed by frontend/cplusplus, lowered to C's AST and compiled by C's
  * code generator.  The interface is C's, so that the driver needs no C++
  * type; only a C++-hosted build (VCC_LANG=c++) has the front end.
@@ -32,6 +32,9 @@ struct CplusplusCompileOptions {
     const char *directory;
     int edition; /* the standard's year as -std= gives it: 98 .. 26 */
     int gnu;     /* -std=gnu++NN */
+    /* the unit is analysed by sema2 (doc/PLAN-sema2.md), else by the old
+       analysis: driver/job.cpp's uses_sema2 decides */
+    bool sema2;
     /* clang's predefined macros and the command line's -D/-U/-include, as
        #define/#undef/#include lines (the driver's predefine text) */
     const char *predefines;
@@ -42,8 +45,7 @@ struct CplusplusCompileOptions {
        -W..., -w, -pedantic, -pedantic-errors, -fms-extensions,
        -fms-compatibility, -f[no-]char8_t, -[f][no-]trigraphs,
        -f[no-]dollars-in-identifiers, -fno-operator-names, and the
-       developer outputs -fcxx-dump=WHAT[,WHAT...] (doc/PLAN-cxx-sema.md;
-       `vcc -fcxx-dump=help`) */
+       developer outputs -fcxx-dump=WHAT[,WHAT...] (`vcc -fcxx-dump=help`) */
     const char *const *arguments;
     int argument_count;
     /* --embed-dir */
@@ -54,7 +56,7 @@ struct CplusplusCompileOptions {
        before the main file is opened; may change path.  Or NULL */
     void (*boundary)(void *context, const char **path);
     void *boundary_context;
-    /* with -fcxx-prefix= from a precompiled header (doc/PLAN-pch.md P2): called
+    /* with -fcxx-prefix= from a precompiled header (doc/PLAN-pch.md): called
        after boundary, before the main file: what the translation unit's own
        command line changes of the state the prefix was analysed in (clang's
        rules for a PCH: the include path and warnings are the unit's, its
@@ -65,6 +67,16 @@ struct CplusplusCompileOptions {
     void (*probe)(void *context, const char *path);
     void *probe_context;
 };
+
+/* the C preprocessor's __has_* queries of a C++ unit answered as the front
+   end has them: -std=gnu++NN, the analysis and the -f options among its arguments */
+void cplusplus_feature_checks(pp::Opts *o, bool gnu, bool sema2,
+                              const char *const *arguments, int count);
+
+/* -fcxx-prefix='s file, or "" */
+const char *cplusplus_prefix(const char *const *arguments, int count);
+/* -fcxx-prefix-checked */
+bool cplusplus_prefix_checked(const char *const *arguments, int count);
 
 /* 0 if the translation unit compiled; 1 after an error, a diagnostic on
    errfd (also for a construct lowering has no rule for yet).  With
@@ -81,10 +93,19 @@ struct CplusplusPrefix;
 struct CplusplusPrefix *
 cplusplus_prefix_build(const struct CplusplusCompileOptions *o, pp::Context *p,
                        const cc::Options *co);
+/* after a successful build: the prefix takes the job's preprocessor, which
+   the job no longer closes */
+void cplusplus_prefix_keep_context(struct CplusplusPrefix *prefix,
+                                   const pp::Opts *options);
 int cplusplus_compile_with_prefix(const struct CplusplusPrefix *prefix,
                                   const struct CplusplusCompileOptions *o,
                                   pp::Context *p, const cc::Options *co);
 void cplusplus_prefix_destroy(struct CplusplusPrefix *prefix);
+
+/* Opaque save/restore of the C++ front end's thread-local analysis binding
+   across setjmp/longjmp job recovery points. */
+const void *cplusplus_analysis_binding_save(void);
+void cplusplus_analysis_binding_restore(const void *saved);
 
 /* the text of a file that the front end reads in place of the file's on
    disk, or NULL to read it: vpp --rename-symbol's edited files, read by
@@ -100,6 +121,12 @@ void cplusplus_source_overlay_set(CplusplusSourceOverlay hook, void *context);
 
 namespace cplusplus
 {
+
+/* -ftemplate-depth=N, or GCC's -ftemplate-depth-N */
+bool is_template_depth(const char *argument);
+/* its N, as clang reads an unsigned value (decimal, or with a radix
+   prefix: 0x, 0b, 0o, 0); false: `argument` names none */
+bool template_depth_value(const char *argument, uint32_t &depth);
 
 /* High-level compilation passes of the C++ front end and back end. */
 enum class PipelineStage {

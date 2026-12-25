@@ -36,7 +36,10 @@ uint32_t SemanticAnalysis::operator_name(PreprocessingOpOrPunc op) const
         operator_names.append(0);
     if (operator_names[at])
         return operator_names[at];
-    const char *rest = preprocessing_op_or_punc_spelling(op);
+    /* ([over.oper]/1: operator co_await, co_await_operator) */
+    const char *rest = "co_await";
+    if (op != co_await_operator)
+        rest = preprocessing_op_or_punc_spelling(op);
     if (op == PreprocessingOpOrPunc::LeftParenthesis)
         rest = "()";
     else if (op == PreprocessingOpOrPunc::LeftBracket)
@@ -52,7 +55,8 @@ uint32_t SemanticAnalysis::operator_identifier(const char *rest,
     OwnedBuffer spelling;
     common::buffer_string_append(spelling.get(), "operator");
     common::buffer_append(spelling.get(), rest, length);
-    return tokens.pp.identifier(spelling.data(), spelling.size()) + 1;
+    return tokens.files.identifiers.intern(spelling.data(), spelling.size()) +
+           1;
 }
 
 uint32_t
@@ -110,6 +114,11 @@ void SemanticAnalysis::name_operator_function(OperatorFunctionId f)
                           allocation_function_name(kind));
         return;
     }
+    if (f.size() == 2 && f.symbol().is(StandardKeyword::CoAwait)) {
+        tokens.name_token(f.operator_keyword().token(),
+                          operator_name(co_await_operator));
+        return;
+    }
     if (f.size() < 2 || f.size() > 3 ||
         tokens[f.symbol().token()].kind != TokenKind::OperatorOrPunctuator)
         return;
@@ -153,10 +162,20 @@ AnalysisResult SemanticAnalysis::operator_function_id(OperatorFunctionId id,
         tokens.name_token(m.id, allocation_function_name(kind));
         return AnalysisResult::WellFormed;
     }
+    /* [over.oper]/1: operator co_await */
+    if (id.size() == 2 && id.operator_keyword().is_token() &&
+        id.symbol().is(StandardKeyword::CoAwait)) {
+        operators_held = false;
+        m.has_id = true;
+        m.id = id.operator_keyword().token();
+        m.operator_function = true;
+        m.implemented = co_await_operator;
+        tokens.name_token(m.id, operator_name(co_await_operator));
+        return AnalysisResult::WellFormed;
+    }
     if (id.size() < 2 || id.size() > 3 || !id.operator_keyword().is_token() ||
         !id.symbol().is_token() ||
         tokens[id.symbol().token()].kind != TokenKind::OperatorOrPunctuator) {
-        /* co_await */
         operators_held_any = true;
         return not_supported_because(
             id, "over.oper",
@@ -228,6 +247,7 @@ bool has_unary_form(PreprocessingOpOrPunc op)
     case PreprocessingOpOrPunc::Ampersand:
     case PreprocessingOpOrPunc::Tilde:
     case PreprocessingOpOrPunc::Exclamation:
+    case co_await_operator:
         return true;
     default:
         return false;
@@ -237,12 +257,12 @@ bool has_unary_form(PreprocessingOpOrPunc op)
 bool only_unary(PreprocessingOpOrPunc op)
 {
     return op == PreprocessingOpOrPunc::Tilde ||
-           op == PreprocessingOpOrPunc::Exclamation;
+           op == PreprocessingOpOrPunc::Exclamation || op == co_await_operator;
 }
 } // namespace
 
 AnalysisResult SemanticAnalysis::operator_function_declaration(SyntaxRef n,
-                                                               EntityIndex f)
+                                                               sema::Function f)
 {
     if (entity_table[f].details().allocation != AllocationFunction::None) {
         const uint32_t before = allocation_declarations_analysed;
@@ -260,7 +280,7 @@ AnalysisResult SemanticAnalysis::operator_function_declaration(SyntaxRef n,
     const struct Type &function = type_table[x.type.unqualified()];
     CheckedSpan<const QualifiedType> parameters =
         type_table.parameters(x.type.unqualified());
-    bool member = x.enclosing &&
+    bool member = !x.enclosing.is_global() &&
                   entity_table[x.enclosing].kind == Entity::Kind::ClassType;
     /* [over.oper]/7 (C++23): a member function with an explicit object
        parameter is a non-static member function: its object is the first
@@ -394,8 +414,8 @@ AnalysisResult SemanticAnalysis::operator_function_declaration(SyntaxRef n,
  * with exactly one parameter of type X, X&, const X&, volatile X&, or const
  * volatile X&."
  */
-bool SemanticAnalysis::copy_assignment_operator(EntityIndex f,
-                                                EntityIndex c) const
+bool SemanticAnalysis::copy_assignment_operator(sema::Declared f,
+                                                sema::Class c) const
 {
     const Entity &x = entity_table[f];
     /* (/1: a function template's specialization is none, whatever its

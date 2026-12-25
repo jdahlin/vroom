@@ -1,16 +1,18 @@
-# cplusplus-check and vcc-cxx-check: each file alone.
+# vcc-cxx-check: each file alone.
 if(NOT MSVC) # the syntax checks and the fuzzers use clang's flags
-# ---- each file alone: cplusplus-check, vcc-cxx-check ----
+# ---- each file alone: vcc-cxx-check ----
 function(vcc_syntax_check target)
-  cmake_parse_arguments(PARSE_ARGV 1 A "" "" "SOURCES;FLAGS")
+  cmake_parse_arguments(PARSE_ARGV 1 A "" "" "SOURCES;FLAGS;TOOLS")
   set(stamps "")
   foreach(f IN LISTS A_SOURCES)
     set(stamp "${CMAKE_BINARY_DIR}/${target}/${f}.ok")
+    # the compiler writes the headers it read (a depfile): a header edit rechecks
+    # every file that includes it (IMPLICIT_DEPENDS is ignored by Ninja)
     add_custom_command(OUTPUT "${stamp}"
-      COMMAND ${A_FLAGS} "${SRC}/${f}"
+      COMMAND ${A_FLAGS} -MD -MF "${stamp}.d" -MT "${stamp}" "${SRC}/${f}"
       COMMAND ${CMAKE_COMMAND} -E touch "${stamp}"
-      DEPENDS "${SRC}/${f}" builtin-registrations
-      IMPLICIT_DEPENDS CXX "${SRC}/${f}"
+      DEPENDS "${SRC}/${f}" builtin-registrations ${A_TOOLS}
+      DEPFILE "${stamp}.d"
       COMMENT "${target}: ${f}" VERBATIM)
     list(APPEND stamps "${stamp}")
   endforeach()
@@ -20,8 +22,6 @@ set(inc_flags "")
 foreach(d IN LISTS vcc_includes)
   list(APPEND inc_flags "-I${d}")
 endforeach()
-vcc_syntax_check(cplusplus-check SOURCES ${cplusplus_SRC} ${cxxlower_SRC}
-  FLAGS ${CMAKE_CXX_COMPILER} -x c++ ${cxx_dialect} ${vcc_fast} ${inc_flags} ${CPLUSPLUS_FLAGS} -fsyntax-only)
 vcc_glob(bin_SRC bin/*/*.cpp)
 set(cxx_check_SRC ${as_SRC} ${AS_FILES} ${obj_SRC} ${LIB_SRC} ${LEX_SRC} ${PP_SRC}
   ${cc_SRC} ${pp_SRC} ${codegen_SRC} ${driver_SRC} ${vir_SRC} ${gen_SRC} ${VIRA_SRC}

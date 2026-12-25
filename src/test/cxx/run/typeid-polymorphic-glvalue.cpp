@@ -1,4 +1,4 @@
-/* cxx-run-flags: -frtti */
+//% flags -frtti
 /* [expr.typeid]/3: typeid of a glvalue of polymorphic class type refers to
    the most derived object's type_info: the typeinfo pointer before the
    virtual table's first function ([abi:vtable-components]). */
@@ -14,6 +14,11 @@ class type_info {
 extern "C" {
 extern const void *const _ZTVN10__cxxabiv117__class_type_infoE[4] = {};
 extern const void *const _ZTVN10__cxxabiv120__si_class_type_infoE[4] = {};
+/* (of a null *p: none here) */
+void __cxa_bad_typeid()
+{
+    __builtin_trap();
+}
 }
 struct A {
     virtual ~A() {}

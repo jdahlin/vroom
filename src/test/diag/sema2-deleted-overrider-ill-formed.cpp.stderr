@@ -1,0 +1,36 @@
+sema2-deleted-overrider-ill-formed.cpp:4:21: error: deleted function 'f' cannot override a non-deleted function [class.virtual]
+    3 | struct A { virtual void f(); virtual void g() = delete; virtual ~A(); };
+      |                         - overridden virtual function is here
+    4 | struct B : A { void f() = delete; };
+      |                     ^
+sema2-deleted-overrider-ill-formed.cpp:3:25: note: overridden virtual function is here
+sema2-deleted-overrider-ill-formed.cpp:5:21: error: non-deleted function 'g' cannot override a deleted function [class.virtual]
+    3 | struct A { virtual void f(); virtual void g() = delete; virtual ~A(); };
+      |                                           - overridden virtual function is here
+    4 | struct B : A { void f() = delete; };
+    5 | struct C : A { void g(); };
+      |                     ^
+sema2-deleted-overrider-ill-formed.cpp:3:43: note: overridden virtual function is here
+sema2-deleted-overrider-ill-formed.cpp:7:8: error: deleted function '~E' cannot override a non-deleted function [class.virtual]
+    3 | struct A { virtual void f(); virtual void g() = delete; virtual ~A(); };
+      |                                                                 - overridden virtual function is here
+  ...
+    7 | struct E : A { void operator delete(void *) = delete; };
+      |        ^ virtual destructor requires an unambiguous, accessible 'operator delete'
+sema2-deleted-overrider-ill-formed.cpp:3:65: note: overridden virtual function is here
+sema2-deleted-overrider-ill-formed.cpp:7:8: note: virtual destructor requires an unambiguous, accessible 'operator delete'
+sema2-deleted-overrider-ill-formed.cpp:9:8: error: deleted function '~F' cannot override a non-deleted function [class.virtual]
+    9 | struct F : A { P p; };
+      |        ^         - destructor of 'F' is implicitly deleted because field 'p' has an inaccessible destructor
+sema2-deleted-overrider-ill-formed.cpp:3:65: note: overridden virtual function is here
+    3 | struct A { virtual void f(); virtual void g() = delete; virtual ~A(); };
+      |                                                                 ^
+sema2-deleted-overrider-ill-formed.cpp:9:18: note: destructor of 'F' is implicitly deleted because field 'p' has an inaccessible destructor
+sema2-deleted-overrider-ill-formed.cpp:11:27: error: deleted function '~H' cannot override a non-deleted function [class.virtual]
+   11 | template <class T> struct H : A { T t; };
+      |                           ^         - destructor of 'H' is implicitly deleted because field 't' has an inaccessible destructor
+sema2-deleted-overrider-ill-formed.cpp:3:65: note: overridden virtual function is here
+    3 | struct A { virtual void f(); virtual void g() = delete; virtual ~A(); };
+      |                                                                 ^
+sema2-deleted-overrider-ill-formed.cpp:11:37: note: destructor of 'H' is implicitly deleted because field 't' has an inaccessible destructor
+5 errors generated.

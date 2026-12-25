@@ -7,6 +7,7 @@
 //             may call only functions the program defines itself (the binary128 comparisons of aarch64's
 //             long double, __eqtf2 ..., excepted: vcc has no inline one yet)
 #include "check.h"
+#include "collector.h"
 #include "port/fd.h"
 #include "port/tree.h"
 #include <array>
@@ -49,14 +50,32 @@ const std::array<StubCase, 6> stub_cases = {{
      .diagnostic = "undeclared function"},
 }};
 
+/* the checkout, the scratch directory and the files of the body cases: the fixture sets them up before any case runs
+   (the judges below read them as they are, in the forked worker that inherits them) */
 struct BuiltinsContext {
     char *root = nullptr;
     char *scratch = nullptr;
     Array<char *> bodies;
-    CheckCases cases = {};
 };
 
 BuiltinsContext builtins;
+Host suite_host;
+Options suite_options;
+FixtureRef<BuiltinsContext> workspace;
+
+const char *workspace_up(FixtureFrame &, BuiltinsContext &c)
+{
+    c.root = text_dup(suite_host.source_root);
+    char *scratch = text_format("%s/build", suite_host.source_root);
+    if (suite_options.out_directory)
+        scratch = text_dup(suite_options.out_directory);
+    c.scratch = text_format("%s/builtins", scratch);
+    if (!port::tree_make(c.scratch))
+        return "cannot make the scratch directory";
+    builtins.root = c.root;
+    builtins.scratch = c.scratch;
+    return nullptr;
+}
 
 char *judge_stub(int index)
 {
@@ -438,8 +457,10 @@ char *judge_sample(int index)
     return nullptr;
 }
 
-char *judge_builtins(void *, int index)
+char *judge_builtins(void *, const Instance &instance)
 {
+    instance.get(workspace); /* (sets `builtins` up in this process) */
+    int index = instance.index;
     if (index < static_cast<int>(stub_cases.size()))
         return judge_stub(index);
     int k = index - static_cast<int>(stub_cases.size());
@@ -453,35 +474,33 @@ char *judge_builtins(void *, int index)
 
 int run_builtins(const Host &h, const Options &o)
 {
-    builtins.root = text_dup(h.source_root);
-    char *scratch = text_format("%s/build", h.source_root);
-    if (o.out_directory)
-        scratch = text_dup(o.out_directory);
-    builtins.scratch = text_format("%s/builtins", scratch);
-    if (!port::tree_make(builtins.scratch))
-        return 1;
+    suite_host = h;
+    suite_options = o;
+    Collector collector;
+    workspace = collector.fixtures().add<BuiltinsContext, workspace_up>(
+        "workspace", FixtureSuite);
     char *dir = text_format("%s/src/test/vcc", h.source_root);
     const std::array<const char *, 1> suffixes = {".c"};
     Array<char *> all;
     files_below(dir, suffixes.data(), 1, &all);
     for (const auto &stub : stub_cases)
-        builtins.cases.names.add() = text_format("stub/%s", stub.name);
-    builtins.cases.names.add() = text_dup("arity/c");
-    builtins.cases.names.add() = text_dup("arity/c++");
+        collector.test(text_format("stub/%s/%s", stub.target, stub.name))
+            .uses({workspace});
+    collector.test("arity/c").uses({workspace});
+    collector.test("arity/c++").uses({workspace});
     for (const SampleCall &c : sample_calls)
-        builtins.cases.names.add() = text_format("sample/%s", c.name);
+        collector.test(text_format("sample/%s", c.name)).uses({workspace});
     for (int i = 0; i < all.n; i++)
         if (!strncmp(all.v[i], "builtin_body_", 13)) {
             builtins.bodies.add() = all.v[i];
-            builtins.cases.names.add() = text_format("body/%s", all.v[i]);
+            collector.test(text_format("body/%s", all.v[i])).uses({workspace});
         }
-    builtins.cases.suite = "builtins";
-    builtins.cases.judge = judge_builtins;
-    builtins.cases.forked = true;
-    return check_run(&builtins.cases, o);
+    return collector_run("builtins", collector, judge_builtins, nullptr, o,
+                         true);
 }
 
 Suite builtins_suite = {.name = "builtins",
+                        .covers = "src/test/builtins src/test/vcc",
                         .about = "builtin stubs are refused with their "
                                  "diagnostic, builtins with a C body call no "
                                  "helper",

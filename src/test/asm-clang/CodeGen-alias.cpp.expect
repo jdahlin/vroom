@@ -1,0 +1,4 @@
+clang: reject
+vcc: refused
+verdict: refused
+refused: the rules of [ext.gnu] are not implemented yet: an unrecognized GNU or __declspec attribute: alias ( "f1_ifunc" )

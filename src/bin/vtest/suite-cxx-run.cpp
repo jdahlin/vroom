@@ -4,15 +4,24 @@
  * says; at -O0 its object defines the symbols NAME.symbols lists.  Comments steer a program:
  *   cxx-run-flags: F...    flags for the compile (-std=c++17 replaces the default -std=c++20)
  *   cxx-run-vflags: F...   flags for the compile too (they were vcc's alone while clang compared)
- *   cxx-run-units: FILE... other sources of the program, in units/
- *   cxx-run-requires: cpu=NAME  collected on that CPU only; os!=NAME: not on that OS
+ *   cxx-run-units: FILE... other sources of the program, in units/ (a FILE.c is C, compiled with the
+ *                          common flags alone: the C front end's objects beside the program's)
+ *   cxx-run-requires: cpu=NAME  collected on that CPU only; os!=NAME: not on that OS;
+ *                     runner!=wine: not where Wine runs the images (a C library function its ucrtbase lacks);
+ *                     comma-separated: all must hold;
+ *                     feature=NAME: the host CPU has it (host-cpu.h)
  *   cxx-run-xfail: ITEM    a known bug (TODO.md): a failure counts as xfail, a pass is an error
  *   cxx-run-xfail-levels: L  ... at those -O levels only (digits)
  * NAME.symbols (-O0 only, made by --bless, absent when vcc's names are not clang's: the program runs
  * code where clang has constant data): the symbols the main object defines.
  */
 #include "collect.h"
+#include "collector.h"
+#include "cxx-programs.h"
+#include "directive.h"
+#include "host-cpu.h"
 #include <host/posix.h>
+#include <algorithm>
 #include <array>
 #include <stdio.h>
 #include <stdlib.h>
@@ -24,9 +33,9 @@ namespace vtest_suite
 namespace
 {
 
-/* the flags every program has; a program's own come after */
+/* the flags every program has; a program's own come after (of a C unit, none: `c` true) */
 void common_flags(const Host &h, const Options &o, bool hosted,
-                  Array<char *> *flags)
+                  Array<char *> *flags, bool c = false)
 {
     flags->add() = text_format("--target=%s", h.native_triple);
     flags->add() = text_dup("-nostdinc");
@@ -44,8 +53,12 @@ void common_flags(const Host &h, const Options &o, bool hosted,
         flags->add() = text_dup("-fno-asynchronous-unwind-tables");
     flags->add() = text_dup("-fno-stack-protector");
     flags->add() = text_dup("-x");
-    flags->add() = text_dup("c++");
-    flags->add() = text_dup("-std=c++20");
+    if (c) {
+        flags->add() = text_dup("c");
+    } else {
+        flags->add() = text_dup("c++");
+        flags->add() = text_dup("-std=c++20");
+    }
     if (!hosted) {
         flags->add() = text_dup("-fno-exceptions");
         flags->add() = text_dup("-fno-rtti");
@@ -82,7 +95,7 @@ char *macro_parameters_source()
     return text;
 }
 
-/* BYTES written to PATH in one step: another run (a ctest entry for another -O level) may write the
+/* BYTES written to PATH in one step: another run (the test list's entry for another -O level) may write the
    same file at the same time, and a reader must never see half of it */
 void file_write_atomic(const char *path, const char *bytes, size_t length)
 {
@@ -156,56 +169,53 @@ const char *cxx_library_find(const Host &h)
     return h.libstdcxx;
 }
 
-void add_program(const Host &h, const Options &o, Collected *out,
-                 const char *name, const char *path)
+/* whether sema2 analyses a compile with `flags` (driver/job.cpp, uses_sema2) */
+bool flags_use_sema2(const Host &h, const Array<char *> &flags)
 {
-    size_t length = 0;
-    char *source = file_text(path, &length);
-    if (!source)
-        return;
+    bool edition = true;
+    /* (Windows and macOS targets are the old analysis' still) */
+    bool chosen = !strcmp(h.os, "linux");
+    const char *said = nullptr;
+    for (const char *f : flags) {
+        if (!strncmp(f, "-std=", 5)) {
+            const char *plus = strstr(f, "++");
+            edition = plus && plus[2] == '2';
+        } else if (!strcmp(f, "-fsema2") || !strcmp(f, "-fno-sema2")) {
+            said = f;
+        }
+    }
+    if (said)
+        return said[2] == 's';
+    return edition && chosen;
+}
+
+struct RunContext {
+    const Host *h;
+    const Options *o;
+    const char *name;
+    const char *path;
+    char *source;
+    bool hosted;
+    const char *cxx_library;
+    const DirectiveSpec *spec;
+    int row;
+};
+
+void run_declare(Test &test, const RunContext *ctx)
+{
+    for (char *tag : ctx->spec->tags)
+        test.tag(tag);
+    const Host &h = *ctx->h;
+    const Options &o = *ctx->o;
+    const char *name = ctx->name;
+    const char *path = ctx->path;
+    char *source = ctx->source;
+    const bool hosted = ctx->hosted;
+    const char *cxx_library = ctx->cxx_library;
     Array<char *> own;
     directive_words(source, "cxx-run-flags", &own);
     directive_words(source, "cxx-run-vflags", &own);
-    bool hosted = false;
-    for (int i = 0; i < own.n; i++)
-        hosted |= !strcmp(own[i], "-fexceptions");
-    const char *cxx_library = nullptr;
-    if (hosted) { /* exceptions: libstdc++'s run time (the unwinder, __cxa_throw), the system's loader */
-        cxx_library = cxx_library_find(h);
-        if (!cxx_library) {
-            case_drop(out, name, "needs libstdc++.so.6 (exceptions)");
-            free(source);
-            return;
-        }
-    }
-    /* (the headers of intrinsics are a system's, found on Linux alone: a
-       Windows host has none under -nostdinc) */
-    if (!h.intrinsics_include && !strcmp(h.os, "windows") &&
-        strstr(source, "intrin.h>")) {
-        case_drop(out, name, "no intrinsics headers on this host");
-        free(source);
-        return;
-    }
-    if (char *needs = directive_text(source, "cxx-run-requires")) {
-        /* cpu=NAME: a program of one CPU's assembly, or layout */
-        bool met = true;
-        const char *why = "another CPU";
-        if (!strncmp(needs, "cpu=", 4))
-            met = !strcmp(needs + 4, h.cpu);
-        /* os!=NAME: a feature that target has no form of */
-        if (!strncmp(needs, "os!=", 4)) {
-            met = strcmp(needs + 4, h.os) != 0;
-            why = "a feature this OS's target lacks";
-        }
-        if (!met) {
-            case_drop(out, name, why);
-            free(needs);
-            free(source);
-            return;
-        }
-        free(needs);
-    }
-    Case &c = case_add(out, "cxx-run", name, path, o);
+    directive_row_flags(*ctx->spec, ctx->row, &own);
     Array<char *> flags;
     common_flags(h, o, hosted, &flags);
     for (int i = 0; i < own.n; i++)
@@ -221,21 +231,29 @@ void add_program(const Host &h, const Options &o, Collected *out,
         compile.add() = text_dup(cxx_library);
     }
     compile.add() = text_dup(path);
-    compile_add(&c, compile.v, compile.n);
+    test.compile(compile);
     Array<char *> units;
     directive_words(source, "cxx-run-units", &units);
+    for (char *u : ctx->spec->units)
+        units.add() = u;
     for (int u = 0; u < units.n; u++) {
         Array<char *> unit;
-        for (int i = 0; i < flags.n; i++)
-            unit.add() = flags[i];
+        size_t length = strlen(units[u]);
+        if (length > 2 && !strcmp(units[u] + length - 2, ".c"))
+            common_flags(h, o, hosted, &unit, true);
+        else
+            for (int i = 0; i < flags.n; i++)
+                unit.add() = flags[i];
         unit.add() = text_format("%s/src/test/cxx/run/units/%s", h.source_root,
                                  units[u]);
-        compile_add(&c, unit.v, unit.n);
+        test.compile(unit);
     }
-    runtime_source_add(h, &c);
-    cxx_runtime_add(h, &c);
-    c.xfail = directive_text(source, "cxx-run-xfail");
-    if (c.xfail &&
+    test.with_runtime().with_cxx_runtime();
+    char *xfail = directive_text(source, "cxx-run-xfail");
+    if (!xfail)
+        if (const char *bug = directive_xfail(*ctx->spec, h, o))
+            xfail = text_dup(bug);
+    if (xfail &&
         expect_arch) { /* an x86-64 gap that arm64 does not have: xfail-aarch64.tsv, NAME TAB pass TAB why */
         static Array<SkipEntry> passes;
         static bool read = false;
@@ -246,16 +264,20 @@ void add_program(const Host &h, const Options &o, Collected *out,
             skip_table_read(file, &passes);
         }
         if (skip_find(passes, name))
-            c.xfail = nullptr;
+            xfail = nullptr;
     }
-    if (c.xfail) {
+    /* (each marks a bug of the old analysis) */
+    const bool sema2 = flags_use_sema2(h, flags);
+    if (sema2)
+        xfail = nullptr;
+    if (xfail) {
         /* cxx-run-xfail-levels: 23: the known failure is at -O2 and -O3 only */
         if (char *levels = directive_text(source, "cxx-run-xfail-levels")) {
             if (!strchr(levels, o.level[strlen(o.level) - 1]))
-                c.xfail = nullptr;
+                xfail = nullptr;
             /* (-O0 alone: x86-64's symbols differ from clang's, which a Windows run does not judge) */
             if (!strcmp(levels, "0") && strstr(h.native_triple, "windows-msvc"))
-                c.xfail = nullptr;
+                xfail = nullptr;
             free(levels);
         }
     }
@@ -271,18 +293,162 @@ void add_program(const Host &h, const Options &o, Collected *out,
                 symbols = arch_symbols;
         }
         if (o.bless || file_exists(symbols))
-            c.symbols_path = symbols;
+            test.symbols(symbols);
     }
-    c.cwd = text_dup(
+    test.directory(
         h.source_root); /* (-include paths in a test's flags are relative to it) */
-    free(source);
+    if (xfail)
+        test.xfail(xfail);
 }
 
-void collect_cxx_run(const Host &h, const Options &o, Collected *out)
+void add_program(const Host &h, const Options &o, Collector &collector,
+                 const char *name, const char *path)
+{
+    size_t length = 0;
+    char *source = file_text(path, &length);
+    if (!source)
+        return;
+    Array<char *> own;
+    directive_words(source, "cxx-run-flags", &own);
+    directive_words(source, "cxx-run-vflags", &own);
+    DirectiveSpec spec;
+    char *directive_error = nullptr;
+    if (!directives_parse(source, path, &spec, &directive_error)) {
+        fprintf(stderr, "vtest: collection error: %s\n", directive_error);
+        exit(2);
+    }
+    for (char *f : spec.flags)
+        own.add() = f;
+    /* hosted (exceptions) is decided after each row's flags are expanded: "flags ${eh}" may be -fexceptions */
+    bool hosted = false;
+    Array<bool> row_hosted;
+    for (int row = 0; row < std::max(spec.rows(), 1); row++) {
+        Array<char *> expanded;
+        directive_row_flags(spec, row, &expanded);
+        bool this_row = false;
+        for (int i = 0; i < own.n; i++)
+            this_row = !strcmp(own[i], "-fexceptions") ||
+                       (this_row && strcmp(own[i], "-fno-exceptions"));
+        for (char *f : expanded)
+            this_row = !strcmp(f, "-fexceptions") ||
+                       (this_row && strcmp(f, "-fno-exceptions"));
+        row_hosted.add() = this_row;
+        hosted |= this_row;
+    }
+    if (char *unmet = directive_unmet(spec, h, o)) {
+        collector.drop(text_format("%s: %s", name, unmet));
+        free(source);
+        return;
+    }
+    /* --vflags -fno-sema2: the previous analysis runs its own programs, not
+       those written for what only sema2 takes */
+    bool previous_analysis = false;
+    for (int k = 0; k < o.vflags.n; k++)
+        previous_analysis |= !strcmp(o.vflags.v[k], "-fno-sema2");
+    for (char *f : own)
+        if (previous_analysis && !strcmp(f, "-fsema2")) {
+            collector.drop(text_format("%s: a sema2 program", name));
+            free(source);
+            return;
+        }
+    const char *cxx_library = nullptr;
+    if (hosted) { /* exceptions: libstdc++'s run time (the unwinder, __cxa_throw), the system's loader */
+        cxx_library = cxx_library_find(h);
+        if (!cxx_library) { /* only the rows that need it are dropped */
+            bool any_left = false;
+            for (int row = 0; row < row_hosted.n; row++) {
+                if (row_hosted[row])
+                    collector.drop(
+                        text_format("%s%s: needs libstdc++.so.6 (exceptions)",
+                                    name, directive_row_suffix(spec, row)));
+                else
+                    any_left = true;
+            }
+            if (!any_left) {
+                free(source);
+                return;
+            }
+        }
+    }
+    /* (the headers of intrinsics are a system's, found on Linux alone: a
+       Windows host has none under -nostdinc) */
+    if (!h.intrinsics_include && !strcmp(h.os, "windows") &&
+        strstr(source, "intrin.h>")) {
+        collector.drop(
+            text_format("%s: no intrinsics headers on this host", name));
+        free(source);
+        return;
+    }
+    if (char *needs = directive_text(source, "cxx-run-requires")) {
+        /* cpu=NAME: a program of one CPU's assembly, or layout; several
+           conditions are separated by commas and all must hold */
+        bool met = true;
+        const char *why = "another CPU";
+        for (char *item = needs; item && *item;) {
+            char *end = strchr(item, ',');
+            if (end)
+                *end = 0;
+            while (*item == ' ')
+                item++;
+            if (!strncmp(item, "cpu=", 4) && strcmp(item + 4, h.cpu) != 0)
+                met = false;
+            /* os!=NAME: a feature that target has no form of */
+            if (!strncmp(item, "os!=", 4) && !strcmp(item + 4, h.os)) {
+                met = false;
+                why = "a feature this OS's target lacks";
+            }
+            /* runner!=wine: a UCRT function that Wine's ucrtbase does not
+               implement (the program runs on Windows itself) */
+            if (!strcmp(item, "runner!=wine") && h.wine) {
+                met = false;
+                why = "a C library function Wine lacks";
+            }
+            /* feature=NAME: an instruction set the host CPU must have (the
+               program runs it) */
+            if (!strncmp(item, "feature=", 8) &&
+                !host_cpu_has_features(item + 8)) {
+                met = false;
+                why = "a CPU feature this host lacks";
+            }
+            if (!end)
+                break;
+            item = end + 1;
+        }
+        if (!met) {
+            collector.drop(text_format("%s: %s", name, why));
+            free(needs);
+            free(source);
+            return;
+        }
+        free(needs);
+    }
+    for (int row = 0; row < std::max(spec.rows(), 1); row++) {
+        if (row_hosted[row] && !cxx_library)
+            continue;
+        const RunContext ctx = {.h = &h,
+                                .o = &o,
+                                .name = name,
+                                .path = path,
+                                .source = source,
+                                .hosted = row_hosted[row],
+                                .cxx_library = cxx_library,
+                                .spec = &spec,
+                                .row = row};
+        run_declare(collector
+                        .test(text_format("%s%s", name,
+                                          directive_row_suffix(spec, row)))
+                        .source(path),
+                    &ctx);
+    }
+}
+
+void collect_programs(const char *suite, const Host &h, const Options &o,
+                      ProgramFilter filter, Collected *out)
 {
     char *dir = text_format("%s/src/test/cxx/run", h.source_root);
     char **names = nullptr;
     int n = directory_names(dir, ".cpp", &names);
+    Collector collector;
     /* run-msvc: the programs whose expected values are the Microsoft ABI's
        (class layouts, sizes of long, long double, wchar_t); the Windows target
        runs them in place of the run program of the same name, which has
@@ -296,8 +462,7 @@ void collect_cxx_run(const Host &h, const Options &o, Collected *out)
         char *stem = text_dup(msvc_names[i]);
         stem[strlen(stem) - 4] = 0;
         char *path = text_format("%s/%s", msvc_dir, msvc_names[i]);
-        add_program(h, o, out, stem, path);
-        free(path);
+        add_program(h, o, collector, stem, path);
     }
     for (int i = 0; i < n; i++) {
         bool shadowed = false;
@@ -308,21 +473,33 @@ void collect_cxx_run(const Host &h, const Options &o, Collected *out)
             continue;
         char *stem = text_dup(names[i]);
         stem[strlen(stem) - 4] = 0;
+        if (filter && !filter(stem))
+            continue;
         char *path = text_format("%s/%s", dir, names[i]);
-        add_program(h, o, out, stem, path);
-        free(path);
+        add_program(h, o, collector, stem, path);
     }
     free(msvc_dir);
-    char *generated = generated_path(h, "generated-macro-parameters");
-    add_program(h, o, out, "generated-macro-parameters", generated);
+    if (!filter || filter("generated-macro-parameters")) {
+        char *generated = generated_path(h, "generated-macro-parameters");
+        add_program(h, o, collector, "generated-macro-parameters", generated);
+    }
+    collector_cases(suite, collector, h, o, out);
     free(dir);
 }
 
-Suite cxx_run_suite = {.name = "cxx-run",
-                       .about = "the C++ front end's programs "
-                                "(src/test/cxx/run), built and run natively",
-                       .collect = collect_cxx_run,
-                       .native_c = true};
+void collect_cxx_run(const Host &h, const Options &o, Collected *out)
+{
+    collect_programs("cxx-run", h, o, nullptr, out);
+}
+
+Suite cxx_run_suite = {
+    .name = "cxx-run",
+    .covers = "src/codegen src/frontend/cplusplus "
+              "src/frontend/cplusplus/parser src/frontend/cplusplus/sema",
+    .about = "the C++ front end's programs "
+             "(src/test/cxx/run), built and run natively",
+    .collect = collect_cxx_run,
+    .native_c = true};
 SuiteRegistration cxx_run_registration(&cxx_run_suite);
 
 /* the words after `// NAME:` of every line of a source that has one */
@@ -350,12 +527,77 @@ void line_words(const char *source, const char *name, Array<char *> *flags)
     free(prefix);
 }
 
+struct EhContext {
+    const Host *h;
+    const Options *o;
+    const char *dir;
+    const char *stem;
+    const char *path;
+    char *source;
+    bool is_cxx;
+    const char *cxx_library;
+};
+
+void eh_declare(Test &test, const EhContext *ctx)
+{
+    const Host &h = *ctx->h;
+    const Options &o = *ctx->o;
+    const char *dir = ctx->dir;
+    const char *stem = ctx->stem;
+    const char *path = ctx->path;
+    char *source = ctx->source;
+    const bool is_cxx = ctx->is_cxx;
+    const char *cxx_library = ctx->cxx_library;
+    test.directory(h.source_root);
+    if (is_cxx) {
+        Array<char *> flags;
+        common_flags(h, o, true, &flags);
+        flags.add() = text_dup("-fexceptions");
+        line_words(source, "eh-std", &flags);
+        line_words(source, "eh-vflags", &flags);
+        for (int v = 0; v < o.vflags.n; v++)
+            flags.add() = text_dup(o.vflags.v[v]);
+        flags.add() = text_dup("--vtest-native");
+        flags.add() = text_dup("--vtest-link");
+        flags.add() = text_dup(cxx_library);
+        flags.add() = text_dup(path);
+        test.compile(flags);
+    } else {
+        char *cpp_path = text_format("%s/%s.cpp", dir, stem);
+        bool has_cpp = file_exists(cpp_path);
+        Array<char *> cflags;
+        c_native_flags(h, o, &cflags, true);
+        cflags.add() = text_dup("-fexceptions");
+        for (int v = 0; v < o.vflags.n; v++)
+            cflags.add() = text_dup(o.vflags.v[v]);
+        if (!has_cpp) {
+            cflags.add() = text_dup("--vtest-native");
+            cflags.add() = text_dup("--vtest-link");
+            cflags.add() = text_dup(cxx_library);
+        }
+        cflags.add() = text_dup(path);
+        if (has_cpp) {
+            Array<char *> flags;
+            common_flags(h, o, true, &flags);
+            flags.add() = text_dup("-fexceptions");
+            flags.add() = text_dup("--vtest-native");
+            flags.add() = text_dup("--vtest-link");
+            flags.add() = text_dup(cxx_library);
+            flags.add() = text_dup(cpp_path);
+            test.compile(flags);
+        }
+        test.compile(cflags);
+    }
+    test.with_runtime().with_cxx_runtime();
+}
+
 /* src/test/eh: exceptions through vcc's code, hosted (the system's libstdc++ unwinder).  cxx_NAME.cpp is a C++
    program; NAME.c is the C half (with NAME.cpp, the C++ half with main, when there is one), both built by vcc with
    -fexceptions.  `// eh-std: F` and `// eh-vflags: F` steer a C++ file.  The clang builds of the old
    src/scripts/vcc-eh.py are gone; `eh-lsda` has the -fvir-report markers and the exception tables. */
 void collect_eh(const Host &h, const Options &o, Collected *out)
 {
+    Collector collector;
     const char *cxx_library = cxx_library_find(h);
     char *dir = text_format("%s/src/test/eh", h.source_root);
     char **names = nullptr;
@@ -374,69 +616,83 @@ void collect_eh(const Host &h, const Options &o, Collected *out)
         else
             stem[strlen(stem) - 4] = 0;
         if (!cxx_library) {
-            case_drop(out, stem, "needs libstdc++.so.6 (exceptions)");
+            collector.drop(
+                text_format("%s: needs libstdc++.so.6 (exceptions)", stem));
             continue;
         }
         char *path = text_format("%s/%s", dir, names[i]);
         size_t length = 0;
         char *source = file_text(path, &length);
-        Case &c = case_add(out, "eh", stem, path, o);
-        c.cwd = text_dup(h.source_root);
-        if (is_cxx) {
-            Array<char *> flags;
-            common_flags(h, o, true, &flags);
-            flags.add() = text_dup("-fexceptions");
-            line_words(source, "eh-std", &flags);
-            line_words(source, "eh-vflags", &flags);
-            for (int v = 0; v < o.vflags.n; v++)
-                flags.add() = text_dup(o.vflags.v[v]);
-            flags.add() = text_dup("--vtest-native");
-            flags.add() = text_dup("--vtest-link");
-            flags.add() = text_dup(cxx_library);
-            flags.add() = text_dup(path);
-            compile_add(&c, flags.v, flags.n);
-        } else {
-            char *cpp_path = text_format("%s/%s.cpp", dir, stem);
-            bool has_cpp = file_exists(cpp_path);
-            Array<char *> cflags;
-            c_native_flags(h, o, &cflags, true);
-            cflags.add() = text_dup("-fexceptions");
-            for (int v = 0; v < o.vflags.n; v++)
-                cflags.add() = text_dup(o.vflags.v[v]);
-            if (!has_cpp) {
-                cflags.add() = text_dup("--vtest-native");
-                cflags.add() = text_dup("--vtest-link");
-                cflags.add() = text_dup(cxx_library);
-            }
-            cflags.add() = text_dup(path);
-            if (has_cpp) {
-                Array<char *> flags;
-                common_flags(h, o, true, &flags);
-                flags.add() = text_dup("-fexceptions");
-                flags.add() = text_dup("--vtest-native");
-                flags.add() = text_dup("--vtest-link");
-                flags.add() = text_dup(cxx_library);
-                flags.add() = text_dup(cpp_path);
-                compile_add(&c, flags.v, flags.n);
-            }
-            compile_add(&c, cflags.v, cflags.n);
-        }
-        runtime_source_add(h, &c);
-        cxx_runtime_add(h, &c);
+        const EhContext ctx = {.h = &h,
+                               .o = &o,
+                               .dir = dir,
+                               .stem = stem,
+                               .path = path,
+                               .source = source,
+                               .is_cxx = is_cxx,
+                               .cxx_library = cxx_library};
+        eh_declare(collector.test(stem).source(path), &ctx);
     }
+    collector_cases("eh", collector, h, o, out);
 }
 
 Suite eh_suite = {.name = "eh",
+                  .covers = "src/frontend/cplusplus",
                   .about = "exceptions through vcc's code (src/test/eh), built "
                            "and run natively with libstdc++",
                   .collect = collect_eh,
                   .native_c = true};
 SuiteRegistration eh_registration(&eh_suite);
 
+struct AbiContext {
+    const Host *h;
+    const Options *o;
+    const char *dir;
+    const char *name;
+    const char *caller;
+    const char *callee;
+    char *caller_source;
+    char *callee_source;
+};
+
+void abi_declare(Test &test, const AbiContext *ctx)
+{
+    const Host &h = *ctx->h;
+    const Options &o = *ctx->o;
+    const char *dir = ctx->dir;
+    char **names = nullptr;
+    (void)names;
+    const char *name = ctx->name;
+    const char *caller = ctx->caller;
+    const char *callee = ctx->callee;
+    char *caller_source = ctx->caller_source;
+    char *callee_source = ctx->callee_source;
+    const std::array<const char *, 2> sources = {caller, callee};
+    const std::array<char *, 2> texts = {caller_source, callee_source};
+    for (size_t k = 0; k < 2; k++) {
+        Array<char *> flags;
+        common_flags(h, o, false, &flags);
+        flags.add() = text_dup("-I");
+        flags.add() = text_format("%s/%s", dir, name);
+        directive_words(texts[k], "abi-vflags", &flags);
+        for (int v = 0; v < o.vflags.n; v++)
+            flags.add() = text_dup(o.vflags.v[v]);
+        flags.add() = text_dup(sources[k]);
+        test.compile(flags);
+    }
+    test.with_runtime().with_cxx_runtime();
+    char *xfail = directive_text(caller_source, "vcc-xfail-x86");
+    if (!xfail)
+        xfail = directive_text(caller_source, "vcc-xfail");
+    if (xfail)
+        test.xfail(xfail);
+}
+
 /* src/test/cxx/abi/NAME (caller.cpp, callee.cpp, both by vcc) of the tests that say `abi-cxx-x86_64`: the
    cross-compiler runs of the old src/scripts/vcc-abi.py were checked once, caller.expect is what clang++ printed */
 void collect_cxx_abi(const Host &h, const Options &o, Collected *out)
 {
+    Collector collector;
     char *dir = text_format("%s/src/test/cxx/abi", h.source_root);
     char **names = nullptr;
     int n = directory_names(dir, "", &names);
@@ -449,38 +705,31 @@ void collect_cxx_abi(const Host &h, const Options &o, Collected *out)
         if (!caller_source || !callee_source)
             continue;
         if (!strstr(caller_source, "abi-cxx-x86_64")) {
-            case_drop(out, names[i], "arm64 Linux only");
+            collector.drop(text_format("%s: arm64 Linux only", names[i]));
             continue;
         }
         if (expect_arch) { /* `vcc-skip-arm64: WHY` in caller.cpp: the old arm64 runs left it out */
             if (char *why = directive_text(caller_source, "vcc-skip-arm64")) {
-                case_drop(out, names[i], why);
+                collector.drop(text_format("%s: %s", names[i], why));
                 continue;
             }
         }
-        Case &c = case_add(out, "cxx-abi", names[i], caller, o);
-        const std::array<const char *, 2> sources = {caller, callee};
-        const std::array<char *, 2> texts = {caller_source, callee_source};
-        for (size_t k = 0; k < 2; k++) {
-            Array<char *> flags;
-            common_flags(h, o, false, &flags);
-            flags.add() = text_dup("-I");
-            flags.add() = text_format("%s/%s", dir, names[i]);
-            directive_words(texts[k], "abi-vflags", &flags);
-            for (int v = 0; v < o.vflags.n; v++)
-                flags.add() = text_dup(o.vflags.v[v]);
-            flags.add() = text_dup(sources[k]);
-            compile_add(&c, flags.v, flags.n);
-        }
-        runtime_source_add(h, &c);
-        cxx_runtime_add(h, &c);
-        c.xfail = directive_text(caller_source, "vcc-xfail-x86");
-        if (!c.xfail)
-            c.xfail = directive_text(caller_source, "vcc-xfail");
+        const AbiContext ctx = {.h = &h,
+                                .o = &o,
+                                .dir = dir,
+                                .name = names[i],
+                                .caller = caller,
+                                .callee = callee,
+                                .caller_source = caller_source,
+                                .callee_source = callee_source};
+        abi_declare(collector.test(names[i]).source(caller), &ctx);
     }
+    collector_cases("cxx-abi", collector, h, o, out);
 }
 
 Suite cxx_abi_suite = {.name = "cxx-abi",
+                       .covers =
+                           "src/frontend/cplusplus src/frontend/cplusplus/sema",
                        .about = "C++ calling-convention tests "
                                 "(src/test/cxx/abi), caller and callee by vcc",
                        .collect = collect_cxx_abi,
@@ -488,6 +737,17 @@ Suite cxx_abi_suite = {.name = "cxx-abi",
 SuiteRegistration cxx_abi_registration(&cxx_abi_suite);
 
 } // namespace
+
+void cxx_run_collect(const char *suite, const Host &h, const Options &o,
+                     ProgramFilter filter, Collected *out)
+{
+    collect_programs(suite, h, o, filter, out);
+}
+
+void cxx_runtime_add_to(const Host &h, Case *c)
+{
+    cxx_runtime_add(h, c);
+}
 
 void cxx_run_flags(const Host &h, const Options &o, bool hosted,
                    Array<char *> *flags)

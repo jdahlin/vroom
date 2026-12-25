@@ -86,8 +86,12 @@ NodeIndex Parser::base_specifier(ScopeIndex derived)
         return violates("a class-name in a base-specifier shall not denote "
                         "the incompletely defined class it belongs to",
                         "class.derived", name_first);
+    /* [temp.dep.type]/4: "A dependent base class is a base class that is a
+       dependent type and is not the current instantiation." */
+    bool dependent =
+        !concrete && names.within_template() && !names.encloses_current(base);
     if (base)
-        names.add_base(derived, base, concrete);
+        names.add_base(derived, base, concrete, dependent);
     if (!base && !concrete)
         names.set_dependent_base(derived);
 
@@ -207,7 +211,6 @@ NodeIndex Parser::class_or_decltype(ScopeIndex *region)
     NodeIndex qualifier = nested_name_specifier(&scope, &known);
     if (failed())
         return 0;
-    bool dependent_qualifier = qualifier && qualifier_dependent;
     bool template_keyword = qualifier && accept(StandardKeyword::Template);
     if (!at_identifier())
         return expected("a class-name", "class.derived");
@@ -223,9 +226,6 @@ NodeIndex Parser::class_or_decltype(ScopeIndex *region)
         kind = names.lookup_qualified(scope, name, found);
     if (at(PreprocessingOpOrPunc::Less) &&
         (template_keyword || is_template_kind(kind) || (qualifier && !known))) {
-        if (dependent_qualifier && !template_keyword)
-            return violates("template before a dependent template-name",
-                            "temp.names", id_first);
         template_id_rest(id_mark, id_first, SyntaxKind::SimpleTemplateId);
         if (failed())
             return 0;
@@ -238,8 +238,7 @@ NodeIndex Parser::class_or_decltype(ScopeIndex *region)
                members: those of the one these arguments name */
             for (size_t i = specialization_regions.size(); i-- > 0;) {
                 const SpecializationRegion &r = specialization_regions[i];
-                if (r.primary == found &&
-                    same_template_id(r.first, id_first, r.end - r.first)) {
+                if (r.primary == found && same_template_id(r, id_first)) {
                     *region = r.region;
                     break;
                 }
@@ -271,9 +270,8 @@ NodeIndex Parser::class_or_decltype(ScopeIndex *region)
        reading makes it a class-name, [impl.clang] "no template named",
        "unknown class name") */
     if (kind == NameKind::NotDeclared && !qualifier && !in_mem_initializer_id &&
-        undeclared_for_certain(name, true))
-        return violates_whatever_the_names("a class-name that lookup finds",
-                                           "class.derived", id_first);
+        undeclared_for_certain(name, true) && !at(PreprocessingOpOrPunc::Less))
+        return NodeIndex{};
     if (kind == NameKind::NotDeclared && (!qualifier || known) && !in_class) {
         unknown_name = true;
         return expected("a class-name", "class.derived");

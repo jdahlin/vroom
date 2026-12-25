@@ -12,7 +12,7 @@ namespace pp
 
 /* ---------------- records ---------------- */
 
-/* vcc's formats and their ids (`vtest gen diagids`) */
+/* vcc's formats and their ids (`vtest --gen diagids`) */
 static const struct DiagFormatIdEntry {
     const char *fmt, *id;
 } diag_format_ids[] = {
@@ -173,6 +173,11 @@ pp::DiagRecord *diag_record_text_begin(pp::Context *p, int level, uint32_t loc,
     if (flag && *flag)
         d->flag = dstr(p, flag, strlen(flag));
     return d;
+}
+
+void diag_record_promoted_set(pp::DiagRecord *d)
+{
+    d->werror = true;
 }
 
 void diag_fatal_returns(pp::Context *p)

@@ -3,7 +3,7 @@
 
 /*
  * The basic machine type of a C++ fundamental type or _BitInt, from the
- * analysis's type and the target alone (doc/PLAN-cxx-emit.md U2c): the part
+ * analysis's type and the target alone: the part
  * of the type conversion that needs no table, no node and no failure path.
  * [impl.clang]: the choices are clang's for the target.
  */

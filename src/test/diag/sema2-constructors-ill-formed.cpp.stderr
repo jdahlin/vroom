@@ -1,0 +1,42 @@
+sema2-constructors-ill-formed.cpp:9:5: error: constructor for 'Member' must explicitly initialize the member 'm' which does not have a default constructor [class.base.init]
+    4 | struct NoDefault {
+      |        - 'NoDefault' declared here
+  ...
+    8 |     NoDefault m;
+      |               - member is declared here
+    9 |     Member() {}
+      |     ^
+sema2-constructors-ill-formed.cpp:8:15: note: member is declared here
+sema2-constructors-ill-formed.cpp:4:8: note: 'NoDefault' declared here
+sema2-constructors-ill-formed.cpp:12:5: error: constructor for 'Base' must explicitly initialize the base class 'NoDefault' which does not have a default constructor [class.base.init]
+   12 |     Base() {}
+      |     ^
+sema2-constructors-ill-formed.cpp:4:8: note: 'NoDefault' declared here
+    4 | struct NoDefault {
+      |        ^
+sema2-constructors-ill-formed.cpp:16:21: error: multiple initializations given for non-static member 'a' [class.base.init]
+   16 |     Twice() : a(1), a(2) {}
+      |                     ^
+sema2-constructors-ill-formed.cpp:20:18: error: member initializer 'b' does not name a non-static data member or base class [class.base.init]
+   20 |     Stranger() : b(1) {}
+      |                  ^
+sema2-constructors-ill-formed.cpp:25:27: error: call to implicitly-deleted default constructor of 'Implicit' [class.default.ctor]
+   23 |     NoDefault m;
+      |               - default constructor of 'Implicit' is implicitly deleted because field 'm' has no default constructor
+   24 | };
+   25 | void deleted() { Implicit i; }
+      |                           ^
+sema2-constructors-ill-formed.cpp:23:15: note: default constructor of 'Implicit' is implicitly deleted because field 'm' has no default constructor
+sema2-constructors-ill-formed.cpp:26:25: error: no matching constructor for initialization of 'NoDefault' [over.match.viable]
+   26 | void none() { NoDefault n; }
+      |                         ^
+sema2-constructors-ill-formed.cpp:5:5: note: candidate constructor not viable: requires 1 argument, but 0 were provided
+    5 |     NoDefault(int);
+      |     ^
+sema2-constructors-ill-formed.cpp:31:20: error: no matching constructor for initialization of 'Two' [over.match.viable]
+   31 | void wrong() { Two t(1); }
+      |                    ^
+sema2-constructors-ill-formed.cpp:32:9: error: only constructors take base initializers [class.base.init]
+   32 | int f() : f() { return 0; }
+      |         ^
+8 errors generated.

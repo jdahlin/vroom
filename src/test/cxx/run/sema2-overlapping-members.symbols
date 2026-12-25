@@ -1,0 +1,18 @@
+_Z4keptI6ChosenEiRKT_ weak comdat
+_Z4keptI6CopiedEiRKT_ weak comdat
+_Z4keptI6ValuedEiRKT_ weak comdat
+_Z5twice6Passed global
+_ZN4BaseC2Ev weak comdat
+_ZN4TailC2Eic weak comdat
+_ZN6ChosenC1Ev weak comdat
+_ZN6CopiedC1ERK4Tail weak comdat
+_ZN6ValuedC1Ev weak comdat
+_ZTT6Chosen weak comdat
+_ZTT6Copied weak comdat
+_ZTT6Valued weak comdat
+_ZTV6Chosen weak comdat
+_ZTV6Copied weak comdat
+_ZTV6Valued weak comdat
+flag global
+main global
+other global

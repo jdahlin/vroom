@@ -33,7 +33,7 @@ AnalysisResult SemanticAnalysis::member_pointer_operator(
         if (arrow && fundamental_of(right.type) == FundamentalType::None &&
             !is_pointer(right.type) && other.kind != Type::Kind::Function &&
             !(other.kind == Type::Kind::ClassType &&
-              !has_conversion_functions(other.entity)))
+              !has_conversion_functions(class_of(right.type))))
             return not_supported_because(
                 n, "expr.mptr.oper",
                 ".* or ->* with a right operand that is not a member pointer");
@@ -43,7 +43,7 @@ AnalysisResult SemanticAnalysis::member_pointer_operator(
                           "expr.mptr.oper");
     }
     const struct Type pointer = type_table[right.type.unqualified()];
-    EntityIndex t = pointer.entity;
+    sema::Scope t = scope_at(pointer.entity);
     QualifiedType member = pointer.operand;
     bool function =
         type_table[member.unqualified()].kind == Type::Kind::Function;
@@ -97,18 +97,17 @@ AnalysisResult SemanticAnalysis::member_pointer_operator(
         address_of_glvalue(at, object);
     }
     QualifiedType pointee = type_table[object.type.unqualified()].operand;
-    EntityIndex u = type_table[pointee.unqualified()].entity;
-    require_complete(t);
+    const sema::Class u = class_of(pointee);
+    require_complete(declared_or_none(t));
     require_complete(u);
     /* (the member pointer's own class, complete or not, needs no
        conversion: CWG1340) */
-    if (u != t &&
-        (!entity_table[t].details().size || !entity_table[u].details().size))
+    if (u != t && (!entity_table[t].details().size || !u.complete()))
         return not_supported_because(
             n, "expr.mptr.oper",
             ".* or ->* through a base class where a class is incomplete");
     if (u != t) {
-        if (!base_subobjects(u, t))
+        if (!base_subobjects(u, declared_or_none(t)))
             return ill_formed(n,
                               "the first operand shall be of class T or of a "
                               "class of which T is an unambiguous and "

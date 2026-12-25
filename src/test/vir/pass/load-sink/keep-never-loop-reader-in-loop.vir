@@ -1,0 +1,42 @@
+; FORMAT: diff
+-; PASSES: canon,load-sink
+-; CHANGES: no
+-; EQUIV: @f 3
+-; loaded once in front of the loop, read in each round
+vir 1
+target x86_64-linux
+-sig %p = (int, int) -> none
+-func @f %p {
++sig %s0 = (int, int) -> none
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+-  v10:f64 = load.8 v0
+-  br b1(0:i32)
+-b1(v90:i32):
+-  v12:f64 = load.8 v1
+-  v13:f64 = fmul v12, v12
+-  v20:f64 = fadd v13, v10
+-  store.8 v1, v20
+-  v91:i32 = add v90, 1
+-  v92:i32 = icmp.slt v91, 3
+-  brif v92, b3, b2
++  v2:f64 = load.8 v0
++  br b1(0)
++b1(v3:i32):
++  v4:f64 = load.8 v1
++  v5:f64 = fmul v4, v4
++  v6:f64 = fadd v5, v2
++  store.8 v1, v6
++  v7:i32 = add v3, 1
++  v8:i32 = icmp.slt v7, 3
++  brif v8, b2, b3
++b2:
++  br b1(v7)
+b3:
+-  br b1(v91)
+-b2:
+  ret
+}

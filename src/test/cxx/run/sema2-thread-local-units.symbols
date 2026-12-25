@@ -1,0 +1,42 @@
+_Z1fv global
+_ZGV3inl weak
+_ZGVN1M2imE weak
+_ZL1n local
+_ZN1DC1Ei global
+_ZN1DC2Ei global
+_ZN1DD1Ev global
+_ZN1DD2Ev global
+_ZN1M1mE global
+_ZN1M2imE weak comdat
+_ZTH3dyn global
+_ZTH3inl weak
+_ZTH3obj global
+_ZTH3ref global
+_ZTHN1M1mE global
+_ZTHN1M2imE weak
+_ZTW2ci weak comdat hidden
+_ZTW3dyn weak comdat hidden
+_ZTW3inl weak comdat hidden
+_ZTW3obj weak comdat hidden
+_ZTW3ref weak comdat hidden
+_ZTW5plain weak comdat hidden
+_ZTWN1M1mE weak comdat hidden
+_ZTWN1M2imE weak comdat hidden
+__cxa_thread_atexit global
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+__cxx_global_var_init.2 local
+__cxx_global_var_init.3 local
+__cxx_global_var_init.4 local
+__cxx_global_var_init.5 local
+__tls_guard local
+__tls_init local
+ci global
+dyn global
+g global
+gt global
+inl weak comdat
+main global
+obj global
+plain global
+ref global

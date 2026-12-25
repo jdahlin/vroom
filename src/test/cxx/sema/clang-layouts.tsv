@@ -1,7 +1,7 @@
 # record layouts: "@ TEST TAB OPTIONS" starts a run (only runs clang did not crash in), then per record
 # NAME TAB sizeof,dsize,align TAB components (vptr:OFFSET base:OFFSET:NAME field:OFFSET:NAME bits:BIT:WIDTH:NAME)
 # a run clang timed out on has the single line !timeout
-# recorded by src/scripts/cxx-sema-snapshot.py (vtest snapshot cxx-sema)
+# recorded by src/scripts/cxx-sema-snapshot.py (vtest --snapshot cxx-sema)
 # Ubuntu clang version 23.1.6 (++20261116013916+5b10d2d74929-1~exp1~20261116133927.96)
 # clang -cc1 -triple aarch64-unknown-linux-gnu -fno-signed-char -fcxx-exceptions -fexceptions -x c++ OPTIONS (options with @RESOURCE@ for clang's resource include directory)
 @	CXX/basic/basic.def.odr/p1-var.cpp	-std=gnu++17
@@ -59211,6 +59211,7 @@ N::B	1,1,1
 @	src/test/cxx/sema/gram/basic.lookup.unqual-unknown-template-name-holds-nothing.cpp	-std=c++98
 @	src/test/cxx/sema/gram/basic.lookup.unqual-unparsed-class-using-declares-nothing.cpp	-std=c++98
 cwg109::A	1,1,1
+@	src/test/cxx/sema/gram/basic.scope-after-erroneous-declaration.cpp	-std=c++17
 @	src/test/cxx/sema/gram/basic.scope.declarative-class-named-like-namespace.cpp	-std=c++98
 @	src/test/cxx/sema/gram/basic.scope.param-lambda.cpp	-std=c++20
 (lambda at basic.scope.param-lambda.cpp:6:14)	1,0,1
@@ -60013,6 +60014,11 @@ S::(unnamed at 4:3)	4,4,4	field:0:a
 E	12,12,4	field:0:	field:4:	field:8:c
 E::(unnamed at 5:10)	4,4,4	field:0:a
 E::(unnamed at 6:11)	4,4,4	field:0:b
+@	src/test/cxx/sema/gram/class.virtual-covariant-return-specialization.cpp	-std=c++17
+Bar	8,8,8	base:0:Foo
+Base	1,1,1
+Derived<int>	1,0,1	base:0:Base
+Foo	8,8,8	vptr:0
 @	src/test/cxx/sema/gram/class.virtual-local-undefined.cpp	-std=c++20
 S	8,8,8	vptr:0
 @	src/test/cxx/sema/gram/constant-parameter-read.cpp	-std=c++20
@@ -60088,6 +60094,27 @@ R<int>	1,1,1
 B	1,1,1
 C	1,0,1	base:0:B
 R	1,1,1
+@	src/test/cxx/sema/gram/dcl.fct.def.coroutine.cpp	-std=c++20
+both_task	1,1,1
+both_task::promise_type	1,1,1
+no_resume	1,1,1
+std::coroutine_handle<struct both_task::promise_type>	1,1,1
+std::coroutine_handle<struct task::promise_type>	1,1,1
+std::coroutine_handle<struct throwing_task::promise_type>	1,1,1
+std::coroutine_handle<struct void_task::promise_type>	1,1,1
+std::coroutine_handle<void>	1,0,1
+std::coroutine_traits<struct both_task>	1,1,1
+std::coroutine_traits<struct task>	1,1,1
+std::coroutine_traits<struct throwing_task>	1,1,1
+std::coroutine_traits<struct void_task>	1,1,1
+suspend	1,1,1
+task	1,1,1
+task::promise_type	1,1,1
+throwing_task	1,1,1
+throwing_task::promise_type	1,1,1
+value_awaiter	1,1,1
+void_task	1,1,1
+void_task::promise_type	1,1,1
 @	src/test/cxx/sema/gram/dcl.fct.def.default-assign-nonconst.cpp	-std=c++20
 NonConst	4,4,4	field:0:x
 SuppressesMove	4,4,4	field:0:m
@@ -60101,6 +60128,7 @@ Ok	4,4,4	field:0:x
 @	src/test/cxx/sema/gram/dcl.fct.default-copy-constructor-lvalue-default.cpp	-std=c++98
 C	1,0,1
 D	1,0,1
+@	src/test/cxx/sema/gram/dcl.fct.default-ill-formed-argument-recovered.cpp	-std=c++17
 @	src/test/cxx/sema/gram/dcl.fct.default-in-error-call.cpp	-std=c++98
 @	src/test/cxx/sema/gram/dcl.fct.default-lambda-local-class-member-names.cpp	-std=c++98 -Wno-c++11-extensions
 Enclosing	4,4,4	field:0:m
@@ -60198,6 +60226,7 @@ D<int>::(lambda at dcl.spec.auto-before-cxx11-unknown-name.cpp:25:9)	8,8,8	field
 @	src/test/cxx/sema/gram/dcl.spec.auto-forbidden.cpp	-std=c++20
 Conv	4,4,4	field:0:v
 S	4,4,4	field:0:v
+@	src/test/cxx/sema/gram/dcl.spec.auto-non-static-member-recovered.cpp	-std=c++17
 @	src/test/cxx/sema/gram/dcl.spec.auto-parameter-of-function-pointer.cpp	-std=c++98
 @	src/test/cxx/sema/gram/dcl.spec.auto-static-member-without-initializer.cpp	-std=c++98 -Wno-c++11-extensions
 S	1,1,1
@@ -60791,6 +60820,7 @@ Q	1,1,1
 (lambda at ext.gnu-unavailable.ill-formed.cpp:18:43)	1,0,1
 Gone	1,1,1
 @	src/test/cxx/sema/gram/ext.gnu-va-arg-promotable-type.cpp	-std=c++98
+@	src/test/cxx/sema/gram/ext.gnu-vector-invalid-element-still-declares.cpp	-std=c++17
 @	src/test/cxx/sema/gram/ext.gnu-vector-logical-scalar-operand.cpp	-std=c++98
 @	src/test/cxx/sema/gram/ext.gnu-vector-scalar-initialized-in-error.cpp	-std=c++98
 @	src/test/cxx/sema/gram/ext.gnu-vector-scalar-truncation.cpp	-std=c++20
@@ -61115,6 +61145,12 @@ X	1,1,1
 A<B>	1,1,1
 @	src/test/cxx/sema/gram/temp.arg.explicit-empty-pack.cpp	-std=c++20
 S<>	1,1,1
+@	src/test/cxx/sema/gram/temp.arg.explicit-expanded-non-type-pack.cpp	-std=c++11
+A<>	1,1,1
+A<int, int>	1,1,1
+A<int>	1,1,1
+B<>	1,1,1
+B<int>	1,1,1
 @	src/test/cxx/sema/gram/temp.arg.explicit-template-id-incomplete-beside-other.cpp	-std=c++98
 @	src/test/cxx/sema/gram/temp.arg.nontype-dependent-parameter-type.cpp	-std=c++98
 X<int *, &m>	1,1,1
@@ -61208,6 +61244,12 @@ S<long>	1,1,1
 N::V<char *>	1,1,1
 N::V<int>	1,1,1
 @	src/test/cxx/sema/gram/temp.class.spec.variable-declaration.cpp	-std=c++20
+@	src/test/cxx/sema/gram/temp.constr.fold-disjunction.cpp	-std=c++2c
+S	1,1,1
+@	src/test/cxx/sema/gram/temp.constr.order-equivalent-template-arguments.cpp	-std=c++20
+X<1, int>	1,1,1
+X<2, int>	1,1,1
+@	src/test/cxx/sema/gram/temp.constr.order-fold-expanded.cpp	-std=c++2c
 @	src/test/cxx/sema/gram/temp.deduct-all-explicit-failure.cpp	-std=c++98
 @	src/test/cxx/sema/gram/temp.deduct-default-template-argument-substitution-failure.cpp	-std=c++98 -Wno-c++11-extensions
 enable_if<false>	1,1,1
@@ -61294,6 +61336,9 @@ N::A<int>	1,1,1
 N::A<int>::B<char>	1,1,1
 N::A<short>	1,1,1
 N::A<short>::C	1,1,1
+@	src/test/cxx/sema/gram/temp.expl.spec-replaces-class-scope.cpp	-std=c++17
+A<0>	1,1,1
+A<1>	1,1,1
 @	src/test/cxx/sema/gram/temp.expl.spec-template-headers-of-member-templates.cpp	-std=c++98
 A<int>	1,1,1
 A<int>::B<char>	1,1,1
@@ -61422,6 +61467,7 @@ X<void>	1,1,1
 X<void>::D	1,1,1
 X<void>::D::E	1,1,1
 @	src/test/cxx/sema/gram/temp.inst-operator-on-ill-formed-specialization.cpp	-std=c++98
+@	src/test/cxx/sema/gram/temp.inst-recovered-member-error.cpp	-std=c++17
 @	src/test/cxx/sema/gram/temp.inst-scoped-member-enum.cpp	-std=c++17
 D<char>	1,1,1
 D<int>	1,1,1
@@ -61529,6 +61575,8 @@ B	1,1,1
 @	src/test/cxx/sema/gram/temp.static.member-variable-template-outside.cpp	-std=c++20
 msv_A<char>	1,1,1
 msv_A<long>	1,1,1
+@	src/test/cxx/sema/gram/temp.variadic-extension-still-declares.cpp	-std=c++98 -pedantic-errors
+A<int>	1,1,1
 @	src/test/cxx/sema/gram/temp.variadic-pack-not-last.cpp	-std=c++20
 S	1,0,1
 @	src/test/cxx/sema/gram/temp.variadic.empty-fold.ill-formed.cpp	-std=c++20

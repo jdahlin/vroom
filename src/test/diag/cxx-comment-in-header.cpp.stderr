@@ -1,0 +1,8 @@
+In file included from cxx-comment-in-header.cpp:1:
+./cxx-comment-in-header.h:1:1: error: unterminated /* comment
+    1 | /* open
+      | ^
+cxx-comment-in-header.cpp:2:9: error: use of undeclared identifier 'undeclared' [basic.lookup.unqual]
+    2 | int y = undeclared;
+      |         ^
+2 errors generated.

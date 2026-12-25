@@ -1,6 +1,6 @@
 /* [ext:clang_shufflevector], [ext:clang_convertvector] and a cast of a
    vector to a scalar of its size ([ext:gnu_vector_size]) */
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 typedef int v4i __attribute__((vector_size(16)));
 typedef float v4f __attribute__((vector_size(16)));
 typedef int v2i __attribute__((vector_size(8)));

@@ -55,18 +55,20 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
            function to a pointer to object type"; /2: "the operand is
            converted to a pointer type by calling the above-mentioned
            conversion function" */
-        EntityIndex cls = type_table[operand.type.unqualified()].entity;
+        const sema::Class cls = class_of(operand.type);
         require_complete(cls);
-        OwnedArray<EntityIndex> functions, templates;
+        OwnedArray<sema::Function> functions;
+        OwnedArray<sema::Declared> templates;
         QualifiedType to;
         unsigned pointers = 0;
         bool followed = visible_conversion_functions(cls, functions, templates);
         /* (clang skips conversion function templates here) */
         if (followed)
-            for (EntityIndex f : functions) {
+            for (sema::Function f : functions) {
                 if (entity_table[f].explicit_)
                     continue;
-                QualifiedType result = conversion_function_result(f).type;
+                QualifiedType result =
+                    conversion_function_result(function_of(f)).type;
                 if (type_table[result.unqualified()].kind !=
                     Type::Kind::Pointer)
                     continue;
@@ -80,7 +82,7 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
                 }
             }
         /* /1: an incomplete class has no conversion function to find */
-        if (!entity_table[cls].defined)
+        if (!cls.defined())
             return ill_formed(n,
                               "the operand of a delete-expression shall not "
                               "be of incomplete class type",
@@ -136,22 +138,22 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
     if (void_object)
         VTRY_SET(r, recoverable_extension_used(
                         DiagnosticId::SemaDeleteVoidPointer, n.first_token()));
-    EntityIndex c = 0;
+    Optional<sema::Class> c;
     /* (void is incomplete: the unsized global deallocation function, no
        destructor, as for an incomplete class) */
     bool incomplete = void_object;
     if (object.kind == Type::Kind::ClassType) {
-        c = object.entity;
-        require_complete(c);
-        if (entity_table[c].kind != Entity::Kind::ClassType ||
-            !entity_table[c].details().size) {
+        require_complete(declared_or_none(object.entity));
+        if (entity_table[object.entity].kind == Entity::Kind::ClassType)
+            c = class_of(object.entity);
+        if (!c || !c->complete()) {
             /* /5: "If the object being deleted has incomplete class type at
                the point of deletion and the complete class has a
                non-trivial destructor or a deallocation function, the
                behavior is undefined."  Otherwise it is well-formed: call the
                unsized global deallocation function with no destructor. */
             incomplete = true;
-            c = 0;
+            c = {};
         }
     }
     uint64_t size = 0;
@@ -165,12 +167,13 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
        with std::align_val_t is preferred ([expr.delete]/10) */
     bool over_aligned =
         !incomplete && alignment_of_type(object_type) > 16 &&
+        tokens.files.behavior.aligned_new &&
         tokens.files.behavior.has(LanguageFeature::AlignedAllocation);
     QualifiedType align_type;
-    if (!incomplete && alignment_of_type(object_type) > 16 &&
-        (!over_aligned || !align_val_type(align_type) ||
-         (c && entity_table[c].details().destructor &&
-          entity_table[entity_table[c].details().destructor].virtual_)))
+    if (over_aligned &&
+        (!align_val_type(align_type) ||
+         (c && entity_table[*c].details().destructor &&
+          entity_table[entity_table[*c].details().destructor].virtual_)))
         return not_supported_because(n, "expr.delete",
                                      "an over-aligned delete without aligned "
                                      "deallocation or with virtual dtor");
@@ -196,45 +199,85 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
        destroying operator delete, all deallocation functions that are not
        destroying operator deletes are eliminated"; /6: it is the function
        that destroys the object, no destructor is invoked */
-    EntityIndex destroying = 0;
+    Optional<sema::Function> destroying = {};
+    bool destroying_virtual = false;
     if (c && !global && !array) {
-        OwnedArray<EntityIndex> set;
+        OwnedArray<sema::Function> set;
         bool in_class = false;
         VTRY_SET(r, allocation_functions(n, AllocationFunction::Delete, c, set,
                                          in_class));
-        for (EntityIndex f : set) {
-            const struct Type &ft =
-                type_table[entity_table[f].type.unqualified()];
-            if (in_class && ft.parameter_count == 2 &&
-                destroying_delete_tag(type_table.parameters(
-                    entity_table[f].type.unqualified())[1]))
-                destroying = f;
+        /* by a parameter of type std::align_val_t, then by one of type
+           std::size_t */
+        std::array<std::array<Optional<sema::Function>, 2>, 2> found;
+        QualifiedType alignment;
+        const bool have_alignment = align_val_type(alignment);
+        for (sema::Function f : set) {
+            const sema::FunctionType ft = signature(f);
+            uint32_t parameters = ft.parameter_count();
+            if (!in_class || parameters < 2 ||
+                !destroying_delete_tag(ft.parameters()[1]))
+                continue;
+            const bool with_alignment =
+                have_alignment && ft.parameters()[parameters - 1] == alignment;
+            if (with_alignment)
+                parameters--;
+            const bool with_size =
+                parameters == 3 &&
+                ft.parameters()[2].unqualified() ==
+                    type_table.fundamental(size_fundamental_type());
+            if (parameters == 2 || with_size)
+                found[static_cast<size_t>(with_alignment)]
+                     [static_cast<size_t>(with_size)] = f;
         }
-        if (destroying && entity_table[destroying].enclosing != c)
-            /* a base class's: the first argument's conversion to the
-               base and its access are not followed */
-            return not_supported_because(
-                n, "expr.delete",
-                "a destroying operator delete inherited from a base class");
-        if (destroying && entity_table[c].details().destructor &&
-            entity_table[entity_table[c].details().destructor].virtual_)
-            /* the deleting destructor would call it */
-            return not_supported_because(
-                n, "expr.delete",
-                "a destroying operator delete with a virtual destructor");
+        /* /10.3: "If the type has new-extended alignment, a function with a
+           parameter of type std::align_val_t is preferred; otherwise a
+           function without such a parameter is preferred. ... If no preferred
+           function is found, all non-preferred functions are considered."
+           /10.4: "If the deallocation functions have class scope, the one
+           without a parameter of type std::size_t is selected." */
+        for (const bool with_alignment : {over_aligned, !over_aligned})
+            for (Optional<sema::Function> f :
+                 found[static_cast<size_t>(with_alignment)])
+                if (!destroying)
+                    destroying = f;
+        if (destroying && entity_table[*c].details().destructor &&
+            entity_table[entity_table[*c].details().destructor].virtual_)
+        /* the deleting destructor calls it (virtual-function.cpp), as the
+               virtual destructor's delete does */
+        {
+            destroying = {};
+            destroying_virtual = true;
+        }
     }
     if (destroying) {
+        VTRY(allowed, member_access_allowed(at, destroying.value(), c));
         ExpressionMeaning tag;
-        tag.type = type_table.parameters(
-            entity_table[destroying].type.unqualified())[1];
+        tag.type = signature(destroying.value()).parameters()[1];
         tag.category = ValueCategory::Prvalue;
         tag.evaluation = Constness::NotConstant;
         tag.node = expression_node(SemanticNode::Kind::Zero, tag, at);
         OwnedArray<ExpressionMeaning> arguments;
         arguments.append(deleted);
         arguments.append(tag);
+        /* /11: the size and the alignment of the deleted object are the
+           arguments of the others */
+        const uint32_t parameter_count =
+            signature(destroying.value()).parameter_count();
+        for (uint32_t k = 2; k < parameter_count; k++) {
+            ExpressionMeaning extra;
+            extra.type = signature(destroying.value()).parameters()[k];
+            extra.category = ValueCategory::Prvalue;
+            extra.evaluation = Constness::Constant;
+            extra.value = size;
+            if (type_table[extra.type.unqualified()].kind ==
+                Type::Kind::Enumeration)
+                extra.value = alignment_of_type(object_type);
+            extra.node =
+                expression_node(SemanticNode::Kind::Constant, extra, at, 0);
+            arguments.append(extra);
+        }
         ExpressionMeaning call;
-        VTRY_SET(r, call_function(n, at, destroying, arguments, call));
+        VTRY_SET(r, call_function(n, at, destroying.value(), arguments, call));
         m = ExpressionMeaning();
         m.type = QualifiedType::make(
             type_table.fundamental(FundamentalType::Void), cv_none);
@@ -250,9 +293,9 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
                                  operand.node, 0, 0, &release);
         return AnalysisResult::WellFormed;
     }
-    EntityIndex destructor;
+    Optional<sema::Declared> destructor;
     if (c)
-        VTRY_SET(r, called_destructor(at, c, destructor));
+        VTRY_SET(r, called_destructor(at, *c, destructor));
     if (destructor) {
         ExpressionMeaning target;
         target.type = unqualified;
@@ -266,9 +309,9 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
         call.category = ValueCategory::Prvalue;
         call.evaluation = Constness::NotConstant;
         destroyed = expression_node(SemanticNode::Kind::Destroy, call, at,
-                                    target.node, destructor.index());
+                                    target.node, index_of(destructor).index());
     }
-    EntityIndex function = 0;
+    Optional<sema::Declared> function;
     bool sized = false;
     DeallocationLookup how =
         DeallocationLookup()
@@ -276,11 +319,23 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
             .with(Deallocation::Array, array)
             .with(Deallocation::Cookie, cookie != 0)
             .with(Deallocation::OverAligned, over_aligned)
-            .with(Deallocation::UnsizedOnly, incomplete);
+            .with(Deallocation::UnsizedOnly, incomplete)
+            .with(Deallocation::ClassComplete, destroying_virtual);
     VTRY_SET(r, usual_deallocation(n, c, how, function, sized));
-    VTRY_SET(r, member_access_allowed(at, function, c));
+    VTRY_SET(r, member_access_allowed(at, function.value(), c));
     OwnedArray<ExpressionMeaning> arguments;
     arguments.append(deleted);
+    if (destroying_virtual && function &&
+        is_destroying_delete(function_of(index_of(function)))) {
+        /* (the call the deleting destructor makes, its tag argument made as
+           for a direct call; the delete itself goes through the table) */
+        ExpressionMeaning tag;
+        tag.type = signature(index_of(function)).parameters()[1];
+        tag.category = ValueCategory::Prvalue;
+        tag.evaluation = Constness::NotConstant;
+        tag.node = expression_node(SemanticNode::Kind::Zero, tag, at);
+        arguments.append(tag);
+    }
     if (sized)
     /* /11: "If a deallocation function with a parameter of type
            std::size_t is used, the size of the deleted object in a
@@ -325,7 +380,8 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
         }
     }
     ExpressionMeaning call;
-    VTRY_SET(r, call_function(n, at, function, arguments, call));
+    VTRY_SET(r, call_function(n, at, function_of(index_of(function)), arguments,
+                              call));
     m = ExpressionMeaning();
     m.type = QualifiedType::make(type_table.fundamental(FundamentalType::Void),
                                  cv_none);
@@ -344,8 +400,8 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
     /* (value: DeleteObject's virtual_destructor, the cookie above it) */
     NodeOperands operands = {
         .c = call.node, .computation = deleted.type, .value = cookie << 32};
-    if (!array && c && entity_table[c].details().destructor &&
-        entity_table[entity_table[c].details().destructor].virtual_) {
+    if (!array && c && entity_table[*c].details().destructor &&
+        entity_table[entity_table[*c].details().destructor].virtual_) {
         /* ... but ::delete's global deallocation function is called here,
            after the complete object destructor */
         operands.value |= 1;
@@ -371,23 +427,24 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
  * two, the one without the size is selected; of the global ones, clang
  * selects the unsized one for an array without a cookie).
  */
-AnalysisResult SemanticAnalysis::array_cookie(SyntaxRef n, EntityIndex c,
+AnalysisResult SemanticAnalysis::array_cookie(SyntaxRef n,
+                                              Optional<sema::Class> c,
                                               QualifiedType element,
                                               bool global, uint64_t &cookie)
 {
     cookie = 0;
     if (!c)
         return AnalysisResult::WellFormed;
-    bool needed = destroys(c);
+    bool needed = destroys(c->to_class());
     if (!needed && !global) {
-        OwnedArray<EntityIndex> set;
+        OwnedArray<sema::Function> set;
         bool in_class = false;
         VTRY(r, allocation_functions(n, AllocationFunction::DeleteArray, c, set,
                                      in_class));
         QualifiedType size_type = QualifiedType::make(
             type_table.fundamental(size_fundamental_type()), cv_none);
         bool unsized = false, sized = false;
-        for (EntityIndex f : set) {
+        for (sema::Function f : set) {
             TypeIndex ft = entity_table[f].type.unqualified();
             if (type_table[ft].variadic)
                 continue;
@@ -413,10 +470,9 @@ AnalysisResult SemanticAnalysis::array_cookie(SyntaxRef n, EntityIndex c,
  * class c (0: not a class) calls, ::delete when global, delete[] when
  * array; sized when it takes the size.
  */
-AnalysisResult SemanticAnalysis::usual_deallocation(SyntaxRef n, EntityIndex c,
-                                                    DeallocationLookup how,
-                                                    EntityIndex &function,
-                                                    bool &is_sized)
+AnalysisResult SemanticAnalysis::usual_deallocation(
+    SyntaxRef n, Optional<sema::Class> c, DeallocationLookup how,
+    Optional<sema::Declared> &function, bool &is_sized)
 {
     bool array = how.has(Deallocation::Array);
     /* /9: "When the keyword delete in a delete-expression is preceded by
@@ -428,30 +484,37 @@ AnalysisResult SemanticAnalysis::usual_deallocation(SyntaxRef n, EntityIndex c,
     AllocationFunction kind = AllocationFunction::Delete;
     if (array)
         kind = AllocationFunction::DeleteArray;
-    OwnedArray<EntityIndex> set;
+    OwnedArray<sema::Function> set;
     bool in_class = false;
-    EntityIndex scope = c;
+    Optional<sema::Scope> scope = optional_scope(index_of(c));
     if (how.has(Deallocation::Global))
-        scope = 0;
-    VTRY(r, allocation_functions(n, kind, scope, set, in_class,
-                                 how.has(Deallocation::ClassComplete)));
+        scope = {};
+    VTRY(r,
+         allocation_functions(n, kind, class_or_none(index_of(scope)), set,
+                              in_class, how.has(Deallocation::ClassComplete)));
     /* [basic.stc.dynamic.deallocation]/3: "A usual deallocation function
        is a deallocation function whose parameters after the first are ...
        optionally, a parameter of type std::size_t" (the other forms are
        not declared: see implicit_allocation_functions) */
     QualifiedType size_type = QualifiedType::make(
         type_table.fundamental(size_fundamental_type()), cv_none);
-    EntityIndex unsized = 0, sized = 0;
+    Optional<sema::Function> unsized = {};
+    Optional<sema::Function> sized = {};
     bool other = false;
     /* a destroying delete's first parameter is the class, not void*
        ([basic.stc.dynamic.deallocation]/2): not followed */
     bool all_void_first = true;
-    for (EntityIndex f : set) {
-        const struct Type &ft = type_table[entity_table[f].type.unqualified()];
-        CheckedSpan<const QualifiedType> parameters =
-            type_table.parameters(entity_table[f].type.unqualified());
+    /* ([expr.delete]/6, [expr.new]/28: a destroying operator delete is no
+       usual deallocation function of a new-expression; a deleting
+       destructor's own choice is above) */
+    const bool skip_destroying = !how.has(Deallocation::ClassComplete);
+    for (sema::Function f : set) {
+        if (skip_destroying && is_destroying_delete(function_of(f)))
+            continue;
+        const sema::FunctionType ft = signature(f);
+        CheckedSpan<const QualifiedType> parameters = signature(f).parameters();
         bool void_pointer = false;
-        if (ft.parameter_count && parameters[0].unqualified() &&
+        if (ft.parameter_count() && parameters[0].unqualified() &&
             type_table[parameters[0].unqualified()].kind ==
                 Type::Kind::Pointer) {
             const struct Type &pointee =
@@ -472,15 +535,17 @@ AnalysisResult SemanticAnalysis::usual_deallocation(SyntaxRef n, EntityIndex c,
     QualifiedType align_type;
     bool have_align = align_val_type(align_type);
     for (int pass = 0; pass < 2; pass++) {
-        unsized = sized = 0;
+        unsized = {};
+        sized = {};
         other = false;
         bool any = false;
-        for (EntityIndex f : set) {
-            const struct Type &ft =
-                type_table[entity_table[f].type.unqualified()];
+        for (sema::Function f : set) {
+            if (skip_destroying && is_destroying_delete(function_of(f)))
+                continue;
+            const sema::FunctionType ft = signature(f);
             CheckedSpan<const QualifiedType> parameters =
-                type_table.parameters(entity_table[f].type.unqualified());
-            uint32_t count = ft.parameter_count;
+                signature(f).parameters();
+            uint32_t count = ft.parameter_count();
             bool has_align =
                 have_align && count >= 2 && parameters[count - 1] == align_type;
             bool preferred = has_align == how.has(Deallocation::OverAligned);
@@ -491,7 +556,7 @@ AnalysisResult SemanticAnalysis::usual_deallocation(SyntaxRef n, EntityIndex c,
             any = true;
             if (has_align)
                 count--;
-            if (ft.variadic)
+            if (ft.variadic())
                 other = true;
             else if (count == 1)
                 unsized = f;
@@ -503,7 +568,8 @@ AnalysisResult SemanticAnalysis::usual_deallocation(SyntaxRef n, EntityIndex c,
         if (pass == 0 && (unsized || sized))
             break;
         if (pass == 1 && !any) {
-            unsized = sized = 0;
+            unsized = {};
+            sized = {};
         }
     }
     if (how.has(Deallocation::ClassComplete) && in_class && other && !unsized &&
@@ -527,12 +593,42 @@ AnalysisResult SemanticAnalysis::usual_deallocation(SyntaxRef n, EntityIndex c,
        parameter of type std::size_t is selected."  [impl.clang] As clang: the
        sized one for a single object and an array with a cookie, the unsized one
        for another array. */
-    function = unsized;
+    function = {};
+    if (unsized)
+        function = sema::Declared(unsized.value());
     if (!how.has(Deallocation::UnsizedOnly) &&
         (!unsized ||
-         (sized && !in_class && (!array || how.has(Deallocation::Cookie)))))
-        function = sized;
-    is_sized = function && function == sized;
+         (sized && !in_class && (!array || how.has(Deallocation::Cookie))))) {
+        function = {};
+        if (sized)
+            function = sema::Declared(sized.value());
+    }
+    is_sized = function && sized && function.value() == sized.value();
+    /* [class.dtor]/13, [expr.delete]/6: a deleting destructor of a class with
+       a destroying operator delete calls that function in place of the
+       destructor and the deallocation function ([abi:mangling-special-ctor-dtor]
+       D0, as clang: [impl.clang]) */
+    if (!function && in_class && how.has(Deallocation::ClassComplete)) {
+        for (sema::Function f : set) {
+            const sema::FunctionType ft = signature(f);
+            if (ft.parameter_count() == 2 &&
+                destroying_delete_tag(signature(f).parameters()[1])) {
+                if (entity_table[f].enclosing != c->scope() &&
+                    !accessible_named_in(*c,
+                                         entity_table[f].enclosing.to_class(),
+                                         Access::Public))
+                    /* a base class's: the conversion of the first argument
+                       to the base and its access are not followed */
+                    return not_supported_because(
+                        n, "expr.delete",
+                        "a destroying operator delete inherited from a base "
+                        "class");
+                function = declared_or_none(f);
+                is_sized = false;
+                return AnalysisResult::WellFormed;
+            }
+        }
+    }
     if (!function && in_class && !how.has(Deallocation::AtDefinition) &&
         all_void_first) {
         if (how.has(Deallocation::NoneIsFine))

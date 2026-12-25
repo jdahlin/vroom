@@ -709,6 +709,14 @@ static constexpr cc::Builtin builtin_table[] = {
      .id = cc::CcBuiltinSignbit,
      .flags = 1,
      .sig = "i."},
+    {.name = "__builtin_signbitf",
+     .id = cc::CcBuiltinSignbit,
+     .flags = 1,
+     .sig = "if"},
+    {.name = "__builtin_signbitl",
+     .id = cc::CcBuiltinSignbit,
+     .flags = 1,
+     .sig = "iD"},
     {.name = "__builtin_fpclassify",
      .id = cc::CcBuiltinFpclassify,
      .flags = 1,
@@ -1770,7 +1778,7 @@ CC_PRIVATE void builtin_table_init()
             continue;
         }
         size_t l = strlen(cc::builtin_table[i].name);
-        char *s = static_cast<char *>(malloc(l + 17));
+        char *s = static_cast<char *>(common::allocated(malloc(l + 17)));
         uint32_t id = 0;
 
         memcpy(s, cc::builtin_table[i].name, l);
@@ -1778,7 +1786,7 @@ CC_PRIVATE void builtin_table_init()
         id = common::intern_copy(s, l);
         if (!cc::builtin_directory[id >> CC_DIRECTORY_BITS]) {
             auto *pg = static_cast<uint32_t *>(
-                calloc(CC_DIRECTORY_PAGE, sizeof(uint32_t)));
+                common::allocated(calloc(CC_DIRECTORY_PAGE, sizeof(uint32_t))));
 
             cc::builtin_directory[id >> CC_DIRECTORY_BITS] = pg;
         }

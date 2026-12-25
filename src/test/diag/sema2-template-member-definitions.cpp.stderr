@@ -1,0 +1,13 @@
+sema2-template-member-definitions.cpp:9:30: error: out-of-line definition of 'f' does not match any declaration in 'B' [dcl.meaning]
+    9 | template<class T> void B<T>::f(long) {}
+      |                              ^
+sema2-template-member-definitions.cpp:10:30: error: out-of-line definition of 'h' does not match any declaration in 'B' [dcl.meaning]
+   10 | template<class T> void B<T>::h() {}
+      |                              ^
+sema2-template-member-definitions.cpp:12:30: error: redefinition of 'g' [basic.def.odr]
+   12 | template<class U> void B<U>::g() {}
+      |                              ^
+sema2-template-member-definitions.cpp:14:16: error: cannot add a default template argument to the definition of a member of a class template [temp.param]
+   14 | template<class T = int> void C<T>::f() {}
+      |                ^
+4 errors generated.

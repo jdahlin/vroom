@@ -1,6 +1,6 @@
 /*
  * The VIR builder: the walker's lowering interface (codegen/walk/proto.h) as a
- * virtual target, virbuild_ (SPEC-vir.md section 19, PLAN-vir.md V2).  The walker
+ * virtual target, virbuild_ (SPEC-vir.md section 19).  The walker
  * is instantiated against it (virbuild_walk_target); what it builds is
  * a function in VIR, handed to vir_canon and from there to the allocator and
  * a real target's lowering (codegen/vir/a64.c).
@@ -78,6 +78,7 @@ struct VirbuildStore {
     vir::Type type;
 };
 
+struct X64ArgumentPosition; /* arch/x64/vir */
 struct VirbuildContext {
     VirbuildStore *stores;
     uint32_t store_count, store_capacity;
@@ -102,7 +103,9 @@ struct VirbuildContext {
     uint32_t slot_count, slot_capacity;
     uint32_t *active_slots;
     uint32_t active_slot_count,
-        active_slot_capacity; /* slots that own their range now */
+        active_slot_capacity; /* slots that own their range now, disjoint, by falling offset */
+    uint32_t
+        pad_slot; /* + 1: owns its range before all of them, in an exception's pad */
     VirbuildLocation *locations;
     uint32_t location_count, location_capacity;
     vir::Type *variable_types;
@@ -139,6 +142,8 @@ struct VirbuildContext {
     uint32_t lowering_uses_capacity;
     uint32_t *lowering_edge_labels, lowering_edge_label_capacity;
     uint32_t *lowering_layout, lowering_layout_capacity;
+    X64ArgumentPosition *lowering_parameters; /* x64_vir_parameters_place's */
+    uint32_t lowering_parameters_capacity;
     uint32_t *lowering_labels, lowering_slot_capacity, lowering_spill_capacity,
         lowering_label_capacity; /* x86 lowering buffers, reused per codegen_context */
     vir::Loops loops;
@@ -496,7 +501,8 @@ VPRIV CodegenValue virbuild_soft_cvt(CodegenContext *e, CodegenValue v,
 
 /* pipeline.c */
 VPRIV bool virbuild_function_finish(CodegenContext *e);
-VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row);
+VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
+                                  uint32_t end_row);
 
 struct WalkArgument;
 /* lower-call.cpp: a piece's offset in its argument; a call of a run-time helper */

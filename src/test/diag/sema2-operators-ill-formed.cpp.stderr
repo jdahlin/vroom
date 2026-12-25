@@ -1,0 +1,112 @@
+sema2-operators-ill-formed.cpp:6:11: warning: division by zero is undefined [-Wdivision-by-zero]
+    6 | int a = 1 / 0;
+      |           ^
+sema2-operators-ill-formed.cpp:7:11: warning: remainder by zero is undefined [-Wdivision-by-zero]
+    7 | int b = 1 % 0;
+      |           ^
+sema2-operators-ill-formed.cpp:8:20: warning: overflow in expression; result is -2'147'483'648 with type 'int' [-Winteger-overflow]
+    8 | int c = 2147483647 + 1;
+      |                    ^
+sema2-operators-ill-formed.cpp:9:11: warning: shift count >= width of type [-Wshift-count-overflow]
+    9 | int d = 1 << 32;
+      |           ^
+sema2-operators-ill-formed.cpp:10:11: warning: shift count is negative [-Wshift-count-negative]
+   10 | int e = 1 << -1;
+      |           ^
+sema2-operators-ill-formed.cpp:13:11: error: invalid operands to binary expression ('int *' and 'int') [expr.compound]
+   13 | int i = p * 2;
+      |           ^
+sema2-operators-ill-formed.cpp:14:11: error: invalid operands to binary expression ('int' and 'int *') [expr.compound]
+   14 | int j = 2 << p;
+      |           ^
+sema2-operators-ill-formed.cpp:15:12: warning: shift count >= width of type [-Wshift-count-overflow]
+   15 | long k = 1 >> 64;
+      |            ^
+sema2-operators-ill-formed.cpp:18:11: error: invalid operands to binary expression ('int *' and 'int') [expr.compound]
+   18 | int q = p & 1;
+      |           ^
+sema2-operators-ill-formed.cpp:19:9: error: invalid argument type 'int *' to unary expression [expr.unary.op]
+   19 | int r = -p;
+      |         ^
+sema2-operators-ill-formed.cpp:20:9: error: invalid argument type 'int *' to unary expression [expr.unary.op]
+   20 | int s = ~p;
+      |         ^
+sema2-operators-ill-formed.cpp:23:9: warning: overflow in expression; result is -2'147'483'648 with type 'int' [-Winteger-overflow]
+   23 | int v = -(-2147483647 - 1);
+      |         ^
+sema2-operators-ill-formed.cpp:25:15: error: constexpr variable 'ca' must be initialized by a constant expression [dcl.constexpr]
+   25 | constexpr int ca = 2147483647 + 1;
+      |               ^               - value 2147483648 is outside the range of representable values of type 'int'
+sema2-operators-ill-formed.cpp:25:31: note: value 2147483648 is outside the range of representable values of type 'int'
+sema2-operators-ill-formed.cpp:26:15: error: constexpr variable 'cb' must be initialized by a constant expression [dcl.constexpr]
+   26 | constexpr int cb = 1 << 32;
+      |               ^      - shift count 32 >= width of type 'int' (32 bits)
+sema2-operators-ill-formed.cpp:26:22: note: shift count 32 >= width of type 'int' (32 bits)
+sema2-operators-ill-formed.cpp:27:15: error: constexpr variable 'cc' must be initialized by a constant expression [dcl.constexpr]
+   27 | constexpr int cc = 1 << -1;
+      |               ^      - negative shift count -1
+sema2-operators-ill-formed.cpp:27:22: note: negative shift count -1
+sema2-operators-ill-formed.cpp:28:15: error: constexpr variable 'cd' must be initialized by a constant expression [dcl.constexpr]
+   28 | constexpr int cd = 1 % 0;
+      |               ^      - division by zero
+sema2-operators-ill-formed.cpp:28:22: note: division by zero
+sema2-operators-ill-formed.cpp:29:15: error: constexpr variable 'ce' must be initialized by a constant expression [dcl.constexpr]
+   29 | constexpr int ce = (-2147483647 - 1) / -1;
+      |               ^                      - value 2147483648 is outside the range of representable values of type 'int'
+sema2-operators-ill-formed.cpp:29:38: note: value 2147483648 is outside the range of representable values of type 'int'
+sema2-operators-ill-formed.cpp:30:21: error: constexpr variable 'cf' must be initialized by a constant expression [dcl.constexpr]
+   30 | constexpr long long cf = 9223372036854775807 * 2;
+      |                     ^                        - value 18446744073709551614 is outside the range of representable values of type 'long'
+sema2-operators-ill-formed.cpp:30:46: note: value 18446744073709551614 is outside the range of representable values of type 'long'
+sema2-operators-ill-formed.cpp:31:15: error: constexpr variable 'cg' must be initialized by a constant expression [dcl.constexpr]
+   31 | constexpr int cg = -(-2147483647 - 1);
+      |               ^    - value 2147483648 is outside the range of representable values of type 'int'
+sema2-operators-ill-formed.cpp:31:20: note: value 2147483648 is outside the range of representable values of type 'int'
+sema2-operators-ill-formed.cpp:33:15: error: constexpr variable 'ch' must be initialized by a constant expression [dcl.constexpr]
+   32 | int x = 3;
+      |     - declared here
+   33 | constexpr int ch = x + 1;
+      |               ^    - read of non-const variable 'x' is not allowed in a constant expression
+sema2-operators-ill-formed.cpp:33:20: note: read of non-const variable 'x' is not allowed in a constant expression
+sema2-operators-ill-formed.cpp:32:5: note: declared here
+sema2-operators-ill-formed.cpp:35:15: error: constexpr variable 'cj' must be initialized by a constant expression [dcl.constexpr]
+   34 | const int ci = x;
+      |           - declared here
+   35 | constexpr int cj = ci;
+      |               ^    - initializer of 'ci' is not a constant expression
+sema2-operators-ill-formed.cpp:35:20: note: initializer of 'ci' is not a constant expression
+sema2-operators-ill-formed.cpp:34:11: note: declared here
+sema2-operators-ill-formed.cpp:39:23: warning: overflow in expression; result is -2 with type 'int' [-Winteger-overflow]
+   39 |     return 2147483647 * 2;
+      |                       ^
+sema2-operators-ill-formed.cpp:43:16: warning: overflow in expression; result is -2 with type 'int' [-Winteger-overflow]
+   43 |     2147483647 * 2;
+      |                ^
+sema2-operators-ill-formed.cpp:46:7: warning: equality comparison result unused [-Wunused-comparison]
+   46 |     1 == 2;
+      |       ^
+sema2-operators-ill-formed.cpp:47:7: warning: relational comparison result unused [-Wunused-comparison]
+   47 |     1 < 2;
+      |       ^
+sema2-operators-ill-formed.cpp:48:26: warning: overflow in expression; result is -2'147'483'647 with type 'int' [-Winteger-overflow]
+   48 |     return f2(2147483647 + 2);
+      |                          ^
+sema2-operators-ill-formed.cpp:43:16: warning: expression result unused [-Wunused-value]
+   43 |     2147483647 * 2;
+      |                ^
+sema2-operators-ill-formed.cpp:44:5: warning: expression result unused [-Wunused-value]
+   44 |     -1;
+      |     ^
+sema2-operators-ill-formed.cpp:45:5: warning: expression result unused [-Wunused-value]
+   45 |     !3;
+      |     ^
+sema2-operators-ill-formed.cpp:50:21: warning: overflow in expression; result is -12'345 with type 'int' [-Winteger-overflow]
+   50 | long o = 2147483647 + 2147471304 + 0L;
+      |                     ^
+sema2-operators-ill-formed.cpp:52:10: error: invalid argument type 'void' to unary expression [expr.unary.op]
+   52 | bool y = !none();
+      |          ^
+sema2-operators-ill-formed.cpp:53:11: error: invalid operands to binary expression ('int' and 'void') [expr.compound]
+   53 | int z = 1 + none();
+      |           ^
+16 warnings and 16 errors generated.

@@ -42,8 +42,8 @@ TokenIndex CEmitter::type_specifier_token(TokenIndex at) const
 
 /* the first token in [first, end) that declares parameter e: its name with
    what may follow a parameter's name; first if none */
-TokenIndex CEmitter::parameter_token(EntityIndex e, TokenIndex first,
-                                     TokenIndex end) const
+TokenIndex CEmitter::parameter_token(Optional<sema::Declared> e,
+                                     TokenIndex first, TokenIndex end) const
 {
     for (TokenIndex t = first; e && t < end; t++) {
         if (tokens.identifier(t) != analysis.entity_table[e].name)
@@ -58,7 +58,7 @@ TokenIndex CEmitter::parameter_token(EntityIndex e, TokenIndex first,
 
 /* [impl.clang] clang reports a result where the return type is written and
    a parameter at its name */
-void CEmitter::psabi_definition(EntityIndex e, uint32_t s,
+void CEmitter::psabi_definition(sema::Declared e, uint32_t s,
                                 const SemanticNode &body,
                                 const OwnedArray<uint32_t> &parameters)
 {
@@ -74,13 +74,13 @@ void CEmitter::psabi_definition(EntityIndex e, uint32_t s,
     EntityIndex declared = e;
     if (analysis.entity_table[e].instantiation &&
         analysis.specialized_template(e))
-        declared = analysis.specialized_template(e);
+        declared = analysis.specialized_template(e).value();
     /* the declaration that is the definition: the last one that starts at
        or before the body */
     TokenIndex first{};
     SyntaxElement definition;
-    for (uint32_t d = analysis.entity_table[declared].first_declaration; d;
-         d = analysis.entity_table.declaration(d).next) {
+    for (DeclarationIndex d = analysis.entity_table[declared].first_declaration;
+         d; d = analysis.entity_table.declaration(d).next) {
         SyntaxElement n = analysis.entity_table.declaration(d).node;
         if (n.first_token() <= body.at && n.first_token() >= first) {
             first = n.first_token();
@@ -111,7 +111,8 @@ void CEmitter::psabi_definition(EntityIndex e, uint32_t s,
          i < body.as<SemanticNode::Kind::FunctionBody>().parameters_count() &&
          i < parameters.size();
          i++) {
-        TokenIndex at = parameter_token(entity_index_in(items[i]), first, end);
+        TokenIndex at =
+            parameter_token(analysis.declared_in_field(items[i]), first, end);
         cc::ast_builder_psabi_site(c, cc::AstBuilderPsabiParameter,
                                    parameters[i], tokens.location(at));
     }

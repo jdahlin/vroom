@@ -1,0 +1,4 @@
+undef_true_c17.c:2:5: warning: 'true' is not defined, evaluates to 0 [-Wundef]
+    2 | #if true
+      |     ^
+1 warning generated.

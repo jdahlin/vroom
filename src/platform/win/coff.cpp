@@ -657,14 +657,18 @@ size_t coff_finish(obj::ElfObj *o)
     w->creation = static_cast<uint32_t *>(
         obj::rpush(&o->arena, sizeof(uint32_t) * ns, 8));
     uint32_t late = o->coff ? o->coff->late_count : 0, k = 1;
+    /* (no COFF state: no late section, and no member to read) */
+    const uint32_t *late_list = nullptr;
+    if (o->coff)
+        late_list = o->coff->late_sections;
     for (uint32_t s = 1; s < ns; s++) {
         int is_late = 0;
-        for (auto late_section : common::vspan(o->coff->late_sections, late))
+        for (auto late_section : common::vspan(late_list, late))
             is_late |= late_section == s;
         if (!is_late)
             w->creation[k++] = s;
     }
-    for (auto late_section : common::vspan(o->coff->late_sections, late))
+    for (auto late_section : common::vspan(late_list, late))
         w->creation[k++] = late_section;
     if (ns - 1 > COFF_SECTIONS_MAX) {
         obj::elf_error(

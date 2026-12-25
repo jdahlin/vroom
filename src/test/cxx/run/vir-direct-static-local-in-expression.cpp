@@ -1,5 +1,4 @@
-/* cxx-run-flags: -fexceptions */
-/* cxx-run-symbols-differ: the direct builder names its LSDA and personality reference differently */
+//% flags -fexceptions
 // A function-local static in a function-try-block's handler and in a GNU
 // statement expression is defined with its initializer (no C body to
 // find it in)

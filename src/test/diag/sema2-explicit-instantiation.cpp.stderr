@@ -1,0 +1,37 @@
+sema2-explicit-instantiation.cpp:6:10: error: duplicate explicit instantiation of 'Twice' [temp.spec]
+    6 | template struct Twice<int>;
+      |          ^
+sema2-explicit-instantiation.cpp:8:17: error: explicit instantiation declaration of 'Twice' after its definition [temp.explicit]
+    8 | extern template struct Twice<char>;
+      |                 ^
+sema2-explicit-instantiation.cpp:10:10: error: explicit instantiation of undefined template 'Undefined<int>' [temp.explicit]
+    9 | template <class T> struct Undefined;
+      |                           - explicit instantiation refers here
+   10 | template struct Undefined<int>;
+      |          ^
+sema2-explicit-instantiation.cpp:9:27: note: explicit instantiation refers here
+sema2-explicit-instantiation.cpp:20:10: error: explicit instantiation of 'N::S' not in its template's namespace [temp.explicit]
+   20 | template struct N::S<int>;
+      |          ^
+sema2-explicit-instantiation.cpp:23:10: error: explicit instantiation of 'N::S' not in its template's namespace [temp.explicit]
+   23 | template struct S<char>;
+      |          ^
+sema2-explicit-instantiation.cpp:27:10: error: an explicit instantiation with a storage class, inline, constexpr or consteval specifier [temp.explicit]
+   27 | template inline void inlined(int);
+      |          ^
+sema2-explicit-instantiation.cpp:34:22: error: explicit instantiation of '(anonymous namespace)::internal' not in its template's namespace [temp.explicit]
+   34 | extern template void internal(int);
+      |                      ^
+sema2-explicit-instantiation.cpp:36:17: error: duplicate explicit instantiation of 'N::v' [temp.spec]
+   36 | template int N::v<int>;
+      |                 ^
+sema2-explicit-instantiation.cpp:38:37: error: a default argument where a specialization of 'defaulted' is named [temp.expl.spec]
+   38 | template <> void defaulted(int, int = 0);
+      |                                     ^
+sema2-explicit-instantiation.cpp:12:15: error: explicit instantiation of undefined function template 'undefined' [temp.explicit]
+   11 | template <class T> void undefined(T);
+      |                         - explicit instantiation refers here
+   12 | template void undefined(int);
+      |               ^
+sema2-explicit-instantiation.cpp:11:25: note: explicit instantiation refers here
+10 errors generated.

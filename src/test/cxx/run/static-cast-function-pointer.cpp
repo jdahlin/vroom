@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++17 */
+//% flags -std=c++17
 /* [expr.static.cast]/4: an implicit conversion sequence from a noexcept
    function (or a pointer to one) to "pointer to function": the
    function-to-pointer conversion, then the function pointer conversion

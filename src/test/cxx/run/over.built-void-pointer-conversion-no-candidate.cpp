@@ -1,7 +1,7 @@
 // [over.built]: a conversion to a pointer to void is no candidate of the
 // built-in subscript, indirection or pointer difference; operator
 // unsigned *() is used (PR7851)
-/* cxx-run-flags: -std=c++98 */
+//% flags -std=c++98
 static unsigned data[4];
 struct X {
     operator const void *() const { return 0; }

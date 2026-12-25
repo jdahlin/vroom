@@ -41,6 +41,21 @@ VNOINLINE bool SemanticAnalysis::counts_the_object(SyntaxRef parameters)
     return false;
 }
 
+/* [impl.clang] whether clang::noescape is among the tokens from first */
+bool SemanticAnalysis::names_noescape(TokenIndex first, TokenIndex end) const
+{
+    for (TokenIndex t = first; t < end; t++) {
+        if (tokens[t].kind != TokenKind::Identifier)
+            continue;
+        size_t length = 0;
+        const char *text = identifier_text(tokens.identifier(t), &length);
+        const std::string_view name(text, length);
+        if (name == "noescape" || name == "__noescape__")
+            return true;
+    }
+    return false;
+}
+
 /*
  *     parameter-declaration:
  *         attribute-specifier-seq_opt decl-specifier-seq declarator
@@ -87,8 +102,11 @@ AnalysisResult SemanticAnalysis::parameter_declaration(
                          SyntaxKind::AttributeSpecifier) ||
                    !attributes_without_effect(c))
             break;
+        if (names_noescape(c.first_token(), c.end_token()))
+            noescape_parameters++;
         lead++;
     }
+    const uint32_t noescape_before = noescape_parameters;
     /* [dcl.fct]/6 (C++23): this decl-specifier-seq declarator, an explicit
        object parameter: analysed as the parameter it declares; the clause
        makes the function one whose object is its first argument */
@@ -177,6 +195,12 @@ AnalysisResult SemanticAnalysis::parameter_declaration(
     if (r == AnalysisResult::WellFormed) {
         VTRY_SET(r, misplaced_function_qualifiers(n, type, false));
     }
+    if (r == AnalysisResult::WellFormed &&
+        noescape_parameters != noescape_before &&
+        names_noescape(first_token(at(0)), n.end_token()))
+        return not_supported_because(
+            n, "dcl.fct",
+            "a parameter's function type with a noescape parameter");
     declared_pack = m.pack;
     unnamed = !m.has_id;
     if (m.has_id)
@@ -223,10 +247,11 @@ SemanticAnalysis::misplaced_function_qualifiers(SyntaxRef n, QualifiedType type,
     /* (a member function template's specialization's is a member's:
        [temp.mem]; libstdc++'s default_delete<T[]>::operator() const) */
     if (instantiating &&
-        !is_namespace(entity_table[instantiations[InstantiationRef::from_number(
-                                                      instantiating)]
-                                       .template_entity]
-                          .enclosing))
+        !is_namespace(declared_or_none(
+            entity_table[instantiations[InstantiationRef::from_number(
+                                            instantiating)]
+                             .template_entity]
+                .enclosing)))
         return AnalysisResult::WellFormed;
     return ill_formed(n,
                       "a function type with a cv-qualifier-seq or a "
@@ -521,12 +546,9 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
     }
     /* a function declarator of the parameters is not the member's */
     in_member_declarator = false;
-    for (auto c : parameters.elements()) {
-        if (c.is(Punct::RightParenthesis))
-            break;
-        if (!c.is(Punct::LeftParenthesis))
-            work.append(c);
-    }
+    if (clause_part[0].is(Punct::LeftParenthesis))
+        for (uint32_t i = 1; !clause_part[i].is(Punct::RightParenthesis); i++)
+            work.append(clause_part[i]);
     for (size_t k = 0; k < work.size(); k++) {
         auto c = work[k];
         if (c.is(Punct::Comma))
@@ -615,7 +637,8 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
                 for (auto seq : declarations2[k].elements()) {
                     if (!seq.decl_specifier_seq())
                         continue;
-                    EntityIndex pack = find_pack(invented_parameter_name(seq));
+                    Optional<sema::Pack> pack =
+                        find_pack(invented_parameter_name(seq));
                     if (pack) {
                         elements = entity_table[pack].member_count;
                         has_pack = true;
@@ -692,7 +715,7 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
         /* [basic.scope.param]/1: a parameter's name is in scope from its
            point of declaration ([basic.scope.pdecl]/1), so a later
            parameter's declaration (an array bound, a decltype) finds it */
-        EntityIndex outer = current_scope;
+        sema::Scope outer = current_scope;
         if (names_earlier_parameter(declarations2[k], named))
             open_parameter_scope(named, 0);
         bool named_before = argument_named;
@@ -801,11 +824,18 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
                return type for a function definition shall not be a (possibly
                cv-qualified) class type that is ... abstract within the
                function body" */
-            if (defines_function(parameters))
-                return ill_formed(declarations2[k],
-                                  "the type of a parameter of a function "
-                                  "definition shall not be an abstract class",
-                                  "dcl.fct.def.general");
+            /* [impl.clang] the function is declared all the same: a later
+               declaration of the name is judged on its own */
+            if (defines_function(parameters)) {
+                AnalysisResult checked =
+                    access_error(declarations2[k],
+                                 "the type of a parameter of a function "
+                                 "definition shall not be an abstract "
+                                 "class",
+                                 "dcl.fct.def.general");
+                if (checked != AnalysisResult::WellFormed)
+                    return checked;
+            }
         }
         if (record.kind == Type::Kind::Array)
             t = QualifiedType::make(type_table.pointer_to(record.operand),
@@ -855,7 +885,8 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
     if (dynamic_exceptions &&
         !(may_qualify &&
           tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
-          defining_class && entity_table[defining_class].instantiation)) {
+          defining_class &&
+          entity_table[scope_of(defining_class)].instantiation)) {
         /* [diff.cpp14.except]/1: removed from C++17; clang's error,
            -Wno-dynamic-exception-spec turns it off, and keeps the
            function; an error of the template's definition, whatever the
@@ -887,7 +918,8 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
               !strcmp(unsupported[unsupported_before].subclause,
                       "basic.lookup.unqual")) ||
              tokens.files.behavior.has(LanguageFeature::RvalueReferences)) &&
-            defining_class && entity_table[defining_class].instantiation;
+            defining_class &&
+            entity_table[scope_of(defining_class)].instantiation;
         if (lazy) {
             undo_substitution(listed_mark);
             unsupported.resize(unsupported_before);
@@ -911,7 +943,7 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
             }
         } else if (listed == AnalysisResult::Unsupported && may_qualify &&
                    defining_class &&
-                   !entity_table[defining_class].instantiation) {
+                   !entity_table[scope_of(defining_class)].instantiation) {
             /* [class.mem]/6: a member's exception specification is a
                complete-class context: a type declared later in the class
                is not found here yet; the specification is analysed at the
@@ -959,10 +991,10 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
     /* [temp.inst]/15's specification, which is not instantiated yet: one
        that needs itself without end is not accepted for that */
     if (exceptions && may_qualify && defining_class &&
-        entity_table[defining_class].instantiation && !guide &&
+        entity_table[scope_of(defining_class)].instantiation && !guide &&
         noexcept_needs_itself(exceptions.first_token() - 1,
                               exceptions.end_token(),
-                              entity_table[defining_class].name))
+                              entity_table[scope_of(defining_class)].name))
         return not_supported_because(
             exceptions, "temp.inst",
             "an exception specification that needs itself through its own "
@@ -979,18 +1011,25 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
            needs is never analysed, libstdc++'s unique_ptr<void>::operator*
            with noexcept(noexcept(*declval<void *>())) */
         if (may_qualify && defining_class &&
-            entity_table[defining_class].instantiation)
+            entity_table[scope_of(defining_class)].instantiation)
             tentative = true;
         SubstitutionMark noexcept_mark = mark_substitution();
         size_t unsupported_before = unsupported.size();
         /* (the expression may name a function type, whose declarator
            takes function_parameters for its own: libc++'s equal_to<void>
            over optionals, through a nested instantiation) */
-        AnalysisResult specified;
+        AnalysisResult specified{};
         {
             FunctionParameterGuard guard(*this, false);
+            Optional<LambdaContext &> outer = declaring_lambda;
+            /* [impl.clang] not after parentheses, where clang reads it before
+               it knows whether the lambda is mutable */
+            if (parameters.lambda_declarator() &&
+                !clause_part[0].is(Punct::LeftParenthesis))
+                declaring_lambda = declarator_lambda;
             specified = parameter_scope_noexcept(exceptions, may_qualify,
                                                  non_throwing, value_dependent);
+            declaring_lambda = outer;
         }
         bool failed = false;
         if (specified != AnalysisResult::WellFormed) {
@@ -1023,18 +1062,23 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
         /* ([impl.clang] a member function so declared is kept: the class
            may lack it here) */
         if (defines_function(parameters) && defining_class)
-            classes_kept_ill_formed.append(defining_class);
-        if (defines_function(parameters))
-            return ill_formed(parameters,
-                              "the return type of a function definition "
-                              "shall not be an abstract class",
-                              "dcl.fct.def.general");
+            classes_kept_ill_formed.append(defining_class.value());
+        if (defines_function(parameters)) {
+            AnalysisResult checked =
+                access_error(parameters,
+                             "the return type of a function "
+                             "definition shall not be an abstract "
+                             "class",
+                             "dcl.fct.def.general");
+            if (checked != AnalysisResult::WellFormed)
+                return checked;
+        }
         /* (a declaration alone has it, P0929R2) */
     }
     /* [except.spec]/2: part of the type since C++17 (P0012R1); before it
        a function's own, which nothing analysed asks about */
     bool dependent_noexcept = false;
-    EntityIndex noexcept_param = 0;
+    Optional<sema::DependentEntity> noexcept_param;
     if (!tokens.files.behavior.has(
             LanguageFeature::ExceptionSpecificationInType)) {
         non_throwing = false;
@@ -1059,7 +1103,7 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
     type = QualifiedType::make(
         type_table.function(type, {list.data(), list.size()}, variadic,
                             non_throwing, type_cv, type_ref, dependent_noexcept,
-                            noexcept_param),
+                            index_of(noexcept_param)),
         cv_none);
     return AnalysisResult::WellFormed;
 }
@@ -1326,7 +1370,8 @@ uint32_t SemanticAnalysis::invented_parameter_name(SyntaxRef seq) const
     std::array<char, 24> spelling;
     int length = snprintf(spelling.data(), sizeof spelling, "auto:%u",
                           seq.index().index());
-    return tokens.pp.identifier(spelling.data(), static_cast<size_t>(length)) +
+    return tokens.files.identifiers.intern(spelling.data(),
+                                           static_cast<size_t>(length)) +
            1;
 }
 
@@ -1341,10 +1386,10 @@ bool SemanticAnalysis::invented_pack(SyntaxRef seq) const
 bool SemanticAnalysis::invented_parameter_type(SyntaxRef seq,
                                                QualifiedType &type) const
 {
-    EntityIndex e = lookup(invented_parameter_name(seq));
-    if (!e || entity_table[e].kind != Entity::Kind::TypedefName)
+    Optional<sema::Declared> e = lookup(invented_parameter_name(seq));
+    if (!e || entity_table[e.value()].kind != Entity::Kind::TypedefName)
         return false;
-    type = entity_table[e].type;
+    type = entity_table[e.value()].type;
     return true;
 }
 
@@ -1368,13 +1413,14 @@ bool SemanticAnalysis::substituted_void(SyntaxRef n)
             continue;
         LookupResult found =
             lookup_unqualified(tokens.identifier(t), LookupFilter::Any);
-        EntityIndex e = found.entity;
+        Optional<sema::Declared> e = found.entity;
         if (!e)
             continue;
         if (entity_table[e].argument_bound)
             return true;
-        EntityIndex in = entity_table[e].enclosing;
-        if (entity_table[e].kind == Entity::Kind::TypedefName && in &&
+        sema::Scope in = scope_at(entity_table[e].enclosing);
+        if (entity_table[e].kind == Entity::Kind::TypedefName &&
+            !in.is_global() &&
             entity_table[in].kind == Entity::Kind::ClassType &&
             entity_table[in].instantiation)
             return true;

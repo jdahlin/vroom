@@ -1,0 +1,18 @@
+sema2-narrowing-dependent.cpp:12:12: error: constant expression evaluates to 1000 which cannot be narrowed to type 'char' [-Wc++11-narrowing]
+   12 |     char c{1000};
+      |            ^ insert an explicit cast to silence this issue
+sema2-narrowing-dependent.cpp:12:12: note: insert an explicit cast to silence this issue
+sema2-narrowing-dependent.cpp:12:12: warning: implicit conversion from 'int' to 'char' changes value from 1000 to 232 [-Wconstant-conversion]
+   12 |     char c{1000};
+      |            ^
+sema2-narrowing-dependent.cpp:6:12: error: constant expression evaluates to 1000 which cannot be narrowed to type 'char' [-Wc++11-narrowing]
+    6 |     char c{N};
+      |            ^ insert an explicit cast to silence this issue
+sema2-narrowing-dependent.cpp:6:12: note: insert an explicit cast to silence this issue
+sema2-narrowing-dependent.cpp:6:12: warning: implicit conversion from 'int' to 'char' changes value from 1000 to 232 [-Wconstant-conversion]
+    6 |     char c{N};
+      |            ^
+sema2-narrowing-dependent.cpp:17:23: note: in instantiation of function template specialization 'big' requested here
+   17 |     return big<1>() + big<1000>();
+      |                       ^
+2 warnings and 2 errors generated.

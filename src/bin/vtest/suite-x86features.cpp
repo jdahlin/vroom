@@ -6,6 +6,7 @@
  * regression test of the shared canonical macros keeping their -dM parameter tokens (they pointed into a job's buffer).
  */
 #include "check.h"
+#include "collector.h"
 #include "port/fd.h"
 #include <algorithm>
 #include <array>
@@ -24,14 +25,15 @@ struct Case {
     Array<char *> delta;   /* "+K V" or "-K" */
 };
 
+/* the fixture: the baseline and the table of flag sets with their deltas, read from src/test/x86features */
 struct Context {
     char *root = nullptr;
     Array<char *> baseline; /* "K V" */
     Array<Case> table;
-    CheckCases cases = {};
 };
 
-Context context;
+Host suite_host;
+FixtureRef<Context> workspace;
 
 bool key_is(const char *line, const char *key, size_t n)
 {
@@ -80,10 +82,10 @@ void load(Context *c)
     }
 }
 
-char *judge(void *ctx, int index)
+char *judge(void *, const Instance &instance)
 {
-    auto *c = static_cast<Context *>(ctx);
-    Case &k = c->table[index];
+    Context *c = &instance.get(workspace);
+    Case &k = c->table[instance.index];
     /* the expected set */
     Array<char *> expected;
     for (int i = 0; i < c->baseline.n; i++)
@@ -151,21 +153,31 @@ char *judge(void *ctx, int index)
     return why;
 }
 
+const char *workspace_up(FixtureFrame &, Context &c)
+{
+    c.root = text_dup(suite_host.source_root);
+    load(&c);
+    return nullptr;
+}
+
 int run_suite(const Host &h, const Options &o)
 {
-    context.root = text_dup(h.source_root);
-    load(&context);
-    CheckCases &k = context.cases;
-    k.suite = "x86features";
-    for (int i = 0; i < context.table.n; i++)
-        k.names.add() = text_dup(context.table[i].flags);
-    k.judge = judge;
-    k.context = &context;
-    return check_run(&k, o);
+    suite_host = h;
+    Collector collector;
+    workspace = collector.fixtures().add<Context, workspace_up>("workspace",
+                                                                FixtureSuite);
+    Context
+        names; /* (the names of the cases are the table's rows: read here, and again by the fixture) */
+    names.root = text_dup(h.source_root);
+    load(&names);
+    for (int i = 0; i < names.table.n; i++)
+        collector.test(names.table[i].flags).uses({workspace});
+    return collector_run("x86features", collector, judge, nullptr, o, false);
 }
 
 Suite features_suite = {
     .name = "x86features",
+    .covers = "src/arch/x64 src/test/x86features",
     .about = "x86 -march and -m options: the predefined macros against clang's",
     .run = run_suite};
 SuiteRegistration features_registration(&features_suite);

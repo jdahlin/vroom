@@ -74,6 +74,24 @@ void SemanticAnalysis::implicit_allocation_functions()
     }
 }
 
+/*
+ * Walks the chain from FIRST (a held name or a mixed chain: the links stay
+ * raw): true when a link other than E has E's type, else false with LAST the
+ * chain's final link.
+ */
+static bool find_declared_overload(const SemanticAnalysis &analysis,
+                                   sema::Declared first, sema::Declared e,
+                                   sema::Declared &last)
+{
+    const QualifiedType type = e.type();
+    for (sema::Declared overload : analysis.overloads_of(first)) {
+        last = overload;
+        if (overload != e && overload.type() == type)
+            return true;
+    }
+    return false;
+}
+
 /* one implicit declaration, appended to the global overloads of its name */
 void SemanticAnalysis::declare_implicit_allocation_function(
     AllocationFunction kind, QualifiedType result,
@@ -82,39 +100,35 @@ void SemanticAnalysis::declare_implicit_allocation_function(
     bool allocation =
         kind == AllocationFunction::New || kind == AllocationFunction::NewArray;
     uint32_t name = allocation_function_name(kind);
-    EntityIndex e = entity_table.make(Entity::Kind::Function, name, 0);
-    Entity &x = entity_table[e];
+    const sema::FunctionDeclaration e = new_function(name, global_scope());
     /* [basic.stc.dynamic]/2: the deallocation functions are declared
        noexcept, part of their type since C++17 */
     bool non_throwing =
         !allocation && tokens.files.behavior.has(
                            LanguageFeature::ExceptionSpecificationInType);
-    x.type = QualifiedType::make(
+    e.declare_type(QualifiedType::make(
         type_table.function(result, {parameters, count}, false, non_throwing),
-        cv_none);
-    x.linkage_of_name = Entity::Linkage::External;
-    x.operator_function = true;
-    entity_table.set(x, &EntityDetails::allocation, kind);
-    x.implicit = true;
+        cv_none));
+    e.declare_linkage(Entity::Linkage::External);
+    e.declare_operator();
+    e.declare_allocation(kind);
+    e.declare_implicit();
     /* [except.spec]/12: a deallocation function with no explicit
        noexcept-specifier has a non-throwing exception specification; an
        allocation function's (C++03's throw(std::bad_alloc)) is left
        unrecorded */
     if (!allocation)
-        x.exceptions.allows = ExceptionSpecification::Allowance::None;
-    EntityIndex first = entity_table.find(0, name);
+        e.declare_nothrow();
+    const Optional<sema::Declared> first = global_scope().bound(name);
     if (!first) {
-        entity_table.bind(0, name, e);
+        e.bind_in(global_scope());
         return;
     }
-    EntityIndex last = first;
-    for (EntityIndex overload : overloads_of(first)) {
-        last = overload;
-        if (overload != e && entity_table[overload].type == x.type)
-            /* the program declared it already: the same function */
-            return;
-    }
-    entity_table.set(entity_table[last], &EntityDetails::next_overload, e);
+    sema::Declared last = first.value();
+    if (find_declared_overload(*this, first.value(), e, last))
+        /* the program declared it already: the same function */
+        return;
+    e.follow(function_of(last));
 }
 
 /*
@@ -129,17 +143,18 @@ void SemanticAnalysis::implicit_aligned_allocation_functions()
     if (aligned_allocation_declared ||
         !tokens.files.behavior.has(LanguageFeature::AlignedAllocation))
         return;
-    EntityIndex std_ = entity_table.find(0, tokens.pp.identifier("std", 3) + 1);
-    if (!std_ || !is_namespace(std_) || !std_namespace(std_))
+    const Optional<sema::Scope> std_ = std_scope();
+    if (!std_)
         return;
     LookupResult found = lookup_in_namespace(
-        std_, tokens.pp.identifier("align_val_t", 11) + 1, LookupFilter::Any);
+        std_.value(), tokens.files.identifiers.intern("align_val_t", 11) + 1,
+        LookupFilter::Any);
     if (found.ambiguous || !found.entity ||
-        entity_table[found.entity].kind != Entity::Kind::Enumeration)
+        found.entity->entity().kind != Entity::Kind::Enumeration)
         return;
     aligned_allocation_declared = true;
-    QualifiedType align = QualifiedType::make(
-        entity_table[found.entity].type.unqualified(), cv_none);
+    QualifiedType align =
+        QualifiedType::make(found.entity->type().unqualified(), cv_none);
     QualifiedType size = QualifiedType::make(
         type_table.fundamental(size_fundamental_type()), cv_none);
     QualifiedType v = QualifiedType::make(
@@ -172,11 +187,11 @@ bool SemanticAnalysis::align_val_type(QualifiedType &type)
     implicit_aligned_allocation_functions();
     if (!aligned_allocation_declared)
         return false;
-    EntityIndex std_ = entity_table.find(0, tokens.pp.identifier("std", 3) + 1);
+    const Optional<sema::Scope> std_ = std_scope();
     LookupResult found = lookup_in_namespace(
-        std_, tokens.pp.identifier("align_val_t", 11) + 1, LookupFilter::Any);
-    type = QualifiedType::make(entity_table[found.entity].type.unqualified(),
-                               cv_none);
+        std_.value(), tokens.files.identifiers.intern("align_val_t", 11) + 1,
+        LookupFilter::Any);
+    type = QualifiedType::make(found.entity->type().unqualified(), cv_none);
     return true;
 }
 
@@ -188,34 +203,50 @@ bool SemanticAnalysis::align_val_type(QualifiedType &type)
  * for the forms the program declares, such as std::align_val_t's); a class's
  * own operator is not considered.  The name of any other spelling is 0.
  */
-EntityIndex SemanticAnalysis::allocation_builtin(uint32_t name)
+Optional<sema::Declared> SemanticAnalysis::allocation_builtin(uint32_t name)
 {
     if (!tokens.files.behavior.has(Extension::GnuLibraryBuiltins))
-        return 0;
+        return {};
     size_t length = 0;
-    const char *spelling = tokens.pp.identifier_spelling(name - 1, &length);
+    const char *spelling = tokens.files.identifiers.spelling(name - 1, &length);
     AllocationFunction kind{};
     if (length == 22 && !memcmp(spelling, "__builtin_operator_new", 22))
         kind = AllocationFunction::New;
     else if (length == 25 && !memcmp(spelling, "__builtin_operator_delete", 25))
         kind = AllocationFunction::Delete;
     else
-        return 0;
+        return {};
     implicit_allocation_functions();
     implicit_aligned_allocation_functions();
-    EntityIndex found = entity_table.find(0, allocation_function_name(kind));
+    const Optional<sema::Declared> found =
+        global_scope().bound(allocation_function_name(kind));
     /* a name a global allocation function template holds (LLVM's
        operator new(size_t, BumpPtrAllocatorImpl<...> &)): its functions,
        the replaceable ones among them, are template_name_functions' */
-    if (found && entity_table[found].kind == Entity::Kind::None &&
-        entity_table[found].held_by_template) {
-        OwnedArray<EntityIndex> functions;
-        inline_set_functions(found, functions);
+    if (found && found.value().entity().kind == Entity::Kind::None &&
+        found.value().entity().held_by_template) {
+        OwnedArray<sema::Function> functions;
+        inline_set_functions(found.value(), functions);
         if (functions.empty())
             return {};
         return functions[0];
     }
     return found;
+}
+
+/* whether the type t is the class or enumeration of that kind and NAME in
+   namespace std */
+bool SemanticAnalysis::named_in_std(TypeIndex t, Entity::Kind kind,
+                                    const char *name) const
+{
+    const struct Type &k = type_table[t];
+    if (!k.entity || declared_of(k.entity).entity().kind != kind)
+        return false;
+    uint32_t wanted = tokens.files.identifiers.intern(
+                          name, static_cast<uint32_t>(strlen(name))) +
+                      1;
+    return declared_of(k.entity).name() == wanted &&
+           declaring_scope(k.entity).std_namespace();
 }
 
 /* [ext:gnu_library_builtins] the function a __builtin_operator_new or
@@ -224,10 +255,11 @@ EntityIndex SemanticAnalysis::allocation_builtin(uint32_t name)
    deallocation), then std::size_t when sized deallocation is on
    (deallocation only), std::align_val_t when aligned allocation is, and
    const std::nothrow_t &, each optional, in that order */
-bool SemanticAnalysis::usual_global_allocation(EntityIndex f, bool deallocation)
+bool SemanticAnalysis::usual_global_allocation(sema::Function f,
+                                               bool deallocation)
 {
-    const Entity &x = entity_table[f];
-    if (x.enclosing || x.kind != Entity::Kind::Function ||
+    const Entity &x = f.entity();
+    if (!x.enclosing.is_global() || x.kind != Entity::Kind::Function ||
         type_table[x.type.unqualified()].variadic)
         return false;
     CheckedSpan<const QualifiedType> parameters =
@@ -235,15 +267,6 @@ bool SemanticAnalysis::usual_global_allocation(EntityIndex f, bool deallocation)
     TypeIndex size = type_table.fundamental(size_fundamental_type());
     TypeIndex pointer = type_table.pointer_to(QualifiedType::make(
         type_table.fundamental(FundamentalType::Void), cv_none));
-    auto std_named = [&](TypeIndex t, Entity::Kind kind, const char *name) {
-        const struct Type &k = type_table[t];
-        if (!k.entity || entity_table[k.entity].kind != kind)
-            return false;
-        uint32_t wanted =
-            tokens.pp.identifier(name, static_cast<uint32_t>(strlen(name))) + 1;
-        return entity_table[k.entity].name == wanted &&
-               std_namespace(entity_table[k.entity].enclosing);
-    };
     TypeIndex first = size;
     if (deallocation)
         first = pointer;
@@ -256,16 +279,16 @@ bool SemanticAnalysis::usual_global_allocation(EntityIndex f, bool deallocation)
         tokens.files.behavior.has(LanguageFeature::SizedDeallocation))
         i++;
     if (i < parameters.size() && !parameters[i].cv() &&
-        std_named(parameters[i].unqualified(), Entity::Kind::Enumeration,
-                  "align_val_t") &&
+        named_in_std(parameters[i].unqualified(), Entity::Kind::Enumeration,
+                     "align_val_t") &&
         tokens.files.behavior.has(LanguageFeature::AlignedAllocation))
         i++;
     if (i < parameters.size()) {
         const struct Type &r = type_table[parameters[i].unqualified()];
         if (r.kind == Type::Kind::LvalueReference &&
             r.operand.cv() == cv_const &&
-            std_named(r.operand.unqualified(), Entity::Kind::ClassType,
-                      "nothrow_t"))
+            named_in_std(r.operand.unqualified(), Entity::Kind::ClassType,
+                         "nothrow_t"))
             i++;
     }
     return i == parameters.size();
@@ -299,9 +322,9 @@ uint32_t SemanticAnalysis::allocation_names_spelled(TokenIndex before)
 /* an error in an allocation function's declaration: clang recovers, the
    function declared and invalid (invalid_allocation) */
 AnalysisResult SemanticAnalysis::invalid_allocation_function(
-    EntityIndex f, SyntaxRef n, const char *rule, const char *subclause)
+    sema::Function f, SyntaxRef n, const char *rule, const char *subclause)
 {
-    entity_table[f].invalid_allocation = true;
+    declaration_of(f).declare_invalid_allocation();
     return recovered_error_at(n.first_token(), rule, subclause);
 }
 
@@ -328,24 +351,21 @@ AnalysisResult SemanticAnalysis::invalid_allocation_function(
  * [impl.clang] a violation is an error clang recovers from: the function is
  * declared and its class stays usable (invalid_allocation_function).
  */
-AnalysisResult SemanticAnalysis::allocation_function_declaration(SyntaxRef n,
-                                                                 EntityIndex f)
+AnalysisResult
+SemanticAnalysis::allocation_function_declaration(SyntaxRef n, sema::Function f)
 {
-    Entity &x = entity_table[f];
+    const Entity &x = f.entity();
     bool allocation = x.details().allocation == AllocationFunction::New ||
                       x.details().allocation == AllocationFunction::NewArray;
     const char *subclause = "basic.stc.dynamic.deallocation";
     if (allocation)
         subclause = "basic.stc.dynamic.allocation";
-    bool member = x.enclosing &&
-                  entity_table[x.enclosing].kind == Entity::Kind::ClassType;
+    bool member = f.member();
     if (member) {
-        x.nonstatic_member = false;
-        x.member_cv = cv_none;
-        x.member_ref = RefQualifier::None;
-    } else if (x.enclosing) {
+        declaration_of(f).declare_static_member();
+    } else if (!x.enclosing.is_global()) {
         return invalid_allocation_function(
-            f, n,
+            function_of(f), n,
             "an allocation or deallocation function shall be a "
             "class member function or a global function",
             subclause);
@@ -355,7 +375,7 @@ AnalysisResult SemanticAnalysis::allocation_function_declaration(SyntaxRef n,
            of a type of an unnamed namespace is [impl.clang]'s, no
            declaration static) */
         return invalid_allocation_function(
-            f, n,
+            function_of(f), n,
             "an allocation or deallocation function shall not "
             "be declared static in global scope",
             subclause);
@@ -368,7 +388,7 @@ AnalysisResult SemanticAnalysis::allocation_function_declaration(SyntaxRef n,
     if (instantiation_depth)
         for (TokenIndex t : dependent_allocation_errors)
             if (t >= n.first_token() && t < n.end_token()) {
-                entity_table[f].invalid_allocation = true;
+                declaration_of(f).declare_invalid_allocation();
                 return AnalysisResult::WellFormed;
             }
     const struct Type &function = type_table[x.type.unqualified()];
@@ -382,7 +402,7 @@ AnalysisResult SemanticAnalysis::allocation_function_declaration(SyntaxRef n,
             !result.operand.cv();
         if (!returns_pointer)
             return invalid_allocation_function(
-                f, n,
+                function_of(f), n,
                 "the return type of an allocation function "
                 "shall be void*",
                 subclause);
@@ -395,7 +415,7 @@ AnalysisResult SemanticAnalysis::allocation_function_declaration(SyntaxRef n,
             type_table[parameters[0].unqualified()].kind ==
                 Type::Kind::Dependent)
             return invalid_allocation_function(
-                f, n,
+                function_of(f), n,
                 "the first parameter of an allocation function "
                 "shall have type std::size_t, not a dependent type",
                 subclause);
@@ -407,7 +427,7 @@ AnalysisResult SemanticAnalysis::allocation_function_declaration(SyntaxRef n,
                                          "parameter is class or dependent");
         if (!function.parameter_count || !(parameters[0] == size))
             return invalid_allocation_function(
-                f, n,
+                function_of(f), n,
                 "the first parameter of an allocation function "
                 "shall have type std::size_t",
                 subclause);
@@ -421,7 +441,7 @@ AnalysisResult SemanticAnalysis::allocation_function_declaration(SyntaxRef n,
         if (x.details().default_arguments >= function.parameter_count &&
             x.details().default_arguments)
             return invalid_allocation_function(
-                f, n,
+                function_of(f), n,
                 "the first parameter of an allocation function "
                 "shall not have a default argument",
                 subclause);
@@ -431,7 +451,8 @@ AnalysisResult SemanticAnalysis::allocation_function_declaration(SyntaxRef n,
     if (result.kind != Type::Kind::Fundamental ||
         result.fundamental != FundamentalType::Void || function.operand.cv())
         return invalid_allocation_function(
-            f, n, "each deallocation function shall return void", subclause);
+            function_of(f), n, "each deallocation function shall return void",
+            subclause);
     bool void_pointer = false;
     if (function.parameter_count) {
         const struct Type &first = type_table[parameters[0].unqualified()];
@@ -455,11 +476,24 @@ AnalysisResult SemanticAnalysis::allocation_function_declaration(SyntaxRef n,
                 Type::Kind::ClassType ||
             type_table[first.operand.unqualified()].entity != x.enclosing)
             return invalid_allocation_function(
-                f, n,
+                function_of(f), n,
                 "the first parameter of a destroying "
                 "operator delete shall be C*",
                 subclause);
-        if (function.parameter_count != 2 || x.details().default_arguments ||
+        /* /5: a usual one may take std::size_t, then
+           std::align_val_t, after the tag */
+        bool usual = function.parameter_count <= 4;
+        uint32_t next = 2;
+        if (usual && next < function.parameter_count &&
+            parameters[next].unqualified() ==
+                type_table.fundamental(size_fundamental_type()))
+            next++;
+        QualifiedType alignment = parameters[0];
+        if (usual && next < function.parameter_count &&
+            align_val_type(alignment) &&
+            parameters[next].unqualified() == alignment.unqualified())
+            next++;
+        if (next != function.parameter_count || x.details().default_arguments ||
             x.unknown_defaults || function.variadic)
             return not_supported_because(n, subclause,
                                          "a destroying operator delete with "
@@ -475,7 +509,7 @@ AnalysisResult SemanticAnalysis::allocation_function_declaration(SyntaxRef n,
         tokens.files.behavior.edition < StandardEdition::Cplusplus26) {
         allocation_declarations_analysed++;
         return invalid_allocation_function(
-            f, n,
+            function_of(f), n,
             "the first parameter of a deallocation function "
             "shall be of type void*",
             subclause);
@@ -497,13 +531,15 @@ bool SemanticAnalysis::destroying_delete_tag(QualifiedType t) const
     const struct Type &c = type_table[t.unqualified()];
     if (c.kind != Type::Kind::ClassType)
         return false;
-    EntityIndex std_ = entity_table.find(0, tokens.pp.identifier("std", 3) + 1);
-    if (!std_ || !is_namespace(std_) || !std_namespace(std_))
+    const Optional<sema::Scope> std_ = std_scope();
+    if (!std_)
         return false;
     LookupResult found = lookup_in_namespace(
-        std_, tokens.pp.identifier("destroying_delete_t", 19) + 1,
+        std_.value(),
+        tokens.files.identifiers.intern("destroying_delete_t", 19) + 1,
         LookupFilter::Any);
-    return !found.ambiguous && found.entity && found.entity == c.entity;
+    return !found.ambiguous && found.entity &&
+           index_of(found.entity) == c.entity;
 }
 
 /*
@@ -511,18 +547,20 @@ bool SemanticAnalysis::destroying_delete_tag(QualifiedType t) const
  * ::operator new(std::size_t, void *) (or the array form's), declared in
  * the global namespace; clang's isReservedGlobalPlacementOperator.
  */
-bool SemanticAnalysis::reserved_placement(EntityIndex f) const
+bool sema::Function::reserved_placement() const
 {
-    const Entity &x = entity_table[f];
-    if (x.enclosing || x.kind != Entity::Kind::Function)
+    const SemanticAnalysis &analysis = current_analysis();
+    const Entity &x = entity();
+    if (!x.enclosing.is_global() || x.kind != Entity::Kind::Function)
         return false;
-    const struct Type &function = type_table[x.type.unqualified()];
+    const struct Type &function = analysis.type_table[x.type.unqualified()];
     if (function.parameter_count != 2)
         return false;
-    QualifiedType second = type_table.parameters(x.type.unqualified())[1];
-    const struct Type &pointer = type_table[second.unqualified()];
+    QualifiedType second =
+        analysis.type_table.parameters(x.type.unqualified())[1];
+    const struct Type &pointer = analysis.type_table[second.unqualified()];
     return pointer.kind == Type::Kind::Pointer && !second.cv() &&
-           fundamental_of(pointer.operand) == FundamentalType::Void &&
+           analysis.fundamental_of(pointer.operand) == FundamentalType::Void &&
            !pointer.operand.cv();
 }
 

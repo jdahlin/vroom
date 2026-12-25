@@ -1,0 +1,10 @@
+sema2-trivial-abi-dropped.cpp:13:31: warning: 'trivial_abi' cannot be applied to 'Dynamic' [-Wignored-attributes]
+   13 | struct [[clang::trivial_abi]] Dynamic {
+      |                               ^
+sema2-trivial-abi-dropped.cpp:16:31: warning: 'trivial_abi' cannot be applied to 'Pinned' [-Wignored-attributes]
+   16 | struct [[clang::trivial_abi]] Pinned {
+      |                               ^
+sema2-trivial-abi-dropped.cpp:10:37: warning: 'trivial_abi' cannot be applied to 'Dropped' [-Wignored-attributes]
+   10 | struct __attribute__((trivial_abi)) Dropped {
+      |                                     ^
+3 warnings generated.

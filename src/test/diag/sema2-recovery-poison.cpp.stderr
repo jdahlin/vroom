@@ -1,0 +1,43 @@
+sema2-recovery-poison.cpp:9:9: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+    9 |     a = REFUSED + REFUSED;
+      |         ^
+sema2-recovery-poison.cpp:9:19: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+    9 |     a = REFUSED + REFUSED;
+      |                   ^
+sema2-recovery-poison.cpp:10:9: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   10 |     a = REFUSED && REFUSED;
+      |         ^
+sema2-recovery-poison.cpp:10:20: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   10 |     a = REFUSED && REFUSED;
+      |                    ^
+sema2-recovery-poison.cpp:11:10: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   11 |     a = (REFUSED, REFUSED);
+      |          ^
+sema2-recovery-poison.cpp:11:19: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   11 |     a = (REFUSED, REFUSED);
+      |                   ^
+sema2-recovery-poison.cpp:32:24: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   32 | typedef __attribute__((matrix_type(2, 2))) float Matrix;
+      |                        ^
+sema2-recovery-poison.cpp:38:23: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   38 |     constexpr int k = REFUSED_VALUE;
+      |                       ^
+sema2-recovery-poison.cpp:45:15: error: use of undeclared identifier 'nothing_own' [basic.lookup.unqual]
+   45 |     int own = nothing_own;
+      |               ^
+sema2-recovery-poison.cpp:54:32: error: use of undeclared identifier 'nothing_other' [basic.lookup.unqual]
+   54 |     return kept + gone[0][0] + nothing_other;
+      |                                ^
+sema2-recovery-poison.cpp:61:26: error: use of undeclared identifier 'nothing_inner' [basic.lookup.unqual]
+   61 |     int a[nothing_outer][nothing_inner];
+      |                          ^
+sema2-recovery-poison.cpp:61:11: error: use of undeclared identifier 'nothing_outer' [basic.lookup.unqual]
+   61 |     int a[nothing_outer][nothing_inner];
+      |           ^
+sema2-recovery-poison.cpp:62:25: error: use of undeclared identifier 'nothing_new' [basic.lookup.unqual]
+   62 |     auto p = new int[1][nothing_new]{nothing_braced};
+      |                         ^
+sema2-recovery-poison.cpp:62:38: error: use of undeclared identifier 'nothing_braced' [basic.lookup.unqual]
+   62 |     auto p = new int[1][nothing_new]{nothing_braced};
+      |                                      ^
+14 errors generated.

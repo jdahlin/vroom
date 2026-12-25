@@ -1,0 +1,19 @@
+cxx_using_enum_ambiguous_bases.cpp:14:14: error: member 'a' found in multiple base classes of different types [class.member.lookup]
+   14 | auto x = AB::a;
+      |              ^
+cxx_using_enum_ambiguous_bases.cpp:5:16: note: member found by ambiguous name lookup
+    5 | enum class E { a };
+      |                ^
+cxx_using_enum_ambiguous_bases.cpp:6:16: note: member found by ambiguous name lookup
+    6 | enum class F { a };
+      |                ^
+cxx_using_enum_ambiguous_bases.cpp:15:14: error: member 'a' found in multiple base classes of different types [class.member.lookup]
+   15 | auto y = BA::a;
+      |              ^
+cxx_using_enum_ambiguous_bases.cpp:6:16: note: member found by ambiguous name lookup
+    6 | enum class F { a };
+      |                ^
+cxx_using_enum_ambiguous_bases.cpp:5:16: note: member found by ambiguous name lookup
+    5 | enum class E { a };
+      |                ^
+2 errors generated.

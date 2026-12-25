@@ -1,0 +1,45 @@
+vcc: note: -fsema2: analysed what parsed, after syntax errors
+sema2-specialization-mismatches.cpp:31:1: error: a decl-specifier-seq in a declaration at namespace scope ([dcl.spec])
+   31 | C<> f();
+      | ^
+sema2-specialization-mismatches.cpp:32:1: error: a decl-specifier-seq in a declaration at namespace scope ([dcl.spec])
+   32 | C g();
+      | ^
+sema2-specialization-mismatches.cpp:33:1: error: a decl-specifier-seq in a declaration at namespace scope ([dcl.spec])
+   33 | C<int> h();
+      | ^
+sema2-specialization-mismatches.cpp:10:43: error: missing 'typename' prior to dependent type name 'type-parameter-0-0::type' [temp.res]
+   10 | template <class T> struct A { enum E : T::type {}; };
+      |                                           ^
+sema2-specialization-mismatches.cpp:20:28: error: constexpr declaration of 'n4::ft' follows non-constexpr declaration [dcl.constexpr]
+   18 | template <typename T> T ft(T t) { return t; }
+      |                         - previous declaration is here
+   19 | template <> char ft(char c) { return c; }
+   20 | template <> constexpr char ft(char nl);
+      |                            ^
+sema2-specialization-mismatches.cpp:18:25: note: previous declaration is here
+sema2-specialization-mismatches.cpp:22:20: error: no function template matches function template specialization 'f' [temp.expl.spec]
+   22 | template <> int S::f() const { return 1; }
+      |                    ^
+sema2-specialization-mismatches.cpp:23:30: error: no function template matches function template specialization 'g' [temp.expl.spec]
+   23 | template <> constexpr int S::g() { return 0; }
+      |                              ^
+sema2-specialization-mismatches.cpp:25:21: error: no function template matches function template specialization 'g' [temp.expl.spec]
+   25 | template <> char S::g() { return 0; }
+      |                     ^
+sema2-specialization-mismatches.cpp:38:15: error: static assertion failed [dcl.pre]
+   38 | static_assert(requires { requires bar<int>; });
+      |               ^
+sema2-specialization-mismatches.cpp:43:30: error: variable has incomplete type 'n7::incomplete' [basic.def]
+   43 | class incomplete; incomplete a3[3](1,2,3); incomplete a[3]; incomplete b[2] = {1, 2};
+      |                              ^
+sema2-specialization-mismatches.cpp:43:55: error: variable has incomplete type 'n7::incomplete' [basic.def]
+   43 | class incomplete; incomplete a3[3](1,2,3); incomplete a[3]; incomplete b[2] = {1, 2};
+      |                                                       ^
+sema2-specialization-mismatches.cpp:43:72: error: variable has incomplete type 'n7::incomplete' [basic.def]
+   43 | class incomplete; incomplete a3[3](1,2,3); incomplete a[3]; incomplete b[2] = {1, 2};
+      |                                                                        ^
+sema2-specialization-mismatches.cpp:47:38: error: field has incomplete type 'n8::incomplete' [class.mem]
+   47 | struct foo { int a; class incomplete b; }; foo a1(0); struct qux : foo {}; qux a4(0); struct fred { foo a[3]; }; fred a5(0);
+      |                                      ^
+13 errors generated.

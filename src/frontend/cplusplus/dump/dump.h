@@ -2,7 +2,7 @@
  * dump.h: the C++ front end's developer outputs, which the driver writes
  * for `vcc -x c++ -fsyntax-only -fcxx-dump=WHAT[,WHAT...] FILE`
  * (driver/compile.cpp).  src/scripts/cxx-lex.py, cxx-pp.py, cxx-parse.py and
- * vtest suite cxx-sema compare them with what clang says about the same file.
+ * vtest cxx-sema compare them with what clang says about the same file.
  *
  * Each output belongs to the phase that makes it: the translation unit is
  * taken only as far as the deepest output asked for, so that the
@@ -26,18 +26,9 @@ namespace cplusplus
     X(Selftest, "selftest", None,                                              \
       "the tables no rule uses yet, and the claims' encoding (no input "       \
       "read)")                                                                 \
-    X(RawTokens, "raw-tokens", Lexing,                                         \
-      "phase 3: preprocessing tokens, white space and comments, as clang "     \
-      "-cc1 -dump-raw-tokens")                                                 \
-    X(Definitions, "definitions", Preprocessing,                               \
-      "the macros defined at the end, as clang -E -dM")                        \
     X(Preprocessed, "preprocessed", Preprocessing,                             \
       "phase 4's tokens, a line where a line started (clang "                  \
       "-E -P without its spacing)")                                            \
-    X(Tokens, "tokens", Preprocessing,                                         \
-      "phase 7's tokens, as clang -cc1 -dump-tokens")                          \
-    X(LiteralClaims, "literal-claims", Preprocessing,                          \
-      "each literal's type and value as static_asserts for clang")             \
     X(ParserTokens, "parser-tokens", Parsing,                                  \
       "phase 7's tokens through the parser's token stream, as tokens")         \
     X(Syntax, "syntax", Parsing,                                               \
@@ -84,7 +75,7 @@ namespace cplusplus
       "offset of each base and non-static data member")                        \
     X(Stats, "stats", Analysis, "declarations by result, types, entities")
 
-enum class DumpPhase { None, Lexing, Preprocessing, Parsing, Analysis };
+enum class DumpPhase { None, Preprocessing, Parsing, Analysis };
 
 enum class DumpOutput : uint32_t {
 #define X(identifier, name, phase, what) identifier,
@@ -107,7 +98,7 @@ struct DumpRequest {
     uint32_t speculation_limit = 0;
     /* -fcxx-dump-sections: a line `#cxx-dump NAME` before each analysis
        output, so that one run's outputs can be told apart
-       (vtest suite cxx-sema asks for all of its outputs in one run) */
+       (vtest cxx-sema asks for all of its outputs in one run) */
     bool sections = false;
     bool has(DumpOutput d) const
     {
@@ -129,18 +120,8 @@ bool dump_selftest(common::Buffer *out);
 bool dump_parsing_selftest(common::Buffer *out);
 bool dump_analysis_selftest(common::Buffer *out);
 
-/* raw-tokens: phase 3 alone, on the file as it is, its diagnostics
-   rendered on messages; false if it cannot be read */
-bool dump_raw_tokens(const char *path,
-                     const ImplementationDefinedBehavior &behavior,
-                     DiagnosticConsumer &diagnostics, common::Buffer *out,
-                     common::Buffer *messages);
-
-/* definitions, preprocessed, tokens, literal-claims: through phase 7,
-   tokens taken from pp */
-void dump_preprocessing(const DumpRequest &r, SourceFiles &files,
-                        Preprocessor &pp, DiagnosticConsumer &diagnostics,
-                        common::Buffer *out);
+/* preprocessed: the C preprocessor's tokens, read to the end of the file */
+void dump_preprocessed(TokenStream &tokens, common::Buffer *out);
 
 /* parser-tokens: the token stream, before any parse */
 void dump_parser_tokens(const DumpRequest &r, SourceFiles &files,

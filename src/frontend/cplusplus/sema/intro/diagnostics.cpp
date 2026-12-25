@@ -28,27 +28,14 @@ namespace cplusplus
 namespace
 {
 
-enum class DiagnosticClass : uint8_t {
-    Error,
-    Warning,
-    Extension,
-    ExtensionWarning,
-    Note,
-    Remark
-};
-enum class DefaultMapping : uint8_t { Ignore, Warning, Error, Fatal, None };
-
-struct DiagnosticDescription {
+struct DiagnosticDescription : DiagnosticNature {
     const char *name;
-    DiagnosticClass kind;
-    DefaultMapping mapping;
-    const char *group;
     const char *format;
 };
 
 constexpr EnumArray<DiagnosticId, DiagnosticDescription> descriptions = {{
 #define DIAGNOSTIC(name, text, class, mapping, group, format)                  \
-    {text, DiagnosticClass::class, DefaultMapping::mapping, group, format},
+    {{DiagnosticClass::class, DefaultMapping::mapping, group}, text, format},
 #include "../../intro/diagnostic-messages.inc"
 #include "../../parser/diagnostic-messages.inc"
 #include "../diagnostic-messages.inc"
@@ -146,7 +133,12 @@ bool DiagnosticOptions::parse(const char *argument)
 
 DiagnosticSeverity DiagnosticOptions::severity(DiagnosticId id) const
 {
-    const DiagnosticDescription &d = descriptions[id];
+    return severity(descriptions[id], group_outcome[id]);
+}
+
+DiagnosticSeverity DiagnosticOptions::severity(const DiagnosticNature &d,
+                                               uint8_t &outcome) const
+{
     DiagnosticSeverity s{};
 
     switch (d.mapping) {
@@ -171,29 +163,28 @@ DiagnosticSeverity DiagnosticOptions::severity(DiagnosticId id) const
         return s;
     bool explicit_setting = false;
     int error = 0;
-    uint8_t &outcome = group_outcome[id];
     if (outcome) {
         s = static_cast<DiagnosticSeverity>((outcome >> 1) & 7);
         explicit_setting = (outcome >> 4) & 1;
         error = ((outcome >> 5) & 3) - 1;
     } else {
-        if (*d.group)
-            for (const GroupSetting &setting : group_settings)
-                if (group_reaches(setting.group, strlen(setting.group), d.group,
-                                  0)) {
-                    if (setting.error) {
-                        /* -Werror=x also enables x; -Wno-error=x only demotes */
-                        error = setting.error;
-                        if (error > 0 && s == DiagnosticSeverity::Ignored)
-                            s = DiagnosticSeverity::Warning;
-                        continue;
-                    }
-                    explicit_setting = true;
-                    if (!setting.enabled)
-                        s = DiagnosticSeverity::Ignored;
-                    else if (s == DiagnosticSeverity::Ignored)
+        /* (one of no group: -Wno-everything's too) */
+        for (const GroupSetting &setting : group_settings)
+            if (group_reaches(setting.group, strlen(setting.group), d.group,
+                              0)) {
+                if (setting.error) {
+                    /* -Werror=x also enables x; -Wno-error=x only demotes */
+                    error = setting.error;
+                    if (error > 0 && s == DiagnosticSeverity::Ignored)
                         s = DiagnosticSeverity::Warning;
+                    continue;
                 }
+                explicit_setting = true;
+                if (!setting.enabled)
+                    s = DiagnosticSeverity::Ignored;
+                else if (s == DiagnosticSeverity::Ignored)
+                    s = DiagnosticSeverity::Warning;
+            }
         outcome =
             static_cast<uint8_t>(1 | static_cast<unsigned>(s) << 1 |
                                  static_cast<unsigned>(explicit_setting) << 4 |
@@ -246,6 +237,16 @@ DiagnosticMessage &DiagnosticMessage::operator<<(const char *t)
     return text(t, strlen(t));
 }
 
+void DiagnosticConsumer::record_mapping_event(MappingEvent::Op op,
+                                              const GroupMapping &mapping)
+{
+    if (mapping_events.empty()) {
+        mappings_before_events.clone_from(mappings);
+        pushes_before_events.clone_from(mapping_pushes);
+    }
+    mapping_events.append({.token = UINT32_MAX, .op = op, .mapping = mapping});
+}
+
 bool DiagnosticConsumer::map_group(const char *group,
                                    DiagnosticSeverity severity)
 {
@@ -255,6 +256,7 @@ bool DiagnosticConsumer::map_group(const char *group,
     GroupMapping m{};
     memcpy(m.group, group, strlen(group));
     m.severity = severity;
+    record_mapping_event(MappingEvent::Op::Map, m);
     mappings.append(m);
     mappings_version++;
     return true;
@@ -262,6 +264,7 @@ bool DiagnosticConsumer::map_group(const char *group,
 
 void DiagnosticConsumer::push_mappings()
 {
+    record_mapping_event(MappingEvent::Op::Push, GroupMapping{});
     mapping_pushes.append(mappings.size());
 }
 
@@ -269,6 +272,7 @@ bool DiagnosticConsumer::pop_mappings()
 {
     if (mapping_pushes.empty())
         return false;
+    record_mapping_event(MappingEvent::Op::Pop, GroupMapping{});
     if (mappings.size() != mapping_pushes.back())
         mappings_version++;
     mappings.resize(mapping_pushes.back());
@@ -286,21 +290,91 @@ DiagnosticSeverity DiagnosticConsumer::severity_now(DiagnosticId id) const
 {
     if (severity_found_at[id] == mappings_version)
         return severity_found[id];
-    DiagnosticSeverity severity = options.severity(id);
+    DiagnosticSeverity severity =
+        mapped_severity(descriptions[id], options.severity(id), mappings);
+    severity_found_at[id] = mappings_version;
+    severity_found[id] = severity;
+    return severity;
+}
+
+void DiagnosticConsumer::stamp_mapping_events(uint32_t token)
+{
+    for (size_t i = mapping_events.size(); i-- > 0;) {
+        if (mapping_events[i].token != UINT32_MAX)
+            break;
+        mapping_events[i].token = token;
+    }
+}
+
+DiagnosticSeverity DiagnosticConsumer::severity_at_token(DiagnosticId id,
+                                                         uint32_t token) const
+{
+    if (!mapped_after(token))
+        return severity_now(id);
+    OwnedArray<GroupMapping> replayed;
+    mappings_at(token, replayed);
+    return mapped_severity(descriptions[id], options.severity(id), replayed);
+}
+
+DiagnosticSeverity
+DiagnosticConsumer::severity_at_token(const DiagnosticNature &d,
+                                      uint32_t token) const
+{
+    uint8_t outcome = 0;
+    DiagnosticSeverity severity = options.severity(d, outcome);
+    if (!mapped_after(token))
+        return mapped_severity(d, severity, mappings);
+    OwnedArray<GroupMapping> replayed;
+    mappings_at(token, replayed);
+    return mapped_severity(d, severity, replayed);
+}
+
+/* (rare: a function's body or an initializer is analysed after the pragmas
+   that follow it were read) */
+bool DiagnosticConsumer::mapped_after(uint32_t token) const
+{
+    return !mapping_events.empty() && mapping_events.back().token > token;
+}
+
+void DiagnosticConsumer::mappings_at(uint32_t token,
+                                     OwnedArray<GroupMapping> &replayed) const
+{
+    OwnedArray<uint32_t> pushes;
+    replayed.clone_from(mappings_before_events);
+    pushes.clone_from(pushes_before_events);
+    for (const MappingEvent &e : mapping_events) {
+        if (e.token > token)
+            break;
+        if (e.op == MappingEvent::Op::Map) {
+            replayed.append(e.mapping);
+        } else if (e.op == MappingEvent::Op::Push) {
+            pushes.append(replayed.size());
+        } else if (!pushes.empty()) {
+            replayed.resize(pushes.back());
+            pushes.resize(pushes.size() - 1);
+        }
+    }
+}
+
+DiagnosticSeverity DiagnosticConsumer::mapped_severity(
+    const DiagnosticNature &d, DiagnosticSeverity severity,
+    const OwnedArray<GroupMapping> &in_effect) const
+{
     /* the latest #pragma diagnostic that reaches the diagnostic's group */
-    const DiagnosticDescription &d = descriptions[id];
-    if (*d.group && severity != DiagnosticSeverity::Note)
-        for (size_t i = mappings.size(); i-- > 0;)
-            if (group_reaches(mappings[i].group, strlen(mappings[i].group),
+    if (severity != DiagnosticSeverity::Note)
+        for (size_t i = in_effect.size(); i-- > 0;)
+            if (group_reaches(in_effect[i].group, strlen(in_effect[i].group),
                               d.group, 0)) {
-                severity = mappings[i].severity;
-                if (severity == DiagnosticSeverity::Warning &&
-                    options.no_warnings)
+                severity = in_effect[i].severity;
+                /* clang's -w: "all messages which are not Error/Fatal by
+                   default (disregarding attempts to upgrade severity ...)",
+                   and those mapped to a warning */
+                if (options.no_warnings &&
+                    (severity == DiagnosticSeverity::Warning ||
+                     d.mapping != DefaultMapping::Error))
                     severity = DiagnosticSeverity::Ignored;
                 break;
             }
-    severity_found_at[id] = mappings_version;
-    severity_found[id] = severity;
     return severity;
 }
 
@@ -333,9 +407,7 @@ bool DiagnosticConsumer::system_header_suppressed(DiagnosticId id,
         return false;
     if (!files)
         return false;
-    Optional<const SourceFiles::Entry &> e =
-        files->find(location + location_base);
-    return e && e->system_header;
+    return files->in_system_header(location + location_base);
 }
 
 DiagnosticMessage &DiagnosticConsumer::issue_as(DiagnosticId id,

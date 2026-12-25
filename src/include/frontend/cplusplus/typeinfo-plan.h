@@ -6,8 +6,7 @@
  * decided from the analysis alone: the run-time library's class that
  * describes the type, the entries of the object after its virtual table
  * pointer and name, and how the object and its name are linked.  Both
- * lowerings and later the direct emission of the objects use it
- * (doc/PLAN-cxx-emit.md U3).
+ * lowerings and later the direct emission of the objects use it.
  */
 
 #include "frontend/cplusplus/sema.h"
@@ -44,11 +43,11 @@ struct TypeinfoPlan {
     const char *refusal = "";
 };
 
-/* runtime: the library defines it; rtti: -frtti; internal: the type has
+/* runtime: the library defines it; internal: the type has
    internal linkage; elsewhere: the class's tables are another unit's
    ([temp.explicit]/11) */
-void plan_typeinfo(const SemanticAnalysis &analysis, TypeIndex t, bool runtime,
-                   bool rtti, bool internal, bool elsewhere, TypeinfoPlan &out);
+void plan_typeinfo(TypeIndex t, bool runtime, bool internal, bool elsewhere,
+                   TypeinfoPlan &out);
 
 } // namespace cplusplus
 

@@ -1,0 +1,7 @@
+cxx_old_style_cast.cpp:7:35: warning: use of old-style cast [-Wold-style-cast]
+    7 | int f(double d) { (void)d; return (int)d; }
+      |                                   ^
+cxx_old_style_cast.cpp:14:18: warning: use of old-style cast [-Wold-style-cast]
+   14 | int j() { return (int)a; }
+      |                  ^
+2 warnings generated.

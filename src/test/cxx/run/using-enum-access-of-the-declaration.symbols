@@ -1,0 +1,4 @@
+_Z9by_friendv global
+_ZNK6Hidden3getEv weak comdat
+_ZNK7Derived3getEv weak comdat
+main global

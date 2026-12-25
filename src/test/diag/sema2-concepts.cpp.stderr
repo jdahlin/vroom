@@ -1,0 +1,13 @@
+sema2-concepts.cpp:7:36: error: atomic constraint must be of type 'bool' (found 'unsigned long') [temp.constr.atomic]
+    7 | template <class T> concept wrong = sizeof(T);
+      |                                    ^
+sema2-concepts.cpp:8:15: error: static assertion failed [dcl.pre]
+    8 | static_assert(integral<double>);
+      |               ^
+sema2-concepts.cpp:10:9: error: no matching function for call to 'f' [over.match.viable]
+   10 | int x = f(1.0);
+      |         ^
+sema2-concepts.cpp:16:1: error: constraints not satisfied for class template 'Box' [with T = double] [temp.names]
+   16 | Box<double> box;
+      | ^
+4 errors generated.

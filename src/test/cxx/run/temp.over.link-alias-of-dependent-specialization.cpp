@@ -1,6 +1,6 @@
 /* [temp.over.link]/5: an alias template given is_enum<T>, T::value in one and
    !T::value in the other: two templates, not one declared twice */
-/* cxx-run-flags: -std=c++14 */
+//% flags -std=c++14
 template <bool> struct enable_if;
 template <> struct enable_if<true> { using type = int; };
 template <class T> struct is_enum { static constexpr bool value = __is_enum(T); };

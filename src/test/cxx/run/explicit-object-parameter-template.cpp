@@ -3,7 +3,7 @@
    (libc++'s <__functional/bind_front.h> and std::basic_format_arg::visit):
    the parser reads it; instantiating one is refused until its meaning is
    analysed */
-/* cxx-run-flags: -std=c++23 */
+//% flags -std=c++23
 template <class T> struct Bound {
     T v;
     template <class S, class... A>

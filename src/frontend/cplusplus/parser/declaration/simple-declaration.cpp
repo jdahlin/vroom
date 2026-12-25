@@ -212,8 +212,10 @@ NodeIndex Parser::recover_declaration(NodeIndex (Parser::*alternative)())
     /* a declaration that named something the parser does not know may have
        failed for what the name is (a type, a template): a later step's */
     if (!limit && !failed_with.whatever_the_names &&
-        (failed_with.beyond_step || unknown_name ||
-         uses_later_grammar(*this, first, position, false))) {
+        (failed_with.beyond_step ||
+         (!tokens.files.behavior.sema2 &&
+          (unknown_name ||
+           uses_later_grammar(*this, first, position, false))))) {
         /* whatever grammar its tokens are, a declaration ends with ';' or
            with the '}' of its own braces: one that runs into the '}' of
            the region it is in is erroneous in every step (the splitter
@@ -285,9 +287,7 @@ NodeIndex Parser::declaration_alternative()
                      LiteralKind::StringLiteral)
             n = linkage_specification();
         else if (at(StandardKeyword::Using, after_attributes))
-            /* before a using-declaration or alias-declaration: clang's
-               extension, P9's */
-            return beyond_this_step();
+            n = attributed_using_declaration(after_attributes);
         else if (deduction_guide_follows())
             n = deduction_guide();
         else
@@ -313,11 +313,8 @@ NodeIndex Parser::declaration_alternative()
         n = linkage_specification();
     } else if (at_phase4_keyword(PreprocessingTokenKind::ImportKeyword)) {
         n = module_import_declaration();
-    } else if (at_phase4_keyword(PreprocessingTokenKind::ExportKeyword) &&
-               !at_module_declaration()) {
-        n = export_declaration();
     } else if (at_phase4_keyword(PreprocessingTokenKind::ModuleKeyword) ||
-               at_phase4_keyword(PreprocessingTokenKind::ExportKeyword)) {
+               at_module_declaration()) {
         /* [basic.link]/2: a module-declaration, a global or private module
            fragment only where translation-unit puts them */
         n = expected("a declaration (a module-declaration only at the start "
@@ -430,7 +427,9 @@ NodeIndex Parser::simple_declaration_rest(size_t mark, TokenIndex first,
         add_token();
         return finish_node(SyntaxKind::SimpleDeclaration, mark, first);
     }
-    if (structured_binding_follows()) {
+    if (structured_binding_follows() ||
+        (tokens.files.behavior.sema2 && specifiers.node &&
+         structured_binding_after_pointers())) {
         /* attribute-specifier-seq_opt decl-specifier-seq ref-qualifier_opt
            [ identifier-list ] initializer ; */
         if (!specifiers.node) {
@@ -450,10 +449,12 @@ NodeIndex Parser::simple_declaration_rest(size_t mark, TokenIndex first,
             return 0;
         if (!accept(PreprocessingOpOrPunc::Semicolon))
             return expected("';' after the declaration", "dcl.pre");
-        return finish_node(SyntaxKind::SimpleDeclaration, mark, first);
+        return finish_node(SyntaxKind::SimpleDeclaration, mark, first,
+                           SyntaxFact::StructuredBinding);
     }
 
     DeclaratorFacts facts;
+    facts.typeless = !specifiers.has_defining_type_specifier;
     size_t list_mark = begin_node();
     TokenIndex list_first = position;
     if (template_declarator_violates(specifiers, true))
@@ -467,13 +468,19 @@ NodeIndex Parser::simple_declaration_rest(size_t mark, TokenIndex first,
     if (facts.name && !facts.qualified_id)
         declare_declarator(specifiers, facts);
     bool function = facts.first == Derivation::Function;
+    if (function && specifiers.auto_type)
+        return auto_type_misplaced(specifiers.auto_type);
+    bool placeholder_parameter = facts.placeholder_parameter;
     /* [dcl.decl]/1: init-declarator: declarator requires-clause, and
        [dcl.fct.def.general]/1: declarator requires-clause function-body */
     /* [dcl.decl]/3 [impl.clang] as clang reads it: "trailing requires clause
        can only be used when declaring a function" */
-    if (at(StandardKeyword::Requires) && !function)
-        return violates("a requires-clause only after a function's declarator",
-                        "dcl.decl", position);
+    if (at(StandardKeyword::Requires) && !function &&
+        facts.first != Derivation::None &&
+        !misplaced_requires_clause(
+            "trailing requires clause can only be used when declaring a "
+            "function"))
+        return 0;
     if (at(StandardKeyword::Requires)) {
         /* [basic.scope.param]/1: the parameters are in scope in a trailing
            requires-clause, as in the trailing-return-type */
@@ -509,7 +516,9 @@ NodeIndex Parser::simple_declaration_rest(size_t mark, TokenIndex first,
         function_body(facts);
         if (failed())
             return 0;
-        return finish_node(SyntaxKind::FunctionDefinition, mark, first);
+        return finish_node(SyntaxKind::FunctionDefinition, mark, first,
+                           SyntaxFacts().with(SyntaxFact::PlaceholderParameter,
+                                              placeholder_parameter));
     }
     if (!specifiers.node && !facts.qualified_id) {
         /* nodeclspec-function-declaration is a member's, or an
@@ -540,13 +549,17 @@ NodeIndex Parser::simple_declaration_rest(size_t mark, TokenIndex first,
         init_declarator(specifiers, next, false);
         if (failed())
             return 0;
+        placeholder_parameter =
+            placeholder_parameter || next.placeholder_parameter;
         count++;
     }
     if (count > 1)
         finish_node(SyntaxKind::InitDeclaratorList, list_mark, list_first);
     if (!accept(PreprocessingOpOrPunc::Semicolon))
         return expected("';' after the declaration", "dcl.pre");
-    return finish_node(SyntaxKind::SimpleDeclaration, mark, first);
+    return finish_node(SyntaxKind::SimpleDeclaration, mark, first,
+                       SyntaxFacts().with(SyntaxFact::PlaceholderParameter,
+                                          placeholder_parameter));
 }
 
 /*

@@ -133,11 +133,8 @@ VPRIV uint32_t virbuild_type_bytes(vir::Type ty)
 /* a slot access of type ty: a vector's width is its lanes' */
 static uint32_t virbuild_slot_access(vir::Type ty)
 {
-    int width = 2;
-
-    if (ty != vir::Type::I16x8)
-        width = static_cast<int>(vir::type_size(vir::type_element(ty)));
-    return virbuild_memory_flags_make(width, virbuild_type_bytes(ty), false);
+    return virbuild_memory_flags_make(static_cast<int>(vir::type_lane_size(ty)),
+                                      virbuild_type_bytes(ty), false);
 }
 
 VPRIV uint32_t virbuild_slot_load(CodegenContext *e, uint32_t b, uint32_t slot,
@@ -285,9 +282,6 @@ VPRIV bool virbuild_joins_store(CodegenContext *e)
         editor.copy(last);
     }
     context->editor = nullptr;
-    /* (only finish moves the debug values with the instructions) */
-    if (f->debug_value_count)
-        return editor.finish();
     return editor.rename();
 }
 } // namespace codegen

@@ -1,4 +1,4 @@
-/* diag-flags: -Wall */
+//% flags -Wall
 int g(int);
 int f1(int c) { int x; if (c) { x = 1; } else { return x; } return x; }
 int f2(int c) { int x; switch (c) { case 1: x = 1; break; case 2: return x; } return 0; }

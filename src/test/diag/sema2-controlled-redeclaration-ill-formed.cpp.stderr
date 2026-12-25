@@ -1,0 +1,32 @@
+sema2-controlled-redeclaration-ill-formed.cpp:8:13: error: redefinition of 'y' [basic.scope.block]
+    7 |     if (int y = x; y) {
+      |             - previous definition is here
+    8 |         int y = 1;
+      |             ^
+sema2-controlled-redeclaration-ill-formed.cpp:7:13: note: previous definition is here
+sema2-controlled-redeclaration-ill-formed.cpp:17:13: error: redefinition of 'i' [basic.scope.block]
+   16 |     for (int i = 0; i < 1; i++) {
+      |              - previous definition is here
+   17 |         int i = 2;
+      |             ^
+sema2-controlled-redeclaration-ill-formed.cpp:16:14: note: previous definition is here
+sema2-controlled-redeclaration-ill-formed.cpp:27:13: error: redefinition of 'y' [basic.scope.block]
+   24 |     if (int y = x; y)
+      |             - previous definition is here
+  ...
+   27 |         int y = 2;
+      |             ^
+sema2-controlled-redeclaration-ill-formed.cpp:24:13: note: previous definition is here
+sema2-controlled-redeclaration-ill-formed.cpp:34:13: error: redefinition of 'i' [basic.scope.block]
+   33 |     for (int i = 0; i < 1; i++)
+      |              - previous definition is here
+   34 |         int i = 2;
+      |             ^
+sema2-controlled-redeclaration-ill-formed.cpp:33:14: note: previous definition is here
+sema2-controlled-redeclaration-ill-formed.cpp:40:9: error: redefinition of 'y' [basic.def.odr]
+   39 |     int y = 1;
+      |         - previous definition is here
+   40 |     int y = x;
+      |         ^
+sema2-controlled-redeclaration-ill-formed.cpp:39:9: note: previous definition is here
+5 errors generated.

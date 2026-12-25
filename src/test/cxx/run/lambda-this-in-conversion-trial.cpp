@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 // [expr.prim.lambda.capture]/7, [over.ics.list]: a member named in a braced
 // list that is an argument of a constructor call inside a lambda is first
 // analysed as an unevaluated trial of the conversion sequence of the copy

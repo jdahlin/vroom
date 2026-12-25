@@ -49,7 +49,8 @@ ClassStructPlan class_struct_plan(const SemanticAnalysis &analysis,
     if (data_only)
         plan.whole = x.details().data_size;
     uint64_t end = 0;
-    Optional<const DynamicClass &> dynamic = analysis.dynamic_of(e);
+    Optional<const DynamicClass &> dynamic =
+        analysis.dynamic_of(analysis.class_of(e));
     if (dynamic && !dynamic->primary_base) {
         /* [abi:class-types] I: the virtual table pointer at offset 0 */
         plan.slots.append({.kind = ClassStructSlot::Kind::VirtualTablePointer});
@@ -62,7 +63,8 @@ ClassStructPlan class_struct_plan(const SemanticAnalysis &analysis,
     if (!x.union_ && dynamic && dynamic->primary_base &&
         !dynamic->primary_is_virtual)
         plan.member_order.append(dynamic->primary_base);
-    for (EntityIndex member : analysis.members_of(x)) {
+    const sema::Class planned = analysis.class_of(e);
+    for (sema::Field member : planned.members()) {
         if (!x.union_ && dynamic && !dynamic->primary_is_virtual &&
             member == dynamic->primary_base)
             continue;
@@ -142,8 +144,8 @@ ClassStructPlan class_struct_plan(const SemanticAnalysis &analysis,
         const Entity &of =
             analysis
                 .entity_table[analysis.type_table[v.type.unqualified()].entity];
-        if (analysis.empty_class(
-                analysis.type_table[v.type.unqualified()].entity))
+        if (analysis.empty_class(analysis.class_of(
+                analysis.type_table[v.type.unqualified()].entity)))
             continue;
         if (v.details().offset > end)
             padding(v.details().offset - end);

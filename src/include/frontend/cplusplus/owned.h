@@ -26,51 +26,43 @@
 #include <string.h>
 
 #include <algorithm>
+#include <array>
 #include <type_traits>
 
 #include "common/asan.h"
 #include "common/attributes.h"
-#include "port/image-zone.h"
 #include "frontend/cplusplus/c-headers.h"
 #include "common/fail.h"
+#include "frontend/cplusplus/standard-iterator.h"
 
 namespace cplusplus
 {
 
-/* The front end's memory: malloc's, or, once the image zone is made
-   (port/image-zone.h, doc/PLAN-pch.md P3), the zone's, whose contents a
-   precompiled header's image carries.  A block is the zone's by its
-   address, so one made before the zone and freed after is still right. */
+/* The front end's memory is malloc's.  heap_calls: how many allocations
+   and reallocations the process has made through these, for measurements
+   (-fcxx-sema2-statistics) */
+inline std::atomic<uint64_t> heap_calls{0};
+
 inline void *heap_malloc(size_t n)
 {
-    if (port::image_zone_on) [[unlikely]]
-        return port::image_alloc(n);
+    heap_calls.fetch_add(1, std::memory_order_relaxed);
     return ::malloc(n);
 }
 
 inline void *heap_calloc(size_t n, size_t size)
 {
-    if (port::image_zone_on) [[unlikely]]
-        return port::image_calloc(n, size);
+    heap_calls.fetch_add(1, std::memory_order_relaxed);
     return ::calloc(n, size);
 }
 
 inline void heap_free(void *p)
 {
-    if (port::image_zone_on) [[unlikely]] {
-        if (port::image_zone_contains(p))
-            port::image_free(p);
-        else
-            ::free(p);
-        return;
-    }
     ::free(p);
 }
 
 inline void *heap_realloc(void *p, size_t n)
 {
-    if (port::image_zone_on) [[unlikely]]
-        return port::image_realloc_any(p, n);
+    heap_calls.fetch_add(1, std::memory_order_relaxed);
     return ::realloc(p, n);
 }
 
@@ -89,7 +81,7 @@ inline size_t table_slot(size_t i)
     VBUG("index out of an array's bounds");
 }
 
-inline void check_element(bool there)
+inline constexpr void check_element(bool there)
 {
     if (!there) [[unlikely]]
         element_out_of_range();
@@ -263,7 +255,7 @@ template <typename Range> Enumerate<Range> enumerate(Range range)
 /* Index: the type operator[] takes.  In an ASan build every subscript is
    checked, and the room past the last element is poisoned, so a pointer
    from data() that runs past the end is reported too. */
-/* the ASan build's exact growth (OwnedArray::reserve) */
+/* the ASan build's exact growth (OwnedArray::grow) */
 inline constexpr size_t asan_exact_growth_below = 1024;
 
 template <typename T, typename Index = size_t> class OwnedArray
@@ -303,46 +295,25 @@ template <typename T, typename Index = size_t> class OwnedArray
         return *this;
     }
 
-    /* room for at least n elements */
+    /* room for at least n elements: almost always there, so only the test
+       is inline (capacity is a uint32_t, so a longer n is grow's) */
     void reserve(size_t n)
     {
-        /* size() is a uint32_t: no array grows past that (checked before
-           the room already there, which doubling may have made larger) */
+        if (n > capacity) [[unlikely]]
+            grow(n);
+    }
+    /* room for n elements and no more, when it has none yet: one of many
+       arrays that mostly stay short of reserve's 16.  (Not of a small array
+       in an ASan build, whose every append is to move it: grow) */
+    void start_with_room(size_t n)
+    {
         if (n > UINT32_MAX)
             common::out_of_memory();
-        if (n <= capacity)
-            return;
-        size_t grown = 16;
-        if (capacity)
-            grown = capacity * 2;
-        grown = std::max(grown, n);
-        /* in the ASan build a small array grows by what it needs, so every
-           append moves it (ASan's realloc never grows in place) and a
-           reference kept across one reads freed memory, which ASan reports;
-           a large one doubles, so that a test does not copy quadratically.
-           (Not under -fpch-image: the image allocator keeps a block in place
-           while it fits its size class.) */
         if constexpr (VCC_ASAN)
             if (n < asan_exact_growth_below)
-                grown = n;
-        /* (realloc copies the whole block) */
-        unpoison_room();
-        T *p = nullptr;
-        if (mapped) {
-            p = static_cast<T *>(heap_malloc(grown * sizeof(T)));
-            if (p && count)
-                memcpy(static_cast<void *>(p),
-                       static_cast<const void *>(elements), count * sizeof(T));
-            if (p)
-                release();
-        } else
-            p = static_cast<T *>(
-                heap_realloc(static_cast<void *>(elements), grown * sizeof(T)));
-        if (!p)
-            common::out_of_memory();
-        elements = p;
-        capacity = static_cast<uint32_t>(grown);
-        poison_room();
+                return;
+        if (!capacity && n)
+            set_room(n);
     }
     /* value may be one of this array's own elements, which reserve moves:
        copied before (std::vector's push_back allows the same) */
@@ -353,6 +324,20 @@ template <typename T, typename Index = size_t> class OwnedArray
         unpoison(count, count + 1);
         elements[count] = copy;
         return elements[count++];
+    }
+    /* whether an element equals value */
+    bool contains(const T &value) const
+    {
+        for (size_t i = 0; i < count; i++)
+            if (elements[i] == value)
+                return true;
+        return false;
+    }
+    /* append, unless an element equals value already */
+    void append_unique(const T &value)
+    {
+        if (!contains(value))
+            append(value);
     }
     /* n elements more, their bytes unset; returns the first */
     T *extend(size_t n)
@@ -426,6 +411,13 @@ template <typename T, typename Index = size_t> class OwnedArray
         count = static_cast<uint32_t>(n);
         poison_room();
     }
+    /* the first n elements kept (n at most size()) */
+    void truncate(size_t n)
+    {
+        check_element(n <= count);
+        count = static_cast<uint32_t>(n);
+        poison_room();
+    }
     void clear()
     {
         count = 0;
@@ -476,6 +468,11 @@ template <typename T, typename Index = size_t> class OwnedArray
     {
         return static_cast<uint32_t>(count);
     }
+    /* the elements there is room for before the array moves */
+    uint32_t room() const
+    {
+        return capacity;
+    }
     bool empty() const
     {
         return count == 0;
@@ -498,6 +495,47 @@ template <typename T, typename Index = size_t> class OwnedArray
     }
 
   private:
+    [[gnu::noinline]] void grow(size_t n)
+    {
+        /* size() is a uint32_t: no array grows past that */
+        if (n > UINT32_MAX)
+            common::out_of_memory();
+        size_t grown = 16;
+        if (capacity)
+            grown = capacity * 2;
+        grown = std::max(grown, n);
+        /* in the ASan build a small array grows by what it needs, so every
+           append moves it (ASan's realloc never grows in place) and a
+           reference kept across one reads freed memory, which ASan reports;
+           a large one doubles, so that a test does not copy quadratically.
+           (Not under -fpch-image: the image allocator keeps a block in place
+           while it fits its size class.) */
+        if constexpr (VCC_ASAN)
+            if (n < asan_exact_growth_below)
+                grown = n;
+        set_room(grown);
+    }
+    void set_room(size_t grown)
+    {
+        /* (realloc copies the whole block) */
+        unpoison_room();
+        T *p = nullptr;
+        if (mapped) {
+            p = static_cast<T *>(heap_malloc(grown * sizeof(T)));
+            if (p && count)
+                memcpy(static_cast<void *>(p),
+                       static_cast<const void *>(elements), count * sizeof(T));
+            if (p)
+                release();
+        } else
+            p = static_cast<T *>(
+                heap_realloc(static_cast<void *>(elements), grown * sizeof(T)));
+        if (!p)
+            common::out_of_memory();
+        elements = p;
+        capacity = static_cast<uint32_t>(grown);
+        poison_room();
+    }
     /* elements [from, to) may be used */
     void unpoison(size_t from, size_t to)
     {
@@ -566,11 +604,196 @@ template <typename T, typename Index = size_t> class OwnedArray
     mutable int snapshot = -1; /* this array's published pages */
 };
 
+/* The bytes that analyses borrow in nested frames (ScratchFrame), last in
+   first out: a temporary list costs no allocation once the stack has grown
+   to the deepest nesting met.  Its growths are counted apart from the
+   persistent tables', so that a measurement can tell them apart. */
+class Scratch
+{
+  public:
+    Scratch() = default;
+    Scratch(const Scratch &) = delete;
+    Scratch &operator=(const Scratch &) = delete;
+    /* how often the stack grew (an allocation each) */
+    uint32_t growths() const
+    {
+        return grown;
+    }
+    uint32_t room() const
+    {
+        return bytes.room();
+    }
+
+  private:
+    template <typename> friend class ScratchFrame;
+    /* n more bytes on top, their first */
+    unsigned char *push(size_t n)
+    {
+        if (bytes.size() + n > bytes.room())
+            grow(bytes.size() + n);
+        return bytes.extend(n);
+    }
+    /* room for n bytes, at least twice the room there was; the outgrown
+       block stays, so that a frame's span() can still be read: all of them
+       together are smaller than the stack */
+    void grow(size_t n)
+    {
+        OwnedArray<unsigned char> larger;
+        larger.reserve(
+            std::max({n, size_t{bytes.room()} * 2, size_t{first_room}}));
+        if (!bytes.empty())
+            memcpy(larger.extend(bytes.size()), bytes.data(), bytes.size());
+        outgrown[grown++] = std::move(bytes);
+        bytes = std::move(larger);
+    }
+    static constexpr size_t first_room = 4096;
+    OwnedArray<unsigned char> bytes;
+    /* (a growth doubles 32 bits of room: no more than these) */
+    std::array<OwnedArray<unsigned char>, 32> outgrown;
+    uint32_t grown = 0;
+};
+
+/* the Ts a frame appended to the scratch, released when it ends.  A frame
+   appends only while it is the top one (any inner frame ended); its
+   elements are read by value, since an inner frame may move the stack
+   (what span() gave stays readable until the frame ends) */
+template <typename T> class ScratchFrame
+{
+    static_assert(relocatable_record<T> && std::is_trivially_destructible_v<T>,
+                  "ScratchFrame<T>: T is not trivially copyable");
+
+  public:
+    explicit ScratchFrame(Scratch &scratch)
+        : scratch(scratch), base(scratch.bytes.size())
+    {
+        size_t aligned = (base + alignof(T) - 1) & ~(alignof(T) - 1);
+        scratch.push(aligned - base);
+        first = static_cast<uint32_t>(aligned);
+    }
+    ~ScratchFrame()
+    {
+        scratch.bytes.truncate(base);
+    }
+    ScratchFrame(const ScratchFrame &) = delete;
+    ScratchFrame &operator=(const ScratchFrame &) = delete;
+
+    void append(const T &value)
+    {
+        check_element(scratch.bytes.size() == first + count * sizeof(T));
+        memcpy(static_cast<void *>(scratch.push(sizeof(T))),
+               static_cast<const void *>(&value), sizeof(T));
+        count++;
+    }
+    uint32_t size() const
+    {
+        return count;
+    }
+    bool empty() const
+    {
+        return count == 0;
+    }
+    T operator[](size_t i) const
+    {
+        check_element(i < count);
+        return *at(i);
+    }
+    void set(size_t i, const T &value)
+    {
+        check_element(i < count);
+        memcpy(static_cast<void *>(at(i)), static_cast<const void *>(&value),
+               sizeof(T));
+    }
+    T back() const
+    {
+        return (*this)[count - 1];
+    }
+    /* the first n elements kept, the others released (the frame is the
+       top one) */
+    void truncate(uint32_t n)
+    {
+        check_element(n <= count &&
+                      scratch.bytes.size() == first + count * sizeof(T));
+        scratch.bytes.truncate(first + n * sizeof(T));
+        count = n;
+    }
+    bool contains(const T &value) const
+    {
+        for (uint32_t i = 0; i < count; i++)
+            if (*at(i) == value)
+                return true;
+        return false;
+    }
+    /* the elements as they are now, readable until the frame ends (a later
+       set() may not show in it) */
+    CheckedSpan<const T> span() const VLIFETIMEBOUND
+    {
+        if (!count)
+            return CheckedSpan<const T>();
+        return CheckedSpan<const T>(at(0), count);
+    }
+
+    class Iterator : public BidirectionalIterator<Iterator, T>
+    {
+      public:
+        Iterator() = default;
+        Iterator(const ScratchFrame *frame, uint32_t i) : frame(frame), i(i)
+        {
+        }
+        T operator*() const
+        {
+            return (*frame)[i];
+        }
+        Iterator &operator++()
+        {
+            i++;
+            return *this;
+        }
+        Iterator &operator--()
+        {
+            i--;
+            return *this;
+        }
+        /* (iterators of one frame) */
+        friend bool operator==(Iterator a, Iterator b)
+        {
+            return a.i == b.i;
+        }
+
+      private:
+        const ScratchFrame *frame{};
+        uint32_t i = 0;
+    };
+    Iterator begin() const
+    {
+        return Iterator(this, 0);
+    }
+    Iterator end() const
+    {
+        return Iterator(this, count);
+    }
+
+  private:
+    /* the T this frame appended i-th */
+    T *at(size_t i) const
+    {
+        /* the bytes are a T's, memcpy'd there by append
+           at T's alignment (T is trivially copyable, an implicit-lifetime
+           type) */
+        return static_cast<T *>(
+            static_cast<void *>(&scratch.bytes[first + i * sizeof(T)]));
+    }
+
+    Scratch &scratch;
+    uint32_t base;
+    uint32_t first = 0;
+    uint32_t count = 0;
+};
+
 /*
  * A vbuffer whose storage is freed with the owner.  The first bytes are in
  * the owner itself (VBUFFER_INLINE): most buffers hold one spelling or one
  * path, and a function that makes one for every token must not allocate for
- * it (doc/RESEARCH-cxx-performance.md, finding 2).  An owner therefore does
+ * it.  An owner therefore does
  * not move.
  */
 class OwnedBuffer

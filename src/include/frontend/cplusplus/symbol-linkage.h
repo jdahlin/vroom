@@ -3,7 +3,7 @@
 
 /*
  * The linkage of the symbol of a function or a variable that is not local
- * to a function, from the analysis alone (doc/PLAN-cxx-emit.md U2b): what
+ * to a function, from the analysis alone: what
  * the object file's symbol is, where the C lowering used to compute it
  * while building a C symbol.
  */
@@ -33,10 +33,14 @@ struct SymbolLinkage {
 
 /* whether t is made from a class with no linkage (an unnamed class no
    typedef names, [basic.link]/4) */
-bool type_without_linkage(const SemanticAnalysis &analysis, QualifiedType t);
+bool type_without_linkage(QualifiedType t);
 
-SymbolLinkage symbol_linkage_of(const SemanticAnalysis &analysis,
-                                EntityIndex e);
+SymbolLinkage symbol_linkage_of(sema::Declared e);
+
+/* whether this translation unit has no definition of variable e, or one it
+   leaves to another ([temp.explicit]/11: a static data member of a class
+   that an explicit instantiation declaration names) */
+bool defined_elsewhere(sema::Declared e);
 
 } // namespace cplusplus
 

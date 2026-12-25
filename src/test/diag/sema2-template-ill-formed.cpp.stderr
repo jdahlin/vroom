@@ -1,0 +1,27 @@
+vcc: note: -fsema2: analysed what parsed, after syntax errors
+sema2-template-ill-formed.cpp:6:27: error: at most one declarator in a template-declaration, explicit-specialization or explicit-instantiation ([temp.pre])
+    6 | template <class T> int c, d;                   /* [temp.pre]/5: kept as tokens */
+      |                           ^
+sema2-template-ill-formed.cpp:4:26: error: redeclaration of a template parameter [temp.local]
+    4 | template <class T, class T> int a();           /* [temp.local]/6 */
+      |                          ^
+sema2-template-ill-formed.cpp:5:24: error: a template parameter with the name of its template [temp.local]
+    5 | template <class b> int b();                    /* [temp.local]/6 */
+      |                        ^
+sema2-template-ill-formed.cpp:7:32: error: a template parameter missing a default argument after one that has one [temp.param]
+    7 | template <class T = int, class U> int e;       /* [temp.param]/14 */
+      |                                ^
+sema2-template-ill-formed.cpp:9:21: error: a template parameter given a default argument twice [temp.param]
+    9 | template <class T = int> int f();              /* [temp.param]/15 */
+      |                     ^
+sema2-template-ill-formed.cpp:14:24: error: redefinition of 'g' [basic.def.odr]
+   10 | template <class T> int g()
+      |                        - previous definition is here
+  ...
+   14 | template <class T> int g()                     /* [basic.def.odr] */
+      |                        ^
+sema2-template-ill-formed.cpp:10:24: note: previous definition is here
+sema2-template-ill-formed.cpp:19:24: error: redefinition as a different kind of entity [basic.scope.declarative]
+   19 | template <class T> int h;                      /* [basic.scope.declarative] */
+      |                        ^
+7 errors generated.

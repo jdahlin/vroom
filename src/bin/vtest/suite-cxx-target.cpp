@@ -5,11 +5,13 @@
 // written down here and in the fixtures.
 //   msvc-selectany   -S puts each selectany variable of msvc-selectany.cpp in a discard section;
 //                    a thrown object's copy constructor (msvc-thrown-copy.cpp)
+//   coff-weak        weak definitions are weak externals, vague linkage COMDATs (coff-weak.c, .cpp)
 //   msvc-pointer-casts  a pointer cast to a smaller integer: accepted for msvc, an error for Linux
 //   c-msvc-model     datamodel.c passes -fsyntax-only and -c for the MSVC triple, both spellings
 //   win64-model      win64-llp64.cpp: every claim well-formed, the six LLP64 macros, objects written
 //   layout-ms/NAME   the `microsoft-layout-claims` dump of each fixture, then the MSVC target
 #include "check.h"
+#include "collector.h"
 #include "port/tree.h"
 #include <array>
 #include <ctype.h>
@@ -30,7 +32,6 @@ struct TargetContext {
     Array<char *> fixtures;        /* layout-ms file names */
     Array<char *> ms_fixtures;     /* mangle-ms file names */
     Array<char *> random_fixtures; /* layout-ms-random file names */
-    CheckCases cases = {};
 };
 
 TargetContext target;
@@ -107,6 +108,69 @@ char *selectany_judge()
     return nullptr;
 }
 
+/* a line of the assembly TEXT ends with DIRECTIVE and then NAME */
+bool has_line(const char *text, const char *directive, const char *name)
+{
+    char *end = text_format("%s%s\n", directive, name);
+    bool found = strstr(text, end) != nullptr;
+    free(end);
+    return found;
+}
+
+struct WeakRun {
+    const char *language = nullptr;
+    const char *standard = nullptr;
+    const char *source = nullptr;
+    const char *analysis = nullptr;
+    bool selectany = false;
+};
+
+/* weak definitions are weak externals (.weak), which another object's
+   definition replaces; vague linkage is a COMDAT (discard) */
+char *coff_weak_judge()
+{
+    const char *cxx_source = "src/test/cxx/target/coff-weak.cpp";
+    const std::array<WeakRun, 3> runs = {
+        WeakRun{.language = "c",
+                .standard = "-std=gnu11",
+                .source = "src/test/cxx/target/coff-weak.c"},
+        WeakRun{.language = "c++",
+                .standard = "-std=c++20",
+                .source = cxx_source,
+                .selectany = true},
+        WeakRun{.language = "c++",
+                .standard = "-std=c++20",
+                .source = cxx_source,
+                .analysis = "-fsema2",
+                .selectany = true}};
+    for (const auto &run : runs) {
+        Run r = vxx_run({"--target=x86_64-pc-windows-msvc", "-x", run.language,
+                         run.standard, "-S", "-o", "-"},
+                        run.source, run.analysis);
+        const char *name_of_run = run.standard;
+        if (run.analysis)
+            name_of_run = run.analysis;
+        if (r.status)
+            return text_format("%s: %s", name_of_run, r.err);
+        for (const char *name :
+             {"weak_function", "weak_variable", "weak_zero"}) {
+            if (!has_line(r.out, "\t.weak\t", name))
+                return text_format("%s: %s: not a weak external", name_of_run,
+                                   name);
+            if (has_line(r.out, ",discard,", name))
+                return text_format("%s: %s: in a COMDAT", name_of_run, name);
+        }
+        for (const char *name : {"inline_function", "any_variable"}) {
+            if (!run.selectany && !strcmp(name, "any_variable"))
+                continue;
+            if (!has_line(r.out, ",discard,", name) ||
+                has_line(r.out, "\t.weak\t", name))
+                return text_format("%s: %s: not a COMDAT", name_of_run, name);
+        }
+    }
+    return nullptr;
+}
+
 /* the copy constructor cl.exe's runtime calls for a caught object:
    X(const X&), clang's choice, whatever the order of declaration */
 char *thrown_copy_judge()
@@ -134,7 +198,7 @@ char *casts_judge()
             should = "an error";
         Run r = vxx_run({triple, "-x", "c++", "-fsyntax-only"}, cast);
         bool diagnosed =
-            r.status == 1 && strstr(r.err, "integral type large enough");
+            r.status == 1 && strstr(r.err, "expr.reinterpret.cast");
         if (rejected != diagnosed || (!rejected && r.status))
             return text_format("%s: a pointer cast to a smaller integer should "
                                "be %s: %s",
@@ -144,7 +208,7 @@ char *casts_judge()
     for (const char *triple : std::array<const char *, 2>{
              "--target=x86_64-pc-windows-msvc", "--target=x86_64-linux-gnu"}) {
         Run r = vxx_run({triple, "-x", "c++", "-fsyntax-only"}, nul);
-        if (r.status != 1 || !strstr(r.err, "integral type large enough"))
+        if (r.status != 1 || !strstr(r.err, "expr.reinterpret.cast"))
             return text_format("%s: reinterpret_cast<short>(nullptr) should "
                                "be an error: %s",
                                triple, r.err);
@@ -595,10 +659,11 @@ char *random_layout_judge(int index)
     return nullptr;
 }
 
-constexpr int fixed_cases = 5;
+constexpr int fixed_cases = 6;
 
-char *judge_target(void *, int index)
+char *judge_target(void *, const Instance &instance)
 {
+    int index = instance.index;
     switch (index) {
     case 0:
         if (char *bad = thrown_copy_judge())
@@ -612,6 +677,8 @@ char *judge_target(void *, int index)
         return win64_judge(index);
     case 4:
         return mangle_ms_model_judge();
+    case 5:
+        return coff_weak_judge();
     default:
         if (index - fixed_cases < target.fixtures.n)
             return layout_judge(index - fixed_cases);
@@ -634,35 +701,37 @@ int run_target(const Host &h, const Options &o)
     char *dir = text_format("%s/src/test/cxx/layout-ms", h.source_root);
     const std::array<const char *, 1> suffixes = {".cpp"};
     files_below(dir, suffixes.data(), 1, &target.fixtures);
-    target.cases.names.add() = text_dup("msvc-selectany");
-    target.cases.names.add() = text_dup("msvc-pointer-casts");
-    target.cases.names.add() = text_dup("c-msvc-model");
-    target.cases.names.add() = text_dup("win64-model");
-    target.cases.names.add() = text_dup("mangle-ms/model");
+    Collector collector;
+    collector.test("msvc-selectany");
+    collector.test("msvc-pointer-casts");
+    collector.test("c-msvc-model");
+    collector.test("win64-model");
+    collector.test("mangle-ms/model");
+    collector.test("coff-weak");
     char *ms_dir = text_format("%s/src/test/cxx/mangle-ms", h.source_root);
     files_below(ms_dir, suffixes.data(), 1, &target.ms_fixtures);
     char *random_dir =
         text_format("%s/src/test/cxx/layout-ms-random", h.source_root);
     files_below(random_dir, suffixes.data(), 1, &target.random_fixtures);
     for (int i = 0; i < target.fixtures.n; i++)
-        target.cases.names.add() =
-            text_format("layout-ms/%s", target.fixtures.v[i]);
+        collector.test(text_format("layout-ms/%s", target.fixtures.v[i]));
     for (int i = 0; i < target.ms_fixtures.n; i++)
-        target.cases.names.add() =
-            text_format("mangle-ms/%s", target.ms_fixtures.v[i]);
+        collector.test(text_format("mangle-ms/%s", target.ms_fixtures.v[i]));
     for (int i = 0; i < target.random_fixtures.n; i++)
-        target.cases.names.add() =
-            text_format("layout-ms-random/%s", target.random_fixtures.v[i]);
-    target.cases.suite = "cxx-target";
-    target.cases.judge = judge_target;
-    target.cases.forked = true;
-    return check_run(&target.cases, o);
+        collector.test(
+            text_format("layout-ms-random/%s", target.random_fixtures.v[i]));
+    return collector_run("cxx-target", collector, judge_target, nullptr, o,
+                         true);
 }
 
-Suite target_suite = {.name = "cxx-target",
-                      .about = "the Windows x64 targets of the C and C++ front "
-                               "ends: data models, selectany, MS layouts",
-                      .run = run_target};
+Suite target_suite = {
+    .name = "cxx-target",
+    .covers = "src/frontend/cplusplus src/test/cxx/layout-ms "
+              "src/test/cxx/layout-ms-random src/test/cxx/mangle-ms "
+              "src/test/cxx/target src/test/msvc-interop",
+    .about = "the Windows x64 targets of the C and C++ front "
+             "ends: data models, selectany, MS layouts",
+    .run = run_target};
 SuiteRegistration target_registration(&target_suite);
 
 } // namespace

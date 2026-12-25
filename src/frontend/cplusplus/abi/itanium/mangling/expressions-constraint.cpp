@@ -12,7 +12,7 @@ namespace cplusplus
  * names are looked up from t's declaration, and a template parameter keeps
  * its level.
  */
-bool ItaniumMangler::expression_of_constraint(EntityIndex t, SyntaxElement c)
+bool ItaniumMangler::expression_of_constraint(sema::Declared t, SyntaxElement c)
 {
     EntityIndex level_of = 0;
     if (constraint_level(t))
@@ -43,7 +43,8 @@ ItaniumMangler::requires_expression_of_written(SyntaxElement expression)
     if (written.parameters()) {
         QualifiedType signature;
         if (!analysis.constraint_requirement_parameters(
-                encoding_template, written.parameters(), signature, parameters))
+                analysis.template_name_of(encoding_template),
+                written.parameters(), signature, parameters))
             return Form::Failed;
         enc.write(Terminal::RQRequiresParameters);
         if (!bare_function_type(signature))
@@ -72,10 +73,12 @@ ItaniumMangler::requires_expression_of_written(SyntaxElement expression)
                     if (part.is(SyntaxKind::SimpleTemplateId))
                         named = part;
             enc.write(Terminal::TTypeRequirement);
-            if (!constraint_written_type(encoding_template, named))
+            if (!constraint_written_type(
+                    analysis.declared_of(encoding_template), named))
                 return Form::Failed;
         } else if (!requirement.is(SyntaxKind::CompoundRequirement) ||
-                   !compound_requirement(encoding_template, requirement)) {
+                   !compound_requirement(
+                       analysis.declared_of(encoding_template), requirement)) {
             return Form::Failed;
         }
     }
@@ -89,20 +92,20 @@ EntityIndex ItaniumMangler::constraint_callee(SyntaxElement callee) const
 {
     if (!in_constraint() || requirement_parameters || !callee.is_identifier())
         return 0;
-    EntityIndex called = analysis.constraint_name(
-        analysis.entity_table[encoding_template].enclosing, callee.token());
+    Optional<sema::Declared> called = analysis.constraint_name(
+        analysis.declaring_scope(encoding_template), callee.token());
     if (!called)
         return 0;
     const Entity &x = analysis.entity_table[called];
     if (x.kind != Entity::Kind::Function || x.details().next_overload ||
         x.instantiation || x.nonstatic_member)
         return 0;
-    return called;
+    return analysis.index_of(called);
 }
 
 /* { e } noexcept -> C<args>; in t's requires-clause, C a concept named
    unqualified */
-bool ItaniumMangler::compound_requirement(EntityIndex t, SyntaxElement req)
+bool ItaniumMangler::compound_requirement(sema::Declared t, SyntaxElement req)
 {
     CompoundRequirementWritten written = CompoundRequirement(req).written();
     if (!written)
@@ -128,7 +131,7 @@ bool ItaniumMangler::compound_requirement(EntityIndex t, SyntaxElement req)
 /* the namespace a nested-name-specifier written in t's requires-clause
    names, one or more namespaces (the first found from t's scope, as
    written: std, not its inline namespace); false for another */
-bool ItaniumMangler::constraint_namespace(EntityIndex t,
+bool ItaniumMangler::constraint_namespace(sema::Declared t,
                                           SyntaxElement qualifier,
                                           EntityIndex &scope) const
 {
@@ -139,22 +142,23 @@ bool ItaniumMangler::constraint_namespace(EntityIndex t,
     for (SyntaxElement name : names) {
         if (!name.is_identifier())
             return false;
-        EntityIndex next = 0;
+        Optional<sema::Declared> next = {};
         if (!scope)
-            next = analysis.constraint_name(analysis.entity_table[t].enclosing,
+            next = analysis.constraint_name(analysis.declaring_scope(t),
                                             name.token());
         else
-            next = analysis.constraint_member(scope, name.token());
+            next = analysis.constraint_member(analysis.scope_at(scope),
+                                              name.token());
         if (!next ||
             analysis.entity_table[next].kind != Entity::Kind::NamespaceEntity)
             return false;
-        scope = next;
+        scope = analysis.index_of(next);
     }
     return true;
 }
 
 /* one type argument written in t's requires-clause */
-bool ItaniumMangler::type_argument_of_constraint(EntityIndex t,
+bool ItaniumMangler::type_argument_of_constraint(sema::Declared t,
                                                  SyntaxElement written)
 {
     SyntaxElement a = written;
@@ -177,8 +181,9 @@ bool ItaniumMangler::type_argument_of_constraint(EntityIndex t,
     if (decltype_)
         operand = decltype_.operand();
     if (operand && (requirement_parameters ||
-                    (operand.is_token() && analysis.function_parameter_position(
-                                               t, operand.token())))) {
+                    (operand.is_token() &&
+                     analysis.function_parameter_position(
+                         analysis.template_name_of(t), operand.token())))) {
         if (expansion)
             enc.write(Terminal::DpPackExpansion);
         if (operand.is_token() || member_access_any(operand))
@@ -197,8 +202,9 @@ bool ItaniumMangler::type_argument_of_constraint(EntityIndex t,
     /* a member alias of a partial specialization's class: its type in the
        partial specialization's parameters */
     QualifiedType aliased;
-    if (a.is_token() && analysis.constraint_partial_member_alias(
-                            partial_class, a.token(), aliased)) {
+    if (a.is_token() &&
+        analysis.constraint_partial_member_alias(
+            analysis.declared_or_none(partial_class), a.token(), aliased)) {
         /* (the class's level: T_, not a leveled parameter) */
         ScopedValue<EntityIndex> in_level(leveled_template, 0);
         ScopedValue<EntityIndex> in_alias(partial_alias_pattern, t);
@@ -227,9 +233,10 @@ bool ItaniumMangler::type_argument_of_constraint(EntityIndex t,
         }
         EntityIndex scope = 0;
         if (qual && u.is_token() && constraint_namespace(t, qual, scope)) {
-            if (EntityIndex ct =
-                    analysis.constraint_class_template(scope, u.token()))
-                return name(ct);
+            if (Optional<sema::Declared> ct =
+                    analysis.constraint_class_template(analysis.scope_at(scope),
+                                                       u.token()))
+                return name(ct.value());
         }
     }
     /* another type (an alias template's specialization, a typename, ...):
@@ -239,7 +246,7 @@ bool ItaniumMangler::type_argument_of_constraint(EntityIndex t,
     /* (a member alias of the class the function is a member of, using
        Base = maybe_const<C, V>;: [impl.clang] the type its type-id names in
        the template's parameters) */
-    auto emit_param = [&](EntityIndex pe) {
+    auto emit_param = [&](sema::Declared pe) {
         if (!analysis.template_template_parameter(pe) &&
             record(analysis.entity_table[pe].type).kind !=
                 Type::Kind::TemplateParameter) {
@@ -252,9 +259,11 @@ bool ItaniumMangler::type_argument_of_constraint(EntityIndex t,
         return template_param_of_constraint(t, pe);
     };
     if (a.is_token()) {
-        EntityIndex own_pe = analysis.constraint_parameter(t, a.token());
-        if (own_pe && analysis.constraint_parameter_is_own(t, own_pe))
-            return emit_param(own_pe);
+        Optional<sema::Declared> own_pe = analysis.constraint_parameter(
+            analysis.template_name_of(t), a.token());
+        if (own_pe && analysis.constraint_parameter_is_own(
+                          analysis.template_name_of(t), own_pe.value()))
+            return emit_param(own_pe.value());
     }
     TokenIndex alone{};
     if (a.is_token())
@@ -263,24 +272,30 @@ bool ItaniumMangler::type_argument_of_constraint(EntityIndex t,
         alone = a.first_token();
     if (alone)
         if (SyntaxElement alias_type_id =
-                analysis.constraint_member_alias_type_id(constraint_members,
-                                                         alone))
+                analysis.constraint_member_alias_type_id(
+                    analysis.class_or_none(constraint_members), alone))
             return constraint_written_type(t, alias_type_id);
     if (!a.is_token()) {
+        const size_t before = enc.position().bytes;
         if (constraint_written_type(t, written))
             return true;
+        /* (a type the mangler has no rule for, no expression) */
+        if (enc.position().bytes != before)
+            return false;
         enc.write(Terminal::XTemplateArgExpression);
         if (!expression_of_constraint(t, a))
             return false;
         enc.write(Terminal::EEnd);
         return true;
     }
-    EntityIndex pe = analysis.constraint_parameter(t, a.token());
+    Optional<sema::Declared> pe =
+        analysis.constraint_parameter(analysis.template_name_of(t), a.token());
     if (!pe)
-        pe = analysis.constraint_alias_parameter(t, a.token(),
-                                                 constraint_members);
+        pe = analysis.constraint_alias_parameter(
+            analysis.template_name_of(t), a.token(),
+            analysis.class_or_none(constraint_members));
     if (pe)
-        return emit_param(pe);
+        return emit_param(pe.value());
     /* a fundamental type keyword (int, long, char, ...) */
     FundamentalType ft = simple_type_keyword_alone(a.keyword());
     if (ft != FundamentalType::None)
@@ -290,13 +305,13 @@ bool ItaniumMangler::type_argument_of_constraint(EntityIndex t,
         return expression_of_written(a);
     /* [abi:mangle.template-arg] an unqualified class template name as a
        template-template argument (e.g. FunctionRef): its <name> */
-    if (EntityIndex ct = analysis.constraint_class_template(
-            analysis.entity_table[t].enclosing, a.token()))
-        return name(ct);
+    if (Optional<sema::Declared> ct = analysis.constraint_class_template(
+            analysis.declaring_scope(t), a.token()))
+        return name(ct.value());
     /* a class of the template's scope */
-    if (EntityIndex k = analysis.constraint_class(
-            analysis.entity_table[t].enclosing, a.token()))
-        return type(analysis.entity_table[k].type);
+    if (Optional<sema::Class> k =
+            analysis.constraint_class(analysis.declaring_scope(t), a.token()))
+        return type(analysis.entity_table[k.value()].type);
     /* a member alias of a class template's: the type it names in the
        template's parameters */
     return constraint_written_type(t, written);
@@ -305,7 +320,8 @@ bool ItaniumMangler::type_argument_of_constraint(EntityIndex t,
 /* the <template-args> of a template-id c written in t's requires-clause:
    I, each argument (one of t's parameters, a fundamental type keyword or
    a class of t's scope), E */
-bool ItaniumMangler::template_args_of_constraint(EntityIndex t, SyntaxElement c)
+bool ItaniumMangler::template_args_of_constraint(sema::Declared t,
+                                                 SyntaxElement c)
 {
     enc.write(Terminal::ITemplateArgs);
     /* (more than one argument: a template-argument-list) */
@@ -325,11 +341,13 @@ bool ItaniumMangler::template_args_of_constraint(EntityIndex t, SyntaxElement c)
 
 /* a type written in t's requires-clause, analysed in the template's
    parameter scope, its template parameters keeping their level */
-bool ItaniumMangler::constraint_written_type(EntityIndex t,
+bool ItaniumMangler::constraint_written_type(sema::Declared t,
                                              SyntaxElement written)
 {
     QualifiedType argument;
-    if (!analysis.constraint_type(t, written, argument))
+    if (!analysis.constraint_type(analysis.template_name_of(t), written,
+                                  argument,
+                                  analysis.class_or_none(constraint_members)))
         return false;
     EntityIndex level_of = 0;
     if (constraint_level(t))
@@ -342,12 +360,13 @@ bool ItaniumMangler::constraint_written_type(EntityIndex t,
 /* the number of class template specializations t is a member of; for a
    generic lambda's call operator, of function template specializations
    too */
-uint64_t ItaniumMangler::constraint_level(EntityIndex t) const
+uint64_t ItaniumMangler::constraint_level(sema::Declared t) const
 {
     const Entities &table = analysis.entity_table;
     uint64_t level = 0;
     bool lambda = static_cast<bool>(table[table[t].enclosing].details().lambda);
-    for (EntityIndex s = table[t].enclosing; s; s = table[s].enclosing) {
+    for (sema::Scope s = analysis.scope_at(table[t].enclosing); !s.is_global();
+         s = s.parent()) {
         if (table[s].instantiation && table[s].kind == Entity::Kind::ClassType)
             level++;
         /* (the specialization of the function template holding the lambda) */
@@ -361,32 +380,42 @@ uint64_t ItaniumMangler::constraint_level(EntityIndex t) const
 /* [impl.clang]: a type-constraint of t's: its concept as a <name>, with
    the template-args written, the concept then a substitution candidate
    ([abi:mangling-compression]'s template-prefix) */
-bool ItaniumMangler::type_constraint(EntityIndex t, SyntaxElement q)
+bool ItaniumMangler::type_constraint(sema::Declared t, SyntaxElement q)
 {
     TypeConstraintNamed named;
     if (q.is(SyntaxKind::TypeConstraint))
         named = q.type_constraint().named();
     if (!named || !named.concept_name().is_token())
         return false;
-    EntityIndex found{};
+    Optional<sema::Declared> found = {};
     if (named.nested_name_specifier()) {
         EntityIndex scope = 0;
         if (!constraint_namespace(t, named.nested_name_specifier(), scope))
             return false;
-        found = analysis.constraint_member(scope, named.concept_name().token());
+        found = analysis.constraint_member(analysis.scope_at(scope),
+                                           named.concept_name().token());
     } else {
-        found = analysis.constraint_name(analysis.entity_table[t].enclosing,
+        found = analysis.constraint_name(analysis.declaring_scope(t),
                                          named.concept_name().token());
     }
     if (!found)
         return false;
     /* C and C<>: the concept's name alone */
     if (!named.arguments())
-        return name(found);
+        return name(found.value());
+    return template_id_of_constraint(t, found.value(), q);
+}
+
+/* the template-id q written in t's requires-clause, of the concept or
+   variable template found */
+bool ItaniumMangler::template_id_of_constraint(sema::Declared t,
+                                               sema::Declared found,
+                                               SyntaxElement q)
+{
     /* (a substituted template-prefix of a namespace's member is still a
        nested-name's) */
-    EntityIndex scope = analysis.entity_table[found].enclosing;
-    bool wrapped = scope && !is_std(scope);
+    const sema::Scope scope = analysis.entity_table[found].enclosing;
+    bool wrapped = !scope.is_global() && !is_std(scope);
     /* [abi:mangle.name] <name> ::= <unscoped-template-name> <template-args>
        or <nested-name> ::= N <template-prefix> <template-args> E, the
        template-prefix the concept's prefix and name, or its substitution */
@@ -408,6 +437,99 @@ bool ItaniumMangler::type_constraint(EntityIndex t, SyntaxElement q)
     return true;
 }
 
+/* [impl.clang] whether what is written in t's requires-clause names a
+   template parameter, or a member of a class template's specialization that
+   may depend on one: an alias of a type that names neither does not */
+bool ItaniumMangler::constraint_depends(sema::Declared t, SyntaxElement written,
+                                        unsigned depth) const
+{
+    if (!written.is_node())
+        return depends_in_constraint(t, written.token(), depth);
+    const TokenIndex end = written.end_token();
+    for (TokenIndex k = written.first_token(); k < end; k++)
+        if (depends_in_constraint(t, k, depth))
+            return true;
+    return false;
+}
+
+bool ItaniumMangler::depends_in_constraint(sema::Declared t, TokenIndex k,
+                                           unsigned depth) const
+{
+    const uint32_t id = analysis.token_identifier(k);
+    /* (a member named after its qualifier: the qualifier's names tell) */
+    if (!id || analysis.token_is_qualified(k))
+        return false;
+    if (analysis.constraint_parameter(analysis.template_name_of(t), k) ||
+        analysis.function_parameter_position(analysis.template_name_of(t), k))
+        return true;
+    if (requirement_parameters)
+        for (size_t i = 0; i < requirement_parameters->size(); i++)
+            if ((*requirement_parameters)[i].name == id)
+                return true;
+    /* (an alias template's parameter: what it is bound to may depend) */
+    for (const auto &b :
+         analysis.written_bindings.run(written_first, written_count))
+        if (b.identifier == id)
+            return true;
+    const Optional<sema::Class> members =
+        analysis.class_or_none(constraint_members);
+    Optional<sema::Declared> named;
+    if (members)
+        named = members->scope().bound(analysis.token_identifier(k));
+    if (!named)
+        named = analysis.constraint_name(analysis.declaring_scope(t), k);
+    if (!named)
+        return false;
+    const Entity &x = analysis.entity_table[named];
+    if (x.enclosing.is_global() ||
+        !analysis.entity_table[x.enclosing].instantiation)
+        return false;
+    if (x.kind != Entity::Kind::TypedefName || !x.first_declaration ||
+        depth > 8)
+        return true;
+    const SyntaxElement aliased = analysis.aliased_type(
+        analysis.entity_table.declaration(x.first_declaration).node);
+    return !aliased || constraint_depends(t, aliased, depth + 1);
+}
+
+/* [impl.clang] a variable template's template-id in a requires-clause, none
+   of whose arguments depends on a template parameter: the specialization is
+   known, and named by its symbol, L _Z <encoding> E.  scope is its
+   qualifier's namespace; None: another template-id */
+ItaniumMangler::Form
+ItaniumMangler::known_specialization_of_constraint(SyntaxElement id,
+                                                   EntityIndex scope)
+{
+    const sema::Declared t = analysis.declared_of(encoding_template);
+    const SimpleTemplateIdTemplateId written = template_id_written(id);
+    if (!written || !written.name().is_identifier())
+        return Form::None;
+    Optional<sema::Declared> found;
+    if (scope)
+        found = analysis.constraint_member(analysis.scope_at(scope),
+                                           written.name().token());
+    else
+        found = analysis.constraint_name(analysis.declaring_scope(t),
+                                         written.name().token());
+    if (!analysis.names_variable_template(found))
+        return Form::None;
+    const sema::Scope home = analysis.entity_table[found].enclosing;
+    if (!home.is_global() &&
+        analysis.entity_table[home].kind != Entity::Kind::NamespaceEntity)
+        return Form::None;
+    OwnedArray<SyntaxElement> arguments;
+    template_arguments_written(id, arguments);
+    for (SyntaxElement a : arguments)
+        if ((!a.is(SyntaxKind::TypeId) && !written_argument_is_primary(a)) ||
+            constraint_depends(t, a, 0))
+            return Form::None;
+    enc.write(Terminal::LZExternalName);
+    if (!template_id_of_constraint(t, found.value(), id))
+        return Form::Failed;
+    enc.write(Terminal::EEnd);
+    return Form::Mangled;
+}
+
 /*
  * One of t's template parameters in t's requires-clause.  [impl.clang]: the
  * clause is mangled unsubstituted, so a parameter keeps its level
@@ -421,19 +543,25 @@ bool ItaniumMangler::type_constraint(EntityIndex t, SyntaxElement q)
  * L-1 as a non-negative number, then __ for the first parameter or _, the
  * parameter-2 number and _.
  *
- * L the number of class templates t is a member of (0: T_); a parameter
- * of another level is a candidate of its own, not the type T_ names.
+ * L the number of class templates the parameter's own is a member of (0:
+ * T_); a parameter of another level is a candidate of its own, not the type T_ names.
  */
 bool ItaniumMangler::template_param_of_constraint(EntityIndex t,
-                                                  EntityIndex parameter)
+                                                  sema::Declared parameter)
 {
     const Entities &table = analysis.entity_table;
-    uint64_t level = constraint_level(t);
-    if (!level || !analysis.constraint_parameter_is_own(t, parameter)) {
+    uint64_t level = constraint_level(analysis.declared_of(t));
+    const bool own = analysis.constraint_parameter_is_own(
+        analysis.template_name_of(t), analysis.declared_of(parameter));
+    if (level && !own)
+        level = analysis.enclosing_parameter_level(
+            analysis.template_name_of(t), analysis.declared_of(parameter));
+    if (!level) {
         /* [abi:mangling-compression] a template template-parameter named
            as an argument is a candidate, the one its specializations'
            <template-template-param> adds */
-        if (analysis.template_template_parameter(parameter)) {
+        if (analysis.template_template_parameter(
+                analysis.declared_of(parameter))) {
             if (!substitution(parameter)) {
                 template_param(table[parameter].value);
                 add_candidate(parameter);
@@ -449,7 +577,9 @@ bool ItaniumMangler::template_param_of_constraint(EntityIndex t,
         }
         /* [impl.clang] a candidate apart from the own parameter's T_ when
            only one of the two is a pack */
-        if (level && analysis.outer_parameter_clashes(t, parameter)) {
+        if (!own &&
+            analysis.outer_parameter_clashes(analysis.template_name_of(t),
+                                             analysis.scope_at(parameter))) {
             if (!substitution(parameter)) {
                 template_param(table[parameter].value);
                 add_candidate(parameter);

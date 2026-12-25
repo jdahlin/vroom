@@ -1,0 +1,19 @@
+cxx_using_enum_private_enumerators.cpp:16:45: error: 'a' is a private member of 'S' [class.access]
+   16 |   int get() const { return static_cast<int>(a); }
+      |                                             ^
+cxx_using_enum_private_enumerators.cpp:9:14: note: declared private here
+    9 |   using enum E;
+      |              ^
+cxx_using_enum_private_enumerators.cpp:18:13: error: 'a' is a private member of 'S' [class.access]
+   18 | auto x = S::a;
+      |             ^
+cxx_using_enum_private_enumerators.cpp:9:14: note: declared private here
+    9 |   using enum E;
+      |              ^
+cxx_using_enum_private_enumerators.cpp:19:13: error: 'b' is a protected member of 'T' [class.access]
+   19 | auto y = T::b;
+      |             ^
+cxx_using_enum_private_enumerators.cpp:13:12: note: declared protected here
+   13 |   using E::b;
+      |            ^
+3 errors generated.

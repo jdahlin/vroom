@@ -1,0 +1,206 @@
+/*
+ * The Rust suites (doc/PLAN-rust.md).
+ *
+ * rust-run: src/test/rust/run/NAME.rs is compiled by v++ at the level given by
+ * -O and run on this host; NAME.expect is, in vtest's
+ * format, its exit status (101 after a panic) and output.  A comment
+ * `rust-run-level: N` keeps a program to one level: what rustc's debug build
+ * checks is checked at -O0 only.  With --sysroot=DIR among the --vflags core's
+ * own sources are compiled (src/scripts/fetch-testsuites.sh rust-src); a
+ * program with `rust-run-needs: core` runs only then, and one with
+ * `rust-run-needs: std` only if the crates that std uses are there as well.
+ * `rust-run-target: x86_64` keeps a program to one target's CPU.
+ * `rust-run-edition: 2021` is passed as --edition, and the words of
+ * `rust-run-flags: ...` as they are, and `rust-run-with: PATH` is a C file of
+ * the program.
+ *
+ * rust-fail: src/test/rust/fail/NAME.rs is refused by -fsyntax-only with the
+ * diagnostics of NAME.rs.stderr, with the words of a comment
+ * `rust-fail-flags: ...`.
+ *
+ * rust-depfile: -MD of the run programs that have modules, and other crates,
+ * in files of their own writes src/test/rust/NAME.d.  And two objects that each
+ * have the same --extern crate link.
+ */
+#include <array>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+#include "collect.h"
+#include "collector.h"
+
+namespace vtest_suite
+{
+
+namespace
+{
+
+void collect_rust_run(const Host &h, const Options &o, Collected *out)
+{
+    char *dir = text_format("%s/src/test/rust/run", h.source_root);
+    char **names = nullptr;
+    int n = directory_names(dir, ".rs", &names);
+    Collector collector;
+    for (int i = 0; i < n; i++) {
+        char *path = text_format("%s/%s", dir, names[i]);
+        char *stem = text_dup(names[i]);
+        stem[strlen(stem) - strlen(".rs")] = 0;
+        size_t length = 0;
+        char *source = file_text(path, &length);
+        const char *only = directive_text(source, "rust-run-level");
+        const char *needs = directive_text(source, "rust-run-needs");
+        const char *edition = directive_text(source, "rust-run-edition");
+        const char *target = directive_text(source, "rust-run-target");
+        char *flags = directive_text(source, "rust-run-flags");
+        const char *with = directive_text(source, "rust-run-with");
+        const bool needs_std = needs && strstr(needs, "std");
+        free(source);
+        const char *sysroot = nullptr;
+        for (int k = 0; k < o.vflags.n; k++)
+            if (!strncmp(o.vflags.v[k], "--sysroot=", strlen("--sysroot=")))
+                sysroot = o.vflags.v[k] + strlen("--sysroot=");
+        if (needs && !sysroot) {
+            collector.drop(text_format("%s: needs core's sources", stem));
+            continue;
+        }
+        if (needs_std &&
+            access(text_format("%s/lib/rustlib/src/rust/vendor/hashbrown/src/"
+                               "lib.rs",
+                               sysroot),
+                   R_OK)) {
+            collector.drop(text_format("%s: needs std's crates", stem));
+            continue;
+        }
+        if (target && strcmp(target, h.cpu) != 0) {
+            collector.drop(text_format("%s: another target's", stem));
+            continue;
+        }
+        if (only && !strchr(only, o.level[strlen(o.level) - 1])) {
+            collector.drop(text_format("%s: another level's", stem));
+            continue;
+        }
+        Array<char *> argv;
+        argv.add() = text_dup("v++");
+        argv.add() = text_dup(o.level);
+        for (int k = 0; k < o.vflags.n; k++)
+            argv.add() = text_dup(o.vflags.v[k]);
+        if (edition)
+            argv.add() = text_format("--edition=%s", edition);
+        char *rest = flags;
+        for (char *word = nullptr; (word = strsep(&rest, " \t"));)
+            if (*word)
+                argv.add() = text_dup(word);
+        free(flags);
+        argv.add() = path;
+        Test &test = collector.test(stem)
+                         .source(path)
+                         .needs_process()
+                         .compile(argv)
+                         .expectation(text_format("%s/%s.expect", dir, stem));
+        if (with) {
+            Array<char *> second;
+            second.add() = text_dup("v++");
+            second.add() = text_dup(o.level);
+            second.add() = text_format("%s/%s", dir, with);
+            test.compile(second);
+        }
+    }
+    collector_cases("rust-run", collector, h, o, out);
+}
+
+void collect_rust_fail(const Host &h, const Options &o, Collected *out)
+{
+    char *dir = text_format("%s/src/test/rust/fail", h.source_root);
+    char **names = nullptr;
+    int n = directory_names(dir, ".rs", &names);
+    Collector collector;
+    for (int i = 0; i < n; i++) {
+        char *path = text_format("%s/%s", dir, names[i]);
+        Test &test = collector.test(names[i]).source(path).directory(dir).probe(
+            {.argv = {"v++", "-fsyntax-only"},
+             .format = ProbeFormat::Refusal,
+             .expectation = text_format("%s.stderr", path)});
+        size_t length = 0;
+        char *source = file_text(path, &length);
+        char *flags = directive_text(source, "rust-fail-flags");
+        char *rest = flags;
+        for (char *word = nullptr; (word = strsep(&rest, " \t"));)
+            if (*word)
+                test.probe_argument(word);
+        free(flags);
+        free(source);
+        test.probe_argument(names[i]);
+    }
+    collector_cases("rust-fail", collector, h, o, out);
+}
+
+void collect_rust_depfile(const Host &h, const Options &o, Collected *out)
+{
+    char *dir = text_format("%s/src/test/rust", h.source_root);
+    Collector collector;
+    collector.test("modules.rs")
+        .source(text_format("%s/run/modules.rs", dir))
+        .probe({.argv = {"v++", "-c", "modules.rs", "-o", "x.o", "-MD", "-MF",
+                         "x.d"},
+                .format = ProbeFormat::OutputFile,
+                .output_file = "x.d",
+                .expectation = text_format("%s/modules.d", dir),
+                .copy_directory = text_format("%s/run", dir)});
+    collector.test("several-crates.rs")
+        .source(text_format("%s/run/several-crates.rs", dir))
+        .probe({.argv = {"v++", "-c", "several-crates.rs", "-o", "x.o",
+                         "--edition=2021", "--extern", "text=crates/text.rs",
+                         "--extern-edition", "text=2015", "--extern",
+                         "shapes=crates/shapes/lib.rs", "-MD", "-MF", "x.d"},
+                .format = ProbeFormat::OutputFile,
+                .output_file = "x.d",
+                .expectation = text_format("%s/several-crates.d", dir),
+                .copy_directory = text_format("%s/run", dir)});
+    /* (vlink refuses two definitions of a global symbol) */
+    Test &two = collector.test("two-objects")
+                    .source(text_format("%s/run/crates/two-objects.rs", dir))
+                    .directory(text_format("%s/run/crates", dir));
+    two.probe({.argv = {"v++", "-c", "two-objects.rs", "-o", "@OBJECT@",
+                        "--extern", "counted=counted.rs"},
+               .expectation = "",
+               .checks = check_silent});
+    two.probe({.argv = {"v++", "-c", "second-object.rs", "-o", "@ALT_OBJECT@",
+                        "--extern", "counted=counted.rs"},
+               .expectation = "",
+               .checks = check_silent});
+    two.probe({.argv = {"vlink", "-r", "@OBJECT@", "@ALT_OBJECT@", "-o",
+                        "@THIRD_OBJECT@"},
+               .expectation = "",
+               .checks = check_silent,
+               .link = true});
+    collector_cases("rust-depfile", collector, h, o, out);
+    free(dir);
+}
+
+Suite run_suite = {.name = "rust-run",
+                   .covers = "src/frontend/rust src/test/rust/run",
+                   .about = "Rust programs, built and run (src/test/rust/run)",
+                   .collect = collect_rust_run,
+                   .native_c = true};
+SuiteRegistration run_registration(&run_suite);
+
+Suite fail_suite = {.name = "rust-fail",
+                    .covers = "src/frontend/rust src/test/rust/fail",
+                    .about = "what the Rust front end refuses "
+                             "(src/test/rust/fail)",
+                    .collect = collect_rust_fail,
+                    .snapshot = true};
+SuiteRegistration fail_registration(&fail_suite);
+
+Suite depfile_suite = {.name = "rust-depfile",
+                       .covers = "src/frontend/rust src/test/rust",
+                       .about = "the files of a Rust crate's modules in -MD "
+                                "(src/test/rust/*.d)",
+                       .collect = collect_rust_depfile,
+                       .snapshot = true};
+SuiteRegistration depfile_registration(&depfile_suite);
+
+} // namespace
+
+} // namespace vtest_suite

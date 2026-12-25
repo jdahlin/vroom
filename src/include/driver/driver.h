@@ -50,7 +50,7 @@ struct Environment {
 };
 
 /* a C++ unit with -include-pch RECIPE as the prefix path runs it (pch.cpp,
-   doc/PLAN-pch.md P2): the command line the prefix is analysed with (the
+   doc/PLAN-pch.md): the command line the prefix is analysed with (the
    recipe's options and includes, the unit's other options, -fcxx-prefix= the
    recipe's header) and the recipe's hash.  false: not eligible (not a vcc
    recipe, C, an -include the recipe does not have, ...) */
@@ -62,19 +62,21 @@ struct PchPrefix {
 };
 bool pch_prefix_open(const char *cwd, int argc, char **wrapped, PchPrefix *out);
 void pch_prefix_close(PchPrefix *p);
-/* the memory image beside a recipe (doc/PLAN-pch.md P3): the recipe's
-   hash when every input it lists still has its size and mtime, else 0 */
-unsigned long long pch_recipe_current(const char *cwd, const char *path);
 
-/* one -E job; argv[0] is ignored.  Returns the exit status. */
+/* the compile a command line asks for, one job for each input; argv[0] is ignored.  Returns the exit status. */
 int job_run(int argc, char **argv, const driver::Environment *env);
 /* x86_64-w64-mingw32 without -c/-S/-E: compile the sources (driver_job_run) and link them with the
  * MinGW-w64 CRT and libvccrt.a (driver/link-mingw.cpp); LINK runs the linker on the vlink argv it is given */
 using LinkerFunction = int(int argc, char **argv, void *ctx);
 bool mingw_link_wanted(int argc, char **argv);
+/* a program is asked for (no -c, -S, -E, ...), and the target named, null for
+ * the host (driver/link-request.cpp) */
+bool link_requested(int argc, char **argv, const char **triple);
 /* the compile options whose value is the next argument, and the arguments that are sources: what the
- * links (driver/link-mingw.cpp, driver/link-linux.cpp) tell from the link's own */
+ * links tell from the link's own (driver/link-request.cpp) */
 bool link_option_takes_value(const char *a);
+/* ... or an option that vcc ignores does */
+bool option_takes_value(const char *a);
 bool link_is_source(const char *a);
 /* x86_64 Linux without -c/-S/-E: compile the sources and link them with vlink on clang's GNU toolchain
  * line (driver/link-linux.cpp); LINK runs the linker as for mingw_link_run */

@@ -1,0 +1,37 @@
+sema2-specialized-members.cpp:8:10: error: enumerations cannot be explicitly instantiated [temp.explicit]
+    8 | template enum class A<unsigned>::E;
+      |          ^
+sema2-specialized-members.cpp:14:22: error: anonymous bit-field cannot have qualifiers [class.bit]
+   14 |     const unsigned : 3;
+      |                      ^
+sema2-specialized-members.cpp:16:31: error: conversion from 'std::nullptr_t' to 'bool' is not allowed in a converted constant expression [expr.const]
+   16 | void not_converted() noexcept(nullptr);
+      |                               ^
+sema2-specialized-members.cpp:22:7: error: no member named 'missing' in 'Known<int>' [expr.ref]
+   22 |     k.missing();
+      |       ^
+sema2-specialized-members.cpp:34:26: error: reference to local variable 'r' declared in enclosing function 'local' [class.local]
+   32 |     int &r = n;
+      |          - 'r' declared here
+   33 |     struct Inner {
+   34 |         int f() { return r; }
+      |                          ^
+sema2-specialized-members.cpp:32:10: note: 'r' declared here
+sema2-specialized-members.cpp:35:26: error: reference to local variable 'w' declared in enclosing function 'local' [class.local]
+   30 |     constexpr Wide w = {1, 2};
+      |                    - 'w' declared here
+  ...
+   35 |         int g() { return w.a; }
+      |                          ^
+sema2-specialized-members.cpp:30:20: note: 'w' declared here
+sema2-specialized-members.cpp:39:53: warning: variable length arrays in C++ are a Clang extension [-Wvla-cxx-extension]
+   38 | extern const int size;
+      |                  - declared here
+   39 | static_assert(__builtin_structured_binding_size(int[size]) == 1);
+      |                                                     ^ initializer of 'size' is unknown
+sema2-specialized-members.cpp:39:53: note: initializer of 'size' is unknown
+sema2-specialized-members.cpp:38:18: note: declared here
+sema2-specialized-members.cpp:39:49: error: type 'int[]' cannot be bound [dcl.struct.bind]
+   39 | static_assert(__builtin_structured_binding_size(int[size]) == 1);
+      |                                                 ^
+1 warning and 7 errors generated.

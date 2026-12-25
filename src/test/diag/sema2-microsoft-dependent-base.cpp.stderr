@@ -1,0 +1,7 @@
+sema2-microsoft-dependent-base.cpp:5:26: warning: use of undeclared identifier 'Base'; unqualified lookup into dependent bases of class template 'Derived' is a Microsoft extension [-Wmicrosoft-template]
+    5 |     int f() { return i + Base::i; }
+      |                          ^
+sema2-microsoft-dependent-base.cpp:8:32: error: use of class template 'Base' requires template arguments [temp.names]
+    8 | struct None { int f() { return Base::i; } };
+      |                                ^
+1 warning and 1 error generated.

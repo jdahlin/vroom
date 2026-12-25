@@ -1,0 +1,16 @@
+sema2-conversions-ill-formed.cpp:5:5: error: cannot initialize a variable of type 'int' with an lvalue of type 'int *' [dcl.init]
+    5 | int b1 = p;                    /* [conv.integral]: a pointer is no integer */
+      |     ^
+sema2-conversions-ill-formed.cpp:6:6: error: cannot initialize a variable of type 'long' with an rvalue of type 'std::nullptr_t' [dcl.init]
+    6 | long b2 = nullptr;             /* std::nullptr_t to an integer */
+      |      ^
+sema2-conversions-ill-formed.cpp:7:6: error: cannot initialize a variable of type 'bool' with an rvalue of type 'std::nullptr_t' [dcl.init]
+    7 | bool b3 = nullptr;             /* [conv.bool]: direct-initialization only */
+      |      ^
+sema2-conversions-ill-formed.cpp:8:27: warning: implicit conversion from 'int' to 'const signed char' changes value from 200 to -56 [-Wconstant-conversion]
+    8 | const signed char minus = 200; /* -56 */
+      |                           ^
+sema2-conversions-ill-formed.cpp:9:8: error: 'b4' declared as an array with a negative size [dcl.array]
+    9 | int b4[minus];                 /* [dcl.array]/1: negative */
+      |        ^
+1 warning and 4 errors generated.

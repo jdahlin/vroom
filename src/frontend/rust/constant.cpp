@@ -1,0 +1,600 @@
+/*
+ * constant.cpp: integer, bool and char constants evaluated by the compiler
+ * (reference.const-eval): array lengths, discriminants, patterns and the
+ * initial values of statics.
+ */
+#include <float.h>
+#include <math.h>
+
+#include <array>
+#include <limits>
+
+#include "common/constant-arithmetic.h"
+#include "program.h"
+
+namespace rust
+{
+
+Bits integer_wrapped(Bits bits, const Type &type)
+{
+    if (!type.is(Type::Kind::Integer))
+        return bits;
+    return static_cast<Bits>(common::integer_extend(
+        {.bits = type.bits, .is_signed = type.is_signed}, bits));
+}
+
+Environment Program::environment_of(const Constant &c)
+{
+    if (c.function)
+        return environment_of(types.definition(c.function, {}));
+    return {.module = c.module};
+}
+
+Type *Program::constant_type(Constant &c)
+{
+    if (!c.type)
+        c.type = convert(*c.annotation, environment_of(c));
+    return c.type;
+}
+
+bool Program::known_number(Type *of, Name name, Type *&type, Bits &bits,
+                           double &floating)
+{
+    of = TypeTable::known(of);
+    type = of;
+    if (of->is(Type::Kind::Integer)) {
+        if (unit.is_named(name, "MAX")) {
+            bits = integer_greatest(*of);
+        } else if (unit.is_named(name, "MIN")) {
+            bits = integer_least(*of);
+        } else if (unit.is_named(name, "BITS")) {
+            bits = of->bits;
+            type = types.u32;
+        } else {
+            return false;
+        }
+        return true;
+    }
+    if (!of->is(Type::Kind::Float))
+        return false;
+    bool is_single = of->bits == 32;
+    struct FloatRow {
+        const char *name;
+        double f64, f32;
+    };
+    static constexpr auto rows = std::to_array<FloatRow>({
+        {.name = "MAX", .f64 = DBL_MAX, .f32 = double{FLT_MAX}},
+        {.name = "MIN", .f64 = -DBL_MAX, .f32 = -double{FLT_MAX}},
+        {.name = "MIN_POSITIVE", .f64 = DBL_MIN, .f32 = double{FLT_MIN}},
+        {.name = "EPSILON", .f64 = DBL_EPSILON, .f32 = double{FLT_EPSILON}},
+        {.name = "INFINITY", .f64 = HUGE_VAL, .f32 = HUGE_VAL},
+        {.name = "NEG_INFINITY", .f64 = -HUGE_VAL, .f32 = -HUGE_VAL},
+        {.name = "NAN",
+         .f64 = std::numeric_limits<double>::quiet_NaN(),
+         .f32 = std::numeric_limits<float>::quiet_NaN()},
+    });
+    for (const FloatRow &row : rows) {
+        if (!unit.is_named(name, row.name))
+            continue;
+        floating = row.f64;
+        if (is_single)
+            floating = row.f32;
+        return true;
+    }
+    return false;
+}
+
+/* the type e says it has: the checker's where e has been checked (an array's
+   length and a discriminant are not); null: a number without one */
+Type *Program::stated_type(const Expression &e, const Environment &in)
+{
+    if (e.type && !in.is_stale &&
+        !TypeTable::known(e.type)->is(Type::Kind::Unknown))
+        return TypeTable::known(e.type);
+    /* (evaluate refuses what is deeper) */
+    if (depth > deepest_constant)
+        return nullptr;
+    depth++;
+    Type *stated = stated_by_kind(e, in);
+    depth--;
+    if (stated)
+        stated = TypeTable::known(stated);
+    return stated;
+}
+
+Type *Program::stated_by_kind(const Expression &e, const Environment &in)
+{
+    switch (e.kind) {
+    case Expression::Kind::Bool:
+    case Expression::Kind::LogicalAnd:
+    case Expression::Kind::LogicalOr:
+        return types.boolean;
+    case Expression::Kind::Character:
+        return types.character;
+    case Expression::Kind::If:
+        if (Type *stated = stated_type(*e.third, in))
+            return stated;
+        if (e.right)
+            return stated_type(*e.right, in);
+        return nullptr;
+    case Expression::Kind::Integer:
+        return types.named(e.suffix);
+    case Expression::Kind::Path: {
+        const Path &path = *e.path;
+        if (path.segments.count == 1)
+            if (Type *of = constant_type(path.segments[0].name, in))
+                return of;
+        if (Constant *c = constant_of_path(path))
+            return constant_type(*c);
+        AssociatedConstant found;
+        if (!associated_constant(path, in, found))
+            return nullptr;
+        if (found.definition)
+            return types.erase(signature_of(found.definition).result);
+        return found.type;
+    }
+    case Expression::Kind::Cast:
+        return convert(*e.annotation, in);
+    case Expression::Kind::Block:
+        if (e.block->tail)
+            return stated_type(*e.block->tail, in);
+        return nullptr;
+    case Expression::Kind::Negate:
+    case Expression::Kind::Not:
+    case Expression::Kind::Constant:
+        return stated_type(*e.left, in);
+    case Expression::Kind::Binary: {
+        if (operator_compares(e.op))
+            return types.boolean;
+        Type *left = stated_type(*e.left, in);
+        if (left || operator_shifts(e.op))
+            return left;
+        return stated_type(*e.right, in);
+    }
+    default:
+        return nullptr;
+    }
+}
+
+/* a op b in t, + to %; false: it does not fit, or there is none */
+static bool calculate(Operator op, const Type &t, Bits a, Bits b, Bits &bits)
+{
+    using common::IntegerOperation;
+    IntegerOperation operation = IntegerOperation::Add;
+    bool fits = true;
+    switch (op) {
+    case Operator::Subtract:
+        operation = IntegerOperation::Subtract;
+        fits = a >= b;
+        break;
+    case Operator::Multiply:
+        operation = IntegerOperation::Multiply;
+        fits = !a || b <= integer_greatest(t) / a;
+        break;
+    case Operator::Divide:
+        operation = IntegerOperation::Divide;
+        break;
+    case Operator::Remainder:
+        operation = IntegerOperation::Remainder;
+        break;
+    default:
+        fits = a <= integer_greatest(t) - b;
+        break;
+    }
+    common::IntegerResult made = common::integer_operate(
+        operation, {.bits = t.bits, .is_signed = t.is_signed},
+        static_cast<SignedBits>(a), static_cast<SignedBits>(b));
+    bits = static_cast<Bits>(made.value);
+    if (t.is_signed)
+        fits = !made.overflowed;
+    return fits && !made.trapped;
+}
+
+template <class T> static bool holds(Operator op, T a, T b)
+{
+    switch (op) {
+    case Operator::Equal:
+        return a == b;
+    case Operator::NotEqual:
+        return a != b;
+    case Operator::Less:
+        return a < b;
+    case Operator::LessEqual:
+        return a <= b;
+    case Operator::Greater:
+        return a > b;
+    default:
+        return a >= b;
+    }
+}
+
+Evaluation Program::evaluate_binary(const Expression &e, Type *type,
+                                    const Environment &in, Bits &bits)
+{
+    Type *operands = type;
+    if (operator_compares(e.op)) {
+        operands = stated_type(*e.left, in);
+        if (!operands)
+            operands = stated_type(*e.right, in);
+        if (!operands)
+            operands = types.i32;
+    }
+    Type *amount = operands;
+    if (operator_shifts(e.op))
+        amount = types.u32;
+    Bits a = 0, b = 0;
+    Evaluation done = evaluate(*e.left, operands, in, a);
+    if (done == Evaluation::Done)
+        done = evaluate(*e.right, amount, in, b);
+    if (done != Evaluation::Done)
+        return done;
+    if (operator_compares(e.op)) {
+        bool result = holds(e.op, a, b);
+        if (operands->is_signed)
+            result = holds(e.op, static_cast<SignedBits>(a),
+                           static_cast<SignedBits>(b));
+        bits = Bits{result};
+        return Evaluation::Done;
+    }
+    bool fits = true;
+    switch (e.op) {
+    case Operator::And:
+        bits = a & b;
+        break;
+    case Operator::Or:
+        bits = a | b;
+        break;
+    case Operator::Xor:
+        bits = a ^ b;
+        break;
+    case Operator::ShiftLeft:
+    case Operator::ShiftRight:
+        fits = b < type->bits;
+        if (!fits)
+            break;
+        bits = a << static_cast<uint32_t>(b);
+        if (e.op == Operator::ShiftRight) {
+            bits = a >> static_cast<uint32_t>(b);
+            if (type->is_signed)
+                bits = static_cast<Bits>(static_cast<SignedBits>(a) >>
+                                         static_cast<uint32_t>(b));
+        }
+        bits = integer_wrapped(bits, *type);
+        break;
+    default:
+        fits = calculate(e.op, *type, a, b, bits);
+        break;
+    }
+    if (!fits)
+        return Evaluation::Overflow;
+    return Evaluation::Done;
+}
+
+/* what an `if`, && or || goes on to where its condition or left side is as
+   `holds` says; null: nothing */
+static const Expression *next_of(const Expression &e, bool holds)
+{
+    if (e.kind == Expression::Kind::If && holds)
+        return e.third;
+    if (holds == (e.kind == Expression::Kind::LogicalAnd))
+        return e.right;
+    return nullptr;
+}
+
+const Expression *Program::overflowing(const Expression *e,
+                                       const Environment &in)
+{
+    if (!e || depth > deepest_constant)
+        return nullptr;
+    depth++;
+    const Expression *found = overflowing(e->left, in);
+    Bits bits = 0;
+    switch (e->kind) {
+    case Expression::Kind::LogicalAnd:
+    case Expression::Kind::LogicalOr:
+    case Expression::Kind::If:
+        if (!found &&
+            evaluate(*e->left, types.boolean, in, bits) == Evaluation::Done)
+            found = overflowing(next_of(*e, bits != 0), in);
+        break;
+    /* (which arm, and whether a loop's body, is not known; an array's length
+       is reported by length_of) */
+    case Expression::Kind::Repeat:
+    case Expression::Kind::Match:
+    case Expression::Kind::While:
+    case Expression::Kind::Loop:
+    case Expression::Kind::For:
+        break;
+    default:
+        for (const Expression *child : {e->right, e->third})
+            if (!found)
+                found = overflowing(child, in);
+        for (const Expression *item : e->items)
+            if (!found)
+                found = overflowing(item, in);
+        for (const FieldValue &f : e->fields)
+            if (!found)
+                found = overflowing(f.value, in);
+        if (!e->block)
+            break;
+        for (const Statement &s : e->block->statements)
+            if (!found)
+                found = overflowing(s.value, in);
+        if (!found)
+            found = overflowing(e->block->tail, in);
+        break;
+    }
+    /* (a panic) */
+    if (e->kind == Expression::Kind::Call && e->callee &&
+        e->callee->function->result &&
+        e->callee->function->result->kind == TypeSyntax::Kind::Never)
+        found = e;
+    if (!found &&
+        (e->kind == Expression::Kind::Binary ||
+         e->kind == Expression::Kind::Negate) &&
+        evaluate(*e, e->type, in, bits) == Evaluation::Overflow)
+        found = e;
+    depth--;
+    return found;
+}
+
+Evaluation Program::evaluate(const Expression &e, Type *type,
+                             const Environment &in, Bits &bits)
+{
+    bool is_scalar = type->is(Type::Kind::Integer) ||
+                     type->is(Type::Kind::Bool) ||
+                     type->is(Type::Kind::Character);
+    if (!is_scalar || depth > deepest_constant)
+        return Evaluation::NotConstant;
+    depth++;
+    Evaluation done = Evaluation::NotConstant;
+    switch (e.kind) {
+    case Expression::Kind::Integer:
+    case Expression::Kind::Bool:
+    case Expression::Kind::Character:
+        bits = e.value;
+        done = Evaluation::Done;
+        if (type->is(Type::Kind::Integer) && bits > integer_greatest(*type))
+            done = Evaluation::Overflow;
+        break;
+    case Expression::Kind::Negate:
+        /* (-128 as an i8: 128 is none) */
+        if (e.left->kind == Expression::Kind::Integer && type->is_signed) {
+            bits = Bits{0} - e.left->value;
+            done = Evaluation::Done;
+            if (e.left->value > Bits{0} - integer_least(*type))
+                done = Evaluation::Overflow;
+            break;
+        }
+        done = evaluate(*e.left, type, in, bits);
+        if (done == Evaluation::Done && bits == integer_least(*type))
+            done = Evaluation::Overflow;
+        bits = Bits{0} - bits;
+        break;
+    case Expression::Kind::Not:
+        done = evaluate(*e.left, type, in, bits);
+        if (type->is(Type::Kind::Bool))
+            bits ^= 1;
+        else
+            bits = integer_wrapped(~bits, *type);
+        break;
+    case Expression::Kind::Binary:
+        done = evaluate_binary(e, type, in, bits);
+        break;
+    case Expression::Kind::Cast: {
+        Type *from = stated_type(*e.left, in);
+        if (!from)
+            from = types.i32;
+        done = evaluate(*e.left, from, in, bits);
+        bits = integer_wrapped(bits, *type);
+        break;
+    }
+    case Expression::Kind::LogicalAnd:
+    case Expression::Kind::LogicalOr:
+    case Expression::Kind::If:
+        done = evaluate(*e.left, types.boolean, in, bits);
+        if (done != Evaluation::Done)
+            break;
+        if (e.has_constant_block) {
+            done = Evaluation::NotConstant;
+            break;
+        }
+        if (const Expression *next = next_of(e, bits != 0))
+            done = evaluate(*next, type, in, bits);
+        else if (e.kind == Expression::Kind::If)
+            done = Evaluation::NotConstant;
+        break;
+    case Expression::Kind::Constant:
+        done = evaluate(*e.left, type, in, bits);
+        break;
+    case Expression::Kind::Block:
+        if (e.block->statements.empty() && e.block->tail)
+            done = evaluate(*e.block->tail, type, in, bits);
+        break;
+    case Expression::Kind::Path: {
+        const Path &path = *e.path;
+        if (constant_parameter(path, in))
+            uses_parameter = true;
+        /* (what the checker found: a T of the function's is not in `in`) */
+        if (!in.is_stale && e.is_known) {
+            bits = e.value;
+            done = Evaluation::Done;
+            break;
+        }
+        if (!in.is_stale && e.callee && e.constant) {
+            done = evaluate_associated(e.callee, bits);
+            break;
+        }
+        if (Constant *c = constant_of_path(path)) {
+            done = evaluate_constant(*c, bits);
+            break;
+        }
+        AssociatedConstant found;
+        if (!associated_constant(path, in, found))
+            break;
+        FoundImpl impl;
+        if (found.definition) {
+            done = evaluate_associated(found.definition, bits);
+            if (done != Evaluation::NotConstant)
+                break;
+            const TraitRef from = environment_of(found.definition).trait;
+            if (from && find_impl(from, false, impl) == Match::Several) {
+                unit.error(path.last().at, "E0283",
+                           "type annotations needed: several impls have the "
+                           "constant");
+                done = Evaluation::Done;
+            }
+        } else if (found.type->is(Type::Kind::Integer)) {
+            bits = found.bits;
+            done = Evaluation::Done;
+        }
+        break;
+    }
+    default:
+        break;
+    }
+    depth--;
+    return done;
+}
+
+Constant *Program::constant_of_path(const Path &path)
+{
+    if (path.of)
+        return nullptr;
+    uint32_t segments = path.segments.count;
+    Resolved r = unit.resolve(path, segments, Namespace::Value, true);
+    if (!r.found || r.next != segments)
+        return nullptr;
+    return r.found->constant;
+}
+
+Evaluation Program::evaluate_associated(Type *definition, Bits &bits)
+{
+    /* (one that is still being looked for) */
+    definition = types.erase(types.resolve(definition, false));
+    Type *own = implementation_of(definition);
+    if (!own || !own->function->constant->value)
+        return Evaluation::NotConstant;
+    if (own->arguments.empty())
+        return evaluate_constant(*own->function->constant, bits);
+    Type *type = TypeTable::known(signature_of(own).result);
+    /* (in a trait, Self::N is the trait's, whatever else the type has) */
+    GenericScope *outer = scope;
+    Environment in = environment_of(with_parameters(own));
+    in.is_stale = !own->arguments.empty();
+    Evaluation done = evaluate(*own->function->constant->value, type, in, bits);
+    scope = outer;
+    if (done == Evaluation::NotConstant)
+        return run_associated(own, type, bits);
+    return done;
+}
+
+void Program::add_candidate(const Constant &c, const TraitRef &from,
+                            Location at, AssociatedConstant &out)
+{
+    if (out.definition)
+        unit.error(at, "E0034", "multiple applicable items in scope");
+    else
+        out.definition = types.definition(c.function, from.arguments);
+}
+
+bool Program::associated_constant(Type *of, const PathSegment &s,
+                                  const Environment &in,
+                                  AssociatedConstant &out)
+{
+    const Name name = s.name;
+    const Location at = s.at;
+    Constant *first = unit.entry(name).first_constant;
+    if (TypeTable::known(of)->is(Type::Kind::Parameter))
+        for (const Constant *c = first; c; c = c->same_name) {
+            if (!c->function->trait)
+                continue;
+            TraitRef from = open_ref(*c->function->trait, of);
+            const Bound *by = nullptr;
+            if (match_bounds(from, true, by) != Match::None)
+                add_candidate(*c, from, at, out);
+        }
+    if (out.definition)
+        return true;
+    if (known_number(of, name, out.type, out.bits, out.floating))
+        return true;
+    for (const Constant *c = first; c; c = c->same_name) {
+        Impl *i = c->function->impl;
+        List<Type *> arguments;
+        if (!i || i->trait_path || !match_self(*i, of, arguments))
+            continue;
+        out.definition = types.definition(c->function, arguments);
+        return true;
+    }
+    for (const Constant *c = first; c; c = c->same_name) {
+        if (!c->function->trait)
+            continue;
+        TraitRef from = open_ref(*c->function->trait, of);
+        if (is_in_scope(*c->function->trait, in) &&
+            satisfies(from, true) != Match::None)
+            add_candidate(*c, from, at, out);
+    }
+    return out.definition != nullptr;
+}
+
+bool Program::associated_constant(const Path &path, const Environment &in,
+                                  AssociatedConstant &out)
+{
+    const Name name = path.last().name;
+    uint32_t segments = path.segments.count;
+    if (!path.as_trait) {
+        if (segments < 2 && !path.of)
+            return false;
+        Type *of = type_of_path(path, segments - 1, in);
+        return of && associated_constant(of, path.last(), in, out);
+    }
+    if (segments != 1)
+        return false;
+    TraitRef from = convert_trait(*path.as_trait, convert(*path.of, in), in,
+                                  in.allows_unknown);
+    if (!from)
+        return false;
+    for (const Constant *c : from.trait->constants)
+        if (c->name == name)
+            out.definition = types.definition(c->function, from.arguments);
+    return out.definition != nullptr;
+}
+
+Type *Program::constant_of(Expression &e, Type *of, const Environment &in)
+{
+    const Expression *named = &e;
+    while (named->kind == Expression::Kind::Block &&
+           named->block->statements.empty() && named->block->tail)
+        named = named->block->tail;
+    Type *stated = stated_type(*named, in);
+    if (stated && stated != of) {
+        Spelled wanted(types, of), given(types, stated);
+        unit.error(e.at, "E0308", "mismatched types: expected `%s`, found `%s`",
+                   wanted.c_str(), given.c_str());
+        return types.unknown();
+    }
+    if (named->kind == Expression::Kind::Path)
+        if (Type *t = constant_parameter(*named->path, in))
+            return t;
+    uses_parameter = false;
+    Bits value = 0;
+    Evaluation done = evaluate_whole(e, of, in, value);
+    if (uses_parameter) {
+        unit.error(e.at, nullptr,
+                   "generic parameters may not be used in const operations");
+        return types.unknown();
+    }
+    switch (done) {
+    case Evaluation::Done:
+        return types.constant(of, value);
+    case Evaluation::NotConstant:
+        unit.unsupported(e.at, "this expression as a type's constant");
+        break;
+    case Evaluation::Overflow:
+        unit.error(e.at, "E0080", "evaluation of constant value failed");
+        break;
+    }
+    return types.unknown();
+}
+
+} // namespace rust

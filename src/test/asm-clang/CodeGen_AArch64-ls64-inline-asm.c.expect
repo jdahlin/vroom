@@ -1,0 +1,4 @@
+clang: accept
+vcc: refused
+verdict: refused
+refused: cannot compile function 'load': VIR: inline asm: a register output of this type

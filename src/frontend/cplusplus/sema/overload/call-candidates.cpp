@@ -33,17 +33,17 @@ namespace cplusplus
  * 0, a function has no template arguments.
  */
 void SemanticAnalysis::function_candidates(
-    const OwnedArray<EntityIndex> &functions, bool member,
+    const OwnedArray<sema::Function> &functions, bool member,
     OwnedArray<OverloadCandidate> &candidates,
     Optional<OwnedArray<uint32_t> &> first_arguments) const
 {
-    for (EntityIndex f : functions) {
+    for (sema::Function f : functions) {
         OverloadCandidate c;
         c.function = f;
         c.type = entity_table[f].type;
         c.member = member;
-        c.late =
-            late_candidates_in && declared_past_horizon(f, late_candidates_in);
+        c.late = late_candidates_in &&
+                 declared_past_horizon(f, late_candidates_in.value());
         candidates.append(c);
         if (first_arguments)
             first_arguments.value().append(0);
@@ -143,7 +143,7 @@ TokenIndex SemanticAnalysis::callee_name(SyntaxElement c) const
  */
 AnalysisResult SemanticAnalysis::resolve_call(
     SyntaxRef n, const OwnedArray<SyntaxElement> &arguments,
-    OwnedArray<ExpressionMeaning> &early, const OwnedArray<EntityIndex> &set,
+    OwnedArray<ExpressionMeaning> &early, const OwnedArray<sema::Function> &set,
     SemanticIndex object, ExpressionMeaning &f)
 {
     /* the use of the name lookup resolved: it is claimed to find the
@@ -156,8 +156,8 @@ AnalysisResult SemanticAnalysis::resolve_call(
     size_t use = latest_use(callee_at);
     const NameUse *uses = name_uses.data();
     if (use < use_count)
-        for (EntityIndex e : set)
-            if (uses[use].entity == e) {
+        for (sema::Function e : set)
+            if (index_of(uses[use].entity) == e) {
                 name_uses[use].entity = {};
                 break;
             }
@@ -184,13 +184,11 @@ AnalysisResult SemanticAnalysis::resolve_call(
         if (!arguments[i].is(SyntaxKind::BracedInitList))
             continue;
         bool has_scalar_parameter = false;
-        for (EntityIndex e : set) {
-            const struct Type &ft =
-                type_table[entity_table[e].type.unqualified()];
-            if (i >= ft.parameter_count)
+        for (sema::Function e : set) {
+            const sema::FunctionType ft = signature(e);
+            if (i >= ft.parameter_count())
                 continue;
-            QualifiedType parameter =
-                type_table.parameters(entity_table[e].type.unqualified())[i];
+            QualifiedType parameter = signature(e).parameters()[i];
             Type::Kind k = type_table[parameter.unqualified()].kind;
             has_scalar_parameter |=
                 k == Type::Kind::Pointer || k == Type::Kind::Enumeration ||
@@ -216,12 +214,14 @@ AnalysisResult SemanticAnalysis::resolve_call(
     SemanticIndex implicit_this = {};
     if (!object && semantics[f.node].kind == SemanticNode::Kind::Entity &&
         has_this_object()) {
-        EntityIndex from = current_class();
-        for (EntityIndex e : set) {
-            EntityIndex in = entity_table[e].enclosing;
+        const Optional<sema::Class> from = current_class();
+        for (sema::Function e : set) {
+            sema::Scope in = entity_table[e].enclosing;
             bool ambiguous = false;
             if (!entity_table[e].nonstatic_member || !from ||
-                (in != from && !base_step(from, in, ambiguous)) || ambiguous)
+                (in != from->index() &&
+                 !base_step(from, in.to_class(), ambiguous)) ||
+                ambiguous)
                 continue;
             ExpressionMeaning self;
             VTRY(t, this_pointer(callee_at, self));
@@ -259,15 +259,15 @@ AnalysisResult SemanticAnalysis::resolve_call(
         implied_object = implied;
     VTRY(r, best_viable_function(n, candidates, implied_object, early, chosen,
                                  none_value, true, arguments));
-    EntityIndex c = set[chosen];
+    sema::Function c = set[chosen];
     /* -fcxx-prefix-checked */
     note_chosen(c);
     /* [dcl.spec.auto]/12: the return type of the function chosen is
        deduced from its body: the candidates' were not */
     if (entity_table[c].kind == Entity::Kind::Function &&
-        contains_placeholder(
-            type_table[entity_table[c].type.unqualified()].operand))
-        deduce_member_body_now(c);
+        contains_placeholder(signature(c).result())) {
+        VTRY(u, undeduced_use(n.first_token(), function_or_variable_of(c)));
+    }
     /* [class.mfct.non-static]/1: with
        no object and no this, a non-static member function chosen is
        called without an object */
@@ -288,20 +288,27 @@ AnalysisResult SemanticAnalysis::resolve_call(
     /* a copy: deleted_use may define an implicit member, adding entities
        that may move entity_table's */
     const Entity x = entity_table[c];
-    EntityIndex object_class = {};
+    Optional<sema::Class> object_class;
     if (object)
-        object_class = type_table[implied.type.unqualified()].entity;
+        object_class = class_or_none(implied.type);
+    /* [class.access.base]/5: the class a qualified name gives, which the
+       object was converted to */
+    Optional<sema::Class> named_in;
+    if (callee_at.index() &&
+        is_operator(tokens[callee_at - 1], PreprocessingOpOrPunc::ColonColon))
+        named_in = object_class;
     /* [namespace.udecl]/16, [class.member.lookup]: the function chosen may
        be a base class's, found through a using-declaration of the object's
        class; the implicit object argument converts to that base class, which
        is ill-formed when it is an ambiguous base. */
-    if (object && x.nonstatic_member && x.enclosing &&
+    if (object && x.nonstatic_member && !x.enclosing.is_global() &&
         entity_table[x.enclosing].kind == Entity::Kind::ClassType &&
-        object_class && object_class != x.enclosing &&
-        entity_table[object_class].kind == Entity::Kind::ClassType) {
+        object_class && object_class.value().scope() != x.enclosing &&
+        entity_table[object_class.value()].kind == Entity::Kind::ClassType) {
         bool ambiguous = false;
-        if (entity_table[object_class].details().size &&
-            base_step(object_class, x.enclosing, ambiguous) && ambiguous)
+        if (entity_table[object_class.value()].details().size &&
+            base_step(object_class, x.enclosing.to_class(), ambiguous) &&
+            ambiguous)
             return ill_formed(n,
                               "the implicit object argument converts to the "
                               "function's class, an ambiguous base class of "
@@ -315,22 +322,31 @@ AnalysisResult SemanticAnalysis::resolve_call(
         semantics[f.node]
             .as<SemanticNode::Kind::BoundMemberFunction>()
             .accessed_through())
-        object_class =
+        object_class = class_or_none(
             entity_index_in(semantics[f.node]
                                 .as<SemanticNode::Kind::BoundMemberFunction>()
-                                .accessed_through());
-    EntityIndex access_class_of = object_class;
+                                .accessed_through()));
+    if (x.nonstatic_member && inaccessible_object(callee_at))
+        return ill_formed(n,
+                          "the object cannot be converted to the class the "
+                          "member is named in, an inaccessible base class",
+                          "class.access.base");
+    Optional<sema::Scope> access_class_of;
+    if (object_class)
+        access_class_of = object_class.value().scope();
     if (!access_class_of)
-        access_class_of = using_naming_class(callee_at);
+        access_class_of = scope_of(using_naming_class(callee_at));
     /* [class.access]/4: "access control is applied to the function
        selected by overload resolution" */
-    VTRY(allowed, member_access_allowed(n.first_token(), c, access_class_of));
+    VTRY(allowed, member_access_allowed(
+                      n.first_token(), declared_of(c),
+                      class_or_none(index_of(access_class_of)), named_in));
     /* [dcl.fct.def.delete]/2: "If a function is overloaded, it is
        referenced only if the function is selected by overload
        resolution." */
-    VTRY_SET(r, deleted_use(callee_at, c));
+    VTRY_SET(r, deleted_use(callee_at, function_of(c)));
     if (use < name_uses.size() && !name_uses[use].entity)
-        name_uses[use].entity = c;
+        name_uses[use].entity = declared_or_none(c);
     /* the expression the name is, as analysed: its type and entity are
        the function's chosen */
     const bool bound = callee().kind == SemanticNode::Kind::BoundMemberFunction;
@@ -359,7 +375,7 @@ AnalysisResult SemanticAnalysis::resolve_call(
     });
     if (static_with_object ||
         (!bound && !(implicit_this && !static_with_object)))
-        f.entity = c;
+        f.entity = declared_or_none(c);
     if (size_t i = latest_expression(named); i < expressions.size()) {
         ExpressionMeaning &meaning = expressions[i].meaning;
         meaning.node = f.node;
@@ -368,7 +384,7 @@ AnalysisResult SemanticAnalysis::resolve_call(
         if (bound && !x.nonstatic_member)
             meaning.category = ValueCategory::Lvalue;
         if (!bound && !(implicit_this && !static_with_object))
-            meaning.entity = c;
+            meaning.entity = declared_or_none(c);
     }
     f.type = x.type;
     return AnalysisResult::WellFormed;

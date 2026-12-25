@@ -1,5 +1,4 @@
-/* cxx-run-flags: -fexceptions */
-/* cxx-run-symbols-differ: the direct builder names its LSDA and personality reference differently */
+//% flags -fexceptions
 // [class.dtor]/13, [except.ctor]: a throwing subobject destructor: the later
 // subobjects are destroyed on the pad, then the exception leaves
 extern "C" int printf(const char *, ...);

@@ -1,18 +1,18 @@
 /*
- * vtest check: the source checks, one process (doc/PLAN-tests.md T7).
+ * vtest check: the source checks, one process.
  *
- *   vtest check NAME [--check] [--bless] [--list] [-v] [--root DIR] [FILE...]
- *   vtest check NAME --selftest      the check over src/test/check/NAME/tree must print
+ *   vtest --check NAME [--check] [--bless] [--list] [-v] [--root DIR] [FILE...]
+ *   vtest --check NAME --selftest      the check over src/test/check/NAME/tree must print
  *                                    src/test/check/NAME/expected.txt (first line: exit CODE)
- *   vtest check all                  every check (as CI runs them), one line of time each
+ *   vtest --check all                  every check (as CI runs them), one line of time each
  *
  * The tree under ROOT/src is read once and shared by the checks; a check scans the
  * text by hand (no regular expressions) and prints `file:line: message`.  A baseline is
  * the data file ROOT/src/scripts/NAME.baseline.  ROOT: --root, $VTEST_ROOT, else the current
  * directory.  A check is one self-registering file.
  */
-#ifndef VCC_BIN_VTEST_CHECK_H
-#define VCC_BIN_VTEST_CHECK_H
+#ifndef VCC_BIN_VTEST_SOURCE_CHECK_H
+#define VCC_BIN_VTEST_SOURCE_CHECK_H
 
 #include <stddef.h>
 #include <stdint.h>

@@ -1,5 +1,5 @@
 /* c-type-table.cpp: the C type table the back end reads: C types of C++ types, a class as a C struct,
-   parameters, -g's names and enumerations (c-type-table.h; doc/PLAN-cxx-emit.md D4) */
+   parameters, -g's names and enumerations (c-type-table.h) */
 #include <algorithm>
 #include <array>
 
@@ -209,7 +209,7 @@ cc::AstQualifiedType CTypeTable::class_tag(EntityIndex e)
     spelling(e, name);
     if (!x.name && x.details().linkage_name) {
         size_t length = 0;
-        const char *s = tokens.pp.identifier_spelling(
+        const char *s = tokens.files.identifiers.spelling(
             x.details().linkage_name - 1, &length);
         common::buffer_append(name.get(), s, length);
     }
@@ -333,7 +333,7 @@ cc::AstQualifiedType CTypeTable::class_type(EntityIndex e, TokenIndex at,
             } else {
                 size_t length = 0;
                 const char *spelled =
-                    tokens.pp.identifier_spelling(m.name - 1, &length);
+                    tokens.files.identifiers.spelling(m.name - 1, &length);
                 add(t, spelled, length, slot.alignment, slot.packed,
                     slot.width);
             }
@@ -388,7 +388,8 @@ cc::AstQualifiedType CTypeTable::class_type(EntityIndex e, TokenIndex at,
                                                    debug_type(m.type, at));
     }
     debug_virtual_bases(e, made, at);
-    for (EntityIndex member : analysis.members_of(x)) {
+    const sema::Class described = analysis.class_of(e);
+    for (sema::Field member : described.members()) {
         const Entity &m = analysis.entity_table[member];
         uint32_t f = c_fields[member];
         uint64_t bit_off = m.details().offset * 8;
@@ -404,7 +405,7 @@ cc::AstQualifiedType CTypeTable::class_type(EntityIndex e, TokenIndex at,
         cc::ast_builder_type_record_set_size(c, made, whole, whole_alignment);
     if (no_data)
         cc::ast_builder_type_record_no_data(c, made);
-    if (!analysis.passes_in_registers(e))
+    if (!analysis.passes_in_registers(analysis.class_of(e)))
         /* [abi:calls]: "If the return type is a class type that is
            non-trivial for the purposes of calls, the caller passes an
            address as an implicit parameter" (x8 on AArch64), whatever its
@@ -449,7 +450,7 @@ cc::AstQualifiedType CTypeTable::pointee_type(QualifiedType t, TokenIndex at)
    (passes_by_dropped_trivial_abi) is refused */
 void CTypeTable::refuse_dropped_trivial_abi(QualifiedType t, TokenIndex at)
 {
-    if (drops_trivial_abi(analysis, t))
+    if (drops_trivial_abi(t))
         fail("passing or returning a specialization that trivial_abi is "
              "dropped from for a base or member passed by address",
              at);
@@ -461,7 +462,7 @@ void CTypeTable::refuse_dropped_trivial_abi(QualifiedType t, TokenIndex at)
 cc::AstQualifiedType CTypeTable::parameter_type(QualifiedType t, TokenIndex at)
 {
     refuse_dropped_trivial_abi(t, at);
-    if (passed_indirectly(analysis, t))
+    if (passed_indirectly(t))
         return pointer_to(type(t, at));
     return type(t, at);
 }
@@ -469,11 +470,12 @@ cc::AstQualifiedType CTypeTable::parameter_type(QualifiedType t, TokenIndex at)
 cc::AstQualifiedType CTypeTable::entity_type(EntityIndex e, TokenIndex at)
 {
     const Entity &x = analysis.entity_table[e];
-    if (indirect_parameter(analysis, e))
+    if (indirect_parameter(e))
         return parameter_type(x.type, at);
     if (x.kind != Entity::Kind::Function || !x.nonstatic_member)
         return type(x.type, at);
-    return member_function_type(member_object_type(analysis, e), x.type, at);
+    return member_function_type(member_object_type(analysis.function_of(e)),
+                                x.type, at);
 }
 
 cc::AstQualifiedType CTypeTable::member_function_type(QualifiedType object,
@@ -500,7 +502,7 @@ void CTypeTable::spelling(EntityIndex e, OwnedBuffer &out)
         return;
     size_t length = 0;
     /* the identifier's number is the preprocessor's plus one */
-    const char *s = tokens.pp.identifier_spelling(id - 1, &length);
+    const char *s = tokens.files.identifiers.spelling(id - 1, &length);
     common::buffer_append(out.get(), s, length);
 }
 
@@ -549,7 +551,7 @@ void CTypeTable::debug_scope(EntityIndex e, common::Buffer *out) const
 void CTypeTable::debug_class_name(EntityIndex e, common::Buffer *out)
 {
     const Entity x = analysis.entity_table[e];
-    if (x.enclosing &&
+    if (!x.enclosing.is_global() &&
         analysis.entity_table[x.enclosing].kind == Entity::Kind::ClassType) {
         debug_class_name(x.enclosing, out);
         common::buffer_string_append(out, "::");
@@ -573,10 +575,13 @@ void CTypeTable::debug_class_name(EntityIndex e, common::Buffer *out)
     }
     common::buffer_string_append(out, "<");
     bool first = true;
-    uint32_t count = analysis.specialization_argument_count(e);
+    uint32_t count =
+        analysis.specialization_argument_count(analysis.declared_of(e));
     for (uint32_t i = 0; i < count; i++) {
-        uint32_t elements = analysis.specialization_argument_elements(e, i);
-        bool pack = analysis.specialization_argument_is_pack(e, i);
+        uint32_t elements = analysis.specialization_argument_elements(
+            analysis.declared_of(e), i);
+        bool pack = analysis.specialization_argument_is_pack(
+            analysis.declared_of(e), i);
         for (uint32_t k = 0; k < elements; k++) {
             uint32_t element = 0;
             if (pack)
@@ -584,13 +589,18 @@ void CTypeTable::debug_class_name(EntityIndex e, common::Buffer *out)
             if (!first)
                 common::buffer_string_append(out, ", ");
             first = false;
-            if (analysis.specialization_argument_is_type(e, i, element))
-                debug_type_name(analysis.specialization_argument(e, i, element),
+            if (analysis.specialization_argument_is_type(
+                    analysis.declared_of(e), i, element))
+                debug_type_name(analysis.specialization_argument(
+                                    analysis.declared_of(e), i, element),
                                 out);
-            else if (analysis.specialization_argument_is_value(e, i, element))
-                debug_value_name(
-                    analysis.specialization_argument(e, i, element),
-                    analysis.specialization_argument_value(e, i, element), out);
+            else if (analysis.specialization_argument_is_value(
+                         analysis.declared_of(e), i, element))
+                debug_value_name(analysis.specialization_argument(
+                                     analysis.declared_of(e), i, element),
+                                 analysis.specialization_argument_value(
+                                     analysis.declared_of(e), i, element),
+                                 out);
             else
                 common::buffer_string_append(out, "?");
         }
@@ -678,7 +688,7 @@ void CTypeTable::gather_enumerators()
 }
 
 /* the enumeration as -g describes it (made once) */
-cc::AstQualifiedType CTypeTable::debug_enum_type(sema::Enum enumeration,
+cc::AstQualifiedType CTypeTable::debug_enum_type(sema::Enumeration enumeration,
                                                  TokenIndex at)
 {
     EntityIndex e = enumeration.index();
@@ -700,7 +710,7 @@ cc::AstQualifiedType CTypeTable::debug_enum_type(sema::Enum enumeration,
     debug_scope(e, scope.get());
     cc::AstQualifiedType made = cc::ast_builder_type_debug_enum(
         c, name.data(), name.size(), scope.data(), scope.size(), underlying,
-        enumerators.data(), enumerators.size(), known.scoped);
+        enumerators.data(), enumerators.size(), known.kind == EnumKind::Scoped);
     debug_enums[e] = made;
     return made;
 }
@@ -749,14 +759,14 @@ void CTypeTable::debug_virtual_bases(EntityIndex e, cc::AstQualifiedType made,
 {
     if (!cc::ast_builder_debugging(c))
         return;
-    const Entity x = analysis.entity_table[e];
     OwnedArray<uint32_t> pairs;
-    for (EntityIndex base_index : analysis.bases_of(x)) {
+    const sema::Class with_bases = analysis.class_of(e);
+    for (sema::Base base_index : with_bases.bases()) {
         const Entity b = analysis.entity_table[base_index];
         if (!b.virtual_base)
             continue;
-        uint32_t index =
-            vtable_layout.vbase_offset_index(e, record(b.type).entity);
+        uint32_t index = vtable_layout.vbase_offset_index(
+            analysis.class_of(e), analysis.base_class_of(base_index));
         if (!index)
             continue;
         pairs.append(type(b.type, at));

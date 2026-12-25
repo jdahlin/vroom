@@ -1,4 +1,4 @@
-/* diag-flags: -Wall */
+//% flags -Wall
 static void a(void) {}
 static int b(void);
 static inline void c(void) {}

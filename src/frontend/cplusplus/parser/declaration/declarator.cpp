@@ -65,6 +65,7 @@ NodeIndex Parser::init_declarator(const DeclSpecifierFacts &specifiers,
     } else {
         mark = begin_node();
         first_token = position;
+        facts.typeless = !specifiers.has_defining_type_specifier;
         declarator(DeclaratorForm::Concrete, facts);
         if (failed())
             return 0;
@@ -76,9 +77,12 @@ NodeIndex Parser::init_declarator(const DeclSpecifierFacts &specifiers,
     /* init-declarator: declarator requires-clause ([dcl.decl]/1); that
        its declarator declares a templated function is [dcl.decl]/3's
        semantic rule */
-    if (at(StandardKeyword::Requires) && facts.first != Derivation::Function)
-        return violates("a requires-clause only after a function's declarator",
-                        "dcl.decl", position);
+    if (at(StandardKeyword::Requires) && facts.first != Derivation::Function &&
+        facts.first != Derivation::None &&
+        !misplaced_requires_clause(
+            "trailing requires clause can only be used when declaring a "
+            "function"))
+        return 0;
     if (at(StandardKeyword::Requires)) {
         requires_clause();
         if (failed())
@@ -99,6 +103,17 @@ NodeIndex Parser::init_declarator(const DeclSpecifierFacts &specifiers,
     if (failed())
         return 0;
     return finish_node(SyntaxKind::InitDeclarator, mark, first_token);
+}
+
+bool Parser::misplaced_requires_clause(const char *rule)
+{
+    size_t mark = pending.size();
+    violation(rule, "dcl.decl", position);
+    requires_clause();
+    if (failed())
+        return false;
+    pending.resize(mark);
+    return true;
 }
 
 /*
@@ -128,6 +143,11 @@ NodeIndex Parser::declarator(DeclaratorForm form, DeclaratorFacts &facts)
             return gnu_declarator_suffix(mark, first, facts);
         return facts.node;
     }
+    /* [dcl.fct]/2 (CWG1223): '->' after a declarator of specifiers without
+       auto is no trailing-return-type's where the tokens may be an
+       expression */
+    if (speculation > recovery_level && !after_placeholder(mark, first))
+        return facts.node;
     /* [dcl.fct]/2's second form: only after parameters-and-qualifiers that
        are the declarator's last part */
     const SyntaxChild last = pending.back();
@@ -193,6 +213,19 @@ NodeIndex Parser::ptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
         (at(PreprocessingOpOrPunc::Ampersand) ||
          at(PreprocessingOpOrPunc::AmpersandAmpersand)))
         return violates("no reference to a reference", "dcl.ref", position);
+    /* [ext:clang_unnamed_parenthesized_pack]: ptr-operator ... before the
+       ) of ( ptr-abstract-declarator ) */
+    if (facts.parenthesized && form == DeclaratorForm::Either &&
+        at(PreprocessingOpOrPunc::Ellipsis) &&
+        at(PreprocessingOpOrPunc::RightParenthesis, 1)) {
+        add_token();
+        facts.pack = true;
+        if (facts.first == Derivation::None)
+            facts.first = kind;
+        facts.node =
+            finish_node(SyntaxKind::PtrAbstractDeclarator, mark, first);
+        return facts.node;
+    }
     bool inner = form != DeclaratorForm::Abstract || at_ptr_operator() ||
                  at(PreprocessingOpOrPunc::LeftParenthesis) ||
                  at(PreprocessingOpOrPunc::LeftBracket);
@@ -215,6 +248,18 @@ NodeIndex Parser::ptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
         node = SyntaxKind::PtrAbstractDeclarator;
     facts.node = finish_node(node, mark, first);
     return facts.node;
+}
+
+/* [class.static.data]/3: a declarator-id that names an object of the class,
+   as its definition does; none of its parentheses are parameters' */
+bool Parser::names_data_member(const DeclaratorFacts &facts)
+{
+    if (!facts.has_member_of ||
+        tokens[facts.id_first].kind != TokenKind::Identifier)
+        return false;
+    NameKind kind = names.lookup_qualified(facts.member_of,
+                                           tokens.identifier(facts.id_first));
+    return kind == NameKind::Other || kind == NameKind::VariableTemplate;
 }
 
 /*
@@ -251,8 +296,7 @@ bool Parser::abstract_pack_follows()
     return at(PreprocessingOpOrPunc::Ellipsis) &&
            tokens.files.behavior.has(LanguageFeature::VariadicTemplates) &&
            !named_pack_follows() &&
-           !at(PreprocessingOpOrPunc::RightParenthesis, 1) &&
-           !at(PreprocessingOpOrPunc::LeftBracket, 1);
+           !at(PreprocessingOpOrPunc::RightParenthesis, 1);
 }
 
 NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
@@ -290,8 +334,15 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
             if (failed())
                 return {};
         }
+        const bool outer = facts.parenthesized;
+        facts.parenthesized = true;
         ptr_declarator(form, facts);
+        facts.parenthesized = outer;
         if (failed())
+            return 0;
+        if (at(StandardKeyword::Requires) &&
+            !misplaced_requires_clause("trailing requires clause should be "
+                                       "placed outside parentheses"))
             return 0;
         if (!accept(PreprocessingOpOrPunc::RightParenthesis))
             return expected("')' to close the declarator", "dcl.decl");
@@ -299,7 +350,10 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
     } else if (form != DeclaratorForm::Abstract &&
                (at_identifier() || at(PreprocessingOpOrPunc::ColonColon) ||
                 at(PreprocessingOpOrPunc::Tilde) || named_pack_follows() ||
-                at(StandardKeyword::Operator))) {
+                at(StandardKeyword::Operator) ||
+                /* decltype-specifier :: ([expr.prim.id.qual]) */
+                (at(StandardKeyword::Decltype) &&
+                 at(PreprocessingOpOrPunc::ColonColon, group_end(1))))) {
         declarator_id(facts);
         if (failed())
             return 0;
@@ -342,10 +396,11 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
                 facts.first = Derivation::Array;
         } else if (at(PreprocessingOpOrPunc::LeftParenthesis) &&
                    (head || suffixes || form != DeclaratorForm::Concrete)) {
+            NodeIndex clause;
             if (form != DeclaratorForm::Concrete) {
                 if (!parameters_follow(form))
                     break;
-                parameters_and_qualifiers(facts.parameters);
+                clause = parameters_and_qualifiers(facts.parameters);
                 if (failed())
                     return 0;
                 facts.has_parameters = true;
@@ -358,15 +413,30 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
                 bool parsed = false;
                 {
                     TentativeParse attempt(*this);
+                    /* [temp.res]/5: so are those of a declarator with a
+                       qualified declarator-id, of a function: a static data
+                       member's S::value is its initializer */
+                    FlagSet implicit(
+                        parameters_implicit_typename,
+                        parameters_implicit_typename ||
+                            (facts.qualified_id && !names_data_member(facts) &&
+                             template_scope == names.declaring_scope() &&
+                             tokens.files.behavior.has(
+                                 LanguageFeature::ImplicitTypename)));
                     /* a member's parameters are in its class's scope
                        ([basic.scope.class]/1), and so its body */
                     ScopeIndex outer = names.current();
-                    if (facts.has_member_of)
+                    ScopedValue friends(names.befriended);
+                    if (facts.has_member_of) {
+                        if (names.is_class(outer) && facts.member_of != outer)
+                            names.befriended = {.member_of = facts.member_of,
+                                                .after = outer};
                         names.reenter(facts.member_of);
+                    }
                     FlagSet detour(lookup_in_member_scope,
                                    lookup_in_member_scope ||
                                        facts.has_member_of);
-                    parameters_and_qualifiers(facts.parameters);
+                    clause = parameters_and_qualifiers(facts.parameters);
                     names.reenter(outer);
                     if (!failed()) {
                         attempt.commit();
@@ -403,8 +473,8 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
                         return 0;
                     }
                     /* (a name no declaration has after the ( is no
-                       initializer's either, unless it is called, which
-                       argument-dependent lookup may find
+                       initializer's either, unless it is called, f(a)
+                       or f<T>(a), which argument-dependent lookup may find
                        ([basic.lookup.argdep]): the parameters' error is
                        the declaration's, [impl.clang] "unknown type
                        name"; a member has no parenthesized initializer,
@@ -414,6 +484,7 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
                         tokens.identifier(position + 1) != facts.name &&
                         !at(PreprocessingOpOrPunc::ColonColon, 2) &&
                         !at(PreprocessingOpOrPunc::LeftParenthesis, 2) &&
+                        !at(PreprocessingOpOrPunc::Less, 2) &&
                         undeclared_for_certain(tokens.identifier(position + 1),
                                                true)) {
                         failure = failed_with;
@@ -422,8 +493,11 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
                     break;
                 }
             }
-            if (facts.first == Derivation::None)
+            if (facts.first == Derivation::None) {
                 facts.first = Derivation::Function;
+                facts.placeholder_parameter =
+                    tree[clause].facts.has(SyntaxFact::PlaceholderParameter);
+            }
         } else {
             break;
         }
@@ -438,7 +512,11 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
     SyntaxKind node = SyntaxKind::NoptrDeclarator;
     if (!facts.has_id)
         node = SyntaxKind::NoptrAbstractDeclarator;
-    facts.node = finish_node(node, mark, first);
+    const bool constructor =
+        facts.constructor && facts.first == Derivation::Function;
+    facts.node =
+        finish_node(node, mark, first,
+                    SyntaxFacts().with(SyntaxFact::Constructor, constructor));
     return facts.node;
 }
 
@@ -663,6 +741,22 @@ NodeIndex Parser::cv_qualifier_seq()
     if (position == first + 1)
         return 0; /* one cv-qualifier passes through */
     return finish_node(SyntaxKind::CvQualifierSeq, mark, first);
+}
+
+/* whether the specifiers parsed right before the declarator that starts at
+   `first`, `pending` from `mark`, have the word auto */
+bool Parser::after_placeholder(size_t mark, TokenIndex first) const
+{
+    if (!mark)
+        return true;
+    const SyntaxChild before = pending[mark - 1];
+    TokenIndex from = first - 1;
+    if (!before.is_token())
+        from = tree[before.node()].first_token;
+    bool found = false;
+    for (TokenIndex i = from; i < first; i++)
+        found = found || keyword_of(tokens[i]) == StandardKeyword::Auto;
+    return found;
 }
 
 /*

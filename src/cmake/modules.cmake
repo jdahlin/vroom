@@ -22,6 +22,7 @@ endforeach()
 vcc_module(cplusplus FLAGS ${CPLUSPLUS_FLAGS})
 # sema.h is 11k lines and in 138 files: parsed once (cold build 36 s -> 24 s)
 target_precompile_headers(mod_cplusplus PRIVATE "${SRC}/include/frontend/cplusplus/sema.h")
+vcc_module(rust FLAGS ${CPLUSPLUS_FLAGS})
 
 # ---- object groups shared by the tools ----
 vcc_objects(lib SOURCES ${LIB_SRC})
@@ -40,7 +41,7 @@ vcc_objects(mod_gen SOURCES ${gen_SRC})
 vcc_objects(cxxlower SOURCES ${cxxlower_SRC} FLAGS ${CPLUSPLUS_FLAGS})
 vcc_objects(ld_files SOURCES ${LD_SRC})
 set(AS_OBJ as_files mod_as mod_obj)
-set(PP_OBJ pp_files mod_cc mod_pp mod_codegen mod_driver mod_vir mod_gen vira mod_cplusplus cxxlower)
+set(PP_OBJ pp_files mod_cc mod_pp mod_codegen mod_driver mod_vir mod_gen vira mod_cplusplus mod_rust cxxlower)
 # the ELF linker with main() for vlink, and without it (ld_main) for vtest
 vcc_objects(ld_parts SOURCES ${LD_PARTS})
 vcc_objects(ld_main SOURCES ld/vlink-main.cpp FLAGS -DVLD_MAIN)

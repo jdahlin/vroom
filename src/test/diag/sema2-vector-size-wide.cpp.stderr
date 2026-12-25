@@ -1,0 +1,21 @@
+sema2-vector-size-wide.cpp:5:36: error: vector size too large [ext:clang_ext_vector_type]
+    5 | typedef int Written __attribute__((ext_vector_type(wide)));
+      |                                    ^
+sema2-vector-size-wide.cpp:6:37: error: vector must have non-negative size [ext:clang_ext_vector_type]
+    6 | typedef int Negative __attribute__((ext_vector_type(-4)));
+      |                                     ^
+sema2-vector-size-wide.cpp:8:17: error: a member typedef's type invalid with the template's arguments [temp.inst]
+    8 |     typedef int V __attribute__((ext_vector_type(N)));
+      |                 ^
+    9 | };
+   10 | Lanes<wide>::V too_large;
+      | - in instantiation of template class 'Lanes<18446744073709551620>' requested here
+sema2-vector-size-wide.cpp:10:1: note: in instantiation of template class 'Lanes<18446744073709551620>' requested here
+sema2-vector-size-wide.cpp:8:17: error: a member typedef's type invalid with the template's arguments [temp.inst]
+    8 |     typedef int V __attribute__((ext_vector_type(N)));
+      |                 ^
+  ...
+   11 | Lanes<-4>::V negative;
+      | - in instantiation of template class 'Lanes<-4>' requested here
+sema2-vector-size-wide.cpp:11:1: note: in instantiation of template class 'Lanes<-4>' requested here
+4 errors generated.

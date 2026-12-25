@@ -126,7 +126,7 @@ uint64_t SemanticAnalysis::size_of_type(QualifiedType t) const
             /* [msvc.layout.memptr] by the class's inheritance model */
             uint64_t size = 0;
             uint32_t alignment = 1;
-            if (microsoft_member_pointer_layout(*this, t, size, alignment))
+            if (microsoft_member_pointer_layout(t, size, alignment))
                 return size;
         }
         if (type_table[record.operand.unqualified()].kind ==
@@ -266,7 +266,7 @@ uint64_t SemanticAnalysis::alignment_of_type(QualifiedType t) const
         if (tokens.files.behavior.microsoft_abi) {
             uint64_t size = 0;
             uint32_t alignment = 1;
-            if (microsoft_member_pointer_layout(*this, t, size, alignment))
+            if (microsoft_member_pointer_layout(t, size, alignment))
                 return alignment;
         }
         /* (ptrdiff_t's, and the pair's: its members') */
@@ -281,6 +281,40 @@ uint64_t SemanticAnalysis::alignment_of_type(QualifiedType t) const
            aarch64 (AAPCS64 5.1) */
         return size_of_type(t);
     }
+}
+
+/* whether the operand e of sizeof or alignof, ( qualified-id ), names a type:
+   the parser takes the name of a member of a type it cannot look into for an
+   expression's (parenthesized_type_id).  A dependent one needs typename
+   ([temp.res]/3) */
+bool SemanticAnalysis::parenthesized_type_name(SyntaxElement e,
+                                               QualifiedType &type)
+{
+    if (instantiation_depth || !e.is(SyntaxKind::PrimaryExpression) ||
+        e.size() != 3 ||
+        !first_element(e.elements(1)).is(SyntaxKind::QualifiedId))
+        return false;
+    const QualifiedId id{SyntaxRef(first_element(e.elements(1)))};
+    if (id.size() != 2 || !id.nested_name_specifier() || !id.identifier())
+        return false;
+    const Analysed<NominatedScope> scope =
+        nested_name_specifier(id.nested_name_specifier());
+    if (scope.result() != AnalysisResult::WellFormed)
+        return false;
+    const TokenIndex t = id.identifier().token();
+    const LookupResult found =
+        lookup_qualified(scope_at(scope.value().entity), tokens.identifier(t),
+                         LookupFilter::Any);
+    if (found.ambiguous || found.unknown || !found.entity)
+        return false;
+    const Entity &x = entity_table[found.entity.value()];
+    if (x.kind != Entity::Kind::TypedefName &&
+        x.kind != Entity::Kind::ClassType &&
+        x.kind != Entity::Kind::Enumeration)
+        return false;
+    type = x.type;
+    used(t, found.entity);
+    return true;
 }
 
 /*
@@ -302,6 +336,9 @@ AnalysisResult SemanticAnalysis::size_of(SyntaxRef n, bool alignment,
         variable_type_id = true;
         VTRY(r, type_id(first_element(n.elements(2)), typedef_alignment)
                     .into(operand));
+    } else if (n.size() == 2 &&
+               parenthesized_type_name(first_element(n.elements(1)), operand)) {
+        /* the type-id the parser could not tell from an expression */
     } else if (n.size() == 2) {
         /* [expr.sizeof]/3: "The lvalue-to-rvalue, array-to-pointer, and
            function-to-pointer standard conversions are not applied to the
@@ -334,13 +371,14 @@ AnalysisResult SemanticAnalysis::size_of(SyntaxRef n, bool alignment,
         operand = e.type;
         /* [ext:gnu_attributes] __alignof__ of a data member: the
            alignment of the member, which packed and aligned change */
-        EntityIndex field = 0;
+        Optional<sema::Declared> field = {};
         if (alignment && e.node &&
             semantics[e.node].kind == SemanticNode::Kind::Member)
-            field = semantics[e.node].entity_b();
-        if (field && entity_table[field].kind == Entity::Kind::Variable &&
-            entity_table[field].nonstatic_member) {
-            const Entity &f = entity_table[field];
+            field = semantics[e.node].declared_or_none_b();
+        if (field &&
+            entity_table[field.value()].kind == Entity::Kind::Variable &&
+            entity_table[field.value()].nonstatic_member) {
+            const Entity &f = entity_table[field.value()];
             bool packed = f.gnu_flags.has(GnuFlag::Packed);
             if (packed)
                 typedef_alignment = 1;
@@ -352,11 +390,12 @@ AnalysisResult SemanticAnalysis::size_of(SyntaxRef n, bool alignment,
            alignment, which alignas and aligned give it ([dcl.align]) */
         if (alignment && e.node &&
             semantics[e.node].kind == SemanticNode::Kind::Entity) {
-            EntityIndex v = semantics[e.node].entity_a();
-            if (v && entity_table[v].kind == Entity::Kind::Variable &&
-                !entity_table[v].nonstatic_member &&
-                entity_table[v].details().alignment)
-                typedef_alignment = entity_table[v].details().alignment;
+            const Optional<sema::Declared> v =
+                semantics[e.node].declared_or_none_a();
+            if (v && entity_table[v.value()].kind == Entity::Kind::Variable &&
+                !entity_table[v.value()].nonstatic_member &&
+                entity_table[v.value()].details().alignment)
+                typedef_alignment = entity_table[v.value()].details().alignment;
         }
     } else if (!alignment && n.size() == 5 &&
                first_element(n.elements(1))
@@ -432,7 +471,7 @@ AnalysisResult SemanticAnalysis::size_of(SyntaxRef n, bool alignment,
 AnalysisResult SemanticAnalysis::pack_size(SyntaxRef n, ExpressionMeaning &m)
 {
     uint32_t name = tokens.identifier(first_element(n.elements(3)).token());
-    EntityIndex pack = find_pack(name);
+    Optional<sema::Pack> pack = find_pack(name);
     if (!pack) {
         /* a name that is certainly no pack is the error; one that may be a
            pack the analysis does not bind (a function parameter pack of
@@ -440,13 +479,13 @@ AnalysisResult SemanticAnalysis::pack_size(SyntaxRef n, ExpressionMeaning &m)
         LookupResult found = lookup_unqualified(name, LookupFilter::Any);
         if (found.entity && !own_pack_parameter(name)) {
             const Entity &x = entity_table[found.entity];
-            bool no_pack =
-                x.kind == Entity::Kind::ClassType ||
-                x.kind == Entity::Kind::Enumeration ||
-                x.kind == Entity::Kind::Enumerator ||
-                x.kind == Entity::Kind::Function ||
-                x.kind == Entity::Kind::NamespaceEntity ||
-                (x.kind == Entity::Kind::Variable && is_namespace(x.enclosing));
+            bool no_pack = x.kind == Entity::Kind::ClassType ||
+                           x.kind == Entity::Kind::Enumeration ||
+                           x.kind == Entity::Kind::Enumerator ||
+                           x.kind == Entity::Kind::Function ||
+                           x.kind == Entity::Kind::NamespaceEntity ||
+                           (x.kind == Entity::Kind::Variable &&
+                            is_namespace(declared_or_none(x.enclosing)));
             if (no_pack)
                 return ill_formed(n,
                                   "the identifier in a sizeof... expression "
@@ -511,12 +550,16 @@ AnalysisResult SemanticAnalysis::sized_operand(SyntaxRef n, bool alignment,
         return AnalysisResult::WellFormed;
     case Type::Kind::ClassType: {
         /* [temp.inst]/2: a specialization named only is defined here */
-        require_complete(record.entity);
+        require_complete(declared_or_none(record.entity));
         const Entity &c = entity_table[record.entity];
         if (c.kind == Entity::Kind::None && c.instantiation && !substituting)
             /* [temp.inst]/2: a specialization whose definition failed (the
-               instantiation reported why): it has no size */
-            return ill_formed(n, incomplete, subclause);
+               instantiation reported why, a rule broken or one not
+               implemented): it has no size */
+            return not_supported_because(n, "temp.inst",
+                                         "sizeof or alignof of a "
+                                         "specialization whose definition "
+                                         "failed");
         if (c.kind != Entity::Kind::ClassType)
             /* a class whose definition was not analysed */
             return not_supported_because(n, "class.pre",
@@ -624,17 +667,18 @@ AnalysisResult SemanticAnalysis::increment_of(SyntaxRef n, TokenIndex at,
        function may be the meaning */
     {
         Type::Kind operand_kind = type_table[m.type.unqualified()].kind;
-        EntityIndex operand_class;
+        Optional<sema::Class> operand_class = {};
         if (operand_kind == Type::Kind::ClassType)
-            operand_class = type_table[m.type.unqualified()].entity;
+            operand_class = as_class(type_table[m.type.unqualified()].entity);
         /* [impl.clang] a class that lost a member to an error clang
            reported (an operator function it keeps, invalid): the use is a
            follow-on it does not report; in a constexpr function it makes
            the body never constant, which is not judged */
-        bool in_constexpr = function_state.active && function_state.function &&
-                            entity_table[function_state.function].constexpr_;
+        bool in_constexpr =
+            function_state.active && function_state.function &&
+            function_state.function.value().constexpr_function();
         if (!substituting && operand_class &&
-            entity_table[operand_class].member_ill_formed) {
+            entity_table[operand_class.value()].member_ill_formed) {
             if (in_constexpr)
                 return not_supported_because(
                     n, "over.match.oper",
@@ -651,7 +695,7 @@ AnalysisResult SemanticAnalysis::increment_of(SyntaxRef n, TokenIndex at,
                     kind = IncrementKind::PostDecrement;
             }
             m.evaluation = Constness::NotConstant;
-            m.entity = EntityIndex{};
+            m.entity = {};
             m.node = expression_node(SemanticNode::Kind::Increment, m, at,
                                      m.node, 0, static_cast<uint8_t>(kind));
             return AnalysisResult::WellFormed;
@@ -662,7 +706,7 @@ AnalysisResult SemanticAnalysis::increment_of(SyntaxRef n, TokenIndex at,
            class without conversion functions converts to) */
         if (operand_kind == Type::Kind::Enumeration ||
             (operand_class &&
-             !has_implicit_conversion_functions(operand_class)))
+             !has_implicit_conversion_functions(operand_class.value())))
             return ill_formed(n,
                               "the type of the operand shall be an arithmetic "
                               "type other than cv bool, or a pointer to a "
@@ -700,7 +744,7 @@ AnalysisResult SemanticAnalysis::increment_of(SyntaxRef n, TokenIndex at,
         /* ([temp.inst]/1: the class is completed, instantiated if it is a
            specialization, where its completeness matters) */
         if (pointee.kind == Type::Kind::ClassType)
-            require_complete(pointee.entity);
+            require_complete(declared_or_none(pointee.entity));
         if (pointee.kind == Type::Kind::ClassType &&
             (!entity_table[pointee.entity].defined ||
              !size_of_type(type_table[m.type.unqualified()].operand)))
@@ -742,7 +786,7 @@ AnalysisResult SemanticAnalysis::increment_of(SyntaxRef n, TokenIndex at,
         m.evaluation = Constness::NotConstant;
     else if (m.evaluation != Constness::NotConstant)
         m.evaluation = Constness::Unknown;
-    m.entity = 0;
+    m.entity = {};
     IncrementKind kind = IncrementKind::PreIncrement;
     if (decrement)
         kind = IncrementKind::PreDecrement;
@@ -1031,7 +1075,7 @@ void SemanticAnalysis::address_of_glvalue(TokenIndex at, ExpressionMeaning &m)
     m.category = ValueCategory::Prvalue;
     if (m.evaluation == Constness::Constant)
         m.evaluation = Constness::Unknown;
-    m.entity = 0;
+    m.entity = {};
     m.string_literal = 0;
     m.node = expression_node(SemanticNode::Kind::Address, m, at, m.node);
 }
@@ -1052,15 +1096,16 @@ AnalysisResult SemanticAnalysis::address_of_bit_field(TokenIndex t)
  * base type": a variant member of an anonymous union or struct is at its
  * unnamed objects' offsets plus its own ([class.union.anon]/1).
  */
-uint64_t SemanticAnalysis::member_pointer_offset(EntityIndex member) const
+uint64_t SemanticAnalysis::member_pointer_offset(sema::Field member) const
 {
     uint64_t offset = entity_table[member].details().offset;
-    for (EntityIndex c = entity_table[member].enclosing;
-         c && entity_table[c].kind == Entity::Kind::ClassType &&
+    for (sema::Scope c = scope_at(entity_table[member].enclosing);
+         !c.is_global() && entity_table[c].kind == Entity::Kind::ClassType &&
          entity_table[c].details().anonymous_object &&
          entity_table[entity_table[c].details().anonymous_object]
              .nonstatic_member;) {
-        EntityIndex object = entity_table[c].details().anonymous_object;
+        const sema::Declared object =
+            declared_of(entity_table[c].details().anonymous_object);
         offset += entity_table[object].details().offset;
         c = entity_table[object].enclosing;
     }
@@ -1074,18 +1119,18 @@ uint64_t SemanticAnalysis::member_pointer_offset(EntityIndex member) const
  * designating C::m."  C is the class m is declared in, whatever class the
  * nested-name-specifier names.
  */
-AnalysisResult SemanticAnalysis::member_pointer_constant(TokenIndex t,
-                                                         EntityIndex e,
-                                                         ExpressionMeaning &m,
-                                                         EntityIndex naming)
+AnalysisResult
+SemanticAnalysis::member_pointer_constant(TokenIndex t, sema::FieldOrFunction e,
+                                          ExpressionMeaning &m,
+                                          sema::Class naming)
 {
     const Entity &x = entity_table[e];
-    EntityIndex c = x.enclosing;
+    sema::Scope c = scope_at(x.enclosing);
     /* [expr.unary.op]/3.1 with [class.union.anon]/1: a variant member of
        an anonymous union is a member of the class whose member the
        union's unnamed object is (cwg1800: &A::n has type int A::*); its
        offset is the objects' plus its own (member_pointer_offset) */
-    while (c && x.kind == Entity::Kind::Variable &&
+    while (!c.is_global() && x.kind == Entity::Kind::Variable &&
            entity_table[c].kind == Entity::Kind::ClassType &&
            entity_table[c].details().anonymous_object &&
            entity_table[entity_table[c].details().anonymous_object]
@@ -1095,7 +1140,7 @@ AnalysisResult SemanticAnalysis::member_pointer_constant(TokenIndex t,
         return not_supported_because(
             current_declaration, "expr.unary.op",
             "a pointer to a member that is neither a variable nor a function");
-    if (!c || entity_table[c].kind != Entity::Kind::ClassType ||
+    if (c.is_global() || entity_table[c].kind != Entity::Kind::ClassType ||
         (!entity_table[c].name && !entity_table[c].details().lambda &&
          /* ([dcl.typedef]/9's typedef name for linkage names it) */
          !entity_table[c].details().linkage_name))
@@ -1107,7 +1152,7 @@ AnalysisResult SemanticAnalysis::member_pointer_constant(TokenIndex t,
     /* [class.protected]/1: "When forming a pointer to member, the
        nested-name-specifier shall denote C or a class derived from C": the
        class the nested-name-specifier names stands for the object's */
-    VTRY(allowed, member_access_allowed(t, e, naming));
+    VTRY(allowed, member_access_allowed(t, declared_of(e), naming));
     if (x.bit_field)
         return address_of_bit_field(t);
     const struct Type &member = type_table[x.type.unqualified()];
@@ -1189,7 +1234,7 @@ bool SemanticAnalysis::temporary_destructor_throws(SemanticIndex x)
     if (!element_destructor(s.type, object))
         return false;
     bool throws = false;
-    class_destructible(type_table[object.unqualified()].entity, throws);
+    class_destructible(class_of(object), throws);
     return throws;
 }
 
@@ -1204,17 +1249,17 @@ bool SemanticAnalysis::defaulted_member_throws(QualifiedType t)
     if (k.kind != Type::Kind::ClassType)
         return false;
     /* each class once: a hierarchy repeats them exponentially often */
-    OwnedArray<EntityIndex> classes;
-    classes.append(k.entity);
+    OwnedArray<sema::Class> classes;
+    classes.append(class_of(k.entity));
     for (size_t i = 0; i < classes.size(); i++) {
         const Entity &x = entity_table[classes[i]];
         if (x.kind != Entity::Kind::ClassType)
             continue;
         if (x.defaulted_member_throws)
             return true;
-        OwnedArray<EntityIndex> subobjects;
+        OwnedArray<sema::Class> subobjects;
         subobject_classes(classes[i], subobjects);
-        for (EntityIndex c : subobjects)
+        for (sema::Class c : subobjects)
             if (std::find(classes.begin(), classes.end(), c) == classes.end())
                 classes.append(c);
     }
@@ -1351,8 +1396,8 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
             QualifiedType t = semantics[callee_node].type;
             if (type_table[t.unqualified()].kind == Type::Kind::Pointer)
                 t = type_table[t.unqualified()].operand;
-            const struct Type &f = type_table[t.unqualified()];
-            if (f.kind != Type::Kind::Function)
+            const Optional<sema::FunctionType> f = as_function_type(t);
+            if (!f)
                 return not_supported_because(
                     n, "expr.unary.noexcept",
                     "noexcept of a call whose callee has no function type");
@@ -1362,16 +1407,16 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
             bool nothrow =
                 callee.kind == SemanticNode::Kind::Entity &&
                 callee.as<SemanticNode::Kind::Entity>().entity() &&
-                entity_table[callee.entity_a()].gnu_flags.has(GnuFlag::Nothrow);
+                callee.declared_a().entity().gnu_flags.has(GnuFlag::Nothrow);
             /* [impl.clang] the attribute is ignored with a
                noexcept(false): whether there is one is not kept */
-            bool quiet = f.non_throwing;
+            bool quiet = f->non_throwing();
             /* [temp.inst]/15: a specialization's specification not
                instantiated yet (deferred, or one that needs itself): its
                type does not say it */
             if (callee.kind == SemanticNode::Kind::Entity &&
                 callee.as<SemanticNode::Kind::Entity>().entity() &&
-                entity_table[callee.entity_a()].exceptions.allows ==
+                callee.declared_a().entity().exceptions.allows ==
                     ExceptionSpecification::Allowance::Unknown)
                 return not_supported_because(
                     n, "expr.unary.noexcept",
@@ -1386,14 +1431,15 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
                         n, "expr.unary.noexcept",
                         "noexcept of an indirect call before C++N");
                 ExceptionSpecification::Allowance allows =
-                    entity_table[callee.entity_a()].exceptions.allows;
+                    callee.declared_a().entity().exceptions.allows;
                 if (allows == ExceptionSpecification::Allowance::Unknown)
                     return not_supported_because(
                         n, "expr.unary.noexcept",
                         "noexcept of a call whose specification is not known");
                 /* a constructor or assignment operator with none written
                    may be defaulted, its specification its subobjects' */
-                const Entity &called = entity_table[callee.entity_a()];
+                const sema::Declared called_handle = callee.declared_a();
+                const Entity &called = called_handle.entity();
                 /* (an implicitly declared assignment operator's type says
                    whether it is non-throwing: implicit_assignments) */
                 const bool implicit_assignment =
@@ -1401,9 +1447,14 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
                     !called.exceptions.written &&
                     called.details().implemented ==
                         PreprocessingOpOrPunc::Equal;
+                /* (a defaulted comparison's is its body's, made at its
+                   first use: not known before it) */
+                const bool comparison = called.operator_function &&
+                                        comparison_operator_name(called.name);
                 if (allows == ExceptionSpecification::Allowance::Implicit &&
                     !implicit_assignment &&
-                    (called.implicit || called.nonstatic_member) &&
+                    (called.implicit || called.nonstatic_member ||
+                     comparison) &&
                     !called.exceptions.written)
                     return not_supported_because(
                         n, "expr.unary.noexcept",
@@ -1420,7 +1471,7 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
             bool scalar_comparison =
                 callee.kind == SemanticNode::Kind::Entity &&
                 callee.as<SemanticNode::Kind::Entity>().entity() &&
-                entity_table[callee.entity_a()].compares_scalars;
+                callee.declared_a().entity().compares_scalars;
             if (!quiet && !scalar_comparison) {
                 throwing = true;
                 break;
@@ -1441,15 +1492,15 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
                 /* the default member initializers are the default
                    constructor's alone: a copy or move has none */
                 if (c.implicit && !built.arguments_count() &&
-                    default_initializer_pending(c.enclosing))
+                    default_initializer_pending(c.enclosing.to_class()))
                     return not_supported_because(
                         n, "except.spec",
                         "noexcept of a constructor whose default member "
                         "initializers are not complete");
                 if (c.implicit) {
                     bool known = true;
-                    if (implicit_constructor_throws(built.constructor(),
-                                                    known)) {
+                    if (implicit_constructor_throws(
+                            function_of(built.constructor()), known)) {
                         throwing = true;
                         break;
                     }
@@ -1470,7 +1521,8 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
                         n, "expr.unary.noexcept",
                         "noexcept of a constructor with no specification "
                         "written, before C++N");
-                } else if (!declared_non_throwing(built.constructor())) {
+                } else if (!function_of(built.constructor())
+                                .non_throwing_as_declared()) {
                     throwing = true;
                     break;
                 }
@@ -1489,7 +1541,8 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
             if (destroyed.destructor()) {
                 bool throws = false;
                 class_destructible(
-                    entity_table[destroyed.destructor()].enclosing, throws);
+                    entity_table[destroyed.destructor()].enclosing.to_class(),
+                    throws);
                 if (throws) {
                     throwing = true;
                     break;

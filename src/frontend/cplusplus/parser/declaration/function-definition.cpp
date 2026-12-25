@@ -58,7 +58,10 @@ void Parser::defaultable_declarator(const DeclaratorFacts &declarator,
          PreprocessingOpOrPunc::GreaterEqual,
          PreprocessingOpOrPunc::Spaceship});
     const Token &op = tokens[at_id + 1];
-    if (is_operator(op, PreprocessingOpOrPunc::Equal))
+    if (is_operator(op, PreprocessingOpOrPunc::Equal) ||
+        /* (++ and --: analysis's to reject, keeping the function) */
+        is_operator(op, PreprocessingOpOrPunc::PlusPlus) ||
+        is_operator(op, PreprocessingOpOrPunc::MinusMinus))
         return;
     for (PreprocessingOpOrPunc c : comparisons) {
         if (!is_operator(op, c))

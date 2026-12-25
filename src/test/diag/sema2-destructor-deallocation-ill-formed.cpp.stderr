@@ -1,0 +1,46 @@
+sema2-destructor-deallocation-ill-formed.cpp:5:10: error: attempt to use a deleted function [dcl.fct.def.delete]
+    4 | struct Deleted { virtual ~Deleted(); void operator delete(void *) = delete; };
+      |                                           - 'Deleted::operator delete' has been explicitly marked deleted here
+    5 | Deleted::~Deleted() {}
+      |          ^
+sema2-destructor-deallocation-ill-formed.cpp:4:43: note: 'Deleted::operator delete' has been explicitly marked deleted here
+sema2-destructor-deallocation-ill-formed.cpp:8:35: error: member 'operator delete' found in multiple base classes of different types [class.member.lookup]
+    6 | struct X { void operator delete(void *); };
+      |                 - member found by ambiguous name lookup
+    7 | struct Y { void operator delete(void *); };
+      |                 - member found by ambiguous name lookup
+    8 | struct Ambiguous : X, Y { virtual ~Ambiguous() {} };
+      |                                   ^
+sema2-destructor-deallocation-ill-formed.cpp:6:17: note: member found by ambiguous name lookup
+sema2-destructor-deallocation-ill-formed.cpp:7:17: note: member found by ambiguous name lookup
+sema2-destructor-deallocation-ill-formed.cpp:9:64: error: no suitable member 'operator delete' in 'Unsuitable' [expr.delete]
+    9 | struct Unsuitable { void operator delete(void *, int); virtual ~Unsuitable() {} };
+      |                                                                ^
+sema2-destructor-deallocation-ill-formed.cpp:11:41: error: 'operator delete' is a private member of 'Private' [class.access]
+   10 | struct Private { private: void operator delete(void *); };
+      |                                - declared private here
+   11 | struct Inaccessible : Private { virtual ~Inaccessible() {} };
+      |                                         ^
+sema2-destructor-deallocation-ill-formed.cpp:10:32: note: declared private here
+sema2-destructor-deallocation-ill-formed.cpp:13:27: error: attempt to use a deleted function [dcl.fct.def.delete]
+   12 | struct Defaulted : Private { virtual ~Defaulted() = default; };
+      |        -                             - explicitly defaulted function was implicitly deleted here
+      |        |
+      |        virtual destructor requires an unambiguous, accessible 'operator delete'
+   13 | void object() { Defaulted defaulted; }
+      |                           ^
+sema2-destructor-deallocation-ill-formed.cpp:12:38: note: explicitly defaulted function was implicitly deleted here
+sema2-destructor-deallocation-ill-formed.cpp:12:8: note: virtual destructor requires an unambiguous, accessible 'operator delete'
+sema2-destructor-deallocation-ill-formed.cpp:15:8: error: defaulting this destructor would delete it after its first declaration [dcl.fct.def.default]
+   14 | struct Later { virtual ~Later(); void operator delete(void *) = delete; };
+      |        - virtual destructor requires an unambiguous, accessible 'operator delete'
+   15 | Later::~Later() = default;
+      |        ^
+sema2-destructor-deallocation-ill-formed.cpp:14:8: note: virtual destructor requires an unambiguous, accessible 'operator delete'
+sema2-destructor-deallocation-ill-formed.cpp:17:13: error: attempt to use a deleted function [dcl.fct.def.delete]
+   17 |     virtual ~Instantiated() {}
+      |             ^
+   18 |     void operator delete(void *) = delete;
+      |          - 'Instantiated::operator delete' has been explicitly marked deleted here
+sema2-destructor-deallocation-ill-formed.cpp:18:10: note: 'Instantiated::operator delete' has been explicitly marked deleted here
+7 errors generated.

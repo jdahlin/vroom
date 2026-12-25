@@ -1,6 +1,6 @@
 # Unit tests of the code generator's internals (src/test/codegen-units): each is a host program that #includes one
 # implementation file of src/ and asserts its contract; they replace the src/scripts/vcc-*.py harnesses that compiled the
-# same text with clang.  `ctest -L unit` builds them (the fixture below) and runs them; the sanitizer presets build
+# same text with clang.  `vtest --tests -L unit` builds them (the fixture below) and runs them; the sanitizer presets build
 # them with the sanitizers.  A *mutation* test builds the program against a copy of the implementation with one
 # line changed and must fail an assertion: the contract notices the change (only the multiply recipe has one: the
 # exact-slot mutations of vcc-rec-slots.py named text that no longer exists).
@@ -28,8 +28,8 @@ function(codegen_unit name std)
     target_link_options(unit-${name} PRIVATE -Wl,--gc-sections)
   endif()
   set_target_properties(unit-${name} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${UNIT_OUT}")
-  add_test(NAME unit-${name} COMMAND unit-${name})
-  set_tests_properties(unit-${name} PROPERTIES LABELS "unit;fast;arm64;generic" FIXTURES_REQUIRED unit-tests TIMEOUT 60)
+  vcc_add_test(NAME unit-${name} COMMAND unit-${name})
+  vcc_test_properties(unit-${name} PROPERTIES LABELS "unit;fast;arm64;generic" FIXTURES_REQUIRED unit-tests TIMEOUT 60)
   set(unit_targets ${unit_targets} unit-${name} PARENT_SCOPE)
 endfunction()
 
@@ -64,8 +64,8 @@ function(codegen_unit_mutant name unit implementation std from to)
     target_link_options(unit-${name} PRIVATE -Wl,--gc-sections)
   endif()
   set_target_properties(unit-${name} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${UNIT_OUT}")
-  add_test(NAME unit-${name} COMMAND ${CMAKE_COMMAND} -DPROGRAM=$<TARGET_FILE:unit-${name}> -P ${SRC}/unit-mutant.cmake)
-  set_tests_properties(unit-${name} PROPERTIES LABELS "unit;fast;arm64;generic" FIXTURES_REQUIRED unit-tests TIMEOUT 60)
+  vcc_add_test(NAME unit-${name} COMMAND ${CMAKE_COMMAND} -DPROGRAM=$<TARGET_FILE:unit-${name}> -P ${SRC}/unit-mutant.cmake)
+  vcc_test_properties(unit-${name} PROPERTIES LABELS "unit;fast;arm64;generic" FIXTURES_REQUIRED unit-tests TIMEOUT 60)
   set(unit_targets ${unit_targets} unit-${name} PARENT_SCOPE)
 endfunction()
 
@@ -94,7 +94,7 @@ set(implementation_include "codegen/opt/mulconst.cpp")
 codegen_unit_mutant(rec-mulconst-mutant rec-mulconst codegen/opt/mulconst.cpp 23 "case[ \t\r\n]+3[ \t\r\n]*:[ \t\r\n]*return[ \t\r\n]+1[ \t\r\n]*;" "case 3: return 2;")
 
 # The unit tests of src/common and src/port (src/test/common/*-test.c, C++ in a .c file): each includes the headers it
-# tests and returns the number of failed CHECKs; linked with common/fail.cpp, constant-arithmetic.cpp and
+# tests and returns the number of failed CHECKs; linked with common/fail.cpp, constant-arithmetic.cpp, itanium-demangle.cpp and
 # port/reserve.cpp, under ASan and UBSan unless the test says "common-test: no-sanitize" (port/reserve.h maps where the
 # sanitizers' shadow memory is).  They replace src/scripts/common-test.py.
 set(unit_port_files "")
@@ -111,7 +111,7 @@ foreach(source ${common_tests})
   endif()
   set_source_files_properties(${source} PROPERTIES LANGUAGE CXX)
   add_executable(unit-common-${stem} EXCLUDE_FROM_ALL ${source} ${SRC}/common/fail.cpp ${SRC}/common/constant-arithmetic.cpp
-                 ${SRC}/port/reserve.cpp ${unit_port_files})
+                 ${SRC}/common/itanium-demangle.cpp ${SRC}/port/reserve.cpp ${unit_port_files})
   target_include_directories(unit-common-${stem} PRIVATE ${SRC}/include ${SRC}/include/host-${host_layer} ${SRC}/test/common)
   if(MSVC)
     target_compile_options(unit-common-${stem} PRIVATE ${cxx_dialect} ${vcc_fast})
@@ -124,8 +124,8 @@ foreach(source ${common_tests})
     target_link_options(unit-common-${stem} PRIVATE -pthread ${sanitize})
   endif()
   set_target_properties(unit-common-${stem} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${UNIT_OUT}")
-  add_test(NAME unit-common-${stem} COMMAND unit-common-${stem})
-  set_tests_properties(unit-common-${stem} PROPERTIES LABELS "unit;fast;arm64;generic;x86" FIXTURES_REQUIRED unit-tests TIMEOUT 120
+  vcc_add_test(NAME unit-common-${stem} COMMAND unit-common-${stem})
+  vcc_test_properties(unit-common-${stem} PROPERTIES LABELS "unit;fast;arm64;generic;x86" FIXTURES_REQUIRED unit-tests TIMEOUT 120
     ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0;UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1")
   set(unit_targets ${unit_targets} unit-common-${stem})
 endforeach()
@@ -142,10 +142,10 @@ else()
   target_link_options(unit-thread-test PRIVATE -pthread)
 endif()
 set_target_properties(unit-thread-test PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${UNIT_OUT}")
-add_test(NAME unit-thread-test COMMAND unit-thread-test)
-set_tests_properties(unit-thread-test PROPERTIES LABELS "unit;fast;arm64;generic;x86" FIXTURES_REQUIRED unit-tests TIMEOUT 60)
+vcc_add_test(NAME unit-thread-test COMMAND unit-thread-test)
+vcc_test_properties(unit-thread-test PROPERTIES LABELS "unit;fast;arm64;generic;x86" FIXTURES_REQUIRED unit-tests TIMEOUT 60)
 set(unit_targets ${unit_targets} unit-thread-test)
 
 add_custom_target(unit-tests DEPENDS ${unit_targets})
-add_test(NAME unit-tests-build COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --target unit-tests)
-set_tests_properties(unit-tests-build PROPERTIES FIXTURES_SETUP unit-tests LABELS "unit;arm64;generic" TIMEOUT 1800)
+vcc_add_test(NAME unit-tests-build COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --target unit-tests)
+vcc_test_properties(unit-tests-build PROPERTIES FIXTURES_SETUP unit-tests LABELS "unit;arm64;generic" TIMEOUT 1800)

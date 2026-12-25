@@ -12,6 +12,7 @@
  * Compiled in process (driver::job_run); expressions are regex.h's.
  */
 #include "check.h"
+#include "collector.h"
 #include "regex.h"
 #include <array>
 #include <stdio.h>
@@ -47,9 +48,12 @@ bool word_start(char c)
            (c >= '0' && c <= '9');
 }
 
-/* `name:` at the start of a line: the length of name, else 0 */
+/* `name:` at the start of a line: the length of name, else 0 (and for a
+   block's label, which is LBB1_2 on Apple's targets, .LBB1_2 elsewhere) */
 size_t label_length(const char *line)
 {
+    if (!strncmp(line, "LBB", 3))
+        return 0;
     size_t n = 0;
     while (word_start(line[n]))
         n++;
@@ -164,10 +168,15 @@ void note(Array<char *> *problems, const char *file, const char *kind,
     (void)file;
 }
 
-char *judge_file(void *context, int index);
+Host suite_host;
+FixtureRef<ShapeContext> workspace;
 
-CheckCases asm_cases;
-ShapeContext asm_context;
+const char *workspace_up(FixtureFrame &, ShapeContext &c)
+{
+    c.root = text_dup(suite_host.source_root);
+    c.directory = text_format("%s/src/test/asm-shape", suite_host.source_root);
+    return nullptr;
+}
 
 /* one pass over the lines `* KIND: name: pattern` of the given kinds */
 void line_checks(const char *text, const char *const *kinds, int kind_count,
@@ -190,7 +199,12 @@ void line_checks(const char *text, const char *const *kinds, int kind_count,
                     size_t name_length = 0;
                     while (word_start(rest[name_length]))
                         name_length++;
-                    if (colon && colon == rest + name_length && name_length) {
+                    if (!colon || colon != rest + name_length || !name_length)
+                        problems->add() = text_format(
+                            "%s: %s: not `function: pattern`, so nothing is "
+                            "checked",
+                            kinds[k], rest);
+                    else {
                         *colon = 0;
                         char *pattern = colon + 2;
                         const char *kind = kinds[k];
@@ -263,10 +277,10 @@ void line_checks(const char *text, const char *const *kinds, int kind_count,
     }
 }
 
-char *judge_file(void *context, int index)
+char *judge_file(void *, const Instance &instance)
 {
-    auto *s = static_cast<ShapeContext *>(context);
-    const char *name = asm_cases.names[index];
+    const ShapeContext *s = &instance.get(workspace);
+    const char *name = instance.test;
     char *path = text_format("%s/%s", s->directory, name);
     size_t length = 0;
     char *text = file_text(path, &length);
@@ -340,21 +354,32 @@ char *judge_file(void *context, int index)
 
 int run_asm(const Host &h, const Options &o)
 {
-    asm_cases.suite = "asm-shape";
-    asm_context.root = text_dup(h.source_root);
-    asm_context.directory = text_format("%s/src/test/asm-shape", h.source_root);
+    suite_host = h;
+    Collector collector;
+    workspace = collector.fixtures().add<ShapeContext, workspace_up>(
+        "workspace", FixtureSuite);
+    char *directory = text_format("%s/src/test/asm-shape", h.source_root);
     const std::array<const char *, 2> suffixes = {".c", ".cpp"};
-    files_below(asm_context.directory, suffixes.data(), 2, &asm_cases.names);
-    if (!h.intrinsics_include) /* (the intrinsics headers are clang's, not ours) */
-        cases_drop_needing(&asm_cases, asm_context.directory, "mmintrin.h>");
-    asm_cases.judge = judge_file;
-    asm_cases.context = &asm_context;
-    return check_run(&asm_cases, o);
+    Array<char *> files;
+    files_below(directory, suffixes.data(), 2, &files);
+    for (char *file : files) {
+        size_t length = 0;
+        char *text = file_text(text_format("%s/%s", directory, file), &length);
+        /* (the intrinsics headers are clang's, not ours) */
+        if (!h.intrinsics_include && text && strstr(text, "mmintrin.h>"))
+            collector.drop(
+                text_format("%s: needs mmintrin.h>, not on this host", file));
+        else
+            collector.test(file).uses({workspace});
+    }
+    return collector_run("asm-shape", collector, judge_file, nullptr, o, false);
 }
 
-Suite asm_suite = {.name = "asm-shape",
-                   .about = "C in, assembly checked (src/test/asm-shape)",
-                   .run = run_asm};
+Suite asm_suite = {
+    .name = "asm-shape",
+    .covers = "src/arch/a64 src/arch/x64 src/codegen src/test/asm-shape",
+    .about = "C in, assembly checked (src/test/asm-shape)",
+    .run = run_asm};
 SuiteRegistration asm_registration(&asm_suite);
 
 } // namespace

@@ -24,29 +24,52 @@
 namespace cplusplus
 {
 
-bool SemanticAnalysis::declared_non_throwing(EntityIndex f) const
+bool sema::Function::non_throwing_as_declared() const
 {
-    const Entity &x = entity_table[f];
-    if (tokens.files.behavior.has(
+    const SemanticAnalysis &analysis = current_analysis();
+    const Entity &x = analysis.entity_table[id];
+    if (analysis.tokens.files.behavior.has(
             LanguageFeature::ExceptionSpecificationInType))
-        return type_table[x.type.unqualified()].non_throwing;
+        return analysis.type_table[x.type.unqualified()].non_throwing;
     return x.exceptions.allows == ExceptionSpecification::Allowance::None;
+}
+
+/* whether a parenthesized list of arguments would initialize an array
+   element of aggregate c from an array */
+bool SemanticAnalysis::array_from_array(
+    sema::Class c, const OwnedArray<ExpressionMeaning> &arguments) const
+{
+    size_t i = 0;
+    for (sema::Base base : c.bases()) {
+        (void)base;
+        i++;
+    }
+    for (sema::Field field : c.data_members()) {
+        if (field.unnamed_bit_field())
+            continue;
+        if (i >= arguments.size())
+            break;
+        if (as_array_type(field.type()) && as_array_type(arguments[i].type))
+            return true;
+        i++;
+    }
+    return false;
 }
 
 /* [class.dtor]: whether an object of class c can be destroyed: its
    destructor is neither deleted nor inaccessible here; throws is set when
    the destructor can throw ([except.spec]) */
-bool SemanticAnalysis::class_destructible(EntityIndex c, bool &throws) const
+bool SemanticAnalysis::class_destructible(sema::Class c, bool &throws) const
 {
-    EntityIndex f = destructor_of(c);
-    throws |= f && !declared_non_throwing(f);
+    Optional<sema::Function> f = destructor_of(c);
+    throws |= f && !function_of(index_of(f)).non_throwing_as_declared();
     return !temporary_destructor_unusable(c);
 }
 
 /* [except.spec]/7: whether the default member initializer of member e can
    throw, as default_member_initializer found it when the constructor that
    uses it was defined; false when it was not analysed or has no rule */
-bool SemanticAnalysis::default_initializer_throws(EntityIndex e, bool &throws)
+bool SemanticAnalysis::default_initializer_throws(sema::Field e, bool &throws)
 {
     switch (entity_table[e].details().initializer_throws) {
     case EntityDetails::InitializerException::CannotThrow:
@@ -64,37 +87,40 @@ bool SemanticAnalysis::default_initializer_throws(EntityIndex e, bool &throws)
    (default, or copy: one parameter) can throw, one of its subobjects'
    constructors it calls being potentially-throwing; known is false when a
    default member initializer or an overload would have to be analysed */
-bool SemanticAnalysis::implicit_constructor_throws(EntityIndex f, bool &known)
+bool SemanticAnalysis::implicit_constructor_throws(sema::Function f,
+                                                   bool &known)
 {
-    EntityIndex c = entity_table[f].enclosing;
+    const sema::Class c = entity_table[f].enclosing.to_class();
     const Entity &x = entity_table[f];
     const bool copies = !x.details().inherited_constructor &&
                         type_table[x.type.unqualified()].parameter_count != 0;
     if (x.exceptions.written || copies)
-        return !declared_non_throwing(f);
+        return !function_of(f).non_throwing_as_declared();
     /* [except.spec]/8: an inheriting constructor invokes the inherited one
        and default-initializes the other subobjects */
-    EntityIndex from;
-    if (EntityIndex inherited = x.details().inherited_constructor) {
-        bool throws = !declared_non_throwing(inherited);
-        if (entity_table[inherited].implicit)
-            throws = implicit_constructor_throws(inherited, known);
+    Optional<sema::Field> from;
+    if (Optional<sema::Function> inherited =
+            function_or_none(x.details().inherited_constructor)) {
+        const sema::Function ctor = inherited.value();
+        bool throws = !function_of(ctor).non_throwing_as_declared();
+        if (entity_table[ctor].implicit)
+            throws = implicit_constructor_throws(ctor, known);
         if (throws || !known)
             return throws;
-        for (EntityIndex b : bases_of(c))
-            if (element_class(entity_table[b].type) ==
-                entity_table[inherited].enclosing)
-                from = b;
+        for (sema::Base b : c.bases())
+            if (scope_of(element_class(b.type())) ==
+                entity_table[ctor].enclosing)
+                from = field_or_none(b);
     }
     if (!entity_table[f].definition)
         analyse_postponed_body(f);
     const uint32_t first = entity_table[c].first_member;
     const uint32_t count = entity_table[c].member_count;
-    for (EntityIndex e : class_members.run(first, count)) {
+    for (sema::Field e : class_members.run(first, count)) {
         if (!entity_table[e].details().default_initializer)
             continue;
         bool throws = false;
-        known = default_initializer_throws(e, throws);
+        known = default_initializer_throws(field_of(e), throws);
         if (throws || !known)
             return throws;
     }
@@ -105,13 +131,13 @@ bool SemanticAnalysis::implicit_constructor_throws(EntityIndex f, bool &known)
 
 /* whether class c has a default member initializer and is a member of a
    class whose definition is not complete */
-bool SemanticAnalysis::default_initializer_pending(EntityIndex c) const
+bool SemanticAnalysis::default_initializer_pending(sema::Class c) const
 {
-    Optional<sema::Class> cls = as_class(c);
+    Optional<sema::Class> cls = c.if_declared();
     if (!cls)
         return false;
     bool has = false;
-    for (EntityIndex member : cls->members()) {
+    for (sema::Field member : cls->members()) {
         if (entity_table[member].details().default_initializer) {
             has = true;
             break;
@@ -119,9 +145,8 @@ bool SemanticAnalysis::default_initializer_pending(EntityIndex c) const
     }
     if (!has)
         return false;
-    for (EntityIndex e = entity_table[c].enclosing; e;
-         e = entity_table[e].enclosing) {
-        Optional<sema::Class> enc = as_class(e);
+    for (sema::Scope e = c.enclosing(); !e.is_global(); e = e.parent()) {
+        Optional<sema::Class> enc = e.as_class();
         if (!enc)
             break;
         if (!enc->complete())
@@ -132,13 +157,13 @@ bool SemanticAnalysis::default_initializer_pending(EntityIndex c) const
 
 /* whether the argument's class is class c or derives from it */
 bool SemanticAnalysis::same_or_derived_class(const ExpressionMeaning &a,
-                                             EntityIndex c)
+                                             sema::Class c)
 {
     const struct Type &k = type_table[a.type.unqualified()];
     if (k.kind != Type::Kind::ClassType)
         return false;
     bool ambiguous = false;
-    return k.entity == c || base_step(k.entity, c, ambiguous);
+    return k.entity == c || base_step(class_or_none(a.type), c, ambiguous);
 }
 
 /* [temp.deduct]/8's way: the initialization of type from a, whose failure
@@ -205,23 +230,25 @@ SemanticAnalysis::constructible_types(SyntaxRef n, QualifiedType t,
         arguments.append(declval_meaning(type));
     bool is_class = k.kind == Type::Kind::ClassType;
     Optional<sema::Class> cls = as_class(t);
-    EntityIndex c = 0;
+    if (is_class && !cls)
+        return not_supported_because(
+            n, "dcl.init",
+            "a constructibility trait of a class that has no size");
     if (cls) {
-        c = cls->index();
         /* [meta.unary.prop]/1: a member class deferred while an argument
            of its specialization is being defined (CRTP: llvm's
            PostOrderTraversalBase<D>::StackEntry in a SmallVector) is
            defined here */
-        complete_for_trait(c);
+        complete_for_trait(*cls);
         /* [temp.inst]/2: one that waits for the class being defined is
            required complete here (libc++'s allocator of a container's
            element) */
-        uint32_t record = entity_table[c].instantiation.number();
+        uint32_t record = entity_table[*cls].instantiation.number();
         if (record && !cls->defined() && !cls->complete() &&
             !instantiations[InstantiationRef::from_number(record)].defining &&
             instantiations[InstantiationRef::from_number(record)]
-                    .specialization == c) {
-            EntityIndex done = c;
+                    .specialization == *cls) {
+            Optional<sema::Declared> done = declared_or_none(*cls);
             VTRY(defined, define_class_outside(n, record - 1, done));
         }
         if (!cls->complete())
@@ -229,17 +256,17 @@ SemanticAnalysis::constructible_types(SyntaxRef n, QualifiedType t,
                 n, "dcl.init",
                 "a constructibility trait of a class that has no size");
         bool throws = false;
-        if (!class_destructible(c, throws))
+        if (!class_destructible(*cls, throws))
             return AnalysisResult::WellFormed;
         /* [impl.clang] the variable's destruction counts too */
         if ((throws && nothrow) ||
-            (asked == ConstructionTrait::Trivial && destroys(c)))
+            (asked == ConstructionTrait::Trivial && destroys(*cls)))
             return AnalysisResult::WellFormed;
         /* [class.mem]/6: a default member initializer is a complete-class
            context of the outermost enclosing class: while that class is
            being defined, the nested class cannot be default-constructed
            (clang: it is not constructible yet) */
-        if (!count && default_initializer_pending(c))
+        if (!count && default_initializer_pending(*cls))
             return AnalysisResult::WellFormed;
         /* [dcl.init]/17.6.2.2: an aggregate is initialized from a
            parenthesized list since C++20 only (P0960R3), where nothing
@@ -247,6 +274,10 @@ SemanticAnalysis::constructible_types(SyntaxRef n, QualifiedType t,
         if (cls->aggregate() && count &&
             (count != 1 || !is_class_type(arguments[0].type))) {
             if (tokens.files.behavior.edition < StandardEdition::Cplusplus20)
+                return AnalysisResult::WellFormed;
+            /* [dcl.init]/17.5: an array is not initialized by an
+               expression (a declval is no string literal) */
+            if (array_from_array(cls.value(), arguments))
                 return AnalysisResult::WellFormed;
             InitializedValue made;
             bool ok = false;
@@ -283,7 +314,7 @@ SemanticAnalysis::constructible_types(SyntaxRef n, QualifiedType t,
         r = with_value(unrelated_access_context, true, [&]() {
             return try_unevaluated(
                 [&]() {
-                    return class_direct_initialization(n, c, arguments, m);
+                    return class_direct_initialization(n, *cls, arguments, m);
                 },
                 ok);
         });

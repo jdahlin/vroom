@@ -1,0 +1,30 @@
+sema2-friend-dependent.cpp:16:47: error: 'key' is a private member of 'Room' [class.access]
+   16 |     static int out(Room<Other> &r) { return r.key; }
+      |                                               ^
+sema2-friend-dependent.cpp:10:9: note: implicitly declared private here
+   10 |     int key = 1;
+      |         ^
+sema2-friend-dependent.cpp:27:36: error: 'key' is a private member of 'Safe' [class.access]
+   23 |     int key = 2;
+      |         - implicitly declared private here
+  ...
+   27 | int crack(Safe<int> &s) { return s.key; }
+      |                                    ^
+sema2-friend-dependent.cpp:23:9: note: implicitly declared private here
+sema2-friend-dependent.cpp:39:71: error: 'key' is a private member of 'Locked' [class.access]
+   35 |     int key = 3;
+      |         - implicitly declared private here
+  ...
+   39 | int Opener::force(void *p) { return static_cast<Locked<Opener> *>(p)->key; }
+      |                                                                       ^
+sema2-friend-dependent.cpp:35:9: note: implicitly declared private here
+sema2-friend-dependent.cpp:50:17: error: redefinition of a function [basic.def.odr]
+   50 |     friend void same() {}
+      |                 ^
+sema2-friend-dependent.cpp:55:5: error: no matching function for call to 'only' [over.match.viable]
+   55 |     only(Picky<int>(), 'c');
+      |     ^
+sema2-friend-dependent.cpp:58:34: error: use of undeclared identifier 'greet' [basic.lookup.unqual]
+   58 |     void (*named)(Room<Guest>) = greet;
+      |                                  ^
+6 errors generated.

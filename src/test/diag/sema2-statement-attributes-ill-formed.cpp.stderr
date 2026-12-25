@@ -1,0 +1,10 @@
+sema2-statement-attributes-ill-formed.cpp:6:7: error: fallthrough annotation is outside switch statement [dcl.attr.fallthrough]
+    6 |     [[fallthrough]];
+      |       ^
+sema2-statement-attributes-ill-formed.cpp:12:11: error: 'fallthrough' attribute only applies to empty statements [dcl.attr.fallthrough]
+   12 |         [[fallthrough]] a = 2;
+      |           ^
+sema2-statement-attributes-ill-formed.cpp:19:20: error: fallthrough annotation is outside switch statement [dcl.attr.fallthrough]
+   19 |     __attribute__((fallthrough));
+      |                    ^
+3 errors generated.

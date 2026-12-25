@@ -46,7 +46,8 @@ static void sym_header_coff(CodegenContext *e, common::Tbuf *b, uint32_t s,
        variable): a COMDAT of its own that any copy of satisfies, as MSVC's
        and clang's COFF objects (a weak external would have each object
        name its own default, which link.exe refuses) */
-    bool linkonce = global && (y.flags & cc::AstSymbolFlagWeak) && !a->section;
+    bool linkonce =
+        global && (y.flags & cc::AstSymbolFlagComdat) && !a->section;
 
     if (fn) {
         common::vtext_string_append(b, "\t.def\t");
@@ -108,6 +109,18 @@ static void sym_header_coff(CodegenContext *e, common::Tbuf *b, uint32_t s,
     }
 }
 
+/* the end of a .section directive: s's COMDAT group, its own or the one it
+   is given (ast_builder_symbol_comdat) */
+static void comdat_signature_append(cc::Context *c, common::Tbuf *b, uint32_t s)
+{
+    const Attrs *a = codegen_symbol_attributes(c, s);
+    if (a->comdat)
+        common::vtext_string_append(b, c->strs[a->comdat - 1].s);
+    else
+        codegen_symbol_name_append(c, b, s);
+    common::vtext_string_append(b, ",comdat\n");
+}
+
 /*
  * ELF, C++ vague linkage: the section clang writes, named by the symbol, in a COMDAT group whose
  * signature is the symbol (the linker keeps one TU's copy).  defsec is the directive the object
@@ -133,19 +146,39 @@ static void sym_section_comdat(cc::Context *c, common::Tbuf *b, uint32_t s,
         type = flags + flags_length + 2;
         type_length = strcspn(type, "\n");
     }
+    /* (the name of the section is quoted as a whole when the symbol's is: an
+       assembler ends it at a quote inside it) */
+    std::array<char, 32> prefix{};
+    VCHECK(base_length + 2 <= prefix.size());
+    memcpy(prefix.data(), base, base_length);
+    prefix[base_length] = '.';
     common::vtext_string_append(b, "\t.section\t");
-    common::vtext_format_append(b, "%.*s.", static_cast<int>(base_length),
-                                base);
-    codegen_symbol_name_append(c, b, s);
+    codegen_symbol_name_append(c, b, s, prefix.data());
     common::vtext_format_append(b, ",\"%.*sG\",%.*s,",
                                 static_cast<int>(flags_length), flags,
                                 static_cast<int>(type_length), type);
-    const Attrs *a = codegen_symbol_attributes(c, s);
-    if (a->comdat)
-        common::vtext_string_append(b, c->strs[a->comdat - 1].s);
-    else
-        codegen_symbol_name_append(c, b, s);
-    common::vtext_string_append(b, ",comdat\n");
+    comdat_signature_append(c, b, s);
+}
+
+/* whether `name` is `base` or base.SUFFIX */
+static bool section_name_is_of(const char *name, const char *base)
+{
+    size_t n = strlen(base);
+    return !strncmp(name, base, n) && (!name[n] || name[n] == '.');
+}
+
+/* the flag R put first in the flags of the .section directive written from
+   `directive` on, which end the first `,"` after the name */
+static void section_retain(common::Tbuf *b, size_t directive)
+{
+    size_t at = directive;
+    while (at + 1 < b->n && !(b->p[at] == ',' && b->p[at + 1] == '"'))
+        at++;
+    if (at + 1 >= b->n)
+        return;
+    common::vtext_char_append(b, 0);
+    memmove(b->p + at + 3, b->p + at + 2, b->n - at - 3);
+    b->p[at + 2] = 'R';
 }
 
 VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Tbuf *b,
@@ -157,11 +190,19 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Tbuf *b,
     const Attrs *a = codegen_symbol_attributes(c, s);
     bool global = y.storage != cc::AstStorageStatic && !y.local && y.name_id;
     size_t h = codegen_item_open(e, CodegenItemText);
+    /* (a local symbol's: the one it is given alone) */
+    bool grouped =
+        !CODEGEN_IS_DARWIN(c) &&
+        ((global && (y.flags & cc::AstSymbolFlagComdat)) || a->comdat);
+    /* [ext:gnu_attributes] retain: a section of its own that --gc-sections
+       keeps, as clang */
+    bool retained = !CODEGEN_IS_WIN64(c) && !CODEGEN_IS_DARWIN(c) &&
+                    (a->flags & CcAttributeFlagRetain);
+    size_t directive = b->n;
 
     if (CODEGEN_IS_WIN64(c)) {
         sym_header_coff(e, b, s, fn, defsec);
-    } else if (global && (y.flags & cc::AstSymbolFlagComdat) && !a->section &&
-               !CODEGEN_IS_DARWIN(c)) {
+    } else if (grouped && !a->section) {
         sym_section_comdat(c, b, s, defsec);
     } else if (a->section) {
         const char *sn = c->strs[a->section - 1].s;
@@ -169,20 +210,35 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Tbuf *b,
 
         common::vtext_string_append(b, "\t.section\t\"");
         common::vtext_string_append(b, sn);
-        const char *selected = nullptr;
-        if (fn) {
-            selected = "\",\"ax\",@progbits\n";
-        } else if (bss) {
-            selected = "\",\"aw\",@nobits\n";
-        } else if ((AST_QUALIFIED_TYPE_QUALIFIERS(y.type) &
-                    cc::AstQualifierConst) &&
-                   !strncmp(sn, ".rodata", 7)) {
-            selected = "\",\"a\",@progbits\n";
+        const char *flags = "aw";
+        if (fn)
+            flags = "ax";
+        else if (!bss &&
+                 (AST_QUALIFIED_TYPE_QUALIFIERS(y.type) &
+                  cc::AstQualifierConst) &&
+                 !strncmp(sn, ".rodata", 7))
+            flags = "a";
+        const char *type = "@progbits";
+        if (bss && !fn)
+            type = "@nobits";
+        else if (!fn && section_name_is_of(sn, ".init_array"))
+            type = "@init_array";
+        else if (!fn && section_name_is_of(sn, ".fini_array"))
+            type = "@fini_array";
+        else if (!fn && section_name_is_of(sn, ".preinit_array"))
+            type = "@preinit_array";
+        const char *group = "";
+        if (grouped)
+            group = "G";
+        common::vtext_format_append(b, R"(","%s%s",%s)", flags, group, type);
+        if (grouped) {
+            common::vtext_char_append(b, ',');
+            comdat_signature_append(c, b, s);
         } else {
-            selected = "\",\"aw\",@progbits\n";
+            common::vtext_char_append(b, '\n');
         }
-        common::vtext_string_append(b, selected);
-    } else if (!CODEGEN_IS_DARWIN(c) && (c->o->sections & (fn ? 1 : 2))) {
+    } else if (!CODEGEN_IS_DARWIN(c) &&
+               (retained || (c->o->sections & (fn ? 1 : 2)))) {
         /* -ffunction-sections / -fdata-sections: .text.NAME etc., as clang */
         static const struct {
             const char *def, *base, *rest;
@@ -219,8 +275,7 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Tbuf *b,
         }
         if (base) {
             common::vtext_string_append(b, "\t.section\t");
-            common::vtext_string_append(b, base);
-            codegen_symbol_name_append(c, b, s);
+            codegen_symbol_name_append(c, b, s, base);
             common::vtext_string_append(b, rest);
         } else {
             common::vtext_string_append(b, defsec);
@@ -228,6 +283,8 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Tbuf *b,
     } else {
         common::vtext_string_append(b, defsec);
     }
+    if (retained)
+        section_retain(b, directive);
     if (h != SIZE_MAX && !(fn && CODEGEN_IS_X64(c) && c->o->pfe_m) &&
         !CODEGEN_IS_WIN64(
             c)) { /* (COFF: text for codegen_clock_seconds, WIN5) */
@@ -255,7 +312,11 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Tbuf *b,
     }
     if (global) {
         const char *selected_2 = nullptr;
-        if ((y.flags & cc::AstSymbolFlagWeak) && !CODEGEN_IS_WIN64(c)) {
+        /* [ext:gnu_attributes] weak: on COFF a weak external, which a
+           definition of another object replaces; vague linkage there is a
+           COMDAT of external symbols (sym_header_coff) */
+        if ((y.flags & cc::AstSymbolFlagWeak) &&
+            !(CODEGEN_IS_WIN64(c) && (y.flags & cc::AstSymbolFlagComdat))) {
             selected_2 = "\t.weak\t";
         } else {
             selected_2 = "\t.globl\t";
@@ -386,13 +447,17 @@ VPRIV void codegen_constructor_entry_append(cc::Context *c, common::Tbuf *b,
         common::vtext_char_append(b, '.');
         common::vtext_unsigned_append(b, a->prio);
     }
-    const char *selected_3 = nullptr;
-    if (fini) {
-        selected_3 = ",\"aw\",@fini_array\n\t.p2align\t3\n";
+    const char *type = "@init_array";
+    if (fini)
+        type = "@fini_array";
+    if (a && a->comdat) {
+        /* (kept or dropped with the function) */
+        common::vtext_format_append(b, ",\"awG\",%s,", type);
+        comdat_signature_append(c, b, s);
     } else {
-        selected_3 = ",\"aw\",@init_array\n\t.p2align\t3\n";
+        common::vtext_format_append(b, ",\"aw\",%s\n", type);
     }
-    common::vtext_string_append(b, selected_3);
+    common::vtext_string_append(b, "\t.p2align\t3\n");
     common::vtext_string_append(b,
                                 CODEGEN_IS_X64(c) ? "\t.quad\t" : "\t.xword\t");
     codegen_symbol_name_append(c, b, s);

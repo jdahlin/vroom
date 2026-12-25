@@ -1,0 +1,194 @@
+sema2-recovery-expression.cpp:21:5: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   21 |     REFUSED + REFUSED;
+      |     ^
+sema2-recovery-expression.cpp:21:15: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   21 |     REFUSED + REFUSED;
+      |               ^
+sema2-recovery-expression.cpp:22:5: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   22 |     REFUSED && REFUSED;
+      |     ^
+sema2-recovery-expression.cpp:22:16: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   22 |     REFUSED && REFUSED;
+      |                ^
+sema2-recovery-expression.cpp:23:5: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   23 |     REFUSED, REFUSED;
+      |     ^
+sema2-recovery-expression.cpp:23:14: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   23 |     REFUSED, REFUSED;
+      |              ^
+sema2-recovery-expression.cpp:24:9: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   24 |     x = REFUSED + undeclared_one;
+      |         ^
+sema2-recovery-expression.cpp:24:19: error: use of undeclared identifier 'undeclared_one' [basic.lookup.unqual]
+   24 |     x = REFUSED + undeclared_one;
+      |                   ^
+sema2-recovery-expression.cpp:25:5: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   25 |     REFUSED += REFUSED;
+      |     ^
+sema2-recovery-expression.cpp:25:16: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   25 |     REFUSED += REFUSED;
+      |                ^
+sema2-recovery-expression.cpp:26:9: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   26 |     c ? REFUSED : REFUSED;
+      |         ^
+sema2-recovery-expression.cpp:26:19: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   26 |     c ? REFUSED : REFUSED;
+      |                   ^
+sema2-recovery-expression.cpp:27:7: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   27 |     p[REFUSED] = REFUSED;
+      |       ^
+sema2-recovery-expression.cpp:27:18: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   27 |     p[REFUSED] = REFUSED;
+      |                  ^
+sema2-recovery-expression.cpp:34:7: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   34 |     f(REFUSED, REFUSED, REFUSED);
+      |       ^
+sema2-recovery-expression.cpp:34:16: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   34 |     f(REFUSED, REFUSED, REFUSED);
+      |                ^
+sema2-recovery-expression.cpp:34:25: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   34 |     f(REFUSED, REFUSED, REFUSED);
+      |                         ^
+sema2-recovery-expression.cpp:35:25: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   35 |     undeclared_function(REFUSED, REFUSED);
+      |                         ^
+sema2-recovery-expression.cpp:35:34: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   35 |     undeclared_function(REFUSED, REFUSED);
+      |                                  ^
+sema2-recovery-expression.cpp:36:7: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   36 |     P(REFUSED, REFUSED);
+      |       ^
+sema2-recovery-expression.cpp:36:16: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   36 |     P(REFUSED, REFUSED);
+      |                ^
+sema2-recovery-expression.cpp:37:11: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   37 |     new P(REFUSED, REFUSED);
+      |           ^
+sema2-recovery-expression.cpp:37:20: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   37 |     new P(REFUSED, REFUSED);
+      |                    ^
+sema2-recovery-expression.cpp:38:10: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   38 |     new (REFUSED) int(REFUSED);
+      |          ^
+sema2-recovery-expression.cpp:38:23: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   38 |     new (REFUSED) int(REFUSED);
+      |                       ^
+sema2-recovery-expression.cpp:43:16: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   43 |     int a[] = {REFUSED, REFUSED, REFUSED};
+      |                ^
+sema2-recovery-expression.cpp:43:25: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   43 |     int a[] = {REFUSED, REFUSED, REFUSED};
+      |                         ^
+sema2-recovery-expression.cpp:43:34: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   43 |     int a[] = {REFUSED, REFUSED, REFUSED};
+      |                                  ^
+sema2-recovery-expression.cpp:44:9: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   44 |     Q q{REFUSED, REFUSED, REFUSED};
+      |         ^
+sema2-recovery-expression.cpp:44:18: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   44 |     Q q{REFUSED, REFUSED, REFUSED};
+      |                  ^
+sema2-recovery-expression.cpp:44:27: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   44 |     Q q{REFUSED, REFUSED, REFUSED};
+      |                           ^
+sema2-recovery-expression.cpp:50:36: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   50 |     typedef float A __attribute__((matrix_type(2, 2)));
+      |                                    ^
+sema2-recovery-expression.cpp:51:8: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   51 |     (A)REFUSED;
+      |        ^
+sema2-recovery-expression.cpp:52:20: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   52 |     static_cast<A>(REFUSED);
+      |                    ^
+sema2-recovery-expression.cpp:53:7: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   53 |     A{REFUSED};
+      |       ^
+sema2-recovery-expression.cpp:54:7: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   54 |     A(REFUSED, REFUSED);
+      |       ^
+sema2-recovery-expression.cpp:54:16: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   54 |     A(REFUSED, REFUSED);
+      |                ^
+sema2-recovery-expression.cpp:63:21: error: constant expression evaluates to 1000 which cannot be narrowed to type 'char' [-Wc++11-narrowing]
+   63 |     char array[] = {1000, 2000};
+      |                     ^ insert an explicit cast to silence this issue
+sema2-recovery-expression.cpp:63:21: note: insert an explicit cast to silence this issue
+sema2-recovery-expression.cpp:63:21: warning: implicit conversion from 'int' to 'char' changes value from 1000 to 232 [-Wconstant-conversion]
+   63 |     char array[] = {1000, 2000};
+      |                     ^
+sema2-recovery-expression.cpp:63:27: error: constant expression evaluates to 2000 which cannot be narrowed to type 'char' [-Wc++11-narrowing]
+   63 |     char array[] = {1000, 2000};
+      |                           ^ insert an explicit cast to silence this issue
+sema2-recovery-expression.cpp:63:27: note: insert an explicit cast to silence this issue
+sema2-recovery-expression.cpp:63:27: warning: implicit conversion from 'int' to 'char' changes value from 2000 to 208 [-Wconstant-conversion]
+   63 |     char array[] = {1000, 2000};
+      |                           ^
+sema2-recovery-expression.cpp:64:9: error: constant expression evaluates to 1000 which cannot be narrowed to type 'char' [-Wc++11-narrowing]
+   64 |     N n{1000, 2000};
+      |         ^ insert an explicit cast to silence this issue
+sema2-recovery-expression.cpp:64:9: note: insert an explicit cast to silence this issue
+sema2-recovery-expression.cpp:64:9: warning: implicit conversion from 'int' to 'char' changes value from 1000 to 232 [-Wconstant-conversion]
+   64 |     N n{1000, 2000};
+      |         ^
+sema2-recovery-expression.cpp:64:15: error: constant expression evaluates to 2000 which cannot be narrowed to type 'char' [-Wc++11-narrowing]
+   64 |     N n{1000, 2000};
+      |               ^ insert an explicit cast to silence this issue
+sema2-recovery-expression.cpp:64:15: note: insert an explicit cast to silence this issue
+sema2-recovery-expression.cpp:64:15: warning: implicit conversion from 'int' to 'char' changes value from 2000 to 208 [-Wconstant-conversion]
+   64 |     N n{1000, 2000};
+      |               ^
+sema2-recovery-expression.cpp:73:5: error: no matching function for call to 'f' [over.match.viable]
+   73 |     f(p, 1, p);
+      |     ^
+sema2-recovery-expression.cpp:74:7: error: no matching constructor for initialization of 'R' [over.match.viable]
+   74 |     R r(p, p);
+      |       ^
+sema2-recovery-expression.cpp:89:5: error: no matching function for call to 'take' [over.match.viable]
+   89 |     take({p, p});
+      |     ^
+sema2-recovery-expression.cpp:90:9: error: cannot initialize a variable of type 'int' with an lvalue of type 'int *' [dcl.init]
+   90 |     int array[] = {p, p};
+      |         ^
+sema2-recovery-expression.cpp:90:9: error: cannot initialize a variable of type 'int' with an lvalue of type 'int *' [dcl.init]
+   90 |     int array[] = {p, p};
+      |         ^
+sema2-recovery-expression.cpp:95:16: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   95 |     (t + ... + REFUSED);
+      |                ^
+sema2-recovery-expression.cpp:96:6: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   96 |     (REFUSED + ... + REFUSED);
+      |      ^
+sema2-recovery-expression.cpp:96:22: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+   96 |     (REFUSED + ... + REFUSED);
+      |                      ^
+sema2-recovery-expression.cpp:101:5: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+  101 |     REFUSED.*REFUSED;
+      |     ^
+sema2-recovery-expression.cpp:101:14: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+  101 |     REFUSED.*REFUSED;
+      |              ^
+sema2-recovery-expression.cpp:103:9: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+  103 |         REFUSED;
+      |         ^
+sema2-recovery-expression.cpp:104:9: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+  104 |         REFUSED;
+      |         ^
+sema2-recovery-expression.cpp:106:36: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+  106 |     typedef float A __attribute__((matrix_type(2, 2)));
+      |                                    ^
+sema2-recovery-expression.cpp:107:22: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+  107 |     __builtin_va_arg(REFUSED, A);
+      |                      ^
+sema2-recovery-expression.cpp:108:27: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+  108 |     __builtin_bit_cast(A, REFUSED);
+      |                           ^
+sema2-recovery-expression.cpp:114:19: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+  114 |     auto l = [a = REFUSED, b = REFUSED, &missing] {};
+      |                   ^
+sema2-recovery-expression.cpp:114:32: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+  114 |     auto l = [a = REFUSED, b = REFUSED, &missing] {};
+      |                                ^
+sema2-recovery-expression.cpp:114:42: error: use of undeclared identifier 'missing' [basic.lookup.unqual]
+  114 |     auto l = [a = REFUSED, b = REFUSED, &missing] {};
+      |                                          ^
+4 warnings and 59 errors generated.

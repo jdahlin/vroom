@@ -1,6 +1,6 @@
 // -fvir-cxx=only: calls of noinline, noreturn and library functions, and
 // std::move/addressof, which are their argument ([ext:gnu_library_builtins])
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 namespace std
 {
 template <class T> T &&move(T &x) noexcept;

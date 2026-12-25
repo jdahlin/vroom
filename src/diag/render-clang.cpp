@@ -376,6 +376,8 @@ VPRIV bool diag_head_render(pp::Context *p, common::Buffer *b,
     else if (d->flag)
         common::buffer_format_append(b, " [%s-W%s]",
                                      d->werror ? "-Werror," : "", d->flag);
+    else if (d->werror)
+        common::buffer_string_append(b, " [-Werror]");
     if (p->options->diag_show_id) {
         const char *docs =
             getenv("VCC_DIAG_DOCS"); /* where `vcc --explain` pages are (D6) */
@@ -398,7 +400,7 @@ VPRIV bool diag_head_render(pp::Context *p, common::Buffer *b,
         common::buffer_string_append(b, DIAG_COLOR_RESET);
     common::buffer_string_append(b, "\n");
     *ep = e;
-    return has && !p->options->diag_nocaret &&
+    return has && !p->options->diag_nocaret && !d->no_snippet &&
            d->loc - e->location_base < e->lex_file->size;
 }
 

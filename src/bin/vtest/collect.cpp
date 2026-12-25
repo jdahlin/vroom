@@ -3,6 +3,8 @@
  * reason, the directives a test's comments carry, the flags the C suites use.
  */
 #include "collect.h"
+#include "directive.h"
+#include "collector.h"
 #include "port/tree.h"
 #include <algorithm>
 #include <array>
@@ -15,11 +17,20 @@
 namespace vtest_suite
 {
 
+static Collector &collected_tests(Collected *c)
+{
+    if (!c->tests)
+        c->tests = new (malloc(sizeof(Collector)))
+            Collector; // (no C++ runtime: placement new, never freed)
+    return *c->tests;
+}
+
 void case_drop(Collected *c, const char *name, const char *why)
 {
     Dropped &d = c->dropped.add();
     d.name = text_dup(name);
     d.why = why;
+    collected_tests(c).drop(text_format("%s: %s", name, why));
 }
 
 void compile_add(Case *c, const char *const *argv, int argc)
@@ -36,6 +47,7 @@ Case &case_add(Collected *c, const char *suite, const char *name,
                bool read_expect)
 {
     Case &k = c->cases.add();
+    collected_tests(c).test(text_format("%s/%s", suite, name));
     k.id = text_format("%s__%s", suite, name);
     for (char *p = k.id; *p; p++)
         if (*p == '/')
@@ -77,7 +89,12 @@ char *directive_text(const char *source, const char *directive)
         while (open > source && !(open[0] == '/' && open[1] == '*') &&
                at - open < 200)
             open--;
-        if (open[0] == '/' && open[1] == '*') {
+        bool closed_before =
+            false; /* a comment that ended before the directive is not the one it is in */
+        for (const char *p = open + 2; open[0] == '/' && p + 1 < at; p++)
+            if (p[0] == '*' && p[1] == '/')
+                closed_before = true;
+        if (open[0] == '/' && open[1] == '*' && !closed_before) {
             const char *start = at + strlen(needle);
             const char *end = strstr(start, "*/");
             if (end) {
@@ -103,6 +120,17 @@ char *directive_text(const char *source, const char *directive)
     char *r = text_dup(begin);
     free(found);
     return r;
+}
+
+/* the flags a cxx-run program declares: `cxx-run-flags`, `cxx-run-vflags` and `//% flags` (an error in the directives is the suite's to report) */
+void run_flag_words(const char *source, const char *path, Array<char *> *flags)
+{
+    directive_words(source, "cxx-run-flags", flags);
+    directive_words(source, "cxx-run-vflags", flags);
+    DirectiveSpec spec;
+    char *error = nullptr;
+    if (directives_parse(source, path, &spec, &error))
+        directive_row_flags(spec, 0, flags);
 }
 
 /* words of the first DIRECTIVE comment onto flags */
@@ -451,8 +479,11 @@ Case *table_case_add(const Host &h, const Options &o, Collected *out,
     }
     Case &c =
         native_case_add(h, o, out, suite, name, path, flags, false, plain_ok);
-    if (e)
+    if (e) {
         c.xfail = text_dup(e->why);
+        if (!strncmp(e->verb, "xfail@", 6))
+            c.xfail_stage = text_dup(e->verb + 6);
+    }
     return &c;
 }
 
@@ -478,6 +509,17 @@ void case_settings_read(Case *c, const char *source)
         }
         out[n] = 0;
         c->stdin_text = out;
+        free(text);
+    }
+    if (char *text = directive_text(source, "vcc-require")) {
+        if (strcmp(text, "program=process")) {
+            fprintf(stderr,
+                    "vtest: %s: unknown requirement 'vcc-require: %s' (only "
+                    "program=process)\n",
+                    c->id, text);
+            exit(2);
+        }
+        c->needs_process = true;
         free(text);
     }
     if (char *text = directive_text(source, "vcc-args")) {
@@ -523,8 +565,233 @@ char *work_directory(const Host &h)
 namespace vtest_suite
 {
 
+namespace
+{
+
+/* -k EXPRESSION, as pytest's: `and`, `or`, `not`, parentheses, a word matches when it is a substring of the case id, ignoring case */
+struct Select {
+    const char *at = nullptr;
+    const char *name = nullptr; /* lower case */
+    const Array<char *> *tags =
+        nullptr; /* -m: a word is one of these, exactly */
+    const char *error = nullptr;
+};
+
+bool select_or(Select *s);
+
+void select_space(Select *s)
+{
+    while (*s->at == ' ' || *s->at == '\t' || *s->at == '\n')
+        s->at++;
+}
+
+size_t select_word_length(const char *at)
+{
+    size_t n = 0;
+    while (at[n] && at[n] != ' ' && at[n] != '\t' && at[n] != '\n' &&
+           at[n] != '(' && at[n] != ')')
+        n++;
+    return n;
+}
+
+bool select_word_is(const char *at, const char *word)
+{
+    size_t n = select_word_length(at);
+    return n == strlen(word) && !strncmp(at, word, n);
+}
+
+bool select_not(Select *s)
+{
+    select_space(s);
+    if (select_word_is(s->at, "not")) {
+        s->at += 3;
+        return !select_not(s);
+    }
+    if (*s->at == '(') {
+        s->at++;
+        bool value = select_or(s);
+        select_space(s);
+        if (*s->at != ')') {
+            if (!s->error)
+                s->error = "a ( without its )";
+            return value;
+        }
+        s->at++;
+        return value;
+    }
+    size_t n = select_word_length(s->at);
+    if (!n || select_word_is(s->at, "and") || select_word_is(s->at, "or")) {
+        if (!s->error)
+            s->error = "a word is missing";
+        return false;
+    }
+    char *word = static_cast<char *>(malloc(n + 1));
+    memcpy(word, s->at, n);
+    word[n] = 0;
+    s->at += n;
+    bool found = false;
+    if (s->tags) {
+        for (const char *tag : *s->tags)
+            found |= !strcmp(tag, word);
+    } else {
+        for (char *p = word; *p; p++)
+            if (*p >= 'A' && *p <= 'Z')
+                *p = static_cast<char>(*p - 'A' + 'a');
+        found = strstr(s->name, word) != nullptr;
+    }
+    free(word);
+    return found;
+}
+
+bool select_and(Select *s)
+{
+    bool value = select_not(s);
+    for (;;) {
+        select_space(s);
+        if (!select_word_is(s->at, "and"))
+            return value;
+        s->at += 3;
+        bool right = select_not(
+            s); /* (both sides are read: a syntax error is found whatever the case) */
+        value = value && right;
+    }
+}
+
+bool select_or(Select *s)
+{
+    bool value = select_and(s);
+    for (;;) {
+        select_space(s);
+        if (!select_word_is(s->at, "or"))
+            return value;
+        s->at += 2;
+        bool right = select_and(s);
+        value = value || right;
+    }
+}
+
+bool select_evaluate(const char *expression, const char *name,
+                     const char **error, const Array<char *> *tags = nullptr)
+{
+    Select s;
+    s.tags = tags;
+    char *lower = text_dup(name);
+    for (char *p = lower; *p; p++)
+        if (*p >= 'A' && *p <= 'Z')
+            *p = static_cast<char>(*p - 'A' + 'a');
+    s.at = expression;
+    s.name = lower;
+    select_space(&s);
+    if (!*s.at) { /* an empty expression selects everything, as pytest's */
+        if (error)
+            *error = nullptr;
+        return true;
+    }
+    bool value = select_or(&s);
+    select_space(&s);
+    if (*s.at && !s.error)
+        s.error = "unexpected text after the expression";
+    if (error)
+        *error = s.error;
+    return value;
+}
+
+} // namespace
+
+/* null when EXPRESSION is well formed, else what is wrong with it */
+const char *select_error(const char *expression)
+{
+    const char *error = nullptr;
+    select_evaluate(expression, "", &error);
+    return error;
+}
+
+bool select_matches(const char *expression, const char *name)
+{
+    return select_evaluate(expression, name, nullptr);
+}
+
+const char *marker_error(const char *expression)
+{
+    const char *error = nullptr;
+    Array<char *> none;
+    select_evaluate(expression, "", &error, &none);
+    return error;
+}
+
+namespace
+{
+struct TagRow {
+    char *test = nullptr;
+    Array<char *> tags;
+};
+Array<TagRow> tag_rows;
+} // namespace
+
+void case_tag_add(const char *test, const char *tag)
+{
+    for (TagRow &r : tag_rows)
+        if (!strcmp(r.test, test)) {
+            r.tags.add() = text_dup(tag);
+            return;
+        }
+    TagRow &r = tag_rows.add();
+    r.test = text_dup(test);
+    r.tags.add() = text_dup(tag);
+}
+
+/* a pytest node id selects a case named NODE or NODE[params], whatever suite or directory comes before it */
+static bool node_matches(const char *node, const char *name)
+{
+    if (node[0] ==
+        '\x01') { /* SUITE::ID: the whole id, with or without the suite's own directory before it */
+        size_t whole = strlen(node + 1);
+        return !strncmp(name, node + 1, whole) &&
+               (name[whole] == 0 || name[whole] == '[');
+    }
+    size_t length = strlen(node);
+    for (const char *at = name; *at; at++) {
+        if (at != name && at[-1] != '/')
+            continue;
+        if (!strncmp(at, node, length) &&
+            (at[length] == 0 || at[length] == '['))
+            return true;
+    }
+    return false;
+}
+
 bool case_selected(const Options &o, const char *name)
 {
+    if (o.markers) {
+        Array<char *> tags;
+        for (const TagRow &r : tag_rows)
+            if (node_matches(r.test, name))
+                for (char *t : r.tags)
+                    tags.add() = t;
+        if (!select_evaluate(o.markers, name, nullptr, &tags))
+            return false;
+    }
+    if (o.nodes.n) {
+        bool listed = false;
+        for (int i = 0; i < o.nodes.n && !listed; i++)
+            listed = node_matches(o.nodes.v[i], name);
+        if (!listed)
+            return false;
+    }
+    if (o.replay) { /* the exact ids of the replay file (a rerun of one recorded case) */
+        size_t length = 0;
+        char *text = file_text(o.replay, &length);
+        bool listed = false;
+        for (char *rest = text, *line = nullptr;
+             text && (line = strsep(&rest, "\n"));) {
+            size_t n = strlen(line);
+            while (n && (line[n - 1] == '\r' || line[n - 1] == ' '))
+                line[--n] = 0;
+            listed |= *line && !strcmp(line, name);
+        }
+        free(text);
+        return listed;
+    }
     if (o.failed_only) {
         bool known = false;
         for (int i = 0; i < o.failed_names.n; i++)
@@ -534,10 +801,7 @@ bool case_selected(const Options &o, const char *name)
     }
     if (!o.filters.n)
         return true;
-    for (int i = 0; i < o.filters.n; i++)
-        if (strstr(name, o.filters.v[i]))
-            return true;
-    return false;
+    return select_matches(o.filters.v[0], name);
 }
 
 void failures_record(const Options &o, const Array<char *> &selected,

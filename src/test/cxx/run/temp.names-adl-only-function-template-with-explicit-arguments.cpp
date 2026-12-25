@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [temp.names]/2 (P0846R0): an unqualified name followed by < that lookup
    found nothing for names the function templates argument-dependent lookup
    finds: get<int>(o), cast<Derived>(p) with o of a class of namespace ns

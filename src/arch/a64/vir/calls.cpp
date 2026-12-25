@@ -48,6 +48,8 @@ VPRIV void a64_vir_call_lower(A64VirContext *context, uint32_t b, uint32_t i,
     uint8_t gm = 0; /* the x registers the arguments are in */
     bool reads_all =
         false; /* x8 (a result in memory) or another register: the call reads x0-x8 */
+    /* (past the register constraint's operands: in memory, and loaded last) */
+    bool late = false;
 
     a64_vir_arguments_assign(CODEGEN_IS_DARWIN(e->compile_context),
                              &f->extra[in->b], common::vspan(a, ng), &stk);
@@ -55,6 +57,10 @@ VPRIV void a64_vir_call_lower(A64VirContext *context, uint32_t b, uint32_t i,
         uint8_t r = context->operand_registers[1 + k];
 
         if (a[k].reg != vir::VirRegisterNone) {
+            if (1 + k >= VIR_REGISTER_CONSTRAINT_MAX) {
+                late = true;
+                r = a[k].reg;
+            }
             if (r != a[k].reg)
                 a64_vir_fail(context,
                              VIRBUILD_FAILURE(argument_not_in_register));
@@ -114,7 +120,8 @@ VPRIV void a64_vir_call_lower(A64VirContext *context, uint32_t b, uint32_t i,
     bool musttail =
         in->op == vir::Op::Call && (in->flags & vir::VirInsnFlagCallMusttail);
 
-    if (musttail && (stk || e->canary_needed)) /* the direct emitter says why */
+    if (musttail &&
+        (stk || late || e->canary_needed)) /* the direct emitter says why */
         a64_vir_fail(context, VIRBUILD_FAILURE(musttail));
     if (musttail ||
         (!stk &&
@@ -162,6 +169,20 @@ VPRIV void a64_vir_call_lower(A64VirContext *context, uint32_t b, uint32_t i,
     e->outgoing_argument_bytes_max =
         std::max<int64_t>(stk, e->outgoing_argument_bytes_max);
     e->has_calls = true;
+    int callee = 0;
+    if (context->operand_registers[0] != vir::VirRegisterNone)
+        callee = a64_vir_general_register(context->operand_registers[0]);
+    if (late) {
+        if (context->operand_registers[0] != vir::VirRegisterNone) {
+            a64_vir_register_copy(context, VIR_REGISTER_MAKE(0, RX17),
+                                  context->operand_registers[0]);
+            callee = RX17;
+        }
+        for (uint32_t k = VIR_REGISTER_CONSTRAINT_MAX - 1; k < ng; k++)
+            if (a[k].reg != vir::VirRegisterNone)
+                a64_vir_register_load(context, a[k].reg,
+                                      context->operand_values[1 + k], RX16);
+    }
     if (context->operand_registers[0] == vir::VirRegisterNone) {
         const vir::Insn *k = &f->insns[in->a];
 
@@ -177,8 +198,7 @@ VPRIV void a64_vir_call_lower(A64VirContext *context, uint32_t b, uint32_t i,
     } else {
         A64Record *c = a64_record_emit(e, A64OpBlr);
 
-        c->rn = static_cast<uint8_t>(
-            a64_vir_general_register(context->operand_registers[0]));
+        c->rn = static_cast<uint8_t>(callee);
         if (!reads_all)
             c->condition = A64_CALL_ARGUMENT_REGISTERS, c->shift = gm;
     }

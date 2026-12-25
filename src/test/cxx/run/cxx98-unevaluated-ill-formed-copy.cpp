@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++98 */
+//% flags -std=c++98
 /* sizeof and __is_constructible define no implicit member, so an
    ill-formed one is not reported (CodeRabbit on #1208). */
 extern "C" int printf(const char *, ...);

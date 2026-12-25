@@ -1,5 +1,5 @@
 /*
- * Semantic analysis's diagnostics (doc/PLAN-cxx-sema.md): our own, not
+ * Semantic analysis's diagnostics: our own, not
  * clang's.  [intro.compliance]/2.2 asks for "at least one diagnostic
  * message" for an ill-formed program; each message says the rule that was
  * not met and names its subclause.
@@ -7,6 +7,15 @@
  * DIAGNOSTIC(name, class, default mapping, -W group or "", format)
  */
 DIAGNOSTIC(SemaViolation, "sema_violation", Error, Error, "", "%0 ([%1])")
+/* what overload resolution says of each candidate, after its error */
+DIAGNOSTIC(SemaCandidateConversion, "sema_candidate_conversion", Note, None, "",
+           "candidate not viable: no conversion from '%0' to '%1' for argument %2")
+DIAGNOSTIC(SemaCandidateArity, "sema_candidate_arity", Note, None, "",
+           "candidate not viable: takes %0 parameters, got %1")
+DIAGNOSTIC(SemaCandidateConstraints, "sema_candidate_constraints", Note, None,
+           "", "candidate not viable: constraints not satisfied")
+DIAGNOSTIC(SemaCandidate, "sema_candidate", Note, None, "",
+           "candidate not viable")
 /* [impl.clang] -Wpsabi: the code generator's text (codegen/psabi-warnings.cpp) */
 DIAGNOSTIC(SemaPsabi, "sema_psabi", Warning, Warning, "psabi", "%0")
 /* [impl.clang] diagnose_if(..., "warning"): the attribute's message */
@@ -43,6 +52,11 @@ DIAGNOSTIC(SemaConstexprFunctionTryBlock, "sema_constexpr_function_try_block", E
    before C++20 clang's -Wc++20-extensions */
 DIAGNOSTIC(SemaMissingTypename, "sema_missing_typename", ExtensionWarning, Warning, "c++20-extensions",
            "missing 'typename' prior to a dependent type name is a C++20 extension ([temp.res]/5)")
+/* [temp.names]/2 of C++20 (P0846R0): an undeclared unqualified name before
+   < in a call is a template-name for argument-dependent lookup; before
+   C++20 clang's -Wc++20-extensions */
+DIAGNOSTIC(SemaAdlOnlyTemplateId, "sema_adl_only_template_id", ExtensionWarning, Warning, "c++20-extensions",
+           "use of function template name with no prior declaration in function call with explicit template arguments is a C++20 extension ([temp.names]/2)")
 DIAGNOSTIC(SemaRemovedRegister, "sema_removed_register", ExtensionWarning, Error, "register",
            "ISO C++17 does not allow the '%0' storage class specifier ([dcl.stc])")
 DIAGNOSTIC(SemaDeprecatedRegister, "sema_deprecated_register", ExtensionWarning, Warning, "deprecated-register",
@@ -57,6 +71,8 @@ DIAGNOSTIC(SemaFoldedArrayBound, "sema_folded_array_bound", ExtensionWarning, Wa
            "variable length array folded to constant array as an extension")
 DIAGNOSTIC(SemaNoDeclarator, "sema_no_declarator", ExtensionWarning, Warning, "missing-declarations",
            "the declaration declares nothing: the init-declarator-list can be omitted only when declaring a class or enumeration ([dcl.pre]/5)")
+DIAGNOSTIC(SemaUnnamedEnumerationNoDeclarator, "sema_unnamed_enumeration_no_declarator", ExtensionWarning, Warning, "missing-declarations",
+           "the declaration declares nothing: an unnamed enumeration needs a declarator ([dcl.pre]/5)")
 /* [intro.compliance]/8: Microsoft's extensions (-fms-extensions) */
 DIAGNOSTIC(SemaMismatchedExceptionSpecification, "sema_mismatched_exception_specification", ExtensionWarning, Warning, "microsoft-exception-spec",
            "all declarations of a function shall have a compatible exception specification ([except.spec]/4)")
@@ -71,6 +87,12 @@ DIAGNOSTIC(SemaMicrosoftGoto, "sema_microsoft_goto", ExtensionWarning, Warning, 
    initialization of this subobject") */
 DIAGNOSTIC(SemaInitializerOverrides, "sema_initializer_overrides", ExtensionWarning, Error, "initializer-overrides",
            "a union initialized with an initializer list shall not have more than one explicitly initialized element ([dcl.init.aggr]/19)")
+/* [ext:gnu_designated_initializers] a designator of an element initialized
+   already, and designators out of the declaration order: clang's warnings */
+DIAGNOSTIC(SemaInitializerRepeated, "sema_initializer_repeated", ExtensionWarning, Warning, "initializer-overrides",
+           "a designator names an element that an earlier clause initializes ([dcl.init.aggr]/3.1)")
+DIAGNOSTIC(SemaDesignatorsReordered, "sema_designators_reordered", ExtensionWarning, Warning, "reorder-init-list",
+           "the designators of a list shall appear in declaration order ([dcl.init.aggr]/3.1)")
 /* [dcl.enum]/7: "If no integral type can represent all the enumerator
    values, the enumeration is ill-formed": clang's -Wenum-too-large, a
    warning, with long long or unsigned long long as the underlying type and
@@ -127,3 +149,41 @@ DIAGNOSTIC(SemaReturnWithoutValue, "sema_return_without_value", ExtensionWarning
            "a return statement with no operand shall be used only in a function whose return type is cv void ([stmt.return]/2)")
 DIAGNOSTIC(SemaReturnWithValue, "sema_return_with_value", ExtensionWarning, Error, "return-mismatch",
            "a return statement with an operand that is not of type void shall be used only in a function whose return type is not cv void ([stmt.return]/2)")
+/* [impl.clang] a C-style cast to a type but cv void: clang's -Wold-style-cast,
+   ignored unless asked for */
+DIAGNOSTIC(SemaOldStyleCast, "sema_old_style_cast", Warning, Ignore, "old-style-cast",
+           "use of old-style cast")
+/* [impl.vcc] vcc's style rule 15: a lambda that captures by
+   reference does not outlive its scope; ignored unless asked for */
+DIAGNOSTIC(SemaLambdaEscape, "sema_lambda_escape", Warning, Ignore, "lambda-escape",
+           "a lambda that captures by reference escapes its scope: %0")
+/* [impl.clang] a variable of static storage duration initialized or
+   destroyed by code, ignored unless asked for: clang's -Wglobal-constructors
+   and -Wexit-time-destructors */
+DIAGNOSTIC(SemaGlobalConstructor, "sema_global_constructor", Warning, Ignore, "global-constructors",
+           "declaration requires a global constructor")
+DIAGNOSTIC(SemaExitTimeDestructor, "sema_exit_time_destructor", Warning, Ignore, "exit-time-destructors",
+           "declaration requires an exit-time destructor")
+DIAGNOSTIC(SemaGlobalDestructor, "sema_global_destructor", Warning, Ignore, "global-constructors",
+           "declaration requires a global destructor")
+/* [ext:gnu_pragmas] visibility, weak and redefine_extname: clang's words */
+DIAGNOSTIC(PragmaExpectedIdentifier, "warn_pragma_expected_identifier", Warning, Warning, "ignored-pragmas",
+           "expected identifier in '#pragma %0' - ignored")
+DIAGNOSTIC(PragmaExpectedLparen, "warn_pragma_expected_lparen", Warning, Warning, "ignored-pragmas",
+           "missing '(' after '#pragma %0' - ignoring")
+DIAGNOSTIC(PragmaExpectedRparen, "warn_pragma_expected_rparen", Warning, Warning, "ignored-pragmas",
+           "missing ')' after '#pragma %0' - ignoring")
+DIAGNOSTIC(PragmaExtraTokens, "warn_pragma_extra_tokens_at_eol", Warning, Warning, "ignored-pragmas",
+           "extra tokens at end of '#pragma %0' - ignored")
+DIAGNOSTIC(PragmaPopVisibilityMismatch, "err_pragma_pop_visibility_mismatch", Error, Error, "",
+           "#pragma visibility pop with no matching #pragma visibility push")
+DIAGNOSTIC(AttributeUnknownVisibility, "warn_attribute_unknown_visibility", Warning, Warning, "ignored-attributes",
+           "unknown visibility '%0'")
+DIAGNOSTIC(WeakIdentifierUndeclared, "warn_weak_identifier_undeclared", Warning, Warning, "",
+           "weak identifier '%0' never declared")
+DIAGNOSTIC(RedefineExtnameNotApplied, "warn_redefine_extname_not_applied", Warning, Warning, "pragmas",
+           "#pragma redefine_extname is applicable to external C declarations only; not applied to %select{function|variable}0 '%1'")
+DIAGNOSTIC(AttributeWeakStatic, "err_attribute_weak_static", Error, Error, "",
+           "weak declaration cannot have internal linkage")
+DIAGNOSTIC(PragmaWeakAliasNotSupported, "pragma_weak_alias_not_supported", Error, Error, "",
+           "a weak alias ('#pragma weak %0 = ...') is not supported yet")

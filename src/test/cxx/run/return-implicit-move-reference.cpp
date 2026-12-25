@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++23 */
+//% flags -std=c++23
 // [class.copy.elision]/3 (C++23, P2266R3): returning the name of an
 // implicitly movable entity is an xvalue, also from a function that returns
 // a reference: an rvalue reference to a parameter that is an rvalue

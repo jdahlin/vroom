@@ -30,6 +30,11 @@ cc::Context *ast_builder_open(pp::Context *p, const cc::Options *o)
     return c;
 }
 
+void ast_builder_floating_environment(cc::Context *c)
+{
+    c->floating_environment = true;
+}
+
 Ast *ast_builder_ast(cc::Context *c)
 {
     return &c->ast;
@@ -89,16 +94,77 @@ void ast_builder_psabi_site(cc::Context *c, int kind, uint32_t key,
     cc::psabi_site_note(c, kind, key, location);
 }
 
+static uint32_t psabi_call_hash(uint32_t caller, uint32_t location)
+{
+    return (caller * 0x9e3779b1u) ^ (location * 0x85ebca6bu);
+}
+
+static void psabi_table_insert(cc::Context *c, cc::PsabiSite *site)
+{
+    uint32_t mask = c->psabi_table_size - 1;
+    uint32_t i = psabi_call_hash(site->key, site->loc) & mask;
+
+    while (c->psabi_table[i])
+        i = (i + 1) & mask;
+    c->psabi_table[i] = site;
+    c->psabi_table_count++;
+}
+
+/* whether the same call (caller, location, type, result) is among the sites;
+   the table indexes the list's direct calls, each looked at once */
+static bool psabi_call_noted(cc::Context *c, uint32_t caller, uint32_t location,
+                             cc::AstQualifiedType t, bool result)
+{
+    if (!c->psabi_table) {
+        c->psabi_table_size = 1024;
+        c->psabi_table_count = 0;
+        c->psabi_table_seen = nullptr;
+        c->psabi_table = static_cast<cc::PsabiSite **>(cc::heap_allocate(
+            c, c->psabi_table_size * sizeof(cc::PsabiSite *)));
+        memset(c->psabi_table, 0,
+               c->psabi_table_size * sizeof(cc::PsabiSite *));
+    }
+    /* the sites noted since (newest first, down to the last seen) */
+    for (cc::PsabiSite *s = c->psabi_sites; s && s != c->psabi_table_seen;
+         s = s->next) {
+        if (s->kind != cc::AstBuilderPsabiDirectCall)
+            continue;
+        if ((c->psabi_table_count + 1) * 2 > c->psabi_table_size) {
+            cc::PsabiSite **old = c->psabi_table;
+            uint32_t old_size = c->psabi_table_size;
+
+            c->psabi_table_size *= 2;
+            c->psabi_table_count = 0;
+            c->psabi_table = static_cast<cc::PsabiSite **>(cc::heap_allocate(
+                c, c->psabi_table_size * sizeof(cc::PsabiSite *)));
+            memset(c->psabi_table, 0,
+                   c->psabi_table_size * sizeof(cc::PsabiSite *));
+            for (uint32_t k = 0; k < old_size; k++)
+                if (old[k])
+                    psabi_table_insert(c, old[k]);
+        }
+        psabi_table_insert(c, s);
+    }
+    c->psabi_table_seen = c->psabi_sites;
+    uint32_t mask = c->psabi_table_size - 1;
+
+    for (uint32_t i = psabi_call_hash(caller, location) & mask;
+         c->psabi_table[i]; i = (i + 1) & mask) {
+        const cc::PsabiSite *site = c->psabi_table[i];
+        if (site->key == caller && site->loc == location && site->type == t &&
+            site->result == static_cast<uint32_t>(result))
+            return true;
+    }
+    return false;
+}
+
 void ast_builder_psabi_call(cc::Context *c, uint32_t caller, uint32_t callee,
                             uint32_t location, cc::AstQualifiedType t,
                             bool result)
 {
     /* (a function built again, for its flags, notes its calls again) */
-    for (const cc::PsabiSite *site = c->psabi_sites; site; site = site->next)
-        if (site->kind == cc::AstBuilderPsabiDirectCall &&
-            site->key == caller && site->loc == location && site->type == t &&
-            site->result == static_cast<uint32_t>(result))
-            return;
+    if (psabi_call_noted(c, caller, location, t, result))
+        return;
     cc::psabi_site_note(c, cc::AstBuilderPsabiDirectCall, caller, location);
     c->psabi_sites->callee = callee;
     c->psabi_sites->type = t;
@@ -359,6 +425,12 @@ void ast_builder_symbol_destructor(cc::Context *c, uint32_t s)
     ast_builder_attributes(c, s)->destructor = 1;
 }
 
+void ast_builder_symbol_retype(cc::Context *c, uint32_t s,
+                               cc::AstQualifiedType type)
+{
+    c->syms[s].ty = type;
+}
+
 void ast_builder_symbol_priority(cc::Context *c, uint32_t s, uint32_t priority)
 {
     ast_builder_attributes(c, s)->prio = static_cast<uint16_t>(priority);
@@ -381,9 +453,11 @@ void ast_builder_symbol_keep(cc::Context *c, uint32_t s)
         cc::ast_builder_toplevel(c, s);
 }
 
-void ast_builder_symbol_with_function(cc::Context *c, uint32_t s)
+void ast_builder_symbol_with_function(cc::Context *c, uint32_t s,
+                                      uint32_t function)
 {
-    ast_builder_attributes(c, s)->used = 1;
+    ast_builder_symbol_keep(c, s);
+    ast_builder_attributes(c, s)->emit_owner = function;
 }
 
 /* a string of the symbol's attributes: its index + 1 */
@@ -483,6 +557,7 @@ cc::AstQualifiedType ast_builder_type_debug_enum(
     AST_TYPE(c, t)->align = AST_TYPE(c, underlying)->align;
     r->enums = cc::ast_builder_list(c, enumerators, count);
     r->nenum = count;
+    r->flags |= cc::AstRecordFlagComplete;
     if (scoped)
         r->flags |= cc::AstRecordFlagEnumScoped;
     cc::ast_builder_type_record_debug_name(c, t, name, length, scope,
@@ -569,6 +644,22 @@ void ast_builder_symbol_target(cc::Context *c, uint32_t s, const char *features,
 void ast_builder_symbol_align(cc::Context *c, uint32_t s, uint32_t alignment)
 {
     common::keep_max(c->syms[s].align, alignment);
+}
+
+void ast_builder_symbol_attribute_flags_add(cc::Context *c, uint32_t s,
+                                            uint32_t flags)
+{
+    ast_builder_attributes(c, s)->flags |= flags;
+}
+
+void ast_builder_symbol_tls_model(cc::Context *c, uint32_t s, int model)
+{
+    ast_builder_attributes(c, s)->tlsmodel = static_cast<uint8_t>(model);
+}
+
+int ast_builder_symbol_tls_model(const cc::Context *c, uint32_t s)
+{
+    return c->attr[c->syms[s].attrs].tlsmodel;
 }
 
 static uint32_t ast_builder_runtime_function(cc::Context *c, const char *name,
@@ -684,6 +775,36 @@ void ast_builder_symbol_raw_data(cc::Context *c, uint32_t s,
     c->syms[s].raw = kept;
 }
 
+bool ast_builder_data(const cc::Context *c, uint32_t r, cc::RawData *out)
+{
+    constexpr uint32_t index_bits = 28;
+    if (r >> index_bits) {
+        const uint32_t i = r & ((1u << index_bits) - 1);
+        if (r != ast_reference_string(i) || i >= c->nstr)
+            return false;
+        const Cstr &s = c->strs[i];
+        *out = {.bytes = static_cast<const uint8_t *>(
+                    static_cast<const void *>(s.s)),
+                .size = s.n * s.esz,
+                .relocations = nullptr,
+                .relocation_count = 0};
+        return true;
+    }
+    if (r >= c->nsym || !c->syms[r].raw)
+        return false;
+    *out = *c->syms[r].raw;
+    return true;
+}
+
+std::string_view ast_builder_symbol_name(const cc::Context *c, uint32_t s)
+{
+    if (s >= c->nsym)
+        return {};
+    int length = 0;
+    const char *text = cc::identifier_name(c->syms[s].name, &length);
+    return {text, static_cast<size_t>(length)};
+}
+
 void ast_builder_symbol_define(cc::Context *c, uint32_t s,
                                const uint32_t *parameters, uint32_t count,
                                uint32_t location)
@@ -696,6 +817,11 @@ void ast_builder_symbol_define(cc::Context *c, uint32_t s,
     if (c->describe_location)
         c->syms[s].definition.location = location;
     c->syms[s].flags |= cc::AstSymbolFlagDefined;
+}
+
+bool ast_builder_symbol_is_defined(cc::Context *c, uint32_t s)
+{
+    return c->syms[s].definition.defined;
 }
 
 void ast_builder_symbol_define_as(cc::Context *c, uint32_t s, uint32_t like)
@@ -840,6 +966,13 @@ bool ast_builder_symbol_has_x86_feature(const cc::Context *c, uint32_t symbol,
     int bit = x86_feature_find(name);
     return bit >= 0 && x86_feature_has(cc::x86_features_get(c, symbol),
                                        static_cast<unsigned>(bit));
+}
+
+bool ast_builder_x86_features_within(const cc::Context *c, uint32_t callee,
+                                     uint32_t caller)
+{
+    return x86_features_subset(cc::x86_features_get(c, callee),
+                               cc::x86_features_get(c, caller));
 }
 
 bool ast_builder_atomic_shape(const char *name, size_t length, int *written,
@@ -1261,6 +1394,12 @@ bool ast_builder_has_popcount(cc::Context *c, uint32_t s)
 {
     return !PP_IS_X86_64(c->o->target) ||
            x86_feature_has(cc::x86_features_get(c, s), X86_FEATURE_POPCNT);
+}
+
+bool ast_builder_has_byte_shuffle(cc::Context *c, uint32_t s)
+{
+    return PP_IS_X86_64(c->o->target) &&
+           x86_feature_has(cc::x86_features_get(c, s), X86_FEATURE_SSSE3);
 }
 
 uint32_t ast_builder_vector_bytes(cc::Context *c, uint32_t s)

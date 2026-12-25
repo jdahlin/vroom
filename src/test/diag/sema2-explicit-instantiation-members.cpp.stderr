@@ -1,0 +1,10 @@
+sema2-explicit-instantiation-members.cpp:10:10: error: duplicate explicit instantiation of 'A::N' [temp.spec]
+   10 | template struct A<int>::N;
+      |          ^
+sema2-explicit-instantiation-members.cpp:12:10: error: explicit instantiation of 'A::M' not in its template's namespace [temp.explicit]
+   12 | template struct A<int>::M;
+      |          ^
+sema2-explicit-instantiation-members.cpp:15:14: error: type 'int' of explicit instantiation of 'w' does not match expected type 'const int' [temp.explicit]
+   15 | template int w<int>;
+      |              ^
+3 errors generated.

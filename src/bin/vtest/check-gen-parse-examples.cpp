@@ -1,13 +1,12 @@
 /*
- * vtest gen parse-examples [--check] [--extract] [--add LABEL...] [--list [CLAUSE]]: the
- * standard's examples as test files for the C++ parser (doc/PLAN-cxx-parse.md, V2;
- * the Python script before it).
+ * vtest --gen parse-examples [--check] [--extract] [--add LABEL...] [--list [CLAUSE]]: the
+ * standard's examples as test files for the C++ parser.
  *
- *   vtest gen parse-examples                 write every annotated example
- *   vtest gen parse-examples --check         ... compare instead of writing
- *   vtest gen parse-examples --add LABEL...  annotate a subclause's examples
- *   vtest gen parse-examples --extract       the table from edited files
- *   vtest gen parse-examples --list [CLAUSE] examples per subclause
+ *   vtest --gen parse-examples                 write every annotated example
+ *   vtest --gen parse-examples --check         ... compare instead of writing
+ *   vtest --gen parse-examples --add LABEL...  annotate a subclause's examples
+ *   vtest --gen parse-examples --extract       the table from edited files
+ *   vtest --gen parse-examples --list [CLAUSE] examples per subclause
  *
  * Each code block of an example in work/spec/cxx-spec/CLAUSE/LABEL.md becomes
  * work/spec/parse-examples/LABEL/N.cpp, N counting the subclause's examples from 1 (the
@@ -612,7 +611,7 @@ void write_table(Context &c, Array<TableEntry> entries)
     }
     fputs("# The standard's examples as parser tests: our edits of each, "
           "applied by\n"
-          "# vtest gen parse-examples to the text work/spec/cxx-spec gives.\n"
+          "# vtest --gen parse-examples to the text work/spec/cxx-spec gives.\n"
           "# FILE\tLINE\tOP\tTEXT (OP: needs, status, append, insert, blank)\n",
           f);
     for (int i = 0; i < entries.n; i++)

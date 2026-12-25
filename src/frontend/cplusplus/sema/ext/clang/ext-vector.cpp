@@ -27,13 +27,13 @@ AnalysisResult SemanticAnalysis::clang_ext_vector_count(SyntaxRef at,
                                                         SyntaxElement count,
                                                         GnuAttributeSet &g)
 {
-    if (EntityIndex named = value_parameter_named(count)) {
+    if (Optional<sema::DependentEntity> named = value_parameter_named(count)) {
         if (!is_integral(entity_table[named].type))
             return not_supported_because(
                 at, "temp.dep.constexpr",
                 "an ext_vector_type length naming a non-type parameter of "
                 "non-integral type");
-        g.ext_vector.parameter = named;
+        g.ext_vector.parameter = named.value().index();
         return AnalysisResult::WellFormed;
     }
     ExpressionMeaning m;
@@ -126,7 +126,10 @@ uint64_t SemanticAnalysis::ext_vector_layout(const struct Type &record,
 uint64_t SemanticAnalysis::vector_layout(const struct Type &record,
                                          bool alignment) const
 {
-    uint64_t size = record.bound * size_of_type(record.operand);
+    /* (clang rounds the bytes of a vector up to a power of two, vector_size(3)
+       is 4 bytes) */
+    uint64_t size =
+        power_of_two_at_least(record.bound * size_of_type(record.operand));
     if (alignment)
         return vector_alignment(
             static_cast<uint32_t>(size),
@@ -147,7 +150,9 @@ AnalysisResult SemanticAnalysis::gnu_vector_type(SyntaxRef at, uint64_t bytes,
     if (!half &&
         (element.kind != Type::Kind::Fundamental ||
          element.fundamental == FundamentalType::Bool || !is_arithmetic(type)))
-        return ill_formed(at, "invalid vector element type", "ext.gnu");
+        /* [impl.clang] the declaration keeps the type without the
+           attribute */
+        return access_error(at, "invalid vector element type", "ext.gnu");
     uint64_t each = size_of_type(type);
     if (bytes > UINT32_MAX || !vector_size_fits(bytes, each))
         return ill_formed(at, "vector size is not a multiple of the element's",

@@ -9,7 +9,7 @@
 #
 # Targets: vcc (every tool, the default), vbuild, vccrt,
 # builtin-registrations, clang-builtin-reader-check, compile-commands,
-# cplusplus-check, vcc-cxx-check, fuzz, fuzz-regress, fuzz-diff.
+# vcc-cxx-check, fuzz, fuzz-regress, fuzz-diff.
 cmake_minimum_required(VERSION 3.25)
 if(CMAKE_HOST_WIN32)
   include(msvc-environment.cmake) # cl's developer environment, so no developer prompt is needed
@@ -110,9 +110,10 @@ endif()
 include(cmake/generated-builtins.cmake)
 include(cmake/modules.cmake)
 include(cmake/tools.cmake)
+include(cmake/virprove.cmake)
 include(cmake/runtime.cmake)
 
-set(vcc_all ${libvcc_dep} ${vccrt_msvc_dep} compile-commands ${vtest_dep} v++ vlink vasm virtest viralloc task-test process-test)
+set(vcc_all ${libvcc_dep} ${vccrt_msvc_dep} compile-commands ${vtest_dep} v++ vlink vasm virtest viralloc task-test process-test pp-cxx-token-test ambient-analysis-test command-lines-test sema2-model-test)
 if(NOT MSVC)
   list(APPEND vcc_all lextest)
 endif()
@@ -128,6 +129,7 @@ add_custom_target(compile-commands
 
 include(cmake/syntax-checks.cmake)
 include(cmake/fuzz.cmake)
+include(cmake/test-list.cmake)
 include(tests.cmake)
 if(NOT MSVC) # (the CI jobs of Linux and macOS: sh wrappers)
   include(ci-tests.cmake)

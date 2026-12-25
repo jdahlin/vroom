@@ -1,0 +1,8 @@
+_Z5wrongI4LeftEiv weak comdat
+_Z5wrongI5NamedEiv weak comdat
+_Z5wrongI6MemberEiv weak comdat
+_Z5wrongI6StaticEiv weak comdat
+_Z5wrongI8IndirectEiv weak comdat
+_Z5wrongI8OperatorEiv weak comdat
+main global
+p global

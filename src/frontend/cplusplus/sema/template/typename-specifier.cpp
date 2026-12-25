@@ -43,7 +43,7 @@ AnalysisResult SemanticAnalysis::typename_type(SyntaxRef n, TypeIndex &type,
         count--;
     if (n.is(SyntaxKind::TypeRequirement) && count == 2 &&
         first_element(n.elements(1)).is(SyntaxKind::SimpleTemplateId))
-        return template_type(first_element(n.elements(1)), 0, false, type, cv);
+        return template_type(first_element(n.elements(1)), {}, false, type, cv);
     if (count < 3 || count > 4 ||
         !first_element(n.elements(1)).is(SyntaxKind::NestedNameSpecifier))
         return not_supported_because(
@@ -63,7 +63,7 @@ AnalysisResult SemanticAnalysis::typename_type(SyntaxRef n, TypeIndex &type,
             if (n.is(SyntaxKind::TypeRequirement)) {
                 const struct Type &qr = type_table[scope.dependent];
                 if (qr.kind == Type::Kind::ClassType) {
-                    scope.entity = qr.entity;
+                    scope.entity = scope_at(qr.entity);
                     scope.dependent = 0;
                 }
             }
@@ -72,7 +72,7 @@ AnalysisResult SemanticAnalysis::typename_type(SyntaxRef n, TypeIndex &type,
                 return AnalysisResult::WellFormed;
             }
         }
-        if (!scope.entity)
+        if (scope.entity.is_global())
             return not_supported_because(
                 n, "temp.res",
                 "a typename-specifier whose nested-name-specifier names no "
@@ -106,23 +106,25 @@ AnalysisResult SemanticAnalysis::typename_type(SyntaxRef n, TypeIndex &type,
                                    "be chosen from those found in the "
                                    "namespaces",
                                    "namespace.qual");
-    EntityIndex e = found.entity;
+    Optional<sema::Declared> e = found.entity;
     if (!e && !found.unknown) {
         VTRY(m, missing_member(t, scope.entity));
     }
     return named_member_type(n, t, e, "temp.res", type, cv, false,
-                             scope.entity);
+                             declared_or_none(scope.entity));
 }
 
 /* [temp.deduct]/11: "Attempting to use a type in a nested-name-specifier
    of a qualified-id when that type does not contain the specified member"
    (a deduction failure): name t not found in class scope, substituting */
-AnalysisResult SemanticAnalysis::missing_member(TokenIndex t, EntityIndex scope)
+AnalysisResult SemanticAnalysis::missing_member(TokenIndex t,
+                                                sema::Scope scope_scope)
 {
-    if (!substituting || !scope)
+    sema::Scope scope = scope_scope;
+    if (!substituting || scope.is_global())
         return AnalysisResult::WellFormed;
     /* [basic.lookup.qual]/1: an enumeration may be named before ::, its
-       members are its enumerators ([dcl.enum]/10): any other name is not
+       members are its enumerators ([dcl.enum]/11): any other name is not
        found, a substitution failure ([temp.deduct]/8) */
     if (entity_table[scope].kind == Entity::Kind::Enumeration &&
         !entity_table[scope].unknown_names)
@@ -153,7 +155,7 @@ TypeIndex SemanticAnalysis::dependent_member_type(TypeIndex qualifier,
 
 /* a dependent type of kind, hash-consed in list on name and value: the
    same for the same parts ([temp.over.link]) */
-TypeIndex SemanticAnalysis::dependent_type(OwnedArray<EntityIndex> &list,
+TypeIndex SemanticAnalysis::dependent_type(OwnedArray<sema::Declared> &list,
                                            RecordChains &by_operand,
                                            Entity::Kind kind, uint32_t name,
                                            uint64_t value)
@@ -161,20 +163,20 @@ TypeIndex SemanticAnalysis::dependent_type(OwnedArray<EntityIndex> &list,
     /* (by_operand indexes list by the low 32 bits of value, the operand's
        type: a scan of all of it was 4% of a V8 TU's analysis, and a chain
        by name is long for type and value) */
-    auto operand_of = [this](EntityIndex e) {
+    auto operand_of = [this](sema::Declared e) {
         return static_cast<uint32_t>(entity_table[e].value);
     };
     by_operand.update(list, operand_of);
     for (uint32_t i = by_operand.first(static_cast<uint32_t>(value)); i;
          i = by_operand.after(i)) {
-        EntityIndex e = list[i - 1];
+        sema::Declared e = list[i - 1];
         if (entity_table[e].value == value && entity_table[e].name == name)
             return entity_table[e].type.unqualified();
     }
-    EntityIndex e = entity_table.make(kind, name, 0);
+    sema::Declared e = declared_of(entity_table.make(kind, name, 0));
     entity_table[e].value = value;
     entity_table[e].type = QualifiedType::make(
-        type_table.of_entity(Type::Kind::Dependent, e), cv_none);
+        type_table.of_entity(Type::Kind::Dependent, e.index()), cv_none);
     list.append(e);
     return entity_table[e].type.unqualified();
 }

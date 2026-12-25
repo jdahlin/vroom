@@ -1,0 +1,7 @@
+_GLOBAL__sub_I_function_pointer_call_initializer_runs_once.cpp local
+_Z1fv global
+_Z3getv global
+_ZL1p local
+__cxx_global_var_init local
+calls global
+main global

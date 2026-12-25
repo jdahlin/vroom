@@ -7,7 +7,7 @@
 // answers per class.
 // -g spells each class's template arguments for the debugger, 2^28 times
 // the innermost name unless bounded.
-/* cxx-run-vflags: -g */
+//% flags -g
 extern "C" int printf(const char *, ...);
 
 template <class A, class B> struct P {

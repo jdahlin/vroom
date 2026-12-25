@@ -24,9 +24,11 @@
 #include "common/indexed-table.h"
 #include "common/attributes.h"
 #include "ld/ld.h"
+#include "ld/usage.h"
 #include "arch/x64/reloc.h"
 #include "common/archive-reader.h"
 #include "common/buffer.h"
+#include "common/itanium-demangle.h"
 #include "common/scoped-cleanup.h"
 #include "common/checked-arithmetic.h"
 #include "common/vector.h"
@@ -38,6 +40,7 @@
 #include "elf-definitions.h"
 
 #include <ctype.h>
+#include <optional>
 #include <errno.h>
 #include <stdarg.h>
 #include <atomic>
@@ -58,6 +61,7 @@ struct InputArgument {
     const char *path;
     bool whole;
     bool as_needed;
+    bool static_only; /* named under -static or -Bstatic */
     const uint8_t *buf;
     size_t size;
 };
@@ -66,6 +70,7 @@ struct Options {
     const char *output_path;
     const char *script;
     VVEC(const char *) version_scripts; /* --version-script, in order */
+    VVEC(const char *) dynamic_lists;   /* --dynamic-list, in order */
     const char *soname;
     const char *rpath; /* -rpath, ':'-separated: DT_RUNPATH */
     bool old_dtags;    /* --disable-new-dtags: DT_RPATH instead */
@@ -112,8 +117,11 @@ struct Object {
     std::atomic<uint8_t> *
         local_needs_got; /* local k needs a .got slot (only when there is a .got) */
     uint32_t *local_got_index; /* its slot */
+    std::atomic<uint8_t> *
+        local_needs_tlsgd; /* local k is the target of a general-dynamic TLS access (shared objects) */
+    uint32_t *local_tlsgd_index; /* its pair of .got slots, the first's index */
     std::atomic<uint8_t>
-        *local_ifunc; /* local k is an ifunc a relocation names (arm64) */
+        *local_ifunc; /* local k is an ifunc a relocation names (ifunc.cpp) */
     uint32_t *local_ifunc_index; /* its PLT entry */
     uint32_t index;
     /* symbol table output */
@@ -268,6 +276,8 @@ struct GlobalSymbol {
         visibility_rank; /* min visibility (rank, see ld_visibility_rank()) */
     uint8_t state, type, binding, visibility, hidden_by_script;
     uint8_t demoted, provide_is_live, defined_by_script, duplicate, common;
+    /* undefined, and only what --gc-sections dropped refers to it */
+    uint8_t reference_dropped;
     std::atomic<uint8_t>
         strong_reference; /* some non-weak undefined reference */
     uint32_t object;      /* defining object, LD_NONE for script */
@@ -285,6 +295,9 @@ struct GlobalSymbol {
         is_undefined; /* ld_global_symbol_is_absolute(); undefined or demoted */
     std::atomic<uint8_t> needs_got; /* some GOT relocation names it */
     uint32_t got_index;             /* its .got slot */
+    std::atomic<uint8_t>
+        needs_tlsgd; /* a general-dynamic TLS access names it (shared objects) */
+    uint32_t tlsgd_index;   /* its pair of .got slots, the first's index */
     uint16_t version;       /* VERSION index: 0 local, 1 global, 2.. named */
     uint32_t dynamic_index; /* index in .dynsym, 0 if not exported */
     uint32_t dso1, dsym, pltidx;
@@ -384,6 +397,15 @@ struct OutputSection {
     ld::Expression *fill;                /* =fill */
     const char *program_header_names[4]; /* :phdr names */
     uint8_t program_header_name_count;
+    int orphan_rank; /* made for orphans: orphan_section_rank of them all, else 0 */
+};
+
+/* an output section allocated orphans go to: the flags and type of them all */
+struct OrphanOutput {
+    ld::OrphanOutput *next;
+    const char *name;
+    uint64_t flags;
+    uint32_t type;
 };
 
 /* PHDRS */
@@ -394,10 +416,31 @@ struct ScriptSegment {
     bool file_header, program_headers;
 };
 
+/* how much a name of a version script or dynamic list says: the more exact one
+   wins ("*" is weaker than any other glob) */
+enum class NameKind : uint8_t { Exact, Glob, Everything };
+
+struct NamePattern {
+    const char *text;
+    ld::NameKind kind;
+    bool cxx; /* in extern "C++" { ... }: of the demangled name */
+};
+
+/* what the patterns are matched against: a symbol's name and, once a pattern
+   asks, its demangled one */
+struct PatternSubject {
+    const char *name;
+    bool demangled;
+    common::Buffer cxx_name;
+    common::ItaniumDemangler *demangler;
+};
+
 /* VERSION: named nodes get version indices 2.. in order (1 is the file) */
 struct VersionNode {
     const char *name; /* "" for an anonymous node */
-    VVEC(const char *) globs;
+    uint16_t index;   /* of the version its patterns' symbols have */
+    VVEC(ld::NamePattern) patterns;
+    VVEC(ld::NamePattern) locals;
 };
 
 /* names referenced by expressions, in parse order (lld referencedSymbols) */
@@ -445,6 +488,7 @@ struct Layout {
         *name_cache; /* open addressing, grown at half full; in the arena */
     uint32_t name_cache_mask, name_cache_count;
     VVEC(uint32_t) orphans; /* input sections no script rule placed */
+    ld::OrphanOutput *orphan_outputs;
 
     /* program headers and file offsets */
     VVEC(ld::ElfProgramHeader) program_headers;
@@ -484,6 +528,13 @@ struct A64LdThunkSection {
 /* a .got slot of a local symbol: object and symbol index */
 struct GotLocation {
     uint32_t object_index, symbol_index;
+};
+
+/* a general-dynamic TLS pair in .got (shared objects): a global, a local
+   (object and symbol) or the module's own (local dynamic) */
+struct TlsGotEntry {
+    uint32_t object_index, symbol_index, global;
+    bool module;
 };
 
 /* a global symbol's place in .symtab */
@@ -570,6 +621,11 @@ struct Output {
     got_symbols; /* .got slot -> ld_global_symbol id (the globals, first) */
     VVEC(ld::GotLocation)
     got_locals; /* then the locals: slot got_symbols.n + i */
+    VVEC(ld::TlsGotEntry)
+    got_tls; /* then the TLS pairs: slot got_symbols.n + got_locals.n + 2 i */
+    std::atomic<uint8_t>
+        tls_ld_needed;     /* a local-dynamic access exists (shared objects) */
+    uint32_t tls_ld_index; /* the module's pair */
 };
 
 /* .symtab and .strtab (symbol-table-write.c) */
@@ -644,7 +700,7 @@ struct Script {
     VVEC(ld::ScriptSegment) segments; /* PHDRS */
     bool has_phdrs;
     VVEC(ld::VersionNode) version_nodes;
-    VVEC(const char *) version_locals;
+    uint32_t dynamic_list_first; /* version nodes from here: --dynamic-list's */
     uint32_t version_definition_count; /* named nodes */
     VVEC(uint32_t)
     referenced_symbols; /* names referenced by expressions, in parse order (lld referencedSymbols) */
@@ -845,9 +901,14 @@ VPRIV ld::Expression *script_primary_expression_parse(ld::Context *ctx);
 /* script-statements.c */
 VPRIV uint32_t output_section_find(ld::Context *ctx, const char *name);
 VPRIV void version_script_parse(ld::Context *ctx, const char *text, size_t len);
+VPRIV void dynamic_list_parse(ld::Context *ctx, const char *text, size_t len);
 VPRIV void script_parse(ld::Context *ctx, const char *text, size_t len);
 /* glob-match.c */
 VPRIV bool glob_match(const char *p, const char *s);
+VPRIV void pattern_subject_set(ld::PatternSubject *subject, const char *name);
+VPRIV void pattern_subject_free(ld::PatternSubject *subject);
+VPRIV bool name_pattern_match(const ld::NamePattern &pattern,
+                              ld::PatternSubject *subject);
 VPRIV bool pattern_match(const ld::Pattern *p, const char *name);
 /* input-mapping.c */
 VPRIV uint8_t *file_map(ld::Context *ctx, const char *path, size_t *size);
@@ -875,6 +936,8 @@ VPRIV void global_symbol_finish(void *arg, size_t i);
 VPRIV void relocation_target_find(ld::Context *ctx, const ld::Object *o,
                                   uint32_t symidx, int64_t addend,
                                   ld::RelocationTarget *t);
+VPRIV std::optional<uint64_t>
+dropped_target_value(const ld::InputSection *is, const ld::RelocationTarget &t);
 VPRIV void final_addresses_compute(ld::Context *ctx);
 /* output-state.c */
 VPRIV uint32_t input_section_create(ld::Context *ctx, const char *name,
@@ -905,9 +968,11 @@ VPRIV void section_commit(ld::Context *ctx, ld::OutputSection *os,
                           ld::InputSection *is);
 VPRIV const char *default_output_section_name(const char *n);
 VPRIV bool dynamic_synthetic(ld::Context *ctx, const ld::InputSection *is);
+VPRIV bool section_name_is_relro(const char *name);
 VPRIV int orphan_section_rank(ld::Context *ctx, uint64_t flags, uint32_t type,
                               const char *name);
-VPRIV uint64_t orphan_section_key(ld::Context *ctx, const ld::InputSection *is);
+VPRIV uint64_t orphan_section_key(ld::Context *ctx, const ld::InputSection *is,
+                                  uint64_t flags, uint32_t type);
 VPRIV int rank_proximity(int a, int b);
 VPRIV int output_section_rank(ld::Context *ctx, uint32_t oi);
 VPRIV void name_cache_init(ld::Context *ctx);

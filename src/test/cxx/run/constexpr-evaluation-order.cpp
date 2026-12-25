@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* Constant evaluation: C++17's operand order ([expr.ass]/1 right operand
    first, [expr.sub]/1 and [expr.call]/8 left to right), a switch that jumps
    into a loop's body ([stmt.switch]/5), a call of a void consteval function

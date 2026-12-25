@@ -1,5 +1,5 @@
-/* cxx-run-vflags: -fvir-cxx=only */
-/* doc/PLAN-cxx-vir.md: scalar rules the direct VIR builder keeps: a bool
+//% flags -fvir-cxx=only
+/* scalar rules the direct VIR builder keeps: a bool
    compound assignment compares with zero ([conv.bool]), a parameter keeps
    its volatile ([dcl.fct]/5 drops it from the type only), double to
    unsigned long long above 2^63 */

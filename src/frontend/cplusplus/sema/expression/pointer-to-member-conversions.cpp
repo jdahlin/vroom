@@ -40,8 +40,8 @@ AnalysisResult SemanticAnalysis::member_pointer_conversion(SyntaxRef at,
 {
     handled = false;
     to = QualifiedType::make(to.unqualified(), cv_none);
-    const struct Type target = type_table[to.unqualified()];
-    if (target.kind != Type::Kind::PointerToMember)
+    const Optional<sema::MemberPointerType> target = as_member_pointer_type(to);
+    if (!target)
         return AnalysisResult::WellFormed;
     handled = true;
     const char *rule = "a standard conversion sequence converts the "
@@ -68,7 +68,8 @@ AnalysisResult SemanticAnalysis::member_pointer_conversion(SyntaxRef at,
         m.type = to;
         return AnalysisResult::WellFormed;
     }
-    EntityIndex b = source.entity, d = target.entity;
+    const sema::Declared b = declared_of(source.entity),
+                         d = declared_of(target->class_entity());
     if (b == d) {
         /* [conv.fctptr]/1: a pointer to noexcept member function to one
            without */
@@ -84,12 +85,13 @@ AnalysisResult SemanticAnalysis::member_pointer_conversion(SyntaxRef at,
            __restrict) alone: no conversion takes one to the other */
         const struct Type from_pointee =
             type_table[source.operand.unqualified()];
-        const struct Type to_pointee = type_table[target.operand.unqualified()];
+        const struct Type to_pointee =
+            type_table[target->member().unqualified()];
         if (from_pointee.kind == Type::Kind::Function &&
             to_pointee.kind == Type::Kind::Function &&
             type_table.function_qualified(source.operand.unqualified(), cv_none,
                                           RefQualifier::None) ==
-                type_table.function_qualified(target.operand.unqualified(),
+                type_table.function_qualified(target->member().unqualified(),
                                               cv_none, RefQualifier::None))
             return ill_formed(at, rule, "dcl.init");
         return not_supported_because(at, "conv.mem",
@@ -106,7 +108,7 @@ AnalysisResult SemanticAnalysis::member_pointer_conversion(SyntaxRef at,
     if (via.unqualified() != to.unqualified() &&
         !qualification_convertible(via, to) && !similar(via, to) &&
         type_table[source.operand.unqualified()].kind != Type::Kind::Function &&
-        type_table[target.operand.unqualified()].kind != Type::Kind::Function)
+        type_table[target->member().unqualified()].kind != Type::Kind::Function)
         return ill_formed(at, rule, "dcl.init");
     if ((via.unqualified() != to.unqualified() &&
          !qualification_convertible(via, to)) ||
@@ -116,7 +118,8 @@ AnalysisResult SemanticAnalysis::member_pointer_conversion(SyntaxRef at,
         return not_supported_because(at, "conv.mem",
                                      "a member pointer conversion to another "
                                      "member type or incomplete class");
-    if (!base_subobjects(d, b))
+    const sema::Class derived_class = class_of(d), base_class = class_of(b);
+    if (!base_subobjects(derived_class, b))
         return ill_formed(at,
                           "a pointer to member of B converts to a pointer to "
                           "member of D, where D is a complete class derived "
@@ -126,8 +129,8 @@ AnalysisResult SemanticAnalysis::member_pointer_conversion(SyntaxRef at,
        ([class.member.lookup]), or virtual ([class.mi]) base class of D, or
        a base class of a virtual base class of D, a program that
        necessitates this conversion is ill-formed." */
-    if (base_subobjects(d, b) != 1 ||
-        !nonvirtual_subobjects(class_of(d), class_of(b)))
+    if (base_subobjects(derived_class, b) != 1 ||
+        !nonvirtual_subobjects(derived_class, base_class))
         return ill_formed(at,
                           "if B is an ambiguous or virtual base class of D, "
                           "or a base class of a virtual base class of D, a "
@@ -135,7 +138,7 @@ AnalysisResult SemanticAnalysis::member_pointer_conversion(SyntaxRef at,
                           "ill-formed",
                           "conv.mem");
     AnalysisResult r = member_pointer_along_path(
-        at.first_token(), class_of(d), class_of(b), via, false, true, m);
+        at.first_token(), derived_class, base_class, via, false, true, m);
     if (r == AnalysisResult::WellFormed)
         member_pointer_qualification(m, to);
     return r;
@@ -173,9 +176,9 @@ AnalysisResult SemanticAnalysis::member_pointer_along_path(
     bool to_base, bool access, ExpressionMeaning &m)
 {
     uint64_t offset = 0;
-    OwnedArray<EntityIndex> steps;
+    OwnedArray<sema::Field> steps;
     VTRY(r, accessible_path(at, derived, base, access, "conv.mem", steps));
-    for (EntityIndex step : steps)
+    for (sema::Field step : steps)
         offset += entity_table[step].details().offset;
     m.type = QualifiedType::make(type.unqualified(), cv_none);
     if (m.evaluation == Constness::Constant)

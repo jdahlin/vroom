@@ -1,5 +1,5 @@
 /*
- * vcc code generator: the AST walker (PLAN-x86.md, layer 1) and the
+ * vcc code generator: the AST walker (layer 1) and the
  * lowering interface it calls (layer 2).
  *
  * The walker makes the decisions at C level, once for every target that uses
@@ -80,6 +80,7 @@ struct WalkInlineCall {
     cc::AstQualifiedType return_type;
     int64_t
         return_slot; /* the result's slot (a value held by address: its object) */
+    uint32_t return_slot_align;
     int cleanup_base; /* the cleanups live at the call */
     int vla_base;     /* caller VLA saves must outlive callee alloca */
     /* the label count while the copy is still in its entry block */
@@ -105,6 +106,7 @@ struct WalkTemporarySlot {
 };
 
 struct WalkState {
+    int const_object_probe_depth; /* walk_const_object_read_t asking whether a read folds: nested once at most */
     int64_t frame_offset; /* bytes of locals below the frame base so far */
     uint32_t frame_alignment;
     /* Temporary slots: one handed out inside a statement is dead when the
@@ -180,7 +182,6 @@ struct WalkState {
         *label_cleanup_nodes, *label_cleanup_generations;
     /* Constants for locals or parameters never written, bound per sym when kgen == gen. */
     uint32_t *constant_generations;
-    uint32_t last_all_ones_vector_sym;
     CodegenValue *constant_values;
     /* locals never written whose initializer was a constant only once generated (an inlined call's result,
        float a = move(1)): __builtin_constant_p's 1, as clang's optimizer folds it; kgen == gen */

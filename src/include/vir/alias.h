@@ -9,6 +9,11 @@
  * that needs every access of a slot leaves it alone.  That is stricter than the exposed set of
  * SPEC 6.4 (a memcpy or a non-zero memset of the slot is an escape here too: promotion has no field
  * for them).
+ *
+ * And what two pointers are based on (Pointers): a pointer the function was given cannot point into
+ * its own frame, which was made after it.  The memory of the function's result (`param 0xffff.0`)
+ * is reached through that parameter alone while its address does not escape: a caller passes
+ * storage nothing else names yet (SPEC-vir.md 6.3; clang's `noalias sret`).
  */
 #ifndef VCC_VIR_ALIAS_H
 #define VCC_VIR_ALIAS_H
@@ -33,6 +38,9 @@ bool slot_address(const vir::Function *f, uint32_t v, uint32_t *slot,
 uint32_t access_bytes(const vir::Function *f, const vir::Insn *in);
 /* an integer constant's value */
 bool integer_constant(const vir::Function *f, uint32_t v, int64_t *value);
+/* v without the constants added to it, which go to *offset */
+uint32_t without_constants(const vir::Function *f, uint32_t v,
+                           uint64_t *offset);
 /* a memset with 0 of a constant, positive length: that length */
 bool memset_zero_length(const vir::Function *f, const vir::Insn *in,
                         int64_t *length);
@@ -40,8 +48,15 @@ bool memset_zero_length(const vir::Function *f, const vir::Insn *in,
 bool slot_access(const vir::Function *f, const vir::Insn *in,
                  vir::alias::SlotRange *range);
 /* escaped[s] = 1 for each slot whose address is used as anything but the address operand of a
-   load, a store or a zero memset (f->slot_count bytes, cleared first) */
-void slots_escaping(const vir::Function *f, uint8_t *escaped);
+   load, a store or a zero memset (f->slot_count bytes, cleared first); with copies_followed, for
+   a caller that follows them, nor of a memcpy of a constant length */
+void slots_escaping(const vir::Function *f, uint8_t *escaped,
+                    bool copies_followed = false);
+/* a memcpy of a constant, positive length that is not volatile: that length */
+bool memcpy_length(const vir::Function *f, const vir::Insn *in,
+                   int64_t *length);
+/* ... in the thread's own bytes, until its next call */
+const uint8_t *slots_escaping(const vir::Function *f);
 
 /* whether op may write memory it is not given as a load/store address: a store, a call, an
    atomic, asm, a barrier, va_start/va_arg */
@@ -51,6 +66,17 @@ bool may_write(vir::Op op);
    does not escape */
 bool slot_may_be_written(const vir::Function *f, const uint8_t *escaped,
                          const vir::Insn *w, const vir::alias::SlotRange &r);
+
+/* what the addresses of a function are based on */
+struct Pointers {
+    const vir::Function *f = nullptr;
+    /* the parameter that points at the result, 0: there is none, or its address escapes */
+    uint32_t result = 0;
+};
+Pointers pointers_describe(const vir::Function *f);
+/* no byte reached from address a is one reached from address b */
+bool pointers_distinct(const Pointers &pointers, uint32_t a, uint32_t b);
+
 static inline bool overlap(const vir::alias::SlotRange &x,
                            const vir::alias::SlotRange &y)
 {

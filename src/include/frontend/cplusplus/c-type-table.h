@@ -2,7 +2,7 @@
 #define VCC_CPLUSPLUS_C_TYPE_TABLE_H
 
 /*
- * The C type table the back end reads (doc/PLAN-cxx-emit.md D4): every C++
+ * The C type table the back end reads: every C++
  * type as a type of the C AST builder, a class as a C struct at the Itanium
  * layout's offsets, the parameter and member function types, and the names
  * and enumerations -g describes them with.  The lowering of bodies derives
@@ -138,7 +138,8 @@ class CTypeTable
     void debug_scope(EntityIndex e, common::Buffer *out) const;
     void debug_virtual_bases(EntityIndex e, cc::AstQualifiedType made,
                              TokenIndex at);
-    cc::AstQualifiedType debug_enum_type(sema::Enum enumeration, TokenIndex at);
+    cc::AstQualifiedType debug_enum_type(sema::Enumeration enumeration,
+                                         TokenIndex at);
     cc::AstQualifiedType debug_type(QualifiedType t, TokenIndex at);
     void debug_class_name(EntityIndex e, common::Buffer *out);
     void debug_type_name(QualifiedType t, common::Buffer *out);

@@ -1,0 +1,295 @@
+/*
+ * pointer.cpp: arithmetic on pointers and their comparison
+ * ([expr.add], [expr.rel], [expr.eq]) (evaluator.h).
+ */
+#include "evaluator.h"
+
+namespace cplusplus::sema2
+{
+
+/* [expr.add] */
+Optional<Type> Evaluator::root_type(ConstantAddress at) const
+{
+    switch (at.base()) {
+    case Base::Object: {
+        auto place = memory.find(at.number());
+        if (!place)
+            return none_value;
+        return context.bound_type(memory[*place].block.type);
+    }
+    case Base::Variable: {
+        Type type = context.declaration(at.declaration()).as_variable()->type();
+        if (auto reference = type.as_reference())
+            return reference->referred();
+        return type;
+    }
+    case Base::StringLiteral:
+        return context.expression(at.string()).type();
+    case Base::Temporary:
+        return context.bound_type(memory.kept(at.number()).type);
+    case Base::Null:
+    case Base::Function:
+    case Base::VirtualTable:
+    case Base::Label:
+    case Base::TypeInfo:
+        break;
+    }
+    return none_value;
+}
+
+/* [expr.add] */
+bool Evaluator::array_of(ConstantAddress at, Type element,
+                         FoundSubobject &found)
+{
+    auto root = root_type(at);
+    auto layout = context.layout(element);
+    if (!root || !layout || !layout->size)
+        return false;
+    uint32_t offset = at.offset();
+    if (at.is_past_end())
+        offset -= static_cast<uint32_t>(layout->size);
+    /* (a string literal's path is no union's: which evaluation it is of) */
+    Optional<uint32_t> through;
+    if (at.base() != Base::StringLiteral)
+        through = at.union_path();
+    return find_subobject(context, *root, offset, element, none_value, found,
+                          through);
+}
+
+/* [expr.add]/4: "if P points to an array element i of an array object x
+   with n elements, the expressions P + J and J + P ... point to the
+   (possibly-hypothetical) array element i + j of x if 0 <= i + j <= n";
+   /4's note: "an object that is not an array element is considered to
+   belong to a single-element array for this purpose" */
+Evaluated Evaluator::pointer_sum(Expression at, Type pointer,
+                                 ConstantAddress from, int64_t elements)
+{
+    if (!elements)
+        return value(from);
+    if (numbers() && number_of(from)) {
+        auto layout = context.layout(pointer.as_pointer()->pointee());
+        if (!layout || !layout->size)
+            return violated(Violation::None, at);
+        return value(number_address(
+            *number_of(from) + static_cast<uint64_t>(elements) * layout->size));
+    }
+    if (from.is_null())
+        return stated(at, "cannot perform pointer arithmetic on null pointer");
+    Type element = pointer.as_pointer()->pointee();
+    FoundSubobject found;
+    if (!array_of(from, element, found)) {
+        if (from.base() == Base::Object && !memory.find(from.number()))
+            return violated(Violation::OutsideLifetime, at);
+        return unsupported(at, "pointer arithmetic on this object");
+    }
+    auto size = static_cast<int64_t>(context.layout(element)->size);
+    if (!found.count)
+        return stated(at, "indexing of array without known bound is not "
+                          "allowed in a constant expression");
+    int64_t count = *found.count;
+    int64_t index = (int64_t{from.offset()} - found.first) / size;
+    if (elements < -index || elements > count - index) {
+        (void)violated(Violation::ElementRange, at);
+        failure.value = ConstantValue::of(static_cast<uint64_t>(index) +
+                                          static_cast<uint64_t>(elements));
+        failure.high = static_cast<uint64_t>(count);
+        return {};
+    }
+    index += elements;
+    return value(from.at_offset(
+        static_cast<uint32_t>(found.first + index * size), index == count));
+}
+
+/* [expr.add]/5.2: "if P and Q point to, respectively, array elements i and
+   j of the same array object x, the expression P - Q has the value i - j" */
+Evaluated Evaluator::pointer_difference(Expression at, Type pointer,
+                                        ConstantAddress left,
+                                        ConstantAddress right)
+{
+    if (left.same_place(right))
+        return value(0);
+    bool numbered = numbers() && number_of(left) && number_of(right);
+    if (!numbered && !left.same_object(right))
+        return stated(at, "subtracted pointers are not elements of the same "
+                          "array");
+    auto layout = context.layout(pointer.as_pointer()->pointee());
+    if (!layout || !layout->size)
+        return unsupported(at, "a difference of these pointers");
+    int64_t bytes = int64_t{left.offset()} - right.offset();
+    if (numbered)
+        bytes = static_cast<int64_t>(*number_of(left) - *number_of(right));
+    return value(
+        static_cast<uint64_t>(bytes / static_cast<int64_t>(layout->size)));
+}
+
+/* the object a reference of unknown binding refers to (locate_name()) */
+bool Evaluator::unknown_reference(ConstantAddress address) const
+{
+    if (address.base() != Base::Variable)
+        return false;
+    Variable variable =
+        *context.declaration(address.declaration()).as_variable();
+    return static_cast<bool>(variable.type().as_reference());
+}
+
+/* [impl.clang] */
+bool Evaluator::of_weak(ConstantAddress address) const
+{
+    if (address.base() != Base::Variable && address.base() != Base::Function)
+        return false;
+    Declaration of = context.declaration(address.declaration());
+    const SymbolAttributes &asked = of.symbol_attributes();
+    return asked.weak || (asked.weak_import && !of.is_defined());
+}
+
+/* [expr.eq]/3, [expr.rel]/4 */
+Evaluated Evaluator::pointer_comparison(Expression at, BinaryOperator op,
+                                        ConstantAddress left,
+                                        ConstantAddress right)
+{
+    bool equality =
+        op == BinaryOperator::Equal || op == BinaryOperator::NotEqual;
+    if (left.same_object(right) || (left.is_null() && right.is_null())) {
+        uint32_t l = left.offset();
+        uint32_t r = right.offset();
+        bool holds = false;
+        switch (op) {
+        case BinaryOperator::Equal:
+            holds = l == r;
+            break;
+        case BinaryOperator::NotEqual:
+            holds = l != r;
+            break;
+        case BinaryOperator::Less:
+            holds = l < r;
+            break;
+        case BinaryOperator::Greater:
+            holds = l > r;
+            break;
+        case BinaryOperator::LessEqual:
+            holds = l <= r;
+            break;
+        case BinaryOperator::GreaterEqual:
+            holds = l >= r;
+            break;
+        default:
+            return unsupported(at, "this operation on pointers");
+        }
+        return value(static_cast<uint64_t>(holds));
+    }
+    if (!equality)
+        return stated(at, "comparison has unspecified value");
+    if (of_weak(left) || of_weak(right))
+        return stated(at, "comparison against address of weak declaration can "
+                          "only be performed at runtime");
+    /* ([impl.clang]: one with the null pointer too) */
+    if (unknown_reference(left) || unknown_reference(right))
+        return stated(at, "comparison has unspecified value");
+    bool different = op == BinaryOperator::NotEqual;
+    if (left.is_null() || right.is_null())
+        return value(static_cast<uint64_t>(different));
+    /* [expr.eq]/3.1: "If one pointer represents the address of a complete
+       object, and another pointer represents the address one past the last
+       element of a different complete object, the result of the comparison
+       is unspecified." */
+    for (auto [end, begin] :
+         {std::array{left, right}, std::array{right, left}}) {
+        auto root = root_type(end);
+        if (!root || !end.is_past_end() || begin.offset())
+            continue;
+        auto layout = context.layout(*root);
+        if (layout && layout->size == end.offset())
+            return stated(at, "comparison against pointer that points past "
+                              "the end of a complete object has unspecified "
+                              "value");
+    }
+    /* [lex.string]/13: "Whether all string literals are distinct (that is,
+       are stored in nonoverlapping objects) ... is unspecified": two whose
+       bytes differ where they would overlap are */
+    if (left.base() == Base::StringLiteral &&
+        right.base() == Base::StringLiteral) {
+        Expression a = context.expression(left.string());
+        Expression b = context.expression(right.string());
+        if (!same_object_type(a.type().as_array()->element(),
+                              b.type().as_array()->element()))
+            return value(static_cast<uint64_t>(different));
+        auto size = static_cast<uint32_t>(
+            context.layout(a.type().as_array()->element())->size);
+        StringUnits x = a.string_units();
+        StringUnits y = b.string_units();
+        uint32_t i = left.offset() / size;
+        uint32_t j = right.offset() / size;
+        uint32_t back = std::min(i, j);
+        i -= back;
+        j -= back;
+        for (; i <= x.count && j <= y.count; i++, j++) {
+            uint32_t p = 0, q = 0;
+            if (i < x.count)
+                p = context.code_unit(x, i);
+            if (j < y.count)
+                q = context.code_unit(y, j);
+            if (p != q)
+                return value(static_cast<uint64_t>(different));
+        }
+        return stated(at, "comparison of addresses of potentially "
+                          "overlapping literals has unspecified value");
+    }
+    return value(static_cast<uint64_t>(different));
+}
+
+/* [expr.eq]/4: "Otherwise, if either is a pointer to a virtual member
+   function, the result is unspecified"; two members of one union are equal */
+Evaluated Evaluator::member_pointers_equal(Expression comparison, uint64_t left,
+                                           uint64_t right)
+{
+    bool equal = left == right;
+    if (left != 0 && right != 0) {
+        Declaration a = context.member_of_value(left);
+        Declaration b = context.member_of_value(right);
+        auto f = a.as_function();
+        auto g = b.as_function();
+        if ((f && f->is_virtual()) || (g && g->is_virtual()))
+            return violated(Violation::None, comparison);
+        auto c = a.scope().owner()->as_class();
+        if (!f && !g && a.scope() == b.scope() && c &&
+            c->key() == ClassKey::Union)
+            equal = true;
+    }
+    if (comparison.binary_operator() == BinaryOperator::NotEqual)
+        equal = !equal;
+    return value(static_cast<uint64_t>(equal));
+}
+
+/* [expr.add], [expr.rel], [expr.eq] */
+Evaluated Evaluator::pointer_binary(Expression e, uint64_t left, uint64_t right)
+{
+    ConstantAddress l = ConstantAddress::from_value(left);
+    ConstantAddress r = ConstantAddress::from_value(right);
+    Type left_type = e.left().type();
+    Type right_type = e.right().type();
+    BinaryOperator op = e.binary_operator();
+    bool pointers = left_type.as_pointer() && right_type.as_pointer();
+    if (op != BinaryOperator::Add && op != BinaryOperator::Subtract)
+        return pointer_comparison(e, op, l, r);
+    if (pointers)
+        return pointer_difference(e, left_type, l, r);
+    Type pointer = left_type;
+    Type integer = right_type;
+    if (!left_type.as_pointer()) {
+        pointer = right_type;
+        integer = left_type;
+        l = r;
+        right = left;
+    }
+    auto elements = static_cast<int64_t>(right);
+    /* (past every object, whichever way: kept from wrapping) */
+    if (elements < 0 && !context.is_signed(integer.representation()))
+        elements = INT64_MAX;
+    if (elements < -INT64_MAX)
+        elements = -INT64_MAX;
+    if (op == BinaryOperator::Subtract)
+        elements = -elements;
+    return pointer_sum(e, pointer, l, elements);
+}
+
+} // namespace cplusplus::sema2

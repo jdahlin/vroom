@@ -63,7 +63,7 @@ SemanticAnalysis::operation_triviality(SemanticIndex node) const
         }
         case SemanticNode::Kind::Construct:
             /* (a trivial one that is not public is a call, for its access) */
-            if (!entity_table[s.entity_b()].trivial)
+            if (!s.declared_b().entity().trivial)
                 return Triviality::NotTrivial;
             break;
         case SemanticNode::Kind::Call:
@@ -105,7 +105,7 @@ AnalysisResult SemanticAnalysis::clang_assignable_trait(SyntaxRef n, int which,
         lk.kind == Type::Kind::Function || lk.kind == Type::Kind::Array;
     if (!void_operand && !unassignable) {
         if (lk.kind == Type::Kind::ClassType) {
-            require_complete(lk.entity);
+            require_complete(declared_or_none(lk.entity));
             if (!entity_table[lk.entity].details().size)
                 return not_supported_because(n, "expr.ass",
                                              "an assignability trait whose "
@@ -185,18 +185,30 @@ SemanticAnalysis::clang_reference_temporary_trait(SyntaxRef n, int which,
         }
         if (from.type.unqualified() &&
             type_table[from.type.unqualified()].kind == Type::Kind::ClassType) {
-            require_complete(type_table[from.type.unqualified()].entity);
-            EntityIndex uc = type_table[from.type.unqualified()].entity;
-            if (!entity_table[uc].details().size)
+            require_complete(
+                declared_or_none(type_table[from.type.unqualified()].entity));
+            const sema::Class uc = class_of(from.type);
+            if (!uc.complete()) {
+                /* [dcl.init.ref]/5.1: an lvalue of the referred type, or of
+                   a type reference-related to it, is bound directly, and
+                   clang asks nothing of an incomplete class then
+                   (unique_ptr<Incomplete>::operator*) */
+                QualifiedType referred = type_table[t.unqualified()].operand;
+                if (u_reference &&
+                    uk.operand.unqualified() == referred.unqualified()) {
+                    m = integer_constant(FundamentalType::Bool, false,
+                                         n.first_token());
+                    return AnalysisResult::WellFormed;
+                }
                 return not_supported_because(n, "dcl.init.ref",
                                              "a reference-temporary trait from "
                                              "a class that has no size");
+            }
             /* before C++17 a class prvalue is copied or moved: not
                followed for a class that cannot be */
             if (!u_reference)
-                for (EntityIndex k : constructors_of(uc))
-                    if (entity_table[k].deleted &&
-                        copy_or_move_constructor(uc, k))
+                for (sema::Function ctor : uc.constructors())
+                    if (ctor.deleted() && copy_or_move_constructor(uc, ctor))
                         return not_supported_because(
                             n, "dcl.init.ref",
                             "a reference-temporary trait of a class with a "
@@ -205,12 +217,10 @@ SemanticAnalysis::clang_reference_temporary_trait(SyntaxRef n, int which,
                the explicit conversion functions, which the binding does
                not */
             QualifiedType target_referred = type_table[t.unqualified()].operand;
-            for (EntityIndex overload :
+            for (sema::Declared overload :
                  overloads_of(own_conversion_functions(uc))) {
                 if (which != 2 && entity_table[overload].explicit_) {
-                    QualifiedType ret =
-                        type_table[entity_table[overload].type.unqualified()]
-                            .operand;
+                    QualifiedType ret = signature(overload).result();
                     const struct Type &rr = type_table[ret.unqualified()];
                     if (rr.kind == Type::Kind::LvalueReference ||
                         rr.kind == Type::Kind::RvalueReference)

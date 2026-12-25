@@ -6,6 +6,7 @@
  */
 #include "collect.h"
 #include "check-internal.h"
+#include "run-record.h"
 #include "port/tree.h"
 #include <atomic>
 #include <stddef.h>
@@ -44,6 +45,7 @@ namespace
 struct Result {
     bool ok = true;
     bool skipped = false; /* Probe::skip_if_fails */
+    bool judged = false;  /* judge_case ran to the end: else NOT-RUN */
     char *detail = nullptr;
     double milliseconds = 0;
 };
@@ -472,6 +474,17 @@ char *work_directory_make(const Case &c, const Probe &p, int index)
     return dir;
 }
 
+/* whether needle is within [line, end) */
+static bool line_has(const char *line, const char *end, const char *needle)
+{
+    size_t n = strlen(needle);
+
+    for (const char *q = line; q + n <= end; q++)
+        if (!strncmp(q, needle, n))
+            return true;
+    return false;
+}
+
 /* stdout as a token a line, then the diagnostics' lines */
 char *tokens_and_diagnostics(const char *out, const char *err)
 {
@@ -486,8 +499,8 @@ char *tokens_and_diagnostics(const char *out, const char *err)
         const char *end = strchr(line, '\n');
         if (!end)
             end = line + strlen(line);
-        if (is_head(line, end) && !strstr(line, ": note: ") &&
-            !strstr(line, ": remark: "))
+        if (is_head(line, end) && !line_has(line, end, ": note: ") &&
+            !line_has(line, end, ": remark: "))
             text = text_format("%s%.*s\n", text, static_cast<int>(end - line),
                                line);
         if (!*end)
@@ -552,7 +565,7 @@ char *object_digest_text(const char *path)
     return text_format("%s %zu\n", text, length);
 }
 
-void judge_case(void *, size_t k)
+void judge_case_body(size_t k)
 {
     const Options &o = *run_state.options;
     Case &c = (*run_state.cases)[static_cast<int>(k)];
@@ -772,6 +785,12 @@ void judge_case(void *, size_t k)
     r.milliseconds = (port::clock_seconds() - started) * 1000;
 }
 
+void judge_case(void *, size_t k)
+{
+    judge_case_body(k);
+    (*run_state.results)[static_cast<int>(k)].judged = true;
+}
+
 void junit_write(const Options &o, const char *suite, Array<Case> &cases,
                  Array<Result> &results, double seconds)
 {
@@ -820,16 +839,35 @@ int snapshot_run(const Suite &suite, const Options &o, Array<Case> &cases,
                  .cases = &cases,
                  .results = &results,
                  .directory = realpath(directory, nullptr)};
+    RunRecord record;
+    if (o.record) {
+        if (!run_record_open(&record, o.record, suite.name, o.level, o.seed)) {
+            fprintf(stderr, "%s: cannot write %s/run.jsonl\n", suite.name,
+                    o.record);
+            return 2;
+        }
+        for (int i = 0; i < cases.n; i++)
+            run_record_case(&record, cases[i].name);
+        fflush(record.file);
+    }
     port::task_budget_set(o.jobs);
     double ran0 = port::clock_seconds();
     port::task_parallel_for(static_cast<size_t>(cases.n), o.jobs, judge_case,
                             nullptr, 0);
     double ran = port::clock_seconds();
-    int pass = 0, fail = 0, xfail = 0, xpass = 0;
+    int pass = 0, fail = 0, xfail = 0, xpass = 0, not_run = 0;
     for (int i = 0; i < cases.n; i++) {
         Case &c = cases[i];
         if (results[i].skipped) {
             dropped++;
+            run_record_result(&record, c.name, "SKIP", nullptr, 0,
+                              "a probe the host cannot run");
+            continue;
+        }
+        if (!results[i].judged) {
+            not_run++;
+            run_record_result(&record, c.name, "NOT-RUN", nullptr, 0,
+                              "no verdict");
             continue;
         }
         bool ok = results[i].ok;
@@ -848,17 +886,30 @@ int snapshot_run(const Suite &suite, const Options &o, Array<Case> &cases,
             if (!o.quiet)
                 printf("FAIL %s: %s\n", c.name, results[i].detail);
         }
+        const char *label = "PASS";
+        if (c.xfail && !ok)
+            label = "XFAIL";
+        else if (c.xfail)
+            label = "XPASS";
+        else if (!ok)
+            label = "FAIL";
+        run_record_result(&record, c.name, label, nullptr,
+                          results[i].milliseconds, results[i].detail);
         if (c.xfail && !ok)
             results[i].ok = true;
     }
     double done = port::clock_seconds();
     if (o.junit)
         junit_write(o, suite.name, cases, results, done - started);
-    printf("%s: %d passed, %d failed, %d xfail, %d xpass, %d dropped  (%.2f s: "
-           "collect %.2f, run %.2f)\n",
-           suite.name, pass, fail, xfail, xpass, dropped, done - started,
-           ran0 - started, ran - ran0);
-    if (fail || xpass)
+    progress_finish();
+    printf(
+        "%s: %d passed, %d failed, %d not run, %d xfail, %d xpass, %d dropped  "
+        "(%.2f s: collect %.2f, run %.2f)\n",
+        suite.name, pass, fail, not_run, xfail, xpass, dropped, done - started,
+        ran0 - started, ran - ran0);
+    if (!run_record_end(&record, true))
+        return 2;
+    if (fail || xpass || not_run)
         return 1;
     return 0;
 }

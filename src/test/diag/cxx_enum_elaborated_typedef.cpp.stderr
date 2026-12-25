@@ -1,0 +1,7 @@
+cxx_enum_elaborated_typedef.cpp:8:6: error: typedef 'A' cannot be referenced with the 'enum' specifier [dcl.type.elab]
+    8 | enum A x;
+      |      ^
+cxx_enum_elaborated_typedef.cpp:9:6: error: typedef 'B' cannot be referenced with the 'enum' specifier [dcl.type.elab]
+    9 | enum B y;
+      |      ^
+2 errors generated.

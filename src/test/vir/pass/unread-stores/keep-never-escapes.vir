@@ -1,0 +1,33 @@
+; FORMAT: diff
+-; PASSES: canon,unread-stores
+-; CHANGES: no
+-; the callee may read it, and a later call too
+vir 1
+target x86_64-linux
+extern @g
+extern @h
+-sig %v = (int) -> none
+-sig %n = () -> none
+-sig %s = (int, int) -> int
+-func @f %s {
++sig %s0 = (int) -> none
++sig %s1 = () -> none
++sig %s2 = (int, int) -> int
++
++func @f %s2 {
+  slot $0 size 16 align 8
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = trunc v0
+  brif v2, b1, b2
+b1:
+-  call @g %v ($0)
++  call @g %s0 ($0:ptr)
+  br b2
+b2:
+  store.8 $0, v1
+-  call @h %n ()
++  call @h %s1 ()
+  ret 9:i64
+}

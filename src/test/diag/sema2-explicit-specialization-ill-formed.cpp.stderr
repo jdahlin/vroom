@@ -1,0 +1,19 @@
+sema2-explicit-specialization-ill-formed.cpp:8:17: error: explicit specialization of 'f' after instantiation [temp.expl.spec]
+    8 | template <> int f(int) { return 2; }
+      |                 ^
+sema2-explicit-specialization-ill-formed.cpp:12:17: error: redefinition of 'h' [basic.def.odr]
+   12 | template <> int h(long) { return 3; }
+      |                 ^
+sema2-explicit-specialization-ill-formed.cpp:16:20: error: redefinition of 'A' [basic.def.odr]
+   16 | template <> struct A<int> {};
+      |                    ^
+sema2-explicit-specialization-ill-formed.cpp:21:20: error: class template specialization of 'B' must occur at global scope [temp.expl.spec]
+   21 | template <> struct B<int> {};
+      |                    ^
+sema2-explicit-specialization-ill-formed.cpp:22:17: error: no function template matches function template specialization 'k' [temp.expl.spec]
+   22 | template <> int k(int) { return 2; }
+      |                 ^
+sema2-explicit-specialization-ill-formed.cpp:27:20: error: explicit specialization of 'C' after instantiation [temp.expl.spec]
+   27 | template <> struct C<int> {};
+      |                    ^
+6 errors generated.

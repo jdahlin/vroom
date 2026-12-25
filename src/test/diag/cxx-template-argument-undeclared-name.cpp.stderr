@@ -1,0 +1,4 @@
+cxx-template-argument-undeclared-name.cpp:8:5: error: a type template argument that is not a type-id ([temp.arg])
+    8 |     Bar<TypeInBase> x;
+      |     ^
+1 error generated.

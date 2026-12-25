@@ -160,6 +160,10 @@ enum class BuiltinFloatOp : uint8_t {
     Iszero,
     Issubnormal,
     Isfpclass,
+    Fmin,
+    Fmax,
+    FminimumNum,
+    FmaximumNum,
 };
 
 enum class BuiltinStringOp : uint8_t {
@@ -171,6 +175,10 @@ enum class BuiltinStringOp : uint8_t {
     Wcslen,
     Wmemcmp,
     Wmemchr,
+    Wcscmp,
+    Wcsncmp,
+    Strchr,
+    Wcschr,
 };
 
 /* what lowering makes of a call, where it is not the C front end's builtin

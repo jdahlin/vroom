@@ -42,17 +42,17 @@ AnalysisResult SemanticAnalysis::this_pointer(TokenIndex t,
    class */
 bool SemanticAnalysis::this_outside_local_class() const
 {
-    EntityIndex e = function_state.this_entity;
-    if (!e || !defining_class || entity_table[defining_class].details().lambda)
+    const Optional<sema::Declared> e = function_state.this_entity;
+    if (!e || !defining_class ||
+        entity_table[scope_of(defining_class)].details().lambda)
         return false;
     const struct Type &pointee =
-        type_table[type_table[entity_table[e].type.unqualified()]
-                       .operand.unqualified()];
+        type_table[signature(index_of(e)).result().unqualified()];
     if (pointee.kind != Type::Kind::ClassType ||
-        pointee.entity == defining_class)
+        pointee.entity == scope_of(defining_class))
         return false;
-    for (EntityIndex s = entity_table[defining_class].enclosing; s;
-         s = entity_table[s].enclosing) {
+    for (sema::Scope s = entity_table[scope_of(defining_class)].enclosing;
+         !s.is_global(); s = s.parent()) {
         if (entity_table[s].kind == Entity::Kind::Function)
             return entity_table[s].enclosing == pointee.entity;
         if (s == pointee.entity)
@@ -66,7 +66,7 @@ bool SemanticAnalysis::this_outside_local_class() const
 AnalysisResult SemanticAnalysis::function_this(TokenIndex t,
                                                ExpressionMeaning &m)
 {
-    EntityIndex e = function_state.this_entity;
+    const Optional<sema::Declared> e = function_state.this_entity;
     /* a generic lambda's specialization: its lambda-declarator analysed
        again, away from the member function the lambda-expression is in,
        whose this it names ([expr.prim.this]/2); in an unevaluated operand
@@ -105,17 +105,18 @@ AnalysisResult SemanticAnalysis::function_this(TokenIndex t,
                                    "a member function or a default member "
                                    "initializer of its class",
                                    "expr.prim.this");
-    if (entity_table[e].argument_bound)
+    const sema::Declared self = e.value();
+    if (entity_table[self].argument_bound)
         argument_named = true;
     m = ExpressionMeaning();
     m.category = ValueCategory::Lvalue;
-    m.type = entity_table[e].type;
-    m.entity = e;
+    m.type = entity_table[self].type;
+    m.entity = self;
     m.evaluation = Constness::NotConstant;
-    m.node = expression_node(SemanticNode::Kind::Entity, m, t, e.index());
+    m.node = expression_node(SemanticNode::Kind::Entity, m, t, self.index());
     AnalysisResult r = operand_value(current_declaration, m);
     m.evaluation = Constness::NotConstant;
-    keep_restrict_this(entity_table[e].type, m);
+    keep_restrict_this(entity_table[self].type, m);
     return r;
 }
 
@@ -144,7 +145,7 @@ AnalysisResult SemanticAnalysis::this_object(TokenIndex t, ExpressionMeaning &m,
     m.type = type_table[m.type.unqualified()].operand;
     m.category = ValueCategory::Lvalue;
     m.evaluation = Constness::NotConstant;
-    m.entity = 0;
+    m.entity = {};
     m.node = expression_node(SemanticNode::Kind::Indirection, m, t, m.node);
     return AnalysisResult::WellFormed;
 }
@@ -152,18 +153,17 @@ AnalysisResult SemanticAnalysis::this_object(TokenIndex t, ExpressionMeaning &m,
 /* [dcl.init]/8: whether the value-initialization of the class is its
    zero-initialization alone: no constructor to call, of it, a base class or
    a member */
-bool SemanticAnalysis::trivial_zero_initialized(EntityIndex c)
+bool SemanticAnalysis::trivial_zero_initialized(sema::Class c)
 {
     if (!trivial_default_constructor(c))
         return false;
-    const Entity &k = entity_table[c];
-    for (EntityIndex member_index : members_of(k)) {
+    for (sema::Field member_index : c.members()) {
         const Entity &m = entity_table[member_index];
         if (m.kind != Entity::Kind::Variable || !m.nonstatic_member)
             continue;
         const struct Type &t = type_table[m.type.unqualified()];
         if (t.kind == Type::Kind::ClassType &&
-            !trivial_zero_initialized(t.entity))
+            !trivial_zero_initialized(class_of(m.type)))
             return false;
     }
     return true;
@@ -171,7 +171,7 @@ bool SemanticAnalysis::trivial_zero_initialized(EntityIndex c)
 
 /* [over.call.func]: the token t names the function called, and e begins
    an overload set */
-bool SemanticAnalysis::overload_set_called(TokenIndex t, EntityIndex e) const
+bool SemanticAnalysis::overload_set_called(TokenIndex t, sema::Declared e) const
 {
     return t == overloaded_callee &&
            entity_table[e].kind == Entity::Kind::Function &&
@@ -182,22 +182,23 @@ bool SemanticAnalysis::overload_set_called(TokenIndex t, EntityIndex e) const
  * [expr.ref]/6.2 and /6.3: the member e of the object m, a glvalue (or a
  * prvalue, materialized: [basic.lval]/7) of the member's class.
  */
-AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
-                                               ExpressionMeaning &m,
-                                               EntityIndex written_class)
+AnalysisResult SemanticAnalysis::member_access(
+    TokenIndex at, sema::Declared e, ExpressionMeaning &m,
+    Optional<sema::Class> written_class, Optional<sema::Scope> bound_in,
+    Optional<sema::Scope> reachable_in)
 {
     /* E1.E2 names no structured binding, whatever E1 does */
-    m.binding = 0;
-    EntityIndex object_class = type_table[m.type.unqualified()].entity;
-    EntityIndex through =
-        entity_table[entity_table[e].enclosing].details().anonymous_object;
+    m.binding = {};
+    Optional<sema::Class> object_class = class_or_none(m.type);
+    const Optional<sema::Declared> through = declared_or_none(
+        entity_table[entity_table[e].enclosing].details().anonymous_object);
     if (entity_table[e].nonstatic_member && through &&
-        entity_table[through].nonstatic_member) {
+        entity_table[*through].nonstatic_member) {
         /* [class.union.anon]/1: a member of an anonymous union, of its
            unnamed object (one of a namespace or block, an anonymous union
            variable, is the object m already) */
-        VTRY(r, member_access(at, through, m));
-        object_class = type_table[m.type.unqualified()].entity;
+        VTRY(r, member_access(at, *through, m, written_class));
+        object_class = class_or_none(m.type);
     }
     /* [class.temporary]/2: a member of a value-initialized temporary whose
        class is not trivially zero-initialized (the evaluator has no rule for
@@ -207,7 +208,7 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
        unevaluated operand, which makes no temporary ([expr.context]/1) */
     if (aggregate_prvalue(m) && !at_block_scope() && !unevaluated &&
         semantics[m.node].kind == SemanticNode::Kind::Zero &&
-        !trivial_zero_initialized(object_class)) {
+        !trivial_zero_initialized(*object_class)) {
         if (constant_only) {
             constant_only_temporaries++;
         } else {
@@ -222,11 +223,12 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
        (call_function), not to the name's first declaration */
     /* [class.protected]/1: the object expression's class, not that of
        the base subobject a qualified name converted it to */
-    EntityIndex accessed_through = object_class;
+    Optional<sema::Class> accessed_through = object_class;
     if (written_class)
         accessed_through = written_class;
     if (!overload_set_called(at, e)) {
-        VTRY(allowed, member_access_allowed(at, e, accessed_through));
+        VTRY(allowed,
+             member_access_allowed(at, e, accessed_through, object_class));
     }
     /* a copy: a node's types are completed ([temp.inst]/2), and what that
        instantiates moves the entities */
@@ -234,28 +236,29 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
     /* [class.conv.fct]/1: a conversion function is named by its target type
        (conversion_function_for found the one of the type): the function
        itself, not the set of the class's conversion functions */
-    EntityIndex next_overload = x.details().next_overload;
+    Optional<sema::Declared> next_overload =
+        declared_or_none(x.details().next_overload);
     if (x.conversion_function)
-        next_overload = EntityIndex();
+        next_overload = {};
     /* [namespace.udecl]/1: a set whose functions using-declarations
        brought from different bases is called on the object as it is: the
        call converts it to the class of the function chosen (call_with) */
     bool from_several_classes = false;
     if (x.kind == Entity::Kind::Function && next_overload &&
         at == overloaded_callee) {
-        OwnedArray<EntityIndex> set;
-        overload_set(e, set);
-        for (EntityIndex f : set)
+        OwnedArray<sema::Function> set;
+        overload_set(function_or_none(e), set);
+        for (sema::Function f : set)
             if (entity_table[f].enclosing != entity_table[set[0]].enclosing)
                 from_several_classes = true;
     }
-    if (x.nonstatic_member && x.enclosing != object_class &&
+    if (x.nonstatic_member && x.enclosing != scope_of(object_class) &&
         !from_several_classes) {
         /* [class.derived]/1: a member of a base class, of the base class
            subobject (accessible() above already checked access to the member
            through object_class, including public using-declarations of private
            base members, [class.access.base]/5) */
-        VTRY(r, to_base(at, x.enclosing, m, false, true));
+        VTRY(r, to_base(at, x.enclosing.to_class(), m, false, true));
     }
     if (x.kind == Entity::Kind::Variable && x.nonstatic_member) {
         /* [expr.ref]/6.2: "If E2 is a non-static data member and the type
@@ -305,7 +308,7 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
     bool mixed_set = false;
     if (x.kind == Entity::Kind::Function && !x.nonstatic_member &&
         at == overloaded_callee)
-        for (EntityIndex overload : overloads_of(next_overload))
+        for (sema::Declared overload : overloads_of(next_overload))
             if (entity_table[overload].nonstatic_member ||
                 entity_table[overload].explicit_object)
                 mixed_set = true;
@@ -346,7 +349,7 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
         if (next_overload && at != overloaded_callee && x.nonstatic_member &&
             !x.details().member_templates) {
             bool all_nonstatic = true;
-            for (EntityIndex overload : overloads_of(next_overload))
+            for (sema::Declared overload : overloads_of(next_overload))
                 if (entity_table[overload].kind != Entity::Kind::Function ||
                     !entity_table[overload].nonstatic_member ||
                     entity_table[overload].explicit_object)
@@ -365,7 +368,7 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
                 "an overloaded member function named without a call");
         if (!next_overload) {
             /* [dcl.fct.def.delete]/2 */
-            VTRY(r, deleted_use(at, e));
+            VTRY(r, deleted_use(at, function_of(e)));
         }
         if (m.type.cv().without(x.member_cv | cv_unaligned) && !next_overload &&
             !explicit_object)
@@ -383,11 +386,11 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
         address.node =
             expression_node(SemanticNode::Kind::Address, address, at, m.node);
         /* (an overload set's: the call deduces the function it chooses) */
-        for (EntityIndex fn = e; fn && !next_overload;
-             fn = entity_table[fn].details().next_overload)
-            if (contains_placeholder(
-                    type_table[entity_table[fn].type.unqualified()].operand))
-                deduce_member_body_now(fn);
+        if (!next_overload) {
+            for (sema::Declared fn : overloads_of(e))
+                if (contains_placeholder(signature(fn.index()).result()))
+                    deduce_member_body_now(function_of(fn.index()));
+        }
         ExpressionMeaning result;
         result.type = entity_table[e].type;
         result.category = ValueCategory::Prvalue;
@@ -395,7 +398,7 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
         /* the class of the object expression as written, before the
            conversion to the member's class above: [class.protected]/1's
            check of the function chosen is made against it */
-        const NodeOperands naming = {.c = accessed_through.index()};
+        const NodeOperands naming = {.c = index_of(accessed_through).index()};
         result.node =
             expression_node(SemanticNode::Kind::BoundMemberFunction, result, at,
                             address.node, e.index(), 0, &naming);
@@ -415,7 +418,10 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
         SemanticIndex object = m.node;
         Constness object_evaluation = m.evaluation;
         ExpressionMeaning result;
-        VTRY(r, named_entity(at, e, result));
+        VTRY(r, named_entity(at, e, result, true,
+                             {.bound_in = bound_in,
+                              .naming = accessed_through,
+                              .reachable_in = reachable_in}));
         /* [impl.clang] with -fms-compatibility, clang takes a member
            enumerator named through an object that is no constant as a
            constant (s->E in an array bound); an object that is no variable is
@@ -428,7 +434,7 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
             result.evaluation != Constness::NotConstant &&
             !enumerator_through_object)
             result.evaluation = Constness::Unknown;
-        result.entity = 0;
+        result.entity = {};
         result.node = expression_node(SemanticNode::Kind::Comma, result, at,
                                       object, result.node);
         m = result;
@@ -463,34 +469,35 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
  * transformed into a class member access expression using (*this) as the
  * postfix-expression to the left of the . operator."
  */
-AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
-                                                        EntityIndex e,
-                                                        ExpressionMeaning &m,
-                                                        EntityIndex naming)
+AnalysisResult
+SemanticAnalysis::implicit_member_access(TokenIndex at, sema::FieldOrFunction e,
+                                         ExpressionMeaning &m,
+                                         Optional<sema::Class> naming)
 {
     bool ambiguous = false;
     /* [class.union.anon]/1: a member of an anonymous union is one of the
        class whose member its unnamed object is */
-    EntityIndex member_of = entity_table[e].enclosing;
+    sema::Class member_of = entity_table[e].enclosing.to_class();
     while (entity_table[member_of].details().anonymous_object) {
-        EntityIndex object = entity_table[member_of].details().anonymous_object;
+        const sema::Declared object =
+            declared_of(entity_table[member_of].details().anonymous_object);
         if (!entity_table[object].nonstatic_member) {
             /* [class.union.anon]/1, /3: "an anonymous union variable" (of
                a namespace, static, or of a block, automatic): the name
                designates a member of that variable, no this needed */
             ExpressionMeaning variable;
             VTRY(r, named_entity(at, object, variable, false));
-            VTRY_SET(r, member_access(at, e, variable));
+            VTRY_SET(r, member_access(at, declared_of(e), variable));
             m = variable;
             return AnalysisResult::WellFormed;
         }
-        member_of = entity_table[object].enclosing;
+        member_of = entity_table[object].enclosing.to_class();
     }
-    EntityIndex cls = current_class();
+    Optional<sema::Class> cls = current_class();
     if (!cls)
         cls = defining_class;
-    bool of_current =
-        cls && (member_of == cls || base_step(cls, member_of, ambiguous));
+    bool of_current = cls && (member_of == cls->index() ||
+                              base_step(cls, member_of, ambiguous));
     ExpressionMeaning object;
     /* (a local class's member declaration has no this: [expr.prim.this]/3) */
     if ((!has_this_object() || !of_current || this_outside_local_class()) &&
@@ -513,34 +520,45 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
            and it appears in an unevaluated operand."  Any class's, S::m in
            sizeof included: the object is the member's class's, an lvalue,
            not evaluated */
-        object.type = entity_table[member_of].type;
+        sema::Class object_class = member_of;
+        /* [class.access.base]/5: named in the class naming, or found from
+           the class it is used in: a base's protected member there */
+        if (naming && derived_from(*naming, member_of))
+            object_class = *naming;
+        else if (!naming && of_current)
+            object_class = *cls;
+        object.type = entity_table[object_class].type;
         object.category = ValueCategory::Lvalue;
         object.evaluation = Constness::NotConstant;
         object.node =
             expression_node(SemanticNode::Kind::Indirection, object, at, 0);
-        VTRY(r, member_access(at, e, object));
+        VTRY(r, member_access(at, declared_of(e), object));
         m = object;
         return AnalysisResult::WellFormed;
     }
-    if ((!function_state.this_entity && !in_declarator_with_this()) ||
-        !of_current) {
+    /* (a lambda-expression in a static member function: the closure's this
+       is not the class's, [expr.prim.lambda.closure]/12) */
+    bool without_this =
+        !function_state.this_entity && !in_declarator_with_this();
+    if (Optional<LambdaContext &> l = current_lambda())
+        without_this = without_this || (!l->enclosing_this.unqualified() &&
+                                        !in_declarator_with_this());
+    if (without_this || !of_current) {
         /* [class.static.mfct]/1: an overload set containing both non-static
-           and static member functions can still be called without `this`
-           (overload resolution selects the static overloads) */
+           and static member functions can still be called without `this`:
+           the whole set is resolved, and a non-static one chosen is the
+           call's error (resolve_call) */
         if (entity_table[e].kind == Entity::Kind::Function) {
-            EntityIndex static_fn = 0;
-            for (EntityIndex o : overloads_of(e))
-                if (!entity_table[o].nonstatic_member) {
-                    static_fn = o;
-                    break;
-                }
-            if (static_fn) {
-                m.type = entity_table[static_fn].type;
+            bool any_static = false;
+            for (sema::Declared o : overloads_of(e))
+                any_static = any_static || !entity_table[o].nonstatic_member;
+            if (any_static) {
+                m.type = entity_table[e].type;
                 m.category = ValueCategory::Lvalue;
                 m.evaluation = Constness::Constant;
-                m.entity = static_fn;
+                m.entity = declared_of(e);
                 m.node = expression_node(SemanticNode::Kind::Entity, m, at,
-                                         static_fn.index());
+                                         e.index());
                 return AnalysisResult::WellFormed;
             }
         }
@@ -564,9 +582,8 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
            function of the nested one, evaluated, is none of them */
         if (function_state.this_entity && !of_current && !unevaluated &&
             entity_table[e].kind == Entity::Kind::Variable &&
-            entity_table[e].nonstatic_member && cls &&
-            !entity_table[cls].details().lambda &&
-            lexically_enclosed_in(cls, member_of))
+            entity_table[e].nonstatic_member && cls && !cls->is_lambda() &&
+            lexically_enclosed_in(cls.value(), member_of))
             return ill_formed_at_token(
                 at,
                 "a non-static data member can be used only as part of a "
@@ -588,12 +605,11 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
         /* (a static member function names a member its class inherits,
            evaluated: no object) */
         if (!function_state.this_entity && !in_declarator_with_this() &&
-            function_state.active && !unevaluated && cls &&
-            !entity_table[cls].details().lambda &&
+            function_state.active && !unevaluated && cls && !cls->is_lambda() &&
             entity_table[e].kind == Entity::Kind::Variable &&
             entity_table[e].nonstatic_member &&
-            ((cls == member_of && !instantiation_depth) ||
-             derived_from(cls, member_of)))
+            ((cls->index() == member_of && !instantiation_depth) ||
+             derived_from(cls.value(), member_of)))
             return ill_formed_at_token(
                 at, "invalid use of a member in a static member function",
                 "expr.prim.id");
@@ -605,9 +621,9 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
             entity_table[e].kind == Entity::Kind::Function &&
             entity_table[e].nonstatic_member &&
             !entity_table[e].details().next_overload && cls &&
-            !entity_table[cls].details().lambda &&
-            lexically_enclosed_in(cls, member_of) &&
-            !derived_from(cls, member_of))
+            !cls->is_lambda() &&
+            lexically_enclosed_in(cls.value(), member_of) &&
+            !derived_from(cls.value(), member_of))
             return ill_formed_at_token(
                 at,
                 "a non-static member function of an enclosing class called "
@@ -659,8 +675,8 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
            operand; a call of another without an object is clang's "call
            to non-static member function without an object argument") */
         bool all_deleted = entity_table[e].kind == Entity::Kind::Function;
-        for (EntityIndex o : overloads_of(e))
-            if (!declared_deleted(o))
+        for (sema::Declared o : overloads_of(e))
+            if (!as_function(o) || !function_of(o).deleted_as_declared())
                 all_deleted = false;
         if (unevaluated && all_deleted) {
             m.type = entity_table[e].type;
@@ -682,21 +698,40 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
        class derived from B1 and B2, both derived from A, is B1's A::f,
        though A is an ambiguous base of the class (LLVM's
        MirroringOutputBackend calling ProxyOutputBackend1::createFileImpl) */
-    EntityIndex written_class = {};
-    if (naming && naming != member_of &&
-        type_table[object.type.unqualified()].entity != naming) {
+    Optional<sema::Class> written_class;
+    if (naming &&
+        type_table[object.type.unqualified()].entity != index_of(naming)) {
         bool through_ambiguous = false;
         bool member_ambiguous = false;
-        if (base_step(type_table[object.type.unqualified()].entity, naming,
-                      through_ambiguous) &&
+        if (base_step(
+                class_or_none(type_table[object.type.unqualified()].entity),
+                naming->to_class(), through_ambiguous) &&
             !through_ambiguous &&
-            base_step(naming, member_of, member_ambiguous) &&
+            (index_of(naming) == member_of ||
+             base_step(naming, member_of, member_ambiguous)) &&
             !member_ambiguous) {
             /* ([class.protected]/1: access is checked against the class
                of *this) */
-            written_class = type_table[object.type.unqualified()].entity;
+            written_class =
+                class_or_none(type_table[object.type.unqualified()].entity);
+            /* [class.access.base]/6: "the reference is ill-formed if the left
+               operand ... cannot be implicitly converted to the naming class
+               of the right operand": to a base inaccessible here.  (A set
+               with a static function may choose that one.) */
+            bool any_static = !entity_table[e].nonstatic_member;
+            if (entity_table[e].kind == Entity::Kind::Function)
+                for (sema::Declared o : overloads_of(e))
+                    any_static =
+                        any_static || !entity_table[o].nonstatic_member;
+            note_object_access(at, written_class.value(), naming->to_class());
+            if (!any_static && inaccessible_object(at))
+                return ill_formed_at_token(
+                    at,
+                    "the object cannot be converted to the class the member "
+                    "is named in, an inaccessible base class",
+                    "class.access.base");
             ScopedValue<bool> to_naming(implicit_member_object, true);
-            VTRY_SET(r, to_base(at, naming, object, false, true));
+            VTRY_SET(r, to_base(at, naming->to_class(), object, false, true));
         }
     }
     /* [class.member.lookup]/6: a non-static data member found in several
@@ -707,8 +742,9 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
         entity_table[e].nonstatic_member &&
         type_table[object.type.unqualified()].entity != member_of) {
         bool several = false;
-        (void)base_step(type_table[object.type.unqualified()].entity, member_of,
-                        several);
+        (void)base_step(
+            class_or_none(type_table[object.type.unqualified()].entity),
+            member_of, several);
         if (several)
             return ill_formed_at_token(
                 at,
@@ -717,7 +753,7 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
                 "class.member.lookup");
     }
     ScopedValue<bool> through_this(implicit_member_object, true);
-    VTRY_SET(r, member_access(at, e, object, written_class));
+    VTRY_SET(r, member_access(at, declared_of(e), object, written_class));
     m = object;
     return AnalysisResult::WellFormed;
 }
@@ -843,7 +879,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
     SyntaxElement op = access.first, member = access.second;
     bool arrow = op.is(PreprocessingOpOrPunc::Arrow);
     TokenIndex name = 0;
-    EntityIndex qual_class = 0;
+    Optional<sema::Scope> qual_class;
     SyntaxElement qualifier;
     bool conversion_id = false;
     QualifiedType conversion_target;
@@ -938,20 +974,21 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
                                    "access shall be of class type",
                                    "expr.ref");
     }
-    EntityIndex c = object.entity;
+    const sema::Class c = class_of(object.entity);
     /* [temp.inst]/2: a specialization named only is defined here; one
        that cannot be is no class */
-    require_complete(c);
+    require_complete(declared_or_none(c));
     if (qualifier) {
         /* [basic.lookup.classref]/4: the first name of the qualifier is
            looked up in the object's class as well as in the context of the
            whole expression (E1.A::m with A a member of E1's class) */
         NominatedScope qscope;
         VTRY(qr,
-             nested_name_specifier(qualifier, false, false, c).into(qscope));
-        if (!qscope.global && !qscope.dependent && qscope.entity &&
+             nested_name_specifier(qualifier, false, false, optional_scope(c))
+                 .into(qscope));
+        if (!qscope.global && !qscope.dependent && !qscope.entity.is_global() &&
             entity_table[qscope.entity].kind == Entity::Kind::Enumeration) {
-            /* [expr.ref]/6.2, [dcl.enum]/10: E1.Enum::e names the
+            /* [expr.ref]/6.2, [dcl.enum]/11: E1.Enum::e names the
                enumerator e, E1 evaluated first (TLI.ReciprocalEstimate::
                Disabled) */
             LookupResult found = lookup_qualified(
@@ -961,21 +998,21 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
                 return not_supported_because(n, "expr.ref",
                                              "a name in an enumeration that "
                                              "is no enumerator");
-            return member_access(member.first_token(), found.entity, m);
+            return member_access(member.first_token(), found.entity.value(), m);
         }
         /* [expr.ref]/4 (E2 names a member of E1's class or of one of
            its bases): E1.::m or E1.N::m, N a namespace, names none */
         if (!qscope.dependent &&
             entity_table[c].kind == Entity::Kind::ClassType &&
             (qscope.global ||
-             (qscope.entity && entity_table[qscope.entity].kind ==
-                                   Entity::Kind::NamespaceEntity)))
+             (!qscope.entity.is_global() && entity_table[qscope.entity].kind ==
+                                                Entity::Kind::NamespaceEntity)))
             return ill_formed(n,
                               "a qualified member name of a namespace names "
                               "no member of the object's class",
                               "expr.ref");
-        require_complete(qscope.entity);
-        if (qscope.global || qscope.dependent || !qscope.entity ||
+        require_complete(declared_or_none(qscope.entity));
+        if (qscope.global || qscope.dependent || qscope.entity.is_global() ||
             entity_table[qscope.entity].kind != Entity::Kind::ClassType ||
             !entity_table[qscope.entity].details().size)
             return not_supported_because(n, "expr.ref",
@@ -1020,10 +1057,10 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
        ([expr.prim.this]/2) the members declared so far are found */
     bool declarator_of_class =
         !entity_table[c].details().size && entity_table[c].defined &&
-        in_declarator_with_this() && c == function_state.this_class;
+        in_declarator_with_this() && c == scope_of(function_state.this_class);
     bool in_definition = false;
-    for (EntityIndex d = defining_class; d && !in_definition;
-         d = entity_table[d].enclosing)
+    for (sema::Scope d = scope_of(defining_class);
+         !d.is_global() && !in_definition; d = entity_table[d].enclosing)
         if (d == c)
             in_definition = true;
     if (!entity_table[c].details().size && entity_table[c].defined &&
@@ -1040,31 +1077,33 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
                           "class",
                           "expr.ref");
     if (conversion_id) {
-        EntityIndex written_class;
-        if (qual_class && qual_class != c) {
-            VTRY(br, to_base(member.first_token(), qual_class, m, true, true));
+        Optional<sema::Class> written_class;
+        if (qual_class && qual_class->index() != c.index()) {
+            VTRY(br, to_base(member.first_token(), qual_class->to_class(), m,
+                             true, true));
         }
         if (qual_class)
             written_class = c;
         bool ambiguous = false, unknown = false;
-        EntityIndex f = conversion_function_for(m, conversion_target, true,
-                                                ambiguous, unknown);
+        const Optional<sema::Function> f = conversion_function_for(
+            m, conversion_target, true, ambiguous, unknown);
         /* [class.conv.fct], [class.member.lookup]: the name is a
            conversion function of exactly that type, of the class or a
            base; with no template among them, none of that type is no
            member (clang: "no member named 'operator long'") */
-        OwnedArray<EntityIndex> visible, visible_templates;
+        OwnedArray<sema::Function> visible;
+        OwnedArray<sema::Declared> visible_templates;
+        const sema::Class cls = c;
         bool named =
-            !visible_conversion_functions(c, visible, visible_templates) ||
+            !visible_conversion_functions(cls, visible, visible_templates) ||
             !visible_templates.empty();
-        for (EntityIndex v : visible)
-            if (type_table[entity_table[v].type.unqualified()].operand ==
-                conversion_target)
+        for (sema::Function v : visible)
+            if (signature(v).result() == conversion_target)
                 named = true;
         /* ([impl.clang] a class kept with an ill-formed member function may
            lack that member, which clang keeps) */
-        for (EntityIndex kept : classes_kept_ill_formed)
-            if (kept == c || derived_from(c, kept))
+        for (sema::Class kept : classes_kept_ill_formed)
+            if (kept == c || derived_from(cls, kept))
                 named = true;
         if (!named)
             return ill_formed(n,
@@ -1073,37 +1112,39 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
                               "that type",
                               "class.conv.fct");
         if (unknown || ambiguous || !f ||
-            type_table[entity_table[f].type.unqualified()].operand !=
-                conversion_target)
+            signature(index_of(f)).result() != conversion_target)
             return not_supported_because(n, "expr.ref",
                                          "a conversion function name with no "
                                          "single exactly matching function");
-        VTRY_SET(r, need_specialization_definition(n, f));
-        return member_access(member.first_token(), f, m, written_class);
+        VTRY_SET(r, need_specialization_definition(n, *f));
+        return member_access(member.first_token(), declared_of(index_of(f)), m,
+                             written_class);
     }
-    EntityIndex lookup_class = c;
+    Optional<sema::Scope> lookup_class = optional_scope(c);
     if (qual_class) {
-        if (qual_class != c) {
-            VTRY(br, to_base(name, qual_class, m, true, true));
+        if (qual_class->index() != c.index()) {
+            VTRY(br, to_base(name, qual_class->to_class(), m, true, true));
         }
         lookup_class = qual_class;
     }
     if (tokens.identifier(name) ==
         operator_name(PreprocessingOpOrPunc::Equal)) {
-        VTRY_SET(r, named_assignment_operators(lookup_class, n));
+        VTRY_SET(r, named_assignment_operators(lookup_class->to_class(), n));
     }
     bool ambiguous = false;
-    EntityIndex e =
-        class_member_lookup(lookup_class, tokens.identifier(name), ambiguous);
+    const sema::Class lookup_class_class = lookup_class->to_class();
+    const MemberFound member_found = class_member_found(
+        lookup_class_class, tokens.identifier(name), ambiguous);
+    const Optional<sema::Declared> e = member_found.declared;
     if (ambiguous &&
-        proven_member_ambiguity(lookup_class, tokens.identifier(name),
+        proven_member_ambiguity(lookup_class_class, tokens.identifier(name),
                                 LookupFilter::Any))
         return ambiguous_member_name(name);
     if (ambiguous)
         return not_supported_because(n, "class.member.lookup",
                                      "an ambiguous member name");
-    if (e && (entity_table[e].kind == Entity::Kind::None ||
-              entity_table[e].details().member_templates)) {
+    if (e && (entity_table[*e].kind == Entity::Kind::None ||
+              entity_table[*e].details().member_templates)) {
         if (TemplateRef vt = variable_template_of(e)) {
             SyntaxElement id = member_template_id(n);
             if (id.is(SyntaxKind::SimpleTemplateId, SyntaxKind::TemplateId))
@@ -1117,7 +1158,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
             member_template_object = m;
             member_template_through = 0;
             if (qual_class)
-                member_template_through = c;
+                member_template_through = c.index();
             member_template_written.clear();
             member_template_written_at = 0;
             SyntaxElement id = member_template_id(n);
@@ -1140,19 +1181,19 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
                           SyntaxKind::TemplateId)) {
             OwnedArray<TemplateRef> group;
             function_template_overloads(member_templates_of(e), group);
-            EntityIndex specialization = {};
+            Optional<sema::Declared> specialization;
             VTRY(sr, member_template_specialization(n, written_id, name, group,
                                                     specialization, true));
             if (entity_table[specialization].nonstatic_member)
                 return not_supported_because(
                     n, "expr.ref",
                     "a non-static member function template-id without a call");
-            return member_access(name, specialization, m);
+            return member_access(name, specialization.value(), m);
         }
         /* [ext:microsoft_declspec] a property, whose use has no rules */
-        if (e && entity_table[e].kind == Entity::Kind::None &&
-            entity_table[e].details().held_because[0])
-            return property_use(n, e, m);
+        if (e && entity_table[*e].kind == Entity::Kind::None &&
+            entity_table[*e].details().held_because[0])
+            return property_use(n, *e, m);
         return ill_formed(n, "no member of this name in the class", "expr.ref");
     }
     if (e && member_template_id(n).is(SyntaxKind::SimpleTemplateId,
@@ -1175,18 +1216,18 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
                                    "the id-expression shall name a member "
                                    "of the class",
                                    "expr.ref");
-    EntityIndex written_class = 0;
+    Optional<sema::Class> written_class;
     if (qual_class)
         written_class = c;
-    return member_access(name, e, m, written_class);
+    return member_access(name, *e, m, written_class, member_found.bound_in,
+                         member_found.reachable_in);
 }
 
 /* whether class inner is a member (at any depth) of class outer */
-bool SemanticAnalysis::lexically_enclosed_in(EntityIndex inner,
-                                             EntityIndex outer) const
+bool SemanticAnalysis::lexically_enclosed_in(sema::Class inner,
+                                             sema::Class outer) const
 {
-    for (EntityIndex c = entity_table[inner].enclosing; c;
-         c = entity_table[c].enclosing)
+    for (sema::Scope c = inner.enclosing(); !c.is_global(); c = c.parent())
         if (c == outer)
             return true;
     return false;
@@ -1426,20 +1467,22 @@ bool SemanticAnalysis::vector_element(const ExpressionMeaning &m) const
  */
 /* [ext:microsoft_declspec] a property's get= or put= function named,
    one non-template function of its class (none otherwise) */
-EntityIndex SemanticAnalysis::property_accessor(EntityIndex c, uint32_t name)
+Optional<sema::Function> SemanticAnalysis::property_accessor(sema::Class c,
+                                                             uint32_t name)
 {
     if (!name)
         return {};
-    EntityIndex f = lookup_qualified(c, name, LookupFilter::Any).entity;
-    if (!f || entity_table[f].kind != Entity::Kind::Function ||
-        entity_table[f].details().next_overload ||
-        entity_table[f].template_record)
+    const Optional<sema::Declared> f =
+        lookup_qualified(c, name, LookupFilter::Any).entity;
+    if (!f || entity_table[*f].kind != Entity::Kind::Function ||
+        entity_table[*f].details().next_overload ||
+        entity_table[*f].template_record)
         return {};
-    return f;
+    return function_or_none(index_of(f));
 }
 
 AnalysisResult SemanticAnalysis::property_use(SyntaxElement name,
-                                              EntityIndex property,
+                                              sema::Declared property,
                                               ExpressionMeaning &m)
 {
     /* (a name alone is reported at its declaration, as other tokens) */
@@ -1455,7 +1498,7 @@ AnalysisResult SemanticAnalysis::property_use(SyntaxElement name,
     for (const MsPropertyAccessors &a : ms_properties)
         if (a.property == property)
             accessors = a;
-    EntityIndex c = entity_table[property].enclosing;
+    const sema::Class c = entity_table[property].enclosing.to_class();
     /* (the token after it: there is one, the end of the file's) */
     bool written = is_operator(tokens[end], PreprocessingOpOrPunc::Equal);
     uint32_t accessor = accessors.get;
@@ -1467,7 +1510,7 @@ AnalysisResult SemanticAnalysis::property_use(SyntaxElement name,
     if (accessors.property && !accessor)
         return ill_formed(n, "no getter (get=) is defined for the property",
                           "ext.gnu");
-    if (accessors.property && entity_table[c].defined &&
+    if (accessors.property && c.defined() &&
         !lookup_qualified(c, accessor, LookupFilter::Any).entity &&
         !lookup_qualified(c, accessor, LookupFilter::Any).unknown)
         return ill_formed(n,
@@ -1481,7 +1524,7 @@ AnalysisResult SemanticAnalysis::property_use(SyntaxElement name,
          Op::PercentEqual, Op::AmpersandEqual, Op::BarEqual, Op::CaretEqual,
          Op::LessLessEqual, Op::GreaterGreaterEqual, Op::PlusPlus,
          Op::MinusMinus});
-    bool read = !written && entity_table[c].defined;
+    bool read = !written && c.defined();
     for (Op op : modifying)
         if (is_operator(tokens[end], op) ||
             (first.index() > 0 &&
@@ -1494,7 +1537,7 @@ AnalysisResult SemanticAnalysis::property_use(SyntaxElement name,
        operand or 1; the result is the put= call's, a postfix
        increment's the old value */
     PropertyWrite w = property_write;
-    bool operand = w.expression && entity_table[c].defined &&
+    bool operand = w.expression && c.defined() &&
                    SyntaxChild(w.operand).bits == SyntaxChild(name).bits;
     /* (a compound assignment, increment or decrement calls both) */
     if (w.expression && accessors.property && w.op != Op::Equal &&
@@ -1506,10 +1549,12 @@ AnalysisResult SemanticAnalysis::property_use(SyntaxElement name,
             return ill_formed(n, "no getter (get=) is defined for the property",
                               "ext.gnu");
     }
-    EntityIndex setter, getter;
+    Optional<sema::Function> setter;
+    Optional<sema::Function> getter;
     if (operand) {
-        setter = property_accessor(c, accessors.put);
-        getter = property_accessor(c, accessors.get);
+        const sema::Class cls = c;
+        setter = property_accessor(cls, accessors.put);
+        getter = property_accessor(cls, accessors.get);
     }
     if (operand && setter && w.op == Op::Equal) {
         property_write = PropertyWrite();
@@ -1518,8 +1563,8 @@ AnalysisResult SemanticAnalysis::property_use(SyntaxElement name,
         OwnedArray<SyntaxElement> arguments;
         arguments.append(w.right);
         OwnedArray<ExpressionMeaning> early;
-        return bound_member_call(w.expression, setter, object, arguments, early,
-                                 m);
+        return bound_member_call(w.expression, *setter, object, arguments,
+                                 early, m);
     }
     /* (the others name the object twice: one that is a name or this) */
     bool simple_object = name.is_token() || name.is(SyntaxKind::QualifiedId);
@@ -1547,7 +1592,7 @@ AnalysisResult SemanticAnalysis::property_use(SyntaxElement name,
         OwnedArray<SyntaxElement> none;
         OwnedArray<ExpressionMeaning> none_early;
         ExpressionMeaning got;
-        VTRY(g, bound_member_call(n, getter, object, none, none_early, got));
+        VTRY(g, bound_member_call(n, *getter, object, none, none_early, got));
         ExpressionMeaning right;
         SyntaxElement at = w.right;
         Op op = Op::Plus;
@@ -1570,8 +1615,8 @@ AnalysisResult SemanticAnalysis::property_use(SyntaxElement name,
         property_put_left = name;
         if (w.postfix)
             property_put_whole = w.expression;
-        return bound_member_call(w.expression, setter, object, arguments, early,
-                                 m);
+        return bound_member_call(w.expression, *setter, object, arguments,
+                                 early, m);
     }
     if (read) {
         getter = property_accessor(c, accessor);
@@ -1579,7 +1624,7 @@ AnalysisResult SemanticAnalysis::property_use(SyntaxElement name,
             ExpressionMeaning object = m;
             OwnedArray<SyntaxElement> arguments;
             OwnedArray<ExpressionMeaning> early;
-            return bound_member_call(n, getter, object, arguments, early, m);
+            return bound_member_call(n, *getter, object, arguments, early, m);
         }
     }
     return not_supported_because(n, "ext.gnu",

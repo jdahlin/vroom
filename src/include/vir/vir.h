@@ -56,9 +56,9 @@ enum class Type : uint8_t {
     F32x4,
     I32x4,
     F64x2,
-    I64x2, /* 128-bit vectors (RESEARCH-vectors.md 5.1; i8x16 is not in yet) */
+    I64x2, /* 128-bit vectors (SPEC-vir.md 7.5; i8x16 is not in yet) */
     I16x8, /* only the operations SPEC-vir.md 7.5.1a lists (load, store, vsplat, vicmp, add, sub,
-              and, or, xor, asm and proj results) */
+              and, or, xor, select, block parameters, asm and proj results) */
     I64x4, /* 256 bits, x86-64 with AVX2: load, store, block parameters and the x86 operation */
     I64x8, /* 512 bits, x86-64 with AVX-512BW: as I64X4 */
 };
@@ -106,6 +106,9 @@ static inline vir::Type type_vector_integer(vir::Type ty)
     }
     if (ty == vir::Type::F64x2 || ty == vir::Type::I64x2) {
         return vir::Type::I64x2;
+    }
+    if (ty == vir::Type::I64x4 || ty == vir::Type::I64x8) {
+        return ty;
     }
     return vir::Type::Void;
 }
@@ -225,7 +228,7 @@ enum class Op : uint8_t {
     Prefetch = 96, /* x86-64: prefetch the line at a; b says which */
     X86Dot = 95,   /* vpdpbusd: a plus the byte products of b and c */
     X86Gather =
-        97, /* x86-64: the lanes at b + a[i] * scale, all lanes; c: as x86's (the scale in its immediate) */
+        97, /* x86-64: the lanes at b + a[i] * scale, the scale in the flags */
     /* IEEE half precision (_Float16) in an i32's low 16 bits (SPEC-vir.md 7.6) */
     Hext = 98,   /* the half in a, exactly as an f32 or f64 */
     Htrunc = 99, /* the f32 or f64 a rounded to a half, in an i32 */
@@ -249,6 +252,25 @@ enum class Op : uint8_t {
         109, /* a rotated left by b, a constant in 1 .. width - 1 (the rotate-form pass) */
     X87 =
         108, /* x86-64's x87 long double, in 16-byte objects at addresses (SPEC-vir.md 7.6.3); c: VIR_X87_* */
+    Vconst =
+        110, /* x86-64: a constant vector: a is [its 32-bit words, low first] in extra */
+    Vshuffle =
+        111, /* x86-64: 16 bytes of a and b; c is [the 16 choices, 4 to a word] in extra:
+                0-31 a byte of a then b, 32 zero (include/vir/byte-shuffle.h) */
+    Vjoin =
+        112, /* x86-64: a vector of 32 or 64 bytes: a its low half, b its high one */
+    Vhalf =
+        113, /* x86-64: the low (b 0) or high (b 1) half of the wider vector a */
+    Fmin = 114, /* x86-64: a < b ? a : b (b where equal or unordered) */
+    Fmax = 115, /* x86-64: a > b ? a : b (b where equal or unordered) */
+    Umulwide =
+        116, /* x86-64: the unsigned 128-bit product of a and b: proj 0 its low half, 1 its high */
+    Vf2s = 117,   /* float lanes to signed i32 ones, toward zero */
+    Vwiden = 118, /* the 8 bytes of an f64, each zero-extended to an i16 lane */
+    Vnarrow =
+        119, /* i16 lanes, signed, clamped to 0..255: the 8 bytes of an f64 */
+    X86GatherMask =
+        120, /* x86-64: x86gather of the lanes whose sign bit in c is set, the others 0 */
     TargetFirst = 128, /* 128-255: target instructions introduced by lowering */
 };
 inline constexpr uint32_t op_count = 256;
@@ -291,11 +313,14 @@ inline constexpr uint32_t x87_condition(uint32_t c)
 /* ---- 7.2: instruction flags ---- */
 enum {
     VirInsnFlagNsw = 1,
-    VirInsnFlagNuw = 2,   /* add sub mul shl neg */
-    VirInsnFlagExact = 4, /* sdiv udiv lshr ashr */
-    VirInsnFlagNz = 8,    /* clz ctz */
-    VirInsnFlagInb = 16,  /* ptradd: reserved, 0 */
-    VirInsnFlagMs = 4,    /* load, ext: sign-extend */
+    VirInsnFlagNuw = 2,      /* add sub mul shl neg */
+    VirInsnFlagExact = 4,    /* sdiv udiv lshr ashr */
+    VirInsnFlagNz = 8,       /* clz ctz */
+    VirInsnFlagInb = 16,     /* ptradd: reserved, 0 */
+    VirInsnFlagLowHalf = 16, /* icmp in x86-64's lowering: of the low 32 bits */
+    VirInsnFlagMs = 4,       /* load, ext: sign-extend */
+    VirInsnFlagLowLane =
+        4, /* store in x86-64's lowering: of a vector's low lane, as wide as the flags say */
     /* x86dot: a plus b times c lane by lane in float, fused (vfmadd231ps),
        not vpdpbusd */
     VirInsnFlagDotFma = 1,
@@ -306,6 +331,17 @@ enum {
     VirInsnFlagDotMaskBlendPs = 4,
     VirInsnFlagDotMaskBlendD = 8,
     VirInsnFlagDotPermi2pd = 16,
+    VirInsnFlagDotPermi2d = 32, /* ... of dwords, a the indices */
+    VirInsnFlagDotBlendPd = 64, /* vblendvpd: _BLEND of qwords */
+    /* x86gather, x86gathermask: the scale's log2 in the low two bits; lanes of 8 bytes, not 4; the instruction
+       of floats */
+    VirInsnFlagGatherScale = 3,
+    VirInsnFlagGatherQwords = 4,
+    VirInsnFlagGatherFloats = 8,
+    /* param: the caller extended a scalar of 1 or 2 bytes to 32 bits, with its sign under Ms;
+       ret: the caller reads no more than the low 1 or 2 bytes of the one value */
+    VirInsnFlagNarrowByte = 1,
+    VirInsnFlagNarrowHalf = 2,
     VirInsnFlagVol = 0x100, /* load store atomics: volatile */
     VirInsnFlagCallNoreturn = 1,
     VirInsnFlagCallPure = 2,
@@ -346,7 +382,10 @@ enum {
     VirBlockFlagLoop = 1,
     VirBlockFlagAddr = 2,
     VirBlockFlagCold = 4,
-    VirBlockFlagLpad = 8 /* a landing pad: reached by unwind edges only (8.8) */
+    VirBlockFlagLpad =
+        8, /* a landing pad: reached by unwind edges only (8.8) */
+    VirBlockFlagShort =
+        16 /* a loop's header: few rounds, the rest of a loop that takes several at a time */
 };
 enum {
     VirSlotFlagParam = 1,
@@ -394,6 +433,39 @@ enum class IntCondition : uint32_t {
     Ugt = 8,
     Uge = 9
 };
+/* the condition of b ? a that a ? b has */
+constexpr IntCondition int_condition_swapped(IntCondition condition)
+{
+    switch (condition) {
+    case IntCondition::Slt:
+        return IntCondition::Sgt;
+    case IntCondition::Sle:
+        return IntCondition::Sge;
+    case IntCondition::Sgt:
+        return IntCondition::Slt;
+    case IntCondition::Sge:
+        return IntCondition::Sle;
+    case IntCondition::Ult:
+        return IntCondition::Ugt;
+    case IntCondition::Ule:
+        return IntCondition::Uge;
+    case IntCondition::Ugt:
+        return IntCondition::Ult;
+    case IntCondition::Uge:
+        return IntCondition::Ule;
+    default:
+        return condition;
+    }
+}
+/* the condition that holds when this one does not */
+constexpr IntCondition int_condition_inverted(IntCondition condition)
+{
+    using enum IntCondition;
+    constexpr std::array inverted = {Ne,  Eq,  Sge, Sgt, Sle,
+                                     Slt, Uge, Ugt, Ule, Ult};
+
+    return inverted[std::to_underlying(condition)];
+}
 /* icmp in's condition */
 inline IntCondition int_condition(const struct Insn *in);
 
@@ -478,6 +550,9 @@ static_assert(sizeof(vir::DebugValue) == 32, "a debug value is 32 bytes");
 /* constant.flags of a debug value whose constant is a slotaddr: the variable is the memory at
    that address (a local left in its slot), not the address (D5b) */
 inline constexpr uint16_t VIR_DEBUG_VALUE_MEMORY = 1;
+/* constant.flags of a debug value that has a value: the variable is its low 32 bits, so the
+   value may lose the others (not in the text form) */
+inline constexpr uint16_t VIR_DEBUG_VALUE_LOW32 = 2;
 
 struct Function {
     uint32_t version; /* 1 */
@@ -743,11 +818,14 @@ enum {                     /* operand kinds (a, b, c) */
        VirOperandKindX,   /* icmp: i32, i64 or ptr, both the same */
        VirOperandKindFp,  /* fcmp: f32 or f64, both the same */
        VirOperandKindVi, /* the integer vector with the result's lane width (a mask; vs2f's operand) */
+       VirOperandKindI16x8, /* the vector of eight i16 (vnarrow) */
        VirOperandKindVf, /* the float vector with the result's lane width (vfcmp) */
        VirOperandKindElem, /* a value of the result's lane type (vsplat) */
        VirOperandKindVred, /* the integer vector whose lanes have the result's type (vreduce) */
        VirOperandKindVlanes, /* vector whose element type is the scalar result */
-       VirOperandKindMulti,  /* a value of type multi (proj) */
+       VirOperandKindVnarrow, /* a vector of half the result's bytes (vjoin) */
+       VirOperandKindVwide,   /* a vector of twice the result's bytes (vhalf) */
+       VirOperandKindMulti,   /* a value of type multi (proj) */
        VirOperandKindBitc, /* bitcast: i32 for f32, f32 for i32, i64 for f64, f64 for i64 */
        VirOperandKindImm, /* an immediate */
        VirOperandKindBlk, /* a block id */
@@ -790,6 +868,8 @@ enum { /* text forms, 11.4 */
        VirFormConst,
        VirFormBparam,
        VirFormTls,
+       VirFormVshuffle,   /* `vshuffle v1, v2, n0, n1, ...` */
+       VirFormVconst,     /* `vconst w0, w1, ...` */
        VirFormInvoke,     /* call's, then `-> bN unwind bM` */
        VirFormLandingpad, /* `landingpad [cleanup] [catch @T | catch 0]...` */
        VirFormSymbol      /* `ehtypeid @T` */
@@ -841,7 +921,10 @@ inline const char *type_name_or_unknown(vir::Type t)
 }
 extern const char *const integer_condition_names[10],
     *const float_condition_names[8];
-bool opcode_is_constant(vir::Op op);
+constexpr bool opcode_is_constant(vir::Op op)
+{
+    return op >= vir::Op::Iconst && op <= vir::Op::Labeladdr;
+}
 bool opcode_is_terminator(vir::Op op);
 /* call and invoke (8.8): an invoke is a call that ends its block */
 static inline bool op_is_call(vir::Op op)
@@ -851,6 +934,13 @@ static inline bool op_is_call(vir::Op op)
 /* the type the operand position fixes, or Type::Void when the text needs a `:type` suffix (11.5) */
 vir::Type operand_type_fixed(vir::Op op, vir::Type ty, uint32_t k);
 uint32_t type_size(vir::Type ty); /* bytes of a scalar type, 0 otherwise */
+/* bytes of a vector's lane; of a scalar */
+inline uint32_t type_lane_size(vir::Type ty)
+{
+    if (ty == vir::Type::I16x8)
+        return 2; /* (its element is an i32) */
+    return vir::type_size(vir::type_element(ty));
+}
 /* whether a value of type ty fits operand kind k of an instruction whose result is rty (T2) */
 /* does an operand of kind k name a value (and not a block, an immediate or a list)? */
 constexpr bool operand_kind_is_value(uint32_t k)
@@ -863,6 +953,19 @@ bool operand_type_fits(uint32_t k, vir::Type ty, vir::Type rty);
 /* ---- the thread's memory (22.2, 22.3) ---- */
 struct Context;
 vir::Context *context_get();
+/* while it lives, the thread builds functions in memory of their own: one may be built while another
+   is not finished */
+class ContextScope
+{
+  public:
+    ContextScope();
+    ~ContextScope();
+    ContextScope(const ContextScope &) = delete;
+    ContextScope &operator=(const ContextScope &) = delete;
+
+  private:
+    vir::Context *outer;
+};
 bool is_failed(); /* a limit (section 18) was exceeded; cleared by vir_function_begin */
 
 /* ---- construction ---- */
@@ -884,6 +987,9 @@ void location_add(vir::Function *f,
                   uint32_t loc); /* a run starting at the next instruction */
 /* D5a: variable takes value v (0: none) from the next instruction on; a constant v is copied */
 void debug_value_add(vir::Function *f, uint32_t variable, uint32_t v);
+/* instruction v is about to compute something else in place: a source variable that had its value
+   has none any more (optimized out), not the new one */
+void debug_values_forget(vir::Function *f, uint32_t v);
 /* the record's value as an operand of the function as it is: a constant record's is 0 */
 void debug_values_sort(
     vir::Function *f); /* by before, keeping the order of equal ones */
@@ -918,12 +1024,18 @@ static inline bool block_dominates(const vir::Function *f, uint32_t a,
 /* low32 has nins bytes: nonzero if every use needs only the low 32 bits.
  * ret32: the target ABI ignores the integer return value's high half. */
 void demand_low32_compute(vir::Function *f, bool ret32, uint8_t *low32);
+/* argument k of a call is an integer of at most 4 bytes in a register, whose upper half is not
+   specified (false where the size is not known: `int` without one in the text form) */
+bool argument_is_word(const vir::Function *f, const vir::Insn &call,
+                      uint32_t k);
 uint32_t value_possible_bits(
     const vir::Function *f, uint32_t v,
     unsigned depth); /* possible one bits; UINT32_MAX when unknown */
 unsigned value_leading_zero_bits(
     const vir::Function *f, uint32_t v,
     unsigned depth); /* i64 v: high bits known to be zero; 0 when unknown */
+/* icmp's condition cc of two constants of type ty */
+bool compare_constants(uint32_t cc, vir::Type ty, int64_t a, int64_t b);
 /* Read exactly 2/4/8 big-endian bytes; private consecutive expression in [first, limit). */
 unsigned big_endian_read_match(const vir::Function *f, const uint8_t *uses,
                                uint32_t first, uint32_t limit, uint32_t *last);
@@ -958,11 +1070,35 @@ struct OperandIterator {
  * block id (successors of a terminator, in operand order; labeladdr's) */
 void operand_iterator_init_lists(vir::OperandIterator *it, vir::Function *f,
                                  vir::Insn *in, bool blocks);
-/* per generic opcode: the fields that hold values (bits 0-2), blocks (3-5), and
-   OperandFieldsOnly when it has no list of extra words (vir.cpp fills it at start-up) */
+/* per generic opcode: the fields that hold values (bits 0-2), blocks (bits 3-5), and
+   OperandFieldsOnly when it has no list of extra words (made from the opcode table at compile time) */
 constexpr uint8_t OperandFieldsOnly = 0x40;
-extern std::array<uint8_t, std::to_underlying(vir::Op::TargetFirst)>
-    operand_field_masks;
+constexpr std::array<uint8_t, std::to_underlying(vir::Op::TargetFirst)>
+operand_field_masks_make()
+{
+    std::array<uint8_t, std::to_underlying(vir::Op::TargetFirst)> m = {};
+
+    for (uint32_t op = 0; op < m.size(); op++) {
+        for (int k = 0; k < 3; k++) {
+            uint32_t kind = vir::opcode_table[op].operand_kinds[k];
+
+            if (vir::operand_kind_is_value(kind))
+                m[op] |= static_cast<uint8_t>(1u << k);
+            if (kind == vir::VirOperandKindBlk)
+                m[op] |= static_cast<uint8_t>(8u << k);
+        }
+        /* the opcodes operand_iterator_init_lists gives a list of extra words, or none at all */
+        auto o = static_cast<vir::Op>(op);
+        bool lists = o == vir::Op::Call || o == vir::Op::Ret ||
+                     o == vir::Op::Invoke || o == vir::Op::Br ||
+                     o == vir::Op::Asm || o == vir::Op::Asmgoto ||
+                     o == vir::Op::Switch || o == vir::Op::Ibr;
+        if (vir::opcode_table[op].name && !lists)
+            m[op] |= OperandFieldsOnly;
+    }
+    return m;
+}
+inline constexpr auto operand_field_masks = operand_field_masks_make();
 inline void operand_iterator_init(vir::OperandIterator *it, vir::Function *f,
                                   vir::Insn *in, bool blocks)
 {
@@ -981,9 +1117,34 @@ inline void operand_iterator_init(vir::OperandIterator *it, vir::Function *f,
     }
     vir::operand_iterator_init_lists(it, f, in, blocks);
 }
-uint32_t *operand_iterator_next(
-    vir::OperandIterator *
-        it); /* the next word (a value index or a block id) to read or rewrite; NULL at the end */
+/* whether in is a volatile access.  A memcpy has no such bit: its flags have the source's alignment
+   there, and a volatile copy is made of volatile loads and stores */
+inline bool is_volatile(const vir::Insn &in)
+{
+    return in.op != vir::Op::Memcpy && (in.flags & vir::VirInsnFlagVol);
+}
+
+/* the next word (a value index or a block id) to read or rewrite; NULL at the end */
+inline uint32_t *operand_iterator_next(vir::OperandIterator *it)
+{
+    while (it->field_index < 3) {
+        uint32_t k = it->field_index++;
+
+        if (it->field_mask >> k & 1) {
+            it->pos = k;
+            if (k == 0)
+                return &it->insn->a;
+            if (k == 1)
+                return &it->insn->b;
+            return &it->insn->c;
+        }
+    }
+    if (it->index < it->count) {
+        it->pos = 3;
+        return &it->function->extra[it->base + (it->index++) * it->stride];
+    }
+    return nullptr;
+}
 
 /* ---- units: the text form's world (2.5) ---- */
 enum class SymbolKind : uint8_t {

@@ -21,10 +21,10 @@ void CSymbolTable::cover_tables()
 
 /* the storage and flags of the symbol of e, a function or a variable not
    local to a function */
-void CSymbolTable::symbol_linkage(EntityIndex e, int &storage,
+void CSymbolTable::symbol_linkage(sema::Declared e, int &storage,
                                   uint32_t &flags) const
 {
-    SymbolLinkage l = symbol_linkage_of(analysis, e);
+    SymbolLinkage l = symbol_linkage_of(e);
     storage = cc::AstStorageNone;
     if (l.storage == SymbolStorage::Local)
         storage = cc::AstStorageStatic;
@@ -60,7 +60,7 @@ void CSymbolTable::qualified_entity_name(EntityIndex e,
                                          common::Buffer *out) const
 {
     const Entity &x = analysis.entity_table[e];
-    if (x.enclosing &&
+    if (!x.enclosing.is_global() &&
         analysis.entity_table[x.enclosing].kind != Entity::Kind::Function) {
         qualified_entity_name(x.enclosing, out);
         common::buffer_string_append(out, "::");
@@ -83,7 +83,7 @@ void CSymbolTable::qualified_entity_name(EntityIndex e,
 
 /* the failure's description of entity e: its kind and name, then the
    reason (lead and why), and where e is declared */
-void CSymbolTable::describe_entity(EntityIndex e, const char *lead,
+void CSymbolTable::describe_entity(sema::Declared e, const char *lead,
                                    const OwnedBuffer &why)
 {
     if (failure.entity_text[0])
@@ -118,7 +118,7 @@ void CSymbolTable::describe_entity(EntityIndex e, const char *lead,
     EntityIndex declared = e;
     if (x.instantiation && x.kind == Entity::Kind::Function &&
         analysis.specialized_template(e))
-        declared = analysis.specialized_template(e);
+        declared = analysis.specialized_template(e).value();
     const Entity &d = analysis.entity_table[declared];
     if (d.first_declaration)
         failure.entity_at =
@@ -139,12 +139,12 @@ cc::AstQualifiedType CSymbolTable::writable_type(QualifiedType t, TokenIndex at)
 /* the C symbol of a function or variable, made at its first use: named by
    its symbol (itanium_symbol_name) if it has one, by its identifier if it
    is automatic */
-uint32_t CSymbolTable::symbol(EntityIndex e, TokenIndex at, int variant)
+uint32_t CSymbolTable::symbol(sema::Declared e, TokenIndex at, int variant)
 {
     cover_tables();
     /* (a copy: mangling the symbol makes entities, which moves the table) */
     const Entity x = analysis.entity_table[e];
-    switch (symbol_refusal_early(analysis, e, declaring_symbols, symbols[e])) {
+    switch (symbol_refusal_early(e, declaring_symbols, symbols[e])) {
     case SymbolRefusal::UnsupportedBody: {
         const UnsupportedConstruct &u =
             analysis.body_failures[x.details().unsupported_body - 1];
@@ -178,16 +178,23 @@ uint32_t CSymbolTable::symbol(EntityIndex e, TokenIndex at, int variant)
                 failure = d.failure;
                 return 0;
             }
-    if (!declaring_symbols)
+    if (!declaring_symbols) {
         worklist.use(e);
+        /* [stmt.dcl]/4: a static local's initial value is written with its
+           function's definition, which an always_inline function's body built
+           in place of its only calls does not otherwise need */
+        if (x.kind == Entity::Kind::Variable && !x.automatic_variable())
+            if (EntityIndex owner =
+                    cplusplus::enclosing_function(analysis.entity_table, e))
+                worklist.use(owner);
+    }
     /* [impl.clang] (-mconstructor-aliases, every ELF target): the complete
        object variant of a structor with internal linkage and no virtual
        base is not an alias but the base object one itself (clang replaces
        a discardable symbol's uses, ItaniumCXXABI's RAUW): there is no C1
        or D1 symbol (function_definition) */
-    variant = structor_variant_used(analysis, e, variant,
-                                    target_id != pp::PpDarwin &&
-                                        target_id != pp::PpWin64);
+    variant = structor_variant_used(
+        e, variant, target_id != pp::PpDarwin && target_id != pp::PpWin64);
     /* the table this variant's symbol is kept in, found again for each
        write: what runs below (the type, the mangling) may have the
        analysis add entities, which grows the tables (cover_tables) */
@@ -198,7 +205,7 @@ uint32_t CSymbolTable::symbol(EntityIndex e, TokenIndex at, int variant)
         table = &deleting_symbols;
     if ((*table)[e])
         return (*table)[e];
-    switch (symbol_refusal_entity(analysis, e)) {
+    switch (symbol_refusal_entity(e)) {
     case SymbolRefusal::NotFunctionOrVariable:
         return fail("an entity that is not a function or variable", at);
     case SymbolRefusal::DeletedFunction:
@@ -213,13 +220,12 @@ uint32_t CSymbolTable::symbol(EntityIndex e, TokenIndex at, int variant)
     cc::AstQualifiedType t = entity_type(e, at);
     if (variant == 2 && with_virtual_bases(e))
         t = structor_type(e, at);
-    if (symbol_object_const(analysis, e) &&
-        symbol_object_written(analysis, e,
-                              constants.static_initialized(e, x.definition)))
+    if (symbol_object_const(e) &&
+        symbol_object_written(e, constants.static_initialized(e, x.definition)))
         t = writable_type(x.type, at);
     OwnedBuffer name;
     uint32_t s = 0;
-    if (x.kind == Entity::Kind::Variable && x.automatic) {
+    if (x.automatic_variable()) {
         spelling(e, name);
         s = cc::ast_builder_symbol(c, cc::AstSymbolVariable, name.data(),
                                    name.size(), t, cc::AstStorageAuto, 0, 1);
@@ -258,13 +264,14 @@ uint32_t CSymbolTable::symbol(EntityIndex e, TokenIndex at, int variant)
     EntityIndex function =
         cplusplus::enclosing_function(analysis.entity_table, e);
     if (function)
-        symbol_linkage(function, storage, flags);
+        symbol_linkage(analysis.declared_of(function), storage, flags);
     /* [dcl.inline]/6: "A static local variable in an inline function with
        external or module linkage always refers to the same object": a
        static local of a function emitted weak in every translation unit
-       is weak too (clang's linkonce_odr) */
+       is weak too (clang's linkonce_odr), also when the function is
+       explicitly instantiated (emitted used or not: no linkonce) */
     if (function && kind == cc::AstSymbolVariable &&
-        storage == cc::AstStorageNone && (flags & cc::AstSymbolFlagLinkonce))
+        storage == cc::AstStorageNone && (flags & cc::AstSymbolFlagComdat))
         flags = cc::AstSymbolFlagGlobal | cc::AstSymbolFlagLinkonce |
                 cc::AstSymbolFlagWeak | cc::AstSymbolFlagComdat;
     else if (function) {
@@ -326,14 +333,14 @@ uint32_t CSymbolTable::symbol(EntityIndex e, TokenIndex at, int variant)
     if (x.kind == Entity::Kind::Variable && is_reference(x.type))
         cc::ast_builder_symbol_debug_kind(c, s, reference_debug_kind(x.type));
     /* (a member's scope is its class, which entries do not nest in yet) */
-    if (x.enclosing && analysis.entity_table[x.enclosing].kind ==
-                           Entity::Kind::NamespaceEntity) {
+    if (!x.enclosing.is_global() && analysis.entity_table[x.enclosing].kind ==
+                                        Entity::Kind::NamespaceEntity) {
         OwnedBuffer scope;
         debug_scope(e, scope.get());
         cc::ast_builder_symbol_debug_scope(c, s, scope.data(), scope.size());
     }
     /* -g: a class's member is declared in its class (complete: type()) */
-    if (cc::ast_builder_debugging(c) && x.enclosing &&
+    if (cc::ast_builder_debugging(c) && !x.enclosing.is_global() &&
         analysis.entity_table[x.enclosing].kind == Entity::Kind::ClassType &&
         analysis.entity_table[x.enclosing].defined)
         cc::ast_builder_symbol_debug_class(
@@ -361,6 +368,11 @@ uint32_t CSymbolTable::symbol(EntityIndex e, TokenIndex at, int variant)
                 common::buffer_append(label.get(), written.data() + i, 1);
         }
         cc::ast_builder_symbol_assembler_name(c, s, label.data(), label.size());
+    } else if (uint32_t external = x.details().external_name) {
+        size_t length = 0;
+        const char *spelled =
+            tokens.files.identifiers.spelling(external - 1, &length);
+        cc::ast_builder_symbol_assembler_name(c, s, spelled, length);
     }
     cc::ast_builder_toplevel(c, s);
     gnu_attributes(e, s);
@@ -370,7 +382,7 @@ uint32_t CSymbolTable::symbol(EntityIndex e, TokenIndex at, int variant)
 /* [temp.param]/8: a template parameter object, defined in every
    translation unit that uses it, weak ([impl.clang] linkonce_odr), with its
    constant value */
-uint32_t CSymbolTable::parameter_object_symbol(EntityIndex e,
+uint32_t CSymbolTable::parameter_object_symbol(sema::Declared e,
                                                const OwnedBuffer &name,
                                                cc::AstQualifiedType t,
                                                TokenIndex at)
@@ -397,7 +409,7 @@ uint32_t CSymbolTable::parameter_object_symbol(EntityIndex e,
 
 /* [ext:gnu_attributes] what the entity's GNU attributes ask of its
    symbol, as C's front end gives them */
-void CSymbolTable::symbol_visibility(EntityIndex e, uint32_t s)
+void CSymbolTable::symbol_visibility(sema::Declared e, uint32_t s)
 {
     apply_visibility(visibility.of_entity(e), s);
 }
@@ -424,14 +436,16 @@ void CSymbolTable::apply_visibility(Optional<SymbolVisibility> v, uint32_t s)
     }
 }
 
-void CSymbolTable::gnu_attributes(EntityIndex e, uint32_t s)
+void CSymbolTable::gnu_attributes(sema::Declared e, uint32_t s)
 {
-    SymbolAttributes a = symbol_attributes_of(analysis, e);
+    SymbolAttributes a = symbol_attributes_of(e);
     uint32_t flags = 0;
     if (a.noinline)
         flags |= cc::AstSymbolFlagNoinline;
-    if (a.always_inline)
+    if (a.always_inline) {
         flags |= cc::AstSymbolFlagAlwaysInline;
+        names_always_inline = true;
+    }
     if (a.nodebug)
         flags |= cc::AstSymbolFlagNodebug;
     if (a.noreturn)
@@ -440,6 +454,8 @@ void CSymbolTable::gnu_attributes(EntityIndex e, uint32_t s)
         flags |= cc::AstSymbolFlagNothrow;
     if (a.weak)
         flags |= cc::AstSymbolFlagWeak;
+    if (a.selectany)
+        flags |= cc::AstSymbolFlagWeak | cc::AstSymbolFlagComdat;
     if (a.gnu_inline)
         flags |= cc::AstSymbolFlagGnuInline;
     if (flags)
@@ -460,11 +476,13 @@ void CSymbolTable::gnu_attributes(EntityIndex e, uint32_t s)
        when it goes out of scope (C's code generator does it at each way
        out of the scope) */
     if (a.cleanup) {
-        uint32_t function = symbol(a.cleanup, TokenIndex());
+        uint32_t function =
+            symbol(analysis.declared_of(a.cleanup), TokenIndex());
         if (function)
             cc::ast_builder_symbol_cleanup(c, s, function);
         /* (the enclosing function calls it) */
-        note_call_may_throw(a.cleanup, analysis.entity_table[a.cleanup].type);
+        note_call_may_throw(analysis.function_of(a.cleanup),
+                            analysis.entity_table[a.cleanup].type);
     }
     symbol_visibility(e, s);
     if (a.section) {

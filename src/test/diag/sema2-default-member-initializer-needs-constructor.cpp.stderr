@@ -1,0 +1,16 @@
+sema2-default-member-initializer-needs-constructor.cpp:4:8: error: default member initializer for 'n' needed within definition of enclosing class 'Plain' outside of member functions [class.mem]
+    4 | struct Plain {
+      |        ^
+    5 |     int n = Plain().n;
+      |             - in evaluation of exception specification for 'Plain' needed here
+sema2-default-member-initializer-needs-constructor.cpp:5:13: note: in evaluation of exception specification for 'Plain' needed here
+sema2-default-member-initializer-needs-constructor.cpp:7:27: error: default member initializer for 'n' uses itself [class.mem]
+    7 | template <class T> struct Constructed {
+      |                           ^
+sema2-default-member-initializer-needs-constructor.cpp:11:27: error: default member initializer for 'n' uses itself [class.mem]
+   11 | template <class T> struct Defaulted {
+      |                           ^
+sema2-default-member-initializer-needs-constructor.cpp:17:9: error: default member initializer for 'n' uses itself [class.mem]
+   17 |     int n = sizeof(Measured{}.n);
+      |         ^
+4 errors generated.

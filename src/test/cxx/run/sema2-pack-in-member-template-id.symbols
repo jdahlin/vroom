@@ -1,0 +1,16 @@
+_Z12by_qualifiedIJLi7ELi8EE3SumEv8SequenceIJXspT_EEERT0_ weak comdat
+_Z6by_dotIJLi1ELi2EE3SumEv8SequenceIJXspT_EEERT0_ weak comdat
+_Z7by_nameIJLi3ELi4EE3SumEv8SequenceIJXspT_EEERT0_ weak comdat
+_Z8by_arrowIJLi5ELi6EE3SumEv8SequenceIJXspT_EEEPT0_ weak comdat
+_ZN3Sum3addILi1EEEvv weak comdat
+_ZN3Sum3addILi2EEEvv weak comdat
+_ZN3Sum3addILi3EEEvv weak comdat
+_ZN3Sum3addILi4EEEvv weak comdat
+_ZN3Sum3addILi5EEEvv weak comdat
+_ZN3Sum3addILi6EEEvv weak comdat
+_ZN3Sum3addILi7EEEvv weak comdat
+_ZN3Sum3addILi8EEEvv weak comdat
+_ZN3SumC2Ev weak comdat
+_ZN3SumclILi1EEEvv weak comdat
+_ZN3SumclILi2EEEvv weak comdat
+main global

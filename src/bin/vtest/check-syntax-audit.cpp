@@ -1,11 +1,12 @@
 /*
- * vtest check syntax-audit: what the type system does not tell about the C++ front end's syntax
- * views (vtest check syntax-audit before it).
+ * vtest --check syntax-audit: what the type system does not tell about the C++ front end's syntax
+ * views (vtest --check syntax-audit before it).
  *
- *   vtest check syntax-audit [-j N] [--casts] [--bless] [FILE...]
+ *   vtest --check syntax-audit [-j N] [--casts] [--bless] [FILE...]
  *
  * clang-tidy's query-based custom checks (src/frontend/cplusplus/syntax-audit.clang-tidy) over
- * every file of the front end: an element's index() as a condition, and a child read by its
+ * every file of the front end: an element's index() as a condition, a child read by its position
+ * or a node's raw elements in sema2's rules/ (any), and a child read by its
  * position in the mangler (any) and in sema/ (held per file against
  * src/scripts/cxx-syntax-audit.baseline: a file may read fewer, never more; --bless rewrites it).
  * And, without clang-tidy too, every reinterpret_cast and const_cast says why it is safe: a
@@ -332,11 +333,12 @@ int run_audit(Context &c)
         FILE *out = fopen(baseline_path, "w");
         if (!out)
             return 2;
-        fputs("# sema/ files and their lines that read a syntax child by "
-              "position\n"
-              "# (vtest check syntax-audit --bless); a file may go down, never "
-              "up\n",
-              out);
+        fputs(
+            "# sema/ files and their lines that read a syntax child by "
+            "position\n"
+            "# (vtest --check syntax-audit --bless); a file may go down, never "
+            "up\n",
+            out);
         for (int i = 0; i < held.n; i++)
             fprintf(out, "%d %s\n", held[i].lines, held[i].file);
         fclose(out);

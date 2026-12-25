@@ -13,15 +13,6 @@
  * base share it.  What keeps `p` (a call argument, a stored pointer) is left as it was; a `p`
  * all of whose uses were cloned goes.
  *
- * An indexed address whose base adds a constant, an element of a row of a table (zlib's crc32
- * braid: crc_braid_table[k][byte]), is rewritten so the constant comes last:
- *
- *     r = ptradd b, 1024                      p1 = ptradd b, x
- *     p = ptradd r, x;  load p        =>      p2 = ptradd p1, 1024;  load p2
- *
- * which the lowering makes one operand, 1024(b,x,4) with x's scale (folds.cpp,
- * x64::vir_memory_offset_fold), instead of an lea of the row and an access through it.
- *
  * An indexed address whose index is a sign-extended i32 sum of a constant (and then maybe scaled by
  * an element size) becomes the indexed part and a displacement:
  *
@@ -58,7 +49,6 @@ namespace
 constexpr uint32_t CLONE_QUALIFIES = 1u << 31, CLONE_REBUILD = 1u << 30,
                    CLONE_PRUNE = 1u << 29, /* goes when it has no use left */
     CLONE_SPLIT = 1u << 28, /* a load or store whose address is split */
-    CLONE_ROW = 1u << 27, /* a load or store whose row addition moves behind */
     CLONE_KEEPS =
         1u << 22, /* a use other than an address (an indexed addition) */
     CLONE_COUNT = (1u << 22) - 1, CLONE_ADDRESS_SHIFT = 23,
@@ -156,45 +146,6 @@ uint32_t clone_address(const vir::Function *f, const uint32_t *s, uint32_t q)
     if (in->a >= f->insn_count || !(s[in->a] & CLONE_QUALIFIES))
         return 0;
     return in->a;
-}
-
-bool row_offset_constant(const vir::Function *f, uint32_t v, int64_t *k)
-{
-    const vir::Insn *in = &f->insns[v];
-
-    if (in->op != vir::Op::Iconst)
-        return false;
-    *k = static_cast<int64_t>(static_cast<uint64_t>(in->b) |
-                              static_cast<uint64_t>(in->c) << 32);
-    if (in->type == vir::Type::I32)
-        *k = static_cast<int32_t>(in->b);
-    return true;
-}
-
-/* the address p of load or store q is ptradd(ptradd(base, k), x), p of one use: the row
- * addition, else 0 */
-uint32_t row_address(const vir::Function *f, const uint32_t *s, uint32_t q)
-{
-    const vir::Insn *in = &f->insns[q];
-    int64_t k = 0;
-
-    if (in->op != vir::Op::Load && in->op != vir::Op::Store)
-        return 0;
-    uint32_t p = in->a;
-    if (p < f->constant_count || p >= f->insn_count || uses_of(s, p) != 1 ||
-        f->insns[p].op != vir::Op::Ptradd)
-        return 0;
-    uint32_t row = f->insns[p].a, x = f->insns[p].b;
-    if (row < f->constant_count || f->insns[row].op != vir::Op::Ptradd ||
-        row_offset_constant(f, x, &k))
-        return 0;
-    if (f->insns[f->insns[row].a].op == vir::Op::Slotaddr ||
-        !row_offset_constant(f, f->insns[row].b, &k) ||
-        k != static_cast<int32_t>(k))
-        return 0;
-    if (!k && f->insns[f->insns[row].a].op == vir::Op::Symaddr)
-        return 0; /* (a symbol address made once in front of a loop: see clone_candidate) */
-    return row;
 }
 
 /* a constant integer value (an i32 sign-extended) */
@@ -436,7 +387,7 @@ bool address_clone_run(vir::Function *f, vir::PassContext *ctx)
         uint32_t t = vir::block_terminator(f, b);
 
         for (uint32_t i = k->first; t && i < k->first + k->insn_count; i++) {
-            uint32_t p = clone_address(f, s, i), row = 0,
+            uint32_t p = clone_address(f, s, i),
                      indexed = indexed_base(f, s, i);
             Split m;
 
@@ -446,15 +397,7 @@ bool address_clone_run(vir::Function *f, vir::PassContext *ctx)
                 any = true;
                 continue;
             }
-            if (!p && !split_match(f, s, i, true, &m))
-                row = row_address(f, s, i);
-            if (row) {
-                s[f->insns[i].a]--, s[row]--;
-                s[f->insns[i].a] |= CLONE_PRUNE, s[row] |= CLONE_PRUNE;
-                s[i] |= CLONE_ROW;
-                s[t] |= CLONE_REBUILD;
-                any = true;
-            } else if (p) {
+            if (p) {
                 s[p]--;
                 s[t] |= CLONE_REBUILD;
                 any = true;
@@ -507,19 +450,6 @@ bool address_clone_run(vir::Function *f, vir::PassContext *ctx)
 
             if ((s[i] & (CLONE_QUALIFIES | CLONE_PRUNE)) && !uses_of(s, i))
                 continue; /* (no use left) */
-            if (s[i] & CLONE_ROW) {
-                const vir::Insn *a = &f->insns[f->insns[i].a];
-                const vir::Insn *row = &f->insns[a->a];
-                vir::Insn moved = *a, offset = *row;
-
-                moved.a = row->a, moved.b = a->b;
-                uint32_t pi = ed.insert(moved, i);
-                offset.a = pi;
-                uint32_t po = ed.insert(offset, i), q = ed.copy(i);
-                if (q)
-                    f->insns[q].a = po;
-                continue;
-            }
             if (s[i] & CLONE_SPLIT) {
                 if (!split_match(f, s, i, false, &m))
                     VBUG("address-clone: a split access does not match again");

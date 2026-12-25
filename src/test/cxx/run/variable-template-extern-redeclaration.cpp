@@ -1,6 +1,6 @@
 /* [temp.pre]/2: a variable template declared extern before and after its
    definition is one template: its specializations are the definition's. */
-/* cxx-run-flags: -std=c++14 */
+//% flags -std=c++14
 template <typename T> extern T v;
 template <typename T> extern T v;
 template <typename T> T v = T(7);

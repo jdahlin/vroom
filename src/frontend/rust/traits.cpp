@@ -1,0 +1,1115 @@
+/*
+ * traits.cpp: which types implement a trait (reference.items.impl.trait),
+ * and the ones whose impls the compiler itself knows (Marker).
+ */
+#include "program.h"
+
+namespace rust
+{
+
+/* t's parts all implement trait, and t, if a struct or enum, derives it */
+bool Program::parts_satisfy(Type *t, const Trait &trait, uint32_t derive)
+{
+    switch (t->kind) {
+    case Type::Kind::Tuple:
+        break;
+    case Type::Kind::Closure: {
+        /* (what it captures is known once its function is checked) */
+        bool all = derive == derive::Copy || derive == derive::Clone;
+        for (const Capture &c : t->closure->captures)
+            all = all && satisfies(c.type, trait);
+        return all;
+    }
+    case Type::Kind::Array:
+        return satisfies(t->element, trait);
+    case Type::Kind::Adt:
+        /* (a derive's impl asks it of the generic arguments; the fields are
+           checked where the derived function is made) */
+        if (!(t->adt->derives & derive))
+            return false;
+        break;
+    default:
+        return false;
+    }
+    bool all_do = true;
+    for (Type *argument : t->arguments)
+        all_do =
+            all_do && (argument->is_constant() || satisfies(argument, trait));
+    return all_do;
+}
+
+static bool is_primitive(const Type &t)
+{
+    switch (t.kind) {
+    case Type::Kind::Bool:
+    case Type::Kind::Character:
+    case Type::Kind::Integer:
+    case Type::Kind::Float:
+    case Type::Kind::Never:
+    case Type::Kind::Pointer:
+    case Type::Kind::Function:
+    case Type::Kind::Definition:
+    case Type::Kind::Unknown:
+        return true;
+    default:
+        return false;
+    }
+}
+
+/* ---- a trait and its arguments ---- */
+
+/* the trait's own arguments behind those given: the default ones, or
+   unknown */
+List<Type *> Program::complete(const Trait &t, OwnedArray<Type *> &arguments,
+                               bool uses_defaults)
+{
+    for (uint32_t i = arguments.size(); i <= t.generics.count; i++) {
+        const Generic &g = t.generics[i - 1];
+        if (!uses_defaults || !g.standard) {
+            arguments.append(types.unknown());
+            continue;
+        }
+        Environment before{.self = arguments[0]};
+        static_cast<List<Generic> &>(before.outer) = {.items = t.generics.items,
+                                                      .count = i - 1};
+        before.arguments = {.items = arguments.data() + 1, .count = i - 1};
+        arguments.append(convert_argument(*g.standard, g, before));
+    }
+    return unit.pool.list(arguments);
+}
+
+TraitRef Program::standard_ref(const Trait &t, Type *self)
+{
+    OwnedArray<Type *> arguments;
+    arguments.append(self);
+    return {.trait = &t, .arguments = complete(t, arguments, true)};
+}
+
+TraitRef Program::open_ref(const Trait &t, Type *self)
+{
+    OwnedArray<Type *> arguments;
+    arguments.append(self);
+    return {.trait = &t, .arguments = complete(t, arguments, false)};
+}
+
+TraitRef Program::convert_trait(const Path &path, Type *self,
+                                const Environment &in, bool infers)
+{
+    const Trait *t = unit.trait_of_path(path);
+    const PathSegment &s = path.last();
+    if (!t) {
+        unit.error(s.at, "E0405", "cannot find trait `%.*s`",
+                   unit.length_of(s.name), unit.text_of(s.name));
+        return {};
+    }
+    uint32_t required = 0;
+    for (const Generic &g : t->generics)
+        if (!g.standard)
+            required++;
+    bool are_left_out = infers && !s.has_arguments;
+    if (s.arguments.count > t->generics.count ||
+        (s.arguments.count < required && !are_left_out))
+        unit.error(s.at, "E0107",
+                   "`%.*s` takes %u generic arguments but %u were supplied",
+                   unit.length_of(s.name), unit.text_of(s.name),
+                   t->generics.count, s.arguments.count);
+    OwnedArray<Type *> arguments;
+    arguments.append(self);
+    for (uint32_t i = 0; i < s.arguments.count && i < t->generics.count; i++)
+        arguments.append(convert_argument(*s.arguments[i], t->generics[i], in));
+    return {.trait = t, .arguments = complete(*t, arguments, !are_left_out)};
+}
+
+/* reference.destructors: t's own, an impl of Drop */
+bool Program::has_destructor(Type *t)
+{
+    return drop_trait && t->is(Type::Kind::Adt) && satisfies(t, *drop_trait);
+}
+
+bool Program::is_lang(const Type &t, const char *name) const
+{
+    bool found = false;
+    for (const LangItem &item : unit.lang_items)
+        found = found || (t.is(Type::Kind::Adt) && item.adt == t.adt &&
+                          unit.is_named(item.name, name));
+    return found;
+}
+
+bool Program::has_cell(Type *t)
+{
+    if (t->has_cell)
+        return *t->has_cell;
+    bool found = is_lang(*t, "unsafe_cell");
+    if (t->is(Type::Kind::Tuple))
+        for (Type *element : t->arguments)
+            found = found || has_cell(element);
+    if (t->is(Type::Kind::Array))
+        found = has_cell(t->element);
+    if (t->is(Type::Kind::Closure))
+        for (const Capture &c : t->closure->captures)
+            found = found || has_cell(c.type);
+    if (t->is(Type::Kind::Adt))
+        for (const Variant &v : t->adt->variants)
+            for (uint32_t i = 0; i < v.fields.count && !found; i++)
+                found = has_cell(field_type(t, v, i));
+    t->has_cell = found;
+    return found;
+}
+
+/* whether anything happens when a t goes out of scope */
+bool Program::needs_drop(Type *t)
+{
+    if (t->needs_drop)
+        return *t->needs_drop;
+    t->needs_drop = false;
+    t->needs_drop =
+        t->is(Type::Kind::Object) || has_destructor(t) || parts_need_drop(t);
+    return *t->needs_drop;
+}
+
+bool Program::always_drops(Type *t)
+{
+    if (!needs_drop(t))
+        return false;
+    bool found = has_destructor(t);
+    if (t->is(Type::Kind::Tuple))
+        for (Type *element : t->arguments)
+            found = found || always_drops(element);
+    if (t->is(Type::Kind::Array))
+        found = t->length && always_drops(t->element);
+    if (t->is(Type::Kind::Closure))
+        for (const Capture &c : t->closure->captures)
+            found = found || always_drops(c.type);
+    if (t->is(Type::Kind::Adt) && !t->adt->is_enum && !t->adt->is_union) {
+        const Variant &v = t->adt->variants[0];
+        for (uint32_t i = 0; i < v.fields.count && !found; i++)
+            found = always_drops(field_type(t, v, i));
+    }
+    return found;
+}
+
+bool Program::parts_need_drop(Type *t)
+{
+    bool found = false;
+    if (t->is(Type::Kind::Tuple))
+        for (Type *element : t->arguments)
+            found = found || needs_drop(element);
+    if (t->is(Type::Kind::Array) || t->is(Type::Kind::Slice))
+        found = needs_drop(t->element);
+    if (t->is(Type::Kind::Closure))
+        for (const Capture &c : t->closure->captures)
+            found = found || needs_drop(c.type);
+    if (t->is(Type::Kind::Adt) && !t->adt->is_union &&
+        !is_lang(*t, "manually_drop"))
+        for (const Variant &v : t->adt->variants)
+            for (uint32_t i = 0; i < v.fields.count && !found; i++)
+                found = needs_drop(field_type(t, v, i));
+    return found;
+}
+
+Type *Program::method_named(const Trait &t, const char *name, Type *self)
+{
+    uint32_t at = 0;
+    while (!unit.is_named(t.functions[at]->name, name))
+        at++;
+    return method_of(t, at, self);
+}
+
+Type *Program::method_of(const Trait &t, uint32_t at, Type *self)
+{
+    return types.definition(t.functions[at], standard_ref(t, self).arguments);
+}
+
+/* the supertrait of `of` that its declaration names */
+TraitRef Program::super_ref(const TraitRef &of, const Path &super)
+{
+    Environment in{.outer = of.trait->generics,
+                   .arguments = {.items = of.arguments.items + 1,
+                                 .count = of.arguments.count - 1},
+                   .self = of.self()};
+    return convert_trait(super, of.self(), in, false);
+}
+
+/* reference.expressions.method.trait-in-scope */
+bool Program::is_in_scope(const Trait &t, const Environment &in)
+{
+    bool found = in.trait && extends(*in.trait.trait, t);
+    OwnedArray<const Path *> bounds;
+    for (const Generics *of : {&in.inner, &in.outer}) {
+        for (const Generic &g : *of)
+            for (const Path *bound : g.bounds)
+                bounds.append(bound);
+        for (const Predicate &p : of->predicates)
+            for (const Path *bound : p.bounds)
+                bounds.append(bound);
+    }
+    for (const Path *bound : bounds) {
+        const Trait *of = unit.trait_of_path(*bound);
+        found = found || (of && extends(*of, t));
+    }
+    const Module *names = in.block;
+    if (!names)
+        names = in.module;
+    return found || !names || unit.is_trait_in_scope(names, t);
+}
+
+static bool declares_type(const Trait &t, Name name)
+{
+    bool declares = false;
+    for (const Alias *a : t.types)
+        declares = declares || a->name == name;
+    return declares;
+}
+
+TraitRef Program::declaring(const TraitRef &from, Name name)
+{
+    constexpr uint32_t deepest = 100;
+    if (!from || depth > deepest)
+        return {};
+    if (declares_type(*from.trait, name))
+        return from;
+    depth++;
+    TraitRef found;
+    for (const Path *super : from.trait->supertraits)
+        if (!found)
+            found = declaring(super_ref(from, *super), name);
+    depth--;
+    return found;
+}
+
+/* ---- bounds ---- */
+
+/* from, and what its supertraits are, where they are `wanted` */
+void Program::collect_bounds(const Bound &from, const Trait &wanted,
+                             OwnedArray<Bound *> &out)
+{
+    constexpr uint32_t deepest = 100;
+    if (!from.trait || depth > deepest || !extends(*from.trait.trait, wanted))
+        return;
+    auto *made = unit.pool.make<Bound>();
+    *made = from;
+    if (from.trait.trait == &wanted) {
+        out.append(made);
+        return;
+    }
+    depth++;
+    const TraitRef &of = from.trait;
+    const Environment *in =
+        kept({.outer = of.trait->generics,
+              .arguments = {.items = of.arguments.items + 1,
+                            .count = of.arguments.count - 1},
+              .self = of.self(),
+              .trait = of});
+    for (const Path *super : of.trait->supertraits)
+        collect_bounds({.trait = super_ref(of, *super),
+                        .path = super,
+                        .in = in,
+                        .by = made},
+                       wanted, out);
+    depth--;
+}
+
+void Program::collect_bounds(const List<Path *> &paths, Type *self,
+                             const Environment &in, const Trait &wanted,
+                             OwnedArray<Bound *> &out)
+{
+    constexpr uint32_t deepest = 100;
+    for (const Path *path : paths) {
+        const Trait *of = unit.trait_of_path(*path);
+        if (!of || depth > deepest || !extends(*of, wanted))
+            continue;
+        depth++;
+        collect_bounds({.trait = convert_trait(*path, self, in, false),
+                        .path = path,
+                        .in = &in},
+                       wanted, out);
+        depth--;
+    }
+}
+
+bool Program::names_parameter(const Bound &bound)
+{
+    bool found = false;
+    for (Type *argument : bound.trait.arguments)
+        found = found || types.resolve(argument, false)->has_parameter;
+    if (!found && bound.path)
+        for (const TypeBinding &binding : bound.path->last().bindings)
+            found = found || convert(*binding.type, *bound.in)->has_parameter;
+    return found;
+}
+
+/* I: A, where trait A: B<Item: C>, of <I as B>::Item */
+void Program::implied_bounds(Type *self, const Trait &wanted,
+                             OwnedArray<Bound *> &out)
+{
+    for (const Bound *same = self->parameter->by; same; same = same->other)
+        for (const Bound *b = same; b; b = b->by) {
+            const TraitRef &of = b->trait;
+            for (const Predicate &given : of.trait->generics.predicates) {
+                if (!given.is_implied)
+                    continue;
+                const Environment *in =
+                    kept({.outer = of.trait->generics,
+                          .arguments = {.items = of.arguments.items + 1,
+                                        .count = of.arguments.count - 1},
+                          .self = of.self(),
+                          .trait = of});
+                if (types.resolve(convert(*given.type, *in), false) == self)
+                    collect_bounds(given.bounds, self, *in, wanted, out);
+            }
+        }
+}
+
+Match Program::match_bounds(const TraitRef &wanted, bool commits,
+                            const Bound *&by)
+{
+    by = nullptr;
+    Type *self = types.resolve(wanted.self(), false);
+    if (self->is(Type::Kind::Object)) {
+        const TraitRef own = object_ref(self, *wanted.trait);
+        if (!own)
+            return Match::None;
+        const size_t mark = types.mark();
+        bool fits = true;
+        for (uint32_t i = 1; i < wanted.arguments.count; i++)
+            fits = fits && types.unify(own.arguments[i], wanted.arguments[i]);
+        if (!fits || !commits)
+            types.undo(mark);
+        if (!fits)
+            return Match::None;
+        auto *made = unit.pool.make<Bound>();
+        made->trait = own;
+        by = made;
+        return Match::One;
+    }
+    /* (where f64: Mul<T>, of a literal too) */
+    const bool may_be_subject = scope && (scope->in.outer.predicates.count ||
+                                          scope->in.inner.predicates.count);
+    if ((!scope && !self->is(Type::Kind::Opaque)) ||
+        (!self->has_parameter && !may_be_subject))
+        return Match::None;
+    OwnedArray<Bound *> bounds;
+    if (self->is(Type::Kind::Parameter)) {
+        const TypeParameter &p = *self->parameter;
+        if (p.is_self)
+            collect_bounds({.trait = scope->in.trait}, *wanted.trait, bounds);
+        collect_bounds(p.bounds, self, *p.bounds_in, *wanted.trait, bounds);
+        implied_bounds(self, *wanted.trait, bounds);
+    }
+    if (self->is(Type::Kind::Opaque)) {
+        if (!self->bounds_in)
+            self->bounds_in = kept(environment_of(
+                types.definition(self->function, self->arguments)));
+        collect_bounds(self->opaque_syntax().bounds, self, *self->bounds_in,
+                       *wanted.trait, bounds);
+    }
+    /* (a predicate's type may need the ones before it) */
+    uint32_t n = 0;
+    static const Generics none;
+    const Generics *outer = &none, *inner = &none;
+    if (scope) {
+        outer = &scope->in.outer;
+        inner = &scope->in.inner;
+    }
+    for (const Generics *generics : {outer, inner})
+        for (const Predicate &p : generics->predicates) {
+            if (n == scope->known_subjects && !scope->is_converting) {
+                scope->is_converting = true;
+                scope->subjects[n] =
+                    types.resolve(convert(*p.type, scope->in), false);
+                scope->is_converting = false;
+                scope->known_subjects++;
+            }
+            if (n < scope->known_subjects &&
+                (scope->subjects[n] == self ||
+                 (self->is(Type::Kind::Unknown) && self->is_number() &&
+                  scope->subjects[n]->is_number())))
+                collect_bounds(p.bounds, scope->subjects[n], scope->in,
+                               *wanted.trait, bounds);
+            n++;
+        }
+    size_t before = types.mark();
+    Bound *chosen = nullptr;
+    for (Bound *bound : bounds) {
+        if (!names_parameter(*bound))
+            continue;
+        size_t mark = types.mark();
+        bool fits = true, is_same = chosen != nullptr;
+        for (uint32_t i = 0; i < wanted.arguments.count; i++) {
+            Type *argument = bound->trait.arguments[i];
+            is_same =
+                is_same && types.resolve(argument, false) ==
+                               types.resolve(chosen->trait.arguments[i], false);
+            fits = fits && types.unify(argument, wanted.arguments[i]);
+        }
+        types.undo(mark);
+        if (!fits)
+            continue;
+        /* (T: A + B, both of which are C) */
+        if (is_same) {
+            bound->other = chosen->other;
+            chosen->other = bound;
+            continue;
+        }
+        if (chosen)
+            return Match::Several;
+        chosen = bound;
+    }
+    if (!chosen)
+        return Match::None;
+    by = chosen;
+    for (uint32_t i = 0; commits && i < wanted.arguments.count; i++)
+        static_cast<void>(
+            types.unify(by->trait.arguments[i], wanted.arguments[i]));
+    if (!commits)
+        types.undo(before);
+    return Match::One;
+}
+
+Type *Program::bounded_type(const Bound &by, Name name)
+{
+    const Type *self = TypeTable::known(by.trait.self());
+    if (self->is(Type::Kind::Object))
+        return object_type(*self, *by.trait.trait, name);
+    for (const Bound *same = &by; same; same = same->other)
+        for (const Bound *b = same; b; b = b->by)
+            if (b->path)
+                for (const TypeBinding &binding : b->path->last().bindings)
+                    if (binding.name == name &&
+                        type_owner(*b->trait.trait, name) == by.trait.trait)
+                        return convert(*binding.type, *b->in);
+    OwnedArray<Type *> arguments;
+    for (Type *argument : by.trait.arguments)
+        arguments.append(types.resolve(argument, false));
+    if (!scope)
+        open_scope({});
+    for (Type *t = scope->projected; t; t = t->parameter->next) {
+        const TypeParameter &p = *t->parameter;
+        bool is_same = p.name == name && p.from.trait == by.trait.trait;
+        for (uint32_t i = 0; is_same && i < arguments.size(); i++)
+            is_same = p.from.arguments[i] == arguments[i];
+        if (is_same)
+            return t;
+    }
+    TypeParameter made{.name = name,
+                       .from = {.trait = by.trait.trait,
+                                .arguments = unit.pool.list(arguments)},
+                       .by = &by,
+                       .next = scope->projected};
+    for (const Alias *a : by.trait.trait->types)
+        if (a->name == name)
+            made.bounds = a->bounds;
+    made.bounds_in = kept({.outer = by.trait.trait->generics,
+                           .arguments = {.items = made.from.arguments.items + 1,
+                                         .count = arguments.size() - 1},
+                           .self = made.from.self(),
+                           .trait = made.from});
+    scope->projected = types.parameter(made);
+    return scope->projected;
+}
+
+Type *Program::projected(const TypeParameter &p)
+{
+    OwnedArray<Type *> arguments;
+    for (Type *argument : p.from.arguments)
+        arguments.append(types.erase(types.resolve(argument, false)));
+    TraitRef erased{.trait = p.from.trait,
+                    .arguments = unit.pool.list(arguments)};
+    GenericScope *asker = scope;
+    scope = nullptr;
+    /* (a type the bounds do not hold for is not instantiated with) */
+    Type *found = nullptr;
+    Match match = project(erased, p.name, found);
+    scope = asker;
+    if (match == Match::One && found)
+        return types.erase(found);
+    return types.unit_type;
+}
+
+/* ---- associated types ---- */
+
+void Program::add_declaring(TraitRef &found, const TraitRef &own,
+                            bool &is_ambiguous)
+{
+    if (!own)
+        return;
+    if (!found) {
+        found = own;
+        return;
+    }
+    is_ambiguous = is_ambiguous || found.trait != own.trait;
+    for (uint32_t i = 0; i < own.arguments.count && !is_ambiguous; i++)
+        is_ambiguous = types.resolve(found.arguments[i], false) !=
+                       types.resolve(own.arguments[i], false);
+}
+
+void Program::ambiguous_type(const PathSegment &s, Name name)
+{
+    unit.error(s.at, "E0221",
+               "ambiguous associated type `%.*s` in bounds of `%.*s`",
+               unit.length_of(name), unit.text_of(name), unit.length_of(s.name),
+               unit.text_of(s.name));
+}
+
+TraitRef Program::trait_declaring(const PathSegment &s, Name name,
+                                  const Environment &in)
+{
+    TraitRef found;
+    bool is_ambiguous = false;
+    if (unit.is_named(s.name, "Self")) {
+        if (!in.trait || declares_type(*in.trait.trait, name))
+            return in.trait;
+        for (const Path *super : in.trait.trait->supertraits)
+            add_declaring(found, declaring(super_ref(in.trait, *super), name),
+                          is_ambiguous);
+        if (is_ambiguous)
+            ambiguous_type(s, name);
+        return found;
+    }
+    Type *of = type_of_segment(s, in);
+    if (!of)
+        return {};
+    for (const Generics *generics : {&in.inner, &in.outer}) {
+        bool is_here = false;
+        for (const Generic &g : *generics) {
+            if (g.name != s.name)
+                continue;
+            is_here = true;
+            for (const Path *bound : g.bounds)
+                add_declaring(
+                    found,
+                    declaring(convert_trait(*bound, of, in, false), name),
+                    is_ambiguous);
+        }
+        if (is_here)
+            break;
+    }
+    for (const Generics *generics : {&in.inner, &in.outer})
+        for (const Predicate &p : generics->predicates) {
+            const Path *path = p.type->path;
+            if (p.type->kind != TypeSyntax::Kind::Path || path->of ||
+                path->segments.count != 1 || path->segments[0].name != s.name)
+                continue;
+            for (const Path *bound : p.bounds)
+                add_declaring(
+                    found,
+                    declaring(convert_trait(*bound, of, in, false), name),
+                    is_ambiguous);
+        }
+    if (is_ambiguous)
+        ambiguous_type(s, name);
+    return found;
+}
+
+Match Program::project(const TraitRef &from, Name name, Type *&result)
+{
+    result = nullptr;
+    const Bound *by = nullptr;
+    Match bounded = match_bounds(from, true, by);
+    if (bounded == Match::One)
+        result = bounded_type(*by, name);
+    if (bounded != Match::None)
+        return bounded;
+    if (from.trait->marker == Marker::Callable) {
+        Type *f = TypeTable::known(from.self());
+        if (f->is(Type::Kind::Reference)) {
+            return project(with_self(from, f->element), name, result);
+        }
+        if (f->is(Type::Kind::Definition))
+            result = signature_of(f).result;
+        else if (f->is(Type::Kind::Function))
+            result = f->element;
+        else if (f->is(Type::Kind::Closure))
+            result = f->closure->result;
+        if (result)
+            return Match::One;
+    }
+    /* (repr(isize), as an enum without a representation says) */
+    if (from.trait == discriminant_trait) {
+        result = types.isize;
+        return Match::One;
+    }
+    FoundImpl found;
+    Match match = find_impl(from, true, found);
+    if (match != Match::One)
+        return match;
+    const Impl *own = found.impl;
+    if (found.general && own->types.empty()) {
+        own = found.general;
+        found.arguments = found.general_arguments;
+    }
+    for (const Alias *a : own->types)
+        if (a->name == name) {
+            Environment in{.outer = own->generics,
+                           .arguments = found.arguments,
+                           .self = from.self(),
+                           .trait = from};
+            result = convert(*a->type, in);
+            return Match::One;
+        }
+    return Match::None;
+}
+
+Type *Program::associated_type(const TraitRef &from, Name name)
+{
+    TraitRef own = declaring(from, name);
+    if (!own)
+        return nullptr;
+    Type *result = nullptr;
+    if (project(own, name, result) != Match::Several)
+        return result;
+    result = types.unknown();
+    projections.append({.from = own, .name = name, .result = result});
+    return result;
+}
+
+Type *Program::associated_type(Type *of, Name name)
+{
+    if (TypeTable::known(of)->is(Type::Kind::Unknown))
+        return nullptr;
+    for (Trait *t : unit.traits) {
+        if (!declares_type(*t, name))
+            continue;
+        TraitRef from = open_ref(*t, of);
+        if (satisfies(from, false) != Match::None)
+            return associated_type(from, name);
+    }
+    return nullptr;
+}
+
+/* ---- impls ---- */
+
+Type *Program::self_of(Impl &i, const Environment &in)
+{
+    if (i.generics.empty() && i.type)
+        return i.type;
+    Type *self = convert(*i.self_type, in);
+    if (i.generics.empty())
+        i.type = self;
+    return self;
+}
+
+/* what the impl says of its type alone: no type of another form fits */
+static bool may_be_for(const TypeSyntax &written, const Type &t)
+{
+    if (t.is(Type::Kind::Unknown))
+        return true;
+    switch (written.kind) {
+    case TypeSyntax::Kind::Reference:
+        return t.is(Type::Kind::Reference) &&
+               t.is_mutable == written.is_mutable;
+    case TypeSyntax::Kind::Pointer:
+        return t.is(Type::Kind::Pointer) && t.is_mutable == written.is_mutable;
+    case TypeSyntax::Kind::Array:
+        return t.is(Type::Kind::Array);
+    case TypeSyntax::Kind::Slice:
+        return t.is(Type::Kind::Slice);
+    case TypeSyntax::Kind::Tuple:
+        return t.is(Type::Kind::Tuple);
+    case TypeSyntax::Kind::Never:
+        return t.is(Type::Kind::Never);
+    default:
+        return true;
+    }
+}
+
+bool Program::match_impl(Impl &i, const TraitRef &wanted,
+                         List<Type *> &arguments)
+{
+    /* an impl of bounds on itself would be asked without end */
+    constexpr uint32_t deepest = 100, most = 1u << 16;
+    if (depth > deepest || has_overflowed || i.names_missing ||
+        !may_be_for(*i.self_type, *TypeTable::known(wanted.self())))
+        return false;
+    /* (nor may two bounds each ask for two more, and so on) */
+    if (!matching)
+        matches_made = 0;
+    if (++matches_made > most) {
+        has_overflowed = true;
+        unit.error(i.at, "E0275",
+                   "overflow evaluating whether this impl is meant");
+        return false;
+    }
+    matching++;
+    OwnedArray<Type *> unknown;
+    for (uint32_t n = 0; n < i.generics.count; n++)
+        unknown.append(types.unknown());
+    Environment in{
+        .outer = i.generics,
+        .arguments = {.items = unknown.data(), .count = i.generics.count}};
+    depth++;
+    size_t mark = types.mark(), projected = projections.size();
+    const bool missed = names_missing;
+    names_missing = false;
+    in.self = self_of(i, in);
+    bool matches = types.unify(in.self, wanted.self());
+    if (matches && wanted.arguments.count > 1) {
+        in.trait = {.trait = i.trait, .arguments = i.trait_arguments};
+        if (i.trait_arguments.empty())
+            in.trait = convert_trait(*i.trait_path, in.self, in, false);
+        if (i.generics.empty())
+            i.trait_arguments = in.trait.arguments;
+        for (uint32_t n = 1; n < wanted.arguments.count; n++)
+            matches = matches &&
+                      types.unify(in.trait.arguments[n], wanted.arguments[n]);
+    }
+    Unmet missing;
+    matches = matches && !fails(i.generics, 0, in, missing) && !names_missing;
+    i.names_missing = names_missing;
+    names_missing = missed;
+    if (matches) {
+        for (Type *&argument : unknown)
+            argument = types.resolve(argument, false);
+        arguments = unit.pool.list(unknown);
+    } else {
+        types.undo(mark);
+    }
+    projections.resize(projected);
+    depth--;
+    matching--;
+    return matches;
+}
+
+bool Program::overlaps(Impl &a, Impl &b)
+{
+    OwnedArray<Type *> unknown;
+    for (uint32_t n = 0; n < a.generics.count; n++)
+        unknown.append(types.unknown());
+    Environment in{
+        .outer = a.generics,
+        .arguments = {.items = unknown.data(), .count = a.generics.count}};
+    in.self = self_of(a, in);
+    in.trait = convert_trait(*a.trait_path, in.self, in, false);
+    size_t mark = types.mark();
+    List<Type *> arguments;
+    Unmet missing;
+    bool does = match_impl(b, in.trait, arguments) &&
+                !fails(a.generics, 0, in, missing);
+    types.undo(mark);
+    return does;
+}
+
+/* whether b is for all that a is for, whatever a's generics are */
+bool Program::is_part_of(Impl &a, Impl &b)
+{
+    GenericScope *asker = scope;
+    Environment in{.module = a.module};
+    open_generics(a.generics, in);
+    in.self = self_of(a, in);
+    in.trait = convert_trait(*a.trait_path, in.self, in, false);
+    const size_t mark = types.mark();
+    List<Type *> arguments;
+    const bool is = match_impl(b, in.trait, arguments);
+    types.undo(mark);
+    scope = asker;
+    return is;
+}
+
+bool may_have_twin(const Impl &i)
+{
+    const TypeSyntax &t = *i.self_type;
+    if (t.kind == TypeSyntax::Kind::Object)
+        return true;
+    if (t.kind != TypeSyntax::Kind::Path || t.path->of)
+        return false;
+    const List<TypeSyntax *> &arguments = t.path->last().arguments;
+    return !arguments.empty() && arguments[0]->kind == TypeSyntax::Kind::Object;
+}
+
+/* whether two impls of a trait are for the same types and arguments */
+bool Program::is_same_header(Impl &a, Impl &b)
+{
+    if (a.generics.count != b.generics.count)
+        return false;
+    OwnedArray<Type *> unknown;
+    for (uint32_t n = 0; n < a.generics.count; n++)
+        unknown.append(types.unknown());
+    const size_t before = types.mark();
+    std::array<TraitRef, 2> headers;
+    for (uint32_t k = 0; k < headers.size(); k++) {
+        Impl *of = &a;
+        if (k)
+            of = &b;
+        Environment in{
+            .outer = of->generics,
+            .arguments = {.items = unknown.data(), .count = unknown.size()}};
+        in.self = self_of(*of, in);
+        headers[k] = convert_trait(*of->trait_path, in.self, in, false);
+    }
+    bool same = types.mark() == before;
+    for (uint32_t n = 0; same && n < headers[0].arguments.count; n++)
+        same = types.unify(headers[0].arguments[n], headers[1].arguments[n]);
+    /* (nothing had to be found out) */
+    same = same && types.mark() == before;
+    types.undo(before);
+    return same;
+}
+
+bool Program::match_self(Impl &i, Type *t, List<Type *> &arguments)
+{
+    return match_impl(
+        i, {.trait = nullptr, .arguments = {.items = &t, .count = 1}},
+        arguments);
+}
+
+Match Program::find_impl(const TraitRef &wanted, bool commits, FoundImpl &out)
+{
+    const Type *self = TypeTable::known(wanted.self());
+    if (self->is_open())
+        return Match::Several;
+    bool is_open = false;
+    for (Type *argument : wanted.arguments)
+        is_open = is_open ||
+                  types.resolve(TypeTable::known(argument), false)->has_unknown;
+    Impl *only = nullptr;
+    List<TypeTable::Found> found;
+    for (Impl *i = wanted.trait->first_impl; i; i = i->next_of_trait) {
+        size_t mark = types.mark();
+        List<Type *> arguments;
+        if (!match_impl(*i, wanted, arguments))
+            continue;
+        List<TypeTable::Found> with_it;
+        if (commits)
+            with_it = types.found_since(mark);
+        types.undo(mark);
+        if (i->is_default) {
+            out.general = i;
+            out.general_arguments = arguments;
+        }
+        /* (of an impl and one that specializes it the second is meant, once
+           it is known that it is for these types) */
+        /* (the first of twins, which is the last here, is meant: std writes
+           the second in terms of it) */
+        const bool is_twin = only && may_have_twin(*i) &&
+                             may_have_twin(*only) && is_same_header(*only, *i);
+        if (only && !is_twin) {
+            if (!only->is_default && !i->is_default)
+                return Match::Several;
+            const bool is_special = is_part_of(*i, *only);
+            if (!is_special && !is_part_of(*only, *i))
+                return Match::Several;
+            if (is_special == is_open)
+                continue;
+        }
+        only = i;
+        found = with_it;
+        out.impl = i;
+        out.arguments = arguments;
+        if (!is_open && !wanted.trait->is_specialized && !may_have_twin(*i))
+            return Match::One;
+    }
+    if (!only)
+        return Match::None;
+    /* (matched once: each level of a type would double the work) */
+    types.find_again(found);
+    return Match::One;
+}
+
+TraitRef Program::with_self(const TraitRef &of, Type *self)
+{
+    OwnedArray<Type *> arguments;
+    for (Type *argument : of.arguments)
+        arguments.append(argument);
+    arguments[0] = self;
+    return {.trait = of.trait, .arguments = unit.pool.list(arguments)};
+}
+
+Use Program::use_of_call(Type *f)
+{
+    f = TypeTable::known(f);
+    switch (f->kind) {
+    case Type::Kind::Reference: {
+        Use through = use_of_call(f->element);
+        if (f->is_mutable && through != Use::Read)
+            return Use::Write;
+        return Use::Read;
+    }
+    case Type::Kind::Closure:
+        return f->closure->use;
+    case Type::Kind::Parameter:
+    case Type::Kind::Object:
+    case Type::Kind::Opaque: {
+        const Bound *by = nullptr;
+        if (match_bounds(open_ref(*call_shared_trait, f), false, by) !=
+            Match::None)
+            return Use::Read;
+        if (match_bounds(open_ref(*call_mutable_trait, f), false, by) !=
+            Match::None)
+            return Use::Write;
+        return Use::Move;
+    }
+    case Type::Kind::Adt: {
+        TraitRef wanted = open_ref(*call_shared_trait, f);
+        if (satisfies(wanted, false) != Match::None)
+            return Use::Read;
+        wanted.trait = call_mutable_trait;
+        if (satisfies(wanted, false) != Match::None)
+            return Use::Write;
+        return Use::Move;
+    }
+    default:
+        return Use::Read;
+    }
+}
+
+/* a function's name, a pointer to one or a closure, as FnOnce<(A, B)> */
+Match Program::is_callable(const TraitRef &wanted, bool commits)
+{
+    Type *f = TypeTable::known(wanted.self());
+    if (f->is_open())
+        return Match::Several;
+    if (f->is(Type::Kind::Reference)) {
+        /* (impl all of them for &F, F: Fn, and FnMut for &mut F, F: FnMut) */
+        TraitRef through = with_self(wanted, f->element);
+        through.trait = call_shared_trait;
+        if (f->is_mutable && wanted.trait == call_shared_trait)
+            return Match::None;
+        if (f->is_mutable)
+            through.trait = call_mutable_trait;
+        return satisfies(through, commits);
+    }
+    List<Type *> parameters = f->arguments;
+    if (f->is(Type::Kind::Definition)) {
+        if (f->function->is_unsafe || f->function->is_variadic ||
+            f->function->features)
+            return Match::None;
+        parameters = signature_of(f).parameters;
+    } else if (f->is(Type::Kind::Closure)) {
+        const ClosureType &c = *f->closure;
+        Use most = Use::Move;
+        if (wanted.trait == call_shared_trait)
+            most = Use::Read;
+        else if (wanted.trait == call_mutable_trait)
+            most = Use::Write;
+        if (c.has_captures && c.use > most)
+            return Match::None;
+        parameters = c.parameters;
+    } else if (!f->is(Type::Kind::Function) || f->convention.is_unsafe ||
+               f->convention.is_variadic) {
+        FoundImpl found;
+        return find_impl(wanted, commits, found);
+    }
+    size_t mark = types.mark();
+    bool fits = types.unify(types.tuple(parameters), wanted.arguments[1]);
+    if (!fits || !commits)
+        types.undo(mark);
+    if (fits)
+        return Match::One;
+    return Match::None;
+}
+
+static Match match_if(bool holds)
+{
+    if (holds)
+        return Match::One;
+    return Match::None;
+}
+
+Match Program::satisfies(const TraitRef &wanted, bool commits)
+{
+    const Trait &trait = *wanted.trait;
+    Type *t = TypeTable::known(wanted.self());
+    if (t->is_open() && trait.marker != Marker::Always)
+        return Match::Several;
+    const Bound *by = nullptr;
+    Match bounded = match_bounds(wanted, commits, by);
+    if (bounded != Match::None)
+        return bounded;
+    FoundImpl found;
+    switch (trait.marker) {
+    case Marker::Always:
+        return Match::One;
+    case Marker::Sized:
+        return match_if(!unsized_tail(t));
+    case Marker::Copy:
+        if (is_primitive(*t))
+            return Match::One;
+        if (t->is(Type::Kind::Reference))
+            return match_if(!t->is_mutable);
+        if (parts_satisfy(t, trait, derive::Copy))
+            return Match::One;
+        return find_impl(wanted, commits, found);
+    case Marker::Callable:
+        return is_callable(wanted, commits);
+    case Marker::Integer:
+        return match_if(t->is_integral());
+    case Marker::Signed:
+        return match_if(t->is_integral() &&
+                        (t->is_signed || t->is(Type::Kind::Unknown)));
+    case Marker::Unsigned:
+        return match_if(t->is_integral() && !t->is_signed);
+    case Marker::Float:
+        return match_if(t->is_number() && !t->is_integral());
+    case Marker::Primitive:
+        return match_if(is_primitive(*t));
+    case Marker::EqualParts:
+        return match_if(parts_satisfy(t, *equal_trait, derive::PartialEq));
+    case Marker::TotalParts:
+        return match_if(parts_satisfy(t, *total_trait, derive::Eq));
+    case Marker::CompareParts:
+        return match_if(parts_satisfy(t, *compare_trait, derive::PartialOrd));
+    case Marker::OrderParts:
+        return match_if(parts_satisfy(t, *order_trait, derive::Ord));
+    case Marker::CloneParts:
+        /* (core has impls for the other types that are copied) */
+        if (unit.alloc &&
+            (t->is(Type::Kind::Function) || t->is(Type::Kind::Definition)))
+            return Match::One;
+        return match_if(parts_satisfy(t, *clone_trait, derive::Clone));
+    case Marker::DebugParts:
+        /* (tuples and arrays have impls in the library) */
+        return match_if(t->is(Type::Kind::Adt) &&
+                        parts_satisfy(t, *debug_trait, derive::Debug));
+    case Marker::None:
+        return find_impl(wanted, commits, found);
+    }
+    return Match::None;
+}
+
+bool Program::bound_holds(const Path &bound, Type *of, const Environment &in,
+                          Unmet &missing)
+{
+    TraitRef wanted = convert_trait(bound, of, in, false);
+    if (!wanted)
+        return true;
+    missing = {.trait = wanted};
+    if (satisfies(wanted, true) == Match::None)
+        return false;
+    for (const TypeBinding &binding : bound.last().bindings) {
+        Type *got = associated_type(wanted, binding.name);
+        if (!got) {
+            unit.error(binding.at, "E0220", "associated type `%.*s` not found",
+                       unit.length_of(binding.name),
+                       unit.text_of(binding.name));
+            return true;
+        }
+        missing.binding = binding.name;
+        missing.wanted = convert(*binding.type, in);
+        if (!types.unify(got, missing.wanted))
+            return false;
+    }
+    return true;
+}
+
+bool Program::fails(const Generics &generics, uint32_t first,
+                    const Environment &in, Unmet &missing)
+{
+    for (uint32_t i = 0; i < generics.count; i++) {
+        const Generic &g = generics[i];
+        Type *argument = in.arguments[first + i];
+        if (!g.may_be_unsized && unsized_tail(argument)) {
+            missing = {.trait = standard_ref(*sized_trait, argument)};
+            return true;
+        }
+        for (const Path *bound : g.bounds)
+            if (!bound_holds(*bound, argument, in, missing))
+                return true;
+    }
+    for (const Predicate &p : generics.predicates)
+        for (const Path *bound : p.bounds)
+            if (!bound_holds(*bound, convert(*p.type, in), in, missing))
+                return true;
+    return false;
+}
+
+} // namespace rust

@@ -47,6 +47,8 @@ enum {
     CcAttributeNocf,
     CcAttributeError,
     CcAttributeOverloadable,
+    CcAttributeEnableIf,
+    CcAttributePassObjectSize,
     CcAttributeNoinstr,
     CcAttributeTlsModel,
     CcAttributeExtVector,
@@ -83,6 +85,7 @@ enum {
     CcAttributeRegcall,
     CcAttributeMusttail,
     CcAttributeNodebug,
+    CcAttributeAddressSpace,
     CcAttributeCount
 };
 
@@ -117,10 +120,13 @@ static constexpr auto attribute_names =
          {cc::CcAttributeWeakref, "weakref"},
          {cc::CcAttributeNoinstr, "no_instrument_function"},
          {cc::CcAttributeNodebug, "nodebug"},
+         {cc::CcAttributeAddressSpace, "address_space"},
          {cc::CcAttributeNaked, "naked"},
          {cc::CcAttributeNocf, "nocf_check"},
          {cc::CcAttributeError, "error"},
          {cc::CcAttributeOverloadable, "overloadable"},
+         {cc::CcAttributeEnableIf, "enable_if"},
+         {cc::CcAttributePassObjectSize, "pass_object_size"},
          {cc::CcAttributeTlsModel, "tls_model"},
          {cc::CcAttributeExtVector, "ext_vector_type"},
          {cc::CcAttributeTarget, "target"},
@@ -183,8 +189,8 @@ CC_PRIVATE void attribute_table_init()
 
             if (!cc::attribute_directory[id >> CC_DIRECTORY_BITS])
                 cc::attribute_directory[id >> CC_DIRECTORY_BITS] =
-                    static_cast<uint32_t *>(
-                        calloc(CC_DIRECTORY_PAGE, sizeof(uint32_t)));
+                    static_cast<uint32_t *>(common::allocated(
+                        calloc(CC_DIRECTORY_PAGE, sizeof(uint32_t))));
             cc::attribute_directory[id >> CC_DIRECTORY_BITS]
                                    [id & (CC_DIRECTORY_PAGE - 1)] =
                                        static_cast<uint32_t>(i);
@@ -781,6 +787,22 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
                     a->pure = 2;
                 }
             } break;
+            case cc::CcAttributeAddressSpace: {
+                I128 space = 0;
+
+                cc::token_expect(c, lex::LexTokenLeftParen, "'('");
+                cc::constant_expression_parse(c, &space, nullptr);
+                cc::token_expect(c, lex::LexTokenRightParen, "')'");
+                /* x86's segments (%gs, %fs, %ss) and pointer sizes: another access,
+                   not one to drop; any other number is as no attribute */
+                if ((CC_X86_64(c) || CC_WIN64(c)) &&
+                    ((space >= 256 && space <= 258) ||
+                     (space >= 270 && space <= 272)))
+                    cc::report_error(c, loc,
+                                     "address space %d is not supported yet",
+                                     static_cast<int>(space));
+                continue;
+            }
             case cc::CcAttributeVectorSize: {
                 I128 v = 0;
 
@@ -1014,6 +1036,13 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
             case cc::CcAttributeOverloadable:
                 a->overloadable = 1;
                 break;
+            case cc::
+                CcAttributePassObjectSize: /* as enable_if for ranking: glibc's fortify wrappers have precedence */
+            case cc::
+                CcAttributeEnableIf: /* its arguments are skipped below; only the count ranks overloads */
+                if (a->enable_if < 255)
+                    a->enable_if++;
+                break;
             case cc::CcAttributeGnuInline:
                 a->gnu_inline = 1;
                 break;
@@ -1171,6 +1200,8 @@ CC_PRIVATE void attribute_merge(Attrs *to, const Attrs *from)
         to->fmt = from->fmt;
     if (from->fmtarg)
         to->fmtarg = from->fmtarg;
+    to->enable_if =
+        static_cast<uint8_t>(std::min(255, to->enable_if + from->enable_if));
     if (from->counted_by)
         to->counted_by = from->counted_by;
     if (from->visibility)
@@ -1213,7 +1244,14 @@ CC_PRIVATE uint32_t asm_label_parse(cc::Context *c, Attrs *a)
     cc::token_expect(c, lex::LexTokenLeftParen, "'('");
     uint32_t loc = cc::tok(c)->loc;
 
+    /* clang: the label is an ordinary string literal, and not an empty one */
+    bool wide = cc::token_kind_is_string(cc::tok(c)->kind) &&
+                cc::tok(c)->kind != lex::LexTokenString;
     a->asmname = cc::attribute_string_parse(c, 0);
+    if (wide)
+        cc::report_error(c, loc, "cannot use wide string literal in 'asm'");
+    else if (a->asmname && !*c->strs[a->asmname - 1].s)
+        cc::report_error(c, loc, "cannot use an empty string literal in 'asm'");
     cc::token_expect(c, lex::LexTokenRightParen, "')'");
     return loc;
 }

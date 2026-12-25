@@ -26,6 +26,21 @@ Editor::Editor(vir::Function *function)
     }
 }
 
+uint32_t Editor::debug_value_from(uint32_t v) const
+{
+    uint32_t low = 0, high = old_debug_value_count;
+
+    while (low < high) {
+        const uint32_t middle = (low + high) / 2;
+
+        if (f->debug_values[middle].before < v)
+            low = middle + 1;
+        else
+            high = middle;
+    }
+    return low;
+}
+
 void Editor::block_restart(uint32_t b)
 {
     /* (D5a: the debug values in the old range remember it and the block, for finish) */
@@ -33,13 +48,13 @@ void Editor::block_restart(uint32_t b)
         vir::Context *c = vir::context_get();
         uint32_t end = f->blocks[b].first + f->blocks[b].insn_count;
 
-        for (uint32_t i = 0; i < old_debug_value_count; i++)
-            if (f->debug_values[i].before >= f->blocks[b].first &&
-                f->debug_values[i].before < end) {
-                c->debug_restart[3 * i] = f->blocks[b].first;
-                c->debug_restart[3 * i + 1] = end;
-                c->debug_restart[3 * i + 2] = b;
-            }
+        for (uint32_t i = debug_value_from(f->blocks[b].first);
+             i < old_debug_value_count && f->debug_values[i].before < end;
+             i++) {
+            c->debug_restart[3 * i] = f->blocks[b].first;
+            c->debug_restart[3 * i + 1] = end;
+            c->debug_restart[3 * i + 2] = b;
+        }
     }
     f->blocks[b].first = f->insn_count;
     f->blocks[b].insn_count = 0;
@@ -125,6 +140,36 @@ uint32_t Editor::copy(uint32_t old)
     return v;
 }
 
+/* the address k bytes past base, made at the end of the open block */
+uint32_t address_past(vir::Editor &ed, uint32_t base, int64_t k, uint32_t at)
+{
+    const vir::Insn x = ed.f->insns[base];
+
+    if (!k)
+        return base;
+    if (x.op == vir::Op::Slotaddr) {
+        uint64_t offset =
+            (static_cast<uint64_t>(x.c) << 32 | x.b) + static_cast<uint64_t>(k);
+        return ed.insert(vir::Insn{.op = vir::Op::Slotaddr,
+                                   .type = vir::Type::Ptr,
+                                   .a = x.a,
+                                   .b = static_cast<uint32_t>(offset),
+                                   .c = static_cast<uint32_t>(offset >> 32)},
+                         at);
+    }
+    uint32_t displacement = ed.insert(
+        vir::Insn{.op = vir::Op::Iconst,
+                  .type = vir::Type::I64,
+                  .b = static_cast<uint32_t>(k),
+                  .c = static_cast<uint32_t>(static_cast<uint64_t>(k) >> 32)},
+        at);
+    return ed.insert(vir::Insn{.op = vir::Op::Ptradd,
+                               .type = vir::Type::Ptr,
+                               .a = base,
+                               .b = displacement},
+                     at);
+}
+
 uint32_t Editor::insert(vir::Insn y, uint32_t at)
 {
     return append(y, location_of(at));
@@ -206,8 +251,9 @@ bool Editor::finish()
 
 /* the operands of the blocks renamed through the map and nothing more: f stays as the edit left
    it (dead ranges, constants made inside blocks), for a later Editor over it or vir::canon.
-   The function has no debug values (finish moves them) and no block the edit cut off (its
-   branches would not match the parameters of the blocks it renamed) */
+   Debug values move and are renamed with them: with -g and without, the next reader sees the
+   same function.  No block may be one the edit cut off (its branches would not match the
+   parameters of the blocks it renamed) */
 bool Editor::rename()
 {
     failed = failed || vir::is_failed();
@@ -235,6 +281,10 @@ bool Editor::rename()
                 if (*p < f->insn_count)
                     *p = map[*p];
         }
+    debug_values_move();
+    for (vir::DebugValue &d :
+         common::vspan(f->debug_values, f->debug_value_count))
+        d.value = map[d.value];
     return true;
 }
 
@@ -243,7 +293,7 @@ bool Editor::rename()
    after the copy of the last instruction before it in the old range that was copied there, else
    before the copy of the next one, else before the block's terminator: the variable still takes
    its value where the source says, never earlier.  One in a block not rebuilt stays, and a copy
-   of its instruction elsewhere gets a copy of it.  Its value is canon's to rename (through the map). */
+   of its instruction elsewhere gets a copy of it.  Its value is canon's or rename's to rename (through the map). */
 void Editor::debug_values_move()
 {
     if (!f->debug_value_count)

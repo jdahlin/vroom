@@ -2,7 +2,7 @@
 // pointers and references, a second base's table, class results, a
 // qualified call without dispatch ([class.virtual]/17), the object read
 // once, and a call during construction ([class.cdtor]/4).
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 struct Pair {
     long a, b;
 };

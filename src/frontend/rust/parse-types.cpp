@@ -1,0 +1,684 @@
+/*
+ * parse-types.cpp: the parser's tokens, types, paths and patterns.
+ */
+#include <stdio.h>
+#include <string.h>
+
+#include <array>
+
+#include "parser.h"
+
+namespace rust
+{
+
+const Token &Parser::ahead(uint32_t n) const
+{
+    if (position + n < tokens.count)
+        return tokens[position + n];
+    return tokens[tokens.count - 1];
+}
+
+void Parser::advance()
+{
+    if (position + 1 < tokens.count)
+        position++;
+    current = tokens[position];
+}
+
+bool Parser::take(TokenKind kind)
+{
+    if (!at(kind))
+        return false;
+    advance();
+    return true;
+}
+
+void Parser::expect(TokenKind kind)
+{
+    if (!take(kind))
+        fail(token_spelling(kind));
+}
+
+void Parser::fail(const char *wanted)
+{
+    if (!failed) {
+        const char *found = token_spelling(current.kind);
+        if (at(TokenKind::Identifier))
+            unit.error(current.at, nullptr, "expected `%s`, found `%.*s`",
+                       wanted, unit.length_of(current.name),
+                       unit.text_of(current.name));
+        else
+            unit.error(current.at, nullptr, "expected `%s`, found `%s`", wanted,
+                       found);
+    }
+    stop();
+}
+
+void Parser::stop()
+{
+    failed = true;
+    position = tokens.count - 1;
+    current = tokens[position];
+}
+
+void Parser::unsupported(const char *what)
+{
+    if (!failed && lenient)
+        lenient->refused = what;
+    else if (!failed && may_be_refused)
+        is_refused = true;
+    else if (!failed)
+        unit.unsupported(current.at, what);
+    stop();
+}
+
+void Parser::split(TokenKind rest)
+{
+    current.kind = rest;
+    current.at.at++;
+    current.length--;
+}
+
+bool Parser::take_greater()
+{
+    if (at(TokenKind::ShiftRight)) {
+        split(TokenKind::Greater);
+        return true;
+    }
+    if (at(TokenKind::GreaterEqual)) {
+        split(TokenKind::Equal);
+        return true;
+    }
+    if (at(TokenKind::ShiftRightEqual)) {
+        split(TokenKind::GreaterEqual);
+        return true;
+    }
+    return take(TokenKind::Greater);
+}
+
+/* a field's name, a number in a tuple struct */
+Name Parser::field_name()
+{
+    if (!at(TokenKind::Integer))
+        return identifier();
+    const Name name = unit.intern(unit.text_at(current));
+    advance();
+    return name;
+}
+
+Name Parser::identifier()
+{
+    Name name = current.name;
+    if (!at(TokenKind::Identifier)) {
+        fail("an identifier");
+        return {};
+    }
+    advance();
+    return name;
+}
+
+bool Parser::at_word(const char *word) const
+{
+    return at(TokenKind::Identifier) && unit.is_named(current.name, word);
+}
+
+/* ---- types ---- */
+
+TypeSyntax *Parser::type()
+{
+    auto *t = unit.pool.make<TypeSyntax>();
+    t->at = current.at;
+    /* (a type nests as deep as its brackets) */
+    constexpr uint32_t deepest = 200;
+    if (inner_depth > deepest || port::stack_guard_low()) {
+        unsupported("a type nested this deep");
+        return t;
+    }
+    inner_depth++;
+    /* for<'a> fn(&'a T) */
+    const bool is_higher_ranked = at(TokenKind::For);
+    higher_ranked();
+    if (is_higher_ranked && !at(TokenKind::Fn) && !at(TokenKind::Unsafe) &&
+        !at(TokenKind::Extern))
+        fail("fn");
+    if (at(TokenKind::OpenGroup) && current.fragment == Fragment::Type) {
+        advance();
+        t = type();
+        expect(TokenKind::CloseGroup);
+    } else if (at(TokenKind::AndAnd)) {
+        split(TokenKind::And);
+        t->kind = TypeSyntax::Kind::Reference;
+        t->element = type();
+    } else if (take(TokenKind::And)) {
+        t->kind = TypeSyntax::Kind::Reference;
+        take(TokenKind::Lifetime);
+        t->is_mutable = take(TokenKind::Mut);
+        t->element = type();
+    } else if (take(TokenKind::Star)) {
+        t->kind = TypeSyntax::Kind::Pointer;
+        t->is_mutable = take(TokenKind::Mut);
+        if (!t->is_mutable)
+            expect(TokenKind::Const);
+        t->element = type();
+    } else if (take(TokenKind::Not)) {
+        t->kind = TypeSyntax::Kind::Never;
+    } else if (take(TokenKind::LeftBracket)) {
+        t->kind = TypeSyntax::Kind::Slice;
+        t->element = type();
+        if (take(TokenKind::Semicolon)) {
+            t->kind = TypeSyntax::Kind::Array;
+            t->length = expression();
+        }
+        expect(TokenKind::RightBracket);
+    } else if (take(TokenKind::LeftParenthesis)) {
+        t->kind = TypeSyntax::Kind::Tuple;
+        OwnedArray<TypeSyntax *> elements;
+        bool comma = true;
+        while (comma && !at(TokenKind::RightParenthesis)) {
+            elements.append(type());
+            comma = take(TokenKind::Comma);
+        }
+        expect(TokenKind::RightParenthesis);
+        inner_depth--;
+        if (elements.size() == 1 && !comma)
+            return elements[0];
+        t->elements = unit.pool.list(elements);
+        return t;
+    } else if (at(TokenKind::Fn) || at(TokenKind::Unsafe) ||
+               at(TokenKind::Extern)) {
+        t->kind = TypeSyntax::Kind::Function;
+        t->convention.is_unsafe = take(TokenKind::Unsafe);
+        if (take(TokenKind::Extern))
+            t->convention.is_c = calling_convention();
+        expect(TokenKind::Fn);
+        expect(TokenKind::LeftParenthesis);
+        OwnedArray<TypeSyntax *> parameters;
+        while (!at(TokenKind::RightParenthesis)) {
+            t->convention.is_variadic = take(TokenKind::DotDotDot);
+            if (t->convention.is_variadic)
+                break;
+            if (at(TokenKind::Identifier) &&
+                ahead(1).kind == TokenKind::Colon) {
+                advance();
+                advance();
+            }
+            parameters.append(type());
+            if (!take(TokenKind::Comma))
+                break;
+        }
+        expect(TokenKind::RightParenthesis);
+        t->elements = unit.pool.list(parameters);
+        if (take(TokenKind::Arrow))
+            t->element = type();
+    } else if (at(TokenKind::Impl)) {
+        t = implemented_type(t);
+    } else if (at(TokenKind::Dyn)) {
+        advance();
+        t->kind = TypeSyntax::Kind::Object;
+        bounds(t->bounds, t->may_be_unsized);
+    } else if (at_word("_")) {
+        advance();
+    } else {
+        t->kind = TypeSyntax::Kind::Path;
+        t->path = path(false);
+        if (at_bang(0))
+            t = macro_type(t->path);
+    }
+    inner_depth--;
+    return t;
+}
+
+TypeSyntax *Parser::named_type(Name name, Location at)
+{
+    auto *t = unit.pool.make<TypeSyntax>();
+    t->kind = TypeSyntax::Kind::Path;
+    t->at = at;
+    t->path = unit.pool.make<Path>();
+    t->path->at = at;
+    t->path->scope = scope;
+    PathSegment s{.name = name, .at = at};
+    t->path->segments = unit.pool.list(&s, 1);
+    return t;
+}
+
+/* reference.types.impl-trait: of a parameter, a generic one more; of a result,
+   a type that only the function's body knows */
+TypeSyntax *Parser::implemented_type(TypeSyntax *t)
+{
+    if (!impl_of) {
+        unsupported("`impl Trait` here");
+        return t;
+    }
+    Function &f = *impl_of;
+    advance();
+    if (opaques) {
+        t->kind = TypeSyntax::Kind::Opaque;
+        t->function = &f;
+        t->number = opaques->size();
+        /* (its bounds may name more of them) */
+        opaques->append(t);
+        bounds(t->bounds, t->may_be_unsized);
+        return t;
+    }
+    std::array<char, 32> name{};
+    snprintf(name.data(), name.size(), "impl#%u", f.generics.count);
+    const List<char> kept = unit.pool.list(
+        name.data(), static_cast<uint32_t>(strlen(name.data())) + 1);
+    Generic made{
+        .name = unit.intern(kept.items), .at = t->at, .is_implicit = true};
+    t = named_type(made.name, t->at);
+    OwnedArray<Predicate> predicates;
+    for (const Predicate &p : f.generics.predicates)
+        predicates.append(p);
+    bounds_of(t, made.bounds, made.may_be_unsized, predicates);
+    f.generics.predicates = unit.pool.list(predicates);
+    OwnedArray<Generic> all;
+    for (const Generic &g : f.generics)
+        all.append(g);
+    all.append(made);
+    static_cast<List<Generic> &>(f.generics) = unit.pool.list(all);
+    return t;
+}
+
+/* reference.paths.types: Fn(A, B) -> C is Fn<(A, B), Output = C> */
+void Parser::function_arguments(PathSegment &s)
+{
+    auto *tuple = unit.pool.make<TypeSyntax>();
+    auto *returned = unit.pool.make<TypeSyntax>();
+    tuple->at = returned->at = current.at;
+    tuple->kind = returned->kind = TypeSyntax::Kind::Tuple;
+    expect(TokenKind::LeftParenthesis);
+    OwnedArray<TypeSyntax *> parameters;
+    while (!at(TokenKind::RightParenthesis) && !at(TokenKind::End)) {
+        parameters.append(type());
+        if (!take(TokenKind::Comma))
+            break;
+    }
+    expect(TokenKind::RightParenthesis);
+    tuple->elements = unit.pool.list(parameters);
+    if (take(TokenKind::Arrow))
+        returned = type();
+    TypeBinding binding{
+        .name = unit.intern("Output"), .at = returned->at, .type = returned};
+    s.has_arguments = true;
+    s.arguments = unit.pool.list(&tuple, 1);
+    s.bindings = unit.pool.list(&binding, 1);
+}
+
+/* a type, or a const parameter's value: a literal or a block
+   (reference.items.generics.const.argument) */
+TypeSyntax *Parser::generic_argument()
+{
+    if (!at_pattern_literal() && !at(TokenKind::LeftBrace))
+        return type();
+    auto *t = unit.pool.make<TypeSyntax>();
+    t->kind = TypeSyntax::Kind::Constant;
+    t->at = current.at;
+    t->length = unary();
+    return t;
+}
+
+void Parser::generic_arguments(PathSegment &s)
+{
+    OwnedArray<TypeSyntax *> arguments;
+    OwnedArray<TypeBinding> bindings;
+    if (at(TokenKind::ShiftLeft))
+        split(TokenKind::Less);
+    else
+        expect(TokenKind::Less);
+    s.has_arguments = true;
+    while (!at(TokenKind::Greater) && !at(TokenKind::ShiftRight) &&
+           !at(TokenKind::ShiftRightEqual) && !at(TokenKind::GreaterEqual) &&
+           !at(TokenKind::End)) {
+        /* Add<Output = T> */
+        if (at(TokenKind::Identifier) && ahead(1).kind == TokenKind::Equal) {
+            TypeBinding binding{.name = current.name, .at = current.at};
+            advance();
+            advance();
+            binding.type = type();
+            bindings.append(binding);
+        } else if (at(TokenKind::Identifier) &&
+                   ahead(1).kind == TokenKind::Colon) {
+            associated_bounds(s);
+        } else if (!take(TokenKind::Lifetime)) {
+            arguments.append(generic_argument());
+        }
+        if (!take(TokenKind::Comma))
+            break;
+    }
+    if (!take_greater())
+        fail(">");
+    s.arguments = unit.pool.list(arguments);
+    s.bindings = unit.pool.list(bindings);
+}
+
+/* Iterator<Item: A>, in a bound of T: <T as Iterator>::Item: A
+   (reference.paths.generic.assoc-bounds) */
+void Parser::associated_bounds(PathSegment &s)
+{
+    if (!of_associated) {
+        unsupported("a bound on an associated type here");
+        return;
+    }
+    auto *named = unit.pool.make<TypeSyntax>();
+    auto *of_trait = unit.pool.make<Path>();
+    named->kind = TypeSyntax::Kind::Path;
+    named->at = of_trait->at = current.at;
+    of_trait->scope = scope;
+    of_trait->segments = unit.pool.list(&s, 1);
+    of_trait->segments[0].bindings = {};
+    named->path = unit.pool.make<Path>();
+    named->path->at = current.at;
+    named->path->scope = scope;
+    named->path->of = bounded_type;
+    named->path->as_trait = of_trait;
+    PathSegment name{.name = current.name, .at = current.at};
+    named->path->segments = unit.pool.list(&name, 1);
+    advance();
+    advance();
+    Predicate p;
+    p.type = named;
+    OwnedArray<Predicate> &out = *of_associated;
+    bool unused = false;
+    bounds_of(named, p.bounds, unused, out);
+    out.append(p);
+}
+
+PathSegment Parser::segment(bool in_expression)
+{
+    PathSegment s;
+    s.at = current.at;
+    if (at(TokenKind::DollarCrate)) {
+        s.name = unit.intern("crate");
+        advance();
+    } else if (at(TokenKind::SelfType) || at(TokenKind::SelfValue) ||
+               at(TokenKind::Crate) || at(TokenKind::Super)) {
+        s.name = unit.intern(token_spelling(current.kind));
+        advance();
+    } else {
+        s.name = identifier();
+    }
+    bool turbofish =
+        at(TokenKind::PathSeparator) && (ahead(1).kind == TokenKind::Less ||
+                                         ahead(1).kind == TokenKind::ShiftLeft);
+    if (turbofish)
+        advance();
+    if (turbofish ||
+        (!in_expression && (at(TokenKind::Less) || at(TokenKind::ShiftLeft))))
+        generic_arguments(s);
+    else if (!in_expression && at(TokenKind::LeftParenthesis))
+        function_arguments(s);
+    return s;
+}
+
+Module *crate_of(const Unit &unit, Location at)
+{
+    uint32_t in = at.expansion;
+    while (unit.expansions[in].outside)
+        in = unit.expansions[in].outside;
+    return unit.expansions[in].macro->scope->root();
+}
+
+Path *Parser::path(bool in_expression)
+{
+    auto *p = unit.pool.make<Path>();
+    p->at = current.at;
+    p->scope = scope;
+    OwnedArray<PathSegment> segments;
+    if (at(TokenKind::OpenGroup)) {
+        if (current.fragment != Fragment::Path)
+            fail("a path");
+        advance();
+        p = path(false);
+        expect(TokenKind::CloseGroup);
+        return p;
+    }
+    if (at(TokenKind::DollarCrate))
+        p->macro_crate = crate_of(unit, current.at);
+    if (at(TokenKind::Less) || at(TokenKind::ShiftLeft)) {
+        if (at(TokenKind::ShiftLeft))
+            split(TokenKind::Less);
+        else
+            advance();
+        p->of = type();
+        if (take(TokenKind::As))
+            p->as_trait = path(false);
+        if (!take_greater())
+            fail(">");
+        expect(TokenKind::PathSeparator);
+    } else {
+        p->is_global = take(TokenKind::PathSeparator);
+    }
+    do
+        segments.append(segment(in_expression));
+    while (take(TokenKind::PathSeparator));
+    p->segments = unit.pool.list(segments);
+    return p;
+}
+
+/* ---- patterns ---- */
+
+Pattern *Parser::pattern()
+{
+    Location start = current.at;
+    take(TokenKind::Or);
+    Pattern *first = pattern_alternative();
+    if (!at(TokenKind::Or))
+        return first;
+    OwnedArray<Pattern *> alternatives;
+    alternatives.append(first);
+    while (take(TokenKind::Or))
+        alternatives.append(pattern_alternative());
+    auto *p = unit.pool.make<Pattern>();
+    p->kind = Pattern::Kind::Or;
+    p->at = start;
+    p->alternatives = unit.pool.list(alternatives);
+    return p;
+}
+
+bool Parser::at_pattern_literal() const
+{
+    switch (current.kind) {
+    case TokenKind::OpenGroup:
+        return current.fragment == Fragment::Literal ||
+               current.fragment == Fragment::Expression;
+    case TokenKind::Integer:
+    case TokenKind::Float:
+    case TokenKind::String:
+    case TokenKind::ByteString:
+    case TokenKind::Character:
+    case TokenKind::Byte:
+    case TokenKind::True:
+    case TokenKind::False:
+    case TokenKind::Minus:
+        return true;
+    default:
+        return false;
+    }
+}
+
+/* a literal or a range from one */
+Pattern *Parser::pattern_literal()
+{
+    auto *p = unit.pool.make<Pattern>();
+    p->kind = Pattern::Kind::Literal;
+    p->at = current.at;
+    if (!at(TokenKind::DotDotEqual) && !at(TokenKind::DotDot))
+        p->first = unary();
+    range_end(p);
+    return p;
+}
+
+/* p a range, if one follows its first literal or path */
+void Parser::range_end(Pattern *p)
+{
+    if (at(TokenKind::DotDotEqual) || at(TokenKind::DotDot) ||
+        at(TokenKind::DotDotDot)) {
+        p->kind = Pattern::Kind::Range;
+        p->excludes_last = at(TokenKind::DotDot);
+        advance();
+        if (at_pattern_literal() || at(TokenKind::Identifier))
+            p->last = unary();
+    }
+}
+
+void Parser::field_patterns(Pattern *p, TokenKind end)
+{
+    OwnedArray<FieldPattern> fields;
+    bool named = end == TokenKind::RightBrace;
+    size_t before_rest = 0;
+    const bool was_in_slice = in_slice_pattern;
+    in_slice_pattern = end == TokenKind::RightBracket;
+    while (!at(end) && !at(TokenKind::End)) {
+        const uint32_t from = position;
+        const bool is_left_out = named && attributes().is_left_out;
+        FieldPattern f;
+        f.at = current.at;
+        /* (`..` is no field) */
+        if (position != from && at(TokenKind::DotDot))
+            fail("an identifier");
+        f.position = fields.size();
+        if (at(TokenKind::DotDot) && p->has_rest)
+            fail(token_spelling(end));
+        if (take(TokenKind::DotDot)) {
+            p->has_rest = true;
+            if (!at(end) && !take(TokenKind::Comma))
+                fail(token_spelling(end));
+            if (named)
+                break;
+            before_rest = fields.size();
+            continue;
+        }
+        if (named && (at(TokenKind::Identifier) || at(TokenKind::Integer)) &&
+            ahead(1).kind == TokenKind::Colon) {
+            f.name = field_name();
+            advance();
+            f.pattern = pattern();
+        } else if (named) {
+            /* { x }: { x: x } */
+            f.pattern = pattern_path();
+            f.name = f.pattern->name;
+            if (f.pattern->kind != Pattern::Kind::Binding)
+                fail("a field name");
+        } else {
+            f.pattern = pattern();
+        }
+        f.is_rest = f.pattern->is_rest;
+        if (f.is_rest && p->has_rest)
+            fail(token_spelling(end));
+        p->has_rest = p->has_rest || f.is_rest;
+        if (!is_left_out)
+            fields.append(f);
+        if (f.is_rest)
+            before_rest = fields.size();
+        if (!take(TokenKind::Comma))
+            break;
+    }
+    in_slice_pattern = was_in_slice;
+    expect(end);
+    if (p->has_rest && !named)
+        for (size_t i = before_rest; i < fields.size(); i++)
+            fields[i].from_end = static_cast<uint32_t>(fields.size() - i);
+    p->fields = unit.pool.list(fields);
+}
+
+/* a name with ref, mut or @, or a path and its fields */
+Pattern *Parser::pattern_path()
+{
+    auto *p = unit.pool.make<Pattern>();
+    p->at = current.at;
+    p->kind = Pattern::Kind::Binding;
+    p->by_reference = take(TokenKind::Ref);
+    p->is_mutable = take(TokenKind::Mut);
+    if (p->by_reference) {
+        p->reference_mutable = p->is_mutable;
+        p->is_mutable = false;
+    }
+    TokenKind after = ahead(1).kind;
+    bool lone = after != TokenKind::PathSeparator &&
+                after != TokenKind::LeftParenthesis &&
+                after != TokenKind::LeftBrace && !at_bang(1) &&
+                after != TokenKind::DotDotEqual && after != TokenKind::DotDot;
+    if (p->by_reference || p->is_mutable ||
+        (at(TokenKind::Identifier) && lone)) {
+        p->name_at = current.at;
+        p->name = identifier();
+        p->is_rest = in_slice_pattern && at(TokenKind::At) &&
+                     ahead(1).kind == TokenKind::DotDot;
+        if (p->is_rest)
+            advance();
+        if (p->is_rest)
+            advance();
+        else if (take(TokenKind::At))
+            p->element = pattern_alternative();
+        return p;
+    }
+    p->kind = Pattern::Kind::Path;
+    p->path = path(true);
+    if (at_bang(0))
+        return macro_pattern(p->path);
+    if (take(TokenKind::LeftParenthesis)) {
+        p->kind = Pattern::Kind::TupleStruct;
+        field_patterns(p, TokenKind::RightParenthesis);
+    } else if (take(TokenKind::LeftBrace)) {
+        p->kind = Pattern::Kind::Struct;
+        field_patterns(p, TokenKind::RightBrace);
+    } else if (at(TokenKind::DotDotEqual) || at(TokenKind::DotDot)) {
+        p->first = unit.pool.make<Expression>();
+        p->first->kind = Expression::Kind::Path;
+        p->first->at = p->at;
+        p->first->path = p->path;
+        range_end(p);
+    }
+    return p;
+}
+
+Pattern *Parser::pattern_alternative()
+{
+    auto *p = unit.pool.make<Pattern>();
+    p->at = current.at;
+    constexpr uint32_t deepest = 200;
+    if (inner_depth > deepest || port::stack_guard_low()) {
+        unsupported("a pattern nested this deep");
+        return p;
+    }
+    inner_depth++;
+    if (at(TokenKind::OpenGroup) &&
+        (current.fragment == Fragment::Pattern ||
+         current.fragment == Fragment::PatternAlternative)) {
+        advance();
+        p = pattern();
+        expect(TokenKind::CloseGroup);
+    } else if (at_word("_")) {
+        advance();
+    } else if (at(TokenKind::AndAnd) || at(TokenKind::And)) {
+        p->kind = Pattern::Kind::Reference;
+        if (at(TokenKind::AndAnd))
+            split(TokenKind::And);
+        else
+            advance();
+        p->is_mutable = take(TokenKind::Mut);
+        p->element = pattern_alternative();
+    } else if (take(TokenKind::LeftParenthesis)) {
+        p->kind = Pattern::Kind::Tuple;
+        uint32_t start = position;
+        field_patterns(p, TokenKind::RightParenthesis);
+        /* (p): p itself */
+        bool comma = position >= 2 && position > start &&
+                     tokens[position - 2].kind == TokenKind::Comma;
+        if (p->fields.count == 1 && !p->has_rest && !comma)
+            p = p->fields[0].pattern;
+    } else if (at(TokenKind::LeftBracket)) {
+        advance();
+        p->kind = Pattern::Kind::Slice;
+        field_patterns(p, TokenKind::RightBracket);
+    } else if (at_pattern_literal() || at(TokenKind::DotDotEqual)) {
+        p = pattern_literal();
+    } else {
+        p = pattern_path();
+    }
+    inner_depth--;
+    return p;
+}
+
+} // namespace rust

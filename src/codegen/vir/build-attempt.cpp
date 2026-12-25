@@ -1,5 +1,5 @@
 /*
- * A function through VIR (PLAN-vir.md): the VIR walker builds it
+ * A function through VIR: the VIR walker builds it
  * (codegen/vir/builder.h) and a lowering emits it; what VIR cannot compile is an error
  * (virbuild_function_compile).
  *
@@ -173,19 +173,53 @@ static void virbuild_function_name_get(CodegenContext *e, uint32_t s, char *o,
 }
 
 /*
- * A function a front end built as VIR (doc/PLAN-cxx-vir.md,
- * codegen::gen::PrebuiltFunctions) in place of the walk of its body: the
+ * A function a front end built as VIR in place of the walk of its body: the
  * state the walker would set for the lowering, the function into the
  * builder's, then the pass table, from `canon` on.  False: s has none, and is walked.
  */
 /* the largest callee inlined into a directly built function
    (vir::inline_cost): any, an `inline` one (a template or in-class one too),
-   a static one called once; and where a caller stops growing */
+   a static one called once; the same for one measured once it is optimized
+   (virbuild_inline_cost_measure), as clang's 225 and 325 of 5 an
+   instruction, and the largest that is; and where a caller stops growing */
 constexpr uint32_t INLINE_COST_MAX = 30;
 constexpr uint32_t INLINE_COST_DECLARED_MAX = 80;
 constexpr uint32_t INLINE_COST_ONCE_MAX = 2000;
+constexpr uint32_t INLINE_COST_OPTIMIZED_MAX = 45;
+constexpr uint32_t INLINE_COST_OPTIMIZED_DECLARED_MAX = 65;
+constexpr uint32_t INLINE_COST_MEASURED_MAX = 1000;
 constexpr uint32_t INLINE_CALLER_MAX = 40000;
 constexpr uint32_t INLINE_ROUNDS = 64;
+
+static bool virbuild_inline_always(void *context, uint32_t s)
+{
+    auto *e = static_cast<CodegenContext *>(context);
+    SymbolInfo y = SymbolInfo::of(e->compile_context, s, false);
+    return (y.flags & cc::AstSymbolFlagAlwaysInline) != 0;
+}
+
+/* a function that may be replaced by one of its own copies at link time only,
+   as the walker's rule: `inline`, a template, a class's */
+static bool virbuild_inline_declared(const SymbolInfo &y)
+{
+    return y.flags & (cc::AstSymbolFlagInline | cc::AstSymbolFlagLinkonce);
+}
+
+/* s's cost is above what is inlined as the front end built it, but may be
+   less once it is optimized */
+static bool virbuild_inline_unsure(const cc::Context *c, uint32_t s)
+{
+    const uint32_t cost = c->prebuilt_functions->inline_cost(s);
+    SymbolInfo y = SymbolInfo::of(c, s, false);
+    uint32_t max = INLINE_COST_MAX;
+    if (virbuild_inline_declared(y))
+        max = INLINE_COST_DECLARED_MAX;
+    else if (y.flags & cc::AstSymbolFlagWeak)
+        return false;
+    return cost > max && cost <= INLINE_COST_MEASURED_MAX &&
+           !(y.flags &
+             (cc::AstSymbolFlagNoinline | cc::AstSymbolFlagAlwaysInline));
+}
 
 static const vir::Function *virbuild_inline_callee(void *context, uint32_t s)
 {
@@ -200,11 +234,16 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s)
         return nullptr;
     SymbolInfo y = SymbolInfo::of(c, s, false);
     /* a weak definition may be replaced at link time, unless it is one of
-       the one definition's copies, as the walker's rule */
-    bool declared =
-        y.flags & (cc::AstSymbolFlagInline | cc::AstSymbolFlagLinkonce);
+       the one definition's copies */
+    const bool declared = virbuild_inline_declared(y);
+    /* (always_inline, noted by the front end: whatever its size and the
+       level, a weak one too) */
+    bool always = c->prebuilt_functions->has_always_inline() &&
+                  (y.flags & cc::AstSymbolFlagAlwaysInline);
+    if (!always && (e->unit->options->opt < 1 || e->vir_local_variable_max))
+        return nullptr;
     if ((y.flags & cc::AstSymbolFlagNoinline) ||
-        (!declared && (y.flags & cc::AstSymbolFlagWeak)))
+        (!always && !declared && (y.flags & cc::AstSymbolFlagWeak)))
         return nullptr;
     if (y.attributes->alias)
         return nullptr;
@@ -212,21 +251,36 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s)
         !x86_features_subset(cc::x86_features_get(c, s),
                              cc::x86_features_get(c, caller)))
         return nullptr;
-    uint32_t max = INLINE_COST_MAX;
-    if (declared)
+    uint32_t max = INLINE_COST_MAX, optimized_max = INLINE_COST_OPTIMIZED_MAX;
+    if (declared) {
         max = INLINE_COST_DECLARED_MAX;
+        optimized_max = INLINE_COST_OPTIMIZED_DECLARED_MAX;
+    }
     if (e->unit->once && (e->unit->once[s] & 1) &&
         y.storage == cc::AstStorageStatic && !y.attributes->used)
         max = INLINE_COST_ONCE_MAX;
-    if (vir::inline_cost(g) > max)
+    /* (while one is measured no other's measure is asked for, so that it does
+       not depend on which was first) */
+    if (!always && c->prebuilt_functions->inline_cost(s) > max &&
+        (e->measures_inline_cost ||
+         c->prebuilt_functions->optimized_cost(s) > optimized_max))
         return nullptr;
     /* a callee that calls setjmp is not inlined, as the walker's rule and
        LLVM's: in the caller, promotion would keep in registers what a
        longjmp to the copy's setjmp finds in memory */
-    for (uint32_t i = g->constant_count; i < g->insn_count; i++)
-        if (vir::op_is_call(g->insns[i].op) &&
-            virbuild_call_returns_twice(e, &g->insns[g->insns[i].a]))
-            return nullptr;
+    uint8_t twice = c->prebuilt_functions->returns_twice_state(s);
+    if (!twice) {
+        bool yes = false;
+        for (uint32_t i = g->constant_count; i < g->insn_count && !yes; i++)
+            yes = vir::op_is_call(g->insns[i].op) &&
+                  virbuild_call_returns_twice(e, &g->insns[g->insns[i].a]);
+        twice = 1;
+        if (yes)
+            twice = 2;
+        c->prebuilt_functions->returns_twice_set(s, twice);
+    }
+    if (twice == 2)
+        return nullptr;
     /* (its objects become this function's, which the protector guards) */
     if (e->unit->options->sprot && c->prebuilt_functions->stack_object(s) &&
         !c->prebuilt_functions->unprotected(caller))
@@ -278,7 +332,9 @@ static bool virbuild_walk_allowed(CodegenContext *e, uint32_t s)
     return false;
 }
 
-static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
+/* s's function as the front end built it, and the state the walker would set;
+   false: it built none */
+static bool virbuild_prebuilt_load(CodegenContext *e, uint32_t s)
 {
     cc::Context *c = e->compile_context;
     if (!c->prebuilt_functions)
@@ -320,15 +376,25 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
     context->indirect_count = 0;
     for (uint32_t k = 0; k < c->prebuilt_functions->label_count(s); k++)
         indirect_target_add(e, c->prebuilt_functions->label_reference(s, k), 0);
-    if (e->unit->options->opt >= 1 && !e->vir_local_variable_max) {
+    return true;
+}
+
+/* the calls inlined in the function loaded; false: a limit was reached */
+static bool virbuild_prebuilt_inline(CodegenContext *e, uint32_t s)
+{
+    cc::Context *c = e->compile_context;
+    VirbuildContext *context = e->vir_builder;
+    if ((e->unit->options->opt >= 1 && !e->vir_local_variable_max) ||
+        c->prebuilt_functions->has_always_inline()) {
         vir::InlineHost host = {.context = e,
                                 .callee = virbuild_inline_callee,
+                                .always = virbuild_inline_always,
                                 .caller_max = INLINE_CALLER_MAX,
                                 .rounds = INLINE_ROUNDS};
         uint32_t inlined = vir::inline_calls(&context->f, host);
         if (vir::is_failed()) {
             e->vir_failure_reason = VIRBUILD_FAILURE(build_failed);
-            return true;
+            return false;
         }
         bool join = inlined != 0;
         uint32_t rows = 0;
@@ -344,7 +410,7 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
             vir::PassContext joining = {};
             vir::join_blocks_run(&context->f, &joining);
         }
-        if (inlined &&
+        if (inlined && !e->measures_inline_cost &&
             (virbuild_mode_get(e->unit->options) & VirbuildModeReport)) {
             std::array<char, 128> name;
             virbuild_function_name_get(e, s, name.data(), name.size());
@@ -352,7 +418,61 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
                     inlined);
         }
     }
-    if (protector && virbuild_address_taken(&context->f))
+    return true;
+}
+
+/* the row of the pass table by this name */
+static uint32_t virbuild_pass_row(const char *name)
+{
+    uint32_t n = 0, row = 0;
+    const VirbuildPass *t = virbuild_pass_list(&n);
+    while (row < n && strcmp(t[row].name, name) != 0)
+        row++;
+    return row;
+}
+
+/* the instructions left of s when what it calls is inlined and it is
+   optimized, up to the passes that make values of its slots and simplify
+   them, and selects of its diamonds (a minimum is one instruction): a small
+   vector or iterator class's functions are ten times that as the front end
+   builds them */
+static uint32_t virbuild_optimized_cost(CodegenContext *e, uint32_t s)
+{
+    if (VSETJMP(e->bail_jump) || !virbuild_prebuilt_load(e, s) ||
+        !virbuild_prebuilt_inline(e, s) ||
+        !virbuild_function_emit(e, virbuild_pass_row("canon"),
+                                virbuild_pass_row("if-conversion") + 1))
+        return UINT32_MAX;
+    return vir::inline_optimized_cost(&e->vir_builder->f);
+}
+
+VPRIV void virbuild_inline_cost_measure(CodegenContext *e, uint32_t s)
+{
+    cc::Context *c = e->compile_context;
+    if (!c->prebuilt_functions->find(s) || !virbuild_inline_unsure(c, s))
+        return;
+    /* (once: a unit is emitted in several rounds, and a function stays as it is) */
+    if (c->prebuilt_functions->optimized_cost(s) != UINT32_MAX)
+        return;
+    e->vir_try = true;
+    e->measures_inline_cost = true;
+    e->vir_failure_reason = nullptr;
+    c->prebuilt_functions->optimized_cost_set(
+        s, std::min(virbuild_optimized_cost(e, s), UINT32_MAX - 1));
+    e->vir_failure_reason = nullptr;
+    e->measures_inline_cost = false;
+    e->vir_try = false;
+}
+
+static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
+{
+    if (!virbuild_prebuilt_load(e, s))
+        return false;
+    if (!virbuild_prebuilt_inline(e, s))
+        return true;
+    VirbuildContext *context = e->vir_builder;
+    WalkState *state = e->walk_state;
+    if (state->canary && virbuild_address_taken(&context->f))
         state->stack_pointer_needed = true;
     /* the symbols it refers to are emitted, as the walker notes each one
        it builds an address of (an x86-64 lowering does not again) */
@@ -378,17 +498,41 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
         virbuild_function_name_get(e, s, name.data(), name.size());
         fprintf(stderr, "vir: %s: prebuilt by the front end\n", name.data());
     }
-    uint32_t n = 0, canon = 0;
-    const VirbuildPass *t = virbuild_pass_list(&n);
-    while (canon < n && strcmp(t[canon].name, "canon") != 0)
-        canon++;
     /* a failure in the passes or the lowering (virbuild_fail) comes back
        here, as to the walker's, and virbuild_function_try reports it */
     if (VSETJMP(e->bail_jump))
         return true;
-    if (!virbuild_function_emit(e, canon) && !e->vir_failure_reason)
+    if (!virbuild_function_emit(e, virbuild_pass_row("canon"), UINT32_MAX) &&
+        !e->vir_failure_reason)
         e->vir_failure_reason = VIRBUILD_FAILURE(build_failed);
     return true;
+}
+
+/* s's VIR as the target's records; false: why.  Whatever fails in a lowering, from its first instruction, comes
+   back here: the build's own frame, where a failure jumped until now, has returned */
+static bool virbuild_function_lower(CodegenContext *e, uint32_t s,
+                                    const char **why)
+{
+    const bool is_x64 = CODEGEN_IS_X64(e->compile_context);
+
+    e->vir_failure_reason = nullptr;
+    e->vir_try = true;
+    if (VSETJMP(e->bail_jump)) {
+        *why = e->vir_failure_reason;
+        if (!*why && is_x64)
+            *why = VIRBUILD_FAILURE(x64_lowering_failed);
+        else if (!*why)
+            *why = VIRBUILD_FAILURE(lowering_failed);
+        e->vir_try = false;
+        return false;
+    }
+    bool ok = false;
+    if (is_x64)
+        ok = x64_vir_function_lower(e, s, why);
+    else
+        ok = a64_vir_function_lower(e, s, why);
+    e->vir_try = false;
+    return ok;
 }
 
 VPRIV bool virbuild_function_try(CodegenContext *e, uint32_t s)
@@ -502,15 +646,10 @@ VPRIV bool virbuild_function_try(CodegenContext *e, uint32_t s)
         if (!nerr) {
             const char *why = nullptr;
 
-            bool ok = false;
-
             context->failure_detail[0] = 0;
             if (timed)
                 t0 = port::performance_now();
-            if (CODEGEN_IS_X64(e->compile_context))
-                ok = x64_vir_function_lower(e, s, &why);
-            else
-                ok = a64_vir_function_lower(e, s, &why);
+            const bool ok = virbuild_function_lower(e, s, &why);
             if (timed)
                 virbuild_pass_note(
                     e->unit, VIRBUILD_PASS_ROW_LOWER(npass),

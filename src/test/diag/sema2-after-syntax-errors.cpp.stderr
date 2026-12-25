@@ -1,0 +1,28 @@
+vcc: note: -fsema2: analysed what parsed, after syntax errors
+sema2-after-syntax-errors.cpp:5:7: error: expected ';' after the expression ([stmt.expr])
+    5 |     1u: return n;
+      |       ^
+sema2-after-syntax-errors.cpp:8:40: warning: division by zero is undefined [-Wdivision-by-zero]
+    8 | constexpr int divide(int a) { return a / 0; }
+      |                                        ^
+sema2-after-syntax-errors.cpp:9:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+    8 | constexpr int divide(int a) { return a / 0; }
+      |                                        - division by zero
+    9 | static_assert(divide(1) == 0);
+      |               ^ in call to 'divide(1)'
+sema2-after-syntax-errors.cpp:8:40: note: division by zero
+sema2-after-syntax-errors.cpp:9:15: note: in call to 'divide(1)'
+sema2-after-syntax-errors.cpp:20:15: error: static assertion failed due to requirement 'b.a.v == 2' [dcl.pre]
+   20 | static_assert(b.a.v == 2);
+      |               ^     - expression evaluates to '1 == 2'
+sema2-after-syntax-errors.cpp:20:21: note: expression evaluates to '1 == 2'
+sema2-after-syntax-errors.cpp:25:10: error: no matching function for call to 'f' [over.match.viable]
+   25 | int &r = f(&n);
+      |          ^
+sema2-after-syntax-errors.cpp:31:9: error: assigning to 'const int *(*)[]' from 'const int *const (*)[]' discards qualifiers [expr.ass]
+   31 |     u = s;
+      |         ^
+sema2-after-syntax-errors.cpp:37:8: error: definition or redeclaration of 'global' cannot name the global scope [namespace.memdef]
+   37 | void ::global(int) {}
+      |        ^
+1 warning and 6 errors generated.

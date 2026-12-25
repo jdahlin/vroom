@@ -1,6 +1,6 @@
 // The direct builder's overloaded assignments written as operators, virtual
 // and non-member: the right operand is evaluated first ([over.match.oper]/2).
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 extern "C" int printf(const char *, ...);
 
 struct Base {

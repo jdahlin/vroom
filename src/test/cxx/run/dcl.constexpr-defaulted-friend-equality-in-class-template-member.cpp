@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [dcl.constexpr]/6, [class.compare.default]/3: a constexpr static member
    function that compares its argument, by the defaulted friend == of a class
    template's specialization, to a constexpr static member, before reading a

@@ -6,6 +6,7 @@
  * store reads its unit first.
  */
 #include "check.h"
+#include "collector.h"
 #include <array>
 #include <ctype.h>
 #include <stdio.h>
@@ -22,13 +23,19 @@ struct Expected {
     int loads = 0, stores = 0;
 };
 
+/* the fixture: the checkout the programs are read from */
 struct Context {
     char *root = nullptr;
-    Array<char *> files; /* paths relative to the root */
-    CheckCases cases = {};
 };
 
-Context context;
+Host suite_host; /* (the suite's host: the setup of `workspace` reads it) */
+FixtureRef<Context> workspace;
+
+const char *workspace_up(FixtureFrame &, Context &context)
+{
+    context.root = text_dup(suite_host.source_root);
+    return nullptr;
+}
 
 bool in_list(const char *mnemonic, const char *const *list, int count)
 {
@@ -221,13 +228,12 @@ const KnownMismatch *known_mismatch(const char *file, const char *level,
     return nullptr;
 }
 
-char *judge(void *ctx, int index)
+char *judge(void *, const Instance &instance)
 {
-    auto *c = static_cast<Context *>(ctx);
-    const char *name = c->cases.names[index];
-    const char *colon = strrchr(name, ':');
-    char *file = text_format("%.*s", static_cast<int>(colon - name), name);
-    const char *level = colon + 1;
+    const Context *c = &instance.get(workspace);
+    const char *file =
+        instance.test; /* volatile[level=-O2] of a file: the test is the file */
+    const char *level = instance.value("level");
     char *path = text_format("%s/src/test/volatile/%s", c->root, file);
     size_t length = 0;
     char *text = file_text(path, &length);
@@ -278,23 +284,22 @@ char *judge(void *ctx, int index)
 
 int run_suite(const Host &h, const Options &o)
 {
-    context.root = text_dup(h.source_root);
+    suite_host = h;
+    Collector collector;
+    workspace = collector.fixtures().add<Context, workspace_up>("workspace",
+                                                                FixtureSuite);
     char *dir = text_format("%s/src/test/volatile", h.source_root);
     static constexpr std::array<const char *, 2> suffixes = {".c", ".cpp"};
     Array<char *> files;
     files_below(dir, suffixes.data(), 2, &files);
-    CheckCases &k = context.cases;
-    k.suite = "volatile";
     for (int i = 0; i < files.n; i++)
-        for (const char *level : {"-O1", "-O2", "-O3"})
-            k.names.add() = text_format("%s:%s", files[i], level);
-    k.judge = judge;
-    k.context = &context;
-    k.forked = true;
-    return check_run(&k, o);
+        collector.test(files[i])
+            .parametrize("level", {"-O1", "-O2", "-O3"})
+            .uses({workspace});
+    return collector_run("volatile", collector, judge, nullptr, o, true);
 }
-
 Suite volatile_suite = {.name = "volatile",
+                        .covers = "src/test/volatile",
                         .about = "volatile loads and stores kept one for one "
                                  "at -O1, -O2 and -O3 (arm64)",
                         .run = run_suite};

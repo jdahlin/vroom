@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++98 */
+//% flags -std=c++98
 /* [dcl.init]/17.6.3, [over.match.copy]/1.2: a copy-initialization from
    another class through operator D&(), D derived from the target C: the
    lvalue's C subobject is copied by C(C&) (CWG 5) */

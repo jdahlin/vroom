@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [basic.start.static]/2: an array of more elements than the evaluator
    expands (its steps give out in the elements' constructors), all zero from
    one element's construction, is data: constinit refuses a dynamic one */

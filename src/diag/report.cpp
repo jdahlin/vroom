@@ -120,6 +120,15 @@ void diag_report_extended_va(pp::Context *p, const pp::DiagInfo *di,
     pp::diag_record_emit(p, d);
 }
 
+void diag_report_placeless_va(pp::Context *p, const char *fmt, va_list ap)
+{
+    pp::DiagRecord *d =
+        pp::diag_record_begin_va(p, pp::DiagLevelError, 0, fmt, ap);
+
+    d->no_snippet = 1;
+    pp::diag_record_emit(p, d);
+}
+
 void diag_report_va(pp::Context *p, uint32_t loc, const char *what,
                     const char *fmt, va_list ap)
 {
@@ -160,6 +169,13 @@ void diag_summary_print(pp::Context *p)
             static_cast<size_t>(n < static_cast<int>(sizeof(b))
                                     ? n
                                     : static_cast<int>(sizeof(b)) - 1));
+    if (p->diagnostic_closing_note)
+        dprintf(fd, "vcc: note: %s\n", p->diagnostic_closing_note);
+}
+
+void diag_closing_note(pp::Context *p, const char *text)
+{
+    p->diagnostic_closing_note = text;
 }
 
 /* the macro id is defined now */

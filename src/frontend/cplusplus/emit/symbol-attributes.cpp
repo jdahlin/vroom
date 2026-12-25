@@ -4,9 +4,9 @@
 namespace cplusplus
 {
 
-SymbolAttributes symbol_attributes_of(const SemanticAnalysis &analysis,
-                                      EntityIndex e)
+SymbolAttributes symbol_attributes_of(sema::Declared e)
 {
+    const SemanticAnalysis &analysis = sema::current_analysis();
     const Entity &x = analysis.entity_table[e];
     SymbolAttributes out;
     out.noinline = x.gnu_flags.has(GnuFlag::Noinline);
@@ -26,8 +26,7 @@ SymbolAttributes symbol_attributes_of(const SemanticAnalysis &analysis,
         out.noinline = true;
     }
     /* selectany: one of the copies the linker finds is kept */
-    if (x.gnu_flags.has(GnuFlag::Selectany))
-        out.weak = true;
+    out.selectany = x.gnu_flags.has(GnuFlag::Selectany) && x.defined;
     /* an inline gnu_inline function: C's GNU extern inline, which the
        code generator inlines and never emits */
     out.gnu_inline = x.gnu_flags.has(GnuFlag::InlineDefinition) && x.inline_;
@@ -42,7 +41,7 @@ SymbolAttributes symbol_attributes_of(const SemanticAnalysis &analysis,
        whether used or not, internal in an unnamed namespace */
     if (x.kind == Entity::Kind::Variable &&
         x.linkage_of_name == Entity::Linkage::Internal)
-        for (EntityIndex member : analysis.weak_static_members)
+        for (sema::Variable member : analysis.weak_static_members)
             if (member == e)
                 out.keep = true;
     /* [ext:gnu_attributes] constructor and destructor: an entry of the

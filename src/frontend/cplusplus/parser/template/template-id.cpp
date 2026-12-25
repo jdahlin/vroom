@@ -153,16 +153,11 @@ unsigned Parser::angle_group_end(unsigned ahead)
             if (!--depth)
                 return i + 1;
         } else if (right_angles &&
-                   (is_operator(t, PreprocessingOpOrPunc::GreaterGreater) ||
-                    is_operator(t,
-                                PreprocessingOpOrPunc::GreaterGreaterEqual))) {
+                   is_operator(t, PreprocessingOpOrPunc::GreaterGreater)) {
             if (depth == 1)
                 return i;
-            if (depth == 2) {
-                if (is_operator(t, PreprocessingOpOrPunc::GreaterGreater))
-                    return i + 1;
-                return i;
-            }
+            if (depth == 2)
+                return i + 1;
             depth -= 2;
         } else if (is_operator(t, PreprocessingOpOrPunc::LeftParenthesis) ||
                    is_operator(t, PreprocessingOpOrPunc::LeftBracket) ||
@@ -185,19 +180,16 @@ unsigned Parser::angle_group_end(unsigned ahead)
  * non-nested > is taken as the ending delimiter rather than a greater-than
  * operator. Similarly, the first non-nested >> is treated as two
  * consecutive but distinct > tokens, the first of which is taken as the end
- * of the template-argument-list and completes the template-id."  The same
- * holds for the > that begins a >= or >>= (clang splits those as well).
+ * of the template-argument-list and completes the template-id."  A >= or >>=
+ * is one token and ends no list (clang and gcc ask for a space there).
  * Before C++11 a >> is the shift operator ([diff.cpp03.temp]/1).
  */
 bool Parser::at_closing_angle()
 {
-    if (at(PreprocessingOpOrPunc::Greater) ||
-        at(PreprocessingOpOrPunc::GreaterEqual))
+    if (at(PreprocessingOpOrPunc::Greater))
         return true;
-    if (!tokens.files.behavior.has(LanguageFeature::RightAngleBrackets))
-        return false;
-    return at(PreprocessingOpOrPunc::GreaterGreater) ||
-           at(PreprocessingOpOrPunc::GreaterGreaterEqual);
+    return tokens.files.behavior.has(LanguageFeature::RightAngleBrackets) &&
+           at(PreprocessingOpOrPunc::GreaterGreater);
 }
 
 /*
@@ -212,26 +204,25 @@ bool Parser::angle_group_follows_call()
                    at(PreprocessingOpOrPunc::ColonColon, end));
 }
 
+/* ... and the call has an argument ([impl.clang] a call of an undeclared
+   name that has none searches nothing) */
+bool Parser::angle_group_follows_call_with_arguments()
+{
+    unsigned end = angle_group_end(0);
+    return end && at(PreprocessingOpOrPunc::LeftParenthesis, end) &&
+           !at(PreprocessingOpOrPunc::RightParenthesis, end + 1);
+}
+
 bool Parser::accept_closing_angle()
 {
     if (at(PreprocessingOpOrPunc::Greater))
         return accept(PreprocessingOpOrPunc::Greater);
     if (!at_closing_angle())
         return false;
-    /* the first '>' of the token ends the list; the rest is the current
+    /* the first '>' of a '>>' ends the list; the second is the current
        token until it is consumed */
     Token rest = peek();
-    switch (preprocessing_op_or_punc_primary(rest.op_or_punc)) {
-    case PreprocessingOpOrPunc::GreaterGreater:
-        rest.op_or_punc = PreprocessingOpOrPunc::Greater;
-        break;
-    case PreprocessingOpOrPunc::GreaterEqual:
-        rest.op_or_punc = PreprocessingOpOrPunc::Equal;
-        break;
-    default:
-        rest.op_or_punc = PreprocessingOpOrPunc::GreaterEqual;
-        break;
-    }
+    rest.op_or_punc = PreprocessingOpOrPunc::Greater;
     pending.append(SyntaxChild::token(position));
     tree.split_tokens.append(position);
     split_active = true;
@@ -302,10 +293,10 @@ NodeIndex Parser::template_argument_list()
  */
 NodeIndex Parser::template_argument()
 {
-    /* template-argument: braced-init-list (CWG2450, a C++26
-       production): a later edition's */
+    /* [ext:clang_later_edition_features] template-argument:
+       braced-init-list (CWG2450) */
     if (at(PreprocessingOpOrPunc::LeftBrace))
-        return beyond_this_step();
+        return braced_init_list();
     /* a namespace's or a type's name and then ':' is neither a type-id
        nor an expression whatever the names are ([impl.clang] "unexpected
        ':' in nested name specifier; did you mean '::'?") */

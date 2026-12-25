@@ -114,15 +114,16 @@ AnalysisResult SemanticAnalysis::function_handlers(SyntaxElement handler_seq,
                                                    SemanticIndex &built)
 {
     SyntaxElement parts[1] = {handler_seq};
-    return handlers(handler_seq, {parts, 1}, built, current_scope);
+    return handlers(handler_seq, {parts, 1}, built,
+                    declared_or_none(current_scope));
 }
 
 /* a try_statement (its a 0) of the handlers in parts, a handler-seq or a handler each */
-AnalysisResult
-SemanticAnalysis::handlers(SyntaxElement n,
-                           CheckedSpan<const SyntaxElement> parts,
-                           SemanticIndex &built, EntityIndex conflicts)
+AnalysisResult SemanticAnalysis::handlers(
+    SyntaxElement n, CheckedSpan<const SyntaxElement> parts,
+    SemanticIndex &built, Optional<sema::Declared> conflicts_declared)
 {
+    Optional<sema::Declared> conflicts = conflicts_declared;
     AnalysisResult result = AnalysisResult::WellFormed;
     OwnedArray<SemanticIndex> handled;
     OwnedArray<SyntaxElement> items;
@@ -164,9 +165,11 @@ SemanticAnalysis::handlers(SyntaxElement n,
  * of type cv T or cv T&, is initialized from the exception object, of type
  * E, as follows" (copy-initialization from an lvalue of the object's type).
  */
-AnalysisResult SemanticAnalysis::handler(Handler n, SemanticIndex &built,
-                                         EntityIndex conflicts)
+AnalysisResult
+SemanticAnalysis::handler(Handler n, SemanticIndex &built,
+                          Optional<sema::Declared> conflicts_declared)
 {
+    Optional<sema::Declared> conflicts = conflicts_declared;
     if (n.size() != 5 ||
         !first_element(n.elements(2)).is(SyntaxKind::ExceptionDeclaration) ||
         !last_element(n.elements()).is(SyntaxKind::CompoundStatement))
@@ -176,7 +179,7 @@ AnalysisResult SemanticAnalysis::handler(Handler n, SemanticIndex &built,
     ScopedValue in_handler(current_scope);
     open_scope(conflicts, false);
     AnalysisResult result = AnalysisResult::WellFormed;
-    EntityIndex variable = 0;
+    Optional<sema::Declared> variable = {};
     SemanticIndex declared = {};
     QualifiedType caught,
         denoted; /* denoted: the declared type, a reference still one */
@@ -268,12 +271,12 @@ AnalysisResult SemanticAnalysis::handler(Handler n, SemanticIndex &built,
     SemanticIndex body = {};
     if (result == AnalysisResult::WellFormed) {
         /* [basic.scope.block]/2: the handler's outermost block shall not redeclare the exception-declaration's name */
-        EntityIndex handler_scope = current_scope;
+        sema::Scope handler_scope = current_scope;
         current_scope = handler_scope;
         result = worse(
             result,
             compound_statement(CompoundStatement(last_element(n.elements())),
-                               handler_scope, body));
+                               declared_or_none(handler_scope), body));
     }
     (void)variable;
     const NodeOperands handled_type = {.computation = caught};

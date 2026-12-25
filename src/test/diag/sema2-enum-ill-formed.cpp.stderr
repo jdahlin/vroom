@@ -1,0 +1,78 @@
+sema2-enum-ill-formed.cpp:6:16: error: integral constant expression must have integral or unscoped enumeration type, not 'Scoped' [expr.const]
+    6 | enum U1 { u1 = Scoped::s32 };
+      |                ^
+sema2-enum-ill-formed.cpp:7:27: error: conversion from 'double' to 'int' is not allowed in a converted constant expression [expr.const]
+    7 | enum class F2 : int { f = 1.5 };
+      |                           ^
+sema2-enum-ill-formed.cpp:8:23: error: enumerator value evaluates to 300, which cannot be narrowed to type 'char' [dcl.init.list]
+    8 | enum F3 : char { f3 = 300 };
+      |                       ^
+sema2-enum-ill-formed.cpp:9:36: error: enumerator value 256 is not representable in the underlying type 'unsigned char' [dcl.enum]
+    9 | enum E : unsigned char { e1 = 255, e2 };
+      |                                    ^
+sema2-enum-ill-formed.cpp:11:6: error: enumeration previously declared as scoped [dcl.enum]
+   11 | enum Q2 : short;
+      |      ^
+sema2-enum-ill-formed.cpp:13:6: error: enumeration redeclared with different underlying type 'short' (was 'int') [dcl.enum]
+   13 | enum R : short;
+      |      ^
+sema2-enum-ill-formed.cpp:14:10: error: non-integral type 'float' is an invalid underlying type [dcl.enum]
+   14 | enum B : float { b };
+      |          ^
+sema2-enum-ill-formed.cpp:16:3: error: cannot initialize a variable of type 'G' with an rvalue of type 'int' [dcl.init]
+   16 | G g = 1;
+      |   ^
+sema2-enum-ill-formed.cpp:17:17: error: no member named 'x' in 'Scoped' [basic.lookup.qual]
+   17 | int k = Scoped::x;
+      |                 ^
+sema2-enum-ill-formed.cpp:19:13: error: no member named 'z' in namespace 'N' [basic.lookup.qual]
+   19 | int k3 = N::z;
+      |             ^
+sema2-enum-ill-formed.cpp:20:9: error: no enum named 'Y' in namespace 'N' [basic.lookup.qual]
+   20 | enum N::Y *p;
+      |         ^
+sema2-enum-ill-formed.cpp:21:6: error: ISO C++ forbids forward references to 'enum' types [dcl.type.elab]
+   21 | enum Missing *m;
+      |      ^
+sema2-enum-ill-formed.cpp:23:22: error: typedef 'T' cannot be referenced with the 'enum' specifier [dcl.type.elab]
+   23 | void elaborated(enum T);
+      |                      ^
+sema2-enum-ill-formed.cpp:29:16: error: target of using declaration conflicts with declaration already in scope [namespace.udecl]
+   24 | enum class Fruit { orange, apple };
+      |                    - conflicting declaration
+   25 | enum class Colour { red, orange };
+      |                          - target of using declaration
+  ...
+   29 |     using enum Colour;
+      |                ^
+sema2-enum-ill-formed.cpp:25:26: note: target of using declaration
+sema2-enum-ill-formed.cpp:24:20: note: conflicting declaration
+sema2-enum-ill-formed.cpp:32:12: error: enumeration 'Opaque' is incomplete [enum.udecl]
+   31 | enum Opaque : int;
+      |      - declared here
+   32 | using enum Opaque;
+      |            ^
+sema2-enum-ill-formed.cpp:31:6: note: declared here
+sema2-enum-ill-formed.cpp:33:12: error: 'T' (aka 'int') is not an enumerated type [enum.udecl]
+   33 | using enum T;
+      |            ^
+sema2-enum-ill-formed.cpp:36:28: error: conversion from 'double' to 'int' is not allowed in a converted constant expression [expr.const]
+   36 | enum class Half { h1, h2 = 1.5, h3 };
+      |                            ^
+sema2-enum-ill-formed.cpp:43:16: error: using-enum cannot name a dependent type [enum.udecl]
+   43 |     using enum Own;
+      |                ^
+sema2-enum-ill-formed.cpp:48:16: error: using-enum cannot name a dependent type [enum.udecl]
+   48 |     using enum Local;
+      |                ^
+sema2-enum-ill-formed.cpp:53:30: warning: implicit conversion from 'int' to 'unsigned char' changes value from 300 to 44 [-Wconstant-conversion]
+   53 |     enum E : T { too_large = 300 };
+      |                              ^
+sema2-enum-ill-formed.cpp:53:30: error: enumerator value evaluates to 300, which cannot be narrowed to type 'unsigned char' [dcl.init.list]
+   53 |     enum E : T { too_large = 300 };
+      |                              ^
+   54 | };
+   55 | DependentBase<unsigned char> dependent_base;
+      |                              - in instantiation of template class 'DependentBase<unsigned char>' requested here
+sema2-enum-ill-formed.cpp:55:30: note: in instantiation of template class 'DependentBase<unsigned char>' requested here
+1 warning and 20 errors generated.

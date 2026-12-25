@@ -1,0 +1,87 @@
+vtest-expect exit=0
+make 1
+make 2
+in take 1
+~local
+end 2
+end 1
+--
+make 5
+copy 6
+move 5
+in take 6
+~local
+end 5
+end 6
+--
+make 3
+in hold 3 3
+end 3
+make 4
+copy 5
+in hold 5 4
+end 5
+--
+large 10
+9
+make 6
+given
+~give
+make 10
+make 20
+move 10
+end 20
+end
+end 10
+make 10
+make 20
+move 20
+end
+end 10
+end 20
+--
+make 30
+make 31
+given
+~give
+in take 30
+~local
+end 31
+end 30
+make 8
+move 8
+end
+make 40
+virtual 40
+end 40
+end 8
+--
+make 77
+end 77
+make 60
+move 60
+end
+end 60
+make 50
+end 50
+make 51
+make 52
+in take 51
+~local
+end 52
+end 51
+lambda 50 51
+make 70
+place 70
+end 70
+make 71
+make 72
+in take 71
+~local
+end 72
+end 71
+cond 71
+done
+end 6
+end 4
+end

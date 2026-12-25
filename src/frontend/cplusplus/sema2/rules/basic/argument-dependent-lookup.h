@@ -1,0 +1,71 @@
+/*
+ * argument-dependent-lookup.h: [basic.lookup.argdep] Argument-dependent
+ * name lookup, as one operation (doc/PLAN-sema2.md): the associated
+ * namespaces of a call's argument types, the suppression of /3, and the
+ * functions found in them.  The call's analysis takes the declarations;
+ * the inline namespace closure of /2 is NameLookup's.
+ */
+#pragma once
+
+#include "../../context/context.h"
+#include "name-lookup.h"
+
+namespace cplusplus::sema2
+{
+
+class ArgumentDependentLookup
+{
+  public:
+    /* the lookup of `name` for a call with `arguments`, after unqualified
+       lookup found `unqualified` (X; [basic.lookup.argdep]/3); none when
+       not `performed` (/1: a qualified or parenthesized name) */
+    ArgumentDependentLookup(Context &context, Name name,
+                            LookupResult unqualified,
+                            const ScratchFrame<Expression> &arguments,
+                            bool performed = true);
+    ArgumentDependentLookup(const ArgumentDependentLookup &) = delete;
+    ArgumentDependentLookup &
+    operator=(const ArgumentDependentLookup &) = delete;
+    /* the next function or function template of Y that X does not hold
+       (each once: a function is a member of one namespace, and each
+       namespace is in the set once); none after the last */
+    Optional<Declaration> next();
+
+  private:
+    /* [basic.lookup.argdep]/2: the namespaces associated with `type` */
+    void associate(Type type);
+    /* /2.2: a class, its direct and indirect base classes (each by its
+       class scope among the namespaces: its hidden friends are searched,
+       /4.3) and the class of which it is a member */
+    /* (`base`: as a base class of one, whose own class is not associated) */
+    void associate_class(Class c, bool base = false);
+    void associate_arguments(Specialization list);
+    void associate_namespace_of(Declaration entity, bool base = false);
+    /* `d` is in X, or was found in a scope searched before: a friend of
+       several associated classes, one brought by a using-declaration */
+    bool found_before(Declaration d);
+    bool met_before(Declaration d);
+
+    Context &context;
+    Name name;
+    LookupResult unqualified;
+    AssociatedScopes namespaces;
+    /* the classes associated with their bases, the specializations with
+       their template arguments, and the function types with theirs */
+    IndexSet<DeclarationIndex> with_bases;
+    IndexSet<DeclarationIndex> with_arguments;
+    IndexSet<CompoundTypeIndex> function_types;
+    /* the namespace searched now (one past it), and where in it */
+    uint32_t searched = 0;
+    LookupResult::Iterator at;
+    /* the declarations of X (from the first one of Y on: `compared`) and
+       those found; of them the ones with C language linkage */
+    IndexSet<DeclarationIndex> met;
+    OwnedArray<Declaration> c_language;
+    bool compared = false;
+    /* of an associated class searched now, the next friend to look at */
+    Optional<Class> befriending;
+    Optional<FriendIndex> friend_at;
+};
+
+} // namespace cplusplus::sema2

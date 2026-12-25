@@ -1,0 +1,64 @@
+; FORMAT: diff
+-; PASSES: canon,loop-pairs
+-; CHANGES: yes
+-; the block behind the loop passes them on
+vir 1
+target x86_64-linux
+-sig %s = (int, int, int) -> none
+-func @f %s {
++sig %s0 = (int, int, int) -> none
++
++func @f %s0 {
+b0:
+-  v1:ptr = param 0.0
+-  v2:ptr = param 1.0
+-  v3:ptr = param 2.0
+-  br b1(0x0p+0:f32, 0x0p+0:f32, v2)
+-b1(v10:f32, v11:f32, v12:ptr):
+-  v13:i32 = icmp.eq v12, v3
+-  brif v13, b3, b2
++  v0:ptr = param 0.0
++  v1:ptr = param 1.0
++  v2:ptr = param 2.0
++  v3:f64x2 = vsplat 0x1.000003fp-15
++  v4:f32x4 = bitcast v3
++  v5:f64x2 = vsplat 0x0p+0
++  v6:f32x4 = bitcast v5
++  br b1(v1, v6)
++b1(v7:ptr, v8:f32x4):
++  v9:i32 = icmp.eq v7, v2
++  brif v9, b3, b2
+b2:
+-  v20:f32 = load.4 v12 align 4
+-  v21:ptr = ptradd v12, 4
+-  v22:f32 = load.4 v21 align 4
+-  v40:f32 = fmul v20, 0x1p-1:f32
+-  v41:f32 = fmul v22, 0x1p-1:f32
+-  v30:f32 = fadd v10, v40
+-  v31:f32 = fadd v11, v41
+-  v14:ptr = ptradd v12, 8
+-  br b1(v30, v31, v14)
++  v10:f64 = load.8 v7 align 4
++  v11:f64x2 = vsplat v10
++  v12:f64x2 = vinsert v11, 0x0p+0, 1
++  v13:f32x4 = bitcast v12
++  v14:f32x4 = fmul v13, v4
++  v15:f32x4 = fadd v8, v14
++  v16:ptr = ptradd v7, 8
++  br b1(v16, v15)
+b3:
+-  br b4(v10, v11)
+-b4(v70:f32, v71:f32):
+-  store.4 v1, v70 align 4
+-  v60:ptr = ptradd v1, 4
+-  store.4 v60, v71 align 4
++  v17:f32 = vextract v8, 0
++  v18:f32 = vextract v8, 1
++  br b4(v17, v18)
++b4(v19:f32, v20:f32):
++  store.4 v0, v19 align 4
++  v21:ptr = ptradd v0, 4
++  store.4 v21, v20 align 4
+  ret
+}
++; pass loop-pairs @f: changed, 1 instructions

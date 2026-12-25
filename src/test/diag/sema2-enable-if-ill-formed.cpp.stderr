@@ -1,0 +1,88 @@
+sema2-enable-if-ill-formed.cpp:9:29: error: 'enable_if' attribute expression never produces a constant expression [ext:gnu_attributes]
+    9 | int never(int) IF(global, "");
+      |                             ^
+sema2-enable-if-ill-formed.cpp:10:27: error: 'enable_if' attribute requires exactly 2 arguments [ext:gnu_attributes]
+   10 | int no_message(int n) IF(n);
+      |                           ^
+sema2-enable-if-ill-formed.cpp:11:31: error: expected string literal as argument of 'enable_if' attribute [ext:gnu_attributes]
+   11 | int bad_message(int n) IF(n, 1);
+      |                               ^
+sema2-enable-if-ill-formed.cpp:12:25: warning: 'enable_if' attribute only applies to functions [-Wignored-attributes]
+   12 | int variable IF(true, "");
+      |                         ^
+sema2-enable-if-ill-formed.cpp:34:5: error: no matching function for call to 'one' [over.match.viable]
+   34 |     one(2);
+      |     ^
+sema2-enable-if-ill-formed.cpp:8:5: note: candidate disabled: n is not one
+    8 | int one(int n) IF(n == 1, "n is not one");
+      |     ^
+sema2-enable-if-ill-formed.cpp:35:5: error: no matching function for call to 'one' [over.match.viable]
+   35 |     one(n);
+      |     ^
+sema2-enable-if-ill-formed.cpp:8:5: note: candidate disabled: n is not one
+    8 | int one(int n) IF(n == 1, "n is not one");
+      |     ^
+sema2-enable-if-ill-formed.cpp:36:5: error: no matching constructor for initialization of 'S' [over.match.viable]
+   36 |     S(0);
+      |     ^
+sema2-enable-if-ill-formed.cpp:15:14: note: candidate disabled: not positive
+   15 |     explicit S(int n) IF(n > 0, "not positive");
+      |              ^
+sema2-enable-if-ill-formed.cpp:38:7: error: no matching member function for call to 'f' [over.match.viable]
+   38 |     s.f(2);
+      |       ^
+sema2-enable-if-ill-formed.cpp:16:10: note: candidate disabled: not zero
+   16 |     void f(int n) const IF(n == 0, "not zero");
+      |          ^
+sema2-enable-if-ill-formed.cpp:17:10: note: candidate disabled: not one
+   17 |     void f(int n) const IF(n == 1, "not one");
+      |          ^
+sema2-enable-if-ill-formed.cpp:39:5: error: call to 'same' is ambiguous [over.match.best]
+   39 |     same(5);
+      |     ^
+sema2-enable-if-ill-formed.cpp:19:5: note: candidate function
+   19 | int same(int n) IF(n + n == 10, "five");
+      |     ^
+sema2-enable-if-ill-formed.cpp:20:5: note: candidate function
+   20 | int same(int n) IF(n * 2 == 10, "five");
+      |     ^
+sema2-enable-if-ill-formed.cpp:40:21: error: cannot take address of function 'one' because it has one or more non-tautological enable_if conditions [ext:gnu_attributes]
+   40 |     int (*p)(int) = one;
+      |                     ^
+sema2-enable-if-ill-formed.cpp:8:5: note: 'one' declared here
+    8 | int one(int n) IF(n == 1, "n is not one");
+      |     ^
+sema2-enable-if-ill-formed.cpp:41:15: error: cannot take address of function 'one' because it has one or more non-tautological enable_if conditions [ext:gnu_attributes]
+   41 |     auto q = &one;
+      |               ^
+sema2-enable-if-ill-formed.cpp:8:5: note: 'one' declared here
+    8 | int one(int n) IF(n == 1, "n is not one");
+      |     ^
+sema2-enable-if-ill-formed.cpp:43:5: error: 'left' is unavailable: use right [ext:gnu_attributes]
+   43 |     left(1);
+      |     ^
+sema2-enable-if-ill-formed.cpp:22:5: note: 'left' has been explicitly marked unavailable here
+   22 | int left(int) __attribute__((unavailable("use right")));
+      |     ^
+sema2-enable-if-ill-formed.cpp:44:7: error: 'U' is unavailable [ext:gnu_attributes]
+   44 |     U u(1);
+      |       ^
+sema2-enable-if-ill-formed.cpp:25:5: note: 'U' has been explicitly marked unavailable here
+   25 |     U(int) __attribute__((unavailable));
+      |     ^
+sema2-enable-if-ill-formed.cpp:45:5: error: calling 'unfinished' with incomplete return type 'Incomplete' [expr.call]
+   45 |     unfinished(1);
+      |     ^
+sema2-enable-if-ill-formed.cpp:29:12: note: 'unfinished' declared here
+   29 | Incomplete unfinished(int);
+      |            ^
+sema2-enable-if-ill-formed.cpp:50:15: error: reinterpret_cast cannot resolve overloaded function 'set' to type 'void (*)(int)' [over.over]
+   48 | void set(int);
+      |      - candidate function
+   49 | void set(char);
+      |      - candidate function
+   50 | auto chosen = reinterpret_cast<void (*)(int)>(set);
+      |               ^
+sema2-enable-if-ill-formed.cpp:49:6: note: candidate function
+sema2-enable-if-ill-formed.cpp:48:6: note: candidate function
+1 warning and 14 errors generated.

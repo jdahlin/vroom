@@ -5,7 +5,7 @@
  * with a `:type` suffix exactly where the position does not fix the type (11.5), values and blocks
  * named v0.. and b0.. in order of appearance (11.6), instruction flags in the order of 11.3.
  * Printing and parsing are inverses: printing the parse of a text gives the text back
- * (`virtest` and `vtest suite vir` check the round trip), so a change here is a change of the
+ * (`virtest` and `vtest vir` check the round trip), so a change here is a change of the
  * format and goes with parse.c and the spec.  Printing reads the opcode table (opcode-table.c) and never
  * changes the function.
  */
@@ -206,6 +206,11 @@ void print_group(common::Buffer *b, uint32_t w0, uint32_t w1)
             }
             common::buffer_format_append(b, "%s%s", selected, selected_2);
         }
+        /* (what is above a value of at most 4 bytes in its register is not specified) */
+        if (VIR_GROUP_PIECE_COUNT(w0) == 1 &&
+            VIR_GROUP_CLASS(w0, 0) == vir::VirClassInt && VIR_GROUP_SIZE(w1) &&
+            VIR_GROUP_SIZE(w1) <= 4)
+            common::buffer_format_append(b, " %u", VIR_GROUP_SIZE(w1));
         break;
     }
 }
@@ -429,6 +434,15 @@ static void print_flags_append(vir::PrintState *p, const vir::Insn *in)
         if (fl & vir::VirInsnFlagExact)
             vir::print_append(p, " exact");
         break;
+    case vir::Op::Param:
+    case vir::Op::Ret:
+        if (fl & vir::VirInsnFlagNarrowByte)
+            vir::print_append(p, " byte");
+        if (fl & vir::VirInsnFlagNarrowHalf)
+            vir::print_append(p, " half");
+        if (fl & vir::VirInsnFlagMs)
+            vir::print_append(p, " signed");
+        break;
     case vir::Op::Clz:
     case vir::Op::Ctz:
         if (fl & vir::VirInsnFlagNz)
@@ -623,7 +637,30 @@ static void print_insn_append(vir::PrintState *p, const vir::Insn *in,
             vir::print_append_format(p, "param 0xffff.%u", in->b);
         else
             vir::print_append_format(p, "param %u.%u", in->a, in->b);
+        vir::print_flags_append(p, in);
         return;
+    case vir::VirFormVshuffle:
+        vir::print_append(p, "vshuffle ");
+        vir::print_operand_append(p, in, 0);
+        vir::print_append(p, ", ");
+        vir::print_operand_append(p, in, 1);
+        for (uint32_t k = 0;
+             k < 16 && uint64_t{in->c} + 4 <= p->function->extra_count; k++)
+            vir::print_append_format(
+                p, ", %u",
+                p->function->extra[in->c + k / 4] >> (k % 4 * 8) & 0xff);
+        return;
+    case vir::VirFormVconst: {
+        const uint32_t n = vir::type_size(in->type) / 4;
+        vir::print_append(p, "vconst");
+        for (uint32_t k = 0;
+             k < n && uint64_t{in->a} + n <= p->function->extra_count; k++) {
+            if (k)
+                vir::print_append(p, ",");
+            vir::print_append_format(p, " 0x%x", p->function->extra[in->a + k]);
+        }
+        return;
+    }
     case vir::VirFormTls:
         vir::print_append_format(p, "tlsaddr ");
         vir::print_symbol_append(p, in->a, 0);
@@ -878,6 +915,7 @@ static void print_insn_append(vir::PrintState *p, const vir::Insn *in,
         if (n)
             vir::print_append(p, " ");
         vir::print_list_values_append(p, in->c + 1, n, nullptr);
+        vir::print_flags_append(p, in);
         return;
     }
     case vir::VirFormNone:
@@ -1008,6 +1046,8 @@ static void print_function_append(vir::PrintState *p, const vir::Function *f)
             vir::print_append(p, " cold");
         if (k->flags & vir::VirBlockFlagLpad)
             vir::print_append(p, " lpad");
+        if (k->flags & vir::VirBlockFlagShort)
+            vir::print_append(p, " short");
         vir::print_append(p, ":\n");
         {
             uint32_t skip = np, dv = vir::debug_value_first(f, k->first);
@@ -1129,8 +1169,9 @@ void print_function_unit(common::Buffer *b, vir::Target target,
         len = strlen(t.data());
         nm = static_cast<char *>(vir::unit_alloc(&u, len + 16));
         memcpy(nm, t.data(), len + 1);
-        /* names must be distinct: a suffix until no earlier name is this one */
-        for (uint32_t suffix = i, k = 0; k < i;) {
+        /* names must be distinct: a suffix until no earlier name is this one (the reference, so
+           that it is the same after a pass that dropped another symbol) */
+        for (uint32_t suffix = y.references[i], k = 0; k < i;) {
             if (strcmp(u.symbols[k].name, nm)) {
                 k++;
                 continue;

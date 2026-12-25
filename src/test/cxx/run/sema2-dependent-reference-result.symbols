@@ -1,0 +1,5 @@
+_ZN1VIiE12emplace_backIJiEEERiDpOT_ weak comdat
+_ZN1VIiE4backEv weak comdat
+_ZN1VIiE4giveEv weak comdat
+_ZN1VIiE4goneEv weak comdat
+main global

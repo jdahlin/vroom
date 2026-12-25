@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++14 */
+//% flags -std=c++14
 /* a variable template of array type declared without its bound, then
    defined with an initializer that gives it */
 template<typename T> extern T var[];

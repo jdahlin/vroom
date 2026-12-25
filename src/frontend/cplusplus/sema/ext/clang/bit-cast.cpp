@@ -132,7 +132,11 @@ AnalysisResult SemanticAnalysis::clang_bit_cast(SyntaxRef n,
             n, "temp.dep.constexpr",
             "__builtin_bit_cast with a dependent type or operand");
     to = QualifiedType::make(to.unqualified(), cv_none);
-    bool pointer = is_pointer(to) || is_pointer(m.type);
+    /* ([bit.cast]/3: no constant with a pointer or a pointer to member) */
+    bool pointer =
+        is_pointer(to) || is_pointer(m.type) ||
+        type_table[to.unqualified()].kind == Type::Kind::PointerToMember ||
+        type_table[m.type.unqualified()].kind == Type::Kind::PointerToMember;
     /* arithmetic types (__bf16 among them, which no arithmetic conversion
        takes), pointers, and [bit.cast]/1's trivially copyable classes */
     const auto both = std::to_array<const QualifiedType>({to, m.type});
@@ -149,19 +153,22 @@ AnalysisResult SemanticAnalysis::clang_bit_cast(SyntaxRef n,
         /* ([ext:gnu_vector_size], [ext:clang_ext_vector_type] vectors,
            trivially copyable: libc++'s __find_first_set casts a vector of
            bool to an integer) */
-        /* ([basic.types]/9: an enumeration is a scalar type,
-           trivially copyable: std::bit_cast of a V8 enum class) */
+        /* ([basic.types]/9: an enumeration, a pointer to member and
+           std::nullptr_t are scalar types, trivially copyable: std::bit_cast of a V8 enum
+           class) */
         if (is_arithmetic(t) || is_pointer(t) || is_vector_kind(x.kind) ||
             x.kind == Type::Kind::Enumeration ||
+            x.kind == Type::Kind::PointerToMember ||
             (x.kind == Type::Kind::Fundamental &&
-             x.fundamental == FundamentalType::Bfloat16))
+             (x.fundamental == FundamentalType::Bfloat16 ||
+              x.fundamental == FundamentalType::StdNullptrT)))
             continue;
         if (x.kind != Type::Kind::ClassType ||
             entity_table[x.entity].kind != Entity::Kind::ClassType)
             return not_supported_because(n, "bit.cast",
                                          "__builtin_bit_cast of this type");
-        require_complete(x.entity);
-        if (!class_trivially_copyable(x.entity))
+        require_complete(declared_or_none(x.entity));
+        if (!class_trivially_copyable(class_of(t)))
             return ill_formed(n,
                               "__builtin_bit_cast requires trivially copyable "
                               "types",

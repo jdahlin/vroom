@@ -2,12 +2,14 @@
 
 This is a working specification for the rules implemented in
 `src/frontend/cplusplus/abi/microsoft/mangling.cpp`, not a complete Microsoft
-ABI. The MSVC target and object-generation path are not enabled. The x64
+ABI. `--target=x86_64-pc-windows-msvc -c` writes objects with these names; a name
+the mangler refuses gets its Itanium name (`abi/names/names.cpp`), which cannot link
+with cl's objects, and `-fsema2` uses Itanium names throughout. The x64
 reference is MSVC 19.52.37025 (`cl /std:c++20`) in the Windows VM; clang 23's
 `x86_64-pc-windows-msvc` target is a second reference. The fixtures in
 `src/test/cxx/mangle-ms/` record individual expected symbols;
 `src/scripts/cxx-mangle-msvc.ps1` verifies them using cl and dumpbin, and
-`vtest suite cxx-target` verifies clang and vcc's developer dump.
+`vtest cxx-target` verifies clang and vcc's developer dump.
 
 Microsoft's [decorated names documentation](https://learn.microsoft.com/en-us/cpp/build/reference/decorated-names?view=msvc-170)
 describes the information encoded and how to inspect a decorated symbol, but

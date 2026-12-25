@@ -78,12 +78,12 @@ AnalysisResult SemanticAnalysis::statement(SyntaxElement s,
         [&](TryBlock c) { return try_block(c, built); },
         /* (jump-statement's sum also has these two kinds: the sum's case
            would take them, and report their own subclauses elsewhere) */
-        [&](CoroutineReturnStatement c) {
-            return not_supported_because(c, syntax_kind_subclause(c.kind()),
-                                         "a coroutine return statement");
-        },
+        [&](CoroutineReturnStatement c) { return coroutine_return(c, built); },
         [&](GnuComputedGoto c) { return gnu_computed_goto(c, built); },
         [&](GnuAsmStatement c) { return gnu_asm_statement(c, built); },
+        [&](GnuLocalLabelDeclaration c) {
+            return gnu_local_label_declaration(c, built);
+        },
         [&](MicrosoftSehTryStatement c) {
             return microsoft_seh_try_statement(c);
         },
@@ -310,8 +310,9 @@ AnalysisResult SemanticAnalysis::attributed_statement(Statement n,
             bool scope =
                 ((spelling.size() == 5 &&
                   !memcmp(spelling.data(), "clang", 5)) ||
-                 (spelling.size() == 3 &&
-                  !memcmp(spelling.data(), "gnu", 3))) &&
+                 (spelling.size() == 3 && !memcmp(spelling.data(), "gnu", 3)) ||
+                 (spelling.size() == 4 &&
+                  !memcmp(spelling.data(), "msvc", 4))) &&
                 is_operator(tokens[t + 1], PreprocessingOpOrPunc::ColonColon);
             bool wrapper =
                 scope || (spelling.size() == 13 &&
@@ -457,7 +458,7 @@ AnalysisResult SemanticAnalysis::musttail_return(Statement n,
     while (semantics[named].kind == SemanticNode::Kind::Conversion)
         named = semantics[named].as<SemanticNode::Kind::Conversion>().operand();
     if (member && semantics[named].kind == SemanticNode::Kind::Entity &&
-        entity_table[semantics[named].entity_a()].enclosing !=
+        semantics[named].declared_a().entity().enclosing !=
             entity_table[function_state.function].enclosing)
         return ill_formed(n,
                           "member function cannot perform a tail call to a "
@@ -466,8 +467,7 @@ AnalysisResult SemanticAnalysis::musttail_return(Statement n,
     /* clang refuses a [[noreturn]] callee, not a GNU noreturn one; the
        entity keeps one flag for both */
     if (semantics[named].kind == SemanticNode::Kind::Entity &&
-        entity_table[semantics[named].entity_a()].gnu_flags.has(
-            GnuFlag::Noreturn))
+        semantics[named].declared_a().entity().gnu_flags.has(GnuFlag::Noreturn))
         return not_supported_because(n, "dcl.attr",
                                      "a musttail call of a noreturn function");
     if (!musttail_similar(x.operand, y.operand))
@@ -488,7 +488,7 @@ AnalysisResult SemanticAnalysis::musttail_return(Statement n,
         type_table.parameters(callee.unqualified());
     auto destroyed_class = [&](QualifiedType t) {
         const struct Type &k = type_table[t.unqualified()];
-        return k.kind == Type::Kind::ClassType && destroys(k.entity);
+        return k.kind == Type::Kind::ClassType && destroys(class_of(t));
     };
     for (uint32_t i = 0; i < x.parameter_count; i++) {
         if (!musttail_similar(mine[i], theirs[i]))
@@ -540,10 +540,12 @@ AnalysisResult SemanticAnalysis::musttail_return(Statement n,
  * statement's condition, whose names the substatement's outermost block
  * shall not redeclare ([basic.scope.block]/3).
  */
-AnalysisResult SemanticAnalysis::substatement(SyntaxElement s,
-                                              EntityIndex conflicts,
-                                              SemanticIndex &built)
+AnalysisResult
+SemanticAnalysis::substatement(SyntaxElement s,
+                               Optional<sema::Declared> conflicts_declared,
+                               SemanticIndex &built)
 {
+    Optional<sema::Declared> conflicts = conflicts_declared;
     if (s.is(SyntaxKind::CompoundStatement))
         return compound_statement(s, conflicts, built);
     if (!s.is(SyntaxKind::SimpleDeclaration))
@@ -653,6 +655,22 @@ AnalysisResult SemanticAnalysis::condition(SyntaxElement c, bool for_switch,
                            "decl-specifier shall be either a type-specifier "
                            "or constexpr",
                            "stmt.pre");
+        /* [dcl.type.class.deduct]/1: the template's name alone, if (C c = x) */
+        DeductionClosures closures(*this);
+        TemplateRef deduced_template = {};
+        if (r == AnalysisResult::WellFormed)
+            if (Optional<sema::Declared> named =
+                    placeholder_class_template(s.type))
+                deduced_template = class_template_for_deduction(named);
+        if (deduced_template &&
+            !function_templates[deduced_template].is_alias &&
+            declared.third.is_node()) {
+            Optional<sema::Declared> deduced_c;
+            closures.keep(declared.third.index());
+            r = deduced_class(declared.third, deduced_template, deduced_c);
+            if (r == AnalysisResult::WellFormed && deduced_c)
+                s.type = add_cv(entity_table[deduced_c].type, s.type.cv());
+        }
         size_t first = block_variables.size();
         if (r == AnalysisResult::WellFormed) {
             ScopedValue unclaimable(declarations_claimable, false);
@@ -669,11 +687,11 @@ AnalysisResult SemanticAnalysis::condition(SyntaxElement c, bool for_switch,
         /* [stmt.pre]/4: the condition's variable.  Not last_declared: the
            initializer may have instantiated a class (a deduced one,
            ArrayRef(a, n)) whose members were declared after it */
-        EntityIndex variable = last_declared;
+        sema::Declared variable = last_declared.value();
         if (block_variables.size() > first)
             variable = block_variables[first];
         declaration = declaration_statements(first, first_token(c));
-        const Entity &e = entity_table[variable];
+        const Entity &e = variable.entity();
         m = ExpressionMeaning();
         m.category = ValueCategory::Lvalue;
         m.type = e.type;
@@ -712,21 +730,22 @@ AnalysisResult SemanticAnalysis::switch_class_condition(SyntaxRef at,
                                                         ExpressionMeaning &m,
                                                         bool ambiguity_is_error)
 {
-    EntityIndex cls = type_table[m.type.unqualified()].entity;
+    const sema::Class cls = class_of(m.type);
     require_complete(cls);
     /* [expr.const]: a class not complete has no conversion function */
-    if (!entity_table[cls].defined && !entity_table[cls].instantiation &&
+    if (!cls.defined() && !cls.instantiated() &&
         !entity_table[cls].template_record)
         return ill_formed(at,
                           "an operand of incomplete class type in a "
                           "contextual integral conversion",
                           "expr.const");
-    OwnedArray<EntityIndex> functions, templates;
+    OwnedArray<sema::Function> functions;
+    OwnedArray<sema::Declared> templates;
     bool followed = visible_conversion_functions(cls, functions, templates);
     TypeIndex to = {};
     unsigned types = 0, integral_functions = 0;
-    for (EntityIndex f : functions) {
-        if (entity_table[f].explicit_)
+    for (sema::Function f : functions) {
+        if (f.explicit_function())
             continue;
         QualifiedType result = conversion_function_result(f).type;
         const struct Type &r = type_table[result.unqualified()];
@@ -778,7 +797,7 @@ AnalysisResult SemanticAnalysis::switch_class_condition(SyntaxRef at,
        "statement requires expression of integral or enumeration type" */
     if (followed && templates.empty() && !integral_functions) {
         bool any_integral = false;
-        for (EntityIndex f : functions) {
+        for (sema::Function f : functions) {
             QualifiedType result = conversion_function_result(f).type;
             const struct Type &r = type_table[result.unqualified()];
             if (r.kind == Type::Kind::LvalueReference ||
@@ -806,7 +825,7 @@ AnalysisResult SemanticAnalysis::switch_class_condition(SyntaxRef at,
        the operand's class); a class not complete has none at all */
     if (!converted && followed && templates.empty() && !integral_functions) {
         bool explicit_integral = false;
-        for (EntityIndex f : functions) {
+        for (sema::Function f : functions) {
             QualifiedType result = conversion_function_result(f).type;
             explicit_integral =
                 explicit_integral || (entity_table[f].explicit_ &&

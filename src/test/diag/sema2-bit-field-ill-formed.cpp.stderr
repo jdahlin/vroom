@@ -1,0 +1,28 @@
+sema2-bit-field-ill-formed.cpp:4:20: error: anonymous bit-field has non-integral type 'float' [class.bit]
+    4 | struct A { float : 3; };
+      |                    ^
+sema2-bit-field-ill-formed.cpp:5:18: error: anonymous bit-field has negative width (-1) [class.bit]
+    5 | struct B { int : -1; };
+      |                  ^
+sema2-bit-field-ill-formed.cpp:6:18: error: anonymous bit-field cannot have a default member initializer [class.bit]
+    6 | struct C { int : 0 = 1; };
+      |                  ^
+sema2-bit-field-ill-formed.cpp:7:25: error: anonymous bit-field has negative width (-2) [class.bit]
+    7 | template <int N> struct D { int : N; };
+      |                         ^
+    8 | D<-2> d;
+      |       - in instantiation of template class 'D<-2>' requested here
+sema2-bit-field-ill-formed.cpp:8:7: note: in instantiation of template class 'D<-2>' requested here
+sema2-bit-field-ill-formed.cpp:9:27: error: anonymous bit-field has non-integral type 'float' [class.bit]
+    9 | template <class T> struct E { T : 2; };
+      |                           ^
+   10 | E<float> e;
+      |          - in instantiation of template class 'E<float>' requested here
+sema2-bit-field-ill-formed.cpp:10:10: note: in instantiation of template class 'E<float>' requested here
+sema2-bit-field-ill-formed.cpp:11:33: error: named bit-field 'f' has zero width [class.bit]
+   11 | template <int N> struct F { int f : N; };
+      |                                 ^
+   12 | F<0> f;
+      |      - in instantiation of template class 'F<0>' requested here
+sema2-bit-field-ill-formed.cpp:12:6: note: in instantiation of template class 'F<0>' requested here
+6 errors generated.

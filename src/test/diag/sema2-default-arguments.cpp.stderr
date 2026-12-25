@@ -1,0 +1,38 @@
+sema2-default-arguments.cpp:4:23: error: missing default argument on parameter [dcl.fct.default]
+    4 | void a(int x = 1, int y);
+      |                       ^
+sema2-default-arguments.cpp:6:19: error: redefinition of default argument [dcl.fct.default]
+    6 | void b(int x, int y = 1);
+      |                   ^
+sema2-default-arguments.cpp:8:14: error: cannot initialize a parameter of type 'E' with an rvalue of type 'int' [dcl.init]
+    8 | void c(E m = e1 | e1);
+      |              ^
+sema2-default-arguments.cpp:12:5: error: no matching function for call to 'd' [over.match.viable]
+    9 | void d(int x, int y = 2);
+      |      - candidate function not viable: requires at least argument 'x', but no arguments were provided
+  ...
+   12 |     d();
+      |     ^
+sema2-default-arguments.cpp:9:6: note: candidate function not viable: requires at least argument 'x', but no arguments were provided
+sema2-default-arguments.cpp:13:5: error: no matching function for call to 'd' [over.match.viable]
+    9 | void d(int x, int y = 2);
+      |      - candidate function not viable: requires at most 2 arguments, but 3 were provided
+  ...
+   13 |     d(1, 2, 3);
+      |     ^
+sema2-default-arguments.cpp:9:6: note: candidate function not viable: requires at most 2 arguments, but 3 were provided
+sema2-default-arguments.cpp:14:9: error: too few arguments to function call, at least argument 'x' must be specified [over.match.viable]
+   10 | struct S { void m(int x, int y = 2); };
+      |                 - 'm' declared here
+  ...
+   14 |     s.m();
+      |         ^
+sema2-default-arguments.cpp:10:17: note: 'm' declared here
+sema2-default-arguments.cpp:15:15: error: too many arguments to function call, expected at most 2, have 3 [over.match.viable]
+   10 | struct S { void m(int x, int y = 2); };
+      |                 - 'm' declared here
+  ...
+   15 |     s.m(1, 2, 3);
+      |               ^
+sema2-default-arguments.cpp:10:17: note: 'm' declared here
+7 errors generated.

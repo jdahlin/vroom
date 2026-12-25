@@ -28,14 +28,14 @@ reviews:
           diverging from clang.
         - No conditional operator (?:); use if/else, switch, a table or a
           named helper.
-        - C++ library: only <utility> <bit> <type_traits> <concepts> <limits>
-          <initializer_list> <cstdint> <cstddef> <array> <algorithm> <atomic>.
+        - Use the C++ header allowlist in src/bin/vtest/check-std-headers.cpp
+          (vtest --check std-headers).
           Never suggest std::string, std::vector, std::map, std::function,
           smart pointers, streams, exceptions or RTTI.
         - No off switch (-fno-...) for what clang/gcc always do; new own
           optimizations do get one.
         - Formatting and modernize checks are decided by clang-format and
-          vtest check lint; do not comment on them.
+          vtest --check lint; do not comment on them.
         - Do not ask for defensive checks of invariants the code already
           guarantees; internal errors go through VBUG/VCHECK.
         - Comments and docs are English; terse, plain style is intended.
@@ -47,6 +47,57 @@ reviews:
         owned.h (no malloc/free/strdup). Unsupported constructs are a
         refusal with a reason, not a silent fallback. Check citations match
         the code's behaviour.
+    - path: "src/frontend/cplusplus/sema2/**"
+      instructions: |
+        Apply doc/STYLE-sema.md to sema2 changes. Treat the following as
+        review criteria even when the code passes lint. Report concrete
+        violations introduced by the diff, naming the affected rule and
+        the smallest useful fix. Skip cosmetic suggestions.
+        - Porting proven legacy logic is fine. Flag dependencies on legacy
+          sema headers, APIs, storage, compatibility wrappers or fallback.
+        - Check layer boundaries even through transitive includes. Rules
+          use grammar views and typed model queries. Flag token decoding,
+          positional syntax access and raw table walks in rules. Lowering
+          consumes resolved meaning. Only sema2.cpp joins rules and lowering.
+        - Before accepting a new Context method, ask which object or
+          operation owns the decision. Queries and mutations of an entity
+          go on its handle (a const method taking Context&, defined in
+          context/, owner identity checked), as Function::mark_inline(
+          context): reads through the private record(), writes through
+          mutable_record(context), whose context accessor checks the owner.
+          Flag a record reference held across a call that may grow a table,
+          a copy saved back where staging is not needed, const_cast, and
+          raw storage access outside context/ and storage/. Flag a new
+          operation class that has no state, lifetime
+          or algorithm of its own (a "writer" or "builder" wrapping one
+          entity), and policy or bookkeeping added to Context that belongs
+          to an entity or to Specializations, ClassLayout or
+          OverloadResolution.
+        - Check the order of visibility, lookup and mutations against the
+          cited n4861 paragraphs. Distinguish current-scope redeclaration
+          from unqualified lookup. Candidate order must not decide ties.
+        - Optional means absence. Analysed and Checked carry failures.
+          Preserve Diagnosed versus Unsupported, diagnose once, and flag
+          discarded failures outside explicit recovery. A missing rule
+          must produce a refusal. Check restoration on early returns.
+        - Keep typed indexes in persistent records and compare owner identity
+          for storage-local values. Check active union members, overflow and
+          references held across table growth. Flag longjmp across owners
+          with nontrivial destructors.
+        - Prefer constexpr for pure value operations with a useful constant
+          input. Check that the successful path, including checked access,
+          really works in static_assert. Keep storage-dependent tests at
+          runtime. Avoid blanket constexpr annotations.
+        - Flag new repeated scope scans, hidden linear size queries and
+          per-element allocation in hot paths. For changed behavior, identify
+          missing regression cases with a concrete input and expected outcome.
+    - path: "src/test/cxx/sema2-model-test.cpp"
+      instructions: |
+        Apply the testing guidance in doc/STYLE-sema.md. Check owner identity,
+        invalid access and growth when relevant. In expected-failure tests,
+        keep owning fixtures outside the setjmp/longjmp boundary. Exercise
+        constant-evaluable value operations with static_assert and retain
+        runtime coverage for storage and error paths.
     - path: "src/{codegen,vir,arch}/**"
       instructions: |
         Look for miscompiles: wrong signedness/width, flags clobbered,
@@ -65,4 +116,5 @@ knowledge_base:
     enabled: true
     filePatterns:
       - "AGENTS.md"
+      - "doc/STYLE-sema.md"
       - "doc/RESEARCH-std-freestanding.md"

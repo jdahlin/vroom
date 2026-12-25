@@ -1,6 +1,6 @@
 # the symbols clang -O0's object defines (llvm-nm --defined-only, -mconstructor-aliases), for a run with no
 # error: TEST TAB OPTIONS TAB SYMBOL TAB SYMBOL ...; !none: clang made no object
-# recorded by src/scripts/cxx-sema-snapshot.py (vtest snapshot cxx-sema)
+# recorded by src/scripts/cxx-sema-snapshot.py (vtest --snapshot cxx-sema)
 # Ubuntu clang version 23.1.6 (++20261116013916+5b10d2d74929-1~exp1~20261116133927.96)
 # clang -cc1 -triple aarch64-unknown-linux-gnu -fno-signed-char -fcxx-exceptions -fexceptions -x c++ OPTIONS (options with @RESOURCE@ for clang's resource include directory)
 CXX/basic/basic.def/p2.cpp	-std=c++1z -Wdeprecated	_ZN12_GLOBAL__N_11A1nE	_ZN12_GLOBAL__N_11B1mE
@@ -1525,6 +1525,7 @@ src/test/cxx/sema/gram/class.temporary-member-access.cpp	-std=c++20	_GLOBAL__sub
 src/test/cxx/sema/gram/class.temporary-static-assert-conversion.cpp	-std=c++20
 src/test/cxx/sema/gram/class.union.anon-empty-member-struct-with-storage-class.cpp	-std=c++98	n
 src/test/cxx/sema/gram/class.union.anon-namespace-static.cpp	-std=c++20
+src/test/cxx/sema/gram/class.virtual-covariant-return-specialization.cpp	-std=c++17
 src/test/cxx/sema/gram/class.virtual-local-undefined.cpp	-std=c++20	_Z4testv	_ZTIZ4testvE1S	_ZTSZ4testvE1S	_ZTVZ4testvE1S	_ZZ4testvEN1SC2Ev
 src/test/cxx/sema/gram/conv.ptr-cxx03-null-pointer-constant-lvalues.cpp	-std=c++98	_Z1hi	a	b	c	gz
 src/test/cxx/sema/gram/dcl.array-folded-null-member-address.cpp	-std=c++98	check1	check2	x1	x2
@@ -1663,7 +1664,7 @@ src/test/cxx/sema/gram/over.call.object-surrogate-conversion.cpp	-std=c++20	_Z8o
 src/test/cxx/sema/gram/over.ics.list-initializer-list-of-array.cpp	-std=c++20	_Z1fSt16initializer_listIA2_iE	_Z1hv
 src/test/cxx/sema/gram/over.ics.rank-declared-assignment-beats-implicit.cpp	-std=c++98	_Z1fR1D	_Z1gR1DRKS_
 src/test/cxx/sema/gram/over.ics.rank-identity-array-reference-beats-pointer.cpp	-std=c++98	_Z4testv
-src/test/cxx/sema/gram/over.ics.rank-initializer-list.cpp	-std=c++20	_GLOBAL__sub_I_over.ics.rank_initializer_list.cpp	_Z1g1S	_ZGR1c0_	_ZGR1c_	__cxx_global_var_init	__cxx_global_var_init.1	__cxx_global_var_init.2	array_of_three	c	empty_list
+src/test/cxx/sema/gram/over.ics.rank-initializer-list.cpp	-std=c++20	_GLOBAL__sub_I_over.ics.rank_initializer_list.cpp	_Z1g1S	_Z6make_cv	__cxx_global_var_init	__cxx_global_var_init.1	array_of_three	empty_list
 src/test/cxx/sema/gram/over.match.class.deduct-incomplete-derived.cpp	-std=c++20	_Z4testR1DIiE
 src/test/cxx/sema/gram/over.match.copy-conversion-function-derived-prvalue.cpp	-std=c++98	_GLOBAL__sub_I_over.match.copy_conversion_function_derived_prvalue.cpp	__cxx_global_var_init	__cxx_global_var_init.1	c1	c3
 src/test/cxx/sema/gram/over.match.copy-conversion-to-reference.cpp	-std=c++98	_GLOBAL__sub_I_over.match.copy_conversion_to_reference.cpp	_ZL1c	_ZL2c2	__cxx_global_var_init	__cxx_global_var_init.1	e	f
@@ -1672,6 +1673,7 @@ src/test/cxx/sema/gram/static-member-no-init.cpp	-std=c++20
 src/test/cxx/sema/gram/stmt.label.attributes.cpp	-std=c++20	_Z1fi
 src/test/cxx/sema/gram/stmt.well-formed.cpp	-std=c++20	_Z1dfl	_Z1gi	_Z1ujh	_Z3addii	_Z3ptrPi	_Z4nesti	_Z4pickv	_Z4terni	_Z5call5v	_Z7throweri	_ZZ1giE1s
 src/test/cxx/sema/gram/temp.arg.explicit-empty-pack.cpp	-std=c++20	_GLOBAL__sub_I_temp.arg.explicit_empty_pack.cpp	_Z5countIJEEii	_Z6count2IJELi2EEiRAT0__i	__cxx_global_var_init	__cxx_global_var_init.1	a	x	y
+src/test/cxx/sema/gram/temp.arg.explicit-expanded-non-type-pack.cpp	-std=c++11
 src/test/cxx/sema/gram/temp.arg.explicit-template-id-incomplete-beside-other.cpp	-std=c++98	_GLOBAL__sub_I_temp.arg.explicit_template_id_incomplete_beside_other.cpp	__cxx_global_var_init	i
 src/test/cxx/sema/gram/temp.arg.nontype-function-template-id-argument.cpp	-std=c++98	ti
 src/test/cxx/sema/gram/temp.arg.nontype-parenthesized-address.cpp	-std=c++98	_GLOBAL__sub_I_temp.arg.nontype_parenthesized_address.cpp	_ZN2A2IXadL_Z4an_XEEE3getEv	__cxx_global_var_init	a	an_X	b	d	p
@@ -1683,6 +1685,8 @@ src/test/cxx/sema/gram/temp.class.spec.member-template-outside.cpp	-std=c++20	iv
 src/test/cxx/sema/gram/temp.class.spec.mfunc-variable-partial-named.cpp	-std=c++17	p
 src/test/cxx/sema/gram/temp.class.spec.qualified-head.cpp	-std=c++20
 src/test/cxx/sema/gram/temp.class.spec.variable-declaration.cpp	-std=c++20	_ZN1P2mtIPiEE	_ZN1P2mtIiEE
+src/test/cxx/sema/gram/temp.constr.fold-disjunction.cpp	-std=c++2c
+src/test/cxx/sema/gram/temp.constr.order-fold-expanded.cpp	-std=c++2c
 src/test/cxx/sema/gram/temp.deduct-friend-access.cpp	-std=c++20	_Z3fooI1AIiEEvRT_NS2_4typeE	_Z4testv
 src/test/cxx/sema/gram/temp.deduct.call-braced-init-list.cpp	-std=c++20	_Z5countIiEiSt16initializer_listIT_E	_Z5firstIiET_S0_1S	main
 src/test/cxx/sema/gram/temp.deduct.call-class-argument-to-scalar-parameter.cpp	-std=c++98	_Z1g1A	_Z1k1B
@@ -1691,6 +1695,7 @@ src/test/cxx/sema/gram/temp.deduct.type-noexcept-multiple.cpp	-std=c++20
 src/test/cxx/sema/gram/temp.dep.constexpr-argument-expression.cpp	-std=c++20	_GLOBAL__sub_I_temp.dep.constexpr_argument_expression.cpp	_Z3dedILi2EEi1SIXplT_Li1EEES0_IXT_EE	_Z4overILi2EEi1SIXplT_Li1EEE	_Z4overILi3EEi1SIXmlT_Li2EEE	_Z4sameILi2EEi1SIXplT_Li1EEE	__cxx_global_var_init	__cxx_global_var_init.1	__cxx_global_var_init.2	__cxx_global_var_init.3	a	c	d	x1	x2	x3	x4
 src/test/cxx/sema/gram/temp.dep.constexpr-array-bound-expression.cpp	-std=c++20	_GLOBAL__sub_I_temp.dep.constexpr_array_bound_expression.cpp	__cxx_global_var_init	__cxx_global_var_init.1	__cxx_global_var_init.2	r	r2	r3
 src/test/cxx/sema/gram/temp.expl.spec-member-class-template-definition.cpp	-std=c++98	ac	n
+src/test/cxx/sema/gram/temp.expl.spec-replaces-class-scope.cpp	-std=c++17
 src/test/cxx/sema/gram/temp.expl.spec-variable-array.cpp	-std=c++98 -Wno-c++14-extensions -Wno-c++11-extensions	_Z3varIcE	a	b
 src/test/cxx/sema/gram/temp.expl.spec.in-class.cpp	-std=c++20	_Z3useR1S	_ZN1S1fIcEEvv	_ZN1S1fIiEEvv
 src/test/cxx/sema/gram/temp.expl.spec.inline-namespace.cpp	-std=c++20
@@ -1724,7 +1729,7 @@ src/test/cxx/sema/gram/temp.mem-member-variable-template-array-defined-after-use
 src/test/cxx/sema/gram/temp.mem.class-outside-then-member.cpp	-std=c++20
 src/test/cxx/sema/gram/temp.mem.class-template-outside.cpp	-std=c++20	mco_v
 src/test/cxx/sema/gram/temp.mem.func.inline-namespace.cpp	-std=c++20	_Z1gv	_ZN1X1Y1CIiE1fEv
-src/test/cxx/sema/gram/temp.over-unsatisfied-exact-and-this.cpp	-std=c++20	_GLOBAL__sub_I_temp.over_unsatisfied_exact_and_this.cpp	_Z1gv	_Z3useRK1S	_Z9defaultedI4GoodTpTnNT_4typeEJEEiv	_ZNK1S1mIiEEiT_Qu9__is_samePS_PKS_E	__cxx_global_var_init	__cxx_global_var_init.1	x	y
+src/test/cxx/sema/gram/temp.over-unsatisfied-exact-and-this.cpp	-std=c++20	_GLOBAL__sub_I_temp.over_unsatisfied_exact_and_this.cpp	_Z1gv	_Z3useRK1S	_Z9defaultedI4GoodTpTnNT_4typeEJEEiv	__cxx_global_var_init	__cxx_global_var_init.1	x	y
 src/test/cxx/sema/gram/temp.over.link-equivalent-structure.cpp	-std=c++20
 src/test/cxx/sema/gram/temp.over.link-lambda-in-noexcept-operator.cpp	-std=c++20
 src/test/cxx/sema/gram/temp.param-function-type-parameter-adjusted.cpp	-std=c++17	_Z1uv	_Z2okv	_Z3barIFvvETnT_XadL_Z2okvEEEvv

@@ -1,0 +1,15 @@
+_ZN4HeldIcE4manyIJccEEEil weak comdat
+_ZN4HeldIcE4readERS0_ weak comdat
+_ZN4HeldIcE4sizeIcEEil weak comdat
+_ZN4HeldIcE5countILi1EEEil weak comdat
+_ZN4HeldIcE5starsIPcEEil weak comdat
+_ZN4HeldIcE5valueIcEET_l weak comdat
+_ZN4HeldIcE6passedIcEEilT_ weak comdat
+_ZN4HeldIiE4manyIJiiEEEil weak comdat
+_ZN4HeldIiE4readERS0_ weak comdat
+_ZN4HeldIiE4sizeIiEEil weak comdat
+_ZN4HeldIiE5countILi4EEEil weak comdat
+_ZN4HeldIiE5starsIPiEEil weak comdat
+_ZN4HeldIiE5valueIiEET_l weak comdat
+_ZN4HeldIiE6passedIiEEilT_ weak comdat
+main global

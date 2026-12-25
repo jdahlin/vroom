@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [class.cdtor]/4 in constant evaluation: a virtual call during a
    constructor or destructor calls the final overrider in that
    constructor's class, and a base already constructed keeps its own type

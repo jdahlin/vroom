@@ -15,6 +15,7 @@
  * which sweep 5 clears for the values of the function (22.3).
  */
 #include <algorithm>
+#include "common/scoped-cleanup.h"
 #include "common/keep-extremum.h"
 #include <array>
 #include <bit>
@@ -73,7 +74,13 @@ static thread_local struct Actx {
     /* per value: the loops it is live round (sweep 5's back-edge targets), as instruction
 	 * ranges: rhead[v] -> rlo/rhi/rnext; livein, dmark and the webs take it as live there */
     uint32_t *rhead, *rnext, *rlo, *rhi, nrng;
-    uint16_t *nop; /* per instruction: its operands in ostk (sweep 5 -> 6) */
+    uint32_t *rloop; /* the loop of the range */
+    /* per loop and class: the registers that instructions other than calls outside cold blocks
+       write or want an operand in (the loops inside included) */
+    uint64_t *loop_fixed;
+    uint64_t *
+        loop_homes; /* per loop and class: its header's parameters' registers */
+    uint16_t *nop;  /* per instruction: its operands in ostk (sweep 5 -> 6) */
     /* sweep 5 */
     uint32_t *stk, *ostk, *pool, *lin_off, *lin_n, *soff, *succ, *bmark;
     /* per loop */
@@ -110,7 +117,8 @@ static thread_local struct Actx {
 } alloc_thread_arrays_instance;
 
 #define R(p, n, sz)                                                            \
-    p = (decltype(p))port::vreserve((size_t)(n) * (sz), "vir: alloc")
+    p = static_cast<decltype(p)>(                                              \
+        port::vreserve(static_cast<size_t>(n) * (sz), "vir: alloc"))
 static void alloc_thread_arrays_init()
 {
     size_t nv = VIR_MAX_INS;
@@ -212,6 +220,11 @@ static void alloc_thread_arrays_init()
     R(vir::alloc_thread_arrays_instance.rnext, (size_t)1 << 27, 4);
     R(vir::alloc_thread_arrays_instance.rlo, (size_t)1 << 27, 4);
     R(vir::alloc_thread_arrays_instance.rhi, (size_t)1 << 27, 4);
+    R(vir::alloc_thread_arrays_instance.rloop, static_cast<size_t>(1) << 27, 4);
+    R(vir::alloc_thread_arrays_instance.loop_fixed,
+      2 * static_cast<size_t>(VIR_MAX_BLK), 8);
+    R(vir::alloc_thread_arrays_instance.loop_homes,
+      2 * static_cast<size_t>(VIR_MAX_BLK), 8);
     R(vir::alloc_thread_arrays_instance.wout, nv, 1);
     R(vir::alloc_thread_arrays_instance.wreg, nv, 1);
     R(vir::alloc_thread_arrays_instance.lcnt, 256 + nv, 4);
@@ -739,6 +752,21 @@ static bool alloc_runs_every_round(const vir::Allocator *a, uint32_t b,
     return true;
 }
 
+/* the registers of class c that an instruction with constraint x writes or wants an operand in */
+static uint64_t alloc_constraint_registers(const vir::RegisterConstraint &x,
+                                           uint32_t c)
+{
+    uint64_t o = x.clobbered[c] | x.edge_clobbered[c];
+
+    for (uint32_t k = 0; k < x.operand_count; k++)
+        if (x.operands[k] != vir::VirRegisterNone &&
+            VIR_REGISTER_CLASS(x.operands[k]) == c)
+            o |= 1ull << VIR_REGISTER_NUMBER(x.operands[k]);
+    if (x.result != vir::VirRegisterNone && VIR_REGISTER_CLASS(x.result) == c)
+        o |= 1ull << VIR_REGISTER_NUMBER(x.result);
+    return o;
+}
+
 static bool alloc_liveness_sweep(vir::Allocator *a)
 {
     vir::Function *f = a->function;
@@ -759,6 +787,8 @@ static bool alloc_liveness_sweep(vir::Allocator *a)
     memset(ax.vfl, 0, f->insn_count);
     memset(ax.maxp, 0, static_cast<size_t>(lp->count) * 8);
     memset(ax.lcall, 0, lp->count);
+    memset(ax.loop_fixed, 0, static_cast<size_t>(lp->count) * 16);
+    memset(ax.loop_homes, 0, static_cast<size_t>(lp->count) * 16);
     a->operation_fixed = {0, 0};
     a->stack_count = a->operand_stack_count = 0;
     a->pool_count = 0;
@@ -857,6 +887,12 @@ static bool alloc_liveness_sweep(vir::Allocator *a)
                         ax.vfl[ax.wd[j]] |=
                             vir::VirAllocFlagLiveAfterCall |
                             (callloop ? vir::VirAllocFlagLiveAfterLoopCall : 0);
+            } else if (li != VIR_BLOCK_NONE && !cold &&
+                       in->op != vir::Op::Ret && !fix_is_clear(&fx)) {
+                uint64_t *fixed = &ax.loop_fixed[2 * static_cast<size_t>(li)];
+
+                for (uint32_t c = 0; c < 2; c++)
+                    fixed[c] |= alloc_constraint_registers(fx, c);
             }
             n = vir::alloc_insn_operands(a, i);
             if (a->failed)
@@ -978,6 +1014,7 @@ static bool alloc_liveness_sweep(vir::Allocator *a)
                 if (ax.nrng < (1u << 27)) {
                     ax.rlo[ax.nrng] = f->blocks[ax.tbeg[b]].first;
                     ax.rhi[ax.nrng] = e;
+                    ax.rloop[ax.nrng] = lp->inner[ax.tbeg[b]];
                     ax.rnext[ax.nrng] = ax.rhead[v];
                     ax.rhead[v] = ax.nrng++;
                 } else {
@@ -1000,6 +1037,9 @@ static bool alloc_liveness_sweep(vir::Allocator *a)
                     std::max(ax.maxp[2 * l + static_cast<uint32_t>(c)],
                              ax.maxp[2 * p + static_cast<uint32_t>(c)]);
             ax.lcall[p] |= ax.lcall[l];
+            for (size_t c = 0; c < 2; c++)
+                ax.loop_fixed[2 * static_cast<size_t>(p) + c] |=
+                    ax.loop_fixed[2 * static_cast<size_t>(l) + c];
         }
     }
     return true;
@@ -1054,7 +1094,7 @@ static void alloc_edit_add(vir::Allocator *a, uint32_t pos, uint32_t kind,
     e->kind = static_cast<uint8_t>(kind);
     e->dst = static_cast<uint8_t>(dst);
     e->src = static_cast<uint8_t>(src);
-    e->pad = 0;
+    e->dies = false;
     e->value = v;
     if (kind != vir::VirEditSwap && kind != vir::VirEditStore && dst < 128 &&
         (a->registers->callee[VIR_REGISTER_CLASS(dst)] >>
@@ -1243,6 +1283,17 @@ static int alloc_mask_lowest_bit(uint64_t m)
     return -1;
 }
 
+/* the register of mask m a value of class c takes: one that only wide values may have before the
+   others, which arguments and narrower values need (x86-64's zmm16-zmm31) */
+static int alloc_mask_pick(const vir::Allocator *a, uint32_t c, uint64_t m)
+{
+    const uint64_t wide = m & a->registers->wide[c];
+
+    if (wide)
+        return vir::alloc_mask_lowest_bit(wide);
+    return vir::alloc_mask_lowest_bit(m);
+}
+
 /* hint r is caller-saved, v lives across a call in a loop, and a callee-saved register is free */
 static inline bool alloc_hint_prefers_callee_saved(const vir::Allocator *a,
                                                    uint32_t v, uint32_t c,
@@ -1293,6 +1344,24 @@ static uint64_t alloc_registers_fixed_ahead(vir::Allocator *a, uint32_t v,
     return o;
 }
 
+/* the registers of class c that the loops v is live around need for something else each round:
+   a value in one of them would be moved away and back */
+static uint64_t alloc_registers_fixed_around(const vir::Allocator *a,
+                                             uint32_t v, uint32_t c)
+{
+    constexpr int most = 8;
+    uint64_t o = 0;
+    int seen = 0;
+
+    if (v >= a->function->insn_count)
+        return 0;
+    for (uint32_t k = ax.rhead[v]; k != VIR_ALLOC_NO_WEB && seen < most;
+         k = ax.rnext[k], seen++)
+        if (ax.rloop[k] != VIR_BLOCK_NONE)
+            o |= ax.loop_fixed[2 * static_cast<size_t>(ax.rloop[k]) + c];
+    return o;
+}
+
 /* a free register of class c not in avoid, by v's hint and call preference; -1 if none */
 static int alloc_register_choose(vir::Allocator *a, uint32_t v, uint32_t c,
                                  uint64_t avoid)
@@ -1311,6 +1380,8 @@ static int alloc_register_choose(vir::Allocator *a, uint32_t v, uint32_t c,
        shift's count in rcx while v lives across the shift: zlib's hold), when there is a
        choice; before the hint, which may name such a register too */
     if (uint64_t o = vir::alloc_registers_fixed_ahead(a, v, c); m & ~o)
+        m &= ~o;
+    if (uint64_t o = alloc_registers_fixed_around(a, v, c); m & ~o)
         m &= ~o;
     if (h) {
         uint32_t r = vir::VirRegisterNone;
@@ -1338,6 +1409,15 @@ static int alloc_register_choose(vir::Allocator *a, uint32_t v, uint32_t c,
             VIR_REGISTER_CLASS(r) == c && (m >> VIR_REGISTER_NUMBER(r) & 1) &&
             !vir::alloc_hint_prefers_callee_saved(a, v, c, m, r))
             return static_cast<int>(r);
+    }
+    /* not where a variable of the loop lives, though it is free between the variable's last use
+       and its next value: that value could not go there then.  A callee-saved one
+       is saved once, the copies are made each round */
+    if (const uint32_t l = a->current_loop; l != VIR_BLOCK_NONE) {
+        const uint64_t o = ax.loop_homes[2 * static_cast<size_t>(l) + c];
+
+        if (m & ~o)
+            m &= ~o;
     }
     /* used next by an instruction with fixed operands (a call's arguments): not in the register
 	 * another of its operands goes to, when there is a choice */
@@ -1378,14 +1458,14 @@ static int alloc_register_choose(vir::Allocator *a, uint32_t v, uint32_t c,
          cs)) { /* (a caller-saved one is moved to a callee-saved one at the call) */
         uint64_t u = m & cs & a->used_callee[c];
 
-        return VIR_REGISTER_MAKE(c, vir::alloc_mask_lowest_bit(u ? u : m & cs));
+        return VIR_REGISTER_MAKE(c, vir::alloc_mask_pick(a, c, u ? u : m & cs));
     }
     if (m & ~a->operation_fixed
                  [c]) /* (a shift's count register: kept for the count) */
         m &= ~a->operation_fixed[c];
     if (m & ~cs)
-        return VIR_REGISTER_MAKE(c, vir::alloc_mask_lowest_bit(m & ~cs));
-    return VIR_REGISTER_MAKE(c, vir::alloc_mask_lowest_bit(m));
+        return VIR_REGISTER_MAKE(c, vir::alloc_mask_pick(a, c, m & ~cs));
+    return VIR_REGISTER_MAKE(c, vir::alloc_mask_pick(a, c, m));
 }
 
 /* the register to evict for value n in class c (not in avoid), or -1 */
@@ -1546,12 +1626,46 @@ static void alloc_move_add(vir::Allocator *a, uint32_t kind, uint32_t dst,
     }
 }
 
+/* move i of ax.pm is in a cycle of more than two registers and no slot: one trip through the
+   scratch register is k + 1 moves, exchanges are 3 (k - 1).  (The pending moves are cycles alone:
+   each destination is read by one of them.) */
+static bool alloc_cycle_is_long(const vir::Allocator *a, uint32_t i)
+{
+    const vir::AllocParallelMove *pm = ax.pm;
+    uint32_t length = 1;
+
+    if (pm[i].dst & VIR_LOCATION_SLOT)
+        return false;
+    for (uint32_t at = pm[i].src; at != pm[i].dst; length++) {
+        if (at & VIR_LOCATION_SLOT)
+            return false;
+        at = pm[ax.ldm[at]].src;
+    }
+    return length > 2;
+}
+
+/* whether the scratch register may hold a value over the n moves in ax.pm.  Not on arm64 when one of
+   them is of a slot or makes a constant: that takes its second scratch register then, with which
+   it addresses the slots of a large frame. */
+static bool alloc_scratch_may_hold(const vir::Allocator *a, uint32_t n)
+{
+    bool holds = true;
+
+    if (a->function->target == vir::Target::X8664linux)
+        return true;
+    for (const auto &move : common::vspan(ax.pm, n))
+        holds &= move.kind == vir::VirEditMove &&
+                 !((move.dst | move.src) & VIR_LOCATION_SLOT);
+    return holds;
+}
+
 /* sequence the n parallel moves in ax.pm (unique destinations) into a->move; nmask: the
  * registers of the target's entry state (not free as temporaries) */
 static void alloc_moves_sequence(vir::Allocator *a, uint32_t n,
                                  const uint64_t *nmask)
 {
     vir::AllocParallelMove *pm = ax.pm;
+    const bool scratch_holds = vir::alloc_scratch_may_hold(a, n);
     uint32_t g = ++ax.lgen, done = 0;
 
     if (!g) {
@@ -1638,6 +1752,7 @@ static void alloc_moves_sequence(vir::Allocator *a, uint32_t n,
             if (t == vir::VirRegisterNone && !(pm[i].dst & VIR_LOCATION_SLOT) &&
                 !(pm[i].src & VIR_LOCATION_SLOT) &&
                 pm[i].kind == vir::VirEditMove &&
+                !(scratch_holds && alloc_cycle_is_long(a, i)) &&
                 /* (an exchange puts d's value where s is) */
                 vir::alloc_register_may_hold(a, pm[i].src, held)) {
                 uint32_t s = vir::alloc_location_index(pm[i].src);
@@ -1692,42 +1807,6 @@ static void alloc_moves_sequence(vir::Allocator *a, uint32_t n,
 #undef VIR_ALLOC_LIVE_COUNT
 }
 
-/* v is read in a block reachable from landing pad b (exactly: livein's answer is by position) */
-static bool alloc_landing_pad_reads(vir::Allocator *a, uint32_t v, uint32_t b)
-{
-    vir::Function *f = a->function;
-    uint32_t nb = f->block_count, top = 0, *stack = nullptr;
-    uint8_t *seen = nullptr;
-    bool hit = false;
-
-    stack = static_cast<uint32_t *>(
-        malloc(static_cast<size_t>(nb) * sizeof *stack));
-    seen = static_cast<uint8_t *>(calloc(nb, 1));
-    if (!stack || !seen) {
-        free(stack), free(seen);
-        return true; /* (as if it did: the function falls back) */
-    }
-    stack[top++] = b, seen[b] = 1;
-    while (top && !hit) {
-        uint32_t x = stack[--top];
-        const vir::Block *k = &f->blocks[x];
-
-        for (uint32_t i = k->first; i < k->first + k->insn_count && !hit; i++) {
-            vir::OperandIterator it;
-            uint32_t *q = nullptr;
-
-            vir::operand_iterator_init(&it, f, &f->insns[i], false);
-            while ((q = vir::operand_iterator_next(&it)) && !hit)
-                hit = *q == v;
-        }
-        for (uint32_t s = ax.soff[x]; s < ax.soff[x + 1]; s++)
-            if (!seen[ax.succ[s]])
-                seen[ax.succ[s]] = 1, stack[top++] = ax.succ[s];
-    }
-    free(stack), free(seen);
-    return hit;
-}
-
 /* the edge from p (its successor number k) to b: moves that turn p's end state into b's entry state */
 static void conform(vir::Allocator *a, uint32_t p, uint32_t k, uint32_t b)
 {
@@ -1770,6 +1849,10 @@ static void conform(vir::Allocator *a, uint32_t p, uint32_t k, uint32_t b)
             if (x == ax.ent_n[b] || !ax.ps[ax.ent_off[b] + x])
                 continue; /* in a register at b, not taken as stored */
         } else if (!livein(a, v, b)) {
+            continue;
+        }
+        if (t->flags & vir::VirBlockFlagLpad) {
+            ax.sdef[v] = 1; /* no place for a store on an unwind edge */
             continue;
         }
         ax.pm[n++] =
@@ -1833,23 +1916,14 @@ static void conform(vir::Allocator *a, uint32_t p, uint32_t k, uint32_t b)
                              vir::VirEditMove);
             n++;
         }
-    /* an unwind edge (into a landing pad, 8.8) has no place for moves: those of values the pad
-	   does not read go, and a value it reads must already be where the pad has it */
+    /* an unwind edge (into a landing pad, 8.8) has no place for moves:
+	   alloc_landing_pad_enter leaves none */
     if (n && (t->flags & vir::VirBlockFlagLpad)) {
-        uint32_t kept = 0;
-
-        for (uint32_t j = 0; j < n; j++)
-            if (vir::alloc_landing_pad_reads(a, ax.pm[j].value, b))
-                ax.pm[kept++] = ax.pm[j];
-        n = kept;
-        if (n) {
-            vir::alloc_failure_set(
-                a,
-                "a value live into the landing pad b%u needs "
-                "a move on its unwind edge",
-                b);
-            return;
-        }
+        vir::alloc_failure_set(a,
+                               "a value live into the landing pad b%u needs "
+                               "a move on its unwind edge",
+                               b);
+        return;
     }
     if (n) {
         vir::alloc_moves_sequence(a, n, nmask.data());
@@ -2074,6 +2148,202 @@ static bool alloc_late_parameter_keeps_callee_saved(const vir::Allocator *a,
                ax.fr[c] & callee & ~(1ull << VIR_REGISTER_NUMBER(r)))) >= 2;
 }
 
+/*
+ * A landing pad's edges come from invokes and can carry no moves.  A value stays in a
+ * register into the pad only when every one of those invokes leaves it in that register;
+ * any other is in its slot, stored at its definition.  With an invoke laid out behind the
+ * pad, whose state is not known yet, that is every value.
+ */
+static void alloc_landing_pad_enter(vir::Allocator *a, uint32_t b)
+{
+    vir::Function *f = a->function;
+    const vir::Block *k = &f->blocks[b];
+    std::array<uint64_t, 2> keep = {~a->registers->alloc[0] | ~ax.fr[0],
+                                    ~a->registers->alloc[1] | ~ax.fr[1]};
+
+    for (uint32_t j = 0; j < k->predecessor_count; j++) {
+        uint32_t p = f->extra[k->predecessor_first + j];
+        std::array<uint64_t, 2> same = {0, 0};
+
+        if (p < b)
+            for (uint32_t x = ax.end_off[p]; x < ax.end_off[p] + ax.end_n[p];
+                 x++)
+                if (ax.regval[ax.pr[x]] == ax.pv[x])
+                    same[VIR_REGISTER_CLASS(ax.pr[x])] |=
+                        1ull << VIR_REGISTER_NUMBER(ax.pr[x]);
+        keep[0] &= same[0];
+        keep[1] &= same[1];
+    }
+    for (int c = 0; c < 2; c++)
+        for (uint64_t m = a->registers->alloc[static_cast<size_t>(c)] &
+                          ~ax.fr[static_cast<size_t>(c)] &
+                          ~keep[static_cast<size_t>(c)];
+             m; m &= m - 1) {
+            uint32_t r = VIR_REGISTER_MAKE(c, vir::alloc_mask_lowest_bit(m)),
+                     v = ax.regval[r];
+
+            vir::alloc_register_clear(a, r);
+            if (!vir::alloc_value_is_constant(f, v)) {
+                vir::alloc_spill_slot_assign(a, v);
+                ax.sdef[v] = 1;
+                vir::alloc_value_stored_mark(a, v);
+            }
+        }
+}
+
+/* at b, the header of loop l: a value that the loop reads and that is in a register each round
+   needs for something else (a parameter of the function where it arrived) starts the loop in
+   another one, so that it is moved once and not away and back each round; as long as the
+   header's parameters have registers of that kind too */
+static void alloc_loop_fixed_leave(vir::Allocator *a, uint32_t b, uint32_t l)
+{
+    const vir::Function *f = a->function;
+    const vir::Block *k = &f->blocks[b];
+
+    if (ax.lcall[l])
+        return;
+    for (uint32_t c = 0; c < 2; c++) {
+        const uint64_t needed = ax.loop_fixed[2 * static_cast<size_t>(l) + c];
+        uint32_t parameters = 0;
+
+        for (uint32_t j = 0; j < k->parameter_count; j++)
+            parameters += vir::alloc_value_class(f, k->first + j) == c;
+        for (uint64_t m = needed & a->registers->alloc[c] & ~ax.fr[c]; m;
+             m &= m - 1) {
+            const uint32_t r =
+                VIR_REGISTER_MAKE(c, vir::alloc_mask_lowest_bit(m));
+            const uint32_t v = ax.regval[r];
+            const uint64_t others = ax.fr[c] & a->registers->alloc[c] & ~needed;
+
+            if (static_cast<uint32_t>(std::popcount(others)) <= parameters)
+                break;
+            if (!v || ax.reg[v] != r || vir::alloc_value_is_constant(f, v) ||
+                !vir::alloc_loop_uses(a, v, a->loops->loops[l].depth, true))
+                continue;
+            const int to = vir::alloc_register_choose(a, v, c, needed);
+            if (to < 0)
+                continue;
+            vir::alloc_register_clear(a, r);
+            vir::alloc_register_set(a, v, static_cast<uint32_t>(to));
+        }
+    }
+}
+
+/* v is not read in loop l, or only where the loop's rounds do not all pass (a reload there
+   serves) */
+static bool alloc_loop_passes_by(const vir::Allocator *a, uint32_t v,
+                                 uint32_t l)
+{
+    return ax.nu[v] == 0 || ax.nu[v] > ax.lendpos[l] ||
+           !vir::alloc_loop_uses(a, v, a->loops->loops[l].depth, true);
+}
+
+/* registers left for a round's temporaries beyond the values its pressure counts */
+constexpr uint32_t LOOP_SPARE = 2;
+
+/* the registers of class c that loop l, entered at b, takes for its own values: the most live at
+   once in it without those that only pass by, and at least those it reads that come in */
+static uint32_t alloc_loop_needs(const vir::Allocator *a, uint32_t b,
+                                 uint32_t l, uint32_t c)
+{
+    const vir::Function *f = a->function;
+    const vir::Block *k = &f->blocks[b];
+    uint32_t own = 0;
+    uint32_t passing = 0;
+
+    for (uint32_t j = 0; j < k->parameter_count; j++)
+        own += vir::alloc_value_class(f, k->first + j) == c;
+    for (uint32_t j = 0; j < ax.lin_n[b]; j++) {
+        const uint32_t v = ax.pool[ax.lin_off[b] + j];
+        if (vir::alloc_value_is_constant(f, v) ||
+            vir::alloc_value_class(f, v) != c)
+            continue;
+        if (vir::alloc_loop_passes_by(a, v, l))
+            passing++;
+        else
+            own++;
+    }
+    const uint32_t most = ax.maxp[2 * static_cast<size_t>(l) + c];
+    if (most > passing)
+        own = std::max(own, most - passing);
+    return own + LOOP_SPARE;
+}
+
+/* at b, the header of loop l: values of class c that the loop does not read leave their
+   registers, as many as the loop needs.  Those already in their slots go first (no store), then
+   the one read last.  A register that each round needs for something else, or that a call in the
+   loop takes, keeps none when the registers are nearly all taken. */
+static void alloc_loop_room_make(vir::Allocator *a, uint32_t b, uint32_t l,
+                                 uint32_t c)
+{
+    const vir::Function *f = a->function;
+    const uint64_t all = a->registers->alloc[c];
+    const auto count = static_cast<uint32_t>(std::popcount(all));
+    const uint32_t most = ax.maxp[2 * static_cast<size_t>(l) + c];
+    const bool crowded =
+        static_cast<uint32_t>(std::popcount(all & ~ax.fr[c])) + 2 >= count;
+    uint64_t passing = 0;
+
+    for (uint64_t m = all & ~ax.fr[c]; m; m &= m - 1) {
+        const auto n = static_cast<uint32_t>(std::countr_zero(m));
+        const uint32_t v = ax.regval[VIR_REGISTER_MAKE(c, n)];
+        if (v && !vir::alloc_value_is_constant(f, v) &&
+            vir::alloc_loop_passes_by(a, v, l))
+            passing |= 1ull << n;
+    }
+    uint64_t stored = 0;
+    uint64_t read = 0; /* in the loop, on some rounds */
+    for (uint64_t m = passing; m; m &= m - 1) {
+        const auto n = static_cast<uint32_t>(std::countr_zero(m));
+        const uint32_t v = ax.regval[VIR_REGISTER_MAKE(c, n)];
+        if (vir::alloc_value_is_stored(a, v))
+            stored |= 1ull << n;
+        if (ax.nu[v] && ax.nu[v] <= ax.lendpos[l])
+            read |= 1ull << n;
+    }
+    uint32_t excess = 0;
+    uint64_t gone = stored;
+    if (crowded)
+        gone = passing;
+    if (a->linear || ax.lcall[l]) {
+        if (most > count)
+            excess = most - count;
+    } else {
+        const uint32_t needs = vir::alloc_loop_needs(a, b, l, c);
+        excess = static_cast<uint32_t>(std::popcount(passing));
+        if (needs < count)
+            excess -= std::min(excess, count - needs);
+        gone &= ax.loop_fixed[2 * static_cast<size_t>(l) + c];
+        if (!crowded && most <= count)
+            passing &= ~read;
+    }
+    passing &= ~gone;
+    excess -= std::min(excess, static_cast<uint32_t>(std::popcount(gone)));
+    for (; gone; gone &= gone - 1)
+        evict(a, VIR_REGISTER_MAKE(c, vir::alloc_mask_lowest_bit(gone)),
+              VIR_ALLOC_NO_POSITION);
+    for (; excess && passing; excess--) {
+        uint32_t best = 0;
+        uint64_t rank = 0;
+        for (uint64_t m = passing; m; m &= m - 1) {
+            const auto n = static_cast<uint32_t>(std::countr_zero(m));
+            const uint32_t v = ax.regval[VIR_REGISTER_MAKE(c, n)];
+            /* (never read again on this path, 0: the furthest) */
+            uint64_t next = ax.nu[v];
+            if (!next)
+                next = UINT32_MAX;
+            if (stored >> n & 1)
+                next += 1ull << 32;
+            if (next > rank) {
+                rank = next;
+                best = n;
+            }
+        }
+        passing &= ~(1ull << best);
+        evict(a, VIR_REGISTER_MAKE(c, best), VIR_ALLOC_NO_POSITION);
+    }
+}
+
 static void alloc_block_enter(vir::Allocator *a, uint32_t b)
 {
     vir::Function *f = a->function;
@@ -2118,6 +2388,12 @@ static void alloc_block_enter(vir::Allocator *a, uint32_t b)
                                   ? 0
                                   : a->loops->loops[lp_].depth;
 
+                /* (the way out of a loop is taken once, however deep the loop: a rare loop's
+                   end, all in slots, must not decide for the path beside it) */
+                if (l == VIR_BLOCK_NONE)
+                    dp = 0;
+                else
+                    dp = std::min(dp, a->loops->loops[l].depth);
                 s += dp * 1024 * 1024;
             }
             if (best == VIR_BLOCK_NONE || s > bs) {
@@ -2148,66 +2424,23 @@ static void alloc_block_enter(vir::Allocator *a, uint32_t b)
             }
         }
     }
+    if (k->flags & vir::VirBlockFlagLpad)
+        vir::alloc_landing_pad_enter(a, b);
     if (a->options && a->options->entry)
         a->options->entry(a->options->entry_context, b, best, 0,
                           vir::VirRegisterNone, false, "predecessor");
-    /* the loop-header rule: drop values live through the loop without a use in it, or with
-       uses only where the loop's rounds do not all pass */
     if (loop_header)
-        for (int c = 0; c < 2; c++) {
-            uint32_t nr = static_cast<uint32_t>(std::popcount(
-                         static_cast<uint64_t>(a->registers->alloc[c]))),
-                     le = ax.lendpos[l];
-            uint32_t excess =
-                ax.maxp[2 * l + static_cast<uint32_t>(c)] > nr
-                    ? ax.maxp[2 * l + static_cast<uint32_t>(c)] - nr
-                    : 0;
-            uint64_t m = a->registers->alloc[static_cast<size_t>(c)] &
-                         ~ax.fr[static_cast<size_t>(c)];
-
-            bool crowded =
-                static_cast<uint32_t>(std::popcount(static_cast<uint64_t>(
-                    a->registers->alloc[static_cast<size_t>(c)] &
-                    ~ax.fr[static_cast<size_t>(c)]))) +
-                    2 >=
-                nr;
-            /* (a value already in its slot costs nothing to drop: all of them, under pressure,
-               before any that needs a store) */
-            for (uint64_t free_m = m; free_m; free_m &= free_m - 1) {
-                uint32_t r = VIR_REGISTER_MAKE(
-                             c, vir::alloc_mask_lowest_bit(free_m)),
-                         v = ax.regval[r];
-
-                if (v && !vir::alloc_value_is_constant(f, v) &&
-                    (vir::alloc_value_is_stored(a, v) || crowded) &&
-                    (ax.nu[v] == 0 || ax.nu[v] > le ||
-                     !vir::alloc_loop_uses(a, v, a->loops->loops[l].depth,
-                                           true))) {
-                    evict(a, r, VIR_ALLOC_NO_POSITION);
-                    m &= ~(1ull << VIR_REGISTER_NUMBER(r));
-                    if (excess)
-                        excess--;
-                }
-            }
-            while (m && excess) {
-                uint32_t r = VIR_REGISTER_MAKE(c,
-                                               vir::alloc_mask_lowest_bit(m)),
-                         v = ax.regval[r];
-
-                m &= m - 1;
-                if (!vir::alloc_value_is_constant(f, v) &&
-                    /* (also one used only in a branch of the loop: a reload there serves) */
-                    (ax.nu[v] == 0 || ax.nu[v] > le ||
-                     !vir::alloc_loop_uses(a, v, a->loops->loops[l].depth,
-                                           true))) {
-                    evict(a, r, VIR_ALLOC_NO_POSITION);
-                    excess--;
-                }
-            }
-        }
+        for (uint32_t c = 0; c < 2; c++)
+            vir::alloc_loop_room_make(a, b, l, c);
+    if (loop_header)
+        alloc_loop_fixed_leave(a, b, l);
     /* block parameters */
     for (uint32_t j = 0; j < k->parameter_count; j++) {
         uint32_t q = k->first + j, c = vir::alloc_value_class(f, q);
+        /* a register each round needs for another value would only be left again */
+        uint64_t needed = 0;
+        if (loop_header && !(ax.hint[q] & VIR_ALLOC_HINT_REGISTER))
+            needed = ax.loop_fixed[2 * static_cast<size_t>(l) + c];
         int r = -1;
         const char *decision = "dead-or-address";
 
@@ -2231,14 +2464,19 @@ static void alloc_block_enter(vir::Allocator *a, uint32_t b)
                     continue;
                 uint32_t arg = f->extra[f->insns[t].c + j];
 
-                if (arg < q && ax.reg[arg] < 128 &&
-                    VIR_REGISTER_CLASS(ax.reg[arg]) == c &&
-                    (a->registers->callee[c] >>
-                         VIR_REGISTER_NUMBER(ax.reg[arg]) &
-                     1)) {
+                if (arg >= q || ax.reg[arg] >= 128 ||
+                    VIR_REGISTER_CLASS(ax.reg[arg]) != c)
+                    continue;
+                if (a->registers->callee[c] >>
+                        VIR_REGISTER_NUMBER(ax.reg[arg]) &
+                    1) {
                     h = ax.reg[arg];
                     break;
                 }
+                /* (a value passed to two parameters named its register to one: a loop's, and
+                   that of the way past the loop) */
+                if (h == vir::VirRegisterNone)
+                    h = ax.reg[arg];
             }
             int vr = vir::alloc_argument_register_vote(a, b, j, c, h);
 
@@ -2248,11 +2486,15 @@ static void alloc_block_enter(vir::Allocator *a, uint32_t b)
                     a, q, c, ax.fr[c] & a->registers->alloc[c],
                     static_cast<uint32_t>(vr)))
                 h = static_cast<uint32_t>(vr);
-            if (h < 128 && VIR_REGISTER_CLASS(h) == c &&
-                (ax.fr[c] >> VIR_REGISTER_NUMBER(h) & 1) &&
-                vir::alloc_register_may_hold(a, h, q) &&
-                !vir::alloc_hint_prefers_callee_saved(
-                    a, q, c, ax.fr[c] & a->registers->alloc[c], h))
+            if (needed)
+                r = vir::alloc_register_choose(a, q, c, needed);
+            if (r >= 0)
+                h = static_cast<uint32_t>(r);
+            else if (h < 128 && VIR_REGISTER_CLASS(h) == c &&
+                     (ax.fr[c] >> VIR_REGISTER_NUMBER(h) & 1) &&
+                     vir::alloc_register_may_hold(a, h, q) &&
+                     !vir::alloc_hint_prefers_callee_saved(
+                         a, q, c, ax.fr[c] & a->registers->alloc[c], h))
                 r = static_cast<int>(h);
             else
                 r = vir::alloc_register_choose(a, q, c, 0);
@@ -2327,6 +2569,9 @@ static void alloc_block_enter(vir::Allocator *a, uint32_t b)
                         }
                 } else if ((ax.vfl[q] & vir::VirAllocFlagCrossesCall) &&
                            (late || (u == e && t->op == vir::Op::Br)) &&
+                           !(l != VIR_BLOCK_NONE && !loop_header &&
+                             !(ax.vfl[q] & vir::VirAllocFlagCallFirst) &&
+                             r == static_cast<int>(h)) &&
                            !vir::alloc_late_parameter_keeps_callee_saved(
                                a, c, static_cast<uint32_t>(r))) {
                     r = -1;
@@ -2338,6 +2583,9 @@ static void alloc_block_enter(vir::Allocator *a, uint32_t b)
         if (r >= 0) {
             vir::alloc_register_set(a, q, static_cast<uint32_t>(r));
             ax.treg[q] = static_cast<uint8_t>(r);
+            if (loop_header)
+                ax.loop_homes[2 * static_cast<size_t>(l) + c] |=
+                    1ull << VIR_REGISTER_NUMBER(static_cast<uint32_t>(r));
         } else if (!(ax.vfl[q] & vir::VirAllocFlagDead)) {
             vir::alloc_spill_slot_assign(a, q); /* the edges write the slot */
             vir::alloc_value_stored_mark(a, q);
@@ -2357,7 +2605,8 @@ static void alloc_block_enter(vir::Allocator *a, uint32_t b)
                                   : static_cast<uint8_t>(vir::VirRegisterNone),
                               ax.sst[q] == ax.bgen, decision);
     }
-    if (loop_header && best != VIR_BLOCK_NONE && !a->linear)
+    if (loop_header && best != VIR_BLOCK_NONE && !a->linear &&
+        !(k->flags & vir::VirBlockFlagLpad))
         vir::alloc_loop_values_preload(a, b, l, best);
     vir::alloc_state_save(a, ax.ent_off, ax.ent_n, b);
     if (a->options && a->options->entry)
@@ -2414,8 +2663,9 @@ static void alloc_block_enter(vir::Allocator *a, uint32_t b)
                     vir::alloc_value_is_constant(f, v) ||
                     !(ax.vfl[v] & vir::VirAllocFlagCrossesCall))
                     continue;
-                r2 = VIR_REGISTER_MAKE(c,
-                                       vir::alloc_mask_lowest_bit(u ? u : fc));
+                r2 = VIR_REGISTER_MAKE(
+                    c, vir::alloc_mask_pick(a, static_cast<uint32_t>(c),
+                                            u ? u : fc));
                 vir::alloc_edit_add(a, k->first + k->parameter_count,
                                     vir::VirEditMove, r2, r, v);
                 vir::alloc_register_clear(a, r);
@@ -2585,15 +2835,28 @@ static bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i,
                                              << VIR_REGISTER_NUMBER(r_value);
         byte[j] = static_cast<uint8_t>(r_value);
     }
-    /* 2: the other operands */
+    /* 2: the other operands.  First the registers that some of them are in already: the reload
+       of one does not take another's, which would only be reloaded for this instruction too */
+    std::array<uint64_t, 2> held = {0, 0};
+    for (uint32_t j = 0; j < n; j++)
+        if (byte[j] == vir::VirRegisterNone &&
+            vir::alloc_value_is_in_register(a, ops[j]))
+            held[VIR_REGISTER_CLASS(ax.reg[ops[j]])] |=
+                1ull << VIR_REGISTER_NUMBER(ax.reg[ops[j]]);
     for (uint32_t j = 0; j < n; j++) {
         uint32_t v = ops[j], c = vir::alloc_value_class(f, v);
-        bool mem = (j < 32 && (fx.mem >> j & 1)) ||
-                   (j >= fx.operand_count &&
-                    (fx.flags & vir::VirConstraintFlagRestMemory));
+        bool rest = j >= fx.operand_count &&
+                    (fx.flags & vir::VirConstraintFlagRestMemory);
+        bool mem = rest || (j < 32 && (fx.mem >> j & 1));
 
         if (j < fx.operand_count && fx.operands[j] != vir::VirRegisterNone)
             continue;
+        if (rest && vir::alloc_value_is_constant(f, v))
+            continue;
+        /* (its place may be a register, which the target loads last: not from
+           one that it loads before) */
+        if (rest && vir::alloc_value_is_in_register(a, v))
+            evict(a, ax.reg[v], i);
         if (vir::alloc_value_is_in_register(a, v)) {
             uint32_t r = ax.reg[v];
 
@@ -2617,8 +2880,11 @@ static bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i,
                     ax.slot[v] != VIR_BLOCK_NONE))
             continue; /* an immediate, or memory */
         {
-            int r = vir::alloc_register_get(a, v, c, lock[c] | fixm[c], i);
+            int r = vir::alloc_register_get(a, v, c,
+                                            lock[c] | fixm[c] | held[c], i);
 
+            if (r < 0)
+                r = vir::alloc_register_get(a, v, c, lock[c] | fixm[c], i);
             if (r < 0)
                 return vir::alloc_failure_set(
                     a, "no register for an operand at instruction %u", i);
@@ -2713,6 +2979,14 @@ static bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i,
                       (h & 0xff) == byte[0] && ax.dmark[ops[0]] != i &&
                       ax.regval[byte[0]] == ops[0] && fm;
 
+            /* the second operand of a commutative instruction dies too */
+            const bool swaps = !xc &&
+                               (fx.flags & vir::VirConstraintFlagCommutative) &&
+                               n >= 2 && byte[1] != vir::VirRegisterNone &&
+                               ax.dmark[ops[1]] == i && ops[1] != ops[0] &&
+                               !ax.regval[byte[1]] &&
+                               vir::alloc_register_may_hold(a, byte[1], i);
+
             if (hx) {
                 r = static_cast<int>(h & 0xff);
             } else if (hm) {
@@ -2721,15 +2995,13 @@ static bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i,
 
                 vir::alloc_register_displace(a, byte[0], keep.data(), i);
                 r = byte[0];
-            } else if (!xc && byte[0] != vir::VirRegisterNone &&
+            } else if (!(swaps && (h & VIR_ALLOC_HINT_REGISTER) &&
+                         (h & 0xff) == byte[1]) &&
+                       !xc && byte[0] != vir::VirRegisterNone &&
                        ax.dmark[ops[0]] == i && !ax.regval[byte[0]] &&
                        vir::alloc_register_may_hold(a, byte[0], i))
                 r = byte[0];
-            else if (!xc && (fx.flags & vir::VirConstraintFlagCommutative) &&
-                     n >= 2 && byte[1] != vir::VirRegisterNone &&
-                     ax.dmark[ops[1]] == i && ops[1] != ops[0] &&
-                     !ax.regval[byte[1]] &&
-                     vir::alloc_register_may_hold(a, byte[1], i)) {
+            else if (swaps) {
                 vir::alloc_edit_add(a, i, vir::VirEditSwap,
                                     vir::VirRegisterNone, vir::VirRegisterNone,
                                     i);
@@ -2793,7 +3065,7 @@ static bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i,
             if (m) {
                 uint64_t u = m & a->used_callee[c];
                 uint32_t r2 =
-                    VIR_REGISTER_MAKE(c, vir::alloc_mask_lowest_bit(u ? u : m));
+                    VIR_REGISTER_MAKE(c, vir::alloc_mask_pick(a, c, u ? u : m));
 
                 vir::alloc_edit_add(a, i + 1, vir::VirEditMove, r2,
                                     static_cast<uint32_t>(r), i);
@@ -2865,7 +3137,8 @@ static bool alloc_preconditions_check(vir::Allocator *a)
  * a slot's address, a block entered through its address), is in no loop, and dominates
  * every block that can be reached from it.  Each way through the function then passes S
  * once or never, and a return that S does not dominate is reached without the frame.
- * VIR_BLOCK_NONE when that is the entry, or the dominator tree is not in block order.
+ * 0 when that is the entry, or the dominator tree is not in block order; VIR_BLOCK_NONE
+ * when no block needs the frame.
  */
 static uint32_t alloc_dominator_common(const vir::Function *f, uint32_t x,
                                        uint32_t y)
@@ -2899,19 +3172,54 @@ static bool alloc_block_is_return_only(const vir::Function *f, uint32_t t)
     return false;
 }
 
+/* s, or the block above it that is in no loop and that nothing leaves but to return: 0, the
+   entry, when there is no other */
+static uint32_t alloc_save_point_settle(vir::Allocator *a, uint32_t s)
+{
+    const vir::Function *f = a->function;
+    const uint32_t nb = f->block_count;
+    bool ch = true;
+
+    while (ch) {
+        ch = false;
+        while (s && a->loops->inner[s] != VIR_BLOCK_NONE) {
+            if (f->blocks[s].immediate_dominator < s) {
+                s = f->blocks[s].immediate_dominator;
+            } else {
+                s = 0;
+            }
+        }
+        if (!s)
+            return 0;
+        for (uint32_t b = s; b < nb && !ch; b++) {
+            if (!vir::block_dominates(f, s, b))
+                continue;
+            for (uint32_t x = ax.soff[b]; x < ax.soff[b + 1]; x++)
+                if (!vir::block_dominates(f, s, ax.succ[x]) &&
+                    !vir::alloc_block_is_return_only(f, ax.succ[x])) {
+                    s = vir::alloc_dominator_common(f, s, ax.succ[x]);
+                    ch = true;
+                    break;
+                }
+        }
+        if (!s)
+            return 0;
+    }
+    return s;
+}
+
 static uint32_t alloc_save_point_find(vir::Allocator *a,
                                       const vir::AllocOptions *opt)
 {
     vir::Function *f = a->function;
     uint32_t nb = f->block_count, s = VIR_BLOCK_NONE;
-    bool ch = true;
 
     for (uint32_t b = 0; b < nb; b++) {
         const vir::Block *k = &f->blocks[b];
         bool need = b && (k->flags & vir::VirBlockFlagAddr);
 
         if (k->immediate_dominator == VIR_BLOCK_NONE)
-            return VIR_BLOCK_NONE; /* (an unreachable block: not worth the care) */
+            return 0; /* (an unreachable block: not worth the care) */
         for (uint32_t i = k->first + k->parameter_count;
              i < k->first + k->insn_count && !need; i++) {
             uint32_t n = 0;
@@ -2945,7 +3253,7 @@ static uint32_t alloc_save_point_find(vir::Allocator *a,
             }
             n = vir::alloc_insn_operands(a, i);
             if (a->failed)
-                return VIR_BLOCK_NONE;
+                return 0;
             for (auto operand : common::vspan(a->operands, n))
                 need |= f->insns[operand].op == vir::Op::Slotaddr;
         }
@@ -2957,36 +3265,85 @@ static uint32_t alloc_save_point_find(vir::Allocator *a,
             }
         }
         if (!s)
-            return VIR_BLOCK_NONE;
+            return 0;
     }
     if (s == VIR_BLOCK_NONE)
         return VIR_BLOCK_NONE;
-    while (ch) {
-        ch = false;
-        while (s && a->loops->inner[s] != VIR_BLOCK_NONE) {
-            if (f->blocks[s].immediate_dominator < s) {
-                s = f->blocks[s].immediate_dominator;
-            } else {
-                s = 0;
-            }
+    return alloc_save_point_settle(a, s);
+}
+
+/* a register byte (or an edge move's location) is a register the function saves, or a slot */
+static bool alloc_location_needs_frame(const vir::Allocator *a, uint32_t at)
+{
+    if (at & VIR_LOCATION_SLOT)
+        return true;
+    return at < vir::VirRegisterScratch0 &&
+           (a->used_callee[VIR_REGISTER_CLASS(at)] >> VIR_REGISTER_NUMBER(at) &
+            1);
+}
+
+/* block b, its values placed, touches a spill slot or writes a callee-saved register, or an edge
+   from it does (whose moves run in front of the block it goes to) */
+static bool alloc_block_needs_frame(vir::Allocator *a, uint32_t b)
+{
+    const vir::Function *f = a->function;
+    const vir::Block &k = f->blocks[b];
+    uint32_t position = ax.boff[b];
+
+    for (uint32_t i = k.first; i < k.first + k.insn_count; i++) {
+        const vir::Insn &in = f->insns[i];
+
+        if (i >= k.first + k.parameter_count) {
+            const uint32_t n = vir::alloc_insn_operands(a, i);
+            for (uint32_t j = 0; j < n; j++)
+                if (ax.opr[position++] == vir::VirRegisterNone &&
+                    ax.slot[a->operands[j]] != VIR_BLOCK_NONE)
+                    return true;
         }
-        if (!s)
-            return VIR_BLOCK_NONE;
-        for (uint32_t b = s; b < nb && !ch; b++) {
-            if (!vir::block_dominates(f, s, b))
-                continue;
-            for (uint32_t x = ax.soff[b]; x < ax.soff[b + 1]; x++)
-                if (!vir::block_dominates(f, s, ax.succ[x]) &&
-                    !vir::alloc_block_is_return_only(f, ax.succ[x])) {
-                    s = vir::alloc_dominator_common(f, s, ax.succ[x]);
-                    ch = true;
-                    break;
-                }
-        }
-        if (!s)
-            return VIR_BLOCK_NONE;
+        if (in.type == vir::Type::Void || in.type == vir::Type::Multi)
+            continue;
+        if (alloc_location_needs_frame(a, ax.opr[position++]) ||
+            (ax.slot[i] != VIR_BLOCK_NONE && ax.sdef[i]))
+            return true;
     }
-    return s;
+    const uint32_t last = ax.boff[f->block_count + 2 + b];
+    for (uint32_t j = ax.boff[f->block_count + 1 + b]; j < last; j++) {
+        const vir::Edit &edit = ax.edit[j];
+        if (edit.kind == vir::VirEditReload || edit.kind == vir::VirEditStore ||
+            alloc_location_needs_frame(a, edit.dst))
+            return true;
+    }
+    for (uint32_t j = ax.soff[b]; j < ax.soff[b + 1]; j++) {
+        if (ax.eidx[j] == VIR_BLOCK_NONE)
+            continue;
+        const vir::AllocEdge &edge = ax.edge[ax.eidx[j]];
+        for (uint32_t m = edge.first; m < edge.first + edge.count; m++)
+            if (alloc_location_needs_frame(a, ax.move[m].dst) ||
+                (ax.move[m].kind != vir::VirEditRematerialize &&
+                 (ax.move[m].src & VIR_LOCATION_SLOT)))
+                return true;
+    }
+    return false;
+}
+
+/* the save point s of the blocks that ask for a frame themselves (VIR_BLOCK_NONE: none does),
+   widened to those that spill or write a saved register, which only the placing decided */
+static uint32_t alloc_save_point_spills(vir::Allocator *a, uint32_t s)
+{
+    const vir::Function *f = a->function;
+
+    for (uint32_t b = 0; b < f->block_count && s; b++) {
+        if ((s != VIR_BLOCK_NONE && vir::block_dominates(f, s, b)) ||
+            !alloc_block_needs_frame(a, b))
+            continue;
+        if (s == VIR_BLOCK_NONE)
+            s = b;
+        else
+            s = vir::alloc_dominator_common(f, s, b);
+    }
+    if (!s || s == VIR_BLOCK_NONE)
+        return s;
+    return alloc_save_point_settle(a, s);
 }
 
 /* Spill slots shared by interference: after allocation, the values that have
@@ -3003,7 +3360,13 @@ struct AllocSlotShare {
     uint32_t *value = nullptr;  /* per index: the value */
     uint32_t *colour = nullptr; /* per slot: its new slot */
     uint64_t *live_in = nullptr, *live_out = nullptr, *live = nullptr;
-    uint64_t *meet = nullptr, *members = nullptr; /* per slot: slots (bits) */
+    /* the slots of the values in live, and per slot how many of them it has */
+    uint64_t *live_slots = nullptr;
+    uint32_t *live_count = nullptr;
+    /* per slot: the slots it meets (bits; one of two may alone have the
+       other's until alloc_slot_meets_complete) */
+    uint64_t *meet = nullptr;
+    uint64_t *taken = nullptr; /* the new slots a slot cannot share (bits) */
     uint32_t kw = 0, sw = 0;
 
     ~AllocSlotShare()
@@ -3014,34 +3377,144 @@ struct AllocSlotShare {
         free(live_in);
         free(live_out);
         free(live);
+        free(live_slots);
+        free(live_count);
         free(meet);
-        free(members);
+        free(taken);
     }
 };
 
 static void alloc_slot_meet(AllocSlotShare *x, uint32_t s, uint32_t t)
 {
-    if (s == t)
-        return;
     x->meet[static_cast<size_t>(s) * x->sw + t / 64] |= 1ull << (t % 64);
-    x->meet[static_cast<size_t>(t) * x->sw + s / 64] |= 1ull << (s % 64);
 }
 
 /* slot s meets the slot of every value in x->live */
-static void alloc_slot_meet_live(vir::Allocator *a, AllocSlotShare *x,
-                                 uint32_t s)
+static void alloc_slot_meet_live(AllocSlotShare *x, uint32_t s)
 {
-    for (uint32_t q = 0; q < x->kw; q++)
-        for (uint64_t m = x->live[q]; m; m &= m - 1)
-            vir::alloc_slot_meet(
-                x, s,
-                ax.slot[x->value[q * 64 +
-                                 static_cast<uint32_t>(std::countr_zero(m))]]);
+    uint64_t *row = &x->meet[static_cast<size_t>(s) * x->sw];
+
+    for (uint32_t q = 0; q < x->sw; q++)
+        row[q] |= x->live_slots[q];
 }
 
-/* the values with a slot that instruction i uses: set in (or met with s when s is a slot) */
+/* value index k goes into x->live, its slot into x->live_slots */
+static void alloc_slot_live_add(const vir::Allocator *a, AllocSlotShare *x,
+                                uint32_t k)
+{
+    uint32_t s = ax.slot[x->value[k]];
+
+    if (x->live[k / 64] >> (k % 64) & 1)
+        return;
+    x->live[k / 64] |= 1ull << (k % 64);
+    if (!x->live_count[s]++)
+        x->live_slots[s / 64] |= 1ull << (s % 64);
+}
+
+static void alloc_slot_live_remove(const vir::Allocator *a, AllocSlotShare *x,
+                                   uint32_t k)
+{
+    uint32_t s = ax.slot[x->value[k]];
+
+    if (!(x->live[k / 64] >> (k % 64) & 1))
+        return;
+    x->live[k / 64] &= ~(1ull << (k % 64));
+    if (!--x->live_count[s])
+        x->live_slots[s / 64] &= ~(1ull << (s % 64));
+}
+
+/* x->live becomes the set `values` */
+static void alloc_slot_live_set(const vir::Allocator *a, AllocSlotShare *x,
+                                const uint64_t *values)
+{
+    for (uint32_t q = 0; q < x->kw; q++) {
+        for (uint64_t m = x->live[q] & ~values[q]; m; m &= m - 1)
+            vir::alloc_slot_live_remove(
+                a, x, q * 64 + static_cast<uint32_t>(std::countr_zero(m)));
+        for (uint64_t m = values[q] & ~x->live[q]; m; m &= m - 1)
+            vir::alloc_slot_live_add(
+                a, x, q * 64 + static_cast<uint32_t>(std::countr_zero(m)));
+    }
+}
+
+/* bit c of row r becomes bit r of row c (Hacker's Delight, 7-3) */
+static void bits_transpose(std::array<uint64_t, 64> &rows)
+{
+    uint64_t mask = 0xffffffffull;
+
+    for (uint32_t width = 32; width; width >>= 1, mask ^= mask << width)
+        for (uint32_t r = 0; r < 64; r = (r + width + 1) & ~width) {
+            uint64_t t = (rows[r] >> width ^ rows[r + width]) & mask;
+            rows[r] ^= t << width;
+            rows[r + width] ^= t;
+        }
+}
+
+/* a slot has every lower slot that has it: 64 by 64 slots at a time */
+static void alloc_slot_meets_complete(AllocSlotShare *x, uint32_t ns)
+{
+    for (uint32_t i = 0; i < x->sw; i++)
+        for (uint32_t j = i; j < x->sw; j++) {
+            std::array<uint64_t, 64> rows{};
+            uint64_t any = 0;
+
+            for (uint32_t r = 0; r < 64 && i * 64 + r < ns; r++) {
+                rows[r] =
+                    x->meet[(static_cast<size_t>(i) * 64 + r) * x->sw + j];
+                any |= rows[r];
+            }
+            if (!any)
+                continue;
+            vir::bits_transpose(rows);
+            for (uint32_t r = 0; r < 64 && j * 64 + r < ns; r++)
+                x->meet[(static_cast<size_t>(j) * 64 + r) * x->sw + i] |=
+                    rows[r];
+        }
+}
+
+/* the first of `colours` new slots of slot s's size none of whose slots it
+   meets, `colours` if none; the first `own` slots have each its own number */
+static uint32_t alloc_slot_colour(const vir::Allocator *a, AllocSlotShare *x,
+                                  uint32_t s, uint32_t colours, uint32_t own)
+{
+    const uint64_t *row = &x->meet[static_cast<size_t>(s) * x->sw];
+
+    memset(x->taken, 0, x->sw * 8);
+    for (uint32_t q = 0; q <= s / 64; q++) {
+        uint64_t m = row[q];
+        if (q == s / 64)
+            m &= (1ull << (s % 64)) - 1;
+        if (q * 64 + 64 <= own) {
+            x->taken[q] |= m;
+            continue;
+        }
+        for (; m; m &= m - 1) {
+            uint32_t c =
+                x->colour[q * 64 + static_cast<uint32_t>(std::countr_zero(m))];
+            x->taken[c / 64] |= 1ull << (c % 64);
+        }
+    }
+    for (uint32_t q = 0; q * 64 < colours; q++)
+        for (uint64_t m = ~x->taken[q]; m; m &= m - 1) {
+            uint32_t c = q * 64 + static_cast<uint32_t>(std::countr_zero(m));
+            if (c >= colours)
+                return colours;
+            /* (key: each new slot's first slot) */
+            if (ax.ssz[x->key[c]] == ax.ssz[s])
+                return c;
+        }
+    return colours;
+}
+
+enum class SlotUse : uint8_t {
+    Live,      /* set in x->live alone */
+    LiveSlots, /* and its slot in x->live_slots */
+    Meet       /* its slot meets s */
+};
+
+/* the values with a slot that instruction i uses */
 static void alloc_slot_uses(vir::Allocator *a, AllocSlotShare *x, uint32_t i,
-                            uint64_t *in, uint32_t s)
+                            SlotUse what, uint32_t s)
 {
     vir::Function *f = a->function;
     vir::Insn copy = f->insns[i];
@@ -3052,8 +3525,10 @@ static void alloc_slot_uses(vir::Allocator *a, AllocSlotShare *x, uint32_t i,
     while ((p = vir::operand_iterator_next(&it))) {
         if (*p >= f->insn_count || x->key[*p] == VIR_BLOCK_NONE)
             continue;
-        if (in)
-            in[x->key[*p] / 64] |= 1ull << (x->key[*p] % 64);
+        if (what == SlotUse::Live)
+            x->live[x->key[*p] / 64] |= 1ull << (x->key[*p] % 64);
+        else if (what == SlotUse::LiveSlots)
+            vir::alloc_slot_live_add(a, x, x->key[*p]);
         else
             vir::alloc_slot_meet(x, s, ax.slot[*p]);
     }
@@ -3096,9 +3571,11 @@ static void alloc_spill_slots_share(vir::Allocator *a)
         static_cast<uint64_t *>(calloc(static_cast<size_t>(nb) * x.kw, 8));
     x.live = static_cast<uint64_t *>(calloc(x.kw, 8));
     x.meet = static_cast<uint64_t *>(calloc(static_cast<size_t>(ns) * x.sw, 8));
-    x.members =
-        static_cast<uint64_t *>(calloc(static_cast<size_t>(ns) * x.sw, 8));
-    if (!x.live_in || !x.live_out || !x.live || !x.meet || !x.members)
+    x.live_slots = static_cast<uint64_t *>(calloc(x.sw, 8));
+    x.live_count = static_cast<uint32_t *>(calloc(ns, 4));
+    x.taken = static_cast<uint64_t *>(calloc(x.sw, 8));
+    if (!x.live_in || !x.live_out || !x.live || !x.meet || !x.live_slots ||
+        !x.live_count || !x.taken)
         return;
 
     /* liveness: live_in = uses before a definition | (live_out - definitions) */
@@ -3117,7 +3594,7 @@ static void alloc_spill_slots_share(vir::Allocator *a)
                 if (x.key[i] != VIR_BLOCK_NONE)
                     x.live[x.key[i] / 64] &= ~(1ull << (x.key[i] % 64));
                 if (i >= k->first + k->parameter_count)
-                    vir::alloc_slot_uses(a, &x, i, x.live, 0);
+                    vir::alloc_slot_uses(a, &x, i, SlotUse::Live, 0);
             }
             for (uint32_t q = 0; q < x.kw; q++) {
                 uint64_t *in = &x.live_in[static_cast<size_t>(b) * x.kw + q];
@@ -3129,11 +3606,13 @@ static void alloc_spill_slots_share(vir::Allocator *a)
     } while (changed);
 
     /* where slots meet */
+    memset(x.live, 0, x.kw * 8);
     for (uint32_t b = 0; b < nb; b++) {
         const vir::Block *k = &f->blocks[b];
         uint32_t term = 0;
 
-        memcpy(x.live, &x.live_out[static_cast<size_t>(b) * x.kw], x.kw * 8);
+        vir::alloc_slot_live_set(a, &x,
+                                 &x.live_out[static_cast<size_t>(b) * x.kw]);
         if (k->insn_count)
             term = k->first + k->insn_count - 1;
         /* the edge moves into each successor's parameters */
@@ -3144,9 +3623,10 @@ static void alloc_spill_slots_share(vir::Allocator *a)
                  p++) {
                 if (x.key[p] == VIR_BLOCK_NONE)
                     continue;
-                vir::alloc_slot_meet_live(a, &x, ax.slot[p]);
+                vir::alloc_slot_meet_live(&x, ax.slot[p]);
                 if (k->insn_count)
-                    vir::alloc_slot_uses(a, &x, term, nullptr, ax.slot[p]);
+                    vir::alloc_slot_uses(a, &x, term, SlotUse::Meet,
+                                         ax.slot[p]);
                 for (uint32_t r = t->first; r < t->first + t->parameter_count;
                      r++)
                     if (x.key[r] != VIR_BLOCK_NONE)
@@ -3156,11 +3636,11 @@ static void alloc_spill_slots_share(vir::Allocator *a)
         uint32_t ei = ax.boff[nb + 2 + b];
         for (uint32_t i = k->first + k->insn_count; i-- > k->first;) {
             if (x.key[i] != VIR_BLOCK_NONE) {
-                x.live[x.key[i] / 64] &= ~(1ull << (x.key[i] % 64));
-                vir::alloc_slot_meet_live(a, &x, ax.slot[i]);
+                vir::alloc_slot_live_remove(a, &x, x.key[i]);
+                vir::alloc_slot_meet_live(&x, ax.slot[i]);
             }
             if (i >= k->first + k->parameter_count)
-                vir::alloc_slot_uses(a, &x, i, x.live, 0);
+                vir::alloc_slot_uses(a, &x, i, SlotUse::LiveSlots, 0);
             /* a store in front of i writes the slot even where its value
              * is dead (the allocator's ranges can be longer than SSA's) */
             for (; ei > ax.boff[nb + 1 + b] && ax.edit[ei - 1].pos >= i; ei--) {
@@ -3169,7 +3649,7 @@ static void alloc_spill_slots_share(vir::Allocator *a)
                 if (d->kind != vir::VirEditStore || d->pos != i ||
                     d->value >= ni || x.key[d->value] == VIR_BLOCK_NONE)
                     continue;
-                vir::alloc_slot_meet_live(a, &x, ax.slot[d->value]);
+                vir::alloc_slot_meet_live(&x, ax.slot[d->value]);
                 for (uint32_t r = k->first; r < k->first + k->parameter_count;
                      r++)
                     if (x.key[r] != VIR_BLOCK_NONE)
@@ -3184,22 +3664,22 @@ static void alloc_spill_slots_share(vir::Allocator *a)
 
         if (ed->from >= nb)
             continue;
-        memcpy(x.live, &x.live_out[static_cast<size_t>(ed->from) * x.kw],
-               x.kw * 8);
+        vir::alloc_slot_live_set(
+            a, &x, &x.live_out[static_cast<size_t>(ed->from) * x.kw]);
         for (uint32_t m = ed->first; m < ed->first + ed->count; m++) {
             uint32_t d = ax.move[m].dst;
 
             if (!(d & VIR_LOCATION_SLOT))
                 continue;
             d &= ~VIR_LOCATION_SLOT;
-            vir::alloc_slot_meet_live(a, &x, d);
+            vir::alloc_slot_meet_live(&x, d);
             /* and the arguments the edge passes, read where they are (an
              * argument already in its parameter's slot is moved by no
              * edge move), and the successor's parameters */
             const vir::Block *from = &f->blocks[ed->from];
             if (from->insn_count)
                 vir::alloc_slot_uses(a, &x, from->first + from->insn_count - 1,
-                                     nullptr, d);
+                                     SlotUse::Meet, d);
             if (ed->to < nb) {
                 const vir::Block *t = &f->blocks[ed->to];
                 for (uint32_t r = t->first; r < t->first + t->parameter_count;
@@ -3220,25 +3700,17 @@ static void alloc_spill_slots_share(vir::Allocator *a)
         }
     }
 
-    /* greedy, in slot order: the first colour of the same size none of whose slots it meets */
+    vir::alloc_slot_meets_complete(&x, ns);
+
+    /* greedy, in slot order */
+    uint32_t own = 0;
     for (uint32_t s = 0; s < ns; s++) {
-        const uint64_t *m = &x.meet[static_cast<size_t>(s) * x.sw];
-        uint32_t c = 0;
-
-        for (c = 0; c < colours; c++) {
-            const uint64_t *g = &x.members[static_cast<size_t>(c) * x.sw];
-            bool clash = ax.ssz[x.key[c]] != ax.ssz[s];
-
-            for (uint32_t q = 0; q < x.sw && !clash; q++)
-                clash = (m[q] & g[q]) != 0;
-            if (!clash)
-                break;
-        }
+        uint32_t c = vir::alloc_slot_colour(a, &x, s, colours, own);
         if (c == colours)
-            x.key[colours++] =
-                s; /* key is free now: each colour's first slot */
+            x.key[colours++] = s; /* (key is free now) */
         x.colour[s] = c;
-        x.members[static_cast<size_t>(c) * x.sw + s / 64] |= 1ull << (s % 64);
+        if (own == s && c == s)
+            own++;
     }
     if (colours == ns)
         return;
@@ -3272,78 +3744,193 @@ uint32_t alloc_loop_depth(const Allocator *a, uint32_t b)
     return a->loops->loops[l].depth;
 }
 
+/* where the stores of a value that are deeper in loops than its definition go */
+struct StorePlace {
+    uint32_t defined = 0;            /* the block of its definition */
+    uint32_t block = VIR_BLOCK_NONE; /* dominates every such store */
+    uint32_t next = 0; /* the next value stored at the end of that block */
+    bool own = false;  /* the block has a store already */
+};
+
+/* a store of the value at loop depth `depth`, in block b or on an edge from it */
+void alloc_store_note(const Allocator *a, StorePlace *place, uint32_t b,
+                      uint32_t depth)
+{
+    const Function *f = a->function;
+
+    if (depth <= alloc_loop_depth(a, place->defined))
+        return;
+    if (place->block == VIR_BLOCK_NONE)
+        place->block = b;
+    while (!block_dominates(f, place->block, b))
+        place->block = f->blocks[place->block].immediate_dominator;
+}
+
+/* block b is in no loop that the definition's block is not in */
+bool alloc_loops_hold(const Allocator *a, uint32_t b, uint32_t defined)
+{
+    uint32_t l = a->loops->inner[defined];
+
+    while (l != VIR_BLOCK_NONE && l != a->loops->inner[b])
+        l = a->loops->loops[l].parent;
+    return l == a->loops->inner[b];
+}
+
+/* the register that holds v at the end of block b */
+uint32_t alloc_end_register(const Allocator *a, uint32_t b, uint32_t v)
+{
+    for (uint32_t x = ax.end_off[b]; x < ax.end_off[b] + ax.end_n[b]; x++)
+        if (ax.pv[x] == v)
+            return ax.pr[x];
+    return VirRegisterNone;
+}
+
+/* the move stores its value in the value's own slot */
+bool alloc_move_is_store(const Allocator *a, const EdgeMove *move)
+{
+    return (move->dst & VIR_LOCATION_SLOT) &&
+           !(move->src & VIR_LOCATION_SLOT) && move->kind == VirEditMove &&
+           (move->dst & ~VIR_LOCATION_SLOT) == ax.slot[move->value];
+}
+
+/* value v is stored in place->block, in front of the loops its stores are in: not at its
+   definition, which a round may pass that needs no store */
+void alloc_store_place(const Allocator *a, StorePlace *place, uint32_t v)
+{
+    const Function *f = a->function;
+
+    while (!alloc_loops_hold(a, place->block, place->defined))
+        place->block = f->blocks[place->block].immediate_dominator;
+    const Op last = f->insns[block_terminator(f, place->block)].op;
+    if (place->block == place->defined ||
+        (last != Op::Br && last != Op::Brif) ||
+        alloc_end_register(a, place->block, v) == VirRegisterNone) {
+        ax.sdef[v] = 1;
+        place->block = VIR_BLOCK_NONE;
+    }
+}
+
+/* a store of v in block b, or on an edge from it, is one too many: its slot is current */
+bool alloc_store_is_covered(const Allocator *a, const StorePlace &place,
+                            uint32_t v, uint32_t b)
+{
+    return ax.sdef[v] || (place.block != VIR_BLOCK_NONE &&
+                          block_dominates(a->function, place.block, b));
+}
+
 /*
- * A value with a store (an eviction's or an edge's) deeper in loops than its definition is
- * stored at its definition instead, once, and every other store of it goes: a value is
- * never written again, so its slot stays current.
+ * The stores of a value (evictions' and edges') deeper in loops than its definition are one
+ * instead, in front of those loops: a value is never written again, so its slot stays current.
+ * The place is the nearest block that all of them lie behind and that is in no loop but the
+ * definition's; the definition itself when there is none in between.
  */
 bool alloc_stores_hoist(Allocator *a)
 {
-    Function *f = a->function;
-    uint32_t nb = f->block_count;
-    auto *depth = static_cast<uint32_t *>(
-        malloc(static_cast<size_t>(f->insn_count) * sizeof(uint32_t)));
+    const Function *f = a->function;
+    const uint32_t nb = f->block_count;
 
-    if (!depth)
+    if (!a->loops->count)
+        return true;
+    const common::AutoFree places = static_cast<StorePlace *>(
+        malloc(static_cast<size_t>(f->insn_count) * sizeof(StorePlace)));
+    const common::AutoFree first =
+        static_cast<uint32_t *>(calloc(nb, sizeof(uint32_t)));
+    StorePlace *place = places;
+    uint32_t *stored = first; /* per block: the values stored at its end */
+
+    if (!place || !stored)
         return false;
     for (uint32_t b = 0; b < nb; b++) {
         const Block *k = &f->blocks[b];
 
         for (uint32_t i = k->first; i < k->first + k->insn_count; i++)
-            depth[i] = alloc_loop_depth(a, b);
+            place[i] = StorePlace{.defined = b};
     }
     for (uint32_t b = 0; b < nb; b++)
         for (uint32_t e = ax.boff[nb + 1 + b]; e < ax.boff[nb + 2 + b]; e++)
-            if (ax.edit[e].kind == VirEditStore &&
-                alloc_loop_depth(a, b) > depth[ax.edit[e].value])
-                ax.sdef[ax.edit[e].value] = 1;
+            if (ax.edit[e].kind == VirEditStore)
+                alloc_store_note(a, &place[ax.edit[e].value], b,
+                                 alloc_loop_depth(a, b));
     for (uint32_t g = 0; g < a->edge_count; g++) {
         const AllocEdge *edge = &ax.edge[g];
-        uint32_t from = alloc_loop_depth(a, edge->from);
-        uint32_t to = alloc_loop_depth(a, edge->to);
+        /* an edge out of a loop runs once per entry */
+        const uint32_t depth = std::min(alloc_loop_depth(a, edge->from),
+                                        alloc_loop_depth(a, edge->to));
 
-        from =
-            std::min(to, from); /* an edge out of a loop runs once per entry */
-        for (uint32_t m = edge->first; m < edge->first + edge->count; m++) {
-            const EdgeMove *move = &ax.move[m];
+        for (uint32_t m = edge->first; m < edge->first + edge->count; m++)
+            if (alloc_move_is_store(a, &ax.move[m]))
+                alloc_store_note(a, &place[ax.move[m].value], edge->from,
+                                 depth);
+    }
+    for (uint32_t b = 0; b < nb; b++) {
+        const Block *k = &f->blocks[b];
 
-            if ((move->dst & VIR_LOCATION_SLOT) &&
-                !(move->src & VIR_LOCATION_SLOT) && move->kind == VirEditMove &&
-                (move->dst & ~VIR_LOCATION_SLOT) == ax.slot[move->value] &&
-                from > depth[move->value])
-                ax.sdef[move->value] = 1;
+        for (uint32_t v = k->first; v < k->first + k->insn_count; v++) {
+            if (place[v].block != VIR_BLOCK_NONE && !ax.sdef[v])
+                alloc_store_place(a, &place[v], v);
+            else
+                place[v].block = VIR_BLOCK_NONE;
         }
     }
-    free(depth);
-    /* the stores the definition's makes redundant */
+    /* the stores that makes redundant */
     uint32_t kept = 0;
     uint32_t e = 0;
 
     for (uint32_t b = 0; b < nb; b++) {
-        uint32_t end = ax.boff[nb + 2 + b];
+        const uint32_t end = ax.boff[nb + 2 + b];
 
         ax.boff[nb + 1 + b] = kept;
-        for (; e < end; e++)
-            if (ax.edit[e].kind != VirEditStore || !ax.sdef[ax.edit[e].value])
-                ax.edit[kept++] = ax.edit[e];
+        for (; e < end; e++) {
+            const uint32_t v = ax.edit[e].value;
+
+            if (ax.edit[e].kind == VirEditStore) {
+                const bool first_there = place[v].block == b && !place[v].own;
+
+                if (!first_there && alloc_store_is_covered(a, place[v], v, b))
+                    continue;
+                place[v].own |= first_there;
+            }
+            ax.edit[kept++] = ax.edit[e];
+        }
     }
-    ax.boff[2 * nb + 1] = a->edit_count = kept;
+    ax.boff[2 * nb + 1] = kept;
     for (uint32_t g = 0; g < a->edge_count; g++) {
         AllocEdge *edge = &ax.edge[g];
         uint32_t n = edge->first;
 
         for (uint32_t m = edge->first; m < edge->first + edge->count; m++) {
-            const EdgeMove *move = &ax.move[m];
-            bool redundant =
-                (move->dst & VIR_LOCATION_SLOT) &&
-                !(move->src & VIR_LOCATION_SLOT) && move->kind == VirEditMove &&
-                (move->dst & ~VIR_LOCATION_SLOT) == ax.slot[move->value] &&
-                ax.sdef[move->value];
+            const uint32_t v = ax.move[m].value;
 
-            if (!redundant)
-                ax.move[n++] = *move;
+            if (!alloc_move_is_store(a, &ax.move[m]) ||
+                !alloc_store_is_covered(a, place[v], v, edge->from))
+                ax.move[n++] = ax.move[m];
         }
         edge->count = n - edge->first;
+    }
+    /* the new ones, each behind its block's edits: from the last block back, in place */
+    uint32_t made = 0;
+    for (uint32_t v = f->constant_count; v < f->insn_count; v++) {
+        if (place[v].block == VIR_BLOCK_NONE || place[v].own)
+            continue;
+        place[v].next = stored[place[v].block];
+        stored[place[v].block] = v;
+        made++;
+    }
+    a->edit_count = kept + made;
+    for (uint32_t b = nb; b-- > 0 && made;) {
+        const uint32_t from = ax.boff[nb + 1 + b];
+        const uint32_t end = ax.boff[nb + 2 + b];
+
+        ax.boff[nb + 2 + b] = end + made;
+        for (uint32_t v = stored[b]; v; v = place[v].next)
+            ax.edit[end + --made] =
+                Edit{.pos = alloc_block_last(f, b),
+                     .kind = VirEditStore,
+                     .dst = VirRegisterNone,
+                     .src = static_cast<uint8_t>(alloc_end_register(a, b, v)),
+                     .value = v};
+        memmove(&ax.edit[from + made], &ax.edit[from],
+                static_cast<size_t>(end - from) * sizeof(Edit));
     }
     return true;
 }
@@ -3475,6 +4062,9 @@ bool alloc(vir::Function *f, const vir::Loops *lp,
                         : VIR_BLOCK_NONE;
     if (a->failed)
         return false;
+    const bool entry_needs_frame = a->save_point == 0;
+    if (entry_needs_frame)
+        a->save_point = VIR_BLOCK_NONE;
     if (a->save_point != VIR_BLOCK_NONE)
         for (uint32_t b = 0; b < nb; b++)
             ax.inp[b] = !vir::block_dominates(f, a->save_point, b);
@@ -3562,6 +4152,11 @@ bool alloc(vir::Function *f, const vir::Loops *lp,
     ax.boff[2 * nb + 1] = a->edit_count;
     if (!alloc_stores_hoist(a))
         return false;
+    if (opt && opt->shrink_spills && !a->linear && !entry_needs_frame) {
+        a->save_point = vir::alloc_save_point_spills(a, a->save_point);
+        if (!a->save_point)
+            a->save_point = VIR_BLOCK_NONE;
+    }
     vir::alloc_spill_slots_share(a);
     out->slot = ax.slot;
     out->spill_defined = ax.sdef;
@@ -3585,7 +4180,7 @@ bool alloc(vir::Function *f, const vir::Loops *lp,
     out->statistics.slots = a->spill_count;
     out->statistics.callee = static_cast<uint32_t>(
         std::popcount(a->used_callee[0]) + std::popcount(a->used_callee[1]));
-    return !a->failed; /* (conform: a move a landing pad's unwind edge cannot carry) */
+    return !a->failed; /* (conform can fail) */
 }
 
 } // namespace vir

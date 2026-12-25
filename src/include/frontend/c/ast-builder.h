@@ -3,7 +3,7 @@
 /*
  * ast-builder.h: the AST that code generation reads (frontend/ast.h, the
  * records of frontend/c/cc.h), built by another front end: the C++ front
- * end's lowering (frontend/cplusplus/lower/, doc/PLAN-cxx-sema.md S1d).
+ * end's lowering (frontend/cplusplus/lower/).
  *
  * The builder is compiled in C's module and makes every record through
  * the C front end's own constructors, so the side tables codegen reads
@@ -25,6 +25,7 @@
  * name (codegen adds Darwin's underscore), a static local by its assembler
  * name (ast_builder_symbol_assembler_name), which is written as given.
  */
+#include <string_view>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -38,6 +39,9 @@ namespace cc
 /* a translation unit's AST, its tables made as C's are for o's target; p
    receives codegen's diagnostics and gives -g's lines */
 cc::Context *ast_builder_open(pp::Context *p, const cc::Options *o);
+/* a pragma says that code may read or change the floating-point environment: no operation that
+   reads it is merged with another or moved past a call */
+void ast_builder_floating_environment(cc::Context *c);
 /* the AST to read (the first member of cc) */
 Ast *ast_builder_ast(cc::Context *c);
 /* generate code for the symbols added with ast_builder_toplevel (as
@@ -236,7 +240,11 @@ void ast_builder_symbol_keep(cc::Context *c, uint32_t s);
 /* a static local emitted with its function, referenced or not (an inline
    function's: where the function is); its declaration node is in the
    function's body */
-void ast_builder_symbol_with_function(cc::Context *c, uint32_t s);
+void ast_builder_symbol_with_function(cc::Context *c, uint32_t s,
+                                      uint32_t function);
+/* the symbol's type, replacing the one it was made with */
+void ast_builder_symbol_retype(cc::Context *c, uint32_t s,
+                               cc::AstQualifiedType type);
 /* a function the program's start runs (.init_array; the default
    priority): GNU C's __attribute__((constructor)) */
 void ast_builder_symbol_constructor(cc::Context *c, uint32_t s);
@@ -261,8 +269,7 @@ void ast_builder_exceptions_ready(cc::Context *c, bool cxx);
    __cxa_begin_catch and std::terminate */
 void ast_builder_exception_symbols(const cc::Context *c, uint32_t *personality,
                                    uint32_t *begin_catch, uint32_t *terminate);
-/* the functions built as VIR in place of their symbols' bodies
-   (doc/PLAN-cxx-vir.md), made at the first call */
+/* the functions built as VIR in place of their symbols' bodies, made at the first call */
 /* the code generator's reference to label l's address, 0 if it is not
    taken */
 uint32_t ast_builder_label_reference(cc::Context *c, uint32_t l);
@@ -275,6 +282,9 @@ const cc::Options *ast_builder_options(const cc::Context *c);
    attribute and the command line) */
 bool ast_builder_symbol_has_x86_feature(const cc::Context *c, uint32_t symbol,
                                         const char *name);
+/* caller has all the x86 features that callee has (true for another target) */
+bool ast_builder_x86_features_within(const cc::Context *c, uint32_t callee,
+                                     uint32_t caller);
 /* try/catch (doc/PLAN-vir-eh.md E3).  A handler's catch type is a symbol (the _ZTI object of the type,
    AST_SYMBOL_VARIABLE) or 0 for catch (...). */
 struct AstBuilderCatch {
@@ -290,6 +300,8 @@ bool ast_builder_has_popcount(cc::Context *c, uint32_t s);
 /* the bytes of function s's widest vector register (x86-64: AVX, AVX-512) */
 uint32_t ast_builder_vector_bytes(cc::Context *c, uint32_t s);
 uint32_t ast_builder_integer_vector_bytes(cc::Context *c, uint32_t s);
+/* whether function s may pick a register's bytes by a table (x86-64: pshufb, SSSE3) */
+bool ast_builder_has_byte_shuffle(cc::Context *c, uint32_t s);
 /* __builtin_cpu_supports(name), or _is: the runtime table's name (empty: a
    feature that reads as 0), the word in it and the bit or the value; false:
    no such feature */
@@ -320,6 +332,12 @@ void ast_builder_symbol_visibility(cc::Context *c, uint32_t s, const char *name,
 /* GNU C's __attribute__((aligned(alignment))) on a variable: its least
    alignment in bytes */
 void ast_builder_symbol_align(cc::Context *c, uint32_t s, uint32_t alignment);
+/* CcAttributeFlag* added to the symbol's attributes */
+void ast_builder_symbol_attribute_flags_add(cc::Context *c, uint32_t s,
+                                            uint32_t flags);
+/* tls_model: CcTls* (0: none) set, and read */
+void ast_builder_symbol_tls_model(cc::Context *c, uint32_t s, int model);
+int ast_builder_symbol_tls_model(const cc::Context *c, uint32_t s);
 /* s is a function defined by a front end that builds its code apart (as
    VIR): its parameter symbols and the location of its definition (0: none) */
 void ast_builder_symbol_define(cc::Context *c, uint32_t s,
@@ -333,6 +351,7 @@ inline void ast_builder_symbol_define(cc::Context *c, uint32_t s)
 }
 /* s is defined as another symbol is, with the same parameters and place (a
    constructor's complete object variant built from the base one's body) */
+bool ast_builder_symbol_is_defined(cc::Context *c, uint32_t s);
 void ast_builder_symbol_define_as(cc::Context *c, uint32_t s, uint32_t like);
 /* the next definition or declaration of file scope, in order */
 void ast_builder_toplevel(cc::Context *c, uint32_t s);
@@ -416,6 +435,12 @@ inline void ast_builder_symbol_raw_data(cc::Context *c, uint32_t s,
 {
     ast_builder_symbol_raw_data(c, s, bytes, size, nullptr, 0);
 }
+
+/* the bytes of the variable or string literal the code generator's number r
+   names; false: they are not known here (a variable of zeros, an external
+   one) */
+bool ast_builder_data(const cc::Context *c, uint32_t r, cc::RawData *out);
+std::string_view ast_builder_symbol_name(const cc::Context *c, uint32_t s);
 
 /* the same string with no node: the code generator's number of the string
    (the direct C++ builder, which refers to it by number) */

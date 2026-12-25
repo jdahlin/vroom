@@ -1,4 +1,4 @@
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 /* A two-byte helper result stored where it goes: the bytes after a _Float16
    member are another member's (x86-64's
    helpers: bench/vcc-vir-x86.py runs this there). */

@@ -1,0 +1,15 @@
+indexing.rs:30:7: error: the type `[{integer}; 2]` cannot be indexed by `&str` [E0277]
+   30 |     a["x"];
+      |       ^
+indexing.rs:31:5: error: cannot index into a value of type `None_` [E0608]
+   31 |     None_[0];
+      |     ^
+indexing.rs:33:5: error: cannot borrow data in an index of `Read` as mutable [E0596]
+   33 |     r[0] = 5;
+      |     ^
+indexing.rs:35:5: error: cannot change `b`, as it is not declared as mutable [E0596]
+   35 |     b[0] = 5;
+      |     ^
+indexing.rs:37:5: error: cannot index into a value of type `Both` [E0608]
+   37 |     c["x"];
+      |     ^

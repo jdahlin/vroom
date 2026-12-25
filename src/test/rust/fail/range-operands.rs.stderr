@@ -1,0 +1,6 @@
+range-operands.rs:5:17: error: mismatched types: expected `{integer}`, found `RangeTo<{integer}>` [E0308]
+    5 |     let c = 1 + ..0;
+      |                 ^
+range-operands.rs:7:13: error: type `RangeToInclusive<{integer}>` cannot be dereferenced [E0614]
+    7 |     let e = *..=1;
+      |             ^

@@ -1,13 +1,16 @@
 # Documentation
 
-Plans, specifications, research notes and reviews. `TODO.md` is at the repository root.
+What is open is in [TODO.md](../TODO.md); the source tree is described in [src/README.md](../src/README.md).
+
 
 ## Building
-
-- [BUILDING.md](BUILDING.md): CMake presets, options, tests and CI workflows
-
+## Other
 ## Plans
-
+## Research
+## Reviews and audits
+## Specifications
+## Start here
+- [BUILDING.md](BUILDING.md): CMake presets, options, tests and CI workflows
 - [PLAN-build.md](PLAN-build.md): vbuild: a Ninja replacement that knows it is compiling
 - [PLAN-builtins.md](PLAN-builtins.md): Builtin coverage for C and C++
 - [PLAN-cxx-emit.md](PLAN-cxx-emit.md): Plan: the unit layer of the C++ front end (steps U0-U6)
@@ -37,15 +40,6 @@ Plans, specifications, research notes and reviews. `TODO.md` is at the repositor
 - [PLAN-win64.md](PLAN-win64.md): Windows x64 as a target: MinGW-w64 (`x86_64-w64-mingw32`)
 - [PLAN-x86-vir.md](PLAN-x86-vir.md): x86 intrinsics through VIR
 - [PLAN-x86.md](PLAN-x86.md): x86-64 Linux as a target: a new arch in vcc
-
-## Specifications
-
-- [SPEC-msvc-layout.md](SPEC-msvc-layout.md): Microsoft x64 class layout: initial oracle
-- [SPEC-msvc-mangling.md](SPEC-msvc-mangling.md): Microsoft x64 C++ mangling: implemented rules
-- [SPEC-vir.md](SPEC-vir.md): VIR 1.0 specification
-
-## Research
-
 - [RESEARCH-binary-size.md](RESEARCH-binary-size.md): Why vcc's Skia is larger than clang's (2026-12-01)
 - [RESEARCH-compile-server.md](RESEARCH-compile-server.md): Share frozen header layers, record every read
 - [RESEARCH-cplusplus.md](RESEARCH-cplusplus.md): Research: does vroom's architecture carry to C++, and where does it fail?
@@ -62,28 +56,80 @@ Plans, specifications, research notes and reviews. `TODO.md` is at the repositor
 - [RESEARCH-std-freestanding.md](RESEARCH-std-freestanding.md): The freestanding C++ library in vcc's own sources
 - [RESEARCH-vectors.md](RESEARCH-vectors.md): Vectors in VIR: representation, allocation, and a first loop vectorizer
 - [RESEARCH-vir.md](RESEARCH-vir.md): VIR: what LLVM IR got wrong, and what other compilers did instead
-
-## Reviews and audits
-
 - [REVIEW-cxx-codegen.md](REVIEW-cxx-codegen.md): Review: the C++ front end and code generation
 - [REVIEW-vir-lowering.md](REVIEW-vir-lowering.md): Review: VIR builder, format and arm64 lowering (2026-11-12)
+- [SPEC-msvc-layout.md](SPEC-msvc-layout.md): Microsoft x64 class layout: initial oracle
+- [SPEC-msvc-mangling.md](SPEC-msvc-mangling.md): Microsoft x64 C++ mangling: implemented rules
+- [SPEC-vir.md](SPEC-vir.md): VIR 1.0 specification
 
-## Other
-
+- [STATUS.md](STATUS.md): What vroom is and what it does today
+- [DECISIONS.md](DECISIONS.md): What the owner has decided, and what is still open
+- [PLAN-release.md](PLAN-release.md): Vcc 1.0: first release
 - [HOWTO-project-bringup.md](HOWTO-project-bringup.md): Bringing a real project up on vcc
-- [OPTIMIZATION.md](OPTIMIZATION.md): Optimization levels
-- [STANDARDS.md](STANDARDS.md): Standards vroom implements
+
+## Building and testing
+
+- [BUILDING.md](BUILDING.md): Building and testing with CMake
+- [TESTING.md](TESTING.md): Testing vroom
+- [SEP-3.md](SEP-3.md): test collection, fixtures and recorded runs in vtest
+- [PLAN-no-clang-in-tests.md](PLAN-no-clang-in-tests.md): No test runs clang
+- [PLAN-build.md](PLAN-build.md): Vbuild: a Ninja replacement that knows it is compiling
+
+## Style and quality
+
 - [STYLE.md](STYLE.md): Style: files, names, comments
+- [STYLE-sema.md](STYLE-sema.md): Style for semantic analysis
+- [PLAN-invariants.md](PLAN-invariants.md): Invariants in the structure, not in conventions
+- [PLAN-robustness.md](PLAN-robustness.md): A compiler that neither crashes nor miscompiles
+- [RESEARCH-std-freestanding.md](RESEARCH-std-freestanding.md): The C++ library in vcc's own sources
+
+## C++ front end
+
+- [PLAN-cxx-spec.md](PLAN-cxx-spec.md): C++ front end: conventions
+- [PLAN-cxx-parse.md](PLAN-cxx-parse.md): The C++ parser
+- [PLAN-sema2.md](PLAN-sema2.md): The C++ semantic rules rewritten, behind -fsema2
+- [PLAN-sema2-migration.md](PLAN-sema2-migration.md): The old analysis's behaviour ported to sema2 in bulk
+- [PLAN-sema2-constexpr.md](PLAN-sema2-constexpr.md): Sema2 constant evaluation: [expr.const]
+- [PLAN-sema2-declarations.md](PLAN-sema2-declarations.md): Split DeclarationRules by ownership
+- [PLAN-sema2-recovery.md](PLAN-sema2-recovery.md): Sema2 semantic recovery and poison propagation
+- [PLAN-spec-examples.md](PLAN-spec-examples.md): The standard's examples as a conformance suite
+- [PLAN-builtins.md](PLAN-builtins.md): Builtin coverage for C and C++
+- [PLAN-cxx-prefix.md](PLAN-cxx-prefix.md): Sharing a header prefix between C++ files
+- [PLAN-pch.md](PLAN-pch.md): Precompiled headers with clang's command line
+
+## Rust front end
+
+- [PLAN-rust.md](PLAN-rust.md): Rust front end: a first subset, then Rust's own core library (steps R0-R7)
+
+## VIR and code generation
+
+- [SPEC-vir.md](SPEC-vir.md): VIR 1.0 specification
+- [OPTIMIZATION.md](OPTIMIZATION.md): Optimization levels
+- [PLAN-vir-passes.md](PLAN-vir-passes.md): VIR's optimizer: rules for a pass, and compile time
+- [PLAN-vir-inline.md](PLAN-vir-inline.md): Inlining on VIR
+- [PLAN-vir-incremental-canon.md](PLAN-vir-incremental-canon.md): Incremental canon on VIR
+- [PLAN-vir-typed-build.md](PLAN-vir-typed-build.md): VIR built through typed interfaces: what is left
+- [PLAN-vir-alive2.md](PLAN-vir-alive2.md): VIR's passes proved with Alive2 (`virprove`, steps A0-A5)
+- [PLAN-vir-eh.md](PLAN-vir-eh.md): Exceptions in VIR and the back ends
+- [PLAN-x86-vir.md](PLAN-x86-vir.md): X86 intrinsics through VIR: what is left
+- [CODEGEN-miscompiles.md](CODEGEN-miscompiles.md): Miscompiles: what went wrong, and what structure would have prevented it
+- [PLAN-debuginfo.md](PLAN-debuginfo.md): Debug information: functions, types, variables
+
+## Windows
+
+- [PLAN-win64.md](PLAN-win64.md): Windows x64 as a target: MinGW-w64 (`x86_64-w64-mingw32`)
+- [PLAN-msvc.md](PLAN-msvc.md): Windows x64 MSVC target and self-hosting
+- [PLAN-msvc-host.md](PLAN-msvc-host.md): Building vcc with MSVC (host port)
+- [SPEC-msvc-mangling.md](SPEC-msvc-mangling.md): Microsoft x64 C++ mangling: implemented rules
+- [SPEC-msvc-layout.md](SPEC-msvc-layout.md): Microsoft x64 class layout
+
+## Standards and other compilers
+
+- [STANDARDS.md](STANDARDS.md): Standards vroom implements
 - [UPSTREAM-BUGS.md](UPSTREAM-BUGS.md): Upstream compiler bugs found
-- [builtins-demand.md](builtins-demand.md): Builtin demand
-- [compiler-onboarding-modern-comparison.md](compiler-onboarding-modern-comparison.md): Making the first hour of C feel supported
-- [compiler-onboarding.md](compiler-onboarding.md): What C beginners actually misunderstand, and what a compiler can do
 
 ## Directories
 
 - [audit/](audit/): conformance audits, by subclause
-- [diag/](diag/): `vcc --explain` pages
+- [diag/](diag/): the pages of `vcc --explain`
 - [logos/](logos/): logos
-- [optimizer-limits/](optimizer-limits/): probes of GCC and LLVM limits
-- [quality/](quality/): code quality work
-- [review/](review/): review notes

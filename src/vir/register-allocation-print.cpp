@@ -1,5 +1,5 @@
 /*
- * The allocation as text (PLAN-vir.md V4): the function as the printer writes
+ * The allocation as text: the function as the printer writes
  * it, each instruction followed by `; operand registers -> result register`,
  * edits as `; reload r1 <- v3` lines before the instruction they precede,
  * block parameters' locations on the block's line, then the edges' moves,
@@ -202,11 +202,14 @@ void alloc_print(common::Buffer *b, const vir::Unit *u, vir::Function *f,
                     vir::alloc_register_name(s1.data(), x2->dst);
                     vir::alloc_print_value_name(&d, s2.data(), sizeof(s2),
                                                 x2->value);
+                    const char *last = "";
+                    if (x2->dies)
+                        last = ", dies";
                     switch (x2->kind) {
                     case vir::VirEditReload:
                         common::buffer_format_append(
-                            &ed, "  ; reload %s <- %s (ss%u)\n", s1.data(),
-                            s2.data(), o->slot[x2->value]);
+                            &ed, "  ; reload %s <- %s (ss%u)%s\n", s1.data(),
+                            s2.data(), o->slot[x2->value], last);
                         break;
                     case vir::VirEditRematerialize:
                         common::buffer_format_append(

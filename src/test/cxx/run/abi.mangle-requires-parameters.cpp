@@ -1,7 +1,7 @@
 /* [abi:expressions] rQ, a requires-expression with local parameters in a
    requires-clause (libc++'s reverse_iterator::operator->), and an
    operator-function-id named in it (on pt) */
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 template <class T> inline constexpr bool is_pointer_v = false;
 template <class T> inline constexpr bool is_pointer_v<T *> = true;
 

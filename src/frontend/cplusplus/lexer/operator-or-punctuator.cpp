@@ -40,8 +40,7 @@ constexpr auto op_or_punc_descriptions =
  * sequence of characters that could constitute a preprocessing token"
  * ([lex.pptoken]/3.3).  Made from the table when this file is compiled: the
  * scanner runs for every operator and punctuator of a translation unit, and
- * comparing the source with all rows cost a third of a parse
- * (doc/RESEARCH-cxx-performance.md).
+ * comparing the source with all rows cost a third of a parse.
  */
 struct OpOrPuncCandidates {
     uint8_t count;

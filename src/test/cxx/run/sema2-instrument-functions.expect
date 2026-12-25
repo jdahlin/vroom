@@ -1,0 +1,16 @@
+vtest-expect exit=0
+start 1 0 0
+pieces 1 1 0
+memory 1 1 0
+implicit 4 4 0
+destroyed 4 4 0
+virtual base 2 2 0
+destroyed 4 4 0
+deleting 3 3 0
+quiet member 2 2 0
+quiet 0 0 0
+loud 1 1 0
+inlined 1 1 0
+real 2 2 0
+lambda 1 1 0
+invoker 3 3 0

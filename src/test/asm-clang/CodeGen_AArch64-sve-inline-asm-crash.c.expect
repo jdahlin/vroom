@@ -1,0 +1,6 @@
+clang: reject
+vcc: reject
+verdict: other-lines
+error: conflicting types for 'funcB1'
+reference lines: 
+our lines: 23

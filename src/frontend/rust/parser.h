@@ -1,0 +1,361 @@
+/*
+ * parser.h: the recursive descent parser of one source text
+ * (reference.items, .statements, .expressions, .patterns, .types), in
+ * parse-items.cpp, parse-expressions.cpp, parse-assignments.cpp,
+ * parse-types.cpp, parse-macros.cpp and parse-builtin-macros.cpp.
+ *
+ * The first syntax error ends the parse: fail() reports it and goes to the
+ * last token, End, at which every loop here stops.  So each function returns
+ * a node, never null, and its caller need not ask.
+ */
+#ifndef VCC_FRONTEND_RUST_PARSER_H
+#define VCC_FRONTEND_RUST_PARSER_H
+
+#include "macros.h"
+#include "port/stack-guard.h"
+
+namespace rust
+{
+
+struct Attributes {
+    bool is_default = false; /* #[default] */
+    /* the symbol of an item that is called name, null if its path makes it */
+    Name symbol_of(Name name) const
+    {
+        if (link_name || !keeps_name)
+            return link_name;
+        return name;
+    }
+    uint32_t derives = 0;
+    bool keeps_name = false;
+    Name link_name; /* what #[link_name] or #[export_name] says */
+    /* #[cfg(...)] that does not hold, #[test]: the item is not there */
+    bool is_left_out = false;
+    /* #[macro_export], #[macro_use] */
+    bool is_exported = false, keeps_macros = false;
+    /* #[macro_use(a, b)] */
+    bool names_macros = false;
+    List<Name> macros;
+    /* #[path = "..."] */
+    List<uint8_t> path;
+    Representation representation;
+    /* #[lang = "..."] or #[rustc_diagnostic_item = "..."] of core */
+    Name lang;
+    /* one that is not known, which an item that is left out may have */
+    Name unknown;
+    Location unknown_at;
+    /* #[rustc_layout_scalar_valid_range_start(1)] */
+    bool is_never_null = false;
+    bool is_promotable = false;
+    Features features = 0;
+    int constant_argument = -1;
+    bool is_test = false;
+    TestCase test;
+    uint32_t immediate_bits = 8;
+    /* #[target_feature] is there */
+    bool names_features = false;
+    Location features_at;
+};
+
+/* a function's body, read once the crate's items are: it may call a macro by
+   a path to one that is defined after it */
+struct UnreadBody {
+    Block *into = nullptr;
+    List<Token> tokens;
+    uint32_t position = 0;
+    Module *scope = nullptr;
+    const MacroRules *textual = nullptr;
+    uint32_t expansions = 0;
+    uint32_t depth = 0;
+};
+
+class Parser
+{
+    friend class FormatParser;
+    friend class FormatSpecs;
+
+  public:
+    /* the text is all of `into`'s.  includer: the parser of the file whose
+       `mod` this one is, or null */
+    Parser(Unit &crate_unit, OwnedArray<UnreadBody> &function_bodies,
+           uint32_t source_number, Module *into, const Parser *includer);
+    /* ... of a function's body */
+    Parser(Unit &crate_unit, OwnedArray<UnreadBody> &function_bodies,
+           const UnreadBody &body);
+    /* the file's items */
+    void file();
+    /* a block as `into` */
+    void function_body(Block &into);
+    /* where the files of its modules are: the directory of the file, ended by
+       a slash, and the one for its own modules', which a file m.rs has in m/
+       (reference.items.mod.outlined) */
+    const char *beside = "", *inside = "";
+
+  private:
+    /* where the parser is: in a file, or in what a macro's call became */
+    struct Stream {
+        List<Token> tokens;
+        uint32_t position = 0;
+        Token current;
+    };
+    /* a rule's side as it is read, and the variables of its matcher */
+    struct MacroNodes {
+        OwnedArray<MacroNode> nodes;
+        OwnedArray<Name> variables;
+        bool is_matcher = false;
+    };
+    struct ItemMacro {
+        Stream outside;
+        bool needs_semicolon = false;
+    };
+    /* where an item of core begins, and what had been made before it */
+    struct ItemStart {
+        Stream at;
+        uint32_t depth = 0, inner_depth = 0;
+        Module *scope = nullptr;
+        size_t functions = 0, adts = 0, traits = 0, impls = 0, constants = 0,
+               aliases = 0, lang_items = 0;
+        /* of the item around it */
+        bool may_be_refused = false;
+    };
+
+    /* ---- tokens ---- */
+    bool at(TokenKind kind) const
+    {
+        return current.kind == kind;
+    }
+    const Token &ahead(uint32_t n) const;
+    void advance();
+    bool take(TokenKind kind);
+    void expect(TokenKind kind);
+    /* the first half of `>>`, `&&`, `||`, `>=` taken as one token */
+    void split(TokenKind rest);
+    bool take_greater();
+    void fail(const char *wanted);
+    /* to the End, as after an error */
+    void stop();
+    void unsupported(const char *what);
+    Name field_name();
+    Name identifier();
+    bool at_word(const char *word) const;
+    bool at_box() const;
+
+    /* ---- items ---- */
+    Attributes attributes();
+    void refuse_unknown(const Attributes &given);
+    bool at_function() const;
+    void misplaced_test();
+    void refuse_test(const Attributes &given);
+    void represent(Representation &r);
+    void target_features(Attributes &given);
+    List<uint8_t> test_text(const char *name);
+    void written_items(const OwnedArray<uint8_t> &text, Location at);
+    void written_derives(const Adt &a, uint32_t derived,
+                         List<Token> generics_written);
+    void attribute(Attributes &given);
+    void derive_list(Attributes &given);
+    void inner_attributes(Attributes &given);
+    bool configuration();
+    void skip_attribute_arguments();
+    void item(const Attributes &given);
+    void known_item(const Attributes &given);
+    bool at_union() const;
+    TypeSyntax *named_type(Name name, Location at);
+    void skip_item();
+    bool at_item() const;
+    Visibility visibility();
+    Module *ancestor();
+    void module(Visibility visible, const Attributes &given);
+    void file_module(Module *m, const Attributes &given);
+    void name_crate(Name name, Name other);
+    void external_crate(Visibility visible, const Attributes &given);
+    void macro_crate(const Attributes &given, Name name, Location where);
+    void find_macro_crates();
+    Function *function(bool in_block);
+    void function_parameters(Function *f);
+    void self_parameter(OwnedArray<Parameter> &out);
+    void structure(Visibility visible, const Attributes &given, bool is_union);
+    void enumeration(Visibility visible, const Attributes &given);
+    void variant_fields(Variant &v);
+    void constant(Visibility visible, const Attributes &given);
+    /* without the `;`, or a where clause before it */
+    Alias *alias(bool declared_only, Visibility visible);
+    Alias *associated_alias(bool declared_only);
+    void use_declaration(Visibility visible);
+    void use_tree(Visibility visible, bool is_global,
+                  OwnedArray<PathSegment> &prefix);
+    /* what is in a trait or an impl */
+    struct Members {
+        OwnedArray<Function *> functions;
+        OwnedArray<Alias *> types;
+        OwnedArray<Constant *> constants;
+    };
+    void trait(Visibility visible, const Attributes &given);
+    void implementation();
+    void implementation_members(Impl *i, Members &out);
+    void trait_members(Trait *t, Members &out);
+    Constant *associated_constant(Function *f);
+    void function_qualifiers(Function *f);
+    bool calling_convention();
+    void external_block();
+    Generics generics();
+    /* may_be_unsized: a ?Sized among them */
+    ItemStart begin_item();
+    /* true: it is left out, and what follows it is next */
+    bool end_item(const ItemStart &start);
+    void bounds_of(TypeSyntax *t, List<Path *> &out, bool &may_be_unsized,
+                   OwnedArray<Predicate> &predicates);
+    void associated_bounds(PathSegment &s);
+    void bounds(List<Path *> &out, bool &may_be_unsized);
+    void where_clause(Generics &of);
+    void higher_ranked();
+    void element(OwnedArray<Expression *> &items);
+    void cannot_remove(Location where);
+    void captured_generics();
+
+    /* ---- types and patterns ---- */
+    TypeSyntax *type();
+    TypeSyntax *implemented_type(TypeSyntax *t);
+    Path *path(bool in_expression);
+    PathSegment segment(bool in_expression);
+    TypeSyntax *generic_argument();
+    void generic_arguments(PathSegment &s);
+    void function_arguments(PathSegment &s);
+    Pattern *pattern();
+    Pattern *pattern_alternative();
+    Pattern *pattern_path();
+    Pattern *pattern_literal();
+    void range_end(Pattern *p);
+    bool at_pattern_literal() const;
+    void field_patterns(Pattern *p, TokenKind end);
+
+    /* ---- expressions ---- */
+    Expression *make(Expression::Kind kind, Location where);
+    Expression *expression();
+    /* no `Name { }`: a condition's, a scrutinee's */
+    Expression *expression_before_block();
+    Expression *binary(uint32_t least);
+    Expression *unary();
+    Expression *postfix(Expression *e);
+    Expression *primary();
+    Expression *path_expression();
+    Expression *try_block();
+    Expression *struct_literal(Path *of);
+    /* (a, b) = e (parse-assignments.cpp) */
+    Expression *assignment(Expression *e);
+    Pattern *assigned_pattern(Expression *e, OwnedArray<Statement> &out);
+    void assigned_fields(Pattern *p, List<Expression *> operands,
+                         OwnedArray<Statement> &out);
+    Expression *parenthesized();
+    Expression *array();
+    void match_of_if(Expression &e);
+    Expression *if_expression();
+    Expression *condition();
+    Expression *loop_expression(const Token &label);
+    Expression *group();
+    Expression *match_expression();
+    Expression *block_expression();
+    Expression *jump();
+    Expression *closure();
+    /* the language's own, after its ! */
+    Expression *built_in_macro(Path *name);
+    Expression *token_macro(Name macro, TokenKind end, Expression *call);
+    Expression *concatenated(Expression *call, TokenKind end);
+    void unknown_macro(const Path &name);
+
+    /* ---- format_args! (parse-format.cpp) ---- */
+    Expression *format_arguments(Location call, bool ends_line);
+    Expression *name_expression(Name name, Location where);
+    Path *library_path(std::string_view text, Location where);
+    Expression *library_call(std::string_view path, Location where,
+                             const OwnedArray<Expression *> &arguments);
+    Expression *borrowed(Expression *e);
+    Expression *borrowed_array(const OwnedArray<Expression *> &elements,
+                               Location where);
+    Expression *number_expression(Bits value, Location where);
+    Expression *string_expression(List<uint8_t> text, Location where);
+
+    Block *block();
+    void statement(OwnedArray<Statement> &out, Expression *&tail);
+    void expression_statement(OwnedArray<Statement> &out, Expression *&tail);
+    void let_statement(OwnedArray<Statement> &out);
+    void last_is_tail(OwnedArray<Statement> &out, Expression *&tail);
+    bool is_one_primary();
+
+    /* ---- macros ---- */
+    uint32_t closing(uint32_t open) const;
+    void go_to(uint32_t place);
+    void skip_tree();
+    void macro_definition(const Attributes &given);
+    MacroRule macro_rule();
+    void macro_nodes(MacroNodes &out, uint32_t end);
+    void macro_repetition(MacroNodes &out, Location dollar);
+    bool macro_variable(MacroNodes &out, Location dollar, Name name);
+    bool begins(Fragment fragment) const;
+    bool group_begins(Fragment wanted) const;
+    void fragment(Fragment fragment);
+    List<Token> matched_tokens(Fragment kind);
+    bool match_rule(const MacroRule &rule, uint32_t end,
+                    const MatchEvent *&last);
+    bool at_macro_call() const;
+    bool at_bang(uint32_t n) const;
+    Stream here() const;
+    void go_back(const Stream &to);
+    bool expand(const MacroRules &m, const Path &name, Stream &outside);
+    void leave(const Stream &outside);
+    const MacroRules *called_macro(const Path &name);
+    Expression *macro_expression(Path *name);
+    TypeSyntax *macro_type(Path *name);
+    Pattern *macro_pattern(Path *name);
+    bool macro_statement(OwnedArray<Statement> &out, Expression *&tail);
+    bool enter_item_macro(ItemMacro &call);
+    void leave_item_macro(const ItemMacro &call);
+
+    Unit &unit;
+    OwnedArray<UnreadBody> &bodies;
+    const uint32_t source;
+    /* the module or block the current token is in */
+    Module *scope;
+    const Parser *const outer;
+    /* the crate that the $crate of the `use` being read is */
+    Module *use_crate = nullptr;
+    /* `mod m { }` around the current token */
+    uint32_t inline_modules = 0;
+    List<Token> tokens;
+    Token current;
+    uint32_t position = 0;
+    bool failed = false;
+    bool no_struct = false;
+    static constexpr uint32_t deepest_nesting = 1000;
+    uint32_t depth = 0;
+    bool is_too_deep() const
+    {
+        return depth > deepest_nesting || port::stack_guard_low();
+    }
+    uint32_t inner_depth = 0; /* of types and patterns in each other */
+    uint32_t constant_blocks = 0;
+    /* the last macro defined that is in scope here */
+    const MacroRules *textual = nullptr;
+    /* the calls this is in what they became of */
+    uint32_t expansions = 0;
+    /* the body being read is a function's of core: Block::refused */
+    Block *lenient = nullptr;
+    /* an item of core is being read: one that uses what is not supported yet
+       is left out */
+    bool may_be_refused = false, is_refused = false;
+    bool in_slice_pattern = false;
+    /* <T as Trait>::Name: A, of each Trait<Name: A> in the bounds of a T that
+       are being read */
+    OwnedArray<Predicate> *of_associated = nullptr;
+    TypeSyntax *bounded_type = nullptr;
+    /* the function whose parameters or result is being read: what an `impl A`
+       there is */
+    Function *impl_of = nullptr;
+    OwnedArray<TypeSyntax *> *opaques = nullptr;
+    /* only to find where a fragment ends: blocks and calls are passed over,
+       and nothing is defined */
+    bool matching = false;
+};
+
+} // namespace rust
+#endif

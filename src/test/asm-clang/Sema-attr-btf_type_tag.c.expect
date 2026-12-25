@@ -1,0 +1,6 @@
+clang: reject
+vcc: reject
+verdict: other-lines
+error: redefinition of 'bar2'
+reference lines: 10 11 32 37
+our lines: 37

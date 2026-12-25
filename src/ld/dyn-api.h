@@ -31,9 +31,13 @@ enum class DynRelocKind {
     JumpSlot,
     Copy,
     Irelative,
-    TpOffset /* a TLS symbol's offset from the thread pointer */
+    TpOffset, /* a TLS symbol's offset from the thread pointer */
+    DtpMod,   /* a TLS module's id */
+    DtpOff    /* a TLS symbol's offset in its module's block */
 };
 VPRIV uint32_t dyn_reloc_type(ld::Context *ctx, ld::DynRelocKind kind);
+/* a general-dynamic TLS pair of global G is filled by name (two dynamic relocations) */
+VPRIV bool tls_pair_is_symbolic(ld::Context *ctx, uint32_t g);
 /* the offset in .plt of entry INDEX (after the header), and of .plt for COUNT entries */
 VPRIV uint64_t dyn_plt_offset(ld::Context *ctx, uint32_t index);
 VPRIV uint64_t dyn_plt_size(ld::Context *ctx, uint32_t count);
@@ -43,15 +47,25 @@ VPRIV uint32_t a64_dyn_scan_reloc(ld::Context *ctx, const ld::Object *o,
                                   const ld::ElfRela *rl);
 /* PLT entries: the imported functions', then the ifuncs' */
 VPRIV uint32_t dyn_plt_count(ld::Context *ctx);
-VPRIV void a64_ifunc_assign(ld::Context *ctx);
-VPRIV void a64_ifunc_static_finish(ld::Context *ctx);
-VPRIV uint64_t a64_ifunc_plt_global(ld::Context *ctx, uint32_t g);
-VPRIV uint64_t a64_ifunc_plt_local(ld::Context *ctx, const ld::Object *o,
-                                   uint32_t symi);
+/* ifunc.cpp: ifuncs defined in the link */
+VPRIV void ifunc_reference_note(ld::Context *ctx, const ld::Object *o,
+                                uint32_t symi);
+VPRIV void ifunc_assign(ld::Context *ctx);
+VPRIV void ifunc_static_finish(ld::Context *ctx);
+VPRIV void ifunc_refuse(ld::Context *ctx);
+VPRIV uint64_t ifunc_plt_global(ld::Context *ctx, uint32_t g);
+VPRIV uint64_t ifunc_plt_local(ld::Context *ctx, const ld::Object *o,
+                               uint32_t symi);
+VPRIV void ifunc_target_set(ld::Context *ctx, const ld::Object *o,
+                            uint32_t symi, bool alloc, int64_t addend,
+                            ld::RelocationTarget *t);
+VPRIV void ifunc_slot_write(ld::Context *ctx, const ld::DynIfunc &f,
+                            uint8_t *data, uint64_t slot, ld::ElfRela *rela);
 VPRIV void a64_dyn_plt_write(ld::Context *ctx);
 VPRIV uint64_t dyn_plt_va(ld::Context *ctx, const ld::GlobalSymbol *s);
 VPRIV void drop_isec(ld::Context *ctx, uint32_t si);
 VPRIV void dyn_localize(ld::Context *ctx);
+VPRIV void dynamic_list_match(ld::Context *ctx, uint8_t *matched);
 VPRIV void dyn_after_scan(ld::Context *ctx);
 VPRIV void dyn_shdrs(ld::Context *ctx);
 VPRIV void dyn_write_gotplt(ld::Context *ctx);

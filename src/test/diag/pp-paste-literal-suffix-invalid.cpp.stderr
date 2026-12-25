@@ -1,0 +1,10 @@
+pp-paste-literal-suffix-invalid.cpp:5:17: error: pasting formed '"a"x', an invalid preprocessing token
+    5 | const char *a = PASTE("a", x);
+      |                 ^
+pp-paste-literal-suffix-invalid.cpp:6:10: error: pasting formed ''a's', an invalid preprocessing token
+    6 | char b = PASTE('a', s);
+      |          ^
+pp-paste-literal-suffix-invalid.cpp:7:17: error: pasting formed '"a""b"', an invalid preprocessing token
+    7 | const char *c = PASTE("a", "b");
+      |                 ^
+3 errors generated.

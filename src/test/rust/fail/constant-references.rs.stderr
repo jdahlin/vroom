@@ -1,0 +1,6 @@
+constant-references.rs:6:20: error: this expression as a constant's value is not supported yet
+    6 | const GONE: &u32 = dangling(1);
+      |                    ^
+constant-references.rs:7:29: error: this expression as a constant's value is not supported yet
+    7 | const WRITTEN: &mut [i32] = &mut [1, 2];
+      |                             ^
