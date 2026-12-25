@@ -94,7 +94,7 @@ set(implementation_include "codegen/opt/mulconst.cpp")
 codegen_unit_mutant(rec-mulconst-mutant rec-mulconst codegen/opt/mulconst.cpp 23 "case[ \t\r\n]+3[ \t\r\n]*:[ \t\r\n]*return[ \t\r\n]+1[ \t\r\n]*;" "case 3: return 2;")
 
 # The unit tests of src/common and src/port (src/test/common/*-test.c, C++ in a .c file): each includes the headers it
-# tests and returns the number of failed CHECKs; linked with common/fail.cpp, constant-arithmetic.cpp, digest-md5.cpp, itanium-demangle.cpp and
+# tests and returns the number of failed CHECKs; linked with common/fail.cpp, archive-reader.cpp, constant-arithmetic.cpp, digest-md5.cpp, itanium-demangle.cpp and
 # port/reserve.cpp, under ASan and UBSan unless the test says "common-test: no-sanitize" (port/reserve.h maps where the
 # sanitizers' shadow memory is), and once more under TSan when it says "common-test: threads".  They replace src/scripts/common-test.py.
 set(unit_port_files "")
@@ -110,7 +110,7 @@ foreach(source ${common_tests})
     set(sanitize "")
   endif()
   set_source_files_properties(${source} PROPERTIES LANGUAGE CXX)
-  add_executable(unit-common-${stem} EXCLUDE_FROM_ALL ${source} ${SRC}/common/fail.cpp ${SRC}/common/constant-arithmetic.cpp ${SRC}/common/digest-md5.cpp
+  add_executable(unit-common-${stem} EXCLUDE_FROM_ALL ${source} ${SRC}/common/fail.cpp ${SRC}/common/archive-reader.cpp ${SRC}/common/constant-arithmetic.cpp ${SRC}/common/digest-md5.cpp
                  ${SRC}/common/itanium-demangle.cpp ${SRC}/port/reserve.cpp ${unit_port_files})
   target_include_directories(unit-common-${stem} PRIVATE ${SRC}/include ${SRC}/include/host-${host_layer} ${SRC}/test/common)
   if(MSVC)
@@ -130,7 +130,7 @@ foreach(source ${common_tests})
   set(unit_targets ${unit_targets} unit-common-${stem})
   # one with threads runs under TSan too ("common-test: threads")
   if(text MATCHES "common-test: threads" AND NOT MSVC AND NOT VCC_SANITIZE)
-    add_executable(unit-common-${stem}-tsan EXCLUDE_FROM_ALL ${source} ${SRC}/common/fail.cpp ${SRC}/common/constant-arithmetic.cpp ${SRC}/common/digest-md5.cpp
+    add_executable(unit-common-${stem}-tsan EXCLUDE_FROM_ALL ${source} ${SRC}/common/fail.cpp ${SRC}/common/archive-reader.cpp ${SRC}/common/constant-arithmetic.cpp ${SRC}/common/digest-md5.cpp
                    ${SRC}/common/itanium-demangle.cpp ${SRC}/port/reserve.cpp ${unit_port_files})
     target_include_directories(unit-common-${stem}-tsan PRIVATE ${SRC}/include ${SRC}/include/host-${host_layer} ${SRC}/test/common)
     target_compile_options(unit-common-${stem}-tsan PRIVATE -std=gnu++23 -fno-exceptions -O1 -g -pthread

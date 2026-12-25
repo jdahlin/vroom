@@ -12,6 +12,7 @@
  */
 #ifndef VCC_PE_LINKER_INTERNAL_H
 #define VCC_PE_LINKER_INTERNAL_H
+#include "common/archive-reader.h"
 #include "common/buffer.h"
 #include "port/file.h"
 #include "port/path.h"
@@ -193,8 +194,8 @@ struct PeArchive {
     const char *path{};
     const uint8_t *data{};
     size_t size{};
-    const char *longnames{};
-    size_t longnames_size{};
+    common::ArchiveCursor
+        cursor{}; /* past the special members, with the long names */
     common::unordered_set<uint32_t> seen; /* member offsets loaded */
     struct {
         const char *name;
