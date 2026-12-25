@@ -126,10 +126,8 @@ char *judge(void *, const Instance &instance)
     for (int i = 0; i < std::ssize(lines); i++)
         if (!strncmp(lines[i], "#define ", 8) && !identity_macro(lines[i] + 8))
             actual.push_back(lines[i] + 8);
-    std::sort(&expected[0], &expected[0] + static_cast<int>(expected.size()),
-              less_text);
-    std::sort(&actual[0], &actual[0] + static_cast<int>(actual.size()),
-              less_text);
+    std::sort(expected.begin(), expected.end(), less_text);
+    std::sort(actual.begin(), actual.end(), less_text);
     common::vector<char *> problems;
     int x = 0, y = 0;
     while (x < std::ssize(expected) || y < std::ssize(actual)) {

@@ -321,7 +321,7 @@ void load_tables(Context *c)
                         static_cast<int>(ranges[static_cast<int>(r)][0] + k));
         }
         first += static_cast<int>(kind[2]);
-        std::sort(&keys[0], &keys[0] + static_cast<int>(keys.size()), less_int);
+        std::sort(keys.begin(), keys.end(), less_int);
         for (int i = 0; i < 6 && static_cast<int>(keys.size()); i++) {
             int pick = keys[i * (static_cast<int>(keys.size()) - 1) / 5];
             bool seen = false;
@@ -330,8 +330,7 @@ void load_tables(Context *c)
             if (!seen)
                 b.keys.push_back(pick);
         }
-        std::sort(&b.keys[0], &b.keys[0] + static_cast<int>(b.keys.size()),
-                  less_int);
+        std::sort(b.keys.begin(), b.keys.end(), less_int);
     }
 }
 

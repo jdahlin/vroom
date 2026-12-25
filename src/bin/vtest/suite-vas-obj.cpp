@@ -34,19 +34,19 @@ void collect_vas_obj(const Host &h, const Options &o, Collected *out)
             names.push_back(found[i]);
     }
     Collector collector;
-    for (int i = 0; i < static_cast<int>(names.size()); i++) {
-        char *path = text_format("%s/%s", dir, names[i]);
+    for (char *name : names) {
+        char *path = text_format("%s/%s", dir, name);
         const char *target = "--target=aarch64-linux-gnu";
-        if (!strncmp(names[i], "x86-", 4))
+        if (!strncmp(name, "x86-", 4))
             target = "--target=x86_64-linux-gnu";
-        if (!strncmp(names[i], "win64-", 6))
+        if (!strncmp(name, "win64-", 6))
             target = "--target=x86_64-w64-mingw32";
         char *expect = text_format("%s.object", path);
         char *debug_expect = text_format("%s.g.object", path);
         /* (a source whose object names the current directory has the -g object alone) */
         if (file_exists(expect) || !file_exists(debug_expect))
-            collector.test(names[i]).source(path).probe(
-                {.argv = {"v++", target, "-c", names[i], "-o", "@OBJECT@"},
+            collector.test(name).source(path).probe(
+                {.argv = {"v++", target, "-c", name, "-o", "@OBJECT@"},
                  .format = ProbeFormat::Assembled,
                  .output_file = "@OBJECT@",
                  .expectation = expect});
@@ -55,16 +55,16 @@ void collect_vas_obj(const Host &h, const Options &o, Collected *out)
         if (!file_exists(debug_expect))
             continue;
         Test &debug =
-            collector.test(text_format("%s -g", names[i]))
+            collector.test(text_format("%s -g", name))
                 .source(path)
                 .probe({.argv = {"v++", target, "-g",
                                  "-fdebug-compilation-dir=/vtest",
                                  "-dwarf-debug-producer", clang_producer, "-c",
-                                 names[i], "-o", "@OBJECT@"},
+                                 name, "-o", "@OBJECT@"},
                         .format = ProbeFormat::Assembled,
                         .output_file = "@OBJECT@",
                         .expectation = debug_expect});
-        if (!strcmp(names[i], "symver.s"))
+        if (!strcmp(name, "symver.s"))
             debug.xfail("TODO.md WIN6: .symver names are in the symbol table "
                         "before the -g sections' symbols (MC: after)");
     }

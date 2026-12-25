@@ -284,14 +284,15 @@ VNOINLINE static void vaddress_stack_touch()
 
 /* (the kernel answers a stack that may not grow with a SIGSEGV: ask first
    whether as much and a frame can be mapped) */
-static void vaddress_stack_prefault()
+static bool vaddress_stack_prefault()
 {
     void *room = mmap(nullptr, 2 * stack_prefault, PROT_NONE,
                       MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     if (room == MAP_FAILED)
-        common::job_fail("out of address space (ulimit -v)");
+        return false;
     munmap(room, 2 * stack_prefault);
     vaddress_stack_touch();
+    return true;
 }
 
 /* whether an untouched mapping costs something here: a limit on the address
@@ -320,13 +321,27 @@ static bool vaddress_is_debugged()
     return getenv("VCC_VMREG_CHECK") || getenv("VCC_VMREG_STATS");
 }
 
+/* the zone could not begin.  A job_fail there would leave port::once under way
+   for good, and the next job's reservation waiting for it: vaddress_reserve
+   ends the job, after the once and only for what does not fit either */
+static int vaddress_is_full;
+
+static void vaddress_full_check()
+{
+    if (std::atomic_ref(vaddress_is_full).load(std::memory_order_relaxed))
+        common::job_fail("out of address space (ulimit -v)");
+}
+
 /* the zone and its handler: installed only where they are needed */
 static void vaddress_zone_begin()
 {
     if (vaddress_is_debugged())
         return;
     vaddress_page = static_cast<size_t>(sysconf(_SC_PAGESIZE));
-    vaddress_stack_prefault();
+    if (!vaddress_stack_prefault()) {
+        std::atomic_ref(vaddress_is_full).store(1, std::memory_order_relaxed);
+        return;
+    }
 
     /* the top of user address space: the stack is just below it */
     int local = 0;
@@ -366,9 +381,9 @@ static bool vaddress_is_lazy()
    nothing on a processor */
 static void vaddress_leak_search_stop()
 {
-    static constexpr const char option[] = "--leak-check=no";
+    static constexpr auto option = std::to_array("--leak-check=no");
     std::array<uint64_t, 6> request = {
-        0x1203, std::bit_cast<uint64_t>(&option[0]), 0, 0, 0, 0};
+        0x1203, std::bit_cast<uint64_t>(option.data()), 0, 0, 0, 0};
 #if defined(__x86_64__)
     uint64_t answer = 0;
     __asm__ volatile("rolq $3, %%rdi; rolq $13, %%rdi\n\t"
@@ -475,6 +490,7 @@ void *vaddress_reserve(size_t n)
             return whole;
         /* the address space is used up: from here only what is touched */
         port::once(&vaddress_zone_once, vaddress_zone_begin);
+        vaddress_full_check();
         if (!vaddress_is_lazy())
             return nullptr;
     }

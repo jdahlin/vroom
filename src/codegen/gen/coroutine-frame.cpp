@@ -158,8 +158,8 @@ void FrameConversion::place_slots()
 {
     for (uint32_t s = 0; s < f->slot_count; s++)
         slot_places.push_back(0);
-    for (uint32_t i = 0; i < on_stack.size(); i++)
-        slot_places[on_stack[i]] = UINT64_MAX;
+    for (uint32_t s : on_stack)
+        slot_places[s] = UINT64_MAX;
     for (uint32_t s = 0; s < f->slot_count; s++)
         if (!slot_places[s])
             slot_alignment =
@@ -305,8 +305,8 @@ void FrameConversion::rebuild()
             }
             /* (a multi's parts are taken before anything else) */
             if (!leads && op != vir::Op::Proj) {
-                for (uint32_t i = 0; i < pending.size(); i++)
-                    keep(pending[i], q);
+                for (uint32_t multi : pending)
+                    keep(multi, q);
                 pending.clear();
             }
             restore_operands(b, q);

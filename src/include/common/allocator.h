@@ -22,6 +22,7 @@
 #ifndef VCC_COMMON_ALLOCATOR_H
 #define VCC_COMMON_ALLOCATOR_H
 
+#include <array>
 #include <stddef.h>
 #include <stdlib.h>
 
@@ -87,7 +88,8 @@ template <size_t Bytes, typename Next = HeapAllocator> class InlineAllocator
   public:
     static constexpr size_t inline_bytes = Bytes;
 
-    /* (own stays unset, which a defaulted one's {} would clear) */
+    // NOLINTBEGIN(cppcoreguidelines-pro-type-member-init): own stays unset, a
+    // container is made often and its first entries are written when they come
     InlineAllocator() : next()
     {
     }
@@ -97,6 +99,7 @@ template <size_t Bytes, typename Next = HeapAllocator> class InlineAllocator
     InlineAllocator(const InlineAllocator &other) : next(other.next)
     {
     }
+    // NOLINTEND(cppcoreguidelines-pro-type-member-init)
     InlineAllocator &operator=(const InlineAllocator &other)
     {
         next = other.next;
@@ -107,18 +110,18 @@ template <size_t Bytes, typename Next = HeapAllocator> class InlineAllocator
     void *allocate(size_t bytes)
     {
         if (bytes <= Bytes)
-            return own;
+            return own.data();
         return next.allocate(bytes);
     }
     void release(void *p, size_t bytes)
     {
-        if (p != own)
+        if (p != own.data())
             memory_release(next, static_cast<unsigned char *>(p), bytes);
     }
 
   private:
     Next next;
-    alignas(16) unsigned char own[Bytes];
+    alignas(16) std::array<unsigned char, Bytes> own;
 };
 
 /* whether the container's first entries are in the container itself: a move of

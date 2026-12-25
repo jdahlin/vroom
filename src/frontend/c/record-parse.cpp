@@ -269,7 +269,7 @@ VNOINLINE CC_PRIVATE void record_body_parse(cc::Context *c, uint32_t ti)
     r = &c->types.tags[ti];
     r->f = static_cast<cc::Field *>(
         cc::heap_allocate(c, (nf + 1) * sizeof(cc::Field)));
-    memcpy(r->f, &x->fs[base], nf * sizeof(cc::Field));
+    std::ranges::copy(x->fs.begin() + base, x->fs.begin() + base + nf, r->f);
     fs = r->f;
     r->nfield = nf;
     cc::tag_deprecate(c, ti, &post);
