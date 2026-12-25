@@ -553,7 +553,9 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
     e->eh_cleanup_limit = INT32_MAX;
     e->eh_function = (f->flags & vir::VirFunctionFlagEh) &&
                      e->unit->options->cfi && !CODEGEN_IS_DARWIN(c);
-    if ((f->flags & vir::VirFunctionFlagEh) && !e->eh_function)
+    /* (vtest: what a refusal does, before anything is lowered) */
+    if ((f->flags & vir::VirFunctionFlagEh) &&
+        (!e->eh_function || getenv("VCC_TEST_EXCEPTIONS_LOWERING") != nullptr))
         a64_vir_fail(&a64_vir_context, VIRBUILD_FAILURE(exceptions_lowering));
     e->case_count = 0;
     e->jump_table_count = e->jump_table_label_count = 0;
@@ -561,17 +563,6 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
     e->top_symbol = s;
     e->asm_statement_count = 0;
     e->is_variadic = (f->flags & vir::VirFunctionFlagVariadic) != 0;
-    e->vir_failure_reason = nullptr;
-    e->vir_try = true; /* efatal, eerror: back here */
-    switch (VSETJMP(e->bail_jump)) {
-    case 0:
-        break;
-    default:
-        *why = e->vir_failure_reason ? e->vir_failure_reason
-                                     : VIRBUILD_FAILURE(lowering_failed);
-        e->vir_try = false;
-        return false;
-    }
     e->result_registers = a64_vir_result_registers(f);
     /* -fstack-protector*: whether the builder's walk asked for a canary (walk_local_slot_t:
        arrays, aggregates, address-taken locals, alloca; every function under -all); its slot
@@ -652,7 +643,6 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
         if (context->allocation.callee[0] >> r & 1)
             e->callee_saved_used |= 1u << r;
     a64_function_finish(e, s);
-    e->vir_try = false;
     return true;
 }
 } // namespace codegen
