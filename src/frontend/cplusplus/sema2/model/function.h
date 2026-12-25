@@ -39,6 +39,10 @@ enum class ConstexprKind : uint8_t {
 
 /* [dcl.fct]/3: a parameter of the parameter-type-list: its type, after
    /5's adjustments, and where it is declared */
+/* [dcl.fct]/5: what a parameter was declared as, "adjusted to be" a
+   pointer */
+enum class ParameterAdjustment : uint8_t { None, Array, Function };
+
 struct Parameter {
     Type type;
     Location where;
@@ -59,6 +63,7 @@ struct Parameter {
        named through an alias template with arguments that do
        (Context::written_parameter) */
     bool written_by_alias = false;
+    ParameterAdjustment adjustment = ParameterAdjustment::None;
     /* P0847R7 (C++23's [dcl.fct]/6): `this T self`, the first of a member
        function's */
     bool explicit_object = false;

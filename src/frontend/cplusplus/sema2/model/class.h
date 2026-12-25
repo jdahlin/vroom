@@ -409,6 +409,13 @@ class Class : public Declaration
        purposes of calls: passed and returned through memory; none: its
        copy and move members were not looked at */
     Optional<bool> is_nontrivial_for_calls() const;
+    /* it has a non-trivial copy or move constructor or destructor, or no copy
+       or move constructor that is not deleted, however it is passed (none:
+       not known) */
+    Optional<bool> is_nontrivially_copied() const;
+    /* ... a non-trivial copy or move assignment operator, once
+       copies_declared() */
+    bool has_nontrivial_assignment() const;
     /* [abi:class-types]: its data size (dsize: its size less tail padding
        another class may reuse; its size when a POD for layout) */
     uint64_t data_size() const;

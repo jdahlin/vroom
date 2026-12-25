@@ -10,6 +10,7 @@
  * object of class type) is clang's [impl.clang], a later revision's.
  */
 #include "mangling.h"
+#include "object-elements.h"
 
 #include "../context/evaluation/subobject.h"
 
@@ -17,94 +18,6 @@
 
 namespace cplusplus::sema2
 {
-namespace
-{
-
-/* a subobject of a template parameter object: its values begin at
-   `first` of its pack (Variable::parameter_object()) */
-struct ValueElement {
-    Type type;
-    uint32_t first = 0;
-    bool zero = false;
-    /* a union's active member */
-    Optional<Name> designated;
-};
-
-/* the subobjects of the object of `type` whose values begin at `next`,
-   which is moved past them */
-class ValueElements
-{
-  public:
-    ValueElements(Specialization values, OwnedArray<ValueElement> &elements)
-        : values(values), elements(elements)
-    {
-    }
-    void walk(Type type, uint32_t &next)
-    {
-        if (auto array = type.as_array()) {
-            for (uint32_t i = 0; i < array->bound(); i++)
-                element(array->element(), next, none_value);
-            return;
-        }
-        if (auto vector = type.as_vector()) {
-            for (uint32_t i = 0; i < vector->lanes(); i++)
-                element(vector->element(), next, none_value);
-            return;
-        }
-        if (auto complex = type.as_complex()) {
-            element(complex->part(), next, none_value);
-            element(complex->part(), next, none_value);
-            return;
-        }
-        Class c = *type.as_class();
-        Optional<uint64_t> active;
-        if (c.key() == ClassKey::Union)
-            active = values.argument(next++).kept();
-        for (BaseClass base : c.bases())
-            element(Type::of_class(base.base), next, none_value);
-        uint64_t position = 0;
-        for (Declaration d : c.members()) {
-            auto member = d.as_data_member();
-            if (!member)
-                continue;
-            position++;
-            if (!active)
-                element(member->type(), next, none_value);
-            else if (*active == position)
-                element(member->type(), next, member->name());
-        }
-    }
-
-  private:
-    void element(Type type, uint32_t &next, Optional<Name> designated)
-    {
-        uint32_t first = next;
-        bool zero = is_zero(type, next);
-        elements.append({.type = type,
-                         .first = first,
-                         .zero = zero,
-                         .designated = designated});
-    }
-    /* every value is zero, and a union's first member the active one */
-    bool is_zero(Type type, uint32_t &next)
-    {
-        if (!is_object_value(type) && !type.as_array())
-            return values.argument_value(next++) == ConstantValue{};
-        bool zero = true;
-        if (auto c = type.as_class(); c && c->key() == ClassKey::Union)
-            zero = values.argument(next).kept() == 1;
-        OwnedArray<ValueElement> inner;
-        ValueElements(values, inner).walk(type, next);
-        for (const ValueElement &e : inner)
-            zero = zero && e.zero;
-        return zero;
-    }
-    Specialization values;
-    OwnedArray<ValueElement> &elements;
-};
-
-} // namespace
-
 /* what an address argument's pointer or reference refers to, a `referent`:
    the whole of the object or function named or a subobject of it, and
    whether it is declared of that very type */
@@ -264,9 +177,9 @@ void Mangler::object_value(Type of, Specialization values, uint32_t first)
         type(of);
     else
         type(of.unqualified());
-    OwnedArray<ValueElement> elements;
+    OwnedArray<ObjectElement> elements;
     uint32_t next = first;
-    ValueElements(values, elements).walk(of, next);
+    ObjectElements(values, elements).walk(of, next);
     uint32_t count = elements.size();
     if (auto c = of.as_class(); c && c->key() == ClassKey::Union) {
         if (values.argument(first).kept() == 1 && elements[0].zero)
@@ -276,7 +189,7 @@ void Mangler::object_value(Type of, Specialization values, uint32_t first)
             count--;
     }
     for (uint32_t i = 0; i < count; i++) {
-        const ValueElement e = elements[i];
+        const ObjectElement e = elements[i];
         if (e.designated) {
             writer.write(itanium::Terminal::DiDesignator);
             source_name(*e.designated);

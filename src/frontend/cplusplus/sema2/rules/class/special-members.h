@@ -135,6 +135,15 @@ class SpecialMemberRules
     };
     SubobjectCalls subobject_calls(Class c);
     void settle_trivial_abi(Class c, bool usable);
+    struct MicrosoftCalls {
+        /* it has a copy constructor that is not deleted */
+        bool copyable = false;
+        /* a trivial one, and a trivial destructor */
+        bool trivial = false;
+        /* a trivial one, and it fits in a register */
+        bool in_register = false;
+    };
+    MicrosoftCalls microsoft_calls(Class c);
     Checked parameters_destroyed(Function f);
     /* an object of `c` is copied and assigned as its bytes, whatever the
        argument: it declares no constructor template, copy or move member

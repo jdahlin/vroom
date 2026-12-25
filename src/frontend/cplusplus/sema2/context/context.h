@@ -323,6 +323,14 @@ class Context : public Diagnostics
     /* [dcl.fct]/5: "any parameter of type 'array of T' or of function
        type T is adjusted to be 'pointer to T'" (the element keeps its cv:
        `const int a[2]` is a `const int *`) */
+    static ParameterAdjustment adjustment_of(Type type)
+    {
+        if (type.as_array())
+            return ParameterAdjustment::Array;
+        if (type.as_function_type())
+            return ParameterAdjustment::Function;
+        return ParameterAdjustment::None;
+    }
     Type adjusted_parameter(Type type)
     {
         if (auto array = type.as_array())
@@ -339,6 +347,17 @@ class Context : public Diagnostics
             return Type::array_of(storage, element, *bound);
         return Type::array_of_unknown_bound(storage, element);
     }
+    /* [impl.clang], [msvc.function]: Microsoft's names write a parameter of a
+       function type as the program did, an array or a cv-qualified pointer,
+       which the type does not keep ([dcl.fct]/5): whether `function` was
+       written so anywhere */
+    bool written_apart(FunctionType function) const;
+    /* `type`, deduced from an expression or its decltype, has the function
+       types of the functions named in it as they were declared */
+    void keeps_written_parameters(Type type);
+    /* `built` is `pattern` substituted, or with other qualifiers */
+    void written_as(FunctionType pattern, FunctionType built);
+    void parameters_written_apart(FunctionType function);
     /* the declaration at `index` */
     Declaration declaration(DeclarationIndex index) const
     {
@@ -1240,6 +1259,7 @@ class Context : public Diagnostics
        here on; false: they were */
     bool mark_copies_declared(Class c);
     void set_class_calls(Class c, ClassCalls calls);
+    void set_copied(Class c, bool nontrivially, bool nontrivial_assignment);
     void set_plain(Class c, bool plain);
     void set_default_constructible(Class c, bool constructible);
     void mark_initializers_name_place(Class c);
@@ -1280,6 +1300,8 @@ class Context : public Diagnostics
        a block */
     struct BlockType {
         DeclarationIndex type;
+        /* its block's (block_number()) */
+        uint32_t block = 0;
         /* one of a class declared before, and one after its definition */
         bool again = false;
         bool redundant = false;
@@ -1289,6 +1311,20 @@ class Context : public Diagnostics
        declaration has one, `struct A;` too, the entity its definition's;
        `entities`: they are numbered, not their declarations */
     uint32_t local_number(Declaration local, bool entities) const;
+    /* [impl.clang]: the number that Microsoft's names give the block which
+       declares `local`, a static variable, class or enumeration: its
+       function's blocks in the order they begin, from 2 (an instantiation's
+       as its template's) */
+    uint32_t block_number(Declaration local) const;
+    /* ... a block that declares nothing is counted too */
+    void count_block()
+    {
+        blocks.last++;
+    }
+    /* [impl.clang]: the number of `local` among its function's static
+       variables, or its thread_local ones (an instantiation's as its
+       template's), which Microsoft's guard is named by */
+    uint32_t static_guard_number(Variable local) const;
     /* ... among those a symbol names, in the order they are asked for */
     /* [abi:mangle.name], [impl.clang]: the name a symbol gives `entity`: the
        binding's for the variable that holds its element */
@@ -1301,6 +1337,7 @@ class Context : public Diagnostics
     {
         local_types.append(Declaration(local).scope().function(),
                            {.type = local.index(),
+                            .block = blocks.current,
                             .again = true,
                             .redundant = local.is_defined()});
     }
@@ -1438,6 +1475,14 @@ class Context : public Diagnostics
     /* [dcl.typedef]/9: an unnamed class's or enumeration's name for
        linkage */
     void name_for_linkage(Declaration unnamed, Name name);
+    /* [impl.clang]: `name` is declared with the decl-specifier-seq
+       `declared`: an unnamed class or enumeration is named after the first
+       one in Microsoft's names, none: after no declarator */
+    void declarator_names(Type declared, Name name);
+    Optional<Name> named_after(Declaration unnamed) const;
+    /* the path of the unit's main file as it was given, once its code is
+       generated */
+    Optional<const char *> main_path;
     /* [class.derived]/2: `base` is the next direct base class of
        `derived`, of `access` ([class.access.base]/1) */
     void add_base(Class derived, Class base, MemberAccess access,
@@ -1476,6 +1521,9 @@ class Context : public Diagnostics
        braced one, gives a flexible array member elements: up to the last
        of them, when past its size; else none */
     Optional<uint64_t> flexible_extent(Type type, Expression initializer) const;
+    /* [impl.clang] Microsoft's inheritance model of a class without virtual
+       bases: multiple where an adjustment of `this` may be needed */
+    static bool multiple_inheritance_model(Class c);
     Optional<ObjectLayout>
     microsoft_member_pointer_layout(MemberPointerType member) const;
     Optional<ObjectLayout> vector_layout(VectorType vector) const;
@@ -1941,6 +1989,7 @@ class Context : public Diagnostics
     friend class ClassLayout;
     friend class MemberInitializerScope;
     friend class BlockScope;
+    friend class FunctionScope;
     friend class DeclaratorScope;
     friend class Template;
     friend class EnteredScope;
@@ -2056,6 +2105,7 @@ class Context : public Diagnostics
     /* (mutable: a cache of the order the lowering's symbols ask in) */
     mutable unordered_map<DeclarationIndex, uint32_t> unit_numbers;
     mutable uint32_t unit_numbered = 0;
+    unordered_map<DeclarationIndex, Name> declarator_named;
     /* ... how many a function has */
     mutable unordered_map<DeclarationIndex, uint32_t> numbered_in;
     mutable BlockEntities<DeclarationIndex> local_unit_numbers;
@@ -2063,7 +2113,26 @@ class Context : public Diagnostics
     BlockEntities<BlockType> local_types;
     /* [stmt.dcl]/3: the static and thread variables of blocks, in the order
        of their declarations */
-    BlockEntities<DeclarationIndex> local_statics;
+    struct LocalStatic {
+        DeclarationIndex variable;
+        uint32_t block = 0;
+    };
+    BlockEntities<LocalStatic> local_statics;
+    /* the function types with a parameter written apart (written_apart()): of
+       a type written so, or only of a declared function's */
+    enum class WrittenApart : uint8_t { Declared, Type };
+    void parameters_written(ParameterList list, Type function,
+                            WrittenApart where);
+    unordered_map<CompoundTypeIndex, WrittenApart> apart;
+    /* ... an instantiation's, the variables of its pattern they are from */
+    unordered_map<DeclarationIndex, DeclarationIndex> static_patterns;
+    /* the blocks of the function whose body is analysed: the number of the
+       last one begun and that of the innermost (block_number()) */
+    struct BlockNumbers {
+        uint32_t last = 1;
+        uint32_t current = 1;
+    };
+    BlockNumbers blocks;
     uint32_t binaries = 0;
 
   public:
@@ -2199,7 +2268,8 @@ class FunctionScope
     FunctionScope(Context &context, Type return_type, ParameterList parameters,
                   Optional<Function> function, ParameterList written)
         : returns(context.return_type), function_(context.function_),
-          current(context.current), nesting(context.nesting, {}),
+          current(context.current), blocks(context.blocks, {}),
+          nesting(context.nesting, {}),
           jumps_reported(context.jumps_reported, false),
           return_refused(context.return_refused, false),
           coroutine(context.coroutine,
@@ -2226,6 +2296,7 @@ class FunctionScope
     Restore<Optional<Type>> returns;
     Restore<Optional<Function>> function_;
     Restore<Scope> current;
+    Restore<Context::BlockNumbers> blocks;
     /* (a function's body is in no loop nor switch) */
     Restore<Context::Nesting> nesting;
     Restore<bool> jumps_reported, return_refused;
@@ -2332,15 +2403,23 @@ class BoundsCollector
     uint32_t mark;
 };
 
+/* the number of a block scope (Context::block_number()): the next one, or
+   (one that clang and MSVC do not count) that of the block around it */
+enum class BlockNumber : uint8_t { Next, Enclosing };
+
 /* [basic.scope.block]/1: while it lives, analysis is in a new block scope */
 class BlockScope
 {
   public:
-    explicit BlockScope(Context &context)
-        : current(context.current), context(context),
-          hidden(context.hidden_defaults.size())
+    explicit BlockScope(Context &context,
+                        BlockNumber number = BlockNumber::Next)
+        : current(context.current),
+          number(context.blocks.current, context.blocks.current),
+          context(context), hidden(context.hidden_defaults.size())
     {
         context.enter_block();
+        if (number == BlockNumber::Next)
+            context.blocks.current = ++context.blocks.last;
     }
     ~BlockScope()
     {
@@ -2351,6 +2430,7 @@ class BlockScope
 
   private:
     Restore<Scope> current;
+    Restore<uint32_t> number;
     Context &context;
     uint32_t hidden;
 };

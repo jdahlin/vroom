@@ -458,6 +458,8 @@ bool AllocationRules::array_cookie(Type element)
         return false;
     if (c->has_nontrivial_destructor())
         return true;
+    if (context.microsoft_layout())
+        return false;
     AllocationTypes types = allocation_types(context);
     auto usual = usual_deallocation(
         class_deallocation_functions(context, *c, Name::allocation(true, true)),

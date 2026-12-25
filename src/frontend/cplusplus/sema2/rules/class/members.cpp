@@ -307,9 +307,12 @@ void MemberRules::member_declaration(syntax::MemberSimpleDeclaration written)
                         "a declaration without declarators");
         return;
     }
-    for (SyntaxElement member : declarators)
+    for (SyntaxElement member : declarators) {
+        if (SyntaxElement id = syntax::member_declarator_id(member))
+            context.declarator_names(*type, context.name(id));
         member_declarator(member, syntax::member_requires_clause(written),
                           *type, flags);
+    }
 }
 
 void MemberRules::member_bit_field(SyntaxElement member, SyntaxElement gnu,

@@ -8,6 +8,7 @@
  *   NO-OPERAND: f: RE      no instruction's operands contain RE
  *   TEXT / NO-TEXT: f: RE  f's instructions, one "\tmnemonic\toperands" line each, do / do not match RE
  *   MATCH / NO-MATCH: f: RE   RE matches / does not match f's whole assembly text
+ *   (f in quotes when the assembly has it so: "?f@@YAXXZ")
  *   ORDER: f g h           those functions are defined in that order (others between them allowed)
  * Compiled in process (driver::job_run); expressions are regex.h's.
  */
@@ -48,15 +49,31 @@ bool word_start(char c)
            (c >= '0' && c <= '9');
 }
 
+/* the length of the name `text` starts with, 0 for none; Microsoft's C++ names
+   are in quotes, which belong to it */
+size_t name_length_at(const char *text)
+{
+    size_t n = 0;
+    if (text[0] == '"') {
+        n = 1;
+        while (text[n] && text[n] != '"' && text[n] != '\n')
+            n++;
+        if (text[n] != '"')
+            return 0;
+        return n + 1;
+    }
+    while (word_start(text[n]))
+        n++;
+    return n;
+}
+
 /* `name:` at the start of a line: the length of name, else 0 (and for a
    block's label, which is LBB1_2 on Apple's targets, .LBB1_2 elsewhere) */
 size_t label_length(const char *line)
 {
     if (!strncmp(line, "LBB", 3))
         return 0;
-    size_t n = 0;
-    while (word_start(line[n]))
-        n++;
+    size_t n = name_length_at(line);
     if (n && line[n] == ':')
         return n;
     return 0;
@@ -197,9 +214,7 @@ void line_checks(const char *text, const char *const *kinds, int kind_count,
                     memcpy(rest, line + 5 + kl, length - 5 - kl);
                     rest[length - 5 - kl] = 0;
                     char *colon = strstr(rest, ": ");
-                    size_t name_length = 0;
-                    while (word_start(rest[name_length]))
-                        name_length++;
+                    size_t name_length = name_length_at(rest);
                     if (!colon || colon != rest + name_length || !name_length)
                         problems->push_back(text_format(
                             "%s: %s: not `function: pattern`, so nothing is "

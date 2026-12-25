@@ -14,7 +14,7 @@
 #include <ranges>
 
 #include "../model/class.h"
-#include "mangling.h"
+#include "symbol-name.h"
 
 namespace cplusplus::sema2
 {
@@ -54,8 +54,8 @@ Lowering::TableHome Lowering::found_table_home(Class c)
 {
     /* [basic.link]/3: another unit's class can have the same name */
     OwnedBuffer name;
-    Mangler mangler(context, name.get());
-    mangler.type_name(c);
+    SymbolName mangler(context, name.get());
+    mangler.type_name(Type::of_class(c));
     if (unit_local(c, mangler))
         return TableHome::Unit;
     Explicitly how = Explicitly::No;
@@ -160,6 +160,9 @@ Symbol Lowering::vtable_symbol(Class c)
 {
     if (auto made = symbols_of(c).vtable)
         return *made;
+    if (itanium_alone(c.where(), "class.virtual",
+                      "a virtual table of Microsoft's ABI"))
+        return library_function("__cxa_pure_virtual");
     OwnedBuffer name;
     Mangler(context, name.get())
         .special_symbol(itanium::Terminal::TVVirtualTable, c);
@@ -233,7 +236,7 @@ Symbol Lowering::vtt_symbol(Class c)
 void Lowering::define_tables(Class c)
 {
     (void)vtable_symbol(c);
-    if (c.has_virtual_bases())
+    if (c.has_virtual_bases() && !context.microsoft_layout())
         (void)vtt_symbol(c);
 }
 
@@ -372,7 +375,8 @@ struct Lowering::PointerStores {
 void Lowering::store_vtable_pointers(Class c, Value at, Optional<Value> vtt,
                                      FunctionBuilder &b)
 {
-    if (!c.is_dynamic())
+    if (!c.is_dynamic() || itanium_alone(c.where(), "class.virtual",
+                                         "a virtual table of Microsoft's ABI"))
         return;
     VtableLayout layout({.of = c, .within = c, .at = 0, .is_virtual = false});
     OwnedArray<Class> seen;
@@ -443,6 +447,9 @@ void Lowering::store_pointers(const PointerStores &stores,
 Value Lowering::virtual_base_address(Value at, Class c, Class base,
                                      FunctionBuilder &b)
 {
+    if (itanium_alone(c.where(), "class.mi",
+                      "a virtual base class of Microsoft's ABI"))
+        return at;
     Value table = b.load({.address = at, .scalar = Scalar::Ptr, .align = 8});
     Value offset = b.load({.address = b.offset(table, vbase_entry(c, base)),
                            .scalar = Scalar::I64,
@@ -481,6 +488,9 @@ Value Lowering::direct_base_address(Value at, Class c, Class base,
    its address in the slot of the object's virtual table */
 Value Lowering::virtual_callee(Function f, Value object, FunctionBuilder &b)
 {
+    if (itanium_alone(f.where(), "class.virtual",
+                      "a virtual call by Microsoft's ABI"))
+        return b.integer(vir::Type::Ptr, 0);
     Value table =
         b.load({.address = object, .scalar = Scalar::Ptr, .align = 8});
     Value entry = b.offset(table, static_cast<int64_t>(8 * f.vtable_slot()));
@@ -513,12 +523,11 @@ Symbol Lowering::complete_destructor(Class c)
     if (auto made = symbols_of(c).complete)
         return *made;
     OwnedBuffer name;
-    Mangler mangler(context, name.get());
+    SymbolName mangler(context, name.get());
     if (declared)
-        mangler.complete_constructor_symbol(*declared);
+        mangler.structor_symbol(*declared, StructorSymbol::Complete);
     else
-        mangler.implicit_member_symbol(c,
-                                       itanium::Terminal::D1CompleteDestructor);
+        mangler.implicit_member_symbol(c, true, StructorSymbol::Complete);
     bool emitted = false;
     Symbol made =
         variant_symbol(declared, unit_local(c, mangler), name, emitted);
@@ -541,13 +550,12 @@ Symbol Lowering::deleting_destructor(Class c)
     if (auto made = symbols_of(c).deleting)
         return *made;
     OwnedBuffer name;
-    Mangler mangler(context, name.get());
+    SymbolName mangler(context, name.get());
     auto declared = c.provided_destructor();
     if (declared)
-        mangler.deleting_destructor_symbol(*declared);
+        mangler.structor_symbol(*declared, StructorSymbol::Deleting);
     else
-        mangler.implicit_member_symbol(c,
-                                       itanium::Terminal::D0DeletingDestructor);
+        mangler.implicit_member_symbol(c, true, StructorSymbol::Deleting);
     bool emitted = false;
     Symbol made =
         variant_symbol(declared, unit_local(c, mangler), name, emitted);
@@ -583,8 +591,8 @@ Symbol Lowering::thunk_symbol(const VtableComponent &entry)
     Declaration of = *entry.of;
     if (target)
         of = *target;
-    Symbol symbol =
-        variant_symbol(target, unit_local(of, mangler), name, emitted);
+    Symbol symbol = variant_symbol(
+        target, mangler.unit_local() || has_local_symbol(of), name, emitted);
     variant_visibility(symbol, target, *entry.of);
     thunks.append({.entry = entry, .symbol = symbol, .emitted = emitted});
     return symbol;
@@ -596,7 +604,7 @@ Symbol Lowering::table_thunk_symbol(Function f)
         if (made.through_table && made.entry.function == Optional<Function>(f))
             return made.symbol;
     OwnedBuffer name;
-    Mangler mangler(context, name.get());
+    SymbolName mangler(context, name.get());
     mangler.symbol(f);
     /* (a name of ours, as all of a Microsoft target's are the Itanium C++
        ABI's here: ??_9 is not made) */
@@ -640,8 +648,10 @@ void Lowering::thunk_body(const ThunkBody &body)
     Location at = entry.of->where();
     Type returns = Type::fundamental(FundamentalType::Void);
     CallShape shape{.member = true,
-                    .structor = entry.kind ==
-                                VtableComponent::Kind::CompleteDestructor};
+                    .returns_object =
+                        entry.kind ==
+                            VtableComponent::Kind::CompleteDestructor &&
+                        structor_returns_object(true)};
     if (!destructor) {
         at = entry.function->where();
         returns = entry.function->return_type();
@@ -659,7 +669,8 @@ void Lowering::thunk_body(const ThunkBody &body)
     vir::Function built{};
     FunctionBuilder b = body_builder(built, abi.signature);
     OwnedArray<Value> arguments;
-    bool aggregate = abi.has_result && abi.result.aggregate;
+    bool aggregate =
+        abi.has_result && abi.result.aggregate && !abi.result_after_object;
     if (aggregate && abi.result.passing.kind == Passing::Kind::Result)
         arguments.append(b.result_pointer());
     uint32_t object = arguments.size();
@@ -687,7 +698,9 @@ void Lowering::thunk_body(const ThunkBody &body)
         b.return_pieces(abi.result.passing, pieces.data());
     } else {
         Scalar scalar = Scalar::I32;
-        if (abi.has_result)
+        if (abi.result_after_object)
+            scalar = Scalar::Ptr;
+        else if (abi.has_result)
             scalar = abi.result.scalar;
         Value value = b.call(callee, abi.signature, arguments.data(),
                              arguments.size(), scalar, abi.has_result);
