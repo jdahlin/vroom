@@ -1,4 +1,4 @@
-/* rust-run-flags: --crate-type=lib --cfg fast --cfg feature="std" --cfg=level="2" */
+/* rust-run-flags: --crate-type=lib --edition 2021 --cfg fast --cfg feature="std" --cfg=level="2" */
 // a library needs no `main` of Rust's; this one has C's
 #[cfg(fast)]
 const FAST: &str = "fast";

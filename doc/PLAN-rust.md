@@ -429,7 +429,9 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
   without their tests, as libraries of the edition they name, with
   `--cfg 'feature="std"'` and `"alloc"`: 18 have no error (adler2, arrayvec,
   base64, bitflags, byteorder, either, equivalent, fastrand, fnv, heck, hex,
-  itoa, lexopt, percent-encoding, ryu, smallvec, strsim, textwrap).  The steps:
+  itoa, lexopt, percent-encoding, ryu, smallvec, strsim, textwrap).  Each of
+  the 18, with a small `main` added by hand, printed what it does with rustc,
+  at `-O0` and `-O2`; their own tests wait for step 3.  The steps:
   1. `--extern NAME=lib.rs`: several crates from source in one compile, each
      with its edition and its conditions (bstr, crc32fast, indexmap,
      miniz_oxide and regex wait for this).

@@ -120,7 +120,26 @@ impl Bytes {
     }
 }
 
+// an expression with an attribute, handed on by a macro (bitflags)
+macro_rules! safe {
+    ($(#[$i:ident $($a:tt)*])* { $e:expr }) => {
+        $(#[$i $($a)*])*
+        {
+            $e
+        }
+    };
+}
+struct Flag(u32);
+const FLAGS: &[Flag] = &[
+    safe!({
+        #[allow(deprecated, unused)]
+        Flag(1)
+    }),
+    safe!(#[allow(unused)] { Flag(2) }),
+];
+
 fn main() {
+    println!("{} {}", FLAGS[0].0, FLAGS[1].0);
     println!("{}", configured(0));
     let c = Custom(after);
     println!("{} {}", (c.0)(&[1, 2, 3], &1)[0], apply(same, &4));

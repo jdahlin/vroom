@@ -307,6 +307,11 @@ bool Parser::at_box() const
 Expression *Parser::unary()
 {
     Location where = current.at;
+    /* (`#[allow(..)] f()`: a condition may leave out only a whole element or
+       statement, which read their attributes themselves) */
+    if (at(TokenKind::Hash) && attributes().is_left_out && !matching)
+        unit.error(where, nullptr,
+                   "removing an expression is not supported in this position");
     if (at_box()) {
         advance();
         Expression *e = make(Expression::Kind::Box, where);

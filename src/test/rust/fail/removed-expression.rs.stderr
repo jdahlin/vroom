@@ -1,0 +1,3 @@
+removed-expression.rs:1:21: error: removing an expression is not supported in this position
+    1 | fn main() { let x = #[cfg(not(all()))] 1; }
+      |                     ^
