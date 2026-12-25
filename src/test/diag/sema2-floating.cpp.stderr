@@ -1,47 +1,128 @@
 sema2-floating.cpp:3:9: warning: implicit conversion from 'double' to 'int' changes value from 1.5 to 1 [-Wliteral-conversion]
+    3 | int a = 1.5;
+      |         ^
 sema2-floating.cpp:4:9: warning: implicit conversion from 'double' to 'int' changes value from 0.1 to 0 [-Wliteral-conversion]
+    4 | int b = 0.1;
+      |         ^
 sema2-floating.cpp:5:9: warning: implicit conversion of out of range value from 'double' to 'int' is undefined [-Wliteral-conversion]
+    5 | int c = 1e10;
+      |         ^
 sema2-floating.cpp:6:9: warning: implicit conversion from 'double' to 'int' changes value from 123456.75 to 123456 [-Wliteral-conversion]
+    6 | int d = 123456.75;
+      |         ^
 sema2-floating.cpp:7:9: warning: implicit conversion from 'double' to 'int' changes value from -2.5 to -2 [-Wliteral-conversion]
+    7 | int e = -2.5;
+      |         ^
 sema2-floating.cpp:9:11: warning: implicit conversion of out of range value from 'double' to 'short' is undefined [-Wliteral-conversion]
+    9 | short g = 70000.0;
+      |           ^
 sema2-floating.cpp:10:9: warning: implicit conversion from 'double' to 'int' changes value from 3.0E-5 to 0 [-Wliteral-conversion]
+   10 | int h = 3.0e-5;
+      |         ^
 sema2-floating.cpp:11:14: warning: implicit conversion of out of range value from 'double' to 'unsigned int' is undefined [-Wliteral-conversion]
+   11 | unsigned i = -1.5;
+      |              ^
 sema2-floating.cpp:13:9: warning: implicit conversion from 'float' to 'int' changes value from 1.5 to 1 [-Wliteral-conversion]
+   13 | int k = 1.5f;
+      |         ^
 sema2-floating.cpp:17:11: warning: implicit conversion from 'int' to 'float' changes value from 16777217 to 16777216 [-Wimplicit-const-int-float-conversion]
+   17 | float o = 16777217;
+      |           ^
 sema2-floating.cpp:18:10: warning: implicit conversion from 'double' to 'bool' changes value from 0.5 to true [-Wliteral-conversion]
+   18 | bool p = 0.5;
+      |          ^
 sema2-floating.cpp:22:21: warning: implicit conversion of out of range value from 'double' to 'const int' is undefined [-Wliteral-conversion]
+   22 | constexpr int p_a = 1e10;
+      |                     ^
 sema2-floating.cpp:22:15: error: constexpr variable 'p_a' must be initialized by a constant expression [dcl.constexpr]
+   22 | constexpr int p_a = 1e10;
+      |               ^     - value 1.0E+10 is outside the range of representable values of type 'const int'
 sema2-floating.cpp:22:21: note: value 1.0E+10 is outside the range of representable values of type 'const int'
 sema2-floating.cpp:23:18: error: constexpr variable 'p_b' must be initialized by a constant expression [dcl.constexpr]
+   23 | constexpr double p_b = 1.0 / 0.0;
+      |                  ^         - division by zero
 sema2-floating.cpp:23:28: note: division by zero
 sema2-floating.cpp:24:18: error: constexpr variable 'p_c' must be initialized by a constant expression [dcl.constexpr]
+   24 | constexpr double p_c = 0.0 / 0.0;
+      |                  ^         - division by zero
 sema2-floating.cpp:24:28: note: division by zero
 sema2-floating.cpp:27:18: error: invalid operands to binary expression ('double' and 'int') [expr.compound]
+   27 | double p_f = 1.5 % 2;
+      |                  ^
 sema2-floating.cpp:28:18: error: invalid operands to binary expression ('double' and 'int') [expr.compound]
+   28 | double p_g = 1.5 << 1;
+      |                  ^
 sema2-floating.cpp:29:14: error: invalid argument type 'double' to unary expression [expr.unary.op]
+   29 | double p_h = ~1.5;
+      |              ^
 sema2-floating.cpp:30:12: warning: implicit conversion from 'double' to 'int' changes value from 2.5 to 2 [-Wliteral-conversion]
+   30 | int p_i = (2.5);
+      |            ^
 sema2-floating.cpp:31:11: warning: implicit conversion from 'double' to 'int' changes value from -2.5 to -2 [-Wliteral-conversion]
+   31 | int p_j = -(2.5);
+      |           ^
 sema2-floating.cpp:32:11: warning: implicit conversion from 'double' to 'int' changes value from 2.5 to 2 [-Wliteral-conversion]
+   32 | int p_k = +2.5;
+      |           ^
 sema2-floating.cpp:33:20: warning: implicit conversion from 'double' to 'int' changes value from 2.5 to 2 [-Wliteral-conversion]
+   33 | int p_r() { return 2.5; }
+      |                    ^
 sema2-floating.cpp:35:18: warning: implicit conversion from 'double' to 'int' changes value from 2.5 to 2 [-Wliteral-conversion]
+   35 | void p_t() { p_s(2.5); }
+      |                  ^
 sema2-floating.cpp:36:21: warning: implicit conversion from 'double' to 'int' changes value from 2.5 to 2 [-Wliteral-conversion]
+   36 | constexpr int p_u = 2.5;
+      |                     ^
 sema2-floating.cpp:41:18: error: constexpr variable 'n_a' must be initialized by a constant expression [dcl.constexpr]
+   41 | constexpr double n_a = 1e308 * 10 - 1e308 * 10;
+      |                  ^                - floating point arithmetic produces a NaN
 sema2-floating.cpp:41:35: note: floating point arithmetic produces a NaN
 sema2-floating.cpp:43:21: warning: implicit conversion of out of range value from 'double' to 'const int' is undefined [-Wliteral-conversion]
+   43 | constexpr int n_c = -2147483649.0;
+      |                     ^
 sema2-floating.cpp:43:15: error: constexpr variable 'n_c' must be initialized by a constant expression [dcl.constexpr]
+   43 | constexpr int n_c = -2147483649.0;
+      |               ^     - value -2147483649 is outside the range of representable values of type 'const int'
 sema2-floating.cpp:43:21: note: value -2147483649 is outside the range of representable values of type 'const int'
 sema2-floating.cpp:44:26: warning: implicit conversion of out of range value from 'double' to 'const unsigned int' is undefined [-Wliteral-conversion]
+   44 | constexpr unsigned n_d = -1.0;
+      |                          ^
 sema2-floating.cpp:44:20: error: constexpr variable 'n_d' must be initialized by a constant expression [dcl.constexpr]
+   44 | constexpr unsigned n_d = -1.0;
+      |                    ^     - value -1 is outside the range of representable values of type 'const unsigned int'
 sema2-floating.cpp:44:26: note: value -1 is outside the range of representable values of type 'const unsigned int'
 sema2-floating.cpp:45:26: warning: implicit conversion from 'double' to 'unsigned int' changes value from -0.5 to 0 [-Wliteral-conversion]
+   45 | constexpr unsigned n_e = -0.5;
+      |                          ^
 sema2-floating.cpp:48:21: warning: implicit conversion of out of range value from 'float' to 'const int' is undefined [-Wliteral-conversion]
+   48 | constexpr int n_h = 1e10f;
+      |                     ^
 sema2-floating.cpp:48:15: error: constexpr variable 'n_h' must be initialized by a constant expression [dcl.constexpr]
+   48 | constexpr int n_h = 1e10f;
+      |               ^     - value 1.0E+10 is outside the range of representable values of type 'const int'
 sema2-floating.cpp:48:21: note: value 1.0E+10 is outside the range of representable values of type 'const int'
 sema2-floating.cpp:49:12: warning: implicit conversion from 'double' to 'bool' changes value from 2 to true [-Wliteral-conversion]
+   49 | bool n_i = 2.0;
+      |            ^
 sema2-floating.cpp:51:11: warning: implicit conversion from 'float' to 'int' changes value from 0.1 to 0 [-Wliteral-conversion]
+   51 | int n_k = 0.1f;
+      |           ^
 sema2-floating.cpp:53:11: warning: implicit conversion of out of range value from 'double' to 'int' is undefined [-Wliteral-conversion]
+   53 | int n_m = 1e100;
+      |           ^
 sema2-floating.cpp:54:14: warning: implicit conversion from 'long long' to 'double' changes value from 4611686018427387905 to 4611686018427387904 [-Wimplicit-const-int-float-conversion]
+   54 | double i_x = 4611686018427387905LL;
+      |              ^
 sema2-floating.cpp:55:13: warning: implicit conversion from 'int' to 'float' changes value from 123456789 to 123456792 [-Wimplicit-const-int-float-conversion]
+   55 | float i_y = 123456789;
+      |             ^
 sema2-floating.cpp:56:15: warning: implicit conversion from 'int' to 'float' changes value from 16777217 to 16777216 [-Wimplicit-const-int-float-conversion]
+   56 | float i_z = 1 + 16777216;
+      |               ^
 sema2-floating.cpp:57:13: warning: implicit conversion from 'int' to 'float' changes value from -16777217 to -16777216 [-Wimplicit-const-int-float-conversion]
+   57 | float i_w = -16777217;
+      |             ^
 sema2-floating.cpp:58:28: warning: implicit conversion from 'int' to 'float' changes value from 16777217 to 16777216 [-Wimplicit-const-int-float-conversion]
+   58 | int fi(float); int gi = fi(16777217);
+      |                            ^
+30 warnings and 10 errors generated.

@@ -1,15 +1,41 @@
 sema2-failed-static-assert-in-function.cpp:4:64: error: static assertion failed due to requirement 'sizeof(int) == 1' [dcl.pre]
+    4 | template <class T> constexpr int in_template() { static_assert(sizeof(T) == 1); return 1; }
+      |                                                                ^         - expression evaluates to '4 == 1'
+    5 | static_assert(in_template<int>() == 1);
+      |               - in instantiation of function template specialization 'in_template' requested here
 sema2-failed-static-assert-in-function.cpp:4:74: note: expression evaluates to '4 == 1'
 sema2-failed-static-assert-in-function.cpp:5:15: note: in instantiation of function template specialization 'in_template' requested here
 sema2-failed-static-assert-in-function.cpp:4:64: error: static assertion failed due to requirement 'sizeof(long) == 1' [dcl.pre]
+    4 | template <class T> constexpr int in_template() { static_assert(sizeof(T) == 1); return 1; }
+      |                                                                ^         - expression evaluates to '8 == 1'
+    5 | static_assert(in_template<int>() == 1);
+    6 | constexpr int value = in_template<long>();
+      |                       - in instantiation of function template specialization 'in_template' requested here
 sema2-failed-static-assert-in-function.cpp:4:74: note: expression evaluates to '8 == 1'
 sema2-failed-static-assert-in-function.cpp:6:23: note: in instantiation of function template specialization 'in_template' requested here
 sema2-failed-static-assert-in-function.cpp:7:72: error: 'T' does not refer to a value [expr.prim.id.unqual]
+    7 | template <class T> constexpr bool ill_formed() { static_assert(missing(T, T) == 1); return true; }
+      |                 -                                                      ^
+      |                 |
+      |                 declared here
 sema2-failed-static-assert-in-function.cpp:7:17: note: declared here
 sema2-failed-static-assert-in-function.cpp:7:75: error: 'T' does not refer to a value [expr.prim.id.unqual]
+    7 | template <class T> constexpr bool ill_formed() { static_assert(missing(T, T) == 1); return true; }
+      |                 -                                                         ^
+      |                 |
+      |                 declared here
 sema2-failed-static-assert-in-function.cpp:7:17: note: declared here
 sema2-failed-static-assert-in-function.cpp:9:39: error: static assertion failed due to requirement '1 == 2': never [dcl.pre]
+    9 | constexpr int plain() { static_assert(1 == 2, "never"); return 2; }
+      |                                       ^
 sema2-failed-static-assert-in-function.cpp:13:30: error: cannot initialize a variable of type 'int *' with an rvalue of type 'double' [dcl.init]
+   13 | constexpr int other() { int *p = 1.0; return 1; }
+      |                              ^
 sema2-failed-static-assert-in-function.cpp:14:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   13 | constexpr int other() { int *p = 1.0; return 1; }
+      |               - declared here
+   14 | static_assert(other() == 1);
+      |               ^ undefined function 'other' cannot be used in a constant expression
 sema2-failed-static-assert-in-function.cpp:14:15: note: undefined function 'other' cannot be used in a constant expression
 sema2-failed-static-assert-in-function.cpp:13:15: note: declared here
+7 errors generated.

@@ -1,11 +1,34 @@
 sema2-template-declarations.cpp:5:1: error: a template with C language linkage [temp.pre]
+    5 | template <class T> void with_c_linkage(T);
+      | ^
 sema2-template-declarations.cpp:8:38: error: default arguments cannot be added to a function template already declared [dcl.fct.default]
+    8 | template <class T> void added(T, int = 0);
+      |                                      ^
 sema2-template-declarations.cpp:9:42: error: missing default argument on parameter [dcl.fct.default]
+    9 | template <class T> void middle(T = 0, int);
+      |                                          ^
 sema2-template-declarations.cpp:10:30: error: default initialization of an object of const type 'const int' [dcl.init]
+   10 | template <class T> const int uninitialized;
+      |                              ^
 sema2-template-declarations.cpp:12:25: error: non-constexpr declaration of 'constexpr_first' follows constexpr declaration [dcl.constexpr]
+   11 | template <class T> constexpr void constexpr_first(T);
+      |                                   - previous declaration is here
+   12 | template <class T> void constexpr_first(T)
+      |                         ^
 sema2-template-declarations.cpp:11:35: note: previous declaration is here
 sema2-template-declarations.cpp:15:20: error: a template parameter pack that is not the last template parameter [temp.param]
+   15 | template <class... T, class U> struct PackFirst;
+      |                    ^
 sema2-template-declarations.cpp:16:11: error: a storage class, typedef, constexpr or inline on a template parameter [temp.param]
+   16 | template <static int N> struct Stored;
+      |           ^
 sema2-template-declarations.cpp:17:18: error: 'A' cannot be defined in a type specifier [dcl.type]
+   17 | template <struct A {} a> struct Defines;
+      |                  ^
 sema2-template-declarations.cpp:19:21: error: default template argument not permitted on a friend template [temp.param]
+   19 |     template <class T = int> friend void befriended();
+      |                     ^
 sema2-template-declarations.cpp:21:24: error: 'main' declared as a template [basic.start.main]
+   21 | template <class T> int main()
+      |                        ^
+10 errors generated.

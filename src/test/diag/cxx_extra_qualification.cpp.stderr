@@ -10,7 +10,7 @@ cxx_extra_qualification.cpp:10:13: warning: extra qualification on member 'S' [-
 cxx_extra_qualification.cpp:11:11: warning: extra qualification on member 'g' [-Wextra-qualification]
    11 |   void N::g();
       |           ^
-cxx_extra_qualification.cpp:11:11: error: a qualified declarator-id shall refer to a previously declared member of the namespace to which the qualifier refers ([dcl.meaning])
+cxx_extra_qualification.cpp:11:11: error: out-of-line declaration of 'g' does not match any declaration in namespace 'N' [dcl.meaning]
    11 |   void N::g();
       |           ^
 4 warnings and 1 error generated.

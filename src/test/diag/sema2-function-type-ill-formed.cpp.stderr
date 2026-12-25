@@ -1,4 +1,13 @@
 sema2-function-type-ill-formed.cpp:4:6: error: functions that differ only in their return type cannot be overloaded [over.load]
+    4 | void a(int (int));
+      |      ^
 sema2-function-type-ill-formed.cpp:6:6: error: functions that differ only in their return type cannot be overloaded [over.load]
+    6 | void b(int g(const int x));
+      |      ^
 sema2-function-type-ill-formed.cpp:7:15: error: a function returning an array [dcl.fct]
+    7 | void c(int g()[2]);                /* [dcl.fct]/11 */
+      |               ^
 sema2-function-type-ill-formed.cpp:8:25: error: two parameters of one name [basic.scope.declarative]
+    8 | void d(int g(int x, int x));       /* [basic.scope.declarative]/4 */
+      |                         ^
+4 errors generated.

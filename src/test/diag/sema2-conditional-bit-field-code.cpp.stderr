@@ -1,5 +1,16 @@
 sema2-conditional-bit-field-code.cpp:13:31: warning: left operand of comma operator has no effect [-Wunused-value]
+   13 | int through(bool c) { return (0, c ? s.a : s.b) = 9; }
+      |                               ^
 sema2-conditional-bit-field-code.cpp:10:26: error: cannot compile this conditional operator yet [expr.cond]
+   10 | void assigned(bool c) { (c ? s.a : s.b) = 3; }
+      |                          ^
 sema2-conditional-bit-field-code.cpp:11:26: error: cannot compile this conditional operator yet [expr.cond]
+   11 | void compound(bool c) { (c ? s.a : s.n) += 3; }
+      |                          ^
 sema2-conditional-bit-field-code.cpp:12:38: error: cannot compile this conditional operator yet [expr.cond]
+   12 | void incremented(bool c, int x) { ++(c ? x : s.a); }
+      |                                      ^
 sema2-conditional-bit-field-code.cpp:13:34: error: cannot compile this conditional operator yet [expr.cond]
+   13 | int through(bool c) { return (0, c ? s.a : s.b) = 9; }
+      |                                  ^
+1 warning and 4 errors generated.

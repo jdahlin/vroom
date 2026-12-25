@@ -1,25 +1,74 @@
 sema2-statement-attributes.cpp:6:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+    4 | constexpr int f(int b) { [[assume(b > 0)]]; [[clang::assume(b != 3)]]; __attribute__((assume(b != 4))); return b; }
+      |                                     - assumption evaluated to false
+    5 | static_assert(f(2) == 2);
+    6 | static_assert(f(0) == 0);
+      |               ^ in call to 'f(0)'
 sema2-statement-attributes.cpp:4:37: note: assumption evaluated to false
 sema2-statement-attributes.cpp:6:15: note: in call to 'f(0)'
 sema2-statement-attributes.cpp:7:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+    4 | constexpr int f(int b) { [[assume(b > 0)]]; [[clang::assume(b != 3)]]; __attribute__((assume(b != 4))); return b; }
+      |                                                               - assumption evaluated to false
+  ...
+    7 | static_assert(f(3) == 3);
+      |               ^ in call to 'f(3)'
 sema2-statement-attributes.cpp:4:63: note: assumption evaluated to false
 sema2-statement-attributes.cpp:7:15: note: in call to 'f(3)'
 sema2-statement-attributes.cpp:8:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+    4 | constexpr int f(int b) { [[assume(b > 0)]]; [[clang::assume(b != 3)]]; __attribute__((assume(b != 4))); return b; }
+      |                                                                                                - assumption evaluated to false
+  ...
+    8 | static_assert(f(4) == 4);
+      |               ^ in call to 'f(4)'
 sema2-statement-attributes.cpp:4:96: note: assumption evaluated to false
 sema2-statement-attributes.cpp:8:15: note: in call to 'f(4)'
 sema2-statement-attributes.cpp:9:26: warning: assumption is ignored because it contains (potential) side-effects [-Wassume]
+    9 | void h(int x) { [[assume(g())]]; }
+      |                          ^
 sema2-statement-attributes.cpp:10:20: error: 'assume' attribute only applies to empty statements [ext:clang_later_edition_features]
+   10 | void h1(int x) { [[assume(true)]] return; }
+      |                    ^
 sema2-statement-attributes.cpp:11:20: error: 'assume' attribute takes one argument [ext:clang_later_edition_features]
+   11 | void h4(int x) { [[assume]]; }
+      |                    ^
 sema2-statement-attributes.cpp:13:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   12 | constexpr int unknown(int *p) { [[assume(*p)]]; return 1; }
+      |                                          - dereferencing a null pointer is not allowed in a constant expression
+   13 | static_assert(unknown(nullptr));
+      |               ^
 sema2-statement-attributes.cpp:12:42: note: dereferencing a null pointer is not allowed in a constant expression
 sema2-statement-attributes.cpp:17:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   15 | template <class T> constexpr bool same_size(T v) { [[assume(v == sizeof(T))]]; return true; }
+      |                                                               - assumption evaluated to false
+   16 | static_assert(same_size(4));
+   17 | static_assert(same_size(5));
+      |               ^
 sema2-statement-attributes.cpp:15:63: note: assumption evaluated to false
 sema2-statement-attributes.cpp:19:20: error: invalid operands to binary expression ('void' and 'int') [expr.compound]
+   19 | static_assert(h(1) == 7);
+      |                    ^
 sema2-statement-attributes.cpp:20:48: warning: assumption is ignored because it contains (potential) side-effects [-Wassume]
+   20 | constexpr int ignored() { int a = 0; [[assume(a++)]]; [[assume(++a)]]; [[assume((a = 3))]]; return a; }
+      |                                                ^
 sema2-statement-attributes.cpp:20:64: warning: assumption is ignored because it contains (potential) side-effects [-Wassume]
+   20 | constexpr int ignored() { int a = 0; [[assume(a++)]]; [[assume(++a)]]; [[assume((a = 3))]]; return a; }
+      |                                                                ^
 sema2-statement-attributes.cpp:20:84: warning: assumption is ignored because it contains (potential) side-effects [-Wassume]
+   20 | constexpr int ignored() { int a = 0; [[assume(a++)]]; [[assume(++a)]]; [[assume((a = 3))]]; return a; }
+      |                                                                                    ^
 sema2-statement-attributes.cpp:23:80: error: fallthrough annotation does not directly precede switch label [dcl.attr.fallthrough]
+   23 | void lab(int x) { switch (x) { case 0: x++; [[fallthrough]]; foo: case 1: x++; [[fallthrough]]; bar: x++; case 2: goto foo; goto bar; } }
+      |                                                                                ^
 sema2-statement-attributes.cpp:24:43: error: fallthrough annotation does not directly precede switch label [dcl.attr.fallthrough]
+   24 | void a(int x) { switch (x) { case 1: x++; [[fallthrough]]; bar: x++; case 2: goto bar; } }
+      |                                           ^
 sema2-statement-attributes.cpp:25:43: error: fallthrough annotation does not directly precede switch label [dcl.attr.fallthrough]
+   25 | void b(int x) { switch (x) { case 1: x++; [[fallthrough]]; bar: x++; case 2:; } }
+      |                                           ^
 sema2-statement-attributes.cpp:27:43: error: fallthrough annotation does not directly precede switch label [dcl.attr.fallthrough]
+   27 | void d(int x) { switch (x) { case 1: x++; [[fallthrough]]; x++; case 2:; } }
+      |                                           ^
 sema2-statement-attributes.cpp:29:6: error: functions that differ only in their return type cannot be overloaded [over.load]
+   29 | void f(int x) { switch (x) { case 1: x++; bar: [[fallthrough]]; x++; case 2:; } }
+      |      ^
+4 warnings and 13 errors generated.

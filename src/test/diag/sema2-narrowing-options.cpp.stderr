@@ -1,4 +1,9 @@
 sema2-narrowing-options.cpp:9:9: warning: non-constant-expression cannot be narrowed from type 'double' to 'float' in initializer list [-Wc++11-narrowing]
+    9 | float f{d};
+      |         ^ insert an explicit cast to silence this issue
 sema2-narrowing-options.cpp:9:9: note: insert an explicit cast to silence this issue
 sema2-narrowing-options.cpp:10:7: warning: type 'double' cannot be narrowed to 'int' in initializer list [-Wc++11-narrowing]
+   10 | int i{1.5};
+      |       ^ insert an explicit cast to silence this issue
 sema2-narrowing-options.cpp:10:7: note: insert an explicit cast to silence this issue
+2 warnings generated.

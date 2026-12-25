@@ -11,6 +11,7 @@
  *         ( type-id ) cast-expression
  */
 #include "expressions.h"
+#include "lambda-escape.h"
 #include "lambda.h"
 #include "../overload/overloaded-address.h"
 #include "../template/templates.h"
@@ -420,6 +421,7 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
     }
     if (Checked complete = enumeration_complete(at, to); !complete)
         return complete.failure();
+    LambdaEscapes(context).converted(at, operand.type(), to);
     if (kinds == WrittenCast::Dynamic)
         return dynamic_cast_value(at, to, operand);
     /* [over.over]/1: the target can be "an explicit type conversion" */
@@ -451,6 +453,8 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
         if (!by_static)
             return no_cast(at, kinds, operand, to);
         if (Checked used = not_member_function(operand); !used)
+            return used.failure();
+        if (Checked used = discarded(operand); !used)
             return used.failure();
         return new (context) ConversionExpression(
             at, operand, to.unqualified(), ConversionKind::ToVoid, kinds);
@@ -521,8 +525,14 @@ Analysed<Expression> ExpressionRules::with_bounds(Optional<Expression> bounds,
 Analysed<Expression> ExpressionRules::cast_notation(CastNotation written)
 {
     auto cast = written.cast();
-    return written_cast(written, cast.type(), cast.operand(),
-                        WrittenCast::Notation);
+    auto made = written_cast(written, cast.type(), cast.operand(),
+                             WrittenCast::Notation);
+    /* [impl.clang]: to any type but cv void, and not of a macro of a system
+       header (MAP_FAILED) */
+    Location at = context.location(SyntaxElement(written));
+    if (made && !made->type().is_void() && !context.in_system_macro(at))
+        context.optional_warning(at, "old-style-cast", "use of old-style cast");
+    return made;
 }
 
 Analysed<Expression> ExpressionRules::written_cast(SyntaxElement at,
@@ -570,6 +580,25 @@ ExpressionRules::named_cast(PostfixOperation at,
     else if (keyword.is(StandardKeyword::DynamicCast))
         kinds = WrittenCast::Dynamic;
     return written_cast(at, written.type_id(), written.operand(), kinds);
+}
+
+/* [basic.def.odr]/7: a function named by a discarded-value expression, the
+   whole of it or what a conditional or a comma gives, is odr-used */
+Checked ExpressionRules::discarded(Expression e)
+{
+    if (context.in_template())
+        return done;
+    if (e.kind() == ExpressionKind::Conditional) {
+        if (Checked used = discarded(e.if_true()); !used)
+            return used;
+        return discarded(e.if_false());
+    }
+    if (e.kind() == ExpressionKind::Comma)
+        return discarded(e.right());
+    if (e.kind() == ExpressionKind::Name)
+        if (auto function = e.named().as_function())
+            return TemplateRules(context).use(*function, e.where());
+    return done;
 }
 
 /* [expr.type.conv]/2: "Otherwise, the expression is a prvalue of the
@@ -625,6 +654,26 @@ Analysed<Expression> ExpressionRules::braced_type_conversion(SyntaxElement at,
         initialization.list_initialize(*to, *clauses, false), *to);
     if (made)
         context.braced(*made, count);
+    /* (T{e} is part of a template's symbol as written) */
+    if (made && made->kind() == ExpressionKind::Dependent &&
+        made->dependent_form() == DependentForm::Initialize) {
+        Expression given = *clauses;
+        return made_dependent(context.location(at), DependentForm::Construct,
+                              static_cast<uint8_t>(DependentConstruct::Braced),
+                              CheckedSpan<const Expression>(&given, 1), *to);
+    }
+    bool scalar = to->is_arithmetic() || to->as_enumeration();
+    if (made && scalar && context.in_template() &&
+        made->kind() != ExpressionKind::Dependent) {
+        /* ([dcl.init.list]/3.8: the enumeration's is the value T(v)) */
+        if (to->as_enumeration() && count == 1 &&
+            clauses->operand(0).type().is_arithmetic() &&
+            made->kind() == ExpressionKind::Conversion)
+            return Expression(new (context) ConversionExpression(
+                made->operand(), *to, made->conversion(), WrittenCast::Braced));
+        return Expression(new (context) ConversionExpression(
+            *made, *to, ConversionKind::Identity, WrittenCast::Braced));
+    }
     return made;
 }
 

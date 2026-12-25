@@ -1,2 +1,7 @@
 sema2-recovery-attributes.cpp:4:1: error: 'clang::unsafe_buffer_usage' attribute takes no arguments [ext:gnu_attributes]
+    4 | [[clang::unsafe_buffer_usage(1)]] int first();
+      | ^
 sema2-recovery-attributes.cpp:5:1: error: 'clang::unsafe_buffer_usage' attribute takes no arguments [ext:gnu_attributes]
+    5 | [[clang::unsafe_buffer_usage(2)]] int second();
+      | ^
+2 errors generated.

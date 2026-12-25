@@ -14,6 +14,8 @@ namespace cplusplus::sema2
 struct Obstacle {
     Location at;
     const char *what = "";
+    /* a variable's initialization or destructor */
+    bool initialization = false;
 };
 
 /* into `out`: what leaving the scopes from `from` up to `outer`, a scope

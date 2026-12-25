@@ -127,6 +127,103 @@ Substitution::substituted_argument(TemplateArgument written,
     return Result(*constant);
 }
 
+Optional<Specialization> TemplateRules::alias_as_written(Specialization named,
+                                                         Location at)
+{
+    Template of = named.of();
+    auto written = of.pattern()->as_type_alias()->as_dependent_specialization();
+    if (!written)
+        return none_value;
+    Specialization pattern = context.specialization(*written);
+    Substitution substitution(context, at, of.depth(), named);
+    (void)enclose(of, substitution);
+    ScratchFrame<TemplateArgument> made(context.scratch);
+    for (TemplateArgument argument : pattern.arguments()) {
+        /* (a parameter's name alone, parenthesized or not, is its argument) */
+        if (argument.kind == TemplateArgumentKind::Expression &&
+            !argument.expansion) {
+            Expression e = context.expression(*argument.dependent);
+            while (e.kind() == ExpressionKind::Conversion && !e.is_explicit())
+                e = e.operand();
+            if (e.kind() != ExpressionKind::TemplateParameterValue) {
+                /* (not those of a type among the arguments) */
+                Restore<bool> counts(substitution.keeps_pack_counts, true);
+                auto value = substitution.expression(e);
+                if (!value)
+                    return none_value;
+                made.append(TemplateArgument::of_expression(value->type(),
+                                                            value->index()));
+                continue;
+            }
+        }
+        if (argument.expansion) {
+            auto valid =
+                substitution.expand(argument, made, ArgumentMatching::Matched);
+            if (!valid || !*valid)
+                return none_value;
+            continue;
+        }
+        auto one = substitution.substituted_argument(argument,
+                                                     ArgumentMatching::Matched);
+        if (!one || !*one)
+            return none_value;
+        made.append(**one);
+    }
+    Type whole = Specializations(context).written(pattern.of(), made.span());
+    return context.specialization(*whole.as_dependent_specialization());
+}
+
+bool TemplateRules::record_aliases(Type type, Location at)
+{
+    if (!type.is_dependent())
+        return false;
+    if (!type.as_array())
+        type = type.unqualified();
+    if (context.written_by_alias(type))
+        return true;
+    bool any = false;
+    Optional<SpecializationIndex> template_id;
+    if (auto made = type.as_transformation()) {
+        if (made->which != TypeTransformation::AliasNamed)
+            return false;
+        any = true;
+        if (auto id = alias_as_written(
+                context.specialization(
+                    *made->operand.as_dependent_specialization()),
+                at))
+            template_id = id->index();
+    } else if (auto pointer = type.as_pointer()) {
+        any = record_aliases(pointer->pointee(), at);
+    } else if (auto reference = type.as_reference()) {
+        any = record_aliases(reference->referred(), at);
+    } else if (auto array = type.as_array()) {
+        any = record_aliases(array->element(), at);
+    } else if (auto member = type.as_member_pointer()) {
+        any = record_aliases(member->class_type(), at);
+        any = record_aliases(member->member_type(), at) || any;
+    } else if (auto function = type.as_function_type()) {
+        any = record_aliases(function->return_type(), at);
+        for (Type parameter : function->parameter_types())
+            any = record_aliases(parameter, at) || any;
+    } else if (auto listed = type.as_dependent_specialization()) {
+        for (TemplateArgument argument :
+             context.specialization(*listed).arguments())
+            if (argument.kind == TemplateArgumentKind::Type)
+                any = record_aliases(context.bound_type(argument.type), at) ||
+                      any;
+        template_id = listed;
+    }
+    if (!any)
+        return false;
+    auto plain = Substitution(context, at).type(type);
+    if (!plain || !*plain)
+        return false;
+    context.types_by_alias.append({.written = type.stored(),
+                                   .plain = (*plain)->stored(),
+                                   .template_id = template_id});
+    return true;
+}
+
 Analysed<bool> Substitution::each_argument(Specialization of, uint32_t from,
                                            ArgumentMatching matching,
                                            ScratchFrame<TemplateArgument> &made)

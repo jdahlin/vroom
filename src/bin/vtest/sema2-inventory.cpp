@@ -14,7 +14,7 @@ namespace vtest_suite
 namespace
 {
 
-constexpr const char *refusal_text = "-fsema2 does not analyse ";
+constexpr const char *refusal_text = "vcc does not analyse ";
 constexpr std::array<const char *, 6> status_names = {
     "not-run",  "analysed",   "refused",
     "rejected", "not-parsed", "internal-failure"};

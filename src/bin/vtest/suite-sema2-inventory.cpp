@@ -20,15 +20,15 @@ namespace
    spelling; CHECKOUT is the checkout */
 constexpr const char *first_unit =
     "In file included from a.cpp:1:\n"
-    "suite.h:3:5: error: -fsema2 does not analyse this yet [temp.dep]\n"
-    "CHECKOUT/t/a.cpp:7:9: error: -fsema2 does not analyse an [x] yet "
+    "suite.h:3:5: error: vcc does not analyse this yet [temp.dep]\n"
+    "CHECKOUT/t/a.cpp:7:9: error: vcc does not analyse an [x] yet "
     "[expr.new]\n"
     "CHECKOUT/t/a.cpp:8:1: error: use of undeclared identifier 'y'\n";
 constexpr const char *second_unit =
-    "../vtest/./suite.h:3:5: error: -fsema2 does not analyse this yet "
+    "../vtest/./suite.h:3:5: error: vcc does not analyse this yet "
     "[temp.dep]\n";
 constexpr const char *line_marker_unit =
-    "no/such.cpp:2:1: error: -fsema2 does not analyse this yet [temp.dep]\n";
+    "no/such.cpp:2:1: error: vcc does not analyse this yet [temp.dep]\n";
 
 const char *checkout = nullptr;
 
@@ -113,7 +113,7 @@ char *ranks()
 char *keeps_internal_failures()
 {
     const char *text =
-        "a.cpp:1:1: error: -fsema2 does not analyse this yet [temp.dep]\n";
+        "a.cpp:1:1: error: vcc does not analyse this yet [temp.dep]\n";
     if (unit_status(139, text, true) != UnitStatus::Internal)
         return text_dup("a signal after a refusal is not an internal failure");
     if (unit_status(1, "x: error: y (compiling a.cpp)\n", true) !=

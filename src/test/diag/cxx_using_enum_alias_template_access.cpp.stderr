@@ -1,10 +1,22 @@
-cxx_using_enum_alias_template_access.cpp:39:15: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
+cxx_using_enum_alias_template_access.cpp:39:15: error: 'A' is a private member of 'X' [class.access]
    39 | using enum X::A<E>;
       |               ^
-cxx_using_enum_alias_template_access.cpp:40:15: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
+cxx_using_enum_alias_template_access.cpp:9:30: note: implicitly declared private here
+    9 |     template <class T> using A = T;
+      |                              ^
+cxx_using_enum_alias_template_access.cpp:40:15: error: 'P' is a private member of 'B' [class.access]
    40 | using enum D::P<E>;
       |               ^
-cxx_using_enum_alias_template_access.cpp:43:19: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
+cxx_using_enum_alias_template_access.cpp:22:11: note: constrained by private inheritance here
+   22 | class D : B {
+      |           ^
+cxx_using_enum_alias_template_access.cpp:20:30: note: member is declared here
+   20 |     template <class T> using P = T;
+      |                              ^
+cxx_using_enum_alias_template_access.cpp:43:19: error: 'A' is a private member of 'X' [class.access]
    43 |     using enum X::A<E>;
       |                   ^
+cxx_using_enum_alias_template_access.cpp:9:30: note: implicitly declared private here
+    9 |     template <class T> using A = T;
+      |                              ^
 3 errors generated.

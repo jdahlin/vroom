@@ -2,8 +2,6 @@
    registers: an unwind edge carries no moves, so each is where every invoke left it
    ([except.handle]/8: the handler runs with the objects as they are). */
 //% flags -fexceptions
-/* cxx-run-symbols-differ: vcc names its LSDA and personality reference with
-   local labels, clang -O0 with symbols (GCC_except_table, DW.ref.__gxx_personality_v0) */
 extern "C" int printf(const char *, ...);
 struct T { int v; T(int v) : v(v) { if (v == 100) throw 1; } ~T() { printf("D%d\n", v); } };
 __attribute__((noinline)) int f(int x) { if (x == 1000) throw 2; return x + 1; }

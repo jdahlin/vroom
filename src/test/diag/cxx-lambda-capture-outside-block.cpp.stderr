@@ -1,0 +1,10 @@
+cxx-lambda-capture-outside-block.cpp:3:16: error: 'g' cannot be captured because it does not have automatic storage duration [expr.prim.lambda.capture]
+    3 | auto simple = [g] { return g; };
+      |                ^
+cxx-lambda-capture-outside-block.cpp:4:19: error: non-local lambda expression cannot have a capture-default [expr.prim.lambda.capture]
+    4 | auto defaulted = [=] { return 1; };
+      |                   ^
+cxx-lambda-capture-outside-block.cpp:5:49: error: 'g' cannot be captured because it does not have automatic storage duration [expr.prim.lambda.capture]
+    5 | template <class T> concept C = requires(T t) { [g] {}; };
+      |                                                 ^
+3 errors generated.

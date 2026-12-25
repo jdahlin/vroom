@@ -1,8 +1,26 @@
 sema2-base-classes-ill-formed.cpp:8:13: error: base class has incomplete type [class.derived]
+    8 | struct D1 : Incomplete {};
+      |             ^
 sema2-base-classes-ill-formed.cpp:9:16: error: base class 'A' specified more than once as a direct base class [class.mi]
+    9 | struct D2 : A, A {};
+      |                ^
 sema2-base-classes-ill-formed.cpp:10:13: error: unions cannot be base classes [class.union]
+   10 | struct D3 : U {};
+      |             ^
 sema2-base-classes-ill-formed.cpp:11:7: error: unions cannot have base classes [class.union]
+   11 | union D4 : A {};
+      |       ^
 sema2-base-classes-ill-formed.cpp:12:13: error: expected class name [class.derived]
+   12 | struct D5 : not_a_class {};
+      |             ^
 sema2-base-classes-ill-formed.cpp:16:34: error: member 'm' found in multiple base classes of different types [class.member.lookup]
+   13 | struct L { int m; };
+      |                - member found by ambiguous name lookup
+   14 | struct R { int m; };
+      |                - member found by ambiguous name lookup
+   15 | struct Both : L, R {};
+   16 | int ambiguous(Both b) { return b.m; }
+      |                                  ^
 sema2-base-classes-ill-formed.cpp:13:16: note: member found by ambiguous name lookup
 sema2-base-classes-ill-formed.cpp:14:16: note: member found by ambiguous name lookup
+6 errors generated.

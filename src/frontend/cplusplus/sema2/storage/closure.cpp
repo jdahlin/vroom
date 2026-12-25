@@ -104,19 +104,46 @@ Optional<Closure> Closure::previous() const
     return handle<Closure>(*home, home->closures[at].previous);
 }
 
+bool Closure::is_unit_local() const
+{
+    return home->closures[at].unit_local;
+}
+
 Optional<uint32_t> Closure::element() const
 {
     return home->closures[at].element;
 }
 
-Optional<Specialization> Closure::arguments() const
+Optional<ClosureLevelIndex> Closure::first_level() const
 {
-    return handle<Specialization>(*home, home->closures[at].arguments);
+    return home->closures[at].levels;
 }
 
-uint16_t Closure::depth() const
+Optional<ClosureLevelIndex> Closure::next_level(ClosureLevelIndex which) const
 {
-    return home->closures[at].depth;
+    return home->closure_levels[which].next;
+}
+
+Specialization Closure::arguments(ClosureLevelIndex which) const
+{
+    return {*home, home->closure_levels[which].arguments};
+}
+
+uint16_t Closure::depth(ClosureLevelIndex which) const
+{
+    return home->closure_levels[which].depth;
+}
+
+bool Closure::is_known() const
+{
+    return home->closures[at].pattern_levels == 0u;
+}
+
+uint32_t Closure::pattern_levels() const
+{
+    if (auto left = home->closures[at].pattern_levels)
+        return *left;
+    return first_levels(Declaration(type()).scope().template_levels());
 }
 
 Optional<Closure> Closure::pattern() const

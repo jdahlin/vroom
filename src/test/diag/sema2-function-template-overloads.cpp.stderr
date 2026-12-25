@@ -1,5 +1,16 @@
 sema2-function-template-overloads.cpp:6:24: error: redefinition of 'f' [basic.def.odr]
+    5 | template <class T> int f(T) { return 1; }
+      |                        - previous definition is here
+    6 | template <class U> int f(U) { return 2; }
+      |                        ^
 sema2-function-template-overloads.cpp:5:24: note: previous definition is here
 sema2-function-template-overloads.cpp:9:9: error: call to 'g' is ambiguous [over.match.best]
+    7 | template <class T> int g(T, int) { return 1; }
+      |                        - candidate function [with T = int]
+    8 | template <class T> int g(int, T) { return 2; }
+      |                        - candidate function [with T = int]
+    9 | int x = g(1, 1);
+      |         ^
 sema2-function-template-overloads.cpp:7:24: note: candidate function [with T = int]
 sema2-function-template-overloads.cpp:8:24: note: candidate function [with T = int]
+2 errors generated.

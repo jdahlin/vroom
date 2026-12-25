@@ -2,7 +2,6 @@
 // exception still destroys the returned object ([except.ctor]/2)
 //% flags -fexceptions
 //% flags -fvir-cxx=only
-/* cxx-run-symbols-differ: the direct builder names its LSDA and personality reference differently */
 static int result_destroyed;
 struct R {
     int n = 0;

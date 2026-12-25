@@ -6,13 +6,13 @@ _ZN12hidden_names5ClassD0Ev weak comdat hidden
 _ZN12hidden_names5ClassD2Ev weak comdat hidden
 _ZN12hidden_names8functionEv global hidden
 _ZN6FamilyIcE11plain_laterEv weak comdat
-_ZN6FamilyIcE12inline_laterEv weak comdat hidden
-_ZN6FamilyIcE6insideEv weak comdat hidden
+_ZN6FamilyIcE12inline_laterEv weak comdat
+_ZN6FamilyIcE6insideEv weak comdat
 _ZN6FamilyIiE11plain_laterEv weak comdat
 _ZN6FamilyIiE12inline_laterEv weak comdat hidden
 _ZN6FamilyIiE6insideEv weak comdat hidden
 _ZN7Members11plain_laterIiEEiT_ weak comdat
-_ZN7Members12inline_laterIiEEiT_ weak comdat
+_ZN7Members12inline_laterIiEEiT_ weak comdat hidden
 _ZN7Members6insideEv weak comdat hidden
 _ZN7Members7outsideEv global
 _ZNK5outer12InstantiatedIiE3getEv weak comdat

@@ -175,6 +175,11 @@ pp::DiagRecord *diag_record_text_begin(pp::Context *p, int level, uint32_t loc,
     return d;
 }
 
+void diag_record_promoted_set(pp::DiagRecord *d)
+{
+    d->werror = true;
+}
+
 void diag_fatal_returns(pp::Context *p)
 {
     p->diagnostic_fatal_returns = true;

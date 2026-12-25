@@ -1,4 +1,14 @@
 sema2-class-type-ill-formed.cpp:5:3: error: variable has incomplete type 'A' [basic.def]
+    5 | A a;            /* [basic.def]/5: incomplete */
+      |   ^
 sema2-class-type-ill-formed.cpp:7:7: error: field has incomplete type 'B' [class.mem]
+    7 |     B b;        /* [class.mem]/15: incomplete until its } */
+      |       ^
 sema2-class-type-ill-formed.cpp:9:1: error: use of 'A' with tag type that does not match previous declaration [dcl.type.elab]
+    4 | struct A;
+      |        - previous use is here
+  ...
+    9 | union A u;      /* [dcl.type.elab]/3 */
+      | ^
 sema2-class-type-ill-formed.cpp:4:8: note: previous use is here
+3 errors generated.

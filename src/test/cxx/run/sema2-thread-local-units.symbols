@@ -9,11 +9,11 @@ _ZN1DD2Ev global
 _ZN1M1mE global
 _ZN1M2imE weak comdat
 _ZTH3dyn global
-_ZTH3inl weak comdat
+_ZTH3inl weak
 _ZTH3obj global
 _ZTH3ref global
 _ZTHN1M1mE global
-_ZTHN1M2imE weak comdat
+_ZTHN1M2imE weak
 _ZTW2ci weak comdat hidden
 _ZTW3dyn weak comdat hidden
 _ZTW3inl weak comdat hidden

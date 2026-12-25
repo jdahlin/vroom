@@ -1,8 +1,25 @@
 sema2-friends-ill-formed.cpp:7:16: error: friends can only be classes or functions [class.friend]
+    7 |     friend int data;
+      |                ^
 sema2-friends-ill-formed.cpp:8:12: error: 'virtual' is invalid in friend declarations [class.friend]
+    8 |     friend virtual void v();
+      |            ^
 sema2-friends-ill-formed.cpp:9:12: error: 'static' is invalid in friend declarations [class.friend]
+    9 |     friend static void s();
+      |            ^
 sema2-friends-ill-formed.cpp:14:16: error: functions that differ only in their return type cannot be overloaded [over.load]
+   13 |     friend void f();
+      |                 - previous declaration is here
+   14 |     friend int f();
+      |                ^
 sema2-friends-ill-formed.cpp:13:17: note: previous declaration is here
 sema2-friends-ill-formed.cpp:22:5: error: use of undeclared identifier 'nothing' [basic.lookup.unqual]
+   22 |     nothing();
+      |     ^
 sema2-friends-ill-formed.cpp:32:42: error: 'key' is a private member of 'Locked' [class.access]
+   32 | int stranger(const Locked &l) { return l.key; }
+      |                                          ^
 sema2-friends-ill-formed.cpp:25:9: note: implicitly declared private here
+   25 |     int key = 1;
+      |         ^
+6 errors generated.

@@ -154139,8 +154139,8 @@
 33:20	32:26	32:26	32:26
 35:9	32:14
 35:12	32:18
-40:30	40:18
-40:32	38:9
+40:37	40:18
+40:39	38:9
 @	src/test/cxx/sema/gram/temp.over.link-equivalent-structure.cpp	-std=c++20
 @	src/test/cxx/sema/gram/temp.over.link-lambda-in-noexcept-operator.cpp	-std=c++20
 @	src/test/cxx/sema/gram/temp.over.link-lambda-in-noexcept.cpp	-std=c++20

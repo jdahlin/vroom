@@ -46,11 +46,12 @@ Optional<Declaration> Substitution::renamed(Declaration from) const
     for (uint32_t i = bindings.size(); i > 0; i--)
         if (bindings[i - 1].from == from)
             return bindings[i - 1].to;
-    if (!element)
-        return none_value;
     /* [temp.variadic]/3: a function parameter pack's element */
     auto pack = variables_of(from);
-    if (!pack || *element >= pack->count)
+    if (pack && !element && pack->count == 1 &&
+        names_pack(pack_variables[pack->first]))
+        return pack_variables[pack->first];
+    if (!pack || !element || *element >= pack->count)
         return none_value;
     return pack_variables[pack->first + *element];
 }

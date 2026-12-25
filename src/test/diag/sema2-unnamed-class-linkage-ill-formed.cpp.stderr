@@ -1,12 +1,37 @@
 sema2-unnamed-class-linkage-ill-formed.cpp:4:29: error: static data member 'x' not allowed in anonymous struct [class.static.data]
+    4 | typedef struct { static int x; } T;
+      |                             ^
 sema2-unnamed-class-linkage-ill-formed.cpp:5:32: error: static data member 'q' not allowed in anonymous struct [class.static.data]
+    5 | struct N { struct { static int q; } m; };
+      |                                ^
 sema2-unnamed-class-linkage-ill-formed.cpp:6:32: error: static data member 'k' not allowed in anonymous struct [class.static.data]
+    6 | struct { struct K { static int k; }; } outer;
+      |                                ^
 sema2-unnamed-class-linkage-ill-formed.cpp:9:9: error: unsupported: anonymous type given name for linkage purposes by typedef declaration after its linkage was computed; add a tag name here to establish linkage prior to definition [dcl.typedef]
+    9 | typedef struct { enum X {}; int arr[&f<X> ? 1 : 2]; } Late;
+      |         ^
 sema2-unnamed-class-linkage-ill-formed.cpp:10:9: error: anonymous non-C-compatible type given name for linkage purposes by typedef declaration after its linkage was computed; add a tag name here to establish linkage prior to definition [dcl.typedef]
+   10 | typedef struct { void test() { take(this); } } Methods;
+      |         ^
 sema2-unnamed-class-linkage-ill-formed.cpp:29:5: error: the type of object expression ('int') does not match the type being destroyed ('float') in pseudo-destructor expression [expr.prim.id.dtor]
+   29 |     p->A::F::~I();
+      |     ^
 sema2-unnamed-class-linkage-ill-formed.cpp:30:5: error: the type of object expression ('int') does not match the type being destroyed ('float') in pseudo-destructor expression [expr.prim.id.dtor]
+   30 |     p->M::I::~F();
+      |     ^
 sema2-unnamed-class-linkage-ill-formed.cpp:31:5: error: 'M' does not refer to a type name in pseudo-destructor expression; expected the name of type 'int' [expr.prim.id.dtor]
+   31 |     p->M::~I();
+      |     ^
 sema2-unnamed-class-linkage-ill-formed.cpp:32:12: error: no member named '~B' in namespace 'M' [basic.lookup.qual]
+   32 |     b->M::~B();
+      |            ^
 sema2-unnamed-class-linkage-ill-formed.cpp:50:19: error: 'alignas' attribute only applies to variables, data members and tag types [dcl.align]
+   50 | typedef int Wrong alignas(4);
+      |                   ^
 sema2-unnamed-class-linkage-ill-formed.cpp:51:15: error: nullability specifier '_Nonnull' cannot be applied to non-pointer type 'void' [ext:clang_nullability]
+   51 | struct Null { _Nonnull Null(); };
+      |               ^
 sema2-unnamed-class-linkage-ill-formed.cpp:66:40: error: only special member functions and comparison operators may be defaulted [dcl.fct.def.default]
+   66 | struct Postfix { int operator++(int) = default; };
+      |                                        ^
+12 errors generated.

@@ -18,4 +18,5 @@ _ZTIP1E weak comdat
 _ZTS1E weak comdat
 _ZTS1F weak comdat
 _ZTSP1E weak comdat
+__clang_call_terminate weak comdat hidden
 main global

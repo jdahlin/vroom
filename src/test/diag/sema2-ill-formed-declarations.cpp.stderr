@@ -1,76 +1,4 @@
 vcc: note: -fsema2: analysed what parsed, after syntax errors
-sema2-ill-formed-declarations.cpp:8:4: error: expected the class name after '~' to name the enclosing class [class.dtor]
-sema2-ill-formed-declarations.cpp:14:4: error: expected the class name after '~' to name a destructor [class.dtor]
-sema2-ill-formed-declarations.cpp:19:23: error: expected the class name after '~' to name the enclosing class [class.dtor]
-sema2-ill-formed-declarations.cpp:24:20: error: definition or redeclaration of 'Af' not allowed inside a function [dcl.meaning]
-sema2-ill-formed-declarations.cpp:29:19: error: definition or redeclaration of 'v' not allowed inside a function [dcl.meaning]
-sema2-ill-formed-declarations.cpp:34:14: error: typedef declarator cannot be qualified [dcl.typedef]
-sema2-ill-formed-declarations.cpp:39:13: error: typedef declarator cannot be qualified [dcl.typedef]
-sema2-ill-formed-declarations.cpp:44:13: error: typedef declarator cannot be qualified [dcl.typedef]
-sema2-ill-formed-declarations.cpp:48:23: error: class cannot be marked constexpr [dcl.constexpr]
-sema2-ill-formed-declarations.cpp:49:1: error: class cannot be marked constexpr [dcl.constexpr]
-sema2-ill-formed-declarations.cpp:50:1: error: enum cannot be marked constexpr [dcl.constexpr]
-sema2-ill-formed-declarations.cpp:51:13: error: class cannot be marked constexpr [dcl.constexpr]
-sema2-ill-formed-declarations.cpp:52:12: error: enum cannot be marked constexpr [dcl.constexpr]
-sema2-ill-formed-declarations.cpp:53:1: error: constexpr can only be used in variable and function declarations [dcl.constexpr]
-sema2-ill-formed-declarations.cpp:54:1: error: struct cannot be marked constexpr [dcl.constexpr]
-sema2-ill-formed-declarations.cpp:59:18: error: cannot specify any part of a return type in the declaration of a conversion function; put the complete type after 'operator' [class.conv.fct]
-sema2-ill-formed-declarations.cpp:60:16: error: conversion function cannot have a return type [class.conv.fct]
-sema2-ill-formed-declarations.cpp:61:19: error: conversion function must be a non-static member function [class.conv.fct]
-sema2-ill-formed-declarations.cpp:65:32: error: missing 'typename' prior to dependent type name 'type-parameter-0-0::type' [temp.res]
-sema2-ill-formed-declarations.cpp:74:6: error: expected function body after function declarator [dcl.fct]
-sema2-ill-formed-declarations.cpp:78:6: error: expected ';' after top level declarator [dcl.fct]
-sema2-ill-formed-declarations.cpp:83:12: error: explicit specialization cannot have a storage class [-Werror,-Wexplicit-specialization-storage-class]
-sema2-ill-formed-declarations.cpp:88:12: error: explicit specialization cannot have a storage class [-Werror,-Wexplicit-specialization-storage-class]
-sema2-ill-formed-declarations.cpp:93:24: error: function template partial specialization is not allowed [temp.class.spec]
-sema2-ill-formed-declarations.cpp:99:24: error: function template partial specialization is not allowed [temp.class.spec]
-sema2-ill-formed-declarations.cpp:104:16: error: template parameter has a different kind in template redeclaration [temp.over.link]
-sema2-ill-formed-declarations.cpp:103:14: note: previous template declaration is here
-sema2-ill-formed-declarations.cpp:109:14: error: explicit instantiation of 'missing_args' must specify a template argument list [temp.explicit]
-sema2-ill-formed-declarations.cpp:108:23: note: explicit instantiation refers here
-sema2-ill-formed-declarations.cpp:114:5: error: template specialization requires 'template<>' [temp.expl.spec]
-sema2-ill-formed-declarations.cpp:119:14: error: too many template arguments for template 'a' [temp.arg]
-sema2-ill-formed-declarations.cpp:124:6: error: enumeration previously declared as scoped [dcl.enum]
-sema2-ill-formed-declarations.cpp:123:12: note: previous declaration is here
-sema2-ill-formed-declarations.cpp:133:5: error: incomplete type 'n25::A' named in nested name specifier [dcl.meaning]
-sema2-ill-formed-declarations.cpp:138:8: error: redefinition as a different kind of entity [basic.scope.declarative]
-sema2-ill-formed-declarations.cpp:143:11: error: no struct named 'S' in 'n27::E' [basic.lookup.qual]
-sema2-ill-formed-declarations.cpp:148:16: error: no member named 'operator auto *' in 'n28::A' [expr.ref]
-sema2-ill-formed-declarations.cpp:153:18: error: 'decltype(auto)' not allowed here [dcl.spec.auto]
-sema2-ill-formed-declarations.cpp:157:1: error: class cannot be marked consteval [dcl.constexpr]
-sema2-ill-formed-declarations.cpp:158:1: error: class cannot be marked constinit [dcl.constexpr]
-sema2-ill-formed-declarations.cpp:159:1: error: consteval can only be used in function declarations [dcl.constexpr]
-sema2-ill-formed-declarations.cpp:160:1: error: constinit can only be used in variable declarations [dcl.constexpr]
-sema2-ill-formed-declarations.cpp:161:12: error: struct cannot be marked constexpr [dcl.constexpr]
-sema2-ill-formed-declarations.cpp:161:35: error: constexpr can only be used in variable and function declarations [dcl.constexpr]
-sema2-ill-formed-declarations.cpp:161:50: error: enum cannot be marked constexpr [dcl.constexpr]
-sema2-ill-formed-declarations.cpp:162:1: error: enum class cannot be marked constexpr [dcl.constexpr]
-sema2-ill-formed-declarations.cpp:163:1: error: union cannot be marked constexpr [dcl.constexpr]
-sema2-ill-formed-declarations.cpp:168:10: error: template parameter has a different kind in template redeclaration [temp.over.link]
-sema2-ill-formed-declarations.cpp:167:16: note: previous template declaration is here
-sema2-ill-formed-declarations.cpp:173:16: error: too many template parameters in template redeclaration [temp.over.link]
-sema2-ill-formed-declarations.cpp:172:26: note: previous template declaration is here
-sema2-ill-formed-declarations.cpp:178:16: error: too few template parameters in template redeclaration [temp.over.link]
-sema2-ill-formed-declarations.cpp:177:35: note: previous template declaration is here
-sema2-ill-formed-declarations.cpp:183:19: error: template type parameter pack conflicts with previous template type parameter [temp.over.link]
-sema2-ill-formed-declarations.cpp:182:16: note: previous template type parameter declared here
-sema2-ill-formed-declarations.cpp:188:16: error: template type parameter conflicts with previous template type parameter pack [temp.over.link]
-sema2-ill-formed-declarations.cpp:187:19: note: previous template type parameter pack declared here
-sema2-ill-formed-declarations.cpp:193:10: error: template non-type parameter has a different type 'long' in template redeclaration [temp.over.link]
-sema2-ill-formed-declarations.cpp:192:10: note: previous non-type template parameter with type 'int' is here
-sema2-ill-formed-declarations.cpp:198:30: error: template parameter has a different kind in template template parameter redeclaration [temp.over.link]
-sema2-ill-formed-declarations.cpp:197:32: note: previous template template parameter is here
-sema2-ill-formed-declarations.cpp:203:16: error: template parameter has a different kind in template redeclaration [temp.over.link]
-sema2-ill-formed-declarations.cpp:202:32: note: previous template declaration is here
-sema2-ill-formed-declarations.cpp:209:26: error: requires clause differs in template redeclaration [temp.over.link]
-sema2-ill-formed-declarations.cpp:214:6: error: template specialization requires 'template<>' [temp.expl.spec]
-sema2-ill-formed-declarations.cpp:218:6: error: template specialization requires 'template<>' [temp.expl.spec]
-sema2-ill-formed-declarations.cpp:223:6: error: template specialization requires 'template<>' [temp.expl.spec]
-sema2-ill-formed-declarations.cpp:228:48: error: function template partial specialization is not allowed [temp.class.spec]
-sema2-ill-formed-declarations.cpp:233:27: error: function template partial specialization is not allowed [temp.class.spec]
-sema2-ill-formed-declarations.cpp:251:8: error: nested name specifier 'n48::E' for declaration does not refer into a class, class template or class template partial specialization [dcl.meaning]
-sema2-ill-formed-declarations.cpp:256:5: error: incomplete type 'n49::E' named in nested name specifier [dcl.meaning]
-sema2-ill-formed-declarations.cpp:270:53: error: missing 'typename' prior to dependent type name 'type-parameter-0-0::y' [temp.res]
 sema2-ill-formed-declarations.cpp:128:8: error: an enum-base in the opaque-enum-declaration of an unscoped enumeration ([dcl.enum])
   128 | enum E2;
       |        ^
@@ -92,4 +20,220 @@ sema2-ill-formed-declarations.cpp:246:32: error: a type-name that lookup finds d
 sema2-ill-formed-declarations.cpp:266:18: error: expected a type-name or decltype-specifier after '~' ([expr.prim.id.unqual])
   266 | void f(A a) { a.~auto(); }
       |                  ^
-7 errors generated.
+sema2-ill-formed-declarations.cpp:8:4: error: expected the class name after '~' to name the enclosing class [class.dtor]
+    8 |   ~Y();
+      |    ^
+sema2-ill-formed-declarations.cpp:14:4: error: expected the class name after '~' to name a destructor [class.dtor]
+   14 | X::~Y() {}
+      |    ^
+sema2-ill-formed-declarations.cpp:19:23: error: expected the class name after '~' to name the enclosing class [class.dtor]
+   19 | struct Y { friend X::~Y(); friend X::~X(); };
+      |                       ^
+sema2-ill-formed-declarations.cpp:24:20: error: definition or redeclaration of 'Af' not allowed inside a function [dcl.meaning]
+   24 | void g() { void A::Af(); }
+      |                    ^
+sema2-ill-formed-declarations.cpp:29:19: error: definition or redeclaration of 'v' not allowed inside a function [dcl.meaning]
+   29 | void g() { int A::v; }
+      |                   ^
+sema2-ill-formed-declarations.cpp:34:14: error: typedef declarator cannot be qualified [dcl.typedef]
+   34 | typedef void C2::f5(int);
+      |              ^
+sema2-ill-formed-declarations.cpp:39:13: error: typedef declarator cannot be qualified [dcl.typedef]
+   39 | typedef int N::type;
+      |             ^
+sema2-ill-formed-declarations.cpp:44:13: error: typedef declarator cannot be qualified [dcl.typedef]
+   44 | typedef int A::B;
+      |             ^
+sema2-ill-formed-declarations.cpp:48:23: error: class cannot be marked constexpr [dcl.constexpr]
+   48 | template <typename T> constexpr class TC1 {};
+      |                       ^
+sema2-ill-formed-declarations.cpp:49:1: error: class cannot be marked constexpr [dcl.constexpr]
+   49 | constexpr class C1 {};
+      | ^
+sema2-ill-formed-declarations.cpp:50:1: error: enum cannot be marked constexpr [dcl.constexpr]
+   50 | constexpr enum E1 {};
+      | ^
+sema2-ill-formed-declarations.cpp:51:13: error: class cannot be marked constexpr [dcl.constexpr]
+   51 | class C2 {} constexpr;
+      |             ^
+sema2-ill-formed-declarations.cpp:52:12: error: enum cannot be marked constexpr [dcl.constexpr]
+   52 | enum E2 {} constexpr;
+      |            ^
+sema2-ill-formed-declarations.cpp:53:1: error: constexpr can only be used in variable and function declarations [dcl.constexpr]
+   53 | constexpr int;
+      | ^
+sema2-ill-formed-declarations.cpp:54:1: error: struct cannot be marked constexpr [dcl.constexpr]
+   54 | constexpr struct S;
+      | ^
+sema2-ill-formed-declarations.cpp:59:18: error: cannot specify any part of a return type in the declaration of a conversion function; put the complete type after 'operator' [class.conv.fct]
+   59 | struct T { const operator int(); };
+      |                  ^
+sema2-ill-formed-declarations.cpp:60:16: error: conversion function cannot have a return type [class.conv.fct]
+   60 | struct U { int operator int(); };
+      |                ^
+sema2-ill-formed-declarations.cpp:61:19: error: conversion function must be a non-static member function [class.conv.fct]
+   61 | struct V { static operator int(); virtual operator int(); };
+      |                   ^
+sema2-ill-formed-declarations.cpp:65:32: error: missing 'typename' prior to dependent type name 'type-parameter-0-0::type' [temp.res]
+   65 | template<class T> void f(const T::type, int);
+      |                                ^
+sema2-ill-formed-declarations.cpp:74:6: error: expected function body after function declarator [dcl.fct]
+   74 | auto (*c()) -> int;
+      |      ^
+sema2-ill-formed-declarations.cpp:78:6: error: expected ';' after top level declarator [dcl.fct]
+   78 | auto (*p) -> int;
+      |      ^
+sema2-ill-formed-declarations.cpp:83:12: error: explicit specialization cannot have a storage class [-Werror,-Wexplicit-specialization-storage-class]
+   83 | template<> static int x<int> = 2;
+      |            ^
+sema2-ill-formed-declarations.cpp:88:12: error: explicit specialization cannot have a storage class [-Werror,-Wexplicit-specialization-storage-class]
+   88 | template<> static void f<int>();
+      |            ^
+sema2-ill-formed-declarations.cpp:93:24: error: function template partial specialization is not allowed [temp.class.spec]
+   93 | template<class T> void f<T*>() {}
+      |                        ^
+sema2-ill-formed-declarations.cpp:99:24: error: function template partial specialization is not allowed [temp.class.spec]
+   99 | template<class T> void operator+<T*>(S, T*) {}
+      |                        ^
+sema2-ill-formed-declarations.cpp:104:16: error: template parameter has a different kind in template redeclaration [temp.over.link]
+  103 | template<int I> int v1;
+      |              - previous template declaration is here
+  104 | template<class T> int v1;
+      |                ^
+sema2-ill-formed-declarations.cpp:103:14: note: previous template declaration is here
+sema2-ill-formed-declarations.cpp:109:14: error: explicit instantiation of 'missing_args' must specify a template argument list [temp.explicit]
+  108 | template<class T> int missing_args;
+      |                       - explicit instantiation refers here
+  109 | template int missing_args;
+      |              ^
+sema2-ill-formed-declarations.cpp:108:23: note: explicit instantiation refers here
+sema2-ill-formed-declarations.cpp:114:5: error: template specialization requires 'template<>' [temp.expl.spec]
+  114 | int a<int>;
+      |     ^
+sema2-ill-formed-declarations.cpp:119:14: error: too many template arguments for template 'a' [temp.arg]
+  119 | template int a<int, int>;
+      |              ^
+sema2-ill-formed-declarations.cpp:124:6: error: enumeration previously declared as scoped [dcl.enum]
+  123 | enum class E1 : int;
+      |            - previous declaration is here
+  124 | enum E1;
+      |      ^
+sema2-ill-formed-declarations.cpp:123:12: note: previous declaration is here
+sema2-ill-formed-declarations.cpp:133:5: error: incomplete type 'n25::A' named in nested name specifier [dcl.meaning]
+  133 | int A::c;
+      |     ^
+sema2-ill-formed-declarations.cpp:138:8: error: redefinition as a different kind of entity [basic.scope.declarative]
+  138 | int A::a;
+      |        ^
+sema2-ill-formed-declarations.cpp:143:11: error: no struct named 'S' in 'n27::E' [basic.lookup.qual]
+  143 | struct E::S {};
+      |           ^
+sema2-ill-formed-declarations.cpp:148:16: error: no member named 'operator auto *' in 'n28::A' [expr.ref]
+  148 | void f() { A().operator auto *(); }
+      |                ^
+sema2-ill-formed-declarations.cpp:153:18: error: 'decltype(auto)' not allowed here [dcl.spec.auto]
+  153 | void f(A a) { a.~decltype(auto)(); }
+      |                  ^
+sema2-ill-formed-declarations.cpp:157:1: error: class cannot be marked consteval [dcl.constexpr]
+  157 | consteval class C1 {};
+      | ^
+sema2-ill-formed-declarations.cpp:158:1: error: class cannot be marked constinit [dcl.constexpr]
+  158 | constinit class C2 {};
+      | ^
+sema2-ill-formed-declarations.cpp:159:1: error: consteval can only be used in function declarations [dcl.constexpr]
+  159 | consteval int;
+      | ^
+sema2-ill-formed-declarations.cpp:160:1: error: constinit can only be used in variable declarations [dcl.constexpr]
+  160 | constinit int;
+      | ^
+sema2-ill-formed-declarations.cpp:161:12: error: struct cannot be marked constexpr [dcl.constexpr]
+  161 | struct X { constexpr struct Y {}; constexpr int; constexpr enum E {}; };
+      |            ^
+sema2-ill-formed-declarations.cpp:161:35: error: constexpr can only be used in variable and function declarations [dcl.constexpr]
+  161 | struct X { constexpr struct Y {}; constexpr int; constexpr enum E {}; };
+      |                                   ^
+sema2-ill-formed-declarations.cpp:161:50: error: enum cannot be marked constexpr [dcl.constexpr]
+  161 | struct X { constexpr struct Y {}; constexpr int; constexpr enum E {}; };
+      |                                                  ^
+sema2-ill-formed-declarations.cpp:162:1: error: enum class cannot be marked constexpr [dcl.constexpr]
+  162 | constexpr enum class F {};
+      | ^
+sema2-ill-formed-declarations.cpp:163:1: error: union cannot be marked constexpr [dcl.constexpr]
+  163 | constexpr union U {};
+      | ^
+sema2-ill-formed-declarations.cpp:168:10: error: template parameter has a different kind in template redeclaration [temp.over.link]
+  167 | template<class T> struct A;
+      |                - previous template declaration is here
+  168 | template<int> struct A;
+      |          ^
+sema2-ill-formed-declarations.cpp:167:16: note: previous template declaration is here
+sema2-ill-formed-declarations.cpp:173:16: error: too many template parameters in template redeclaration [temp.over.link]
+  172 | template<class T> struct A;
+      |                          - previous template declaration is here
+  173 | template<class T, class U> struct A;
+      |                ^
+sema2-ill-formed-declarations.cpp:172:26: note: previous template declaration is here
+sema2-ill-formed-declarations.cpp:178:16: error: too few template parameters in template redeclaration [temp.over.link]
+  177 | template<class T, class U> struct A;
+      |                                   - previous template declaration is here
+  178 | template<class T> struct A;
+      |                ^
+sema2-ill-formed-declarations.cpp:177:35: note: previous template declaration is here
+sema2-ill-formed-declarations.cpp:183:19: error: template type parameter pack conflicts with previous template type parameter [temp.over.link]
+  182 | template<class T> struct A;
+      |                - previous template type parameter declared here
+  183 | template<class... T> struct A;
+      |                   ^
+sema2-ill-formed-declarations.cpp:182:16: note: previous template type parameter declared here
+sema2-ill-formed-declarations.cpp:188:16: error: template type parameter conflicts with previous template type parameter pack [temp.over.link]
+  187 | template<class... T> struct A;
+      |                   - previous template type parameter pack declared here
+  188 | template<class T> struct A;
+      |                ^
+sema2-ill-formed-declarations.cpp:187:19: note: previous template type parameter pack declared here
+sema2-ill-formed-declarations.cpp:193:10: error: template non-type parameter has a different type 'long' in template redeclaration [temp.over.link]
+  192 | template<int> struct A;
+      |          - previous non-type template parameter with type 'int' is here
+  193 | template<long> struct A;
+      |          ^
+sema2-ill-formed-declarations.cpp:192:10: note: previous non-type template parameter with type 'int' is here
+sema2-ill-formed-declarations.cpp:198:30: error: template parameter has a different kind in template template parameter redeclaration [temp.over.link]
+  197 | template<template<class> class T> struct A;
+      |                                - previous template template parameter is here
+  198 | template<template<int> class T> struct A;
+      |                              ^
+sema2-ill-formed-declarations.cpp:197:32: note: previous template template parameter is here
+sema2-ill-formed-declarations.cpp:203:16: error: template parameter has a different kind in template redeclaration [temp.over.link]
+  202 | template<template<class> class T> struct A;
+      |                                - previous template declaration is here
+  203 | template<class T> struct A;
+      |                ^
+sema2-ill-formed-declarations.cpp:202:32: note: previous template declaration is here
+sema2-ill-formed-declarations.cpp:209:26: error: requires clause differs in template redeclaration [temp.over.link]
+  209 | template<class T> struct A;
+      |                          ^
+sema2-ill-formed-declarations.cpp:214:6: error: template specialization requires 'template<>' [temp.expl.spec]
+  214 | void Q<int>();
+      |      ^
+sema2-ill-formed-declarations.cpp:218:6: error: template specialization requires 'template<>' [temp.expl.spec]
+  218 | void f<int>() {}
+      |      ^
+sema2-ill-formed-declarations.cpp:223:6: error: template specialization requires 'template<>' [temp.expl.spec]
+  223 | void f<int>(int) {}
+      |      ^
+sema2-ill-formed-declarations.cpp:228:48: error: function template partial specialization is not allowed [temp.class.spec]
+  228 | template<class T> template<class U> void A<T>::f<U>() {}
+      |                                                ^
+sema2-ill-formed-declarations.cpp:233:27: error: function template partial specialization is not allowed [temp.class.spec]
+  233 | template<class T> void N::f<T*>() {}
+      |                           ^
+sema2-ill-formed-declarations.cpp:251:8: error: nested name specifier 'n48::E' for declaration does not refer into a class, class template or class template partial specialization [dcl.meaning]
+  251 | int E::a;
+      |        ^
+sema2-ill-formed-declarations.cpp:256:5: error: incomplete type 'n49::E' named in nested name specifier [dcl.meaning]
+  256 | int E::a;
+      |     ^
+sema2-ill-formed-declarations.cpp:270:53: error: missing 'typename' prior to dependent type name 'type-parameter-0-0::y' [temp.res]
+  270 | template<class T> void f(const typename T::x, const T::y = 1);
+      |                                                     ^
+68 errors generated.

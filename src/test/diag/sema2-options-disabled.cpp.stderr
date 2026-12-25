@@ -1,3 +1,10 @@
 sema2-options-disabled.cpp:8:14: error: ISO C++11 does not allow conversion from string literal to 'char *' [-Werror,-Wwritable-strings]
+    8 | char *text = "abc";
+      |              ^
 sema2-options-disabled.cpp:18:7: error: equality comparison result unused [-Werror,-Wunused-comparison]
+   18 |     a == 2;
+      |       ^
 sema2-options-disabled.cpp:22:11: warning: shift count >= width of type [-Wshift-count-overflow]
+   22 |     a = 1 << 40;
+      |           ^
+1 warning and 2 errors generated.

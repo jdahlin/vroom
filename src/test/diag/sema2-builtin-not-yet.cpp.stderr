@@ -1,2 +1,7 @@
 sema2-builtin-not-yet.cpp:6:25: error: use of undeclared identifier '_Reserved' [basic.lookup.unqual]
+    6 | int reserved() { return _Reserved; }
+      |                         ^
 sema2-builtin-not-yet.cpp:7:27: error: use of undeclared identifier 'plain' [basic.lookup.unqual]
+    7 | int undeclared() { return plain; }
+      |                           ^
+2 errors generated.

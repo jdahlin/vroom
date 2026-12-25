@@ -391,8 +391,9 @@ Analysed<Expression> OverloadedAddress::with_address(Location at,
             context.specialization(*written).of(),
             {specified.data(), specified.size()});
     }
-    return new (context) OverloadSetNode(at, candidates.span(), arguments, true,
-                                         set.is_type_dependent());
+    return new (context)
+        OverloadSetNode(at, candidates.span(), arguments, true,
+                        set.is_type_dependent(), set.written_qualifier());
 }
 
 Failed OverloadedAddress::unresolved(Expression set)

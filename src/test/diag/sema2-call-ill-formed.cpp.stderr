@@ -1,7 +1,21 @@
 sema2-call-ill-formed.cpp:8:12: error: no matching function for call to 'f' [over.match.viable]
+    4 | int f(int a, int b);
+      |     - candidate function not viable: requires 2 arguments, but 1 was provided
+  ...
+    8 |     return f(1);
+      |            ^
 sema2-call-ill-formed.cpp:4:5: note: candidate function not viable: requires 2 arguments, but 1 was provided
 sema2-call-ill-formed.cpp:12:12: error: use of undeclared identifier 'undeclared' [basic.lookup.unqual]
+   12 |     return undeclared(1);
+      |            ^
 sema2-call-ill-formed.cpp:16:12: error: a return statement with an operand of type void in a function that does not return void [stmt.return]
+   16 |     return g();
+      |            ^
 sema2-call-ill-formed.cpp:18:15: error: constexpr variable 'k' must be initialized by a constant expression [dcl.constexpr]
+   18 | constexpr int k = f(1, 2);
+      |               ^   - non-constexpr function 'f' cannot be used in a constant expression
 sema2-call-ill-formed.cpp:18:19: note: non-constexpr function 'f' cannot be used in a constant expression
 sema2-call-ill-formed.cpp:4:5: note: declared here
+    4 | int f(int a, int b);
+      |     ^
+4 errors generated.

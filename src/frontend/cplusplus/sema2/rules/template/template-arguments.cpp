@@ -857,6 +857,10 @@ Checked DeclarationRules::template_argument(Optional<Template> of, uint32_t i,
         auto made = templates.non_type_argument(**type, *value, where);
         if (!made)
             return made.failure();
+        if (of->is_concept() && !element &&
+            made->kind == TemplateArgumentKind::Value)
+            context.written_values.append(
+                {.position = i, .value = value->index()});
         out.append(*made);
         return done;
     }
@@ -977,6 +981,12 @@ TemplateRules::aliased_type(Template of,
         return Optional<Type>();
     Substitution substitution(context, at, of.depth(), arguments);
     (void)enclose(of, substitution);
+    /* [impl.clang]: a closure type written in a member's is of the class, one
+       in a namespace's of the function that names the alias */
+    Scope in = context.scope();
+    if (of.scope().kind() == ScopeKind::Class)
+        in = of.scope();
+    EnteredScope around(context, in);
     if (!alias)
         return substitution.type(*pattern->as_type_alias());
     auto made = substitution.type_keeping(*pattern->as_type_alias(), *alias);
@@ -1042,9 +1052,9 @@ Analysed<Type> DeclarationRules::builtin_template_id(SimpleTemplateId written)
         which, *builtin, given, context.location(written));
 }
 
-Analysed<Type>
-DeclarationRules::template_id_type(SimpleTemplateId written, Template of,
-                                   Optional<AliasAlignment &> alias)
+Analysed<Type> DeclarationRules::template_id_type(
+    SimpleTemplateId written, Template of, Optional<AliasAlignment &> alias,
+    Optional<Optional<SpecializationIndex> &> written_as)
 {
     uint32_t aligned_before = context.aligned_names;
     SimpleTemplateIdTemplateId id = written.template_id();
@@ -1158,6 +1168,16 @@ DeclarationRules::template_id_type(SimpleTemplateId written, Template of,
             for (TemplateArgument argument : analysed)
                 context.alias_folded =
                     context.alias_folded || context.is_dependent(argument);
+        if (context.keeps_aliases && context.alias_folded &&
+            !(*aliased)->is_dependent() &&
+            TemplateRules(context).is_dependent(of, analysed))
+            return context.type_transformation(
+                TypeTransformation::AliasNamed,
+                Specializations(context).written(of, analysed.span()));
+        if (written_as && (*aliased)->is_dependent())
+            *written_as = Specializations(context)
+                              .written(of, analysed.span())
+                              .as_dependent_specialization();
         context.alias_named = of.index();
         return **aliased;
     }

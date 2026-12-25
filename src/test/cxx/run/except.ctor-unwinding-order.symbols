@@ -38,4 +38,5 @@ _ZTS4Base weak comdat
 _ZTV3Der weak comdat
 _ZTV4Base weak comdat
 _ZZ5byptrvE1x local
+__clang_call_terminate weak comdat hidden
 main global
