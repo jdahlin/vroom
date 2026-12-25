@@ -9,6 +9,8 @@
  *   out          standard output (--print-gc-sections: the sections removed, in order)
  *   nm           -r of lazy archive members: the symbols of the result
  *   rgrp         -r, then linking its result: the image, and the section groups -r made
+ *   add          vobjcopy with ARGUMENTS on a linked executable: its image, program headers and
+ *                sections, and what the added ones (.added*) hold (llvm-objcopy's output is the same)
  *   err          lld's whole stderr (undefined symbols), the program name aside
  *   ver          --version names LLD, as scripts/ld-version.sh wants; --help lists the options
  * rgrp needs llvm-readelf (collection leaves those cases out without it).
@@ -158,12 +160,45 @@ char *groups_text(const char *object)
     return text;
 }
 
-/* argument: "msg" or "rgrp" or "" */
+/* the sections of an executable, and the contents of those named .added* */
+char *sections_text(const char *path)
+{
+    size_t length = 0;
+    char *file = file_text(path, &length);
+    Elf64_Ehdr header = {};
+    char *text = text_dup("");
+    if (!file || length < sizeof header)
+        return text;
+    memcpy(&header, file, sizeof header);
+    common::vector<Elf64_Shdr> sections;
+    sections.resize(header.e_shnum);
+    const size_t bytes = size_t{header.e_shnum} * sizeof(Elf64_Shdr);
+    if (header.e_shoff > length || length - header.e_shoff < bytes ||
+        header.e_shstrndx >= sections.size())
+        return text_dup("sections past the end of the file\n");
+    memcpy(static_cast<void *>(sections.data()), file + header.e_shoff, bytes);
+    const Elf64_Shdr &names = sections[header.e_shstrndx];
+    for (const Elf64_Shdr &s : sections) {
+        const char *name = file + names.sh_offset + s.sh_name;
+        text = text_format("%ssection '%s' type %u address %llx size %llu\n",
+                           text, name, s.sh_type,
+                           static_cast<unsigned long long>(s.sh_addr),
+                           static_cast<unsigned long long>(s.sh_size));
+        if (!strncmp(name, ".added", 6))
+            text = text_format("%s%.*s\n", text, static_cast<int>(s.sh_size),
+                               file + s.sh_offset);
+    }
+    free(file);
+    return text;
+}
+
+/* argument: "msg", "rgrp", "add" or "" */
 char *link_render(const char *base, const char *argument)
 {
     const bool rgrp = !strcmp(argument, "rgrp");
+    const bool add = !strcmp(argument, "add");
     const char *suffix = "obj";
-    if (rgrp)
+    if (rgrp || add)
         suffix = "alt.obj";
     char *linked = text_format("%s.%s", base, suffix);
     char *binary = text_format("%s.third.obj", base);
@@ -179,6 +214,8 @@ char *link_render(const char *base, const char *argument)
     } else {
         text = text_format("status 0\n%s", image_text(linked, binary));
     }
+    if (add)
+        text = text_format("%s%s", text, sections_text(linked));
     if (rgrp)
         text =
             text_format("%s%s", text, groups_text(text_format("%s.obj", base)));
@@ -284,6 +321,17 @@ void collect_vlink_opts(const Host &h, const Options &o, Collected *out)
                     tool_add(test, "vlink", second, ProbeFormat::Stderr, "");
                     objcopy_add(test, "@ALT_OBJECT@");
                     rendered_add(test, "rgrp", expect);
+                } else if (!strcmp(kind, "add")) {
+                    link_add(test, "a.o x.o", true, "@OBJECT@");
+                    common::vector<char *> copy;
+                    char *options = text_dup(arguments);
+                    for (char *word = nullptr; (word = strsep(&options, " "));)
+                        copy.push_back(word);
+                    for (const char *a : {"@OBJECT@", "@ALT_OBJECT@"})
+                        copy.push_back(text_dup(a));
+                    tool_add(test, "vobjcopy", copy, ProbeFormat::Stderr, "");
+                    objcopy_add(test, "@ALT_OBJECT@");
+                    rendered_add(test, "add", expect);
                 } else if (!strcmp(kind, "err")) {
                     link_add(test, arguments, false, "@OBJECT@",
                              ProbeFormat::Stderr, expect);

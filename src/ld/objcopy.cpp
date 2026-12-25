@@ -52,6 +52,9 @@
 #include <string.h>
 
 constexpr auto OBJCOPY_NONE = 0xffffffffu;
+/* the original offset of a section the input does not have: after every other,
+   in no segment */
+constexpr uint64_t OBJCOPY_ADDED = UINT64_MAX;
 
 namespace ld
 {
@@ -461,6 +464,8 @@ static const char *objcopy_symbol_name(ObjcopySymbol *y)
 static bool objcopy_section_is_in_segment(const ObjcopySection *s,
                                           const ObjcopySegment *g)
 {
+    if (s->original_offset == OBJCOPY_ADDED)
+        return false;
     uint64_t sz = 0;
     if (s->size) {
         sz = s->size;
@@ -760,7 +765,7 @@ static int objcopy_run(port::Dir dirfd)
         }
         s->alignment = 1;
         s->size = static_cast<uint64_t>(st.st_size);
-        s->original_offset = UINT64_MAX;
+        s->original_offset = OBJCOPY_ADDED;
         s->parent_segment = -1;
         s->generated_contents =
             static_cast<uint8_t *>(objcopy_zeroed_alloc(s->size + 1, 1));
@@ -770,6 +775,10 @@ static int objcopy_run(port::Dir dirfd)
         if (s->type == ld::ShtNote && s->size && s->size < 12)
             objcopy_error_report(
                 "'%s': %s data must be either empty or at least 12 bytes long",
+                objcopy_options.input_path, s->name);
+        else if (s->type == ld::ShtNote && s->size % 4)
+            objcopy_error_report(
+                "'%s': %s data size must be a  multiple of 4 bytes",
                 objcopy_options.input_path, s->name);
         ns++;
     }
@@ -806,7 +815,7 @@ static int objcopy_run(port::Dir dirfd)
             s->type = ld::ShtProgbits;
             s->alignment = 4;
             s->size = sz;
-            s->original_offset = UINT64_MAX;
+            s->original_offset = OBJCOPY_ADDED;
             s->parent_segment = -1;
             s->generated_contents =
                 static_cast<uint8_t *>(objcopy_zeroed_alloc(sz, 1));
@@ -867,8 +876,10 @@ static int objcopy_run(port::Dir dirfd)
         }
         auto nl = static_cast<size_t>(eq - dump_section);
         uint32_t k = 0;
+        /* (llvm-objcopy dumps, and removes, before it adds) */
         for (k = 1; k < ns; k++)
-            if (strlen(sec[k].name) == nl &&
+            if (sec[k].original_offset != OBJCOPY_ADDED &&
+                strlen(sec[k].name) == nl &&
                 !memcmp(sec[k].name, dump_section, nl))
                 break;
         if (k == ns) {
@@ -898,6 +909,8 @@ static int objcopy_run(port::Dir dirfd)
     }
     for (uint32_t k = 1; k < ns; k++) {
         ObjcopySection *s = &sec[k];
+        if (s->original_offset == OBJCOPY_ADDED)
+            continue;
         bool rm = !objcopy_options.remove_names.empty() &&
                   objcopy_name_list_match(objcopy_options.remove_names,
                                           s->original_name ? s->original_name
