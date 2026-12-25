@@ -122,12 +122,11 @@ Done.
 phase and the three times.  The totals of bytes and tokens stay the driver's.
 Done.
 
-**LY3. The declaration cache** to `frontend/c/`.  `sources.cmake` already takes it
-out of the driver's sources by hand, and that exception goes.  Outside C only
-`v++` uses it, for `declaration_cache_statistics_format`.  With it, Rust's
-arrays: it takes `OwnedArray` from the C++ front end's `owned.h`, which cannot move to
-`common/` (it uses `port/`); `common/vector.h` has what Rust needs, as `hash-table.h`
-does for its tables.
+**LY3. The declaration cache** to `frontend/c/`, with a header of C's own; `v++`
+has the one function it uses, `declaration_cache_statistics_format`, from `cc.h`.
+With it, Rust's arrays: `common/vector.h`, not `OwnedArray` of the C++ front end's
+`owned.h`, which cannot move to `common/` (it uses `port/`).
+Done.
 
 **LY4. C no longer calls code generation.**
 - `translation_unit_run` takes the generator as a function argument, passed by
@@ -222,3 +221,6 @@ LY2 done 2026-12-25: `codegen` includes nothing of the driver's.  Five files too
 
 LY7's table done 2026-12-25, on top of pull request 1654, with no new line in the
 baseline: 34, of which `buffer.h`'s use of `port/` is `file.h` where it was `fd.h`.
+
+LY3 done 2026-12-25.  29 lines left.  Rust's `resize` now fills new elements, where
+`OwnedArray`'s left them unset.

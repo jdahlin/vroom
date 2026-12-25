@@ -52,11 +52,11 @@ void CrateLowering::write_bytes(StaticData &out, uint64_t at, Bits bits,
 
 void CrateLowering::write_address(StaticData &out, uint64_t at, Symbol symbol)
 {
-    out.addresses.append({.offset = static_cast<uint32_t>(at),
-                          .reference = symbol,
-                          .addend = 0,
-                          .size = 8,
-                          .image_relative = false});
+    out.addresses.push_back({.offset = static_cast<uint32_t>(at),
+                             .reference = symbol,
+                             .addend = 0,
+                             .size = 8,
+                             .image_relative = false});
 }
 
 /* a constant's data, or nothing if it has none, go to `at` of out */
@@ -68,7 +68,7 @@ bool CrateLowering::copy_constant(Symbol constant, StaticData &out, uint64_t at)
     for (uint64_t i = 0; i < data.size; i++)
         out.bytes[at + i] = data.bytes[i];
     for (uint32_t i = 0; i < data.relocation_count; i++) {
-        out.addresses.append(data.relocations[i]);
+        out.addresses.push_back(data.relocations[i]);
         out.addresses[out.addresses.size() - 1].offset +=
             static_cast<uint32_t>(at);
     }
@@ -211,11 +211,11 @@ bool CrateLowering::write_adjusted(Expression &e, Type *t, uint64_t at,
             function = closure_symbol(e.type);
         else
             function = function_symbol(e.type);
-        out.addresses.append({.offset = static_cast<uint32_t>(at),
-                              .reference = function,
-                              .addend = 0,
-                              .size = 8,
-                              .image_relative = false});
+        out.addresses.push_back({.offset = static_cast<uint32_t>(at),
+                                 .reference = function,
+                                 .addend = 0,
+                                 .size = 8,
+                                 .image_relative = false});
         return true;
     }
     default:
@@ -305,25 +305,23 @@ bool CrateLowering::write_static_value(Expression &e, Type *t, uint64_t at,
     default:
         return false;
     }
-    out.addresses.append({.offset = static_cast<uint32_t>(at),
-                          .reference = address,
-                          .addend = 0,
-                          .size = 8,
-                          .image_relative = false});
+    out.addresses.push_back({.offset = static_cast<uint32_t>(at),
+                             .reference = address,
+                             .addend = 0,
+                             .size = 8,
+                             .image_relative = false});
     return true;
 }
 
 static void append(OwnedArray<char> &out, const char *text)
 {
     for (const char *c = text; *c; c++)
-        out.append(*c);
+        out.push_back(*c);
 }
 
 static void resize_to_zeros(StaticData &data, uint64_t size)
 {
-    data.bytes.resize(size);
-    for (uint8_t &b : data.bytes)
-        b = 0;
+    data.bytes.assign(size, 0);
 }
 
 bool CrateLowering::is_place(const Expression &e)
@@ -759,11 +757,11 @@ Symbol CrateLowering::static_symbol(Constant &c)
     /* (its value may have its own address, but not read it) */
     c.symbol = object.begin_data(name, data.bytes.size(), layout.align,
                                  is_global, is_constant);
-    open_statics.append(&c);
+    open_statics.push_back(&c);
     if (!ready(c) || !write_static(*c.value, c.type, 0, data))
         program.unit.unsupported(c.value->at,
                                  "this expression as a static's value");
-    open_statics.resize(open_statics.size() - 1);
+    open_statics.pop_back();
     object.end_data(c.symbol, data, is_constant);
     return c.symbol;
 }

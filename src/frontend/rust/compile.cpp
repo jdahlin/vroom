@@ -95,7 +95,7 @@ static void leave_out(Unit &unit, const Module *of, const char *name)
         OwnedArray<Function *> kept;
         for (Function *f : i->functions)
             if (!unit.is_named(f->name, name))
-                kept.append(f);
+                kept.push_back(f);
         i->functions = unit.pool.list(kept);
     }
 }
@@ -171,7 +171,7 @@ static void read_condition(Unit &unit, std::string_view words,
     Condition made{.name = tokens[0].name, .has_value = has_value};
     if (has_value)
         made.value = tokens[2].text;
-    out.append(made);
+    out.push_back(made);
 }
 
 /* the next of texts that each end in a NUL */
@@ -188,7 +188,7 @@ static bool read_conditions(Unit &unit, std::string_view words)
     while (!words.empty())
         read_condition(unit, next_text(words), found);
     if (unit.is_test)
-        found.append({.name = unit.intern("test")});
+        found.push_back({.name = unit.intern("test")});
     unit.root->conditions = unit.pool.list(found);
     return !unit.errors;
 }
@@ -243,9 +243,9 @@ static bool find_externals(Unit &unit, const CompileOptions &options,
             else if (known)
                 problem = "the crate is given twice";
             else
-                found.append({.name = id,
-                              .path = value,
-                              .root = unit.pool.make<Module>()});
+                found.push_back({.name = id,
+                                 .path = value,
+                                 .root = unit.pool.make<Module>()});
             if (problem)
                 break;
             known = &found[found.size() - 1];
@@ -266,7 +266,7 @@ static bool find_externals(Unit &unit, const CompileOptions &options,
                 break;
             }
             for (const Condition &c : known->root->conditions)
-                conditions.append(c);
+                conditions.push_back(c);
             read_condition(unit, value, conditions);
             known->root->conditions = unit.pool.list(conditions);
             break;

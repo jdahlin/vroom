@@ -39,7 +39,7 @@ void FunctionLowering::lower_let(const Statement &s)
             drop_scheduled(first, scheduled.size());
             OwnedArray<Scheduled> temporaries;
             for (size_t i = first; i < scheduled.size(); i++)
-                temporaries.append(scheduled[i]);
+                temporaries.push_back(scheduled[i]);
             scheduled.resize(first);
             evaluate_block(s.otherwise, {});
             if (!b.is_terminated())
@@ -47,7 +47,7 @@ void FunctionLowering::lower_let(const Statement &s)
             /* (its tail's temporaries are not there where p matches) */
             scheduled.resize(first);
             for (const Scheduled &one : temporaries)
-                scheduled.append(one);
+                scheduled.push_back(one);
             b.place(yes);
         } else {
             match_all(s.pattern, t, at.address);
@@ -262,7 +262,7 @@ static void find_choices(Pattern *p, OwnedArray<Pattern *> &out)
         return;
     if (p->tried == Pattern::every)
         p->tried = 0;
-    out.append(p);
+    out.push_back(p);
     find_choices(p->alternatives[p->tried], out);
 }
 
@@ -313,7 +313,7 @@ void FunctionLowering::match_guarded(const Arm &arm, Type *matched,
                                             "value, on several alternatives");
             scheduled.resize(first);
         }
-        choices.resize(0);
+        choices.clear();
         if (is_left)
             find_choices(arm.pattern, choices);
     }

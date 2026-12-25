@@ -106,8 +106,8 @@ Symbol ObjectUnit::string(List<uint8_t> text)
 {
     OwnedArray<uint8_t> bytes;
     for (uint8_t b : text)
-        bytes.append(b);
-    bytes.append(0);
+        bytes.push_back(b);
+    bytes.push_back(0);
     return cc::ast_reference_string(cc::ast_builder_string_data(
         &unit, bytes.data(), bytes.size(), 1, lex::LexTokenString));
 }

@@ -28,7 +28,7 @@ class ImplText
     void add(std::string_view text)
     {
         for (char c : text)
-            out.append(static_cast<uint8_t>(c));
+            out.push_back(static_cast<uint8_t>(c));
     }
     void add(Name name)
     {

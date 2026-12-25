@@ -350,12 +350,12 @@ class Spelled
     Spelled(TypeTable &types, Type *t)
     {
         types.spell(types.resolve(t, false), text);
-        text.append('\0');
+        text.push_back('\0');
     }
     Spelled(TypeTable &types, const TraitRef &t)
     {
         types.spell(t, text);
-        text.append('\0');
+        text.push_back('\0');
     }
     const char *c_str() const
     {
