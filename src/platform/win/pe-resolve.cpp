@@ -396,13 +396,12 @@ static void pe_task_run(PeTask *t)
     if (t->path && t->default_library && pe_defaultlib_excluded(t->path))
         return;
     if (!t->path) {
-        const uint8_t *body = nullptr;
-        size_t n = 0;
-        const char *name = nullptr;
-        if (!pe_archive_member(t->archive, t->offset, &body, &n, &name))
+        common::ArchiveMember member{};
+        if (!pe_archive_member(t->archive, t->offset, &member))
             return;
+        const char *name = pe_strndup(member.name, member.name_length);
         uint32_t before = pe_objects.size() + pe_imports.size();
-        pe_buffer_add(name, t->archive->path, body, n);
+        pe_buffer_add(name, t->archive->path, member.data, member.size);
         if (pe_objects.size() + pe_imports.size() > before && t->why)
             pe_log("Loaded %s(%s) for %s", pe_basename(t->archive->path), name,
                    t->why);
@@ -412,27 +411,24 @@ static void pe_task_run(PeTask *t)
     const uint8_t *d = pe_file_map(t->path, &n);
     if (!d)
         return;
-    if (n >= 8 && (!memcmp(d, "!<arch>\n", 8) || !memcmp(d, "!<thin>\n", 8))) {
+    if (common::archive_format_detect(d, n) != common::VarchiveFormatNone) {
         pe_log("Reading %s", t->path);
         ld::PeArchive *a = pe_archive_open(t->path, d, n);
         if (!a)
             return;
         if (t->whole) {
             /* every member, in order */
-            uint32_t off = 8;
-            while (static_cast<uint64_t>(off) + 60 <= n) {
-                const uint8_t *body = nullptr;
-                size_t sz = 0;
-                const char *name = nullptr;
-                if (!pe_archive_member(a, off, &body, &sz, &name))
+            common::ArchiveCursor cursor = a->cursor;
+            while (pe_archive_has_member(cursor)) {
+                common::ArchiveMember member{};
+                if (!pe_archive_read(a, &cursor, &member))
                     return;
-                const uint8_t *h = d + off;
-                bool special = h[0] == '/' &&
-                               (h[1] == ' ' || (h[1] == '/' && h[2] == ' '));
-                if (!special && a->seen.insert(off).second)
-                    pe_buffer_add(name, t->path, body, sz);
-                off += 60 + static_cast<uint32_t>(sz);
-                off += off & 1;
+                if (member.kind == common::VarchiveMemberFile &&
+                    a->seen.insert(static_cast<uint32_t>(member.header_offset))
+                        .second)
+                    pe_buffer_add(pe_strndup(member.name, member.name_length),
+                                  t->path, member.data, member.size);
+                common::archive_cursor_advance(&cursor, &member);
             }
             return;
         }

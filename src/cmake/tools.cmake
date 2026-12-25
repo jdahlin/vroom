@@ -19,7 +19,7 @@ set(vtest_files bin/vtest/vtest.cpp bin/vtest/fpu-state.cpp bin/vtest/asm-shapes
   bin/vtest/expect.cpp bin/vtest/gcc-directives.cpp bin/vtest/msvc-run.cpp bin/vtest/snapshot.cpp bin/vtest/snapshot-elf.cpp bin/vtest/object-check.cpp bin/vtest/check.cpp bin/vtest/native.cpp bin/vtest/regex.cpp bin/vtest/source-check.cpp bin/vtest/spec-grammar.cpp bin/vtest/sema2-inventory.cpp
   ${vtest_suite_files} ${vtest_check_files})
 if(MSVC)
-  # (vtest reads ELF objects and images through include/host-windows/elf.h; the suites of Linux's process model are left out)
+  # (vtest reads ELF objects and images through include/host-elf/elf.h; the suites of Linux's process model are left out)
   set(vtest_windows_files ${vtest_files})
   set(vtest_unavailable host-dispatch stress vlink-dyn vir-run-check vir-roundtrip vir-equiv vir-equiv-a64 vir-slots vir-random check-accounting interrupt probe-barrier probe-crash probe-outcomes s1-acceptance)
   list(FILTER vtest_windows_files EXCLUDE REGEX "suite-(check-accounting|host-dispatch|stress|vlink-dyn|vir-run-check|vir-roundtrip|vir-equiv|vir-slots|vir-random|interrupt|probe-barrier|probe-crash|probe-outcomes|s1-acceptance)\\.cpp$")

@@ -120,8 +120,8 @@ else()
   set(host_layer posix)
 endif()
 set(vcc_includes "${SRC}/include" "${SRC}/include/host-${host_layer}" "${GEN}")
-if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
-  list(APPEND vcc_includes "${SRC}/include/host-darwin") # <elf.h> (the suites read ELF files)
+if(CMAKE_SYSTEM_NAME STREQUAL "Darwin" OR host_layer STREQUAL "windows")
+  list(APPEND vcc_includes "${SRC}/include/host-elf") # <elf.h> (the suites read ELF files)
 endif()
 
 # The Makefile compiles a source by its path relative to src/, so __FILE__
