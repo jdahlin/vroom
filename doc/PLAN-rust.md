@@ -479,8 +479,8 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
      it, formatting, collections and constants included: every one of the
      suite's, 121 (by hand, at `-O0`).  An enum has no tag where rustc's has none,
      but for a variant that can not be (`Result<u8, !>`), and a struct's fields
-     are not reordered.  `std` is read too, with its `libc`, `hashbrown`,
-     `std_detect` and `backtrace` (its root is `newer_full_modules` in
+     are not reordered.  `std` is read too, with its `libc`, `hashbrown`
+     and `backtrace` (`std_detect` is ours, in `arch.cpp`; its root is `newer_full_modules` in
      `standard.cpp`; a panic ends the process there as with 1.49's): the
      suite's 23 programs that need it run, files, processes and the test harness
      among them (by hand, at `-O0`).  Next: the levels, and the crates with it.

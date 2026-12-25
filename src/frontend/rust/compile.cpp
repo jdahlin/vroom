@@ -44,9 +44,6 @@ static constexpr auto newer_vendored = std::to_array<Vendored>({
     {.name = "hashbrown",
      .path = "library/vendor/hashbrown-0.17.1/src/lib.rs",
      .edition = 2024},
-    {.name = "std_detect",
-     .path = "library/std_detect/src/lib.rs",
-     .edition = 2024},
 });
 
 static common::VspanRange<const Vendored> crates_of(const Sources &sources)

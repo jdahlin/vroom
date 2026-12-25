@@ -21,6 +21,6 @@ fn main() {
         }
         Some("0") => assert_matches!(line, Shape::Dot),
         Some("1") => assert_matches!(&line, Shape::Line(n) if *n > 4, "the line is {}", 4),
-        _ => std::debug_assert_matches!(5u8, 1 | 2..=4),
+        _ => assert_matches!(5u8, 1 | 2..=4),
     }
 }
