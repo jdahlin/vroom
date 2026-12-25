@@ -38,6 +38,10 @@ void DeclarationRules::translation_unit(syntax::TranslationUnit written)
         for (syntax::Declaration d : fragment.declaration_seq().declarations())
             declaration(d);
     }
+}
+
+void DeclarationRules::end_of_translation_unit()
+{
     SymbolPragmaRules(context).finish();
     TemplateRules(context).define_used();
     ConstantExpressionRules(context).check_addressed(none_value);

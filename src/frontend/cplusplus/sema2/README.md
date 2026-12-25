@@ -6,8 +6,9 @@ The C++ semantic analysis and its lowering to VIR; the design is
 See the [sema style guide](../../../../doc/STYLE-sema.md) for writing and
 reviewing rules, model changes and measurements.
 
-- `sema2.h`: the entry the driver calls after the parse: `Analysis`, whose
-  `finish` analyses the translation unit and lowers it.
+- `sema2.h`: the hand-off from the parser, the only header the driver
+  includes: `Analysis` of a `Parser`, whose `translation_unit` runs the
+  rules and whose `lower` makes the code.
 - `syntax/`: the parse as the rules read it (`syntax::` names the grammar views).
 - `rules/CLAUSE/`: the rules, a class per clause, a file per subclause; each
   follows the standard's words and cites `[label]/paragraph` (n4861).
