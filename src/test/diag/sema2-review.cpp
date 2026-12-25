@@ -19,5 +19,5 @@ void f();
 [[noreturn]] void f();
 enum E { e };
 void g(E &v) { v |= e; }
-typedef int __attribute__((matrix_type(2, 2))) v4;
-int h() { return matrix_type; }
+typedef int __attribute__((swift_error(2, 2))) v4;
+int h() { return swift_error; }

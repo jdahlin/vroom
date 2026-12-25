@@ -2544,6 +2544,15 @@ Optional<ObjectLayout> Context::layout(Type type) const
     }
     if (auto vector = type.as_vector())
         return vector_layout(*vector);
+    /* [ext:clang_matrix_type]: laid out as an array of its elements, column
+       by column */
+    if (auto column = type.matrix_column()) {
+        auto one = layout(*column);
+        if (!one)
+            return none_value;
+        return ObjectLayout{.size = one->size * type.matrix_columns(),
+                            .alignment = one->alignment};
+    }
     /* [ext:clang_atomic] [impl.clang]: T's size rounded up to a power of
        two, at least a byte, and aligned to it, up to the 16 bytes an
        atomic operation may be wide; a larger one is laid out as T is */

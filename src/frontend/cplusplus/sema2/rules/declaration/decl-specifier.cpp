@@ -200,6 +200,8 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
     }
     if (alias)
         *alias = seq.alias;
+    if (specifiers && seq.vector.columns && !specifiers->typedef_)
+        return matrix_of_no_typedef(context, seq.vector.at);
     auto type = specified_type(seq);
     if (!type)
         return type;

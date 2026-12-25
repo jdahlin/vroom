@@ -20,11 +20,87 @@ bool is_lane_type(Type type, bool extended)
     return extended || type.fundamental_type() != FundamentalType::Bool;
 }
 
+/* [ext:clang_matrix_type]: a matrix's number of rows or columns (clang's
+   words) */
+static Analysed<uint32_t> matrix_dimension(Context &context, Location at,
+                                           const char *which,
+                                           SyntaxElement written)
+{
+    auto number = ExpressionRules(context).expression(written);
+    if (!number)
+        return number.failure();
+    if (number->is_value_dependent())
+        return context.not_yet(written, "ext:clang_matrix_type",
+                               "a matrix of dependent size");
+    Optional<ConstantValue> value;
+    if (number->type().unqualified().is_integral()) {
+        InitializationRules initialization(
+            context, {.kind = InitializedEntity::Kind::Argument,
+                      .written = {},
+                      .place = number->where()});
+        auto read = initialization.pointer_value(*number);
+        if (!read)
+            return read.failure();
+        auto known = initialization.constant_value(*read);
+        if (!known)
+            return known.failure();
+        value = *known;
+    }
+    if (!value)
+        return context.ill_formed(at, "ext:clang_matrix_type",
+                                  "matrix_type attribute requires an integer "
+                                  "constant");
+    if (value->low == 0)
+        return context.ill_formed(at, "ext:clang_matrix_type",
+                                  "zero matrix size");
+    constexpr uint64_t largest = (1U << 20) - 1;
+    if (value->low > largest)
+        return context.ill_formed(at, "ext:clang_matrix_type",
+                                  "matrix {} size too large", which);
+    return static_cast<uint32_t>(value->low);
+}
+
+static Analysed<Type> matrix_type(Context &context,
+                                  AttributeEffects::VectorSize asked, Type type)
+{
+    const char *subclause = "ext:clang_matrix_type";
+    if (type.is_dependent() || type.is_placeholder() || type.is_decltype_auto())
+        return context.not_yet(asked.at, subclause,
+                               "a matrix of a dependent or placeholder type");
+    Type element = context.unqualified(type);
+    /* (clang: a number of the target's registers, no bool, no _BitInt) */
+    if (type.as_array() || !element.is_arithmetic() ||
+        element.is_enumeration() ||
+        element.fundamental_type() == FundamentalType::Bool ||
+        is_bit_int(element.fundamental_type()))
+        return context.ill_formed(asked.at, subclause,
+                                  "invalid matrix element type '{}'", type);
+    Location at = context.location(asked.at);
+    auto rows = matrix_dimension(context, at, "row", asked.size);
+    if (!rows)
+        return rows.failure();
+    auto columns = matrix_dimension(context, at, "column", asked.columns);
+    if (!columns)
+        return columns.failure();
+    return context.matrix_of(context.array_of(element, *rows), *columns)
+        .qualified(type.qualifiers());
+}
+
+Failed matrix_of_no_typedef(Context &context, SyntaxElement attribute)
+{
+    return context.ill_formed(attribute, "ext:clang_matrix_type",
+                              "'matrix_type' attribute only applies to "
+                              "typedefs");
+}
+
 Analysed<Type> vector_type(Context &context, AttributeEffects::VectorSize asked,
                            Type type)
 {
-    if (!asked.at)
+    /* (no size: reported) */
+    if (!asked.at || !asked.size)
         return type;
+    if (asked.columns)
+        return matrix_type(context, asked, type);
     const char *subclause = "ext:gnu_vector_size";
     if (asked.extended)
         subclause = "ext:clang_ext_vector_type";

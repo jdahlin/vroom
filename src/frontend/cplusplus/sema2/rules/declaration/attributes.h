@@ -92,6 +92,7 @@ enum class AttributeMeaning : uint8_t {
     Mode,
     /* GNU's vector_size and clang's ext_vector_type, of a type */
     Vector,
+    Matrix,
     AddressSpace,
     /* GNU's aligned, of a class, variable or data member */
     Aligned,
@@ -133,6 +134,8 @@ struct AttributeEffects {
     bool of_using_declarator = false;
     /* vector_size or ext_vector_type: its argument */
     struct VectorSize {
+        /* (of matrix_type(size, columns)) */
+        SyntaxElement columns;
         SyntaxElement at, size;
         bool extended = false;
     };
@@ -346,6 +349,8 @@ Analysed<Type> type_of_mode(Context &context, SyntaxElement mode, Type type);
 
 /* [ext:gnu_vector_size], [ext:clang_ext_vector_type]: a vector of `type`
    (vector-type.cpp); `type` itself without such an attribute */
+/* [ext:clang_matrix_type]: matrix_type on a declaration of no typedef */
+Failed matrix_of_no_typedef(Context &context, SyntaxElement attribute);
 Analysed<Type> vector_type(Context &context, AttributeEffects::VectorSize asked,
                            Type type);
 /* [impl.clang]: an integer or floating-point type; of vector_size not

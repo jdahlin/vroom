@@ -38,11 +38,24 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
     return analysed;
 }
 
+/* [ext:clang_matrix_type]: the types are known, what is done with their
+   values is not */
+static Checked no_matrix(Context &context, SyntaxElement written, Expression e)
+{
+    if (e.type().matrix_column())
+        return context.not_yet(written, "ext:clang_matrix_type",
+                               "an expression of matrix type");
+    return done;
+}
+
 Analysed<Expression> ExpressionRules::operand_of_target(SyntaxElement written)
 {
     auto analysed = unconverted_operand(written);
     if (analysed && analysed->kind() == ExpressionKind::Property)
         return property_read(*analysed);
+    if (analysed)
+        if (Checked known = no_matrix(context, written, *analysed); !known)
+            return known.failure();
     return analysed;
 }
 
@@ -52,6 +65,9 @@ Analysed<Expression> ExpressionRules::place_operand(SyntaxElement written)
     if (analysed && analysed->kind() == ExpressionKind::OverloadSet &&
         !analysed->is_type_dependent())
         return OverloadedAddress(context).without_target(*analysed);
+    if (analysed)
+        if (Checked known = no_matrix(context, written, *analysed); !known)
+            return known.failure();
     return analysed;
 }
 

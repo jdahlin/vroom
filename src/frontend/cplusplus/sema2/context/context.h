@@ -295,6 +295,10 @@ class Context : public Diagnostics
     }
     /* [ext:gnu_vector_size], [ext:clang_ext_vector_type]: `lanes` of
        `element` */
+    Type matrix_of(Type column, uint32_t columns)
+    {
+        return Type::matrix_of(storage, column, columns);
+    }
     Type vector_of(Type element, uint32_t lanes, bool extended)
     {
         return Type::vector_of(storage, element.unqualified(), lanes, extended);

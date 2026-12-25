@@ -930,14 +930,6 @@ Analysed<Expression> ExpressionRules::undeclared_call(const WrittenCall &call,
                           call.items);
     /* [lex.name]/3: a reserved name is the implementation's: a
        builtin, which sema2 declares none of yet */
-    /* [ext:clang_matrix_type]: there only with -fenable-matrix */
-    if (!context.matrix_enabled()) {
-        size_t length = 0;
-        const char *spelled = context.spelling(name, &length);
-        if (std::string_view(spelled, length).starts_with("__builtin_matrix_"))
-            return context.ill_formed(call.name, "expr.call",
-                                      "matrix types extension is disabled");
-    }
     if (context.is_builtin_of_clang(name))
         return context.not_yet(call.name, "lex.name",
                                "a builtin of the implementation");

@@ -395,6 +395,8 @@ constexpr auto rules = std::to_array<AttributeRule>({
          "ext:gnu_vector_size", true),
     rule("ext_vector_type", AttributeMeaning::Vector, vendor, anything, "",
          "ext:clang_ext_vector_type", true),
+    rule("matrix_type", AttributeMeaning::Matrix, vendor, anything, "",
+         "ext:clang_matrix_type", true),
     rule("address_space", AttributeMeaning::AddressSpace, vendor, anything, "",
          "ext:clang_address_space", true),
     rule("type_visibility", AttributeMeaning::Visibility, vendor, anything, "",
@@ -925,6 +927,30 @@ Checked effect(Context &context, const syntax::SyntaxAttribute &a,
             .extended = context.attribute_token(a).names("ext_vector_type")};
         return done;
     }
+    case AttributeMeaning::Matrix: {
+        if (effects.vector.at)
+            return context.not_yet(a.name, "ext:clang_matrix_type",
+                                   "a second type-making attribute");
+        /* (reported, it makes no type: no size) */
+        effects.vector.at = a.name;
+        if (!context.matrix_enabled()) {
+            Failed failed =
+                context.ill_formed(a.name, "ext:clang_matrix_type",
+                                   "matrix types extension is disabled. "
+                                   "Pass -fenable-matrix to enable it");
+            if (context.is_trapping())
+                return failed;
+            return done;
+        }
+        ScratchFrame<SyntaxElement> items(context.scratch);
+        syntax::attribute_argument_items(a.arguments, &items);
+        if (items.size() != 2)
+            return context.ill_formed(a.name, "ext:clang_matrix_type",
+                                      "'matrix_type' attribute requires "
+                                      "exactly 2 arguments");
+        effects.vector = {.columns = items[1], .at = a.name, .size = items[0]};
+        return done;
+    }
     case AttributeMeaning::AddressSpace: {
         SyntaxElement number = syntax::attribute_only_argument(a.arguments);
         if (!number)
@@ -1309,6 +1335,7 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     case AttributeMeaning::Packed:
     case AttributeMeaning::Mode:
     case AttributeMeaning::Vector:
+    case AttributeMeaning::Matrix:
     case AttributeMeaning::AddressSpace:
     case AttributeMeaning::InitPriority:
     case AttributeMeaning::PassObjectSize:
@@ -1376,6 +1403,7 @@ struct FindNoreturn {
 bool makes_type(const AttributeRule &rule)
 {
     return rule.meaning == AttributeMeaning::Vector ||
+           rule.meaning == AttributeMeaning::Matrix ||
            rule.meaning == AttributeMeaning::AddressSpace;
 }
 

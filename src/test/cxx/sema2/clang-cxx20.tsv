@@ -495,7 +495,7 @@ SemaCXX/type-traits-unsatisfied-diags-std.cpp	agree
 SemaCXX/type-traits-unsatisfied-diags-std.cpp#2	agree
 SemaCXX/type-traits-unsatisfied-diags-std.cpp#3	agree
 SemaCXX/type-traits-unsatisfied-diags.cpp	agree
-SemaCXX/type-traits.cpp	not-yet	dcl.attr.grammar
+SemaCXX/type-traits.cpp	agree
 SemaCXX/typeid-requires-typeinfo.cpp	agree
 SemaCXX/typo-correction.cpp	not-parsed
 SemaCXX/undefined-partial-specialization.cpp	agree
@@ -1003,10 +1003,10 @@ SemaCXX/builtins-overflow.cpp	agree
 SemaCXX/builtins-va_arg.cpp	agree
 SemaCXX/constexpr-builtin-stdc-bit-functions.cpp	agree
 SemaCXX/constexpr-builtin-stdc-rotate.cpp	agree
-SemaCXX/cxx23-builtin-subscript.cpp	not-yet	dcl.attr.grammar
+SemaCXX/cxx23-builtin-subscript.cpp	agree
 SemaCXX/deprecated-builtins.cpp	agree
 SemaCXX/matrix-type-builtins-disabled.cpp	agree
-SemaCXX/matrix-type-builtins.cpp	not-yet	dcl.attr.grammar
+SemaCXX/matrix-type-builtins.cpp	agree
 SemaCXX/no-implicit-builtin-decls.cpp	agree
 SemaCXX/overloaded-builtin-operators-0x.cpp	agree
 SemaCXX/overloaded-builtin-operators-cxx17.cpp	agree

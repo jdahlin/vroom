@@ -407,6 +407,8 @@ entity_attributes(Context &context, SyntaxElement leading,
         if (meaning.function)
             return context.not_yet(vector.at, "ext:gnu_vector_size",
                                    "a vector attribute of a function");
+        if (vector.columns)
+            return matrix_of_no_typedef(context, vector.at);
         auto type = vector_type(context, vector, meaning.type);
         if (!type)
             return type.failure();

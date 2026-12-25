@@ -319,6 +319,9 @@ enum class CompoundKind : uint8_t {
        [ext:clang_ext_vector_type] ext_vector_type: likewise */
     Vector,
     ExtendedVector,
+    /* [ext:clang_matrix_type] matrix_type(R, C): `bound` C columns, each the
+       element, an array of R elements */
+    Matrix,
     /* ... whose size in bytes, or number of lanes, is value-dependent (or,
        of vector_size, whose T is dependent): `bound` its expression as
        VariableLengthArray's */
@@ -461,6 +464,7 @@ class Type
     static Type atomic_of(Storage &storage, Type value);
     /* [ext:gnu_vector_size], [ext:clang_ext_vector_type]: `lanes` of
        `element` (cv-unqualified) */
+    static Type matrix_of(Storage &storage, Type column, uint32_t columns);
     static Type vector_of(Storage &storage, Type element, uint32_t lanes,
                           bool extended);
     /* ... of the value-dependent `size`: a GNU vector's bytes, an extended
@@ -707,6 +711,11 @@ class Type
     /* [ext:gnu_vector_size], [ext:clang_ext_vector_type]: the vector
        type's view, for one */
     inline Optional<VectorType> as_vector() const;
+    /* [ext:clang_matrix_type]: what one is an array of columns of, which are
+       arrays of its elements */
+    Optional<Type> matrix_column() const;
+    /* ... and how many */
+    uint32_t matrix_columns() const;
     /* [ext:clang_atomic]: the atomic type's view, for one */
     inline Optional<AtomicType> as_atomic() const;
     /* ... T of _Atomic(T); another type as it is */

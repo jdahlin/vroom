@@ -185,7 +185,8 @@ by its effect, whoever found it and however sure it is.
 - [ ] **R24-69 [P, reviewer] Warnings of clang's `-Wall -Wextra` that vcc does not have in C**: `-Wstring-compare`,
   `-Wsizeof-array-argument`, `-Wsizeof-pointer-div`, `-Wempty-body`, comparisons that are always true, `1 < i < 3`.  15
   cases of `src/test/onboarding/` carry `known-gap` (the first was reproduced).
-- [ ] **R24-70 [P, reviewer] Matrix types**: no code in the default C++ analysis, refused by sema2; in C `a[1][2]` and the
+- [ ] **R24-70 [P, reviewer] Matrix types**: no code in the default C++ analysis; sema2 makes the types
+  and refuses their expressions, `= {}` and a dependent size (`rules/declaration/vector-type.cpp`); in C `a[1][2]` and the
   `__builtin_matrix_*` functions are missing.  Also missing in C: `__scoped_atomic_*`, `__builtin_preserve_access_index`.
 - [ ] **R24-83 [P] sema2 accepts an ambiguous conversion that binds a reference**: `S` with `operator T()`, `T` with `T(S)`,
   `const T &r = s;`.  By value it is refused (reviewer).

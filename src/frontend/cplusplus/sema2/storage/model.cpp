@@ -4302,6 +4302,29 @@ Type Type::without_reference() const
     return *this;
 }
 
+Type Type::matrix_of(Storage &storage, Type column, uint32_t columns)
+{
+    VCHECK(!column.home || column.home == &storage);
+    CompoundTypeIndex made = storage.compound_types.intern(
+        CompoundTypeRecord{.kind = CompoundKind::Matrix,
+                           .element = column.stored_,
+                           .bound = columns});
+    return bound(storage, StoredType::compound(made));
+}
+
+Optional<Type> Type::matrix_column() const
+{
+    auto record = stored_.compound_record();
+    if (!record || home->compound_types[*record].kind != CompoundKind::Matrix)
+        return none_value;
+    return bound(*home, home->compound_types[*record].element);
+}
+
+uint32_t Type::matrix_columns() const
+{
+    return home->compound_types[*stored_.compound_record()].bound;
+}
+
 Type Type::vector_of(Storage &storage, Type element, uint32_t lanes,
                      bool extended)
 {

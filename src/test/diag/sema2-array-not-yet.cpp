@@ -8,4 +8,4 @@ struct S {
     int tail[];                /* a flexible array member */
 };
 int i[3'000'000'000];          /* not an int literal */
-typedef float l __attribute__((matrix_type(2, 2)));   /* [ext:gnu_attributes] */
+typedef float l __attribute__((swift_error(2, 2)));   /* [ext:gnu_attributes] */

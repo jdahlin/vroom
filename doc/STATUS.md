@@ -77,7 +77,7 @@ judges them, by `-std=`:
 
 "We accept" is the column to read: programs clang rejects and vcc does not.
 
-**C++, `sema2`.**  Of clang's 1,017 C++20 runs 1000 agree, 14 meet something not
+**C++, `sema2`.**  Of clang's 1,017 C++20 runs 1003 agree, 11 meet something not
 written yet and 3 are not parsed; none is wrong.  Our 3,893 C++20 programs all
 compile and run.  It does not stand alone yet: no debug information, no edition below
 C++20.  The list is in
