@@ -332,13 +332,13 @@ void Parser::generic_arguments(PathSegment &s)
            !at(TokenKind::ShiftRightEqual) && !at(TokenKind::GreaterEqual) &&
            !at(TokenKind::End)) {
         /* Add<Output = T> */
-        if (at(TokenKind::Identifier) && ahead(1).kind == TokenKind::Equal) {
+        if (at_associated(TokenKind::Equal)) {
             TypeBinding binding{.name = current.name, .at = current.at};
-            advance();
-            advance();
-            binding.type = type();
+            while (!take(TokenKind::Equal))
+                advance();
+            binding.type = generic_argument();
             bindings.append(binding);
-        } else if (at_associated_bound()) {
+        } else if (at_associated(TokenKind::Colon)) {
             associated_bounds(s);
         } else if (!take(TokenKind::Lifetime)) {
             arguments.append(generic_argument());
@@ -352,8 +352,8 @@ void Parser::generic_arguments(PathSegment &s)
     s.bindings = unit.pool.list(bindings);
 }
 
-/* `Item: ` or, with lifetimes alone, `Item<'a>: ` */
-bool Parser::at_associated_bound() const
+/* `Item: ` or, with lifetimes alone, `Item<'a>: `; or with = */
+bool Parser::at_associated(TokenKind after) const
 {
     if (!at(TokenKind::Identifier))
         return false;
@@ -368,7 +368,7 @@ bool Parser::at_associated_bound() const
             return false;
         n++;
     }
-    return ahead(n).kind == TokenKind::Colon;
+    return ahead(n).kind == after;
 }
 
 /* Iterator<Item: A>, in a bound of T: <T as Iterator>::Item: A
@@ -592,10 +592,20 @@ void Parser::field_patterns(Pattern *p, TokenKind end)
             f.pattern = pattern();
         } else if (named) {
             /* { x }: { x: x } */
+            const bool is_boxed = at_word("box") && !is_after_name(1);
+            if (is_boxed)
+                advance();
             f.pattern = pattern_path();
             f.name = f.pattern->name;
             if (f.pattern->kind != Pattern::Kind::Binding)
                 fail("a field name");
+            if (is_boxed) {
+                auto *boxed = unit.pool.make<Pattern>();
+                boxed->at = f.at;
+                boxed->kind = Pattern::Kind::Dereferenced;
+                boxed->element = f.pattern;
+                f.pattern = boxed;
+            }
         } else {
             f.pattern = pattern();
         }
@@ -634,7 +644,8 @@ Pattern *Parser::pattern_path()
     bool lone = after != TokenKind::PathSeparator &&
                 after != TokenKind::LeftParenthesis &&
                 after != TokenKind::LeftBrace && !at_bang(1) &&
-                after != TokenKind::DotDotEqual && after != TokenKind::DotDot;
+                after != TokenKind::DotDotEqual && after != TokenKind::DotDot &&
+                after != TokenKind::DotDotDot;
     if (p->by_reference || p->is_mutable ||
         (at(TokenKind::Identifier) && lone)) {
         p->name_at = current.at;
@@ -659,7 +670,8 @@ Pattern *Parser::pattern_path()
     } else if (take(TokenKind::LeftBrace)) {
         p->kind = Pattern::Kind::Struct;
         field_patterns(p, TokenKind::RightBrace);
-    } else if (at(TokenKind::DotDotEqual) || at(TokenKind::DotDot)) {
+    } else if (at(TokenKind::DotDotEqual) || at(TokenKind::DotDot) ||
+               at(TokenKind::DotDotDot)) {
         p->first = unit.pool.make<Expression>();
         p->first->kind = Expression::Kind::Path;
         p->first->at = p->at;
@@ -667,6 +679,29 @@ Pattern *Parser::pattern_path()
         range_end(p);
     }
     return p;
+}
+
+/* the token n ahead goes on after a name that is a pattern, or follows one */
+bool Parser::is_after_name(uint32_t n) const
+{
+    switch (ahead(n).kind) {
+    case TokenKind::Identifier:
+    case TokenKind::LeftParenthesis:
+    case TokenKind::LeftBracket:
+    case TokenKind::And:
+    case TokenKind::AndAnd:
+    case TokenKind::Ref:
+    case TokenKind::Mut:
+    case TokenKind::True:
+    case TokenKind::False:
+    case TokenKind::Integer:
+    case TokenKind::String:
+    case TokenKind::Minus:
+    case TokenKind::OpenGroup:
+        return false;
+    default:
+        return true;
+    }
 }
 
 Pattern *Parser::pattern_alternative()
@@ -687,6 +722,10 @@ Pattern *Parser::pattern_alternative()
         expect(TokenKind::CloseGroup);
     } else if (at_word("_")) {
         advance();
+    } else if (at_word("box") && !is_after_name(1)) {
+        advance();
+        p->kind = Pattern::Kind::Dereferenced;
+        p->element = pattern_alternative();
     } else if (at(TokenKind::AndAnd) || at(TokenKind::And)) {
         p->kind = Pattern::Kind::Reference;
         if (at(TokenKind::AndAnd))

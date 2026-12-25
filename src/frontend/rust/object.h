@@ -23,6 +23,8 @@ struct StaticData {
     bool is_run = false;
     /* ... and a panic there is no error */
     bool may_fail = false;
+    /* a static item's, which a `&mut` may be in */
+    bool is_static = false;
 };
 
 class ObjectUnit
@@ -59,6 +61,11 @@ class ObjectUnit
     void end_data(Symbol s, const StaticData &data, bool is_constant);
     Symbol declare_data(const OwnedArray<char> &name, uint64_t size,
                         uint32_t align);
+    /* section: empty for the usual; is_kept: also if nothing refers to it */
+    void place(Symbol s, std::string_view section, bool is_weak, bool is_kept);
+    /* each thread has its own: thread_model says how it is found */
+    void make_thread(Symbol s);
+    int thread_model(bool is_defined) const;
 
   private:
     cc::Context &unit;

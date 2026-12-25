@@ -793,7 +793,13 @@ Type *Checker::index_by_trait(Expression *e, Type *t)
     if (!types.unify(wanted.arguments[1], e->right->type) ||
         program.satisfies(wanted, true) == Match::None) {
         types.undo(mark);
-        return nullptr;
+        /* (the only impl says what the index is coerced to) */
+        wanted = program.open_ref(*index, t);
+        if (program.satisfies(wanted, true) != Match::One ||
+            !coerce(e->right, wanted.arguments[1])) {
+            types.undo(mark);
+            return nullptr;
+        }
     }
     e->callee =
         instance(types.definition(index->functions[0], wanted.arguments));
@@ -948,11 +954,17 @@ Type *Checker::check_array(Expression *e, Type *expected)
             element = check(e->left, nullptr);
         return types.array(element, program.length_of(*e->right, environment));
     }
+    /* (`[_; 2]` of two functions' names: a pointer is what both are) */
+    Type *wanted = element;
+    if (element && TypeTable::known(element)->is(Type::Kind::Unknown))
+        element = nullptr;
     Join j{.type = element, .is_demanded = element != nullptr};
     for (Expression *item : e->items)
         join(j, item, element);
     if (e->items.empty() && !element)
         j.type = types.unknown();
+    if (wanted && !element && !types.unify(wanted, joined(j)))
+        mismatch(e->at, wanted, j.type);
     return types.array(joined(j), e->items.count);
 }
 
@@ -1284,6 +1296,8 @@ Type *Checker::check_kind(Expression *e, Type *expected)
                 expected->is(Type::Kind::Pointer))
                 element = expected->element;
         }
+        if (e->is_raw)
+            raw_operand = e->left;
         element = check(e->left, element);
         if (e->is_mutable && is_place(e->left))
             require_mutable(e->left, e->at);

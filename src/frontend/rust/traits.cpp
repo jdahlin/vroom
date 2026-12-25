@@ -642,10 +642,14 @@ Match Program::project(const TraitRef &from, Name name, Type *&result)
         const Type *t = TypeTable::known(from.self());
         if (t->is_open())
             return Match::Several;
+        if (t->is(Type::Kind::Parameter))
+            t = types.erase(from.self());
         /* (repr(isize), as an enum without a representation says) */
+        const bool is_enum = t->is(Type::Kind::Adt) && t->adt->is_enum;
         result = types.isize;
-        if (t->is(Type::Kind::Adt) && t->adt->is_enum &&
-            t->adt->representation.number)
+        if (!is_enum)
+            result = types.named(unit.intern("u8"));
+        if (is_enum && t->adt->representation.number)
             result = types.named(t->adt->representation.number);
         return Match::One;
     }

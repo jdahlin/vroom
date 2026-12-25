@@ -69,9 +69,12 @@ class CrateLowering
     /* of the C library */
     Symbol c_function(const char *name);
     Symbol static_symbol(Constant &c);
+    void place(Symbol s, const Placement &placement);
+    Symbol dispatching_symbol(Type *definition);
     /* a promoted constant's memory (reference.destructors.scope.const-
        promotion), or 0: e is none.  is_run: any value is, by running it */
-    Symbol promoted(Expression &e, Type *t, bool is_run = false);
+    Symbol promoted(Expression &e, Type *t, bool is_run = false,
+                    bool is_changed = false);
     /* what a value may have in it that keeps it from being a constant's data */
     enum class Part : uint8_t {
         Destructor, /* that would run */
@@ -170,7 +173,8 @@ class CrateLowering
     Evaluation run_checked(Type *own, Type *t, StaticData &out);
     bool evaluate_used(const Checker &by);
     bool copy_constant(Symbol constant, StaticData &out, uint64_t at);
-    Symbol constant_data(const StaticData &data, uint32_t align);
+    Symbol constant_data(const StaticData &data, uint32_t align,
+                         bool is_changed = false);
     void report_cycle(const Constant &c);
     static void write_address(StaticData &out, uint64_t at, Symbol symbol);
     Symbol private_function(const char *format);
@@ -297,7 +301,9 @@ struct Scheduled {
     bool is_operand = false;
     bool is_extended = false;
     bool is_gone = false; /* the code being made has dropped it */
-    uint32_t scope = 0;   /* the later one begins inside the others */
+    /* a `super let`'s: how many of the blocks around it it outlives */
+    uint32_t outlives = 0;
+    uint32_t scope = 0; /* the later one begins inside the others */
     /* where a call that panics lands, if this is the last value there is, and
        what then drops it; that is its pads' number `pad`, right as long as the
        next one and what is known of the value are */
@@ -413,6 +419,7 @@ class FunctionLowering
     Value evaluate_kind(Expression *e, Value into);
     Reached reach(Expression *e);
     Reached reach_place(Expression *e);
+    Value static_address(Constant &c);
     /* what e, a reference or a place, leads to through `peeled` references;
        t: the type there */
     Reached reach_through(Expression *e, uint32_t peeled, Type *&t);
@@ -588,6 +595,7 @@ class FunctionLowering
     /* ... where those behind them are not there yet */
     void drop_failed(size_t first, size_t last);
     void end_scope(size_t first);
+    void leave_block(size_t &first, size_t &last);
     void end_branch(size_t first, Location at);
     static void extend(Expression *e);
     static bool extends(const Pattern *p);

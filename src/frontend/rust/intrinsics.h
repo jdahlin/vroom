@@ -47,6 +47,7 @@ enum class Intrinsic : uint8_t {
     Absolute, /* of a float */
     CallerLocation,
     CatchUnwind,
+    TheAllocator, /* the program's own, &'static A */
     NeedsDrop,
     TypeNumber,
     TypeName,

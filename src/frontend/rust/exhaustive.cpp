@@ -42,7 +42,8 @@ class CoverageSearch
         return t;
     }
     static Pattern *looked_through(Pattern *p);
-    Pattern *bytes_of(const Pattern &p);
+    /* what the first column's patterns say of its type */
+    static Type *looked_through(const OwnedArray<Row> &rows, Type *t);
     void expand(Row row, OwnedArray<Row> &out);
     Row tail_after(Row row, const Pattern *head, uint32_t fields);
     bool misses_variant(const OwnedArray<Row> &rows, List<Type *> columns,
@@ -99,6 +100,7 @@ Pattern *CoverageSearch::looked_through(Pattern *p)
         if (p->known)
             p = p->known;
         else if (p->kind == Pattern::Kind::Reference ||
+                 p->kind == Pattern::Kind::Dereferenced ||
                  p->kind == Pattern::Kind::Binding)
             p = p->element;
         else if (p->kind == Pattern::Kind::Wildcard)
@@ -109,6 +111,26 @@ Pattern *CoverageSearch::looked_through(Pattern *p)
     return p;
 }
 
+Type *CoverageSearch::looked_through(const OwnedArray<Row> &rows, Type *t)
+{
+    for (Row row : rows) {
+        const Pattern *p = row[0];
+        Type *inner = nullptr;
+        while (p && !p->known) {
+            if (p->kind == Pattern::Kind::Dereferenced)
+                inner = p->element->type;
+            else if (p->kind == Pattern::Kind::Or && !p->alternatives.empty()) {
+                p = p->alternatives[0];
+                continue;
+            }
+            p = p->element;
+        }
+        if (inner)
+            return looked_through(TypeTable::known(inner));
+    }
+    return looked_through(t);
+}
+
 static bool is_bytes(const Pattern &p)
 {
     return p.kind == Pattern::Kind::Literal && p.first &&
@@ -116,15 +138,18 @@ static bool is_bytes(const Pattern &p)
 }
 
 /* b"ab" as [b'a', b'b'] */
-Pattern *CoverageSearch::bytes_of(const Pattern &p)
+Pattern *bytes_pattern(Unit &unit, const Pattern &p)
 {
-    Unit &unit = program.unit;
     OwnedArray<FieldPattern> fields;
     for (const uint8_t byte : p.first->text) {
         auto *element = unit.pool.make<Pattern>();
         element->kind = Pattern::Kind::Literal;
         element->at = p.at;
         element->low = element->high = byte;
+        element->first = unit.pool.make<Expression>();
+        element->first->kind = Expression::Kind::Integer;
+        element->first->at = p.at;
+        element->first->value = byte;
         fields.append(
             {.position = fields.size(), .at = p.at, .pattern = element});
     }
@@ -314,7 +339,9 @@ bool CoverageSearch::misses(const OwnedArray<Row> &unexpanded,
         expand(row, rows);
     for (Row row : rows)
         tells_apart = tells_apart || row[0];
-    Type *t = looked_through(columns[0]);
+    Type *t = looked_through(unexpanded, columns[0]);
+    columns = program.unit.pool.list(columns.items, columns.count);
+    columns[0] = t;
     bool is_top = depth == 0;
     /* (no list of b"..." alone has every slice) */
     bool are_bytes = t->is(Type::Kind::Slice);
@@ -324,7 +351,7 @@ bool CoverageSearch::misses(const OwnedArray<Row> &unexpanded,
         return misses_rest(rows, columns) && !is_uninhabited(t);
     for (Row row : rows)
         if (row[0] && is_bytes(*row[0]))
-            row[0] = bytes_of(*row[0]);
+            row[0] = bytes_pattern(program.unit, *row[0]);
     depth++;
     bool found = false;
     switch (t->kind) {

@@ -110,6 +110,14 @@ static Visibility narrower(Visibility a, Visibility b)
 
 /* ---- paths ---- */
 
+/* (reference.names.preludes.no_implicit_prelude) */
+static bool has_prelude(const Module *m)
+{
+    while (m && !m->no_prelude)
+        m = m->parent;
+    return !m;
+}
+
 const Definitions *Unit::look_up(const Module *scope, Name name,
                                  Namespace n) const
 {
@@ -120,8 +128,11 @@ const Definitions *Unit::look_up(const Module *scope, Name name,
         if (!m->is_block)
             break;
     }
+    const Definitions *of_prelude = nullptr;
+    if (has_prelude(scope))
+        of_prelude = definitions(std_prelude, name);
     for (const Definitions *d : std::to_array<const Definitions *>(
-             {crate_named(scope, name), definitions(std_prelude, name)}))
+             {crate_named(scope, name), of_prelude}))
         if (d && d->has(n) && sees(scope, d->binding(n).visibility))
             return d;
     return nullptr;
@@ -333,6 +344,8 @@ bool Unit::is_trait_in_scope(const Module *scope, const Trait &t) const
         if (!m->is_block)
             break;
     }
+    if (!has_prelude(scope))
+        return found;
     for (const Definitions *d = std_prelude->first; d; d = d->next_in_module)
         found = found || d->trait == &t;
     return found;

@@ -396,6 +396,21 @@ unsafe fn __rust_dealloc(old: NonNull<u8>, size: usize, align: Alignment) {
 unsafe fn __rust_realloc(old: NonNull<u8>, old_size: usize, align: Alignment, size: usize) -> *mut u8 {
     allocator::__rdl_realloc(old.as_ptr(), old_size, align.as_usize(), size)
 }
+/* ... those of a program with a #[global_allocator], an A */
+use core::alloc::{GlobalAlloc, Layout as __Layout};
+extern "rust-intrinsic" { fn __the_allocator<A>() -> &'static A; }
+unsafe fn __rust_alloc_by<A: GlobalAlloc>(size: usize, align: Alignment) -> *mut u8 {
+    __the_allocator::<A>().alloc(__Layout::from_size_align_unchecked(size, align.as_usize()))
+}
+unsafe fn __rust_alloc_zeroed_by<A: GlobalAlloc>(size: usize, align: Alignment) -> *mut u8 {
+    __the_allocator::<A>().alloc_zeroed(__Layout::from_size_align_unchecked(size, align.as_usize()))
+}
+unsafe fn __rust_dealloc_by<A: GlobalAlloc>(old: NonNull<u8>, size: usize, align: Alignment) {
+    __the_allocator::<A>().dealloc(old.as_ptr(), __Layout::from_size_align_unchecked(size, align.as_usize()))
+}
+unsafe fn __rust_realloc_by<A: GlobalAlloc>(old: NonNull<u8>, old_size: usize, align: Alignment, size: usize) -> *mut u8 {
+    __the_allocator::<A>().realloc(old.as_ptr(), __Layout::from_size_align_unchecked(old_size, align.as_usize()), size)
+}
 unsafe fn __rust_no_alloc_shim_is_unstable_v2() {}
 unsafe fn __rust_alloc_error_handler(size: usize, align: usize) -> ! {
     crate::alloc::handle_alloc_error(crate::alloc::Layout::from_size_align_unchecked(size, align))

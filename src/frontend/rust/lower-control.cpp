@@ -63,7 +63,7 @@ void FunctionLowering::lower_let(const Statement &s)
 
 Value FunctionLowering::evaluate_block(const Block *block, Value into)
 {
-    const size_t outer = scheduled.size();
+    size_t outer = scheduled.size();
     const uint32_t outer_scope = open_scope();
     for (const Statement &s : block->statements) {
         if (s.defines)
@@ -75,7 +75,15 @@ Value FunctionLowering::evaluate_block(const Block *block, Value into)
         if (b.is_terminated())
             break;
         if (s.pattern) {
+            const size_t from = scheduled.size();
             lower_let(s);
+            for (size_t i = from; i < scheduled.size() && s.is_super; i++) {
+                scheduled[i].outlives = 1;
+                /* (its own block and the loop it is) */
+                if (block->is_labeled)
+                    scheduled[i].outlives = 2;
+                scheduled[i].is_extended = block->is_extended;
+            }
             continue;
         }
         const size_t first = scheduled.size();
@@ -88,7 +96,7 @@ Value FunctionLowering::evaluate_block(const Block *block, Value into)
         end_scope(first);
     }
     Value made;
-    const size_t last = scheduled.size();
+    size_t last = scheduled.size();
     /* (until 2024 the tail's temporaries are the statement's around the
        block) */
     const bool ends_first = block->scope->edition >= 2024;
@@ -97,6 +105,7 @@ Value FunctionLowering::evaluate_block(const Block *block, Value into)
     if (block->tail)
         made = evaluate(block->tail, into);
     scope = outer_scope;
+    leave_block(outer, last);
     if (ends_first) {
         end_scope(outer);
     } else {
@@ -376,7 +385,9 @@ void FunctionLowering::lower_body(LoopTarget &target, const Expression *e)
     loops = &target;
     evaluate_block(e->block, {});
     loops = target.outer;
-    end_scope(target.scheduled);
+    size_t first = target.scheduled, last = scheduled.size();
+    leave_block(first, last);
+    end_scope(first);
     scope = target.scope;
     b.place(target.next);
 }
@@ -628,7 +639,19 @@ Value FunctionLowering::evaluate_jump(Expression *e)
             return {};
         store(target->type, target->result, v);
     }
+    /* (a labeled block's `super let`s are of what is around it) */
+    OwnedArray<Owned *> kept;
+    uint32_t least = 2;
+    if (e->is_labeled_block)
+        least = 1;
+    for (size_t i = target->scheduled; i < scheduled.size(); i++) {
+        kept.append(scheduled[i].value);
+        if (target->loop->is_labeled_block && scheduled[i].outlives >= least)
+            scheduled[i].value = nullptr;
+    }
     drop_scheduled(target->scheduled, scheduled.size());
+    for (size_t i = 0; i < kept.size(); i++)
+        scheduled[target->scheduled + i].value = kept[i];
     b.branch(target->end);
     return {};
 }

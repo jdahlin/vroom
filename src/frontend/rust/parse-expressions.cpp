@@ -421,6 +421,8 @@ Expression *Parser::postfix(Expression *e)
                     unsupported("`.0.name` without parentheses");
                     return e;
                 }
+            } else if (at(TokenKind::Match)) {
+                made = match_expression(e);
             } else if (at(TokenKind::Await)) {
                 unsupported("`.await`");
             } else {
@@ -486,27 +488,63 @@ Expression *Parser::struct_literal(Path *of)
     return e;
 }
 
-/* try { e } of core's files, as a labeled block that a `?` in it leaves:
-   crate::ops::Try::from_ok({ e }) */
+/* $crate::a::b of core's */
+Path *Parser::library_path(Location at,
+                           common::VspanRange<const char *const> names)
+{
+    auto *p = unit.pool.make<Path>();
+    p->at = at;
+    p->scope = scope;
+    p->macro_crate = unit.core;
+    OwnedArray<PathSegment> segments;
+    segments.append({.name = unit.intern("crate"), .at = at});
+    for (const char *name : names)
+        segments.append({.name = unit.intern(name), .at = at});
+    p->segments = unit.pool.list(segments);
+    return p;
+}
+
+/* do yeet e: return FromResidual::from_residual(Yeet(e)) */
+Expression *Parser::yeet()
+{
+    static constexpr auto maker =
+        std::to_array<const char *>({"ops", "FromResidual", "from_residual"});
+    static constexpr auto residual =
+        std::to_array<const char *>({"ops", "Yeet"});
+    Expression *leaves = make(Expression::Kind::Return, current.at);
+    advance();
+    advance();
+    Expression *value = nullptr;
+    if (ends_range(current.kind, no_struct))
+        value = make(Expression::Kind::Tuple, leaves->at);
+    else
+        value = binary(precedence::Assign);
+    for (const auto &names :
+         {common::VspanRange<const char *const>(
+              residual.data(), residual.data() + residual.size()),
+          common::VspanRange<const char *const>(maker.data(),
+                                                maker.data() + maker.size())}) {
+        Expression *call = make(Expression::Kind::Call, leaves->at);
+        call->left = make(Expression::Kind::Path, leaves->at);
+        call->left->path = library_path(leaves->at, names);
+        call->items = unit.pool.list(&value, 1);
+        value = call;
+    }
+    leaves->left = value;
+    return leaves;
+}
+
+/* try { e }, as a labeled block that a `?` in it leaves:
+   core::ops::Try::from_output({ e }) */
 Expression *Parser::try_block()
 {
     Expression *e = make(Expression::Kind::Call, current.at);
     advance();
     Expression *f = make(Expression::Kind::Path, e->at);
-    f->path = unit.pool.make<Path>();
-    f->path->at = e->at;
-    f->path->scope = scope;
-    OwnedArray<PathSegment> segments;
-    const char *maker = "from_ok";
+    auto maker = std::to_array<const char *>({"ops", "Try", "from_ok"});
     if (unit.has_newer_library)
-        maker = "from_output";
-    for (const char *name : {"crate", "ops", "Try", maker}) {
-        PathSegment s;
-        s.name = unit.intern(name);
-        s.at = e->at;
-        segments.append(s);
-    }
-    f->path->segments = unit.pool.list(segments);
+        maker[2] = "from_output";
+    f->path = library_path(e->at, {maker.data(), maker.data() + maker.size()});
     e->left = f;
     Expression *value = block_expression();
     e->items = unit.pool.list(&value, 1);
@@ -524,9 +562,18 @@ Expression *Parser::try_block()
 
 Expression *Parser::path_expression()
 {
-    if (scope->in_core && at_word("try") &&
+    if (scope->edition > 2015 && at_word("try") &&
         ahead(1).kind == TokenKind::LeftBrace)
         return try_block();
+    if (at_word("become")) {
+        /* (a call whose frame takes the place of this one's) */
+        Expression *leaves = make(Expression::Kind::Return, current.at);
+        advance();
+        leaves->left = binary(precedence::Assign);
+        return leaves;
+    }
+    if (at_word("do") && unit.is_named(ahead(1).name, "yeet"))
+        return yeet();
     /* (`$p { x: 1 }` of a $p:path is no expression) */
     bool is_group = at(TokenKind::OpenGroup);
     Path *p = path(true);
@@ -686,7 +733,9 @@ Expression *Parser::loop_expression(const Token &label)
         leaves->name = label.name;
         leaves->name_at = label.at;
         leaves->left = make(Expression::Kind::Block, current.at);
+        leaves->is_labeled_block = true;
         leaves->left->block = block();
+        leaves->left->block->is_labeled = true;
         e->is_labeled_block = true;
         e->block = unit.pool.make<Block>();
         e->block->at = e->at;
@@ -704,11 +753,14 @@ Expression *Parser::loop_expression(const Token &label)
     return e;
 }
 
-Expression *Parser::match_expression()
+/* of: `of.match { ... }` */
+Expression *Parser::match_expression(Expression *of)
 {
     Expression *e = make(Expression::Kind::Match, current.at);
     advance();
-    e->left = expression_before_block();
+    e->left = of;
+    if (!of)
+        e->left = expression_before_block();
     if (matching && at(TokenKind::LeftBrace)) {
         skip_tree();
         return e;
@@ -795,7 +847,11 @@ Expression *Parser::closure()
             if (!take(TokenKind::Comma))
                 break;
         }
-        expect(TokenKind::Or);
+        /* |a: i32|| b */
+        if (at(TokenKind::OrOr))
+            split(TokenKind::Or);
+        else
+            expect(TokenKind::Or);
     }
     e->parameters = unit.pool.list(parameters);
     if (take(TokenKind::Arrow)) {
@@ -889,7 +945,7 @@ Expression *Parser::primary()
     case TokenKind::If:
         return if_expression();
     case TokenKind::Match:
-        return match_expression();
+        return match_expression(nullptr);
     case TokenKind::While:
     case TokenKind::For:
     case TokenKind::Loop:
@@ -1043,6 +1099,15 @@ void Parser::statement(OwnedArray<Statement> &out, Expression *&tail)
         return;
     Attributes given = attributes();
     size_t before = out.size();
+    if (at(TokenKind::Super) && ahead(1).kind == TokenKind::Let) {
+        advance();
+        let_statement(out);
+        if (!out.empty() && !failed)
+            out[out.size() - 1].is_super = true;
+        if (given.is_left_out)
+            out.resize(before);
+        return;
+    }
     if (at_item()) {
         if (!scope->number)
             scope->number = ++unit.blocks_numbered;

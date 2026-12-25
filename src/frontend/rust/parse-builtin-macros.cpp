@@ -2,6 +2,7 @@
  * parse-builtin-macros.cpp: the macros that the language has of its own, those
  * of tokens and places.  The others are the library's (prelude.cpp).
  */
+#include <stdlib.h>
 #include <string.h>
 
 #include <array>
@@ -13,9 +14,7 @@ namespace rust
 
 /* reference.macros of the standard library that are not there yet */
 static constexpr auto missing_macros = std::to_array<const char *>(
-    {"asm", "env", "format", "global_asm", "include", "include_bytes",
-     "include_str", "module_path", "option_env", "ready", "thread_local", "try",
-     "vec"});
+    {"asm", "format", "global_asm", "ready", "thread_local", "vec"});
 
 void Parser::unknown_macro(const Path &name)
 {
@@ -132,6 +131,119 @@ Expression *Parser::field_offset(Expression *call, TokenKind end)
     return call;
 }
 
+static List<uint8_t> bytes_of(Unit &unit, std::string_view text)
+{
+    OwnedArray<uint8_t> bytes;
+    for (const char c : text)
+        bytes.append(static_cast<uint8_t>(c));
+    return unit.pool.list(bytes);
+}
+
+/* concat_bytes!(b"..", b'c', 1, [2, 3]) */
+void Parser::joined_bytes(const Expression &e, OwnedArray<uint8_t> &out)
+{
+    switch (e.kind) {
+    case Expression::Kind::ByteString:
+        for (const uint8_t c : e.text)
+            out.append(c);
+        return;
+    case Expression::Kind::Integer:
+        out.append(static_cast<uint8_t>(e.value));
+        return;
+    case Expression::Kind::Array:
+        for (const Expression *item : e.items)
+            joined_bytes(*item, out);
+        return;
+    case Expression::Kind::Repeat:
+        for (Bits n = 0; n < e.right->value; n++)
+            joined_bytes(*e.left, out);
+        return;
+    default:
+        if (!failed)
+            unit.error(e.at, nullptr, "expected a byte literal");
+        stop();
+        return;
+    }
+}
+
+/* env!("NAME", "what to say"), option_env!("NAME"): of the compiler's run */
+Expression *Parser::environment(Expression *call, TokenKind end, bool is_option)
+{
+    static constexpr auto none =
+        std::to_array<const char *>({"option", "Option", "None"});
+    static constexpr auto some =
+        std::to_array<const char *>({"option", "Option", "Some"});
+    const Expression *name = expression();
+    const Expression *message = nullptr;
+    if (take(TokenKind::Comma) && !at(end)) {
+        message = expression();
+        take(TokenKind::Comma);
+    }
+    expect(end);
+    if (failed)
+        return call;
+    OwnedArray<char> key;
+    for (const uint8_t c : name->text)
+        key.append(static_cast<char>(c));
+    key.append('\0');
+    /* (what the program asks for, not an option of the compiler's) */
+    const char *value = getenv(key.data()); /* NOLINT(concurrency-mt-unsafe) */
+    if (value) {
+        call->kind = Expression::Kind::String;
+        call->text = bytes_of(unit, value);
+        if (!is_option)
+            return call;
+        Expression *made = make(Expression::Kind::Call, call->at);
+        made->left = make(Expression::Kind::Path, call->at);
+        made->left->path =
+            library_path(call->at, {some.data(), some.data() + some.size()});
+        made->items = unit.pool.list(&call, 1);
+        return made;
+    }
+    if (is_option) {
+        auto *text = unit.pool.make<TypeSyntax>();
+        text->at = call->at;
+        text->kind = TypeSyntax::Kind::Reference;
+        text->element = named_type(unit.intern("str"), call->at);
+        call->kind = Expression::Kind::Path;
+        call->path =
+            library_path(call->at, {none.data(), none.data() + none.size()});
+        PathSegment &last = call->path->segments[none.size()];
+        last.has_arguments = true;
+        last.arguments = unit.pool.list(&text, 1);
+        return call;
+    }
+    if (message)
+        unit.error(call->at, nullptr, "%.*s",
+                   static_cast<int>(message->text.count),
+                   static_cast<const char *>(
+                       static_cast<const void *>(message->text.items)));
+    else
+        unit.error(call->at, nullptr,
+                   "environment variable `%s` not defined at compile time",
+                   key.data());
+    stop();
+    return call;
+}
+
+/* a::b, where the call is */
+List<uint8_t> Parser::module_path()
+{
+    OwnedArray<char> text;
+    OwnedArray<const Module *> modules;
+    const Module *m = scope->nearest();
+    for (; m->parent; m = m->parent->nearest())
+        modules.append(m);
+    unit.write_crate(*m, text);
+    for (size_t i = modules.size(); i-- > 0;) {
+        text.append(':');
+        text.append(':');
+        for (int c = 0; c < unit.length_of(modules[i]->name); c++)
+            text.append(unit.text_of(modules[i]->name)[c]);
+    }
+    return bytes_of(unit, {text.data(), text.size()});
+}
+
 /* the macros that are a literal; null: it is none of them */
 Expression *Parser::token_macro(Name macro, TokenKind end, Expression *call)
 {
@@ -162,6 +274,52 @@ Expression *Parser::token_macro(Name macro, TokenKind end, Expression *call)
     }
     if (unit.is_named(macro, "offset_of"))
         return field_offset(call, end);
+    if (unit.is_named(macro, "env") || unit.is_named(macro, "option_env"))
+        return environment(call, end, unit.is_named(macro, "option_env"));
+    if (unit.is_named(macro, "module_path")) {
+        expect(end);
+        call->kind = Expression::Kind::String;
+        call->text = module_path();
+        return call;
+    }
+    if (unit.is_named(macro, "concat_bytes")) {
+        OwnedArray<uint8_t> bytes;
+        while (!at(end) && !failed) {
+            joined_bytes(*expression(), bytes);
+            if (!take(TokenKind::Comma))
+                break;
+        }
+        expect(end);
+        call->kind = Expression::Kind::ByteString;
+        call->text = unit.pool.list(bytes);
+        return call;
+    }
+    if (unit.is_named(macro, "log_syntax") ||
+        unit.is_named(macro, "trace_macros")) {
+        while (!at(end))
+            skip_tree();
+        advance();
+        return call;
+    }
+    if (unit.is_named(macro, "type_ascribe")) {
+        /* convert::identity::<T>(e) */
+        static constexpr auto same =
+            std::to_array<const char *>({"convert", "identity"});
+        Expression *value = expression();
+        expect(TokenKind::Comma);
+        TypeSyntax *to = type();
+        take(TokenKind::Comma);
+        expect(end);
+        call->kind = Expression::Kind::Call;
+        call->left = make(Expression::Kind::Path, call->at);
+        call->left->path =
+            library_path(call->at, {same.data(), same.data() + same.size()});
+        PathSegment &last = call->left->path->segments[same.size()];
+        last.has_arguments = true;
+        last.arguments = unit.pool.list(&to, 1);
+        call->items = unit.pool.list(&value, 1);
+        return call;
+    }
     if (unit.is_named(macro, "concat_idents") && scope->in_core) {
         OwnedArray<char> joined;
         while (at(TokenKind::Identifier) && !failed) {
@@ -223,6 +381,18 @@ Expression *Parser::built_in_macro(Path *name)
     if (!may_be_built_in(unit, *name)) {
         unknown_macro(*name);
         stop();
+        return call;
+    }
+    const bool is_text = unit.is_named(macro, "include_str");
+    if (is_text || unit.is_named(macro, "include_bytes")) {
+        uint32_t file = 0;
+        if (!included_file(file, true))
+            return call;
+        call->kind = Expression::Kind::ByteString;
+        if (is_text)
+            call->kind = Expression::Kind::String;
+        const SourceText &source_text = unit.sources[file];
+        call->text = bytes_of(unit, {source_text.text, source_text.length});
         return call;
     }
     TokenKind end = tokens[closing(position)].kind;

@@ -371,7 +371,8 @@ void Checker::check_coherence(Impl &i)
         }
     }
     /* (an impl is in the list before those that come before it) */
-    for (Impl *other = i.next_of_trait; other; other = other->next_of_trait)
+    for (Impl *other = i.next_of_trait; other && !i.trait->may_overlap;
+         other = other->next_of_trait)
         if (program.overlaps(i, *other)) {
             unit.error(
                 i.at, "E0119", "conflicting implementations of trait `%.*s`",
@@ -1159,8 +1160,11 @@ void Checker::erase()
             if (step.callee)
                 step.callee = types.erase(step.callee);
     }
-    for (Pattern *p : patterns)
+    for (Pattern *p : patterns) {
         p->type = types.erase(p->type);
+        if (p->callee)
+            p->callee = types.erase(p->callee);
+    }
     for (Local *local : locals)
         local->type = types.erase(local->type);
     for (Expression *e : expressions) {
@@ -1228,8 +1232,11 @@ bool Checker::finish(uint32_t errors_before)
         if (is_open && !open)
             open = e;
     }
-    for (Pattern *p : patterns)
+    for (Pattern *p : patterns) {
         p->type = types.resolve(p->type, true);
+        if (p->callee)
+            p->callee = types.resolve(p->callee, true);
+    }
     for (Local *local : locals) {
         local->type = types.resolve(local->type, true);
         if (local->type->has_unknown) {

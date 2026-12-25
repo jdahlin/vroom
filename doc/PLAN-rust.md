@@ -249,8 +249,19 @@ What differs from rustc:
 compiles here.  An item of an inner block does not hide a variable of the
 same name outside it, as it does in Rust.
 
-Refused with an error at the construct: `macro` items, `${count(x)}`,
-negative impls, `async`, `const { }` in a pattern, and in a
+What only a nightly rustc has, as rustc's own tests use it (a feature gate is
+not asked for): `macro` items, trait aliases, `auto trait` and negative impls,
+`const trait`, `extern type`, `super let` and `pin!`, `try` blocks, `do yeet`,
+`x.match { }`, `box p`, `deref!(p)` and the patterns of `deref_patterns`,
+`linkage`, `#[thread_local]`, `#[global_allocator]`.  `become` is a `return`: it
+takes stack.
+
+rustc 1.97's own tests of `tests/ui` that are to run (`//@ run-pass`), by hand
+with 1.97's library: 2945 of 3779 pass (687 do not compile, 84 fail when run, 52
+need a procedural macro), and 106 are for other targets or for LLVM.
+
+Refused with an error at the construct: `${count(x)}`,
+`async`, `const { }` in a pattern, and in a
 closure a pattern or a struct's `..base` that takes a part of a captured place
 and leaves another that has a destructor.
 

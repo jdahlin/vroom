@@ -213,6 +213,9 @@ class Checker
     Type *pointer_to(Type *callable);
     void join(Join &j, Expression *e, Type *expected);
     bool join_references(Join &j, Expression *e);
+    Type *given_arguments(Type *of, const PathSegment &variant);
+    /* what `&raw` takes the address of, which reads nothing */
+    const Expression *raw_operand = nullptr;
     Type *joined(Join &j);
 
     /* ---- paths and calls (check-calls.cpp) ---- */
@@ -259,6 +262,8 @@ class Checker
 
     /* ---- patterns (check-patterns.cpp) ---- */
     enum class Binding : uint8_t { Value, Reference, MutableReference };
+    void check_dereferenced(Pattern *p, Type *type, Binding mode);
+    bool looks_behind(const Pattern &p, const Type &t);
     void check_slice_pattern(Pattern *p, Type *type, Binding mode);
     void check_pattern(Pattern *p, Type *type, Binding mode);
     void check_binding(Pattern *p, Type *type, Binding mode);
@@ -342,6 +347,8 @@ inline Type *used_type(const Expression *e)
 /* whether some value of type is matched by none of the patterns
    (exhaustive.cpp); variant: one that is not, if the value is an enum's */
 enum class Coverage : uint8_t { All, Missing, TooLarge };
+/* b"ab" as [b'a', b'b'] */
+Pattern *bytes_pattern(Unit &unit, const Pattern &p);
 Coverage patterns_cover(Program &program, const OwnedArray<Pattern *> &patterns,
                         Type *type, const Variant *&missing);
 

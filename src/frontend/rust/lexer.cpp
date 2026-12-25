@@ -228,6 +228,7 @@ class Lexer
     uint32_t character();
     bool check_delimiters();
     void punctuation(Token &made);
+    uint32_t wide_space(uint32_t from) const;
 
     Unit &unit;
     const char *text;
@@ -258,11 +259,31 @@ void Lexer::skip_block_comment()
     unit.error(start, "E0758", "unterminated block comment");
 }
 
+/* how many bytes at `from` are a blank outside ASCII, or a file's byte order
+   mark (reference.whitespace); 0: it is none */
+uint32_t Lexer::wide_space(uint32_t from) const
+{
+    if (static_cast<uint8_t>(text[from]) < 0x80)
+        return 0;
+    for (const std::string_view space :
+         {"\xC2\x85", "\xE2\x80\x8E", "\xE2\x80\x8F", "\xE2\x80\xA8",
+          "\xE2\x80\xA9"})
+        if (std::string_view(text + from, length - from).starts_with(space))
+            return static_cast<uint32_t>(space.size());
+    if (!from && std::string_view(text, length).starts_with("\xEF\xBB\xBF"))
+        return 3;
+    return 0;
+}
+
 void Lexer::skip_blanks()
 {
     while (at < length) {
         char c = text[at];
-        if (c == ' ' || c == '\t' || c == '\n' || c == '\r') {
+        if (const uint32_t wide = wide_space(at)) {
+            at += wide;
+            continue;
+        }
+        if (c == ' ' || (c >= '\t' && c <= '\r')) {
             at++;
         } else if (c == '/' && next() == '/') {
             const void *end = memchr(text + at, '\n', length - at);

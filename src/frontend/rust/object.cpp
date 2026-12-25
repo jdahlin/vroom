@@ -177,4 +177,32 @@ Symbol ObjectUnit::declare_data(const OwnedArray<char> &name, uint64_t size,
     return s;
 }
 
+void ObjectUnit::place(Symbol s, std::string_view section, bool is_weak,
+                       bool is_kept)
+{
+    if (!section.empty())
+        cc::ast_builder_symbol_section(&unit, s, section.data(),
+                                       section.size());
+    if (is_weak)
+        cc::ast_builder_symbol_flags_add(&unit, s, cc::AstSymbolFlagWeak);
+    if (is_kept)
+        cc::ast_builder_symbol_keep(&unit, s);
+}
+
+void ObjectUnit::make_thread(Symbol s)
+{
+    cc::ast_builder_symbol_flags_add(&unit, s, cc::AstSymbolFlagThread);
+}
+
+/* (FunctionBuilder::thread_address's: local-exec, initial-exec, general
+   dynamic) */
+int ObjectUnit::thread_model(bool is_defined) const
+{
+    if (cc::ast_builder_options(&unit)->pic == 2)
+        return 2;
+    if (is_defined)
+        return 0;
+    return 1;
+}
+
 } // namespace rust

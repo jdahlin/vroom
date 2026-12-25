@@ -142,6 +142,14 @@ Value FunctionLowering::evaluate_box(Expression *e, Value into)
     return into;
 }
 
+Value FunctionLowering::static_address(Constant &c)
+{
+    const Symbol s = crate.static_symbol(c);
+    if (c.placement.is_thread)
+        return b.thread_address(s, crate.object.thread_model(!c.is_external));
+    return b.symbol_address(s);
+}
+
 Reached FunctionLowering::reach_place(Expression *e)
 {
     if (const Local *held = held_place(*e, 0))
@@ -154,8 +162,7 @@ Reached FunctionLowering::reach_place(Expression *e)
                     .length = e->local->length};
         }
         if (e->constant && e->constant->is_static)
-            return {.address =
-                        b.symbol_address(crate.static_symbol(*e->constant))};
+            return {.address = static_address(*e->constant)};
         return {};
     case Expression::Kind::Dereference: {
         Value v;

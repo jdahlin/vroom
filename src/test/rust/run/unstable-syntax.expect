@@ -1,0 +1,13 @@
+vtest-expect exit=0
+9 42 8
+Some(1)Some(1) 14
+plain 8
+drop short
+kept kept
+pinned
+Some(3) None
+Ok(1) Err("large")
+large true false
+true [97, 1, 2, 99]
+drop pinned
+drop kept

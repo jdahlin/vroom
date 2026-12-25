@@ -31,6 +31,13 @@ struct Attributes {
     bool keeps_name = false;
     Name link_name;       /* what #[link_name] or #[export_name] says */
     bool is_weak = false; /* #[linkage = "extern_weak"] */
+    Placement placement;
+    bool is_allocator = false; /* #[global_allocator] */
+    /* #[rustc_deprecated_safe_2024]: unsafe since then */
+    bool was_safe = false;
+    bool is_main = false;     /* #[rustc_main] */
+    bool no_prelude = false;  /* #[no_implicit_prelude] */
+    bool may_overlap = false; /* #[marker] */
     /* #[cfg(...)] that does not hold, #[test]: the item is not there */
     bool is_left_out = false;
     /* #[macro_export], #[macro_use] */
@@ -166,7 +173,7 @@ class Parser
     void represent(Representation &r);
     void target_features(Attributes &given);
     List<uint8_t> test_text(const char *name);
-    void linked_library(Attributes &given);
+    void linkage(Attributes &given);
     void written_items(const OwnedArray<uint8_t> &text, Location at);
     void written_derives(const Adt &a, uint32_t derived,
                          List<Token> generics_written);
@@ -248,12 +255,15 @@ class Parser
     void function_arguments(PathSegment &s);
     Pattern *pattern();
     Pattern *pattern_alternative();
+    bool is_after_name(uint32_t n) const;
+    /* the functions of a `const trait` or an `impl const` */
+    bool are_constant = false;
     Pattern *pattern_path();
     Pattern *pattern_literal();
     void range_end(Pattern *p);
     bool at_pattern_literal() const;
     bool at_range_to() const;
-    bool at_associated_bound() const;
+    bool at_associated(TokenKind after) const;
     void field_patterns(Pattern *p, TokenKind end);
 
     /* ---- expressions ---- */
@@ -280,7 +290,13 @@ class Parser
     Expression *condition();
     Expression *loop_expression(const Token &label);
     Expression *group();
-    Expression *match_expression();
+    Expression *match_expression(Expression *of);
+    Expression *yeet();
+    void joined_bytes(const Expression &e, OwnedArray<uint8_t> &out);
+    Expression *environment(Expression *call, TokenKind end, bool is_option);
+    List<uint8_t> module_path();
+    Path *library_path(Location at,
+                       common::VspanRange<const char *const> names);
     Expression *block_expression();
     Expression *jump();
     Expression *closure();
@@ -316,7 +332,7 @@ class Parser
     void skip_tree();
     void macro_definition(const Attributes &given);
     MacroRule macro_rule(bool has_arrow);
-    void item_macro();
+    void item_macro(Visibility visible);
     void macro_expression_of_variables(MacroNodes &out,
                                        const MacroNode &dollar);
     void macro_nodes(MacroNodes &out, uint32_t end);
@@ -336,6 +352,9 @@ class Parser
     void leave(const Stream &outside);
     const MacroRules *called_macro(const Path &name);
     bool is_selection(const Path &name) const;
+    bool is_inclusion(const Path &name) const;
+    bool included_file(uint32_t &file, bool is_raw);
+    bool enter_file(const Path &name, Stream &outside);
     bool enter_selection(const Path &name, Stream &outside);
     bool enter_call(const Path &name, Stream &outside);
     Expression *macro_expression(Path *name);

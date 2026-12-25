@@ -233,7 +233,7 @@ static bool is_exported(const Program &program, const Type &definition)
 /* what core and alloc leave to the program, std has; null: it does not */
 static Function *left_to_standard(const Program &program, const Function &f)
 {
-    const Unit &unit = program.unit;
+    Unit &unit = program.unit;
     if (f.body || f.trait || !f.module->in_core || !unit.standard)
         return nullptr;
     for (Function *own : unit.functions)
@@ -242,6 +242,26 @@ static Function *left_to_standard(const Program &program, const Function &f)
              own->is_internal))
             return own;
     return nullptr;
+}
+
+/* ... __rust_alloc and the like of a program with a #[global_allocator]:
+   std's __rust_alloc_by<A> */
+static Type *of_allocator(Program &program, const Function &f)
+{
+    Unit &unit = program.unit;
+    constexpr std::string_view start = "__rust_";
+    const std::string_view name(unit.text_of(f.name),
+                                static_cast<size_t>(unit.length_of(f.name)));
+    if (!unit.allocator || !unit.unwinds || f.body || !f.module->in_core ||
+        !name.starts_with(start))
+        return nullptr;
+    const Definitions *own = unit.definitions(
+        unit.standard,
+        unit.intern(unit.pool.text(name.data(), name.size(), "_by", 3, "")));
+    if (!own || !own->function)
+        return nullptr;
+    Type *of = program.constant_type(*unit.allocator);
+    return program.types.definition(own->function, unit.pool.list(&of, 1));
 }
 
 Symbol CrateLowering::called_symbol(Type *definition)
@@ -264,6 +284,17 @@ Symbol CrateLowering::called_symbol(Type *definition)
     return definition->tracked_symbol;
 }
 
+/* the function that calls what an object's table has for the trait's function */
+Symbol CrateLowering::dispatching_symbol(Type *definition)
+{
+    const Function &f = *definition->function;
+    definition->symbol = private_function(".Ldispatching.%u");
+    const vir::ContextScope inner;
+    lower_body(definition, definition->symbol, Role::Untracked,
+               program.lowered_signature(definition), f.at);
+    return definition->symbol;
+}
+
 Symbol CrateLowering::function_symbol(Type *definition)
 {
     if (Type *own = program.implementation_of(definition))
@@ -271,13 +302,16 @@ Symbol CrateLowering::function_symbol(Type *definition)
     if (definition->symbol)
         return definition->symbol;
     const Function &f = *definition->function;
+    if (Type *own = of_allocator(program, f)) {
+        definition->symbol = function_symbol(own);
+        return definition->symbol;
+    }
     if (Function *own = left_to_standard(program, f)) {
         definition->symbol = function_symbol(program.types.definition(own, {}));
         return definition->symbol;
     }
     if (f.trait && !f.body)
-        program.unit.unsupported(
-            f.at, "the address of this function of a trait object");
+        return dispatching_symbol(definition);
     /* (one that is not called by its name: evaluate_call has seen the others) */
     if (!has_good_immediate(*definition)) {
         Location at = f.at;
@@ -298,7 +332,9 @@ Symbol CrateLowering::function_symbol(Type *definition)
             definition->symbol = object.declare_function(name);
             return definition->symbol;
         }
-        definition->symbol = object.define_function(name, is_global);
+        definition->symbol =
+            object.define_function(name, is_global || f.placement.is_weak);
+        place(definition->symbol, f.placement);
     }
     allow_features(definition->symbol, f.features);
     if (is_tracked) {
@@ -313,6 +349,16 @@ Symbol CrateLowering::function_symbol(Type *definition)
         panic_symbols[1] = definition->symbol;
     ask_for(definition);
     return definition->symbol;
+}
+
+void CrateLowering::place(Symbol s, const Placement &placement)
+{
+    std::string_view section;
+    if (placement.section)
+        section = {
+            program.unit.text_of(placement.section),
+            static_cast<size_t>(program.unit.length_of(placement.section))};
+    object.place(s, section, placement.is_weak, placement.is_kept);
 }
 
 /* its body is made later */
@@ -604,6 +650,8 @@ void CrateLowering::lower_main()
         }
         find_tests(tests);
         main = program.prelude_function("__run_tests");
+    } else if (unit.main) {
+        main = unit.main;
     } else if (const Definitions *d =
                    unit.definitions(unit.root, unit.intern("main"))) {
         main = d->function;

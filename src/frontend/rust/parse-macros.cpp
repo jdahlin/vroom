@@ -315,16 +315,17 @@ void Parser::macro_definition(const Attributes &given)
     d->macro = m;
 }
 
-/* core's own: `macro name(matcher) { body }`, or `macro name { rules }` with a
+/* `macro name(matcher) { body }`, or `macro name { rules }` with a
    comma between them.  An item of its module, and what it writes may name what
    is there */
-void Parser::item_macro()
+void Parser::item_macro(Visibility visible)
 {
     advance(); /* macro */
     auto *m = unit.pool.make<MacroRules>();
     m->at = current.at;
     m->scope = scope;
     m->is_item = true;
+    m->is_exported = visible.is_public();
     m->name = identifier();
     /* (`{ builtin # name(...) }`: the compiler's own, found as one that nothing
        defines) */
@@ -873,12 +874,72 @@ bool Parser::is_selection(const Path &name) const
            may_be_built_in(unit, name);
 }
 
+bool Parser::is_inclusion(const Path &name) const
+{
+    return unit.is_named(name.last().name, "include") &&
+           may_be_built_in(unit, name);
+}
+
+/* "file" of an include!, include_str! or include_bytes! at its delimiter, and
+   what follows the call; false: it cannot be read, which is reported */
+bool Parser::included_file(uint32_t &file, bool is_raw)
+{
+    const TokenKind end = tokens[closing(position)].kind;
+    advance();
+    const Location where = current.at;
+    const Expression *name = expression();
+    take(TokenKind::Comma);
+    expect(end);
+    if (failed)
+        return false;
+    /* (beside the file that the crate's own text of the call is in) */
+    const char *of = unit.place_of(unit.outermost_call(where)).source->path;
+    size_t length = 0;
+    for (size_t i = 0; of[i]; i++)
+        if (of[i] == '/')
+            length = i + 1;
+    if (!name->text.empty() && name->text[0] == '/')
+        length = 0;
+    const char *path = unit.pool.text(
+        of, length,
+        static_cast<const char *>(static_cast<const void *>(name->text.items)),
+        name->text.count, "");
+    if (unit.load(path, file, is_raw))
+        return true;
+    unit.error(where, nullptr, "couldn't read `%s`: %s", path, strerror(errno));
+    stop();
+    return false;
+}
+
+/* at the delimiter of include!("file"): at the file's first token */
+bool Parser::enter_file(const Path &name, Stream &outside)
+{
+    if (expansions >= scope->root()->recursion_limit) {
+        unit.error(name.at, nullptr,
+                   "recursion limit reached while expanding `include!`");
+        stop();
+        return false;
+    }
+    uint32_t file = 0;
+    if (!included_file(file, false))
+        return false;
+    OwnedArray<Token> made;
+    tokenize(unit, unit.sources[file], made);
+    outside = here();
+    tokens = unit.pool.list(made);
+    go_to(0);
+    expansions++;
+    return true;
+}
+
 /* a call of a macro that a rule or a predicate says what becomes of */
 bool Parser::enter_call(const Path &name, Stream &outside)
 {
     const MacroRules *m = find_macro(unit, name, textual);
     if (!m && is_selection(name))
         return enter_selection(name, outside);
+    if (!m && is_inclusion(name))
+        return enter_file(name, outside);
     if (!m)
         m = called_macro(name);
     return m && expand(*m, name, outside);
@@ -992,7 +1053,8 @@ Expression *Parser::macro_expression(Path *name)
         skip_tree();
         return made;
     }
-    if (!find_macro(unit, *name, textual) && !is_selection(*name))
+    if (!find_macro(unit, *name, textual) && !is_selection(*name) &&
+        !is_inclusion(*name))
         return built_in_macro(name);
     Stream outside;
     if (!enter_call(*name, outside))
@@ -1051,6 +1113,21 @@ Pattern *Parser::macro_pattern(Path *name)
     made->at = name->at;
     if (matching) {
         skip_tree();
+        return made;
+    }
+    if (unit.is_named(name->last().name, "deref") &&
+        !find_macro(unit, *name, textual)) {
+        const TokenKind close = tokens[closing(position)].kind;
+        advance();
+        made->kind = Pattern::Kind::Dereferenced;
+        made->element = pattern();
+        expect(close);
+        return made;
+    }
+    if (!find_macro(unit, *name, textual) && !is_selection(*name) &&
+        !is_inclusion(*name)) {
+        made->kind = Pattern::Kind::Literal;
+        made->first = built_in_macro(name);
         return made;
     }
     Stream outside;

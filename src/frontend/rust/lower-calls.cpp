@@ -858,6 +858,8 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
     }
     case Intrinsic::CatchUnwind:
         return catch_unwind(definition, arguments);
+    case Intrinsic::TheAllocator:
+        return static_address(*unit.allocator);
     case Intrinsic::CallerLocation:
         return location();
     case Intrinsic::ChecksOn:

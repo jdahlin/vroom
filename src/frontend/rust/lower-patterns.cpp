@@ -169,7 +169,8 @@ void FunctionLowering::require_aligned(const Expression &matched,
 void FunctionLowering::require_aligned(const Pattern &p, Type *t,
                                        uint32_t packed)
 {
-    if (p.peeled || p.kind == Pattern::Kind::Reference)
+    if (p.peeled || p.kind == Pattern::Kind::Reference ||
+        p.kind == Pattern::Kind::Dereferenced)
         return;
     if (p.kind == Pattern::Kind::Binding && p.binds_reference &&
         !program.unsized_tail(t) && program.layout_of(t).align > packed)
@@ -216,6 +217,19 @@ void FunctionLowering::match_pattern(Pattern *p, Type *t, Value address,
     case Pattern::Kind::Reference:
         match_pattern(p->element, t->element, load(t, address), no);
         return;
+    case Pattern::Kind::Dereferenced: {
+        if (!p->callee) {
+            match_pattern(p->element, t->arguments[0], box_pointer(t, address),
+                          no);
+            return;
+        }
+        Type *callee = p->callee;
+        const Value to = call_function(callee, &address, {});
+        match_pattern(p->element,
+                      program.lowered_signature(callee).result->element, to,
+                      no);
+        return;
+    }
     case Pattern::Kind::Or: {
         if (p->tried != Pattern::every) {
             match_pattern(p->alternatives[p->tried], t, address, no);
@@ -285,6 +299,9 @@ void FunctionLowering::match_pattern(Pattern *p, Type *t, Value address,
         return;
     }
     }
+    /* (check_pattern: a str is compared by a reference to it) */
+    if (t->is(Type::Kind::Str))
+        t = types.reference(t, false);
     Value v = load(t, address);
     if (t->is(Type::Kind::Reference) || t->is(Type::Kind::Float)) {
         test(equals(t, v, evaluate(p->first)), no);

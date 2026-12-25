@@ -217,7 +217,8 @@ bool CrateLowering::keep_address(const vir::RunMemory &memory, const Type &t,
             return false;
         /* (a pointer may be used for what is beside a `to`) */
         const bool is_whole = !place.offset && place.size == size;
-        if (t.is_mutable || size > place.size - place.offset ||
+        if ((t.is_mutable && !out.is_static) ||
+            size > place.size - place.offset ||
             (!t.is(Type::Kind::Reference) && !is_whole))
             return false;
         /* (two references to one place are equal) */
@@ -228,11 +229,13 @@ bool CrateLowering::keep_address(const vir::RunMemory &memory, const Type &t,
                 place.symbol = interned[i - 1].symbol;
         if (!place.symbol) {
             StaticData data;
+            data.is_static = out.is_static;
             data.bytes.resize(size);
             if (!memory.copy(memory.run, address, size, data.bytes.data()) ||
                 !keep(memory, to, 0, data, depth + 1))
                 return false;
-            place.symbol = constant_data(data, align);
+            place.symbol = constant_data(data, align,
+                                         t.is_mutable || program.has_cell(to));
             interned.append({.address = address,
                              .type = to,
                              .size = size,

@@ -98,13 +98,13 @@ macro_rules! assert {
 #[macro_export]
 macro_rules! assert_eq {
     ($a:expr, $b:expr $(,)?) => (match (&$a, &$b) {
-        (a, b) => if !(*a == *b) {
-            $crate::__library::__assert_failed("==", &a, &b, $crate::option::Option::None, $crate::__library::__location())
+        (left_val, right_val) => if !(*left_val == *right_val) {
+            $crate::__library::__assert_failed("==", &left_val, &right_val, $crate::option::Option::None, $crate::__library::__location())
         }
     });
     ($a:expr, $b:expr, $($arg:tt)+) => (match (&$a, &$b) {
-        (a, b) => if !(*a == *b) {
-            $crate::__library::__assert_failed("==", &a, &b,
+        (left_val, right_val) => if !(*left_val == *right_val) {
+            $crate::__library::__assert_failed("==", &left_val, &right_val,
                 $crate::option::Option::Some($crate::format_args!($($arg)+)), $crate::__library::__location())
         }
     })
@@ -112,13 +112,13 @@ macro_rules! assert_eq {
 #[macro_export]
 macro_rules! assert_ne {
     ($a:expr, $b:expr $(,)?) => (match (&$a, &$b) {
-        (a, b) => if *a == *b {
-            $crate::__library::__assert_failed("!=", &a, &b, $crate::option::Option::None, $crate::__library::__location())
+        (left_val, right_val) => if *left_val == *right_val {
+            $crate::__library::__assert_failed("!=", &left_val, &right_val, $crate::option::Option::None, $crate::__library::__location())
         }
     });
     ($a:expr, $b:expr, $($arg:tt)+) => (match (&$a, &$b) {
-        (a, b) => if *a == *b {
-            $crate::__library::__assert_failed("!=", &a, &b,
+        (left_val, right_val) => if *left_val == *right_val {
+            $crate::__library::__assert_failed("!=", &left_val, &right_val,
                 $crate::option::Option::Some($crate::format_args!($($arg)+)), $crate::__library::__location())
         }
     })
@@ -127,13 +127,13 @@ macro_rules! assert_ne {
 macro_rules! assert_matches {
     ($e:expr, $(|)? $($p:pat_param)|+ $(if $guard:expr)? $(,)?) => (match $e {
         $($p)|+ $(if $guard)? => {}
-        ref a => $crate::__library::__assert_failed("matches", &a,
+        ref left_val => $crate::__library::__assert_failed("matches", &left_val,
             &$crate::__library::__Text(stringify!($($p)|+ $(if $guard)?)), $crate::option::Option::None,
             $crate::__library::__location())
     });
     ($e:expr, $(|)? $($p:pat_param)|+ $(if $guard:expr)?, $($arg:tt)+) => (match $e {
         $($p)|+ $(if $guard)? => {}
-        ref a => $crate::__library::__assert_failed("matches", &a,
+        ref left_val => $crate::__library::__assert_failed("matches", &left_val,
             &$crate::__library::__Text(stringify!($($p)|+ $(if $guard)?)),
             $crate::option::Option::Some($crate::format_args!($($arg)+)), $crate::__library::__location())
     })
@@ -146,6 +146,13 @@ macro_rules! debug_assert { ($($arg:tt)*) => (if cfg!(debug_assertions) { $crate
 macro_rules! debug_assert_eq { ($($arg:tt)*) => (if cfg!(debug_assertions) { $crate::assert_eq!($($arg)*) }) }
 #[macro_export]
 macro_rules! debug_assert_ne { ($($arg:tt)*) => (if cfg!(debug_assertions) { $crate::assert_ne!($($arg)*) }) }
+#[macro_export]
+macro_rules! r#try {
+    ($e:expr $(,)?) => { match $e {
+        $crate::result::Result::Ok(val) => val,
+        $crate::result::Result::Err(err) => { return $crate::result::Result::Err($crate::convert::From::from(err)); }
+    } }
+}
 #[macro_export]
 macro_rules! matches {
     ($e:expr, $p:pat $(if $guard:expr)? $(,)?) => (match $e { $p $(if $guard)? => true, _ => false })

@@ -167,6 +167,8 @@ class Unit
     bool has_newer_library = false;
     /* a panic runs the destructors on its way: with std's own files */
     bool unwinds = false;
+    Constant *allocator = nullptr; /* #[global_allocator] */
+    Function *main = nullptr; /* #[rustc_main]; null: the one of the name */
     int errfd = 2;
     uint32_t errors = 0;
 
@@ -233,7 +235,9 @@ class Unit
     /* text added to the sources: its number.  The bytes are the caller's */
     uint32_t add_source(const char *path, const char *text, size_t length);
     /* the file added to the sources; false: it cannot be read (errno) */
-    bool load(const char *path, uint32_t &source);
+    /* is_raw: with its \r\n, which are \n in a program
+       (reference.input.crlf) */
+    bool load(const char *path, uint32_t &source, bool is_raw = false);
     bool is_readable(const char *path) const;
     bool is_in_core(Location at) const
     {

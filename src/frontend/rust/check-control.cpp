@@ -66,6 +66,15 @@ void Checker::join(Join &j, Expression *e, Type *expected)
         j.type = pointer;
         j.callables.resize(0);
     }
+    /* (a function's name, then a pointer to one) */
+    if (!j.callables.empty() &&
+        TypeTable::known(e->type)->is(Type::Kind::Function)) {
+        for (Expression *callable : j.callables)
+            if (!coerce(callable, e->type))
+                mismatch(callable->at, e->type, callable->type);
+        j.type = TypeTable::known(e->type);
+        j.callables.resize(0);
+    }
     /* (a *mut T, then a *const T: both are a *const T) */
     const Type *later = TypeTable::known(e->type);
     if (j.type && j.type->is(Type::Kind::Pointer) && j.type->is_mutable &&

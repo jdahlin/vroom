@@ -334,6 +334,7 @@ Type *Checker::check_associated(Expression *e, Type *expected)
     if (of->is(Type::Kind::Adt) && of->adt->is_enum)
         for (Variant &v : of->adt->variants)
             if (v.name == last.name) {
+                given_arguments(of, last);
                 size_t mark = types.mark();
                 if (expected && !types.unify(of, expected))
                     types.undo(mark);
@@ -402,7 +403,8 @@ Type *Checker::check_path(Expression *e, Type *expected)
     if (is_item && r.found->constant) {
         Constant *c = r.found->constant;
         e->constant = c;
-        if (c->is_static && (c->is_mutable || c->is_external))
+        if (c->is_static && (c->is_mutable || c->is_external) &&
+            e != raw_operand)
             require_unsafe(e->at, "use of mutable or extern static");
         return program.constant_type(*c);
     }
@@ -626,7 +628,9 @@ Type *Checker::check_call(Expression *e, Type *expected)
     }
     if (t->is(Type::Kind::Definition)) {
         e->callee = t;
-        if (t->function->is_unsafe)
+        if (t->function->is_unsafe &&
+            (!t->function->was_safe ||
+             environment.module->root()->edition >= 2024))
             require_unsafe(e->at, "call to unsafe function");
         require_features(e->at, *t->function);
         SignatureTypes signature = program.signature_of(t);

@@ -174,8 +174,10 @@ void FunctionLowering::plan_pattern(Owned *place, const Pattern *p)
     }
     for (const Pattern *alternative : p->alternatives)
         plan_pattern(place, alternative);
-    if (p->kind == Pattern::Kind::Reference)
+    if (p->kind == Pattern::Kind::Reference || p->callee)
         return;
+    if (p->kind == Pattern::Kind::Dereferenced && moves(p->element))
+        plan_pattern(make_part(*place, Owned::Kind::Content, 0, 0), p->element);
     uint32_t variant = 0;
     if (p->variant)
         variant = p->variant->index;
@@ -308,7 +310,7 @@ void FunctionLowering::take(Pattern *p, Type *t, Value address,
 {
     if (b.is_terminated() || !moves(p))
         return;
-    if (p->peeled || p->kind == Pattern::Kind::Reference) {
+    if (p->peeled || p->kind == Pattern::Kind::Reference || p->callee) {
         refuse_move(p->at);
         return;
     }
@@ -316,6 +318,11 @@ void FunctionLowering::take(Pattern *p, Type *t, Value address,
         return;
     if (p->kind == Pattern::Kind::Binding) {
         moved_from(place);
+        return;
+    }
+    if (p->kind == Pattern::Kind::Dereferenced) {
+        if (const Owned *part = find_part(*place, Owned::Kind::Content, 0, 0))
+            take(p->element, part->type, box_pointer(t, address), part);
         return;
     }
     if (p->kind == Pattern::Kind::Or && p->tried != Pattern::every) {
@@ -416,6 +423,8 @@ void FunctionLowering::own_bindings(const Pattern *p, bool is_there)
     /* (each alternative has the same ones) */
     if (p->kind == Pattern::Kind::Or)
         own_bindings(p->alternatives[0], is_there);
+    if (p->kind == Pattern::Kind::Dereferenced)
+        own_bindings(p->element, is_there);
     for (const FieldPattern &f : p->fields)
         own_bindings(f.pattern, is_there);
 }
@@ -506,6 +515,26 @@ void FunctionLowering::end_scope(size_t first)
     scheduled.resize(kept);
 }
 
+/* what the `super let`s of a block, whose are first to last, have bound goes
+   before the others, of the scope around it: it is not the block's */
+void FunctionLowering::leave_block(size_t &first, size_t &last)
+{
+    OwnedArray<Scheduled> own;
+    size_t to = first;
+    for (size_t i = first; i < last; i++) {
+        if (!scheduled[i].outlives) {
+            own.append(scheduled[i]);
+            continue;
+        }
+        scheduled[to] = scheduled[i];
+        scheduled[to].outlives--;
+        scheduled[to++].scope = scope;
+    }
+    first = to;
+    for (const Scheduled &one : own)
+        scheduled[to++] = one;
+}
+
 /* a branch's: what is made in it does not outlive it */
 void FunctionLowering::end_branch(size_t first, Location at)
 {
@@ -547,8 +576,14 @@ void FunctionLowering::extend(Expression *e)
         extend(e->left);
         return;
     case Kind::Block:
+        e->block->is_extended = true;
         if (e->block->tail)
             extend(e->block->tail);
+        return;
+    case Kind::Loop:
+        /* 'a: { v } */
+        if (e->is_labeled_block && e->block->tail->left)
+            extend(e->block->tail->left);
         return;
     case Kind::If:
         extend(e->third);

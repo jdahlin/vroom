@@ -1,3 +1,0 @@
-linked-libraries.rs:1:7: error: the attribute `link` is not supported yet
-    1 | #[link(name = "nowhere")]
-      |       ^

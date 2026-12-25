@@ -281,9 +281,10 @@ bool CrateLowering::write_static_value(Expression &e, Type *t, uint64_t at,
         break;
     case Expression::Kind::Borrow:
         /* (a place has an address of its own: the run finds it) */
-        if (e.is_mutable || is_place(*e.left))
+        if ((e.is_mutable && !out.is_static) || is_place(*e.left))
             return false;
-        address = promoted(*e.left, used_type(e.left), out.is_run);
+        address =
+            promoted(*e.left, used_type(e.left), out.is_run, e.is_mutable);
         if (!address)
             return false;
         break;
@@ -596,16 +597,19 @@ bool CrateLowering::is_promotable(Expression &e)
     return are_parts;
 }
 
-Symbol CrateLowering::constant_data(const StaticData &data, uint32_t align)
+/* is_changed: by what has its address */
+Symbol CrateLowering::constant_data(const StaticData &data, uint32_t align,
+                                    bool is_changed)
 {
     std::array<char, 32> number{};
     snprintf(number.data(), number.size(), ".Lconstant.%u", promoted_count++);
     OwnedArray<char> name;
     append(name, number.data());
-    return object.define_data(name, data, align, false, true);
+    return object.define_data(name, data, align, false, !is_changed);
 }
 
-Symbol CrateLowering::promoted(Expression &e, Type *t, bool is_run)
+Symbol CrateLowering::promoted(Expression &e, Type *t, bool is_run,
+                               bool is_changed)
 {
     const Layout &layout = program.layout_of(t);
     /* (what has no bytes needs no memory; one that is dropped or
@@ -615,10 +619,12 @@ Symbol CrateLowering::promoted(Expression &e, Type *t, bool is_run)
     StaticData data;
     data.is_run = is_run || is_promotable(e);
     data.may_fail = !is_run;
+    data.is_static = is_changed;
     resize_to_zeros(data, layout.size);
     if (!write_static(e, t, 0, data))
         return 0;
-    return constant_data(data, layout.align);
+    return constant_data(data, layout.align,
+                         is_changed || (is_run && program.has_cell(t)));
 }
 
 /* e's value as a t, which must be known now; 0 as constant_symbol() */
@@ -774,18 +780,25 @@ Symbol CrateLowering::static_symbol(Constant &c)
     }
     if (c.is_external) {
         c.symbol = object.declare_data(name, layout.size, layout.align);
+        if (c.placement.is_thread)
+            object.make_thread(c.symbol);
         return c.symbol;
     }
-    const bool is_constant = !c.is_mutable && !program.has_cell(c.type);
+    const bool is_constant =
+        !c.is_mutable && !c.placement.is_thread && !program.has_cell(c.type);
     StaticData data;
     data.is_run = true;
+    data.is_static = true;
     resize_to_zeros(data, std::max<uint64_t>(layout.size, 1));
     const bool is_global =
-        c.link_name ||
+        c.link_name || c.placement.is_weak ||
         (c.visibility.is_public() && c.module->root() == program.unit.root);
     /* (its value may have its own address, but not read it) */
     c.symbol = object.begin_data(name, data.bytes.size(), layout.align,
                                  is_global, is_constant);
+    place(c.symbol, c.placement);
+    if (c.placement.is_thread)
+        object.make_thread(c.symbol);
     open_statics.append(&c);
     if (!ready(c) || !write_static(*c.value, c.type, 0, data))
         program.unit.unsupported(c.value->at,

@@ -287,6 +287,7 @@ struct Module {
     /* its crate's: in 2015 a path may begin at the crate's root, and until 2024
        a block's last temporaries outlive its variables */
     uint32_t edition = 2024;
+    bool has_deref_patterns = false; /* a root's */
     /* a crate's: what --cfg says holds in it */
     List<Condition> conditions;
     /* ... the names that `extern crate a as b;` gives crates, everywhere in it
@@ -294,7 +295,8 @@ struct Module {
     Module *crates = nullptr;
     /* ... its #[macro_use] extern crates, the last first */
     const MacroCrate *macro_crates = nullptr;
-    bool allows_overflow = false;   /* overflowing_literals, everywhere in it */
+    bool allows_overflow = false; /* overflowing_literals, everywhere in it */
+    bool no_prelude = false; /* #![no_implicit_prelude], in its modules too */
     uint32_t recursion_limit = 128; /* #![recursion_limit = "128"] */
     bool is_block = false;
     /* a block's with items: how its items' symbols differ from others' */
@@ -482,6 +484,7 @@ struct Pattern {
         Struct,      /* path { fields } */
         Slice,       /* [fields] */
         Or,
+        Dereferenced, /* box element, deref!(element) */
     };
     Kind kind = Kind::Wildcard;
     bool is_mutable = false; /* mut x */
@@ -492,6 +495,8 @@ struct Pattern {
     bool is_rest = false;           /* name @ .. */
     /* what is to the left of an `=`: it looks through no reference */
     bool is_assigned = false;
+    /* Dereferenced: not written (the feature deref_patterns) */
+    bool is_implicit = false;
     Location at, name_at;
     Name name;
     Path *path = nullptr;
@@ -510,6 +515,8 @@ struct Pattern {
     Local *local = nullptr;
     Variant *variant = nullptr;
     Constant *constant = nullptr;
+    /* Dereferenced: the function called; null: it is a Box */
+    Type *callee = nullptr;
     /* ... for a constant that is no scalar: what matches its value */
     Pattern *known = nullptr;
     /* a literal's, constant's or range's first and last value: an integer's,
@@ -640,8 +647,9 @@ struct Expression {
     bool is_unsafe = false;  /* unsafe { } */
     bool is_inclusive = false;
     bool is_parenthesized = false;
-    bool is_move = false;          /* a closure's */
-    bool is_raw = false;           /* a Borrow that is &raw */
+    bool is_move = false; /* a closure's */
+    bool is_raw = false;  /* a Borrow that is &raw */
+    /* (or the Break that is all of its body) */
     bool is_labeled_block = false; /* a Loop that is one */
     bool is_try_block = false;     /* ... that is `try { }`, or its Break */
     bool has_rest = false;         /* a Struct's `..` without a value */
@@ -728,6 +736,9 @@ struct Expression {
 };
 
 struct Statement {
+    /* `super let`: its variables live as long as the block's value's
+       temporaries would */
+    bool is_super = false;
     Pattern *pattern = nullptr; /* a let's; null: an expression */
     TypeSyntax *annotation = nullptr;
     Expression *value = nullptr;
@@ -739,6 +750,10 @@ struct Statement {
 };
 
 struct Block {
+    bool is_labeled = false; /* 'a: { } */
+    /* its value is the initializer of a `let`, and so are what its `super let`s
+       bind */
+    bool is_extended = false;
     Location at;
     /* of a function of core: what in it is not supported yet, an error only
        where the function is used */
@@ -758,6 +773,15 @@ struct TestCase {
     List<uint8_t> expected; /* ... which prints this */
     bool is_ignored = false;
     List<uint8_t> reason;
+};
+
+/* where a function or static is in the object file, and which of several
+   definitions of its name is taken */
+struct Placement {
+    bool is_weak = false;   /* #[linkage = "weak"] */
+    bool is_kept = false;   /* #[used] */
+    bool is_thread = false; /* #[thread_local]: each thread has its own */
+    Name section;           /* #[link_section] */
 };
 
 struct Function {
@@ -792,6 +816,8 @@ struct Function {
                 .is_variadic = is_variadic,
                 .is_unwinding = is_unwinding};
     }
+    Placement placement;
+    bool was_safe = false; /* until edition 2024 */
     /* its symbol, where that is not made of its path: #[no_mangle] */
     Name link_name;
     /* #[track_caller], its own or that of the trait's function it is for
@@ -869,6 +895,7 @@ struct Adt {
     const Pattern *values = nullptr;
     uint32_t derives = 0;
     Representation representation;
+    bool is_external = false; /* `extern { type A; }`: its size is not known */
     Generics generics;
     List<Variant> variants; /* a struct has one, of its own name */
     /* an enum's discriminants: how they are kept, once numbered */
@@ -888,6 +915,7 @@ struct Constant {
     bool is_static = false, is_mutable = false, is_external = false;
     /* an external one whose value is the address of what has its name */
     bool is_weak = false;
+    Placement placement;
     Name link_name;
     Module *module = nullptr;
     Visibility visibility;
@@ -954,6 +982,7 @@ struct Trait {
     List<Alias *> types;
     List<Constant *> constants;
     Impl *first_impl = nullptr;
+    bool may_overlap = false; /* #[marker]: a type may have several impls */
     /* one of its impls is general (Impl::is_default) */
     bool is_specialized = false;
     Marker marker = Marker::None;

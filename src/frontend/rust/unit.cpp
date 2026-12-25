@@ -131,7 +131,7 @@ bool Unit::is_readable(const char *path) const
            port::path_access(joined.data(), port::ACCESS_READ) == 0;
 }
 
-bool Unit::load(const char *path, uint32_t &source)
+bool Unit::load(const char *path, uint32_t &source, bool is_raw)
 {
     std::array<char, 4096> joined{};
     const char *from = directory;
@@ -148,6 +148,14 @@ bool Unit::load(const char *path, uint32_t &source)
     auto *kept = static_cast<char *>(pool.take(length + 1));
     memcpy(kept, read, length + 1);
     free(read);
+    if (!is_raw && memchr(kept, '\r', length)) {
+        size_t to = 0;
+        for (size_t i = 0; i < length; i++)
+            if (kept[i] != '\r' || kept[i + 1] != '\n')
+                kept[to++] = kept[i];
+        kept[to] = '\0';
+        length = to;
+    }
     source = add_source(path, kept, length);
     port::FileStat st{};
     if (!port::path_stat(joined.data(), &st)) {

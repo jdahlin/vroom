@@ -177,6 +177,9 @@ void Checker::settle_results()
         if (e->adjustment == Adjustment::Diverges &&
             TypeTable::known(e->adjusted)->is_open())
             static_cast<void>(types.unify(e->adjusted, otherwise));
+        else if (e->kind == Expression::Kind::Try &&
+                 TypeTable::known(e->type)->is(Type::Kind::Unknown))
+            static_cast<void>(types.unify(e->type, otherwise));
     /* (`|| panic!()`) */
     for (const Type *t : closures) {
         const ClosureType &c = *t->closure;
@@ -576,7 +579,7 @@ Use CaptureWalk::pattern_use(const Pattern *p)
     for (const Pattern *alternative : p->alternatives)
         use = std::max(use, pattern_use(alternative));
     /* (what is behind a reference stays there) */
-    if (p->peeled || p->kind == Pattern::Kind::Reference)
+    if (p->peeled || p->kind == Pattern::Kind::Reference || p->callee)
         use = std::min(use, Use::Write);
     return use;
 }
