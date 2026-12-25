@@ -143,19 +143,12 @@ by its effect, whoever found it and however sure it is.
   libstdc++; peak memory is 14-35 % lower on every header).  *Validate:* `perf stat -e instructions:u`.
 - [ ] **R24-135 [R] C++, first analysis: static members of an explicit specialization nothing uses are not emitted.**
   `template <> struct Y<long> { static inline int v = f(); };` never calls `f` when nothing uses `Y<long>`; clang and `-fsema2`
-  do, it is an ordinary class.  The analysis makes such a class only at its first use.  *Validate:* a case in
+  do, it is an ordinary class.  The analysis makes such a class, and one nested in it, only at its first use.  *Validate:* a case in
   `cxx/run/temp.inst-unneeded-static-members.cpp`.
 - [ ] **R24-136 [R] sema2: initializations that do not run.**  A static data member of a class template that only a function
   nothing calls uses, `inline int g() { return C<int>::v; }`: its definition is required ([temp.inst]/4), and clang runs its
   initialization.  And `template <> inline int v<int> = f();`, which is no implicit instantiation, when nothing uses it.  *Validate:*
   `cxx/run/temp.inst-unneeded-static-members.cpp` without its `-fno-sema2`.
-- [ ] **R24-137 [P, reviewer] sema2: `extern template struct W<int>;` and then `template struct W<int>;` in one unit** (the first
-  in the header, the second in its source file) leaves out the const and constexpr static data members: `&W<int>::ci` is
-  undefined.  The first analysis has them in C++17.  *Validate:* `cxx/abi/extern_template`.
-- [ ] **R24-138 [P, reviewer] sema2: virtual tables that are not emitted.**  Of an explicitly specialized member class,
-  `template <> struct W<long>::S { virtual int vg() { return 8; } };`, after `extern template struct W<long>;`.  And
-  `template struct W<char>::N;` emits `N`'s functions but no virtual table or type information when its first virtual function
-  is defined outside the class.  *Validate:* `cxx/abi/extern_template`.
 - [ ] **R24-139 [P, reviewer] C++, first analysis: the virtual table of `W<int>::N::D<char>`**, of a member template of a member
   class, is left undefined after `extern template struct W<int>;`.  *Validate:* `cxx/abi/extern_template_first`.
 - [ ] **R24-140 [P, read only] C++, first analysis: `unit_local` answers "no" for an entity while it is asking about it**, to end a

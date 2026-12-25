@@ -4,7 +4,9 @@
    used in a way that requires the definition of the static data member to
    exist": which initializers run, printed from them.  A use in a function that
    nothing calls is such a use, if the function is not itself a template's.
-   Those that run do so in the order of the declarations ([impl.clang]). */
+   Those that run do so in the order of the declarations; the standard leaves
+   that of the instantiated ones open ([basic.start.dynamic]/1), and clang's
+   is another. */
 #include <stdio.h>
 
 static int next(const char *which)
@@ -64,6 +66,7 @@ template <> struct Explicit<long> {
     };
 };
 Explicit<long> specialization;
+Explicit<long>::Nested nested_in_specialization;
 template <class T> inline int variable = next("wrong: variable template");
 template <> inline int variable<int> = next("specialized variable");
 
