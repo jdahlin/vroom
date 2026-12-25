@@ -2641,12 +2641,12 @@ static void walk_function_emit_t(CodegenContext *e, uint32_t s)
     e->is_reachable = true;
     e->has_calls = false;
     e->current_location = y->loc;
-    Target::op_begin(e, s);
     if (VSETJMP(e->bail_jump)) {
         if (pa != pabuf.data())
             free(pa);
         return; /* efatal: the function is not emitted, the error counted */
     }
+    Target::op_begin(e, s);
     if (!pa)
         codegen_fatal_report(e, y->loc, "out of memory");
     if (e->unit->options->sprot) {
