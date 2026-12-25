@@ -1,0 +1,14 @@
+vtest-expect exit=0
+void S<1>::f(S<N, typename En<N < 4>::type>) [N = 1]
+void S<9, Bo<true>>::f(S<N, Bo<(N > 3)>>) [N = 9]
+void Q<char (int), char>::f(Q<T (int), char>) [T = char (int)]
+void Q<char (*)(int, char), char>::f(Q<T (*)(int, char), char>) [T = char (*)(int, char)]
+void Q<int (&)[3], const int *>::f(Q<T (&)[3], const T *>) [T = int (&)[3]]
+void Q<int S<1>::*, long>::f(Q<T C::*, long>) [T = int S<1>::*]
+void Outer<int>::I<char, int>::f(I<U, T>) [T = int, U = char, W = int]
+void Outer<int>::I<char *, char>::f(I<U *, U>) [T = int, U = char *, W = char]
+void Outer<int>::J<char>::f(J<A>) [T = int, A = char]
+void F<int *, char>::z(F<R *, Q>)
+void F<int *, char>::N::y(const F<R *, Q> &, N *)
+void G<const int, 3>::z(G<const T, 3> &) [T = const int, N = 3]
+void G<F<int *, G<int, 1>>, 3>::z(G<F<T *, G<T, 1>>, 3> &) [T = F<int *, G<int, 1>>, N = 3]

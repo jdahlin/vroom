@@ -166,6 +166,9 @@ const lex::File *file_trigraphs_replace(const lex::File *f, bool raw_strings);
 const lex::File *file_digit_separators_join(const lex::File *f);
 const lex::File *file_c89_convert(const lex::File *f);
 const lex::File *file_without_digraphs(const lex::File *f);
+/* assembler-with-cpp: f with '$' a token of its own, no identifier character;
+ * f itself when it has none in a name or number */
+const lex::File *file_dollars_split(const lex::File *f);
 void cache_flush(); /* only with no lookups in flight */
 /* The cache epoch: an answer of an older epoch is checked against the file system once before it is used again. */
 uint32_t vcache_epoch();

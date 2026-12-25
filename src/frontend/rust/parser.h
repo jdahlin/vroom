@@ -47,6 +47,14 @@ struct Attributes {
     /* #[rustc_layout_scalar_valid_range_start(1)] */
     bool is_never_null = false;
     bool is_promotable = false;
+    Features features = 0;
+    int constant_argument = -1;
+    bool is_test = false;
+    TestCase test;
+    uint32_t immediate_bits = 8;
+    /* #[target_feature] is there */
+    bool names_features = false;
+    Location features_at;
 };
 
 /* a function's body, read once the crate's items are: it may call a macro by
@@ -135,7 +143,12 @@ class Parser
     /* ---- items ---- */
     Attributes attributes();
     void refuse_unknown(const Attributes &given);
+    bool at_function() const;
+    void misplaced_test();
+    void refuse_test(const Attributes &given);
     void represent(Representation &r);
+    void target_features(Attributes &given);
+    List<uint8_t> test_text(const char *name);
     void written_items(const OwnedArray<uint8_t> &text, Location at);
     void written_derives(const Adt &a, uint32_t derived,
                          List<Token> generics_written);
@@ -154,6 +167,7 @@ class Parser
     Module *ancestor();
     void module(Visibility visible, const Attributes &given);
     void file_module(Module *m, const Attributes &given);
+    void name_crate(Name name, Name other);
     void external_crate(Visibility visible, const Attributes &given);
     void macro_crate(const Attributes &given, Name name, Location where);
     void find_macro_crates();

@@ -4,6 +4,8 @@
  */
 #include "lower.h"
 
+#include "codegen/x86-stencil.h"
+
 #include "intrinsics.h"
 
 namespace rust
@@ -137,6 +139,10 @@ Value FunctionLowering::call_closure(Expression *e, Value into)
     /* f(), which is called once: it is gone */
     const bool is_moved =
         e->calls_by == Use::Move && !e->peeled && program.needs_drop(t);
+    if (is_moved)
+        at.address = aligned(t, at.address, packed_around(*e->left));
+    else if (!e->peeled && !e->copies_callee && e->calls_by != Use::Move)
+        require_aligned(*e->left);
     if (is_moved)
         move_out(e->left);
     const size_t first = scheduled.size();
@@ -360,6 +366,9 @@ Value FunctionLowering::evaluate_call(Expression *e, Value into)
         const size_t first = scheduled.size();
         Value callee = evaluate(e->left);
         Type *t = used_type(e->left);
+        if (t->convention.is_c && unit.architecture() == "x86_64")
+            crate.require_narrow(
+                e->at, {.parameters = t->arguments, .result = t->element});
         const uint32_t named = std::min(e->items.count, t->arguments.count);
         evaluate_arguments(*e, {.items = e->items.items, .count = named},
                            arguments);
@@ -373,6 +382,10 @@ Value FunctionLowering::evaluate_call(Expression *e, Value into)
                     rest);
     }
     const Function &f = *e->callee->function;
+    if (!crate.has_good_immediate(*e->callee)) {
+        crate.refuse_immediate(e->at);
+        return anything(e->type, into);
+    }
     const size_t first = scheduled.size();
     const uint32_t named = std::min(e->items.count, f.parameters.count);
     evaluate_arguments(*e, {.items = e->items.items, .count = named},
@@ -474,6 +487,82 @@ Value FunctionLowering::swap_bytes(Type *t, Value x)
         Scalar::U64, s);
 }
 
+/* a vector or a number at any address */
+Value FunctionLowering::unaligned(Intrinsic which, Type *t,
+                                  const Value *arguments, Value into)
+{
+    const bool is_load = which == Intrinsic::LoadUnaligned;
+    if (form_of(t) == Form::Scalar) {
+        const codegen::gen::Place place{
+            .address = arguments[0], .scalar = scalar_of(*t), .align = 1};
+        if (is_load)
+            return b.load(place);
+        b.store(place, arguments[1]);
+        return {};
+    }
+    const Layout &layout = program.layout_of(t);
+    vir::Type vector = vir::Type::I64x2;
+    if (layout.size == vir::type_size(vir::Type::I64x4))
+        vector = vir::Type::I64x4;
+    if (!is_load) {
+        b.store_vector(arguments[0],
+                       b.load_vector(arguments[1], vector, layout.align), 1);
+        return {};
+    }
+    if (!into.id)
+        into = slot_of(t);
+    b.store_vector(into, b.load_vector(arguments[0], vector, 1), layout.align);
+    return into;
+}
+
+/* the instruction that the function in extern "x86" is named after */
+Value FunctionLowering::instruction(const Type &definition,
+                                    const Value *arguments, Value into)
+{
+    const Function &f = *definition.function;
+    Type *t = definition.arguments[0];
+    const Layout &layout = program.layout_of(t);
+    std::array<char, 16> name{};
+    VCHECK(static_cast<size_t>(unit.length_of(f.name)) < name.size());
+    memcpy(name.data(), unit.text_of(f.name),
+           static_cast<size_t>(unit.length_of(f.name)));
+    const std::string_view mnemonic = name.data();
+    vir::Type vector = vir::Type::I64x2;
+    if (layout.size == vir::type_size(vir::Type::I64x4))
+        vector = vir::Type::I64x4;
+
+    int immediate = -1;
+    if (definition.arguments.count > 1) {
+        constexpr uint32_t byte = 0xff;
+        immediate = static_cast<int>(definition.arguments[1]->length & byte);
+    }
+    const bool is_unary = f.parameters.count == 1;
+    const bool is_shift =
+        immediate >= 0 && is_unary &&
+        (mnemonic.starts_with("psll") || mnemonic.starts_with("psrl") ||
+         mnemonic.starts_with("psra"));
+    uint32_t code = 0;
+    bool found = false;
+    if (is_shift)
+        found = codegen::x64_operator_by_count(
+            name.data(), static_cast<uint32_t>(immediate), &code);
+    else
+        found = codegen::x64_instruction_named(name.data(), is_unary, immediate,
+                                               &code);
+    VCHECK(found);
+
+    const Value left = b.load_vector(arguments[0], vector, layout.align);
+    Value right = left;
+    if (!is_unary)
+        right = b.load_vector(arguments[1], vector, layout.align);
+    if (mnemonic == "pmovmskb")
+        return b.x86(vir::Type::I32, left, right, code);
+    if (!into.id)
+        into = slot_of(t);
+    b.store_vector(into, b.x86(vector, left, right, code), layout.align);
+    return into;
+}
+
 Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
                                   Value into)
 {
@@ -511,6 +600,20 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
     case Intrinsic::AtomicGreater:
     case Intrinsic::AtomicFence:
         return atomic(definition, arguments, into);
+    case Intrinsic::Instruction:
+        return instruction(*definition, arguments, into);
+    case Intrinsic::Splat: {
+        constexpr uint32_t half = 16;
+        if (!into.id)
+            into = slot_of(t);
+        const Value lanes = b.splat(arguments[0]);
+        for (uint32_t at = 0; at < layout.size; at += half)
+            b.store_vector(b.offset(into, size_constant(at)), lanes, half);
+        return into;
+    }
+    case Intrinsic::LoadUnaligned:
+    case Intrinsic::StoreUnaligned:
+        return unaligned(definition->function->intrinsic, t, arguments, into);
     case Intrinsic::Divide:
         return integer_arithmetic(Binary::Div, t, arguments[0], arguments[1],
                                   nullptr);
@@ -710,9 +813,10 @@ Value FunctionLowering::equal_parts(Type *t, Value x, Value y)
                            false),
                  next);
         for (const FieldLayout &field : fields) {
-            auto offset = static_cast<int64_t>(field.offset);
-            test(equals(field.type, load(field.type, b.offset(x, offset)),
-                        load(field.type, b.offset(y, offset))),
+            const Value a = aligned_field(t, field, x);
+            const Value other = aligned_field(t, field, y);
+            test(equals(field.type, load(field.type, a),
+                        load(field.type, other)),
                  differs);
         }
         b.branch(equal);
@@ -760,9 +864,8 @@ Value FunctionLowering::order_parts(const Trait &trait, Type *made, Type *t,
                            false),
                  next);
         for (const FieldLayout &field : fields) {
-            auto offset = static_cast<int64_t>(field.offset);
-            std::array<Value, 2> parts = {b.offset(x, offset),
-                                          b.offset(y, offset)};
+            std::array<Value, 2> parts = {aligned_field(t, field, x),
+                                          aligned_field(t, field, y)};
             store(made, found,
                   call_function(program.method_of(trait, 0, field.type),
                                 parts.data(), {}));
@@ -851,8 +954,7 @@ Value FunctionLowering::format_parts(Type *t, Value x, Value formatter,
         const uint32_t size = std::max(fields.count, 1u) * reference;
         const Value names = b.slot(size, word), values = b.slot(size, word);
         for (uint32_t i = 0; i < fields.count; i++) {
-            const Value from =
-                b.offset(x, static_cast<int64_t>(fields[i].offset));
+            const Value from = aligned_field(t, fields[i], x);
             unsize(from, fields[i].type, object,
                    b.offset(values, int64_t{i} * reference));
             if (!is_named)

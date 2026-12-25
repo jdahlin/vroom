@@ -109,12 +109,8 @@ static void module_keyword_mark(pp::Context *p, pp::Ptok *t)
 
 VNOINLINE void identifier_hooks_run(pp::Context *p, pp::Ptok *t)
 {
-    if (p->options->asm_mode) {
-        if (t->s[0] == '$')
-            pp::dollar_split(p, t);
-    } else if (t->len == 6) {
+    if (t->len == 6)
         pp::module_keyword_mark(p, t);
-    }
 }
 
 static VNOINLINE void token_next_slow(pp::Context *p, pp::Ptok *t)

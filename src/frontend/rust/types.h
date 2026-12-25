@@ -26,6 +26,8 @@ struct FieldLayout {
 struct Layout {
     uint64_t size = 0;
     uint32_t align = 1;
+    /* the most a field is aligned, of a packed type; else 0 */
+    uint32_t packed = 0;
     /* a tuple's or struct's fields; an enum's variants in order */
     List<List<FieldLayout>> variants;
     /* an enum of a pointer, or a number that is not 0, or nothing has no tag:

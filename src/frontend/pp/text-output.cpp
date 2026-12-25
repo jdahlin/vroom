@@ -485,7 +485,8 @@ static bool output_avoids_concatenation(const pp::Context *p, const pp::Ptok *t,
                 t->kind == lex::LexTokenString) &&
                p->previous_is_wide_prefix;
     case lex::LexTokenNumber:
-        return pp::character_is_identifier(static_cast<unsigned char>(fc)) ||
+        return (pp::character_is_identifier(static_cast<unsigned char>(fc)) &&
+                t->kind != lex::LexTokenUnknown) ||
                fc == '.' || fc == '+' || fc == '-' || fc == '\\';
     case lex::LexTokenPeriod:
         return (fc == '.' && p->previous_after_period) ||

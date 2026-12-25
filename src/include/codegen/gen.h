@@ -26,6 +26,11 @@
 namespace codegen::gen
 {
 
+/* coroutine-frame.cpp: FunctionBuilder::frame_in, and vir::canon */
+bool frame_conversion(vir::Function *f, uint64_t header,
+                      const common::vector<uint32_t> &on_stack,
+                      uint64_t *frame_size);
+
 /* how a scalar is kept in memory and computed with */
 enum class Scalar : uint8_t {
     Bool, /* a byte holding 0 or 1, an i32 in a register */
@@ -403,6 +408,20 @@ class FunctionBuilder
        may share bytes, so the caller guarantees they never live at once
        (SPEC-vir.md 6.8) */
     Value slot(uint64_t size, uint32_t align, int64_t hint = INT64_MIN);
+    /* a coroutine's body (coroutine-frame.cpp), whose one parameter is its
+       frame: finish() moves the slots, and the values used after a
+       suspension, there, behind the first `header` bytes; its size is
+       frame_size() then.  A slot made while `on_stack` is set stays out of
+       it: not used after a suspension */
+    void frame_in(uint64_t header)
+    {
+        frame_header = header;
+    }
+    uint64_t frame_size() const
+    {
+        return frame_bytes;
+    }
+    bool on_stack = false;
     Value integer(vir::Type t, int64_t value);
     Value floating(vir::Type t, double value);
     Value symbol_address(uint32_t symbol);
@@ -700,6 +719,8 @@ class FunctionBuilder
         argument_words; /* scratch for call and br extras */
     Label unwind;
     NamedBlocks named;
+    uint64_t frame_header = 0, frame_bytes = 0;
+    common::Owned<common::vector<uint32_t>> stack_slots;
     common::Owned<common::vector<uint32_t>>
         named_labels; /* label ids, as named.references */
     /* every goto * goes through one block: SPEC-vir.md's ibr */

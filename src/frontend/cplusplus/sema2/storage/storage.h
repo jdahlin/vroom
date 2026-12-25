@@ -515,10 +515,10 @@ struct Storage {
                what comes before the dependent type) */
             WrittenQualifier written;
             /* DependentScopeName: the alias that names the qualifier
-               (WrittenAlias), a name, or a template-id with so many names
-               written after it */
-            static constexpr uint8_t NoTemplateId = 0xff;
-            uint8_t alias_members = NoTemplateId;
+               (WrittenAlias), a name or a template-id, and how many names
+               are written after it */
+            uint8_t alias_members : 7 = 0;
+            uint8_t alias_template : 1 = 0;
             union {
                 Name alias{0};
                 SpecializationIndex alias_id;
@@ -633,6 +633,8 @@ struct Storage {
             Assigning assignment;
             TypeTraitValue type_trait;
             NoexceptResult noexcept_;
+            /* Assigned */
+            CoroutineValue coroutine;
             Measured measured;
             MemberOf member;
         } payload;
@@ -773,8 +775,8 @@ struct Storage {
         /* [namespace.memdef]/3: a friend declaration first declared it, a
            member of the innermost enclosing namespace that no lookup of
            that namespace finds (argument-dependent lookup does,
-           [basic.lookup.argdep]/4.3) until it is declared there: on its
-           scope's hidden list, not its member list or name index */
+           [basic.lookup.argdep]/4.3) until it is declared there: in
+           hidden_names, not its scope's member list or name index */
         bool hidden = false;
         /* [basic.link]/6: of a Using, the name a block-scope function or
            extern declaration introduces for the entity of the enclosing
@@ -799,9 +801,6 @@ struct Storage {
         uint16_t template_levels = 0;
         /* its members, a list through DeclarationRecord::next */
         Optional<DeclarationIndex> first, last;
-        /* its hidden members ([namespace.memdef]/3), a list through
-           DeclarationRecord::next */
-        Optional<DeclarationIndex> hidden;
         /* [basic.scope.hiding]/2: the classes and enumerations declared
            here whose name a variable, data member, function or enumerator
            of this scope hides: off their name's chain, a list through
@@ -878,7 +877,8 @@ struct Storage {
         /* [class.bit]/2: the last of its unnamed bit-fields, a ring in
            declaration order through UnnamedBitFieldRecord::next */
         Optional<UnnamedBitFieldIndex> last_unnamed_bit_field;
-        uint32_t required_alignment = 1;
+        /* LaidOutClass's */
+        uint32_t largest_empty = 0;
         /* [temp.inst]/2: its definition, instantiated (a specialization's) */
         Instantiation instantiation{};
         Explicitly explicitly{};
@@ -936,6 +936,8 @@ struct Storage {
         UsualParameters deallocation_parameters;
         /* [intro.object]/7: a data member of it is potentially-overlapping */
         bool overlapping_members : 1 = false;
+        /* log2 of Class::required_alignment */
+        uint8_t required_alignment = 0;
         /* [class.ctor]: how many constructors it declares, and its default
            constructor among them ([class.default.ctor]/1: "a constructor
            for which each parameter that is not a function parameter pack
@@ -968,7 +970,6 @@ struct Storage {
         /* [abi:class-types]: "POD for the purpose of layout" (C++03's
            POD); its data size, dsize (its size when a POD) */
         bool pod_for_layout : 1 = false;
-        bool holds_empty : 1 = false;
         /* LaidOutClass's, of Microsoft's layout */
         bool ends_with_empty : 1 = false;
         bool leads_with_empty : 1 = false;
@@ -1341,9 +1342,30 @@ struct Storage {
     using NameIndex =
         unordered_map<IndexPair<ScopeIndex, Name>, DeclarationIndex>;
     NameIndex names;
-    /* ... the newest hidden declaration of a name in a scope, for those
-       that ever had one (ScopeRecord::hidden has them all) */
-    NameIndex hidden_names;
+    /* ... the newest hidden declaration of a scope by its name, and a
+       function's by its parameters' types too: a namespace has one
+       operator== for each specialization that befriends one.  The older
+       ones of the key follow through DeclarationRecord::next */
+    struct HiddenKey {
+        uint32_t number;
+        friend constexpr bool operator==(HiddenKey, HiddenKey) = default;
+        constexpr uint32_t hashed() const
+        {
+            return number;
+        }
+    };
+    HiddenKey hidden_key(Name name) const;
+    HiddenKey hidden_key(Name name, ParameterList types) const;
+    HiddenKey hidden_key(Declaration hidden) const;
+    unordered_map<IndexPair<ScopeIndex, HiddenKey>, DeclarationIndex>
+        hidden_names;
+    Optional<DeclarationIndex> newest_hidden(ScopeIndex in, HiddenKey key) const
+    {
+        auto known = hidden_names.find({in, key});
+        if (known == hidden_names.end())
+            return none_value;
+        return known->second;
+    }
     Table<LabelIndex, LabelRecord> labels;
     Table<AssemblyIndex, AssemblyRecord> assemblies;
     Table<AssemblyPartIndex, AssemblyPartRecord> assembly_parts;

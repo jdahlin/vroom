@@ -14,7 +14,7 @@
 	X(double) X(else) X(enum) X(extern) X(float) X(for) X(goto) X(if) \
 	X(inline) X(int) X(long) X(register) X(restrict) X(return) X(short) \
 	X(signed) X(sizeof) X(static) X(struct) X(switch) X(typedef) X(union) \
-	X(unsigned) X(void) X(volatile) X(while) X(_Alignas) X(_Alignof) \
+	X(unsigned) X(void) X(volatile) X(while) X(_Alignas) X(_Alignof) X(_Countof) \
 	X(_Atomic) X(_Bool) X(_Generic) X(_Noreturn) X(_Static_assert) \
 	X(_Thread_local) X(__attribute__) X(__attribute) X(asm) X(__asm__) \
 	X(__asm) X(typeof) X(__typeof__) X(__typeof) X(typeof_unqual) \

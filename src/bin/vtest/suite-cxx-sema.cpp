@@ -1003,6 +1003,16 @@ bool exception_handling_symbol(const char *s)
            !strncmp(s, "GCC_except_table", 16);
 }
 
+/* clang's functions for the parts of a coroutine: await_suspend's call, and the frame's release where the caller
+   destroys the coroutine */
+bool coroutine_part(const char *s)
+{
+    if (strstr(s, ".__await_suspend_wrapper__"))
+        return true;
+    const char *dot = strrchr(s, '.');
+    return dot && !strcmp(dot, ".cleanup");
+}
+
 /* the functions that initialize variables before main, whose numbers count what clang made before them, and the
    functions that call them.  [basic.start.static]/3 permits an implementation to initialize a variable of dynamic
    initialization statically: one of fewer initializers than clang's is right, one of more is not */
@@ -1076,6 +1086,7 @@ void lowering_check(const SemaRun &r, int index, const char *dir,
     if (!text)
         return;
     common::vector<char *> made, expected;
+    bool coroutines = false;
     for (char *line = text; line && *line;) {
         char *eol = strchr(line, '\n');
         char *next = nullptr;
@@ -1091,6 +1102,10 @@ void lowering_check(const SemaRun &r, int index, const char *dir,
         const char *s = r.symbols[i];
         if (s[0] == '$' || !strncmp(s, ".L", 2))
             continue;
+        if (coroutine_part(s)) {
+            coroutines = true;
+            continue;
+        }
         expected.push_back(text_dup(s));
     }
     common::vector<char *> all_made = made;
@@ -1113,17 +1128,20 @@ void lowering_check(const SemaRun &r, int index, const char *dir,
     if (same_without)
         return;
     common::vector<char *> kept;
-    for (int i = 0; i < std::ssize(expected); i++)
-        if (in_list(made, expected[i]) ||
-            !exception_handling_symbol(expected[i]))
-            kept.push_back(expected[i]);
+    for (char *s : expected)
+        if (in_list(made, s) || !exception_handling_symbol(s))
+            kept.push_back(s);
     common::vector<char *> extra, missing;
-    for (int i = 0; i < std::ssize(made); i++)
-        if (!in_list(kept, made[i]))
-            extra.push_back(made[i]);
-    for (int i = 0; i < std::ssize(kept); i++)
-        if (!in_list(made, kept[i]))
-            missing.push_back(kept[i]);
+    /* (clang splits a coroutine by a pass that drops code not reached, -O0 or not: what only it calls of the
+       Promise or promise_type) */
+    for (char *s : made)
+        if (!in_list(kept, s) &&
+            !(coroutines &&
+              (strstr(s, "romise") || exception_handling_symbol(s))))
+            extra.push_back(s);
+    for (char *s : kept)
+        if (!in_list(made, s))
+            missing.push_back(s);
     if (extra.empty() && missing.empty())
         return;
     sort_texts(extra, compare_names_text);

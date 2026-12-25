@@ -45,7 +45,8 @@ Expression declared_value(Context &context, Location at, Type t)
 }
 
 /* [meta.unary.prop]/9: well-formed or not, and "Access checking is performed
-   as if in a context unrelated to" the types */
+   as if in a context unrelated to" the types; of an unevaluated operand,
+   declval's ([declval]) */
 template <typename Analyse>
 Analysed<Optional<Expression>> unrelated(Context &context, Analyse analyse)
 {
@@ -54,6 +55,7 @@ Analysed<Optional<Expression>> unrelated(Context &context, Analyse analyse)
         global = *around;
     EnteredScope outside(context, global);
     OutsideFunction no_member(context);
+    Deeper unevaluated(context.within.unevaluated);
     return well_formed(context, analyse);
 }
 

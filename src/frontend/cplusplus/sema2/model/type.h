@@ -10,6 +10,7 @@
 #pragma once
 
 #include <array>
+#include "common/hash.h"
 #include "frontend/cplusplus/cplusplus.h"
 #include "frontend/cplusplus/optional.h"
 #include "declaration.h"
@@ -173,6 +174,20 @@ struct StoredType {
         if (form != TypeForm::Compound)
             return none_value;
         return reference.compound;
+    }
+    /* what a hash takes of it: equal types give equal numbers */
+    uint32_t hashed() const
+    {
+        uint32_t parts =
+            static_cast<uint32_t>(form) | static_cast<uint32_t>(which) << 8 |
+            uint32_t{cv.const_} << 30 | uint32_t{cv.volatile_} << 31;
+        if (auto record = compound_record())
+            return common::hash_u64(
+                common::pair_key(parts, (*record).hashed()));
+        if (form != TypeForm::Fundamental && reference.class_)
+            return common::hash_u64(
+                common::pair_key(parts, (*reference.class_).hashed()));
+        return parts;
     }
     /* one storage's types: the same exactly when the forms and what they
        refer to are, interning having made one record per compound type */

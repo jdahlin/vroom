@@ -258,6 +258,7 @@ class ExpressionRules
        dependent, by its place in its template's parameters */
     static bool of_template_block(Type type);
     static bool of_current_instantiation(Type type);
+    static bool associates_current_instantiation(Type type);
     bool inside_dependent_bases();
     bool in_class_of_function() const;
     /* `*this` is of a class derived from `base` */
@@ -292,13 +293,20 @@ class ExpressionRules
         bool dependent = (operands.is_type_dependent() || ...);
         /* [temp.dep]/2: "the operator name is dependent if any of its
            operands is a type-dependent expression": argument-dependent
-           lookup finds the specialization's friends */
-        if (overloads_by_argument(form, op))
-            dependent =
-                dependent || (of_current_instantiation(operands.type()) || ...);
+           lookup finds the specialization's friends; `this` is one too, an
+           operand where another is of a class ([over.match.oper]/2) */
+        if (!dependent && overloads_by_argument(form, op))
+            dependent = (of_current_instantiation(operands.type()) || ...) ||
+                        ((overloadable(operands) || ...) &&
+                         (operands.type().is_instantiation_dependent() || ...));
         const std::array<Expression, sizeof...(Operands)> all{operands...};
         if (form == DependentForm::Subscript)
             dependent = dependent || has_deduced_subscript(all[0]);
+        /* (a member template of another class may be the assignment) */
+        if (form == DependentForm::Assignment && all[0].type().as_class() &&
+            !of_current_instantiation(all[0].type()))
+            dependent = dependent ||
+                        (operands.type().is_instantiation_dependent() || ...);
         if (!dependent)
             return none_value;
         return made_dependent(
@@ -942,7 +950,7 @@ class ExpressionRules
         Optional<SyntaxElement> specified = none_value,
         Optional<CheckedSpan<const TemplateArgument>> substituted = none_value,
         bool qualified = false, Optional<Class> through = none_value);
-    using ExplicitEnds = std::array<uint32_t, 64>;
+    using ExplicitEnds = OwnedArray<uint32_t>;
     /* (in an end: the arguments are none of this template's,
        [temp.deduct]/2) */
     static constexpr uint32_t invalid_arguments = 1u << 31;
@@ -1085,7 +1093,7 @@ class ExpressionRules
     struct ExplicitArguments {
         /* (the frame, not its span: the scratch may move) */
         Optional<const ScratchFrame<TemplateArgument> &> given;
-        ExplicitEnds ends;
+        Optional<const ExplicitEnds &> ends;
         /* the template-id, read again for a template of
            argument-dependent lookup */
         SyntaxElement written;

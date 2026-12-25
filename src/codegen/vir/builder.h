@@ -91,7 +91,10 @@ struct VirbuildContext {
     common::vector<uint32_t> labels; /* walker label -> block */
     uint32_t label_high;
     common::vector<VirbuildSlot> slots;
-    common::vector<uint32_t> active_slots; /* slots that own their range now */
+    /* slots that own their range now, disjoint, by falling offset */
+    common::vector<uint32_t> active_slots;
+    uint32_t
+        pad_slot; /* + 1: owns its range before all of them, in an exception's pad */
     /* the locals that are variables: where each is, its VIR type and whether it is
        a signed integer */
     common::vector<VirbuildLocation> locations;

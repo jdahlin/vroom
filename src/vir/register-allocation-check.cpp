@@ -462,9 +462,9 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
                 uint32_t v = ops[j], r = rr[j];
                 bool fixd = j < fx.operand_count &&
                             fx.operands[j] != vir::VirRegisterNone;
-                bool mem = (j < 32 && (fx.mem >> j & 1)) ||
-                           (j >= fx.operand_count &&
-                            (fx.flags & vir::VirConstraintFlagRestMemory));
+                bool rest = j >= fx.operand_count &&
+                            (fx.flags & vir::VirConstraintFlagRestMemory);
+                bool mem = (j < 32 && (fx.mem >> j & 1)) || rest;
 
                 if (r == vir::VirRegisterNone) {
                     bool in_slot =
@@ -482,6 +482,14 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
                         vir::alloc_check_failure_add(
                             c, b, i, "memory operand %u: %s is not in its slot",
                             j, t1.data());
+                    continue;
+                }
+                /* (the lowering reads it from its slot, or its constant) */
+                if (rest) {
+                    vir::alloc_check_value_name(c, t1.data(), v);
+                    vir::alloc_check_failure_add(
+                        c, b, i, "memory operand %u: %s is in a register", j,
+                        t1.data());
                     continue;
                 }
                 if (!vir::alloc_check_register_is_valid(c, r, false)) {

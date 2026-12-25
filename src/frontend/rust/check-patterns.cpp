@@ -2,6 +2,8 @@
  * check-patterns.cpp: patterns against the type of what they match, and the
  * variables they make (reference.patterns).
  */
+#include <bit>
+
 #include "checker.h"
 
 namespace rust
@@ -31,7 +33,32 @@ bool Checker::names_value(Name name) const
         return false;
     if (d->constructor)
         return d->constructor->variants[0].shape == Variant::Shape::Unit;
-    return d->constant || d->variant;
+    return (d->constant && !d->constant->is_static) || d->variant;
+}
+
+/* what p's name is that no variable may be called; null: nothing such (reference.patterns.ident.scrutinized) */
+const char *Checker::shadowed(const Pattern &p) const
+{
+    if (program.constant_type(p.name, environment))
+        return "const parameters";
+    const Definitions *d =
+        unit.look_up(environment.block, p.name, Namespace::Value);
+    if (!d)
+        return nullptr;
+    if (d->constant && d->constant->is_static)
+        return "statics";
+    if (d->constant)
+        return "constants";
+    const bool is_unit = names_value(p.name);
+    if (d->constructor && is_unit)
+        return "unit structs";
+    if (d->constructor)
+        return "tuple structs";
+    if (d->variant && d->variant->shape == Variant::Shape::Unit)
+        return "unit variants";
+    if (d->variant && d->variant->shape == Variant::Shape::Tuple)
+        return "tuple variants";
+    return nullptr;
 }
 
 /* whether path is one to an associated constant, not to a variant */
@@ -365,6 +392,7 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
     p->local = nullptr;
     p->variant = nullptr;
     p->constant = nullptr;
+    p->known = nullptr;
     Type *written = type;
     type = settled(type);
     Pattern::Kind kind = p->kind;
@@ -378,6 +406,14 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
         p->path->segments = unit.pool.list(&s, 1);
         p->kind = kind = Pattern::Kind::Path;
     }
+    if (kind == Pattern::Kind::Binding && !p->is_assigned) {
+        const bool is_alone = !p->element && !p->by_reference && !p->is_mutable;
+        if (is_alone && program.constant_type(p->name, environment))
+            unit.error(p->at, "E0158",
+                       "constant parameters cannot be referenced in patterns");
+        else if (const char *what = shadowed(*p))
+            unit.error(p->at, "E0530", "bindings cannot shadow %s", what);
+    }
     if (kind == Pattern::Kind::Path && names_associated(*p->path)) {
         /* T::N: matched as the literal it stands for */
         p->first = unit.pool.make<Expression>();
@@ -390,7 +426,12 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
         p->first && p->first->kind == Expression::Kind::String;
     const bool is_bytes =
         p->first && p->first->kind == Expression::Kind::ByteString;
-    bool looks_through = kind != Pattern::Kind::Wildcard &&
+    /* (a constant may be a reference itself) */
+    const bool names_constant =
+        (kind == Pattern::Kind::Path && program.constant_of_path(*p->path)) ||
+        (kind == Pattern::Kind::Literal && p->first &&
+         p->first->kind == Expression::Kind::Path);
+    bool looks_through = !names_constant && kind != Pattern::Kind::Wildcard &&
                          kind != Pattern::Kind::Binding &&
                          kind != Pattern::Kind::Reference &&
                          kind != Pattern::Kind::Or && !p->is_assigned;
@@ -399,7 +440,8 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
         if (is_string && !element->is(Type::Kind::Reference))
             break;
         /* (b"." is a slice where one is matched) */
-        if (is_bytes && element->is(Type::Kind::Slice))
+        if (is_bytes &&
+            (element->is(Type::Kind::Slice) || element->is(Type::Kind::Array)))
             break;
         if (!type->is_mutable)
             mode = Binding::Reference;
@@ -430,7 +472,14 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
             if (!end)
                 continue;
             check(end, type);
-            if (!coerce(end, type))
+            /* (a constant is of its own type: b"ab" may be a slice, a
+               reference to an array is none) */
+            bool fits = false;
+            if (end->kind == Expression::Kind::Path)
+                fits = types.unify(type, end->type);
+            else
+                fits = coerce(end, type);
+            if (!fits)
                 mismatch(end->at, type, end->type);
         }
         return;
@@ -512,7 +561,25 @@ void Checker::finish_pattern(Pattern *p)
                      t->is(Type::Kind::Character);
     if (!is_scalar) {
         /* (a string or a float is compared as == does) */
-        if (!is_literal)
+        const bool names_constant =
+            is_literal && p->first->kind == Expression::Kind::Path;
+        if (is_literal && !names_constant)
+            return;
+        /* (f64::MAX, whose value the compiler has) */
+        if (names_constant && p->first->is_known) {
+            if (is_nan(std::bit_cast<uint64_t>(p->first->floating), 64))
+                unit.error(p->at, nullptr, "cannot use NaN in patterns");
+            return;
+        }
+        const uint32_t errors = unit.errors;
+        if (p->constant || names_constant) {
+            Type *definition = nullptr;
+            if (names_constant)
+                definition = p->first->callee;
+            p->known =
+                program.constant_pattern(p->constant, definition, t, p->at);
+        }
+        if (!p->known && unit.errors == errors)
             unit.unsupported(p->at, "a constant or range pattern of this type");
         return;
     }

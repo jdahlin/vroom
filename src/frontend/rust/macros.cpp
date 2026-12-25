@@ -393,6 +393,7 @@ const MacroRules *MacroSearch::in_module(const Module *m, Name name)
     return imported(m, name, false);
 }
 
+/* (of a module: what other crates may use it for) */
 const MacroRules *MacroSearch::exported(const Module *crate, Name name)
 {
     const Definitions *d = unit.definitions(crate, name);
@@ -429,10 +430,16 @@ const MacroRules *MacroSearch::imported(const Module *m, Name name,
             of = module(*i->path, segments);
         else if (segments > 1)
             of = module(*i->path, segments - 1);
-        if (of && i->all && of != m)
-            found = in_module(of, name);
-        else if (of && !i->all)
-            found = in_module(of, i->path->last().name);
+        Name wanted = name;
+        if (!i->all)
+            wanted = i->path->last().name;
+        else if (of == m)
+            continue;
+        /* (`pub use a::*` does not give what a has for its crate only) */
+        if (of && only_public)
+            found = exported(of, wanted);
+        else if (of)
+            found = in_module(of, wanted);
     }
     depth--;
     return found;
@@ -527,6 +534,8 @@ const MacroRules *find_macro(const Unit &unit, const Path &path,
         const Module *m = search.module(path, path.segments.count - 1);
         if (!m)
             return nullptr;
+        if (m->root() != path.scope->root() && !m->in_core)
+            return search.exported(m, name);
         return search.in_module(m, name);
     }
     for (const MacroRules *m = textual; m; m = m->before)

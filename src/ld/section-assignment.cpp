@@ -52,6 +52,71 @@ static uint32_t array_priority(const char *name)
     return static_cast<uint32_t>(strtoul(name + prefix + 1, nullptr, 10));
 }
 
+static void orphan_entries_sort(ld::OrphanEntry *v, uint32_t n)
+{
+    /* (key, ordinal) pairs are distinct: the order is qsort's, without a call per
+       comparison */
+    std::sort(v, v + n, [](const ld::OrphanEntry &x, const ld::OrphanEntry &y) {
+        return ld::orphan_entry_compare(&x, &y) < 0;
+    });
+}
+
+static const char *orphan_output_name(ld::Context *ctx,
+                                      const ld::InputSection *is)
+{
+    if (ctx->dyn.deflayout)
+        return ld::default_output_section_name(is->name);
+    return is->name;
+}
+
+/* the output section `name` of the allocated orphans, or null */
+static ld::OrphanOutput *orphan_output_find(ld::Context *ctx, const char *name)
+{
+    for (ld::OrphanOutput *o = ctx->layout.orphan_outputs; o; o = o->next)
+        if (!strcmp(o->name, name))
+            return o;
+    return nullptr;
+}
+
+/* lld sorts output sections, whose flags are all their inputs' (GMP's
+   assembler has a .data.rel.ro that is not writable): the entries sorted by
+   their own keys give each output section's flags and type; true if an
+   entry's key is not its output section's */
+static bool orphan_outputs_collect(ld::Context *ctx, const ld::OrphanEntry *v,
+                                   uint32_t n)
+{
+    bool mixed = false;
+    const char *last = nullptr;
+    ld::OrphanOutput *output = nullptr;
+    for (uint32_t i = 0; i < n; i++) {
+        const ld::InputSection *is = &ctx->inputs.sections[v[i].section];
+        if (!(is->flags & ld::ShfAlloc) ||
+            is->output_section == LD_OUTPUT_SECTION_DISCARD)
+            continue;
+        const char *name = ld::orphan_output_name(ctx, is);
+        if (!last || strcmp(last, name)) {
+            last = name;
+            output = ld::orphan_output_find(ctx, name);
+            if (!output) {
+                output = static_cast<ld::OrphanOutput *>(
+                    ld::region_alloc(sizeof(ld::OrphanOutput)));
+                *output = {.next = ctx->layout.orphan_outputs,
+                           .name = name,
+                           .flags = is->flags,
+                           .type = is->type};
+                ctx->layout.orphan_outputs = output;
+            }
+        }
+        int own = ld::orphan_section_rank(ctx, is->flags, is->type, name);
+        mixed = mixed || own != ld::orphan_section_rank(ctx, output->flags,
+                                                        output->type, name);
+        output->flags |= is->flags;
+        if (output->type != is->type)
+            output->type = ld::ShtProgbits;
+    }
+    return mixed;
+}
+
 static void orphans_sort(ld::Context *ctx)
 {
     uint32_t n = ctx->layout.orphans.size();
@@ -61,16 +126,26 @@ static void orphans_sort(ld::Context *ctx)
     for (uint32_t i = 0; i < n; i++) {
         uint32_t section = ctx->layout.orphans[i];
 
-        v[i].key = ld::orphan_section_key(ctx, &ctx->inputs.sections[section]);
-        v[i].priority = ld::array_priority(ctx->inputs.sections[section].name);
+        const ld::InputSection *is = &ctx->inputs.sections[section];
+        v[i].key = ld::orphan_section_key(ctx, is, is->flags, is->type);
+        v[i].priority = ld::array_priority(is->name);
         v[i].ordinal = i;
         v[i].section = section;
     }
-    /* (key, ordinal) pairs are distinct: the order is qsort's, without a call per
-       comparison */
-    std::sort(v, v + n, [](const ld::OrphanEntry &x, const ld::OrphanEntry &y) {
-        return ld::orphan_entry_compare(&x, &y) < 0;
-    });
+    ld::orphan_entries_sort(v, n);
+    if (ld::orphan_outputs_collect(ctx, v, n)) {
+        for (uint32_t i = 0; i < n; i++) {
+            const ld::InputSection *is = &ctx->inputs.sections[v[i].section];
+            const ld::OrphanOutput *output = nullptr;
+            if (is->flags & ld::ShfAlloc)
+                output = ld::orphan_output_find(
+                    ctx, ld::orphan_output_name(ctx, is));
+            if (output)
+                v[i].key = ld::orphan_section_key(ctx, is, output->flags,
+                                                  output->type);
+        }
+        ld::orphan_entries_sort(v, n);
+    }
     for (uint32_t i = 0; i < n; i++)
         ctx->layout.orphans[i] = v[i].section;
 }
@@ -137,12 +212,7 @@ VPRIV void input_sections_assign(ld::Context *ctx)
         ld::InputSection *is = &ctx->inputs.sections[ctx->layout.orphans[i]];
         if (is->output_section == LD_OUTPUT_SECTION_DISCARD)
             continue;
-        const char *oname = nullptr;
-        if (ctx->dyn.deflayout) {
-            oname = ld::default_output_section_name(is->name);
-        } else {
-            oname = is->name;
-        }
+        const char *oname = ld::orphan_output_name(ctx, is);
         uint32_t found = LD_NONE;
         if (last_name && !strcmp(last_name, oname)) {
             found = last_found;
@@ -161,6 +231,13 @@ VPRIV void input_sections_assign(ld::Context *ctx)
 			 * the closest rank (sections without input sections do not count),
 			 * then past those as close whose rank is not above the orphan's */
             int r = ld::orphan_section_rank(ctx, is->flags, is->type, oname);
+            if (const ld::OrphanOutput *output =
+                    ld::orphan_output_find(ctx, oname);
+                output && r >= 0) {
+                r = ld::orphan_section_rank(ctx, output->flags, output->type,
+                                            oname);
+                ctx->script.sections[found].orphan_rank = r;
+            }
             if (r >= 0) {
                 uint32_t at = LD_NONE;
                 int best = -1;

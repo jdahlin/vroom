@@ -17,6 +17,7 @@
 #include "common/block-arena.h"
 #include "common/int128.h"
 #include "frontend/cplusplus/hash-table.h"
+#include "features.h"
 #include "frontend/cplusplus/owned.h"
 
 namespace rust
@@ -301,6 +302,13 @@ struct Module {
             m = m->parent;
         return m;
     }
+    const Module *root() const
+    {
+        const Module *m = this;
+        while (m->parent)
+            m = m->parent;
+        return m;
+    }
 };
 
 /* how a function is called, which the type of a pointer to it says
@@ -486,6 +494,8 @@ struct Pattern {
     Local *local = nullptr;
     Variant *variant = nullptr;
     Constant *constant = nullptr;
+    /* ... for a constant that is no scalar: what matches its value */
+    Pattern *known = nullptr;
     /* a literal's, constant's or range's first and last value: an integer's,
        bool's or char's bits */
     Bits low = 0, high = 0;
@@ -716,6 +726,14 @@ struct Block {
 
 enum class Intrinsic : uint8_t;
 
+/* #[test], and the attributes beside it (reference.attributes.testing) */
+struct TestCase {
+    bool panics = false;    /* #[should_panic] */
+    List<uint8_t> expected; /* ... which prints this */
+    bool is_ignored = false;
+    List<uint8_t> reason;
+};
+
 struct Function {
     Name name;
     Location at;
@@ -739,12 +757,20 @@ struct Function {
     }
     /* its symbol, where that is not made of its path: #[no_mangle] */
     Name link_name;
+    /* #[target_feature], with what those imply */
+    Features features = 0;
+    /* #[rustc_legacy_const_generics(1)] of this library's: its last generic is
+       also given as argument 1 of a call.  -1: it is not */
+    int constant_argument = -1;
+    /* ... and how many bits its value has */
+    uint32_t immediate_bits = 8;
     bool has_self = false;
     Module *module = nullptr;
     Visibility visibility; /* a trait's or its impl's: public */
     Intrinsic intrinsic{};
     Impl *impl = nullptr;
-    Trait *trait = nullptr; /* declared in this trait */
+    Trait *trait = nullptr;         /* declared in this trait */
+    const TestCase *test = nullptr; /* with --test alone */
     /* the associated constant this is the value of (Constant::function) */
     Constant *constant = nullptr;
     /* the next method or associated function of the same name */
@@ -786,6 +812,8 @@ struct Representation {
     Name number;         /* of an enum's discriminant */
     uint32_t align = 1;  /* at least */
     uint32_t packed = 0; /* a field's alignment at most; 0: its own */
+    /* one of core::arch's, which is in a vector register */
+    bool is_vector = false;
 };
 
 struct Adt {

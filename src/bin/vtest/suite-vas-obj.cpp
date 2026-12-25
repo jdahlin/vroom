@@ -1,6 +1,6 @@
 /*
  * The vas-obj suite: whole-object parity of the assembler with clang -c on small .s files
- * (src/test/vas-obj).  Each NAME.s is assembled in process for its target (x86-*.s: x86-64 ELF,
+ * (src/test/vas-obj).  Each NAME.s (NAME.S: preprocessed first) is assembled in process for its target (x86-*.s: x86-64 ELF,
  * win64-*.s: x86_64-w64-mingw32 COFF, the rest: arm64 ELF); NAME.s.object holds clang's object's
  * SHA-256 and size, or `failed` and the FILE:LINE of the errors clang reported (the assembler
  * must fail at the same lines).  `# vas-obj-flags:` lines of the source are clang's target features.
@@ -26,10 +26,15 @@ constexpr const char *clang_producer =
 void collect_vas_obj(const Host &h, const Options &o, Collected *out)
 {
     char *dir = text_format("%s/src/test/vas-obj", h.source_root);
-    char **names = nullptr;
-    int n = directory_names(dir, ".s", &names);
+    common::vector<char *> names;
+    for (const char *suffix : {".s", ".S"}) {
+        char **found = nullptr;
+        int n = directory_names(dir, suffix, &found);
+        for (int i = 0; i < n; i++)
+            names.push_back(found[i]);
+    }
     Collector collector;
-    for (int i = 0; i < n; i++) {
+    for (int i = 0; i < static_cast<int>(names.size()); i++) {
         char *path = text_format("%s/%s", dir, names[i]);
         const char *target = "--target=aarch64-linux-gnu";
         if (!strncmp(names[i], "x86-", 4))

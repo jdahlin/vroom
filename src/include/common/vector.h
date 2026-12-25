@@ -178,6 +178,19 @@ template <typename T, typename Allocator = HeapAllocator> class vector
                 (count - index) * sizeof(T));
         return place;
     }
+    iterator erase(const_iterator from, const_iterator to)
+    {
+        auto index = static_cast<size_t>(from - elements);
+        auto n = static_cast<size_t>(to - from);
+        if (index > count || n > count - index)
+            VBUG("a vector's erase outside it");
+        T *place = elements + index;
+        count -= static_cast<uint32_t>(n);
+        if (n)
+            memmove(static_cast<void *>(place), place + n,
+                    (count - index) * sizeof(T));
+        return place;
+    }
     /* n elements more, their bytes not set: the first */
     T *extend(size_t n)
     {

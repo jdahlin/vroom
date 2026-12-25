@@ -82,6 +82,16 @@ class CrateLowering
     bool known_data(Expression &e, cc::RawData &data, uint64_t &at);
     Symbol symbol_named(Expression &e);
     uint32_t variant_in(Type *t, uint64_t at, const cc::RawData &data);
+    /* the pattern that matches the t at `at` of a constant's data; null: a part
+       of it is what no pattern is */
+    Pattern *pattern_in(Type *t, uint64_t at, const cc::RawData &data,
+                        Location where);
+    bool is_structural(Type *t);
+    void not_structural(Type *t, Location where);
+    Pattern *elements_in(Type *t, uint64_t count, uint64_t at,
+                         const cc::RawData &data, Location where);
+    Pattern *referred_in(Type *t, uint64_t at, const cc::RawData &data,
+                         Location where);
     bool is_promotable(Expression &e);
     /* e names memory */
     static bool is_place(const Expression &e);
@@ -110,6 +120,11 @@ class CrateLowering
 
     /* how t is passed or returned; its form is Memory */
     Passing passing_of(Type *t, bool is_result);
+    static bool is_vector(const Type *t);
+    bool is_wide_vector(Type *t);
+    void require_narrow(Location at, const SignatureTypes &types);
+    bool has_good_immediate(const Type &definition) const;
+    void refuse_immediate(Location at);
     void add_parameter(Signature &signature, Type *t, bool is_unnamed);
     void add_result(Signature &signature, Type *t);
 
@@ -158,6 +173,12 @@ class CrateLowering
     static void write_bytes(StaticData &out, uint64_t at, Bits bits,
                             uint64_t size);
     void lower_main();
+    void find_tests(OwnedArray<Function *> &out);
+    void name_test(const Function &f, OwnedArray<char> &out) const;
+    void list_tests(FunctionBuilder &b, const OwnedArray<Function *> &tests,
+                    Value count, Value texts);
+    void list_test(FunctionBuilder &b, Function &f);
+    void allow_features(Symbol function, Features features);
     /* an instance, checked with `with`, and its closures */
     void make(Type *definition, Checker &with);
     void check_unused();
@@ -325,6 +346,7 @@ class FunctionLowering
     Symbol shared_symbol(Expression *e);
     Reached reach_shared(Expression *e, uint32_t peeled, Type *&t);
     Value borrow(Expression *e, bool is_mutable, Value into);
+    Value borrow_raw(Expression *e, bool is_mutable, Value into);
     Value evaluate_path(Expression *e, Value into);
     Value moved(Expression *e, Value into);
     Type *box_behind(const Expression &e);
@@ -459,6 +481,14 @@ class FunctionLowering
     bool moves(const Pattern *p);
     static bool is_given(const Expression &e, uint32_t field);
     bool can_move(const Expression &e) const;
+    uint32_t packed_around(const Expression &e);
+    uint32_t packed_around(const Owned &place);
+    Value aligned(Type *t, Value address, uint32_t packed);
+    void require_aligned(const Expression &e);
+    void require_aligned(const Expression &matched, const Pattern &p);
+    void require_aligned(const Pattern &p, Type *t, uint32_t packed);
+    Value aligned_field(Type *whole, const FieldLayout &field, Value address);
+    uint32_t alignment(uint32_t natural) const;
     void refuse_move(Location at);
     void moved_from(const Owned *place);
     void move_out(const Expression *e);
@@ -529,6 +559,10 @@ class FunctionLowering
     Value evaluate_closure(Expression *e, Value into);
     Value evaluate_method_call(Expression *e, Value into);
     Value intrinsic(Type *definition, const Value *arguments, Value into);
+    Value instruction(const Type &definition, const Value *arguments,
+                      Value into);
+    Value unaligned(Intrinsic which, Type *t, const Value *arguments,
+                    Value into);
     Value atomic(Type *definition, const Value *arguments, Value into);
     Value update(Intrinsic how, Type *t, const codegen::gen::Place &at,
                  Value with);

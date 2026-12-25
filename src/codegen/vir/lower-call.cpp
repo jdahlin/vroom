@@ -2040,6 +2040,7 @@ VPRIV void virbuild_begin(CodegenContext *e, uint32_t s)
     context->indirect_dispatch = VIRBUILD_BLOCK_NONE;
     context->indirect_targets.clear();
     virbuild_function_start(e);
+    context->pad_slot = 0;
     context->slots.clear();
     context->active_slots.clear();
     context->locations.clear();

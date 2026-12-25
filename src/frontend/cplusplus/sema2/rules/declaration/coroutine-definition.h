@@ -55,8 +55,15 @@ class CoroutineRules
     Checked allowed(Function function);
     Analysed<Class> promise_type(Function function);
     Analysed<Class> handle_type(Class promise);
-    Checked promise_constructed(Function function, Class promise);
-    Checked allocation(Class promise);
+    Analysed<Expression> promise_constructed(Function function, Class promise);
+    /* CoroutineParts' */
+    struct Allocation {
+        Optional<Expression> allocated;
+        Optional<Function> released;
+        UsualParameters released_by;
+        Optional<Statement> not_allocated;
+    };
+    Checked allocation(Class promise, Allocation *out);
     Checked storage_function(Class promise, bool delete_,
                              const ScratchFrame<Expression> &first,
                              const ScratchFrame<Expression> &second,

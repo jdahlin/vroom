@@ -78,6 +78,11 @@ bool x64_operator_by_count(const char *mnemonic, uint32_t count,
 bool x64_unary_operator_with_immediate(const char *mnemonic, uint32_t immediate,
                                        uint32_t *code);
 
+/* ... of any instruction of the back end's tables, with an immediate byte if it
+   is not negative; no shift by a count */
+bool x64_instruction_named(const char *mnemonic, bool is_unary, int immediate,
+                           uint32_t *code);
+
 /* a 16-byte shuffle as instructions */
 struct X86Shuffle {
     int first = 0, second = -1; /* the operands, 0 or 1; second < 0: one */

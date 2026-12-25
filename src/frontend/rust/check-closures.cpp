@@ -144,8 +144,13 @@ Type *Checker::check_closure(Expression *e, Type *expected)
     }
     c.parameters = unit.pool.list(parameters);
     result = wanted.result;
-    if (e->annotation)
+    if (e->annotation) {
         result = program.convert(*e->annotation, environment);
+        /* (what the bound says of it may be open: fold's (0, a)) */
+        const size_t mark = types.mark();
+        if (wanted.result && !types.unify(wanted.result, result))
+            types.undo(mark);
+    }
     if (!result)
         result = types.unknown();
     c.result = result;
@@ -273,6 +278,11 @@ void CaptureWalk::capture(Local *local, const PlaceStep *steps, uint32_t count,
             break;
         }
         if (!is_dereference && t->is(Type::Kind::Adt) && t->adt->is_union)
+            break;
+        /* (a reference to a packed type's field may not be) */
+        if (!is_dereference && t->is(Type::Kind::Adt) &&
+            t->adt->representation.packed && !c.expression->is_move &&
+            use != Use::Move)
             break;
         if (is_dereference)
             first_pointer = std::min(first_pointer, length);

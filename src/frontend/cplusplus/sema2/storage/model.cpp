@@ -8,6 +8,7 @@
 #include "member-pointer-value.h"
 #include "../model/lookup.h"
 #include "common/fail.h"
+#include "common/hash.h"
 #include "frontend/sema2-x86-builtins.h"
 #include <ranges>
 
@@ -289,6 +290,11 @@ Expression Expression::argument(uint32_t i) const
     return {*home, home->expression_lists[arguments.first.after(i)]};
 }
 
+CoroutineValue Expression::coroutine_value() const
+{
+    return home->expressions[slot].of(ExpressionKind::Assigned).coroutine;
+}
+
 DesignatedElement Expression::designator() const
 {
     return home->expressions[slot]
@@ -345,10 +351,10 @@ WrittenAlias Expression::scoped_alias() const
 {
     const auto &scoped =
         home->expressions[slot].of(ExpressionKind::DependentScopeName).scoped;
-    if (scoped.alias_members != scoped.NoTemplateId)
+    if (scoped.alias_template)
         return {.template_id = scoped.alias_id,
                 .members = scoped.alias_members};
-    return {.name = scoped.alias};
+    return {.name = scoped.alias, .members = scoped.alias_members};
 }
 
 Type Expression::written_variable_type() const
@@ -2497,7 +2503,7 @@ Optional<FriendIndex> Class::first_friend() const
 
 uint32_t Class::required_alignment() const
 {
-    return record().required_alignment;
+    return uint32_t{1} << record().required_alignment;
 }
 
 bool Class::ends_with_empty() const
@@ -2652,12 +2658,34 @@ Optional<Template> Class::class_template() const
     return of;
 }
 
+Storage::HiddenKey Storage::hidden_key(Name name) const
+{
+    return {.number = name.packed()};
+}
+
+/* (what two functions' parameters are compared by, ParameterList's ==,
+   gives one key; the walk of the key compares the rest) */
+Storage::HiddenKey Storage::hidden_key(Name name, ParameterList types) const
+{
+    uint32_t number = name.packed();
+    for (Parameter parameter : types)
+        number = common::hash_u64(common::pair_key(
+            number, parameter.type.unqualified().stored().hashed()));
+    return {.number = number};
+}
+
+Storage::HiddenKey Storage::hidden_key(Declaration hidden) const
+{
+    if (auto function = hidden.as_function())
+        return hidden_key(hidden.name(), function->parameters());
+    return hidden_key(hidden.name());
+}
+
 Optional<Class> Scope::hidden_class(Name name) const
 {
-    if (!home->hidden_names.contains({slot, name}))
-        return none_value;
-    for (Optional<DeclarationIndex> d = home->scopes[slot].hidden; d;
-         d = home->declarations[*d].next) {
+    for (Optional<DeclarationIndex> d =
+             home->newest_hidden(slot, home->hidden_key(name));
+         d; d = home->declarations[*d].next) {
         Declaration declared(*home, *d);
         if (declared.name() == name)
             if (auto c = declared.as_class())
@@ -3088,9 +3116,9 @@ uint32_t Class::union_objects() const
     return record().union_objects;
 }
 
-bool Class::holds_empty() const
+uint32_t Class::largest_empty() const
 {
-    return record().holds_empty;
+    return record().largest_empty;
 }
 
 bool Class::is_pod_for_layout() const
@@ -3363,6 +3391,40 @@ bool Class::lacks_subobject() const
     return record().lacks_subobject;
 }
 
+bool Class::is_instantiated(Explicitly &how) const
+{
+    how = Explicitly::No;
+    for (Optional<Declaration> d = *this; d;) {
+        auto of = d->as_class();
+        /* (a member class may be specialized, of a class that is not) */
+        if (of && of->explicitly() == Explicitly::Specialized)
+            return false;
+        if (of && how == Explicitly::No)
+            how = of->explicitly();
+        if (of && of->specialization())
+            return true;
+        Optional<Scope> around = d->scope();
+        d = around->owner();
+    }
+    return false;
+}
+
+Optional<Function> Class::key_function(bool later_counts) const
+{
+    Explicitly how = Explicitly::No;
+    if (!is_polymorphic() || is_instantiated(how))
+        return none_value;
+    for (Declaration d : members()) {
+        auto f = d.as_function();
+        if (!f || !f->is_virtual() || f->is_pure() ||
+            f->constexpr_kind() != ConstexprKind::None)
+            continue;
+        if (!f->is_inline() || (f->is_inline_out_of_class() && !later_counts))
+            return f;
+    }
+    return none_value;
+}
+
 bool Class::is_destroyed_elsewhere() const
 {
     auto provided = provided_destructor();
@@ -3438,17 +3500,6 @@ bool Class::primary_base_is_virtual() const
     return record().primary_virtual;
 }
 
-Optional<Class> Class::primary_virtual_base() const
-{
-    Class of = *this;
-    while (auto primary = of.primary_base()) {
-        if (of.primary_base_is_virtual())
-            return primary;
-        of = *primary;
-    }
-    return none_value;
-}
-
 uint64_t Class::nonvirtual_size() const
 {
     return record().nonvirtual_size;
@@ -3477,6 +3528,12 @@ bool Class::has_default_member_initializer() const
 bool Class::has_trivial_default_constructor() const
 {
     return !record().nontrivial_default_constructor;
+}
+
+bool Class::has_trivial_default() const
+{
+    return has_trivial_default_constructor() &&
+           (default_constructor() || default_constructor_is_implicit());
 }
 
 uint64_t Class::size() const

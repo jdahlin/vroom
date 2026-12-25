@@ -406,7 +406,7 @@ struct Context {
     const pp::Opts *options;
     uint32_t main_file_index; /* files[] of the main file (main_enter) */
     pp::PermanentVector<pp::UnusedMacro> unused_macros;
-    /* assembler mode or C++20: identifiers that are no macro have more to
+    /* C++20: identifiers that are no macro have more to
        do (identifier_hooks_run); one test for C */
     bool identifier_hooks;
     /* cxx_token_next's look ahead */
@@ -1169,7 +1169,6 @@ static inline VALWAYS_INLINE void token_raw_fast_next(pp::Context *p,
 }
 
 /* the next fully expanded token */
-VPRIV VNOINLINE VCOLD void dollar_split(pp::Context *p, pp::Ptok *t);
 VPRIV void identifier_hooks_run(pp::Context *p, pp::Ptok *t);
 
 static inline VALWAYS_INLINE void token_expanded_next(pp::Context *p,

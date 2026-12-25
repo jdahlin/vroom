@@ -33,46 +33,9 @@ Lowering::ClassSymbols &Lowering::symbols_of(Class c)
     return class_symbols[class_symbols.size() - 1];
 }
 
-/* [temp.inst]: `c` is made from a template: a specialization, or a class
-   within one; what an explicit instantiation says of it, its own
-   ([temp.explicit]/4 can name a member class) or else that of the class
-   around it */
-static bool instantiated(Class c, Explicitly &how)
-{
-    how = Explicitly::No;
-    for (Optional<Declaration> d = c; d;) {
-        auto of = d->as_class();
-        /* (a member class may be specialized, of a class that is not) */
-        if (of && of->explicitly() == Explicitly::Specialized)
-            return false;
-        if (of && how == Explicitly::No)
-            how = of->explicitly();
-        if (of && of->specialization())
-            return true;
-        Optional<Scope> around = d->scope();
-        d = around->owner();
-    }
-    return false;
-}
-
-/* [abi:vague-vtable]: the key function, "the first non-pure virtual
-   function that is not inline at the point of class definition" (Apple's
-   arm64: nor declared inline after it); an instantiation has none */
 Optional<Function> Lowering::key_function(Class c)
 {
-    Explicitly how = Explicitly::No;
-    if (!c.is_polymorphic() || instantiated(c, how))
-        return {};
-    bool later_counts = back_end.target() == vir::Target::A64Darwin;
-    for (Declaration d : c.members()) {
-        auto f = d.as_function();
-        if (!f || !f->is_virtual() || f->is_pure() ||
-            f->constexpr_kind() != ConstexprKind::None)
-            continue;
-        if (!f->is_inline() || (f->is_inline_out_of_class() && !later_counts))
-            return f;
-    }
-    return {};
+    return c.key_function(back_end.target() == vir::Target::A64Darwin);
 }
 
 /* where the class's virtual tables and type_info are: in another unit (its
@@ -96,7 +59,7 @@ Lowering::TableHome Lowering::found_table_home(Class c)
     if (unit_local(c, mangler))
         return TableHome::Unit;
     Explicitly how = Explicitly::No;
-    if (c.is_dynamic() && instantiated(c, how) &&
+    if (c.is_dynamic() && c.is_instantiated(how) &&
         how == Explicitly::InstantiatedElsewhere)
         return TableHome::Elsewhere;
     auto key = key_function(c);
@@ -177,7 +140,7 @@ Symbol Lowering::vtable_data(const VtableRequest &asked,
        inline) */
     Explicitly how = Explicitly::No;
     bool explicit_ =
-        instantiated(asked.of, how) && how == Explicitly::Instantiated;
+        asked.of.is_instantiated(how) && how == Explicitly::Instantiated;
     bool kept = !asked.construction() && (explicit_ || key_function(asked.of));
     Symbol made =
         back_end.defined_data(name, data, 8, table_linkage(home), kept);

@@ -50,6 +50,8 @@ struct CompileOptions {
     std::string_view externals;
     /* --crate-type=lib: `main` is not looked for */
     bool is_library = false;
+    /* --test: a program that runs the crate's #[test] functions */
+    bool is_test = false;
     bool is_msvc = false; /* cfg(target_env = "msvc") */
     int errfd = 2;
 };

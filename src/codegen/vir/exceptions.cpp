@@ -252,8 +252,7 @@ VPRIV void virbuild_eh_pads(CodegenContext *e)
         context->current_block = run[m];
         e->is_reachable = true;
         /* the variable's own slot, whatever owns its offset now */
-        context->active_slots.push_back(context->eh_node_slots[m] - 1);
-        uint32_t depth = context->active_slots.size();
+        context->pad_slot = context->eh_node_slots[m];
 
         if (h) { /* a catch scope: the exception to its variable, then each handler whose type the selector names */
             CodegenLvalue var = {.kind = CodegenLvalueFrame,
@@ -317,8 +316,7 @@ VPRIV void virbuild_eh_pads(CodegenContext *e)
 
                 virbuild_branch_if(e, cond, target, true);
             }
-            if (context->active_slots.size() == depth)
-                context->active_slots.pop_back();
+            context->pad_slot = 0;
             if (!all)
                 virbuild_branch_emit(e, next);
             continue;
@@ -326,8 +324,7 @@ VPRIV void virbuild_eh_pads(CodegenContext *e)
         state->eh_in_pads = 2;
         virbuild_walk_cleanup_call(e, state->cleanup_nodes[m - 1].symbol);
         state->eh_in_pads = 1;
-        if (context->active_slots.size() == depth)
-            context->active_slots.pop_back();
+        context->pad_slot = 0;
         virbuild_branch_emit(e, next);
     }
     context->current_block = resume;

@@ -1,0 +1,19 @@
+sema2-array-as-integral-constant.cpp:7:7: error: cannot initialize a variable of type 'int' with an lvalue of type 'int[2]' [dcl.init]
+    7 | Sized<numbers> sized;
+      |       ^
+sema2-array-as-integral-constant.cpp:8:24: error: integral constant expression must have integral or unscoped enumeration type, not 'int[2]' [expr.const]
+    8 | enum Unfixed { first = numbers, second = pointer, third = nullptr };
+      |                        ^
+sema2-array-as-integral-constant.cpp:8:42: error: integral constant expression must have integral or unscoped enumeration type, not 'int *' [expr.const]
+    8 | enum Unfixed { first = numbers, second = pointer, third = nullptr };
+      |                                          ^
+sema2-array-as-integral-constant.cpp:8:59: error: integral constant expression must have integral or unscoped enumeration type, not 'std::nullptr_t' [expr.const]
+    8 | enum Unfixed { first = numbers, second = pointer, third = nullptr };
+      |                                                           ^
+sema2-array-as-integral-constant.cpp:9:29: error: value of type 'int[2]' is not implicitly convertible to 'int' [expr.const]
+    9 | enum Fixed : int { fourth = numbers, fifth = nullptr };
+      |                             ^
+sema2-array-as-integral-constant.cpp:9:46: error: value of type 'std::nullptr_t' is not implicitly convertible to 'int' [expr.const]
+    9 | enum Fixed : int { fourth = numbers, fifth = nullptr };
+      |                                              ^
+6 errors generated.

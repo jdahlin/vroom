@@ -300,8 +300,8 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
     } else if (vir::op_is_call(i->op)) {
         uint32_t n = f->extra[i->c];
         bool callms = vir::signature_is_ms(f->extra[i->b]);
-        /* (arguments past the constraint's operands are all on the stack:
-           x64_vir_function_lower checks it) */
+        /* (arguments past the constraint's operands are in memory: the call's
+           lowering loads one that has a register) */
         if (n + 1 > VIR_REGISTER_CONSTRAINT_MAX) {
             n = VIR_REGISTER_CONSTRAINT_MAX - 1;
             x->flags |= vir::VirConstraintFlagRestMemory;

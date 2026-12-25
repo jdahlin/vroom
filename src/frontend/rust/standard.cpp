@@ -11,7 +11,11 @@ namespace rust
 /* std over core's and alloc's files: their modules, and what alloc asks of a
    program */
 static constexpr std::string_view standard = R"rust(
-pub use core::{any, array, ascii, cell, char, clone, cmp, convert, default, f32, f64, future, hash,
+#[cfg(target_arch = "x86_64")]
+pub use core::is_x86_feature_detected;
+#[cfg(target_arch = "aarch64")]
+pub use core::is_aarch64_feature_detected;
+pub use core::{any, arch, array, ascii, cell, char, clone, cmp, convert, default, f32, f64, future, hash,
     hint, i8, i16, i32, i64, i128, intrinsics, isize, iter, marker, mem, num, ops, option, pin, process,
     ptr, result, task, time, u8, u16, u32, u64, u128, usize};
 pub use core::{assert_eq, assert_ne, dbg, debug_assert, debug_assert_eq, debug_assert_ne, eprint, eprintln,
@@ -64,7 +68,11 @@ unsafe fn __rust_alloc_error_handler(size: usize, align: usize) -> ! {
    detect */
 static constexpr std::string_view full = R"rust(
 pub use ::alloc::{borrow, boxed, fmt, format, rc, slice, str, string, vec};
-pub use core::{any, array, cell, char, clone, cmp, convert, default, hash, hint, i8, i16, i32, i64, i128,
+#[cfg(target_arch = "x86_64")]
+pub use core::is_x86_feature_detected;
+#[cfg(target_arch = "aarch64")]
+pub use core::is_aarch64_feature_detected;
+pub use core::{any, arch, array, cell, char, clone, cmp, convert, default, hash, hint, i8, i16, i32, i64, i128,
     intrinsics, isize, iter, marker, mem, ops, option, pin, ptr, raw, result, u8, u16, u32, u64, u128, usize};
 pub use core::{assert_eq, assert_ne, debug_assert, debug_assert_eq, debug_assert_ne, matches, todo,
     unimplemented, unreachable, write, writeln};
@@ -163,6 +171,8 @@ fn __start<T: crate::process::Termination + 'static>(main: fn() -> T, argc: isiz
     crate::sys_common::cleanup();
     code as isize
 }
+/* (--test) */
+fn __call_test<T: crate::process::Termination + 'static>(function: fn() -> T) -> i32 { function().report() }
 )rust";
 
 std::string_view standard_source(bool has_files)

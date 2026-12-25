@@ -1315,10 +1315,19 @@ pub fn __print(stream: i32, args: Arguments, place: &str) {
     }
 }
 
+/* the test that this process runs (testing.cpp), or empty */
+pub static mut __TEST: &str = "";
 /* (what a panic at compile time is known by) */
 pub fn __open_panic(place: &str) -> __Stream {
     let mut to = __Stream(2);
-    let _ = to.write_str("thread 'main' panicked at ");
+    let test = unsafe { __TEST };
+    if test.is_empty() {
+        let _ = to.write_str("thread 'main");
+    } else {
+        let _ = to.write_str("\nthread '");
+        let _ = to.write_str(test);
+    }
+    let _ = to.write_str("' panicked at ");
     let _ = to.write_str(place);
     let _ = to.write_str(":\n");
     to
@@ -1941,11 +1950,29 @@ pub mod sync;
 pub mod future;
 pub mod task;
 pub mod ffi;
-mod arch {
-    pub mod x86_64 { pub unsafe fn _mm_pause() {} }
-    pub mod aarch64 { pub unsafe fn __yield() {} }
-}
 mod unit;
+/* (of a later library, and used by crates that the ladder of
+   doc/PLAN-rust.md has: 1.58, 1.53) */
+impl<T> Option<T> {
+    pub unsafe fn unwrap_unchecked(self) -> T {
+        match self { Some(value) => value, None => crate::hint::unreachable_unchecked() }
+    }
+}
+impl<T, E> Result<T, E> {
+    pub unsafe fn unwrap_unchecked(self) -> T {
+        match self { Ok(value) => value, Err(_) => crate::hint::unreachable_unchecked() }
+    }
+}
+macro_rules! nonzero_zeros {
+    ($($name:ident)*) => { $(
+        impl crate::num::$name {
+            pub const fn leading_zeros(self) -> u32 { self.get().leading_zeros() }
+            pub const fn trailing_zeros(self) -> u32 { self.get().trailing_zeros() }
+        }
+    )* }
+}
+nonzero_zeros! { NonZeroU8 NonZeroU16 NonZeroU32 NonZeroU64 NonZeroU128 NonZeroUsize
+    NonZeroI8 NonZeroI16 NonZeroI32 NonZeroI64 NonZeroI128 NonZeroIsize }
 /* (of a later library, which the 2021 edition needs) */
 impl<T, const N: usize> IntoIterator for [T; N] {
     type Item = T;
@@ -2013,6 +2040,110 @@ std::string_view prelude_source(bool has_core)
     if (has_core)
         return {core_source.data(), core_source.size()};
     return {own_source.data(), own_source.size()};
+}
+
+/* what modules of the library have in versions after 1.49, whose files are
+   read: only what a crate was found to need */
+static constexpr auto core_newer = std::to_array<NewerSource>({
+    {.module = "ptr", .text = R"rust(
+/* 1.51 */
+#[macro_export]
+macro_rules! __addr_of { ($place:expr) => { &raw const $place }; }
+#[macro_export]
+macro_rules! __addr_of_mut { ($place:expr) => { &raw mut $place }; }
+pub use crate::{__addr_of as addr_of, __addr_of_mut as addr_of_mut};
+)rust"},
+    /* (every type is both, to this compiler; std has two of its own) */
+    {.module = "panic", .text = R"rust(
+/* 1.56: before it, in std alone */
+pub auto trait UnwindSafe {}
+pub auto trait RefUnwindSafe {}
+)rust"},
+    {.module = "num", .text = R"rust(
+/* 1.66 */
+macro_rules! __add_signed {
+    ($($t:ident $signed:ident)*) => { $(
+        impl $t {
+            pub const fn wrapping_add_signed(self, other: $signed) -> $t { self.wrapping_add(other as $t) }
+            pub const fn overflowing_add_signed(self, other: $signed) -> ($t, bool) {
+                let (sum, overflows) = self.overflowing_add(other as $t);
+                (sum, overflows ^ (other < 0))
+            }
+            pub const fn checked_add_signed(self, other: $signed) -> Option<$t> {
+                let (sum, overflows) = self.overflowing_add_signed(other);
+                if overflows { None } else { Some(sum) }
+            }
+            pub const fn saturating_add_signed(self, other: $signed) -> $t {
+                let (sum, overflows) = self.overflowing_add_signed(other);
+                if !overflows { sum } else if other < 0 { 0 } else { $t::MAX }
+            }
+        }
+    )* }
+}
+__add_signed! { u8 i8 u16 i16 u32 i32 u64 i64 u128 i128 usize isize }
+)rust"},
+    {.module = "char", .text = R"rust(
+/* 1.59 */
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub struct TryFromCharError(());
+impl crate::fmt::Display for TryFromCharError {
+    fn fmt(&self, f: &mut crate::fmt::Formatter<'_>) -> crate::fmt::Result {
+        crate::fmt::Display::fmt("unicode code point out of range", f)
+    }
+}
+impl crate::convert::TryFrom<char> for u8 {
+    type Error = TryFromCharError;
+    fn try_from(c: char) -> Result<u8, TryFromCharError> {
+        if c as u32 > 0xff {
+            return Err(TryFromCharError(()));
+        }
+        Ok(c as u32 as u8)
+    }
+}
+)rust"},
+});
+static constexpr auto alloc_newer = std::to_array<NewerSource>({
+    {.module = "vec",
+     .text = R"rust(
+/* 1.61, and retain as it has been since 1.52: each one that goes is dropped
+   before the next is asked for */
+impl<T> Vec<T> {
+    pub fn retain<F: FnMut(&T) -> bool>(&mut self, mut keep: F) {
+        self.retain_mut(|one| keep(one));
+    }
+    pub fn retain_mut<F: FnMut(&mut T) -> bool>(&mut self, mut keep: F) {
+        let count = self.len();
+        let mut kept = 0;
+        unsafe {
+            /* (nothing twice if one of them panics) */
+            self.set_len(0);
+            let all = self.as_mut_ptr();
+            for i in 0..count {
+                let one = all.add(i);
+                if !keep(&mut *one) {
+                    ptr::drop_in_place(one);
+                    continue;
+                }
+                if kept < i {
+                    ptr::copy_nonoverlapping(one, all.add(kept), 1);
+                }
+                kept += 1;
+            }
+            self.set_len(kept);
+        }
+    }
+}
+)rust",
+     .replaced = "retain"},
+});
+
+List<const NewerSource> newer_sources(bool of_alloc)
+{
+    if (of_alloc)
+        return {.items = alloc_newer.data(),
+                .count = static_cast<uint32_t>(alloc_newer.size())};
+    return {.items = core_newer.data(),
+            .count = static_cast<uint32_t>(core_newer.size())};
 }
 
 } // namespace rust

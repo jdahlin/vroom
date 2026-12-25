@@ -419,7 +419,9 @@ Evaluated Evaluator::probe(Expression e)
         return unsupported(e.where(), "temp.dep.constexpr",
                            "a value-dependent constant expression");
     Expression operand = e.operand();
-    if (folding() || !depth || operand.type().as_class() ||
+    /* (in an enable_if's or diagnose_if's condition, of the call's
+       arguments) */
+    if (folding() || (!depth && !reads_const) || operand.type().as_class() ||
         operand.kind() == ExpressionKind::StringLiteral)
         return valued(e.value());
     /* (the objects there are now may not be written: a probe that reaches

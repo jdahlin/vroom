@@ -217,16 +217,23 @@ static void job_pp_options_finish(driver::Job *job,
     if (job->target_win64 &&
         job->unicode) /* clang's driver: -municode is -DUNICODE, before the user's -D */
         common::buffer_string_append(&job->predefines, "#define UNICODE 1\n");
-    if (job->command_line_defines.n)
+    size_t before_header = job->command_line_defines.n;
+    if (job->pch_header[0])
+        before_header = job->pch_defines_length;
+    if (before_header)
         common::buffer_append(&job->predefines, job->command_line_defines.p,
-                              job->command_line_defines.n);
+                              before_header);
     job->pp_options.predef_incl = static_cast<unsigned>(job->predefines.n);
+    if (job->pch_header[0]) { /* -include-pch: first of all (clang) */
+        common::buffer_string_append(&job->predefines, job->pch_header.data());
+        common::Buffer own = {};
+        driver::pch_own_defines(job, &own);
+        common::buffer_append(&job->predefines, own.p, own.n);
+        common::buffer_release(&own);
+    }
     if (job->include_macros_text.n)
         common::buffer_append(&job->predefines, job->include_macros_text.p,
                               job->include_macros_text.n);
-    if (job->pch_header[0]) { /* -include-pch: first of all (clang) */
-        common::buffer_string_append(&job->predefines, job->pch_header.data());
-    }
     if (job->include_text.n)
         common::buffer_append(&job->predefines, job->include_text.p,
                               job->include_text.n);
@@ -318,6 +325,12 @@ static void job_pp_options_finish(driver::Job *job,
     job->pp_options.wargs = job->warning_arguments,
     job->pp_options.nwargs = job->warning_argument_count;
     job->pp_options.asm_mode = job->asm_mode;
+    job->pp_options.split_dollars = job->asm_mode;
+    for (int i = 0; i < job->cxx_argument_count; i++)
+        if (!strcmp(job->cxx_arguments[i], "-fdollars-in-identifiers"))
+            job->pp_options.split_dollars = 0;
+        else if (!strcmp(job->cxx_arguments[i], "-fno-dollars-in-identifiers"))
+            job->pp_options.split_dollars = job->asm_mode;
     if (job->prefix_map) {
         char *eq = strchr(job->prefix_map, '=');
 
@@ -546,6 +559,7 @@ static int job_compile_rust(const driver::Job *job, pp::Context *p,
     o.is_msvc = job->target_msvc;
     o.errfd = job->errfd;
     o.is_library = job->rust_library;
+    o.is_test = job->rust_test;
     if (job->rust_configuration.n)
         o.configuration = {job->rust_configuration.p,
                            job->rust_configuration.n};
@@ -965,6 +979,23 @@ static bool job_run_several(int argc, char **argv,
     return true;
 }
 
+/* whether sema2 analyses the unit of this command line: it has no prefix, so
+   it reads the header of an -include-pch as an -include (doc/PLAN-pch.md) */
+static bool unit_for_sema2(int argc, char **argv,
+                           const driver::Environment *env)
+{
+    driver::Environment quiet = *env;
+    driver::Job job;
+
+    quiet.errfd = -1; /* the job itself says what is wrong */
+    driver::job_init(&job, &quiet);
+    driver::searchpath_alloc(&job, argc, &quiet);
+    bool sema2 =
+        !driver::cmdline_parse(&job, argc, argv) && driver::uses_sema2(&job);
+    driver::job_cleanup(&job);
+    return sema2;
+}
+
 int job_run(int argc, char **argv, const driver::Environment *env)
 {
     int x = driver::explain_run(argc, argv, env);
@@ -979,7 +1010,13 @@ int job_run(int argc, char **argv, const driver::Environment *env)
 
         if (!cwd && port::path_current_directory(here.data(), here.size()))
             cwd = here.data();
-        if (cwd && driver::pch_prefix_open(cwd, argc, argv, &prefix)) {
+        bool opened = cwd && driver::pch_prefix_open(cwd, argc, argv, &prefix);
+
+        if (opened && driver::unit_for_sema2(argc, argv, env)) {
+            driver::pch_prefix_close(&prefix);
+            opened = false;
+        }
+        if (opened) {
             driver::Environment e = *env;
             driver::Files unit = {.delta_argc = argc, .delta_argv = argv};
 

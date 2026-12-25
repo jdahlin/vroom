@@ -1959,6 +1959,25 @@ bool x64_unary_operator_with_immediate(const char *mnemonic, uint32_t immediate,
     return true;
 }
 
+bool x64_instruction_named(const char *mnemonic, bool is_unary, int immediate,
+                           uint32_t *code)
+{
+    if (!x64_x86_operator_find(mnemonic, code)) {
+        uint32_t row = 0;
+        while (row < x64_instructions.size() &&
+               strcmp(x64_instructions[row].mnemonic, mnemonic) != 0)
+            row++;
+        if (row == x64_instructions.size())
+            return false;
+        *code = row | X64X86Table;
+    }
+    if (is_unary)
+        *code |= X64X86Unary;
+    if (immediate >= 0)
+        *code |= X64X86Immediate | static_cast<uint32_t>(immediate) << 16;
+    return true;
+}
+
 bool x64_shuffle_of(const int *bytes, X86Shuffle *out)
 {
     return codegen::x64_shuffle_instructions(bytes, out);

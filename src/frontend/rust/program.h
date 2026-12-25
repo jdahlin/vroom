@@ -109,6 +109,8 @@ struct AssociatedConstant {
 
 /* bits as type keeps them: extended from its width by its signedness */
 Bits integer_wrapped(Bits bits, const Type &type);
+/* the float that bits are, width of them */
+bool is_nan(Bits bits, uint32_t width);
 
 class CrateLowering;
 
@@ -210,6 +212,9 @@ class Program
     const Layout &layout_of(Type *t);
     /* a type without a finite size was reported: layouts are not to be used */
     bool has_infinite_type = false;
+    /* layout_of was asked for a packed type (see
+       FunctionLowering::alignment) */
+    bool meets_packed = false;
     /* the enum's discriminants numbered and its tag chosen */
     void number_variants(Adt &a);
     /* an enum whose variants have no fields: kept as its tag alone */
@@ -294,6 +299,11 @@ class Program
     /* ... whatever it calls: by running it (evaluate.cpp).  An error in it
        is reported, and its value is Done */
     Evaluation evaluate_constant(Constant &c, Bits &bits);
+    /* the pattern that the value of a constant of type t is: of c, or of the
+       impl's that definition names.  null: it has none, or a part that no
+       pattern has */
+    Pattern *constant_pattern(Constant *c, Type *definition, Type *t,
+                              Location at);
     Evaluation evaluate_whole(Expression &e, Type *type, const Environment &in,
                               Bits &bits);
     /* what runs them; null: nothing does */

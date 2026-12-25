@@ -138,6 +138,21 @@ VPRIV size_t defines_delta(const char *prefix, size_t prefix_length,
     return n;
 }
 
+/* the macro lines the unit adds to those of the precompiled header: they follow
+   its #include, whose contents they must not change */
+VPRIV void pch_own_defines(const Job *job, common::Buffer *lines)
+{
+    const common::Buffer &all = job->command_line_defines;
+    size_t own = all.n - job->pch_defines_length;
+
+    if (!own)
+        return;
+    common::buffer_reserve(lines, own + 1);
+    lines->n =
+        defines_delta(all.p, job->pch_defines_length,
+                      all.p + job->pch_defines_length, own, lines->p, own + 1);
+}
+
 /* the build's options a worker analyses the prefix with: not the files, the
    output and dependency options, the PCH options (one `arg` line each, an
    option's separate value one of its own) */
@@ -207,24 +222,31 @@ VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
     common::buffer_string_append(&b, text.data());
     /* the build's own -include files, after a chained parent's text: the
        header the TU includes may be the main file's alone (CMake) */
-    size_t pre = strlen(job->pch_header.data()) + job->include_text.n +
+    size_t defines_length = job->command_line_defines.n;
+    common::Buffer own = {};
+    if (job->pch_header[0]) {
+        /* (the parent is read again with its macros alone) */
+        defines_length = job->pch_defines_length;
+        driver::pch_own_defines(job, &own);
+    }
+    size_t pre = strlen(job->pch_header.data()) + own.n + job->include_text.n +
                  job->include_macros_text.n;
     if (pre) {
         snprintf(text.data(), text.size(), "parent %zu\n", pre);
         common::buffer_string_append(&b, text.data());
+        common::buffer_string_append(&b, job->pch_header.data());
+        common::buffer_append(&b, own.p, own.n);
         common::buffer_append(&b, job->include_macros_text.p,
                               job->include_macros_text.n);
-        common::buffer_string_append(&b, job->pch_header.data());
         common::buffer_append(&b, job->include_text.p, job->include_text.n);
     }
+    common::buffer_release(&own);
     common::buffer_string_append(&b, "header ");
     common::buffer_string_append(&b, real.data());
     common::buffer_string_append(&b, "\n");
-    snprintf(text.data(), text.size(), "defines %zu\n",
-             job->command_line_defines.n);
+    snprintf(text.data(), text.size(), "defines %zu\n", defines_length);
     common::buffer_string_append(&b, text.data());
-    common::buffer_append(&b, job->command_line_defines.p,
-                          job->command_line_defines.n);
+    common::buffer_append(&b, job->command_line_defines.p, defines_length);
     for (const char *f : names) {
         port::FileStat st;
         std::array<char, 4096> path;
@@ -552,14 +574,15 @@ VPRIV int pch_use(Job *job)
                  "%s#include \"%.*s\"\n", parents.data(),
                  static_cast<int>(header_length), header);
     if (!status && recipe_defines_length) {
-        /* the PCH's -D come before the unit's own, as on the command line it
-           was built with (the C replay includes the header in this job) */
+        /* the PCH's -D come before the header, the unit's own after it
+           (pch_own_defines) */
         common::Buffer defines = {};
         common::buffer_append(&defines, recipe_defines, recipe_defines_length);
         common::buffer_append(&defines, job->command_line_defines.p,
                               job->command_line_defines.n);
         common::buffer_release(&job->command_line_defines);
         job->command_line_defines = defines;
+        job->pch_defines_length = recipe_defines_length;
     }
     free(s);
     return status;

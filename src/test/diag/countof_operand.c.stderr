@@ -1,0 +1,43 @@
+countof_operand.c:6:20: warning: '_Countof' is a C2y extension [-Wc2y-extensions]
+    6 | unsigned long e1 = _Countof(unknown);
+      |                    ^
+countof_operand.c:6:28: error: invalid application of '_Countof' to an incomplete type 'int[]'
+    6 | unsigned long e1 = _Countof(unknown);
+      |                            ^~~~~~~~~
+countof_operand.c:7:20: warning: '_Countof' is a C2y extension [-Wc2y-extensions]
+    7 | unsigned long e2 = _Countof(pointer);
+      |                    ^
+countof_operand.c:7:28: error: '_Countof' requires an argument of array type; 'int *' invalid
+    7 | unsigned long e2 = _Countof(pointer);
+      |                            ^
+countof_operand.c:8:20: warning: '_Countof' is a C2y extension [-Wc2y-extensions]
+    8 | unsigned long e3 = _Countof(int);
+      |                    ^
+countof_operand.c:8:20: error: '_Countof' requires an argument of array type; 'int' invalid
+    8 | unsigned long e3 = _Countof(int);
+      |                    ^
+countof_operand.c:9:20: warning: '_Countof' is a C2y extension [-Wc2y-extensions]
+    9 | unsigned long e4 = _Countof(struct s);
+      |                    ^
+countof_operand.c:9:20: error: '_Countof' requires an argument of array type; 'struct s' invalid
+    9 | unsigned long e4 = _Countof(struct s);
+      |                    ^
+countof_operand.c:10:20: warning: '_Countof' is a C2y extension [-Wc2y-extensions]
+   10 | unsigned long e5 = _Countof(int[]);
+      |                    ^
+countof_operand.c:10:20: error: invalid application of '_Countof' to an incomplete type 'int[]'
+   10 | unsigned long e5 = _Countof(int[]);
+      |                    ^       ~~~~~~~
+countof_operand.c:11:37: warning: '_Countof' is a C2y extension [-Wc2y-extensions]
+   11 | unsigned long e6(int x[3]) { return _Countof(x); }
+      |                                     ^
+countof_operand.c:11:45: error: '_Countof' requires an argument of array type; 'int *' invalid
+   11 | unsigned long e6(int x[3]) { return _Countof(x); }
+      |                                             ^
+countof_operand.c:12:33: warning: '_Countof' is a C2y extension [-Wc2y-extensions]
+   12 | unsigned long e7(void) { return _Countof(e7); }
+      |                                 ^
+countof_operand.c:12:41: error: invalid application of '_Countof' to a function type
+   12 | unsigned long e7(void) { return _Countof(e7); }
+      |                                         ^~~~
+7 warnings and 7 errors generated.

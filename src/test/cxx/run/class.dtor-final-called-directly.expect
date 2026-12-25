@@ -1,0 +1,17 @@
+vtest-expect exit=0
+~Member 3
+~Base
+delete 24
+~FinalDestructor
+~Member 3
+~Base
+::delete
+~Member 3
+~Base
+::delete
+~Member 3
+~Base
+~Derived
+~Member 3
+~Base
+::delete

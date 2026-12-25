@@ -700,6 +700,8 @@ void FunctionBuilder::describe_value(Value value, uint32_t symbol)
 Value FunctionBuilder::slot(uint64_t size, uint32_t align, int64_t hint)
 {
     uint32_t s = vir::slot_add(f, size, align, 0, hint);
+    if (on_stack)
+        stack_slots.push_back(s);
     return {vir::constant_add(f, vir::Op::Slotaddr, vir::Type::Ptr, s, 0, 0),
             vir::Type::Ptr};
 }
@@ -2036,6 +2038,8 @@ bool FunctionBuilder::finish()
         return false; /* (the front end ends every path) */
     if (!labels_resolve())
         return false;
+    if (frame_header)
+        return frame_conversion(f, frame_header, stack_slots, &frame_bytes);
     return vir::canon(f);
 }
 

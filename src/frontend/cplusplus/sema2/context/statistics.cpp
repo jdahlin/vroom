@@ -111,7 +111,6 @@ void Context::print_statistics(int fd, const Measurement &analysis) const
     table(fd, "variables", storage.variables);
     table(fd, "scopes", storage.scopes);
     name_index(fd, "names", storage.names);
-    name_index(fd, "hidden names", storage.hidden_names);
     table(fd, "labels", storage.labels);
     table(fd, "assemblies", storage.assemblies);
     table(fd, "assembly parts", storage.assembly_parts);

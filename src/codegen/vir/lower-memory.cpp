@@ -227,52 +227,86 @@ VPRIV uint32_t virbuild_slot_private(CodegenContext *e, uint32_t bytes)
     return virbuild_slot_new(e, off, bytes, bytes);
 }
 
+/* the first active slot that begins below frame offset off, all of them being disjoint and in falling order */
+static uint32_t active_slot_below(const VirbuildContext &context, int64_t off)
+{
+    uint32_t low = 0, high = context.active_slots.size();
+
+    while (low < high) {
+        const uint32_t middle = low + (high - low) / 2;
+
+        if (context.slots[context.active_slots[middle]].off < off)
+            high = middle;
+        else
+            low = middle + 1;
+    }
+    return low;
+}
+
+static int64_t slot_end(const VirbuildSlot &slot)
+{
+    return slot.off + static_cast<int64_t>(slot.size);
+}
+
 VPRIV void virbuild_slot(CodegenContext *e, int64_t off, uint64_t size,
                          uint32_t align, int kind)
 {
     VirbuildContext *context = e->vir_builder;
-    uint32_t n = 0;
 
     if (!size)
         size = 1;
-    /* the new slot owns [off, off+size): earlier owners of an overlapping range are no longer current */
-    for (auto active_slot : context->active_slots) {
-        VirbuildSlot *s = &context->slots[active_slot];
-
-        if (s->off < off + static_cast<int64_t>(size) &&
-            off < s->off + static_cast<int64_t>(s->size))
-            continue;
-        context->active_slots[n++] = active_slot;
-    }
-    context->active_slots.resize(n);
-    uint32_t made = virbuild_slot_new(e, off, size, align);
+    const int64_t end = off + static_cast<int64_t>(size);
+    const uint32_t made = virbuild_slot_new(e, off, size, align);
     /* -O0: a local's or parameter's value is where a debugger looks for it, so its slot is
        never promoted, forwarded from or written less than the source does */
     context->slots[made].is_pinned =
         (!e->unit->options->opt ||
          codegen::virbuild_function_has_builtin_setjmp(e)) &&
         (kind == WalkSlotLocal || kind == WalkSlotParameter);
-    context->active_slots.push_back(made);
+    /* the new slot owns [off, end): earlier owners of an overlapping range are no longer current */
+    if (context->pad_slot) {
+        const VirbuildSlot &pad = context->slots[context->pad_slot - 1];
+        if (pad.off < end && off < slot_end(pad))
+            context->pad_slot = 0;
+    }
+    common::vector<uint32_t> &active = context->active_slots;
+    const uint32_t first = active_slot_below(*context, end);
+    uint32_t behind = first;
+    while (behind < active.size() &&
+           off < slot_end(context->slots[active[behind]]))
+        behind++;
+    if (behind == first) {
+        active.insert(active.begin() + first, made);
+    } else {
+        active[first] = made;
+        active.erase(active.begin() + first + 1, active.begin() + behind);
+    }
 }
 
 /* the slot that owns frame offset off now, and off's offset in it */
 VPRIV uint32_t virbuild_slot_find(CodegenContext *e, int64_t off, uint64_t size,
                                   int64_t *rel)
 {
-    VirbuildContext *context = e->vir_builder;
+    const VirbuildContext *context = e->vir_builder;
+    uint32_t found = VIRBUILD_BLOCK_NONE;
 
-    for (uint32_t i = context->active_slots.size(); i-- > 0;) {
-        VirbuildSlot *s = &context->slots[context->active_slots[i]];
-
-        if (s->off <= off && off < s->off + static_cast<int64_t>(s->size)) {
-            if (off + static_cast<int64_t>(size) >
-                s->off + static_cast<int64_t>(s->size))
-                virbuild_fail(e, VIRBUILD_FAILURE(access_across_slots));
-            *rel = off - s->off;
-            return context->active_slots[i];
-        }
+    if (context->pad_slot) {
+        const VirbuildSlot &pad = context->slots[context->pad_slot - 1];
+        if (pad.off <= off && off < slot_end(pad))
+            found = context->pad_slot - 1;
     }
-    virbuild_fail(e, VIRBUILD_FAILURE(access_outside_slots));
+    if (found == VIRBUILD_BLOCK_NONE) {
+        const uint32_t at = active_slot_below(*context, off + 1);
+        if (at == context->active_slots.size() ||
+            off >= slot_end(context->slots[context->active_slots[at]]))
+            virbuild_fail(e, VIRBUILD_FAILURE(access_outside_slots));
+        found = context->active_slots[at];
+    }
+    const VirbuildSlot &slot = context->slots[found];
+    if (off + static_cast<int64_t>(size) > slot_end(slot))
+        virbuild_fail(e, VIRBUILD_FAILURE(access_across_slots));
+    *rel = off - slot.off;
+    return found;
 }
 
 VPRIV uint32_t virbuild_slot_address(CodegenContext *e, uint32_t s, int64_t rel)
