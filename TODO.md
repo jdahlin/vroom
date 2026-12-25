@@ -131,7 +131,8 @@ by its effect, whoever found it and however sure it is.
   `cxx/run/sema2-concept-has-its-own-access.cpp`.
 - [ ] **R24-132 [R] C++ parser: `BJ<map>::object_t::value_type{1}`**, a braced conversion to a member type of a class the parser
   does not know (it comes of an argument of a template template-parameter), is a syntax error, in both analyses; `value_type(1)`
-  is taken since 2026-12-25.  *Validate:* the braced forms in `cxx/run/sema2-qualified-type-conversion.cpp`.
+  is taken since 2026-12-25.  Of the same class, a static member function named in parentheses, `(BJ<map>::object_t::vt)(6)`, may
+  be a cast to the parser: "statements the parser kept as tokens".  *Validate:* the braced forms in `cxx/run/sema2-qualified-type-conversion.cpp`.
 - [ ] **R24-128 [R] C++, both analyses: temporaries destroyed too early**, read after their destructor ran: `const D &h =
   E(7).ar[1];`, `static R s = c ? R{D(3)} : R{D(4)};` and `E().*pd` bound to a reference ([class.temporary]/6).  *Validate:* a
   `cxx/run` program that counts destructors.
