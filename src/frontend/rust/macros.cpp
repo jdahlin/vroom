@@ -455,9 +455,9 @@ const MacroRules *MacroSearch::exported(const Module *crate, Name name)
         /* (its own, or `pub use m as name;`) */
         bool is_public =
             d->macro->name == name && d->macro->scope->root() == crate;
-        for (const Import *i : unit.imports)
-            is_public = is_public || (i->in == crate && i->name == name &&
-                                      i->visibility.is_public());
+        for (const Import *i = crate->first_import; i; i = i->next_in_module)
+            is_public =
+                is_public || (i->name == name && i->visibility.is_public());
         if (is_public)
             return d->macro;
     }
@@ -473,8 +473,8 @@ const MacroRules *MacroSearch::imported(const Module *m, Name name,
         return nullptr;
     depth++;
     const MacroRules *found = nullptr;
-    for (const Import *i : unit.imports) {
-        if (found || i->in != m || (!i->all && i->name != name) || gives_up())
+    for (const Import *i = m->first_import; i; i = i->next_in_module) {
+        if (found || (!i->all && i->name != name) || gives_up())
             continue;
         if (only_public && !i->visibility.is_public())
             continue;
@@ -501,8 +501,8 @@ const MacroRules *MacroSearch::imported(const Module *m, Name name,
 
 const Module *MacroSearch::submodule(const Module *m, Name name)
 {
-    for (const Module *inner : unit.modules)
-        if (inner->parent == m && inner->name == name)
+    for (const Module *inner = m->first_inner; inner; inner = inner->next_inner)
+        if (inner->name == name)
             return inner;
     if (const Definitions *d = unit.definitions(m, name))
         if (d->submodule)
@@ -512,11 +512,11 @@ const Module *MacroSearch::submodule(const Module *m, Name name)
         return nullptr;
     depth++;
     const Module *found = nullptr;
-    for (const Import *i : unit.imports)
-        if (!found && i->in == m && !i->all && i->name == name && !gives_up())
+    for (const Import *i = m->first_import; i; i = i->next_in_module)
+        if (!found && !i->all && i->name == name && !gives_up())
             found = module(*i->path, i->path->segments.count);
-    for (const Import *i : unit.imports) {
-        if (found || i->in != m || !i->all || gives_up())
+    for (const Import *i = m->first_import; i; i = i->next_in_module) {
+        if (found || !i->all || gives_up())
             continue;
         const Module *of = module(*i->path, i->path->segments.count);
         if (of && of != m)

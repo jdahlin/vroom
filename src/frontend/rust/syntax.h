@@ -254,6 +254,7 @@ struct Definitions;
 /* reference.visibility: where an item or field may be named: anywhere, or in
    the module `in` and those inside it */
 struct Module;
+struct Import;
 struct MacroCrate;
 struct Visibility {
     Module *in = nullptr;
@@ -279,6 +280,9 @@ struct Module {
     Visibility visibility;
     /* its names (names.cpp), by Definitions::next_in_module */
     Definitions *first = nullptr, *last = nullptr;
+    /* the modules written in it and its `use`s, in their order (Unit::add) */
+    Module *first_inner = nullptr, *last_inner = nullptr, *next_inner = nullptr;
+    Import *first_import = nullptr, *last_import = nullptr;
     bool in_core = false;
     /* its crate's: in 2015 a path may begin at the crate's root, and until 2024
        a block's last temporaries outlive its variables */

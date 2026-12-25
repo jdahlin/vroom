@@ -288,6 +288,11 @@ Found by a review of the first version, not fixed yet:
   the code and the compile time of a function are quadratic in its variables
   with destructors, each followed by an exit: 800 take 1.3 s and 600 MB at
   `-O0`.
+- Compile time, 2026-12-25, 1.97's library, 4 cores, against rustc 1.97 (which has
+  the library compiled already): a `println!` 0.67 s and 0.06 s at `-O0`, 1.7 s
+  and 0.06 s at `-O1`; `regex` with its crates 7.4 s and 5.2 s at `-O0`, 31 s and
+  11.3 s at `-O1`.  Two thirds of `-O1` is `virbuild_inline_cost_measure`.  A sieve
+  and a `HashMap` run in 5.6 s and 1.7 s at `-O0`, 0.7 s and 0.2 s from `-O1`.
 - Derives on a struct whose last field has no size, and patterns that take it
   apart, are not supported.
 - A destructor that a constant would run is refused (E0493) where it runs, or

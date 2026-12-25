@@ -1713,7 +1713,7 @@ void Parser::use_tree(Visibility visible, bool is_global,
     made.visibility = visible;
     auto *kept = unit.pool.make<Import>();
     *kept = made;
-    unit.imports.append(kept);
+    unit.add(kept);
     /* `pub(crate) use m;`: a macro in scope here gets a path to it */
     if (prefix.size() == 1 && !made.all && !is_global)
         if (const MacroRules *m = find_macro(unit, *made.path, textual))
@@ -1778,7 +1778,7 @@ void Parser::external_crate(Visibility visible, const Attributes &given)
     i->path->segments = unit.pool.list(&named, 1);
     i->visibility = visible;
     i->type_only = true;
-    unit.imports.append(i);
+    unit.add(i);
     expect(TokenKind::Semicolon);
     if (!scope->parent && i->name)
         name_crate(named.name, i->name);
@@ -1953,7 +1953,7 @@ void Parser::module(Visibility visible, const Attributes &given)
     m->in_core = scope->in_core;
     m->edition = scope->edition;
     if (take(TokenKind::Semicolon)) {
-        unit.modules.append(m);
+        unit.add(m);
         bool in_block = false;
         for (const Module *around = scope; around; around = around->parent)
             in_block = in_block || around->is_block;
@@ -1993,7 +1993,7 @@ void Parser::module(Visibility visible, const Attributes &given)
     inner_attributes(own);
     allows_overflow = allows_overflow || own.allows_overflow;
     if (!own.is_left_out)
-        unit.modules.append(m);
+        unit.add(m);
     while (own.is_left_out && !at(TokenKind::RightBrace) && !at(TokenKind::End))
         skip_tree();
     while (!at(TokenKind::RightBrace) && !at(TokenKind::End))

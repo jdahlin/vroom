@@ -226,6 +226,7 @@ struct Type {
     ClosureType *closure = nullptr;
 
     Type *next_of_hash = nullptr;
+    uint64_t hash = 0;
     Layout *layout = nullptr;
     bool is_laying_out = false;
     /* what has no size at its end (Program::unsized_tail) */
@@ -392,8 +393,17 @@ class TypeTable
 
     Unit &unit;
     Program &program;
-    static constexpr size_t bucket_count = 1024;
-    List<Type *> buckets;
+    void grow();
+    void name_type(const char *name, Type *type);
+
+    struct NamedType {
+        Name name;
+        Type *type = nullptr;
+    };
+    OwnedArray<NamedType> named_types;
+
+    List<Type *> buckets; /* a power of two of them */
+    size_t hashed = 0;    /* the types in them */
     OwnedArray<Type *> trail;
     uint32_t next_serial = 0;
 };

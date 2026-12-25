@@ -52,11 +52,7 @@ static constexpr auto integer_names = std::to_array<IntegerName>({
 TypeTable::TypeTable(Unit &crate_unit, Program &crate_program)
     : unit(crate_unit), program(crate_program)
 {
-    OwnedArray<Type *> none;
-    none.resize(bucket_count);
-    for (Type *&bucket : none)
-        bucket = nullptr;
-    buckets = unit.pool.list(none);
+    grow();
     boolean = make({.kind = Type::Kind::Bool});
     character = make({.kind = Type::Kind::Character});
     str = make({.kind = Type::Kind::Str});
@@ -69,6 +65,18 @@ TypeTable::TypeTable(Unit &crate_unit, Program &crate_program)
     usize = integer(64, false, true);
     f32 = make({.kind = Type::Kind::Float, .bits = 32});
     f64 = make({.kind = Type::Kind::Float, .bits = 64});
+    for (const IntegerName &row : integer_names)
+        name_type(row.name, integer(row.bits, row.is_signed, row.is_size));
+    name_type("bool", boolean);
+    name_type("char", character);
+    name_type("str", str);
+    name_type("f32", f32);
+    name_type("f64", f64);
+}
+
+void TypeTable::name_type(const char *name, Type *type)
+{
+    named_types.append({.name = unit.intern(name), .type = type});
 }
 
 /* ---- making ---- */
@@ -120,6 +128,30 @@ static bool is_same(const Type &a, const Type &b)
     return true;
 }
 
+static Type **bucket_of(List<Type *> &buckets, uint64_t hash)
+{
+    return &buckets[static_cast<uint32_t>(hash) & (buckets.count - 1)];
+}
+
+void TypeTable::grow()
+{
+    constexpr uint32_t least = 1024;
+    List<Type *> old = buckets;
+    OwnedArray<Type *> none;
+    none.resize(std::max(old.count * 2, least));
+    for (Type *&bucket : none)
+        bucket = nullptr;
+    buckets = unit.pool.list(none);
+    for (Type *t : old)
+        while (t) {
+            Type *next = t->next_of_hash;
+            Type **bucket = bucket_of(buckets, t->hash);
+            t->next_of_hash = *bucket;
+            *bucket = t;
+            t = next;
+        }
+}
+
 Type *TypeTable::make(const Type &given)
 {
     Type from = given;
@@ -142,11 +174,11 @@ Type *TypeTable::make(const Type &given)
         has_closure = has_closure || argument->has_closure;
         parts += argument->parts;
     }
-    Type **bucket = nullptr;
+    uint64_t hash = 0;
     if (!has_unknown) {
-        bucket = &buckets[static_cast<uint32_t>(hash_of(from) % bucket_count)];
-        for (Type *t = *bucket; t; t = t->next_of_hash)
-            if (is_same(*t, from))
+        hash = hash_of(from);
+        for (Type *t = *bucket_of(buckets, hash); t; t = t->next_of_hash)
+            if (t->hash == hash && is_same(*t, from))
                 return t;
     }
     Type *made = unit.pool.make<Type>();
@@ -165,7 +197,11 @@ Type *TypeTable::make(const Type &given)
     made->bounds_in = nullptr;
     made->parts =
         static_cast<uint32_t>(std::min<uint64_t>(parts, Type::most_parts));
-    if (bucket) {
+    made->hash = hash;
+    if (!has_unknown) {
+        if (hashed++ >= buckets.count)
+            grow();
+        Type **bucket = bucket_of(buckets, hash);
         made->next_of_hash = *bucket;
         *bucket = made;
     }
@@ -182,19 +218,9 @@ Type *TypeTable::integer(uint8_t bits, bool is_signed, bool is_size)
 
 Type *TypeTable::named(Name name)
 {
-    for (const IntegerName &row : integer_names)
-        if (unit.is_named(name, row.name))
-            return integer(row.bits, row.is_signed, row.is_size);
-    if (unit.is_named(name, "bool"))
-        return boolean;
-    if (unit.is_named(name, "char"))
-        return character;
-    if (unit.is_named(name, "str"))
-        return str;
-    if (unit.is_named(name, "f32"))
-        return f32;
-    if (unit.is_named(name, "f64"))
-        return f64;
+    for (const NamedType &row : named_types)
+        if (row.name == name)
+            return row.type;
     return nullptr;
 }
 

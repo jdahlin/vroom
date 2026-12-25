@@ -316,14 +316,12 @@ bool CoverageSearch::misses(const OwnedArray<Row> &unexpanded,
         tells_apart = tells_apart || row[0];
     Type *t = looked_through(columns[0]);
     bool is_top = depth == 0;
-    if (is_uninhabited(t))
-        return false;
     /* (no list of b"..." alone has every slice) */
     bool are_bytes = t->is(Type::Kind::Slice);
     for (Row row : rows)
         are_bytes = are_bytes && (!row[0] || is_bytes(*row[0]));
     if (!tells_apart || are_bytes)
-        return misses_rest(rows, columns);
+        return misses_rest(rows, columns) && !is_uninhabited(t);
     for (Row row : rows)
         if (row[0] && is_bytes(*row[0]))
             row[0] = bytes_of(*row[0]);

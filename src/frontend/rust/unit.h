@@ -100,6 +100,7 @@ struct Import {
     /* no namespace could be given on as widely as asked */
     bool is_narrowed = false;
     Definitions *made = nullptr;
+    Import *next_in_module = nullptr;
 };
 
 /* what the first `next` segments of a path name; found null: segment `next`
@@ -175,6 +176,8 @@ class Unit
     OwnedArray<Alias *> aliases;
     OwnedArray<Module *> modules;
     OwnedArray<Import *> imports;
+    void add(Module *m);
+    void add(Import *i);
     OwnedArray<LangItem> lang_items;
 
     /* the crate; core, alloc and std, the last two null without core's files;

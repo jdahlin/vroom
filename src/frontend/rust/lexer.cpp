@@ -6,8 +6,10 @@
  */
 #include <errno.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include <array>
+#include <string_view>
 
 #include "unit.h"
 
@@ -124,6 +126,40 @@ static constexpr uint32_t keyword_count =
     static_cast<uint32_t>(TokenKind::Count) -
     static_cast<uint32_t>(TokenKind::As);
 
+/* the punctuation that begins with one character, the longest first */
+struct Marks {
+    struct Mark {
+        char second = 0, third = 0;
+        uint8_t length = 0;
+        TokenKind kind = TokenKind::Count;
+    };
+    static constexpr size_t most = 4;
+    std::array<Mark, most> marks{};
+    uint8_t count = 0;
+};
+static constexpr size_t mark_characters = 128;
+
+static consteval std::array<Marks, mark_characters> marks_by_character()
+{
+    std::array<Marks, mark_characters> made{};
+    for (auto k = static_cast<size_t>(TokenKind::LeftParenthesis);
+         k < static_cast<size_t>(TokenKind::As); k++) {
+        const std::string_view text = spellings[k];
+        Marks &of = made[static_cast<size_t>(text[0])];
+        size_t at = of.count++;
+        for (; at && of.marks[at - 1].length < text.size(); at--)
+            of.marks[at] = of.marks[at - 1];
+        of.marks[at] = {.length = static_cast<uint8_t>(text.size()),
+                        .kind = static_cast<TokenKind>(k)};
+        if (text.size() > 1)
+            of.marks[at].second = text[1];
+        if (text.size() > 2)
+            of.marks[at].third = text[2];
+    }
+    return made;
+}
+static constexpr auto marks = marks_by_character();
+
 const char *token_spelling(TokenKind kind)
 {
     return spellings[static_cast<size_t>(kind)];
@@ -229,8 +265,12 @@ void Lexer::skip_blanks()
         if (c == ' ' || c == '\t' || c == '\n' || c == '\r') {
             at++;
         } else if (c == '/' && next() == '/') {
-            while (at < length && text[at] != '\n')
-                at++;
+            const void *end = memchr(text + at, '\n', length - at);
+            if (!end) {
+                at = length;
+                return;
+            }
+            at = static_cast<uint32_t>(static_cast<const char *>(end) - text);
         } else if (c == '/' && next() == '*') {
             skip_block_comment();
         } else {
@@ -553,19 +593,18 @@ void Lexer::raw_string(Token &made, TokenKind kind)
 /* the longest punctuation at `at` */
 void Lexer::punctuation(Token &made)
 {
-    size_t longest = 0;
-    for (auto k = static_cast<size_t>(TokenKind::LeftParenthesis);
-         k < static_cast<size_t>(TokenKind::As); k++) {
-        size_t n = strlen(spellings[k]);
-        if (n > longest && n <= length - at &&
-            !memcmp(spellings[k], text + at, n)) {
-            longest = n;
-            made.kind = static_cast<TokenKind>(k);
+    const auto first = static_cast<uint8_t>(text[at]);
+    if (first < marks.size()) {
+        const Marks &of = marks[first];
+        for (size_t i = 0; i < of.count; i++) {
+            const Marks::Mark &m = of.marks[i];
+            if ((m.length > 1 && next() != m.second) ||
+                (m.length > 2 && next(2) != m.third))
+                continue;
+            made.kind = m.kind;
+            at += m.length;
+            return;
         }
-    }
-    if (longest) {
-        at += static_cast<uint32_t>(longest);
-        return;
     }
     unit.error(here(), nullptr, "unknown start of token");
     character();

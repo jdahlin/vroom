@@ -171,13 +171,36 @@ const Definitions *Unit::crate_named(const Module *scope, Name name) const
     return definitions(externs_of(scope), name);
 }
 
+void Unit::add(Module *m)
+{
+    modules.append(m);
+    Module &around = *m->parent;
+    if (around.last_inner)
+        around.last_inner->next_inner = m;
+    else
+        around.first_inner = m;
+    around.last_inner = m;
+}
+
+void Unit::add(Import *i)
+{
+    imports.append(i);
+    Module &of = *i->in;
+    if (of.last_import)
+        of.last_import->next_in_module = i;
+    else
+        of.first_import = i;
+    of.last_import = i;
+}
+
 /* whether a `use` at the crate's root, other than path's own, may still give
    the root the name that path begins with */
 static bool is_undecided(const Unit &unit, const Path &path)
 {
-    for (const Import *i : unit.imports)
+    const Import *i = path.scope->root()->first_import;
+    for (; i; i = i->next_in_module)
         if (i->name == path.segments[0].name && !i->is_resolved &&
-            i->path != &path && i->in == path.scope->root())
+            i->path != &path)
             return true;
     return false;
 }
