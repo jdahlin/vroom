@@ -198,6 +198,31 @@ void loops_group(vir::Function *f, uint32_t *order, uint32_t n)
     memcpy(order, grouped, static_cast<size_t>(n) * sizeof *order);
 }
 
+/* b is a loop's header, or a block that only jumps to one */
+bool enters_a_loop(const vir::Function *f, uint32_t b)
+{
+    const vir::Block &k = f->blocks[b];
+    const vir::Insn &first = f->insns[k.first];
+
+    if (k.insn_count == 1 && first.op == vir::Op::Br)
+        b = first.a;
+    const vir::Block &to = f->blocks[b];
+    for (uint32_t j = 0; j < to.predecessor_count; j++)
+        if (vir::block_dominates(f, b, f->extra[to.predecessor_first + j]))
+            return true;
+    return false;
+}
+
+/* the way to `past` goes round the loop the other way enters: its block is in front of the loop
+   then, and what it passes on is not kept over the loop */
+bool passes_a_loop(const vir::Function *f, uint32_t past, uint32_t entry)
+{
+    const vir::Block &k = f->blocks[past];
+
+    return k.insn_count == 1 && f->insns[k.first].op == vir::Op::Br &&
+           !enters_a_loop(f, past) && enters_a_loop(f, entry);
+}
+
 } // namespace
 
 bool blocks_reverse_postorder(vir::Function *f)
@@ -210,7 +235,8 @@ bool blocks_reverse_postorder(vir::Function *f)
 
     /* each block's successors listed once (a switch's d targets are not scanned again each
        time the walk comes back to it) */
-    if (!vir::cfg_build(f) || !vir::successors_build(f, off, succ))
+    if (!vir::cfg_build(f) || !vir::dominators_build(f) ||
+        !vir::successors_build(f, off, succ))
         return false;
     for (uint32_t b = 0; b < n; b++)
         seen[b] = 0;
@@ -223,7 +249,9 @@ bool blocks_reverse_postorder(vir::Function *f)
         if (k < ns) {
             /* (an invoke's unwind target first, as the pre-IR walked it) */
             uint32_t j = k, t = vir::block_terminator(f, b);
-            if (f->insns[t].op == vir::Op::Invoke)
+            if (f->insns[t].op == vir::Op::Invoke ||
+                (f->insns[t].op == vir::Op::Brif && ns == 2 &&
+                 passes_a_loop(f, succ[off[b]], succ[off[b] + 1])))
                 j = ns - 1 - k;
             t = succ[off[b] + j];
 

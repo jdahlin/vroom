@@ -108,6 +108,18 @@ static bool layout_block_is_rotatable(const vir::Function *f, uint32_t b)
     return vir::layout_block_is_plain(f, b, vir::Op::Brif);
 }
 
+/* the header's test leaves the loop: at the end it is the branch back.  One between two blocks of
+   the loop (its end tests already, or its middle) would only be jumped to there. */
+static bool layout_header_leaves(const vir::LayoutState &state, uint32_t b,
+                                 uint32_t end)
+{
+    const vir::Block &k = state.function->blocks[b];
+    const vir::Insn &test = state.function->insns[k.first + k.insn_count - 1];
+    const uint32_t taken = state.chase[test.b], other = state.chase[test.c];
+
+    return taken < b || taken > end || other < b || other > end;
+}
+
 static void layout_order_range(vir::LayoutState *state, uint32_t lo,
                                uint32_t hi, uint32_t *n)
 {
@@ -119,7 +131,8 @@ static void layout_order_range(vir::LayoutState *state, uint32_t lo,
 
         if (l == VIR_BLOCK_NONE || !b || state->loops->loops[l].end <= b ||
             state->loops->loops[l].end > hi ||
-            !vir::layout_block_is_rotatable(f, b)) {
+            !vir::layout_block_is_rotatable(f, b) ||
+            !vir::layout_header_leaves(*state, b, state->loops->loops[l].end)) {
             state->rotation[b] = VIR_BLOCK_NONE;
             state->order[(*n)++] = b++;
             continue;

@@ -49,11 +49,92 @@ Template:
 | The virtual table is laid out of all the class's members, the implicitly declared among them | 2026-12-24 (implicit assignment) | open; refused meanwhile |
 | What stands between two blocks is part of the block order that branches are lowered from: nothing is emitted between blocks that the order does not have | 2026-12-24 (return instead of a throw) | open |
 | The shape of the frame is decided once, from the final records and the final slots; giving out a slot after that is an internal error | 2026-12-24 (saves in the caller's frame) | open |
+| A lowering says which of its records reads an operand last; nothing after the allocator concludes it from the VIR instruction | 2026-12-24 (switch on a spilled value) | open |
+| Unwind rows are made from the frame's state at each instruction, not as steps from the row before | 2026-12-24 (exception behind an early epilogue) | absolute offsets on x86-64; open |
+| A jump's argument list has its own length | 2026-12-24 (value of one side) | open |
 | Every record that can leave a block ends it, in the record's own description, so that no pass has to know which text jumps | 2026-12-24 (store in front of an asm goto) | open: the arm64 lowering marks the place with a label |
 | A multi-result instruction's outputs are live from the instruction, in the liveness model | 2026-12-15 | see PLAN-invariants.md |
 | A checker that does not share the checked code's view | 2026-12-15 | see PLAN-invariants.md |
 
 ## Entries
+
+### 2026-12-24 A switch on a spilled value goes to the wrong case
+- **Symptom**: x86-64, `-O1` to `-O3`: with the selector in a spill slot the first compare reads the
+  slot itself (`cmpq $0, 128(%rsp)`) and the next ones a register that was never loaded
+  (`cmpq $1, %r12`); in the table form the jump is indexed by it.  Never on main: found by the
+  review of the pull request that made it, in 6 of 130 generated programs.
+- **Reduced**: sixteen values live over a loop with a `switch` on one of them (the test).
+- **Root cause**: 592d636a38 marks a reload that only its own instruction reads as dying there, and
+  the fold took that for "no record reads it behind the next branch".  A switch is one VIR
+  instruction and many records, with branches between them.  The older mark, on loads, had an
+  exception for it that the new one did not take over.
+- **Why nothing caught it**: the allocation checker sees VIR instructions, and the fold comes after
+  it.  No test switched on a spilled value.
+- **Fix and test**: a switch's selector never gets the mark, nor a reload that a cast hands on in
+  its own register; `cxx/run/switch-on-spilled-value.cpp` (without the fix: wrong at `-O1` to `-O3`),
+  `vir-alloc/reload-read-by-switch.vir`.
+- **Class**: B (one fact about liveness, derived in two places).
+- **Structure**: the lowering of an instruction knows which record reads an operand last, and
+  should be what says so.
+
+### 2026-12-24 An exception thrown behind an early epilogue crashes
+- **Symptom**: x86-64, `-O1` to `-O3`: a function with a tail call or a return in its middle, and
+  behind it a call with arguments on the stack that throws: the unwinder crashes.  On main.
+- **Reduced**: `u f(u (*p)(u, u), u a, u b, u c) { u k = id(c); if (b == 1) return p(a, k); return
+  eight(a, b, c, k, k + 1, k + 2, k + 3, k + 4) ^ k; }`, where `eight` throws.
+- **Root cause**: the stack arguments' `subq` was followed by `.cfi_adjust_cfa_offset 16`, which
+  counts from the last offset the assembler wrote.  That was the epilogue's 8: vas, as clang's
+  assembler, does not bring the offset back at `.cfi_restore_state`.
+- **Why nothing caught it**: the exception tests throw from calls with register arguments, or from
+  functions with one epilogue, at the end.
+- **Fix and test**: the printer writes the offset itself (`.cfi_def_cfa_offset`);
+  `cxx/run/except.throw-behind-early-epilogue.cpp` (without the fix: aborts at `-O1` to `-O3`).
+- **Class**: B (the printer and the assembler each keep the offset).
+- **Structure**: rows made from the frame's state, none relative to the row before.
+
+### 2026-12-24 A tail call reads its target from the frame it has left
+- **Symptom**: x86-64, `-O1` to `-O3`: `addq $664, %rsp; jmpq *(%rcx,%rax,1)` with `%rcx` in the old
+  frame.  Wrong when a signal handler runs between the two.  Never on main: found by review.
+- **Reduced**: `S z[2] = {q[0], q[1]}; return z[i & 1].f(a, b);`
+- **Root cause**: the fold of e775868524 asked whether the epilogue leaves the address registers
+  alone, not whether what they point to is still there.
+- **Why nothing caught it**: it takes a signal at one instruction.
+- **Fix and test**: a load that may be from the frame is not marked for a tail call to read;
+  `asm-shape/x64-tail-call-target-in-frame.cpp` (without the fix: `jmpq *(` in `from_frame`).
+- **Class**: A (that the frame ends is recorded nowhere).
+- **Structure**: the epilogue as a record that writes the frame, so that no load moves over it.
+
+### 2026-12-24 Behind a merged branch a value is that of one side
+- **Symptom**: both targets, `-O1` to `-O3`: a jump passes on the wrong side's value, or one that
+  does not dominate it, which the verifier or the allocation checker then refuses.  Never on
+  main: found by `asm-random` in CI.
+- **Reduced**: `test/vir/pass/thread-branches/change-read-by-jump-after-merge.vir`.
+- **Root cause**: how long a jump's argument list is, its target's parameters say.  thread-branches
+  gave a block new parameters before it renamed the jumps there, so the rename went on into
+  whatever list came next in the pool.
+- **Why nothing caught it**: the pass's fixtures had one value to merge, or no list right behind.
+- **Fix and test**: the jumps get their new lists before anything is renamed; the fixture above
+  (without the fix: the loop multiplies by one side's value).  Ordinary code met it too:
+  `cxx/run/branch-decided-value-passed-on.cpp` lost an assignment at `-O2` without the fix.
+- **Class**: a new one: a length kept somewhere else than the list.
+- **Structure**: the list has its length, and the verifier compares it with the target's.
+
+### 2026-12-24 `-fwrapv` is ignored by sema2's lowering
+- **Symptom**: with `-fsema2 -fwrapv` (or `-fno-strict-overflow`), `-O1` and up, a signed sum that
+  wraps is taken for one that cannot: `p[i + 1]` with `i` the greatest int reads four bytes past
+  2^31 elements up instead of as many down, and crashes.  On main; not in a project.
+- **Reduced**: `int indexed(const int *p, int i) { return p[i + 1]; }`
+- **Root cause**: `nsw` on an instruction is a promise that the front end makes.  The old
+  lowering asks the option each time it makes it, sema2's read the type alone ([expr.pre]/4) in
+  two places, and the builder that both go through wrote down what it was told.
+- **Why nothing caught it**: the one test of the option (`cxx/run/vir-direct-wrapv`) runs under
+  sema2 too, but compares `x + 1 > x`, which nothing folded.  It failed when the simplifier learnt
+  `x + 1 > y`.
+- **Fix and test**: the builder knows the option (`FunctionBuilder`, `signed_wraps`) and drops the
+  promise; `cxx/run/signed-sum-wraps.cpp` (without the fix: a crash at `-O1` and `-O2`).
+- **Class**: B (two lowerings, and an option that only one of them read).
+- **Structure**: what an option takes away is taken away in the builder, not where each front end
+  asks for an operation.
 
 ### 2026-12-24 A function returns instead of throwing behind a loop
 - **Symptom**: a loop followed by a block that does not return (`throw`, `abort()`): when the
@@ -79,6 +160,8 @@ Template:
 - **Class**: A (that a block falls through is recorded nowhere, and what was put between did not ask).
 - **Structure**: the epilogue as a block of the layout, so that whoever asks for the next block
   gets it.
+
+
 
 ### 2026-12-24 A store in front of an asm goto is lost when the fall-through stores again
 - **Symptom**: arm64, `-O1` and up, both analyses: a local kept in its stack slot has its old

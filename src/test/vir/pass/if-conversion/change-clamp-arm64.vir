@@ -1,0 +1,41 @@
+; FORMAT: diff
+-; PASSES: canon,if-conversion
+-; CHANGES: yes
+-; EQUIV: @f 0 ; @f -100 ; @f -101 ; @f 100 ; @f 101 ; @f 4294967296
+-; the same on arm64
+vir 1
+target arm64-linux
+-sig %s = (int) -> int
+-func @f %s {
++sig %s0 = (int) -> int
++
++func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+-  v1:i32 = icmp.slt v0, -100
+-  brif v1, b1, b2
++  v1:i32 = trunc v0
++  v2:i32 = icmp.sgt v0, 100
++  v3:i32 = select v2, 100, v1
++  v4:i32 = icmp.slt v0, -100
++  v5:i32 = select v4, -100, v3
++  br b1
+b1:
+-  br b6(-100)
+-b2:
+-  v2:i32 = trunc v0
+-  v3:i32 = icmp.sgt v0, 100
+-  brif v3, b3, b4
+-b3:
+-  br b5(100)
+-b4:
+-  br b5(v2)
+-b5(v5:i32):
+-  br b6(v5)
+-b6(v20:i32):
+-  v21:i64 = ext.4u v20
+-  ret v21
++  v6:i64 = ext.4u v5
++  ret v6
+}
++; pass if-conversion @f: changed, 28 instructions

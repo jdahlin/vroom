@@ -3,10 +3,11 @@
  * triangles become selects, as LLVM's SimplifyCFG folds a two-entry phi.
  *
  * b ends in brif c, T, F where the arms hold nothing (or at most two cheap instructions without
- * effects each, which move up into b) and meet in J (a diamond: both arms blocks of b's alone; a
- * triangle: one arm, the other edge goes to J itself), and J's parameters differ between the two
- * entries in at most eight values.  Each becomes select c, t, f at the end of b, b jumps to J and
- * the arms go.  The selects share the original condition.
+ * effects each, which move up into b; a truncation is free, and a compare of integers or a select
+ * is one: a clamp, whose other half an earlier conversion made) and meet in J (a diamond: both
+ * arms blocks of b's alone; a triangle: one arm, the other edge goes to J itself), and J's
+ * parameters differ between the two entries in at most eight values.  Each becomes select c, t, f
+ * at the end of b, b jumps to J and the arms go.  The selects share the original condition.
  *
  * On VIR an edge with arguments goes through a block of its own (rule C4), so the pre-IR's
  * triangle into a J with parameters is a diamond here with an empty arm: the same selects.  An
@@ -85,6 +86,7 @@ struct Pass {
     uint32_t *rebuilt;  /* per block: restarted or removed by a conversion */
     uint32_t
         value_count; /* values before the pass: block_of knows only these */
+    bool inner;      /* a block converted may be the arm of another branch */
 
     uint32_t resolve(uint32_t v) const
     {
@@ -166,7 +168,8 @@ struct Pass {
         }
     }
 
-    /* arm a of b: one predecessor, no parameters, a br, at most 2 cheap instructions (n) */
+    /* arm a of b: one predecessor, no parameters, a br, at most 2 cheap instructions (n), and
+       truncations, which are none */
     bool arm_is_hoistable(uint32_t a, uint32_t b, uint32_t cond,
                           uint32_t *n) const
     {
@@ -198,6 +201,12 @@ struct Pass {
             case vir::Op::I2p:
             case vir::Op::P2i:
             case vir::Op::Ptradd:
+            case vir::Op::Icmp:
+                break;
+            case vir::Op::Select:
+                if (vir::type_is_vector(f->insns[q].type) ||
+                    resolve(f->insns[q].c) == cond)
+                    return false;
                 break;
             default:
                 return false;
@@ -205,7 +214,9 @@ struct Pass {
             /* (resolved: arm_values_reuse may have made an operand cond, and the hoist puts the
                arm before cond) */
             if (resolve(f->insns[q].a) == cond ||
-                resolve(f->insns[q].b) == cond || ++*n > 2)
+                resolve(f->insns[q].b) == cond)
+                return false;
+            if (op != vir::Op::Trunc && ++*n > 2)
                 return false;
         }
         return true;
@@ -433,6 +444,7 @@ bool Pass::convert(uint32_t b)
     uint32_t first = blocks[b].first;
     block_body(f, b, &begin, &end);
 
+    inner |= blocks[b].predecessor_count == 1 && !blocks[b].parameter_count;
     /* (before the edit: resolve(cond) is then the copy, which block_of does not know) */
     bool cond_is_boolean = value_is_boolean(cond, 4);
     ed->block_restart(b);
@@ -509,24 +521,9 @@ bool Pass::convert(uint32_t b)
     return true;
 }
 
-} // namespace
-
-} // namespace vir::if_conversion
-
-namespace vir
+/* the conversions that f has; *inner: one of them may have made the arm of another */
+bool round_run(vir::Function *f, vir::PassContext *ctx, bool *inner)
 {
-
-bool if_conversion_run(vir::Function *f, vir::PassContext *ctx)
-{
-    using vir::if_conversion::block_body;
-    using vir::if_conversion::blocks;
-    using vir::if_conversion::blocks_save;
-    using vir::if_conversion::br_argument;
-    using vir::if_conversion::NONE;
-    using vir::if_conversion::Pass;
-    using vir::if_conversion::predecessor;
-    using vir::if_conversion::terminator;
-
     if (!vir::cfg_build(f))
         return false;
     blocks_save(f);
@@ -544,7 +541,8 @@ bool if_conversion_run(vir::Function *f, vir::PassContext *ctx)
               .block_of = block_of,
               .reused = reused,
               .rebuilt = rebuilt,
-              .value_count = f->insn_count};
+              .value_count = f->insn_count,
+              .inner = false};
     bool any = false;
     uint32_t n = f->block_count;
 
@@ -573,7 +571,31 @@ bool if_conversion_run(vir::Function *f, vir::PassContext *ctx)
     if (!ed.finish())
         return false;
     vir::parameters_trivial_remove(f, ctx);
+    *inner = pass.inner;
     return true;
+}
+
+} // namespace
+
+} // namespace vir::if_conversion
+
+namespace vir
+{
+
+bool if_conversion_run(vir::Function *f, vir::PassContext *ctx)
+{
+    constexpr uint32_t rounds_max = 4;
+    bool changed = false, inner = true;
+
+    /* (a clamp, x < low ? low : x > high ? high : x: the inner choice and then the block behind
+       it are the outer one's arm) */
+    for (uint32_t round = 0; round < rounds_max && inner; round++) {
+        inner = false;
+        if (round)
+            vir::join_blocks_run(f, ctx);
+        changed |= vir::if_conversion::round_run(f, ctx, &inner);
+    }
+    return changed;
 }
 
 } // namespace vir

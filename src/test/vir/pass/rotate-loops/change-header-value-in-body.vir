@@ -29,24 +29,24 @@ b0:
 -  b3:
 -  store.8 v1, v6
 +  v4:i64 = ext.4s 0:i32
-+  v5:i32 = icmp.slt 0, v3
-+  brif v5, b1, b5
++  v5:i32 = icmp.sgt v3, 0
++  brif v5, b2, b1
 +b1:
-+  br b2(v4, 0, 0)
-+b2(v6:i64, v7:i64, v8:i32):
++  br b6(0)
++b2:
++  br b3(v4, 0, 0)
++b3(v6:i64, v7:i64, v8:i32):
 +  v9:i64 = load.8u v0
 +  v10:i64 = add v9, v6
 +  v11:i64 = add v7, v10
 +  v12:i32 = add v8, 1
 +  v13:i64 = ext.4s v12
 +  v14:i32 = icmp.slt v12, v3
-+  brif v14, b3, b4
-+b3:
-+  br b2(v13, v11, v12)
++  brif v14, b4, b5
 +b4:
-+  br b6(v11)
++  br b3(v13, v11, v12)
 +b5:
-+  br b6(0)
++  br b6(v11)
 +b6(v15:i64):
 +  store.8 v1, v15
   ret

@@ -1,0 +1,20 @@
+; FORMAT: diff
+-; PASSES: canon,if-conversion
+-; CHANGES: no
+-; each arm returns its own number (clang: one return of a select)
+vir 1
+target x86_64-linux
+-sig %s = (int) -> int
+-func @f %s {
++sig %s0 = (int) -> int
++
++func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = icmp.sgt v0, 100
+  brif v1, b1, b2
+b1:
+  ret 100:i64
+b2:
+  ret v0
+}

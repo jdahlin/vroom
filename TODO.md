@@ -313,6 +313,13 @@ by its effect, whoever found it and however sure it is.
 
 ## Test infrastructure
 
+- [ ] **T-sema2-later-editions No run judges the C++23 and later programs of `cxx/run` under sema2.**  `vtest
+  sema2-programs`, and `sema2-run` with it, takes C++20 programs only: `class.copy.elision-deduced-return`,
+  `expr.const-immediate-in-constant-initializer`, `expr.prim.lambda.static-attributes`, `sema2-auto-decay-copy`,
+  `sema2-constexpr-without-constant-result`, `sema2-explicit-object-assignment`, `sema2-explicit-object-parameters`,
+  `sema2-several-subscripts`.  A row of `cxx/sema2/programs.tsv` for one of them (`class.copy.elision-deduced-return`)
+  is guarded by nothing, and `--bless` drops it.  *Validate:* `vtest sema2-programs` lists them, and `--bless` keeps
+  their rows.
 - [ ] **T-bisect-followups `-fvir-bisect-*` and the libstdc++ lookup, from PR 1396's review.**  The bisect counter is keyed
   by function name (two functions of one name on a thread share it: reset it per function run); the name is
   truncated to 129 bytes; slot promotion counts a slot before `fields_find` rejects it.  `libstdcxx_for_triple`
@@ -366,19 +373,18 @@ by its effect, whoever found it and however sure it is.
   every file it mapped; zeroed job regions keep 256 KB, `VTEST_KEEP_KB`).
   (4) `vcc/x86_pcmpstr` takes 2.3 s at -O2 (was 3.7 s;
   clang 3.2 s): one function of 16 000 blocks gets 514 loops unrolled, and each
-  one ends in an editor `finish` whose canon renumbers the whole function
-  (60% now).  Batching the independent loops of one scan into one editor
-  session would remove it; the whole `vtest build` is 2.7 s on 6 threads.
+  one ended in an editor `finish` whose canon renumbers the whole function
+  (60%; batched since, below); the whole `vtest build` is 2.7 s on 6 threads.
   From review of the harness port: vtest build's per-compile limit (`vcc-timeout`) is checked after the compile, not enforced (a job on the pool cannot be killed);
   the harnesses of tests.cmake read the default tool directory, not -DVCC_OUT; test-runtime-oracle.py (now `OracleTests` in `src/scripts/test-vcc-ctests.py`) checks plan() not vtest_run().
   vtest's loader, from review: `atexit` callbacks of host libc run only at native exit (run them before the finalizers);
   `_exit`/`_Exit` should skip finalizers and the stdio flush; an ifunc resolver runs before the signal and timeout
   handling (a looping resolver hangs the run); a test that closes both stdout and stderr needs a restart of the runner
   (stdio's flush state is not only the FILE bytes).
-  2026-12-24: range-`for` loops are unrolled too, and pay the same: 900 of them in one function
-  take 11.3 G instructions at `-O2`, 7.9 G before.  `unroll_run` starts over, with a canon of the
-  whole function (`Editor::finish`), after each loop: unroll every loop that does not hold
-  another in one edit.  Validated by that count and `vtest vir-equiv`.
+  2026-12-24: `unroll_run` unrolls all the loops of a round that share no block in one edit (900
+  loops over `int l[8]` in one function: 0.8 G instructions at `-O2`, 14 to 21 G before).  Left: a
+  loop with early exits has an edit of its own (900 of them 52 G), since that edits the blocks it
+  leaves to.  Validated by that count and `vtest vir-equiv`.
 
 - [ ] **T-vtest-review-1467 Review points of PR 1467 left open (vtest, SEP-3 S1-S3).**  Each is valid and outside that PR's follow-up: `test compile|syntax` kinds select the build stage in `suite-vcc.cpp` (`spec.kind` is parsed and ignored); `parametrize` rows in ABI sources (`suite-abi.cpp` builds row 0 only); expected and actual bytes of a diagnostic snapshot mismatch kept in the archive (`snapshot_compare`); `--program=process` refused for suites that are not `native_c`, and enforced on macOS and Windows; a lost run detected when a `build.tsv` row exists; the tool identity of an archive and `vtest`'s own path without `/proc/self/exe` (macOS, Windows); `--break build-crash` through the per-case argument rewrite; one active-judge slot per concurrent judge above 128 workers and replay files that name a case twice (`check.cpp`); one verdict label for terminal and archive; pytest node ids: a path resolved through the suite's declared ids (`abi` directories, `canon/x.vir` against `dom/x.vir`), `PATH::ID` restricted to the path's files, a node kept with its suite in a multi-suite run, `--node` with `--replay`; `--replay` order and repeated ids for native suites (`case_selected` keeps collection order).  Validated by: a suite run for each, as in `src/bin/vtest/suite-s1-acceptance.cpp`.
 

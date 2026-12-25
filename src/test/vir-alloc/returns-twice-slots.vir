@@ -34,25 +34,25 @@ b0:
   ; store ss1 <- r1 (v1)
   ; store ss2 <- r2 (v2)
   v3:i64 = call @g %s0 (v0, v1)         ; -, r0, r1 -> r0 [ss3 later]
-  ; reload r1 <- v0 (ss0)
+  ; reload r1 <- v0 (ss0), dies
   v4:i64 = add v3, v0                   ; r0, r1 -> r2 [ss4 later]
   ; store ss3 <- r0 (v3)
   ; move r0 <- r2 (v4)
-  ; reload r1 <- v1 (ss1)
+  ; reload r1 <- v1 (ss1), dies
   ; store ss4 <- r2 (v4)
   v5:i64 = call @g %s0 (v4, v1)         ; -, r0, r1 -> r0 [ss5 later]
-  ; reload r1 <- v4 (ss4)
+  ; reload r1 <- v4 (ss4), dies
   v6:i64 = add v5, v4                   ; r0, r1 -> r2 [ss6 later]
   ; store ss5 <- r0 (v5)
   ; move r0 <- r2 (v6)
-  ; reload r1 <- v2 (ss2)
+  ; reload r1 <- v2 (ss2), dies
   ; store ss6 <- r2 (v6)
   v7:i64 = call @g %s0 (v6, v2)         ; -, r0, r1 -> r0
-  ; reload r1 <- v6 (ss6)
+  ; reload r1 <- v6 (ss6), dies
   v8:i64 = add v7, v6                   ; r0, r1 -> r0
-  ; reload r1 <- v5 (ss5)
+  ; reload r1 <- v5 (ss5), dies
   v9:i64 = add v8, v5                   ; r0, r1 -> r0
-  ; reload r1 <- v3 (ss3)
+  ; reload r1 <- v3 (ss3), dies
   v10:i64 = add v9, v3                  ; r0, r1 -> r0
   ret v10                               ; r0
 }

@@ -216,6 +216,7 @@ bool literal_load_value(State *state, uint32_t q, uint32_t *value);
 ValueEntry *far_load_find(State *s, uint32_t q, const Address *address,
                           bool *ok);
 void far_store_note(State *s_state, uint32_t q, uint32_t b);
+bool store_is_of_loaded(State *state, uint32_t q);
 
 } // namespace vir::simplify
 

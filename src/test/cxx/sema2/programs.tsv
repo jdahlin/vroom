@@ -289,6 +289,8 @@ braced-assignment-overloads	compiles
 braced-initializer-values	compiles
 braced-reference-argument	compiles
 braced-scalar-constructor-argument	compiles
+branch-decided-before	compiles
+branch-decided-value-passed-on	compiles
 builtin-addressof	compiles
 builtin-align-pointer-constant	compiles
 builtin-align-pointer-runtime	compiles
@@ -330,6 +332,7 @@ call-address-of-overload-set	compiles
 call-argument-conversions	compiles
 call-no-surrogate	compiles
 call-of-objects-and-members-in-templates	compiles
+call-through-memory	compiles
 cast-class-prvalue-reference	compiles
 cast-function-to-reference	compiles
 cast-reference-reinterpret	compiles
@@ -1112,6 +1115,7 @@ except.spec-inheriting-constructor	compiles
 except.spec-nested-copy-nsdmi	compiles
 except.spec-noexcept-nested-function-type-keeps-parameters	compiles
 except.spec.implicit-move-ctor	compiles
+except.throw-behind-early-epilogue	compiles
 except.throw-catchable-rules	compiles
 except.throw-pointer-and-dynamic	compiles
 except.throw-unwind	compiles
@@ -2124,6 +2128,7 @@ operators-out-of-class	compiles
 operators-rest	compiles
 operators	compiles
 optional-record	compiles
+order-of-two	compiles
 out-of-class-member-class-data-member	compiles
 out-of-class-operator-member	compiles
 out-of-class-private-type	compiles
@@ -2389,6 +2394,7 @@ return-type-enumerator-using-directive	compiles
 returns	compiles
 reversed-member-ambiguity	compiles
 review-overload-cases	compiles
+rotating-values	compiles
 rounding-mode-kept	compiles
 rtti-class-info	compiles
 rtti-fundamental-info	compiles
@@ -2980,6 +2986,7 @@ shared-integer-builtins	compiles
 shufflevector-pack	compiles
 sibling-calls-references	compiles
 sibling-calls	compiles
+signed-sum-wraps	compiles
 sizeof-contexts	compiles
 sizeof-default-argument	compiles
 sizeof-expressions	compiles
@@ -3099,7 +3106,9 @@ subscript-class-index-member	compiles
 subscript-enum-index-conversion-function	compiles
 subscript-function-substitution-failure	compiles
 subscript-through-constrained-conversion-template	compiles
+sum-compared-signed	compiles
 surrogate-call-several-conversions	compiles
+switch-on-spilled-value	compiles
 switch-u64-cases	compiles
 switch-values	compiles
 sync-min-max	compiles
@@ -3667,6 +3676,7 @@ vector-lane-operations	compiles
 vector-list-pack-expansion	compiles
 vector-logical-operators	compiles
 vector-logical-scalar-operand	compiles
+vector-low-lane	compiles
 vector-lowered-alignment	compiles
 vector-mask-and-width-v4	compiles
 vector-minmax-choice-wide	compiles
