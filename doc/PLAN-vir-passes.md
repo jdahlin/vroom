@@ -60,6 +60,7 @@ take 0.6 s and 2000 take 3.4 s (TODO.md).
 
 ## Open questions
 
-1. The simplifier folds `i2p(p2i(p))` to `p`, which SPEC-vir.md 6.7 says no
-   rule does: the `p2i` may be the only exposure of a slot.  Narrow the fold, or
-   change 6.7?
+1. The simplifier folds `i2p(p2i(p))` to `p`, which SPEC-vir.md 6.7 said no
+   rule does: the `p2i` may be the only exposure of a slot.  Answered
+   (2026-12-25): 6.7 allows the fold, as LLVM does it, and a `p2i` that nothing
+   uses exposes nothing.

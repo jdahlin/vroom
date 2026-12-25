@@ -64,6 +64,8 @@ What an "assumed" proof rests on, all of it printed:
   proofs do not need it.
 - *no part of a pointer is written or read as a number*: a pointer in memory is
   no number to Alive2 unless the pair is translated so (next section).
+- *an address made a number and a pointer again reaches what it did*: the pass
+  folded `i2p(p2i p)` of a slot's or symbol's address to `p` (finding 2).
 - *loops are bounded*: also only for the rounds unrolled.
 
 ## VIR in Alive2's terms
@@ -92,7 +94,8 @@ A slot's address has another number in each of the two functions.  Call
 arguments are compared by the slot they point into; an address stored in memory
 cannot be, so a counterexample in such a pair is reported as unknown; the same
 goes for a symbol's, since a pointer read back from memory may reach a
-neighbouring object and the symbol may not (finding 2).  So is
+neighbouring object to Alive2 and the symbol may not (6.7 rules that out only
+for a round trip, finding 2).  So is
 one with an exposed slot in outside memory: what a pass may do because a slot
 is not reachable *yet* looks wrong there.
 
@@ -176,14 +179,25 @@ set (4 minutes).  A new rule gets a shape.
    as vacuous proofs: the source function was undefined.  Under `-mstrict-align`
    `merge-stores` believed it and made a misaligned word store.  Test:
    `src/test/asm-shape/a64-initializer-strict-align.c`.
-2. **The simplifier does what 6.7 forbids (open, a decision).**
+2. **The simplifier did what 6.7 forbade (decided: 6.7 allows it).**
    `rules.cpp` replaces `i2p(p2i(p))` by `p`.  For a pointer already based on the
-   exposed set (6.3) the two are the same.  For a slot's address they are not:
-   the result may only reach that slot, where `i2p`'s could reach any exposed
-   object.  The same holds for a symbol: `i2p(p2i(@a)) + v0` may reach another
-   object, `ptradd @a, v0` may not, and Alive2 refutes the change.  No C program
-   with defined behaviour is known to notice.  Either the rule asks that `p` is
-   based on neither, or 6.7 allows it.
+   exposed set (6.3) the two are the same.  For the address of a slot or symbol
+   `p` may only reach that object, where 6.7 let `i2p`'s result reach any exposed
+   one, and Alive2 refuted the change.  LLVM 23 makes the same change for a
+   parameter, a global and a stack slot (`opt -passes=instcombine`;
+   `-disable-i2p-p2i-opt` turns it off for a slot), and leaves `i2p(p2i(p) + n)`
+   alone.  6.7 now says the same: a program that reaches another object
+   through the round trip is undefined.  virprove takes it so, and says it
+   with the proof, where the pass left no round trip.  Where it left some, the
+   others are still pointers to anything exposed, and a counterexample is unknown.
+
+   Open, from reading its output, not from a proof: the vectorizer makes
+   `i2p(p2i(@a) + 4k)` the sum `ptradd(i2p(p2i(@a)), 4k)`, whose base 6.7 now
+   bases on `@a` alone where the original could reach any exposed object.  No wrong
+   code is known from it: the round trip stayed as it was in the loops tried,
+   and `alias.cpp` does not look through `i2p`.  `simplify-moved` and
+   `simplify-factored` run later and could fold it.  Settle it with the loop
+   passes: the vectorizer keeps the sum under the `i2p`, or marks that base.
 
 Not found: the lost width in `hoist-loop-addresses`
 (`src/test/vir-equiv/lost-width.txt`), which `virtest --equiv` reports.  Z3 gives
@@ -194,7 +208,7 @@ up at every bound tried (1, 2 and 4 rounds, up to 250 s).
 | Step | What | Status |
 |---|---|---|
 | A0 | The adaptor, `virprove`, the coverage above | done (2026-12-24) |
-| A1 | Decide 6.7 against `i2p(p2i(p))` | open |
+| A1 | Decide 6.7 against `i2p(p2i(p))` | done (2026-12-25): the round trip is the pointer it began with, as in LLVM |
 | A2 | The loop passes: most of the time limits.  Smaller functions written for the purpose, one per pass, rather than a longer limit | open |
 | A3 | String literals and data items from the unit, x86 operations with a simple meaning (`pshufd`, `blend`) as vector operations | open |
 | A4 | Generated units for each rule of the simplifier, as Alive2 is used on InstCombine | done (2026-12-25): no rule refuted; for the constants tried, not for all |

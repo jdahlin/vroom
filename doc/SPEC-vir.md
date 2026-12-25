@@ -302,9 +302,23 @@ there (the Linux kernel).  The interpreter lets such an access be (13.10), so
 an equivalence run of that pass must not be given an argument that makes one.
 
 6.7 `p2i` gives the address. `i2p` gives a pointer to that address based on
-the exposed set. No rule equates `i2p(p2i(p))` with `p` (the simplifier does,
-today: an open question in PLAN-vir-passes.md), and no pass may
-replace a pointer by another value because they compare equal (R3).
+the exposed set, with one exception, the round trip: where the integer is the
+value of `p2i q`, passed on as it was (as a value, a block parameter or through
+memory) or with constants added that cancel out, the result is based on what `q`
+is based on. So `i2p(p2i q)` is `q`, and the simplifier makes it that. An access
+through it to another object is immediate UB (6.2). With anything else
+computed on the way the result is based on the exposed set, also where the sum
+is `q`'s address again; no pass may make `i2p(p2i q + i)` a `ptradd q, i`. LLVM
+folds the same round trip and keeps the same sum.
+
+A `p2i` that nothing uses exposes nothing: a pass may drop it (LLVM does too),
+so a program that guesses a slot's address reaches it only while some `p2i`'s value
+is used.
+
+No pass may replace a pointer, or an integer that is a pointer's address, by
+another value because they compare equal (R3): the two may be based on different
+objects. A constant may take the integer's place, since `i2p` of one is based on
+the exposed set.
 
 6.8 **Overlaid slots.** Two slots whose `hint` ranges overlap may occupy the
 same bytes. The builder guarantees that no byte stored to one is read after a
@@ -1578,7 +1592,7 @@ now than after more passes rely on it.
 |---|---|
 | R1 no undef, no poison; values and memory are concrete | 5.1, 6.1, 13.5 |
 | R2 strictness is an instruction flag meaning immediate UB; moving the instruction clears it | 7.2, 10.2 |
-| R3 `ptr` is not an integer; exposure is explicit; round trips are not folded | 4.3, 6.3-6.7 |
+| R3 `ptr` is not an integer; exposure is explicit; a round trip is the pointer it began with, arithmetic on the address is not folded | 4.3, 6.3-6.7 |
 | R4 slots have scopes, not lifetime markers; slot address comparisons are not folded | 3.3, 6.8, 6.9 |
 | R5 one alias rule; type tags are a field, never metadata | 6.5, 7.2, 10.3, O7 |
 | R6 effects are a static property of the opcode, refined by callee attributes | 7.3, 10.2 |

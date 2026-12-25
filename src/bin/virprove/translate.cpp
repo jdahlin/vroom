@@ -159,6 +159,36 @@ uint64_t constant_bits(const vir::Insn &in)
     return uint64_t{in.c} << 32 | in.b;
 }
 
+/* The pointer whose address `i2p` in reads, passed on or with constants added that cancel (6.7), where that is
+   based on one slot or symbol (a parameter, a pointer from memory, a call's result and an `i2p` are based on the
+   exposed set, as any `i2p` is); 0: it reads something else */
+uint32_t round_trip(const vir::Function &f, const vir::Insn &in)
+{
+    uint64_t added = 0;
+    uint32_t v = in.a;
+    while (f.insns[v].op == vir::Op::Add || f.insns[v].op == vir::Op::Sub) {
+        const vir::Insn &sum = f.insns[v];
+        const vir::Insn &constant = f.insns[sum.b];
+        if (constant.op != vir::Op::Iconst)
+            return 0;
+        if (sum.op == vir::Op::Add)
+            added += constant_bits(constant);
+        else
+            added -= constant_bits(constant);
+        v = sum.a;
+    }
+    if (added || f.insns[v].op != vir::Op::P2i)
+        return 0;
+    uint32_t root = f.insns[v].a;
+    while (f.insns[root].op == vir::Op::Ptradd)
+        root = f.insns[root].a;
+    const vir::Op op = f.insns[root].op;
+    if (op == vir::Op::Param || op == vir::Op::I2p || op == vir::Op::Call ||
+        op == vir::Op::Load)
+        return 0;
+    return f.insns[v].a;
+}
+
 /* how many bytes a load or store moves */
 unsigned access_bytes(vir::Type value_type, uint32_t flags)
 {
@@ -292,6 +322,7 @@ class Translator
     Value &division(const vir::Insn &in, BinOp::Op op);
     void assume_aligned(uint32_t v, uint64_t claim);
     uint64_t aligned(uint32_t v, uint64_t claim);
+    uint32_t folded_round_trip(const vir::Insn &in) const;
     Value &load(const vir::Insn &in);
     void store(const vir::Insn &in);
     Value *event(const vir::Insn &in, uint32_t v);
@@ -709,7 +740,13 @@ uint64_t Translator::aligned(uint32_t v, uint64_t claim)
     uint32_t root = v;
     uint64_t at = 0;
     bool is_constant = true;
-    while (insn(root).op == vir::Op::Ptradd) {
+    while (true) {
+        /* (a round trip that folds is the pointer it began with, no address of its own) */
+        const uint32_t pointer = folded_round_trip(insn(root));
+        if (pointer)
+            root = pointer;
+        if (insn(root).op != vir::Op::Ptradd)
+            break;
         const vir::Insn &step = insn(insn(root).b);
         if (step.op == vir::Op::Iconst)
             at += constant_bits(step);
@@ -731,6 +768,14 @@ uint64_t Translator::aligned(uint32_t v, uint64_t claim)
     }
     assume_aligned(v, claim);
     return 1;
+}
+
+/* round_trip() where it folds; 0: in is another instruction, or stays a pointer to anything exposed */
+uint32_t Translator::folded_round_trip(const vir::Insn &in) const
+{
+    if (in.op != vir::Op::I2p || !interface_.round_trips_fold())
+        return 0;
+    return round_trip(f_, in);
 }
 
 /* The bytes at an address as an integer of `bytes` bytes.  A byte nobody wrote is any value, but one
@@ -1460,6 +1505,8 @@ Value *Translator::value_translate(const vir::Insn &in, uint32_t v)
         return &make<ConversionOp>(int_type(64), use(in.a),
                                    ConversionOp::Ptr2Int);
     case vir::Op::I2p:
+        if (const uint32_t pointer = folded_round_trip(in))
+            return &use(pointer);
         return &make<ConversionOp>(pointer_type(), use(in.a),
                                    ConversionOp::Int2Ptr);
     case vir::Op::Load:
@@ -1878,8 +1925,13 @@ void Interface::add(const vir::Function &f, const vir::Unit &u,
             else
                 is_used[value.a] = true;
         }
-        if (in.op == vir::Op::I2p)
+        if (in.op == vir::Op::I2p) {
             has_i2p = true;
+            if (round_trip(f, in) && is_source)
+                source_round_trips++;
+            else if (round_trip(f, in))
+                target_round_trips++;
+        }
         if (in.op == vir::Op::P2i || in.op == vir::Op::Psub ||
             (in.op == vir::Op::Icmp && f.insns[in.a].type == vir::Type::Ptr &&
              !is_null_test(f, in)))
@@ -2013,9 +2065,17 @@ bool Interface::has_shared_slots() const
     return shared != 0;
 }
 
+bool Interface::round_trips_fold() const
+{
+    return source_round_trips && !target_round_trips;
+}
+
 std::vector<std::string_view> Interface::assumptions() const
 {
     std::vector<std::string_view> all;
+    if (round_trips_fold())
+        all.push_back("an address made a number and a pointer again reaches "
+                      "what it did");
     if (has_overlaid_slots)
         all.push_back("slots that share bytes are apart");
     if (target_result_bits < result_bits)

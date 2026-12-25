@@ -3,11 +3,13 @@
  * Z3?  Reads what `v++ -fvir-dump-after=all` prints, as virtest --equiv-dump does, which runs the same pairs on
  * a few inputs.  doc/PLAN-vir-alive2.md says what a verdict means and what is not covered.
  *
- *   virprove [-j N] [--unroll N] [--timeout MS] [--limit S] [--pass NAME] [--print] [-v] DUMP...
+ *   virprove [-j N] [--unroll N] [--timeout MS] [--limit S] [--pass NAME] [--print] [-v]
+ *            [--at-most VERDICT=N]... DUMP...
  *
  * A pair is checked in a process of its own, with a time limit: Z3 may take any time and any memory.
- * Exit status 1: a pair was refuted.
+ * Exit status 1: a pair was refuted, or more got a verdict than --at-most says.
  */
+#include <limits.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdio.h>
@@ -63,8 +65,14 @@ struct Options {
     unsigned limit_s = 60; /* of a pair */
     std::string pass;      /* only this one */
     bool expect = false;   /* each dump's `; expect` line, not "none refuted" */
-    bool print = false;    /* the pairs as Alive2 sees them */
-    bool verbose = false;  /* a line per pair, not just the refuted ones */
+    /* more pairs of a verdict than this are an error */
+    std::array<unsigned, verdict_count> most = []() {
+        std::array<unsigned, verdict_count> any = {};
+        any.fill(UINT_MAX);
+        return any;
+    }();
+    bool print = false;   /* the pairs as Alive2 sees them */
+    bool verbose = false; /* a line per pair, not just the refuted ones */
 };
 
 struct Pair {
@@ -191,6 +199,12 @@ Outcome check_unrolled(const Pair &pair, const Options &options,
             return {.verdict = Verdict::Unknown,
                     .message = "a counterexample, where an object's address in "
                                "memory is a number\n" +
+                               text.str()};
+        if (interface.source_round_trips > interface.target_round_trips &&
+            !interface.round_trips_fold())
+            return {.verdict = Verdict::Unknown,
+                    .message = "a counterexample, where an address made a "
+                               "number and a pointer again is anyone's\n" +
                                text.str()};
         return {.verdict = Verdict::Refuted, .message = text.str()};
     }
@@ -454,8 +468,8 @@ void row_print(const char *name, const std::array<unsigned, verdict_count> &row)
 {
     fprintf(stderr,
             "usage: virprove [-j N] [--unroll N] [--timeout MS] [--limit S] "
-            "[--pass NAME] [--expect] [--print] [-v] "
-            "DUMP...\n");
+            "[--pass NAME] [--expect] [--at-most VERDICT=N]... [--print] "
+            "[-v] DUMP...\n");
     exit(2);
 }
 
@@ -466,6 +480,21 @@ unsigned number_read(const char *text)
     if (!*text || *end || value > 1000000)
         usage();
     return static_cast<unsigned>(value);
+}
+
+/* VERDICT=N */
+void most_read(const char *text, Options *options)
+{
+    const std::string_view all = text;
+    const size_t equals = all.find('=');
+    for (size_t k = 0; k < verdict_count; k++) {
+        if (all.substr(0, equals) == verdict_names[k] &&
+            equals != std::string_view::npos) {
+            options->most[k] = number_read(text + equals + 1);
+            return;
+        }
+    }
+    usage();
 }
 
 int run(int argc, char **argv)
@@ -489,6 +518,8 @@ int run(int argc, char **argv)
             options.query_ms = number_read(argv[++i]);
         } else if (argument == "--limit" && has_value) {
             options.limit_s = number_read(argv[++i]);
+        } else if (argument == "--at-most" && has_value) {
+            most_read(argv[++i], &options);
         } else if (argument == "--pass" && has_value) {
             options.pass = argv[++i];
         } else if (argument.starts_with("-")) {
@@ -539,9 +570,17 @@ int run(int argc, char **argv)
     };
     if (count(Verdict::Broken))
         return 2;
+    bool too_many = false;
+    for (size_t k = 0; k < verdict_count; k++) {
+        if (summary.total[k] <= options.most[k])
+            continue;
+        printf("%u %s, more than %u\n", summary.total[k], verdict_names[k],
+               options.most[k]);
+        too_many = true;
+    }
     if (options.expect)
-        return summary.unexpected || pairs.empty();
-    return count(Verdict::Refuted) != 0;
+        return summary.unexpected || pairs.empty() || too_many;
+    return count(Verdict::Refuted) || too_many;
 }
 
 } // namespace

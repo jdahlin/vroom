@@ -89,11 +89,16 @@ struct Interface {
     bool stores_parts = false; /* a store of less */
     bool pointers_are_words = false; /* memory holds a pointer as its address */
 
+    /* `i2p` of the address of a slot or symbol, as an integer (6.7), before the pass and after it */
+    unsigned source_round_trips = 0, target_round_trips = 0;
+
     void add(const vir::Function &f, const vir::Unit &u,
              const std::vector<uint32_t> &slot_ids, bool is_source);
     static uint32_t id_of(const std::vector<uint32_t> &ids, uint32_t slot);
     bool is_shared(uint32_t id) const;
     bool has_shared_slots() const;
+    /* the pass took the round trips away: those before it are the pointer they began with */
+    bool round_trips_fold() const;
     /* what a proof of the pair rests on beyond the translation */
     std::vector<std::string_view> assumptions() const;
 
