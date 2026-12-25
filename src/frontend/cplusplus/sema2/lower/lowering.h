@@ -978,7 +978,9 @@ class Lowering
        wrapper function (thread-storage.cpp) */
     struct ThreadVariable {
         Variable of;
-        Symbol object, wrapper;
+        Symbol object;
+        /* (none by Microsoft's ABI) */
+        Optional<Symbol> wrapper;
         /* what initializes it: none where nothing does, or another unit's
            wrapper calls it */
         Optional<Symbol> initializer;
@@ -995,8 +997,15 @@ class Lowering
     void thread_initialization();
     codegen::gen::Value static_address(Symbol object, ObjectLinkage linkage,
                                        codegen::gen::FunctionBuilder &b) const;
-    void thread_static_local(Variable v, Symbol guard, bool initialize_it,
-                             const OwnedBuffer &name, ObjectLinkage linkage,
+    struct StaticLocal {
+        Variable of;
+        Symbol guard;
+        bool initialize = false;
+        /* its bit of a Microsoft guard of a thread's variables */
+        uint32_t bit = 1;
+    };
+    void thread_static_local(const StaticLocal &local, const OwnedBuffer &name,
+                             ObjectLinkage linkage,
                              codegen::gen::FunctionBuilder &b);
     void call_each(const OwnedArray<Symbol> &functions,
                    codegen::gen::FunctionBuilder &b);
@@ -1013,8 +1022,33 @@ class Lowering
         Symbol symbol;
         Type type;
         Location at;
+        /* what it destroys: none, its argument */
+        Optional<Symbol> object;
+        /* ... of the thread it runs in */
+        bool thread = false;
     };
     void array_destroyer(const ArrayDestroyer &d);
+    /* Microsoft's initialization (microsoft-initialization.cpp) */
+    void destroy_at_exit(ArrayDestroyer d, const OwnedBuffer &name,
+                         codegen::gen::FunctionBuilder &b);
+    Symbol microsoft_initializer(Variable v, bool shared);
+    void initializer_tables();
+    void initializer_table(const char *section,
+                           const OwnedArray<Symbol> &functions,
+                           Optional<Variable> with);
+    void linker_option(std::string_view option);
+    void initialize_thread_on_demand(codegen::gen::FunctionBuilder &b);
+    uint32_t initializer_table_count = 0;
+    bool guarded_by_thread(Variable v);
+    bool thread_guard(Variable v, bool shared, ObjectLinkage linkage,
+                      StaticLocal &local);
+    /* the guards of the functions' thread_local variables, 32 in each */
+    struct ThreadGuard {
+        Variable first;
+        uint32_t number = 0;
+        Symbol symbol;
+    };
+    OwnedArray<ThreadGuard> thread_guards;
     void initialize_static(Variable v, Symbol object, bool initialize_it,
                            codegen::gen::FunctionBuilder &b);
     void guard_acquire(codegen::gen::Value guard, codegen::gen::Label mine,
@@ -1024,8 +1058,9 @@ class Lowering
                                  codegen::gen::Label mine,
                                  codegen::gen::Label made,
                                  codegen::gen::FunctionBuilder &b);
-    /* _Init_thread_epoch, once declared */
+    /* _Init_thread_epoch and __tls_guard, once declared */
     Optional<Symbol> initialization_epoch;
+    Optional<Symbol> on_demand_guard;
     Symbol guard_variable(Variable v, const OwnedBuffer &name,
                           ObjectLinkage linkage);
     void initialize_dynamically(Variable v);
@@ -1229,11 +1264,6 @@ class Lowering
     void initialize_by_priority(const OwnedArray<PrioritizedCall> &prioritized);
     OwnedArray<DynamicInitializer> dynamic_initializers;
     uint32_t first_not_lowered = 0;
-    struct StaticLocal {
-        Variable of;
-        Symbol guard;
-        bool initialize = false;
-    };
     OwnedArray<StaticLocal> guarded_locals;
     /* the static variables of blocks named before their definitions */
     OwnedArray<Variable> named_locals;

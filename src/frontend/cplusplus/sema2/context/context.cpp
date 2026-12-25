@@ -1354,10 +1354,18 @@ uint32_t Context::static_guard_number(Variable local) const
         if (at.variable == Declaration(local).index())
             break;
         Variable other = *Declaration(storage, at.variable).as_variable();
-        if (other.is_thread_local() == local.is_thread_local())
+        if (!other.is_thread_local())
             number++;
     }
     return number;
+}
+
+OwnedArray<Variable> Context::block_statics(Variable local) const
+{
+    OwnedArray<Variable> found;
+    for (LocalStatic at : local_statics.of(local.scope().function()))
+        found.append(*Declaration(storage, at.variable).as_variable());
+    return found;
 }
 
 uint32_t Context::block_number(Declaration local) const

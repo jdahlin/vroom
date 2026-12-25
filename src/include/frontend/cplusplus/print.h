@@ -9,6 +9,7 @@
  * another base is no piece: those few places keep buffer_format_append.
  */
 
+#include <string_view>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -34,6 +35,11 @@ inline void write_piece(common::Buffer *b, const char *s)
 inline void write_piece(common::Buffer *b, Text t)
 {
     common::buffer_append(b, t.data, t.length);
+}
+
+inline void write_piece(common::Buffer *b, std::string_view s)
+{
+    common::buffer_append(b, s.data(), s.size());
 }
 
 inline void write_piece(common::Buffer *b, char c)

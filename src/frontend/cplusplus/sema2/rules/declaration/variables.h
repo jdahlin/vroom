@@ -158,7 +158,8 @@ class VariableRules
     Analysed<Variable> default_initialized(const ObjectDeclaration &object,
                                            Type type, Variable variable);
     bool initialized_in_class(SyntaxElement id);
-    Analysed<Variable> block_variable(SyntaxElement id, Type type);
+    Analysed<Variable> block_variable(SyntaxElement id, Type type,
+                                      const DeclSpecifiers &specifiers);
     DeclarationRules &rules;
     Context &context;
     const MemberPlace place;

@@ -367,6 +367,10 @@ Analysed<uint32_t> vector_lanes(Context &context, Location at, Type element,
 bool makes_type(Context &context, SyntaxElement seq);
 /* ... those of `seq`, a declaration's own, to `effects`: they are of the
    type its specifiers name, as entity_attributes knows */
+/* [ext:microsoft_declspec]: the `thread` of a __declspec in `seq` ({}: none),
+   a specifier of the declaration it is written before */
+SyntaxElement thread_attribute(Context &context, SyntaxElement seq);
+
 [[nodiscard]] Checked type_making_attributes(Context &context,
                                              SyntaxElement seq,
                                              AttributeEffects &effects);
