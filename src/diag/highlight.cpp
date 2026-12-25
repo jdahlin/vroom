@@ -207,10 +207,12 @@ VPRIV uint8_t *source_line_colors(const diag::Engine *engine,
                                   uint32_t le)
 {
     const lex::File *f = e->lex_file;
-    const lex::Token *end = f->tok + f->ntok;
 
     if (!engine->color || !f->tok || le <= ls)
         return nullptr;
+    /* (a process that ends after its job gave them back) */
+    lex::file_tokens_restore(f);
+    const lex::Token *end = f->tok + f->ntok;
     auto *color = static_cast<uint8_t *>(calloc(le - ls, 1));
     /* the first token that ends after ls */
     const lex::Token *t = std::partition_point(
