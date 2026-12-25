@@ -197,6 +197,7 @@ class Unit
     void add(Module *m);
     void add(Import *i);
     OwnedArray<LangItem> lang_items;
+    Trait *lang_trait(Name name) const;
     OwnedArray<Definer> definers;
     bool has_opaque_items = false; /* an impl's `type A = impl B` */
 

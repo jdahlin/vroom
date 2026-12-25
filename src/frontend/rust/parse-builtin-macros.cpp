@@ -250,6 +250,22 @@ List<uint8_t> Parser::module_path()
     return bytes_of(unit, {text.data(), text.size()});
 }
 
+/* value, which is to be of the type: convert::identity::<T>(value) */
+Expression *Parser::ascribed(Expression *value, TypeSyntax *to)
+{
+    static constexpr auto same =
+        std::to_array<const char *>({"convert", "identity"});
+    Expression *call = make(Expression::Kind::Call, value->at);
+    call->left = make(Expression::Kind::Path, value->at);
+    call->left->path =
+        library_path(value->at, {same.data(), same.data() + same.size()});
+    PathSegment &last = call->left->path->segments[same.size()];
+    last.has_arguments = true;
+    last.arguments = unit.pool.list(&to, 1);
+    call->items = unit.pool.list(&value, 1);
+    return call;
+}
+
 /* the macros that are a literal; null: it is none of them */
 Expression *Parser::token_macro(Name macro, TokenKind end, Expression *call)
 {
@@ -315,24 +331,22 @@ Expression *Parser::token_macro(Name macro, TokenKind end, Expression *call)
         advance();
         return call;
     }
+    if (unit.is_named(macro, "wrap_binder") ||
+        unit.is_named(macro, "unwrap_binder")) {
+        /* (an unsafe<'a> T is a T here) */
+        Expression *value = expression();
+        if (take(TokenKind::Semicolon))
+            type();
+        expect(end);
+        return value;
+    }
     if (unit.is_named(macro, "type_ascribe")) {
-        /* convert::identity::<T>(e) */
-        static constexpr auto same =
-            std::to_array<const char *>({"convert", "identity"});
         Expression *value = expression();
         expect(TokenKind::Comma);
         TypeSyntax *to = type();
         take(TokenKind::Comma);
         expect(end);
-        call->kind = Expression::Kind::Call;
-        call->left = make(Expression::Kind::Path, call->at);
-        call->left->path =
-            library_path(call->at, {same.data(), same.data() + same.size()});
-        PathSegment &last = call->left->path->segments[same.size()];
-        last.has_arguments = true;
-        last.arguments = unit.pool.list(&to, 1);
-        call->items = unit.pool.list(&value, 1);
-        return call;
+        return ascribed(value, to);
     }
     if (unit.is_named(macro, "concat_idents") && scope->in_core) {
         OwnedArray<char> joined;

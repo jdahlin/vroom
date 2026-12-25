@@ -185,6 +185,11 @@ TypeSyntax *Parser::type()
             return elements[0];
         t->elements = unit.pool.list(elements);
         return t;
+    } else if (at(TokenKind::Unsafe) && ahead(1).kind == TokenKind::Less) {
+        /* unsafe<'a> T: one that is a T, whose lifetimes are not looked at */
+        advance();
+        generics();
+        t = type();
     } else if (at(TokenKind::Fn) || at(TokenKind::Unsafe) ||
                at(TokenKind::Extern)) {
         t->kind = TypeSyntax::Kind::Function;
@@ -381,7 +386,8 @@ void Parser::generic_arguments(PathSegment &s)
     s.bindings = unit.pool.list(bindings);
 }
 
-/* how many tokens behind the current one `<...>` ends, if that is next */
+/* how many tokens behind the current one `<...>` ends, if that is next; 0: it
+   is not one that a bound's name has */
 uint32_t Parser::behind_arguments() const
 {
     if (ahead(1).kind != TokenKind::Less)
@@ -400,14 +406,14 @@ uint32_t Parser::behind_arguments() const
             break;
         case TokenKind::ShiftRight:
             if (within < 2)
-                return n;
+                return 0;
             within -= 2;
             break;
         case TokenKind::End:
         case TokenKind::Semicolon:
         case TokenKind::LeftBrace:
         case TokenKind::Equal:
-            return n;
+            return 0;
         default:
             break;
         }
@@ -601,6 +607,8 @@ bool Parser::at_pattern_literal() const
 static bool begins_path(const Token &t)
 {
     switch (t.kind) {
+    case TokenKind::OpenGroup:
+        return t.fragment == Fragment::Path;
     case TokenKind::Identifier:
     case TokenKind::PathSeparator:
     case TokenKind::Less:
@@ -732,12 +740,11 @@ Pattern *Parser::pattern_path()
     auto *p = unit.pool.make<Pattern>();
     p->at = current.at;
     p->kind = Pattern::Kind::Binding;
-    p->by_reference = take(TokenKind::Ref);
+    /* (mut ref: a binding that may change, of a reference) */
     p->is_mutable = take(TokenKind::Mut);
-    if (p->by_reference) {
-        p->reference_mutable = p->is_mutable;
-        p->is_mutable = false;
-    }
+    p->by_reference = take(TokenKind::Ref);
+    if (p->by_reference)
+        p->reference_mutable = take(TokenKind::Mut);
     TokenKind after = ahead(1).kind;
     bool lone = after != TokenKind::PathSeparator &&
                 after != TokenKind::LeftParenthesis &&
@@ -802,6 +809,21 @@ bool Parser::is_after_name(uint32_t n) const
     }
 }
 
+bool matches_nothing(const Pattern &p)
+{
+    if (p.is_never || (p.element && matches_nothing(*p.element)))
+        return true;
+    bool has_one = false;
+    for (const FieldPattern &f : p.fields)
+        has_one = has_one || matches_nothing(*f.pattern);
+    if (p.alternatives.empty())
+        return has_one;
+    bool all = true;
+    for (const Pattern *alternative : p.alternatives)
+        all = all && matches_nothing(*alternative);
+    return all;
+}
+
 Pattern *Parser::pattern_alternative()
 {
     auto *p = unit.pool.make<Pattern>();
@@ -821,6 +843,8 @@ Pattern *Parser::pattern_alternative()
     } else if (at_word("_") ||
                (matching && at(TokenKind::DotDot) && !at_range_to())) {
         advance();
+    } else if (take(TokenKind::Not)) {
+        p->is_never = true;
     } else if (at_word("box") && !is_after_name(1)) {
         advance();
         p->kind = Pattern::Kind::Dereferenced;

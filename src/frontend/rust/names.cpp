@@ -480,6 +480,17 @@ void Collector::missing(const Impl &i, Name name)
                unit.length_of(name), unit.text_of(name));
 }
 
+/* whether i is for a struct or enum of its crate */
+static bool names_own_type(Unit &unit, const Impl &i)
+{
+    const TypeSyntax &t = *i.self_type;
+    if (t.kind != TypeSyntax::Kind::Path || t.path->of || t.path->as_trait)
+        return false;
+    const Resolved r =
+        unit.resolve(*t.path, t.path->segments.count, Namespace::Type, false);
+    return r.found && r.found->adt && !r.found->adt->module->in_core;
+}
+
 void Collector::impl(Impl *i)
 {
     if (!i->trait_path) {
@@ -498,6 +509,13 @@ void Collector::impl(Impl *i)
         const PathSegment &named = i->trait_path->last();
         unit.error(named.at, "E0405", "cannot find trait `%.*s`",
                    unit.length_of(named.name), unit.text_of(named.name));
+        return;
+    }
+    /* (what a crate with its own core says of the language's types, the
+       library says too) */
+    if (i->module->root()->has_own_core && i->trait->module->in_core &&
+        !names_own_type(unit, *i)) {
+        i->trait = nullptr;
         return;
     }
     i->next_of_trait = i->trait->first_impl;
@@ -718,7 +736,8 @@ void Collector::report(Import &i)
     if (imports_macro(unit, i))
         return;
     /* (one that no module here defines) */
-    for (const char *name : {"offset_of", "requires", "ensures", "iter"})
+    for (const char *name : {"offset_of", "requires", "ensures", "iter",
+                             "wrap_binder", "unwrap_binder"})
         if (unit.is_named(path.last().name, name) &&
             may_be_built_in(unit, path))
             return;
@@ -765,8 +784,14 @@ void Collector::run()
         item(a->module, a->name, a->at, Namespace::Type, a->visibility).alias =
             a;
     for (Trait *t : unit.traits) {
-        item(t->module, t->name, t->at, Namespace::Type, t->visibility).trait =
-            t;
+        Trait *&named =
+            item(t->module, t->name, t->at, Namespace::Type, t->visibility)
+                .trait;
+        named = t;
+        if (t->stands_for) {
+            named = t->stands_for;
+            continue;
+        }
         for (Function *f : t->functions)
             add_method(f);
         for (Constant *c : t->constants)
@@ -782,11 +807,21 @@ void Collector::run()
         item(c->module, c->name, c->at, Namespace::Value, c->visibility)
             .constant = c;
     }
+    uint32_t kept = 0;
+    for (Trait *t : unit.traits)
+        if (!t->stands_for)
+            unit.traits[kept++] = t;
+    unit.traits.resize(kept);
     resolve_imports();
     for (Trait *t : unit.traits)
         check_supertraits(t, 0);
     for (Impl *i : unit.impls)
         impl(i);
+    kept = 0;
+    for (Impl *i : unit.impls)
+        if (i->trait || !i->trait_path || i->module->in_core)
+            unit.impls[kept++] = i;
+    unit.impls.resize(kept);
     for (const Impl *i : unit.impls)
         check_items(i);
 }

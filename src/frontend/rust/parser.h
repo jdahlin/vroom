@@ -54,6 +54,7 @@ struct Attributes {
     bool is_left_out = false;
     /* #[macro_export], #[macro_use] */
     bool is_exported = false, keeps_macros = false;
+    bool is_built_in = false; /* a macro of the compiler's own */
     /* #[macro_use(a, b)] */
     bool names_macros = false;
     List<Name> macros;
@@ -282,7 +283,9 @@ class Parser
     void make_async(Path &p);
     void bounds(List<Path *> &out, bool &may_be_unsized);
     void where_clause(Generics &of);
-    void higher_ranked();
+    bool higher_ranked();
+    bool is_lifetime_predicate();
+    [[nodiscard]] bool at_closure_binder() const;
     void element(OwnedArray<Expression *> &items);
     void cannot_remove(Location where);
     void captured_generics();
@@ -371,6 +374,9 @@ class Parser
     void let_statement(OwnedArray<Statement> &out);
     void last_is_tail(OwnedArray<Statement> &out, Expression *&tail);
     bool is_one_primary();
+    [[nodiscard]] bool at_try_block(TokenKind behind) const;
+    Expression *endless(Location where);
+    Expression *ascribed(Expression *value, TypeSyntax *to);
 
     /* ---- macros ---- */
     uint32_t closing(uint32_t open) const;

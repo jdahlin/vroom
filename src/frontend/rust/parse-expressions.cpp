@@ -552,10 +552,15 @@ Expression *Parser::yeet()
 
 /* try { e }, as a labeled block that a `?` in it leaves:
    core::ops::Try::from_output({ e }) */
+/* `try` with what is behind it */
+bool Parser::at_try_block(TokenKind behind) const
+{
+    return scope->edition > 2015 && at_word("try") && ahead(1).kind == behind;
+}
+
 Expression *Parser::try_block()
 {
     Expression *e = make(Expression::Kind::Call, current.at);
-    advance();
     Expression *f = make(Expression::Kind::Path, e->at);
     auto maker = std::to_array<const char *>({"ops", "Try", "from_ok"});
     if (unit.has_newer_library)
@@ -578,11 +583,19 @@ Expression *Parser::try_block()
 
 Expression *Parser::path_expression()
 {
-    if (scope->edition > 2015 && at_word("try") &&
-        (ahead(1).kind == TokenKind::LeftBrace ||
-         (ahead(1).kind == TokenKind::OpenGroup &&
-          ahead(1).fragment == Fragment::Block)))
+    if (at_try_block(TokenKind::LeftBrace) ||
+        (at_try_block(TokenKind::OpenGroup) &&
+         ahead(1).fragment == Fragment::Block)) {
+        advance();
         return try_block();
+    }
+    if (at_try_block(TokenKind::Identifier) && at_word_token(1, "bikeshed")) {
+        /* try bikeshed T { } */
+        advance();
+        advance();
+        TypeSyntax *of = type();
+        return ascribed(try_block(), of);
+    }
     if (at_word("become")) {
         /* (a call whose frame takes the place of this one's) */
         Expression *leaves = make(Expression::Kind::Return, current.at);
@@ -778,6 +791,16 @@ Expression *Parser::loop_expression(const Token &label)
 }
 
 /* of: `of.match { ... }` */
+/* loop {}: what is behind a pattern that nothing matches */
+Expression *Parser::endless(Location where)
+{
+    Expression *e = make(Expression::Kind::Loop, where);
+    e->block = unit.pool.make<Block>();
+    e->block->at = where;
+    e->block->scope = scope;
+    return e;
+}
+
 Expression *Parser::match_expression(Expression *of)
 {
     Expression *e = make(Expression::Kind::Match, current.at);
@@ -801,9 +824,13 @@ Expression *Parser::match_expression(Expression *of)
             arm.guard = expression();
             arm.guard->ends_temporaries = true;
         }
-        expect(TokenKind::FatArrow);
         bool is_complete = false;
-        arm.body = statement_expression(is_complete);
+        if (!at(TokenKind::FatArrow) && matches_nothing(*arm.pattern)) {
+            arm.body = endless(arm.pattern->at);
+        } else {
+            expect(TokenKind::FatArrow);
+            arm.body = statement_expression(is_complete);
+        }
         matching = was_matching;
         if (!given.is_left_out)
             arms.append(arm);
@@ -865,7 +892,9 @@ Expression *Parser::closure()
     depth++;
     const bool is_coroutine = is_coroutine_next, had_yield = has_yield;
     is_coroutine_next = has_yield = false;
-    e->is_move = take(TokenKind::Move);
+    /* for<'a> |x: &'a u8| -> ...; `use ||`, whose captures are its own too */
+    higher_ranked();
+    e->is_move = take(TokenKind::Move) || take(TokenKind::Use);
     OwnedArray<Parameter> parameters;
     /* (`move(a)` is one to a macro only) */
     if (e->is_move && matching && at(TokenKind::LeftParenthesis)) {
@@ -971,7 +1000,7 @@ Expression *Parser::primary()
         /* (one that a constant may call) */
         const TokenKind after = ahead(1).kind;
         if (after == TokenKind::Move || after == TokenKind::Or ||
-            after == TokenKind::OrOr) {
+            after == TokenKind::OrOr || after == TokenKind::Use) {
             advance();
             return closure();
         }
@@ -985,8 +1014,11 @@ Expression *Parser::primary()
         return if_expression();
     case TokenKind::Match:
         return match_expression(nullptr);
-    case TokenKind::While:
     case TokenKind::For:
+        if (at_closure_binder())
+            return closure();
+        return loop_expression({});
+    case TokenKind::While:
     case TokenKind::Loop:
         return loop_expression({});
     case TokenKind::Lifetime: {
@@ -1002,6 +1034,7 @@ Expression *Parser::primary()
     case TokenKind::Or:
     case TokenKind::OrOr:
     case TokenKind::Move:
+    case TokenKind::Use:
         return closure();
     case TokenKind::Async:
         return coroutine_expression();
@@ -1126,6 +1159,8 @@ void Parser::let_statement(OwnedArray<Statement> &out)
     s.has_semicolon = true;
     expect(TokenKind::Semicolon);
     out.append(s);
+    if (matches_nothing(*s.pattern))
+        out.append({.value = endless(s.at), .has_semicolon = true, .at = s.at});
 }
 
 /* `{ 1 } #[cfg(...)] { 2 }`: behind what is left out, the block's end is that
@@ -1220,6 +1255,14 @@ static bool starts_with_block(TokenKind first)
     }
 }
 
+/* for<'a>, whose names are a closure's */
+bool Parser::at_closure_binder() const
+{
+    const TokenKind behind = ahead(2).kind;
+    return at(TokenKind::For) && ahead(1).kind == TokenKind::Less &&
+           (behind == TokenKind::Lifetime || behind == TokenKind::Greater);
+}
+
 /* whether the group here has no more in it than what a primary() reads */
 bool Parser::is_one_primary()
 {
@@ -1238,7 +1281,8 @@ bool Parser::is_one_primary()
    be behind it, if it is block-like */
 Expression *Parser::statement_expression(bool &is_complete)
 {
-    bool starts_block = starts_with_block(current.kind);
+    bool starts_block =
+        starts_with_block(current.kind) || at_try_block(TokenKind::LeftBrace);
     /* ($e:expr too, if a block is all it is) */
     if (at(TokenKind::OpenGroup) && (current.fragment == Fragment::Block ||
                                      current.fragment == Fragment::Expression))

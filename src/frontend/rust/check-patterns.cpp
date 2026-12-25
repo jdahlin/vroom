@@ -270,18 +270,22 @@ void Checker::check_alternatives(Pattern *p, Type *type, Binding mode)
     size_t from = scope.size();
     bool outer = in_alternative;
     size_t wanted = 0;
+    bool has_bound = false; /* an alternative that binds what the others do */
     for (uint32_t i = 0; i < p->alternatives.count; i++) {
         size_t seen = patterns.size();
-        in_alternative = outer || i > 0;
+        in_alternative = outer || has_bound;
         check_pattern(p->alternatives[i], type, mode);
         in_alternative = outer;
         size_t bound = 0;
         for (size_t k = seen; k < patterns.size(); k++)
             if (patterns[k]->kind == Pattern::Kind::Binding)
                 bound++;
-        if (!i)
+        if (matches_nothing(*p->alternatives[i]))
+            continue;
+        if (!has_bound)
             wanted = bound;
-        if (bound != wanted || (i > 0 && scope.size() - from > wanted))
+        has_bound = true;
+        if (bound != wanted || scope.size() - from > wanted)
             unit.error(p->alternatives[i]->at, "E0408",
                        "a variable is not bound in all patterns");
     }

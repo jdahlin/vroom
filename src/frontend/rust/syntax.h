@@ -305,6 +305,10 @@ struct Module {
     const MacroCrate *macro_crates = nullptr;
     bool allows_overflow = false; /* overflowing_literals, everywhere in it */
     bool no_prelude = false; /* #![no_implicit_prelude], in its modules too */
+    /* a crate with #![no_core]: it says itself what the language's items are.
+       The library is there all the same, and the crate's `#[lang]` traits are
+       names for the library's */
+    bool has_own_core = false;
     uint32_t recursion_limit = 128; /* #![recursion_limit = "128"] */
     bool is_block = false;
     const Function *function = nullptr; /* ... the body of this one */
@@ -508,6 +512,8 @@ struct Pattern {
     bool has_rest = false;          /* a `..` among the fields */
     bool excludes_last = false;     /* a..b */
     bool is_rest = false;           /* name @ .. */
+    /* Wildcard: written `!`, the pattern of what has no values */
+    bool is_never = false;
     /* what is to the left of an `=`: it looks through no reference */
     bool is_assigned = false;
     /* Dereferenced: not written (the feature deref_patterns) */
@@ -566,6 +572,9 @@ struct FieldValue {
     Location at;
     Expression *value = nullptr;
 };
+
+/* whether p has a `!` that all it matches would have a value for */
+bool matches_nothing(const Pattern &p);
 
 struct Arm {
     Pattern *pattern = nullptr;
@@ -1035,7 +1044,8 @@ struct Trait {
     List<Alias *> types;
     List<Constant *> constants;
     Impl *first_impl = nullptr;
-    bool may_overlap = false; /* #[marker]: a type may have several impls */
+    Trait *stands_for = nullptr; /* the library's (Module::has_own_core) */
+    bool may_overlap = false;    /* #[marker]: a type may have several impls */
     /* one of its impls is general (Impl::is_default) */
     bool is_specialized = false;
     Marker marker = Marker::None;

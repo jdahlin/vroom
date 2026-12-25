@@ -610,7 +610,8 @@ void Checker::check_impl(Impl &i)
     program.scope = nullptr;
     if (unit.errors == before)
         check_coherence(i);
-    if (!i.generics.empty())
+    /* (a trait of a crate's own core may ask for less than the library's) */
+    if (!i.generics.empty() || i.module->root()->has_own_core)
         return;
     const Environment of{.outer = i.trait->generics,
                          .arguments = {.items = in.trait.arguments.items + 1,
@@ -728,7 +729,7 @@ void Checker::finish_call(Expression *e)
         check_bounds(e->at, e->callee);
     /* (which of core's are not const, its version says) */
     if (e->is_in_constant && !f.is_constant && !f.module->in_core &&
-        !environment.module->in_core)
+        !f.module->root()->has_own_core && !environment.module->in_core)
         unit.error(e->at, "E0015",
                    "cannot call non-const function `%.*s` in a constant",
                    unit.length_of(f.name), unit.text_of(f.name));

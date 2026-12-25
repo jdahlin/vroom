@@ -204,6 +204,14 @@ std::string_view Unit::text_at(const Token &token) const
     return {source.text + (token.at.at - source.base), token.length};
 }
 
+Trait *Unit::lang_trait(Name name) const
+{
+    for (const LangItem &item : lang_items)
+        if (item.name == name && item.trait)
+            return item.trait;
+    return nullptr;
+}
+
 uint32_t Unit::edition_at(Location at, const Module &in) const
 {
     if (at.expansion)

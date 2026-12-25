@@ -354,6 +354,8 @@ void Parser::macro_definition(const Attributes &given)
     if (!braces)
         expect(TokenKind::Semicolon);
     m->rules = unit.pool.list(rules);
+    if (given.is_built_in)
+        return;
     textual = m;
     if (!given.is_exported)
         return;
@@ -382,7 +384,8 @@ void Parser::item_macro(Visibility visible)
     if (at(TokenKind::LeftParenthesis))
         body = closing(position) + 1;
     const uint32_t body_end = closing(body);
-    if (scope->in_core && body_end == body + 1) {
+    if ((scope->in_core || scope->root()->has_own_core) &&
+        body_end == body + 1) {
         go_to(body_end);
         advance();
         return;
@@ -1196,8 +1199,11 @@ TypeSyntax *Parser::macro_type(Path *name)
         skip_tree();
         return made;
     }
-    if (scope->in_core && unit.is_named(name->last().name, "pattern_type"))
-        return pattern_type();
+    if (unit.is_named(name->last().name, "pattern_type")) {
+        const MacroRules *own = find_macro(unit, *name, textual);
+        if (!own || own->scope->in_core)
+            return pattern_type();
+    }
     Stream outside;
     if (!enter_call(*name, outside))
         return made;

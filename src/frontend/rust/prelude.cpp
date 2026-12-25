@@ -2178,6 +2178,7 @@ pub mod option;
 pub mod panic;
 pub mod panicking;
 pub mod pat;
+pub mod unsafe_binder;
 pub mod pin;
 pub mod primitive;
 pub mod random;

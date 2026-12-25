@@ -542,7 +542,7 @@ void Parser::attribute(Attributes &given)
     if (unit.is_named(name, "derive") || unit.is_named(name, "derive_const") ||
         (scope->in_core && unit.is_named(name, "derive_const"))) {
         derive_list(given);
-    } else if (scope->in_core &&
+    } else if ((scope->in_core || scope->root()->has_own_core) &&
                (unit.is_named(name, "lang") ||
                 unit.is_named(name, "rustc_diagnostic_item"))) {
         expect(TokenKind::Equal);
@@ -594,6 +594,9 @@ void Parser::attribute(Attributes &given)
         given.is_allocator = true;
     } else if (unit.is_named(name, "rustc_main")) {
         given.is_main = true;
+    } else if (unit.is_named(name, "no_core") && !scope->in_core) {
+        scope->root()->has_own_core = true;
+        given.no_prelude = true;
     } else if (unit.is_named(name, "no_implicit_prelude")) {
         given.no_prelude = true;
     } else if (unit.is_named(name, "rustc_deprecated_safe_2024")) {
@@ -603,6 +606,9 @@ void Parser::attribute(Attributes &given)
         given.may_overlap = true;
     } else if (unit.is_named(name, "default")) {
         given.is_default = true;
+    } else if (unit.is_named(name, "rustc_builtin_macro") && !scope->in_core) {
+        given.is_built_in = true;
+        skip_attribute_arguments();
     } else if (unit.is_named(name, "rustc_intrinsic")) {
         given.is_intrinsic = true;
     } else if (unit.is_named(name, "allow") || unit.is_named(name, "warn")) {
@@ -740,7 +746,8 @@ void Parser::attribute(Attributes &given)
             given.is_promotable || unit.is_named(name, "rustc_promotable");
         is_coroutine_next =
             is_coroutine_next || unit.is_named(name, "coroutine");
-        if (!is_hint(unit, name, scope->in_core) && !given.unknown) {
+        const bool in_core = scope->in_core || scope->root()->has_own_core;
+        if (!is_hint(unit, name, in_core) && !given.unknown) {
             given.unknown = name;
             given.unknown_at = where;
         }
@@ -870,7 +877,8 @@ static bool target_has(const Unit &unit, Name name, std::string_view value,
     if (unit.is_named(name, "target_feature")) {
         if (arch == "aarch64")
             return value == "neon";
-        return value == "fxsr" || value == "sse" || value == "sse2";
+        return value == "fxsr" || value == "sse" || value == "sse2" ||
+               value == "x87";
     }
     if (unit.is_msvc)
         env = "msvc";
@@ -1176,16 +1184,12 @@ Visibility Parser::visibility()
 /* ---- generics ---- */
 
 /* for<'a, 'b> */
-void Parser::higher_ranked()
+bool Parser::higher_ranked()
 {
     if (!at(TokenKind::For))
-        return;
+        return false;
     advance();
-    expect(TokenKind::Less);
-    while (take(TokenKind::Lifetime))
-        take(TokenKind::Comma);
-    if (!take_greater())
-        fail(">");
+    return !generics().empty();
 }
 
 /* `use<'a, T>` among the bounds of an `impl A`, which has all of them here */
@@ -1275,12 +1279,13 @@ void Parser::bounds(List<Path *> &out, bool &may_be_unsized)
             continue;
         }
         bool is_wrapped = take(TokenKind::LeftParenthesis);
-        higher_ranked();
+        const bool is_of_types = higher_ranked();
         constant_bound();
         /* (negative_bounds: what must not be there is not looked for) */
         const bool is_negative = take(TokenKind::Not);
         Path *bound = path(false);
-        if (is_negative)
+        /* (non_lifetime_binders: nor what holds for every type) */
+        if (is_negative || is_of_types)
             bound = nullptr;
         if (is_async_bound && bound && !failed)
             make_async(*bound);
@@ -1377,6 +1382,16 @@ Generics Parser::generics()
     return made;
 }
 
+/* whether what is behind the attributes here is a lifetime */
+bool Parser::is_lifetime_predicate()
+{
+    const Stream before = here();
+    attributes();
+    const bool is_one = at(TokenKind::Lifetime);
+    go_back(before);
+    return is_one;
+}
+
 /* where T: A, Vec<T>: B, ...: the bounds added to T's, or of a type */
 void Parser::where_clause(Generics &of)
 {
@@ -1389,7 +1404,10 @@ void Parser::where_clause(Generics &of)
            !at(TokenKind::Equal) &&
            (!at(TokenKind::OpenGroup) || current.fragment != Fragment::Block) &&
            !at(TokenKind::End)) {
-        if (take(TokenKind::Lifetime)) {
+        if ((at(TokenKind::Hash) || at(TokenKind::Lifetime)) &&
+            is_lifetime_predicate()) {
+            attributes();
+            advance();
             expect(TokenKind::Colon);
             while (take(TokenKind::Lifetime))
                 take(TokenKind::Plus);
@@ -1397,7 +1415,16 @@ void Parser::where_clause(Generics &of)
                 break;
             continue;
         }
-        higher_ranked();
+        const bool is_left_out = attributes().is_left_out;
+        if (higher_ranked() || is_left_out) {
+            OwnedArray<Predicate> unused;
+            TypeSyntax *subject = type();
+            expect(TokenKind::Colon);
+            predicate_of(subject, unused);
+            if (!take(TokenKind::Comma))
+                break;
+            continue;
+        }
         Generic *named = nullptr;
         if (at(TokenKind::Identifier) && ahead(1).kind == TokenKind::Colon)
             for (Generic &g : of)
@@ -1496,11 +1523,11 @@ void Parser::function_parameters(Function *f)
             expect(TokenKind::Comma);
     }
     while (!at(TokenKind::RightParenthesis) && !at(TokenKind::End)) {
+        const bool is_left_out = attributes().is_left_out;
         if (take(TokenKind::DotDotDot)) {
-            f->is_variadic = true;
+            f->is_variadic = !is_left_out;
             break;
         }
-        const bool is_left_out = attributes().is_left_out;
         Parameter p;
         if (is_of_trait && !at_named_parameter()) {
             p.pattern = unit.pool.make<Pattern>();
@@ -1508,6 +1535,11 @@ void Parser::function_parameters(Function *f)
         } else {
             p.pattern = pattern();
             expect(TokenKind::Colon);
+        }
+        if (take(TokenKind::DotDotDot)) {
+            f->is_variadic = true;
+            take(TokenKind::Comma);
+            break;
         }
         p.type = type();
         if (!is_left_out)
@@ -1622,7 +1654,7 @@ void Parser::value_of(Constant *c)
     const uint32_t from = position;
     bool calls = false;
     while (!at(TokenKind::Semicolon) && !at(TokenKind::End) &&
-           (!c->is_block || position == from)) {
+           !at(TokenKind::Where) && (!c->is_block || position == from)) {
         const uint32_t before = position;
         skip_tree();
         for (uint32_t i = before; i + 1 < position; i++)
@@ -1870,7 +1902,7 @@ void Parser::structure(Visibility visible, const Attributes &given,
     }
     a->variants = unit.pool.list(&v, 1);
     unit.adts.append(a);
-    if (given.lang)
+    if (given.lang && !scope->root()->has_own_core)
         unit.lang_items.append({.name = given.lang, .adt = a});
     written_derives(*a, given.derives, generics_written);
 }
@@ -1914,7 +1946,7 @@ void Parser::enumeration(Visibility visible, const Attributes &given)
     expect(TokenKind::RightBrace);
     a->variants = unit.pool.list(variants);
     unit.adts.append(a);
-    if (given.lang)
+    if (given.lang && !scope->root()->has_own_core)
         unit.lang_items.append({.name = given.lang, .adt = a});
     written_derives(*a, given.derives, generics_written);
 }
@@ -2405,10 +2437,12 @@ Constant *Parser::associated_constant(Function *f)
         f->body->scope = scope;
         value_of(c);
         f->body->tail = c->value;
+        where_clause(f->generics);
     } else if (f->impl) {
         unit.error(c->at, nullptr,
                    "associated constant in `impl` without body");
     }
+    where_clause(f->generics);
     expect(TokenKind::Semicolon);
     return c;
 }
@@ -2505,7 +2539,9 @@ void Parser::trait(Visibility visible, const Attributes &given)
     t->constants = unit.pool.list(members.constants);
     t->may_overlap = given.may_overlap;
     unit.traits.append(t);
-    if (given.lang)
+    if (given.lang && scope->root()->has_own_core)
+        t->stands_for = unit.lang_trait(given.lang);
+    else if (given.lang)
         unit.lang_items.append({.name = given.lang, .trait = t});
 }
 
@@ -2555,6 +2591,8 @@ void Parser::trait_members(Trait *t, Members &out)
             end_item(start);
             continue;
         }
+        if (at(TokenKind::Type) && ahead(1).kind == TokenKind::Const)
+            advance(); /* type const N: usize; */
         if (take(TokenKind::Type)) {
             Alias *a = associated_alias(true);
             if (!end_item(start))
@@ -2687,6 +2725,8 @@ void Parser::implementation_members(Impl *i, Members &out)
         /* (a trait's: as visible as it) */
         if (i->trait_path)
             visible = {};
+        if (at(TokenKind::Type) && ahead(1).kind == TokenKind::Const)
+            advance(); /* type const N: usize; */
         if (take(TokenKind::Type)) {
             Alias *a = associated_alias(false);
             if (end_item(start))
@@ -2968,7 +3008,7 @@ void Parser::known_item(const Attributes &given)
         if (given.lang && (unit.is_named(given.lang, "drop_in_place") ||
                            unit.is_named(given.lang, "drop_glue")))
             f->intrinsic = Intrinsic::DropInPlace;
-        if (given.lang)
+        if (given.lang && !scope->root()->has_own_core)
             unit.lang_items.append({.name = given.lang, .function = f});
         /* (one in a function's body is not run: nothing names it) */
         if (given.is_test && scope->nearest() == scope) {
@@ -3004,6 +3044,10 @@ void Parser::known_item(const Attributes &given)
         return;
     case TokenKind::Type:
         advance();
+        if (take(TokenKind::Const)) { /* type const N: usize = 3; */
+            constant(visible, given);
+            return;
+        }
         unit.aliases.append(alias(false, visible));
         if (at(TokenKind::Where))
             unit.error(current.at, nullptr,
@@ -3150,6 +3194,18 @@ void Parser::function_body(Block &into, const Function *function,
     into.refused = refused;
     if (contract)
         contract_body(into, *contract);
+    bool is_never = false;
+    if (function)
+        for (const Parameter &p : function->parameters)
+            is_never = is_never || matches_nothing(*p.pattern);
+    if (is_never) {
+        OwnedArray<Statement> statements;
+        statements.append(
+            {.value = endless(into.at), .has_semicolon = true, .at = into.at});
+        for (const Statement &s : into.statements)
+            statements.append(s);
+        into.statements = unit.pool.list(statements);
+    }
     if (function && function->coroutine != Coroutine::None)
         coroutine_body(into, *function);
 }
@@ -3170,7 +3226,7 @@ void Parser::constant_value(Constant &of)
     }
     if (of.function)
         of.function->body->tail = of.value;
-    if (!of.is_block && !at(TokenKind::Semicolon))
+    if (!of.is_block && !at(TokenKind::Semicolon) && !at(TokenKind::Where))
         expect(TokenKind::Semicolon);
 }
 

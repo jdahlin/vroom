@@ -21,6 +21,7 @@ macro_rules! is_x86_feature_detected {
     ("sse") => { true };
     ("sse2") => { true };
     ("fxsr") => { true };
+    ("x87") => { true };
     ("popcnt") => { $crate::arch::x86_64::__has(2) };
     ("sse3") => { $crate::arch::x86_64::__has(5) };
     ("ssse3") => { $crate::arch::x86_64::__has(6) };
