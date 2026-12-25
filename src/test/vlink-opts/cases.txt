@@ -81,6 +81,8 @@ help|ver|--help
 ifunc-with-script|err|-T ../rt/link.ld ifunc-x64.o
 static-shared-object|imgmsg|-static a.o x.o shared.so
 Bstatic-shared-object|imgmsg|a.o x.o -Bstatic shared.so -Bdynamic
+sysroot-script|img|--sysroot=sysroot a.o sysroot/lib/libscript.so
+sysroot-script-library|img|--sysroot=sysroot -Lsysroot/lib a.o -lscript
 add-section|add|--add-section .added=outer.rsp --add-section .added2=inner.rsp
 add-section-stripped|add|-S --add-section .added=outer.rsp
 add-section-replaced|add|--remove-section .added --add-section .added=inner.rsp

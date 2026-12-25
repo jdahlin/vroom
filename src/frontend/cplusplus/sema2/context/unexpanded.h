@@ -14,6 +14,10 @@ namespace cplusplus::sema2
 struct UnexpandedPack {
     Optional<TemplateParameterPosition> parameter;
     Optional<Declaration> variable;
+    /* the type or the value that names it (none: a template
+       template-parameter's, a function parameter pack) */
+    Optional<Type> type = none_value;
+    Optional<Expression> value = none_value;
 };
 
 /* those found by a walk; with `every`, instead each template parameter

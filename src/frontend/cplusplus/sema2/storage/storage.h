@@ -381,8 +381,10 @@ struct Storage {
         struct Called {
             DeclarationIndex function;
             Run<ExpressionIndex> arguments;
-            /* a Construct's or an Aggregate's written T{...}: one more
-               than its clauses (0: written otherwise) */
+            /* how a Construct or an Aggregate was written: T{...}, T(...),
+               (T)e or static_cast<T>(e) (Implicit: not known), and the
+               clauses or arguments written */
+            WrittenCast written = WrittenCast::Implicit;
             uint8_t clauses = 0;
         };
         /* IndirectCall: the function pointer and the arguments */

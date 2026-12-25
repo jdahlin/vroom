@@ -569,6 +569,8 @@ class DeclaredNames
             dst.searched_with.clone_from(src.searched_with);
             dst.complete = src.complete;
             dst.unnamed = src.unnamed;
+            dst.specializations.clone_from(src.specializations);
+            dst.inline_namespace = src.inline_namespace;
             dst.dependent_base = src.dependent_base;
             dst.unknown_base = src.unknown_base;
         });

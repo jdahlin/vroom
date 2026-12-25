@@ -538,18 +538,66 @@ bool AssemblyLowering::register_operand(Operand &made)
     return !lowering.failed;
 }
 
+/* the template prints the operand: %N, %[name], each with a modifier letter
+   or without */
+bool AssemblyLowering::is_printed(uint32_t operand) const
+{
+    const Context &context = lowering.context;
+    OwnedBuffer pool;
+    context.characters(assembly.form().text, pool.get());
+    CheckedSpan<const char> text(pool.data(), pool.size());
+    Name name(0);
+    uint32_t next = 0;
+    for (AssemblyPart part : assembly.parts())
+        if (part.operand && next++ == operand)
+            name = part.name;
+    for (size_t i = 0; i + 1 < text.size(); i++) {
+        if (text[i] != '%')
+            continue;
+        i++;
+        if (i + 1 < text.size() && ((text[i] >= 'a' && text[i] <= 'z') ||
+                                    (text[i] >= 'A' && text[i] <= 'Z')))
+            i++;
+        uint32_t number = 0;
+        size_t first = i;
+        while (i < text.size() && text[i] >= '0' && text[i] <= '9')
+            number = number * 10 + static_cast<uint32_t>(text[i++] - '0');
+        if (i != first) {
+            i--;
+            if (number == operand)
+                return true;
+            continue;
+        }
+        if (text[i] != '[' || name == Name(0))
+            continue;
+        size_t length = 0;
+        const char *spelled = context.spelling(name, &length);
+        if (i + 1 + length < text.size() && text[i + 1 + length] == ']' &&
+            !memcmp(&text[i + 1], spelled, length))
+            return true;
+    }
+    return false;
+}
+
 /* a narrower integer input is extended to its output's width, with zeros,
-   a signed one's too ([impl.clang]) */
+   a signed one's too; of a wider one, the output is the low part of its
+   register, which the template cannot name then ([impl.clang]) */
 bool AssemblyLowering::matching_value(Operand &made)
 {
-    const Operand &out = operands[*made.tied];
+    Operand &out = operands[*made.tied];
     if (out.type == made.type)
         return true;
     if (out.whole || made.whole || codegen::gen::scalar_is_float(made.scalar) ||
-        codegen::gen::scalar_is_float(out.scalar) ||
-        codegen::gen::scalar_size(made.scalar) >
-            codegen::gen::scalar_size(out.scalar))
+        codegen::gen::scalar_is_float(out.scalar))
         return refuse("a matching asm operand of another type");
+    if (codegen::gen::scalar_size(made.scalar) >
+        codegen::gen::scalar_size(out.scalar)) {
+        if (label_count || is_printed(*made.tied))
+            return refuse("an asm input wider than the output it matches");
+        out.type = made.type;
+        out.in_register = made.scalar;
+        return true;
+    }
     Scalar from = made.scalar;
     if (codegen::gen::scalar_is_signed(from))
         from = *integer_of_size(codegen::gen::scalar_size(from));
@@ -714,6 +762,8 @@ void AssemblyLowering::write_results(Value made)
         Value value = made;
         if (result_type == vir::Type::Multi)
             value = b.asm_result(made, o.type, values.size());
+        if (o.in_register)
+            value = b.convert(value, *o.in_register, o.scalar);
         values.append(value);
     }
     uint32_t next = 0;

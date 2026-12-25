@@ -11,6 +11,7 @@
  */
 #include "unexpanded-packs.h"
 #include "../basic/name-lookup.h"
+#include "../class/access.h"
 #include "../declaration/declarations.h"
 #include "specializations.h"
 #include "template-arguments.h"
@@ -765,6 +766,8 @@ TemplateRules::partial_matches(Template of, Template partial,
         *partial.partial_of()->as_dependent_specialization();
     Specialization pattern = context.specialization(written);
     Restore<uint16_t> of_partial(depth, partial.depth());
+    /* ([temp.deduct]/8: access is part of the answer) */
+    ImmediateAccess immediate(context);
     ScratchFrame<Deduced> found(context.scratch);
     for (uint32_t i = 0; i < partial.parameter_count(); i++)
         found.append({});

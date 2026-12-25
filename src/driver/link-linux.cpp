@@ -286,6 +286,8 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
     line[nl++] = const_cast<char *>("relro");
     line[nl++] = const_cast<char *>("--hash-style=gnu");
     line[nl++] = const_cast<char *>("--build-id");
+    if (*sysroot)
+        line[nl++] = own("--sysroot=%s", sysroot);
     line[nl++] = const_cast<char *>("--eh-frame-hdr");
     line[nl++] = const_cast<char *>("-m");
     line[nl++] = const_cast<char *>("elf_x86_64");
@@ -337,6 +339,8 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
     }
     if (gcc[0])
         line[nl++] = own("-L%s", gcc.data());
+    /* (a root whose /lib is not /usr/lib: Debian's libgcc_s.so.1) */
+    line[nl++] = own("-L%s/lib/x86_64-linux-gnu", sysroot);
     if (libc[0])
         line[nl++] = own("-L%s", libc.data());
     line[nl++] = own("-L%s/lib", sysroot);

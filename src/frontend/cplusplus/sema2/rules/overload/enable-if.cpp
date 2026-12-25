@@ -71,6 +71,7 @@ Analysed<EnableIf> EnableIfRules::condition(SyntaxElement arguments,
     }
     Location at = context.location(items[0]);
     ExpressionRules expressions(context);
+    Restore<bool> as_written(context.nesting.condition, !diagnosing);
     auto written = expressions.expression(items[0]);
     if (!written)
         return written.failure();

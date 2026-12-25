@@ -575,6 +575,10 @@ Evaluated Evaluator::builtin_call(Expression call, BuiltinId builtin)
     /* __builtin_expect's value is its first argument, both evaluated */
     case BuiltinId::Expect: {
         Expression::Arguments arguments = call.arguments();
+        /* [impl.clang]: __builtin_unpredictable and
+           __builtin_extract_return_addr are none of a constant expression */
+        if (arguments.size() == 1)
+            return violated(Violation::NonConstexprCall, call, call.called());
         auto next = arguments.begin();
         Evaluated first = prvalue(*next);
         if (!first)

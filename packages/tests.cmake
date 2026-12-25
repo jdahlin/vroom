@@ -26,12 +26,14 @@ if(VCPKG AND NOT MSVC)
   endfunction()
 
   # the installs: the libraries first (the programs of the next ports link them), then the
-  # projects; nlohmann-json-tests, openttd, postgresql, skia and v8 test inside their install (the port runs the project's
-  # tests / `openttd -h` / `make check-world` / `dm` / `d8 -e`)
+  # projects; nlohmann-json-tests, openttd, postgresql, skia, v8, webkit-jsc and webkit-wpe test inside their install (the port runs the project's
+  # tests / `openttd -h` / `make check-world` / `dm` / `d8 -e` / `jsc -e` / a page in a headless view)
   set(libraries zlib liblzma libpng lzo sqlite3)
-  foreach(port ${libraries} stockfish nlohmann-json-tests openttd postgresql skia v8)
+  foreach(port ${libraries} stockfish nlohmann-json-tests openttd postgresql skia v8 webkit-jsc webkit-wpe)
     package_install(${port} ${port} ${pkg_arch}-linux-vcc)
   endforeach()
+  # (2,900 files, 20 minutes on six processors, and its libraries)
+  vcc_test_properties(packages.webkit-wpe.${pkg_arch}-linux-vcc PROPERTIES TIMEOUT 7200)
   # the ffmpeg program is a feature (the default ones are the libraries)
   package_install(ffmpeg "ffmpeg[ffmpeg]" ${pkg_arch}-linux-vcc)
   vcc_test_properties(packages.libpng.${pkg_arch}-linux-vcc packages.openttd.${pkg_arch}-linux-vcc

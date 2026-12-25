@@ -1075,6 +1075,7 @@ TemplateRules::substituted_list(Substitution &substitution, EnableIfIndex first,
                 asked.parameters = context.scope().index();
             }
             Expression written = context.expression(asked.condition);
+            Restore<bool> as_written(context.nesting.condition, true);
             auto value = substitution.expression(written);
             if (!value)
                 return value.failure();
@@ -1849,6 +1850,7 @@ Checked TemplateRules::instantiate_friends(Substitution &substitution,
                                            Class pattern, Class made,
                                            Friends which)
 {
+    Restore<bool> empty(substitution.empty_arrays, true);
     /* (each friend's errors are its own) */
     Failures failed;
     /* (the last one written is the first of the list) */
@@ -2303,6 +2305,8 @@ Checked TemplateRules::instantiate_members(Substitution &substitution,
                                            Class pattern, Class made)
 {
     EnteredScope body(context, made.members());
+    /* (its members' declared types, a function's parameters too) */
+    Restore<bool> empty(substitution.empty_arrays, true);
     ClosureIndex closures = context.next_closure();
     /* (each member is instantiated, after a failure too: one not made
        is refused by name, and its class may lack it) */
@@ -2316,7 +2320,7 @@ Checked TemplateRules::instantiate_members(Substitution &substitution,
         if (auto f = member.as_function();
             f && (f->inherited_from() || f->is_implicit()))
             continue;
-        Restore<bool> hard(substitution.diagnoses_access, true);
+        Restore<bool> hard(substitution.diagnoses_failures, true);
         Restore<Location> of_member(substitution.point, member.where());
         failed.add(instantiate_using_enums(pattern, previous, member.where()));
         previous = member.where();
@@ -3067,7 +3071,6 @@ Checked TemplateRules::instantiate_data_member(Substitution &substitution,
 {
     Declaration member = pattern;
     Location at = member.where();
-    Restore<bool> empty(substitution.empty_arrays, true);
     AliasAlignment named;
     auto type_substituted = substitution.type_keeping(pattern.type(), named);
     if (!type_substituted)

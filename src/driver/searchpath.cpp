@@ -24,40 +24,43 @@
 namespace driver
 {
 
-/* clang++'s libstdc++ headers on a hosted Linux: the GCC installation /usr/lib/gcc/TRIPLE/N (the highest N
+/* clang++'s libstdc++ headers on a hosted Linux: the GCC installation SYSROOT/usr/lib/gcc/TRIPLE/N (the highest N
    whose include/c++/N exists), its headers at ../../../../include/c++/N, the multiarch ones at
    ../../../../include/TRIPLE/c++/N and backward/, each spelled as clang prints it (-v, -H) and only if present */
 struct LibstdcxxDirectories {
-    std::array<std::array<char, 160>, 4> path;
+    std::array<std::array<char, 4200>, 4> path;
     size_t count;
 };
 
-/* the highest GCC version N of TRIPLE whose /usr/lib/gcc/TRIPLE/N and /usr/include/c++/N exist: fills found */
-static bool libstdcxx_for_triple(const char *triple,
+/* the highest GCC version N of TRIPLE whose /usr/lib/gcc/TRIPLE/N and /usr/include/c++/N exist below sysroot
+   (empty: the host's): fills found */
+static bool libstdcxx_for_triple(const char *sysroot, const char *triple,
                                  LibstdcxxDirectories &found)
 {
     for (int version = 30; version >= 4; version--) {
-        std::array<char, 96> gcc{};
-        std::array<char, 160> probe{};
+        std::array<char, 4096> gcc{};
+        std::array<char, 4200> probe{};
 
-        snprintf(gcc.data(), gcc.size(), "/usr/lib/gcc/%s/%d", triple, version);
-        snprintf(probe.data(), probe.size(), "/usr/include/c++/%d", version);
+        snprintf(gcc.data(), gcc.size(), "%s/usr/lib/gcc/%s/%d", sysroot,
+                 triple, version);
+        snprintf(probe.data(), probe.size(), "%s/usr/include/c++/%d", sysroot,
+                 version);
         if (port::path_access(gcc.data(), port::ACCESS_EXISTS) ||
             port::path_access(probe.data(), port::ACCESS_EXISTS))
             continue;
         snprintf(found.path[0].data(), found.path[0].size(),
                  "%s/../../../../include/c++/%d", gcc.data(), version);
         found.count = 1;
-        snprintf(probe.data(), probe.size(), "/usr/include/c++/%d/%s", version,
-                 triple);
+        snprintf(probe.data(), probe.size(), "%s/usr/include/c++/%d/%s",
+                 sysroot, version, triple);
         if (!port::path_access(probe.data(), port::ACCESS_EXISTS)) {
             snprintf(found.path[found.count].data(), found.path[0].size(),
                      "%s/../../../../include/c++/%d/%s", gcc.data(), version,
                      triple);
             found.count++;
         }
-        snprintf(probe.data(), probe.size(), "/usr/include/%s/c++/%d", triple,
-                 version);
+        snprintf(probe.data(), probe.size(), "%s/usr/include/%s/c++/%d",
+                 sysroot, triple, version);
         if (!port::path_access(probe.data(), port::ACCESS_EXISTS)) {
             snprintf(found.path[found.count].data(), found.path[0].size(),
                      "%s/../../../../include/%s/c++/%d", gcc.data(), triple,
@@ -72,7 +75,8 @@ static bool libstdcxx_for_triple(const char *triple,
     return false;
 }
 
-[[maybe_unused]] static LibstdcxxDirectories libstdcxx_directories(bool x64)
+[[maybe_unused]] static LibstdcxxDirectories
+libstdcxx_directories(const char *sysroot, bool x64)
 {
     static constexpr std::array<const char *, 3> x64_triples{
         "x86_64-linux-gnu", "x86_64-pc-linux-gnu", "x86_64-redhat-linux"};
@@ -82,12 +86,12 @@ static bool libstdcxx_for_triple(const char *triple,
 
     if (x64) {
         for (const char *triple : x64_triples)
-            if (libstdcxx_for_triple(triple, found))
+            if (libstdcxx_for_triple(sysroot, triple, found))
                 return found;
         return found;
     }
     for (const char *triple : a64_triples)
-        if (libstdcxx_for_triple(triple, found))
+        if (libstdcxx_for_triple(sysroot, triple, found))
             return found;
     return found;
 }
@@ -322,6 +326,11 @@ VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
 #ifdef VCC_RESDIR
     /* hosted Linux: clang's resource headers, then glibc's (multiarch first) */
     else if (job->hosted && !job->darwin && !job->no_standard_includes) {
+        auto *system = job->sysroot_directories;
+        const char *sysroot = "";
+
+        if (job->sysroot)
+            sysroot = job->sysroot;
         if (job->cxx && job->cxx_libcxx && !job->no_standard_cxx_includes) {
             /* clang++ -stdlib=libc++: <llvm>/bin/../include/c++/v1 first, spelled as clang does */
             static thread_local char cxxdir[512];
@@ -336,17 +345,23 @@ VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
             /* clang++'s default, libstdc++: the GCC installation's headers, before the resource directory */
             static thread_local LibstdcxxDirectories gnu;
 
-            gnu = libstdcxx_directories(job->target_x64);
+            gnu = libstdcxx_directories(sysroot, job->target_x64);
             for (size_t k = 0; k < gnu.count; k++)
                 ADD(gnu.path[k].data());
         }
         ADD(VCC_RESDIR);
-        ADD("/usr/local/include");
+        snprintf(system[0], sizeof(system[0]), "%s/usr/local/include", sysroot);
+        ADD(system[0]);
         job->pp_options.xc0 =
             job->search_count; /* clang: extern "C" system directories (" 3 4" in line markers) */
-        ADD(job->target_x64 ? "/usr/include/x86_64-linux-gnu"
-                            : "/usr/include/aarch64-linux-gnu");
-        ADD("/usr/include");
+        const char *multiarch = "aarch64-linux-gnu";
+        if (job->target_x64)
+            multiarch = "x86_64-linux-gnu";
+        snprintf(system[1], sizeof(system[1]), "%s/usr/include/%s", sysroot,
+                 multiarch);
+        ADD(system[1]);
+        snprintf(system[2], sizeof(system[2]), "%s/usr/include", sysroot);
+        ADD(system[2]);
         job->pp_options.xc1 = job->search_count;
     }
 #endif

@@ -42,6 +42,8 @@ class AssemblyLowering
         uint32_t bits = 0;
         /* a matching constraint's output */
         Optional<uint32_t> tied = none_value;
+        /* an output's register, where a wider input matches it */
+        Optional<codegen::gen::Scalar> in_register = none_value;
         codegen::gen::Value value;
         /* an immediate, as the text has it */
         int64_t printed = 0;
@@ -90,6 +92,7 @@ class AssemblyLowering
     bool vector_operand(Operand &made);
     codegen::gen::Value read_place(const Operand &o);
     codegen::gen::Value slot_value(const Operand &o);
+    bool is_printed(uint32_t operand) const;
     bool matching_value(Operand &made);
     bool output_slots();
     void add_word(uint32_t operand, uint32_t reg, Kind kind, uint32_t bits);
