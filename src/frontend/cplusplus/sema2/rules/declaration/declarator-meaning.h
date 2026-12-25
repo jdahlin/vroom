@@ -36,6 +36,12 @@ struct DeclaratorPlace {
     /* a parameter's: what its attributes, those of its ptr-operators too,
        ask */
     Optional<AttributeEffects &> parameter;
+    /* [dcl.fct]/13: the decl-specifier-seq its type is made of, which defines
+       no type when it declares a function */
+    SyntaxElement specifiers;
+    /* [temp.param]/6.4: a template-parameter's, whose trailing return types
+       may contain a placeholder too */
+    bool trailing_placeholder = false;
 };
 
 /* [dcl.meaning]: what a declarator declares, so far a name or "D1 ( )", a

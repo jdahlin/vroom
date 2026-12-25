@@ -219,7 +219,8 @@ class DeclarationRules
         AliasAlignment alias;
     };
     Checked named_type(SyntaxElement specifiers, SyntaxElement abstract,
-                       Optional<DeclSpecifiers &> allowed, NamedType &named);
+                       Optional<DeclSpecifiers &> allowed, NamedType &named,
+                       const char *without_placeholder = "here");
     Checked aligned_elements(SyntaxElement at, Type specified, Type declared,
                              AliasAlignment alias);
     /* ... of an array of `element` */
@@ -240,7 +241,8 @@ class DeclarationRules
        [expr.type.conv]) */
     Analysed<Type>
     simple_type_specifier(SyntaxElement written,
-                          Optional<AliasAlignment &> alias = none_value);
+                          Optional<AliasAlignment &> alias = none_value,
+                          bool deduces = false);
     /* [ext:clang_atomic]: _Atomic(`value`), or its error at `written` */
     Analysed<Type> atomic_type(SyntaxElement written, Type value);
     Analysed<FunctionParameters> parameter_clause(SyntaxRef written,
@@ -320,16 +322,14 @@ class DeclarationRules
     Analysed<Type>
     decl_specifier_seq(SyntaxRef written, bool declarators = true,
                        Optional<DeclSpecifiers &> specifiers = none_value,
-                       Optional<AliasAlignment &> alias = none_value,
-                       Optional<AttributeEffects &> parameter = none_value);
+                       SpecifiersPlace place = {});
     /* [dcl.spec]: what the decl-specifiers of one sequence read so far
        say */
     struct SpecifiersSoFar {
         SyntaxRef written;
         bool declarators = false;
         Optional<DeclSpecifiers &> specifiers;
-        /* a parameter's: what GNU's attributes among them ask */
-        Optional<AttributeEffects &> parameter;
+        SpecifiersPlace place;
         Nullability nullability;
         /* a typedef-name's alignment, where another than its type's */
         AliasAlignment alias;
@@ -384,12 +384,12 @@ class DeclarationRules
     Analysed<Type> bit_int_specifier(ClangBitIntTypeSpecifier written,
                                      bool is_unsigned);
     Analysed<Type> atomic_qualified(SyntaxElement written, Type type);
-    /* [dcl.type.class.deduct]/1: where the template-name of a class template
-       is a placeholder for a class deduced */
-    bool deduces_class = false;
-    Analysed<Type> template_as_type(SyntaxElement identifier, Template of);
+    /* (`deduces`, [dcl.type.class.deduct]/1: where the template-name of a
+       class template is a placeholder for a class deduced) */
+    Analysed<Type> template_as_type(SyntaxElement identifier, Template of,
+                                    bool deduces);
     Analysed<Type> found_type(SyntaxElement identifier, Declaration found,
-                              Optional<AliasAlignment &> alias);
+                              Optional<AliasAlignment &> alias, bool deduces);
     /* [dcl.type.class.deduct]/2: "The placeholder is replaced by the return
        type of the function selected"; no type is made of it (clang's words
        for `what`) */
@@ -414,10 +414,9 @@ class DeclarationRules
     Analysed<DeclaratorMeaning> declarator(SyntaxElement written,
                                            Type specified,
                                            DeclaratorPlace place = {});
-    Analysed<DeclaratorMeaning>
-    parameter_declarator(SyntaxElement written, Type specified,
-                         bool immediate = false,
-                         Optional<AttributeEffects &> parameter = none_value);
+    Analysed<DeclaratorMeaning> parameter_declarator(SyntaxElement written,
+                                                     Type specified,
+                                                     DeclaratorPlace place);
     /* `declared`: takes what an attribute of the ptr-operator asks of the
        function declared */
     Analysed<Type>
@@ -461,16 +460,10 @@ class DeclarationRules
                                      DeclaratorPlace place);
     Analysed<Type> trailing_type_id(SyntaxRef written,
                                     TrailingAbstractDeclarator abstract);
-    Analysed<Type>
-    trailing_type(Type specified, TrailingAbstractDeclarator abstract,
-                  Optional<AttributeEffects &> parameter = none_value);
-    Failed placeholder_misplaced(SyntaxElement at, const char *word);
-    /* [dcl.spec.auto]/6: what is analysed, where a placeholder is not
-       allowed, in clang's words */
-    const char *placeholder_place = "here";
-    /* [temp.param]/6.4: a template-parameter's type, whose trailing return
-       types may contain a placeholder too */
-    bool trailing_placeholder = false;
+    Analysed<Type> trailing_type(Type specified,
+                                 TrailingAbstractDeclarator abstract,
+                                 DeclaratorPlace place = {});
+
     /* [dcl.spec.auto]/7: a declarator beside others */
     Checked alone_in_group(const DeclSpecifiers &specifiers,
                            const ScratchFrame<SyntaxElement> &declarators);
@@ -483,13 +476,7 @@ class DeclarationRules
     /* (`prototype`: in a function's) */
     Checked defines_no_type(SyntaxElement written, const char *where,
                             bool prototype = false);
-    /* the decl-specifier-seq analysed last, and its type: that of the
-       declarators whose types are made of it */
-    SyntaxElement specifiers_written;
-    Optional<Type> specifiers_type;
-    /* [dcl.fct]/13: "Types shall not be defined in return or parameter
-       types." */
-    Checked result_defines_no_type(Type returned);
+
     /* P0847R7 (C++23): the `this` at `at` of a parameter `written` after
        those of `before`; ... the member function it declares */
     Checked explicit_object_parameter(SyntaxElement at,
@@ -572,9 +559,10 @@ class DeclarationRules
     [[nodiscard]] Checked explicit_specifier(ExplicitSpecifier written,
                                              DeclSpecifiers &specifiers);
     void declared_explicit(Function declared, const DeclSpecifiers &specifiers);
-    Analysed<Type>
-    qualified_type_name(SimpleTypeName written,
-                        Optional<AliasAlignment &> alias = none_value);
+    Analysed<Type> qualified_type_name(SimpleTypeName written,
+                                       Optional<AliasAlignment &> alias,
+                                       bool deduces,
+                                       bool needs_typename = false);
     Analysed<Type> typename_specifier(TypenameSpecifier written);
     /* what a name that may name a constructor is written as, after which
        keyword */
@@ -584,6 +572,10 @@ class DeclarationRules
         bool template_ = false;
         /* only a class can be named: a base, a friend */
         bool class_name = false;
+        /* a class template's name is a placeholder (template_as_type) */
+        bool deduces = false;
+        /* SpecifiersPlace::needs_typename */
+        bool needs_typename = false;
     };
     Checked no_constructor_name(SyntaxElement identifier,
                                 QualifiedRegion region,
@@ -596,7 +588,7 @@ class DeclarationRules
                                  Optional<AliasAlignment &> alias = none_value);
     /* [dcl.type.simple]: the class a type-name names */
     Analysed<Type> type_name(SyntaxElement identifier,
-                             Optional<AliasAlignment &> alias = none_value);
+                             Optional<AliasAlignment &> alias, bool deduces);
 
   public:
     /* [temp.expl.spec], [temp.explicit], [temp.friend]/1: a declarator-id
@@ -643,9 +635,7 @@ class DeclarationRules
     /* ... and a member template of a class template's specialization is
        being declared by it */
     bool specializing_member_template = false;
-    /* [temp.res]/5: the specifiers analysed are in no context where a
-       dependent qualified name is taken for a type */
-    bool needs_typename = false;
+
     /* [temp.friend]/5: the first of the template-heads before the one of the
        member template being analysed (none: it is the only one) */
     SyntaxElement first_member_head;

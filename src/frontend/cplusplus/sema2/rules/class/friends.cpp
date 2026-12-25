@@ -224,8 +224,9 @@ void FriendRules::friend_declaration(
             continue;
         }
         SyntaxElement gnu = syntax::gnu_declarator(member);
-        auto meaning = rules.declarator(syntax::declarator_of_gnu(member), type,
-                                        {.of = DeclaratorOf::Friend});
+        auto meaning = rules.declarator(
+            syntax::declarator_of_gnu(member), type,
+            {.of = DeclaratorOf::Friend, .specifiers = flags.written});
         if (!meaning)
             continue;
         meaning = entity_attributes(context, {}, flags.effects, gnu, *meaning,
@@ -356,8 +357,9 @@ void FriendRules::friend_member(SyntaxElement written, SyntaxElement id,
             names.region = *region;
         Restore<Optional<Context::FriendDeclarator>> friend_(
             context.friend_declarator, names);
-        return rules.declarator(syntax::declarator_of_gnu(written), type,
-                                {.qualified = of_region});
+        return rules.declarator(
+            syntax::declarator_of_gnu(written), type,
+            {.qualified = of_region, .specifiers = flags.written});
     }();
     access.collected();
     if (meaning)

@@ -510,8 +510,9 @@ void MemberRules::member_declarator(SyntaxElement member,
         (void)rules.typedef_name(parts.declarator, type, flags);
         return;
     }
-    auto meaning = rules.declarator(parts.declarator, type,
-                                    {.of = rules.declarator_of_member(flags)});
+    auto meaning = rules.declarator(
+        parts.declarator, type,
+        {.of = rules.declarator_of_member(flags), .specifiers = flags.written});
     if (!meaning)
         return;
     meaning = FunctionRules(rules).through_function_type(*meaning);
@@ -853,7 +854,8 @@ void MemberRules::member_function_definition(
         return;
     auto meaning =
         rules.declarator(syntax::function_declarator(written), *return_type,
-                         {.of = rules.declarator_of_member(specifiers)});
+                         {.of = rules.declarator_of_member(specifiers),
+                          .specifiers = specifiers.written});
     if (!meaning)
         return;
     /* [class.spaceship]/2: a defaulted <=> may return auto, deduced once

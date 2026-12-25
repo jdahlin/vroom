@@ -538,7 +538,11 @@ DeclarationRules::composed_declarator(SyntaxElement written, Type specified,
             if (specified.as_function_type())
                 return context.ill_formed(d1, "dcl.fct",
                                           "a function returning a function");
-            if (Checked checked = result_defines_no_type(specified); !checked)
+            /* [dcl.fct]/13: "Types shall not be defined in return or parameter
+               types." */
+            if (Checked checked = defines_no_type(
+                    place.specifiers, "the result type of a function");
+                !checked)
                 return checked.failure();
             if (Checked checked =
                     no_deduced_class(d1, specified, "function returning");
@@ -1852,29 +1856,6 @@ Analysed<Expression> DeclarationRules::default_argument(SyntaxElement written,
     return value;
 }
 
-Checked DeclarationRules::result_defines_no_type(Type returned)
-{
-    if (!specifiers_type)
-        return done;
-    for (;;) {
-        if (returned == *specifiers_type)
-            return defines_no_type(specifiers_written,
-                                   "the result type of a function");
-        if (auto pointer = returned.as_pointer())
-            returned = pointer->pointee();
-        else if (auto reference = returned.as_reference())
-            returned = reference->referred();
-        else if (auto array = returned.as_array())
-            returned = array->element();
-        else if (auto member = returned.as_member_pointer())
-            returned = member->member_type();
-        else if (auto function = returned.as_function_type())
-            returned = function->return_type();
-        else
-            return done;
-    }
-}
-
 /* the tokens of `written`, a name, as they are spelled */
 static void append_written(Context &context, DiagnosticText &out,
                            SyntaxElement written)
@@ -1931,12 +1912,11 @@ Checked DeclarationRules::defines_no_type(SyntaxElement written,
    pack */
 Analysed<DeclaratorMeaning>
 DeclarationRules::parameter_declarator(SyntaxElement written, Type specified,
-                                       bool immediate,
-                                       Optional<AttributeEffects &> parameter)
+                                       DeclaratorPlace place)
 {
     if (TrailingAbstractDeclarator::accepts(written.kind())) {
         auto abstract = trailing_type(
-            specified, TrailingAbstractDeclarator(written), parameter);
+            specified, TrailingAbstractDeclarator(written), place);
         if (!abstract)
             return abstract.failure();
         return DeclaratorMeaning{
@@ -1944,7 +1924,7 @@ DeclarationRules::parameter_declarator(SyntaxElement written, Type specified,
     }
     if (syntax::PtrAbstractDeclarator::accepts(written.kind())) {
         auto abstract =
-            abstract_declarator(written, specified, false, parameter);
+            abstract_declarator(written, specified, false, place.parameter);
         if (!abstract)
             return abstract.failure();
         return DeclaratorMeaning{.type = *abstract, .parameters = {}};
@@ -1952,17 +1932,16 @@ DeclarationRules::parameter_declarator(SyntaxElement written, Type specified,
     if (!syntax::Declarator::accepts(written.kind()))
         return context.not_yet(written, syntax_kind_subclause(written.kind()),
                                syntax_kind_name(written.kind()));
-    auto meaning = composed_declarator(
-        written, specified, false,
-        {.pack = true, .immediate = immediate, .parameter = parameter});
+    place.pack = true;
+    auto meaning = composed_declarator(written, specified, false, place);
     if (!meaning)
         return meaning;
     if (Checked checked = attributes(context, meaning->attributes,
                                      AttributeSubject::Parameter);
         !checked)
         return checked.failure();
-    if (parameter)
-        parameter->merge(meaning->effects);
+    if (place.parameter)
+        place.parameter->merge(meaning->effects);
     else if (Checked checked = no_effects(context, meaning->effects); !checked)
         return checked.failure();
     if (!meaning->function)
@@ -2107,8 +2086,9 @@ Checked DeclarationRules::declared_parameter(WrittenParameter &p,
     /* (a nested declarator's parameters invent none) */
     auto meaning = [&] {
         Restore<Optional<TemplateParameterPosition>> own(invented, none_value);
-        return parameter_declarator(p.parts.declarator, p.specified,
-                                    p.immediate, p.taken);
+        return parameter_declarator(
+            p.parts.declarator, p.specified,
+            {.immediate = p.immediate, .parameter = p.taken});
     }();
     if (!meaning)
         return meaning.failure();
@@ -2329,13 +2309,15 @@ DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
     Analysed<Type> type = Type::placeholder();
     specifiers.constrains = false;
     bool folded_before = std::exchange(context.alias_folded, false);
-    Restore<const char *> place(placeholder_place, "in function prototype");
+    SpecifiersPlace place{.alias = alias,
+                          .parameter = taken,
+                          .without_placeholder = "in function prototype"};
     if (generic || syntax::has_trailing_return(written))
         type = decl_specifier_seq(written.decl_specifier_seq(), true,
-                                  specifiers, alias, taken);
+                                  specifiers, place);
     else
         type = decl_specifier_seq(written.decl_specifier_seq(), true,
-                                  none_value, alias, taken);
+                                  none_value, place);
     if (generic)
         taken.merge(specifiers.effects);
     if (!type)
@@ -2392,11 +2374,12 @@ bool DeclarationRules::keep_aliases(syntax::ParameterDeclaration written,
     uint32_t obliged = context.obligations.size();
     AttributeEffects again;
     auto type = decl_specifier_seq(written.decl_specifier_seq(), true,
-                                   none_value, none_value, again);
+                                   none_value, {.parameter = again});
     SyntaxElement around =
         syntax::parameter_declaration_parts(written).declarator;
     if (type && around) {
-        auto meaning = parameter_declarator(around, *type, false, again);
+        auto meaning =
+            parameter_declarator(around, *type, {.parameter = again});
         if (meaning)
             type = meaning->type;
         else

@@ -602,7 +602,8 @@ TemplateDeclarationRules::member_function_template_declared(
                                 {.of = rules.declarator_of_member(specifiers),
                                  .qualified = static_cast<bool>(region),
                                  .immediate = specifiers.constexpr_.kind ==
-                                              ConstexprKind::Consteval});
+                                              ConstexprKind::Consteval,
+                                 .specifiers = specifiers.written});
     }();
     if (!meaning || !rules.return_placeholder(specifiers, *meaning))
         return none_value;
@@ -1098,7 +1099,8 @@ Checked TemplateDeclarationRules::explicitly_instantiated_function(
     EnteredScope entered(context, target);
     auto meaning =
         rules.declarator(declarator_written, returns,
-                         {.qualified = static_cast<bool>(qualified_id)});
+                         {.qualified = static_cast<bool>(qualified_id),
+                          .specifiers = specifiers.written});
     access.waived();
     if (!meaning)
         return meaning.failure();
@@ -1548,7 +1550,7 @@ Checked TemplateParameterRules::non_type_parameter(
         region = context.template_parameter_scope(*parameters);
     Analysed<Type> type = Failed{Failure::Diagnosed};
     Restore<bool> folded(context.alias_folded, false);
-    Restore<bool> trailing(rules.trailing_placeholder, true);
+
     /* /8: "Types shall not be defined in a template-parameter
        declaration." */
     if (Checked checked = rules.defines_no_type(written.decl_specifier_seq(),
@@ -1595,7 +1597,8 @@ Checked TemplateParameterRules::non_type_parameter(
     BoundsCollector bounds(context);
     if (parts.declarator) {
         EnteredScope earlier(context, region);
-        auto meaning = rules.parameter_declarator(parts.declarator, *type);
+        auto meaning = rules.parameter_declarator(
+            parts.declarator, *type, {.trailing_placeholder = true});
         if (!meaning)
             return meaning.failure();
         type = meaning->type;
@@ -1714,8 +1717,9 @@ void TemplateDeclarationRules::templated_simple_declaration(
         around = head_scope(*nominated);
     }
     EnteredScope in_head(context, around);
-    auto meaning = rules.declarator(parts.declarator, *type,
-                                    {.qualified = static_cast<bool>(id)});
+    auto meaning = rules.declarator(
+        parts.declarator, *type,
+        {.qualified = static_cast<bool>(id), .specifiers = specifiers.written});
     access.collected();
     if (!meaning || !rules.return_placeholder(specifiers, *meaning))
         return;
@@ -1804,7 +1808,9 @@ Checked TemplateDeclarationRules::static_member_definition(
     Scope head = head_scope(*nominated);
     Analysed<DeclaratorMeaning> meaning = [&] {
         EnteredScope in_head(context, head);
-        return rules.declarator(parts.declarator, *type, {.qualified = true});
+        return rules.declarator(
+            parts.declarator, *type,
+            {.qualified = true, .specifiers = specifiers.written});
     }();
     access.collected();
     if (!meaning)
@@ -2372,8 +2378,9 @@ void TemplateDeclarationRules::function_template_definition(
         specifiers.typeless = true;
     if (!return_type)
         return;
-    auto meaning = rules.declarator(syntax::function_declarator(written),
-                                    *return_type, {.qualified = qualified});
+    auto meaning = rules.declarator(
+        syntax::function_declarator(written), *return_type,
+        {.qualified = qualified, .specifiers = specifiers.written});
     context.defer_access = false;
     if (!meaning || !rules.return_placeholder(specifiers, *meaning))
         return;

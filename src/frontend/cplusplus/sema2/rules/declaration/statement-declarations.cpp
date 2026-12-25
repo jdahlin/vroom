@@ -67,7 +67,8 @@ VariableRules::condition_variable(ConditionDeclaration written)
     SyntaxElement declared = written.identifier();
     if (cplusplus::Declarator d = written.declarator())
         declared = d;
-    auto meaning = rules.declarator(declared, *specified);
+    auto meaning = rules.declarator(declared, *specified,
+                                    {.specifiers = specifiers.written});
     if (!meaning)
         return meaning.failure();
     meaning =
@@ -119,7 +120,8 @@ DeclarationRules::range_declaration(cplusplus::ForRangeDeclaration written)
     SyntaxElement declared = written.identifier();
     if (cplusplus::Declarator d = written.declarator())
         declared = d;
-    auto meaning = declarator(declared, *specified);
+    auto meaning =
+        declarator(declared, *specified, {.specifiers = specifiers.written});
     if (!meaning)
         return meaning.failure();
     meaning =

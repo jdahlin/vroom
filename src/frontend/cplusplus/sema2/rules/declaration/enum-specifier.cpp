@@ -831,9 +831,10 @@ Analysed<FundamentalType> EnumerationRules::enum_base(SyntaxElement base,
             return FundamentalType::Int;
         return FundamentalType::None;
     }
-    Restore<bool> typed(rules.needs_typename, true);
+
     auto type =
-        rules.decl_specifier_seq(EnumBase(base).type_specifier_seq(), false);
+        rules.decl_specifier_seq(EnumBase(base).type_specifier_seq(), false,
+                                 none_value, {.needs_typename = true});
     if (!type)
         return type.failure();
     if (Checked checked =

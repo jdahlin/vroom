@@ -140,7 +140,8 @@ Analysed<Function> FunctionDefinitionRules::function_defined(
             rules.declarator(syntax::function_declarator(written), return_type,
                              {.qualified = static_cast<bool>(qualified_id),
                               .immediate = specifiers.constexpr_.kind ==
-                                           ConstexprKind::Consteval});
+                                           ConstexprKind::Consteval,
+                              .specifiers = specifiers.written});
         if (declared)
             declared = ConstraintRules(rules).constrained(
                 written.requires_clause(), *declared);

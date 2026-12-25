@@ -180,8 +180,9 @@ Checked DeclarationRules::typedef_name(SyntaxElement written, Type type,
                                "requires-clause");
     }
     Type specified = type;
-    auto meaning =
-        declarator(parts.declarator, type, {.of = DeclaratorOf::Typedef});
+    auto meaning = declarator(
+        parts.declarator, type,
+        {.of = DeclaratorOf::Typedef, .specifiers = specifiers.written});
     if (!meaning)
         return meaning.failure();
     meaning =
@@ -283,11 +284,11 @@ Analysed<Type> DeclarationRules::alias_type(syntax::AliasDeclaration written,
         return checked.failure();
     syntax::DefiningTypeId type_id = written.defining_type_id();
     Restore<bool> implied(context.typename_implied, true);
-    Restore<const char *> place(placeholder_place, "in type alias");
+
     NamedType named;
-    if (Checked checked =
-            named_type(type_id.defining_type_specifier_seq(),
-                       type_id.abstract_declarator(), none_value, named);
+    if (Checked checked = named_type(type_id.defining_type_specifier_seq(),
+                                     type_id.abstract_declarator(), none_value,
+                                     named, "in type alias");
         !checked)
         return checked.failure();
     if (Checked checked = expanded(context, named.type,
@@ -438,7 +439,8 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
     auto meaning = declarator(
         parts.declarator, type,
         {.qualified = static_cast<bool>(qualified_id),
-         .immediate = specifiers.constexpr_.kind == ConstexprKind::Consteval});
+         .immediate = specifiers.constexpr_.kind == ConstexprKind::Consteval,
+         .specifiers = specifiers.written});
     /* (not what it was before: in a lambda's body the declaration around the
        lambda-expression defers its own names, none of the body's) */
     context.defer_access = false;

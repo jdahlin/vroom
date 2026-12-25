@@ -558,7 +558,8 @@ Checked SpecializationRules::explicit_function_specialization(
     auto meaning = rules.declarator(
         declarator_written, *returns,
         {.qualified = static_cast<bool>(
-             syntax::qualified_declarator_id(declarator_written))});
+             syntax::qualified_declarator_id(declarator_written)),
+         .specifiers = specifiers.written});
     access.waived();
     if (meaning)
         meaning = ConstraintRules(rules).constrained(written.requires_clause(),
@@ -836,7 +837,8 @@ Checked SpecializationRules::specialization_declarator(
     auto meaning = rules.declarator(
         parts.declarator, *type,
         {.qualified = static_cast<bool>(
-             syntax::qualified_declarator_id(parts.declarator))});
+             syntax::qualified_declarator_id(parts.declarator)),
+         .specifiers = specifiers.written});
     access.waived();
     if (!meaning)
         return meaning.failure();
