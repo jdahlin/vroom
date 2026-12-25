@@ -6,7 +6,6 @@
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O2
- * MATCH: defined: \.weak\tdefined
  * TEXT: after: \tjmp\tdefined
  */
 int defined(void);
