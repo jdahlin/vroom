@@ -34,6 +34,7 @@ mod defined {
 
 fn main() {
     println!("{} {} {}", before(), own!(), first!());
-    println!("{:?} {} {}", inner::g(), defined::g(), renamed!());
+    println!("{} {}", inner::g().0, inner::g().1);
+    println!("{} {}", defined::g(), renamed!());
     println!("{}", macros::uses_hidden());
 }

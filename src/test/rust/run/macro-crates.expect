@@ -1,4 +1,5 @@
 vtest-expect exit=0
 macros's second the crate's own named's first
-("macros's first", "the crate's own") defined's second named's own
+macros's first the crate's own
+defined's second named's own
 named's own
