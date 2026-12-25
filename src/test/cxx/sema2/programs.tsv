@@ -1611,6 +1611,7 @@ gnu-vector-values	compiles
 goto-destroys	compiles
 guard-visibility	compiles
 guide-noexcept-and-lambda-requires	compiles
+halfword-vector-select	compiles
 harfbuzz-operators	compiles
 harfbuzz-shapes	compiles
 has-trivial-constructor-pair-like	compiles
