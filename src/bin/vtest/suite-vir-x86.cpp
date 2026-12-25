@@ -132,6 +132,9 @@ char *build(const Context *c, const Section *s, int level, const char *mode,
     if (path) {
         a.push_back(text_dup("-o"));
         a.push_back(text_dup(path));
+    } else if (out) { /* (without it -S writes SOURCE.s where vtest runs) */
+        a.push_back(text_dup("-o"));
+        a.push_back(text_dup("-"));
     }
     Capture cap;
     capture_begin(&cap);
@@ -396,6 +399,8 @@ char *judge_low_levels(Context *c)
         if ((why = build(c, nullptr, level, "-S", true, source, nullptr, &flags,
                          &report, &more)))
             return why;
+        if (!strstr(text_or_empty(plain), "vx_shift:"))
+            return text_format("-O%d: no assembly", level);
         if (strcmp(text_or_empty(plain), text_or_empty(more)))
             return text_format("-O%d: VIR changed assembly", level);
     }
