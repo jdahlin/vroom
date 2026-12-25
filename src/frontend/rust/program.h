@@ -297,6 +297,11 @@ class Program
     /* ... whatever it calls: by running it (evaluate.cpp).  An error in it
        is reported, and its value is Done */
     Evaluation evaluate_constant(Constant &c, Bits &bits);
+    /* the pattern that the value of a constant of type t is: of c, or of the
+       impl's that definition names.  null: it has none, or a part that no
+       pattern has */
+    Pattern *constant_pattern(Constant *c, Type *definition, Type *t,
+                              Location at);
     Evaluation evaluate_whole(Expression &e, Type *type, const Environment &in,
                               Bits &bits);
     /* what runs them; null: nothing does */

@@ -58,8 +58,10 @@ class CoverageSearch
 Pattern *CoverageSearch::looked_through(Pattern *p)
 {
     while (p) {
-        if (p->kind == Pattern::Kind::Reference ||
-            p->kind == Pattern::Kind::Binding)
+        if (p->known)
+            p = p->known;
+        else if (p->kind == Pattern::Kind::Reference ||
+                 p->kind == Pattern::Kind::Binding)
             p = p->element;
         else if (p->kind == Pattern::Kind::Wildcard)
             p = nullptr;

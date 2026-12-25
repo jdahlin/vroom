@@ -365,6 +365,7 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
     p->local = nullptr;
     p->variant = nullptr;
     p->constant = nullptr;
+    p->known = nullptr;
     Type *written = type;
     type = settled(type);
     Pattern::Kind kind = p->kind;
@@ -390,7 +391,12 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
         p->first && p->first->kind == Expression::Kind::String;
     const bool is_bytes =
         p->first && p->first->kind == Expression::Kind::ByteString;
-    bool looks_through = kind != Pattern::Kind::Wildcard &&
+    /* (a constant may be a reference itself) */
+    const bool names_constant =
+        (kind == Pattern::Kind::Path && program.constant_of_path(*p->path)) ||
+        (kind == Pattern::Kind::Literal && p->first &&
+         p->first->kind == Expression::Kind::Path);
+    bool looks_through = !names_constant && kind != Pattern::Kind::Wildcard &&
                          kind != Pattern::Kind::Binding &&
                          kind != Pattern::Kind::Reference &&
                          kind != Pattern::Kind::Or && !p->is_assigned;
@@ -512,7 +518,19 @@ void Checker::finish_pattern(Pattern *p)
                      t->is(Type::Kind::Character);
     if (!is_scalar) {
         /* (a string or a float is compared as == does) */
-        if (!is_literal)
+        const bool names_constant =
+            is_literal && p->first->kind == Expression::Kind::Path;
+        if (is_literal && (!names_constant || t->is(Type::Kind::Float)))
+            return;
+        const uint32_t errors = unit.errors;
+        if (p->constant || names_constant) {
+            Type *definition = nullptr;
+            if (names_constant)
+                definition = p->first->callee;
+            p->known =
+                program.constant_pattern(p->constant, definition, t, p->at);
+        }
+        if (!p->known && unit.errors == errors)
             unit.unsupported(p->at, "a constant or range pattern of this type");
         return;
     }

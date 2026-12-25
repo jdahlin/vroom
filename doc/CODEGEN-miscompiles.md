@@ -1457,3 +1457,16 @@ Template:
   (`(char *)d + (unsigned long)a`), which the builder swapped into `ptradd @a, d`, and one that was in a register already
   (`(u = (unsigned long)a) + d`).  Sums of integers now make both operands numbers, whatever they are, and a pointer's own sums
   have a function of their own (`walk_pointer_offset_t`), where only the index is made one.
+
+### 2026-12-25 A type's constant as a pattern never matched (Rust)
+- **Symptom**: `match i { I::A => 1, _ => 0 }`, with `const A: I = I(1)` in an `impl I`, gave 0 for `I(1)`, at every level; silent.
+- **Reduced**: `in_tuple` of `test/rust/run/pattern-constants.rs`; found by unicode-width's own tests, 12 of which failed.
+- **Root cause**: a path to an associated constant is matched as a literal.  `Checker::finish_pattern` lets a literal that is no number
+  pass (a string or a float is compared as `==` does), and the lowering then compared the value, an address, with the number 0.  A
+  constant outside an `impl` was refused as not supported.
+- **Why nothing caught it**: the tests' associated constants were numbers.
+- **Fix and test**: `Program::constant_pattern` makes the pattern that the constant's data are, field by field
+  (`CrateLowering::pattern_in`); what has none is an error.  The test fails to compile without the fix; with only its associated
+  constants it printed wrong numbers.
+- **Class**: a case that the checker let through and the lowering took for another.
+- **Structure**: `match_pattern` checks that what it compares as a number is one, so that the next such case is an internal error.

@@ -502,6 +502,8 @@ struct Pattern {
     Local *local = nullptr;
     Variant *variant = nullptr;
     Constant *constant = nullptr;
+    /* ... for a constant that is no scalar: what matches its value */
+    Pattern *known = nullptr;
     /* a literal's, constant's or range's first and last value: an integer's,
        bool's or char's bits */
     Bits low = 0, high = 0;

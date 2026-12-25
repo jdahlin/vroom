@@ -82,6 +82,14 @@ class CrateLowering
     bool known_data(Expression &e, cc::RawData &data, uint64_t &at);
     Symbol symbol_named(Expression &e);
     uint32_t variant_in(Type *t, uint64_t at, const cc::RawData &data);
+    /* the pattern that matches the t at `at` of a constant's data; null: a part
+       of it is what no pattern is */
+    Pattern *pattern_in(Type *t, uint64_t at, const cc::RawData &data,
+                        Location where);
+    Pattern *elements_in(Type *t, uint64_t count, uint64_t at,
+                         const cc::RawData &data, Location where);
+    Pattern *referred_in(Type *t, uint64_t at, const cc::RawData &data,
+                         Location where);
     bool is_promotable(Expression &e);
     /* e names memory */
     static bool is_place(const Expression &e);
