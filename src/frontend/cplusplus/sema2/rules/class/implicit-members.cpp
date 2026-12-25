@@ -484,17 +484,24 @@ void SpecialMemberRules::declare_copies(Class c)
        or destructor, or no copy or move constructor that is not deleted */
     uint32_t usable = 0;
     bool nontrivial = c.has_nontrivial_destructor();
+    bool assigned = false;
     for (Declaration d : c.members()) {
         auto f = d.as_function();
         auto kind = Optional<CopyMember>();
-        if (f && f->is_constructor() && !f->is_deleted() && !f->is_ineligible())
+        if (f && !f->is_deleted() && !f->is_ineligible())
             kind = copy_member(*f, c);
         if (!kind)
             continue;
+        bool provided = !f->is_defaulted() || !f->is_trivial();
+        if (!f->is_constructor()) {
+            assigned = assigned || provided;
+            continue;
+        }
         usable++;
-        nontrivial = nontrivial || !f->is_defaulted() || !f->is_trivial();
+        nontrivial = nontrivial || provided;
     }
     nontrivial = nontrivial || !usable;
+    context.set_copied(c, nontrivial, assigned);
     if (context.microsoft_layout()) {
         MicrosoftCalls found = microsoft_calls(c);
         if (found.in_register) {

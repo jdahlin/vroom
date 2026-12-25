@@ -117,8 +117,15 @@ void Context::parameters_written_apart(FunctionType function)
 
 void Context::written_as(FunctionType pattern, FunctionType built)
 {
-    if (written_apart(pattern))
+    auto found = apart.find(*pattern.type().stored().compound_record());
+    if (found == apart.end())
+        return;
+    WrittenApart where = found->second;
+    if (where == WrittenApart::Type)
         parameters_written_apart(built);
+    else
+        (void)apart.try_emplace(*built.type().stored().compound_record(),
+                                where);
 }
 
 void Context::keeps_written_parameters(Type type)
@@ -1382,7 +1389,9 @@ Optional<Type> Context::with_convention(Type type, CallingConvention convention)
     if (auto function = type.as_function_type()) {
         FunctionQualifiers given = function->qualifiers();
         given.convention = convention;
-        return function->with_qualifiers(storage, given);
+        Type made = function->with_qualifiers(storage, given);
+        written_as(*function, *made.as_function_type());
+        return made;
     }
     CvQualifiers cv = type.qualifiers();
     if (auto pointer = type.as_pointer()) {
@@ -1409,7 +1418,9 @@ Optional<Type> Context::with_convention(Type type, CallingConvention convention)
 
 Type Context::pointer_to_throwing(FunctionType function)
 {
-    return pointer_to(function.without_noexcept(storage));
+    Type made = function.without_noexcept(storage);
+    written_as(function, *made.as_function_type());
+    return pointer_to(made);
 }
 
 FunctionParameters Context::parameters_of(FunctionType type, Location at)

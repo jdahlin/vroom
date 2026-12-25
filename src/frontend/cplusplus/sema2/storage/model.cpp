@@ -3335,10 +3335,16 @@ Optional<bool> Class::is_nontrivial_for_calls() const
     case ClassCalls::Unsettled:
         break;
     }
+    return is_nontrivially_copied();
+}
+
+Optional<bool> Class::is_nontrivially_copied() const
+{
+    const auto &stored = record();
     if (stored.nontrivial_destructor)
         return true;
     if (stored.copies_declared)
-        return false;
+        return stored.nontrivially_copied;
     if (stored.copy_constructor_declared || stored.nontrivial_copy ||
         stored.assignment_declared)
         return none_value;
@@ -3377,6 +3383,11 @@ bool Class::has_undestroyable_subobject() const
 bool Class::copies_declared() const
 {
     return record().copies_declared;
+}
+
+bool Class::has_nontrivial_assignment() const
+{
+    return record().nontrivial_assignment;
 }
 
 bool Class::has_nontrivial_copy() const

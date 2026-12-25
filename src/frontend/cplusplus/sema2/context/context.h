@@ -351,7 +351,7 @@ class Context : public Diagnostics
     /* `type`, deduced from an expression or its decltype, has the function
        types of the functions named in it as they were declared */
     void keeps_written_parameters(Type type);
-    /* `built` is `pattern` substituted */
+    /* `built` is `pattern` substituted, or with other qualifiers */
     void written_as(FunctionType pattern, FunctionType built);
     void parameters_written_apart(FunctionType function);
     /* the declaration at `index` */
@@ -1252,6 +1252,7 @@ class Context : public Diagnostics
        here on; false: they were */
     bool mark_copies_declared(Class c);
     void set_class_calls(Class c, ClassCalls calls);
+    void set_copied(Class c, bool nontrivially, bool nontrivial_assignment);
     void set_plain(Class c, bool plain);
     void set_default_constructible(Class c, bool constructible);
     void mark_initializers_name_place(Class c);

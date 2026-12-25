@@ -2104,8 +2104,7 @@ Analysed<Expression> ExpressionRules::ellipsis_argument(Location place,
         SpecialMemberRules(context).prepare_calls(type);
         /* [impl.clang]: one with a non-trivial copy or move constructor or
            destructor is an error, unless it is not evaluated */
-        if (c->is_nontrivial_for_calls().value_or(true) ||
-            c->has_nontrivial_destructor()) {
+        if (c->is_nontrivially_copied().value_or(true)) {
             if (context.within.unevaluated)
                 return argument;
             return context.ill_formed(

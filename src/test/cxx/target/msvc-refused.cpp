@@ -111,4 +111,33 @@ int call()
 {
     return once();
 }
+#elif REFUSED == 15
+struct Moved {
+    int x;
+    Moved(const Moved &) = default;
+    Moved(Moved &&);
+};
+void f(int, ...);
+void g(Moved &m)
+{
+    f(1, m);
+}
+#elif REFUSED == 16
+struct Moved {
+    int x;
+    constexpr Moved(int x) : x(x)
+    {
+    }
+    Moved(const Moved &) = default;
+    constexpr Moved(Moved &&m) : x(m.x)
+    {
+    }
+};
+constexpr int copied()
+{
+    Moved from(1), to(2);
+    __builtin_memcpy(&to, &from, sizeof to);
+    return to.x;
+}
+static_assert(copied() == 1);
 #endif

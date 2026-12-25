@@ -14,6 +14,9 @@
  * MATCH: "?large@@YAHULarge@@@Z": \tmovl\t(8)?\(%\w+\), %\w+\n(?:.*\n)*?[^\n]*"\?\?1Large@@QEAA@XZ"
  * MATCH: "?copied@@YAHUCopied@@@Z": \tmovl\t\(%rcx\), %eax\n
  * MATCH: "?pass@@YAXXZ": \tmovl\t[^\n]*, %ecx\n(?:.*\n)*?[^\n]*"\?small@@YAXUSmall@@@Z"
+ * MATCH: "?result@@YA?AUSmall@@XZ": \tmovl\t\$1, %edx\n(?:.*\n)*?[^\n]*"\?\?0Small@@QEAA@H@Z"
+ * NO-MATCH: "?result@@YA?AUSmall@@XZ": \tmovl\t[^\n]*\(%rbp\), %eax\n
+ * MATCH: "?use@@YAHXZ": \tleaq\t[^\n]*, %rcx\n(?:.*\n)*?[^\n]*"\?result@@YA\?AUSmall@@XZ"
  * MATCH: "?converted@@YA?AUConverted@@XZ": \(%rcx\)
  * MATCH: "?deleted@@YA?AUDeleted@@XZ": \tmovl\t\$7, %eax\n
  */
@@ -81,4 +84,14 @@ Deleted deleted()
     Deleted d;
     d.x = 7;
     return d;
+}
+
+[[gnu::noinline]] Small result()
+{
+    return Small(1);
+}
+
+int use()
+{
+    return result().x;
 }
