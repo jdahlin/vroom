@@ -992,6 +992,7 @@ TemplateRules::aliased_type(Template of,
     if (!*valid)
         return Optional<Type>();
     Substitution substitution(context, at, of.depth(), arguments);
+    substitution.empty_arrays = !context.is_trapping();
     (void)enclose(of, substitution);
     /* [impl.clang]: a closure type written in a member's is of the class, one
        in a namespace's of the function that names the alias */

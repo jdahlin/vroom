@@ -1015,7 +1015,7 @@ class Substitution
     bool partial = false;
     bool mixed = false;
     /* [ext:gnu_zero_length_array]: an array of no elements may be made, as
-       in a member or a body (else substituting it is a deduction failure,
+       in a member's declaration or a body (else substituting it is a deduction failure,
        clang's) */
     bool empty_arrays = false;
     /* [temp.variadic]/7: the elements of the expansion `written` (false:

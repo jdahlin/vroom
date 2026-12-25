@@ -58,18 +58,21 @@ Analysed<uint32_t> InitializationRules::designator_index(SyntaxElement written)
 }
 
 Analysed<Expression>
-InitializationRules::designated_clause(SyntaxElement designation,
+InitializationRules::designated_clause(syntax::ListClause written,
                                        Expression clause)
 {
     ScratchFrame<syntax::DesignatorParts> parts(context.scratch);
-    syntax::list_designators(designation, &parts);
+    syntax::list_designators(written.designation, &parts);
     /* [ext:gnu_designated_initializers]: `.a[1].b = x` is the clause of the
        element `.a` designates, itself designated by `[1]`, and so on */
     Expression designated = clause;
+    bool braces = written.direct;
     for (uint32_t k = parts.size(); k > 0; k--) {
-        auto made = designated_part(designation, parts[k - 1], designated);
+        auto made = designated_part(written.designation, parts[k - 1],
+                                    designated, braces);
         if (!made)
             return made;
+        braces = false;
         designated = *made;
     }
     return designated;
@@ -79,9 +82,9 @@ InitializationRules::designated_clause(SyntaxElement designation,
 Analysed<Expression>
 InitializationRules::designated_part(SyntaxElement designation,
                                      const syntax::DesignatorParts &one,
-                                     Expression clause)
+                                     Expression clause, bool braces)
 {
-    DesignatedElement element{.member = Name(0)};
+    DesignatedElement element{.member = Name(0), .direct = braces};
     if (one.identifier) {
         element.member = context.name(one.identifier);
         return new (context) DesignatedNode(designation, clause, element);
@@ -163,7 +166,7 @@ Analysed<Expression> InitializationRules::braced_list(BracedInitList list)
                 ExpressionRules(context).pack_expansion(one.expansion, *value);
         }
         if (value && one.designation)
-            value = designated_clause(one.designation, *value);
+            value = designated_clause(one, *value);
         if (value) {
             clauses.append(*value);
             continue;

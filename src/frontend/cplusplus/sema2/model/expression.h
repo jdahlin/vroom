@@ -656,6 +656,9 @@ struct DesignatedElement {
     uint32_t first = 0;
     uint32_t last = 0;
     bool array = false;
+    /* its brace-or-equal-initializer is a braced-init-list without the =:
+       [dcl.init]/16's direct-initialization */
+    bool direct = false;
 };
 
 class Expression : public Handle<ExpressionIndex>
