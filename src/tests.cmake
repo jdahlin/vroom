@@ -133,10 +133,10 @@ endforeach()
 # the function does, and one whose `simplify` adds 2 for 1, which it must name
 vcc_add_test(NAME equiv-dump-right COMMAND ${OUT}/virtest --equiv-dump ${SRC}/test/vir-equiv/right.txt)
 vcc_test_properties(equiv-dump-right PROPERTIES LABELS "passes;vir;fast"
-  PASS_REGULAR_EXPRESSION "dead-stores: 1 functions, 1 changed, 1 equal, 0 failed")
+  PASS_REGULAR_EXPRESSION "dead-stores: 1 functions, 1 changed, 1 equal, 0 not compared, 0 failed")
 vcc_add_test(NAME equiv-dump-wrong COMMAND ${OUT}/virtest --equiv-dump ${SRC}/test/vir-equiv/wrong.txt)
 vcc_test_properties(equiv-dump-wrong PROPERTIES LABELS "passes;vir;fast"
-  PASS_REGULAR_EXPRESSION "@f: after simplify: differs.*simplify: 1 functions, 1 changed, 0 equal, 1 failed")
+  PASS_REGULAR_EXPRESSION "@f: after simplify: differs.*simplify: 1 functions, 1 changed, 0 equal, 0 not compared, 1 failed")
 # a dump that ends in the middle of a header is a failure
 vcc_add_test(NAME equiv-dump-cut COMMAND ${OUT}/virtest --equiv-dump ${SRC}/test/vir-equiv/cut.txt)
 vcc_test_properties(equiv-dump-cut PROPERTIES LABELS "passes;vir;fast"
