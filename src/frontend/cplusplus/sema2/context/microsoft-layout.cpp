@@ -222,6 +222,8 @@ void MicrosoftClassLayout::end_unit(const BitField &field)
 bool MicrosoftClassLayout::place_member(DataMember member, uint64_t shift)
 {
     SymbolAttributes asked = member.symbol_attributes();
+    /* [impl.clang]: a typedef-name's aligned is required as the member's */
+    asked.alignment = std::max(asked.alignment, asked.alias_alignment);
     if (member.bit_width()) {
         auto of = bit_field(member.type(), member.bit_width(), asked.alignment,
                             asked.packed);

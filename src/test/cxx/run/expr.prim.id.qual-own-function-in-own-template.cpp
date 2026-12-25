@@ -4,7 +4,7 @@
 extern "C" int printf(const char *, ...);
 template <int k> struct Table {
     struct Chunk {
-        Chunk *next; struct Mark { unsigned begin, end; } mark; unsigned long r; unsigned data[1];
+        Chunk *next; struct Mark { unsigned begin, end; } mark; unsigned long long r; unsigned data[1];
         static constexpr long next_at() { return __builtin_offsetof(Chunk, next); }
         static constexpr long mark_at() { return __builtin_offsetof(Chunk, mark) + __builtin_offsetof(Mark, end); }
         static constexpr long data_at() { return __builtin_offsetof(Chunk, data); }

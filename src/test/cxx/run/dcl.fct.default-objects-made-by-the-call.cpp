@@ -15,4 +15,6 @@ Known one{1}, two{2};
 int by_value(Ptr<Known> p = &one) { return p.p->n; }
 int within(int i = (Ptr<Known>(&two), 3)) { return i; }
 int nested(int i = within()) { return i + 1; }
-int main() { printf("%d\n", by_value()); printf("%d\n", nested()); printf("%d\n", nested(8)); }
+// ([expr.call]/6: whether a parameter is destroyed when the function returns or behind the full-expression is
+// implementation-defined: nothing is printed between)
+int main() { int n = by_value(); printf("%d\n", n); n = nested(); printf("%d\n", n); printf("%d\n", nested(8)); }

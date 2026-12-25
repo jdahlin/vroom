@@ -99,41 +99,94 @@ static void append_place(DiagnosticText &out, const TemplateParameter &of)
     out.append_integer(of.position.index, false);
 }
 
-/* the template-argument-list whose < is at `t` */
-static void append_written_arguments(Context &context, TokenIndex t,
-                                     DiagnosticText &out)
+/* the last child of `node` that begins no later than the place `at` */
+static SyntaxElement child_at(Context &context, SyntaxElement node, Location at)
 {
-    int angles = 0;
-    int groups = 0;
-    do {
-        if (token_is(context, t, "(") || token_is(context, t, "{"))
-            groups++;
-        else if (token_is(context, t, ")") || token_is(context, t, "}"))
-            groups--;
-        else if (!groups && token_is(context, t, "<"))
-            angles++;
-        else if (!groups && token_is(context, t, ">"))
-            angles--;
-        else if (!groups && token_is(context, t, ">>"))
-            angles -= 2;
-        join_token(context, t, out);
-        t++;
-    } while (angles > 0);
+    SyntaxElement found;
+    for (SyntaxElement c : node.elements()) {
+        if (c.is_node() && c.first_token() == c.end_token())
+            continue;
+        if (SourceReader::precedes(at, context.location(c)))
+            break;
+        found = c;
+    }
+    return found;
+}
+
+/* the simple-template-id whose name is at `at` */
+static Optional<SyntaxElement> template_id_at(Context &context, Location at)
+{
+    auto node = SyntaxElement(context.translation_unit);
+    while (node && node.is_node()) {
+        if (node.is(SyntaxKind::SimpleTemplateId) &&
+            context.location(node) == at)
+            return node;
+        node = child_at(context, node, at);
+    }
+    return none_value;
+}
+
+static bool is_binary(SyntaxElement e)
+{
+    return e.is(SyntaxKind::MultiplicativeExpression) ||
+           e.is(SyntaxKind::AdditiveExpression) ||
+           e.is(SyntaxKind::ShiftExpression) ||
+           e.is(SyntaxKind::CompareExpression) ||
+           e.is(SyntaxKind::RelationalExpression) ||
+           e.is(SyntaxKind::EqualityExpression) ||
+           e.is(SyntaxKind::AndExpression) ||
+           e.is(SyntaxKind::ExclusiveOrExpression) ||
+           e.is(SyntaxKind::InclusiveOrExpression) ||
+           e.is(SyntaxKind::LogicalAndExpression) ||
+           e.is(SyntaxKind::LogicalOrExpression) ||
+           e.is(SyntaxKind::ConditionalExpression);
+}
+
+/* [impl.clang] a template-argument as it is written: a space around a binary
+   operator and before a declarator's parenthesis */
+static void append_written(Context &context, SyntaxElement e,
+                           DiagnosticText &out)
+{
+    if (e.is_token()) {
+        join_token(context, e.token(), out);
+        return;
+    }
+    if ((e.is(SyntaxKind::AbstractDeclarator) ||
+         e.is(SyntaxKind::PtrAbstractDeclarator) ||
+         e.is(SyntaxKind::NoptrAbstractDeclarator) ||
+         e.is(SyntaxKind::ParametersAndQualifiers)) &&
+        token_is(context, e.first_token(), "(") && !out.empty() &&
+        (word_character(out.last()) || out.last() == '>'))
+        out.append(" ");
+    bool binary = is_binary(e);
+    bool first = true;
+    for (SyntaxElement c : e.elements()) {
+        if (binary && !first && out.last() != ' ')
+            out.append(" ");
+        /* ([temp.names]/3: a >> ends two lists, each of which has it) */
+        if (e.is(SyntaxKind::SimpleTemplateId) && c.is_token() &&
+            token_is(context, c.token(), ">>"))
+            join(out, ">", 1);
+        else
+            append_written(context, c, out);
+        first = false;
+    }
 }
 
 /* "<T, U...>" of the class template whose specialization `injected` is */
 static void append_injected_arguments(Context &context, Class injected,
                                       DiagnosticText &out)
 {
-    Template of = injected.specialization()->of();
-    auto made_from = injected.instantiation_pattern();
-    for (auto p = of.first_partial(); p && made_from; p = p->next_partial()) {
-        if (p->pattern() != Optional<Declaration>(*made_from))
-            continue;
-        append_written_arguments(
-            context, Context::token_after(p->pattern()->where()), out);
+    /* (a specialization's own template-id, whose name is there) */
+    Class written = injected.instantiation_pattern().value_or(injected);
+    if (auto id = template_id_at(context, written.where())) {
+        DiagnosticText whole;
+        append_written(context, *id, whole);
+        if (const char *arguments = strchr(whole.text(), '<'))
+            out.append(arguments);
         return;
     }
+    Template of = injected.specialization()->of();
     out.append("<");
     for (uint32_t k = 0; k < of.parameter_count(); k++) {
         if (k)
@@ -475,15 +528,7 @@ static Optional<SyntaxElement> declaration_at(Context &context, Location at)
             node.is(SyntaxKind::MemberDeclaration) ||
             node.is(SyntaxKind::LambdaExpression))
             found = node;
-        /* the last child that begins no later than `at` */
-        SyntaxElement next;
-        for (SyntaxElement c : node.elements()) {
-            if (c.is_node() && c.first_token() == c.end_token())
-                continue;
-            if (SourceReader::precedes(at, context.location(c)))
-                break;
-            next = c;
-        }
+        SyntaxElement next = child_at(context, node, at);
         if (!next)
             break;
         node = next;

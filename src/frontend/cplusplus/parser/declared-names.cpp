@@ -148,6 +148,8 @@ DeclaredNames::find_uncached(ScopeIndex in, uint32_t name, unsigned depth,
         if (!d && scopes[other.region].kind == ScopeKind::Class &&
             scopes[other.region].complete)
             d = find(scopes[other.region].complete, name, depth + 1, concrete);
+        if (!d)
+            d = agreed_member(other.region, name, true, depth + 1);
         if (d) {
             if (other.concrete && concrete)
                 concrete.value() = true;
@@ -158,28 +160,38 @@ DeclaredNames::find_uncached(ScopeIndex in, uint32_t name, unsigned depth,
 }
 
 Optional<const DeclaredNames::Declaration &>
+DeclaredNames::agreed_member(ScopeIndex of, uint32_t name, bool every,
+                             unsigned depth) const
+{
+    const Scope &base = scopes[of];
+    Optional<const Declaration &> agreed;
+    if (base.kind != ScopeKind::Class || !base.declarations.empty())
+        return none_value;
+    for (ScopeIndex region : base.specializations) {
+        const Scope &s = scopes[region];
+        Optional<const Declaration &> d;
+        if (!s.searched_with.empty() || latest_named(s, name))
+            d = find(region, name, depth);
+        if ((!d && every) || (d && agreed && d->kind != agreed->kind))
+            return none_value;
+        if (d)
+            agreed = d;
+    }
+    return agreed;
+}
+
+Optional<const DeclaredNames::Declaration &>
 DeclaredNames::find_in_specializations(ScopeIndex in, uint32_t name,
                                        unsigned depth) const
 {
     if (depth > 16)
         return none_value;
     for (const Scope::Searched &other : scopes[in].searched_with) {
-        const Scope &base = scopes[other.region];
-        if (base.kind != ScopeKind::Class ||
+        if (scopes[other.region].kind != ScopeKind::Class ||
             (other.dependent && ignoring_dependent_bases))
             continue;
-        Optional<const Declaration &> d;
-        if (base.declarations.empty())
-            for (ScopeIndex region : base.specializations) {
-                const Scope &of_it = scopes[region];
-                if (of_it.searched_with.empty() && !latest_named(of_it, name))
-                    continue;
-                Optional<const Declaration &> of = find(region, name);
-                if (of && d && of->kind != d->kind)
-                    return none_value;
-                if (of)
-                    d = of;
-            }
+        Optional<const Declaration &> d =
+            agreed_member(other.region, name, false, 1);
         if (!d)
             d = find_in_specializations(other.region, name, depth + 1);
         if (d)
@@ -678,6 +690,12 @@ NameKind DeclaredNames::lookup_unqualified(uint32_t name,
         for (ScopeIndex s = current_scope; !d && s != global_namespace;
              s = scopes[s].enclosing)
             d = find_in_specializations(s, name);
+        if (!d && dependent_bases_last) {
+            ignoring_dependent_bases = false;
+            for (ScopeIndex s = current_scope; !d && s != global_namespace;
+                 s = scopes[s].enclosing)
+                d = find(s, name, 0, concrete);
+        }
         answer = {.name = name,
                   .from = current_scope.index(),
                   .journal = journal.size(),

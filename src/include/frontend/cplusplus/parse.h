@@ -578,6 +578,7 @@ class DeclaredNames
             base.template_parameters_in_effect);
         complete_contexts = base.complete_contexts;
         record_lookups = base.record_lookups;
+        dependent_bases_last = base.dependent_bases_last;
         lookups.clone_from(base.lookups);
         journal.clone_from(base.journal);
         missed.clone_from(base.missed);
@@ -841,6 +842,9 @@ class DeclaredNames
     /* every lookup, for the parser's self-test only: the array grows by
        16 bytes per lookup, 8 MB for a TU with the standard headers */
     bool record_lookups = false;
+    /* [impl.clang] -fms-compatibility: unqualified lookup examines the
+       dependent base classes when nothing else has the name */
+    bool dependent_bases_last = false;
     OwnedArray<RecordedLookup> lookups;
 
     /* what a tentative parse puts back: the declarations made since a mark */
@@ -963,8 +967,12 @@ class DeclaredNames
                   Optional<bool &> concrete) const;
     /* [temp.class.spec.match]/1: the members of a specialization of a
        template only declared are one of its specializations'; the parser does
-       not match the arguments.  A name found nowhere else is what those of
-       them that have it agree it is, for a class with such a base. */
+       not match the arguments.  A name is a member of such a base when all of
+       them declare it, as the same; one found nowhere else is what those that
+       have it agree it is. */
+    Optional<const Declaration &> agreed_member(ScopeIndex of, uint32_t name,
+                                                bool every,
+                                                unsigned depth) const;
     Optional<const Declaration &>
     find_in_specializations(ScopeIndex in, uint32_t name,
                             unsigned depth = 0) const;

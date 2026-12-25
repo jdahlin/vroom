@@ -2,10 +2,10 @@
 // [over.match.class.deduct]/1: a constructor whose parameter's type calls a static member function of the
 // class (WTF's EnumSet)
 extern "C" int printf(const char *, ...);
-template <unsigned long N> struct Sized; template <> struct Sized<8> { using Type = unsigned long; };
+template <unsigned long long N> struct Sized; template <> struct Sized<8> { using Type = unsigned long long; };
 template <> struct Sized<1> { using Type = unsigned char; };
 template <class E> struct EnumSet {
-    static constexpr unsigned long size() { if constexpr (requires { E::Last; }) return 1; return 8; }
+    static constexpr unsigned long long size() { if constexpr (requires { E::Last; }) return 1; return 8; }
     using Storage = Sized<size()>::Type;
     constexpr EnumSet(E e) : bits(1u << int(e)) {}
     Storage bits{0};

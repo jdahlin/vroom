@@ -1,4 +1,6 @@
 /* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-requires: os!=windows */
+// (the offsets are the Itanium ABI's)
 // [abi:class-types]: each element of an array holds empty subobjects that a member at the same offset may not share
 struct Tag{}; struct Other{}; struct Two:Tag,Other{}; 
 struct Slots{Tag t[2000];}; struct Rows{Two r[3][1500];}; struct Cell{Tag a[1200]; char c;}; struct Grid{Cell g[1100];};

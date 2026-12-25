@@ -16,4 +16,4 @@ private:
 static_assert(sizeof(Owner<int>) == sizeof(int *));
 template <class U, class O> Owner<U, O> adopt(U *q) { return Owner<U, O>(q); }
 struct W { int n; };
-int main() { W w{4}; int i = 3; auto a = adopt<W, char>(&w); auto b = adopt<int, long>(&i); printf("%d %d\n", a.get()->n, *b.get()); }
+int main() { W w{4}; int i = 3; auto a = adopt<W, char>(&w); auto b = adopt<int, long long>(&i); printf("%d %d\n", a.get()->n, *b.get()); }

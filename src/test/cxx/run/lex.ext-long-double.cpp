@@ -10,7 +10,9 @@ constexpr long double operator""_same(long double v) { return v; }
 constexpr Seconds duration = 0.12_s;
 constexpr long double doubled = 0.1_twice;
 static_assert(doubled == 0.2L, "");
-static_assert(0.1_same == 0.1L && 0.1_same != 0.1, "");
+static_assert(0.1_same == 0.1L, "");
+// (where long double has the format of double, they are equal)
+static_assert((0.1_same != 0.1) == (sizeof(long double) > sizeof(double)), "");
 
 int main()
 {

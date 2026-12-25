@@ -1,4 +1,6 @@
 /* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-requires: os!=windows */
+// (the offsets are the Itanium ABI's)
 // [intro.object]/9: two objects of the same type have distinct addresses: an
 // array of more than 4096 elements, each with an empty base, in a class with
 // an empty member or base of the same type (WebKit's

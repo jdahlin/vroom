@@ -1598,6 +1598,7 @@ hiding-and-elaborated	compiles
 hold-names-template-declarator	compiles
 horizon-first-template	compiles
 if-constexpr	compiles
+impl.clang-ms-compatibility-dependent-base	compiles
 implicit-assign-member-template	compiles
 implicit-assignment-base-with-templates	compiles
 implicit-assignment-memberwise	compiles

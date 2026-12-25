@@ -87,11 +87,9 @@ NodeIndex Parser::base_specifier(ScopeIndex derived)
                         "the incompletely defined class it belongs to",
                         "class.derived", name_first);
     /* [temp.dep.type]/4: "A dependent base class is a base class that is a
-       dependent type and is not the current instantiation."
-       ([impl.clang] -fms-compatibility examines it all the same) */
-    bool dependent = !concrete && names.within_template() &&
-                     !names.encloses_current(base) &&
-                     !tokens.files.behavior.microsoft_compatibility;
+       dependent type and is not the current instantiation." */
+    bool dependent =
+        !concrete && names.within_template() && !names.encloses_current(base);
     if (base)
         names.add_base(derived, base, concrete, dependent);
     if (!base && !concrete)

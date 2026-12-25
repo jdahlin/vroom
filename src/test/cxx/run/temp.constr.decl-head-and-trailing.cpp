@@ -54,6 +54,6 @@ int main()
     if (kind(1) != 1 || kind(1.0f) != 2 || kind(1.0) != 3 || kind('c') != 3)
         return 1;
     Primitive<int> p(2);
-    Primitive<long> q(1, 2);
+    Primitive<long long> q(1, 2);
     return p.raw + q.raw + p.own(1) + q.own(1) - 8;
 }
