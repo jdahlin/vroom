@@ -23,7 +23,7 @@ namespace
 
 const char *const probe_source = R"VPROBE(
 #include "port/crc32c.h"
-#include "common/intern.h"
+#include "port/intern.h"
 #include <assert.h>
 #include <stdio.h>
 static unsigned ref(unsigned h, unsigned long long w, int n) {
@@ -46,7 +46,7 @@ int main(void) {
         assert(vcrc32c_two(h,x,~x)==ref(ref(h,x,8),~x,8));
     }
     char text[544]; for (int i=0;i<544;i++) text[i]=(char)(i*13);
-    for (int n=0;n<=512;n++) printf("%08x\n",common::intern_hash(text,n));
+    for (int n=0;n<=512;n++) printf("%08x\n",port::intern_hash(text,n));
 }
 )VPROBE";
 
@@ -254,8 +254,8 @@ char *judge(void *, const Instance &instance)
     if ((why = write_file(probe, probe_source, strlen(probe_source))))
         return why;
     common::vector<char *> objects;
-    const std::array<const char *, 4> others = {
-        "src/common/intern.cpp", "src/common/fail.cpp",
+    const std::array<const char *, 5> others = {
+        "src/port/intern.cpp", "src/common/fail.cpp", "src/port/failure.cpp",
         "src/port/job-regions.cpp", "src/port/reserve.cpp"};
     char *o0 = text_format("%s/crc32c.o", c->work);
     if ((why = compile_source(c, "-c", asm_path, o0, false, nullptr)))
@@ -265,7 +265,7 @@ char *judge(void *, const Instance &instance)
     if ((why = compile_source(c, "-c", probe, p0, true, nullptr)))
         return why;
     objects.push_back(p0);
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 5; i++) {
         char *src =
             text_format("%s/%s", c->root, others[static_cast<size_t>(i)]);
         char *o = text_format("%s/dep%d.o", c->work, i);

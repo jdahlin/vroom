@@ -1,7 +1,7 @@
 # Modules in layers
 
-Steps LY0-LY8; LY0-LY2 are done, and LY7 but for two moves.  Update a step's status in the last section when it
-changes.
+Steps LY0-LY8; all are done but for one move of LY7 (mangling out of `lower`) and what
+LY6 names as left.  Update a step's status in the last section when it changes.
 
 Goal: every module depends only on modules below it, a module's internals are
 used by that module alone, and a check in CI keeps it so.  This is worth having
@@ -41,8 +41,8 @@ directory.  No code changes.
 - `port` and `arch`: `x86native.h` needs only `x86features.h`, a table.
 
 `common` and `port` do use each other.  They stay two modules, `port` above
-`common`, and all I/O is in `port`: `common` does none.  What `common` takes from
-`port` today is LY8.
+`common`, and all I/O is in `port`: `common` does none, and includes nothing of
+`port`'s.
 
 ### The real cycle
 
@@ -169,30 +169,17 @@ their headers, so only the direction is checked between them.  This took over th
 include rules of `cxx-layering`, whose other rule is `vtest --check
 cxx-record-writers`.  The nine tables (`.inc`) that the public headers took from
 `parser/`, `lexer/`, `intro/` and `diff/` are in `include/frontend/cplusplus/`.
-Done but for:
-1. Splitting `rules`: class, template and declaration rules call each other in a
-   circle.  Under way in pull request 1662 and what follows it, not here.
-2. Mangling (5,000 lines) out of `lower`.  It needs the model and the context, and
-   the vtable layout and linkage, which are `lower`'s: those two go below it.
+Done but for mangling (5,000 lines) out of `lower`.  It needs the model and the
+context, and the vtable layout and linkage, which are `lower`'s: those two go below it.
 
 `syntax`, `model`, `storage` and `context` stay as they are.
 
-**LY8. `common` without `port`.**  15 includes and 3 uses of stdio, of three kinds:
-- I/O, which moves to `port/`: `response-files` (reads files), the file writer in
-  `buffer.h`, `cmdlib.h` (prints the option help), the message `fail.cpp` prints
-  and the descriptors `scoped-cleanup.h` closes;
-- locks: `fail.cpp`, `scoped-cleanup.h`, `intern.cpp`;
-- memory, CRC and the cycle counter: `text-buffer.h` and `intern`.
-
-The last two are not I/O and need a decision.  `intern.cpp` and `text-buffer.h` can
-move to `port/` whole, or the part of `port/` they need (`crc32c.h`, `memory.h`,
-`sync.h`) can go down.  `fail.cpp` is the hard one: everything calls it, it must
-print, and it releases the mutexes the job holds; a function `port/` installs at
-start-up is one way.  The identifier table and the text buffer are hot: measure
-before and after.
-
-Order: LY1-LY3 in any order, then LY4.  LY5-LY8 are
-independent of each other.
+**LY8. `common` without `port`.**  Done.  `port` has the identifier table (`intern`),
+the response files, `Lock` and `VLOCK` (`sync.h`), the reservations of the code
+generator's buffers (`buffer-regions.h`) and the printer of `--help`
+(`command-line-help.h`); the buffer no longer writes to a descriptor.  `fail.cpp` prints
+and gives locks back through `common::FailureHost`, which `port/failure.cpp` installs
+before `main`; a failure before that ends with its status and no message.
 
 ## C++20 modules afterwards
 
@@ -212,8 +199,8 @@ and all I/O is in `port`.
 LY4's generator is a function argument, not a split of `translation_unit_run` into open,
 parse and close, which would move the `setjmp` and the replay regions.
 
-Needed:
-1. LY8: where locks, memory reservation and CRC go.
+LY8: locks, memory reservation and CRC stay in `port`, and what needs them moves up to
+it; `fail.cpp` stays in `common` and calls what `port` installs.
 
 ## Status
 
@@ -239,3 +226,6 @@ LY4 done 2026-12-25.  25 lines left; no front end is on a line of `above`.
 LY5 done 2026-12-25: 25 lines left, as before; the hidden edge had none.
 
 LY6 done 2026-12-25: 24 lines left.
+
+LY8 done 2026-12-25: 6 lines left, all `internal`: `driver` on 5 `ppdata-*.inc` and
+`codegen` on the assembler's `operand.h`.

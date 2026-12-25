@@ -127,10 +127,9 @@ static VCOLD void static_assert_sizeof_layouts(cc::Context *c, diag::Span r)
              q < e && (isalnum(static_cast<unsigned char>(*q)) || *q == '_');
              q++)
             ;
-        if (q == n ||
-            !(id = common::intern_find(
-                  n, static_cast<size_t>(q - n),
-                  common::intern_hash(n, static_cast<size_t>(q - n)))))
+        if (q == n || !(id = port::intern_find(
+                            n, static_cast<size_t>(q - n),
+                            port::intern_hash(n, static_cast<size_t>(q - n)))))
             continue;
         if (tagged && (s = cc::tag_lookup(c, id)))
             ty = AST_QUALIFIED_TYPE(c->types.tags[c->syms[s].val].ty, 0);

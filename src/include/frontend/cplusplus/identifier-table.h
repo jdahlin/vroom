@@ -25,7 +25,7 @@ class IdentifierTable
     OwnedArray<char> spellings;
     HashIndex index; /* of entries, by spelling */
     /* OPTIMIZATION: the numbers of the names met last, by the preprocessor's
-       id of their spelling (common/intern.h; 0: a free entry), so that few
+       id of their spelling (port/intern.h; 0: a free entry), so that few
        uses of a name hash it again.  A fixed size: an array by id would grow
        with every name of every header */
     struct Recent {

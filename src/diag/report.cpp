@@ -5,6 +5,7 @@
 #include "port/fd.h"
 #include "diag-internal.h"
 #include "port/cpu.h"
+#include "port/file.h"
 
 namespace diag
 {

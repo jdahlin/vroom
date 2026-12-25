@@ -30,7 +30,7 @@
 #include <string.h>
 #include <time.h>
 
-#include "common/intern.h"
+#include "port/intern.h"
 #include "common/region.h"
 #include "frontend/lex/lex.h"
 
@@ -1166,14 +1166,14 @@ static VNOINLINE uint32_t identifier_dirty_intern(const char *s, size_t st,
         l = 0;
     }
 
-    return common::intern_copy(tmp, l);
+    return port::intern_copy(tmp, l);
 }
 
 /*
  * intern the identifiers il[0..ni): their token addresses truncated to 32
  * bits, taken relative to out (a loop of its own: registers)
  */
-static VNOINLINE void identifiers_intern(common::InternCache *ic, const char *s,
+static VNOINLINE void identifiers_intern(port::InternCache *ic, const char *s,
                                          lex::Token *out, const uint32_t *il,
                                          uint32_t ni)
 {
@@ -1182,7 +1182,7 @@ static VNOINLINE void identifiers_intern(common::InternCache *ic, const char *s,
             reinterpret_cast<char *>(out) +
             (il[i] - static_cast<uint32_t>(reinterpret_cast<uintptr_t>(out))));
 
-        k->id = common::intern_fast(ic, s + k->off, k->len);
+        k->id = port::intern_fast(ic, s + k->off, k->len);
     }
 }
 
@@ -1335,7 +1335,7 @@ static void lex_statistics_dump()
         else if (gap == st)                                                    \
             il[ni++] = (uint32_t)(uintptr_t)t;                                 \
         else                                                                   \
-            i_ = common::intern_fast(ic, s + st, p - st);                      \
+            i_ = port::intern_fast(ic, s + st, p - st);                        \
         t->off = (uint32_t)gap;                                                \
         t->len = (uint32_t)(p - gap);                                          \
         t->id = i_;                                                            \
@@ -1358,7 +1358,7 @@ static uint32_t tokenize_mode(const char *s, size_t n, lex::Token *out,
                  static_cast<uint64_t *>(lex_scratch) + LEX_MASK_COUNT * nb),
              ni = 0;
     unsigned fl = lex::LexTokenFlagLineStart, kind = 0;
-    common::InternCache *ic = common::intern_local();
+    port::InternCache *ic = port::intern_local();
     lex::dialect_characters = {.mathematical = false, .universal_names = false};
     lex::Token *t = out;
     /*
@@ -2175,7 +2175,7 @@ const lex::File *file_dollars_split(const lex::File *f)
                 t.kind = lex::LexTokenNumber;
                 if (*s < '0' || *s > '9') {
                     t.kind = lex::LexTokenIdentifier;
-                    t.id = common::intern_copy(s, t.len);
+                    t.id = port::intern_copy(s, t.len);
                 }
             }
             out[n++] = t;
@@ -2301,7 +2301,7 @@ static std::array<std::atomic<lex::CacheEntry *>, 1u << LEX_CACHE_TABLE_BITS>
 static lex::CacheEntry *cache_entry_get(const char *path, size_t len, int st0,
                                         bool *ins)
 {
-    uint32_t h = common::intern_hash(path, len);
+    uint32_t h = port::intern_hash(path, len);
     std::atomic<lex::CacheEntry *> *b =
         &lex::cache_table[h >> (32 - LEX_CACHE_TABLE_BITS)];
     lex::CacheEntry *head =

@@ -753,8 +753,8 @@ static int codegen_prepass_node_walk(CodegenPrepassState *state, uint32_t n);
 static void codegen_walk_fail_named(const CodegenUnit *unit, cc::Unit *c,
                                     uint32_t s)
 {
-    const common::Vident *id =
-        &common::intern_ents[SymbolInfo::of(c, s, false).name_id];
+    const port::Vident *id =
+        &port::intern_ents[SymbolInfo::of(c, s, false).name_id];
     const char *name = unit->options->fail_walk;
 
     if (strlen(name) == id->len && !memcmp(name, id->s, id->len))

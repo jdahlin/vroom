@@ -7,7 +7,7 @@
 #include <stddef.h>
 
 #include "common/startup.h"
-#include "common/intern.h"
+#include "port/intern.h"
 #include "frontend/lex/keywords.h"
 
 namespace cc
@@ -26,7 +26,7 @@ static common::AtStartup vkeyword_register_startup{vkeyword_register};
 
 static void vkeyword_register()
 {
-    common::intern_preset(vkeyword_names, std::size(vkeyword_names));
+    port::intern_preset(vkeyword_names, std::size(vkeyword_names));
 }
 
 } // namespace cc

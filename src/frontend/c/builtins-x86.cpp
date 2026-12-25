@@ -134,7 +134,7 @@ static uint32_t x86_cpu_symbol(cc::Context *c, const char *name,
 {
     std::array<char, 48> padded = {};
     snprintf(padded.data(), sizeof padded - 16, "%s", name);
-    uint32_t id = common::intern_copy(padded.data(), strlen(padded.data()));
+    uint32_t id = port::intern_copy(padded.data(), strlen(padded.data()));
     uint32_t s = cc::library_implicit_declare(c, id, loc, t);
     uint32_t n = cc::node_new(c, cc::AstNodeVariable, c->syms[s].ty, loc);
     AST_NODE(n)->a = s;

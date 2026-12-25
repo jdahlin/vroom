@@ -144,8 +144,8 @@ undefined_identifier_report(pp::Context *p, uint32_t id, uint32_t loc)
 
     diag::warning_report(&p->diagnostics, "undef", false, nullptr, &d,
                          "'%.*s' is not defined, evaluates to 0",
-                         static_cast<int>(common::intern_ents[id].len),
-                         common::intern_ents[id].s);
+                         static_cast<int>(port::intern_ents[id].len),
+                         port::intern_ents[id].s);
 }
 
 static pp::IfValue character_constant_parse(pp::Context *p, const pp::Ptok *t)
@@ -292,7 +292,7 @@ static const AlternativeToken *alternative_token_find(uint32_t id)
         {.name = "xor", .primary = "^", .kind = lex::LexTokenCaret},
         {.name = "xor_eq", .primary = "^=", .kind = lex::LexTokenCaretEqual},
     });
-    const auto &entry = common::intern_ents[id];
+    const auto &entry = port::intern_ents[id];
 
     for (const AlternativeToken &a : alternatives)
         if (entry.len == strlen(a.name) && !memcmp(entry.s, a.name, entry.len))
@@ -452,9 +452,8 @@ static pp::IfValue if_primary_parse_inner(pp::IfEvaluation *e, bool live)
             pp::if_token_advance(e); /* an identifier that is not a macro: 0 */
             if (p->options->c23 &&
                 e->lookahead.kind == lex::LexTokenCharacter &&
-                e->lookahead.loc == loc + 2 &&
-                common::intern_ents[id].len == 2 &&
-                !memcmp(common::intern_ents[id].s, "u8", 2)) {
+                e->lookahead.loc == loc + 2 && port::intern_ents[id].len == 2 &&
+                !memcmp(port::intern_ents[id].s, "u8", 2)) {
                 /* C23 u8'a' (the lexer's C17 tokens u8 and 'a') */
                 e->lookahead.kind = lex::LexTokenUtf8Character;
                 r = pp::character_constant_parse(p, &e->lookahead);
@@ -470,8 +469,8 @@ static pp::IfValue if_primary_parse_inner(pp::IfEvaluation *e, bool live)
                 pp::undefined_identifier_report(p, id, loc);
             if (e->lookahead.kind == lex::LexTokenLeftParen && !e->failed) {
                 PP_ERROR(p, loc, "function-like macro '%.*s' is not defined",
-                         (int)common::intern_ents[id].len,
-                         common::intern_ents[id].s);
+                         (int)port::intern_ents[id].len,
+                         port::intern_ents[id].s);
                 e->failed = true;
             }
         }

@@ -431,7 +431,7 @@ static uint32_t complex_helper_call(cc::Context *c, int op,
     else if (cc::float_precision_bits(c, et) == VSOFTFLOAT_X87_80)
         format = 2;
     const char *name = names[op == lex::LexTokenSlash][format];
-    uint32_t id = common::intern_cstr(name), s = 0, fn = 0, n = 0;
+    uint32_t id = port::intern_cstr(name), s = 0, fn = 0, n = 0;
     std::array<cc::AstQualifiedType, 4> params = {et, et, et, et};
     cc::AstQualifiedType ft = cc::type_function(c, ct, params.data(), 4, 0);
     cc::IdList args;

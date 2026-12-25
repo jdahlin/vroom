@@ -76,7 +76,7 @@ static void builtin_macros_init()
         memset(m, 0, sizeof(*m));
         m->kind = pp::PpMacroBuiltin;
         m->builtin = static_cast<uint8_t>(pp::builtin_macro_names[i].b);
-        m->name = common::intern_cstr(pp::builtin_macro_names[i].n);
+        m->name = port::intern_cstr(pp::builtin_macro_names[i].n);
         m->body = pp::macro_empty_body;
         pp::builtin_macros[i] = m;
     }
@@ -174,7 +174,7 @@ pp::Context *pp_open(const pp::Opts *o)
     const lex::File *mf;
     size_t n = strlen(o->predef);
 
-    common::intern_init();
+    port::intern_init();
     p->prefix = nullptr;
     p->regions = pp::translation_unit_regions;
     p->options = o;
@@ -732,7 +732,7 @@ void prefix_hide(pp::Context *p)
     pp::PrefixState *s = p->prefix;
 
     s->hiding = true;
-    s->hidden_ids = common::intern_count() + 1;
+    s->hidden_ids = port::intern_count() + 1;
     size_t words = (s->hidden_ids + 63) / 64;
     s->hidden_macros = static_cast<uint64_t *>(
         common::region_alloc(&p->permanent_region, words * sizeof(uint64_t)));
@@ -766,7 +766,7 @@ const char *prefix_hidden_macro(pp::Context *p)
 {
     if (!p->prefix || !p->prefix->first_macro)
         return "";
-    const common::Vident &name = common::intern_ents[p->prefix->first_macro];
+    const port::Vident &name = port::intern_ents[p->prefix->first_macro];
     return pp::string_copy(p, name.s, name.len);
 }
 

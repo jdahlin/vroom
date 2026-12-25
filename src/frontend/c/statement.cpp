@@ -565,8 +565,8 @@ CC_PRIVATE uint32_t asm_statement_parse(cc::Context *c, bool toplevel)
                 cc::report_error(
                     c, AST_NODE(a->ops[i].expr)->loc,
                     "duplicate use of asm operand name \"%.*s\"",
-                    static_cast<int>(common::intern_ents[a->ops[i].name].len),
-                    common::intern_ents[a->ops[i].name].s);
+                    static_cast<int>(port::intern_ents[a->ops[i].name].len),
+                    port::intern_ents[a->ops[i].name].s);
                 break;
             }
     a->nclob = clob.size();

@@ -20,10 +20,10 @@ namespace
 {
 
 constexpr std::array exceptions = {
-    Exception{.path = "src/common/intern.cpp",
+    Exception{.path = "src/port/intern.cpp",
               .places = 2,
               .why = "the identifier table: lock-free, and grows meanwhile"},
-    Exception{.path = "src/include/common/intern.h",
+    Exception{.path = "src/include/port/intern.h",
               .places = 1,
               .why = "a cache: a slot has the name met last"},
     Exception{.path = "src/frontend/c/replay.cpp",

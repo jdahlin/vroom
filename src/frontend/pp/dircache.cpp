@@ -25,7 +25,7 @@
 #include "frontend/pp/dircache.h"
 #include "common/fail.h"
 #include "port/reserve.h"
-#include "common/intern.h"
+#include "port/intern.h"
 #include "frontend/lex/lex.h"
 
 namespace pp
@@ -93,7 +93,7 @@ static void *directory_cache_allocate(size_t n)
 static pp::DirectoryNode *directory_cache_node_get(const char *path,
                                                    size_t plen)
 {
-    uint32_t h = common::intern_hash(path, plen);
+    uint32_t h = port::intern_hash(path, plen);
     std::atomic<pp::DirectoryNode *> *b =
         &pp::directory_cache_table[h >> (32 - PP_DIRECTORY_CACHE_TABLE_BITS)];
     pp::DirectoryNode *head = std::atomic_load_explicit(

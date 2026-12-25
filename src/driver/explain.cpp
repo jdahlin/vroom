@@ -10,6 +10,7 @@
 #include <array>
 #include "common/attributes.h"
 #include "driver-internal.h"
+#include "port/file.h"
 
 namespace driver
 {

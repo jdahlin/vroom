@@ -189,7 +189,7 @@ uint32_t symbol_global_find(cc::Unit *unit, const char *s)
 {
     cc::Context *c = cc::context_of(unit);
     size_t n = strlen(s);
-    uint32_t id = common::intern_find(s, n, common::intern_hash(s, n));
+    uint32_t id = port::intern_find(s, n, port::intern_hash(s, n));
 
     if (id) {
         return cc::symbol_file_scope_find(c, id);

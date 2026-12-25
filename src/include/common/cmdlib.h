@@ -1,13 +1,13 @@
 /*
  * cmdlib.h: the command-line options of a small tool (vnm, vobjcopy, ...):
  * a table of exact spellings matched against argv, an option's operand
- * attached or in the next argument, and the --help text from the table.
+ * attached or in the next argument.  port/command-line-help.h prints the
+ * --help text from the table.
  */
 #ifndef VCC_COMMON_CMDLIB_H
 #define VCC_COMMON_CMDLIB_H
 
 #include <stdbool.h>
-#include <stdio.h>
 #include <string.h>
 
 namespace common
@@ -44,17 +44,6 @@ static inline int cmdlib_match(const common::CmdlibOption *options, int argc,
         return o->id;
     }
     return 0;
-}
-
-static inline void cmdlib_print_help(const char *usage,
-                                     const common::CmdlibOption *options)
-{
-    puts(usage);
-    puts("  --help\n      Show available options.");
-    for (const common::CmdlibOption *o = options; o->spelling; o++)
-        fprintf(stdout, "  %s%s%s\n      %s\n", o->spelling,
-                o->metavar && !o->attached ? " " : "",
-                o->metavar ? o->metavar : "", o->description);
 }
 
 /* Return the operand of NAME=VALUE or NAME VALUE, advancing only for the latter. */

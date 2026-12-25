@@ -1176,9 +1176,9 @@ static VNOINLINE uint32_t primary_unbound_parse(cc::Context *c, uint32_t id,
         if (cc::identifier_length(id) == 6 &&
             !memcmp(cc::identifier_string(id), "alloca", 6)) {
             /* clang: an implicitly declared library builtin is the builtin */
-            uint32_t bid = common::intern_find(
-                "__builtin_alloca", 16,
-                common::intern_hash("__builtin_alloca", 16));
+            uint32_t bid =
+                port::intern_find("__builtin_alloca", 16,
+                                  port::intern_hash("__builtin_alloca", 16));
             const cc::Builtin *b = nullptr;
             if (bid) {
                 b = cc::builtin_lookup(bid);

@@ -2,6 +2,7 @@
 #include "port/path.h"
 #include <array>
 #include "diag-internal.h"
+#include "port/fd.h"
 
 namespace diag
 {

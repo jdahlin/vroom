@@ -1,6 +1,6 @@
 /*
  * response-files.cpp: @FILE response files as GNU ld, lld and llvm-ar read
- * them (common/response-files.h): FILE's words replace the argument.
+ * them (port/response-files.h): FILE's words replace the argument.
  */
 
 #include <stddef.h>
@@ -11,9 +11,9 @@
 #include "port/fd.h"
 #include "common/attributes.h"
 #include "common/fail.h"
-#include "common/response-files.h"
+#include "port/response-files.h"
 
-namespace common
+namespace port
 {
 
 /* Response files as GNU ld and lld read them: @FILE is replaced by FILE's
@@ -110,4 +110,4 @@ bool response_files_expand(int *pargc, char ***pargv, port::Dir dirfd,
     return true;
 }
 
-} // namespace common
+} // namespace port

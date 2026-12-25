@@ -89,8 +89,7 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
                 "initializer element is not a compile-time constant");
         codegen_fatal_report(
             e, 0, "initializer element of '%s' is not a compile-time constant",
-            common::intern_ents[SymbolInfo::of(c, e->data_object, false)
-                                    .name_id]
+            port::intern_ents[SymbolInfo::of(c, e->data_object, false).name_id]
                 .s);
     };
     cc::Value cv;
