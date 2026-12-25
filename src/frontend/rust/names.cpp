@@ -124,8 +124,8 @@ const Definitions *Unit::look_up(const Module *scope, Name name,
     while (scope->edition == 2015 && around->parent)
         around = around->parent;
     /* (the crate's root, where paths may begin there) */
-    for (const Module *m :
-         std::to_array<const Module *>({externs, around, std_prelude})) {
+    for (const Module *m : std::to_array<const Module *>(
+             {externs_of(scope), around, std_prelude})) {
         const Definitions *d = definitions(m, name);
         if (d && d->has(n) && sees(scope, d->binding(n).visibility))
             return d;
@@ -147,9 +147,15 @@ Resolved Unit::resolve(const Path &path, uint32_t segments, Namespace n,
     Resolved r;
     const Name first = path.segments[0].name;
     if (path.is_global) {
-        r.in = externs;
-        if (path.scope->edition == 2015 && !definitions(externs, first))
+        const Definitions *crate = definitions(externs_of(path.scope), first);
+        if (path.scope->edition == 2015 && !crate)
             r.in = path.scope->root();
+        else
+            r = {.found = crate, .next = 1};
+        if (crate)
+            r.in = crate->submodule;
+        else if (!r.in)
+            return r;
     } else if (is_named(first, "crate")) {
         r = {.in = path.crate(), .next = 1};
     } else if (is_named(first, "self")) {

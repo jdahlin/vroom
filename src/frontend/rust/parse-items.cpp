@@ -326,7 +326,7 @@ void Parser::attribute(Attributes &given)
     } else if (unit.is_named(name, "default")) {
         given.is_default = true;
     } else if (unit.is_named(name, "no_main")) {
-        unit.no_main = true;
+        unit.no_main = unit.no_main || scope == unit.root;
     } else if (unit.is_named(name, "macro_export")) {
         given.is_exported = true;
         skip_attribute_arguments();
@@ -472,11 +472,11 @@ static bool target_has(const Unit &unit, Name name, std::string_view value)
 }
 
 /* by --cfg */
-static bool is_given(const Unit &unit, Name name, std::string_view value,
+static bool is_given(const Module &crate, Name name, std::string_view value,
                      bool has_value)
 {
     bool found = false;
-    for (const Condition &c : unit.configuration)
+    for (const Condition &c : crate.conditions)
         found = found || (c.name == name && c.has_value == has_value &&
                           c.value.count == value.size() &&
                           (value.empty() ||
@@ -512,12 +512,13 @@ bool Parser::configuration()
         const bool is_group = take(TokenKind::OpenGroup);
         const char *text = static_cast<const char *>(
             static_cast<const void *>(current.text.items));
-        bool holds = at(TokenKind::String) &&
-                     (target_has(unit, name, {text, current.text.count}) ||
-                      (scope->in_core &&
-                       library_has(unit, name, {text, current.text.count})) ||
-                      (!scope->in_core &&
-                       is_given(unit, name, {text, current.text.count}, true)));
+        bool holds =
+            at(TokenKind::String) &&
+            (target_has(unit, name, {text, current.text.count}) ||
+             (scope->in_core &&
+              library_has(unit, name, {text, current.text.count})) ||
+             (!scope->in_core && is_given(*scope->root(), name,
+                                          {text, current.text.count}, true)));
         expect(TokenKind::String);
         if (is_group)
             expect(TokenKind::CloseGroup);
@@ -532,7 +533,7 @@ bool Parser::configuration()
             return target_has(unit, unit.intern("target_family"), "windows");
         if (scope->in_core)
             return library_has(unit, name, {});
-        return is_given(unit, name, {}, false);
+        return is_given(*scope->root(), name, {}, false);
     }
     depth++;
     if (is_too_deep()) {
@@ -1297,7 +1298,7 @@ void Parser::use_declaration(Visibility visible)
 }
 
 /* extern crate core as c; */
-void Parser::external_crate(Visibility visible)
+void Parser::external_crate(Visibility visible, const Attributes &given)
 {
     advance(); /* `crate` */
     auto *i = unit.pool.make<Import>();
@@ -1320,6 +1321,21 @@ void Parser::external_crate(Visibility visible)
     i->type_only = true;
     unit.imports.append(i);
     expect(TokenKind::Semicolon);
+    /* #[macro_use]: the macros it exports are known by their names alone */
+    const Definitions *crate =
+        unit.definitions(unit.externs_of(scope), named.name);
+    if (!given.keeps_macros || !crate || !crate->submodule ||
+        crate->submodule->in_core)
+        return;
+    for (const Definitions *d = crate->submodule->first; d;
+         d = d->next_in_module) {
+        if (!d->macro)
+            continue;
+        auto *known = unit.pool.make<MacroRules>();
+        *known = *d->macro;
+        known->before = textual;
+        textual = known;
+    }
 }
 
 /* ---- modules ---- */
@@ -1823,7 +1839,7 @@ void Parser::known_item(const Attributes &given)
     bool is_c = false;
     if (take(TokenKind::Extern)) {
         if (at(TokenKind::Crate)) {
-            external_crate(visible);
+            external_crate(visible, given);
             return;
         }
         if (at(TokenKind::LeftBrace) || ahead(1).kind == TokenKind::LeftBrace) {

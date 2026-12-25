@@ -151,7 +151,7 @@ class Parser
     Module *ancestor();
     void module(Visibility visible, const Attributes &given);
     void file_module(Module *m, const Attributes &given);
-    void external_crate(Visibility visible);
+    void external_crate(Visibility visible, const Attributes &given);
     Function *function(bool in_block);
     void function_parameters(Function *f);
     void self_parameter(OwnedArray<Parameter> &out);

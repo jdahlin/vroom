@@ -213,7 +213,8 @@ and `cfg!`.  `-MD` lists the modules' files.
 A library crate: `--crate-type=lib` asks for no `main`.  What is not generic is
 compiled, the rest is checked for any type.  `--cfg NAME` and
 `--cfg 'NAME="VALUE"'` are the conditions, as rustc has them; Cargo's feature
-`std` is `--cfg 'feature="std"'`.
+`std` is `--cfg 'feature="std"'`.  `--extern NAME=lib.rs` compiles another crate
+from its source with this one (R8, step 1).
 
 `macro_rules!`: all fragments, nested repetitions, macros that define macros,
 hygiene, `$crate`; calls as expressions, statements, items, members of traits
@@ -442,9 +443,18 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
   itoa, lexopt, percent-encoding, ryu, smallvec, strsim, textwrap).  Each of
   the 18, with a small `main` added by hand, printed what it does with rustc,
   at `-O0` and `-O2`; their own tests wait for step 3.  The steps:
-  1. `--extern NAME=lib.rs`: several crates from source in one compile, each
-     with its edition and its conditions (bstr, crc32fast, indexmap,
-     miniz_oxide and regex wait for this).
+  1. (done) `--extern NAME=lib.rs`: several crates from source in one compile,
+     a crate after those it uses, each with its edition (`--extern-edition
+     NAME=2018`) and its conditions (`--extern-cfg 'NAME=feature="std"'`); an
+     option after `--extern` is for the crate it names.  There is no `.rlib`:
+     the crates are compiled anew with each program.  The 18 crates as crates
+     of their own, with the same `main`, print what they do with rustc at
+     `-O1`; `miniz_oxide` with `adler2` does at every level.  bstr and regex
+     need memchr too, indexmap hashbrown, and crc32fast `target_feature`: steps
+     2 and 4.  Known gaps: every crate sees the names of all the others, not
+     only of those it depends on, so two versions of one crate cannot be in one
+     program; an `impl` of another crate's trait for another crate's type is
+     accepted.
   2. The library of a newer Rust than 1.49 (regex-syntax, semver and
      unicode-width wait for this alone: `u8::try_from(char)`, `retain_mut`,
      `NonZeroU64::leading_zeros`, `wrapping_add_signed`).

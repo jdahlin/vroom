@@ -437,7 +437,7 @@ const Module *MacroSearch::module(const Path &path, uint32_t segments)
     const Module *m = nullptr;
     uint32_t next = 1;
     if (path.is_global) {
-        m = submodule(unit.externs, first);
+        m = submodule(unit.externs_of(path.scope), first);
     } else if (unit.is_named(first, "crate")) {
         m = path.crate();
     } else if (unit.is_named(first, "self")) {
@@ -452,7 +452,7 @@ const Module *MacroSearch::module(const Path &path, uint32_t segments)
                 break;
         }
         if (!m)
-            m = submodule(unit.externs, first);
+            m = submodule(unit.externs_of(path.scope), first);
     }
     for (; m && next < segments; next++) {
         const Name name = path.segments[next].name;

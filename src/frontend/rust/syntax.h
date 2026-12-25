@@ -261,10 +261,17 @@ struct Visibility {
     }
 };
 
+/* what --cfg says holds: name, or name = "value" */
+struct Condition {
+    Name name;
+    bool has_value = false;
+    List<uint8_t> value;
+};
+
 /* a module, or a block, whose items hide those around it
    (reference.items.mod, .names.scopes.items) */
 struct Module {
-    Name name;
+    Name name; /* a crate's too, for one that --extern names */
     Location at;
     Module *parent = nullptr; /* null: a crate's root */
     Visibility visibility;
@@ -274,6 +281,8 @@ struct Module {
     /* its crate's: in 2015 a path may begin at the crate's root, and until 2024
        a block's last temporaries outlive its variables */
     uint32_t edition = 2024;
+    /* a crate's: what --cfg says holds in it */
+    List<Condition> conditions;
     bool is_block = false;
     /* a block's with items: how its items' symbols differ from others' */
     uint32_t number = 0;
