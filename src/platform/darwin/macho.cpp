@@ -780,8 +780,10 @@ size_t macho_finish(obj::ElfObj *o)
             m->moff[static_cast<size_t>(k)] = 0;
             continue;
         }
-        off = common::align_up_power(off, static_cast<uint64_t>(1)
-                                              << m->malign[k]);
+        /* the bytes as far apart as the addresses, whatever the alignment
+           of dataoff is: the segment's bytes would else be more than its
+           addresses */
+        off = m->dataoff + m->maddr[static_cast<size_t>(k)];
         m->moff[static_cast<size_t>(k)] = off;
         off += m->msize[static_cast<size_t>(k)];
     }

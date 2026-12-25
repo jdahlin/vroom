@@ -9,6 +9,8 @@
 #include "../expression/constant-expression.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
+#include "classes.h"
+#include "constructor-initializer.h"
 #include "special-members.h"
 #include "../../context/unexpanded.h"
 #include "../basic/name-lookup.h"
@@ -31,8 +33,9 @@ static Checked delegation_ends(Context &context, Function constructor,
  * default-initialized (a member with a default member initializer
  * initialized by it), which must be possible
  */
-Checked DeclarationRules::ctor_initializer(Function constructor,
-                                           CtorInitializer written)
+Checked ConstructorInitializerRules::ctor_initializer(Function constructor,
+                                                      CtorInitializer written,
+                                                      Location at)
 {
     Class of = *constructor.object_class();
     OwnedArray<Declaration> initialized;
@@ -72,16 +75,15 @@ Checked DeclarationRules::ctor_initializer(Function constructor,
                                            initialized.size()),
             false);
     if (missing)
-        return special.must_initialize(
-            definition_at.value_or(constructor.where()), of, *missing);
+        return special.must_initialize(at, of, *missing);
     if (judged)
         if (Checked used =
                 InitializationRules(context).default_initialize_subobjects(
                     of,
                     CheckedSpan<const Declaration>(initialized.data(),
                                                    initialized.size()),
-                    definition_at.value_or(constructor.where()),
-                    InitializationRules::SubobjectsOf::Written, constructor);
+                    at, InitializationRules::SubobjectsOf::Written,
+                    constructor);
             !used)
             return used;
     if (judged)
@@ -114,8 +116,8 @@ Checked DeclarationRules::ctor_initializer(Function constructor,
         CheckedSpan<const Declaration>(initialized.data(), initialized.size()),
         CheckedSpan<const Expression>(initializers.data(),
                                       initializers.size()));
-    if (Checked bound = SourceLocationRules(context).bind_constructor(
-            constructor, definition_at.value_or(constructor.where()));
+    if (Checked bound =
+            SourceLocationRules(context).bind_constructor(constructor, at);
         !bound)
         return bound;
     if (delegates)
@@ -141,7 +143,7 @@ static Failed unknown_subobject(Context &context,
    or virtual base of that class, the mem-initializer is ill-formed."
    The subobject, a base class or data member (of a dependent base, a
    type alias made for it), or the class itself */
-Analysed<Declaration> DeclarationRules::initialized_subobject(
+Analysed<Declaration> ConstructorInitializerRules::initialized_subobject(
     Class of, const syntax::MemInitializerParts &parts)
 {
     Optional<Type> named;
@@ -165,7 +167,8 @@ Analysed<Declaration> DeclarationRules::initialized_subobject(
         if (!named)
             return unknown_subobject(context, parts);
     } else {
-        auto type = base_class_type(syntax::base_specifier_parts(parts.id));
+        auto type = ClassRules(rules).base_class_type(
+            syntax::base_specifier_parts(parts.id));
         if (!type)
             return type.failure();
         named = *type;
@@ -247,7 +250,7 @@ static bool exclusive_variants(const OwnedArray<Declaration> &initialized,
     return false;
 }
 
-bool DeclarationRules::initializable_class(Class of, Class named)
+bool ConstructorInitializerRules::initializable_class(Class of, Class named)
 {
     bool initializable = named == of || of.virtual_base(named).has_value();
     for (BaseClass base : of.bases())
@@ -255,9 +258,9 @@ bool DeclarationRules::initializable_class(Class of, Class named)
     return initializable;
 }
 
-Checked
-DeclarationRules::initialized_once(Location at, Declaration target,
-                                   const OwnedArray<Declaration> &initialized)
+Checked ConstructorInitializerRules::initialized_once(
+    Context &context, Location at, Declaration target,
+    const OwnedArray<Declaration> &initialized)
 {
     for (Declaration earlier : initialized)
         if (same_subobject(earlier, target)) {
@@ -277,7 +280,7 @@ DeclarationRules::initialized_once(Location at, Declaration target,
     return done;
 }
 
-Checked DeclarationRules::mem_initializer(
+Checked ConstructorInitializerRules::mem_initializer(
     Class of, const syntax::MemInitializerParts &parts,
     OwnedArray<Declaration> &initialized, OwnedArray<Expression> &initializers)
 {
@@ -293,8 +296,8 @@ Checked DeclarationRules::mem_initializer(
        initialize a base class using any class-or-decltype that denotes that
        base class type"; "the program is ill-formed if" one is initialized
        twice */
-    if (Checked once =
-            initialized_once(context.location(parts.id), *target, initialized);
+    if (Checked once = initialized_once(context, context.location(parts.id),
+                                        *target, initialized);
         !once)
         return once;
     Type type = Type::fundamental(FundamentalType::Void);
@@ -372,7 +375,7 @@ static Checked delegation_ends(Context &context, Function constructor, Class of)
    the case of a delegating constructor, the complete class object)
    according to the initialization rules of [dcl.init] for
    direct-initialization." */
-Analysed<Expression> DeclarationRules::subobject_initializer(
+Analysed<Expression> ConstructorInitializerRules::subobject_initializer(
     Type type, const syntax::MemInitializerParts &parts, bool base)
 {
     InitializedEntity::Kind kind = InitializedEntity::Kind::Variable;

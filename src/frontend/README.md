@@ -2,7 +2,7 @@
 
 | Path | What |
 |---|---|
-| [lex/](lex/) | SIMD lexer |
+| [lex/](lex/) | SIMD lexer; the keywords' identifier ids (`keywords.h`) |
 | [pp/](pp/) | preprocessor, matching clang token for token |
 | [c/](c/) | C parser and sema (in maintenance) |
 | [cplusplus/](cplusplus/) | C++ front end (the main focus) |

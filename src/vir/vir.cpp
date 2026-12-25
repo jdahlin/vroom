@@ -365,23 +365,40 @@ void location_add(vir::Function *f, uint32_t loc)
     f->location_count++;
 }
 
-void debug_value_add(vir::Function *f, uint32_t variable, uint32_t v)
+vir::DebugValue *debug_value_push(vir::Function *f,
+                                  const vir::DebugValue &value)
 {
+    if (f->debug_values_dropped)
+        return nullptr;
     if (f->debug_value_count >= VIR_MAX_DEBUG_VALUE) {
-        vir::context_get()->fail = true;
-        return;
+        /* (the records stay, without values: an edit counts on their places) */
+        for (auto &d : common::vspan(f->debug_values, f->debug_value_count)) {
+            d.value = 0;
+            d.constant = vir::Insn{};
+        }
+        f->debug_values_dropped = true;
+        return nullptr;
     }
-    vir::DebugValue &d = f->debug_values[f->debug_value_count++];
+    vir::DebugValue *d = &f->debug_values[f->debug_value_count++];
 
-    d = vir::DebugValue{.before = f->insn_count,
-                        .variable = variable,
-                        .value = v,
-                        .sequence = 0,
-                        .constant = {}};
+    *d = value;
+    return d;
+}
+
+vir::DebugValue *debug_value_add(vir::Function *f, uint32_t variable,
+                                 uint32_t v)
+{
+    vir::DebugValue d = {.before = f->insn_count,
+                         .variable = variable,
+                         .value = v,
+                         .sequence = 0,
+                         .constant = {}};
+
     if (v && v < f->insn_count && vir::opcode_is_constant(f->insns[v].op)) {
         d.constant = f->insns[v];
         d.value = 0;
     }
+    return vir::debug_value_push(f, d);
 }
 
 void debug_values_forget(vir::Function *f, uint32_t v)
@@ -1233,6 +1250,7 @@ void function_load(vir::Function *f, const vir::Unit *u, uint32_t i)
     memcpy(f->debug_values, s->debug_values,
            static_cast<size_t>(s->debug_value_count) * sizeof(vir::DebugValue));
     f->debug_value_count = s->debug_value_count;
+    f->debug_values_dropped = s->debug_values_dropped;
     f->insn_count = s->insn_count;
     f->constant_count = s->constant_count;
     f->block_count = s->block_count;

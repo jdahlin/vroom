@@ -12,6 +12,7 @@
  */
 #include "coroutine-definition.h"
 #include "../basic/allocation-functions.h"
+#include "../class/constructor-initializer.h"
 #include "../class/defaulted-comparison.h"
 #include "../class/abstract-classes.h"
 #include "../class/local-class.h"
@@ -21,12 +22,19 @@
 #include "../../context/specializations.h"
 #include "../../context/statement-nodes.h"
 #include "../class/special-members.h"
+#include "../template/constraint-expressions.h"
+#include "../template/specializations.h"
+#include "../template/template-declaration.h"
 #include "../template/templates.h"
 #include "../statement/statements.h"
 #include "../class/access.h"
 #include "../basic/qualified-lookup.h"
 #include "../../model/template.h"
 #include "../expression/constant-expression.h"
+#include "function-definition.h"
+#include "functions.h"
+#include "placeholder-deduction.h"
+#include "static-assert.h"
 
 namespace cplusplus::sema2
 {
@@ -37,8 +45,8 @@ static Analysed<Function> defaulted_comparison(Context &context,
                                                Function function, Location at);
 
 Analysed<Function>
-DeclarationRules::function_definition(syntax::FunctionDefinition written,
-                                      bool head)
+FunctionDefinitionRules::function_definition(syntax::FunctionDefinition written,
+                                             bool head)
 {
     if (written.virt_specifier_seq())
         return context.not_yet(written.virt_specifier_seq(), "class.mem",
@@ -53,8 +61,8 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
                               .placeholder_allowed = true};
     Analysed<Type> return_type = Type::fundamental(FundamentalType::Void);
     if (written.decl_specifier_seq())
-        return_type =
-            decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
+        return_type = rules.decl_specifier_seq(written.decl_specifier_seq(),
+                                               true, specifiers);
     if (!return_type)
         return return_type.failure();
     /* (the declaration analysed without a misplaced specifier) */
@@ -70,8 +78,8 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
 /* [class.friend]/1, [dcl.fct.spec]: the specifiers of a definition outside
    a class that only one inside it may have, diagnosed and dropped */
 Optional<Failed>
-DeclarationRules::misplaced_specifiers(DeclSpecifiers &specifiers,
-                                       bool qualified)
+FunctionDefinitionRules::misplaced_specifiers(DeclSpecifiers &specifiers,
+                                              bool qualified)
 {
     Failures failed;
     /* (clang: a definition out of a class) */
@@ -101,7 +109,7 @@ DeclarationRules::misplaced_specifiers(DeclSpecifiers &specifiers,
     return failed.failed();
 }
 
-Analysed<Function> DeclarationRules::function_defined(
+Analysed<Function> FunctionDefinitionRules::function_defined(
     syntax::FunctionDefinition written, bool head, QualifiedId qualified_id,
     DeclSpecifiers &specifiers, Type return_type, DeferredAccessCheck &access)
 {
@@ -109,40 +117,43 @@ Analysed<Function> DeclarationRules::function_defined(
        in the namespace it names, its parameters and body among it */
     Scope target = context.scope();
     if (qualified_id) {
-        auto nominated = declarator_qualifier(qualified_id);
+        auto nominated = rules.declarator_qualifier(qualified_id);
         if (!nominated)
             return nominated.failure();
         target = *nominated;
         context.used_by.region = target;
         /* (a specialization's own is counted once its function is chosen) */
-        if (!head && specialization_heads == 0)
-            if (Checked counted = template_headers(target, false, qualified_id);
+        if (!head && rules.specialization_heads == 0)
+            if (Checked counted = SpecializationRules(rules).template_headers(
+                    target, false, qualified_id);
                 !counted)
                 return counted.failure();
     }
     EnteredScope entered(context, target);
-    Restore<bool> qualified(qualified_declarator,
+    Restore<bool> qualified(rules.qualified_declarator,
                             static_cast<bool>(qualified_id));
     /* [temp.mem.func]/1: the template-head's names are the definition's */
     Scope named = target;
     if (head)
-        named = head_scope(target);
+        named = TemplateDeclarationRules(rules).head_scope(target);
     Analysed<DeclaratorMeaning> meaning = [&] {
         EnteredScope in_head(context, named);
-        Restore<bool> consteval_(immediate_arguments,
+        Restore<bool> consteval_(rules.immediate_arguments,
                                  specifiers.constexpr_.kind ==
                                      ConstexprKind::Consteval);
         auto declared =
-            declarator(syntax::function_declarator(written), return_type);
+            rules.declarator(syntax::function_declarator(written), return_type);
         if (declared)
-            declared = constrained(written.requires_clause(), *declared);
+            declared = ConstraintRules(rules).constrained(
+                written.requires_clause(), *declared);
         return declared;
     }();
     access.collected();
     if (!meaning)
         return meaning.failure();
-    carry_alias(meaning->type, specifiers.alias, true);
-    if (Checked checked = return_placeholder(specifiers, *meaning); !checked)
+    rules.carry_alias(meaning->type, specifiers.alias, true);
+    if (Checked checked = rules.return_placeholder(specifiers, *meaning);
+        !checked)
         return checked.failure();
     /* [dcl.fct.def.general]/1: "The optional attribute-specifier-seq in a
        function-definition appertains to the function" */
@@ -152,17 +163,17 @@ Analysed<Function> DeclarationRules::function_defined(
     if (!meaning)
         return meaning.failure();
     /* [class.dtor]/1: a destructor's class-name is its class's */
-    if (!names_typeless(specifiers.typeless, *meaning) && qualified_id &&
+    if (!rules.names_typeless(specifiers.typeless, *meaning) && qualified_id &&
         syntax::destructor_declarator_id(qualified_id))
         return context.ill_formed(meaning->id, "class.dtor",
                                   "expected the class name after '~' to "
                                   "name a destructor");
-    if (!names_typeless(specifiers.typeless, *meaning))
+    if (!rules.names_typeless(specifiers.typeless, *meaning))
         return context.not_yet(written, "class.ctor",
                                "a function definition without "
                                "decl-specifiers that declares no "
                                "constructor");
-    if (Checked checked = not_constinit(specifiers); !checked)
+    if (Checked checked = rules.not_constinit(specifiers); !checked)
         return checked.failure();
     /* [dcl.typedef]/1: not "in the decl-specifier-seq of a
        function-definition" */
@@ -180,8 +191,8 @@ Analysed<Function> DeclarationRules::function_defined(
        outside it with a head of its own */
     if (head) {
         bool templated = false, plain = false;
-        for (Declaration d :
-             context.lookup_in(context.scope(), declared_name(*meaning))) {
+        for (Declaration d : context.lookup_in(context.scope(),
+                                               rules.declared_name(*meaning))) {
             templated = templated || d.as_template();
             plain = plain || d.as_function();
         }
@@ -190,28 +201,29 @@ Analysed<Function> DeclarationRules::function_defined(
                                       "too few template parameter lists in "
                                       "the definition of the member template "
                                       "'{}'",
-                                      declared_name(*meaning));
+                                      rules.declared_name(*meaning));
     }
 
     /* the function, perhaps declared before */
     Optional<Declaration> last = context.scope().last();
-    auto function = function_declaration(*meaning, meaning->type, specifiers);
+    auto function = FunctionRules(rules).function_declaration(
+        *meaning, meaning->type, specifiers);
     if (!function)
         return function.failure();
     context.used_by.entity = *function;
     bool redeclared = context.scope().last() == last;
     /* (a hidden friend it defines was declared before too) */
     if (qualified_id && function->where() == context.location(meaning->id)) {
-        Failed failed = no_previous_declaration(*meaning, true, true);
+        Failed failed = rules.no_previous_declaration(*meaning, true, true);
         /* (its body analysed all the same) */
         EnteredScope in_head(context, named);
         (void)function_body(written.function_body(), meaning->type,
                             meaning->parameters, *function);
         return failed;
     }
-    if (Checked checked =
-            noreturn_declared(*meaning, written.attribute_specifier_seq(),
-                              *function, !redeclared);
+    if (Checked checked = FunctionRules(rules).noreturn_declared(
+            *meaning, written.attribute_specifier_seq(), *function,
+            !redeclared);
         !checked)
         return checked.failure();
     /* [basic.def.odr]/1: "No translation unit shall contain more than one
@@ -244,20 +256,19 @@ Analysed<Function> DeclarationRules::function_defined(
         if (Checked checked = parameters_complete(*function); !checked)
             return checked.failure();
     EnteredScope in_head(context, named);
-    Restore<Optional<Location>> defining(definition_at,
-                                         context.location(meaning->id));
+    Location at = context.location(meaning->id);
     /* [class.compare.default]/1: a comparison operator function of a class
        it is a member or friend of, defaulted after its first declaration */
     if (written.function_body().defaulted() &&
         ComparisonRules::is_comparison(function->name()))
-        return defaulted_comparison(context, *function, *definition_at);
+        return defaulted_comparison(context, *function, at);
     if (written.function_body().defaulted() && redeclared &&
         function->object_class())
         return defaulted_after_declaration(written.function_body(), *function,
-                                           meaning->parameters);
+                                           meaning->parameters, at);
 
     auto body = function_body(written.function_body(), meaning->type,
-                              meaning->parameters, *function);
+                              meaning->parameters, *function, at);
     if (!body)
         return body.failure();
     /* [temp.expl.spec]/7: a member of an explicitly specialized class,
@@ -277,7 +288,7 @@ Analysed<Function> DeclarationRules::function_defined(
    a function definition shall not be a (possibly cv-qualified) class type
    that is incomplete or abstract within the function body unless the
    function is deleted" */
-Checked DeclarationRules::parameters_complete(Function function)
+Checked FunctionDefinitionRules::parameters_complete(Function function)
 {
     /* (each part's errors are its own) */
     Failures failed;
@@ -307,8 +318,8 @@ Checked DeclarationRules::parameters_complete(Function function)
 /* [dcl.fct.def.general]/2: "The type of a parameter or the return type for a
    function definition shall not be a (possibly cv-qualified) class type that
    is incomplete ..."; clang's words */
-Checked DeclarationRules::return_type_complete(Context &context,
-                                               Function function)
+Checked FunctionDefinitionRules::return_type_complete(Context &context,
+                                                      Function function)
 {
     Type type = function.return_type();
     if (!type.as_class() || type.is_dependent())
@@ -326,8 +337,8 @@ Checked DeclarationRules::return_type_complete(Context &context,
 }
 
 /* ... or abstract (a declaration that is no definition may name one) */
-Checked DeclarationRules::signature_not_abstract(Context &context,
-                                                 Function function)
+Checked FunctionDefinitionRules::signature_not_abstract(Context &context,
+                                                        Function function)
 {
     if (Checked checked =
             not_abstract(context, function.where(), function.return_type(),
@@ -419,8 +430,9 @@ static Checked no_virtual_bases(Context &context, Function defined)
 /* [dcl.constexpr]/3.3, /3.4: "if the function is not a constructor, its
    return type shall be a literal type", "each of its parameter types shall
    be a literal type" (clang's words, for the definition) */
-Checked DeclarationRules::literal_signature(Context &context, Function defined,
-                                            ParameterList parameters)
+Checked FunctionDefinitionRules::literal_signature(Context &context,
+                                                   Function defined,
+                                                   ParameterList parameters)
 {
     if (context.has(LanguageFeature::ConstexprWithoutConstantResult))
         return done;
@@ -530,14 +542,15 @@ static Checked subobject_destructors(Context &context, Class c)
    the first declaration of the function"; /2: the parameters' and the
    return type's classes may be incomplete */
 Analysed<Function>
-DeclarationRules::deleted_definition(syntax::FunctionBody written,
-                                     Function function, bool redeclared)
+FunctionDefinitionRules::deleted_definition(syntax::FunctionBody written,
+                                            Function function, bool redeclared)
 {
     OwnedBuffer read;
     common::buffer_append(read.get(), ": ", 2);
     Optional<Name> message;
     if (SyntaxElement literal = syntax::deleted_message(written)) {
-        if (!message_text(context, literal, read.get()))
+        if (!StaticAssertRules(context).message_text(context, literal,
+                                                     read.get()))
             return context.not_yet(literal,
                                    "ext:clang_deleted_function_message",
                                    "a deleted function's message with a "
@@ -570,8 +583,8 @@ static Optional<ReferenceType> reference_to_class(Type type, Class of)
 }
 
 /* (clang's words) */
-Failed DeclarationRules::not_defaulted(syntax::FunctionBody written,
-                                       bool comparison)
+Failed FunctionDefinitionRules::not_defaulted(syntax::FunctionBody written,
+                                              bool comparison)
 {
     if (comparison)
         return context.ill_formed(syntax::defaulted_keyword(written),
@@ -588,9 +601,10 @@ Failed DeclarationRules::not_defaulted(syntax::FunctionBody written,
    member function of `of`, without default arguments, and has the type of
    the implicit one but for a const and an exception specification
    (/2; its reference is const, volatile or neither) */
-Checked DeclarationRules::special_member(syntax::FunctionBody written,
-                                         Function function, Class of,
-                                         Location at, bool first_declared)
+Checked FunctionDefinitionRules::special_member(syntax::FunctionBody written,
+                                                Function function, Class of,
+                                                Location at,
+                                                bool first_declared)
 {
     ParameterList parameters = function.parameters();
     if (function.name().is_destructor())
@@ -677,9 +691,8 @@ Checked DeclarationRules::special_member(syntax::FunctionBody written,
    a copy or move assignment operator and a destructor defaulted in their class,
    defined as the implicit ones ([class.default.ctor]/4,
    [class.copy.ctor]/14, [class.copy.assign]/12, [class.dtor]/10) */
-Analysed<Function>
-DeclarationRules::defaulted_definition(syntax::FunctionBody written,
-                                       Function function, Class of, bool first)
+Analysed<Function> FunctionDefinitionRules::defaulted_definition(
+    syntax::FunctionBody written, Function function, Class of, bool first)
 {
     if (ComparisonRules::is_comparison(function.name())) {
         if (Checked declared =
@@ -738,22 +751,19 @@ static Analysed<Function> defaulted_comparison(Context &context,
    (i.e., explicitly defaulted after its first declaration) is defined at
    the point where it is explicitly defaulted; if such a function is
    implicitly defined as deleted, the program is ill-formed." */
-Analysed<Function>
-DeclarationRules::defaulted_after_declaration(syntax::FunctionBody written,
-                                              Function function,
-                                              FunctionParameters parameters)
+Analysed<Function> FunctionDefinitionRules::defaulted_after_declaration(
+    syntax::FunctionBody written, Function function,
+    FunctionParameters parameters, Location at)
 {
     Class of = *function.object_class();
-    if (Checked checked =
-            special_member(written, function, of, *definition_at, false);
+    if (Checked checked = special_member(written, function, of, at, false);
         !checked)
         return checked.failure();
     SpecialMemberRules special(context);
     /* (a template's: each instantiation's, where it is defined) */
     bool pattern = of.members().is_templated();
     if (special.is_copy_member(function) && !pattern) {
-        if (Checked defined =
-                special.define_after_declaration(function, *definition_at);
+        if (Checked defined = special.define_after_declaration(function, at);
             !defined)
             return defined.failure();
         return function;
@@ -761,7 +771,7 @@ DeclarationRules::defaulted_after_declaration(syntax::FunctionBody written,
     bool destructor = function.name().is_destructor();
     if (destructor && !pattern && special.deletes_destructor(of)) {
         Failed failed =
-            context.ill_formed(*definition_at, "dcl.fct.def.default",
+            context.ill_formed(at, "dcl.fct.def.default",
                                "defaulting this destructor would delete it "
                                "after its first declaration");
         special.deleted_destructor_because(of);
@@ -775,7 +785,7 @@ DeclarationRules::defaulted_after_declaration(syntax::FunctionBody written,
         AllocationRules(context).defaulted_destructor_deallocation(of);
     if (destructor && !pattern && of.lacks_deallocation()) {
         Failed failed =
-            context.ill_formed(*definition_at, "dcl.fct.def.default",
+            context.ill_formed(at, "dcl.fct.def.default",
                                "defaulting this destructor would delete it "
                                "after its first declaration");
         special.missing_deallocation(of);
@@ -791,7 +801,7 @@ DeclarationRules::defaulted_after_declaration(syntax::FunctionBody written,
     if (!destructor && !pattern &&
         special.uninitialized_subobject(of, {}, true)) {
         Failed failed = context.ill_formed(
-            *definition_at, "dcl.fct.def.default",
+            at, "dcl.fct.def.default",
             "defaulting this default constructor would delete it after its "
             "first declaration");
         special.deleted_default_constructor_because(of);
@@ -801,7 +811,10 @@ DeclarationRules::defaulted_after_declaration(syntax::FunctionBody written,
                         context.parameter_list(parameters), function);
     Scope parameter_scope = context.scope();
     if (!destructor && !pattern)
-        if (Checked initialized = ctor_initializer(function, {}); !initialized)
+        if (Checked initialized =
+                ConstructorInitializerRules(rules).ctor_initializer(function,
+                                                                    {}, at);
+            !initialized)
             return initialized.failure();
     ScratchFrame<Statement> none(context.scratch);
     function.define(context,
@@ -812,21 +825,26 @@ DeclarationRules::defaulted_after_declaration(syntax::FunctionBody written,
     return function;
 }
 
-Analysed<Statement>
-DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
-                                FunctionParameters parameters,
-                                Optional<Function> defined)
+Analysed<Statement> FunctionDefinitionRules::function_body(
+    syntax::FunctionBody written, Type return_type,
+    FunctionParameters parameters, Optional<Function> defined,
+    Optional<Location> at)
 {
-    auto body =
-        function_body_statement(written, return_type, parameters, defined);
+    Location place = context.location(written);
+    if (at)
+        place = *at;
+    else if (defined)
+        place = defined->where();
+    auto body = function_body_statement(written, return_type, parameters,
+                                        defined, place);
     if (!body && defined)
         Function(*defined).body_failed(context);
     return body;
 }
 
-Analysed<Statement> DeclarationRules::function_body_statement(
+Analysed<Statement> FunctionDefinitionRules::function_body_statement(
     syntax::FunctionBody written, Type return_type,
-    FunctionParameters parameters, Optional<Function> defined)
+    FunctionParameters parameters, Optional<Function> defined, Location at)
 {
     if (written.defaulted())
         return not_defaulted(written, false);
@@ -838,7 +856,8 @@ Analysed<Statement> DeclarationRules::function_body_statement(
                                "a member function's body");
     /* (the body is analysed all the same, for its own errors) */
     if (defined)
-        (void)unexpected_exceptions(context.location(written), parameters);
+        (void)rules.unexpected_exceptions(context.location(written),
+                                          parameters);
     if (defined)
         (void)return_type_complete(context, *defined);
     if (defined)
@@ -857,8 +876,7 @@ Analysed<Statement> DeclarationRules::function_body_statement(
             return checked.failure();
     if (defined && defined->name().is_destructor())
         if (Checked chosen = AllocationRules(context).destructor_deallocation(
-                *defined->object_class(),
-                definition_at.value_or(defined->where()));
+                *defined->object_class(), at);
             !chosen)
             return chosen.failure();
     if (defined)
@@ -892,7 +910,9 @@ Analysed<Statement> DeclarationRules::function_body_statement(
        default-initialized, which must be possible */
     Optional<Failed> uninitialized;
     if (constructor)
-        if (Checked initialized = ctor_initializer(*defined, initializers);
+        if (Checked initialized =
+                ConstructorInitializerRules(rules).ctor_initializer(
+                    *defined, initializers, at);
             !initialized)
             uninitialized = initialized.failure();
     StatementRules statements(context);
@@ -934,7 +954,9 @@ Analysed<Statement> DeclarationRules::function_body_statement(
        and its parameters' names */
     if (body && defined) {
         Function f(*defined);
-        if (Checked deduced = finish_return_deduction(f); !deduced)
+        if (Checked deduced =
+                PlaceholderRules(context).finish_return_deduction(f);
+            !deduced)
             return deduced.failure();
         if (Checked checked = CoroutineRules::finish(context, f); !checked)
             return checked.failure();
@@ -969,7 +991,7 @@ Analysed<Statement> DeclarationRules::function_body_statement(
    that returns a value ([stmt.return]/2), which clang diagnoses where no
    return statement is written.  Of a body with errors only a coroutine's
    says so: the others' may be in the return statement */
-Checked DeclarationRules::constexpr_result(Function f, bool complete)
+Checked FunctionDefinitionRules::constexpr_result(Function f, bool complete)
 {
     if (f.constexpr_kind() == ConstexprKind::None || f.is_constructor() ||
         Declaration(f).name().is_destructor() || f.return_type().is_void() ||

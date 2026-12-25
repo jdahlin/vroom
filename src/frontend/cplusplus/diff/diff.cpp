@@ -22,7 +22,7 @@ constexpr EnumArray<LanguageFeature, LanguageFeatureDescription>
     language_features = {{
 #define LANGUAGE_FEATURE(name, text, since, until, reference)                  \
     {text, StandardEdition::since, StandardEdition::until, reference},
-#include "language-features.inc"
+#include "frontend/cplusplus/language-features.inc"
 #undef LANGUAGE_FEATURE
     }};
 
@@ -52,7 +52,7 @@ struct ExtensionDescription {
 constexpr EnumArray<Extension, ExtensionDescription> extensions = {{
 #define EXTENSION(name, text, vendor, reference)                               \
     {text, ExtensionVendor::vendor, reference},
-#include "../parser/ext/extensions.inc"
+#include "frontend/cplusplus/extensions.inc"
 #undef EXTENSION
 }};
 

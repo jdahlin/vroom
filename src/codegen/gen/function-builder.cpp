@@ -685,11 +685,13 @@ void FunctionBuilder::describe(Value slot, uint32_t symbol, bool keep,
         f->slot[address.a].flags |= vir::VirSlotFlagPinned;
     if (!symbol)
         return;
-    vir::debug_value_add(f, symbol, 0);
+    vir::DebugValue *record = vir::debug_value_add(f, symbol, 0);
+    if (!record)
+        return;
     address.flags = vir::VIR_DEBUG_VALUE_MEMORY;
     address.b = static_cast<uint32_t>(indirect);
     address.c = 0;
-    f->debug_values[f->debug_value_count - 1].constant = address;
+    record->constant = address;
 }
 
 void FunctionBuilder::describe_value(Value value, uint32_t symbol)

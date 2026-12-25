@@ -14,6 +14,7 @@
 #include "../expression/expressions.h"
 #include "../expression/decltype-operand.h"
 #include "../template/templates.h"
+#include "../declaration/placeholder-deduction.h"
 #include <ranges>
 
 namespace cplusplus::sema2
@@ -806,7 +807,7 @@ Analysed<Optional<Function>> OverloadResolution::best_operator(Attempt &attempt)
     if (Checked defined = TemplateRules(context).use(chosen, at);
         !defined && defined.failure().why != Failure::Diagnosed)
         return defined.failure();
-    if (Checked deduced = DeclarationRules(context).return_deduced(at, chosen);
+    if (Checked deduced = PlaceholderRules(context).return_deduced(at, chosen);
         !deduced)
         return deduced.failure();
     /* (one defined for its return type alone gets no symbol) */

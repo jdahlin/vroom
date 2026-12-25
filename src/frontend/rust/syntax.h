@@ -16,7 +16,7 @@
 #include "codegen/gen.h"
 #include "common/block-arena.h"
 #include "common/int128.h"
-#include "frontend/cplusplus/hash-table.h"
+#include "common/hash-table.h"
 #include "features.h"
 #include "frontend/cplusplus/owned.h"
 
@@ -29,8 +29,10 @@ using Bits = common::UInt128;
 using SignedBits = common::Int128;
 
 using cplusplus::OwnedArray;
-using cplusplus::unordered_map;
-using cplusplus::unordered_set;
+template <typename Key, typename Value>
+using OwnedMap = common::Owned<common::unordered_map<Key, Value>>;
+template <typename Key>
+using OwnedSet = common::Owned<common::unordered_set<Key>>;
 
 /* an interned identifier; 0: none */
 struct Name {
@@ -74,7 +76,7 @@ template <class T> struct List {
 /* memory for the nodes, given back all at once */
 struct Pool
     : public common::Owned<
-          common::BlockArena<size_t{64} * 1024, cplusplus::TableAllocator>> {
+          common::BlockArena<size_t{64} * 1024, common::HeapAllocator>> {
     template <class T> T *make()
     {
         T *made = static_cast<T *>(allocate(sizeof(T)));

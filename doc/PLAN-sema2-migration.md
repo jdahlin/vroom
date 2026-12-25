@@ -14,9 +14,9 @@ did.  Each has its item in [TODO.md](../TODO.md).
 
 | Gone | Now | Item |
 |---|---|---|
-| C++ code for macOS and Windows (Microsoft names, vtables, RTTI, exceptions; Apple's array cookies, constructors that return `this`, dynamic `thread_local`) | an error; `-fsyntax-only` works, C is as before | R24-167 |
+| C++ code for Windows (Microsoft names, vtables, RTTI, exceptions) | an error; `-fsyntax-only` works, C is as before.  macOS's is back, without exceptions as before (R24-173) | R24-167 |
 | `-fcxx-prefix=`, `vbuild --shared-prefix` | unknown options; the headers are analysed in each file | R24-168 |
-| Rules of C++98 to C++17 where they differ from C++20's | some are kept, by `diff/language-features.inc`; the rest follow C++20 | R24-162 |
+| Rules of C++98 to C++17 where they differ from C++20's | some are kept, by `language-features.inc`; the rest follow C++20 | R24-162 |
 | `-Wpsabi`, and some warnings of later editions' features | not given | R24-163 |
 | The `cxx-sema` suite: verdicts, types, lookups and layouts of clang's tests in every edition | `vtest sema2`: the error lines of the C++20 runs | R24-164 |
 | Most of `-fcxx-dump=`'s analysis outputs, `bindings` among them | `declaration-claims`, `lookup-claims`, `layout-claims` | R24-164 |
@@ -498,7 +498,7 @@ result registers.  `VTEST_QEMU=1 vtest cxx-run` runs the programs as arm64.
 ## Decisions repeated outside the rules
 
 `STYLE-sema.md`, "Give each decision an owner": the evaluator and the
-lowering consume what the analysis decided.  `cxx-layering` keeps both from
+lowering consume what the analysis decided.  `vtest --check layering` keeps both from
 including `rules/`, but not from deciding again.  A search on 2026-12-22 (not
 a line by line audit) found seven places; all are fixed:
 

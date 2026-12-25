@@ -78,6 +78,11 @@ Value BuiltinCode::bits(BuiltinId id, BuiltinOperand of, Scalar to)
         if (direct)
             return b.convert(b.bits(*direct, of.value, vir::VirInsnFlagNz),
                              of.scalar, to);
+        /* (arm64's are defined of zero: the width) */
+        if (!x86 && id == BuiltinId::StdcLeadingZeros)
+            return b.convert(b.bits(vir::Op::Clz, of.value), of.scalar, to);
+        if (!x86 && id == BuiltinId::StdcTrailingZeros)
+            return b.convert(b.bits(vir::Op::Ctz, of.value), of.scalar, to);
         if (id == BuiltinId::Bswap || id == BuiltinId::Bswapg)
             return b.bits(vir::Op::Bswap, of.value);
         if (id == BuiltinId::Popcount || id == BuiltinId::Popcountg ||
@@ -792,11 +797,11 @@ Value Lowering::rounding_mode(FunctionBuilder &b)
 Value Lowering::thread_pointer(Expression e, FunctionBuilder &b)
 {
     const char *text = "movq %%fs:0, %0";
-    if (back_end.target() == vir::Target::A64Linux)
+    if (back_end.target() != vir::Target::X8664linux)
         text = "mrs %0, TPIDR_EL0";
     /* [impl.clang] "Target OS doesn't support __builtin_thread_pointer()":
-       Windows' thread block and Apple's are elsewhere */
-    if (!back_end.linux_target()) {
+       Windows' thread block is elsewhere */
+    if (back_end.windows()) {
         refuse(e.where(), "expr.call", "the thread pointer of this target");
         return b.integer(vir::Type::Ptr, 0);
     }

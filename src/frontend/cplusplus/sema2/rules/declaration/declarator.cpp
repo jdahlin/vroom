@@ -19,6 +19,7 @@
 #include "../template/unexpanded-packs.h"
 #include "../../syntax/packs.h"
 #include "../class/abstract-classes.h"
+#include "../class/conversion-functions.h"
 #include "../class/local-class.h"
 #include "../overload/enable-if.h"
 #include "declarations.h"
@@ -295,7 +296,7 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written,
     return enclosed_by(here, nominated, identifier, name);
 }
 
-Checked DeclarationRules::decided_in_inline_set(SyntaxElement id, Name name)
+Checked decided_in_inline_set(Context &context, SyntaxElement id, Name name)
 {
     Scope here = context.scope();
     if (here.kind() != ScopeKind::Namespace)
@@ -331,12 +332,13 @@ DeclarationRules::no_previous_declaration(const DeclaratorMeaning &meaning,
             region = QualifiedRegion::global(here);
         return not_found_in(context, id, *region, "member");
     }
-    if (Checked decided = decided_in_inline_set(id, name); !decided)
+    if (Checked decided = decided_in_inline_set(context, id, name); !decided)
         return decided.failure();
     DiagnosticText written;
     context.format(written, "{}", name);
     if (ConversionFunctionId conversion = syntax::conversion_declarator_id(id))
-        if (auto type = conversion_type(conversion))
+        if (auto type =
+                ConversionFunctionRules(*this).conversion_type(conversion))
             context.format(written, " {}", *type);
     const char *what = "declaration";
     if (definition)
@@ -1459,9 +1461,10 @@ Analysed<DeclaratorMeaning> DeclarationRules::declared_function(
         id = literal;
     if (ConversionFunctionId conversion =
             syntax::conversion_declarator_id(d1)) {
-        auto type = conversion_type(conversion);
+        auto type = ConversionFunctionRules(*this).conversion_type(conversion);
         if (type)
-            type = conversion_function(conversion, *type, parameters);
+            type = ConversionFunctionRules(*this).conversion_function(
+                conversion, *type, parameters);
         if (!type) {
             context.drop_parameters(parameters);
             return type.failure();
@@ -2476,6 +2479,151 @@ Optional<uint32_t> DeclarationRules::folded_bound(Expression bound)
     if (folded.status != EvaluationStatus::Value || n == 0 || n > INT32_MAX)
         return none_value;
     return static_cast<uint32_t>(n);
+}
+
+Name DeclarationRules::declared_name(const DeclaratorMeaning &meaning,
+                                     SyntaxElement id)
+{
+    Name name = context.name(id);
+    if (meaning.names_constructor)
+        return Name::constructor_of(name);
+    return name;
+}
+
+/* [class.dtor]/1: ~ followed by the class's injected-class-name */
+static bool names_destructor(Context &context, const DeclaratorMeaning &meaning)
+{
+    DestructorTypeId destructor = syntax::destructor_declarator_id(meaning.id);
+    if (!destructor)
+        return false;
+    /* (a member template's declarator is in its parameters' region, inside
+       the class) */
+    Scope around = context.scope();
+    if (around.is_template_parameters())
+        around = *around.enclosing();
+    auto owner = around.owner();
+    SyntaxElement id = destructor.identifier();
+    if (!id && syntax::is_template_id(syntax::destroyed_name(destructor)))
+        id = syntax::unqualified_name(syntax::destroyed_name(destructor)).name;
+    return owner && owner->as_class() && id && id.is_identifier() &&
+           context.name(id) == owner->name();
+}
+
+DeclaratorOf
+DeclarationRules::declarator_of_member(const DeclSpecifiers &specifiers)
+{
+    if (specifiers.friend_)
+        return DeclaratorOf::Friend;
+    if (specifiers.typedef_)
+        return DeclaratorOf::Typedef;
+    if (specifiers.storage.kind == StorageClass::Static)
+        return DeclaratorOf::StaticMember;
+    return DeclaratorOf::NonStaticMember;
+}
+
+bool DeclarationRules::names_typeless(bool typeless,
+                                      const DeclaratorMeaning &meaning)
+{
+    if (!typeless || meaning.names_constructor)
+        return true;
+    return meaning.function && (context.name(meaning.id).is_conversion() ||
+                                names_destructor(context, meaning));
+}
+
+/* [dcl.fct.spec]/3: explicit is a constructor's or conversion function's
+   alone (clang's words); [dcl.type]/3: a declaration that declares no
+   constructor or destructor has a type-specifier */
+Checked
+DeclarationRules::constructor_specifiers(const DeclSpecifiers &specifiers,
+                                         const DeclaratorMeaning &meaning)
+{
+    bool conversion =
+        meaning.function && context.name(meaning.id).is_conversion();
+    bool static_ = specifiers.storage.kind == StorageClass::Static;
+    if (conversion)
+        return ConversionFunctionRules(*this).conversion_specifiers(specifiers,
+                                                                    meaning.id);
+    /* (or a destructor) */
+    bool constructor = specifiers.typeless && !specifiers.only_qualifiers &&
+                       names_typeless(true, meaning);
+    if (constructor && static_) {
+        const char *what = "constructor";
+        if (context.name(meaning.id).is_destructor())
+            what = "destructor";
+        return context.ill_formed(specifiers.storage.at, "class.ctor",
+                                  "{} cannot be declared 'static'", what);
+    }
+    if (specifiers.explicit_ &&
+        (!constructor || context.name(meaning.id).is_destructor()))
+        return context.ill_formed(specifiers.explicit_, "dcl.fct.spec",
+                                  "'explicit' can only appear on non-static "
+                                  "member functions");
+    if (specifiers.only_qualifiers)
+        return context.ill_formed(meaning.id, "dcl.type",
+                                  "a type specifier is required for all "
+                                  "declarations");
+    if (specifiers.typeless && !constructor &&
+        !(meaning.function && context.name(meaning.id).is_destructor()))
+        return no_constructor(meaning);
+    return done;
+}
+
+/* [class.ctor]/1, [class.dtor]/1: a declaration without a type-specifier
+   whose declarator-id is no constructor's or destructor's of the class */
+Failed DeclarationRules::no_constructor(const DeclaratorMeaning &meaning)
+{
+    if (DestructorTypeId destructor =
+            syntax::destructor_declarator_id(meaning.id))
+        return context.ill_formed(syntax::destroyed_name(destructor),
+                                  "class.dtor",
+                                  "expected the class name after '~' to name "
+                                  "the enclosing class");
+    return context.ill_formed(meaning.id, "dcl.type",
+                              "a type specifier is required for all "
+                              "declarations");
+}
+
+/* [dcl.constexpr]/1: "The constexpr specifier shall be applied only to the
+   definition of a variable or variable template or the declaration of a
+   function or function template" (clang's words of a declaration with no
+   declarator) */
+Checked DeclarationRules::constexpr_nothing(const DeclSpecifiers &specifiers,
+                                            Type type)
+{
+    const char *written = "";
+    const char *what = "";
+    SyntaxElement at = specifiers.constexpr_.at;
+    switch (specifiers.constexpr_.kind) {
+    case ConstexprKind::None:
+        if (!specifiers.constinit_)
+            return done;
+        at = specifiers.constinit_;
+        written = "constinit";
+        what = "variable";
+        break;
+    case ConstexprKind::Constexpr:
+        written = "constexpr";
+        what = "variable and function";
+        break;
+    case ConstexprKind::Consteval:
+        written = "consteval";
+        what = "function";
+        break;
+    }
+    const char *kind = "";
+    if (auto c = type.as_class())
+        kind = class_key_spelling(c->key());
+    else if (auto e = type.as_enumeration()) {
+        kind = "enum";
+        if (e->is_scoped())
+            kind = "enum class";
+    }
+    if (*kind)
+        return context.ill_formed(at, "dcl.constexpr", "{} cannot be marked {}",
+                                  kind, written);
+    return context.ill_formed(at, "dcl.constexpr",
+                              "{} can only be used in {} declarations", written,
+                              what);
 }
 
 } // namespace cplusplus::sema2
