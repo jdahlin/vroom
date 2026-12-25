@@ -845,6 +845,8 @@ Optional<Type> ExpressionRules::this_object()
         while (lambda->outer)
             lambda = lambda->outer;
         function = lambda->enclosing;
+        if (!function && lambda->initializer_class)
+            return Type::of_class(*lambda->initializer_class);
     }
     if (function) {
         auto in = function->object_class();

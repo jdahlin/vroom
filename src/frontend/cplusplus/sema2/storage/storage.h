@@ -273,6 +273,8 @@ struct ClosureRecord {
     bool constexpr_ = false;
     CaptureDefault capture_default = CaptureDefault::None;
     Optional<DeclarationIndex> context;
+    /* the class of the default member initializer it is written in */
+    Optional<DeclarationIndex> initializer_class;
     uint32_t default_argument_of = 0;
     /* (one of a member template's instance that is numbered in this
        translation unit alone) */

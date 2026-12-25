@@ -454,6 +454,24 @@ static Expression name_like(Context &context, Location at, Expression pattern,
     return new (context) VariableName(at, variable, type);
 }
 
+/* [basic.def.odr]/4: `name`, in a lambda-expression's body, of a variable
+   around it that is usable in constant expressions: an odr-use of it, known
+   once the body is made, captures it */
+Expression Substitution::constant_named(Expression name)
+{
+    auto lambda = context.active_lambda();
+    Variable variable = *name.named().as_variable();
+    if (lambda && context.within.unevaluated == 0)
+        if (auto object = LambdaRules::static_referent(variable))
+            return new (context) VariableName(name.where(), *object);
+    if (lambda && context.within.unevaluated == 0 &&
+        variable.storage_duration() == StorageDuration::Automatic &&
+        !Declaration(lambda->closure).index().precedes(name.named().index()) &&
+        name.named().scope().is_block())
+        context.constant_names.append({.name = name});
+    return name;
+}
+
 /* the variable `pattern` names in the instantiation (none: its operands, of
    which it has none, say what it is) */
 Analysed<Optional<Expression>> Substitution::named(Expression pattern)
@@ -471,13 +489,21 @@ Analysed<Optional<Expression>> Substitution::named(Expression pattern)
                 !defined)
                 return defined.failure();
             return Optional<Expression>(
-                name_like(context, at, pattern, *variable));
+                constant_named(name_like(context, at, pattern, *variable)));
         }
     /* ([temp.inst]: ... of a generic lambda's body, whose call operator is
        instantiated apart from the body around it) */
     if (auto local = from.as_variable())
         if (auto made = enclosing_instance(*local))
-            return Optional<Expression>(name_like(context, at, pattern, *made));
+            return Optional<Expression>(
+                constant_named(name_like(context, at, pattern, *made)));
+    /* (of a function that is no template's: the variable itself) */
+    if (auto local = from.as_variable();
+        local && context.active_lambda() && !from.is_pattern() &&
+        from.scope().is_block() && !(context.within.unevaluated > 0) &&
+        local->is_potentially_constant())
+        return Optional<Expression>(
+            constant_named(name_like(context, at, pattern, *local)));
     /* (one the pattern failed to capture, which its instantiations report
        again as clang's do) */
     if (auto local = from.as_variable();

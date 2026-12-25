@@ -1393,6 +1393,7 @@ class Substitution
     [[gnu::noinline]] Analysed<Expression> offset_of(Expression pattern);
     [[gnu::noinline]] Analysed<Expression> assigned_value(Expression pattern);
     [[gnu::noinline]] Analysed<Optional<Expression>> named(Expression pattern);
+    Expression constant_named(Expression name);
     [[gnu::noinline]] Analysed<Expression> destroyed(Expression pattern);
     [[gnu::noinline]] Analysed<Expression>
     statement_expression(Expression pattern);

@@ -1243,6 +1243,7 @@ expr.prim.lambda-generic-default-argument	compiles
 expr.prim.lambda.attributes	compiles
 expr.prim.lambda.capture-generic-lambda-names-this-by-member-template	compiles
 expr.prim.lambda.capture-generic-pack-expansion	compiles
+expr.prim.lambda.capture-generic	compiles
 expr.prim.lambda.capture-local-class-in-copy-lambda	compiles
 expr.prim.lambda.capture-local-hides-variable-being-initialized	compiles
 expr.prim.lambda.capture-local-of-enclosing-lambda	compiles

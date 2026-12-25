@@ -1139,7 +1139,11 @@ Checked TemplateRules::instantiate_body(Substitution &substitution,
         Context::LambdaBody lambda = *within;
         Restore<Optional<Context::LambdaBody &>> body(context.lambda_body,
                                                       lambda);
-        return substituted_body(substitution, used, pattern);
+        lambda.constants = context.constant_names.size();
+        ExpressionIndex start = context.next_expression();
+        if (Checked made = substituted_body(substitution, used, pattern); !made)
+            return made;
+        return LambdaRules(context).constant_names_captured(lambda, start);
     }
     return substituted_body(substitution, used, pattern);
 }

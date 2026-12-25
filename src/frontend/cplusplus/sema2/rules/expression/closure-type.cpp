@@ -89,7 +89,8 @@ Analysed<Expression> LambdaRules::instantiated(Location at, Closure from,
                       .call = none_value,
                       .outer = outer,
                       .enclosing = context.enclosing_function(),
-                      .introducer = at};
+                      .introducer = at,
+                      .capture_default = from.capture_default()};
     for (Optional<CaptureIndex> c = from.first_capture(); c;
          c = from.next_capture(*c)) {
         Capture capture = from.capture(*c);
@@ -173,6 +174,12 @@ Analysed<Expression> LambdaRules::instantiated(Location at, Closure from,
         return context.not_yet(at, "temp.inst",
                                "this lambda-expression instantiated");
     context.closure_call_operator(closure, *call);
+    if (generic)
+        if (Checked checked = instantiated_captures(
+                from, lambda, *call->as_template()->pattern()->as_function(),
+                substitution, dependent);
+            !checked)
+            return checked.failure();
     if (auto function = call->as_function()) {
         Specializations published(context);
         published.instantiation(*function, Instantiation::Defining);
@@ -236,7 +243,10 @@ LambdaRules::instantiated_body(Function call, Optional<LambdaBody &> outer)
     if (late)
         outer = none_value;
     Optional<Function> enclosing;
+    Optional<Class> initializer_class;
+    Closure outermost = closure;
     for (Optional<Closure> at = closure; at;) {
+        outermost = *at;
         auto within = at->context();
         at = none_value;
         enclosing = none_value;
@@ -247,13 +257,18 @@ LambdaRules::instantiated_body(Function call, Optional<LambdaBody &> outer)
         if (auto of = enclosing->member_of(); of && of->is_closure())
             at = of->closure();
     }
+    /* (a default member initializer's, which it is of once that is
+       analysed) */
+    if (late && !enclosing)
+        initializer_class = outermost.initializer_class();
     return LambdaBody{.closure = closure.type(),
                       .call = call,
                       .outer = outer,
                       .enclosing = enclosing,
                       .introducer = Declaration(closure.type()).where(),
                       .capture_default = closure.capture_default(),
-                      .constexpr_ = closure.is_written_constexpr()};
+                      .constexpr_ = closure.is_written_constexpr(),
+                      .initializer_class = initializer_class};
 }
 
 Checked Substitution::move_parameters(Template generic,

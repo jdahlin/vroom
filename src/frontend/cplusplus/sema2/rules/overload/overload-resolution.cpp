@@ -106,6 +106,8 @@ bool OverloadResolution::takes_exactly(Function f) const
 void OverloadResolution::consider(Function candidate,
                                   Optional<Declaration> introduction)
 {
+    if (objectless && candidate.is_called_on_object())
+        return;
     consider(Candidate{.function = candidate, .introduction = introduction});
 }
 

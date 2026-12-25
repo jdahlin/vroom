@@ -749,15 +749,16 @@ Analysed<Expression> ExpressionRules::template_id_call(
                 of, {kept.data(), kept.size()});
         } else
             unresolved_id = *unfound;
-        if (Checked captured = LambdaRules(context).dependent_member_call(
-                context.location(id), found, arguments, given.span());
-            !captured)
-            return captured.failure();
         Expression unresolved = new (context)
             UnresolvedNameNode(id, name, scope, context.next_declaration(),
                                unresolved_id, qualifier);
-        return dependent_call(context.location(written.node), unresolved,
-                              arguments);
+        auto call = dependent_call(context.location(written.node), unresolved,
+                                   arguments);
+        if (Checked captured = LambdaRules(context).dependent_member_call(
+                context.location(id), found, call, arguments, given.span());
+            !captured)
+            return captured.failure();
+        return call;
     }
     /* [over.call.func]/3: "the implied object argument is (*this)" */
     auto object = implied_object(context.location(id), found);
@@ -902,15 +903,16 @@ Analysed<Expression> ExpressionRules::waiting_call(const WrittenCall &call,
                 context.dependent_name_type(Type::placeholder(), name), false),
             call.arguments);
     }
-    if (Checked captured = LambdaRules(context).dependent_member_call(
-            context.location(call.name), found, call.arguments);
-        !captured)
-        return captured.failure();
     Expression unresolved = new (context) UnresolvedNameNode(
         call.name, name, context.scope(), context.next_declaration(), {},
         found.empty() && is_builtin_function(context, name));
-    return dependent_call(context.location(call.written.node), unresolved,
-                          call.arguments);
+    auto made = dependent_call(context.location(call.written.node), unresolved,
+                               call.arguments);
+    if (Checked captured = LambdaRules(context).dependent_member_call(
+            context.location(call.name), found, made, call.arguments);
+        !captured)
+        return captured.failure();
+    return made;
 }
 
 /* a call of the unqualified name `name`, of which unqualified lookup found
@@ -1035,23 +1037,27 @@ Analysed<Expression> ExpressionRules::waiting_qualified_call(
     WrittenQualifier written_before)
 {
     Name name = context.name(identifier);
-    if (Checked captured = LambdaRules(context).dependent_member_call(
-            context.location(identifier), found, call.arguments);
-        !captured)
-        return captured.failure();
+    auto capturing = [&](Expression made) -> Analysed<Expression> {
+        if (Checked captured = LambdaRules(context).dependent_member_call(
+                context.location(identifier), found, made, call.arguments);
+            !captured)
+            return captured.failure();
+        return made;
+    };
     if (region.kind() == QualifiedRegion::Kind::Class) {
         Type of = Type::of_class(*region.owner()->as_class());
-        return dependent_call(call.written.node,
-                              new (context) DependentScopeNameNode(
-                                  identifier,
-                                  context.dependent_name_type(of, name),
-                                  written_before, found.only_function()),
-                              call.arguments);
+        return capturing(dependent_call(
+            call.written.node,
+            new (context) DependentScopeNameNode(
+                identifier, context.dependent_name_type(of, name),
+                written_before, found.only_function()),
+            call.arguments));
     }
     Expression unresolved = new (context) UnresolvedNameNode(
         identifier, name, region.members(), context.next_declaration(),
         written_before, false, found.only_function());
-    return dependent_call(call.written.node, unresolved, call.arguments);
+    return capturing(
+        dependent_call(call.written.node, unresolved, call.arguments));
 }
 
 /* [class.mfct.non-static]/3: a call X::f() of the non-static members `found`
@@ -1537,6 +1543,12 @@ Analysed<Expression> ExpressionRules::named_call(
     while (Optional<Declaration> d = dependent.next())
         associated.append(*d);
     OverloadResolution resolution(context, place, name, arguments);
+    /* [impl.clang]: in a non-static member function of a class that none of
+       them is a member of, the object is `*this`, which no non-static member
+       takes: a static one is chosen */
+    if (names_non_static_member(found) && names_static_member(found) &&
+        this_object() && !implies_object(*found.first()))
+        resolution.without_object();
     if (!specified && !substituted)
         for (Declaration d : associated)
             resolution.foresee(d);

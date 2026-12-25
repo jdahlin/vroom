@@ -424,8 +424,10 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
     bool generic = !parameters.empty();
     if (outer)
         lambda.generic_depth = outer->generic_depth;
+    if (generic)
+        lambda.own_depth = parameters[0].position.depth;
     if (generic && !lambda.generic_depth)
-        lambda.generic_depth = parameters[0].position.depth;
+        lambda.generic_depth = lambda.own_depth;
     Scope declared_in = context.scope();
     if (generic)
         declared_in = context.template_parameter_scope(parameters);

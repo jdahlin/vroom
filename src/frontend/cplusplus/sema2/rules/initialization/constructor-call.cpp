@@ -495,11 +495,11 @@ Analysed<Expression> InitializationRules::constructor_call(
         at, construction, constructor);
 }
 
-Checked InitializationRules::use_constructor(Function constructor)
+Checked InitializationRules::use_constructor(Function constructor, Location at)
 {
     if (constructor.inherited_from())
         return SpecialMemberRules(context).define_inherited(constructor);
-    return TemplateRules(context).define(constructor);
+    return TemplateRules(context).define_at(constructor, at);
 }
 
 /* [except.spec]/8: the implicit default constructor's exception specification
@@ -579,7 +579,7 @@ Checked InitializationRules::define_default_constructor(Class c, Location at)
         SpecialMemberRules(context).selected_default_constructor(c);
     if (!constructor)
         return done;
-    if (Checked defined = use_constructor(*constructor); !defined)
+    if (Checked defined = use_constructor(*constructor, at); !defined)
         return defined;
     if (constructor->is_defaulted()) {
         if (Checked made = default_initialize_subobjects(
@@ -935,7 +935,8 @@ Analysed<Expression> InitializationRules::user_converted(Class c,
     }
     if (Checked checked = object_made(initializer.where(), c); !checked)
         return checked.failure();
-    if (Checked defined = use_constructor(constructor); !defined)
+    if (Checked defined = use_constructor(constructor, initializer.where());
+        !defined)
         return defined.failure();
     ScratchFrame<Expression> arguments(context.scratch);
     arguments.append(initializer);
@@ -1074,7 +1075,8 @@ InitializationRules::class_list_initialize(Class c, Expression list, bool copy)
                                       Declaration(c));
         if (Checked checked = object_made(at, c); !checked)
             return checked.failure();
-        if (Checked defined = use_constructor(*from_list->function); !defined)
+        if (Checked defined = use_constructor(*from_list->function, at);
+            !defined)
             return defined.failure();
         arguments.append(list);
         ScratchFrame<ConversionSequence> unranked(context.scratch);

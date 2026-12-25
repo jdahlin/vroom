@@ -1697,6 +1697,11 @@ class Context : public Diagnostics
         /* [expr.prim.lambda.capture]/7.3: the depth of the parameters of
            the outermost generic lambda it is, or is in (none: of none) */
         Optional<uint32_t> generic_depth;
+        /* ... of its own */
+        Optional<uint32_t> own_depth;
+        /* the class of the default member initializer the outermost one is
+           in, once that is analysed */
+        Optional<Class> initializer_class;
         /* where its names of constants begin in `constant_names` */
         uint32_t constants = 0;
     };
@@ -1750,8 +1755,24 @@ class Context : public Diagnostics
         /* the lvalue-to-rvalue conversion is applied to it, or to a member
            of it */
         bool value_read = false;
+        /* [expr.prim.lambda.capture]/7.3: its full-expression is
+           instantiation-dependent */
+        bool dependent = false;
     };
     OwnedArray<ConstantName> constant_names;
+    /* [expr.prim.lambda.capture]/7.3: what the generic lambda-expression of
+       `closure`, a template's or in another generic lambda, names in a
+       full-expression that depends on its parameters: each instantiation
+       captures it if it can; ... or a call there, which does not depend on
+       its own parameters and captures `this` if it chooses a non-static
+       member */
+    struct InstantiatedCapture {
+        Class closure;
+        Optional<Declaration> entity;
+        Optional<Expression> call;
+        Location at;
+    };
+    OwnedArray<InstantiatedCapture, uint32_t> instantiated_captures;
     /* [class.inhctor.init]/1: the constructor `made` that passes the arguments
        of a call of `inherited`, one with an ellipsis */
     struct EllipsisConstructor {
@@ -1761,6 +1782,7 @@ class Context : public Diagnostics
     OwnedArray<EllipsisConstructor> ellipsis_constructors;
     /* ... `value_read` of those from `first` on set by the expressions made
        since `from` */
+    void find_dependent_names(ExpressionIndex from, uint32_t first);
     void find_value_reads(ExpressionIndex from, uint32_t first);
     /* the index the next expression will have */
     ExpressionIndex next_expression() const;

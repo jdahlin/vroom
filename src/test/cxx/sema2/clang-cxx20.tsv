@@ -347,7 +347,7 @@ SemaCXX/cxx0x-noexcept-expression.cpp	agree
 SemaCXX/cxx11-attributes-on-using-declaration.cpp	agree
 SemaCXX/cxx11-default-member-initializers.cpp	agree
 SemaCXX/cxx17-compat.cpp	agree
-SemaCXX/cxx1y-generic-lambdas-capturing.cpp	not-yet	expr.prim.lambda.capture
+SemaCXX/cxx1y-generic-lambdas-capturing.cpp	agree
 SemaCXX/cxx1y-variable-templates_top_level.cpp	agree
 SemaCXX/cxx1z-constexpr-lambdas.cpp	agree
 SemaCXX/cxx1z-decomposition.cpp	agree

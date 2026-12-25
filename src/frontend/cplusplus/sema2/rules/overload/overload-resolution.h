@@ -103,6 +103,11 @@ class OverloadResolution
     {
         object = implied;
     }
+    /* ... no candidate is one */
+    void without_object()
+    {
+        objectless = true;
+    }
     /* [over.best.ics]/4: the constructors of `c` are called with the one
        element of an initializer list, itself an initializer list */
     void nested_list_for(Class c)
@@ -302,6 +307,7 @@ class OverloadResolution
     bool takes_listed(Type parameter) const;
     Optional<Class> listed;
     Optional<Expression> object;
+    bool objectless = false;
     Optional<Location> closing;
     const ScratchFrame<SyntaxElement> *written_arguments = {};
     bool operator_form = false;
