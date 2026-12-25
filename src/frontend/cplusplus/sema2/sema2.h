@@ -12,7 +12,7 @@
 
 namespace cc
 {
-struct Context;
+struct Unit;
 } // namespace cc
 
 namespace cplusplus::sema2
@@ -59,7 +59,7 @@ class Analysis
     void translation_unit();
     /* a translation unit analysed without error, as code in the back end's
        unit (lower/); what lowering has no rule for is an error too */
-    void lower(cc::Context &unit, const char *main_path);
+    void lower(cc::Unit &unit, const char *main_path);
 
     /* the errors so far, the analysis's and the lowering's */
     uint32_t errors() const;

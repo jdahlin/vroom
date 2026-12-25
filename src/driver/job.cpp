@@ -23,6 +23,7 @@
 #include <array>
 #include "port/fd.h"
 #include "common/attributes.h"
+#include "codegen/emit.h"
 #include "driver-internal.h"
 #include "frontend/cplusplus/compile.h"
 #include "frontend/cplusplus/owned.h"
@@ -562,7 +563,8 @@ static void job_compile(driver::Job *job, pp::Context *p,
         else if (job->cxx)
             job->status = driver::job_compile_cplusplus(job, p, env, &co);
         else {
-            if (cc::translation_unit_run(p, &co) || pp::error_count(p)) {
+            if (cc::translation_unit_run(p, &co, codegen_unit_emit) ||
+                pp::error_count(p)) {
                 job->status = 1;
             } else {
                 job->status = 0;
@@ -1048,7 +1050,7 @@ static VNOINLINE int job_run_one(int argc, char **argv,
     common::job_jb = nullptr;
     if (common::job_internal_error)
         job->status = common::job_failure_status();
-    pp::diag_summary_print(p);
+    diag::summary_print(pp::diagnostics(p));
     pp::pp_close(p);
     job_cleanup(job);
     return job->status;

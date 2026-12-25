@@ -34,7 +34,7 @@ CC_PRIVATE void unused_result_check(cc::Context *c, uint32_t e, bool last)
         if (AST_NODE(f)->op == cc::AstNodeVariable &&
             (c->syms[AST_NODE(f)->a].flags &
              cc::AstSymbolFlagWarnUnusedResult)) {
-            pp::DiagSpan r = cc::node_range(c, e);
+            diag::Span r = cc::node_range(c, e);
             const Attrs *a = &c->attr[c->syms[AST_NODE(f)->a].attrs];
 
             cc::report_warning(
@@ -50,7 +50,7 @@ CC_PRIVATE void unused_result_check(cc::Context *c, uint32_t e, bool last)
 /* clang's Expr::isUnusedResultAWarning: does dropping e's value warn, where */
 struct UnusedValueState {
     uint32_t loc;
-    pp::DiagSpan r[2];
+    diag::Span r[2];
     int nr;
     uint32_t e;
 };
@@ -201,8 +201,8 @@ CC_PRIVATE bool unused_comparison_check(cc::Context *c, uint32_t e)
     {
         int k = AST_NODE(e)->aux;
         uint32_t op = AST_NODE(e)->loc;
-        pp::DiagSpan r = {.b = cc::node_range_bare(c, AST_NODE(e)->a).b,
-                          .e = cc::node_range_bare(c, AST_NODE(e)->b).e};
+        diag::Span r = {.b = cc::node_range_bare(c, AST_NODE(e)->a).b,
+                        .e = cc::node_range_bare(c, AST_NODE(e)->b).e};
         bool eq =
             k == lex::LexTokenEqualEqual || k == lex::LexTokenExclamationEqual;
 
@@ -211,19 +211,19 @@ CC_PRIVATE bool unused_comparison_check(cc::Context *c, uint32_t e)
                                "%s comparison result unused",
                                eq ? "equality" : "relational") &&
             k == lex::LexTokenEqualEqual) {
-            pp::DiagSpan orr = {.b = op, .e = op + 2};
-            pp::DiagFixit fx = {.b = op, .e = op + 2, .s = "=", .app = 0};
-            pp::DiagInfo d = {.what = "note",
-                              .loc = op,
-                              .r = &orr,
-                              .nr = 1,
-                              .fx = &fx,
-                              .nfx = 1,
-                              .ms = nullptr,
-                              .mlen = 0};
+            diag::Span orr = {.b = op, .e = op + 2};
+            diag::Fixit fx = {.b = op, .e = op + 2, .s = "=", .app = 0};
+            diag::Info d = {.what = "note",
+                            .loc = op,
+                            .r = &orr,
+                            .nr = 1,
+                            .fx = &fx,
+                            .nfx = 1,
+                            .ms = nullptr,
+                            .mlen = 0};
 
-            pp::diag_report_extended(
-                c->p, &d,
+            diag::report_extended(
+                pp::diagnostics(c->p), &d,
                 "use '=' to turn this equality comparison into an assignment");
         }
     }

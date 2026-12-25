@@ -5,6 +5,7 @@
  * specializations.
  */
 #include "../class/access.h"
+#include "../class/classes.h"
 #include "../declaration/attributes.h"
 #include "template-declaration.h"
 #include "templates.h"
@@ -122,6 +123,7 @@ void FriendRules::friend_class_template(
             context.declare_hidden_template(region, context.location(id), name,
                                             DeclarationKind::Class, parameters);
         declared.constrain(context, constraints);
+        ClassRules(rules, place).note_displacement(id, declared);
         context.friend_templates.append(declared.index());
         context.befriend(befriending, declared);
         if (auto missing = missing_default(parameters))
@@ -176,6 +178,7 @@ void FriendRules::befriend_class_template(
                                                .declared = found,
                                                .differ = differ});
     }
+    ClassRules(rules, place).note_displacement(id, found);
     context.befriend(befriending, found);
 }
 

@@ -89,7 +89,7 @@ void Analysis::translation_unit()
         context.print_statistics(s.options.errfd, analysis);
 }
 
-void Analysis::lower(cc::Context &unit, const char *main_path)
+void Analysis::lower(cc::Unit &unit, const char *main_path)
 {
     State &s = *state;
     Context &context = s.context;

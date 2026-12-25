@@ -921,7 +921,7 @@ int text_render(pp::Context *p, const char **out, size_t *len)
         *out = "";
     }
     *len = p->output_length;
-    return p->error_count;
+    return p->diagnostics.error_count;
 }
 
 } // namespace pp

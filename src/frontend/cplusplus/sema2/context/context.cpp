@@ -2458,6 +2458,13 @@ void Context::bases_complete(Class derived)
         for (BaseClass inner : base.base.virtual_bases())
             add(inner);
     }
+    if (microsoft_layout()) {
+        for (BaseClass base : direct)
+            if (!record.primary_base && !base.virtual_ &&
+                base.base.has_leading_table_pointer())
+                record.primary_base = base.base.index();
+        return;
+    }
     auto primary = primary_base_of(derived, pointer_layout().size);
     if (!primary)
         return;
@@ -2539,9 +2546,7 @@ void Context::define_class(Class defined)
     get_record(defined).empty = holds_nothing(defined);
     /* (a member refused: no layout, so nothing reads a wrong one) */
     if (!get_record(defined).member_refused) {
-        /* (virtual bases are placed as the Itanium ABI says on every
-           target) */
-        if (microsoft_layout() && !defined.has_virtual_bases())
+        if (microsoft_layout())
             MicrosoftClassLayout(*this, defined).run();
         else
             ClassLayout(*this, defined).run();

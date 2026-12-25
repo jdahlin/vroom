@@ -202,6 +202,10 @@ struct BaseRecord {
     MemberAccess access{};
     /* [class.mi]/4: declared virtual */
     bool virtual_ = false;
+    /* BaseClass::construction_displacement */
+    bool construction_displacement = false;
+    /* of a class's first virtual base: Class::base_table_pointer */
+    uint32_t base_table_pointer = 0;
     /* [abi:class-types]: its offset in the derived class */
     uint64_t offset = 0;
 };
@@ -964,6 +968,8 @@ struct Storage {
            copies_declared */
         bool nontrivially_copied : 1 = false;
         bool nontrivial_assignment : 1 = false;
+        /* (a default argument of its default constructor is ill-formed) */
+        bool default_construction_refused : 1 = false;
         /* log2 of Class::required_alignment */
         uint8_t required_alignment = 0;
         /* [class.ctor]: how many constructors it declares, and its default
@@ -1001,6 +1007,7 @@ struct Storage {
         /* LaidOutClass's, of Microsoft's layout */
         bool ends_with_empty : 1 = false;
         bool leads_with_empty : 1 = false;
+        bool leading_table_pointer : 1 = false;
         /* Class::is_empty (before it is laid out), Class::is_structural */
         bool empty : 1 = false;
         bool structural : 1 = false;
@@ -1038,8 +1045,6 @@ struct Storage {
         /* [class.default.ctor]/4: its default constructor's call for a
            subobject was analysed, and the call when it has parameters */
         bool default_constructed : 1 = false;
-        /* (a default argument of its default constructor is ill-formed) */
-        bool default_construction_refused : 1 = false;
         /* [over.match]: it declares several constructors callable without
            arguments: overload resolution chooses, or finds none */
         bool several_default_constructors : 1 = false;

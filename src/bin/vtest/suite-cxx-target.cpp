@@ -241,7 +241,7 @@ char *no_code_judge()
 /* each case of msvc-refused.cpp is one error, with its reason */
 char *msvc_refused_judge()
 {
-    const std::array<const char *, 16> reasons = {
+    const std::array<const char *, 22> reasons = {
         "a virtual table of Microsoft's ABI",
         "a virtual call by Microsoft's ABI",
         "a virtual table of Microsoft's ABI",
@@ -257,7 +257,13 @@ char *msvc_refused_judge()
         "the dynamic initialization of an inline or templated variable",
         "a guarded static thread_local variable of an inline function",
         "cannot pass object of non-trivial type",
-        "of non-trivially-copyable type"};
+        "of non-trivially-copyable type",
+        "the destructor of an object with virtual bases by Microsoft's ABI",
+        "parameters are not all scalars",
+        "a pointer to member function of a class with virtual bases",
+        "the place Microsoft's compiler gives this member",
+        "a member that points to a member of a class",
+        "a member that points to a member of a class"};
     for (size_t i = 0; i < reasons.size(); i++) {
         char *which = text_format("-DREFUSED=%zu", i + 1);
         Run r = vxx_run({"--target=x86_64-pc-windows-msvc", "-x", "c++",

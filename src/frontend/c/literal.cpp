@@ -83,7 +83,7 @@ literal_range_warn(cc::Context *c, const pp::Ptok *t, const char *s, size_t k,
     int kd = AST_TYPE_KIND(c, ty);
     bool q = cc::type_is_float128(c, ty);
     const char *lim = nullptr;
-    pp::DiagRecord *d = nullptr;
+    diag::Record *d = nullptr;
 
     if (!big) {
         size_t i = 0;
@@ -132,21 +132,21 @@ literal_range_warn(cc::Context *c, const pp::Ptok *t, const char *s, size_t k,
         lim);
     if (!d)
         return;
-    pp::diag_record_label_add(c->p, d, t->loc, pp::token_end_find(c->p, t->loc),
-                              nullptr);
+    diag::record_label_add(pp::diagnostics(c->p), d, t->loc,
+                           pp::token_end_find(c->p, t->loc), nullptr);
     if (kd == cc::AstTypeLongDouble &&
         !q) { /* a constant binary128 holds: written for Arm Linux */
         U128 v = common::softfloat_parse(s, k);
         unsigned ex = static_cast<unsigned>(v >> 112) & 0x7fff;
 
         if (ex != 0x7fff && v << 1)
-            pp::diag_record_help_set(
-                c->p, d,
-                "'long double' is 'double' on Apple; on Arm "
-                "Linux it has 128 bits, %s",
-                big ? "up to 1.19E+4932" : "down to 6.48E-4966");
+            diag::record_help_set(pp::diagnostics(c->p), d,
+                                  "'long double' is 'double' on Apple; on Arm "
+                                  "Linux it has 128 bits, %s",
+                                  big ? "up to 1.19E+4932"
+                                      : "down to 6.48E-4966");
     }
-    pp::diag_record_emit(c->p, d);
+    diag::record_emit(pp::diagnostics(c->p), d);
 }
 
 static uint32_t literal_number_parse_text(cc::Context *c, const pp::Ptok *t,

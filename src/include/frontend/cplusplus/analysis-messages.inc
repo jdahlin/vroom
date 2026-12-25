@@ -175,6 +175,18 @@ DIAGNOSTIC(PragmaExpectedRparen, "warn_pragma_expected_rparen", Warning, Warning
            "missing ')' after '#pragma %0' - ignoring")
 DIAGNOSTIC(PragmaExtraTokens, "warn_pragma_extra_tokens_at_eol", Warning, Warning, "ignored-pragmas",
            "extra tokens at end of '#pragma %0' - ignored")
+DIAGNOSTIC(PragmaExpectedInteger, "warn_pragma_expected_integer", Warning, Warning, "ignored-pragmas",
+           "expected integer between %0 and %1 inclusive in '#pragma %2' - ignored")
+DIAGNOSTIC(PragmaExpectedPunctuator, "warn_pragma_expected_punc", Warning, Warning, "ignored-pragmas",
+           "expected ')' or ',' in '#pragma %0'")
+DIAGNOSTIC(PragmaInvalidAction, "warn_pragma_invalid_action", Warning, Warning, "ignored-pragmas",
+           "unknown action for '#pragma %0' - ignored")
+DIAGNOSTIC(PragmaPackInvalidAlignment, "warn_pragma_pack_invalid_alignment", Warning, Warning, "ignored-pragmas",
+           "expected #pragma pack parameter to be '1', '2', '4', '8', or '16'")
+DIAGNOSTIC(PragmaPackMalformed, "warn_pragma_pack_malformed", Warning, Warning, "ignored-pragmas",
+           "expected integer or identifier in '#pragma pack' - ignored")
+DIAGNOSTIC(PragmaPopFailed, "warn_pragma_pop_failed", Warning, Warning, "ignored-pragmas",
+           "#pragma %0(pop, ...) failed: %1")
 DIAGNOSTIC(PragmaPopVisibilityMismatch, "err_pragma_pop_visibility_mismatch", Error, Error, "",
            "#pragma visibility pop with no matching #pragma visibility push")
 DIAGNOSTIC(AttributeUnknownVisibility, "warn_attribute_unknown_visibility", Warning, Warning, "ignored-attributes",

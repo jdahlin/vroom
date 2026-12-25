@@ -1,6 +1,7 @@
 /*
  * object.cpp: ObjectUnit (object.h) over the code generator's unit.
  */
+#include "codegen/emit.h"
 #include "object.h"
 
 #include "frontend/lex/lex.h"
@@ -32,7 +33,7 @@ bool ObjectUnit::is_unoptimized() const
 }
 
 /* the C type of every function: VIR has the signature */
-static cc::AstQualifiedType function_type(cc::Context &unit)
+static cc::AstQualifiedType function_type(cc::Unit &unit)
 {
     return cc::ast_builder_type_function(
         &unit, cc::ast_builder_type_basic(cc::AstTypeVoid));
@@ -81,13 +82,13 @@ Symbol ObjectUnit::declare_function(const OwnedArray<char> &name)
 void ObjectUnit::function_body(Symbol function, const vir::Function &body,
                                const codegen::gen::NamedBlocks &named)
 {
-    cc::ast_builder_prebuilt_functions(&unit, target())
+    codegen::codegen_prebuilt_functions(&unit, target())
         ->add(function, &body, named);
 }
 
 const vir::Function *ObjectUnit::function(Symbol symbol) const
 {
-    return cc::ast_builder_prebuilt_functions(&unit, target())->find(symbol);
+    return codegen::codegen_prebuilt_functions(&unit, target())->find(symbol);
 }
 
 bool ObjectUnit::data(Symbol symbol, cc::RawData &out) const
@@ -106,14 +107,14 @@ Symbol ObjectUnit::string(List<uint8_t> text)
 {
     OwnedArray<uint8_t> bytes;
     for (uint8_t b : text)
-        bytes.append(b);
-    bytes.append(0);
+        bytes.push_back(b);
+    bytes.push_back(0);
     return cc::ast_reference_string(cc::ast_builder_string_data(
         &unit, bytes.data(), bytes.size(), 1, lex::LexTokenString));
 }
 
 /* an object as the C symbol table holds it: an array of its bytes */
-static cc::AstQualifiedType bytes_type(cc::Context &unit, uint64_t size)
+static cc::AstQualifiedType bytes_type(cc::Unit &unit, uint64_t size)
 {
     return cc::ast_builder_type_array(
         &unit, cc::ast_builder_type_basic(cc::AstTypeUnsignedChar), size, true);

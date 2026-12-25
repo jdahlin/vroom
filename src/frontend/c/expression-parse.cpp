@@ -14,7 +14,7 @@ namespace cc
 
 /* r: the operand's range for a diagnostic; e (if any) gives it, else r.e is its last token's start */
 static uint32_t sizeof_type_build(cc::Context *c, cc::AstQualifiedType t,
-                                  uint32_t loc, uint32_t e, pp::DiagSpan r)
+                                  uint32_t loc, uint32_t e, diag::Span r)
 {
     int k = AST_TYPE_KIND(c, t);
 
@@ -40,7 +40,7 @@ static uint32_t sizeof_type_build(cc::Context *c, cc::AstQualifiedType t,
     }
     if (!cc::type_complete(c, t)) {
         r = e ? cc::node_range(c, e)
-              : VCC_LITERAL(pp::DiagSpan, r.b, pp::token_end_find(c->p, r.e));
+              : VCC_LITERAL(diag::Span, r.b, pp::token_end_find(c->p, r.e));
         cc::report(c, "error", loc, &r, 1, nullptr, 0,
                    "invalid application of 'sizeof' to an incomplete type '%s'",
                    cc::tyname(c, t));
@@ -55,7 +55,7 @@ static uint32_t sizeof_type_build(cc::Context *c, cc::AstQualifiedType t,
 /* _Countof's value for the array type t (C2y 6.5.4.5): an integer constant
    where the outermost bound is one, else a size_t; e: its operand, or 0 */
 static uint32_t countof_build(cc::Context *c, cc::AstQualifiedType t,
-                              uint32_t loc, uint32_t e, pp::DiagSpan r)
+                              uint32_t loc, uint32_t e, diag::Span r)
 {
     uint32_t at = loc;
     if (e) {
@@ -125,7 +125,7 @@ static uint32_t unary(cc::Context *c);
    span in *r (if r), anything else the (unevaluated) unary expression; '(' is
    consumed before looking at the type */
 static uint32_t sizeof_operand_parse(cc::Context *c, cc::AstQualifiedType *ty,
-                                     pp::DiagSpan *r)
+                                     diag::Span *r)
 {
     uint32_t n = 0;
 
@@ -138,7 +138,7 @@ static uint32_t sizeof_operand_parse(cc::Context *c, cc::AstQualifiedType *ty,
             cc::token_expect_match(c, lex::LexTokenRightParen, ploc);
             if (r)
                 *r = VCC_LITERAL(
-                    pp::DiagSpan, ploc,
+                    diag::Span, ploc,
                     c->prevloc); /* resolved by cc_sizeof_type_build if needed */
             return UINT32_MAX;
         }
@@ -241,7 +241,7 @@ static VNOINLINE uint32_t unary_operator_parse(cc::Context *c)
         if (!amp && !c->unevaluated &&
             AST_NODE(n)->op == cc::AstNodeDereference &&
             AST_TYPE_KIND(c, AST_NODE(n)->ty) == cc::AstTypeVoid) {
-            pp::DiagSpan r = cc::node_range(c, AST_NODE(n)->a);
+            diag::Span r = cc::node_range(c, AST_NODE(n)->a);
 
             cc::report_warning(
                 c, "void-ptr-dereference", true, nullptr, loc, &r, 1, nullptr,
@@ -269,7 +269,7 @@ static VNOINLINE uint32_t unary_operator_parse(cc::Context *c)
                 : !cc::type_is_arithmetic(c, AST_NODE(n)->ty) ||
                       (op == lex::LexTokenTilde &&
                        !cc::type_is_integer(c, AST_NODE(n)->ty))) {
-            pp::DiagSpan r = cc::node_range(c, n);
+            diag::Span r = cc::node_range(c, n);
 
             cc::report(c, "error", loc, &r, 1, nullptr, 0,
                        "invalid argument type '%s' to unary expression",
@@ -335,7 +335,7 @@ static VNOINLINE uint32_t unary_operator_parse(cc::Context *c)
     switch (kw) {
     case cc::KW_sizeof: {
         cc::AstQualifiedType ty = 0;
-        pp::DiagSpan r;
+        diag::Span r;
 
         cc::next(c);
         n = cc::sizeof_operand_parse(c, &ty, &r);
@@ -343,7 +343,7 @@ static VNOINLINE uint32_t unary_operator_parse(cc::Context *c)
             if (cc::token_is(c, lex::LexTokenLeftBrace)) {
                 n = cc::sizeof_compound_literal_parse(c, ty, loc);
                 return cc::sizeof_type_build(c, AST_NODE(n)->ty, loc, n,
-                                             VCC_LITERAL(pp::DiagSpan, 0, 0));
+                                             VCC_LITERAL(diag::Span, 0, 0));
             }
             return cc::sizeof_type_build(c, ty, loc, 0, r);
         }
@@ -351,13 +351,13 @@ static VNOINLINE uint32_t unary_operator_parse(cc::Context *c)
             cc::report_error(c, loc,
                              "invalid application of 'sizeof' to bit-field");
         return cc::sizeof_type_build(c, AST_NODE(n)->ty, loc, n,
-                                     VCC_LITERAL(pp::DiagSpan, 0, 0));
+                                     VCC_LITERAL(diag::Span, 0, 0));
     }
     case cc::KW__Countof: {
         static constexpr auto groups =
             std::to_array<const char *>({"pedantic", nullptr});
         cc::AstQualifiedType ty = 0;
-        pp::DiagSpan r = {};
+        diag::Span r = {};
 
         if (!c->o->c2y)
             CC_REPORT_EXTENSION_MICROSOFT(c, "_Countof", "c2y-extensions",
@@ -367,12 +367,12 @@ static VNOINLINE uint32_t unary_operator_parse(cc::Context *c)
         n = cc::sizeof_operand_parse(c, &ty, &r);
         if (n != UINT32_MAX)
             return cc::countof_build(c, AST_NODE(n)->ty, loc, n,
-                                     VCC_LITERAL(pp::DiagSpan, 0, 0));
+                                     VCC_LITERAL(diag::Span, 0, 0));
         if (!cc::token_is(c, lex::LexTokenLeftBrace))
             return cc::countof_build(c, ty, loc, 0, r);
         n = cc::sizeof_compound_literal_parse(c, ty, loc);
         return cc::countof_build(c, AST_NODE(n)->ty, loc, n,
-                                 VCC_LITERAL(pp::DiagSpan, 0, 0));
+                                 VCC_LITERAL(diag::Span, 0, 0));
     }
     case cc::KW__Alignof:
     case cc::KW___alignof__:
@@ -496,7 +496,7 @@ static uint32_t explicit_cast_build(cc::Context *c, uint32_t n,
     if (AST_TYPE_KIND(c, to) == cc::AstTypeUnion &&
         !cc::type_is_compatible(c, to, AST_NODE(n)->ty)) {
         if (!cc::conversion_is_union_target(c, to, n)) {
-            pp::DiagSpan sp = cc::node_range(c, n);
+            diag::Span sp = cc::node_range(c, n);
 
             cc::report(c, "error", loc, &sp, 1, nullptr, 0,
                        "cast to union type from type '%s' not present in union",
@@ -583,7 +583,7 @@ static uint32_t explicit_cast_build(cc::Context *c, uint32_t n,
                                  AST_QUALIFIED_TYPE_UNQUALIFIED(to), n);
     if (k < 0 && cc::type_is_scalar(c, to) &&
         !cc::type_is_scalar(c, AST_NODE(n)->ty)) {
-        pp::DiagSpan r2 = cc::node_range(c, n);
+        diag::Span r2 = cc::node_range(c, n);
 
         cc::report(
             c, "error", r2.b, &r2, 1, nullptr, 0,

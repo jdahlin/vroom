@@ -1,14 +1,13 @@
 /* Syntax highlighting of the source lines a diagnostic quotes, in clang's
    colours: keywords blue, literals green, comments yellow.  The tokens are the
    file's (lex::File::tok); a comment is what lies between two of them. */
-#include "../frontend/pp/pp-internal.h"
-#include "common/buffer.h"
+#include "diag-internal.h"
 
 #include <algorithm>
 #include <array>
 #include <string.h>
 
-namespace pp
+namespace diag
 {
 
 enum class SourceColor : uint8_t { Plain, Keyword, Literal, Comment };
@@ -163,35 +162,35 @@ static constexpr auto highlight_words = std::to_array<HighlightWord>({
     kw("while"),
 });
 
-static SourceColor diag_word_color(const pp::Context *p, const char *s,
-                                   uint32_t n)
+static SourceColor word_color(const diag::Engine *engine, const char *s,
+                              uint32_t n)
 {
     for (const HighlightWord &w : highlight_words) {
         if (strncmp(w.name, s, n) || w.name[n])
             continue;
-        if (w.in == KeywordIn::Cxx && !p->options->cxx)
+        if (w.in == KeywordIn::Cxx && !engine->options->cxx)
             break;
-        if (w.in == KeywordIn::CxxAndC23 && !p->options->cxx &&
-            !p->options->c23)
+        if (w.in == KeywordIn::CxxAndC23 && !engine->options->cxx &&
+            !engine->options->c23)
             break;
         return w.color;
     }
     return SourceColor::Plain;
 }
 
-static SourceColor diag_token_color(const pp::Context *p, const char *s,
-                                    const lex::Token *t)
+static SourceColor token_color(const diag::Engine *engine, const char *s,
+                               const lex::Token *t)
 {
     if (t->kind == lex::LexTokenIdentifier)
-        return diag_word_color(p, s + t->off, t->len);
+        return word_color(engine, s + t->off, t->len);
     if (t->kind >= lex::LexTokenNumber && t->kind <= lex::LexTokenUtf32String)
         return SourceColor::Literal;
     return SourceColor::Plain;
 }
 
 /* the comment in [b, e), a stretch with no token: all but its blank ends */
-static void diag_comment_mark(const char *s, uint32_t b, uint32_t e,
-                              uint32_t ls, uint32_t le, uint8_t *color)
+static void comment_mark(const char *s, uint32_t b, uint32_t e, uint32_t ls,
+                         uint32_t le, uint8_t *color)
 {
     b = std::max(b, ls);
     e = std::min(e, le);
@@ -203,14 +202,14 @@ static void diag_comment_mark(const char *s, uint32_t b, uint32_t e,
         memset(color + (b - ls), static_cast<int>(SourceColor::Comment), e - b);
 }
 
-VPRIV uint8_t *diag_source_line_colors(const pp::Context *p,
-                                       const pp::FileEntry *e, uint32_t ls,
-                                       uint32_t le)
+VPRIV uint8_t *source_line_colors(const diag::Engine *engine,
+                                  const diag::SourceFile *e, uint32_t ls,
+                                  uint32_t le)
 {
     const lex::File *f = e->lex_file;
     const lex::Token *end = f->tok + f->ntok;
 
-    if (!p->diagnostic_color || !f->tok || le <= ls)
+    if (!engine->color || !f->tok || le <= ls)
         return nullptr;
     auto *color = static_cast<uint8_t *>(calloc(le - ls, 1));
     /* the first token that ends after ls */
@@ -223,22 +222,22 @@ VPRIV uint8_t *diag_source_line_colors(const pp::Context *p,
     for (; t != end && t->off < le; t++) {
         uint32_t tb = std::max(t->off, ls), te = std::min(t->off + t->len, le);
 
-        diag_comment_mark(f->src, gap, t->off, ls, le, color);
+        comment_mark(f->src, gap, t->off, ls, le, color);
         if (tb < te)
             memset(color + (tb - ls),
-                   static_cast<int>(diag_token_color(p, f->src, t)), te - tb);
+                   static_cast<int>(token_color(engine, f->src, t)), te - tb);
         gap = t->off + t->len;
     }
     uint32_t next = f->size;
 
     if (t != end)
         next = t->off;
-    diag_comment_mark(f->src, gap, next, ls, le, color);
+    comment_mark(f->src, gap, next, ls, le, color);
     return color;
 }
 
-VPRIV void diag_source_color_switch(common::Buffer *b, const uint8_t *color,
-                                    uint32_t i, uint32_t n)
+VPRIV void source_color_switch(common::Buffer *b, const uint8_t *color,
+                               uint32_t i, uint32_t n)
 {
     static constexpr auto escape = std::to_array<const char *>(
         {"\033[0m", "\033[0;34m", "\033[0;32m", "\033[0;33m"});
@@ -254,4 +253,4 @@ VPRIV void diag_source_color_switch(common::Buffer *b, const uint8_t *color,
         common::buffer_string_append(b, escape[now]);
 }
 
-} // namespace pp
+} // namespace diag

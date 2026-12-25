@@ -2537,6 +2537,17 @@ bool Class::leads_with_empty() const
     return record().leads_with_empty;
 }
 
+bool Class::has_leading_table_pointer() const
+{
+    return record().leading_table_pointer;
+}
+
+uint32_t Class::base_table_pointer() const
+{
+    check_element(has_virtual_bases());
+    return home->bases[record().first_virtual_base].base_table_pointer;
+}
+
 Optional<UnnamedBitFieldIndex> Class::first_unnamed_bit_field() const
 {
     auto last = record().last_unnamed_bit_field;
@@ -3003,6 +3014,7 @@ BaseClass BaseList::Iterator::operator*() const
             .access = stored.access,
             .virtual_ = stored.virtual_,
             .offset = stored.offset,
+            .construction_displacement = stored.construction_displacement,
             .record = at};
 }
 
@@ -3377,6 +3389,10 @@ Optional<bool> Class::is_nontrivial_for_calls() const
     case ClassCalls::Unsettled:
         break;
     }
+    /* (no answer, which lowering refuses: one that asked for trivial_abi is
+       not passed as its copies and destructor say) */
+    if (Declaration(*this).symbol_attributes().trivial_abi)
+        return none_value;
     return is_nontrivially_copied();
 }
 

@@ -6,8 +6,8 @@
  * table cannot hold a cycle.  Findings:
  *
  *   above      an #include of a module that this one may not use
- *   internal   an #include of another module's own header: one outside src/include/, or in
- *              `internal_headers`; the C++ front end's modules share theirs
+ *   internal   an #include of another module's own header, one outside src/include/; the
+ *              C++ front end's modules share theirs
  *   io         I/O in common/: a stdio stream or a header of the system's I/O (port/ does it)
  *
  * What is there today is src/scripts/layering.baseline, one "KIND FILE WHAT" per line, and it
@@ -37,6 +37,7 @@ enum class Module : uint8_t {
     FrontendTables,
     Linker,
     A64Encoder,
+    Diagnostics,
     Preprocessor,
     Assembler,
     C,
@@ -96,21 +97,25 @@ constexpr std::array<ModuleRow, module_count> modules = {{
     {.module = Module::A64Encoder,
      .name = "a64-encoder",
      .uses = base | set(Module::Object)},
+    {.module = Module::Diagnostics,
+     .name = "diag",
+     .uses = base | set(Module::Lex)},
     {.module = Module::Preprocessor,
      .name = "pp",
-     .uses = base | set(Module::Lex, Module::FrontendTables)},
+     .uses =
+         base | set(Module::Lex, Module::FrontendTables, Module::Diagnostics)},
     {.module = Module::Assembler,
      .name = "as",
      .uses = base | set(Module::Object, Module::A64Encoder)},
     {.module = Module::C,
      .name = "c",
-     .uses =
-         base | set(Module::Lex, Module::FrontendTables, Module::Preprocessor)},
+     .uses = base | set(Module::Lex, Module::FrontendTables,
+                        Module::Diagnostics, Module::Preprocessor)},
     {.module = Module::Codegen,
      .name = "codegen",
      .uses = base | set(Module::Vir, Module::Object, Module::FrontendTables,
-                        Module::A64Encoder, Module::Preprocessor,
-                        Module::Assembler, Module::C)},
+                        Module::A64Encoder, Module::Diagnostics,
+                        Module::Preprocessor, Module::Assembler, Module::C)},
     {.module = Module::CplusplusHeaders,
      .name = "cplusplus-headers",
      .uses = base | set(Module::Lex, Module::FrontendTables,
@@ -234,9 +239,11 @@ constexpr auto places = std::to_array<Place>({
     {.start = "src/include/arch/a64/", .module = Module::A64Encoder},
     {.start = "src/arch/a64/a64sysreg.inc", .module = Module::Assembler},
 
+    {.start = "src/diag/", .module = Module::Diagnostics},
+    {.start = "src/include/diag/", .module = Module::Diagnostics},
+
     {.start = "src/frontend/pp/", .module = Module::Preprocessor},
     {.start = "src/include/frontend/pp/", .module = Module::Preprocessor},
-    {.start = "src/diag/", .module = Module::Preprocessor},
 
     {.start = "src/as/", .module = Module::Assembler},
     {.start = "src/include/as/", .module = Module::Assembler},
@@ -295,10 +302,6 @@ constexpr auto places = std::to_array<Place>({
 
     {.start = "src/bin/", .module = Module::Programs},
 });
-
-/* in src/include/ for the C front end's own files, which are in two directories */
-constexpr auto internal_headers =
-    std::to_array<const char *>({"src/include/frontend/c/ccint.h"});
 
 /* not the toolchain's modules: tests, generators, and what the compiled program gets */
 constexpr auto outside = std::to_array<const char *>(
@@ -466,10 +469,7 @@ struct Scan {
         }
         if (in_cplusplus(from) && in_cplusplus(to))
             return;
-        bool internal = !starts_with(target, "src/include/");
-        for (const char *header : internal_headers)
-            internal = internal || !strcmp(target, header);
-        if (internal)
+        if (!starts_with(target, "src/include/"))
             add("internal", f.path, target,
                 vtest_suite::text_format(
                     "%s:%d: %s is %s's own (a header others use is in "

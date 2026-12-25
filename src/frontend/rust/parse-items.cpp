@@ -411,9 +411,9 @@ void Parser::attribute(Attributes &given)
         if (is_list) {
             OwnedArray<Name> names;
             for (const Name before : given.macros)
-                names.append(before);
+                names.push_back(before);
             while (at(TokenKind::Identifier)) {
-                names.append(identifier());
+                names.push_back(identifier());
                 if (!take(TokenKind::Comma))
                     break;
             }
@@ -846,7 +846,7 @@ void Parser::bounds(List<Path *> &out, bool &may_be_unsized)
 {
     OwnedArray<Path *> found;
     for (Path *p : out)
-        found.append(p);
+        found.push_back(p);
     do {
         if (take(TokenKind::Lifetime))
             continue;
@@ -864,7 +864,7 @@ void Parser::bounds(List<Path *> &out, bool &may_be_unsized)
         }
         bool is_wrapped = take(TokenKind::LeftParenthesis);
         higher_ranked();
-        found.append(path(false));
+        found.push_back(path(false));
         if (is_wrapped)
             expect(TokenKind::RightParenthesis);
     } while (take(TokenKind::Plus));
@@ -906,7 +906,7 @@ Generics Parser::generics()
             g.constant = type();
             if (take(TokenKind::Equal))
                 g.standard = generic_argument();
-            found.append(g);
+            found.push_back(g);
         } else {
             Generic g;
             g.at = current.at;
@@ -916,7 +916,7 @@ Generics Parser::generics()
                           predicates);
             if (take(TokenKind::Equal))
                 g.standard = type();
-            found.append(g);
+            found.push_back(g);
         }
         if (!take(TokenKind::Comma))
             break;
@@ -943,7 +943,7 @@ void Parser::where_clause(Generics &of)
         return;
     OwnedArray<Predicate> predicates;
     for (const Predicate &p : of.predicates)
-        predicates.append(p);
+        predicates.push_back(p);
     while (!at(TokenKind::LeftBrace) && !at(TokenKind::Semicolon) &&
            !at(TokenKind::Equal) &&
            (!at(TokenKind::OpenGroup) || current.fragment != Fragment::Block) &&
@@ -973,7 +973,7 @@ void Parser::where_clause(Generics &of)
             p.type = type();
             expect(TokenKind::Colon);
             bounds_of(p.type, p.bounds, unused, predicates);
-            predicates.append(p);
+            predicates.push_back(p);
         }
         if (!take(TokenKind::Comma))
             break;
@@ -1013,7 +1013,7 @@ void Parser::self_parameter(OwnedArray<Parameter> &out)
     expect(TokenKind::SelfValue);
     if (take(TokenKind::Colon))
         p.type = type();
-    out.append(p);
+    out.push_back(p);
 }
 
 void Parser::function_parameters(Function *f)
@@ -1045,7 +1045,7 @@ void Parser::function_parameters(Function *f)
         expect(TokenKind::Colon);
         p.type = type();
         if (!is_left_out)
-            parameters.append(p);
+            parameters.push_back(p);
         if (!take(TokenKind::Comma))
             break;
     }
@@ -1105,13 +1105,13 @@ Function *Parser::function(bool in_block)
         return f;
     }
     f->body = unit.pool.make<Block>();
-    bodies.append({.into = f->body,
-                   .tokens = tokens,
-                   .position = position,
-                   .scope = scope,
-                   .textual = textual,
-                   .expansions = expansions,
-                   .depth = depth});
+    bodies.push_back({.into = f->body,
+                      .tokens = tokens,
+                      .position = position,
+                      .scope = scope,
+                      .textual = textual,
+                      .expansions = expansions,
+                      .depth = depth});
     skip_tree();
     return f;
 }
@@ -1169,7 +1169,7 @@ void Parser::external_block()
             expect(TokenKind::Colon);
             c->annotation = type();
             expect(TokenKind::Semicolon);
-            unit.constants.append(c);
+            unit.constants.push_back(c);
             continue;
         }
         Function *f = function(true);
@@ -1202,7 +1202,7 @@ void Parser::external_block()
             if (!f->link_name)
                 f->link_name = f->name;
         }
-        unit.functions.append(f);
+        unit.functions.push_back(f);
     }
     expect(TokenKind::RightBrace);
 }
@@ -1243,7 +1243,7 @@ void Parser::variant_fields(Variant &v)
                            unit.length_of(f.name), unit.text_of(f.name));
         f.type = type();
         if (!is_left_out)
-            fields.append(f);
+            fields.push_back(f);
         if (!take(TokenKind::Comma))
             break;
     }
@@ -1282,9 +1282,9 @@ void Parser::structure(Visibility visible, const Attributes &given,
         expect(TokenKind::Semicolon);
     }
     a->variants = unit.pool.list(&v, 1);
-    unit.adts.append(a);
+    unit.adts.push_back(a);
     if (given.lang)
-        unit.lang_items.append({.name = given.lang, .adt = a});
+        unit.lang_items.push_back({.name = given.lang, .adt = a});
     written_derives(*a, given.derives, generics_written);
 }
 
@@ -1320,15 +1320,15 @@ void Parser::enumeration(Visibility visible, const Attributes &given)
         if (take(TokenKind::Equal))
             v.discriminant = expression();
         if (!own.is_left_out)
-            variants.append(v);
+            variants.push_back(v);
         if (!take(TokenKind::Comma))
             break;
     }
     expect(TokenKind::RightBrace);
     a->variants = unit.pool.list(variants);
-    unit.adts.append(a);
+    unit.adts.push_back(a);
     if (given.lang)
-        unit.lang_items.append({.name = given.lang, .adt = a});
+        unit.lang_items.push_back({.name = given.lang, .adt = a});
     written_derives(*a, given.derives, generics_written);
 }
 
@@ -1350,7 +1350,7 @@ void Parser::constant(Visibility visible, const Attributes &given)
     expect(TokenKind::Equal);
     c->value = expression();
     expect(TokenKind::Semicolon);
-    unit.constants.append(c);
+    unit.constants.push_back(c);
 }
 
 /* after `type`; declared_only: a trait's, which its impls define */
@@ -1426,9 +1426,9 @@ void Parser::use_tree(Visibility visible, bool is_global,
                 else
                     use_crate = crate_of(unit, current.at);
             }
-            prefix.append(segment(true));
+            prefix.push_back(segment(true));
             while (is_group && take(TokenKind::PathSeparator))
-                prefix.append(segment(true));
+                prefix.push_back(segment(true));
             if (is_group)
                 expect(TokenKind::CloseGroup);
         }
@@ -1456,7 +1456,7 @@ void Parser::use_tree(Visibility visible, bool is_global,
     made.visibility = visible;
     auto *kept = unit.pool.make<Import>();
     *kept = made;
-    unit.imports.append(kept);
+    unit.imports.push_back(kept);
     /* `pub(crate) use m;`: a macro in scope here gets a path to it */
     if (prefix.size() == 1 && !made.all && !is_global)
         if (const MacroRules *m = find_macro(unit, *made.path, textual))
@@ -1521,7 +1521,7 @@ void Parser::external_crate(Visibility visible, const Attributes &given)
     i->path->segments = unit.pool.list(&named, 1);
     i->visibility = visible;
     i->type_only = true;
-    unit.imports.append(i);
+    unit.imports.push_back(i);
     expect(TokenKind::Semicolon);
     if (!scope->parent && i->name)
         name_crate(named.name, i->name);
@@ -1696,7 +1696,7 @@ void Parser::module(Visibility visible, const Attributes &given)
     m->in_core = scope->in_core;
     m->edition = scope->edition;
     if (take(TokenKind::Semicolon)) {
-        unit.modules.append(m);
+        unit.modules.push_back(m);
         bool in_block = false;
         for (const Module *around = scope; around; around = around->parent)
             in_block = in_block || around->is_block;
@@ -1735,7 +1735,7 @@ void Parser::module(Visibility visible, const Attributes &given)
     Attributes own;
     inner_attributes(own);
     if (!own.is_left_out)
-        unit.modules.append(m);
+        unit.modules.push_back(m);
     while (own.is_left_out && !at(TokenKind::RightBrace) && !at(TokenKind::End))
         skip_tree();
     while (!at(TokenKind::RightBrace) && !at(TokenKind::End))
@@ -1790,7 +1790,7 @@ void Parser::trait(Visibility visible, const Attributes &given)
     if (take(TokenKind::Colon)) {
         OwnedArray<Predicate> predicates;
         for (const Predicate &p : t->generics.predicates)
-            predicates.append(p);
+            predicates.push_back(p);
         bounds_of(named_type(unit.intern("Self"), t->at), t->supertraits,
                   unused, predicates);
         for (uint32_t i = t->generics.predicates.count; i < predicates.size();
@@ -1802,18 +1802,18 @@ void Parser::trait(Visibility visible, const Attributes &given)
     /* (where Self: A is trait B: A) */
     OwnedArray<Path *> supertraits;
     for (Path *super : t->supertraits)
-        supertraits.append(super);
+        supertraits.push_back(super);
     OwnedArray<Predicate> others;
     for (const Predicate &p : t->generics.predicates) {
         const Path *path = p.type->path;
         if (p.type->kind != TypeSyntax::Kind::Path || path->of ||
             path->segments.count != 1 ||
             !unit.is_named(path->segments[0].name, "Self")) {
-            others.append(p);
+            others.push_back(p);
             continue;
         }
         for (Path *super : p.bounds)
-            supertraits.append(super);
+            supertraits.push_back(super);
     }
     t->supertraits = unit.pool.list(supertraits);
     t->generics.predicates = unit.pool.list(others);
@@ -1824,9 +1824,9 @@ void Parser::trait(Visibility visible, const Attributes &given)
     t->functions = unit.pool.list(members.functions);
     t->types = unit.pool.list(members.types);
     t->constants = unit.pool.list(members.constants);
-    unit.traits.append(t);
+    unit.traits.push_back(t);
     if (given.lang)
-        unit.lang_items.append({.name = given.lang, .trait = t});
+        unit.lang_items.push_back({.name = given.lang, .trait = t});
 }
 
 void Parser::trait_members(Trait *t, Members &out)
@@ -1851,7 +1851,7 @@ void Parser::trait_members(Trait *t, Members &out)
         if (take(TokenKind::Type)) {
             Alias *a = associated_alias(true);
             if (!end_item(start))
-                out.types.append(a);
+                out.types.push_back(a);
             continue;
         }
         if (at(TokenKind::Const) && ahead(1).kind == TokenKind::Identifier) {
@@ -1860,7 +1860,7 @@ void Parser::trait_members(Trait *t, Members &out)
             f->trait = t;
             Constant *c = associated_constant(f);
             if (!end_item(start))
-                out.constants.append(c);
+                out.constants.push_back(c);
             continue;
         }
         Function qualified;
@@ -1876,7 +1876,7 @@ void Parser::trait_members(Trait *t, Members &out)
                        "the `target_feature` attribute cannot be used on a "
                        "trait's method without a body");
         if (!end_item(start))
-            out.functions.append(f);
+            out.functions.push_back(f);
     }
 }
 
@@ -1910,7 +1910,7 @@ void Parser::implementation()
     i->types = unit.pool.list(members.types);
     i->constants = unit.pool.list(members.constants);
     if (!is_negative)
-        unit.impls.append(i);
+        unit.impls.push_back(i);
 }
 
 /* an impl's items have names of their own in it */
@@ -1959,7 +1959,7 @@ void Parser::implementation_members(Impl *i, Members &out)
             if (end_item(start))
                 continue;
             require_new(unit, out.types, *a);
-            out.types.append(a);
+            out.types.push_back(a);
             continue;
         }
         if (at(TokenKind::Const) && ahead(1).kind == TokenKind::Identifier) {
@@ -1971,7 +1971,7 @@ void Parser::implementation_members(Impl *i, Members &out)
             if (end_item(start))
                 continue;
             require_new(unit, out.constants, *c);
-            out.constants.append(c);
+            out.constants.push_back(c);
             continue;
         }
         Function qualified;
@@ -1988,7 +1988,7 @@ void Parser::implementation_members(Impl *i, Members &out)
         if (end_item(start))
             continue;
         require_new(unit, out.functions, *f);
-        out.functions.append(f);
+        out.functions.push_back(f);
     }
 }
 
@@ -2146,7 +2146,7 @@ void Parser::known_item(const Attributes &given)
         if (given.lang && unit.is_named(given.lang, "drop_in_place"))
             f->intrinsic = Intrinsic::DropInPlace;
         if (given.lang)
-            unit.lang_items.append({.name = given.lang, .function = f});
+            unit.lang_items.push_back({.name = given.lang, .function = f});
         /* (one in a function's body is not run: nothing names it) */
         if (given.is_test && scope->nearest() == scope) {
             auto *test = unit.pool.make<TestCase>();
@@ -2157,7 +2157,7 @@ void Parser::known_item(const Attributes &given)
             unit.error(f->at, nullptr,
                        "`self` parameter is only allowed in associated "
                        "functions");
-        unit.functions.append(f);
+        unit.functions.push_back(f);
         return;
     }
     if (given.names_features)
@@ -2181,7 +2181,7 @@ void Parser::known_item(const Attributes &given)
         return;
     case TokenKind::Type:
         advance();
-        unit.aliases.append(alias(false, visible));
+        unit.aliases.push_back(alias(false, visible));
         if (at(TokenKind::Where))
             unit.error(current.at, nullptr,
                        "where clauses are not allowed after the type for type "

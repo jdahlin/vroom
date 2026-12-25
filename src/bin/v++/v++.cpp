@@ -45,7 +45,7 @@
 #include "common/span.h"
 
 #include "frontend/pp/pp.h"
-#include "driver/declaration-cache.h"
+#include "frontend/c/cc.h"
 #include "driver/driver.h"
 #include "port/task.h"
 #include "frontend/cplusplus/owned.h"
@@ -187,7 +187,7 @@ static int vxx_batch_run(const char *file, int nthr, const char *statsf)
 
         pp::header_cache_statistics_format(hs, sizeof(hs));
         printf("%s\n", hs);
-        driver::declaration_cache_statistics_format(hs, sizeof(hs));
+        cc::declaration_cache_statistics_format(hs, sizeof(hs));
         printf("%s\n", hs);
         cc::lazy_body_statistics(hs, sizeof(hs));
         printf("%s\n", hs);

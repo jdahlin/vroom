@@ -1,5 +1,5 @@
 /* Bit-fields, alignment attributes and empty bases with an extent of their
-   own (a virtual base's vbptr is not modelled yet). */
+   own. */
 struct HasBits { unsigned value : 3; };
 struct Parent { int x; };
 struct EmptyA {};

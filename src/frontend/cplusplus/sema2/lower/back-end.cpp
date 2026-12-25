@@ -13,6 +13,7 @@
 
 #include "common/bytes.h"
 
+#include "codegen/emit.h"
 #include "frontend/c/ast-builder.h"
 #include "frontend/c/cc.h"
 #include "frontend/cplusplus/print.h"
@@ -150,7 +151,7 @@ static void object_linkage(ObjectLinkage linkage, int &storage, uint32_t &flags)
 /* VIR has the signature.  From a function's C type the CPUs' lowerings read
    one thing, whether its result is a 32-bit integer, whose register's upper
    half nobody may read: `void` says no (returns_int32 says yes) */
-static cc::AstQualifiedType untold_function_type(cc::Context &unit)
+static cc::AstQualifiedType untold_function_type(cc::Unit &unit)
 {
     return cc::ast_builder_type_function(
         &unit, cc::ast_builder_type_basic(cc::AstTypeVoid));
@@ -306,7 +307,8 @@ uint32_t BackEnd::label(const char *name, size_t length)
 
 Symbol BackEnd::label_address(uint32_t label)
 {
-    return Symbol(cc::ast_builder_label_address_taken(&unit, label));
+    cc::ast_builder_label_address_taken(&unit, label);
+    return Symbol(codegen::codegen_label_reference(label));
 }
 
 static cc::AstBuilderAsmText assembly_text(CheckedSpan<const char> text)
@@ -317,7 +319,7 @@ static cc::AstBuilderAsmText assembly_text(CheckedSpan<const char> text)
     return made;
 }
 
-static cc::AstQualifiedType object_type(cc::Context &unit,
+static cc::AstQualifiedType object_type(cc::Unit &unit,
                                         codegen::gen::Scalar scalar);
 
 uint32_t BackEnd::assembly(const AssemblyText &text,
@@ -356,14 +358,14 @@ void BackEnd::file_assembly(CheckedSpan<const char> text)
 void BackEnd::function_body(Symbol function, const vir::Function &body,
                             const codegen::gen::NamedBlocks &named)
 {
-    cc::ast_builder_prebuilt_functions(&unit, target())
+    codegen::codegen_prebuilt_functions(&unit, target())
         ->add(function.reference(), &body, named);
 }
 
 /* the C AST's type of an object held in `scalar`: an integer type of its
    size and signedness, or a pointer (to void: only its size and
    alignment are read) */
-static cc::AstQualifiedType object_type(cc::Context &unit,
+static cc::AstQualifiedType object_type(cc::Unit &unit,
                                         codegen::gen::Scalar scalar)
 {
     using codegen::gen::Scalar;
@@ -416,7 +418,7 @@ bool BackEnd::has_x86_feature(Symbol function, const char *name)
 }
 
 /* (a half's lane is told by its size alone) */
-static cc::AstQualifiedType instruction_type(cc::Context &unit,
+static cc::AstQualifiedType instruction_type(cc::Unit &unit,
                                              BackEnd::InstructionType type)
 {
     if (!type.lane)
@@ -429,7 +431,7 @@ static cc::AstQualifiedType instruction_type(cc::Context &unit,
     return cc::ast_builder_type_vector(&unit, lane, type.lanes);
 }
 
-static Optional<BackEnd::Stencil> recorded(cc::Context &unit, uint32_t record,
+static Optional<BackEnd::Stencil> recorded(cc::Unit &unit, uint32_t record,
                                            Symbol function)
 {
     BackEnd::Stencil made{.record = record};
@@ -441,7 +443,7 @@ static Optional<BackEnd::Stencil> recorded(cc::Context &unit, uint32_t record,
 }
 
 static OwnedArray<cc::AstBuilderOperand>
-builtin_operands(cc::Context &unit,
+builtin_operands(cc::Unit &unit,
                  const OwnedArray<BackEnd::InstructionOperand> &operands)
 {
     OwnedArray<cc::AstBuilderOperand> made;
@@ -524,7 +526,7 @@ void BackEnd::always_inline(Symbol function)
 {
     cc::ast_builder_symbol_flags_add(&unit, function.reference(),
                                      cc::AstSymbolFlagAlwaysInline);
-    cc::ast_builder_prebuilt_functions(&unit, target())->always_inline_note();
+    codegen::codegen_prebuilt_functions(&unit, target())->always_inline_note();
 }
 
 void BackEnd::preserve(Symbol function, CallingConvention convention)
@@ -676,7 +678,7 @@ Symbol BackEnd::defined_object(const char *name, size_t length,
 
 /* an object of class type as the C symbol table holds it: an array of
    unsigned char of its size, aligned as the class */
-static cc::AstQualifiedType bytes_type(cc::Context &unit, uint64_t size)
+static cc::AstQualifiedType bytes_type(cc::Unit &unit, uint64_t size)
 {
     return cc::ast_builder_type_array(
         &unit, cc::ast_builder_type_basic(cc::AstTypeUnsignedChar), size, true);

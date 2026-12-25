@@ -1878,7 +1878,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         Landingpad: /* (its mark is the block's first: x64_vir_landing_pad_enter) */
         return;
     case vir::Op::Resume: { /* _Unwind_Resume(exception) */
-        cc::Context *c2 = e->compile_context;
+        cc::Unit *c2 = e->compile_context;
         uint32_t ref =
             CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol, c2->eh_resume_sym);
 

@@ -142,9 +142,9 @@ void append_text(const Unit &unit, const Token *tokens, uint32_t count,
             i && tokens[i - 1].kind == TokenKind::CloseGroup &&
             (t.kind == TokenKind::Comma || t.kind == TokenKind::Semicolon);
         if (!is_joined && !ends_fragment && has_space_between(*before, t))
-            out.append(' ');
+            out.push_back(' ');
         for (char c : unit.text_at(t))
-            out.append(static_cast<uint8_t>(c));
+            out.push_back(static_cast<uint8_t>(c));
         before = &t;
     }
 }
@@ -219,14 +219,14 @@ void Transcriber::gather(uint32_t from, uint32_t to, List<Match> values)
         OwnedArray<List<Match>> rounds;
         while (events[next]->kind == MatchEvent::Kind::Iteration) {
             next++;
-            rounds.append(no_values());
+            rounds.push_back(no_values());
             gather(i + 1, n.other, rounds[rounds.size() - 1]);
         }
         next++; /* Leave */
         for (uint32_t v = n.variable; v < n.variable + n.variables; v++) {
             OwnedArray<Match> each;
             for (const List<Match> &round : rounds)
-                each.append(round[v]);
+                each.push_back(round[v]);
             values[v].each = unit.pool.list(each);
             values[v].repeats = true;
         }
@@ -240,10 +240,11 @@ uint32_t Transcriber::context(uint32_t outside)
         if (unit.expansions[made].outside == outside)
             return made;
     if (unit.expansions.empty())
-        unit.expansions.append({});
+        unit.expansions.push_back({});
     uint32_t made = unit.expansions.size();
-    unit.expansions.append({.macro = &macro, .outside = outside, .call = call});
-    contexts.append(made);
+    unit.expansions.push_back(
+        {.macro = &macro, .outside = outside, .call = call});
+    contexts.push_back(made);
     return made;
 }
 
@@ -265,7 +266,7 @@ void Transcriber::append(const Token &t)
         failed = true;
         return;
     }
-    out.append(t);
+    out.push_back(t);
 }
 
 void Transcriber::repeat(const MacroNode &start, uint32_t from,
@@ -341,7 +342,7 @@ void Transcriber::write(uint32_t from, uint32_t to, List<Match> values)
 bool Transcriber::run(const MatchEvent *last)
 {
     for (const MatchEvent *e = last; e; e = e->before)
-        events.append(e);
+        events.push_back(e);
     uint32_t count = events.size();
     for (uint32_t i = 0; i < count / 2; i++) {
         const MatchEvent *other = events[i];

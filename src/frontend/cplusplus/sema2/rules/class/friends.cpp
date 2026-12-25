@@ -1000,6 +1000,11 @@ FriendRules::friend_class(syntax::ElaboratedClassSpecifier written)
             if ((syntax::class_key(written).keyword() ==
                  StandardKeyword::Union) != (named->key() == ClassKey::Union))
                 return tag_mismatch(context, written, *named);
+            /* (an instantiation's names what its pattern declared) */
+            if (!named->is_defined() &&
+                named->where() != context.location(written.identifier()))
+                ClassRules(rules).note_displacement(written.identifier(),
+                                                    *named);
             return Type::of_class(*named);
         }
         /* /2: "If the identifier ... resolves to a typedef-name ..., the
@@ -1022,6 +1027,9 @@ FriendRules::friend_class(syntax::ElaboratedClassSpecifier written)
             target, context.location(written.identifier()), name, key);
         if (!(effects.symbol == SymbolAttributes()))
             declared->add_symbol_attributes(context, effects.symbol);
+        ClassRules(rules).note_displacement(written.identifier(), *declared);
+    } else if (declared->where() != context.location(written.identifier())) {
+        ClassRules(rules).note_displacement(written.identifier(), *declared);
     }
     context.befriend(befriending, *declared);
     return Type::of_class(*declared);

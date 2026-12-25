@@ -275,9 +275,9 @@ by its effect, whoever found it and however sure it is.
   return u.b.q; }`: `locate_assigned` does not go through the derived-to-base conversion).  An array or pointer is taken for a `bool` template argument,
   `noexcept` or `explicit`, which clang refuses.  Each with a run test.
 - [ ] **R24-167 The rest of C++ for Windows.**  Names, calls and array cookies of `x86_64-pc-windows-msvc` are made; refused are
-  vtables and RTTI, virtual bases (vbptr, vtordisp), landing pads (so most code needs `-fno-exceptions`), dynamic
-  `thread_local`, the layout of a polymorphic class under `#pragma pack`, and names that hold the address of a subobject or a
-  pointer to a virtual member; all C++ for MinGW is.  SPEC-msvc-mangling.md has the
+  vtables and RTTI (with them objects of classes with virtual functions or bases, whose layout is made: SPEC-msvc-layout.md),
+  landing pads (so most code needs `-fno-exceptions`), dynamic `thread_local`, pointers to members of classes with virtual bases,
+  some places of `[[msvc::no_unique_address]]` members, and names that hold the address of a subobject or a pointer to a virtual member; all C++ for MinGW is.  SPEC-msvc-mangling.md has the
   names that are refused.  Of Microsoft's library `<cstdio>` and `<cstring>` compile; `<type_traits>` does not (a partial
   specialization per calling convention, `__vectorcall`, is one of the same type here) and `<vector>`, `<string>`,
   `<memory>` need `[[msvc::constexpr]]`.  *Validate:* the tests of `289b103f21`: `src/test/cxx/target`,
@@ -408,8 +408,8 @@ by its effect, whoever found it and however sure it is.
   stack array for the usual one to four pieces (branch `parser/token-storage`, `e925732c94`).  *Validate:* instructions
   before and after (`perf stat -e instructions:u`).
 - [ ] **R24-91 No recorded speed of the C++ front end**: the script that measured it is gone.
-- [ ] **R24-64 `src/diag/` below the preprocessor**: a source-map interface in place of `frontend/pp/pp-internal.h`, and the
-  assembler, linker and driver reporting through it (doc/DECISIONS.md).
+- [ ] **R24-64 The assembler, linker and driver report through `src/diag/`** (doc/DECISIONS.md), each with a
+  `diag::SourceMap` of its own; the module itself is below the preprocessor.
 - [ ] **R24-65 One registry for the test aids read from the environment** (doc/DECISIONS.md).
 - [ ] **R24-66 `v++ --lint` for C++**, rule by rule, each checked against clang-tidy on this tree; clang-tidy then keeps
   what vcc cannot check.

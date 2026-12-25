@@ -26,6 +26,10 @@ static_assert(5.0L / 2.0L == 2.5L);
 #endif
 struct ScalarLayout { long l; wchar_t w; void *p; };
 #if !defined(_MSC_VER)
+/* (MinGW's C++ ABI takes the standard's attribute; Microsoft's has its own, layout-ms) */
+struct Nothing {};
+struct Overlaps { int x; [[no_unique_address]] Nothing nothing; };
+static_assert(sizeof(Overlaps) == 4 && __builtin_offsetof(Overlaps, nothing) == 0);
 static_assert(Same<decltype(__builtin_offsetof(ScalarLayout, p)), unsigned long long>::value);
 static_assert(Same<decltype(__array_rank(int[3])), unsigned long long>::value);
 static_assert(Same<decltype(__array_extent(int[3], 0)), unsigned long long>::value);

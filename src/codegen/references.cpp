@@ -23,7 +23,7 @@ VPRIV void codegen_reference_note(CodegenContext *e, uint32_t ref)
 VPRIV void codegen_reference_claim(CodegenContext *e, uint32_t ref)
 {
     CodegenUnit *unit = e->unit;
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
 
     codegen_log_append(e, CodegenLogReference, ref);
     if (CODEGEN_REFERENCE_KIND(ref) == CodegenReferenceString) {

@@ -33,12 +33,12 @@ const char *Pool::text(const char *a, size_t a_length, const char *b,
 Name Unit::intern(const char *text, uint32_t length)
 {
     if (names.empty())
-        names.append({.text = ""}); /* (Name 0: none) */
+        names.push_back({.text = ""}); /* (Name 0: none) */
     /* (a name's text is a slice of a source text or a literal: it stays) */
     auto [at, added] =
         index.try_emplace(common::string_key(text, length), names.size());
     if (added)
-        names.append({.text = text, .length = length});
+        names.push_back({.text = text, .length = length});
     return {at->second};
 }
 
@@ -71,10 +71,10 @@ uint32_t Unit::add_source(const char *path, const char *text, size_t length)
         text = "";
         length = 0;
     }
-    sources.append({.path = path,
-                    .text = text,
-                    .length = static_cast<uint32_t>(length),
-                    .base = base});
+    sources.push_back({.path = path,
+                       .text = text,
+                       .length = static_cast<uint32_t>(length),
+                       .base = base});
     return sources.size() - 1;
 }
 
@@ -128,10 +128,10 @@ Place Unit::place_of(Location at)
     SourceText &source = sources[static_cast<size_t>(found - sources.data())];
     if (source.lines.empty()) {
         OwnedArray<uint32_t> lines;
-        lines.append(0);
+        lines.push_back(0);
         for (uint32_t i = 0; i < source.length; i++)
             if (source.text[i] == '\n')
-                lines.append(i + 1);
+                lines.push_back(i + 1);
         source.lines = pool.list(lines);
     }
     uint32_t offset = std::min(at.at - source.base, source.length);
@@ -203,7 +203,7 @@ void Unit::report(Location at, const char *code, const char *format,
                 !strcmp(r.code, code))
                 return;
     if (code)
-        reported.append({.at = at, .code = code});
+        reported.push_back({.at = at, .code = code});
     std::array<char, 1024> message{};
     vsnprintf(message.data(), message.size(), format, arguments);
     Place place = place_of(at);

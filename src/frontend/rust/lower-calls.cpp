@@ -28,7 +28,7 @@ Value FunctionLowering::call(Value callee, List<Type *> parameters,
         if (!into.id)
             into = slot_of(returned);
         if (result_passing.kind == Passing::Kind::Result)
-            pieces.append(into);
+            pieces.push_back(into);
     }
     for (uint32_t i = 0; i < parameters.count; i++) {
         Type *t = parameters[i];
@@ -37,19 +37,19 @@ Value FunctionLowering::call(Value callee, List<Type *> parameters,
         case Form::Nothing:
             break;
         case Form::Scalar:
-            pieces.append(b.to_piece(arguments[i], scalar_of(*t)));
+            pieces.push_back(b.to_piece(arguments[i], scalar_of(*t)));
             break;
         case Form::Memory: {
             Passing passing = crate.passing_of(t, false);
             if (passing.kind != Passing::Kind::Registers) {
-                pieces.append(arguments[i]);
+                pieces.push_back(arguments[i]);
                 break;
             }
             std::array<Value, 4> loaded;
             b.load_pieces(passing, arguments[i], program.layout_of(t).align,
                           loaded.data());
             for (uint32_t k = 0; k < passing.pieces; k++)
-                pieces.append(loaded[k]);
+                pieces.push_back(loaded[k]);
             break;
         }
         }
@@ -59,7 +59,7 @@ Value FunctionLowering::call(Value callee, List<Type *> parameters,
         for (Expression *e : *unnamed) {
             Scalar s = scalar_of(*used_type(e));
             signature.parameter(s, true);
-            pieces.append(b.to_piece(evaluate(e), s));
+            pieces.push_back(b.to_piece(evaluate(e), s));
         }
     }
     if (crate.object.is_windows())
@@ -135,7 +135,7 @@ Value FunctionLowering::call_closure(Expression *e, Value into)
     SignatureTypes signature = program.closure_signature(t);
     OwnedArray<Value> arguments;
     if (!t->closure->captures.empty())
-        arguments.append(at.address);
+        arguments.push_back(at.address);
     /* f(), which is called once: it is gone */
     const bool is_moved =
         e->calls_by == Use::Move && !e->peeled && program.needs_drop(t);
@@ -165,7 +165,7 @@ void FunctionLowering::evaluate_arguments(const Expression &of,
                                           OwnedArray<Value> &out)
 {
     for (Expression *item : items) {
-        out.append(evaluate(item));
+        out.push_back(evaluate(item));
         hold(of, used_type(item), out[out.size() - 1]);
     }
 }
@@ -193,7 +193,7 @@ Value FunctionLowering::call_callable(Expression *e, Value into)
         trait = program.call_trait;
     OwnedArray<Type *> elements;
     for (const Expression *item : e->items)
-        elements.append(used_type(item));
+        elements.push_back(used_type(item));
     Type *tuple = types.tuple(unit.pool.list(elements));
     const Value given = slot_of(tuple);
     for (uint32_t i = 0; i < e->items.count; i++) {
@@ -374,7 +374,7 @@ Value FunctionLowering::evaluate_call(Expression *e, Value into)
                            arguments);
         consume(first);
         for (uint32_t i = named; i < e->items.count; i++)
-            unnamed.append(e->items[i]);
+            unnamed.push_back(e->items[i]);
         const OwnedArray<Expression *> *rest = nullptr;
         if (t->convention.is_variadic)
             rest = &unnamed;
@@ -392,7 +392,7 @@ Value FunctionLowering::evaluate_call(Expression *e, Value into)
                        arguments);
     consume(first);
     for (uint32_t i = named; i < e->items.count; i++)
-        unnamed.append(e->items[i]);
+        unnamed.push_back(e->items[i]);
     if (!f.is_variadic)
         return call_function(e->callee, arguments.data(), into);
     SignatureTypes signature = program.lowered_signature(e->callee);
@@ -406,14 +406,14 @@ Value FunctionLowering::evaluate_method_call(Expression *e, Value into)
     OwnedArray<Value> arguments;
     const size_t first = scheduled.size();
     if (!e->borrows && !e->peeled) {
-        arguments.append(evaluate(e->left));
+        arguments.push_back(evaluate(e->left));
         hold(*e, used_type(e->left), arguments[0]);
     } else if (e->borrows && !e->peeled) {
         Value receiver = borrow(e->left, e->borrows_mutable, {});
         if (e->unsizes)
             receiver = make_fat(receiver,
                                 size_constant(used_type(e->left)->length), {});
-        arguments.append(receiver);
+        arguments.push_back(receiver);
     } else {
         Type *t = nullptr;
         Reached at;
@@ -424,7 +424,7 @@ Value FunctionLowering::evaluate_method_call(Expression *e, Value into)
         if (e->borrows) {
             if (!e->unsizes && !program.unsized_tail(t))
                 at.length = {};
-            arguments.append(reference_to(at, {}));
+            arguments.push_back(reference_to(at, {}));
         } else {
             if (program.needs_drop(t))
                 refuse_move(e->left->at);
@@ -434,7 +434,7 @@ Value FunctionLowering::evaluate_method_call(Expression *e, Value into)
                 store(t, copied, v);
                 v = copied;
             }
-            arguments.append(v);
+            arguments.push_back(v);
         }
     }
     evaluate_arguments(*e, e->items, arguments);
@@ -987,7 +987,7 @@ Value FunctionLowering::format_parts(Type *t, Value x, Value formatter,
 void FunctionLowering::append_name(Name name, OwnedArray<uint8_t> &out) const
 {
     for (int i = 0; i < unit.length_of(name); i++)
-        out.append(static_cast<uint8_t>(unit.text_of(name)[i]));
+        out.push_back(static_cast<uint8_t>(unit.text_of(name)[i]));
 }
 
 } // namespace rust

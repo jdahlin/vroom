@@ -357,8 +357,13 @@ void Context::write_layout_claims(common::Buffer *out)
         print(out, "\t", static_cast<unsigned long long>(c->size()), "\t",
               static_cast<unsigned long long>(c->data_size()), "\t",
               c->alignment(), "\n");
-        if (c->is_dynamic() && !c->primary_base())
+        bool own_pointer = c->is_dynamic();
+        if (microsoft_layout())
+            own_pointer = c->has_leading_table_pointer();
+        if (own_pointer && !c->primary_base())
             print(out, "vptr\t0\n");
+        if (microsoft_layout() && c->has_virtual_bases())
+            print(out, "vbptr\t", c->base_table_pointer(), "\n");
         /* the old rows' order: the non-virtual direct bases by offset,
            declaration order among equal ones; the members; the virtual
            bases as constructed */
@@ -395,8 +400,13 @@ void Context::write_layout_claims(common::Buffer *out)
         write_unnamed_claims(*c, unnamed, none_value, out);
         OwnedArray<Class> constructed;
         construction_order(*c, constructed);
-        for (Class v : constructed)
-            write_base_claim(*this, *c->virtual_base(v), out);
+        for (Class v : constructed) {
+            BaseClass base = *c->virtual_base(v);
+            if (base.construction_displacement)
+                print(out, "vtordisp\t",
+                      static_cast<unsigned long long>(base.offset - 4), "\n");
+            write_base_claim(*this, base, out);
+        }
     }
 }
 

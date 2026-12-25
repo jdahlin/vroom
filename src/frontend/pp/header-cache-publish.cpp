@@ -524,8 +524,8 @@ VPRIV void header_cache_region_end(pp::Context *p)
     size_t sz;
 
     if (r->level_count - 1 < r->uncacheable_levels ||
-        p->error_count != level->errors_at_start ||
-        p->warning_count != level->warnings_at_start ||
+        p->diagnostics.error_count != level->errors_at_start ||
+        p->diagnostics.warning_count != level->warnings_at_start ||
         p->line_mark_count != level->line_marks_at_start ||
         p->pushed_macro_count != level->pushed_macros_at_start ||
         p->once_files.size() < level->once_files_at_start) {
@@ -536,12 +536,13 @@ VPRIV void header_cache_region_end(pp::Context *p)
                                        1, std::memory_order_relaxed);
         if (getenv("VXX_HC_DEBUG")) {
             std::array<char, 512> b;
-            int n = snprintf(b.data(), sizeof(b),
-                             "hc-bad %s: line %d errors %d warns %d nlm %u\n",
-                             k->spath, r->uncacheable_line,
-                             p->error_count - level->errors_at_start,
-                             p->warning_count - level->warnings_at_start,
-                             p->line_mark_count - level->line_marks_at_start);
+            int n = snprintf(
+                b.data(), sizeof(b),
+                "hc-bad %s: line %d errors %d warns %d nlm %u\n", k->spath,
+                r->uncacheable_line,
+                p->diagnostics.error_count - level->errors_at_start,
+                p->diagnostics.warning_count - level->warnings_at_start,
+                p->line_mark_count - level->line_marks_at_start);
 
             (void)!port::file_write_bytes(2, b.data(), static_cast<size_t>(n));
         }

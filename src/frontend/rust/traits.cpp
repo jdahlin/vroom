@@ -66,14 +66,14 @@ List<Type *> Program::complete(const Trait &t, OwnedArray<Type *> &arguments,
     for (uint32_t i = arguments.size(); i <= t.generics.count; i++) {
         const Generic &g = t.generics[i - 1];
         if (!uses_defaults || !g.standard) {
-            arguments.append(types.unknown());
+            arguments.push_back(types.unknown());
             continue;
         }
         Environment before{.self = arguments[0]};
         static_cast<List<Generic> &>(before.outer) = {.items = t.generics.items,
                                                       .count = i - 1};
         before.arguments = {.items = arguments.data() + 1, .count = i - 1};
-        arguments.append(convert_argument(*g.standard, g, before));
+        arguments.push_back(convert_argument(*g.standard, g, before));
     }
     return unit.pool.list(arguments);
 }
@@ -81,14 +81,14 @@ List<Type *> Program::complete(const Trait &t, OwnedArray<Type *> &arguments,
 TraitRef Program::standard_ref(const Trait &t, Type *self)
 {
     OwnedArray<Type *> arguments;
-    arguments.append(self);
+    arguments.push_back(self);
     return {.trait = &t, .arguments = complete(t, arguments, true)};
 }
 
 TraitRef Program::open_ref(const Trait &t, Type *self)
 {
     OwnedArray<Type *> arguments;
-    arguments.append(self);
+    arguments.push_back(self);
     return {.trait = &t, .arguments = complete(t, arguments, false)};
 }
 
@@ -114,9 +114,10 @@ TraitRef Program::convert_trait(const Path &path, Type *self,
                    unit.length_of(s.name), unit.text_of(s.name),
                    t->generics.count, s.arguments.count);
     OwnedArray<Type *> arguments;
-    arguments.append(self);
+    arguments.push_back(self);
     for (uint32_t i = 0; i < s.arguments.count && i < t->generics.count; i++)
-        arguments.append(convert_argument(*s.arguments[i], t->generics[i], in));
+        arguments.push_back(
+            convert_argument(*s.arguments[i], t->generics[i], in));
     return {.trait = t, .arguments = complete(*t, arguments, !are_left_out)};
 }
 
@@ -238,10 +239,10 @@ bool Program::is_in_scope(const Trait &t, const Environment &in)
     for (const Generics *of : {&in.inner, &in.outer}) {
         for (const Generic &g : *of)
             for (const Path *bound : g.bounds)
-                bounds.append(bound);
+                bounds.push_back(bound);
         for (const Predicate &p : of->predicates)
             for (const Path *bound : p.bounds)
-                bounds.append(bound);
+                bounds.push_back(bound);
     }
     for (const Path *bound : bounds) {
         const Trait *of = unit.trait_of_path(*bound);
@@ -289,7 +290,7 @@ void Program::collect_bounds(const Bound &from, const Trait &wanted,
     auto *made = unit.pool.make<Bound>();
     *made = from;
     if (from.trait.trait == &wanted) {
-        out.append(made);
+        out.push_back(made);
         return;
     }
     depth++;
@@ -480,7 +481,7 @@ Type *Program::bounded_type(const Bound &by, Name name)
                         return convert(*binding.type, *b->in);
     OwnedArray<Type *> arguments;
     for (Type *argument : by.trait.arguments)
-        arguments.append(types.resolve(argument, false));
+        arguments.push_back(types.resolve(argument, false));
     if (!scope)
         open_scope({});
     for (Type *t = scope->projected; t; t = t->parameter->next) {
@@ -512,7 +513,7 @@ Type *Program::projected(const TypeParameter &p)
 {
     OwnedArray<Type *> arguments;
     for (Type *argument : p.from.arguments)
-        arguments.append(types.erase(types.resolve(argument, false)));
+        arguments.push_back(types.erase(types.resolve(argument, false)));
     TraitRef erased{.trait = p.from.trait,
                     .arguments = unit.pool.list(arguments)};
     GenericScope *asker = scope;
@@ -659,7 +660,7 @@ Type *Program::associated_type(const TraitRef &from, Name name)
     if (project(own, name, result) != Match::Several)
         return result;
     result = types.unknown();
-    projections.append({.from = own, .name = name, .result = result});
+    projections.push_back({.from = own, .name = name, .result = result});
     return result;
 }
 
@@ -733,7 +734,7 @@ bool Program::match_impl(Impl &i, const TraitRef &wanted,
     matching++;
     OwnedArray<Type *> unknown;
     for (uint32_t n = 0; n < i.generics.count; n++)
-        unknown.append(types.unknown());
+        unknown.push_back(types.unknown());
     Environment in{
         .outer = i.generics,
         .arguments = {.items = unknown.data(), .count = i.generics.count}};
@@ -774,7 +775,7 @@ bool Program::overlaps(Impl &a, Impl &b)
 {
     OwnedArray<Type *> unknown;
     for (uint32_t n = 0; n < a.generics.count; n++)
-        unknown.append(types.unknown());
+        unknown.push_back(types.unknown());
     Environment in{
         .outer = a.generics,
         .arguments = {.items = unknown.data(), .count = a.generics.count}};
@@ -823,7 +824,7 @@ bool Program::is_same_header(Impl &a, Impl &b)
         return false;
     OwnedArray<Type *> unknown;
     for (uint32_t n = 0; n < a.generics.count; n++)
-        unknown.append(types.unknown());
+        unknown.push_back(types.unknown());
     const size_t before = types.mark();
     std::array<TraitRef, 2> headers;
     for (uint32_t k = 0; k < headers.size(); k++) {
@@ -909,7 +910,7 @@ TraitRef Program::with_self(const TraitRef &of, Type *self)
 {
     OwnedArray<Type *> arguments;
     for (Type *argument : of.arguments)
-        arguments.append(argument);
+        arguments.push_back(argument);
     arguments[0] = self;
     return {.trait = of.trait, .arguments = unit.pool.list(arguments)};
 }

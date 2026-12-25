@@ -372,8 +372,10 @@ Checked SpecializationRules::explicit_class_specialization(
         /* [temp.inst]/2: only declared (named where a complete type was
            not needed): this definition is its */
         published.explicitly(made, Explicitly::Specialized);
+        ClassRules(rules, place).note_displacement(id, made);
         if (!written)
             return done;
+        effects.symbol.displacement = made.symbol_attributes().displacement;
         made.defined_with(context, *key);
         made.add_symbol_attributes(context, effects.symbol);
         EnteredScope in(context, made.scope());
@@ -387,8 +389,10 @@ Checked SpecializationRules::explicit_class_specialization(
     context.used_by.region = made.members();
     published.add(*of, arguments.span(), made);
     published.explicitly(made, Explicitly::Specialized);
-    if (!written)
+    if (!written) {
+        ClassRules(rules, place).note_displacement(id, made);
         return done;
+    }
     made.add_symbol_attributes(context, effects.symbol);
     /* [basic.lookup.unqual]/7: the base-clause's names are looked up in the
        class or namespace the template is a member of */

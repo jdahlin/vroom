@@ -84,19 +84,19 @@ CC_PRIVATE void report_delayed_bug(cc::Context *c, uint32_t loc,
 /* at the end of the TU: a delayed bug with no error reported is vcc's bug */
 CC_PRIVATE void report_delayed_bug_check(cc::Context *c)
 {
-    pp::DiagRecord *d = nullptr;
+    diag::Record *d = nullptr;
 
     if (!c->dbug || c->errors || pp::error_count(c->p))
         return;
-    d = pp::diag_record_begin(
-        c->p, pp::DiagLevelError, c->dbug_loc,
+    d = diag::record_begin(
+        pp::diagnostics(c->p), diag::LevelError, c->dbug_loc,
         "internal error: %s (vcc stopped short here, expecting an error)",
         c->dbug);
     d->id = "vcc_internal_delayed_bug";
-    pp::diag_record_help_set(c->p, d,
-                             "this is a bug in vcc, not in your code: please "
-                             "report it with this file (vcc -E output)");
-    pp::diag_record_emit(c->p, d);
+    diag::record_help_set(pp::diagnostics(c->p), d,
+                          "this is a bug in vcc, not in your code: please "
+                          "report it with this file (vcc -E output)");
+    diag::record_emit(pp::diagnostics(c->p), d);
     c->errors++;
 }
 
@@ -254,8 +254,7 @@ CC_PRIVATE void recovery_restore(cc::Context *c, cc::RecoveryPoint *r, int mode)
         }
     }
     c->decl_name = 0;
-    driver::declaration_cache_kill(
-        c); /* no declaration snapshots after an error */
+    cc::declaration_cache_kill(c); /* no declaration snapshots after an error */
     if (cc::tok(c)->loc ==
         r->again) { /* no progress since the last one: past this token */
         if (cc::token_is(c, lex::LexTokenEof))

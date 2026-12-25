@@ -192,7 +192,7 @@ VPRIV void virbuild_long_jump(CodegenContext *e, int rbuf)
 }
 /* A nonvolatile register-only CRC32Q has one tied accumulator and one
  * input. Keep both as SSA values so the x86 allocator sees the tie. */
-VPRIV bool virbuild_asm_is_crc32q(cc::Context *c, const AstAsmStatement *a)
+VPRIV bool virbuild_asm_is_crc32q(cc::Unit *c, const AstAsmStatement *a)
 {
     if (!CODEGEN_IS_X64(c) || !a->extended || a->go || a->vol || a->nout != 1 ||
         a->nin != 1 || a->nclob || a->nlabel ||
@@ -253,7 +253,7 @@ bool asm_template_equals(const char *t, const char *want)
    (PA_IMMEDIATE_CRASH's int3; ud2) */
 bool virbuild_asm_barrier(CodegenContext *e, const AstAsmStatement *a)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     bool memory = false;
     vir::BarrierKind kind = vir::BarrierKind::Compiler;
 
@@ -306,7 +306,7 @@ bool virbuild_asm_barrier(CodegenContext *e, const AstAsmStatement *a)
 
 VPRIV void virbuild_asm(CodegenContext *e, uint32_t n)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const AstAsmStatement *a = &c->asms[N(n)->a];
     if (virbuild_asm_barrier(e, a))
         return;
@@ -349,7 +349,7 @@ namespace
    calls pass them), for gen's va_arg */
 gen::Passing virbuild_va_passing(CodegenContext *e, cc::AstQualifiedType t)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     uint64_t size = codegen_type_size(c, t);
     bool big = codegen_type_is_record_like(c, t) && size > 16;
     gen::Passing p;

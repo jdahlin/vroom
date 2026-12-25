@@ -33,7 +33,7 @@ CC_PRIVATE void unused_variables_report(cc::Context *c, uint32_t m)
         } else {
             a = nullptr;
         }
-        pp::DiagSpan r;
+        diag::Span r;
 
         if (y->kind != cc::AstSymbolVariable || !y->name ||
             (y->flags &
@@ -44,27 +44,28 @@ CC_PRIVATE void unused_variables_report(cc::Context *c, uint32_t m)
         if (y->flags &
             cc::AstSymbolFlagReferenced) { /* -Wunused-but-set-variable: only assigned */
             if (!y->nref) {
-                pp::DiagInfo d = {.what = "warning",
-                                  .loc = y->loc,
-                                  .r = nullptr,
-                                  .nr = 0,
-                                  .fx = nullptr,
-                                  .nfx = 0,
-                                  .ms = cc::identifier_string(y->name),
-                                  .mlen = static_cast<uint32_t>(
-                                      cc::identifier_length(y->name))};
+                diag::Info d = {.what = "warning",
+                                .loc = y->loc,
+                                .r = nullptr,
+                                .nr = 0,
+                                .fx = nullptr,
+                                .nfx = 0,
+                                .ms = cc::identifier_string(y->name),
+                                .mlen = static_cast<uint32_t>(
+                                    cc::identifier_length(y->name))};
                 static constexpr const char *const gb[] = {
                     "unused-but-set", "unused", "all", "most", nullptr};
 
-                pp::diag_warning_report(
-                    c->p, "unused-but-set-variable", false, gb, &d,
-                    "variable '%.*s' set but not used", CC_IDENTIFIER(y->name));
+                diag::warning_report(pp::diagnostics(c->p),
+                                     "unused-but-set-variable", false, gb, &d,
+                                     "variable '%.*s' set but not used",
+                                     CC_IDENTIFIER(y->name));
             }
             continue;
         }
-        r = VCC_LITERAL(pp::DiagSpan, y->loc, pp::token_end_find(c->p, y->loc));
+        r = VCC_LITERAL(diag::Span, y->loc, pp::token_end_find(c->p, y->loc));
         {
-            pp::DiagInfo d = {
+            diag::Info d = {
                 .what = "warning",
                 .loc = y->loc,
                 .r = &r,
@@ -74,9 +75,9 @@ CC_PRIVATE void unused_variables_report(cc::Context *c, uint32_t m)
                 .ms = cc::identifier_string(y->name),
                 .mlen = static_cast<uint32_t>(cc::identifier_length(y->name))};
 
-            pp::diag_warning_report(c->p, "unused-variable", false, g, &d,
-                                    "unused variable '%.*s'",
-                                    CC_IDENTIFIER(y->name));
+            diag::warning_report(pp::diagnostics(c->p), "unused-variable",
+                                 false, g, &d, "unused variable '%.*s'",
+                                 CC_IDENTIFIER(y->name));
         }
     }
 }
@@ -139,8 +140,8 @@ CC_PRIVATE void unused_statics_report(cc::Context *c)
         {
             cc::AstQualifiedType t = y->ty;
             bool k = false;
-            pp::DiagSpan r = {.b = at, .e = pp::token_end_find(c->p, at)};
-            pp::DiagInfo d = {
+            diag::Span r = {.b = at, .e = pp::token_end_find(c->p, at)};
+            diag::Info d = {
                 .what = "warning",
                 .loc = at,
                 .r = &r,
@@ -163,18 +164,20 @@ CC_PRIVATE void unused_statics_report(cc::Context *c)
                 static constexpr const char *const gu[] = {
                     "unused-function", "unused", "all", "most", nullptr};
 
-                pp::diag_warning_report(
-                    c->p, "unneeded-internal-declaration", false, gu, &d,
+                diag::warning_report(
+                    pp::diagnostics(c->p), "unneeded-internal-declaration",
+                    false, gu, &d,
                     "%s '%.*s' is not needed and will not be emitted",
                     fn ? "function" : "variable", CC_IDENTIFIER(y->name));
             } else if (fn)
-                pp::diag_warning_report(c->p, "unused-function", false, g, &d,
-                                        "unused function '%.*s'",
-                                        CC_IDENTIFIER(y->name));
+                diag::warning_report(pp::diagnostics(c->p), "unused-function",
+                                     false, g, &d, "unused function '%.*s'",
+                                     CC_IDENTIFIER(y->name));
             else
-                pp::diag_warning_report(
-                    c->p, k ? "unused-const-variable" : "unused-variable",
-                    false, k ? gc : g, &d, "unused variable '%.*s'",
+                diag::warning_report(
+                    pp::diagnostics(c->p),
+                    k ? "unused-const-variable" : "unused-variable", false,
+                    k ? gc : g, &d, "unused variable '%.*s'",
                     CC_IDENTIFIER(y->name));
         }
     }
@@ -202,7 +205,7 @@ CC_PRIVATE void unused_typedefs_report(cc::Context *c)
             (a && (a->unused || a->used)))
             continue;
         {
-            pp::DiagInfo d = {
+            diag::Info d = {
                 .what = "warning",
                 .loc = y->loc,
                 .r = nullptr,
@@ -212,9 +215,9 @@ CC_PRIVATE void unused_typedefs_report(cc::Context *c)
                 .ms = cc::identifier_string(y->name),
                 .mlen = static_cast<uint32_t>(cc::identifier_length(y->name))};
 
-            pp::diag_warning_report(c->p, "unused-local-typedef", false, g, &d,
-                                    "unused typedef '%.*s'",
-                                    CC_IDENTIFIER(y->name));
+            diag::warning_report(pp::diagnostics(c->p), "unused-local-typedef",
+                                 false, g, &d, "unused typedef '%.*s'",
+                                 CC_IDENTIFIER(y->name));
         }
     }
 }

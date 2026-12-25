@@ -21,7 +21,7 @@ namespace codegen
 {
 
 struct CodegenPsabi {
-    cc::Context *c;
+    cc::Unit *c;
     uint8_t *queued; /* per symbol */
     uint32_t *queue, count;
     uint32_t function; /* being walked, 0: a variable's initializer */
@@ -29,7 +29,7 @@ struct CodegenPsabi {
 };
 
 /* the feature a vector of type t needs to travel in registers, 0: none */
-static int codegen_psabi_feature(cc::Context *c, cc::AstQualifiedType t)
+static int codegen_psabi_feature(cc::Unit *c, cc::AstQualifiedType t)
 {
     if (!codegen_type_is_vector(c, t))
         return 0;
@@ -43,13 +43,13 @@ static int codegen_psabi_feature(cc::Context *c, cc::AstQualifiedType t)
 }
 
 /* where to report the site: as noted, else (C) at fallback; 0: nowhere */
-static uint32_t codegen_psabi_location(cc::Context *c, int kind, uint32_t key,
+static uint32_t codegen_psabi_location(cc::Unit *c, int kind, uint32_t key,
                                        uint32_t fallback)
 {
     for (const struct cc::PsabiSite *r = c->psabi_sites; r; r = r->next)
         if (r->kind == static_cast<uint32_t>(kind) && r->key == key)
             return r->loc;
-    if (c->built)
+    if (c->from_ast_builder)
         return 0;
     return fallback;
 }
@@ -59,7 +59,7 @@ static void codegen_psabi_report_built(CodegenPsabi *psabi, uint32_t loc,
                                        const char *what, cc::AstQualifiedType t,
                                        const char *feature)
 {
-    cc::Context *c = psabi->c;
+    cc::Unit *c = psabi->c;
     const cc::Ctype *vector = T(c, t);
     std::array<char, 238> text;
 
@@ -77,37 +77,37 @@ static void codegen_psabi_report(CodegenPsabi *psabi, uint32_t loc,
                                  const char *what, cc::AstQualifiedType t,
                                  int feature)
 {
-    cc::Context *c = psabi->c;
-    pp::DiagInfo d = {.what = "warning",
-                      .loc = loc,
-                      .r = nullptr,
-                      .nr = 0,
-                      .fx = nullptr,
-                      .nfx = 0,
-                      .ms = nullptr,
-                      .mlen = 0};
+    cc::Unit *c = psabi->c;
+    diag::Info d = {.what = "warning",
+                    .loc = loc,
+                    .r = nullptr,
+                    .nr = 0,
+                    .fx = nullptr,
+                    .nfx = 0,
+                    .ms = nullptr,
+                    .mlen = 0};
     const char *name = "avx";
 
     if (!loc)
         return;
     if (feature == X86_FEATURE_AVX512F)
         name = "avx512f";
-    if (c->built) {
+    if (c->from_ast_builder) {
         codegen_psabi_report_built(psabi, loc, what, t, name);
         return;
     }
-    if (pp::diag_warning_level(c->p, "psabi", true, nullptr, loc) ==
-        pp::DiagLevelError)
+    if (diag::warning_level(pp::diagnostics(c->p), "psabi", true, nullptr,
+                            loc) == diag::LevelError)
         psabi->errors++;
-    pp::diag_warning_report(c->p, "psabi", true, nullptr, &d,
-                            "AVX vector %s of type '%s' without '%s' enabled "
-                            "changes the ABI",
-                            what, cc::type_diagnostic_name(c, t), name);
+    diag::warning_report(pp::diagnostics(c->p), "psabi", true, nullptr, &d,
+                         "AVX vector %s of type '%s' without '%s' enabled "
+                         "changes the ABI",
+                         what, cc::type_diagnostic_name(c, t), name);
 }
 
 static void codegen_psabi_definition(CodegenPsabi *psabi, uint32_t s)
 {
-    cc::Context *c = psabi->c;
+    cc::Unit *c = psabi->c;
     const cc::Sym *y = &c->syms[s];
     X86Features have = cc::x86_features_get(c, s);
 
@@ -141,7 +141,7 @@ static void codegen_psabi_definition(CodegenPsabi *psabi, uint32_t s)
 
 static void codegen_psabi_call(CodegenPsabi *psabi, uint32_t n)
 {
-    cc::Context *c = psabi->c;
+    cc::Unit *c = psabi->c;
     const cc::Node *x = N(n);
     uint32_t reference = 0,
              callee = codegen_call_direct_callee(c, x->a, &reference);
@@ -153,7 +153,7 @@ static void codegen_psabi_call(CodegenPsabi *psabi, uint32_t n)
         codegen_psabi_location(c, cc::AstBuilderPsabiCall, n, name->loc);
 
     /* an indirect call is not checked: C++ notes a site for a virtual one */
-    if (!callee && !c->built)
+    if (!callee && !c->from_ast_builder)
         return;
     X86Features caller_has = cc::x86_features_get(c, psabi->function);
     X86Features callee_has = caller_has;
@@ -187,7 +187,7 @@ static void codegen_psabi_call(CodegenPsabi *psabi, uint32_t n)
 
 static void codegen_psabi_queue(CodegenPsabi *psabi, uint32_t s)
 {
-    cc::Context *c = psabi->c;
+    cc::Unit *c = psabi->c;
 
     s = codegen_symbol_canonical(c, s);
     if (psabi->queued[s] || c->syms[s].kind != cc::AstSymbolFunction ||
@@ -207,7 +207,7 @@ namespace
 bool codegen_psabi_site_reportable(CodegenPsabi *psabi, const cc::PsabiSite *r,
                                    int &feature)
 {
-    cc::Context *c = psabi->c;
+    cc::Unit *c = psabi->c;
     X86Features caller_has = cc::x86_features_get(c, psabi->function);
     X86Features callee_has = caller_has;
 
@@ -231,7 +231,7 @@ bool codegen_psabi_site_reportable(CodegenPsabi *psabi, const cc::PsabiSite *r,
    its callee lack, else for its result */
 void codegen_psabi_noted_calls(CodegenPsabi *psabi)
 {
-    cc::Context *c = psabi->c;
+    cc::Unit *c = psabi->c;
 
     for (const struct cc::PsabiSite *r = c->psabi_sites; r; r = r->next) {
         if (r->kind != cc::AstBuilderPsabiDirectCall ||
@@ -270,7 +270,7 @@ void codegen_psabi_noted_calls(CodegenPsabi *psabi)
 /* the calls under n, operands first, and the functions it refers to */
 static void codegen_psabi_walk(CodegenPsabi *psabi, uint32_t n)
 {
-    cc::Context *c = psabi->c;
+    cc::Unit *c = psabi->c;
 
     if (!n)
         return;
@@ -367,7 +367,7 @@ static void codegen_psabi_walk(CodegenPsabi *psabi, uint32_t n)
     }
 }
 
-static bool codegen_psabi_has_wide_vector(cc::Context *c)
+static bool codegen_psabi_has_wide_vector(cc::Unit *c)
 {
     for (uint32_t i = 1; i < c->types.nty; i++)
         if (c->types.ty[i].kind == cc::AstTypeVector &&
@@ -377,7 +377,7 @@ static bool codegen_psabi_has_wide_vector(cc::Context *c)
 }
 
 /* the number of warnings that -Werror made errors */
-VPRIV int codegen_psabi_warn(cc::Context *c)
+VPRIV int codegen_psabi_warn(cc::Unit *c)
 {
     /* a TU without a vector over 16 bytes has nothing to warn about */
     if (!CODEGEN_IS_X64(c) || CODEGEN_IS_WIN64(c) ||

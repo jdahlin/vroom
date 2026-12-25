@@ -763,16 +763,21 @@ Evaluated Evaluator::derived_to_base(Expression at, ConstantAddress object,
     Class::BaseSubobjects found = from->find_base(*to);
     uint64_t offset = found.first_offset;
     /* [class.mi]/4: where a virtual base class is, the most derived object
-       says: a variable of the class itself is one */
+       says: a variable of the class itself is one, or an array's
+       element */
     if (found.virtual_base) {
         Optional<Class> most;
         if (auto whole = whole_type(object))
-            most = whole->as_class();
-        if (!most || !base_at(*most, *from, object.offset()))
+            most = innermost_element(*whole).as_class();
+        uint64_t into = object.offset();
+        if (most && most->size())
+            into %= most->size();
+        if (!most || !base_at(*most, *from, into))
             return unsupported(at, "a conversion to a virtual base class");
         for (BaseClass shared : most->virtual_bases())
             if (shared.base.index() == *found.virtual_base)
                 offset += shared.offset;
+        offset += object.offset() - into;
         return value(object.at_offset(static_cast<uint32_t>(offset), false));
     }
     return value(object.moved(static_cast<uint32_t>(offset)));

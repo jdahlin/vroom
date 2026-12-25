@@ -72,7 +72,7 @@ static uint32_t codegen_eh_exception_spec_add(CodegenContext *e,
     return static_cast<uint8_t>(-static_cast<int32_t>(o + 1)) & 0x7f;
 }
 
-VPRIV void codegen_eh_chain_node(CodegenEhChain *k, cc::Context *c,
+VPRIV void codegen_eh_chain_node(CodegenEhChain *k, cc::Unit *c,
                                  uint32_t symbol)
 {
     uint32_t n = 0;
@@ -200,7 +200,7 @@ VPRIV void codegen_lsda_header_append(common::Buffer *b, const CodegenEhLsda *l,
 
 /* the action table, the type table (its entries last first) and the exception
    specification table (HP 7.6, 7.7) */
-VPRIV void codegen_lsda_tables_append(common::Buffer *b, cc::Context *c,
+VPRIV void codegen_lsda_tables_append(common::Buffer *b, cc::Unit *c,
                                       const CodegenEhLsda *l, uint32_t id)
 {
     common::buffer_format_append(b, ".Lvcccse%u:\n", id);

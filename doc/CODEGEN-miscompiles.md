@@ -115,6 +115,22 @@ Template:
 - **Class**: a rule of the language that evaluation and lowering each implement.
 - **Structure**: the ends of full-expressions are in the tree, not found by each reader.
 
+### 2026-12-25 C++: a base's constructor gets the address of its `trivial_abi` default argument
+- **Symptom**: a crash far from the cause: `headless_shell` read an `aura::Window` at the address of the caller's temporary.
+  Every level and target, only where the constructor is defined in another unit.
+- **Reduced**: `asm-shape/x86-trivial-abi-default-argument.cpp`: `struct Base : Takes<0> { Base(); };`, whose default
+  constructor has a parameter of a class template with `trivial_abi` and a default argument (Chromium's `std::unique_ptr`).
+- **Root cause**: how a class is passed is settled by the function that asks (`prepare_calls`), and the default constructor
+  of a base or member is taken without the overload resolution that asks.  Until it is settled the class says what its
+  copies say, that it is passed by address: a wrong answer, not a missing one.
+- **Why nothing caught it**: in a unit that also defines the constructor, the definition settles the class before lowering;
+  the run tests are one unit, and the vcpkg ports' libc++ has no `trivial_abi` pointers.
+- **Fix and test**: the commit that adds this entry; the test's `Base` and `Member` pass an address without it.
+- **Class**: a default that is a valid answer.
+- **Structure**: a class with `trivial_abi` whose passing is not settled has no answer, which lowering refuses; done here.
+  An answer that can be missing was itself read wrongly: `catch (T)` without a name took "no answer" for trivial and made
+  no copy (seen in review, not landed).  It asked how `T` is passed where the question was whether to copy it.
+
 ### 2026-12-25 `#pragma pack(K)`: a macro as an operand is no operand
 - **Symptom**: a struct between `#pragma pack(push, K)` or `_Pragma("pack(K)")`, `K` a macro, had its natural layout; C and
   C++, every level and target, without a message.  In C, `#pragma redefine_extname` was ignored: the function kept its name.

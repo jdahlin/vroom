@@ -527,7 +527,7 @@ static void file_entry_add(pp::Context *p, pp::PpContext *c, const lex::File *f,
     }
     e->hidden = 0;
     e->location_base = p->next_location_base;
-    e->diagnostic_state = p->diagnostic_current;
+    e->diagnostic_state = p->diagnostics.pragma_state;
     e->lex_file = f;
     e->skeleton = c->skeleton;
     e->name = name;
@@ -537,8 +537,8 @@ static void file_entry_add(pp::Context *p, pp::PpContext *c, const lex::File *f,
     p->next_location_base += f->size + 1;
 }
 
-uint32_t diag_source_add(pp::Context *p, const char *name, const char *text,
-                         size_t size)
+uint32_t source_add(pp::Context *p, const char *name, const char *text,
+                    size_t size)
 {
     pp::FileEntry *e = &p->files[p->file_count++];
     const char *copy = pp::string_copy(p, name, strlen(name));
@@ -551,14 +551,13 @@ uint32_t diag_source_add(pp::Context *p, const char *name, const char *text,
     e->skeleton = pp::skeleton_get(e->lex_file, &fresh); /* (its lines) */
     /* (no spelled_path: not a dependency) */
     e->location_base = p->next_location_base;
-    e->diagnostic_state = p->diagnostic_current;
+    e->diagnostic_state = p->diagnostics.pragma_state;
     p->next_location_base += e->lex_file->size + 1;
     return e->location_base;
 }
 
-void diag_source_line_mark(pp::Context *p, uint32_t base, uint32_t offset,
-                           uint32_t physical_line, uint32_t line,
-                           const char *name)
+void source_line_mark(pp::Context *p, uint32_t base, uint32_t offset,
+                      uint32_t physical_line, uint32_t line, const char *name)
 {
     if (p->line_mark_count == 65536)
         return;
@@ -918,8 +917,8 @@ VPRIV void file_enter(pp::Context *p, const lex::File *f, const char *path,
         else
             PP_ERROR(p, p->files[c->file_index].location_base + t->off,
                      "#%.*s without #if", (int)t->len, f->src + t->off);
-        if (p->fatal_jump)
-            longjmp(*p->fatal_jump, 1);
+        if (p->diagnostics.fatal_jump)
+            longjmp(*p->diagnostics.fatal_jump, 1);
     }
     if (fresh) {
         int on = std::atomic_ref(pp::prefetch_enabled)
@@ -1028,20 +1027,20 @@ VPRIV void include_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
     f = pp::include_find(p, c, buf, n, angled,
                          kind == pp::PpDirectiveIncludeNext, &sd, &path, &ie);
     if (!f) {
-        pp::DiagSpan r = {.b = floc, .e = floc + static_cast<uint32_t>(n) + 2};
-        pp::DiagInfo di = {.what = "fatal error",
-                           .loc = floc,
-                           .r = &r,
-                           .nr = 1,
-                           .fx = nullptr,
-                           .nfx = 0,
-                           .ms = nullptr,
-                           .mlen = 0};
+        diag::Span r = {.b = floc, .e = floc + static_cast<uint32_t>(n) + 2};
+        diag::Info di = {.what = "fatal error",
+                         .loc = floc,
+                         .r = &r,
+                         .nr = 1,
+                         .fx = nullptr,
+                         .nfx = 0,
+                         .ms = nullptr,
+                         .mlen = 0};
 
-        pp::diag_report_extended(p, &di, "'%.*s' file not found",
-                                 static_cast<int>(n), buf);
-        if (p->fatal_jump && !p->options->fatal_continue)
-            longjmp(*p->fatal_jump, 1);
+        diag::report_extended(&p->diagnostics, &di, "'%.*s' file not found",
+                              static_cast<int>(n), buf);
+        if (p->diagnostics.fatal_jump && !p->options->fatal_continue)
+            longjmp(*p->diagnostics.fatal_jump, 1);
         return;
     }
     if (site && ie)

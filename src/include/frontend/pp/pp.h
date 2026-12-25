@@ -21,6 +21,7 @@
 
 #include "common/vector.h"
 #include "common/attributes.h"
+#include "diag/diag.h"
 #include "frontend/lex/lex.h"
 
 namespace pp
@@ -53,8 +54,8 @@ struct Ptok {
         ctr; /* pp internal: __COUNTER__ digits in the spelling (header cache) */
 };
 
-struct Opts {
-    const char *main; /* the source file ("<stdin>" with main_src) */
+/* main: the source file ("<stdin>" with main_src) */
+struct Opts : diag::Options {
     const char *
         main_src; /* non-NULL: the main file's bytes (stdin), main_len of them */
     size_t main_len;
@@ -73,9 +74,6 @@ struct Opts {
         *fwdirs; /* framework dirs: <A/b.h> -> DIR/A.framework/Headers/b.h */
     int nfwdirs;
     int unsigned_char;
-    const char
-        *cwd;  /* relative paths are relative to this (NULL: process cwd) */
-    int errfd; /* diagnostics (0: stderr) */
     int asm_mode; /* assembler-with-cpp: unknown directives pass, # need not stringify */
     int split_dollars; /* '$' is no identifier character (an assembler source without -fdollars-in-identifiers) */
     int no_operator_names; /* C++: -fno-operator-names, `and` is an identifier */
@@ -83,7 +81,6 @@ struct Opts {
        touch ([lex.pptoken]'s .* and <::) */
     int no_header_cache;
     int ms_pragma; /* C++ for MSVC: __pragma(...) is an operator */
-    int cxx; /* C++ (its standard's year): true/false in #if, __has_cpp_attribute */
     /* C++: the front end's answer to the feature query QUERY ("__has_builtin",
        ...) of OPERAND, and what of the dialect it depends on (CxxDialect) */
     long long (*cxx_feature)(const Opts *o, const char *query,
@@ -92,23 +89,6 @@ struct Opts {
     int target; /* PP_LINUX_AARCH64, PP_DARWIN, PP_LINUX_X86_64 or PP_WIN64 (column of the feature table; x86-64: has_tab_x86, Windows: has_tab_win64) */
     const char *
         target_triple; /* the target as written (x86_64-w64-mingw32): __is_target_arch and its like */
-    int diag_color; /* diagnostics: 1 colors, -1 none, 0 when errfd is a terminal */
-    int diag_nocaret; /* -fno-caret-diagnostics: no source lines */
-    int diag_show_id; /* -fdiagnostics-show-id: " [id]" after the flag */
-    int diag_format; /* -fdiagnostics-format=: DIAG_FORMAT_TEXT, _JSON (a record per line), _SARIF */
-    int diag_style; /* -fdiagnostics-style=: DIAG_STYLE_VCC (default), _CLANG, _NARRATED */
-    int diag_unicode; /* -fdiagnostics-text-art-charset=unicode: box-drawing gutter and connectors */
-    int diag_parseable; /* -fdiagnostics-parseable-fixits: clang's fix-it:"file":{l:c-l:c}:"text" lines */
-    int diag_patch; /* -fdiagnostics-generate-patch: the fix-its as a unified diff (GCC's) */
-    int fix_apply; /* --fix: machine-applicable fix-its written to the files */
-    const char *
-        sarif_file; /* -fdiagnostics-add-output=sarif:file=F: SARIF there too */
-    const char *
-        html_file; /* -fdiagnostics-add-output=html:file=F: a page of the records */
-    char *const *argv; /* the command line (SARIF's invocation) */
-    int argc;
-    const char *const *wargs; /* -W..., -w options in command-line order */
-    int nwargs;
     int error_limit;    /* -ferror-limit=: 0 default (20), -1 none */
     int macro_bt_limit; /* -fmacro-backtrace-limit=: 0 default (6), -1 none */
     int spell_limit; /* -fspell-checking-limit=: 0 default (50), -1 none; -2 -fno-spell-checking */
@@ -118,7 +98,6 @@ struct Opts {
     int c89;                /* -std=c89/-ansi: strict C89 lexing */
     int no_digraphs;        /* strict C89/C90, excluding amendment1 (C94) */
     int no_universal_names; /* C89, GNU's too: \u and \U name no character */
-    int c23;                /* -std=c23/gnu23: true is 1 in #if */
     int dump_defines;       /* -dD: #define/#undef in the -E text */
     const char *const
         *dd_order; /* -dD: clang's order of its predefined macros */
@@ -126,7 +105,6 @@ struct Opts {
     int comments; /* -C: comments in the -E text (not in directives or macro arguments) */
     int show_includes; /* -H: each file entered, dots for its depth, to errfd */
     int deps; /* -M/-MD: files skipped by guard or #pragma once are dependencies too */
-    int fatal_continue; /* -E text: a fatal error (file not found) does not end the TU, as clang */
     int markers; /* -E without -P: GNU line markers (# N "file" flags), 2 with -undef */
     unsigned predef_cmdl, predef_incl; /* ... and its -imacros/-include part */
     int imacros;
@@ -231,15 +209,9 @@ int macros_dump(pp::Context *p, char **out, size_t *len);
 void header_cache_statistics_format(char *buf, size_t n);
 /* errors reported so far */
 int error_count(const pp::Context *p);
-int diag_pragma_active(const pp::Context *p);
-int diag_pragma_count(
-    const pp::Context *p); /* #pragma diagnostic transitions so far */
-const char *const *
-diag_warning_arguments(const pp::Context *p,
-                       int *n); /* the -W/-w options, in order */
-const uint32_t *diag_warning_enabled_count_reference(
-    const pp::Context *
-        p); /* ... of them "warning" or "error": the count, for a test inline */
+/* where this unit's diagnostics go (diag/diag.h) */
+diag::Engine *diagnostics(pp::Context *p);
+const diag::Engine *diagnostics(const pp::Context *p);
 
 /* is loc in a system header */
 int location_is_in_system_header(const pp::Context *p, uint32_t loc);
@@ -250,195 +222,17 @@ uint32_t location_included_from(const pp::Context *p, uint32_t loc);
 /* presumed file name, line and column of a location; 0 if it has none */
 int location_describe(const pp::Context *p, uint32_t loc, const char **name,
                       uint32_t *namelen, uint32_t *line, uint32_t *col);
-/* a diagnostic at loc ("error", "warning", "note", "fatal error": longjmp/exit) */
-/* an error whose text has no place in the source */
-void diag_report_placeless_va(pp::Context *p, const char *fmt, va_list ap);
-void diag_report_va(pp::Context *p, uint32_t loc, const char *what,
-                    const char *fmt, va_list ap);
-
-/*
- * The same with clang's source snippet extras: ranges underlined with ~
- * (locations [b, e)), and fix-it hints (replace [b, e) with s; b == e
- * inserts) printed under the caret line.
- */
-struct DiagSpan {
-    uint32_t b, e;
-};
-struct DiagFixit {
-    uint32_t b, e;
-    const char *s;
-    uint8_t app;
-}; /* app: VDA_* (0: unspecified) */
-struct DiagInfo {
-    const char *what;
-    uint32_t loc;
-    const pp::DiagSpan *r;
-    int nr;
-    const pp::DiagFixit *fx;
-    int nfx;
-    /* the diagnosed token when it came from a macro expansion (loc: the expansion's): its spelling */
-    const char *ms;
-    uint32_t mlen;
-};
-void diag_report_extended_va(pp::Context *p, const pp::DiagInfo *d,
-                             const char *fmt, va_list ap);
-VFORMAT(3, 4)
-void diag_report_extended(pp::Context *p, const pp::DiagInfo *d,
-                          const char *fmt, ...);
-/* a warning's state after the -W options: 0 off, 1 warning, 2 error; on: its default
-   (flag without "-W"; groups: the warning's groups, NULL-terminated, e.g. "all") */
-int diag_warning_state(const pp::Context *p, const char *flag, bool on,
-                       const char *const *groups);
-/* the last -Werror=/-Wno-error= naming flag (or one of groups): 1 -Werror=, -1 -Wno-error=, 0 none */
-int diag_warning_error_named(const pp::Context *p, const char *flag,
-                             const char *const *groups);
-/* report a warning of flag (clang's " [-Wflag]" / " [-Werror,-Wflag]" suffix); false if off */
-VFORMAT(6, 7)
-bool diag_warning_report(pp::Context *p, const char *flag, bool on,
-                         const char *const *groups, pp::DiagInfo *d,
-                         const char *fmt, ...);
-/*
- * Diagnostic records.  Every diagnostic is built as a
- * record in the TU's arena and rendered from it (text, JSON, SARIF); the
- * diag_report* calls above are thin wrappers.  A note reported after its
- * diagnostic becomes that diagnostic's child.  Records are only built on the
- * error path; nothing here runs for a TU without diagnostics.
- *
- *   diag_record *d = diag_record_begin(p, DIAG_LEVEL_ERROR, loc, "expected '%s'", "x");
- *   diag_record_label_add(p, d, b, e, "this");		// a range (label NULL: plain ~)
- *   diag_record_fixit_add(p, d, b, e, ";", DIAG_APPLICABILITY_MACHINE);	// replace [b, e)
- *   diag_record_note_add(p, d, loc2, "to match this '('");
- *   diag_record_emit(p, d);
- */
-enum {
-    DiagLevelNote,
-    DiagLevelRemark,
-    DiagLevelWarning,
-    DiagLevelError,
-    DiagLevelFatal
-};
 /*
  * For a front end with a source map of its own (C++): its messages rendered
- * by this engine.  diag_source_add registers a copy of text as a source file
- * and returns its location base (a location in it: base + offset);
- * diag_source_line_mark is a #line there: from offset, physical line
- * physical_line (from 1) is line, the file named name (null: unchanged).
- * diag_record_text_begin is diag_record_begin for a finished message of any
- * length; flag is a warning group (null or "": none).
+ * by the diagnostics engine.  source_add registers a copy of text as a source
+ * file and returns its location base (a location in it: base + offset);
+ * source_line_mark is a #line there: from offset, physical line physical_line
+ * (from 1) is line, the file named name (null: unchanged).
  */
-struct DiagRecord;
-uint32_t diag_source_add(pp::Context *p, const char *name, const char *text,
-                         size_t size);
-void diag_source_line_mark(pp::Context *p, uint32_t base, uint32_t offset,
-                           uint32_t physical_line, uint32_t line,
-                           const char *name);
-pp::DiagRecord *diag_record_text_begin(pp::Context *p, int level, uint32_t loc,
-                                       const char *text, size_t length,
-                                       const char *flag);
-/* a fatal error reported from here on returns instead of ending the job */
-void diag_fatal_returns(pp::Context *p);
-/* a suggestion's applicability (rustc): safe to apply, maybe, has placeholders */
-enum {
-    DiagApplicabilityUnspecified,
-    DiagApplicabilityMachine,
-    DiagApplicabilityMaybe,
-    DiagApplicabilityPlaceholder
-};
-#define DIAG_APPLICABILITY_NAME                                                \
-    0x80 /* (or'ed in) the fix changes a macro's name itself, not its body: kept */
-struct DiagRecordSpan {
-    uint32_t b, e;
-    const char *label;
-};
-struct DiagRecordFixit {
-    uint32_t b, e;
-    const char *s;
-    uint8_t app;
-};
-struct DiagRecord;
-struct DiagRecord {
-    pp::DiagRecord *next; /* the next record (top level), or the next child */
-    pp::DiagRecord *kids, *klast; /* notes, in order */
-    const char *id;    /* clang's diagnostic name or vcc_*; NULL: none yet */
-    const char *fmt;   /* the format the message came from (the id's key) */
-    const char *flag;  /* warning flag without "-W", or NULL */
-    const char *msg;   /* the message, without the flag */
-    const char *label; /* the primary location's label, or NULL */
-    const char
-        *help; /* an action that fixes it, in words ("= help: ..."), or NULL */
-    const char *
-        art; /* a text-art diagram under the snippet (lines, no final newline), or NULL */
-    const void *
-        track; /* the return address in vcc's reporting function (VCC_TRACK_DIAG) */
-    const char
-        *ms; /* the diagnosed token's spelling when it came from a macro */
-    pp::DiagRecordSpan *span;
-    pp::DiagRecordFixit *fix;
-    uint32_t loc; /* primary location; UINT32_MAX: none */
-    uint32_t mlen, nspan, nfix, cspan, cfix;
-    uint8_t
-        level; /* VDL_* as rendered (a -Werror warning is DIAG_LEVEL_ERROR) */
-    uint8_t werror; /* a warning promoted by -Werror */
-    /* the text has no place in the source (the assembler's): loc names the
-       file, and no line of it shows */
-    uint8_t no_snippet;
-    uint8_t emitted;
-    uint8_t
-        dup; /* a header warning another TU of this build printed: not rendered */
-};
-VFORMAT(4, 5)
-pp::DiagRecord *diag_record_begin(pp::Context *p, int level, uint32_t loc,
-                                  const char *fmt, ...);
-VFORMAT(4, 0)
-pp::DiagRecord *diag_record_begin_va(pp::Context *p, int level, uint32_t loc,
-                                     const char *fmt, va_list ap);
-void diag_record_label_add(pp::Context *p, pp::DiagRecord *d, uint32_t b,
-                           uint32_t e, const char *label);
-void diag_record_fixit_add(pp::Context *p, pp::DiagRecord *d, uint32_t b,
-                           uint32_t e, const char *s, int app);
-VFORMAT(3, 4)
-void diag_record_help_set(pp::Context *p, pp::DiagRecord *d, const char *fmt,
-                          ...);
-/* a diagram shown under the source lines in the vcc style (GCC's text art) */
-void diag_record_art_set(pp::Context *p, pp::DiagRecord *d, const char *s,
-                         size_t n);
-/* 0: the style shows no diagram; 1: ASCII; 2: Unicode box drawing */
-int diag_art_style(const pp::Context *p);
-VFORMAT(4, 5)
-pp::DiagRecord *diag_record_note_add(pp::Context *p, pp::DiagRecord *d,
-                                     uint32_t loc, const char *fmt, ...);
-/* the token spelling when loc is a macro expansion's (clang's caret at the invocation) */
-void diag_record_macro_set(pp::DiagRecord *d, const char *ms, uint32_t mlen);
-/* a warning's flag (" [-Wflag]"; werror: " [-Werror,-Wflag]") */
-void diag_record_flag_set(pp::DiagRecord *d, const char *flag);
-/* ... and that -Werror made it an error */
-void diag_record_promoted_set(pp::DiagRecord *d);
-/* the level a warning of flag is reported at, at loc: DIAG_LEVEL_WARNING, DIAG_LEVEL_ERROR (-Werror), or -1 (off) */
-int diag_error_level(pp::Context *p, const char *flag,
-                     const char *const *groups, uint32_t loc);
-int diag_warning_level(pp::Context *p, const char *flag, bool on,
-                       const char *const *groups, uint32_t loc);
-/* render (and keep) the record; a fatal error ends the TU */
-void diag_record_emit(pp::Context *p, pp::DiagRecord *d);
-/*
- * VCC_TRACK_DIAG=1 prints with each diagnostic where in vcc it was reported
- * (rustc's -Z track-diagnostics): each reporting function (cc_report_error, report,
- * diag_report_extended, ...) leaves its return address here, and the record keeps it;
- * it is symbolized (atos) only when printed.  Nothing at the call sites:
- * a __FILE_NAME__:__LINE__ argument or a thread-local store there changed
- * the hot paths' code (+0.6 % / +1.5 % pp).
- */
-extern thread_local const void *diag_report_site_pc;
-extern thread_local const char *diag_next_id;
-const char *diag_format_id_find(const char *fmt);
-/* level name as clang prints it ("error", "fatal error", ...) */
-const char *diag_level_name(int level);
-enum { DiagFormatText, DiagFormatJson, DiagFormatSarif };
-/* the text renderers: vcc's (labels, several lines, folded notes, help), clang's
-   exactly, and one in words for screen readers (miette's "narratable") */
-enum { DiagStyleVcc, DiagStyleClang, DiagStyleNarrated };
-/* the end of the TU's diagnostics: the last JSON record, the SARIF log (diag_summary_print calls it) */
-void diag_finish(pp::Context *p);
+uint32_t source_add(pp::Context *p, const char *name, const char *text,
+                    size_t size);
+void source_line_mark(pp::Context *p, uint32_t base, uint32_t offset,
+                      uint32_t physical_line, uint32_t line, const char *name);
 /* clang's location of the end of the main file: its last newline, or its end without one */
 uint32_t main_file_end(const pp::Context *p);
 uint32_t include_point_find(const pp::Context *p, uint32_t loc);
@@ -446,11 +240,6 @@ uint32_t include_point_find(const pp::Context *p, uint32_t loc);
 int option_spell_limit(const pp::Context *p);
 /* -ferror-limit= as given (0: default, -1: none) */
 int option_error_limit(const pp::Context *p);
-/* "N errors generated." (clang's summary), if there were any */
-void diag_summary_print(pp::Context *p);
-/* a note of the whole unit, a static text, after the summary (in the text
-   formats) */
-void diag_closing_note(pp::Context *p, const char *text);
 /* the end of the token at loc (an identifier, number or punctuator; loc + 1 if unknown) */
 uint32_t token_end_find(const pp::Context *p, uint32_t loc);
 int location_char(const pp::Context *p, uint32_t loc);

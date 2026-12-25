@@ -28,7 +28,7 @@ struct StaticData {
 class ObjectUnit
 {
   public:
-    explicit ObjectUnit(cc::Context &of) : unit(of)
+    explicit ObjectUnit(cc::Unit &of) : unit(of)
     {
     }
     vir::Target target() const;
@@ -58,7 +58,7 @@ class ObjectUnit
                         uint32_t align);
 
   private:
-    cc::Context &unit;
+    cc::Unit &unit;
 };
 
 } // namespace rust

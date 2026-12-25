@@ -140,4 +140,55 @@ constexpr int copied()
     return to.x;
 }
 static_assert(copied() == 1);
+#elif REFUSED == 17
+struct A {
+};
+struct B : virtual A {
+    ~B();
+};
+void remove(B *b)
+{
+    b->~B();
+}
+#elif REFUSED == 18
+struct A {
+};
+struct B : virtual A {
+    int x;
+};
+int read(B *b, int B::*member)
+{
+    return b->*member;
+}
+#elif REFUSED == 19
+struct A {
+};
+struct B : virtual A {
+};
+bool any(void (B::*f)())
+{
+    return f;
+}
+#elif REFUSED == 20
+struct Empty {
+};
+struct Shares : Empty {
+    [[msvc::no_unique_address]] Empty e;
+};
+#elif REFUSED == 21
+struct A {
+};
+struct B : virtual A {
+    int x;
+};
+struct Holds {
+    int B::*member;
+    int after;
+};
+#elif REFUSED == 22
+struct Declared;
+struct Holds {
+    int Declared::*members[2];
+    int after;
+};
 #endif

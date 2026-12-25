@@ -37,7 +37,7 @@ static int x64_abi_class_merge(int a, int b)
 }
 
 /* the classes of the eightbytes of t at byte offset off; false: memory */
-static bool x64_abi_classes_find(cc::Context *c, cc::AstQualifiedType t,
+static bool x64_abi_classes_find(cc::Unit *c, cc::AstQualifiedType t,
                                  uint64_t off, int cls[2])
 {
     const cc::Ctype *x = T(c, t);
@@ -145,7 +145,7 @@ static bool x64_abi_classes_find(cc::Context *c, cc::AstQualifiedType t,
 
 /* clang passes and returns a vector of several __int128 in memory, whatever
    the features */
-static bool x64_abi_vector_of_int128(cc::Context *c, cc::AstQualifiedType t)
+static bool x64_abi_vector_of_int128(cc::Unit *c, cc::AstQualifiedType t)
 {
     int element = KIND(c, T(c, t)->base);
 
@@ -155,7 +155,7 @@ static bool x64_abi_vector_of_int128(cc::Context *c, cc::AstQualifiedType t)
 /* Wide records use AVX registers only for SSE followed entirely by SSEUP.
    Track all eightbytes, including union merges and padding, without changing
    the existing two-eightbyte transport classifier. */
-static bool x64_abi_wide_classes_find(cc::Context *c, cc::AstQualifiedType t,
+static bool x64_abi_wide_classes_find(cc::Unit *c, cc::AstQualifiedType t,
                                       uint64_t off, int cls[8])
 {
     const cc::Ctype *x = T(c, t);
@@ -236,7 +236,7 @@ static bool x64_abi_wide_classes_find(cc::Context *c, cc::AstQualifiedType t,
     return true;
 }
 
-static bool x64_abi_type_is_wide_record(cc::Context *c, cc::AstQualifiedType t)
+static bool x64_abi_type_is_wide_record(cc::Unit *c, cc::AstQualifiedType t)
 {
     uint64_t size = codegen_type_size(c, t);
     std::array<int, 8> cls = {0};
@@ -252,7 +252,7 @@ static bool x64_abi_type_is_wide_record(cc::Context *c, cc::AstQualifiedType t)
 }
 
 /* Clang retains the i1-vector ABI through singleton aggregate wrappers. */
-static uint32_t x64_abi_bool_lane_count(cc::Context *c, cc::AstQualifiedType t)
+static uint32_t x64_abi_bool_lane_count(cc::Unit *c, cc::AstQualifiedType t)
 {
     const cc::Ctype *ty = T(c, t);
     if (codegen_type_is_bool_vector(c, t))
@@ -282,7 +282,7 @@ VPRIV void x64_abi_classify_named(CodegenContext *e, cc::AstQualifiedType t,
 VPRIV void x64_abi_classify_named(CodegenContext *e, cc::AstQualifiedType t,
                                   WalkArgument *a)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     uint64_t size = codegen_type_size(c, t);
     std::array<int, 2> cls = {X64AbiClassNone, X64AbiClassNone};
 
@@ -463,7 +463,7 @@ VPRIV void x64_abi_features_check(CodegenContext *e, uint32_t ref,
                                   const WalkArgument *a, int n, bool variadic,
                                   cc::AstQualifiedType rt)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     if (CODEGEN_REFERENCE_KIND(ref) == CodegenReferenceSymbol) {
         X86Features features =
             cc::x86_features_get(c, CODEGEN_REFERENCE_INDEX(ref));

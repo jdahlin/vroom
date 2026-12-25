@@ -1,0 +1,16 @@
+cxx-pack-malformed.cpp:7:17: warning: extra tokens at end of '#pragma pack' - ignored [-Wignored-pragmas]
+    7 | #pragma pack(1) junk
+      |                 ^
+cxx-pack-malformed.cpp:8:9: warning: expected #pragma pack parameter to be '1', '2', '4', '8', or '16' [-Wignored-pragmas]
+    8 | #pragma pack(push, 3)
+      |         ^
+cxx-pack-malformed.cpp:13:13: warning: missing '(' after '#pragma pack' - ignoring [-Wignored-pragmas]
+   13 | #pragma pack
+      |             ^
+cxx-pack-malformed.cpp:14:15: warning: missing ')' after '#pragma pack' - ignoring [-Wignored-pragmas]
+   14 | #pragma pack(1
+      |               ^
+cxx-pack-malformed.cpp:21:20: warning: expected integer or identifier in '#pragma pack' - ignored [-Wignored-pragmas]
+   21 | #pragma pack(push, int, 1)
+      |                    ^
+5 warnings generated.

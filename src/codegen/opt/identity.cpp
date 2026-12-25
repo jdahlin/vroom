@@ -13,7 +13,7 @@ namespace codegen
 {
 
 /* A recipe only: callers retain effects and normalize the retained value to ty. */
-VPRIV int em_bin_identity(cc::Context *c, cc::AstQualifiedType ty, int op,
+VPRIV int em_bin_identity(cc::Unit *c, cc::AstQualifiedType ty, int op,
                           I128 rhs)
 {
     if (!codegen_type_is_integer(c, ty) || codegen_type_is_bitint(c, ty) ||

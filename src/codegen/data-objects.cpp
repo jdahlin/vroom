@@ -78,7 +78,7 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
                                            cc::AstQualifiedType ty,
                                            uint32_t init)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Node *x = nullptr;
     /* A node the front end made without a place (the C++ lowering keeps
        places for -g only) reports at the top of the file: name the object. */
@@ -573,7 +573,7 @@ static void codegen_data_directives_append(CodegenContext *e, common::Buffer *b,
     }
 }
 
-static bool codegen_type_is_all_const(cc::Context *c, cc::AstQualifiedType t)
+static bool codegen_type_is_all_const(cc::Unit *c, cc::AstQualifiedType t)
 {
     if (AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AstQualifierConst)
         return true;
@@ -584,7 +584,7 @@ static bool codegen_type_is_all_const(cc::Context *c, cc::AstQualifiedType t)
 
 VPRIV void codegen_data_object_emit(CodegenContext *e, uint32_t s)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     SymbolInfo y = SymbolInfo::of(c, s, false);
     common::Buffer *b = &e->out;
     size_t start = b->n;
@@ -931,7 +931,7 @@ static_assert(cc::ast_reference_string(5) ==
 
 VPRIV void codegen_string_literal_emit(CodegenContext *e, uint32_t i)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const Cstr *s = &c->strs[i];
     common::Buffer *b = &e->out;
     size_t start = b->n;

@@ -1,4 +1,4 @@
-/* vcc front end: lazy bodies (see lztok in ccint.h) */
+/* vcc front end: lazy bodies (cc::LazyToken in context.h) */
 #include <array>
 #include "common/literal.h"
 #include <atomic>

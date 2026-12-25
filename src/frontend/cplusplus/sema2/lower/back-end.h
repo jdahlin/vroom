@@ -24,7 +24,7 @@
 
 namespace cc
 {
-struct Context;
+struct Unit;
 } // namespace cc
 
 namespace cplusplus::sema2
@@ -131,7 +131,7 @@ constexpr bool is_vague(ObjectLinkage linkage)
 class BackEnd final : public codegen::gen::LaneTables
 {
   public:
-    explicit BackEnd(cc::Context &unit) : unit(unit)
+    explicit BackEnd(cc::Unit &unit) : unit(unit)
     {
     }
     vir::Target target() const;
@@ -370,7 +370,7 @@ class BackEnd final : public codegen::gen::LaneTables
         uint32_t count = 0;
         uint32_t symbol = 0;
     };
-    cc::Context &unit;
+    cc::Unit &unit;
     OwnedArray<ConstantWords> constant_vectors;
     /* raw_data's, for the unit to copy */
     OwnedArray<cc::RawRelocation> relocations;

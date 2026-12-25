@@ -117,7 +117,7 @@ class TokenStream
 
     /* source_files::layout_pragma at token i (#pragma pack, ms_struct,
        options align): its regions are found as the tokens are made */
-    uint8_t layout_pragma_at(TokenIndex i);
+    LayoutPragmas layout_pragma_at(TokenIndex i);
     /* source_files::target_pragma at token i (found as layout_pragma_at) */
     uint32_t target_pragma_at(TokenIndex i);
     /* [ext:gnu_pragmas] the visibility #pragma GCC visibility gives a
@@ -162,8 +162,8 @@ class TokenStream
     /* the tokens at which source_files::layout_pragma changed, and what it
        changed to */
     OwnedArray<TokenIndex> layout_change_at;
-    OwnedArray<uint8_t> layout_change_to;
-    uint8_t layout_pragma_before = 0;
+    OwnedArray<LayoutPragmas> layout_change_to;
+    LayoutPragmas layout_pragma_before;
     OwnedArray<TokenIndex> target_change_at;
     OwnedArray<uint32_t> target_change_to;
     uint32_t target_pragma_before = 0;

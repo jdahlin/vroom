@@ -34,7 +34,7 @@ VPRIV int x64w_argreg(int i)
 VPRIV void x64w_classify(CodegenContext *e, cc::AstQualifiedType t,
                          WalkArgument *a, bool unnamed)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     uint64_t size = codegen_type_size(c, t);
     int k = KIND(c, t);
 
