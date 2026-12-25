@@ -69,6 +69,14 @@ inline bool is_half(WideKind kind)
 /* whether `e` is an operator whose operands' excess precision it keeps */
 bool excess_operation(Expression e);
 
+/* the bits of what the destructor in a Microsoft table takes */
+enum class DeletingFlag : uint8_t {
+    Free = 1,
+    Array = 2,
+    /* freed by the global function, whatever the class declares */
+    Global = 4,
+};
+
 inline uint32_t wide_bytes(WideKind kind)
 {
     if (is_half(kind))
@@ -1566,9 +1574,9 @@ class Lowering
         VtableComponent entry;
         Symbol symbol;
         bool emitted = false;
-        /* it calls what the object's virtual table has for the function
+        /* it calls what is there in the object's virtual table
            (table_thunk_symbol), not the function */
-        bool through_table = false;
+        Optional<uint32_t> table_slot;
         /* Microsoft's (`entry` says what it calls) */
         Optional<FunctionTableEntry> microsoft;
     };
@@ -1579,6 +1587,7 @@ class Lowering
     Symbol table_thunk_symbol(Function f, uint32_t slot);
     Symbol thunk_symbol(const VtableComponent &entry);
     void thunk_body(const ThunkBody &body);
+    void table_thunk_body(const ThunkBody &body);
     codegen::gen::Value adjusted(codegen::gen::Value pointer, int64_t constant,
                                  int64_t entry, bool result,
                                  codegen::gen::FunctionBuilder &b);
@@ -1731,7 +1740,8 @@ class Lowering
                                      codegen::gen::FunctionBuilder &b);
     void destroy_virtually(Class c, bool deleting, codegen::gen::Value at,
                            codegen::gen::FunctionBuilder &b);
-    codegen::gen::Value destroy_through_table(Class c, bool deleting,
+    codegen::gen::Value destroy_through_table(Class c,
+                                              Flags<DeletingFlag> flags,
                                               codegen::gen::Value at,
                                               codegen::gen::FunctionBuilder &b);
     void call_destructor(codegen::gen::Value callee, bool deleting,

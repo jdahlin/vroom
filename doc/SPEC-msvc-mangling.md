@@ -192,7 +192,7 @@ random hierarchies; `vftables.cpp`, `vtordisp-thunks.cpp` and
 | `??_8` C `7B` path `@` | a virtual base table |
 | `??_E` C ... | the destructor a virtual function table holds, `(this, unsigned flags)` |
 | `??_D` C ... | the destructor of a complete object with virtual bases |
-| `??_9` C `$B` N `A` convention | the function a pointer to a virtual member function holds: it calls entry N (bytes) of the table |
+| `??_9` C `$B` N `A` convention | the function a pointer to a virtual member function holds: it calls entry N (bytes) of the table, whatever its type: two functions of C may have entry N, each of its own table |
 | `??_R0` type `@8` | a type's descriptor, the `std::type_info` object |
 | `??_R1` within, vbptr, entry, flags, C `8` | a base class descriptor: three words and a number |
 | `??_R2` C `8`, `??_R3` C `8` | the array of a hierarchy's base classes, and the hierarchy |

@@ -603,7 +603,7 @@ Symbol Lowering::deleting_destructor(Class c)
 Symbol Lowering::thunk_symbol(const VtableComponent &entry)
 {
     for (const ThunkBody &made : thunks)
-        if (!made.through_table && made.entry.kind == entry.kind &&
+        if (!made.table_slot && made.entry.kind == entry.kind &&
             made.entry.of == entry.of &&
             made.entry.function == entry.function &&
             made.entry.thunk == entry.thunk)
@@ -630,8 +630,10 @@ Symbol Lowering::thunk_symbol(const VtableComponent &entry)
 
 Symbol Lowering::table_thunk_symbol(Function f, uint32_t slot)
 {
+    Class of = *f.object_class();
     for (const ThunkBody &made : thunks)
-        if (made.through_table && made.entry.function == Optional<Function>(f))
+        if (made.table_slot == Optional<uint32_t>(slot) &&
+            made.entry.of == Optional<Class>(of))
             return made.symbol;
     OwnedBuffer name;
     MicrosoftMangler mangler(context, name.get());
@@ -640,11 +642,40 @@ Symbol Lowering::table_thunk_symbol(Function f, uint32_t slot)
         name.data(), name.size(), mangler.unit_local() || has_local_symbol(f));
     thunks.append({.entry = {.kind = VtableComponent::Kind::Function,
                              .function = f,
-                             .of = f.object_class()},
+                             .of = of},
                    .symbol = symbol,
                    .emitted = true,
-                   .through_table = true});
+                   .table_slot = slot});
     return symbol;
+}
+
+/* two functions of a class may have the slot, each of another table, and
+   share the thunk: a jump that leaves every argument where it is, the
+   registers for integers as parameters so that none is used for the address */
+void Lowering::table_thunk_body(const ThunkBody &body)
+{
+    begin_function(body.symbol, false);
+    codegen::gen::Signature signature;
+    std::array<Value, 4> arguments{};
+    static constexpr std::array<Scalar, 4> given = {Scalar::Ptr, Scalar::I64,
+                                                    Scalar::I64, Scalar::I64};
+    for (Scalar scalar : given)
+        signature.parameter(scalar);
+    vir::Function built{};
+    FunctionBuilder b = body_builder(built, signature);
+    for (uint32_t i = 0; i < given.size(); i++)
+        arguments[i] = b.parameter(i, given[i]);
+    Value table =
+        b.load({.address = arguments[0], .scalar = Scalar::Ptr, .align = 8});
+    Value callee =
+        b.load({.address = b.offset(table, int64_t{8} * *body.table_slot),
+                .scalar = Scalar::Ptr,
+                .align = 8});
+    b.musttail_next();
+    (void)b.call(callee, signature, arguments.data(), arguments.size(),
+                 Scalar::I32, false);
+    b.return_void();
+    (void)finish_body(body.entry.of->where(), built, b);
 }
 
 /* [abi:vcall.implementation]: a pointer to another subobject: `this`, by a constant
@@ -669,6 +700,10 @@ Value Lowering::adjusted(Value pointer, int64_t constant, int64_t entry,
 /* the parameters are forwarded as they came, so that no object is copied */
 void Lowering::thunk_body(const ThunkBody &body)
 {
+    if (body.table_slot) {
+        table_thunk_body(body);
+        return;
+    }
     const VtableComponent &entry = body.entry;
     bool destructor = entry.kind != VtableComponent::Kind::Function;
     MicrosoftThunk microsoft;
@@ -715,19 +750,7 @@ void Lowering::thunk_body(const ThunkBody &body)
         arguments[object] = adjusted_object(microsoft, arguments[object], b);
     VtableComponent target = entry;
     target.thunk = {};
-    Value callee;
-    if (body.through_table) {
-        Value table = b.load(
-            {.address = arguments[object], .scalar = Scalar::Ptr, .align = 8});
-        auto slot = virtual_slot(*entry.of, entry.function);
-        if (!slot)
-            return;
-        callee = b.load({.address = b.offset(table, int64_t{8} * slot->index),
-                         .scalar = Scalar::Ptr,
-                         .align = 8});
-    } else {
-        callee = b.symbol_address(entry_symbol(target).reference());
-    }
+    Value callee = b.symbol_address(entry_symbol(target).reference());
     if (aggregate) {
         std::array<Value, 4> pieces{};
         b.call(callee, abi.signature, arguments.data(), arguments.size(),

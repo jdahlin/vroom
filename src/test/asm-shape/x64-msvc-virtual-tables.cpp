@@ -13,6 +13,8 @@
  * TEXT: "?destroy@@YAXPEAUA@@@Z": movl	\$1, %edx
  * TEXT: "?destroy@@YAXPEAUA@@@Z": movq	24\(%r..\)
  * TEXT: "?is_two@@YA_NPEAUA@@@Z": callq	__RTDynamicCast
+ * MATCH: "??_9Both@@$BA@AA": ^[^%]*%rbp[^%]*%rbp[^%]*%rsp, %rbp[^%]*%rbp, 0[^%]*\(%rcx\), %rax[^%]*\(%rax\), %rax[^%]*%rax, %r11[^%]*%r11, %rax[^%]*\(%rbp\), %rsp[^%]*%rbp[^%]*jmpq\s\*%rax
+ * TEXT: "?destroy_globally@@YAXPEAUA@@@Z": movl	\$5, %edx
  */
 struct A { virtual int f(); virtual int f(int); virtual int g(); virtual ~A(); int a; };
 struct B { virtual void h(); int b; };
@@ -24,3 +26,11 @@ int call(A *a) { return a->g(); }
 int adjusted(Two *t) { return t->A::g() + t->g(); }
 void destroy(A *a) { delete a; }
 bool is_two(A *a) { return dynamic_cast<Two *>(a); }
+/* one function calls the entry of either table, so it leaves all arguments where they are */
+struct Many { virtual double many(double, double, double, double, double); };
+struct Few { virtual int few(int, ...); };
+struct Both : Many, Few { double many(double, double, double, double, double) override; int few(int, ...) override; };
+double (Both::*many)(double, double, double, double, double) = &Both::many;
+int (Both::*few)(int, ...) = &Both::few;
+/* the size to free is the most derived object's: the destructor in the table frees it */
+void destroy_globally(A *a) { ::delete a; }

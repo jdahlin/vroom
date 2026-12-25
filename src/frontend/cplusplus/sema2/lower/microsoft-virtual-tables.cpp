@@ -321,17 +321,10 @@ Value Lowering::adjusted_result(const MicrosoftThunk &thunk, Value result,
 
 /* ---- the destructor in a table ---- */
 
-/* the bits of its second parameter */
-enum DeletingFlag : uint8_t {
-    DeletingFlagFree = 1,
-    DeletingFlagArray = 2,
-    /* freed by the global function, whatever the class declares */
-    DeletingFlagGlobal = 4,
-};
-
 static Value is_set(Value flags, DeletingFlag flag, FunctionBuilder &b)
 {
-    Value bit = b.binary(Binary::And, flags, b.integer(vir::Type::I32, flag),
+    Value bit = b.binary(Binary::And, flags,
+                         b.integer(vir::Type::I32, std::to_underlying(flag)),
                          false, false);
     return b.compare(Compare::Ne, bit, b.integer(vir::Type::I32, 0), false);
 }
@@ -365,7 +358,7 @@ void Lowering::vector_deleting_body(Class c, Value object, Value flags,
     ObjectLayout layout = *context.layout(type);
     Value freed = b.to_piece(object, Scalar::Ptr);
     BlockLabel array = b.label(), one = b.label();
-    b.branch_if(is_set(flags, DeletingFlagArray, b), array, one);
+    b.branch_if(is_set(flags, DeletingFlag::Array, b), array, one);
 
     b.place(array);
     uint64_t cookie = cookie_bytes(type);
@@ -381,7 +374,7 @@ void Lowering::vector_deleting_body(Class c, Value object, Value flags,
     b.store(pointer_at(extent), b.offset(object, bytes));
     destroy_elements(c, object, extent, b);
     BlockLabel free_array = b.label(), array_done = b.label();
-    b.branch_if(is_set(flags, DeletingFlagFree, b), free_array, array_done);
+    b.branch_if(is_set(flags, DeletingFlag::Free, b), free_array, array_done);
     b.place(free_array);
     Value size = b.binary(
         Binary::Add, bytes,
@@ -392,7 +385,7 @@ void Lowering::vector_deleting_body(Class c, Value object, Value flags,
         b.trap();
     } else {
         BlockLabel own = b.label(), global = b.label();
-        b.branch_if(is_set(flags, DeletingFlagGlobal, b), global, own);
+        b.branch_if(is_set(flags, DeletingFlag::Global, b), global, own);
         b.place(own);
         if (chosen->function)
             deallocate({.function = *chosen->function,
@@ -413,13 +406,13 @@ void Lowering::vector_deleting_body(Class c, Value object, Value flags,
 
     b.place(one);
     BlockLabel kept = b.label(), free_one = b.label();
-    b.branch_if(is_set(flags, DeletingFlagFree, b), free_one, kept);
+    b.branch_if(is_set(flags, DeletingFlag::Free, b), free_one, kept);
     b.place(kept);
     destroy(c, object, b);
     b.return_scalar(freed, Scalar::Ptr);
     b.place(free_one);
     BlockLabel own = b.label(), global = b.label();
-    b.branch_if(is_set(flags, DeletingFlagGlobal, b), global, own);
+    b.branch_if(is_set(flags, DeletingFlag::Global, b), global, own);
     b.place(global);
     destroy(c, object, b);
     free_as_global(c, object, false,
@@ -484,17 +477,16 @@ namespace
 {
 /* a class's base classes, itself first and each before its own */
 struct HierarchyEntry {
-    enum Flag : uint8_t {
-        Private = 4,
-        PrivateOnPath = 1 | 8,
-        Ambiguous = 2,
-        Virtual = 16,
-        HasHierarchy = 64,
-    };
+    /* its flags */
+    static constexpr uint32_t is_private = 4;
+    static constexpr uint32_t private_on_path = 1 | 8;
+    static constexpr uint32_t is_ambiguous = 2;
+    static constexpr uint32_t is_virtual = 16;
+    static constexpr uint32_t has_hierarchy = 64;
     Class of;
     Optional<Class> in;
     uint64_t within = 0;
-    uint32_t flags = HasHierarchy;
+    uint32_t flags = has_hierarchy;
     /* the entries of its bases, which follow it */
     uint32_t contained = 0;
 };
@@ -507,11 +499,11 @@ static void hierarchy_entries(OwnedArray<HierarchyEntry> &out)
     Class of = out[at].of;
     for (BaseClass base : of.bases()) {
         Entry inner{.of = base.base, .in = out[at].in};
-        inner.flags |= out[at].flags & Entry::PrivateOnPath;
+        inner.flags |= out[at].flags & Entry::private_on_path;
         if (base.access != MemberAccess::Public)
-            inner.flags |= Entry::Private | Entry::PrivateOnPath;
+            inner.flags |= Entry::is_private | Entry::private_on_path;
         if (base.virtual_) {
-            inner.flags |= Entry::Virtual;
+            inner.flags |= Entry::is_virtual;
             inner.in = base.base;
         } else {
             inner.within = out[at].within + base.offset;
@@ -528,7 +520,7 @@ static void mark_ambiguous(OwnedArray<HierarchyEntry> &entries)
     IndexSet<DeclarationIndex> shared, met, several;
     for (uint32_t i = 0; i < entries.size(); i++) {
         const HierarchyEntry &entry = entries[i];
-        if ((entry.flags & HierarchyEntry::Virtual) &&
+        if ((entry.flags & HierarchyEntry::is_virtual) &&
             !shared.insert(entry.of.index())) {
             i += entry.contained;
             continue;
@@ -538,7 +530,7 @@ static void mark_ambiguous(OwnedArray<HierarchyEntry> &entries)
     }
     for (HierarchyEntry &entry : entries)
         if (several.contains(entry.of.index()))
-            entry.flags |= HierarchyEntry::Ambiguous;
+            entry.flags |= HierarchyEntry::is_ambiguous;
 }
 
 Symbol Lowering::hierarchy_descriptor(Class c)
@@ -549,16 +541,18 @@ Symbol Lowering::hierarchy_descriptor(Class c)
     entries.append({.of = c});
     hierarchy_entries(entries);
     mark_ambiguous(entries);
-    enum Flag : uint8_t { Several = 1, SharesVirtual = 2, HasAmbiguous = 4 };
+    static constexpr uint32_t several = 1;
+    static constexpr uint32_t shares_virtual = 2;
+    static constexpr uint32_t has_ambiguous = 4;
     uint32_t flags = 0;
     for (const HierarchyEntry &entry : entries) {
         if (entry.of.bases().size() > 1)
-            flags |= Several;
-        if (entry.flags & HierarchyEntry::Ambiguous)
-            flags |= HasAmbiguous;
+            flags |= several;
+        if (entry.flags & HierarchyEntry::is_ambiguous)
+            flags |= has_ambiguous;
     }
-    if ((flags & Several) && c.has_virtual_bases())
-        flags |= SharesVirtual;
+    if ((flags & several) && c.has_virtual_bases())
+        flags |= shares_virtual;
     OwnedBuffer name, list_name;
     MicrosoftMangler(context, name.get())
         .table_symbol(MicrosoftTable::Hierarchy, c, {});

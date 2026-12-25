@@ -146,10 +146,6 @@ void MicrosoftMangler::implicit_member_symbol(Class c, bool destructor,
             code = "??_D";
             type = "XXZ";
             break;
-        case MicrosoftStructor::ScalarDeleting:
-            code = "??_G";
-            type = "PEAXI@Z";
-            break;
         case MicrosoftStructor::VectorDeleting:
             code = "??_E";
             type = "PEAXI@Z";
@@ -583,8 +579,8 @@ void MicrosoftMangler::plain_name(Declaration entity)
         MicrosoftStructor which = MicrosoftStructor::Base;
         if (structor && Declaration(*structor) == entity)
             which = variant;
-        static constexpr std::array<std::string_view, 4> codes = {"?1", "?_D",
-                                                                  "?_G", "?_E"};
+        static constexpr std::array<std::string_view, 3> codes = {"?1", "?_D",
+                                                                  "?_E"};
         text(codes[static_cast<size_t>(which)]);
         return;
     }

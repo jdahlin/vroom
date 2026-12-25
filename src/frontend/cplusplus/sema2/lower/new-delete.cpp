@@ -430,7 +430,8 @@ void Lowering::destroy_virtually(Class c, bool deleting, Value at,
 {
     /* (Microsoft's: one entry, ??_E, told which) */
     if (context.microsoft_layout()) {
-        (void)destroy_through_table(c, deleting, at, b);
+        (void)destroy_through_table(
+            c, Flags<DeletingFlag>().with(DeletingFlag::Free, deleting), at, b);
         return;
     }
     uint32_t place =
@@ -440,10 +441,10 @@ void Lowering::destroy_virtually(Class c, bool deleting, Value at,
                     destruction_throws(c), b);
 }
 
-/* Microsoft's: `deleting`, freed too.  The result is the object destroyed, of
+/* Microsoft's: `flags` of DeletingFlag.  The result is the object destroyed, of
    which that of class `c` at `at` is a base */
-Value Lowering::destroy_through_table(Class c, bool deleting, Value at,
-                                      FunctionBuilder &b)
+Value Lowering::destroy_through_table(Class c, Flags<DeletingFlag> flags,
+                                      Value at, FunctionBuilder &b)
 {
     auto slot = virtual_slot(c, c.destructor());
     if (!slot)
@@ -459,8 +460,7 @@ Value Lowering::destroy_through_table(Class c, bool deleting, Value at,
     Value callee = b.load(pointer_at(entry));
     std::array<Value, 2> given = {
         b.to_piece(object, Scalar::Ptr),
-        b.to_piece(b.integer(vir::Type::I32, static_cast<int64_t>(deleting)),
-                   Scalar::I32)};
+        b.to_piece(b.integer(vir::Type::I32, flags.raw()), Scalar::I32)};
     before_call(destruction_throws(c), b);
     Value made = b.call(callee, abi.signature, given.data(), given.size(),
                         Scalar::Ptr, true);
@@ -540,9 +540,9 @@ void Lowering::delete_expression(Expression e, FunctionBuilder &b)
     if (form.usual.destroying) {
         deallocate(freed, b);
     } else if (form.virtual_ && context.microsoft_layout()) {
-        /* /11 */
-        freed.storage = destroy_through_table(*c, false, object, b);
-        deallocate(freed, b);
+        /* /11: freed there, where the most derived object's size is known */
+        (void)destroy_through_table(
+            *c, {DeletingFlag::Free, DeletingFlag::Global}, object, b);
     } else if (form.virtual_) {
         /* /11: the global function, on the most derived object: its place
            is read before the destructor changes the table */

@@ -24,8 +24,7 @@ enum class MicrosoftStructor : uint8_t {
     Base,
     /* the destructor with the virtual bases, ?_D */
     Complete,
-    /* the scalar and the vector deleting destructor, ?_G and ?_E */
-    ScalarDeleting,
+    /* ?_E */
     VectorDeleting,
 };
 
