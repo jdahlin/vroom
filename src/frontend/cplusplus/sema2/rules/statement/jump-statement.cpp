@@ -151,8 +151,10 @@ StatementRules::returned(Location at, Optional<Expression> value, bool checked)
                                   "function that returns void");
     /* "the return statement initializes the returned object by
        copy-initialization ([dcl.init]) from the operand." */
-    InitializationRules initialization(
-        context, {.kind = InitializedEntity::Kind::Return, .written = {}});
+    InitializationRules initialization(context,
+                                       {.kind = InitializedEntity::Kind::Return,
+                                        .written = {},
+                                        .returned = returns.as_class()});
     auto result = initialization.returned_value(returns, *value);
     if (!result)
         return result.failure();

@@ -883,6 +883,9 @@ class Context : public Diagnostics
         Location at;
     };
     OwnedArray<StatementAssertion> statement_assertions;
+    /* ... of the class-head being analysed, the class's once it is declared
+       (DeclarationRules::class_body) */
+    OwnedArray<StatementAssertion> class_head_assertions;
     /* ... those of an initializer, default argument or noexcept-specifier,
        which is instantiated apart from the declaration it is in: `held` is
        to be true where `initializer` is instantiated */

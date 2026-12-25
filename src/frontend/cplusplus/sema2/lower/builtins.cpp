@@ -1160,6 +1160,15 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
     case BuiltinId::Trap:
         b.trap();
         return none;
+    /* [impl.clang]: libgcc's function, and nothing on x86-64, whose
+       instruction cache follows what is written */
+    case BuiltinId::ClearCache:
+        if (back_end.target() != vir::Target::X8664linux) {
+            std::array<Value, 2> range = {values[0], values[1]};
+            (void)runtime_call("__clear_cache", {range.data(), range.size()},
+                               none_value, false, b);
+        }
+        return none;
     case BuiltinId::Debugtrap:
         b.debugtrap(0xf000);
         return none;

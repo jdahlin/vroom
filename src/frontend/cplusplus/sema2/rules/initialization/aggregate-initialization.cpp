@@ -290,7 +290,18 @@ Analysed<Expression> InitializationRules::omitted_element(Declaration element,
             return failed;
         }
     }
-    return empty_list_initialize(type, at);
+    return omitted_value(type, at);
+}
+
+/* an element copy-initialized from an empty initializer list, the default
+   arguments of its constructor naming the closing brace, as clang's do */
+Analysed<Expression> InitializationRules::omitted_value(Type type, Location at)
+{
+    auto value = empty_list_initialize(type, at);
+    if (!value)
+        return value;
+    return SourceLocationRules(context).used_at(*value,
+                                                context.closing_brace(at));
 }
 
 Analysed<Expression> InitializationRules::empty_list_initialize(Type type,
@@ -838,7 +849,7 @@ InitializationRules::aggregate_array(Type type, ListCursor &cursor, bool elided)
         hole = hole || !element_given.value;
     Analysed<Expression> omitted(cursor.list);
     if (hole)
-        omitted = empty_list_initialize(element, at);
+        omitted = omitted_value(element, at);
     if (!omitted)
         return omitted.failure();
     ScratchFrame<Expression> listed(context.scratch);

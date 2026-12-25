@@ -380,6 +380,10 @@ Checked DeclarationRules::instantiated_enumerators(Substitution &substitution,
             context.member_accessed(*declared, member.member_access(),
                                     member.access_written());
         context.instantiated_from(*declared, from);
+        /* [basic.scope.pdecl]/3: a later one of a local enumeration may name
+           it */
+        if (made.scope().is_block())
+            substitution.rename(from, *declared);
     }
     definition.finish();
     /* (whose instantiation is then named) */
@@ -487,11 +491,7 @@ EnumerationDefinition::declare(Location id, Name name,
     previous = value;
     if (!dependent)
         measure(value);
-    if (dependent && context.scope().kind() == ScopeKind::Block)
-        return context.not_yet(id, "temp.inst",
-                               "a local enumeration of values that depend on "
-                               "a template's arguments");
-    if (enumeration.is_pattern())
+    if (enumeration.is_pattern() || dependent)
         context.pattern_enumerator(declared, initializer, dependent,
                                    fixed.has_value());
     return declared;

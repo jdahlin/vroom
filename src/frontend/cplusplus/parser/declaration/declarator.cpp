@@ -262,6 +262,22 @@ bool Parser::names_data_member(const DeclaratorFacts &facts)
     return kind == NameKind::Other || kind == NameKind::VariableTemplate;
 }
 
+/* [basic.lookup.unqual]/13, /14: a name in the definition of a static data
+   member, or of a variable of a namespace defined outside it, is looked up
+   in the class or the namespace of its declarator-id first */
+bool Parser::declared_for_member(const DeclaratorFacts &facts, uint32_t name)
+{
+    if (!facts.has_member_of)
+        return false;
+    ScopeIndex outer = names.current();
+    names.reenter(facts.member_of);
+    ScopeIndex found = {};
+    bool dependent = false;
+    NameKind kind = names.lookup_unqualified(name, found, dependent);
+    names.reenter(outer);
+    return kind != NameKind::NotDeclared;
+}
+
 /*
  *     noptr-declarator:
  *         declarator-id attribute-specifier-seq_opt
@@ -485,6 +501,8 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
                         !at(PreprocessingOpOrPunc::ColonColon, 2) &&
                         !at(PreprocessingOpOrPunc::LeftParenthesis, 2) &&
                         !at(PreprocessingOpOrPunc::Less, 2) &&
+                        !declared_for_member(facts,
+                                             tokens.identifier(position + 1)) &&
                         undeclared_for_certain(tokens.identifier(position + 1),
                                                true)) {
                         failure = failed_with;

@@ -836,7 +836,8 @@ enum {
     CodegenLibraryAtomicCompareExchange,
     FnMain,                      /* (MinGW: main calls __main first) */
     CodegenLibraryStackChkGuard, /* -fstack-protector on arm64 (data, through the GOT) */
-    CodegenLibraryStackChkFail
+    CodegenLibraryStackChkFail,
+    CodegenLibraryClearCache
 };
 #define CODEGEN_FIXED_REFERENCE(k)                                             \
     CODEGEN_REFERENCE_MAKE(CodegenReferenceName, 0x8000000u + (uint32_t)(k))

@@ -23,6 +23,11 @@
 #include "vir/build.h"
 #include "vir/vir.h"
 
+namespace cc
+{
+struct Context;
+} // namespace cc
+
 namespace codegen::gen
 {
 
@@ -443,6 +448,10 @@ class FunctionBuilder
     Value inline_assembly(uint32_t statement, const uint32_t *words,
                           uint32_t count, vir::Type t);
     Value asm_result(Value statement, vir::Type t, uint32_t k);
+    /* x86-64: an asm statement's memory operand at `address` takes no
+       register (`names_r12`: the statement names that register) */
+    bool asm_address_is_direct(cc::Context *c, Value address,
+                               bool names_r12) const;
     /* an x86 builtin's stencil asm (the back end's record of the call), the
        block of its result and operands at block */
     void stencil(uint32_t record, Value block);
@@ -522,6 +531,10 @@ class FunctionBuilder
     Value offset(Value p, int64_t bytes);
     /* a - b in bytes, an i64 */
     Value difference(Value a, Value b);
+    /* p as a constant when it is a slot's or symbol's address and a known
+       offset, else p */
+    Value constant_address(Value p) const;
+    bool constant_offset(Value v, uint64_t &bytes) const;
     /* an i32 0 or 1 */
     Value compare(Compare c, Value a, Value b, bool is_signed);
     /* the value of a as type to (from's signedness extends) */

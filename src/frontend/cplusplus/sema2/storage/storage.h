@@ -1444,7 +1444,9 @@ struct Storage {
     HashIndex specialization_keys;
     /* [class.base.init]/9: a default member initializer that names its
        constructor's place, as the constructor uses it, by the member and
-       the constructor (DeclarationIndex(): the implicit default one) */
+       the constructor (DeclarationIndex(): the implicit default one); the
+       construction of a base that does, by the base and the constructor (the
+       class: its implicit default one) */
     unordered_map<IndexPair<DeclarationIndex, DeclarationIndex>,
                   ExpressionIndex>
         bound_initializers;

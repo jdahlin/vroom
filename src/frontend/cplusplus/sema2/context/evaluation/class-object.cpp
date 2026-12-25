@@ -465,6 +465,8 @@ bool Evaluator::default_members(ConstantAddress place, Class c,
         Optional<Expression> initializer;
         if (written)
             initializer = constructor->member_initializer(base.base);
+        if (!initializer)
+            initializer = c.base_construction_in(base.base, constructor);
         bool made = false;
         if (initializer)
             made = initialize(there, type, *initializer);

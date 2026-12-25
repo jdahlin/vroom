@@ -700,12 +700,14 @@ Analysed<Expression> ExpressionRules::template_id_call(
     uint32_t templates = 0;
     for (Declaration d : found)
         templates += static_cast<uint32_t>(d.as_template().has_value());
-    /* (what a dependent argument's type has is known at instantiation) */
+    /* ([temp.dep]/1: the function a dependent call names is known at its
+       instantiation; explicit arguments no template takes are its error) */
     bool others =
-        argument_dependent && templates == 1 &&
-        (dependent || ArgumentDependentLookup(context, name, found, arguments)
-                          .next()
-                          .has_value());
+        templates == 1 &&
+        (dependent || (argument_dependent &&
+                       ArgumentDependentLookup(context, name, found, arguments)
+                           .next()
+                           .has_value()));
     if (Checked checked = explicit_arguments(context.location(id), template_id,
                                              found, items, given, ends, others);
         !checked)

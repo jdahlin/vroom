@@ -3184,6 +3184,18 @@ Optional<Expression> Class::default_construction() const
     return Expression(*home, *found);
 }
 
+Optional<Expression>
+Class::base_construction_in(Class base, Optional<Function> constructor) const
+{
+    DeclarationIndex in = index();
+    if (constructor)
+        in = constructor->index();
+    auto bound = kept_in(home->bound_initializers, {base.index(), in});
+    if (!bound)
+        return none_value;
+    return Expression(*home, *bound);
+}
+
 bool Class::default_constructor_is_implicit() const
 {
     if (record().constructors == 0 || record().inherits_default_constructor)

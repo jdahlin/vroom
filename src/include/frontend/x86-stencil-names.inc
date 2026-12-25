@@ -1112,6 +1112,7 @@ X86_STENCIL("ia32_tilemovrow", "6iCu")
 X86_STENCIL("ia32_tilemovrowi", "6iCu")
 X86_STENCIL("ia32_tilerelease", "v")
 X86_STENCIL("ia32_tilestored64", "vC*vL")
+X86_STENCIL("ia32_tilezero", "vC")
 X86_STENCIL("ia32_tpause", "Cuuu")
 X86_STENCIL("ia32_tzcnt_u16", "hh")
 X86_STENCIL("ia32_tzcnt_u32", "uu")
@@ -1972,7 +1973,6 @@ X86_STENCIL("reduce_mul/64i8/1", "W6W")
 /* __builtin_ia32_tileloaddt164_internal: vector of 1024 bytes */
 /* __builtin_ia32_tilemovrow_internal: vector of 1024 bytes */
 /* __builtin_ia32_tilestored64_internal: vector of 1024 bytes */
-/* __builtin_ia32_tilezero: argument to '__builtin_ia32_tilezero' must be a constant integer */
 /* __builtin_ia32_tilezero_internal: vector of 1024 bytes */
 /* __builtin_ia32_writeeflags_u32: this builtin is only available on 32-bit targets */
 /* __builtin_ia32_xbegin: not straight to one ret */

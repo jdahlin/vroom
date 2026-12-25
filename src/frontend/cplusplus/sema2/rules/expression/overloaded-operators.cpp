@@ -307,6 +307,12 @@ bool ExpressionRules::has_conversions(Expression operand)
     auto c = operand.type().as_class();
     if (!c)
         return false;
+    /* ([expr.prim.lambda.closure]/8: a generic lambda's are a conversion
+       function template's specializations, which visible() leaves out) */
+    if (c->is_closure() && !c->closure()->has_lambda_capture() &&
+        c->closure()->call_operator() &&
+        c->closure()->call_operator()->as_template())
+        return true;
     OwnedArray<Declaration> found;
     return UserConversionRules(context, false).visible(*c, found) &&
            !found.empty();

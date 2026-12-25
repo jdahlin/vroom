@@ -5,6 +5,7 @@
 #include "common/keep-extremum.h"
 #include <array>
 #include <bit>
+#include <optional>
 #include "common/literal.h"
 #include "../walk/walk.h"
 #include "../walk/proto.h"
@@ -414,6 +415,30 @@ void asm_alternative_choose(CodegenContext *e, const AstAsmStatement *a,
     asm_fail(e, "no x86-64 constraint alternative");
 }
 
+/* the number of the register `name` (with or without %) of the file
+   `prefix`, of `count` registers */
+std::optional<uint32_t>
+asm_numbered_register(const char *name, const char *prefix, uint32_t count)
+{
+    if (*name == '%')
+        name++;
+    const size_t length = strlen(prefix);
+    if (strncmp(name, prefix, length) != 0)
+        return std::nullopt;
+    const char *digits = name + length;
+    uint32_t number = 0;
+    if (!*digits || (*digits == '0' && digits[1]))
+        return std::nullopt;
+    for (const char *digit = digits; *digit; digit++) {
+        if (*digit < '0' || *digit > '9')
+            return std::nullopt;
+        number = number * 10 + static_cast<uint32_t>(*digit - '0');
+        if (number >= count)
+            return std::nullopt;
+    }
+    return number;
+}
+
 /* an x86-64 clobber: into *integer or *vector, *bad when it names one the
    function cannot give up (rsp, rbp) or no register the builder knows */
 void asm_clobber_x64(const char *s, uint32_t *integer, uint32_t *vector,
@@ -440,13 +465,16 @@ void asm_clobber_x64(const char *s, uint32_t *integer, uint32_t *vector,
             return;
     if (!strncmp(s, "st", 2)) /* (the x87 stack: x64_vir_asm_lower reads it) */
         return;
-    /* mm0-mm7: nothing here allocates an MMX register ("y" operands are in xmm registers) */
-    const char *mmx = s;
-    if (*mmx == '%')
-        mmx++;
-    if (mmx[0] == 'm' && mmx[1] == 'm' && mmx[2] >= '0' && mmx[2] <= '7' &&
-        !mmx[3])
-        return;
+    for (const char *width : {"xmm", "ymm", "zmm"})
+        if (auto number = asm_numbered_register(s, width, 32)) {
+            *vector |= 1u << *number;
+            return;
+        }
+    /* nothing here keeps a value in an MMX register ("y" operands are in xmm
+       registers), a mask register or a tile */
+    for (const char *file : {"mm", "k", "tmm"})
+        if (asm_numbered_register(s, file, 8))
+            return;
     *bad = true;
 }
 
@@ -664,6 +692,26 @@ const AsmPlan *asm_input_in_output(const AstAsmStatement *a,
     return nullptr;
 }
 
+/* x86-64: a memory operand's address needs no register of its own (the
+   lowering prints the operand as the loads and stores do), as clang does: a
+   statement with a dozen of them (FFmpeg's CABAC) would run out.  A local's
+   slot is addressed from the frame, `disp(%rsp)`, unless the statement names
+   r12, a realigned frame's base; a symbol of this module, `name(%rip)` */
+bool asm_address_is_direct(cc::Context *c, const vir::Function &f,
+                           uint32_t value, bool names_r12)
+{
+    const vir::Insn &address = f.insns[value];
+
+    if (address.op == vir::Op::Slotaddr)
+        return !names_r12 && !address.c && address.b < f.slot[address.a].size;
+    const auto offset =
+        static_cast<int64_t>(uint64_t{address.c} << 32 | address.b);
+    return address.op == vir::Op::Symaddr && offset >= INT32_MIN / 2 &&
+           offset <= INT32_MAX / 2 &&
+           CODEGEN_REFERENCE_KIND(address.a) == CodegenReferenceSymbol &&
+           !codegen_symbol_needs_got(c, address.a);
+}
+
 void asm_goto_terminate(CodegenContext *e, uint32_t index,
                         const uint32_t *words, uint32_t *values, uint32_t nv,
                         const AsmPlan *plan)
@@ -698,6 +746,12 @@ void asm_goto_terminate(CodegenContext *e, uint32_t index,
 
 namespace gen
 {
+
+bool FunctionBuilder::asm_address_is_direct(cc::Context *c, Value address,
+                                            bool names_r12) const
+{
+    return codegen::asm_address_is_direct(c, *f, address.id, names_r12);
+}
 
 bool asm_clobber(vir::Target target, const char *name, uint32_t &integer,
                  uint32_t &vector)
@@ -1348,18 +1402,10 @@ VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
                 continue;
             clobbered_integer |= 1u << o->reg;
         }
-        /* x86-64: a memory operand that is a local's slot is addressed from
-           the frame, `disp(%rsp)`, with no register for its address (the
-           lowering prints it as the loads and stores do), as clang does: a
-           statement with a dozen of them (FFmpeg's CABAC) would run out */
-        if (x64 && !names_r12 && o->kind == A64AsmOperandMemory) {
-            const vir::Insn &address = e->vir_builder->f.insns[o->value];
-
-            if (address.op == vir::Op::Slotaddr && !address.c &&
-                address.b < e->vir_builder->f.slot[address.a].size) {
-                o->reg = vir::VirRegisterNone;
-                continue;
-            }
+        if (x64 && o->kind == A64AsmOperandMemory &&
+            asm_address_is_direct(c, e->vir_builder->f, o->value, names_r12)) {
+            o->reg = vir::VirRegisterNone;
+            continue;
         }
         if (o->kind == A64AsmOperandRegister || o->kind == A64AsmOperandMemory)
             o->reg = asm_register_take(e, &used);

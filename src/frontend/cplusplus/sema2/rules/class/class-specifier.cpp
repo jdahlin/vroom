@@ -84,6 +84,7 @@ Checked DeclarationRules::class_attributes(syntax::ClassSpecifier written,
         name = written.class_head().class_head_name();
     effects.symbol.nullable =
         context.nullable_class(written.class_head(), name);
+    context.class_head_assertions.clear();
     if (Checked checked =
             attributes(context, written.class_head().attribute_specifier_seq(),
                        AttributeSubject::Class, effects);
@@ -608,6 +609,13 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
             return checked.failure();
         }
     EnteredScope body(context, defined.members());
+    /* [ext:gnu_attributes]: of its class-head's annotations */
+    for (const Context::StatementAssertion &annotation :
+         context.class_head_assertions)
+        context.keep_static_assert(
+            annotation.at,
+            {.condition = annotation.condition, .written = annotation.written});
+    context.class_head_assertions.clear();
     ScratchFrame<MemberFunctionBody> bodies(context.scratch);
     /* [class.mem]/6: the default arguments, exception specifications,
        initializers and bodies of a nested class are complete-class contexts

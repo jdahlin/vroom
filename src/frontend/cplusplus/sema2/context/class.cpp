@@ -43,6 +43,18 @@ void DataMember::bind_initializer(Context &context,
                                                         value.index());
 }
 
+void Class::bind_base_construction(Context &context, Class base,
+                                   Optional<Function> constructor,
+                                   Expression call) const
+{
+    check_element(home == &context.storage);
+    DeclarationIndex in = index();
+    if (constructor)
+        in = constructor->index();
+    context.storage.bound_initializers.insert_or_assign({base.index(), in},
+                                                        call.index());
+}
+
 void DataMember::mark_overlapping(Context &context) const
 {
     SymbolAttributes asked;

@@ -160,6 +160,12 @@ static Checked return_type_overrides(Context &context, Function f, Class of,
        "shall be complete at the point of declaration of D::f or shall be
        the class type D" */
     if (Declaration(from->class_) != Declaration(to->class_)) {
+        /* ([temp.inst]/1: a specialization, a member class of one) */
+        if (!(from->class_ == of))
+            if (Checked complete =
+                    TemplateRules(context).complete(from->class_);
+                !complete)
+                return complete;
         if (!(from->class_ == of) && !from->class_.is_defined()) {
             failed = context.ill_formed(
                 f.where(), "class.virtual",

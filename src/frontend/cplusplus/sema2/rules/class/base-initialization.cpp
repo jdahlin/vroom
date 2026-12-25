@@ -80,7 +80,8 @@ Checked DeclarationRules::ctor_initializer(Function constructor,
                     of,
                     CheckedSpan<const Declaration>(initialized.data(),
                                                    initialized.size()),
-                    constructor.where());
+                    definition_at.value_or(constructor.where()),
+                    InitializationRules::SubobjectsOf::Written, constructor);
             !used)
             return used;
     if (judged)
@@ -113,8 +114,8 @@ Checked DeclarationRules::ctor_initializer(Function constructor,
         CheckedSpan<const Declaration>(initialized.data(), initialized.size()),
         CheckedSpan<const Expression>(initializers.data(),
                                       initializers.size()));
-    if (Checked bound =
-            SourceLocationRules(context).bind_constructor(constructor);
+    if (Checked bound = SourceLocationRules(context).bind_constructor(
+            constructor, definition_at.value_or(constructor.where()));
         !bound)
         return bound;
     if (delegates)

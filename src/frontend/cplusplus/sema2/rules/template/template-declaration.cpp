@@ -1376,7 +1376,8 @@ DeclarationRules::default_arguments(TemplateParameterList written,
                     default_argument_scope(context, i, given, *parameters));
                 Restore<bool> immediate(context.nesting.immediate, true);
                 ClosureIndex closures = context.next_closure();
-                auto value = ExpressionRules(context).expression(given);
+                /* ([over.over]/1.8: the parameter is a target) */
+                auto value = ExpressionRules(context).operand_of_target(given);
                 if (!value)
                     return value.failure();
                 if (closures.precedes(context.next_closure()))
@@ -2289,8 +2290,8 @@ void DeclarationRules::templated_function_definition(
                 return;
             }
             Restore<bool> qualified(qualified_declarator, true);
-            EnteredScope in_head(context, head_scope(*nominated));
-            function_template_definition(written, parameters, constraints);
+            function_template_definition(written, parameters, constraints,
+                                         head_scope(*nominated));
             return;
         }
         /* (a class template's member is no function template: its types
@@ -2301,13 +2302,14 @@ void DeclarationRules::templated_function_definition(
     }
     DeferredAccessCheck access(context);
     access.collected();
-    function_template_definition(written, parameters, constraints);
+    function_template_definition(written, parameters, constraints,
+                                 context.scope());
 }
 
 void DeclarationRules::function_template_definition(
     syntax::FunctionDefinition written,
     const ScratchFrame<TemplateParameter> &parameters,
-    TemplateConstraints constraints)
+    TemplateConstraints constraints, Scope declared_in)
 {
     if (written.virt_specifier_seq() ||
         (!written.decl_specifier_seq() && !qualified_declarator)) {
@@ -2328,6 +2330,9 @@ void DeclarationRules::function_template_definition(
         specifiers.typeless = true;
     if (!return_type)
         return;
+    /* [basic.lookup.unqual]/8: of a member's definition the names after its
+       declarator-id alone are looked up in the class */
+    EnteredScope in(context, declared_in);
     auto meaning =
         declarator(syntax::function_declarator(written), *return_type);
     context.defer_access = false;

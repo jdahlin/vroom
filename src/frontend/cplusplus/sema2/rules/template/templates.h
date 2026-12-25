@@ -868,6 +868,9 @@ class TemplateRules
     /* [temp.arg.explicit]/7: P names a parameter in a deduced context
        that is not specified */
     bool names_undeduced(Type p, const ScratchFrame<Deduced> &deduced) const;
+    /* ... a function's parameter names specified ones and no other */
+    bool names_specified_alone(const TemplateArgument &parameter,
+                               const ScratchFrame<Deduced> &deduced) const;
     bool deduce_from_argument(Type parameter, Expression argument,
                               ScratchFrame<Deduced> &deduced);
     /* [temp.deduct.call]/4.3: P against A, a class or a pointer to one, or

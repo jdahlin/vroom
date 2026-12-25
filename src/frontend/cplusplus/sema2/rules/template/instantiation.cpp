@@ -1202,14 +1202,17 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
                     !outlived)
                     return outlived;
             if (!delegates)
-                if (Checked called = InitializationRules(context)
-                                         .default_initialize_subobjects(
-                                             of, with_values, used.where());
+                if (Checked called =
+                        InitializationRules(context)
+                            .default_initialize_subobjects(
+                                of, with_values, used.where(),
+                                InitializationRules::SubobjectsOf::Written,
+                                used);
                     !called)
                     return called;
             /* (their default member initializers are instantiated now) */
-            if (Checked bound =
-                    SourceLocationRules(context).bind_constructor(used);
+            if (Checked bound = SourceLocationRules(context).bind_constructor(
+                    used, used.where());
                 !bound)
                 return bound;
         }
@@ -1337,16 +1340,8 @@ Checked TemplateRules::local_enumeration(Substitution &substitution,
     substitution.rename(pattern, made);
     if (!pattern.is_defined())
         return done;
-    if (Checked defined = DeclarationRules(context).instantiated_enumerators(
-            substitution, made, pattern);
-        !defined)
-        return defined;
-    auto of = made.enumerators().begin();
-    for (Enumerator from : pattern.enumerators()) {
-        substitution.rename(from, *of);
-        ++of;
-    }
-    return done;
+    return DeclarationRules(context).instantiated_enumerators(substitution,
+                                                              made, pattern);
 }
 
 Checked TemplateRules::defined_from(Substitution &substitution, Class pattern,
