@@ -56,6 +56,23 @@ bool Evaluator::array_of(ConstantAddress at, Type element,
                           through);
 }
 
+/* a pointer whose cast names no object at its place, `bytes` further on in
+   the storage of the object it is into: known when the program is linked
+   ([impl.clang]); past the storage's end nothing is known */
+Evaluated Evaluator::displaced(Expression at, ConstantAddress from,
+                               int64_t bytes)
+{
+    auto root = root_type(from);
+    if (!root)
+        return violated(Violation::None, at);
+    auto whole = context.layout(*root);
+    int64_t to = int64_t{from.offset()} + bytes;
+    if (!whole || !bytes || to < 0 || static_cast<uint64_t>(to) > whole->size)
+        return violated(Violation::None, at);
+    return value(from.at_offset(static_cast<uint32_t>(to),
+                                static_cast<uint64_t>(to) == whole->size));
+}
+
 /* [expr.add]/4: "if P points to an array element i of an array object x
    with n elements, the expressions P + J and J + P ... point to the
    (possibly-hypothetical) array element i + j of x if 0 <= i + j <= n";
@@ -80,7 +97,11 @@ Evaluated Evaluator::pointer_sum(Expression at, Type pointer,
     if (!array_of(from, element, found)) {
         if (from.base() == Base::Object && !memory.find(from.number()))
             return violated(Violation::OutsideLifetime, at);
-        return unsupported(at, "pointer arithmetic on this object");
+        auto layout = context.layout(element);
+        if (!layout)
+            return violated(Violation::None, at);
+        auto stride = static_cast<int64_t>(layout->size);
+        return displaced(at, from, elements * stride);
     }
     auto size = static_cast<int64_t>(context.layout(element)->size);
     if (!found.count)

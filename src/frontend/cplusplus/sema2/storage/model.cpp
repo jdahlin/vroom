@@ -730,7 +730,8 @@ bool Expression::is_value_dependent() const
        (its enumeration is another in each instantiation; a body's own, whose
        values depend on no parameter, is one for all) */
     case ExpressionKind::Enumerator:
-        return !named().scope().is_block() && named().is_pattern();
+        return named().as_enumerator()->is_dependent() ||
+               (!named().scope().is_block() && named().is_pattern());
     /* [temp.dep.constexpr] ([impl.clang]): a type trait of a dependent
        type */
     case ExpressionKind::TypeTrait: {

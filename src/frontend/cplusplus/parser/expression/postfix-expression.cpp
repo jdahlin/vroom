@@ -29,6 +29,22 @@
 namespace cplusplus
 {
 
+/* where the names that follow a decltype-specifier, each after its '::' and
+   with any template-argument-list, end: tokens from the current one */
+static unsigned after_qualified_names(Parser &p, unsigned ahead)
+{
+    while (p.at(PreprocessingOpOrPunc::ColonColon, ahead)) {
+        ahead++;
+        if (p.at(StandardKeyword::Template, ahead))
+            ahead++;
+        if (!p.at_identifier(ahead))
+            return ahead;
+        unsigned arguments = p.template_id_length(ahead + 1);
+        ahead += 1 + arguments;
+    }
+    return ahead;
+}
+
 /*
  * [expr.post]/1: "Postfix expressions group left-to-right": what begins
  * one (a primary-expression, a type with its initializer, a named cast,
@@ -125,6 +141,11 @@ NodeIndex Parser::postfix_expression()
             if (at(StandardKeyword::Auto, 2))
                 return beyond_this_step(); /* decltype(auto)(x): P0849R8 */
             decltype_specifier();
+            type = true;
+        } else if (at(PreprocessingOpOrPunc::LeftBrace,
+                      after_qualified_names(*this, group_end(1)))) {
+            /* (no { follows an id-expression: decltype(e)::T{x}) */
+            simple_type_specifier_with_name();
             type = true;
         }
         break;
