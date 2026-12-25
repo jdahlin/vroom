@@ -152,6 +152,7 @@ asm-clobber-list	compiles
 asm-constraint-alternatives	compiles
 asm-flag-output	compiles
 asm-goto-basic	compiles
+asm-goto-store-in-front	compiles
 asm-labels	compiles
 asm-symbol-address-constexpr-pointer	compiles
 asm-symbolic-address-constraint	compiles

@@ -48,10 +48,34 @@ Template:
 | Whether a class's default-initialization calls a constructor is one question with one answer, asked by every form that makes an object | 2026-12-24 (new without an initializer) | sema2 has it (`InitializationRules::default_initialize`); the old analysis not |
 | The virtual table is laid out of all the class's members, the implicitly declared among them | 2026-12-24 (implicit assignment) | open; refused meanwhile |
 | The shape of the frame is decided once, from the final records and the final slots; giving out a slot after that is an internal error | 2026-12-24 (saves in the caller's frame) | open |
+| Every record that can leave a block ends it, in the record's own description, so that no pass has to know which text jumps | 2026-12-24 (store in front of an asm goto) | open: the arm64 lowering marks the place with a label |
 | A multi-result instruction's outputs are live from the instruction, in the liveness model | 2026-12-15 | see PLAN-invariants.md |
 | A checker that does not share the checked code's view | 2026-12-15 | see PLAN-invariants.md |
 
 ## Entries
+
+### 2026-12-24 A store in front of an asm goto is lost when the fall-through stores again
+- **Symptom**: arm64, `-O1` and up, both analyses: a local kept in its stack slot has its old
+  value behind the label of an `asm goto`.  Found by random programs, not by a project; the
+  kernel uses `asm goto` widely.
+- **Reduced**: `x = a * b; asm goto("b %l0" :::: out); x = a + b; out: use(x);` with `x` in
+  memory for a handler: the first store was gone.
+- **Root cause**: the clean-up of arm64's records (`slots` in `arch/a64/codegen/opt.cpp`)
+  drops a frame store that a later one in the same block overwrites.  Its blocks end at
+  branch records and start at labels that are jumped to.  The asm is a record of text, no
+  branch, and nothing marked the place behind it, so both stores were in one block.  An
+  invoke had such a label already.
+- **Why nothing caught it**: VIR was right, and so was the allocation: `-fvir-verify` and
+  `-fvir-check` end before the records are cleaned up, and cannot see it.  The `asm goto`
+  tests store nothing to a slot on both sides of the asm.
+- **Fix and test**: the lowering puts an external label behind an `asm goto`
+  (`a64_vir_asm_lower`).  `cxx/run/asm-goto-store-in-front.cpp` (exit 1 on arm64 at `-O1` to
+  `-O3` without it) and `asm-shape/arm64-asm-goto-store.cpp`.  x86-64 cannot have the bug: no
+  pass over its records removes a store, and an inline asm there is a barrier with unknown
+  successors.
+- **Class**: C (a check that shares the checked code's view) for the missing alarm.
+- **Structure**: a record that can leave the block says so itself; a check of the records
+  after the clean-up against the ones before it.
 
 ### 2026-12-24 Saved registers go into the caller's frame beside an exception handler
 - **Symptom**: a function with an exception table whose calls were all inlined, and that
