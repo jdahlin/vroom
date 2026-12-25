@@ -51,7 +51,11 @@ Reached FunctionLowering::reach_index(Expression *e)
         if (!program.unsized_tail(t) && !t->is(Type::Kind::Array))
             arguments[0] = whole.address;
         arguments[1] = evaluate(e->right);
+        /* (its caller's place, as rustc has it) */
+        const Location outer = current;
+        current = e->name_at;
         Value found = call_function(e->callee, arguments.data(), {});
+        current = outer;
         if (program.unsized_tail(e->type))
             return open_fat(found);
         return {.address = found};
@@ -743,6 +747,23 @@ Value FunctionLowering::evaluate_cast(Expression *e)
 
 /* ---- all of them ---- */
 
+/* where a panic of e's own is: an operator's is at its left operand */
+static Location place_of(const Expression &e)
+{
+    if (e.kind != Expression::Kind::Binary &&
+        e.kind != Expression::Kind::CompoundAssign)
+        return e.at;
+    const Expression *from = e.left;
+    while (from->left && !from->is_parenthesized &&
+           (from->kind == Expression::Kind::Binary ||
+            from->kind == Expression::Kind::MethodCall ||
+            from->kind == Expression::Kind::Field ||
+            from->kind == Expression::Kind::Try ||
+            from->kind == Expression::Kind::Cast))
+        from = from->left;
+    return from->at;
+}
+
 Value FunctionLowering::evaluate(Expression *e, Value into)
 {
     /* code that is not reached is checked, not made; its value still has
@@ -750,7 +771,7 @@ Value FunctionLowering::evaluate(Expression *e, Value into)
     if (b.is_terminated())
         return anything(used_type(e), into);
     const Location outer = current;
-    current = e->at;
+    current = place_of(*e);
     const Value made = evaluate_adjusted(e, into);
     current = outer;
     return made;

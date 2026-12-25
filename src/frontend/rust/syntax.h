@@ -288,6 +288,9 @@ struct Module {
        a block's last temporaries outlive its variables */
     uint32_t edition = 2024;
     bool has_deref_patterns = false; /* a root's */
+    /* a crate with #![feature(specialization)]: any of its impls may have more
+       special ones */
+    bool may_specialize = false;
     /* a crate's: what --cfg says holds in it */
     List<Condition> conditions;
     /* ... the names that `extern crate a as b;` gives crates, everywhere in it
@@ -299,6 +302,7 @@ struct Module {
     bool no_prelude = false; /* #![no_implicit_prelude], in its modules too */
     uint32_t recursion_limit = 128; /* #![recursion_limit = "128"] */
     bool is_block = false;
+    const Function *function = nullptr; /* ... the body of this one */
     /* a block's with items: how its items' symbols differ from others' */
     uint32_t number = 0;
 
@@ -429,6 +433,7 @@ struct Predicate {
 };
 
 struct Generics : List<Generic> {
+    uint32_t lifetimes = 0; /* how many it has beside them */
     List<Predicate> predicates;
 };
 
@@ -658,7 +663,7 @@ struct Expression {
     /* a const { } in what an `if`, && or || may not come to, whose value is
        made all the same */
     bool has_constant_block = false;
-    Location at, name_at;
+    Location at, name_at; /* (an Index's bracket) */
     Expression *left = nullptr, *right = nullptr, *third = nullptr;
     List<Expression *> items;
     Name name;   /* a field or method, a loop's label */
@@ -713,6 +718,8 @@ struct Expression {
     bool copies_callee = false; /* a call of a closure: of a copy of it */
     /* a temporary that lives as long as the variable of the `let` around it */
     bool is_extended = false;
+    /* an If or a Match, whose branches may have such temporaries */
+    bool may_keep = false;
     /* the types of a closure in each instance of its function */
     Type *closure_types = nullptr;
     /* a path to a number of the language's own, u8::MAX: it is in value or
@@ -751,6 +758,8 @@ struct Statement {
 
 struct Block {
     bool is_labeled = false; /* 'a: { } */
+    /* its end is that of the tail's temporaries (edition 2024) */
+    bool ends_tail = false;
     /* its value is the initializer of a `let`, and so are what its `super let`s
        bind */
     bool is_extended = false;
@@ -785,6 +794,8 @@ struct Placement {
 };
 
 struct Function {
+    /* no function, but a `type A = impl B`, whose opaque types are its */
+    bool is_alias = false;
     Name name;
     Location at;
     Location starts; /* its first word, behind the attributes */
@@ -946,7 +957,8 @@ struct Alias {
     Visibility visibility;
     Generics generics;
     TypeSyntax *type = nullptr;
-    List<Path *> bounds; /* of a trait's: type Name: A + B */
+    List<Path *> bounds;        /* of a trait's: type Name: A + B */
+    Function *opaque = nullptr; /* what has the `impl A`s of its type */
     bool converting = false;
 };
 
@@ -1005,6 +1017,8 @@ struct Impl {
     Impl *next_of_trait = nullptr;
     /* another impl may be for some of the types that this one is for */
     bool is_default = false;
+    /* `default impl`: only items for the more special ones */
+    bool is_partial = false;
     /* it names a type of a file of core that is not there yet */
     bool names_missing = false;
     /* the type and the trait's arguments, once converted, if there are no

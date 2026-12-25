@@ -217,6 +217,18 @@ Type *Checker::find_own(Type *of, const PathSegment &s, SelfMode mode)
     return nullptr;
 }
 
+/* x.into_iter() goes over an array's elements by reference until edition 2021,
+   and over a Box<[A]>'s until 2024 (edition-guide.rust-2021.IntoIterator,
+   edition-guide.rust-2024.boxed-slice-into-iter) */
+bool Checker::was_borrowed(const Type *of) const
+{
+    const uint32_t edition = environment.module->root()->edition;
+    if (of->is(Type::Kind::Array))
+        return edition < 2021;
+    return edition < 2024 && program.is_box(*of) &&
+           TypeTable::known(of->arguments[0])->is(Type::Kind::Slice);
+}
+
 /* ... of a trait it implements */
 Type *Checker::find_of_trait(Type *of, const PathSegment &s, SelfMode mode)
 {
@@ -231,6 +243,9 @@ Type *Checker::find_of_trait(Type *of, const PathSegment &s, SelfMode mode)
             continue;
         /* (f.call(args) is not stable Rust) */
         if (!f->trait || f->trait->marker == Marker::Callable)
+            continue;
+        if (mode == SelfMode::Value &&
+            f->trait == program.into_iterator_trait && was_borrowed(of))
             continue;
         TraitRef wanted = program.open_ref(*f->trait, of);
         if (program.satisfies(wanted, true) == Match::None)

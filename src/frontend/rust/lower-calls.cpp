@@ -767,6 +767,8 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
             return anything(to, into);
         return load(to, spill(t, arguments[0]));
     }
+    case Intrinsic::FunctionAddress:
+        return arguments[0];
     case Intrinsic::Transmute: {
         Type *to = definition->arguments[1];
         if (program.layout_of(to).size != layout.size) {
@@ -1102,7 +1104,10 @@ void FunctionLowering::clone_parts(Type *t, Value from, Value into)
                            b.integer(tag.type, t->adt->variants[n].value),
                            false),
                  next);
-        for (const FieldLayout &field : layout.variants[n]) {
+        const size_t rest = scheduled.size();
+        const List<FieldLayout> &fields = layout.variants[n];
+        for (uint32_t i = 0; i < fields.count; i++) {
+            const FieldLayout &field = fields[i];
             if (program.is_copy(field.type) || !layout.may_be(n))
                 continue;
             auto offset = static_cast<int64_t>(field.offset);
@@ -1112,7 +1117,16 @@ void FunctionLowering::clone_parts(Type *t, Value from, Value into)
                   call_function(
                       types.definition(clone, {.items = &of, .count = 1}), &x,
                       to));
+            /* (the next one's may panic) */
+            if (program.needs_drop(of))
+                leave({.kind = Rest::Kind::Part,
+                       .type = t,
+                       .address = into,
+                       .part = of,
+                       .variant = n,
+                       .index = i});
         }
+        scheduled.resize(rest);
         b.place(next);
     }
 }

@@ -612,6 +612,15 @@ Type *Program::metadata_of(Type *t)
     return types.adt(lang_adt("dyn_metadata"), {.items = &tail, .count = 1});
 }
 
+/* the impl's or the trait's own type of that name, or null */
+template <class T> static const Alias *alias_in(const T &i, Name name)
+{
+    for (const Alias *a : i.types)
+        if (a->name == name)
+            return a;
+    return nullptr;
+}
+
 Match Program::project(const TraitRef &from, Name name, Type *&result)
 {
     result = nullptr;
@@ -672,20 +681,32 @@ Match Program::project(const TraitRef &from, Name name, Type *&result)
     if (match != Match::One)
         return match;
     const Impl *own = found.impl;
-    if (found.general && own->types.empty()) {
-        own = found.general;
-        found.arguments = found.general_arguments;
+    const Alias *is = alias_in(*own, name);
+    for (const MatchedImpl &general : found.general) {
+        if (is)
+            break;
+        own = general.impl;
+        is = alias_in(*own, name);
+        found.arguments = general.arguments;
     }
-    for (const Alias *a : own->types)
-        if (a->name == name) {
-            Environment in{.outer = own->generics,
-                           .arguments = found.arguments,
-                           .self = from.self(),
-                           .trait = from};
-            result = convert(*a->type, in);
-            return Match::One;
-        }
-    return Match::None;
+    if (!is) {
+        /* (associated_type_defaults) */
+        is = alias_in(*from.trait, name);
+        if (!is || !is->type)
+            return Match::None;
+        result = convert(*is->type,
+                         {.outer = from.trait->generics,
+                          .arguments = {.items = from.arguments.items + 1,
+                                        .count = from.arguments.count - 1},
+                          .self = from.self(),
+                          .trait = from});
+        return Match::One;
+    }
+    result = convert(*is->type, {.outer = own->generics,
+                                 .arguments = found.arguments,
+                                 .self = from.self(),
+                                 .trait = from});
+    return Match::One;
 }
 
 Type *Program::associated_type(const TraitRef &from, Name name)
@@ -955,8 +976,9 @@ Match Program::find_impl(const TraitRef &wanted, bool commits, FoundImpl &out)
                     serial == answers_serial && !has_overflowed;
     for (Type *argument : found.arguments)
         is_final = is_final && is_settled(types, argument, 0);
-    for (Type *argument : found.general_arguments)
-        is_final = is_final && is_settled(types, argument, 0);
+    for (const MatchedImpl &general : found.general)
+        for (Type *argument : general.arguments)
+            is_final = is_final && is_settled(types, argument, 0);
     if (!is_final)
         return match;
     OwnedArray<Type *> arguments;
@@ -971,6 +993,23 @@ Match Program::find_impl(const TraitRef &wanted, bool commits, FoundImpl &out)
     return match;
 }
 
+/* those of `found` that `only` is more special than, the most special first */
+List<MatchedImpl> Program::more_general(const OwnedArray<MatchedImpl> &found,
+                                        const Impl &only)
+{
+    OwnedArray<MatchedImpl> made;
+    for (const MatchedImpl &one : found) {
+        if (one.impl == &only)
+            continue;
+        size_t to = made.size();
+        made.append(one);
+        for (; to > 0 && is_part_of(*one.impl, *made[to - 1].impl); to--)
+            made[to] = made[to - 1];
+        made[to] = one;
+    }
+    return unit.pool.list(made);
+}
+
 Match Program::search_impls(const TraitRef &wanted, bool commits,
                             FoundImpl &out)
 {
@@ -982,6 +1021,7 @@ Match Program::search_impls(const TraitRef &wanted, bool commits,
         is_open = is_open ||
                   types.resolve(TypeTable::known(argument), false)->has_unknown;
     Impl *only = nullptr;
+    OwnedArray<MatchedImpl> others;
     List<TypeTable::Found> found;
     for (Impl *i = wanted.trait->first_impl; i; i = i->next_of_trait) {
         size_t mark = types.mark();
@@ -992,10 +1032,10 @@ Match Program::search_impls(const TraitRef &wanted, bool commits,
         if (commits)
             with_it = types.found_since(mark);
         types.undo(mark);
-        if (i->is_default) {
-            out.general = i;
-            out.general_arguments = arguments;
-        }
+        if (i->is_default)
+            others.append({.impl = i, .arguments = arguments});
+        if (i->is_partial)
+            continue;
         /* (of an impl and one that specializes it the second is meant, once
            it is known that it is for these types) */
         /* (the first of twins, which is the last here, is meant: std writes
@@ -1005,9 +1045,14 @@ Match Program::search_impls(const TraitRef &wanted, bool commits,
         if (only && !is_twin) {
             if (!only->is_default && !i->is_default)
                 return Match::Several;
-            const bool is_special = is_part_of(*i, *only);
-            if (!is_special && !is_part_of(*only, *i))
+            bool is_special = is_part_of(*i, *only);
+            const bool is_general = is_part_of(*only, *i);
+            if (!is_special && !is_general)
                 return Match::Several;
+            /* (T: Send, which every T is here) */
+            if (is_special && is_general)
+                is_special = i->generics.predicates.count >
+                             only->generics.predicates.count;
             if (is_special == is_open)
                 continue;
         }
@@ -1020,6 +1065,7 @@ Match Program::search_impls(const TraitRef &wanted, bool commits,
     }
     if (!only)
         return Match::None;
+    out.general = more_general(others, *only);
     /* (matched once: each level of a type would double the work) */
     types.find_again(found);
     return Match::One;

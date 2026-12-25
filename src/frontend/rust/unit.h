@@ -129,6 +129,14 @@ struct Expansion {
     Location call;
 };
 
+/* #[define_opaque(A)]: the function or constant whose body says which type a
+   `type A = impl B` is */
+struct Definer {
+    Function *function = nullptr;
+    Constant *constant = nullptr;
+    List<Path *> aliases;
+};
+
 /* #[lang = "add"], #[rustc_diagnostic_item = "debug_trait"]: how core says
    which of its items the language means */
 struct LangItem {
@@ -185,6 +193,8 @@ class Unit
     void add(Module *m);
     void add(Import *i);
     OwnedArray<LangItem> lang_items;
+    OwnedArray<Definer> definers;
+    bool has_opaque_items = false; /* an impl's `type A = impl B` */
 
     /* the crate; core, alloc and std, the last two null without core's files;
        the library's items in core (prelude.cpp); what every module has
@@ -248,6 +258,9 @@ class Unit
     Place place_of(Location at);
     /* a token as it is written */
     std::string_view text_at(const Token &token) const;
+    /* that of the crate which wrote what is at `at`, in a file of `in`: a
+       macro's text is of the macro's crate */
+    uint32_t edition_at(Location at, const Module &in) const;
     /* the call in the crate's own text that led to what is at `at` */
     Location outermost_call(Location at) const;
 

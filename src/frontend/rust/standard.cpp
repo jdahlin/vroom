@@ -302,8 +302,9 @@ pub mod task { pub use core::task::*; pub use ::alloc::task::*; }
 pub use core::arch;
 mod sys;
 pub mod alloc;
-/* the calls' addresses.  What function an address is in takes a reader of
-   debug information, which every program would have in it */
+/* the calls' addresses, and the functions they are in, from the program's own
+   symbols.  A line would take a reader of debug information, which every program
+   would have in it */
 mod backtrace_rs {
     use crate::ffi::c_void;
     use crate::fmt::{self, Formatter};
@@ -326,19 +327,257 @@ mod backtrace_rs {
         pub fn as_bytes(&self) -> &'a [u8] { self.0 }
     }
     impl fmt::Display for SymbolName<'_> {
-        fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result { f.write_str(self.as_str().unwrap_or("<unknown>")) }
+        fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+            let text = self.as_str().unwrap_or("<unknown>");
+            let Some(path) = text.strip_prefix("_R") else { return f.write_str(text) };
+            let mut read = Path { rest: path.as_bytes(), out: f, is_quiet: false };
+            if read.path(true).is_none() { read.out.write_str("?")?; }
+            Ok(())
+        }
+    }
+    /* a symbol of rustc's v0 scheme, without back references as this compiler
+       writes it (rustc-book.symbol-mangling.v0) */
+    struct Path<'a, 'f, 'b> { rest: &'a [u8], out: &'f mut Formatter<'b>, is_quiet: bool }
+    impl Path<'_, '_, '_> {
+        fn next(&mut self) -> Option<u8> {
+            let (first, rest) = self.rest.split_first()?;
+            self.rest = rest;
+            Some(*first)
+        }
+        fn take(&mut self, c: u8) -> bool {
+            let is_there = self.rest.first() == Some(&c);
+            if is_there { self.rest = &self.rest[1..]; }
+            is_there
+        }
+        fn write(&mut self, text: &str) {
+            if !self.is_quiet { let _ = self.out.write_str(text); }
+        }
+        /* s, and in base 62 one less than the number */
+        fn number(&mut self) -> Option<usize> {
+            if !self.take(b's') { return Some(0); }
+            let mut made = 0;
+            let mut is_long = 0;
+            loop {
+                let digit = match self.next()? {
+                    b'_' => return Some(made + is_long + 1),
+                    c @ b'0'..=b'9' => c - b'0',
+                    c @ b'a'..=b'z' => c - b'a' + 10,
+                    c => c - b'A' + 36,
+                };
+                made = made * 62 + digit as usize;
+                is_long = 1;
+            }
+        }
+        fn name(&mut self) -> Option<&str> {
+            let mut size = 0;
+            while let Some(digit @ b'0'..=b'9') = self.rest.first() {
+                size = size * 10 + (digit - b'0') as usize;
+                self.rest = &self.rest[1..];
+            }
+            self.take(b'_');
+            let (name, rest) = self.rest.split_at_checked(size)?;
+            self.rest = rest;
+            crate::str::from_utf8(name).ok()
+        }
+        fn named(&mut self) -> Option<()> {
+            let is_quiet = self.is_quiet;
+            let name = self.name()?;
+            if !is_quiet { let _ = self.out.write_str(name); }
+            Some(())
+        }
+        fn list(&mut self) -> Option<usize> {
+            let mut count = 0;
+            while !self.take(b'E') {
+                if count > 0 { self.write(", "); }
+                self.kind()?;
+                count += 1;
+            }
+            Some(count)
+        }
+        fn path(&mut self, is_value: bool) -> Option<()> {
+            let of = self.next()?;
+            match of {
+                b'C' => { self.number()?; self.named()?; }
+                b'N' => {
+                    let space = self.next()?;
+                    self.path(is_value)?;
+                    let number = self.number()?;
+                    if space == b'C' {
+                        self.name()?;
+                        if !self.is_quiet { let _ = write!(self.out, "::{{closure#{number}}}"); }
+                    } else {
+                        self.write("::");
+                        self.named()?;
+                    }
+                }
+                b'M' | b'X' | b'Y' => {
+                    if of != b'Y' {
+                        let was_quiet = crate::mem::replace(&mut self.is_quiet, true);
+                        self.number()?;
+                        self.path(false)?;
+                        self.is_quiet = was_quiet;
+                    }
+                    self.write("<");
+                    self.kind()?;
+                    if of != b'M' { self.write(" as "); self.path(false)?; }
+                    self.write(">");
+                }
+                b'I' => {
+                    self.path(is_value)?;
+                    self.write(if is_value { "::<" } else { "<" });
+                    self.list()?;
+                    self.write(">");
+                }
+                _ => return None,
+            }
+            Some(())
+        }
+        fn kind(&mut self) -> Option<()> {
+            const NAMES: [(u8, &str); 23] = [(b'a', "i8"), (b'b', "bool"), (b'c', "char"), (b'd', "f64"), (b'e', "str"),
+                (b'f', "f32"), (b'h', "u8"), (b'i', "isize"), (b'j', "usize"), (b'l', "i32"), (b'm', "u32"),
+                (b'n', "i128"), (b'o', "u128"), (b's', "i16"), (b't', "u16"), (b'u', "()"), (b'v', "..."),
+                (b'x', "i64"), (b'y', "u64"), (b'z', "!"), (b'p', "_"), (b'P', "*const "), (b'O', "*mut ")];
+            let first = *self.rest.first()?;
+            if let Some((_, name)) = NAMES.iter().find(|row| row.0 == first) {
+                self.next();
+                self.write(name);
+                if first == b'P' || first == b'O' { self.kind()?; }
+                return Some(());
+            }
+            match first {
+                b'R' | b'Q' => {
+                    self.next();
+                    self.write(if first == b'Q' { "&mut " } else { "&" });
+                    self.kind()?;
+                }
+                b'A' | b'S' => {
+                    self.next();
+                    self.write("[");
+                    self.kind()?;
+                    if first == b'A' { self.write("; "); self.constant()?; }
+                    self.write("]");
+                }
+                b'T' => {
+                    self.next();
+                    self.write("(");
+                    if self.list()? == 1 { self.write(","); }
+                    self.write(")");
+                }
+                b'K' => { self.next(); self.constant()?; }
+                b'F' => {
+                    self.next();
+                    if self.take(b'U') { self.write("unsafe "); }
+                    if self.take(b'K') {
+                        let is_c = self.take(b'C');
+                        if !is_c { self.name()?; }
+                        self.write(if is_c { "extern \"C\" " } else { "extern \"C-unwind\" " });
+                    }
+                    self.write("fn(");
+                    self.list()?;
+                    self.write(")");
+                    if !self.take(b'u') { self.write(" -> "); self.kind()?; }
+                }
+                b'D' => {
+                    self.next();
+                    self.write("dyn ");
+                    if self.take(b'E') { return self.take(b'L').then_some(()).filter(|_| self.take(b'_')); }
+                    self.path(false)?;
+                    let mut count = 0;
+                    while self.take(b'p') {
+                        self.write(if count > 0 { ", " } else { "<" });
+                        self.named()?;
+                        self.write(" = ");
+                        self.kind()?;
+                        count += 1;
+                    }
+                    if count > 0 { self.write(">"); }
+                    self.take(b'E');
+                    self.take(b'L');
+                    self.take(b'_');
+                }
+                _ => self.path(false)?,
+            }
+            Some(())
+        }
+        fn constant(&mut self) -> Option<()> {
+            let of = self.next()?;
+            if of == b'p' { self.write("_"); return Some(()); }
+            if self.take(b'n') { self.write("-"); }
+            let mut value = 0u64;
+            loop {
+                let c = self.next()?;
+                if c == b'_' { break; }
+                value = value << 4 | (c as char).to_digit(16)? as u64;
+            }
+            if self.is_quiet { return Some(()); }
+            let _ = match of {
+                b'b' => write!(self.out, "{}", value != 0),
+                b'c' => write!(self.out, "{:?}", char::from_u32(value as u32)?),
+                _ => write!(self.out, "{value}"),
+            };
+            Some(())
+        }
     }
     impl fmt::Debug for SymbolName<'_> {
         fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result { fmt::Display::fmt(self, f) }
     }
-    pub enum Symbol {}
-    impl Symbol {
-        pub fn name(&self) -> Option<SymbolName<'_>> { match *self {} }
-        pub fn filename_raw(&self) -> Option<BytesOrWideString<'_>> { match *self {} }
-        pub fn lineno(&self) -> Option<u32> { match *self {} }
-        pub fn colno(&self) -> Option<u32> { match *self {} }
+    pub struct Symbol<'a>(&'a [u8]);
+    impl Symbol<'_> {
+        pub fn name(&self) -> Option<SymbolName<'_>> { Some(SymbolName(self.0)) }
+        pub fn filename_raw(&self) -> Option<BytesOrWideString<'_>> { None }
+        pub fn lineno(&self) -> Option<u32> { None }
+        pub fn colno(&self) -> Option<u32> { None }
     }
-    pub unsafe fn resolve_frame_unsynchronized<F: FnMut(&Symbol)>(_: &Frame, _: F) {}
+    /* an ELF file's .symtab and .strtab; all addresses in it are `moved` */
+    struct Table { symbols: crate::vec::Vec<u8>, names: crate::vec::Vec<u8>, moved: usize }
+    static TABLE: crate::sync::OnceLock<Option<Table>> = crate::sync::OnceLock::new();
+    const SYMBOL: usize = 24;
+    fn number(from: &[u8], at: usize, size: usize) -> Option<usize> {
+        let mut made = 0;
+        for byte in from.get(at..at + size)?.iter().rev() { made = made << 8 | *byte as usize; }
+        Some(made)
+    }
+    impl Table {
+        fn read() -> Option<Table> {
+            unsafe extern "C" { fn main(); }
+            let file = crate::fs::read("/proc/self/exe").ok()?;
+            let sections = number(&file, 0x28, 8)?;
+            let part = |section: usize| {
+                let from = number(&file, section + 0x18, 8)?;
+                Some(file.get(from..from + number(&file, section + 0x20, 8)?)?.to_vec())
+            };
+            for i in 0..number(&file, 0x3c, 2)? {
+                let section = sections + 64 * i;
+                if number(&file, section + 4, 4)? != 2 { continue; }
+                let names = part(sections + 64 * number(&file, section + 0x28, 4)?)?;
+                let mut made = Table { symbols: part(section)?, names, moved: 0 };
+                let own = (0..made.symbols.len() / SYMBOL).find(|i| made.name(*i) == Some(b"main"))?;
+                made.moved = (main as *const () as usize).wrapping_sub(number(&made.symbols, SYMBOL * own + 8, 8)?);
+                return Some(made);
+            }
+            None
+        }
+        fn name(&self, i: usize) -> Option<&[u8]> {
+            let name = self.names.get(number(&self.symbols, SYMBOL * i, 4)?..)?;
+            Some(&name[..name.iter().position(|c| *c == 0)?])
+        }
+        /* the function that address is in */
+        fn find(&self, address: usize) -> Option<&[u8]> {
+            for i in 0..self.symbols.len() / SYMBOL {
+                let at = SYMBOL * i;
+                let from = number(&self.symbols, at + 8, 8)?.wrapping_add(self.moved);
+                if self.symbols[at + 4] & 15 == 2 && address.wrapping_sub(from) < number(&self.symbols, at + 16, 8)? {
+                    return self.name(i);
+                }
+            }
+            None
+        }
+    }
+    pub unsafe fn resolve_frame_unsynchronized<F: FnMut(&Symbol<'_>)>(frame: &Frame, mut each: F) {
+        let Some(table) = TABLE.get_or_init(Table::read) else { return };
+        /* (it returns behind the call) */
+        if let Some(name) = table.find(frame.ip.addr().wrapping_sub(1)) { each(&Symbol(name)); }
+    }
     pub unsafe fn trace_unsynchronized<F: FnMut(&Frame) -> bool>(mut each: F) {
         use ::unwind as uw;
         extern "C" fn next(context: *mut uw::_Unwind_Context, each: *mut c_void) -> uw::_Unwind_Reason_Code {
@@ -356,12 +595,13 @@ mod backtrace_rs {
     }
     pub struct BacktraceFmt<'a, 'b> {
         formatter: &'a mut Formatter<'b>,
+        format: PrintFmt,
         count: usize,
     }
     impl<'a, 'b> BacktraceFmt<'a, 'b> {
-        pub fn new(formatter: &'a mut Formatter<'b>, _: PrintFmt,
+        pub fn new(formatter: &'a mut Formatter<'b>, format: PrintFmt,
                    _: &'a mut (dyn FnMut(&mut Formatter<'_>, BytesOrWideString<'_>) -> fmt::Result + 'a)) -> Self {
-            BacktraceFmt { formatter, count: 0 }
+            BacktraceFmt { formatter, format, count: 0 }
         }
         pub fn add_context(&mut self) -> fmt::Result { Ok(()) }
         pub fn finish(&mut self) -> fmt::Result { Ok(()) }
@@ -370,7 +610,9 @@ mod backtrace_rs {
     }
     pub struct BacktraceFrameFmt<'f, 'a, 'b>(&'f mut BacktraceFmt<'a, 'b>);
     impl BacktraceFrameFmt<'_, '_, '_> {
-        pub fn symbol(&mut self, _: &Frame, symbol: &Symbol) -> fmt::Result { match *symbol {} }
+        pub fn symbol(&mut self, frame: &Frame, symbol: &Symbol<'_>) -> fmt::Result {
+            self.print_raw(frame.ip(), symbol.name(), None, None)
+        }
         pub fn print_raw(&mut self, ip: *mut c_void, name: Option<SymbolName<'_>>,
                          file: Option<BytesOrWideString<'_>>, line: Option<u32>) -> fmt::Result {
             self.print_raw_with_column(ip, name, file, line, None)
@@ -379,7 +621,11 @@ mod backtrace_rs {
                                      _: Option<BytesOrWideString<'_>>, _: Option<u32>, _: Option<u32>) -> fmt::Result {
             let n = self.0.count;
             self.0.count += 1;
-            write!(self.0.formatter, "{n:4}: {ip:?} - {}\n", name.unwrap_or(SymbolName(b"<unknown>")))
+            let name = name.unwrap_or(SymbolName(b"<unknown>"));
+            match self.0.format {
+                PrintFmt::Short => write!(self.0.formatter, "{n:4}: {name:#}\n"),
+                PrintFmt::Full => write!(self.0.formatter, "{n:4}: {ip:18?} - {name}\n"),
+            }
         }
     }
 }
@@ -413,7 +659,7 @@ unsafe fn __rust_realloc_by<A: GlobalAlloc>(old: NonNull<u8>, old_size: usize, a
 }
 unsafe fn __rust_no_alloc_shim_is_unstable_v2() {}
 unsafe fn __rust_alloc_error_handler(size: usize, align: usize) -> ! {
-    crate::alloc::handle_alloc_error(crate::alloc::Layout::from_size_align_unchecked(size, align))
+    crate::alloc::rust_oom(crate::alloc::Layout::from_size_align_unchecked(size, align))
 }
 pub mod panicking;
 unsafe fn panic_impl(info: &core::panic::PanicInfo<'_>) -> ! { panicking::panic_handler(info) }

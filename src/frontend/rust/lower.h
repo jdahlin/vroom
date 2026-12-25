@@ -502,7 +502,7 @@ class FunctionLowering
 
     /* ---- control flow (lower-control.cpp) ---- */
     Value evaluate_block(const Block *block, Value into);
-    void lower_let(const Statement &s);
+    void lower_let(const Statement &s, bool is_extended);
     void condition(Expression *e, Label yes, Label no);
     Value evaluate_if(Expression *e, Value into);
     Value evaluate_match(Expression *e, Value into);
@@ -607,7 +607,15 @@ class FunctionLowering
     void drop_failed(size_t first, size_t last);
     void end_scope(size_t first);
     void leave_block(size_t &first, size_t &last);
-    void end_branch(size_t first, Location at);
+    /* what begins before e, whose branches may keep temporaries, and is given
+       to end_branches() */
+    struct Branches {
+        Label unset, start;
+        size_t first = 0;
+    };
+    Branches begin_branches(const Expression &e);
+    void end_branch(size_t first);
+    void end_branches(const Branches &of);
     static void extend(Expression *e);
     static bool extends(const Pattern *p);
     void drop_owned(Owned &place);

@@ -94,8 +94,14 @@ reference keeps the calls in `Expression::steps`.
 `?` of an `Option` or `Result` in a function that returns the same one is
 lowered directly, with a call of `From::from` where the errors differ; any
 other goes through core's `Try`.  `for` calls `into_iter` of what is not an
-iterator itself.  Of several impls that fit, one with `default fn` gives way to
-the other (specialization, in core only).
+iterator itself.  Of several impls that fit, the most special one is meant, and
+the others, in order, have the items it does not (`FoundImpl::general`); in a
+crate with `#![feature(specialization)]` that is so without a `default` too.
+
+`type A = impl B;` makes a function without a body (`Function::is_alias`) whose
+opaque type it is.  A body that `#[define_opaque(A)]` names, or a function of
+the same impl for an associated type, has an unknown type for it
+(`Checker::opened_alias`); anything else asks for the check of such a body.
 
 An associated constant is a function that returns its value.  `constant.cpp`
 folds what it can of a constant's value; anything else (`evaluate.cpp`) is
@@ -258,7 +264,8 @@ What only a nightly rustc has, as rustc's own tests use it (a feature gate is
 not asked for): `macro` items, trait aliases, `auto trait` and negative impls,
 `const trait`, `extern type`, `super let` and `pin!`, `try` blocks, `do yeet`,
 `x.match { }`, `box p`, `deref!(p)` and the patterns of `deref_patterns`,
-`linkage`, `#[thread_local]`, `#[global_allocator]`.  `become` is a `return`: it
+`linkage`, `#[thread_local]`, `#[global_allocator]`, specialization with
+`default impl`, defaults of associated types, `type A = impl B`.  `become` is a `return`: it
 takes stack.
 
 rustc 1.97's own tests of `tests/ui` that are to run (`//@ run-pass`), by hand
@@ -292,11 +299,11 @@ Found by a review of the first version, not fixed yet:
   `sys/windows` ends the compile, and macOS was not tried.
 - Without 1.97's std a panic in a thread ends the whole process, there are no
   panic hooks, and nothing is dropped as a panic leaves a function.  With it a
-  backtrace has the addresses, not the functions' names (`backtrace_rs` in
-  `standard.cpp`): those take a reader of debug information.
+  backtrace has the functions' names (`backtrace_rs` in `standard.cpp` reads the
+  program's symbols), not their files and lines: those take debug information.
 - Auto traits: a bound on `Send` or `Sync` always holds, so sending an `Rc` to
   a thread is accepted, and impls for `Box<dyn A>` and `Box<dyn A + Send>`
-  conflict.
+  conflict.  `dyn A` and `dyn A + Send` have one `TypeId` and one name.
 - An associated type with type parameters, `type Of<T>;`, is refused.
 - `dyn` of a trait whose associated type has a lifetime is accepted if the type
   is given (E0038).  An `impl A` result of an impl may have more than the

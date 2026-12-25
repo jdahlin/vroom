@@ -385,8 +385,11 @@ Expression *Parser::postfix(Expression *e)
             made->left = e;
             made->items = unit.pool.list(items);
             e = made;
-        } else if (take(TokenKind::LeftBracket)) {
+        } else if (at(TokenKind::LeftBracket)) {
+            const Location bracket = current.at;
+            advance();
             Expression *made = make(Expression::Kind::Index, e->at);
+            made->name_at = bracket;
             made->left = e;
             made->right = expression();
             expect(TokenKind::RightBracket);
@@ -709,7 +712,7 @@ Expression *Parser::if_expression()
     }
     e->has_constant_block = constant_blocks != before;
     depth--;
-    if (scope->edition < 2024 && e->left &&
+    if (unit.edition_at(e->at, *scope) < 2024 && e->left &&
         e->left->kind == Expression::Kind::Let)
         match_of_if(*e);
     return e;
@@ -776,20 +779,13 @@ Expression *Parser::match_expression(Expression *of)
         if (take(TokenKind::If))
             arm.guard = condition();
         expect(TokenKind::FatArrow);
-        bool braced = at(TokenKind::LeftBrace);
-        if (braced) {
-            arm.body = block_expression();
-            braced = at(TokenKind::Comma) || at(TokenKind::RightBrace) ||
-                     (!at(TokenKind::Dot) && !at(TokenKind::Question));
-            if (!braced)
-                arm.body = postfix(arm.body);
-        } else {
-            arm.body = expression();
-        }
+        bool is_complete = false;
+        arm.body = statement_expression(is_complete);
         matching = was_matching;
         if (!given.is_left_out)
             arms.append(arm);
-        if (!take(TokenKind::Comma) && !braced && !at(TokenKind::RightBrace))
+        if (!take(TokenKind::Comma) && !is_complete &&
+            !at(TokenKind::RightBrace))
             fail(",");
     }
     expect(TokenKind::RightBrace);
@@ -1053,7 +1049,8 @@ Block *Parser::block()
     while (!at(TokenKind::RightBrace) && !at(TokenKind::End))
         statement(statements, b->tail);
     expect(TokenKind::RightBrace);
-    if (b->tail && scope->edition >= 2024)
+    b->ends_tail = unit.edition_at(b->at, *scope) >= 2024;
+    if (b->tail && b->ends_tail)
         b->tail->ends_temporaries = true;
     no_struct = saved;
     scope = scope->parent;
@@ -1168,10 +1165,10 @@ bool Parser::is_one_primary()
     return is_all;
 }
 
-void Parser::expression_statement(OwnedArray<Statement> &out, Expression *&tail)
+/* a statement's expression or a match arm's; it is complete, nothing has to
+   be behind it, if it is block-like */
+Expression *Parser::statement_expression(bool &is_complete)
 {
-    Statement s;
-    s.at = current.at;
     bool starts_block = starts_with_block(current.kind);
     /* ($e:expr too, if a block is all it is) */
     if (at(TokenKind::OpenGroup) && (current.fragment == Fragment::Block ||
@@ -1180,18 +1177,27 @@ void Parser::expression_statement(OwnedArray<Statement> &out, Expression *&tail)
     /* reference.statements.expression: a block-like expression is a statement
        of its own, `*x` after it another one; only a . or ? goes on with it */
     if (starts_block) {
-        s.value = primary();
+        Expression *made = primary();
         if (at(TokenKind::Dot) || at(TokenKind::Question))
-            s.value = postfix(s.value);
-    } else {
-        s.value = expression();
+            made = postfix(made);
+        is_complete = is_block_like(*made);
+        return made;
     }
+    return expression();
+}
+
+void Parser::expression_statement(OwnedArray<Statement> &out, Expression *&tail)
+{
+    Statement s;
+    s.at = current.at;
+    bool is_complete = false;
+    s.value = statement_expression(is_complete);
     if (at(TokenKind::RightBrace) || at(TokenKind::End)) {
         tail = s.value;
         return;
     }
     s.has_semicolon = take(TokenKind::Semicolon);
-    if (!s.has_semicolon && !(starts_block && is_block_like(*s.value)))
+    if (!s.has_semicolon && !is_complete)
         fail(";");
     out.append(s);
 }

@@ -37,6 +37,7 @@ struct Attributes {
     bool was_safe = false;
     bool inherits_overflow = false;
     bool is_main = false;     /* #[rustc_main] */
+    List<Path *> defines;     /* #[define_opaque(...)] */
     bool no_prelude = false;  /* #[no_implicit_prelude] */
     bool may_overlap = false; /* #[marker] */
     /* #[cfg(...)] that does not hold, #[test]: the item is not there */
@@ -79,6 +80,7 @@ struct UnreadBody {
     enum class Kind : uint8_t { Function, Constant, Items, Read };
     Kind kind = Kind::Function;
     Block *into = nullptr;
+    const Function *function = nullptr; /* ... whose body it is */
     Constant *constant = nullptr;
     /* Items: Parser's */
     const char *beside = "", *inside = "";
@@ -107,7 +109,7 @@ class Parser
     /* the file's items */
     void file();
     /* a block as `into` */
-    void function_body(Block &into);
+    void function_body(Block &into, const Function *function);
     void constant_value(Constant &of);
     /* a call among items; false: its macro is not there yet, unless is_last */
     bool late_items(bool is_last);
@@ -223,7 +225,7 @@ class Parser
     };
     void trait(Visibility visible, const Attributes &given);
     void alias_impl(const Trait &t);
-    void implementation();
+    void implementation(bool is_partial);
     void implementation_members(Impl *i, Members &out);
     void trait_members(Trait *t, Members &out);
     Constant *associated_constant(Function *f);
@@ -322,6 +324,7 @@ class Parser
 
     Block *block();
     void statement(OwnedArray<Statement> &out, Expression *&tail);
+    Expression *statement_expression(bool &is_complete);
     void expression_statement(OwnedArray<Statement> &out, Expression *&tail);
     void let_statement(OwnedArray<Statement> &out);
     void last_is_tail(OwnedArray<Statement> &out, Expression *&tail);
@@ -408,6 +411,7 @@ class Parser
     TypeSyntax *bounded_type = nullptr;
     /* the function whose parameters or result is being read: what an `impl A`
        there is */
+    void defined_by(const Attributes &given, Function *f, Constant *c);
     Function *impl_of = nullptr;
     OwnedArray<TypeSyntax *> *opaques = nullptr;
     /* only to find where a fragment ends: blocks and calls are passed over,

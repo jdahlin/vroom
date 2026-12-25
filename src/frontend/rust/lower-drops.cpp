@@ -96,7 +96,9 @@ Owned *FunctionLowering::owned_place(const Expression *e, bool make)
     if (!is_content && (e->kind != Expression::Kind::Field || e->peeled))
         return nullptr;
     Owned *whole = owned_place(e->left, make);
-    if (!whole)
+    /* (nothing moves out of what has a destructor, as plan_move() says: one
+       with parts of its own would not run it) */
+    if (!whole || (!make && !is_content && program.has_destructor(whole->type)))
         return nullptr;
     Owned::Kind kind = Owned::Kind::Field;
     uint32_t index = e->field;
@@ -535,15 +537,47 @@ void FunctionLowering::leave_block(size_t &first, size_t &last)
         scheduled[to++] = one;
 }
 
-/* a branch's: what is made in it does not outlive it */
-void FunctionLowering::end_branch(size_t first, Location at)
+/* a branch's: what is made in it does not outlive it, but for the temporaries
+   of a `let`'s value, whose flags say whether this branch was taken */
+void FunctionLowering::end_branch(size_t first)
 {
     end_scope(first);
-    if (scheduled.size() == first)
+    for (size_t i = first; i < scheduled.size(); i++) {
+        Owned &kept = *scheduled[i].value;
+        if (kept.flag.id)
+            continue;
+        kept.flag = b.slot(1, 1);
+        if (!b.is_terminated())
+            store_scalar(Scalar::Bool, kept.flag, b.integer(vir::Type::I32, 1));
+    }
+}
+
+FunctionLowering::Branches FunctionLowering::begin_branches(const Expression &e)
+{
+    Branches made{.first = scheduled.size()};
+    if (!e.may_keep || b.is_terminated())
+        return made;
+    made.unset = b.label();
+    made.start = b.label();
+    b.branch(made.unset);
+    b.place(made.start);
+    return made;
+}
+
+/* (which there are is known only now, but none is there before the branches
+   are) */
+void FunctionLowering::end_branches(const Branches &of)
+{
+    if (!of.unset.id)
         return;
-    unit.unsupported(at, "a branch's temporary with a destructor that lives "
-                         "longer than the branch");
-    scheduled.resize(first);
+    const Label end = b.label();
+    b.branch(end);
+    b.place(of.unset);
+    for (size_t i = of.first; i < scheduled.size(); i++)
+        store_scalar(Scalar::Bool, scheduled[i].value->flag,
+                     b.integer(vir::Type::I32, 0));
+    b.branch(of.start);
+    b.place(end);
 }
 
 /* the temporaries in a `let`'s value that live as long as its variables
@@ -554,9 +588,12 @@ void FunctionLowering::extend(Expression *e)
     switch (e->kind) {
     case Kind::Borrow: {
         Expression *base = e->left;
-        while (base->kind == Kind::Field || base->kind == Kind::Index)
-            base = base->left;
         base->is_extended = true;
+        while (base->kind == Kind::Field || base->kind == Kind::Index ||
+               base->kind == Kind::Dereference || base->kind == Kind::Borrow) {
+            base = base->left;
+            base->is_extended = true;
+        }
         extend(e->left);
         return;
     }
@@ -586,11 +623,13 @@ void FunctionLowering::extend(Expression *e)
             extend(e->block->tail->left);
         return;
     case Kind::If:
+        e->may_keep = true;
         extend(e->third);
         if (e->right)
             extend(e->right);
         return;
     case Kind::Match:
+        e->may_keep = true;
         for (const Arm &arm : e->arms)
             extend(arm.body);
         return;

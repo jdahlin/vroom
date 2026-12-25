@@ -101,8 +101,29 @@ bool Checker::check_function(Type *of)
     return false;
 }
 
+/* while it is there, `by` is what an alias's opaque types are asked of */
+class Checking
+{
+  public:
+    Checking(Program &of, Checker *by) : program(of), outer(of.checker)
+    {
+        program.checker = by;
+    }
+    ~Checking()
+    {
+        program.checker = outer;
+    }
+    Checking(const Checking &) = delete;
+    Checking &operator=(const Checking &) = delete;
+
+  private:
+    Program &program;
+    Checker *outer;
+};
+
 bool Checker::check_body(Type *of)
 {
+    const Checking now(program, this);
     uint32_t before = unit.errors;
     const Function &f = *of->function;
     if (f.body->refused) {
@@ -161,6 +182,7 @@ bool Checker::check_value(Constant &c, const Environment &in)
                    unit.length_of(c.name), unit.text_of(c.name));
         return false;
     }
+    const Checking now(program, this);
     uint32_t before = unit.errors;
     c.state = Constant::State::Checking;
     enter(in);
@@ -373,7 +395,10 @@ void Checker::check_coherence(Impl &i)
     /* (an impl is in the list before those that come before it) */
     for (Impl *other = i.next_of_trait; other && !i.trait->may_overlap;
          other = other->next_of_trait)
-        if (program.overlaps(i, *other)) {
+        if (program.overlaps(i, *other) &&
+            !((i.is_default || other->is_default) &&
+              (program.is_part_of(i, *other) ||
+               program.is_part_of(*other, i)))) {
             unit.error(
                 i.at, "E0119", "conflicting implementations of trait `%.*s`",
                 unit.length_of(i.trait->name), unit.text_of(i.trait->name));
@@ -966,6 +991,24 @@ Type *Program::undecided(const Function &f)
 Type *Program::hidden_type(Type *opaque)
 {
     Type *of = types.definition(opaque->function, opaque->arguments);
+    if (of->function->is_alias) {
+        if (Type *found = opened_alias(opaque)) {
+            found = types.resolve(found, false);
+            if (!found->has_unknown)
+                return types.erase(found);
+        }
+        const bool is_open = of->hidden.empty() && !of->is_revealing;
+        if (is_open) {
+            of->is_revealing = true;
+            define_alias(*of);
+            of->is_revealing = false;
+        }
+        if (of->hidden.empty() && !unit.errors && !is_for_any)
+            unit.error(of->function->at, nullptr, "unconstrained opaque type");
+        if (of->hidden.empty())
+            return types.unit_type;
+        return of->hidden[static_cast<uint32_t>(opaque->length)];
+    }
     if (of->function->trait) {
         /* (what asks is in the middle of a check of its own) */
         GenericScope *asker = scope;
@@ -984,42 +1027,216 @@ Type *Program::hidden_type(Type *opaque)
     if (of->hidden.empty() && of->is_revealing)
         unit.error(of->function->result->at, "E0720",
                    "cannot resolve opaque type");
-    if (of->hidden.empty() && !of->is_revealing) {
-        if (port::stack_guard_low()) {
-            unit.unsupported(of->function->at,
-                             "`impl Trait` results nested this deep");
-            return types.unit_type;
-        }
-        /* (its own result needs another instance's, without an end) */
-        constexpr uint32_t deepest = 64;
-        if (revealing >= deepest) {
-            if (!has_overflowed)
-                unit.error(of->function->at, nullptr,
-                           "reached the recursion limit while instantiating "
-                           "`%.*s`",
-                           unit.length_of(of->function->name),
-                           unit.text_of(of->function->name));
-            has_overflowed = true;
-            return types.unknown();
-        }
-        /* (what asks is in the middle of a check of its own) */
-        GenericScope *asker = scope;
-        OwnedArray<Projection> open = std::move(projections);
-        const uint32_t outer_depth = depth, outer_matching = matching;
-        depth = matching = 0;
-        of->is_revealing = true;
-        revealing++;
-        Checker(*this).check_function(of);
-        revealing--;
-        of->is_revealing = false;
-        depth = outer_depth;
-        matching = outer_matching;
-        projections = std::move(open);
-        scope = asker;
-    }
+    if (of->hidden.empty() && !of->is_revealing)
+        check_apart(of, nullptr);
     if (of->hidden.empty())
         return undecided(*of->function);
     return of->hidden[static_cast<uint32_t>(opaque->length)];
+}
+
+/* of, or a constant, while something else is being checked */
+bool Program::check_apart(Type *of, Constant *constant)
+{
+    const Function *f = nullptr;
+    if (of)
+        f = of->function;
+    Location at;
+    if (constant)
+        at = constant->at;
+    else
+        at = f->at;
+    if (port::stack_guard_low()) {
+        unit.unsupported(at, "`impl Trait` results nested this deep");
+        return false;
+    }
+    /* (its own result needs another instance's, without an end) */
+    constexpr uint32_t deepest = 64;
+    if (revealing >= deepest) {
+        if (!has_overflowed)
+            unit.error(at, nullptr,
+                       "reached the recursion limit while instantiating "
+                       "`%.*s`",
+                       unit.length_of(f->name), unit.text_of(f->name));
+        has_overflowed = true;
+        return false;
+    }
+    /* (what asks is in the middle of a check of its own) */
+    GenericScope *asker = scope;
+    OwnedArray<Projection> open = std::move(projections);
+    const uint32_t outer_depth = depth, outer_matching = matching;
+    depth = matching = 0;
+    revealing++;
+    bool is_good = false;
+    if (constant) {
+        is_good = Checker(*this).check_constant(*constant);
+    } else {
+        of->is_revealing = true;
+        is_good = Checker(*this).check_function(of);
+        of->is_revealing = false;
+    }
+    revealing--;
+    depth = outer_depth;
+    matching = outer_matching;
+    projections = std::move(open);
+    scope = asker;
+    return is_good;
+}
+
+/* ---- type A = impl B ---- */
+
+bool Program::defines(const Function *function, const Constant *constant,
+                      const Function &alias) const
+{
+    if (alias.impl)
+        return function && function->impl == alias.impl;
+    for (const Definer &by : unit.definers) {
+        if (by.function != function || by.constant != constant)
+            continue;
+        for (const Path *path : by.aliases) {
+            const Resolved r = unit.resolve(*path, path->segments.count,
+                                            Namespace::Type, true);
+            if (r.found && r.found->alias && r.found->alias->opaque == &alias)
+                return true;
+        }
+    }
+    return false;
+}
+
+/* finds the arguments of `alias`, a definition, in t; false: it is not there */
+static bool find_alias(TypeTable &types, Type *t, const Type &alias)
+{
+    t = types.resolve(t, false);
+    if (t->is(Type::Kind::Opaque) && t->function == alias.function) {
+        for (uint32_t i = 0; i < alias.arguments.count; i++)
+            if (!types.unify(t->arguments[i], alias.arguments[i]))
+                return false;
+        return true;
+    }
+    bool found = t->element && find_alias(types, t->element, alias);
+    for (Type *argument : t->arguments)
+        found = find_alias(types, argument, alias) || found;
+    return found;
+}
+
+/* the instance of f that says which types those of `alias` are; null: its
+   signature does not say which one, or has none of them */
+Type *Program::definer_instance(Function &f, const Type &alias)
+{
+    uint32_t count = f.generics.count;
+    if (f.trait)
+        count += f.trait->generics.count + 1;
+    else if (f.impl)
+        count += f.impl->generics.count;
+    OwnedArray<Type *> open;
+    for (uint32_t i = 0; i < count; i++)
+        open.append(types.unknown());
+    Type *made = types.definition(&f, unit.pool.list(open));
+    const SignatureTypes signature = signature_of(made);
+    bool found = find_alias(types, signature.result, alias);
+    for (Type *parameter : signature.parameters)
+        found = find_alias(types, parameter, alias) || found;
+    made = types.resolve(made, false);
+    if (made->has_unknown || (alias.function->impl && !found))
+        return nullptr;
+    return made;
+}
+
+void Program::define_alias(const Type &alias)
+{
+    const Function &of = *alias.function;
+    OwnedArray<Definer> by;
+    if (of.impl) {
+        for (Function *f : of.impl->functions)
+            by.append({.function = f});
+        for (const Constant *c : of.impl->constants)
+            by.append({.function = c->function});
+    } else {
+        for (const Definer &one : unit.definers)
+            if (defines(one.function, one.constant, of))
+                by.append(one);
+    }
+    for (const Definer &one : by) {
+        if (!alias.hidden.empty())
+            return;
+        Type *instance = nullptr;
+        if (one.function)
+            instance = definer_instance(*one.function, alias);
+        if (one.constant || (instance && !instance->is_revealing))
+            check_apart(instance, one.constant);
+    }
+}
+
+Type *Program::opened_alias(Type *opaque)
+{
+    if (!checker || !opaque->is(Type::Kind::Opaque) ||
+        !opaque->function->is_alias)
+        return nullptr;
+    return checker->opened_alias(opaque);
+}
+
+Type *Program::revealed_alias(Type *opaque)
+{
+    if (!opaque->is(Type::Kind::Opaque) || !opaque->function->is_alias)
+        return nullptr;
+    if (Type *found = opened_alias(opaque))
+        return found;
+    Type *of = types.definition(opaque->function, opaque->arguments);
+    if (of->is_revealing || of->has_unknown || of->has_parameter)
+        return nullptr;
+    return hidden_type(opaque);
+}
+
+/* the unknown type that stands for it where its own is found; null: this body
+   does not say which it is */
+Type *Checker::opened_alias(Type *opaque)
+{
+    const Function &alias = *opaque->function;
+    Type *of = types.resolve(
+        types.definition(opaque->function, opaque->arguments), false);
+    const auto number = static_cast<uint32_t>(opaque->length);
+    for (const Hidden &h : hidden)
+        if (h.alias && h.syntax == alias.opaques[number] &&
+            types.resolve(h.alias, false) == of)
+            return h.type;
+    const Function *function = nullptr;
+    if (checked)
+        function = checked->function;
+    const Constant *constant = nullptr;
+    if (!checked)
+        constant = checked_constant;
+    if (!program.defines(function, constant, alias))
+        return nullptr;
+    const size_t first = hidden.size();
+    const Environment *in = program.kept(program.environment_of(of));
+    for (const TypeSyntax *syntax : alias.opaques)
+        hidden.append(
+            {.syntax = syntax, .type = types.unknown(), .alias = of, .in = in});
+    return hidden[first + number].type;
+}
+
+/* the types that this body says the aliases' are */
+void Checker::reveal_aliases()
+{
+    for (size_t i = 0; i < hidden.size(); i++) {
+        if (!hidden[i].alias)
+            continue;
+        Type *of = types.erase(types.resolve(hidden[i].alias, true));
+        const uint32_t count = of->function->opaques.count;
+        const bool outer = of->is_revealing, is_first = of->hidden.empty();
+        of->is_revealing = true;
+        OwnedArray<Type *> found;
+        bool is_known = true;
+        for (uint32_t n = 0; n < count && is_first; n++) {
+            Type *t = types.resolve(hidden[i + n].type, true);
+            is_known = is_known && !t->has_unknown;
+            if (is_known)
+                found.append(types.erase(t));
+        }
+        if (is_known && is_first)
+            of->hidden = unit.pool.list(found);
+        of->is_revealing = outer;
+        i += count - 1;
+    }
 }
 
 /* false: nothing new was found */
@@ -1045,7 +1262,8 @@ bool Checker::settle_once()
     }
     open_instances.resize(kept);
     Unmet unmet;
-    settle_hidden(unmet);
+    Location where;
+    settle_hidden(unmet, where);
     kept = 0;
     for (size_t i = 0; i < program.projections.size(); i++) {
         Projection p = program.projections[i];
@@ -1061,12 +1279,28 @@ bool Checker::settle_once()
     return types.found_older(before, serial);
 }
 
-bool Checker::settle_hidden(Unmet &missing)
+/* what h's bounds are written in */
+const Environment *Checker::environment_of(const Hidden &h) const
 {
-    for (const Hidden &h : hidden)
+    if (h.in)
+        return h.in;
+    return &environment;
+}
+
+bool Checker::settle_hidden(Unmet &missing, Location &at)
+{
+    /* (a bound may need another alias's, which is one more) */
+    size_t next = 0;
+    while (next < hidden.size()) {
+        const Hidden h = hidden[next++];
+        const Environment *in = environment_of(h);
+        at = h.syntax->at;
+        if (!h.in)
+            at = checked->function->result->at;
         for (const Path *bound : h.syntax->bounds)
-            if (!program.bound_holds(*bound, h.type, environment, missing))
+            if (!program.bound_holds(*bound, h.type, *in, missing))
                 return false;
+    }
     return true;
 }
 
@@ -1119,13 +1353,15 @@ bool Checker::settle_casts()
 /* (before what uses it in the function's own body) */
 void Checker::reveal()
 {
-    if (hidden.empty() || !checked->hidden.empty())
+    reveal_aliases();
+    if (hidden.empty() || !checked || !checked->hidden.empty())
         return;
     const bool outer = checked->is_revealing;
     checked->is_revealing = true;
     OwnedArray<Type *> found;
     for (const Hidden &h : hidden)
-        found.append(types.erase(types.resolve(h.type, true)));
+        if (!h.alias)
+            found.append(types.erase(types.resolve(h.type, true)));
     checked->hidden = unit.pool.list(found);
     checked->is_revealing = outer;
 }
@@ -1259,8 +1495,9 @@ bool Checker::finish(uint32_t errors_before)
     for (Expression *e : expressions)
         finish_expression(e);
     Unmet unmet;
-    if (!settle_hidden(unmet))
-        unsatisfied(checked->function->result->at, unmet);
+    Location where;
+    if (!settle_hidden(unmet, where))
+        unsatisfied(where, unmet);
     for (Pattern *p : irrefutable) {
         OwnedArray<Pattern *> one;
         one.append(p);

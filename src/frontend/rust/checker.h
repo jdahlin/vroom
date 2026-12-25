@@ -40,6 +40,10 @@ struct Join {
 struct Hidden {
     const TypeSyntax *syntax = nullptr;
     Type *type = nullptr;
+    /* of an alias, with its arguments, and what its bounds are written in;
+       null: of the function that is checked */
+    Type *alias = nullptr;
+    const Environment *in = nullptr;
 };
 
 struct OpenLoop {
@@ -103,6 +107,7 @@ class Checker
     bool check_constant(Constant &c);
     /* ... whose value is written where the names are in's */
     bool check_value(Constant &c, const Environment &in);
+    Type *opened_alias(Type *opaque);
     /* the closures in what was checked, one in another after it */
     const OwnedArray<Type *> &own_closures() const
     {
@@ -123,9 +128,11 @@ class Checker
     void enter(const Environment &in);
     bool check_body(Type *of);
     /* false: a bound of the function's `impl A` does not hold */
-    bool settle_hidden(Unmet &missing);
+    bool settle_hidden(Unmet &missing, Location &at);
     void erase_closures();
+    const Environment *environment_of(const Hidden &h) const;
     void reveal();
+    void reveal_aliases();
     bool finish(uint32_t errors_before);
     void finish_expression(Expression *e);
     void finish_cast(Expression *e);
@@ -231,6 +238,7 @@ class Checker
     Type *use_constant(Expression *e, Type *definition);
     Type *find_bounded(Type *parameter, const PathSegment &s, SelfMode mode);
     Type *find_own(Type *of, const PathSegment &s, SelfMode mode);
+    bool was_borrowed(const Type *of) const;
     Type *find_of_trait(Type *of, const PathSegment &s, SelfMode mode);
     Type *find_associated(Type *of, const PathSegment &s, SelfMode mode);
     void take_constant(Expression &call);

@@ -52,6 +52,8 @@ bool Checker::expected_call(Type *expected, SignatureTypes &out)
     if (!expected)
         return false;
     expected = TypeTable::known(expected);
+    if (Type *opened = program.opened_alias(expected))
+        expected = TypeTable::known(opened);
     if (expected->is(Type::Kind::Function)) {
         out = {.parameters = expected->arguments, .result = expected->element};
         return true;
@@ -67,7 +69,7 @@ bool Checker::expected_call(Type *expected, SignatureTypes &out)
         return false;
     for (const Hidden &h : hidden)
         if (TypeTable::known(h.type) == expected &&
-            expects_call(h.syntax->bounds, expected, environment, out))
+            expects_call(h.syntax->bounds, expected, *environment_of(h), out))
             return true;
     for (size_t n = open_values.size(); n-- > 0;) {
         Type *of = types.resolve(open_values[n], false);

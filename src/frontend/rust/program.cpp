@@ -488,6 +488,8 @@ Type *Program::converted(const TypeSyntax &syntax, const Environment &in)
     case TypeSyntax::Kind::Object:
         return converted_object(syntax, in);
     case TypeSyntax::Kind::Opaque:
+        if (syntax.function->is_alias)
+            return types.opaque(syntax.function, in.arguments, syntax.number);
         if (!in.opened.empty())
             return in.opened[syntax.number];
         return types.opaque(syntax.function, in.function->arguments,
@@ -746,6 +748,21 @@ SignatureTypes Program::closure_signature(Type *closure)
     return {.parameters = unit.pool.list(parameters), .result = c.result};
 }
 
+/* the impl's own item for the trait's wanted, or null */
+static Function *function_in(const Impl &i, const Function &wanted)
+{
+    if (wanted.constant) {
+        for (const Constant *c : i.constants)
+            if (c->name == wanted.name)
+                return c->function;
+        return nullptr;
+    }
+    for (Function *other : i.functions)
+        if (other->name == wanted.name)
+            return other;
+    return nullptr;
+}
+
 Type *Program::implementation_of(Type *definition)
 {
     const Function &f = *definition->function;
@@ -758,22 +775,13 @@ Type *Program::implementation_of(Type *definition)
         .arguments = {.items = definition->arguments.items, .count = outer}};
     if (find_impl(wanted, false, found) != Match::One)
         return nullptr;
-    Function *own = nullptr;
-    if (f.constant) {
-        for (const Constant *c : found.impl->constants)
-            if (c->name == f.name)
-                own = c->function;
-    } else {
-        for (Function *other : found.impl->functions)
-            if (other->name == f.name)
-                own = other;
+    Function *own = function_in(*found.impl, f);
+    for (const MatchedImpl &general : found.general) {
+        if (own)
+            break;
+        own = function_in(*general.impl, f);
+        found.arguments = general.arguments;
     }
-    if (!own && found.general)
-        for (Function *other : found.general->functions)
-            if (other->name == f.name) {
-                own = other;
-                found.arguments = found.general_arguments;
-            }
     if (!own)
         return definition;
     OwnedArray<Type *> arguments;

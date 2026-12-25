@@ -372,6 +372,7 @@ class Collector
     void adt(Adt *a);
     void impl(Impl *i);
     void missing(const Impl &i, Name name);
+    void check_items(const Impl *i);
     void undeclared(const Impl &i, const char *code, const char *what,
                     Location at, Name name);
     void add_method(Function *f);
@@ -472,7 +473,7 @@ void Collector::check_supertraits(Trait *t, uint32_t depth)
 void Collector::missing(const Impl &i, Name name)
 {
     /* (a more general one has it: specialization) */
-    if (i.module->in_core)
+    if (i.module->in_core || i.trait->is_specialized)
         return;
     unit.error(i.at, "E0046",
                "not all trait items implemented, missing: `%.*s`",
@@ -501,6 +502,7 @@ void Collector::impl(Impl *i)
     }
     i->next_of_trait = i->trait->first_impl;
     i->trait->first_impl = i;
+    i->is_default = i->is_default || i->module->root()->may_specialize;
     i->trait->is_specialized = i->trait->is_specialized || i->is_default;
     for (Function *f : i->functions) {
         bool declared = false;
@@ -523,6 +525,13 @@ void Collector::impl(Impl *i)
         if (!declared)
             undeclared(*i, "E0438", "const", c->at, c->name);
     }
+}
+
+/* i has all that its trait asks for, once all impls are known */
+void Collector::check_items(const Impl *i)
+{
+    if (!i->trait)
+        return;
     for (const Constant *wanted : i->trait->constants) {
         bool given = wanted->value != nullptr;
         for (const Constant *c : i->constants)
@@ -531,7 +540,7 @@ void Collector::impl(Impl *i)
             missing(*i, wanted->name);
     }
     for (const Alias *wanted : i->trait->types) {
-        bool given = false;
+        bool given = wanted->type != nullptr;
         for (const Alias *a : i->types)
             given = given || wanted->name == a->name;
         if (!given)
@@ -777,6 +786,8 @@ void Collector::run()
         check_supertraits(t, 0);
     for (Impl *i : unit.impls)
         impl(i);
+    for (const Impl *i : unit.impls)
+        check_items(i);
 }
 
 } // namespace

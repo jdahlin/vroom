@@ -61,11 +61,22 @@ Label FunctionLowering::unwinds_to()
             return catches;
         return ends_unwinding();
     }
-    Scheduled *last = nullptr;
-    uint32_t next = 0;
-    for (Scheduled &one : scheduled) {
+    /* (the innermost scope's go first, as drop_scheduled() has it) */
+    OwnedArray<size_t> order;
+    for (size_t i = 0; i < scheduled.size(); i++) {
+        const Scheduled &one = scheduled[i];
         if ((!one.value && !one.rest) || one.is_gone)
             continue;
+        order.append(i);
+        size_t to = order.size() - 1;
+        for (; to > 0 && scheduled[order[to - 1]].scope > one.scope; to--)
+            order[to] = order[to - 1];
+        order[to] = i;
+    }
+    Scheduled *last = nullptr;
+    uint32_t next = 0;
+    for (const size_t i : order) {
+        Scheduled &one = scheduled[i];
         uint32_t shape = 0;
         if (one.value)
             shape = shape_of(*one.value);

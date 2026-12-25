@@ -204,6 +204,13 @@ std::string_view Unit::text_at(const Token &token) const
     return {source.text + (token.at.at - source.base), token.length};
 }
 
+uint32_t Unit::edition_at(Location at, const Module &in) const
+{
+    if (at.expansion)
+        return expansions[at.expansion].macro->scope->root()->edition;
+    return in.edition;
+}
+
 Location Unit::outermost_call(Location at) const
 {
     while (at.expansion)

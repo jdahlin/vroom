@@ -41,8 +41,9 @@ enum class Intrinsic : uint8_t {
     ElementPointer, /* a slice's, by its number */
     Select,         /* the call for a run, not the one for a constant */
     CompareBytes,
-    BytesEqual, /* of two values */
-    ThreeWay,   /* an Ordering */
+    BytesEqual,      /* of two values */
+    ThreeWay,        /* an Ordering */
+    FunctionAddress, /* FnPtr::addr */
     ChecksOn,
     Absolute, /* of a float */
     CallerLocation,

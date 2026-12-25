@@ -15,6 +15,8 @@ namespace rust
 
 /* the names in scope where a type is written: generic parameters and their
    arguments, an impl's (or a struct's) before a function's; Self */
+class Checker;
+
 struct Environment {
     Generics outer, inner;
     List<Type *> arguments;
@@ -41,12 +43,17 @@ struct SignatureTypes {
 };
 
 /* an impl and the arguments of its generics */
-struct FoundImpl {
-    /* the one it is more special than, which has the items it does not */
-    const Impl *general = nullptr;
-    List<Type *> general_arguments;
+struct MatchedImpl {
     Impl *impl = nullptr;
     List<Type *> arguments;
+};
+
+struct FoundImpl {
+    Impl *impl = nullptr;
+    List<Type *> arguments;
+    /* those it is more special than, which have the items it does not: the most
+       general one last */
+    List<MatchedImpl> general;
 };
 
 /* what the body being checked knows of types: its generics' bounds, and in a
@@ -179,6 +186,20 @@ class Program
     /* the type behind the opaque one, by the body of its function
        (check.cpp) */
     Type *hidden_type(Type *opaque);
+    /* ... of an alias, by the body of one that defines it: as far as it is
+       known, in the middle of that body's own check; null: no alias's */
+    Type *opened_alias(Type *opaque);
+    /* ... anywhere: null if it is not known, or no alias's */
+    Type *revealed_alias(Type *opaque);
+    bool defines(const Function *function, const Constant *constant,
+                 const Function &alias) const;
+    bool has_aliases() const
+    {
+        return !unit.definers.empty() || unit.has_opaque_items;
+    }
+    const Environment *kept(const Environment &in);
+    /* what is being checked */
+    Checker *checker = nullptr;
     Type *opened_result(const Function &f, Environment &in);
     /* what <T as Trait>::Name stands for */
     Type *projected(const TypeParameter &p);
@@ -216,6 +237,7 @@ class Program
     /* ---- structs and enums ---- */
     static Environment environment_of_adt(Type *adt);
     Type *field_type(Type *adt, const Variant &v, uint32_t i);
+    Type *placed_type(Type *adt, const Variant &v, uint32_t i);
     const Layout &layout_of(Type *t);
     void no_field(const Expression &e, Type *t);
     /* what offset_of! is; what is wrong with it is reported */
@@ -423,13 +445,15 @@ class Program
     /* one more trait that declares T::name; two are ambiguous */
     void add_declaring(TraitRef &found, const TraitRef &own,
                        bool &is_ambiguous);
-    const Environment *kept(const Environment &in);
     bool parts_satisfy(Type *t, const Trait &trait, uint32_t derive);
     Match is_callable(const TraitRef &wanted, bool commits);
     TraitRef with_self(const TraitRef &of, Type *self);
     bool match_impl(Impl &i, const TraitRef &wanted, List<Type *> &arguments);
     /* from, or the supertrait of it that declares the type */
     TraitRef declaring(const TraitRef &from, Name name);
+    bool check_apart(Type *of, Constant *constant);
+    Type *definer_instance(Function &f, const Type &alias);
+    void define_alias(const Type &alias);
     Type *implemented_result(const Type &opaque, Type *of, Type *own);
     Type *undecided(const Function &f);
     List<Type *> complete(const Trait &t, OwnedArray<Type *> &arguments,
@@ -476,6 +500,8 @@ class Program
     std::array<Answer, 256> answers;
     uint32_t answers_serial = 1;
     Answer *answer_for(const TraitRef &wanted);
+    List<MatchedImpl> more_general(const OwnedArray<MatchedImpl> &found,
+                                   const Impl &only);
     Match search_impls(const TraitRef &wanted, bool commits, FoundImpl &out);
     uint32_t revealing = 0; /* the checks hidden_type is in the middle of */
     static constexpr uint32_t deepest_constant = 200;

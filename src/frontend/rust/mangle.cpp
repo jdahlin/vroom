@@ -265,7 +265,7 @@ void Mangler::type(Type *t)
         closure(*t->closure);
         return;
     case Type::Kind::Definition:
-        path(t->function->name, *t->function->module, {});
+        function(t);
         return;
     }
 }

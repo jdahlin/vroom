@@ -93,7 +93,17 @@ Environment Program::environment_of_adt(Type *adt)
 
 Type *Program::field_type(Type *adt, const Variant &v, uint32_t i)
 {
-    return convert(*v.fields[i].type, environment_of_adt(adt));
+    Type *made = convert(*v.fields[i].type, environment_of_adt(adt));
+    /* (an alias's opaque type is only one where it is checked) */
+    if (checker || adt->has_parameter)
+        return made;
+    return types.erase(made);
+}
+
+/* ... whose size matters */
+Type *Program::placed_type(Type *adt, const Variant &v, uint32_t i)
+{
+    return types.erase(field_type(adt, v, i));
 }
 
 bool Program::is_plain_enum(const Type &t)
@@ -267,7 +277,8 @@ Niche Program::niche_of(Type *t, const Layout &layout)
     if (a.is_union || is_lang(*t, "unsafe_cell") || a.variants.empty())
         return {};
     if (a.is_never_null || a.values)
-        return niche_of_scalar(a, types.known(field_type(t, a.variants[0], 0)));
+        return niche_of_scalar(a,
+                               types.known(placed_type(t, a.variants[0], 0)));
     if (!a.is_enum)
         return niche_among(layout.variants[0]);
     if (layout.is_single)
@@ -315,7 +326,7 @@ bool Program::is_uninhabited(Type *t, uint32_t level)
         for (const Variant &v : t->adt->variants) {
             bool is_absent = false;
             for (uint32_t i = 0; i < v.fields.count && !is_absent; i++)
-                is_absent = is_uninhabited(field_type(t, v, i), level + 1);
+                is_absent = is_uninhabited(placed_type(t, v, i), level + 1);
             found = found && is_absent;
         }
     }
@@ -333,9 +344,9 @@ bool Program::is_single(Type *t, uint32_t &present)
     for (const Variant &v : a.variants) {
         bool is_absent = false;
         for (uint32_t i = 0; i < v.fields.count && !is_absent; i++)
-            is_absent = is_uninhabited(field_type(t, v, i), 0);
+            is_absent = is_uninhabited(placed_type(t, v, i), 0);
         for (uint32_t i = 0; i < v.fields.count && is_absent; i++)
-            is_absent = !layout_of(field_type(t, v, i)).size;
+            is_absent = !layout_of(placed_type(t, v, i)).size;
         if (is_absent)
             continue;
         present = v.index;
@@ -369,7 +380,7 @@ bool Program::fill_niche(Type *t, Layout &made,
             return false;
         OwnedArray<FieldLayout> fields;
         for (uint32_t i = 0; i < v.fields.count; i++)
-            fields.append({.type = field_type(t, v, i)});
+            fields.append({.type = placed_type(t, v, i)});
         place_fields(fields, codegen::gen::scalar_size(a.tag), tagged,
                      FieldOrder::AlignedLast);
         Layout part;
@@ -516,7 +527,7 @@ Layout *Program::laid_out(Type *t)
         if (t->adt->is_enum && t->adt->representation.is_c) {
             for (const Variant &v : t->adt->variants)
                 for (uint32_t i = 0; i < v.fields.count; i++) {
-                    Type *field = field_type(t, v, i);
+                    Type *field = placed_type(t, v, i);
                     if (!has_infinite_type)
                         made->align =
                             std::max(made->align, layout_of(field).align);
@@ -526,7 +537,7 @@ Layout *Program::laid_out(Type *t)
         for (const Variant &v : t->adt->variants) {
             fields.resize(0);
             for (uint32_t i = 0; i < v.fields.count; i++)
-                fields.append({.type = field_type(t, v, i)});
+                fields.append({.type = placed_type(t, v, i)});
             if (t->adt->is_union) {
                 for (FieldLayout &field : fields) {
                     if (has_infinite_type)

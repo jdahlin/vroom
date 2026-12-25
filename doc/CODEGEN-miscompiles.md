@@ -1537,3 +1537,35 @@ Template:
 - **Fix and test**: the fields of such a type are found by `field_of`, as an expression's are.  The test crashed without it.
 - **Class**: an address of two meanings, of which a function knew one.
 - **Structure**: none asked for: `Reached` in place of the address would keep the two apart.
+
+### 2026-12-25 A temporary of which one field is read is never dropped (Rust)
+- **Symptom**: `match D(3).0 { n => .. }`, `if let 6 = make(6).0` and `let 7 = make(7).0 else ..` did not run the destructor of
+  the `D`, at every level.
+- **Reduced**: `test/rust/run/drop-read-field.rs`; found by rustc's own `tests/ui/let-else/let-else-temporary-lifetime.rs`.
+- **Root cause**: looking up what owns a place (`FunctionLowering::owned_place`) made the temporary's field a part of its own, as
+  if something could move out of it.  A value with parts is dropped part by part, and its own destructor was left out.
+- **Why nothing caught it**: the tests moved a part out of a temporary, which only a type without a destructor allows, or read it
+  as an operand.
+- **Fix and test**: a type with a destructor has no parts when it is looked up.  The test failed without it.
+- **Class**: a question that changes what it asks about.
+- **Structure**: parts are made where a move is planned, and only looked for elsewhere.
+
+### 2026-12-25 Of three impls the most general one's function is called (Rust)
+- **Symptom**: `a.iter().zip(b).zip(c)` panicked with 1.97's library: "Always specialized".
+- **Reduced**: `test/rust/run/iterator-zip-nested.rs`; found by rustc's own `tests/ui/let-else/let-else-drop-order.rs`.
+- **Root cause**: a matched impl had room for one more general impl, and the last that fitted was kept.  `Zip` has three in a row,
+  and the function is in the middle one.
+- **Why nothing caught it**: no test zipped twice; 1.49's library has two.
+- **Fix and test**: all of them are kept, from the most special to the most general.  The test failed without it.
+- **Class**: a list kept as one element.
+- **Structure**: none asked for.
+
+### 2026-12-25 A panic among operands drops them after the temporaries (Rust)
+- **Symptom**: `(D(4), &D(5), D(6), &D(7), panic!())` dropped 7, 6, 5, 4; rustc 6, 4, 7, 5.
+- **Reduced**: `test/rust/run/drop-order-chains.rs`; found by rustc's own `tests/ui/mir/mir_drop_order.rs`.
+- **Root cause**: the landing pads (`FunctionLowering::unwinds_to`) followed the order in which values were made, where
+  `drop_scheduled` follows their scopes.
+- **Why nothing caught it**: the tests of unwinding had operands or temporaries, not both.
+- **Fix and test**: the pads are in the order of the scopes.  The test failed without it.
+- **Class**: one order decided in two places.
+- **Structure**: one function gives the order, for both.

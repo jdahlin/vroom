@@ -6,22 +6,27 @@
 namespace rust
 {
 
-/* let p = value */
-void FunctionLowering::lower_let(const Statement &s)
+/* let p = value; is_extended: the block it is in is of an extending `let` */
+void FunctionLowering::lower_let(const Statement &s, bool is_extended)
 {
     const size_t first = scheduled.size();
+    /* (a `super let`'s value keeps the temporaries for the scope around the
+       block, and extends the lives of those that the block's value would) */
+    const bool ends = !s.is_super;
     Type *t = used_type(s.value);
     OwnedArray<PlaceStep> steps;
     /* (a closure need not have what this does not use) */
     if (s.pattern->kind == Pattern::Kind::Wildcard && s.value->is_whole() &&
         place_of(program, *s.value, 0, steps))
         return;
-    extend(s.value);
+    if (ends || is_extended)
+        extend(s.value);
     if (s.pattern->kind == Pattern::Kind::Binding && !s.pattern->element &&
         !s.pattern->binds_reference) {
         Value slot = local_slot(s.pattern->local);
         store(t, slot, evaluate(s.value, slot));
-        end_scope(first);
+        if (ends)
+            end_scope(first);
     } else {
         /* a place's value is looked at where it is: `let ref x = y`; what
            the pattern takes it copies */
@@ -53,12 +58,16 @@ void FunctionLowering::lower_let(const Statement &s)
             match_all(s.pattern, t, at.address);
             take(s.pattern, t, at.address, at.owned);
         }
-        end_scope(first);
+        if (ends)
+            end_scope(first);
     }
     /* (those that live longer are the block's now) */
-    for (size_t i = first; i < scheduled.size(); i++)
+    for (size_t i = first; i < scheduled.size() && ends; i++)
         scheduled[i].is_extended = false;
+    const size_t bound = scheduled.size();
     own_bindings(s.pattern);
+    for (size_t i = bound; i < scheduled.size() && !ends; i++)
+        scheduled[i].is_extended = true;
 }
 
 Value FunctionLowering::evaluate_block(const Block *block, Value into)
@@ -76,13 +85,14 @@ Value FunctionLowering::evaluate_block(const Block *block, Value into)
             break;
         if (s.pattern) {
             const size_t from = scheduled.size();
-            lower_let(s);
+            lower_let(s, block->is_extended);
             for (size_t i = from; i < scheduled.size() && s.is_super; i++) {
                 scheduled[i].outlives = 1;
                 /* (its own block and the loop it is) */
                 if (block->is_labeled)
                     scheduled[i].outlives = 2;
-                scheduled[i].is_extended = block->is_extended;
+                scheduled[i].is_extended =
+                    scheduled[i].is_extended && block->is_extended;
             }
             continue;
         }
@@ -99,16 +109,17 @@ Value FunctionLowering::evaluate_block(const Block *block, Value into)
     size_t last = scheduled.size();
     /* (until 2024 the tail's temporaries are the statement's around the
        block) */
-    const bool ends_first = block->scope->edition >= 2024;
+    const bool ends_first = block->ends_tail;
     if (!ends_first)
         scope = outer_scope;
     if (block->tail)
         made = evaluate(block->tail, into);
     scope = outer_scope;
-    leave_block(outer, last);
     if (ends_first) {
+        leave_block(outer, last);
         end_scope(outer);
     } else {
+        leave_block(outer, last);
         drop_scheduled(outer, last);
         for (size_t i = last; i < scheduled.size(); i++)
             scheduled[outer + i - last] = scheduled[i];
@@ -182,19 +193,21 @@ Value FunctionLowering::evaluate_if(Expression *e, Value into)
     Type *t = e->type;
     if (!into.id && form_of(t) != Form::Nothing)
         into = slot_of(t);
+    const Branches branches = begin_branches(*e);
     const size_t first = scheduled.size();
     const uint32_t outer = open_scope();
     condition(e->left, yes, no);
     b.place(yes);
     store(t, into, evaluate(e->third, into));
-    end_branch(first, e->at);
+    end_branch(first);
     b.branch(end);
     b.place(no);
     if (e->right)
         store(t, into, evaluate(e->right, into));
-    end_branch(first, e->at);
+    end_branch(first);
     scope = outer;
     b.place(end);
+    end_branches(branches);
     if (t->is(Type::Kind::Never)) {
         b.trap();
         return {};
@@ -340,6 +353,7 @@ Value FunctionLowering::evaluate_match(Expression *e, Value into)
     if (!into.id && form_of(t) != Form::Nothing)
         into = slot_of(t);
     Label end = b.label();
+    const Branches branches = begin_branches(*e);
     const size_t first = scheduled.size();
     const uint32_t outer = open_scope();
     for (const Arm &arm : e->arms) {
@@ -352,7 +366,7 @@ Value FunctionLowering::evaluate_match(Expression *e, Value into)
         }
         own_bindings(arm.pattern);
         store(t, into, evaluate(arm.body, into));
-        end_branch(first, arm.body->at);
+        end_branch(first);
         b.branch(end);
         b.place(next);
     }
@@ -360,6 +374,7 @@ Value FunctionLowering::evaluate_match(Expression *e, Value into)
     /* (some arm matches: checked) */
     b.trap();
     b.place(end);
+    end_branches(branches);
     if (t->is(Type::Kind::Never)) {
         b.trap();
         return {};

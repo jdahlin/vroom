@@ -407,6 +407,9 @@ class TypeTable
     bool contains(Type *t, const Type *variable);
     void write(OwnedArray<char> &out, const char *text);
     void write_list(List<Type *> list, OwnedArray<char> &out);
+    List<Type *> without_defaults(const Type &t);
+    void write_lifetimes(uint32_t count, OwnedArray<char> &out);
+    void write_function(const Function &f, OwnedArray<char> &out);
     void write_module(const Module *m, OwnedArray<char> &out);
     void write_closure(const Type &t, OwnedArray<char> &out);
 

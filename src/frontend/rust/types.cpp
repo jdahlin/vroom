@@ -475,11 +475,26 @@ bool TypeTable::unify(Type *a, Type *b)
             fits = b->is_integral();
         else if (a->unknown == Type::Unknown::Float)
             fits = b->is_number() && !b->is_integral();
+        if (!fits && b->is(Type::Kind::Opaque))
+            if (Type *found = program.revealed_alias(b))
+                return unify(a, found);
         if (fits)
             bind(a, b);
         return fits;
     }
-    if (!a->has_unknown && !b->has_unknown)
+    if (a->is(Type::Kind::Opaque) != b->is(Type::Kind::Opaque) ||
+        (a->is(Type::Kind::Opaque) && a->function != b->function)) {
+        if (Type *found = program.revealed_alias(a))
+            return unify(found, b);
+        if (Type *found = program.revealed_alias(b))
+            return unify(a, found);
+    }
+    /* (an alias's opaque type may be in them) */
+    if (!a->has_unknown && !b->has_unknown &&
+        (!a->has_parameter || !b->has_parameter || !program.has_aliases()))
+        return false;
+    if (a->parameter != b->parameter || a->closure != b->closure ||
+        (a->is(Type::Kind::Opaque) && a->length != b->length))
         return false;
     if (a->kind != b->kind || a->adt != b->adt || a->function != b->function ||
         a->trait != b->trait || a->is_mutable != b->is_mutable ||
@@ -517,6 +532,37 @@ void TypeTable::write_list(List<Type *> list, OwnedArray<char> &out)
     }
 }
 
+/* '_, '_: which they are is not known */
+void TypeTable::write_lifetimes(uint32_t count, OwnedArray<char> &out)
+{
+    for (uint32_t i = 0; i < count; i++) {
+        if (i)
+            write(out, ", ");
+        write(out, "'_");
+    }
+}
+
+/* the arguments of a type's path, but for the last ones that are its generics'
+   own defaults: Vec<A>, not Vec<A, Global> */
+List<Type *> TypeTable::without_defaults(const Type &t)
+{
+    List<Type *> given = t.arguments;
+    while (t.adt && !given.empty()) {
+        const uint32_t last = given.count - 1;
+        const Generic &g = t.adt->generics[last];
+        if (!g.standard || g.constant)
+            break;
+        Environment before{.arguments = {.items = given.items, .count = last},
+                           .module = t.adt->module};
+        static_cast<List<Generic> &>(before.inner) = {
+            .items = t.adt->generics.items, .count = last};
+        if (known(program.convert(*g.standard, before)) != known(given[last]))
+            break;
+        given.count = last;
+    }
+    return given;
+}
+
 void TypeTable::spell(const TraitRef &t, OwnedArray<char> &out)
 {
     OwnedArray<Type *> given;
@@ -543,14 +589,50 @@ void TypeTable::spell_paths(Type *t, OwnedArray<char> &out)
     writes_paths = false;
 }
 
+/* a function that has items in its body, a::A<_>::f */
+void TypeTable::write_function(const Function &f, OwnedArray<char> &out)
+{
+    if (!f.impl) {
+        write_module(f.module, out);
+        if (f.trait) {
+            write(out, f.trait->name);
+            write(out, "::");
+        }
+        write(out, f.name);
+        return;
+    }
+    OwnedArray<Type *> open;
+    for (uint32_t i = 0; i < f.impl->generics.count; i++)
+        open.append(unknown());
+    Type *self = program.convert(
+        *f.impl->self_type,
+        {.inner = f.impl->generics,
+         .arguments = {.items = open.data(), .count = open.size()},
+         .module = f.impl->module});
+    if (f.impl->trait) {
+        out.append('<');
+        spell(self, out);
+        write(out, " as ");
+        write_module(f.impl->trait->module, out);
+        write(out, f.impl->trait->name);
+        out.append('>');
+    } else {
+        spell(self, out);
+    }
+    write(out, "::");
+    write(out, f.name);
+}
+
 /* a::b:: */
 void TypeTable::write_module(const Module *m, OwnedArray<char> &out)
 {
     if (!writes_paths)
         return;
-    while (m->is_block)
+    while (m->is_block && !m->function)
         m = m->parent;
-    if (m->parent) {
+    if (m->function) {
+        write_function(*m->function, out);
+    } else if (m->parent) {
         write_module(m->parent, out);
         write(out, m->name);
     } else {
@@ -678,9 +760,16 @@ void TypeTable::spell(Type *t, OwnedArray<char> &out)
         }
         for (int i = 0; i < unit.length_of(name); i++)
             out.append(unit.text_of(name)[i]);
-        if (!t->arguments.empty()) {
+        uint32_t lifetimes = 0;
+        if (writes_paths && t->adt)
+            lifetimes = t->adt->generics.lifetimes;
+        const List<Type *> given = without_defaults(*t);
+        if (!given.empty() || lifetimes) {
             out.append('<');
-            write_list(t->arguments, out);
+            write_lifetimes(lifetimes, out);
+            if (lifetimes && !given.empty())
+                write(out, ", ");
+            write_list(given, out);
             out.append('>');
         }
         return;
@@ -722,19 +811,34 @@ void TypeTable::spell(Type *t, OwnedArray<char> &out)
         write_module(t->trait->module, out);
         write(out, t->trait->name);
         const uint32_t given = t->trait->generics.count;
+        if (t->trait->marker == Marker::Callable && t->arguments.count == 2 &&
+            known(t->arguments[0])->is(Type::Kind::Tuple)) {
+            out.append('(');
+            write_list(known(t->arguments[0])->arguments, out);
+            out.append(')');
+            if (known(t->arguments[1])->is_unit())
+                return;
+            write(out, " -> ");
+            spell(t->arguments[1], out);
+            return;
+        }
         const List<ObjectType> names = program.object_types(*t->trait);
+        uint32_t lifetimes = 0;
+        if (writes_paths)
+            lifetimes = t->trait->generics.lifetimes;
+        if (lifetimes || !t->arguments.empty())
+            out.append('<');
+        write_lifetimes(lifetimes, out);
         for (uint32_t i = 0; i < t->arguments.count; i++) {
-            if (i)
+            if (i || lifetimes)
                 write(out, ", ");
-            else
-                out.append('<');
             if (i >= given) {
                 write(out, names[i - given].name);
                 write(out, " = ");
             }
             spell(t->arguments[i], out);
         }
-        if (!t->arguments.empty())
+        if (lifetimes || !t->arguments.empty())
             out.append('>');
         return;
     }
