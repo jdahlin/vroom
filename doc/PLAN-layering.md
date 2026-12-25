@@ -1,6 +1,6 @@
 # Modules in layers
 
-Steps LY0-LY8; LY0-LY2 are done.  Update a step's status in the last section when it
+Steps LY0-LY8; LY0-LY2 are done, and LY7 but for two moves.  Update a step's status in the last section when it
 changes.
 
 Goal: every module depends only on modules below it, a module's internals are
@@ -76,7 +76,16 @@ two differ.
 | `as` | `as/`, `arch/*/as/`, `apple-dialect-translate.cpp` | obj, a64-encoder |
 | `c` | `frontend/c/`, `include/frontend/ast.h` | lex, frontend-tables, pp |
 | `codegen` | `codegen/`, `arch/*/codegen/`, `arch/*/vir/` | vir, obj, frontend-tables, a64-encoder, pp, as, c |
-| `cplusplus` | `frontend/cplusplus/` | vir, lex, obj, frontend-tables, pp, c, codegen |
+| `cplusplus-headers` | `include/frontend/cplusplus/`, `cplusplus-internal.h` | lex, frontend-tables, pp, c |
+| `cplusplus-lexer` | `lexer/` | those of `cplusplus-headers`, and it: so every row below |
+| `cplusplus-parser` | `parser/`, `intro/`, `ext/`, `pragmas/`, `diff/` | the lexer |
+| `sema2/syntax` | `sema2/syntax/` | |
+| `sema2/model` | `sema2/model/` | |
+| `sema2/storage` | `sema2/storage/` | model |
+| `sema2/context` | `sema2/context/`, `sema2/diagnostic-sink.h` | syntax, model, storage |
+| `sema2/rules` | `sema2/rules/` | syntax, model, context |
+| `sema2/lower` | `sema2/lower/` | model, storage, context; vir, obj, codegen |
+| `cplusplus` | `driver/`, `dump/`, `sema2.cpp` | all above |
 | `rust` | `frontend/rust/` | vir, lex, frontend-tables, pp, c, codegen |
 | `driver` | `driver/` | all above |
 | `programs` | `bin/` | all |
@@ -115,8 +124,10 @@ Done.
 
 **LY3. The declaration cache** to `frontend/c/`.  `sources.cmake` already takes it
 out of the driver's sources by hand, and that exception goes.  Outside C only
-`v++` uses it, for `declaration_cache_statistics_format`.  With it, `owned.h` from
-`include/frontend/cplusplus/`, which the Rust front end uses too, to `common/`.
+`v++` uses it, for `declaration_cache_statistics_format`.  With it, Rust's
+arrays: it takes `OwnedArray` from the C++ front end's `owned.h`, which cannot move to
+`common/` (it uses `port/`); `common/vector.h` has what Rust needs, as `hash-table.h`
+does for its tables.
 
 **LY4. C no longer calls code generation.**
 - `translation_unit_run` takes the generator as a function argument, passed by
@@ -146,32 +157,18 @@ interface (file, line, macro backtrace: the 8 `pp` functions it calls) in place 
 The rewrite of C's walker (above) deletes most of these readers: do this only if
 that is far off.
 
-**LY7. The modules inside `cplusplus`.**  Waits for pull requests 1656, which deletes the
-old analysis, and 1662, which works on `sema2/rules/`; then the table lists them in place of
-the one row, each using only those above it:
+**LY7. The modules inside `cplusplus`.**  The table lists them (above); they share
+their headers, so only the direction is checked between them.  This took over the
+include rules of `cxx-layering`, whose other rule is `vtest --check
+cxx-record-writers`.  The nine tables (`.inc`) that the public headers took from
+`parser/`, `lexer/`, `intro/` and `diff/` are in `include/frontend/cplusplus/`.
+Done but for:
+1. Splitting `rules`: class, template and declaration rules call each other in a
+   circle.  Under way in pull request 1662 and what follows it, not here.
+2. Mangling (5,000 lines) out of `lower`.  It needs the model and the context, and
+   the vtable layout and linkage, which are `lower`'s: those two go below it.
 
-| Module | What it is | State (the owner's measure, as after 1656) |
-|---|---|---|
-| `lexer` | | 5,400 lines, almost clean |
-| `parser` | with `intro/`, `ext/`, `pragmas/` | 19,600, almost clean |
-| `sema2/syntax` | typed views of the syntax tree | 4,100, clean |
-| `sema2/model` | types, classes, declarations | 6,900, clean |
-| `sema2/storage` | the data behind the model | 8,400, clean |
-| `sema2/context` | lookup, constant evaluation | 28,700, clean |
-| `sema2/rules` | the language's rules | 103,100, clean from outside, too big inside |
-| `mangling` | in `lower` today | 5,000 |
-| `sema2/lower` | C++ to VIR | 26,100, clean |
-| `driver`, `dump` | | 2,300 |
-
-`vtest --check cxx-layering` holds sema2's part of this today.  The work, by value:
-1. Split `rules`: class, template and declaration rules call each other in a
-   circle.  Under way in 1662 and what follows it, not here.
-2. Move mangling out of `lower`.  It needs the model and the context, and the
-   vtable layout and linkage, which are `lower`'s: those two go below it.
-3. The two tables `lexer` and `parser` share, each in the other's directory.
-
-2 and 3 are one small pull request.  `model`, `storage` and `context` stay as they are.
-(This step was to split `sema.h`; that goes with the old analysis.)
+`syntax`, `model`, `storage` and `context` stay as they are.
 
 **LY8. `common` without `port`.**  15 includes and 3 uses of stdio, of three kinds:
 - I/O, which moves to `port/`: `response-files` (reads files), the file writer in
@@ -188,7 +185,7 @@ start-up is one way.  The identifier table and the text buffer are hot: measure
 before and after.
 
 Order: LY1-LY3 in any order, then LY4.  LY5-LY8 are
-independent of each other; LY7 waits for 1656 and 1662.
+independent of each other.
 
 ## C++20 modules afterwards
 
@@ -222,3 +219,6 @@ lines left in the baseline.
 
 LY2 done 2026-12-25: `codegen` includes nothing of the driver's.  Five files took
 `common/literal.h` through `driver.h` and now include it.  34 lines left.
+
+LY7's table done 2026-12-25, on top of pull request 1654, with no new line in the
+baseline: 34, of which `buffer.h`'s use of `port/` is `file.h` where it was `fd.h`.

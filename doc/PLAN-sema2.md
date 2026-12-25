@@ -20,9 +20,9 @@ not analyse X yet [label]").
 ## Scope: C++20, measured on clang's tests
 
 sema2 follows C++20 (n4861).  An older `-std=` is analysed by the same rules,
-except where `diff/language-features.inc` says that an edition lacks or still
+except where `language-features.inc` says that an edition lacks or still
 has a feature.  What a later edition adds is a rule asked for by
-its row of `diff/language-features.inc` (`context.has(LanguageFeature::X)`),
+its row of `language-features.inc` (`context.has(LanguageFeature::X)`),
 so C++20 refuses it as clang does; today: `auto(x)`, explicit object
 parameters and `operator[]` of any number of arguments (C++23), what libc++
 and libc++abi need in V8's C++26 build.  Not yet: an explicit object
@@ -55,7 +55,7 @@ n4861 (`work/spec/cxx-spec/`) and follow its words; an extension is
 `[ext:NAME]`, never mixed into a standard rule.
 
 sema2's directories are layers, each including only those below it;
-`vtest --check cxx-layering` (CI) fails on an include across them, a
+`vtest --check layering` (CI) fails on an include across them, a
 relative one or one from the include root:
 
 | Directory | Includes none of | Because |
@@ -274,7 +274,7 @@ each decision an owner"): the entity, whose handle's mutations take
 it through `mutable_record(context)`, or an operation with state or an
 algorithm of its own: `Specializations` (a specialization's key, state
 and explicit policy, over storage's `SpecializationKeys`), `ClassLayout`
-(one class's placement, empty subobjects included), `Substitution`.  `vtest --check cxx-layering` holds each of
+(one class's placement, empty subobjects included), `Substitution`.  `vtest --check cxx-record-writers` holds each of
 their fields to the owner's file.
 
 ## Scoped state

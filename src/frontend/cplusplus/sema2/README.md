@@ -1,7 +1,7 @@
 # sema2: the C++ semantic rules, rewritten
 
 The C++ semantic analysis and its lowering to VIR; the design is
-`doc/PLAN-sema2.md`.  `vtest --check cxx-layering` keeps the layers apart.
+`doc/PLAN-sema2.md`.  `vtest --check layering` keeps the layers apart.
 
 See the [sema style guide](../../../../doc/STYLE-sema.md) for writing and
 reviewing rules, model changes and measurements.

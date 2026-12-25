@@ -7,7 +7,7 @@
  *
  *   above      an #include of a module that this one may not use
  *   internal   an #include of another module's own header: one outside src/include/, or in
- *              `internal_headers`
+ *              `internal_headers`; the C++ front end's modules share theirs
  *   io         I/O in common/: a stdio stream or a header of the system's I/O (port/ does it)
  *
  * What is there today is src/scripts/layering.baseline, one "KIND FILE WHAT" per line, and it
@@ -41,6 +41,16 @@ enum class Module : uint8_t {
     Assembler,
     C,
     Codegen,
+    /* the C++ front end's, CplusplusHeaders to Cplusplus */
+    CplusplusHeaders,
+    CplusplusLexer,
+    CplusplusParser,
+    Sema2Syntax,
+    Sema2Model,
+    Sema2Storage,
+    Sema2Context,
+    Sema2Rules,
+    Sema2Lower,
     Cplusplus,
     Rust,
     Driver,
@@ -66,6 +76,11 @@ struct ModuleRow {
 
 /* every module may use these two and the facts below them */
 constexpr uint32_t base = set(Module::Facts, Module::Common, Module::Port);
+
+/* what the C++ front end's modules are written with */
+constexpr uint32_t cplusplus_base =
+    base | set(Module::Lex, Module::FrontendTables, Module::Preprocessor,
+               Module::C, Module::CplusplusHeaders);
 
 constexpr std::array<ModuleRow, module_count> modules = {{
     {.module = Module::Facts, .name = "facts", .uses = 0},
@@ -96,11 +111,46 @@ constexpr std::array<ModuleRow, module_count> modules = {{
      .uses = base | set(Module::Vir, Module::Object, Module::FrontendTables,
                         Module::A64Encoder, Module::Preprocessor,
                         Module::Assembler, Module::C)},
+    {.module = Module::CplusplusHeaders,
+     .name = "cplusplus-headers",
+     .uses = base | set(Module::Lex, Module::FrontendTables,
+                        Module::Preprocessor, Module::C)},
+    {.module = Module::CplusplusLexer,
+     .name = "cplusplus-lexer",
+     .uses = cplusplus_base},
+    {.module = Module::CplusplusParser,
+     .name = "cplusplus-parser",
+     .uses = cplusplus_base | set(Module::CplusplusLexer)},
+    {.module = Module::Sema2Syntax,
+     .name = "sema2/syntax",
+     .uses = cplusplus_base},
+    /* a handle's header names no record: not storage */
+    {.module = Module::Sema2Model,
+     .name = "sema2/model",
+     .uses = cplusplus_base},
+    {.module = Module::Sema2Storage,
+     .name = "sema2/storage",
+     .uses = cplusplus_base | set(Module::Sema2Model)},
+    {.module = Module::Sema2Context,
+     .name = "sema2/context",
+     .uses = cplusplus_base | set(Module::Sema2Syntax, Module::Sema2Model,
+                                  Module::Sema2Storage)},
+    /* a rule sees the context and the model, never storage */
+    {.module = Module::Sema2Rules,
+     .name = "sema2/rules",
+     .uses = cplusplus_base | set(Module::Sema2Syntax, Module::Sema2Model,
+                                  Module::Sema2Context)},
+    /* lowering reads the model, not the syntax; it and the rules know nothing of each other:
+       sema2.cpp joins them */
+    {.module = Module::Sema2Lower,
+     .name = "sema2/lower",
+     .uses = cplusplus_base | set(Module::Vir, Module::Object, Module::Codegen,
+                                  Module::Sema2Model, Module::Sema2Storage,
+                                  Module::Sema2Context)},
+    /* the driver, the dumps and sema2.cpp */
     {.module = Module::Cplusplus,
      .name = "cplusplus",
-     .uses = base | set(Module::Vir, Module::Lex, Module::Object,
-                        Module::FrontendTables, Module::Preprocessor, Module::C,
-                        Module::Codegen)},
+     .uses = bit(Module::Cplusplus) - 1},
     {.module = Module::Rust,
      .name = "rust",
      .uses = base | set(Module::Vir, Module::Lex, Module::FrontendTables,
@@ -206,8 +256,36 @@ constexpr auto places = std::to_array<Place>({
     {.start = "src/arch/a64/vir/", .module = Module::Codegen},
     {.start = "src/arch/x64/vir/", .module = Module::Codegen},
 
+    {.start = "src/include/frontend/cplusplus/",
+     .module = Module::CplusplusHeaders},
+    {.start = "src/frontend/cplusplus/cplusplus-internal.h",
+     .module = Module::CplusplusHeaders},
+    {.start = "src/frontend/cplusplus/lexer/",
+     .module = Module::CplusplusLexer},
+    {.start = "src/frontend/cplusplus/parser/",
+     .module = Module::CplusplusParser},
+    {.start = "src/frontend/cplusplus/diff/",
+     .module = Module::CplusplusParser},
+    {.start = "src/frontend/cplusplus/ext/", .module = Module::CplusplusParser},
+    {.start = "src/frontend/cplusplus/intro/",
+     .module = Module::CplusplusParser},
+    {.start = "src/frontend/cplusplus/pragmas/",
+     .module = Module::CplusplusParser},
+    {.start = "src/frontend/cplusplus/sema2/syntax/",
+     .module = Module::Sema2Syntax},
+    {.start = "src/frontend/cplusplus/sema2/model/",
+     .module = Module::Sema2Model},
+    {.start = "src/frontend/cplusplus/sema2/storage/",
+     .module = Module::Sema2Storage},
+    {.start = "src/frontend/cplusplus/sema2/context/",
+     .module = Module::Sema2Context},
+    {.start = "src/frontend/cplusplus/sema2/diagnostic-sink.h",
+     .module = Module::Sema2Context},
+    {.start = "src/frontend/cplusplus/sema2/rules/",
+     .module = Module::Sema2Rules},
+    {.start = "src/frontend/cplusplus/sema2/lower/",
+     .module = Module::Sema2Lower},
     {.start = "src/frontend/cplusplus/", .module = Module::Cplusplus},
-    {.start = "src/include/frontend/cplusplus/", .module = Module::Cplusplus},
 
     {.start = "src/frontend/rust/", .module = Module::Rust},
     {.start = "src/include/frontend/rust/", .module = Module::Rust},
@@ -252,6 +330,11 @@ Module module_of(const char *path)
         }
     }
     return found;
+}
+
+bool in_cplusplus(Module m)
+{
+    return m >= Module::CplusplusHeaders && m <= Module::Cplusplus;
 }
 
 const ModuleRow &row_of(Module m)
@@ -381,6 +464,8 @@ struct Scan {
                     row_of(from).name, row_of(to).name, target));
             return;
         }
+        if (in_cplusplus(from) && in_cplusplus(to))
+            return;
         bool internal = !starts_with(target, "src/include/");
         for (const char *header : internal_headers)
             internal = internal || !strcmp(target, header);

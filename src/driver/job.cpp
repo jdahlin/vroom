@@ -568,7 +568,7 @@ static void job_compile(driver::Job *job, pp::Context *p,
             }
         }
         port::compile_nanoseconds += driver::clock_nanoseconds() - t1;
-        port::phase_add(port::PhaseCompile, v1);
+        port::phase_add(port::Phase::Compile, v1);
         driver::tokens_taken += pp::token_count(p);
         driver::tokens_skipped += pp::skipped_token_count(p);
     }

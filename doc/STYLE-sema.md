@@ -340,7 +340,8 @@ Choose checks that exercise the change. From the repository root with the
 built tools on PATH, typical checks are
 
 ```sh
-vtest --check cxx-layering
+vtest --check layering --check
+vtest --check cxx-record-writers
 vtest --check std-headers
 sema2-model-test
 vtest diag -k sema2

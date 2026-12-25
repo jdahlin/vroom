@@ -59,11 +59,12 @@ static char *literal_argument(const char *text)
 }
 
 struct VppJob {
-    char **argv;
-    int argc;
-    int status;
-    double milliseconds;
-    port::Perf total_counters, phase_counters[port::PhaseCount];
+    char **argv = nullptr;
+    int argc = 0;
+    int status = 0;
+    double milliseconds = 0;
+    port::Perf total_counters{};
+    port::PhaseCounters phase_counters;
 };
 
 static VppJob *vxx_jobs;
@@ -80,20 +81,21 @@ static void vxx_job_run(void *arg, size_t k)
     driver::Environment e = {.cwd = vxx_batch_directory,
                              .outfd = vxx_null_fd,
                              .errfd = vxx_batch_err ? 2 : vxx_null_fd};
-    port::Perf v0, ph0[port::PhaseCount];
+    port::Perf v0;
+    port::PhaseCounters ph0;
     double t0 = 0.0;
 
     (void)arg;
-    memcpy(ph0, port::phase_counters.data(),
-           sizeof(ph0)); /* (per thread: the job's own work is the delta) */
+    /* (per thread: the job's own work is the delta) */
+    ph0 = port::phase_counters;
     t0 = port::clock_seconds();
     v0 = port::performance_now();
     j->status = driver::job_run(j->argc, j->argv, &e);
     j->total_counters = port::performance_subtract(port::performance_now(), v0);
     j->milliseconds = (port::clock_seconds() - t0) * 1e3;
-    for (int i = 0; i < port::PhaseCount; i++)
-        j->phase_counters[i] =
-            port::performance_subtract(port::phase_counters[i], ph0[i]);
+    for (size_t i = 0; i < ph0.of.size(); i++)
+        j->phase_counters.of[i] =
+            port::performance_subtract(port::phase_counters.of[i], ph0.of[i]);
 }
 
 /* every job once, nthr at a time: the TUs on the shared pool (port/task.cpp),
@@ -112,8 +114,8 @@ static int vxx_batch_run(const char *file, int nthr, const char *statsf)
     port::FileStat st;
     char *s = nullptr, *e = nullptr;
     double t0 = 0.0, wall = 0.0, sum = 0;
-    port::Perf tot = {.ins = 0, .cyc = 0},
-               ph[port::PhaseCount] = {{.ins = 0, .cyc = 0}};
+    port::Perf tot = {.ins = 0, .cyc = 0};
+    port::PhaseCounters ph;
     int bad = 0;
 
     if (fd < 0 || port::file_stat(fd, &st)) {
@@ -170,9 +172,9 @@ static int vxx_batch_run(const char *file, int nthr, const char *statsf)
         sum += vxx_jobs[i].milliseconds;
         tot.ins += vxx_jobs[i].total_counters.ins;
         tot.cyc += vxx_jobs[i].total_counters.cyc;
-        for (int k = 0; k < port::PhaseCount; k++) {
-            ph[k].ins += vxx_jobs[i].phase_counters[k].ins;
-            ph[k].cyc += vxx_jobs[i].phase_counters[k].cyc;
+        for (size_t k = 0; k < ph.of.size(); k++) {
+            ph.of[k].ins += vxx_jobs[i].phase_counters.of[k].ins;
+            ph.of[k].cyc += vxx_jobs[i].phase_counters.of[k].cyc;
         }
         if (vxx_jobs[i].status) {
             if (bad++ < 10)
@@ -211,10 +213,10 @@ static int vxx_batch_run(const char *file, int nthr, const char *statsf)
                "%llu, obj %llu instructions; emit %llu cycles\n",
                static_cast<unsigned long long>(tot.ins),
                static_cast<unsigned long long>(tot.cyc),
-               static_cast<unsigned long long>(ph[port::PhaseCompile].ins),
-               static_cast<unsigned long long>(ph[port::PhaseEmit].ins),
-               static_cast<unsigned long long>(ph[port::PhaseObject].ins),
-               static_cast<unsigned long long>(ph[port::PhaseEmit].cyc));
+               static_cast<unsigned long long>(ph[port::Phase::Compile].ins),
+               static_cast<unsigned long long>(ph[port::Phase::Emit].ins),
+               static_cast<unsigned long long>(ph[port::Phase::Object].ins),
+               static_cast<unsigned long long>(ph[port::Phase::Emit].cyc));
         if (driver::object_bytes)
             printf("-c: cc_run %.0f ms (codegen+as %.0f ms), finish+write %.0f "
                    "ms, %.1f MB objects\n",
@@ -225,7 +227,7 @@ static int vxx_batch_run(const char *file, int nthr, const char *statsf)
             printf("-c: %.1f M tokens to the parser, %.1f M skipped by the "
                    "decl cache; %.0f instructions per token\n",
                    driver::tokens_taken / 1e6, driver::tokens_skipped / 1e6,
-                   static_cast<double>(ph[port::PhaseCompile].ins) /
+                   static_cast<double>(ph[port::Phase::Compile].ins) /
                        static_cast<double>(driver::tokens_taken));
     }
     if (statsf) {
@@ -250,11 +252,11 @@ static int vxx_batch_run(const char *file, int nthr, const char *statsf)
                     static_cast<unsigned long long>(j->total_counters.ins),
                     static_cast<unsigned long long>(j->total_counters.cyc),
                     static_cast<unsigned long long>(
-                        j->phase_counters[port::PhaseCompile].ins),
+                        j->phase_counters[port::Phase::Compile].ins),
                     static_cast<unsigned long long>(
-                        j->phase_counters[port::PhaseEmit].ins),
+                        j->phase_counters[port::Phase::Emit].ins),
                     static_cast<unsigned long long>(
-                        j->phase_counters[port::PhaseObject].ins),
+                        j->phase_counters[port::Phase::Object].ins),
                     mf);
         }
         fclose(f);

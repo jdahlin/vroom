@@ -7,6 +7,8 @@
 
 #include <array>
 #include <atomic>
+#include <stddef.h>
+#include <stdint.h>
 #include "port/performance-counters.h"
 
 namespace port
@@ -14,7 +16,16 @@ namespace port
 
 /* the front end and code generation; code generation and the assembler alone;
    finishing and writing the object */
-enum Phase { PhaseCompile, PhaseEmit, PhaseObject, PhaseCount };
+enum class Phase : uint8_t { Compile, Emit, Object };
+
+/* instructions and cycles by phase */
+struct PhaseCounters {
+    std::array<Perf, 3> of{};
+    Perf &operator[](Phase phase)
+    {
+        return of[static_cast<size_t>(phase)];
+    }
+};
 
 /* nanoseconds, over the jobs of every thread */
 extern std::atomic<unsigned long long> compile_nanoseconds, emit_nanoseconds,
@@ -22,7 +33,7 @@ extern std::atomic<unsigned long long> compile_nanoseconds, emit_nanoseconds,
 
 /* instructions and cycles of the jobs this thread ran, by phase; an emit
    worker's are not counted */
-extern thread_local std::array<Perf, PhaseCount> phase_counters;
+extern thread_local PhaseCounters phase_counters;
 
 /* adds what this thread did since START to PHASE */
 static inline void phase_add(Phase phase, Perf start)

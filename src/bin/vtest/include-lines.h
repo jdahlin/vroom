@@ -1,6 +1,5 @@
 /*
- * The #include lines of a source file, as text: what the layering checks scan
- * (check-layering.cpp, check-modules.cpp).
+ * The #include lines of a source file, as text: what vtest --check layering scans.
  */
 #ifndef VCC_BIN_VTEST_INCLUDE_LINES_H
 #define VCC_BIN_VTEST_INCLUDE_LINES_H

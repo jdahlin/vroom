@@ -1068,7 +1068,7 @@ int run_refs(Context &c)
     /* the extensions */
     common::vector<ExtName> extensions;
     char *ext_index_path =
-        c.path("src/frontend/cplusplus/parser/ext/extensions.inc");
+        c.path("src/include/frontend/cplusplus/extensions.inc");
     text = vtest_suite::file_text(ext_index_path, &length);
     if (text)
         extension_index(text, &extensions);
@@ -1092,7 +1092,7 @@ int run_refs(Context &c)
                 if (!strcmp(extensions[k].name, r.extension))
                     vendor = extensions[k].vendor;
             if (!vendor) {
-                c.print("%s: %s is no extension of ext/extensions.inc", where,
+                c.print("%s: %s is no extension of extensions.inc", where,
                         r.extension);
                 errors++;
                 continue;
@@ -1366,7 +1366,7 @@ int run_refs(Context &c)
                     known = known || !strcmp(extensions[k].name, name);
                 if (!known) {
                     c.print(
-                        "%s:%d: [ext:%s] is no extension of ext/extensions.inc",
+                        "%s:%d: [ext:%s] is no extension of extensions.inc",
                         rel, el.at(static_cast<size_t>(m - content)), name);
                     errors++;
                 }

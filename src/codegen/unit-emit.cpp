@@ -1304,7 +1304,7 @@ int codegen_unit_emit(cc::Context *c, const cc::Options *o)
     port::job_region_pool_give(&mfpool, mfr);
     port::emit_nanoseconds +=
         static_cast<unsigned long long>((port::clock_seconds() - t0) * 1e9);
-    port::phase_add(port::PhaseEmit, v0);
+    port::phase_add(port::Phase::Emit, v0);
     return err;
 }
 } // namespace codegen

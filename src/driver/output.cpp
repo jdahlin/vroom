@@ -204,7 +204,7 @@ VPRIV int object_write(const char *cwd, const char *out, int outfd, int errfd,
         }
     }
     port::object_nanoseconds += driver::clock_nanoseconds() - t0;
-    port::phase_add(port::PhaseObject, v0);
+    port::phase_add(port::Phase::Object, v0);
     driver::object_bytes += n;
     return r;
 }
