@@ -126,6 +126,16 @@ enum class ThreadModel : uint8_t {
     LocalExec,
 };
 
+/* [cpp.pragma] #pragma vtordisp(N): which virtual bases of a class have a
+   displacement for the time it is constructed (BaseClass::
+   construction_displacement): none that it adds, those whose virtual functions
+   it overrides, or all */
+enum class ConstructionDisplacement : uint8_t {
+    Overridden,
+    Never,
+    Always,
+};
+
 /* [ext:gnu_attributes]: what an attribute without a value asks of the code
    generator, or of the calls of a function: bits of
    SymbolAttributes::requests */
@@ -266,6 +276,11 @@ struct SymbolAttributes {
     /* #pragma pack(N) where a class is defined: the most a member is
        aligned to in bytes (0: no limit) */
     uint8_t alignment_limit = 0;
+    ConstructionDisplacement displacement =
+        ConstructionDisplacement::Overridden;
+    /* [ext:microsoft_declspec] empty_bases: a class's bases of no bytes lie at
+       its start */
+    bool empty_bases = false;
     /* [dcl.attr.nouniqueaddr]: a non-static data member's */
     bool no_unique_address = false;
     /* [ext:gnu_attributes] trivial_abi: a class's, passed by its bytes
@@ -376,6 +391,9 @@ struct SymbolAttributes {
         packed = packed || other.packed;
         if (other.alignment_limit)
             alignment_limit = other.alignment_limit;
+        if (other.displacement != ConstructionDisplacement::Overridden)
+            displacement = other.displacement;
+        empty_bases = empty_bases || other.empty_bases;
         no_unique_address = no_unique_address || other.no_unique_address;
         trivial_abi = trivial_abi || other.trivial_abi;
         coroutine_return_type =
@@ -394,7 +412,7 @@ struct SymbolAttributes {
         rest.type_visibility = SymbolVisibility::Unsaid;
         return rest;
     }
-    /* what it asks besides an alignment */
+    /* what it asks besides an alignment and a class's layout */
     SymbolAttributes without_alignment() const
     {
         SymbolAttributes rest = *this;
@@ -403,6 +421,8 @@ struct SymbolAttributes {
         rest.dependent_alignment = none_value;
         rest.packed = false;
         rest.alignment_limit = 0;
+        rest.displacement = ConstructionDisplacement::Overridden;
+        rest.empty_bases = false;
         rest.alias_alignment = 0;
         rest.dependent_of_alias = false;
         return rest;
@@ -410,7 +430,8 @@ struct SymbolAttributes {
     bool asks_alignment() const
     {
         return alignment || dependent_alignment || packed || alignment_limit ||
-               alias_alignment;
+               alias_alignment || empty_bases ||
+               displacement != ConstructionDisplacement::Overridden;
     }
     friend bool operator==(const SymbolAttributes &,
                            const SymbolAttributes &) = default;

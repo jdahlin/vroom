@@ -59,6 +59,18 @@ clang names the guard of `b` `?$TSS1@?1??g@@YAHXZ@4HA`, cl `?$TSS0@...`: clang n
 static local variable (`getStaticLocalNumber`), cl those that have a guard.  Linked together at
 `-O2`, where each unit has `g` inline, `b` is initialized twice.  v++ has clang's names.
 
+## 5. Microsoft's ABI: three class layouts that are not cl's
+
+Found 2026-12-25, clang 23.1.6 against cl 19.52, `--target=x86_64-pc-windows-msvc`: `#pragma pack` and a member whose class has
+a small `__declspec(align)`, `[[msvc::no_unique_address]]` in a class with bases, `__declspec(empty_bases)` with a vfptr base and
+a virtual one.  The table with each result is in SPEC-msvc-layout.md.  v++ has cl's.  The first:
+
+```c++
+struct __declspec(align(2)) S { int x; };
+#pragma pack(push, 2)
+struct T { char c; S s; };   // cl: size 6, align 2, s at 2; clang: 8, 4, 4
+```
+
 ## Related: warning analysis
 
 `vtest cxx-sema` also notes that clang 23's `-Wthread-safety` crashes on

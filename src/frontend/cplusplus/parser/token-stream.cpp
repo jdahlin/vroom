@@ -25,10 +25,10 @@ TokenStream::TokenStream(Preprocessor &pp) : pp(pp), files(pp.files)
 {
 }
 
-uint8_t TokenStream::layout_pragma_at(TokenIndex i)
+LayoutPragmas TokenStream::layout_pragma_at(TokenIndex i)
 {
     make_through(i);
-    uint8_t in_effect = 0;
+    LayoutPragmas in_effect;
     for (size_t k = 0; k < layout_change_at.size() && layout_change_at[k] <= i;
          k++)
         in_effect = layout_change_to[k];
@@ -212,7 +212,7 @@ void TokenStream::piece_spelling(TokenIndex i, size_t k, common::Buffer *out)
 void TokenStream::note_pragma_changes()
 {
     pp.diagnostics.stamp_mapping_events(tokens.size());
-    if (files.layout_pragma != layout_pragma_before) {
+    if (!(files.layout_pragma == layout_pragma_before)) {
         /* a layout pragma ran before this token */
         layout_pragma_before = files.layout_pragma;
         layout_change_at.append(TokenIndex{tokens.size()});

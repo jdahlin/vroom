@@ -71,12 +71,16 @@ Checked ClassRules::class_attributes(syntax::ClassSpecifier written,
                                      Optional<Template> pattern_of,
                                      SyntaxElement among)
 {
-    uint8_t limit = context.alignment_limit(written);
-    if (limit == SourceReader::other_layout_pragma)
+    LayoutPragmas pragmas = context.layout_pragmas(written);
+    if (pragmas.unknown)
         return context.not_yet(written, "cpp.pragma",
                                "a class in a region of a layout pragma other "
                                "than #pragma pack");
-    effects.symbol.alignment_limit = limit;
+    effects.symbol.alignment_limit = pragmas.alignment_limit;
+    if (pragmas.displacement == 0)
+        effects.symbol.displacement = ConstructionDisplacement::Never;
+    if (pragmas.displacement == 2)
+        effects.symbol.displacement = ConstructionDisplacement::Always;
     SyntaxElement name = written.class_head().identifier();
     if (!name)
         name = written.class_head().class_head_name();
@@ -248,39 +252,13 @@ Checked ClassRules::template_attributes(SyntaxElement at, Template of,
 }
 
 /* what ClassLayout does not place yet: a virtual table pointer of a packed
-   class ([ext:gnu_attributes]), Microsoft's layout under #pragma pack */
+   class ([ext:gnu_attributes]) */
 Checked ClassRules::close_layout(Context &context, Class defined)
 {
-    /* (each part's errors are its own) */
-    Failures failed;
-    SymbolAttributes of_class = defined.symbol_attributes();
-    if (of_class.alignment_limit && defined.is_polymorphic() &&
-        context.microsoft_layout())
-        return context.not_yet(defined.where(), "cpp.pragma",
-                               "a polymorphic class under #pragma pack");
-    if (of_class.packed && defined.is_polymorphic())
+    if (defined.symbol_attributes().packed && defined.is_polymorphic() &&
+        !context.microsoft_layout())
         return context.not_yet(defined.where(), "ext:gnu_attributes",
                                "a packed polymorphic class");
-    /* (laid out as the Itanium ABI says, whose bit-fields are others) */
-    bool other_layout =
-        context.microsoft_layout() && defined.has_virtual_bases();
-    if (other_layout && defined.first_unnamed_bit_field())
-        return context.not_yet(defined.where(), "class.bit",
-                               "a bit-field of Microsoft's layout in a class "
-                               "with virtual bases");
-    for (Declaration d : defined.members()) {
-        auto member = d.as_data_member();
-        if (!member)
-            continue;
-        if (other_layout && member->bit_width()) {
-            failed.add(context.not_yet(member->where(), "class.bit",
-                                       "a bit-field of Microsoft's layout in "
-                                       "a class with virtual bases"));
-            continue;
-        }
-    }
-    if (failed)
-        return failed.failed();
     return flexible_array_members(context, defined);
 }
 

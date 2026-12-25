@@ -41,7 +41,9 @@ Optional<Scalar> Lowering::scalar_of(Type type) const
        to a member function is no scalar: held_in_memory()), an int in the
        Microsoft ABI */
     if (auto pointer = type.as_member_pointer()) {
-        if (pointer->to_function())
+        /* (Microsoft's of a class with virtual bases, two ints, has no
+           layout yet) */
+        if (pointer->to_function() || !context.layout(type))
             return none_value;
         return data_member_scalar();
     }
@@ -2470,6 +2472,12 @@ Value Lowering::unextended(Expression e, FunctionBuilder &b)
         return common->value;
     /* (a pointer to member function's value is its object's address) */
     if (points_to_member_function(e.type()) && held_in_memory(e.type())) {
+        if (!context.layout(e.type())) {
+            refuse(e.where(), "expr.mptr.oper",
+                   "a pointer to member function of a class with virtual bases "
+                   "by Microsoft's ABI");
+            return no_value(e.type(), b);
+        }
         Value object = temporary(e.type(), b);
         member_function_pointer(e, object, b);
         return object;

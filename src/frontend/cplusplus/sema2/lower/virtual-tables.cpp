@@ -522,6 +522,11 @@ Symbol Lowering::complete_destructor(Class c)
     bool virtual_bases = c.has_virtual_bases();
     if (auto made = symbols_of(c).complete)
         return *made;
+    /* (??_D, made in each unit that uses it) */
+    if (itanium_alone(c.where(), "class.dtor",
+                      "the destructor of an object with virtual bases by "
+                      "Microsoft's ABI"))
+        return destructor_symbol(c, false);
     OwnedBuffer name;
     SymbolName mangler(context, name.get());
     if (declared)

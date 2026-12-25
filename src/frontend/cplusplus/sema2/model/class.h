@@ -57,6 +57,9 @@ struct LaidOutClass {
     uint32_t required_alignment = 1;
     bool ends_with_empty = false;
     bool leads_with_empty = false;
+    /* ... Class::has_leading_table_pointer, base_table_pointer */
+    bool leading_table_pointer = false;
+    uint32_t base_table_pointer = 0;
 };
 
 /* what the language says of a class once it is complete (ClassCompletion,
@@ -204,6 +207,13 @@ class Class : public Declaration
     uint32_t required_alignment() const;
     bool ends_with_empty() const;
     bool leads_with_empty() const;
+    /* [abi:class-types], Microsoft's: it begins with a virtual function table
+       pointer, its own or its primary base's, which a class derived from it
+       shares */
+    bool has_leading_table_pointer() const;
+    /* ... the offset of the pointer to its virtual base table, its own or
+       that of the first non-virtual base with one (it has virtual bases) */
+    uint32_t base_table_pointer() const;
     Optional<UnnamedBitFieldIndex> first_unnamed_bit_field() const;
     UnnamedBitField
     next_unnamed_bit_field(Optional<UnnamedBitFieldIndex> &cursor) const;
@@ -504,11 +514,16 @@ struct BaseClass {
        virtual_bases(), not here) */
     bool virtual_ = false;
     uint64_t offset = 0;
+    /* [abi:class-types], Microsoft's: of a class's virtual base: the four
+       bytes before it (vtordisp) are how far it is from where its virtual
+       functions expect it, while the object is constructed or destroyed */
+    bool construction_displacement = false;
     /* (its record: for the context's placement alone) */
     BaseIndex record;
     /* [abi:class-types]: its offset in the derived class, placed there
        (context/class.cpp) */
     void place(Context &context, uint64_t at) const;
+    void displace_construction(Context &context) const;
 };
 
 /* the virtual bases of `c` in the order its complete object constructor

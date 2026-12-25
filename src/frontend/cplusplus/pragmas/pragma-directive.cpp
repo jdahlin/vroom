@@ -125,12 +125,102 @@ static bool known_pragma(Preprocessor &p, const PreprocessingToken &t)
     return false;
 }
 
+/* the packing a number token sets: an integer literal of any base and
+   suffix (0 the default, the powers of two to 16), else invalid */
+struct Packing {
+    bool valid;
+    uint8_t value;
+};
+static Packing packing(const SourceFiles &files, const PreprocessingToken &n)
+{
+    OwnedBuffer spelled;
+    files.spelling(n, spelled.get());
+    const char *p = spelled.data();
+    const char *stop = p + spelled.size();
+    unsigned base = 10;
+    if (stop - p > 1 && p[0] == '0') {
+        base = 8;
+        if (stop - p > 2 && (p[1] == 'x' || p[1] == 'X')) {
+            base = 16;
+            p += 2;
+        } else if (stop - p > 2 && (p[1] == 'b' || p[1] == 'B')) {
+            base = 2;
+            p += 2;
+        }
+    }
+    /* [lex.icon]: digits with ' separators, then an optional suffix (u,
+       l, ll in either case and order), whatever the spelling's length */
+    unsigned long long value = 0;
+    bool digits = false;
+    for (; p < stop; p++) {
+        if (*p == '\'')
+            continue;
+        unsigned digit = 99;
+        if (*p >= '0' && *p <= '9')
+            digit = static_cast<unsigned>(*p - '0');
+        else if (*p >= 'a' && *p <= 'f')
+            digit = static_cast<unsigned>(*p - 'a') + 10;
+        else if (*p >= 'A' && *p <= 'F')
+            digit = static_cast<unsigned>(*p - 'A') + 10;
+        if (digit >= base)
+            break;
+        digits = true;
+        value = value * base + digit;
+        if (value > 16)
+            return {.valid = false, .value = 0};
+    }
+    for (; p < stop; p++)
+        if (!strchr("uUlL", *p))
+            return {.valid = false, .value = 0};
+    if (!digits || (value & (value - 1)) != 0)
+        return {.valid = false, .value = 0};
+    return {.valid = true, .value = static_cast<uint8_t>(value)};
+}
+
+/* Microsoft's "vtordisp([push,] N)", N 0, 1, 2, off or on, "vtordisp(pop)" and
+   "vtordisp()", which goes back to 1; a malformed one is ignored */
+static void displacement_pragma(SourceFiles &files, const PreprocessingToken *t,
+                                size_t count)
+{
+    uint8_t &current = files.layout_pragma.displacement;
+    if (count < 3 || !punctuator_is(files, t[1], "(") ||
+        !punctuator_is(files, t[count - 1], ")"))
+        return;
+    if (count == 3) {
+        current = LayoutPragmas().displacement;
+        return;
+    }
+    if (count == 4 && spelled_as(files, t[2], "pop")) {
+        if (!files.displacement_stack.empty()) {
+            current = files.displacement_stack.back();
+            files.displacement_stack.resize(files.displacement_stack.size() -
+                                            1);
+        }
+        return;
+    }
+    bool push = count == 6 && spelled_as(files, t[2], "push") &&
+                punctuator_is(files, t[3], ",");
+    if (!push && count != 4)
+        return;
+    const PreprocessingToken &mode = t[count - 2];
+    Packing number = packing(files, mode);
+    if (spelled_as(files, mode, "off"))
+        number = {.valid = true, .value = 0};
+    if (spelled_as(files, mode, "on"))
+        number = {.valid = true, .value = 1};
+    if (!number.valid || number.value > 2)
+        return;
+    if (push)
+        files.displacement_stack.append(current);
+    current = number.value;
+}
+
 /*
  * The state of the pragmas that change the layout of classes: #pragma pack
  * ([ext.clang], GCC and MSVC's: "pack(N)" sets the packing, "pack()" resets
  * it, "pack(push[, id][, N])" and "pack(pop[, id])" a stack of it),
- * "ms_struct on|off|reset", "options align=NAME" and "align".  A pack
- * value is kept for the layout; the others have no rules.
+ * "ms_struct on|off|reset", "options align=NAME" and "align", for which
+ * analysis has no rules, and "vtordisp" (displacement_pragma).
  */
 void Preprocessor::layout_pragma_directive(const PreprocessingToken *t,
                                            size_t count)
@@ -151,56 +241,6 @@ void Preprocessor::layout_pragma_directive(const PreprocessingToken *t,
         common::buffer_append(files.pack_label_names.get(), "", 1);
         return place;
     };
-    /* the packing a number token sets: an integer literal of any base and
-       suffix (0 the default, the powers of two to 16), else invalid */
-    struct Packing {
-        bool valid;
-        uint8_t value;
-    };
-    auto packing = [&](const PreprocessingToken &n) -> Packing {
-        OwnedBuffer spelled;
-        files.spelling(n, spelled.get());
-        const char *p = spelled.data();
-        const char *stop = p + spelled.size();
-        unsigned base = 10;
-        if (stop - p > 1 && p[0] == '0') {
-            base = 8;
-            if (stop - p > 2 && (p[1] == 'x' || p[1] == 'X')) {
-                base = 16;
-                p += 2;
-            } else if (stop - p > 2 && (p[1] == 'b' || p[1] == 'B')) {
-                base = 2;
-                p += 2;
-            }
-        }
-        /* [lex.icon]: digits with ' separators, then an optional suffix (u,
-           l, ll in either case and order), whatever the spelling's length */
-        unsigned long long value = 0;
-        bool digits = false;
-        for (; p < stop; p++) {
-            if (*p == '\'')
-                continue;
-            unsigned digit = 99;
-            if (*p >= '0' && *p <= '9')
-                digit = static_cast<unsigned>(*p - '0');
-            else if (*p >= 'a' && *p <= 'f')
-                digit = static_cast<unsigned>(*p - 'a') + 10;
-            else if (*p >= 'A' && *p <= 'F')
-                digit = static_cast<unsigned>(*p - 'A') + 10;
-            if (digit >= base)
-                break;
-            digits = true;
-            value = value * base + digit;
-            if (value > 16)
-                return {.valid = false, .value = 0};
-        }
-        for (; p < stop; p++)
-            if (!strchr("uUlL", *p))
-                return {.valid = false, .value = 0};
-        if (!digits || (value & (value - 1)) != 0)
-            return {.valid = false, .value = 0};
-        return {.valid = true, .value = static_cast<uint8_t>(value)};
-    };
     if (spelled_as(files, t[0], "pack")) {
         /* "(" then the first operand */
         if (count < 3 || !punctuator_is(files, t[1], "(")) {
@@ -214,7 +254,7 @@ void Preprocessor::layout_pragma_directive(const PreprocessingToken *t,
             uint8_t value = files.pack_pragma;
             for (size_t i = 3; i < count; i++) {
                 if (t[i].kind == PreprocessingTokenKind::PpNumber) {
-                    Packing p = packing(t[i]);
+                    Packing p = packing(files, t[i]);
                     value = p.value;
                     malformed = malformed || !p.valid;
                     numbered = true;
@@ -238,8 +278,8 @@ void Preprocessor::layout_pragma_directive(const PreprocessingToken *t,
                 if (is_identifier(t[i]))
                     label = label_of(t[i]);
                 else if (t[i].kind == PreprocessingTokenKind::PpNumber &&
-                         packing(t[i]).valid)
-                    after = packing(t[i]);
+                         packing(files, t[i]).valid)
+                    after = packing(files, t[i]);
             }
             size_t keep = files.pack_stack.size();
             if (label == 0) {
@@ -263,8 +303,8 @@ void Preprocessor::layout_pragma_directive(const PreprocessingToken *t,
                 files.pack_pragma = after.value;
         } else if (t[2].kind == PreprocessingTokenKind::PpNumber) {
             /* (an invalid value is ignored) */
-            if (packing(t[2]).valid)
-                files.pack_pragma = packing(t[2]).value;
+            if (packing(files, t[2]).valid)
+                files.pack_pragma = packing(files, t[2]).value;
         } else if (punctuator_is(files, t[2], ")")) {
             files.pack_pragma = 0;
         }
@@ -276,11 +316,12 @@ void Preprocessor::layout_pragma_directive(const PreprocessingToken *t,
             files.other_layout_pragma = !spelled_as(files, t[3], "reset");
     } else if (spelled_as(files, t[0], "align")) {
         files.other_layout_pragma = true;
+    } else if (spelled_as(files, t[0], "vtordisp")) {
+        displacement_pragma(files, t, count);
     }
-    if (files.ms_struct_pragma || files.other_layout_pragma)
-        files.layout_pragma = 255;
-    else
-        files.layout_pragma = files.pack_pragma;
+    files.layout_pragma.unknown =
+        files.ms_struct_pragma || files.other_layout_pragma;
+    files.layout_pragma.alignment_limit = files.pack_pragma;
 }
 
 /*
