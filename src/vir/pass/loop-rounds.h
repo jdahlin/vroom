@@ -254,13 +254,13 @@ inline void LoopRounds::debug_values_add(vir::Editor &ed, uint32_t v) const
 
         if (d.value)
             ed.debug_value_add(d.variable, renamed(d.value));
-        else if (f->debug_value_count < VIR_MAX_DEBUG_VALUE)
-            f->debug_values[f->debug_value_count++] =
-                vir::DebugValue{.before = f->insn_count,
-                                .variable = d.variable,
-                                .value = 0,
-                                .sequence = 0,
-                                .constant = d.constant};
+        else
+            vir::debug_value_push(
+                f, vir::DebugValue{.before = f->insn_count,
+                                   .variable = d.variable,
+                                   .value = 0,
+                                   .sequence = 0,
+                                   .constant = d.constant});
     }
 }
 
