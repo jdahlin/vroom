@@ -136,3 +136,6 @@ CXX/drs/cwg3xx.cpp:1248 as CXX/drs/cwg3xx.cpp:1236
 CXX/drs/cwg5xx.cpp:1078 [class.access]: a private typedef of another nested class; the test's comment says that clang takes it by mistake
 CXX/drs/cwg4xx.cpp:400 [dcl.fct.default]/9: a default argument of a redeclaration after the using-declaration is known through it; the test's comment says that clang does not implement CWG418
 CXX/drs/cwg4xx.cpp:1442 [basic.lookup.unqual]/10: T, in the declarator and no template-argument of the declarator-id, is looked up in A first; the test's comment says that the declaration is valid
+SemaCXX/conversion-function.cpp:485 [temp.expl.spec]/2: an explicit specialization of a conversion function template in its class; the test, newer than the compiler, says that it is valid (GH218261)
+SemaCXX/conversion-function.cpp:490 as SemaCXX/conversion-function.cpp:485
+SemaCXX/conversion-function.cpp:557 [dcl.fct.def.delete]/2: the surrogate call converts through a deleted conversion function; the test, newer than the compiler, says that it is ill-formed (GH189146)

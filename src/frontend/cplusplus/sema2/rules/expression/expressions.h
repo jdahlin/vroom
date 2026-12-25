@@ -1118,7 +1118,8 @@ class ExpressionRules
                   Optional<Type> conversion = none_value);
     /* the conversion function to `type` of the class of the object looked up
        in (E1.operator T) */
-    bool has_conversion_template(Class c);
+    Analysed<Optional<Expression>>
+    conversion_address(Location at, Location name, Class c, Type type);
     Analysed<LookupResult>
     conversion_lookup(Location at, Class c, Type type,
                       Optional<CvQualifiers> object = none_value);

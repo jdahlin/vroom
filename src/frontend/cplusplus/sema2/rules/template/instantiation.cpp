@@ -2853,6 +2853,10 @@ TemplateRules::instantiate_member_function(Substitution &substitution,
             return substituted.failure();
         parameters = *substituted;
     }
+    if (!parameters && !returns)
+        for (Context::ConversionOperator op : context.conversion_operators)
+            if (op.function == *function)
+                at = op.where;
     if (!parameters)
         return context.ill_formed(at, "temp.inst",
                                   "a member function's type invalid "

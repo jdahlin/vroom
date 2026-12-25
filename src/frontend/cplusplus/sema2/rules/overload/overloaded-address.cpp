@@ -165,6 +165,16 @@ Analysed<Optional<Expression>> OverloadedAddress::chosen(Expression set,
         if (!worse)
             left.append(*f);
     }
+    /* /5 (a conversion function template's, chosen by the type named) */
+    OwnedArray<Function> ordinary;
+    for (Function f : left)
+        if (!f.specialization())
+            ordinary.append(f);
+    if (!ordinary.empty()) {
+        left.resize(0);
+        for (Function f : ordinary)
+            left.append(f);
+    }
     auto found =
         ConstraintOrder(context).most_constrained({left.data(), left.size()});
     if (!found && !left.empty())

@@ -1,0 +1,18 @@
+_Z4callIPc1AET_RT0_ weak comdat
+_Z4callIc1DET_RT0_ weak comdat
+_Z4callIi1BIcEET_RT0_ weak comdat
+_Z4callIl1BIcEET_RT0_ weak comdat
+_ZGVZN1AcvPT_IcEEvE1t weak comdat
+_ZGVZN1AcvPT_IsEEvE1t weak comdat
+_ZN1AcvPT_IcEEv weak comdat
+_ZN1AcvPT_IsEEv weak comdat
+_ZN1AcviEv weak comdat
+_ZN1AcvlEv weak comdat
+_ZN1BIcE7addressIiEEDav weak comdat
+_ZN1BIcE7addressIlEEDav weak comdat
+_ZN1BIcEC2Ei weak comdat
+_ZN1DcvT_IcEEv weak comdat
+_ZN1DcviEv weak comdat
+_ZZN1AcvPT_IcEEvE1t weak comdat
+_ZZN1AcvPT_IsEEvE1t weak comdat
+main global

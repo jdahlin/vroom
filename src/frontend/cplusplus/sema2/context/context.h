@@ -644,6 +644,14 @@ class Context : public Diagnostics
         OtherConstraints differ;
     };
     OwnedArray<FriendConstraints> friend_constraints;
+    /* [class.conv.fct]/1: the last ptr-operator of the conversion functions
+       of class templates that have one, where an instantiation whose type
+       is ill-formed is reported */
+    struct ConversionOperator {
+        Function function;
+        Location where;
+    };
+    OwnedArray<ConversionOperator> conversion_operators;
     /* [dcl.fct.def.default]/1: functions defaulted that cannot be, a
        template's instances diagnosed again when they are instantiated
        ([impl.clang]) */

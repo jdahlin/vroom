@@ -2598,6 +2598,15 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
         declared.constexpr_kind() == ConstexprKind::Consteval)
         context.ill_formed(id, "dcl.constexpr",
                            "destructor cannot be declared consteval");
+    if (ConversionFunctionId conversion = syntax::conversion_declarator_id(id);
+        conversion && of.is_pattern()) {
+        ScratchFrame<SyntaxElement> operators(context.scratch);
+        syntax::conversion_type_parts(conversion, &operators);
+        if (!operators.empty())
+            context.conversion_operators.append(
+                {.function = declared,
+                 .where = context.location(operators.back())});
+    }
     if (name.is_destructor())
         declared.mark_destructor_of(context, of);
     else if (meaning.names_constructor) {

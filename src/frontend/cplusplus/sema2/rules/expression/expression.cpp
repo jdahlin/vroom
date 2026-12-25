@@ -843,6 +843,18 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
         return new (context) DependentScopeNameNode(
             parts.name, *member, named->written, named->alias);
     }
+    /* [temp.dep.expr]/3: a conversion-function-id of a dependent type */
+    if (ConversionFunctionId conversion =
+            syntax::conversion_declarator_id(unqualified);
+        conversion && named->region->kind() == QualifiedRegion::Kind::Class) {
+        auto member = DeclarationRules(context).written_member_name(
+            Type::of_class(*named->region->owner()->as_class()), parts);
+        if (!member)
+            return member.failure();
+        if (member->dependent_name_arguments()->argument_type(0).is_dependent())
+            return new (context) DependentScopeNameNode(
+                parts.name, *member, named->written, named->alias);
+    }
     /* [temp.names]/1: N::v<A>, a variable template of a namespace */
     SyntaxElement identifier = written.identifier();
     if (!identifier && !parts.template_id && names_function(unqualified))
@@ -957,9 +969,10 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
         Declaration of = *object->type().as_class();
         if (of != Declaration(naming) &&
             object->type().as_class()->derives_from(naming)) {
-            if (object->type().as_class()->find_base(naming).count > 1)
-                return context.not_yet(written, "expr.ref",
-                                       "a member of an ambiguous base class");
+            if (Checked checked = InitializationRules(context).base_conversion(
+                    place, *object->type().as_class(), naming, false);
+                !checked)
+                return checked.failure();
             Expression base = new (context) BaseSubobject(*object, naming);
             return data_member_access(place, base, *data_member, false);
         }

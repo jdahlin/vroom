@@ -364,10 +364,10 @@ Analysed<Expression> UserConversionRules::converted(Expression a, Function f)
         !checked)
         return checked.failure();
     Class owner = *f.scope().owner()->as_class();
-    if (!(owner == of) && of.find_base(owner).count > 1)
-        return context.not_yet(a.where(), "class.conv.fct",
-                               "a conversion function of an ambiguous base "
-                               "class");
+    if (Checked checked = InitializationRules(context).base_conversion(
+            a.where(), of, owner, false);
+        !checked)
+        return checked.failure();
     Expression object = ExpressionRules(context).to_member_class(a, f);
     Expression pointer = new (context) AddressOf(a.where(), object);
     Expression call = new (context) MemberCall(a.where(), f, pointer, none);

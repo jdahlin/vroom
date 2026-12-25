@@ -303,7 +303,7 @@ SemaCXX/constexpr-x86-avx512fp16-builtins.cpp	agree
 SemaCXX/constexpr-x86-avx512vl-builtins.cpp	agree
 SemaCXX/constexpr-x86-sse2-builtins.cpp	agree
 SemaCXX/constrained-special-member-functions.cpp	agree
-SemaCXX/conversion-function.cpp	not-yet	class.conv.fct
+SemaCXX/conversion-function.cpp	agree
 SemaCXX/copy-initialization.cpp	agree
 SemaCXX/coreturn-eh.cpp	agree
 SemaCXX/coreturn.cpp	agree

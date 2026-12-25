@@ -157,9 +157,10 @@ Checked ExpressionRules::downcast(Location at, WrittenCast kinds, Class base,
 Checked ExpressionRules::upcast(Location at, WrittenCast kinds, Class derived,
                                 Class base)
 {
-    if (derived.find_base(base).count > 1)
-        return context.not_yet(at, "conv.ptr",
-                               "a conversion to an ambiguous base class");
+    if (Checked checked = InitializationRules(context).base_conversion(
+            at, derived, base, false);
+        !checked)
+        return checked;
     if (kinds == WrittenCast::Static)
         return AccessRules(context).base_accessible(at, derived, base);
     return done;

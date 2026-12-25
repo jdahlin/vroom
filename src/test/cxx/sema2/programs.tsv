@@ -431,6 +431,7 @@ class.compare.default.friend-three-way-equality	compiles
 class.compare.secondary-defaulted	compiles
 class.conv.ctor-explicit-defaulted-default	compiles
 class.conv.fct-after-template	compiles
+class.conv.fct-dependent-address	compiles
 class.conv.fct-member-with-attributes	compiles
 class.conv.fct-named-in-member-function	compiles
 class.conv.fct-qualified-base-conversion	compiles
