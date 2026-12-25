@@ -1,0 +1,9 @@
+exit 1
+src/frontend/lex/lex.cpp:1: auto &chain = table[h >> 8];
+src/frontend/lex/lex.cpp:2: auto &another = table[h >> 9];
+src/ld/a.cpp:7: i = (i + 1) & mask;
+src/ld/a.cpp:8: for (unsigned at_2 = 0; t[at_2]; at_2 = (at_2 + 1) &
+src/ld/a.cpp:16: return chains[name_hash & mask] + chains[ h >> 4 ] + digits[h & 15] +
+src/ld/a.cpp:16: return chains[name_hash & mask] + chains[ h >> 4 ] + digits[h & 15] +
+src/ld/global-symbols.cpp: 1 places, its row in check-hash-tables.cpp says 2
+hash-tables: 5 written by hand: use common/hash-table.h (HashMap, HashSet, HashIndex)

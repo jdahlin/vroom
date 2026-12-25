@@ -45,6 +45,15 @@ repos:
         entry: build/linux/src/vtest --check syntax-audit
         files: ^src/frontend/cplusplus/.*\.cpp$
         require_serial: true
+      # One hash table, common/hash-table.h (vtest --check hash-tables, CI's
+      # hash-tables step): none written by hand beside it.
+      - id: hash-tables
+        name: no hash table but common/hash-table.h's
+        language: system
+        entry: .github/ci/pre-commit-vtest-check.sh hash-tables
+        files: ^src/.*\.(cpp|h|inc)$
+        exclude: ^src/(test|headers|runtime)/
+        pass_filenames: false
       # Types and enumerators are CamelCase (vtest --check type-names, CI's
       # type-names step): no name beyond src/scripts/type-names.baseline.
       - id: type-names

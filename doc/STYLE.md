@@ -133,6 +133,10 @@ A target's code in a shared module carries both: `a64_as_`, `x64_ld_`.
   lock-free sizes.
 - What replaces them is ours, in `common/`; the C++ front end's owning
   pointer is `include/frontend/cplusplus/owned.h`.
+- A hash table is one of `common/hash-table.h`'s, used directly: `HashMap` and
+  `HashSet` have the standard containers' interface, `HashIndex` finds an entry
+  of an array by its hash.  `vtest --check hash-tables` refuses one written by
+  hand; its list of exceptions gives the reason for each.
 - Third-party code is vendored and pinned, builds under our flags, allocates
   through our allocator or not at all, and has a compatible licence.
 
