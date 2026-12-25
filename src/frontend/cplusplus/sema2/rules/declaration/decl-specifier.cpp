@@ -422,7 +422,6 @@ Analysed<Type> DeclarationRules::class_among_specifiers(ClassSpecifier written,
                                "an unnamed class without a declarator");
     if (anonymous)
         seq.specifiers->anonymous = written;
-    Restore<bool> of_anonymous(anonymous_body, anonymous);
     Restore<SyntaxElement> among(class_among, seq.written);
     seq.class_defined = true;
     auto c = class_specifier(written);

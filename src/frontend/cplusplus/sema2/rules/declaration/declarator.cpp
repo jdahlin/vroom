@@ -15,6 +15,7 @@
  *
  * ([dcl.meaning] is the meaning of a declarator)
  */
+#include "../class/deferred-members.h"
 #include "../template/unexpanded-packs.h"
 #include "../../syntax/packs.h"
 #include "../class/abstract-classes.h"
@@ -2247,12 +2248,12 @@ Checked DeclarationRules::parameter_default(WrittenParameter &p,
     }
     p.made.has_default = true;
     /* [class.mem]/7: a member's is a complete-class context */
-    if (deferred_defaults)
-        deferred_defaults->append({.initializer = p.parts.default_argument,
-                                   .list = context.scope().index(),
-                                   .parameter = position,
-                                   .function = none_value,
-                                   .around = none_value});
+    if (deferred_members)
+        deferred_members->await({.initializer = p.parts.default_argument,
+                                 .list = context.scope().index(),
+                                 .parameter = position,
+                                 .function = none_value,
+                                 .around = none_value});
     else {
         auto value = default_argument(p.parts.default_argument, p.made.type);
         if (!value)
