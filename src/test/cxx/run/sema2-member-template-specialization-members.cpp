@@ -35,12 +35,12 @@ int run(){return W<int>::D<char>{}.f();}
 namespace case7
 {
 template<class T>struct W{};template<>struct W<int>{template<class U>struct D{struct N;template<class V>struct M;};};template<class U>struct W<int>::D<U>::N{int f();};template<class U>int W<int>::D<U>::N::f(){return 3;}template<class U>template<class V>struct W<int>::D<U>::M{int g();};template<class U>template<class V>int W<int>::D<U>::M<V>::g(){return sizeof(V);}
-int run(){return W<int>::D<char>::N{}.f()*10+W<int>::D<int>::M<long>{}.g();}
+int run(){return W<int>::D<char>::N{}.f()*10+W<int>::D<int>::M<long long>{}.g();}
 }
 namespace case8
 {
 template<class T>struct W{template<class U>struct D;};template<>template<class U>struct W<int>::D{struct N;template<class V>struct M;};template<>template<class U>struct W<int>::D<U>::N{int f();};template<>template<class U>int W<int>::D<U>::N::f(){return 3;}template<>template<class U>template<class V>struct W<int>::D<U>::M{int g();};template<>template<class U>template<class V>int W<int>::D<U>::M<V>::g(){return sizeof(V);}
-int run(){return W<int>::D<char>::N{}.f()*10+W<int>::D<int>::M<long>{}.g();}
+int run(){return W<int>::D<char>::N{}.f()*10+W<int>::D<int>::M<long long>{}.g();}
 }
 int main()
 {

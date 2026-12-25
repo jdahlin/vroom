@@ -156,6 +156,17 @@ by its effect, whoever found it and however sure it is.
   `struct R { const D &r; };`, first analysis: `const R &l = R{D(9)};` and
   `static const std::initializer_list<R> &m = {{D(3)}, {D(4)}};`; `static const R (&z)[2] = {{D(8)}, {D(9)}};` crashes the
   program.  Both analyses: `static R s = c ? R{D(3)} : R{D(4)};`.  *Validate:* `cxx/run/class.temporary-subobject-extends-whole`.
+- [ ] **R24-142 [R] sema2: three overload and template gaps found in the review of #1638**.  A noexcept function does not match
+  `template<class U, auto (*P)(U)> struct I<P>`, and the primary template is taken silently.  Valid code refused: the fold
+  `(vc<T>>...)` of a pack of one, and a call with `{C(), D()}` of overloads with `initializer_list<A>` and `initializer_list<B>`
+  (B derived from A, C and D from B).  Also `vm<int>=7;` as a statement is refused as "does not analyse this statement yet", where
+  clang asks for a space.  *Validate:* `cxx/run` programs under `-fsema2`; 
+  `diag/cxx-template-argument-list-closed-by-assignment-statement.cpp`.
+- [ ] **R24-143 [R] sema2 at C++17: `<functional>`, `<regex>`, `<unordered_map>` and `<filesystem>` are refused** ("attempt to use a
+  deleted function"): access through a class template befriended by a member template declaration, `template<class U> class Bs {
+  template<class> friend struct P; Bs() = default; ~Bs() = default; Bs(const Bs &) = default; };` with `struct P : private Bs<U>`,
+  copied.  Also `struct G { int *p; G(const G &) = delete; }; G g{&n};` is an aggregate in C++17.  *Validate:* the headers with
+  `-fsema2 -std=gnu++17`.
 - [ ] **R24-128 [R] sema2: a trailing-return-type does not see the closure's copies**: `[x]() -> decltype((x))` returns
   `int &` for `const int &` ([expr.prim.id.unqual]/2).  The first analysis is right.  *Validate:* a `cxx/run` program under `-fsema2`.
 - [ ] **R24-127 [R] C++, first analysis: an unnamed pack of a variadic class template in a lambda is C's ellipsis**:

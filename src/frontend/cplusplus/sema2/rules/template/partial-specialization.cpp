@@ -16,6 +16,7 @@
 #include "../../context/equivalence.h"
 #include "constraint-order.h"
 #include "../overload/best-choice.h"
+#include "../overload/implicit-conversion-sequence.h"
 #include "../../context/specializations.h"
 
 namespace cplusplus::sema2
@@ -686,6 +687,46 @@ bool TemplateRules::deduce_through_placeholders(Template partial,
     return true;
 }
 
+/* [temp.deduct.type]/13: a value deduced for a parameter whose type depends
+   on others, those of the templates around it too, must have that type once
+   their arguments are in it (or be a noexcept function's address,
+   [conv.fctptr]/1) */
+Analysed<bool>
+TemplateRules::values_of_declared_types(Template partial,
+                                        Substitution &substitution,
+                                        const ScratchFrame<Deduced> &found)
+{
+    for (uint32_t i = 0; i < partial.parameter_count(); i++) {
+        TemplateParameter parameter = partial.parameter(i);
+        if (parameter.kind != TemplateParameterKind::NonType ||
+            parameter.pack || !found[i].found ||
+            found[i].argument.kind != TemplateArgumentKind::Value)
+            continue;
+        Type declared = context.bound_type(parameter.type);
+        if (!declared.is_dependent() || declared.as_deduced_class())
+            continue;
+        auto made = substitution.type(declared);
+        if (!made)
+            return made.failure();
+        if (!*made)
+            return false;
+        Type wanted = **made;
+        Type given = context.bound_type(found[i].argument.type).unqualified();
+        if (wanted.has_placeholder()) {
+            auto part = placeholder_part(context, wanted, given);
+            if (!part)
+                return false;
+            wanted = with_placeholder(context, partial.where(), wanted, *part);
+        }
+        wanted = wanted.unqualified();
+        if (!(wanted == given) &&
+            !ConversionSequenceRules(context).function_pointer_convertible(
+                given, wanted))
+            return false;
+    }
+    return true;
+}
+
 /*
  * [temp.class.spec.match]/2: "A partial specialization matches a given
  * actual template argument list if the template arguments of the partial
@@ -784,6 +825,9 @@ TemplateRules::partial_matches(Template of, Template partial,
     Substitution substitution(context, partial.where(), partial.depth(),
                               arguments_of(deduced));
     (void)enclose(of, substitution);
+    auto typed = values_of_declared_types(partial, substitution, found);
+    if (!typed || !*typed)
+        return typed;
     {
         ScratchFrame<TemplateArgument> made(context.scratch);
         auto valid = substitution.substituted_complete_arguments(written, made);

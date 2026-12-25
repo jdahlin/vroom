@@ -187,7 +187,8 @@ int run(){return i<int>[0].v*100+i<int>[2].v+n;}
 namespace case37
 {
 int n;template<class T>struct D{int v=0;D(){v=++n;}~D(){}};template<class T>struct A{static D<T> i[2][2];static inline D<T> j[2];};template<class T>D<T>A<T>::i[2][2];
-int run(){return A<int>::i[1][1].v*10+A<int>::j[1].v;}
+/* (which array comes first is unordered, [basic.start.dynamic]/1) */
+int run(){return n*10+(A<int>::i[1][1].v!=0&&A<int>::j[1].v!=0);}
 }
 namespace case38
 {
@@ -318,7 +319,7 @@ int main()
         return 35;
     if (case36::run() != 106)
         return 36;
-    if (case37::run() != 46)
+    if (case37::run() != 61)
         return 37;
     if (case38::run() != 14)
         return 38;

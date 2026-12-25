@@ -1,5 +1,5 @@
 /* cxx-run-flags: -std=c++20 */
-/* [temp.names]/4: the first > of a >> ends a template-argument-list, the
+/* [temp.names]/3: the first > of a >> ends a template-argument-list, the
    second is the operator: vm<int>>1 is vm<int> > 1, no shift */
 namespace case1
 {

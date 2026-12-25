@@ -830,6 +830,9 @@ class TemplateRules
     /* [temp.class.order]: `a` more specialized than `b` */
     Analysed<bool> more_specialized(Template a, Template b);
     Type ordered_type(Expression named) const;
+    Analysed<bool> values_of_declared_types(Template partial,
+                                            Substitution &substitution,
+                                            const ScratchFrame<Deduced> &found);
     bool deduce_through_placeholders(Template partial,
                                      ScratchFrame<Deduced> &found);
     bool ends_beyond(Specialization a, Specialization b);

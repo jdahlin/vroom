@@ -545,11 +545,65 @@ int ConversionSequenceRules::compare_standard(const Sequence &a,
         return -1;
     if (b.identity() && !a.identity() && function_pointer_convertible(tb, ta))
         return 1;
-    /* /3.2.2: "the rank of S1 is better than the rank of S2" */
+    /* /3.2.2: "the rank of S1 is better than the rank of S2, or S1 and S2
+       have the same rank and are distinguishable by the rules in the
+       paragraph below": /4's, before what follows here */
     ConversionRank ra = a.conversion.rank;
     ConversionRank rb = b.conversion.rank;
     if (ra != rb)
         return prefer(ra < rb, rb < ra);
+    /* /4.1: "A conversion that does not convert a pointer or a pointer to
+       member to bool is better than one that does." */
+    if (a.conversion.pointer_to_bool != b.conversion.pointer_to_bool)
+        return prefer(!a.conversion.pointer_to_bool,
+                      !b.conversion.pointer_to_bool);
+    /* /4.2: "A conversion that promotes an enumeration whose underlying
+       type is fixed to its underlying type is better than one that
+       promotes to the promoted underlying type, if the two are
+       different." (both Promotions, by /3.2.2 above) */
+    if (a.conversion.to_fixed_underlying != b.conversion.to_fixed_underlying)
+        return prefer(a.conversion.to_fixed_underlying,
+                      b.conversion.to_fixed_underlying);
+    /* /4.3: "If class B is derived directly or indirectly from class A,
+       conversion of B* to A* is better than conversion of B* to void*"
+       (of one argument: the same B*) */
+    ConversionKind ka = a.conversion.operation;
+    ConversionKind kb = b.conversion.operation;
+    if (ka == ConversionKind::DerivedToBase &&
+        kb == ConversionKind::PointerToVoid && ta.as_pointer())
+        return -1;
+    if (kb == ConversionKind::DerivedToBase &&
+        ka == ConversionKind::PointerToVoid && tb.as_pointer())
+        return 1;
+    if (int c = compare_sources(a, b))
+        return c;
+    /* /4.4: "binding of an expression of type C to a reference to type B is
+       better than binding an expression of type C to a reference to type A",
+       "conversion of C to B is better than conversion of C to A" (B derived
+       from A) */
+    if (ka == ConversionKind::DerivedToBase &&
+        kb == ConversionKind::DerivedToBase && ta.as_class() && tb.as_class())
+        if (int c = prefer(derived_to_base(ta, tb), derived_to_base(tb, ta)))
+            return c;
+    /* /4.4.1: "conversion of C* to B* is better than conversion of C* to
+       A*" (B derived from A) */
+    if (ka == ConversionKind::DerivedToBase &&
+        kb == ConversionKind::DerivedToBase && ta.as_pointer() &&
+        tb.as_pointer() && !(ta == tb)) {
+        Type pa = ta.as_pointer()->pointee().unqualified();
+        Type pb = tb.as_pointer()->pointee().unqualified();
+        if (int c = prefer(derived_to_base(pa, pb), derived_to_base(pb, pa)))
+            return c;
+    }
+    /* /4.4.3: "conversion of A::* to B::* is better than conversion of
+       A::* to C::*" (C derived from B) */
+    auto ma = ta.as_member_pointer();
+    auto mb = tb.as_member_pointer();
+    if (ka == ConversionKind::MemberOfBase &&
+        kb == ConversionKind::MemberOfBase && ma && mb)
+        if (int c = prefer(derived_to_base(mb->class_type(), ma->class_type()),
+                           derived_to_base(ma->class_type(), mb->class_type())))
+            return c;
     if (a.reference && b.reference) {
         /* /3.2.3: "S1 and S2 include reference bindings ([dcl.init.ref])
            and neither refers to an implicit object parameter of a
@@ -601,11 +655,6 @@ int ConversionSequenceRules::compare_standard(const Sequence &a,
         if (c)
             return c;
     }
-    /* /4.1: "A conversion that does not convert a pointer or a pointer to
-       member to bool is better than one that does." */
-    if (a.conversion.pointer_to_bool != b.conversion.pointer_to_bool)
-        return prefer(!a.conversion.pointer_to_bool,
-                      !b.conversion.pointer_to_bool);
     /* [impl.clang]: of two conversions of vectors, one between vectors of
        the same lanes is better */
     if (a.conversion.operation == ConversionKind::VectorBits &&
@@ -613,50 +662,6 @@ int ConversionSequenceRules::compare_standard(const Sequence &a,
         a.conversion.compatible_vectors != b.conversion.compatible_vectors)
         return prefer(a.conversion.compatible_vectors,
                       b.conversion.compatible_vectors);
-    /* /4.2: "A conversion that promotes an enumeration whose underlying
-       type is fixed to its underlying type is better than one that
-       promotes to the promoted underlying type, if the two are
-       different." (both Promotions, by /3.2.2 above) */
-    if (a.conversion.to_fixed_underlying != b.conversion.to_fixed_underlying)
-        return prefer(a.conversion.to_fixed_underlying,
-                      b.conversion.to_fixed_underlying);
-    /* /4.3: "If class B is derived directly or indirectly from class A,
-       conversion of B* to A* is better than conversion of B* to void*"
-       (of one argument: the same B*) */
-    ConversionKind ka = a.conversion.operation;
-    ConversionKind kb = b.conversion.operation;
-    if (ka == ConversionKind::DerivedToBase &&
-        kb == ConversionKind::PointerToVoid && ta.as_pointer())
-        return -1;
-    if (kb == ConversionKind::DerivedToBase &&
-        ka == ConversionKind::PointerToVoid && tb.as_pointer())
-        return 1;
-    if (int c = compare_sources(a, b))
-        return c;
-    /* /4.4: "binding of an expression of type C to a reference to type B is
-       better than binding an expression of type C to a reference to type A",
-       "conversion of C to B is better than conversion of C to A" (B derived
-       from A) */
-    if (ka == ConversionKind::DerivedToBase &&
-        kb == ConversionKind::DerivedToBase && ta.as_class() && tb.as_class())
-        return prefer(derived_to_base(ta, tb), derived_to_base(tb, ta));
-    /* /4.4.1: "conversion of C* to B* is better than conversion of C* to
-       A*" (B derived from A) */
-    if (ka == ConversionKind::DerivedToBase &&
-        kb == ConversionKind::DerivedToBase && ta.as_pointer() &&
-        tb.as_pointer() && !(ta == tb)) {
-        Type pa = ta.as_pointer()->pointee().unqualified();
-        Type pb = tb.as_pointer()->pointee().unqualified();
-        return prefer(derived_to_base(pa, pb), derived_to_base(pb, pa));
-    }
-    /* /4.4.3: "conversion of A::* to B::* is better than conversion of
-       A::* to C::*" (C derived from B) */
-    auto ma = ta.as_member_pointer();
-    auto mb = tb.as_member_pointer();
-    if (ka == ConversionKind::MemberOfBase &&
-        kb == ConversionKind::MemberOfBase && ma && mb)
-        return prefer(derived_to_base(mb->class_type(), ma->class_type()),
-                      derived_to_base(ma->class_type(), mb->class_type()));
     return 0;
 }
 

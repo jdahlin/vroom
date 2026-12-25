@@ -1908,6 +1908,18 @@ Checked TemplateRules::instantiate_friends(Substitution &substitution,
             defined_here.mark_friend_of_instance(context, made);
             context.instantiated_from(defined_here, *function);
             context.befriend(made, defined_here);
+            /* ([temp.inst]/4: one used before the class was instantiated
+               has its definition instantiated all the same) */
+            for (Context::UndefinedUse use : context.undefined_uses)
+                if (use.entity == defined_here.index()) {
+                    Specializations(context).instantiation(defined_here,
+                                                           Instantiation::Used);
+                    context.used_instantiations.append(
+                        {.function = use.entity,
+                         .depth = context.instantiation_depth,
+                         .at = use.at,
+                         .within = context.defining_use});
+                }
             continue;
         }
         Function declared = context.declare_hidden_function(
