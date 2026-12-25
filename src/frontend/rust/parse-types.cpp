@@ -265,7 +265,9 @@ TypeSyntax *Parser::implemented_type(TypeSyntax *t)
         t->number = opaques->size();
         /* (its bounds may name more of them) */
         opaques->append(t);
-        bounds(t->bounds, t->may_be_unsized);
+        OwnedArray<Predicate> predicates;
+        bounds_of(t, t->bounds, t->may_be_unsized, predicates);
+        t->implied = unit.pool.list(predicates);
         return t;
     }
     std::array<char, 32> name{};
@@ -356,8 +358,13 @@ void Parser::generic_arguments(PathSegment &s)
         /* Add<Output = T> */
         if (at_associated(TokenKind::Equal)) {
             TypeBinding binding{.name = current.name, .at = current.at};
-            while (!take(TokenKind::Equal))
-                advance();
+            advance();
+            if (at(TokenKind::Less)) {
+                PathSegment own;
+                generic_arguments(own);
+                binding.arguments = own.arguments;
+            }
+            expect(TokenKind::Equal);
             binding.type = generic_argument();
             bindings.append(binding);
         } else if (at_associated(TokenKind::Colon)) {
@@ -374,22 +381,47 @@ void Parser::generic_arguments(PathSegment &s)
     s.bindings = unit.pool.list(bindings);
 }
 
-/* `Item: ` or, with lifetimes alone, `Item<'a>: `; or with = */
+/* how many tokens behind the current one `<...>` ends, if that is next */
+uint32_t Parser::behind_arguments() const
+{
+    if (ahead(1).kind != TokenKind::Less)
+        return 1;
+    uint32_t n = 2, within = 1;
+    while (within) {
+        switch (ahead(n).kind) {
+        case TokenKind::Less:
+            within++;
+            break;
+        case TokenKind::ShiftLeft:
+            within += 2;
+            break;
+        case TokenKind::Greater:
+            within--;
+            break;
+        case TokenKind::ShiftRight:
+            if (within < 2)
+                return n;
+            within -= 2;
+            break;
+        case TokenKind::End:
+        case TokenKind::Semicolon:
+        case TokenKind::LeftBrace:
+        case TokenKind::Equal:
+            return n;
+        default:
+            break;
+        }
+        n++;
+    }
+    return n;
+}
+
+/* `Item: ` or `Item<T>: `; or with = */
 bool Parser::at_associated(TokenKind after) const
 {
     if (!at(TokenKind::Identifier))
         return false;
-    uint32_t n = 1;
-    if (ahead(1).kind == TokenKind::Less &&
-        ahead(2).kind == TokenKind::Lifetime) {
-        n = 3;
-        while (ahead(n).kind == TokenKind::Comma ||
-               ahead(n).kind == TokenKind::Lifetime)
-            n++;
-        if (ahead(n).kind != TokenKind::Greater)
-            return false;
-        n++;
-    }
+    uint32_t n = behind_arguments();
     /* f(..): A (return_type_notation) */
     if (after == TokenKind::Colon &&
         ahead(1).kind == TokenKind::LeftParenthesis &&
@@ -434,16 +466,12 @@ void Parser::associated_bounds(PathSegment &s)
     named->path->of = bounded_type;
     named->path->as_trait = of_trait;
     PathSegment name{.name = current.name, .at = current.at};
+    advance();
+    if (at(TokenKind::Less))
+        generic_arguments(name);
+    expect(TokenKind::Colon);
     named->path->segments = unit.pool.list(&name, 1);
-    /* (its lifetimes are not looked at) */
-    while (!take(TokenKind::Colon))
-        advance();
-    Predicate p;
-    p.type = named;
-    OwnedArray<Predicate> &out = *of_associated;
-    bool unused = false;
-    bounds_of(named, p.bounds, unused, out);
-    out.append(p);
+    predicate_of(named, *of_associated);
 }
 
 PathSegment Parser::segment(bool in_expression)

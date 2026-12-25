@@ -305,6 +305,8 @@ class Parser
     void range_end(Pattern *p);
     bool at_pattern_literal() const;
     bool at_range_to() const;
+    uint32_t behind_arguments() const;
+    void predicate_of(TypeSyntax *t, OwnedArray<Predicate> &out);
     bool at_associated(TokenKind after) const;
     void field_patterns(Pattern *p, TokenKind end);
 
@@ -459,6 +461,8 @@ class Parser
     /* <T as Trait>::Name: A, of each Trait<Name: A> in the bounds of a T that
        are being read */
     OwnedArray<Predicate> *of_associated = nullptr;
+    /* ... of the associated types of the trait it is in */
+    OwnedArray<Predicate> *of_types = nullptr;
     /* the path that is being read, up to the segment that is next */
     const Path *leading = nullptr;
     TypeSyntax *bounded_type = nullptr;

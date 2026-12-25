@@ -194,6 +194,7 @@ struct TypeParameter {
     Name name;
     /* <T as from>::name; none: a parameter */
     TraitRef from;
+    List<Type *> own; /* name's own arguments */
     Type *stands_for = nullptr;
     /* a const parameter's type */
     Type *constant = nullptr;

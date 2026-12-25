@@ -83,11 +83,25 @@ struct Bound {
    several */
 enum class Match : uint8_t { None, One, Several };
 
+/* an associated type's name and its own arguments: Item, Item<T>
+   (reference.items.associated.type.generics) */
+struct Associated {
+    Name name;
+    List<Type *> arguments;
+};
+
+/* the predicates whose types are being converted, and which is */
+struct Implying {
+    const Predicate *all = nullptr;
+    uint32_t next = 0;
+    const Implying *outer = nullptr;
+};
+
 /* <type as Trait>::Name where the type is not known enough: `result` is an
    unknown until it is */
 struct Projection {
     TraitRef from;
-    Name name;
+    Associated named;
     Type *result = nullptr;
 };
 
@@ -147,9 +161,15 @@ class Program
     Type *type_of_path(const Path &path, uint32_t segments,
                        const Environment &in);
     /* <of as some trait>::name; null: no impl has one */
-    Type *associated_type(Type *of, Name name);
+    Type *associated_type(Type *of, const PathSegment &s,
+                          const Environment &in);
     /* <Self as from>::name; null: no such type, or no impl */
-    Type *associated_type(const TraitRef &from, Name name);
+    Type *associated_type(const TraitRef &from, const Associated &named);
+    Type *associated_type(const TraitRef &from, const PathSegment &s,
+                          const Environment &in);
+    /* what a bound's Item<T> = U names in the bound's trait */
+    Associated associated(const TraitRef &from, const TypeBinding &binding,
+                          const Environment &in);
     /* the trait that s, Self or a bounded generic, takes ::name from; none: it
        may be any */
     void ambiguous_type(const PathSegment &s, Name name);
@@ -288,6 +308,10 @@ class Program
     bool overlaps(Impl &a, Impl &b);
     bool is_same_header(Impl &a, Impl &b);
     bool is_part_of(Impl &a, Impl &b);
+    void add_implied(const List<Predicate> &all, Type *self,
+                     const Environment &in, bool only_marked,
+                     const Trait &wanted, OwnedArray<Bound *> &out);
+    const Implying *implying = nullptr;
     void implied_bounds(Type *self, const Trait &wanted,
                         OwnedArray<Bound *> &out);
     /* asking whether a type has a trait took more steps than are allowed:
@@ -435,7 +459,8 @@ class Program
     /* not resolved yet */
     OwnedArray<Projection> projections;
     /* `result`, if from is known enough by now: One; null: no such type */
-    Match project(const TraitRef &from, Name name, Type *&result);
+    void take_arguments(const Projection &p);
+    Match project(const TraitRef &from, const Associated &named, Type *&result);
 
   private:
     /* one more trait's constant that may be meant; two are an error */
@@ -458,7 +483,13 @@ class Program
                         OwnedArray<Bound *> &out);
     /* the type of a bounded type's trait: what a bound says it is, or a
        parameter of its own */
-    Type *bounded_type(const Bound &by, Name name);
+    Type *bounded_type(const Bound &by, const Associated &named);
+    bool is_binding_of(const TypeBinding &binding, const Bound &of,
+                       const Associated &named);
+    /* an inherent impl's type (inherent_associated_types), or null */
+    Type *inherent_type(Type *of, const PathSegment &s, const Environment &in);
+    /* f's generics behind those of what it is in */
+    List<Type *> joined(const List<Type *> &outer, const List<Type *> &inner);
     bool is_transparent(const List<Path *> &bounds) const;
     /* the bound says something of a parameter: any other is true or not
        whatever the function is called with, and decides nothing in it */

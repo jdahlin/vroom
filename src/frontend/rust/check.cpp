@@ -1268,7 +1268,8 @@ bool Checker::settle_once()
     for (size_t i = 0; i < program.projections.size(); i++) {
         Projection p = program.projections[i];
         Type *found = nullptr;
-        Match match = program.project(p.from, p.name, found);
+        program.take_arguments(p);
+        Match match = program.project(p.from, p.named, found);
         if (match == Match::Several)
             program.projections[kept++] = p;
         else if (found && !types.unify(p.result, found))

@@ -1,0 +1,7 @@
+vtest-expect exit=0
+[1, 2] 4 true | 'c' 4 true
+[0.5, 1.0, 1.5] Some(1)
+2 0
+[1, 2, 4, 6]
+Some('x')
+(7, "seven") bool g

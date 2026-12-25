@@ -802,6 +802,11 @@ void TypeTable::spell(Type *t, OwnedArray<char> &out)
             write(out, ">::");
         }
         write(out, t->parameter->name);
+        if (!t->parameter->own.empty()) {
+            out.append('<');
+            write_list(t->parameter->own, out);
+            out.append('>');
+        }
         return;
     case Type::Kind::Closure:
         write_closure(*t, out);

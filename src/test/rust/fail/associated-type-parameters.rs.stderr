@@ -1,3 +1,3 @@
-associated-type-parameters.rs:2:13: error: an associated type with type parameters is not supported yet
-    2 |     type Of<T>;
-      |             ^
+associated-type-parameters.rs:14:32: error: `Of` takes 1 generic arguments but 2 were supplied [E0107]
+   14 |     let _a: <Lists as Family>::Of<u8, u16> = [1];
+      |                                ^

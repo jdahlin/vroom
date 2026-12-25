@@ -115,7 +115,8 @@ bool Checker::coerce_to_object(Expression *e, Type *from, Type *to, Type *whole)
             missing.trait = program.super_named(wanted, *names[i].trait);
             missing.binding = names[i].name;
             missing.wanted = to->arguments[to->trait->generics.count + i];
-            Type *got = program.associated_type(missing.trait, names[i].name);
+            Type *got =
+                program.associated_type(missing.trait, {.name = names[i].name});
             holds = got && types.unify(got, missing.wanted);
         }
     }

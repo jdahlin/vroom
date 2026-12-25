@@ -255,12 +255,18 @@ bool Program::is_in_scope(const Trait &t, const Environment &in)
     return found || !names || unit.is_trait_in_scope(names, t);
 }
 
+/* the impl's or the trait's own type of that name, or null */
+template <class T> static const Alias *alias_in(const T &i, Name name)
+{
+    for (const Alias *a : i.types)
+        if (a->name == name)
+            return a;
+    return nullptr;
+}
+
 static bool declares_type(const Trait &t, Name name)
 {
-    bool declares = false;
-    for (const Alias *a : t.types)
-        declares = declares || a->name == name;
-    return declares;
+    return alias_in(t, name);
 }
 
 TraitRef Program::declaring(const TraitRef &from, Name name)
@@ -340,15 +346,39 @@ bool Program::names_parameter(const Bound &bound)
     return found;
 }
 
-/* I: A, where trait A: B<Item: C>, of <I as B>::Item */
+/* the predicates that say something of the type self */
+void Program::add_implied(const List<Predicate> &all, Type *self,
+                          const Environment &in, bool only_marked,
+                          const Trait &wanted, OwnedArray<Bound *> &out)
+{
+    /* (a predicate's type may need those before it) */
+    Implying now{.all = all.items, .outer = implying};
+    uint32_t count = all.count;
+    for (const Implying *i = implying; i; i = i->outer)
+        if (i->all == all.items)
+            count = std::min(count, i->next);
+    implying = &now;
+    for (; now.next < count; now.next++) {
+        const Predicate &given = all[now.next];
+        if (only_marked && !given.is_implied)
+            continue;
+        if (types.resolve(convert(*given.type, in), false) == self)
+            collect_bounds(given.bounds, self, in, wanted, out);
+    }
+    implying = now.outer;
+}
+
+/* I: A, where trait A: B<Item: C>, of <I as B>::Item, and of what that has */
 void Program::implied_bounds(Type *self, const Trait &wanted,
                              OwnedArray<Bound *> &out)
 {
-    for (const Bound *same = self->parameter->by; same; same = same->other)
-        for (const Bound *b = same; b; b = b->by) {
-            const TraitRef &of = b->trait;
-            for (const Predicate &given : of.trait->generics.predicates) {
-                if (!given.is_implied)
+    const Type *at = self;
+    while (at->is(Type::Kind::Parameter) && at->parameter->from) {
+        for (const Bound *same = at->parameter->by; same; same = same->other)
+            for (const Bound *b = same; b; b = b->by) {
+                const TraitRef &of = b->trait;
+                const List<Predicate> &all = of.trait->generics.predicates;
+                if (all.empty())
                     continue;
                 const Environment *in =
                     kept({.outer = of.trait->generics,
@@ -356,10 +386,13 @@ void Program::implied_bounds(Type *self, const Trait &wanted,
                                         .count = of.arguments.count - 1},
                           .self = of.self(),
                           .trait = of});
-                if (types.resolve(convert(*given.type, *in), false) == self)
-                    collect_bounds(given.bounds, self, *in, wanted, out);
+                add_implied(all, self, *in, true, wanted, out);
             }
-        }
+        at = types.resolve(at->parameter->from.self(), false);
+    }
+    if (at->is(Type::Kind::Opaque) && at != self && at->bounds_in)
+        add_implied(at->opaque_syntax().implied, self, *at->bounds_in, false,
+                    wanted, out);
 }
 
 Match Program::match_bounds(const TraitRef &wanted, bool commits,
@@ -468,8 +501,24 @@ Match Program::match_bounds(const TraitRef &wanted, bool commits,
     return Match::One;
 }
 
-Type *Program::bounded_type(const Bound &by, Name name)
+/* whether a bound's Item<T> = U says what `named` is */
+bool Program::is_binding_of(const TypeBinding &binding, const Bound &of,
+                            const Associated &named)
 {
+    if (binding.name != named.name ||
+        binding.arguments.count != named.arguments.count)
+        return false;
+    const Associated bound = associated(of.trait, binding, *of.in);
+    for (uint32_t i = 0; i < bound.arguments.count; i++)
+        if (types.resolve(bound.arguments[i], false) !=
+            types.resolve(named.arguments[i], false))
+            return false;
+    return true;
+}
+
+Type *Program::bounded_type(const Bound &by, const Associated &named)
+{
+    const Name name = named.name;
     const Type *self = TypeTable::known(by.trait.self());
     if (self->is(Type::Kind::Object))
         return object_type(*self, *by.trait.trait, name);
@@ -477,12 +526,15 @@ Type *Program::bounded_type(const Bound &by, Name name)
         for (const Bound *b = same; b; b = b->by)
             if (b->path)
                 for (const TypeBinding &binding : b->path->last().bindings)
-                    if (binding.name == name &&
+                    if (is_binding_of(binding, *b, named) &&
                         type_owner(*b->trait.trait, name) == by.trait.trait)
                         return convert(*binding.type, *b->in);
     OwnedArray<Type *> arguments;
     for (Type *argument : by.trait.arguments)
         arguments.append(types.resolve(argument, false));
+    OwnedArray<Type *> own;
+    for (Type *argument : named.arguments)
+        own.append(types.resolve(argument, false));
     if (!scope)
         open_scope({});
     for (Type *t = scope->projected; t; t = t->parameter->next) {
@@ -490,20 +542,24 @@ Type *Program::bounded_type(const Bound &by, Name name)
         bool is_same = p.name == name && p.from.trait == by.trait.trait;
         for (uint32_t i = 0; is_same && i < arguments.size(); i++)
             is_same = p.from.arguments[i] == arguments[i];
+        for (uint32_t i = 0; is_same && i < own.size(); i++)
+            is_same = p.own[i] == own[i];
         if (is_same)
             return t;
     }
     TypeParameter made{.name = name,
                        .from = {.trait = by.trait.trait,
                                 .arguments = unit.pool.list(arguments)},
+                       .own = unit.pool.list(own),
                        .by = &by,
                        .next = scope->projected};
-    for (const Alias *a : by.trait.trait->types)
-        if (a->name == name)
-            made.bounds = a->bounds;
+    const Alias &declared = *alias_in(*by.trait.trait, name);
+    made.bounds = declared.bounds;
+    const List<Type *> of_trait{.items = made.from.arguments.items + 1,
+                                .count = arguments.size() - 1};
     made.bounds_in = kept({.outer = by.trait.trait->generics,
-                           .arguments = {.items = made.from.arguments.items + 1,
-                                         .count = arguments.size() - 1},
+                           .inner = declared.generics,
+                           .arguments = joined(of_trait, made.own),
                            .self = made.from.self(),
                            .trait = made.from});
     scope->projected = types.parameter(made);
@@ -517,11 +573,15 @@ Type *Program::projected(const TypeParameter &p)
         arguments.append(types.erase(types.resolve(argument, false)));
     TraitRef erased{.trait = p.from.trait,
                     .arguments = unit.pool.list(arguments)};
+    OwnedArray<Type *> own;
+    for (Type *argument : p.own)
+        own.append(types.erase(types.resolve(argument, false)));
     GenericScope *asker = scope;
     scope = nullptr;
     /* (a type the bounds do not hold for is not instantiated with) */
     Type *found = nullptr;
-    Match match = project(erased, p.name, found);
+    Match match = project(
+        erased, {.name = p.name, .arguments = unit.pool.list(own)}, found);
     scope = asker;
     if (match == Match::One && found)
         return types.erase(found);
@@ -614,22 +674,51 @@ Type *Program::metadata_of(Type *t)
     return types.adt(lang_adt("dyn_metadata"), {.items = &tail, .count = 1});
 }
 
-/* the impl's or the trait's own type of that name, or null */
-template <class T> static const Alias *alias_in(const T &i, Name name)
+List<Type *> Program::joined(const List<Type *> &outer,
+                             const List<Type *> &inner)
 {
-    for (const Alias *a : i.types)
-        if (a->name == name)
-            return a;
-    return nullptr;
+    if (inner.empty())
+        return outer;
+    OwnedArray<Type *> all;
+    for (Type *argument : outer)
+        all.append(argument);
+    for (Type *argument : inner)
+        all.append(argument);
+    return unit.pool.list(all);
 }
 
-Match Program::project(const TraitRef &from, Name name, Type *&result)
+static bool is_open(const Associated &named)
 {
+    bool is_open = false;
+    for (Type *argument : named.arguments)
+        is_open = is_open || TypeTable::known(argument)->is_open();
+    return is_open;
+}
+
+/* <T as A>::Item<?>, where the result is known to be <T as A>::Item<u8> */
+void Program::take_arguments(const Projection &p)
+{
+    const Type *result = TypeTable::known(p.result);
+    if (!result->is(Type::Kind::Parameter))
+        return;
+    const TypeParameter &is = *result->parameter;
+    if (is.from.trait != p.from.trait || is.name != p.named.name)
+        return;
+    for (uint32_t i = 0; i < is.own.count; i++)
+        static_cast<void>(types.unify(p.named.arguments[i], is.own[i]));
+}
+
+Match Program::project(const TraitRef &from, const Associated &named,
+                       Type *&result)
+{
+    const Name name = named.name;
     result = nullptr;
     const Bound *by = nullptr;
     Match bounded = match_bounds(from, true, by);
+    if (bounded == Match::One && is_open(named))
+        return Match::Several;
     if (bounded == Match::One)
-        result = bounded_type(*by, name);
+        result = bounded_type(*by, named);
     if (bounded != Match::None)
         return bounded;
     if (const Type *of = TypeTable::known(from.self());
@@ -644,7 +733,7 @@ Match Program::project(const TraitRef &from, Name name, Type *&result)
         Type *f = TypeTable::known(from.self());
         if (f->is(Type::Kind::Reference)) {
             const Match by_element =
-                project(with_self(from, f->element), name, result);
+                project(with_self(from, f->element), named, result);
             if (by_element != Match::None)
                 return by_element;
         }
@@ -691,7 +780,7 @@ Match Program::project(const TraitRef &from, Name name, Type *&result)
             /* (its own type, until what is instantiated with is known) */
             auto *made = unit.pool.make<Bound>();
             made->trait = with_self(from, tail);
-            result = bounded_type(*made, name);
+            result = bounded_type(*made, named);
             return Match::One;
         }
         result = metadata_of(from.self());
@@ -715,44 +804,99 @@ Match Program::project(const TraitRef &from, Name name, Type *&result)
         is = alias_in(*from.trait, name);
         if (!is || !is->type)
             return Match::None;
-        result = convert(*is->type,
-                         {.outer = from.trait->generics,
-                          .arguments = {.items = from.arguments.items + 1,
-                                        .count = from.arguments.count - 1},
-                          .self = from.self(),
-                          .trait = from});
+        const List<Type *> of_trait{.items = from.arguments.items + 1,
+                                    .count = from.arguments.count - 1};
+        result =
+            convert(*is->type, {.outer = from.trait->generics,
+                                .inner = is->generics,
+                                .arguments = joined(of_trait, named.arguments),
+                                .self = from.self(),
+                                .trait = from});
         return Match::One;
     }
-    result = convert(*is->type, {.outer = own->generics,
-                                 .arguments = found.arguments,
-                                 .self = from.self(),
-                                 .trait = from});
+    result = convert(*is->type,
+                     {.outer = own->generics,
+                      .inner = is->generics,
+                      .arguments = joined(found.arguments, named.arguments),
+                      .self = from.self(),
+                      .trait = from});
     return Match::One;
 }
 
-Type *Program::associated_type(const TraitRef &from, Name name)
+Type *Program::associated_type(const TraitRef &from, const Associated &named)
 {
-    TraitRef own = declaring(from, name);
+    TraitRef own = declaring(from, named.name);
     if (!own)
         return nullptr;
     Type *result = nullptr;
-    if (project(own, name, result) != Match::Several)
+    if (project(own, named, result) != Match::Several)
         return result;
     result = types.unknown();
-    projections.append({.from = own, .name = name, .result = result});
+    projections.append({.from = own, .named = named, .result = result});
     return result;
 }
 
-Type *Program::associated_type(Type *of, Name name)
+Type *Program::associated_type(const TraitRef &from, const PathSegment &s,
+                               const Environment &in)
+{
+    TraitRef own = declaring(from, s.name);
+    if (!own)
+        return nullptr;
+    const Alias &declared = *alias_in(*own.trait, s.name);
+    return associated_type(
+        own,
+        {.name = s.name, .arguments = arguments_of(s, declared.generics, in)});
+}
+
+Associated Program::associated(const TraitRef &from, const TypeBinding &binding,
+                               const Environment &in)
+{
+    Associated made{.name = binding.name};
+    const TraitRef own = declaring(from, binding.name);
+    if (!own || binding.arguments.empty())
+        return made;
+    const PathSegment s{.name = binding.name,
+                        .at = binding.at,
+                        .has_arguments = true,
+                        .arguments = binding.arguments};
+    made.arguments =
+        arguments_of(s, alias_in(*own.trait, binding.name)->generics, in);
+    return made;
+}
+
+Type *Program::inherent_type(Type *of, const PathSegment &s,
+                             const Environment &in)
+{
+    for (Impl *i : unit.typed_impls) {
+        const Alias *is = alias_in(*i, s.name);
+        List<Type *> arguments;
+        if (!is ||
+            !match_impl(*i, {.arguments = unit.pool.list(&of, 1)}, arguments))
+            continue;
+        return convert(
+            *is->type,
+            {.outer = i->generics,
+             .inner = is->generics,
+             .arguments = joined(arguments, arguments_of(s, is->generics, in)),
+             .self = of,
+             .module = i->module});
+    }
+    return nullptr;
+}
+
+Type *Program::associated_type(Type *of, const PathSegment &s,
+                               const Environment &in)
 {
     if (TypeTable::known(of)->is(Type::Kind::Unknown))
         return nullptr;
+    if (Type *own = inherent_type(of, s, in))
+        return own;
     for (Trait *t : unit.traits) {
-        if (!declares_type(*t, name))
+        if (!declares_type(*t, s.name))
             continue;
         TraitRef from = open_ref(*t, of);
         if (satisfies(from, false) != Match::None)
-            return associated_type(from, name);
+            return associated_type(from, s, in);
     }
     return nullptr;
 }
@@ -1241,7 +1385,7 @@ Match Program::is_async_callable(const TraitRef &wanted, bool commits)
     const Match match = is_callable(plain, commits);
     Type *made = nullptr;
     if (match != Match::One ||
-        project(plain, unit.intern("Output"), made) != Match::One)
+        project(plain, {.name = unit.intern("Output")}, made) != Match::One)
         return match;
     return satisfies(open_ref(*future_trait, made), commits);
 }
@@ -1253,10 +1397,11 @@ Type *Program::async_result(const TraitRef &from, Name name)
     if (!is_function(*of))
         return nullptr;
     Type *made = nullptr;
-    if (project(plain_call(from), unit.intern("Output"), made) != Match::One)
+    if (project(plain_call(from), {.name = unit.intern("Output")}, made) !=
+        Match::One)
         return nullptr;
     if (unit.is_named(name, "Output"))
-        return associated_type(open_ref(*future_trait, made), name);
+        return associated_type(open_ref(*future_trait, made), {.name = name});
     if (unit.is_named(name, "CallOnceFuture") && of->is(Type::Kind::Closure))
         return once_made(of);
     return made;
@@ -1391,7 +1536,7 @@ bool Program::bound_holds(const Path &bound, Type *of, const Environment &in,
     if (satisfies(wanted, true) == Match::None)
         return false;
     for (const TypeBinding &binding : bound.last().bindings) {
-        Type *got = associated_type(wanted, binding.name);
+        Type *got = associated_type(wanted, associated(wanted, binding, in));
         if (!got) {
             unit.error(binding.at, "E0220", "associated type `%.*s` not found",
                        unit.length_of(binding.name),

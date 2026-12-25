@@ -391,7 +391,7 @@ Type *Program::type_of_path(const Path &path, uint32_t segments,
         TraitRef from = convert_trait(*path.as_trait, t, in, false);
         if (!from)
             return types.unknown();
-        t = associated_type(from, path.segments[0].name);
+        t = associated_type(from, path.segments[0], in);
     } else if (path.of) {
         t = convert(*path.of, in);
     } else {
@@ -419,9 +419,9 @@ Type *Program::type_of_path(const Path &path, uint32_t segments,
         if (next == 1 && !path.of)
             from = trait_declaring(path.segments[0], name, in);
         if (from)
-            t = associated_type(from, name);
+            t = associated_type(from, path.segments[next], in);
         else
-            t = associated_type(t, name);
+            t = associated_type(t, path.segments[next], in);
     }
     return t;
 }

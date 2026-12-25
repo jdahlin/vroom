@@ -1312,6 +1312,18 @@ void Parser::bounds_of(TypeSyntax *t, List<Path *> &out, bool &may_be_unsized,
     bounded_type = outer_bounded;
 }
 
+/* t's bounds as one more predicate, before those on its associated types,
+   which need it */
+void Parser::predicate_of(TypeSyntax *t, OwnedArray<Predicate> &out)
+{
+    const uint32_t which = out.size();
+    out.append({.type = t});
+    bool unused = false;
+    List<Path *> found;
+    bounds_of(t, found, unused, out);
+    out[which].bounds = found;
+}
+
 Generics Parser::generics()
 {
     OwnedArray<Generic> found;
@@ -1397,15 +1409,17 @@ void Parser::where_clause(Generics &of)
             bounds_of(named_type(named->name, named->at), named->bounds,
                       named->may_be_unsized, predicates);
         } else {
-            Predicate p;
-            bool unused = false;
-            p.type = type();
+            TypeSyntax *subject = type();
             expect(TokenKind::Colon);
-            bounds_of(p.type, p.bounds, unused, predicates);
             /* (what a function of T's gives is known where it is called) */
-            if (p.type->kind != TypeSyntax::Kind::Path ||
-                !p.type->path->last().names_result)
-                predicates.append(p);
+            if (subject->kind == TypeSyntax::Kind::Path &&
+                subject->path->last().names_result) {
+                List<Path *> of_result;
+                bool unused = false;
+                bounds(of_result, unused);
+            } else {
+                predicate_of(subject, predicates);
+            }
         }
         if (!take(TokenKind::Comma))
             break;
@@ -1948,8 +1962,18 @@ Alias *Parser::alias(bool declared_only, Visibility visible)
     a->generics = generics();
     if (declared_only) {
         bool unused = false;
+        /* (type A: B<C: D> says it of <Self::A as B>::C) */
+        PathSegment self{.name = unit.intern("Self"), .at = a->at};
+        const std::array<PathSegment, 2> own{
+            self, PathSegment{.name = a->name, .at = a->at}};
+        TypeSyntax *subject = named_type(self.name, a->at);
+        subject->path->segments = unit.pool.list(own.data(), 2);
+        OwnedArray<Predicate> of_generic;
+        OwnedArray<Predicate> *implied = &of_generic;
+        if (a->generics.empty() && of_types)
+            implied = of_types;
         if (take(TokenKind::Colon))
-            bounds(a->bounds, unused);
+            bounds_of(subject, a->bounds, unused, *implied);
         /* (associated_type_defaults: an impl's that does not say) */
         where_clause(a->generics);
         if (take(TokenKind::Equal))
@@ -1988,11 +2012,6 @@ Alias *Parser::associated_alias(bool declared_only)
     Alias *a = alias(declared_only, {});
     where_clause(a->generics);
     expect(TokenKind::Semicolon);
-    if (!a->generics.empty() && scope->in_core)
-        unsupported("an associated type with type parameters");
-    else if (!a->generics.empty())
-        unit.unsupported(a->generics[0].at,
-                         "an associated type with type parameters");
     return a;
 }
 
@@ -2394,6 +2413,16 @@ Constant *Parser::associated_constant(Function *f)
     return c;
 }
 
+/* whether t is Self::A, or <Self::A as B>::C */
+static bool is_of_self(const Unit &unit, const TypeSyntax &t)
+{
+    const TypeSyntax *at = &t;
+    while (at->kind == TypeSyntax::Kind::Path && at->path->of)
+        at = at->path->of;
+    return at->kind == TypeSyntax::Kind::Path && at->path->segments.count > 1 &&
+           unit.is_named(at->path->segments[0].name, "Self");
+}
+
 void Parser::trait(Visibility visible, const Attributes &given)
 {
     auto *t = unit.pool.make<Trait>();
@@ -2455,7 +2484,21 @@ void Parser::trait(Visibility visible, const Attributes &given)
     Attributes inner;
     inner_attributes(inner);
     Members members;
+    OwnedArray<Predicate> implied;
+    for (const Predicate &p : t->generics.predicates) {
+        implied.append(p);
+        /* (where Self::A: B is type A: B) */
+        if (is_of_self(unit, *p.type))
+            implied.back().is_implied = true;
+    }
+    const uint32_t written = implied.size();
+    OwnedArray<Predicate> *outer_implied = of_types;
+    of_types = &implied;
     trait_members(t, members);
+    of_types = outer_implied;
+    for (uint32_t i = written; i < implied.size(); i++)
+        implied[i].is_implied = true;
+    t->generics.predicates = unit.pool.list(implied);
     expect(TokenKind::RightBrace);
     t->functions = unit.pool.list(members.functions);
     t->types = unit.pool.list(members.types);
@@ -2597,6 +2640,8 @@ void Parser::implementation(bool is_partial)
     i->constants = unit.pool.list(members.constants);
     if (!is_negative)
         unit.impls.append(i);
+    if (!is_negative && !i->trait_path && !i->types.empty())
+        unit.typed_impls.append(i);
 }
 
 /* an impl's items have names of their own in it */

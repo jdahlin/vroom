@@ -565,7 +565,7 @@ Type *Checker::call_async(Expression *e, uint32_t count, Type *t)
         const char *made = "CallRefFuture";
         if (e->calls_by == Use::Move)
             made = "CallOnceFuture";
-        return program.associated_type(callable, unit.intern(made));
+        return program.associated_type(callable, {.name = unit.intern(made)});
     }
     return nullptr;
 }
@@ -600,7 +600,8 @@ Type *Checker::call_through(Expression *e, uint32_t count, Type *t)
                 adjust(e->left, Adjustment::Read, t);
                 e->left->adjusted_count = peeled;
             }
-            return program.associated_type(callable, unit.intern("Output"));
+            return program.associated_type(callable,
+                                           {.name = unit.intern("Output")});
         }
         if (!dereference(e->left, peeled, t))
             return nullptr;
@@ -623,7 +624,7 @@ Type *Checker::call_through(Expression *e, uint32_t count, Type *t)
         return nullptr;
     check_arguments(e, TypeTable::known(callable.arguments[1])->arguments, 0,
                     false);
-    return program.associated_type(callable, unit.intern("Output"));
+    return program.associated_type(callable, {.name = unit.intern("Output")});
 }
 
 /* reference.attributes.codegen.target_feature.safety-restrictions: a call from
@@ -742,7 +743,8 @@ Type *Checker::check_call(Expression *e, Type *expected)
         }
         check_arguments(e, TypeTable::known(callable.arguments[1])->arguments,
                         0, false);
-        return program.associated_type(callable, unit.intern("Output"));
+        return program.associated_type(callable,
+                                       {.name = unit.intern("Output")});
     }
     if (Type *made = call_async(e, count, t))
         return made;

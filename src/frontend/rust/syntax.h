@@ -343,6 +343,8 @@ struct Convention {
     bool operator==(const Convention &) const = default;
 };
 
+struct Predicate;
+
 struct TypeSyntax {
     enum class Kind : uint8_t {
         Path,
@@ -372,12 +374,14 @@ struct TypeSyntax {
     uint32_t number = 0;
     bool may_be_unsized = false;
     List<Path *> bounds;
+    List<Predicate> implied; /* an opaque type's: impl A<Item: B> */
 };
 
 /* Iterator<Item = T>, and the result of Fn(A) -> T as its Output */
 struct TypeBinding {
     Name name;
     Location at;
+    List<TypeSyntax *> arguments; /* of LendingIterator<Item<T> = U> */
     TypeSyntax *type = nullptr;
 };
 
