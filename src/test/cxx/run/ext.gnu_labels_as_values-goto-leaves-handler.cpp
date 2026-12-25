@@ -1,4 +1,4 @@
-//% flags -fexceptions
+//% flags -fexceptions -fsema2
 /* [ext:gnu_labels_as_values]: goto *&&label is goto label ([impl.clang]): it leaves a handler as that does, destroying the exception object ([except.throw]/4) and the handler's variables */
 int alive, destroyed;
 struct Counted {

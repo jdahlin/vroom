@@ -167,10 +167,11 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
        with std::align_val_t is preferred ([expr.delete]/10) */
     bool over_aligned =
         !incomplete && alignment_of_type(object_type) > 16 &&
+        tokens.files.behavior.aligned_new &&
         tokens.files.behavior.has(LanguageFeature::AlignedAllocation);
     QualifiedType align_type;
-    if (!incomplete && alignment_of_type(object_type) > 16 &&
-        (!over_aligned || !align_val_type(align_type) ||
+    if (over_aligned &&
+        (!align_val_type(align_type) ||
          (c && entity_table[*c].details().destructor &&
           entity_table[entity_table[*c].details().destructor].virtual_)))
         return not_supported_because(n, "expr.delete",
