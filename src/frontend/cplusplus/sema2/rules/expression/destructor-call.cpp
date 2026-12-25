@@ -504,7 +504,9 @@ Analysed<Expression> ExpressionRules::destructor_values(Location at,
         object = new (context) Materialize(object);
     auto c = type.as_class();
     if (!c) {
-        if (!type.is_scalar() || !same_unqualified(type, named))
+        /* ([ext:gnu_vector_size]: a vector's is one too) */
+        if ((!type.is_scalar() && !type.as_vector()) ||
+            !same_unqualified(type, named))
             return context.ill_formed(
                 at, "expr.prim.id.dtor",
                 "the type of object expression ('{}') does not match the "

@@ -678,12 +678,30 @@ template <typename Out> void ptr_operator_qualifiers(PtrOperator op, Out *out)
  * its ptr-declarator ({} for another noptr-declarator: the view takes
  * every form).  The parse keeps the parentheses of a noptr-declarator
  * with a suffix in the suffixed node itself, `( D1 ) suffix`, so the
- * node is parenthesized alone when it has nothing after the `)` */
+ * node is parenthesized alone when it has nothing after the `)`.
+ * [ext:gnu_attributes]: the attribute-specifiers after the `(` that make
+ * another type are kept, `attributes` of them */
+inline uint32_t parenthesis_attributes(SuffixedDeclarator d)
+{
+    uint32_t attributes = 0;
+    if (d[0].is(PreprocessingOpOrPunc::LeftParenthesis))
+        while (!d[1 + attributes].is_token() &&
+               d[1 + attributes].is(SyntaxKind::GnuAttributeSpecifier))
+            attributes++;
+    return attributes;
+}
+/* ... the `i`th of them */
+inline SyntaxElement parenthesis_attribute(SuffixedDeclarator d, uint32_t i)
+{
+    return d[1 + i];
+}
 inline SyntaxElement parenthesized_declarator(SuffixedDeclarator d)
 {
-    if (!d[0].is(PreprocessingOpOrPunc::LeftParenthesis) || d.size() != 3)
+    uint32_t attributes = parenthesis_attributes(d);
+    if (!d[0].is(PreprocessingOpOrPunc::LeftParenthesis) ||
+        d.size() != 3 + attributes)
         return {};
-    return d[1];
+    return d[1 + attributes];
 }
 
 /* [dcl.name]/1: ptr-operator ptr-abstract-declarator_opt: the
@@ -749,7 +767,7 @@ inline uint32_t first_declarator_suffix(SuffixedDeclarator d)
     if (declares_pack(d))
         return 2;
     if (d[0].is(PreprocessingOpOrPunc::LeftParenthesis))
-        return 3;
+        return 3 + parenthesis_attributes(d);
     return 1;
 }
 
@@ -762,7 +780,7 @@ inline uint32_t first_declarator_suffix(SuffixedDeclarator d)
 inline SyntaxElement declarator_before_parameters(SuffixedDeclarator d)
 {
     if (d[0].is(PreprocessingOpOrPunc::LeftParenthesis) || declares_pack(d))
-        return d[1];
+        return d[1 + parenthesis_attributes(d)];
     return d[0];
 }
 

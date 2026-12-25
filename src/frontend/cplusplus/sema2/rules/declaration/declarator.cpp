@@ -519,7 +519,31 @@ DeclarationRules::composed_declarator(SyntaxElement written, Type specified,
             return context.not_yet(d, "dcl.decl", "this declarator");
         },
         [&](SuffixedDeclarator d) -> Analysed<DeclaratorMeaning> {
-            if (SyntaxElement inner = syntax::parenthesized_declarator(d))
+            /* [ext:gnu_attributes]: an attribute after the `(` is of the type
+               the declarator in the parentheses is given */
+            uint32_t of_type = syntax::parenthesis_attributes(d);
+            SyntaxElement inner = syntax::parenthesized_declarator(d);
+            if (of_type && !inner)
+                return context.not_yet(syntax::parenthesis_attribute(d, 0),
+                                       "ext:gnu_attributes",
+                                       "a type attribute of this declarator");
+            for (uint32_t i = 0; i < of_type; i++) {
+                AttributeEffects made;
+                if (Checked taken = type_making_attributes(
+                        context, syntax::parenthesis_attribute(d, i), made);
+                    !taken)
+                    return taken.failure();
+                auto vector =
+                    vector_type(context, made.take_vector(), specified);
+                if (!vector)
+                    return vector.failure();
+                auto type =
+                    in_address_space(context, made.take_space(), *vector);
+                if (!type)
+                    return type.failure();
+                specified = *type;
+            }
+            if (inner)
                 return composed_declarator(inner, specified, composed);
             if (syntax::declares_pack(d) && !pack_declarator)
                 return pack_not_allowed(context, d);

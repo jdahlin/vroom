@@ -572,6 +572,8 @@ class ExpressionRules
                                  Expression &if_false);
     Checked conditional_candidates(Location question, Expression &if_true,
                                    Expression &if_false);
+    Analysed<Type> vectors_chosen(Location question, Expression if_true,
+                                  Expression &if_false);
     Analysed<Type> conditional_prvalues(Location at, Location question,
                                         Expression &if_true,
                                         Expression &if_false);

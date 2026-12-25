@@ -1,0 +1,20 @@
+sema2-vector-dependent-scalar.cpp:8:176: error: cannot initialize a variable of type 'bool' with an rvalue of type '__attribute__((__vector_size__(4 * sizeof(short)))) short' [dcl.init]
+    8 | template <int N> void t(V x) { auto r = x * N; static_assert(sizeof r == 8); static_assert(__is_same(decltype(x * N), V)); auto m = x == N; m[0]; x += N; x << N; x && N; bool b = x * N; }
+      |                                                                                                                                                                                ^
+sema2-vector-dependent-scalar.cpp:13:70: error: cannot convert between scalar type 'int' and vector type '__attribute__((__vector_size__(4 * sizeof(float)))) float' as implicit conversion would cause truncation [ext:gnu_vector_size]
+   13 | template <int N> void c(bool b, V x) { (void)(b ? x : x * N); F f; f * N; }
+      |                                                                      ^
+sema2-vector-dependent-scalar.cpp:9:40: error: cannot convert between scalar type 'int' and vector type '__attribute__((__vector_size__(4 * sizeof(short)))) short' as implicit conversion would cause truncation [ext:gnu_vector_size]
+    9 | template <int N> V bad(V x) { return x * (N + 100000); }
+      |                                        ^
+   10 | V r = bad<0>(V{});
+      |       - in instantiation of function template specialization 'bad' requested here
+sema2-vector-dependent-scalar.cpp:10:7: note: in instantiation of function template specialization 'bad' requested here
+sema2-vector-dependent-scalar.cpp:7:44: error: cannot convert between scalar type 'int' and vector type '__attribute__((__vector_size__(4 * sizeof(short)))) short' as implicit conversion would cause truncation [ext:gnu_vector_size]
+    7 | template <int N> V a(V x) { return (x % 5) * N; }
+      |                                            ^
+  ...
+   12 | V big = a<70000>(V{});
+      |         - in instantiation of function template specialization 'a' requested here
+sema2-vector-dependent-scalar.cpp:12:9: note: in instantiation of function template specialization 'a' requested here
+4 errors generated.

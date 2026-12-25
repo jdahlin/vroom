@@ -1,0 +1,85 @@
+sema2-vector-enumeration-operand.cpp:12:13: error: cannot convert between scalar type 'C' and vector type '__attribute__((__vector_size__(4 * sizeof(int)))) int' as implicit conversion would cause truncation [ext:gnu_vector_size]
+   12 |   (void)(vi + c);
+      |             ^
+sema2-vector-enumeration-operand.cpp:13:13: error: cannot convert between scalar type 'U' and vector type '__attribute__((__vector_size__(4 * sizeof(int)))) int' as implicit conversion would cause truncation [ext:gnu_vector_size]
+   13 |   (void)(vi + u);
+      |             ^
+sema2-vector-enumeration-operand.cpp:14:13: error: cannot convert between scalar type 'I' and vector type '__attribute__((__vector_size__(4 * sizeof(int)))) int' as implicit conversion would cause truncation [ext:gnu_vector_size]
+   14 |   (void)(vi + i);
+      |             ^
+sema2-vector-enumeration-operand.cpp:15:13: error: cannot convert between vector and non-scalar values ('__attribute__((__vector_size__(4 * sizeof(int)))) int' and 'K') [ext:gnu_vector_size]
+   15 |   (void)(vi + k);
+      |             ^
+sema2-vector-enumeration-operand.cpp:16:13: error: cannot convert between scalar type 'L' and vector type '__attribute__((__vector_size__(4 * sizeof(int)))) int' as implicit conversion would cause truncation [ext:gnu_vector_size]
+   16 |   (void)(vi + l);
+      |             ^
+sema2-vector-enumeration-operand.cpp:17:13: error: cannot convert between scalar type 'C' and vector type '__attribute__((__vector_size__(2 * sizeof(long)))) long' as implicit conversion would cause truncation [ext:gnu_vector_size]
+   17 |   (void)(vl + c);
+      |             ^
+sema2-vector-enumeration-operand.cpp:18:13: error: cannot convert between scalar type 'I' and vector type '__attribute__((__vector_size__(2 * sizeof(long)))) long' as implicit conversion would cause truncation [ext:gnu_vector_size]
+   18 |   (void)(vl + i);
+      |             ^
+sema2-vector-enumeration-operand.cpp:19:13: error: cannot convert between scalar type 'C' and vector type '__attribute__((__vector_size__(4 * sizeof(float)))) float' as implicit conversion would cause truncation [ext:gnu_vector_size]
+   19 |   (void)(vf + c);
+      |             ^
+sema2-vector-enumeration-operand.cpp:20:13: error: cannot convert between scalar type 'I' and vector type '__attribute__((__vector_size__(4 * sizeof(float)))) float' as implicit conversion would cause truncation [ext:gnu_vector_size]
+   20 |   (void)(vf + i);
+      |             ^
+sema2-vector-enumeration-operand.cpp:21:13: error: cannot convert between scalar type 'C' and vector type '__attribute__((__vector_size__(16 * sizeof(char)))) char' as implicit conversion would cause truncation [ext:gnu_vector_size]
+   21 |   (void)(vc + c);
+      |             ^
+sema2-vector-enumeration-operand.cpp:22:13: error: cannot convert between scalar type 'I' and vector type '__attribute__((__vector_size__(16 * sizeof(char)))) char' as implicit conversion would cause truncation [ext:gnu_vector_size]
+   22 |   (void)(vc + i);
+      |             ^
+sema2-vector-enumeration-operand.cpp:23:13: error: cannot convert between scalar type 'U' and vector type '__attribute__((__vector_size__(16 * sizeof(char)))) char' as implicit conversion would cause truncation [ext:gnu_vector_size]
+   23 |   (void)(vc + u1);
+      |             ^
+sema2-vector-enumeration-operand.cpp:24:13: error: cannot convert between scalar type 'C' and vector type '__attribute__((__vector_size__(4 * sizeof(int)))) int' as implicit conversion would cause truncation [ext:gnu_vector_size]
+   24 |   (void)(vi + c0);
+      |             ^
+sema2-vector-enumeration-operand.cpp:25:13: error: cannot convert between vector values of different size ('int __attribute__((ext_vector_type(4)))' and 'C') [ext:clang_ext_vector_type]
+   25 |   (void)(ei + c);
+      |             ^
+sema2-vector-enumeration-operand.cpp:26:13: error: cannot convert between vector values of different size ('int __attribute__((ext_vector_type(4)))' and 'I') [ext:clang_ext_vector_type]
+   26 |   (void)(ei + i);
+      |             ^
+sema2-vector-enumeration-operand.cpp:27:13: error: cannot convert between vector and non-scalar values ('int __attribute__((ext_vector_type(4)))' and 'K') [ext:gnu_vector_size]
+   27 |   (void)(ei + k);
+      |             ^
+sema2-vector-enumeration-operand.cpp:28:13: error: cannot convert between vector values of different size ('int __attribute__((ext_vector_type(4)))' and 'L') [ext:clang_ext_vector_type]
+   28 |   (void)(ei + l);
+      |             ^
+sema2-vector-enumeration-operand.cpp:29:13: error: cannot convert between vector values of different size ('float __attribute__((ext_vector_type(4)))' and 'I') [ext:clang_ext_vector_type]
+   29 |   (void)(ef + i);
+      |             ^
+sema2-vector-enumeration-operand.cpp:30:6: error: cannot convert between scalar type 'I' and vector type '__attribute__((__vector_size__(4 * sizeof(int)))) int' as implicit conversion would cause truncation [ext:gnu_vector_size]
+   30 |   vi += i;
+      |      ^
+sema2-vector-enumeration-operand.cpp:31:5: error: cannot convert between scalar type 'I' and vector type '__attribute__((__vector_size__(4 * sizeof(int)))) int' as implicit conversion would cause truncation [ext:gnu_vector_size]
+   31 |   i + vi;
+      |     ^
+sema2-vector-enumeration-operand.cpp:35:6: error: cannot convert between scalar type 'I' and vector type '__attribute__((__vector_size__(4 * sizeof(int)))) int' as implicit conversion would cause truncation [ext:gnu_vector_size]
+   35 |   vi && i;
+      |      ^
+sema2-vector-enumeration-operand.cpp:36:6: error: cannot convert between scalar type 'L' and vector type '__attribute__((__vector_size__(4 * sizeof(int)))) int' as implicit conversion would cause truncation [ext:gnu_vector_size]
+   36 |   vi == l0;
+      |      ^
+sema2-vector-enumeration-operand.cpp:37:6: error: cannot convert between scalar type 'L' and vector type '__attribute__((__vector_size__(2 * sizeof(long)))) long' as implicit conversion would cause truncation [ext:gnu_vector_size]
+   37 |   vl == l0;
+      |      ^
+sema2-vector-enumeration-operand.cpp:38:6: error: cannot convert between scalar type 'L' and vector type '__attribute__((__vector_size__(2 * sizeof(long)))) long' as implicit conversion would cause truncation [ext:gnu_vector_size]
+   38 |   vl & l;
+      |      ^
+sema2-vector-enumeration-operand.cpp:39:3: error: cannot convert between scalar type 'I' and vector type '__attribute__((__vector_size__(4 * sizeof(int)))) int' as implicit conversion would cause truncation [ext:gnu_vector_size]
+   39 |   vi ? i : vi;
+      |   ^
+sema2-vector-enumeration-operand.cpp:40:3: error: vcc does not analyse a vector conditional of these operands yet [ext:gnu_vector_size]
+   40 |   vi ? i : i;
+      |   ^
+sema2-vector-enumeration-operand.cpp:41:6: error: cannot convert between scalar type 'C' and vector type '__attribute__((__vector_size__(4 * sizeof(int)))) int' as implicit conversion would cause truncation [ext:gnu_vector_size]
+   41 |   vi += c;
+      |      ^
+sema2-vector-enumeration-operand.cpp:42:6: error: used type 'K' where integer is required [ext:gnu_vector_size]
+   42 |   vi << k;
+      |      ^
+28 errors generated.

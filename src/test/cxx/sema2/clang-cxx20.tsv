@@ -502,7 +502,7 @@ SemaCXX/undefined-partial-specialization.cpp	agree
 SemaCXX/uninitialized.cpp	agree
 SemaCXX/unsafe-buffer-usage-diag-type.cpp	agree
 SemaCXX/using-if-exists.cpp	agree
-SemaCXX/vector.cpp	not-yet	ext:gnu_vector_size
+SemaCXX/vector.cpp	agree
 SemaCXX/verbose-trap.cpp	agree
 SemaCXX/void-lambda-return-init.cpp	agree
 SemaCXX/vtable_pointer_authentication_attribute.cpp	agree
