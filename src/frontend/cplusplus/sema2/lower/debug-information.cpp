@@ -518,6 +518,11 @@ void DebugInformation::object_parameter(Class of, CvQualifiers qualifiers,
         cc::ast_builder_symbol_debug_name(&unit, symbol, "this", 4);
         this_type = recorded(pointer);
     }
+    if (!keeps_variables) {
+        event(codegen::gen::DebugEvent::Local, symbol);
+        b.describe_value(value, symbol);
+        return;
+    }
     Value held = b.slot(8, 8);
     slot(symbol, held, false, b);
     b.store({.address = held, .scalar = codegen::gen::Scalar::Ptr, .align = 8},
@@ -545,9 +550,12 @@ void DebugInformation::define(Function f, Location where)
         &unit, symbol,
         function_type(*context.type_of(f).as_function_type(), this_type));
     complete_named();
-    cc::ast_builder_symbol_define(&unit, symbol, parameters.data(),
-                                  parameters.size(),
-                                  context.source_location(where));
+    /* (a body for the calls here alone, whose symbol is another unit's, is
+       not defined) */
+    if (cc::ast_builder_symbol_is_defined(&unit, symbol))
+        cc::ast_builder_symbol_define(&unit, symbol, parameters.data(),
+                                      parameters.size(),
+                                      context.source_location(where));
 }
 
 void DebugInformation::variable(Variable v, Value at, bool indirect,

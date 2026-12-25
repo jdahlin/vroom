@@ -484,6 +484,13 @@ static void spell_list(const Diagnostics &d, DiagnosticText &out,
 static void spell_arguments(const Diagnostics &d, DiagnosticText &out,
                             Specialization s, Optional<bool> pack_typed)
 {
+    /* (a specialization of itself twice, nested, doubles its name at each
+       level: past a bound they are left out) */
+    constexpr size_t name_bound = 1 << 16;
+    if (out.size() > name_bound) {
+        out.append("<...>");
+        return;
+    }
     out.append("<");
     bool first = true;
     spell_list(d, out, s, first, pack_typed);

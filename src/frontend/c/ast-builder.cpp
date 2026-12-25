@@ -557,6 +557,7 @@ cc::AstQualifiedType ast_builder_type_debug_enum(
     AST_TYPE(c, t)->align = AST_TYPE(c, underlying)->align;
     r->enums = cc::ast_builder_list(c, enumerators, count);
     r->nenum = count;
+    r->flags |= cc::AstRecordFlagComplete;
     if (scoped)
         r->flags |= cc::AstRecordFlagEnumScoped;
     cc::ast_builder_type_record_debug_name(c, t, name, length, scope,
@@ -816,6 +817,11 @@ void ast_builder_symbol_define(cc::Context *c, uint32_t s,
     if (c->describe_location)
         c->syms[s].definition.location = location;
     c->syms[s].flags |= cc::AstSymbolFlagDefined;
+}
+
+bool ast_builder_symbol_is_defined(cc::Context *c, uint32_t s)
+{
+    return c->syms[s].definition.defined;
 }
 
 void ast_builder_symbol_define_as(cc::Context *c, uint32_t s, uint32_t like)

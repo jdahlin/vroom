@@ -713,6 +713,11 @@ void FunctionBuilder::describe(Value slot, uint32_t symbol, bool keep,
     f->debug_values[f->debug_value_count - 1].constant = address;
 }
 
+void FunctionBuilder::describe_value(Value value, uint32_t symbol)
+{
+    vir::debug_value_add(f, symbol, value.id);
+}
+
 Value FunctionBuilder::slot(uint64_t size, uint32_t align, int64_t hint)
 {
     uint32_t s = vir::slot_add(f, size, align, 0, hint);
