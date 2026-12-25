@@ -25,10 +25,16 @@ sema2-coroutine-template-definition.cpp:48:5: note: copy constructor is implicit
 sema2-coroutine-template-definition.cpp:115:16: error: cannot initialize return object of type 'int' with an rvalue of type 'void' [dcl.init]
   115 | extern "C" int linked(first)
       |                ^
+sema2-coroutine-template-definition.cpp:126:5: error: call to deleted constructor of 'pinned' [dcl.fct.def.delete]
+  126 |     co_return;
+      |     ^
+sema2-coroutine-template-definition.cpp:48:5: note: 'pinned' has been explicitly marked deleted here
+   48 |     pinned(pinned &&) = delete;
+      |     ^
 sema2-coroutine-template-definition.cpp:86:9: error: no member named 'return_value' in 'nothing' [stmt.return.coroutine]
    86 |         co_return 1;
       |         ^
 sema2-coroutine-template-definition.cpp:95:19: note: in instantiation of member function 'member::no_value' requested here
    95 |     member<int>().no_value();
       |                   ^
-8 errors generated.
+9 errors generated.
