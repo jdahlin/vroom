@@ -381,11 +381,11 @@ class InitializationRules
   private:
     /* [temp.inst]/2: the class `type` is (of) needs to be complete */
     Checked complete(Type type);
-    Analysed<Expression> designated_clause(SyntaxElement designation,
+    Analysed<Expression> designated_clause(syntax::ListClause written,
                                            Expression clause);
     Analysed<Expression> designated_part(SyntaxElement designation,
                                          const syntax::DesignatorParts &one,
-                                         Expression clause);
+                                         Expression clause, bool braces);
     Analysed<uint32_t> designator_index(SyntaxElement written);
     /* the element of type `type` the designated clause at `cursor`
        designates, from it and the clauses it takes */
@@ -396,9 +396,10 @@ class InitializationRules
                       Expression clause);
     Analysed<Expression> string_initialize(Type destination,
                                            Expression literal);
-    /* `itself`: the clause designates the element, not a part of it */
-    Analysed<Expression> aggregate_element(Type type, ListCursor &cursor,
-                                           bool itself = false);
+    /* `named`: what designates the element itself, not a part of it */
+    Analysed<Expression>
+    aggregate_element(Type type, ListCursor &cursor,
+                      Optional<DesignatedElement> named = none_value);
     /* recovery (doc/PLAN-sema2-recovery.md, SR5): the other elements are
        initialized after one that failed so.  Not under a Trap, and not
        after a diagnosed one of a call's argument, whose function is then

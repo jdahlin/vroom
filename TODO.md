@@ -117,6 +117,11 @@ by its effect, whoever found it and however sure it is.
   template-parameter in an alias template that is named in a template; in an alias's requires-expression, a lambda's constraint that
   names the requires-parameter; `constexpr int k = sizeof(U)` of a body as an alias's argument; `[c](this auto self, int n)`.  *Validate:*
   `cxx/run/sema2-requires-with-pack-known-in-part.cpp`.
+- [ ] **R24-176 [R] sema2: a function of an inline namespace defined through the enclosing one is refused where that one declares
+  the name too** ([namespace.def]/7: `S &lib::put(S &, const char *) {...}`, `put` declared by `lib::v1` and, with other parameters, by `lib`);
+  a friend declaration and a function template likewise.  The declaration that matches the type decides, so the choice of the
+  region has to wait for the declarator (`declarator_qualifier`, `decided_in_inline_set`).  *Validate:* `diag/sema2-definition-in-inline-namespace.cpp`
+  compiles and moves to `cxx/run/qualified-definition-in-inline-set.cpp`.
 - [ ] **R24-131 [R] sema2: private access leaks through variable templates and partial specializations**, as it did through
   concepts: `template<class T> constexpr bool v2 = requires(T t) { t.x; };` first asked in a member of R, whose `x` is private, is
   true, and is then so everywhere; the constraint of a partial specialization likewise.  *Validate:*
@@ -532,7 +537,15 @@ by its effect, whoever found it and however sure it is.
   *Validate:* a vcpkg port that runs `make test`.
 - [ ] **T13 More real programs with tests of their own**, each a port in `packages/`: lua, zlib/zstd/xz round trips,
   musl with libc-test, CPython, SQLite's TCL suite.  There: SQLite, FFmpeg, Stockfish, OpenTTD, nlohmann/json,
-  V8, PostgreSQL.
+  V8, PostgreSQL, Skia, WebKit.
+- [ ] **T13a web-platform-tests on WebKit** (2026-12-25).  `js`, `wasm`, `dom`, `encoding` and `url` ran on the engine
+  that `webkit-wpe[minibrowser]` builds: 3,016 tests, 1,416,046 of 1,422,838 subtests pass.  Not compared with a clang
+  build of the same port yet, so what fails may be WebKit's or ours; two of the stops were read in the source and are
+  WebKit's.  Not looked into: `css/css-display/display-contents-svg-tspan-child-character-positions.html` stops
+  responding every time, and the scrolling thread crashed once in `CoordinatedSceneState::flushPendingState`.  The
+  rest of `css` has not run.  Pages over HTTPS need glib-networking's TLS module as a shared library, which the
+  triplets build static.
+  *Validate:* every subtest that passes with clang passes with `v++`, run by the port.
 - [ ] **T14 the kernel runs, not just boots.**  KUnit built in
   (`CONFIG_KUNIT=y` plus the common suites, run at boot, TAP on the
   console), compared with the clang build's TAP; then kselftests and an LTP

@@ -57,8 +57,26 @@ void Context::braced(Expression e, uint32_t clauses)
 {
     Storage::ExpressionRecord &r = storage.expressions[e.index()];
     if (clauses < UINT8_MAX && (r.kind == ExpressionKind::Construct ||
-                                r.kind == ExpressionKind::Aggregate))
-        r.payload.call.clauses = static_cast<uint8_t>(clauses + 1);
+                                r.kind == ExpressionKind::Aggregate)) {
+        r.payload.call.written = WrittenCast::Braced;
+        r.payload.call.clauses = static_cast<uint8_t>(clauses);
+    }
+}
+
+void Context::constructed(Expression made, WrittenCast written,
+                          CheckedSpan<const Expression> arguments)
+{
+    Storage::ExpressionRecord &r = storage.expressions[made.index()];
+    if (r.kind != ExpressionKind::Construct &&
+        r.kind != ExpressionKind::Aggregate)
+        return;
+    /* (a prvalue of the class itself: T(T(x)) makes no second object, and
+       the model has no node for the cast around it) */
+    if (arguments.size() == 1 && arguments[0].index() == made.index())
+        written = WrittenCast::Implicit;
+    r.payload.call.written = written;
+    r.payload.call.clauses =
+        static_cast<uint8_t>(std::min<size_t>(arguments.size(), UINT8_MAX));
 }
 
 /* [diff.cpp14.dcl.dcl]/3: the exception specification is part of the type

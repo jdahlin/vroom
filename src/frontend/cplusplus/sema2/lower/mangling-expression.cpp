@@ -1162,9 +1162,25 @@ void Mangler::expression(Expression e)
                             "mangling a complex constant");
             return;
         }
+        uint32_t count = e.argument_count();
+        /* "::= cv <type> <expression>" of one, "::= cv <type> _
+           <expression>* E" of any other number, and the other casts */
+        if (e.kind() == ExpressionKind::Construct && !e.written_clauses()) {
+            written_cast(e.written_construction(), e.type());
+            /* ([impl.clang]: default arguments after the one written, no part
+               of a cast's operand) */
+            if (e.written_of_one())
+                count = 1;
+            if (count != 1)
+                writer.write(itanium::Terminal::Underscore);
+            for (uint32_t i = 0; i < count; i++)
+                expression(e.argument(i));
+            if (count != 1)
+                writer.write(itanium::Terminal::EEnd);
+            return;
+        }
         writer.write(itanium::Terminal::TlBracedCast);
         type(e.type());
-        uint32_t count = e.argument_count();
         if (e.kind() == ExpressionKind::Aggregate)
             count = *e.written_clauses();
         for (uint32_t i = 0; i < count; i++)

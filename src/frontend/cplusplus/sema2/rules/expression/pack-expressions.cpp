@@ -5,6 +5,7 @@
  * dependent expressions an instantiation makes the elements of
  * (rules/template/pack-expansion.cpp).
  */
+#include "../template/implied-checks.h"
 #include "../../syntax/packs.h"
 #include "../../context/expression-nodes.h"
 #include "../../context/unexpanded.h"
@@ -134,14 +135,18 @@ Analysed<Expression> ExpressionRules::fold_expression(FoldExpression written)
     FoldOperator operation = *found;
     ScratchFrame<Expression> values(context.scratch);
     Failures failures;
+    ExpansionChecks checks(context);
     for (SyntaxElement operand : operands) {
         context.lambda_without_packs = false;
+        checks.begin();
         auto value = expression(operand);
         failures.add(value);
         if (!value && context.lambda_without_packs)
             (void)no_unexpanded_pack(ellipsis);
-        if (value)
-            values.append(*value);
+        if (!value)
+            continue;
+        values.append(*value);
+        checks.expanded(operand, *value);
     }
     if (failures)
         return failures.failed();

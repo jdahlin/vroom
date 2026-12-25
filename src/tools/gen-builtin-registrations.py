@@ -328,7 +328,7 @@ SEMA2_FAMILIES = {
     'Debugtrap': ('Debugtrap',), 'Assume': ('Assume',),
     'AssumeSeparateStorage': ('Discard',),
     'BuiltinAssumeDereferenceable': ('Discard',), 'Prefetch': ('Discard',),
-    'ExpectWithProbability': ('Expect',),
+    'ExpectWithProbability': ('Expect',), 'Unpredictable': ('Expect',),
     'BuiltinReturnAddress': ('ReturnAddress',),
     'FrameAddress': ('FrameAddress',), 'ExtractReturnAddr': ('Expect',),
     'BuiltinSetjmp': ('Setjmp',), 'BuiltinLongjmp': ('Longjmp',),

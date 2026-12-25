@@ -173,10 +173,11 @@ Evaluated Evaluator::allocate(Expression e)
     }
     if (!end_full_expression(mark, e))
         return {};
+    if (has_virtual_base(whole))
+        return virtual_base_object(e);
     auto layout = context.layout(whole);
     auto unions = union_objects(whole);
-    if (!layout || !unions || has_virtual_base(whole) ||
-        layout->size > object_size_limit)
+    if (!layout || !unions || layout->size > object_size_limit)
         return unsupported(e, "an allocation of this type");
     Optional<ConstantAddress> made;
     if (constructs) {
@@ -292,8 +293,10 @@ Evaluated Evaluator::allocation_call(Expression e, Function f)
                "large");
     auto count = static_cast<uint32_t>(given.value / layout->size);
     Type whole = context.array_of(element, count);
+    if (has_virtual_base(whole))
+        return virtual_base_object(e);
     auto unions = union_objects(whole);
-    if (!unions || has_virtual_base(whole))
+    if (!unions)
         return unsupported(e, "an allocation of this type");
     auto made =
         memory.allocate(whole.stored(), static_cast<uint32_t>(given.value),

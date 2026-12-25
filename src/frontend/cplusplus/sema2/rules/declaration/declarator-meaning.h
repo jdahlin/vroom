@@ -65,4 +65,10 @@ entity_attributes(Context &context, SyntaxElement leading,
                   const AttributeEffects &specified, SyntaxElement gnu,
                   DeclaratorMeaning meaning, AttributeSubject subject);
 
+/* [namespace.def]/7: `name`, which no function of the namespace
+   `context.scope()` matches, is declared by an inline one of its set too,
+   where one may */
+[[gnu::cold, gnu::noinline]] Checked
+decided_in_inline_set(Context &context, SyntaxElement id, Name name);
+
 } // namespace cplusplus::sema2

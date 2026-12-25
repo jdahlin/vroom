@@ -8,6 +8,7 @@
 #include "common/hash.h"
 #include "source-location.h"
 #include "../basic/dependent-base-lookup.h"
+#include "../template/implied-checks.h"
 #include "../template/template-arguments.h"
 #include "../template/templates.h"
 #include "../class/conversion-functions.h"
@@ -1321,6 +1322,7 @@ Checked ExpressionRules::call_arguments(
 {
     /* (every argument's errors, not the first one's alone) */
     Failures failures;
+    ExpansionChecks checks(context);
     for (SyntaxElement argument : written_arguments) {
         /* [temp.variadic]/5: of the argument before it */
         if (argument.is(PreprocessingOpOrPunc::Ellipsis)) {
@@ -1328,6 +1330,7 @@ Checked ExpressionRules::call_arguments(
                 (void)no_unexpanded_pack(argument);
             if (failures)
                 continue;
+            checks.expanded(argument, out->back());
             auto expansion = pack_expansion(argument, out->back());
             if (expansion)
                 out->set(out->size() - 1, *expansion);
@@ -1335,6 +1338,7 @@ Checked ExpressionRules::call_arguments(
             continue;
         }
         context.lambda_without_packs = false;
+        checks.begin();
         auto analysed = InitializationRules(context).clause(argument);
         if (analysed)
             out->append(*analysed);

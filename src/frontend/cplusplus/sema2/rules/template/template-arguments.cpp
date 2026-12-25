@@ -19,6 +19,7 @@
  * Pack of them ([temp.variadic]/3), so a specialization's arguments are one
  * for each parameter.
  */
+#include "implied-checks.h"
 #include "../../syntax/packs.h"
 #include "../declaration/declarations.h"
 #include "../expression/expressions.h"
@@ -36,9 +37,6 @@
 
 namespace cplusplus::sema2
 {
-
-static void oblige_each(Context &context, OwnedArray<Context::Obliged> &list,
-                        uint32_t first);
 
 /* the template-arguments of a template-argument-list, in order */
 void template_argument_items(SyntaxElement list,
@@ -498,15 +496,13 @@ Checked TemplateArgumentRules::template_arguments(
     bool unknown = false;
     uint32_t known = first;
     SyntaxElement expanded_at;
-    uint32_t obliged = 0;
-    uint32_t saved = 0;
+    ExpansionChecks checks(context);
     for (SyntaxElement argument : written) {
         SyntaxElement ellipsis;
         if (argument.is(PreprocessingOpOrPunc::Ellipsis)) {
             ellipsis = argument;
         } else {
-            obliged = context.obligations.size();
-            saved = context.saved_checks.size();
+            checks.begin();
             uint32_t at_parameter = i++;
             known++;
             if (pack && at_parameter > *pack) {
@@ -551,8 +547,7 @@ Checked TemplateArgumentRules::template_arguments(
                     continue;
                 }
             }
-        oblige_each(context, context.obligations, obliged);
-        oblige_each(context, context.saved_checks, saved);
+        checks.expanded(ellipsis, expanded);
         expanded.expansion = true;
         out->set(out->size() - 1, expanded);
         expanded_at = ellipsis;
@@ -679,15 +674,13 @@ TemplateArgumentRules::dependent_arguments(SyntaxElement list,
     ScratchFrame<SyntaxElement> written(context.scratch);
     template_argument_items(list, &written);
     ScratchFrame<TemplateArgument> analysed(context.scratch);
-    uint32_t obliged = 0;
-    uint32_t saved = 0;
+    ExpansionChecks checks(context);
     for (SyntaxElement argument : written) {
         SyntaxElement ellipsis;
         if (argument.is(PreprocessingOpOrPunc::Ellipsis)) {
             ellipsis = argument;
         } else {
-            obliged = context.obligations.size();
-            saved = context.saved_checks.size();
+            checks.begin();
             Optional<TemplateParameterKind> form;
             if (of) {
                 auto i = TemplateRules(context).parameter_of_argument(
@@ -721,8 +714,7 @@ TemplateArgumentRules::dependent_arguments(SyntaxElement list,
             return context.ill_formed(ellipsis, "temp.variadic",
                                       "pack expansion does not contain any "
                                       "unexpanded parameter packs");
-        oblige_each(context, context.obligations, obliged);
-        oblige_each(context, context.saved_checks, saved);
+        checks.expanded(ellipsis, expanded);
         expanded.expansion = true;
         analysed.set(analysed.size() - 1, expanded);
     }
@@ -1021,16 +1013,6 @@ static void oblige_elements(Context &context, const TemplateArgument &pack)
     }
 }
 
-/* [temp.variadic]/5: what `list` got from `first` on is of the pattern of an
-   expansion */
-static void oblige_each(Context &context, OwnedArray<Context::Obliged> &list,
-                        uint32_t first)
-{
-    for (uint32_t i = first; i < list.size(); i++)
-        if (has_unexpanded_pack(context, list[i].type))
-            list[i].expanded = true;
-}
-
 Substituted<Type> TemplateRules::aliased_type(
     Template of, CheckedSpan<const TemplateArgument> arguments, Location at,
     Optional<AliasAlignment &> alias, Optional<Specialization> of_class)
@@ -1046,6 +1028,7 @@ Substituted<Type> TemplateRules::aliased_type(
     if (!*valid)
         return Optional<Type>();
     Substitution substitution(context, at, of.depth(), arguments);
+    substitution.empty_arrays = !context.is_trapping();
     (void)enclose(of, substitution);
     if (of_class)
         substitution.enclosing(static_cast<uint16_t>(of.depth() - 1),

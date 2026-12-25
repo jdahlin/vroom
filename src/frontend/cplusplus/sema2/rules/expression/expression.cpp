@@ -978,7 +978,11 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
         return found.failure();
     /* [temp.dep.type]/9: a member class of a template that is only declared
        so far: "a member of an unknown specialization" */
-    if (found->empty() && is_unknown_specialization(*region))
+    /* ([namespace.udecl]/1: so is what a using-declaration of a dependent
+       base names) */
+    bool of_dependent_base = !found->empty() && found->first()->as_base_using();
+    if (of_dependent_base ||
+        (found->empty() && is_unknown_specialization(*region)))
         return new (context) DependentScopeNameNode(
             identifier,
             context.dependent_name_type(

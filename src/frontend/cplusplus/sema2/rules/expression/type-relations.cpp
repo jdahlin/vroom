@@ -477,6 +477,8 @@ Analysed<bool> ExpressionRules::binds_temporary(Location at, Type to, Type from,
 Analysed<bool> ExpressionRules::type_relation(Location at, TypeTraitKind trait,
                                               CheckedSpan<const Type> types)
 {
+    bool converts = trait == TypeTraitKind::IsConvertible ||
+                    trait == TypeTraitKind::IsNothrowConvertible;
     /* ("complete types, cv void, or arrays of unknown bound") */
     auto complete = [&](Type t) -> Checked {
         if (auto array = t.as_array(); array && !array->has_bound())
@@ -486,7 +488,8 @@ Analysed<bool> ExpressionRules::type_relation(Location at, TypeTraitKind trait,
             return done;
         if (Checked made = TemplateRules(context).complete(*c); !made)
             return made;
-        if (Type::of_class(*c).is_complete())
+        /* ([impl.clang]: a conversion of or to one is tried like any) */
+        if (converts || Type::of_class(*c).is_complete())
             return done;
         bool required = trait == TypeTraitKind::IsLayoutCompatible ||
                         trait == TypeTraitKind::IsVirtualBaseOf;
@@ -542,24 +545,9 @@ Analysed<bool> ExpressionRules::type_relation(Location at, TypeTraitKind trait,
     default:
         break;
     }
-    /* [impl.clang]: a conversion of or to an incomplete class is tried like
-       any, and ill-formed */
-    if (trait == TypeTraitKind::IsConvertible ||
-        trait == TypeTraitKind::IsNothrowConvertible) {
-        for (Type t : types)
-            if (auto c = t.element_type().unqualified().as_class())
-                if (Checked made = TemplateRules(context).complete(*c); !made)
-                    return made.failure();
-        /* (nothing is made of either but a reference to one) */
-        for (Type t : types)
-            if (auto c = t.as_class(); c && !types[1].as_reference() &&
-                                       !Type::of_class(*c).is_complete())
-                return false;
-    } else {
-        for (Type t : types)
-            if (Checked made = complete(t); !made)
-                return made.failure();
-    }
+    for (Type t : types)
+        if (Checked made = complete(t); !made)
+            return made.failure();
     if (trait == TypeTraitKind::IsLayoutCompatible)
         return layout_compatible(at, types[0], types[1]);
     Analysed<Optional<Expression>> made = Optional<Expression>(none_value);
@@ -603,6 +591,16 @@ Analysed<bool> ExpressionRules::type_relation(Location at, TypeTraitKind trait,
         return false;
     if (trivially && !calls_only_trivial(*expression))
         return false;
+    /* ([impl.clang]: no object of an incomplete class is made, the result or
+       a constructor's parameter) */
+    if (converts) {
+        if (types[1].as_class() && !types[1].is_complete())
+            return false;
+        for (Expression operand : expression->operands())
+            if (operand.is_prvalue() && operand.type().as_class() &&
+                !operand.type().is_complete())
+                return false;
+    }
     if (nothrow) {
         auto throwing = potentially_throwing(*expression);
         if (!throwing)
@@ -619,8 +617,7 @@ Analysed<bool> ExpressionRules::type_relation(Location at, TypeTraitKind trait,
         trait != TypeTraitKind::IsNothrowConvertible)
         return true;
     Type object = types[0];
-    if (trait == TypeTraitKind::IsConvertible ||
-        trait == TypeTraitKind::IsNothrowConvertible)
+    if (converts)
         object = types[1];
     object = object.element_type();
     auto c = object.as_class();

@@ -40,10 +40,12 @@ bool Evaluator::has_virtual_base(Type type)
 
 /* [dcl.constexpr]/3.4: a constexpr constructor's "class shall not have any
    virtual base classes": none makes this object */
+static constexpr const char *no_constexpr_constructor =
+    "a class with a virtual base class has no constexpr constructor";
+
 Evaluated Evaluator::virtual_base_object(Expression init)
 {
-    return stated(init, "a class with a virtual base class has no constexpr "
-                        "constructor");
+    return stated(init, no_constexpr_constructor);
 }
 
 /* [basic.life] */
@@ -52,13 +54,19 @@ Evaluated Evaluator::make(Location at, Type type,
 {
     uint64_t size = 0;
     uint32_t unions = 0;
+    if (has_virtual_base(type)) {
+        failure = {.status = EvaluationStatus::NotConstant,
+                   .violation = Violation::Stated,
+                   .place = at,
+                   .what = no_constexpr_constructor};
+        return {};
+    }
     if (type.as_reference()) {
         size = context.pointer_layout().size;
     } else {
         auto layout = context.layout(type);
         auto counted = union_objects(type);
-        if (!layout || !counted || has_virtual_base(type) ||
-            layout->size > object_size_limit)
+        if (!layout || !counted || layout->size > object_size_limit)
             return unsupported(at, "expr.const", "an object of this type");
         size = layout->size;
         unions = *counted;

@@ -20,6 +20,7 @@
  */
 
 #include "port/stack-guard.h"
+#include "../class/access.h"
 #include "templates.h"
 #include "constraint-order.h"
 #include "../class/access.h"
@@ -489,6 +490,9 @@ Substitution::partly_invalid_concept(Expression constraint)
 
 Analysed<Satisfaction> Substitution::satisfied(Expression constraint)
 {
+    /* (access is part of the answer, also where a base-specifier's names are
+       checked later) */
+    ImmediateAccess immediate(context);
     if (auto parts = connective(constraint)) {
         /* [temp.constr.op]/2: "To determine if a conjunction is
            satisfied, the satisfaction of the first operand is checked.
@@ -1044,6 +1048,23 @@ Checked TemplateRules::parameter_constraints_hold(
                                    "template-parameter that names an "
                                    "enclosing template's parameter");
     return constraints_hold(parameter, arguments.span(), at);
+}
+
+Analysed<bool> TemplateRules::satisfies_constraints(
+    Template of, CheckedSpan<const TemplateArgument> arguments, Location at)
+{
+    Optional<Expression> constraint = origin(of).constraint();
+    if (!constraint)
+        return true;
+    /* (kept: the evaluation may grow the caller's scratch frame) */
+    OwnedArray<TemplateArgument> kept;
+    for (TemplateArgument argument : arguments)
+        kept.append(argument);
+    auto satisfied =
+        constraint_satisfied(*constraint, of, {kept.data(), kept.size()}, at);
+    if (!satisfied)
+        return satisfied.failure();
+    return holds(*satisfied);
 }
 
 Checked TemplateRules::constraints_hold(

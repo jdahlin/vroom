@@ -262,6 +262,11 @@ constexpr auto rules = std::to_array<AttributeRule>({
     hint("availability"),
     rule("suppress", AttributeMeaning::Hint, vendor | scope_bit(Namespace::Gsl),
          anything, "", "dcl.attr.grammar"),
+    /* -Wdangling-gsl */
+    rule("Owner", AttributeMeaning::Hint, scope_bit(Namespace::Gsl), anything,
+         "", "dcl.attr.grammar"),
+    rule("Pointer", AttributeMeaning::Hint, scope_bit(Namespace::Gsl), anything,
+         "", "dcl.attr.grammar"),
     /* -Wthread-safety and -Wconsumed */
     hint("capability"),
     hint("reentrant_capability"),
@@ -626,6 +631,45 @@ Checked object_size_parameter(Context &context,
     return done;
 }
 
+/* [ext:gnu_attributes]: the priority of an init_priority, a constructor or
+   a destructor attribute (`named`), any integral constant expression */
+Analysed<uint32_t> written_priority(Context &context, SyntaxElement written,
+                                    const char *named)
+{
+    auto value = ExpressionRules(context).expression(written);
+    if (!value)
+        return value.failure();
+    if (value->is_type_dependent() || value->is_value_dependent())
+        return context.not_yet(written, "ext:gnu_attributes",
+                               "a dependent priority of an attribute");
+    if (!value->type().is_integral() &&
+        !value->type().is_unscoped_enumeration())
+        return context.ill_formed(written, "ext:gnu_attributes",
+                                  "'{}' attribute requires an integer constant",
+                                  named);
+    InitializationRules conversion(context,
+                                   {.kind = InitializedEntity::Kind::Argument,
+                                    .written = {},
+                                    .place = context.location(written)});
+    auto converted = conversion.converted_constant(
+        Type::fundamental(FundamentalType::LongLongInt), *value, "priority");
+    if (!converted)
+        return converted.failure();
+    if (!*converted)
+        return context.ill_formed(written, "ext:gnu_attributes",
+                                  "'{}' attribute requires an integer constant",
+                                  named);
+    auto priority = static_cast<int64_t>((**converted).low);
+    if (priority < INT32_MIN || priority > UINT32_MAX)
+        return context.ill_formed(
+            written, "ext:gnu_attributes",
+            "integer constant expression evaluates to value {} that cannot be "
+            "represented in a 32-bit unsigned integer type",
+            ModelInteger{.value = static_cast<uint64_t>(priority),
+                         .is_signed = true});
+    return static_cast<uint32_t>(priority);
+}
+
 /* [ext:gnu_attributes]: init_priority(N), 101 to 65535 (libc++'s own, in
    a system header, below) */
 Checked initialization_priority(Context &context,
@@ -633,12 +677,14 @@ Checked initialization_priority(Context &context,
                                 AttributeEffects &effects)
 {
     SyntaxElement only = syntax::attribute_only_argument(a.arguments);
-    if (!only || !only.is_token() ||
-        context.literal_kind(only) != LiteralKind::IntegerLiteral)
+    if (!only)
         return context.not_yet(a.name, "ext:gnu_attributes",
                                "an init_priority of this argument");
-    uint64_t priority = context.integer_literal_value(only);
-    if (priority > 65535)
+    auto written = written_priority(context, only, "init_priority");
+    if (!written)
+        return written.failure();
+    uint32_t priority = *written;
+    if (priority > UINT16_MAX)
         return context.ill_formed(only, "ext:gnu_attributes",
                                   "'init_priority' attribute requires integer "
                                   "constant between 0 and 65535 inclusive");
@@ -654,21 +700,21 @@ Checked initialization_priority(Context &context,
 }
 
 /* [ext:gnu_attributes] constructor or destructor, alone or with a
-   priority: "integer constant between 0 and 65535 inclusive" */
+   priority ([impl.clang]: any from 65535 on, a negative one too, is as
+   without one) */
 Checked at_start_or_exit(Context &context, const syntax::SyntaxAttribute &a,
                          AttributeMeaning meaning, AttributeEffects &effects)
 {
     SyntaxElement only = syntax::attribute_only_argument(a.arguments);
     if (only) {
-        uint64_t priority = UINT64_MAX;
-        if (only.is_token() &&
-            context.literal_kind(only) == LiteralKind::IntegerLiteral)
-            priority = context.integer_literal_value(only);
-        if (priority > 65535)
-            return context.not_yet(a.name, "ext:gnu_attributes",
-                                   "a constructor or destructor attribute "
-                                   "with this priority");
-        effects.symbol.priority = static_cast<uint16_t>(priority);
+        const char *named = "destructor";
+        if (meaning == AttributeMeaning::Constructor)
+            named = "constructor";
+        auto priority = written_priority(context, only, named);
+        if (!priority)
+            return priority.failure();
+        if (*priority < UINT16_MAX)
+            effects.symbol.priority = static_cast<uint16_t>(*priority);
     }
     if (meaning == AttributeMeaning::Constructor)
         effects.symbol.before_main = true;

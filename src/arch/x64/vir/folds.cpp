@@ -46,6 +46,8 @@ VPRIV bool x64_vir_value_is_supported(const vir::Function *f, uint32_t v)
     bool vec = vir::type_is_vector(i->type);
     switch (i->op) {
     case vir::Op::Bswap:
+    case vir::Op::Clz:
+    case vir::Op::Ctz:
     case vir::Op::Crc32c64:
     case vir::Op::X86:
     case vir::Op::X86Gather:
@@ -60,9 +62,6 @@ VPRIV bool x64_vir_value_is_supported(const vir::Function *f, uint32_t v)
                x64_vir_type_size(i->type);
     case vir::Op::Popcnt:
         return true; /* (the target's POPCNT: x64_vir_function_lower checks it) */
-    case vir::Op::Ctz:
-    case vir::Op::Clz:
-        return (i->flags & vir::VirInsnFlagNz) != 0;
     case vir::Op::Proj:
     case vir::Op::Nop:
     case vir::Op::Bparam:

@@ -4,6 +4,7 @@
  * expansion.
  */
 #include "unexpanded-packs.h"
+#include "implied-checks.h"
 #include "../../model/closure.h"
 
 namespace cplusplus::sema2
@@ -123,6 +124,53 @@ Checked unexpanded_in(Context &context, const UnexpandedPacks &packs,
                               "{} contains unexpanded parameter packs '{}', "
                               "'{}', ...",
                               what, names[0], names[1]);
+}
+
+/* `type` in a type that names a pack of `packs` too, which decides how many
+   there are: `type` alone names none (te<0, tuple<T...>>::type, beside T).
+   None: of a template template-parameter's alone */
+Optional<Type> ExpansionChecks::repeated(SyntaxElement at, Type type,
+                                         const UnexpandedPacks &packs)
+{
+    Optional<Type> pack;
+    for (const UnexpandedPack &one : packs) {
+        if (one.variable) {
+            auto variable = one.variable->as_variable();
+            if (variable)
+                pack = *variable->type().as_pack_expansion();
+        } else if (one.value) {
+            pack = context.dependent_decltype(*one.value);
+        } else {
+            pack = one.type;
+        }
+        if (pack)
+            break;
+    }
+    if (!pack)
+        return none_value;
+    const std::array types{type, *pack};
+    return context.dependent_decltype(new (context) TypeTraitExpression(
+        at, Type::fundamental(FundamentalType::Bool), 0, TypeTraitKind::IsSame,
+        {types.data(), types.size()}));
+}
+
+void ExpansionChecks::each(SyntaxElement at, OwnedArray<Context::Obliged> &list,
+                           uint32_t first, const UnexpandedPacks &packs)
+{
+    for (uint32_t i = first; i < list.size(); i++) {
+        Context::Obliged one = list[i];
+        /* (of an expansion inside the pattern) */
+        if (one.expanded)
+            continue;
+        if (!has_unexpanded_pack(context, one.type)) {
+            auto each = repeated(at, one.type, packs);
+            if (!each)
+                continue;
+            one.type = *each;
+        }
+        one.expanded = true;
+        list[i] = one;
+    }
 }
 
 } // namespace cplusplus::sema2

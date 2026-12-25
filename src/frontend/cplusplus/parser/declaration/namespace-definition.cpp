@@ -42,7 +42,7 @@ NodeIndex Parser::namespace_definition()
     if (at(StandardKeyword::Extension))
         return beyond_this_step();
     SyntaxKind kind = SyntaxKind::UnnamedNamespaceDefinition;
-    unsigned entered = 0;
+    ScopeIndex outside = names.current();
     if (at_identifier() && at(PreprocessingOpOrPunc::ColonColon, 1)) {
         if (attributes)
             return violates("no attribute-specifier-seq in a "
@@ -67,7 +67,6 @@ NodeIndex Parser::namespace_definition()
             if (!at_identifier())
                 return expected("an identifier", "namespace.def");
             names.enter_namespace(tokens.identifier(position), inline_part);
-            entered++;
             add_token();
             names_in_specifier++;
             if (!at(PreprocessingOpOrPunc::ColonColon))
@@ -88,7 +87,6 @@ NodeIndex Parser::namespace_definition()
                 add_token(); /* :: */
                 bool inline_last = accept(StandardKeyword::Inline);
                 names.enter_namespace(tokens.identifier(position), inline_last);
-                entered++;
                 add_token();
                 break;
             }
@@ -97,11 +95,9 @@ NodeIndex Parser::namespace_definition()
     } else if (at_identifier()) {
         kind = SyntaxKind::NamedNamespaceDefinition;
         names.enter_namespace(tokens.identifier(position), inline_);
-        entered++;
         add_token();
     } else {
         names.enter_namespace(0, inline_);
-        entered++;
     }
     /* [namespace.def]: an attribute-specifier-seq is before the name */
     if (at(PreprocessingOpOrPunc::LeftBracket) &&
@@ -125,8 +121,9 @@ NodeIndex Parser::namespace_definition()
     enclosing_braces++;
     declaration_seq(true);
     enclosing_braces--;
-    for (unsigned i = 0; i < entered; i++)
-        names.leave();
+    /* not the enclosing region: the namespace may be a member of the inline
+       namespace set of the one it was reopened from */
+    names.reenter(outside);
     if (failed())
         return 0;
     if (!accept(PreprocessingOpOrPunc::RightBrace))

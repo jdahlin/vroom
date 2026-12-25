@@ -14,6 +14,8 @@
     "openttd",
     "postgresql",
     "skia",
-    "v8"
+    "v8",
+    "webkit-jsc",
+    "webkit-wpe"
   ]
 }

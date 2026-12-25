@@ -310,6 +310,30 @@ int no_linker(int, char **, void *)
     return 1;
 }
 
+/* a --sysroot has the C library's headers and libstdc++'s, never the host's */
+void sysroot_headers()
+{
+    std::array<char, 4096> path{}, option{};
+
+    for (const char *part :
+         {"sys", "sys/usr", "sys/usr/include", "sys/usr/include/x86_64-linux-gnu", "sys/usr/include/c++",
+          "sys/usr/include/c++/12", "sys/usr/lib", "sys/usr/lib/gcc", "sys/usr/lib/gcc/x86_64-linux-gnu",
+          "sys/usr/lib/gcc/x86_64-linux-gnu/12"}) {
+        snprintf(path.data(), path.size(), "%s/%s", directory, part);
+        port::path_make_directory(path.data());
+    }
+    write_text("sys/usr/include/stdlib.h", "int stdlib_below;\n");
+    write_text("sys/usr/include/x86_64-linux-gnu/multi.h", "int multi_below;\n");
+    write_text("sys/usr/include/c++/12/vector", "int vector_below;\n");
+    write_text("sys.cpp", "#include <stdlib.h>\n#include <multi.h>\n#include <vector>\n");
+    write_text("host.cpp", "#include <stdio.h>\n");
+    snprintf(option.data(), option.size(), "--sysroot=%s/sys", directory);
+    CHECK(run({LINUX, option.data(), "-c", "sys.cpp", "-o", "x.o"}) == 0);
+    CHECK(contains("x.o", "stdlib_below") && contains("x.o", "multi_below") && contains("x.o", "vector_below"));
+    CHECK(run({LINUX, option.data(), "-c", "host.cpp", "-o", "x.o"}) != 0);
+    CHECK(contains("messages", "'stdio.h' file not found"));
+}
+
 /* a --sysroot with Rust's library is looked past for the C one only where a
    Rust crate is linked */
 void rust_sysroot()
@@ -392,6 +416,7 @@ int main(int argc, char **argv)
     failure_in_walk();
     header_made_later();
     rust_sysroot();
+    sysroot_headers();
     precompiled_header();
     return check_failures != 0;
 }

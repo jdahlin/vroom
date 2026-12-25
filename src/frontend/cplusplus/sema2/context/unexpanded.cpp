@@ -10,14 +10,20 @@
 namespace cplusplus::sema2
 {
 
-static void add(UnexpandedPacks &packs, TemplateParameterPosition position)
+static void add(UnexpandedPacks &packs, UnexpandedPack named)
 {
+    TemplateParameterPosition position = *named.parameter;
     if (!position.pack && !packs.every)
         return;
     for (const UnexpandedPack &p : packs)
         if (p.parameter == position)
             return;
-    packs.append({.parameter = position, .variable = none_value});
+    packs.append(named);
+}
+
+static void add(UnexpandedPacks &packs, TemplateParameterPosition position)
+{
+    add(packs, UnexpandedPack{.parameter = position, .variable = none_value});
 }
 
 bool names_pack(Declaration named)
@@ -285,7 +291,9 @@ void unexpanded_packs(const Context &context, Type pattern,
     }
     Type unqualified = pattern.unqualified();
     if (auto position = unqualified.as_template_parameter())
-        add(packs, *position);
+        add(packs, UnexpandedPack{.parameter = *position,
+                                  .variable = none_value,
+                                  .type = unqualified});
     else if (auto written = unqualified.as_dependent_specialization())
         in_template_id(context, *written, packs);
     else if (auto name = unqualified.as_dependent_name()) {
@@ -316,7 +324,9 @@ void unexpanded_packs(const Context &context, Expression pattern,
         unexpanded_packs(context, pattern.type(), packs);
     switch (pattern.kind()) {
     case ExpressionKind::TemplateParameterValue:
-        add(packs, pattern.template_parameter());
+        add(packs, UnexpandedPack{.parameter = pattern.template_parameter(),
+                                  .variable = none_value,
+                                  .value = pattern});
         return;
     case ExpressionKind::Name:
         add(packs, pattern.named());

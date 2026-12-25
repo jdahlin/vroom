@@ -370,6 +370,11 @@ class TemplateRules
     Checked constraints_hold(Template of,
                              CheckedSpan<const TemplateArgument> arguments,
                              Location at);
+    /* ... whether they are, asked by a substitution that may fail */
+    Analysed<bool>
+    satisfies_constraints(Template of,
+                          CheckedSpan<const TemplateArgument> arguments,
+                          Location at);
     /* [temp.alias]/2, [temp.deduct]/8: whether what the alias template's
        defining-type-id requires of its arguments (its obligations) is valid
        with `arguments`; true while one is dependent */
@@ -1059,7 +1064,7 @@ class Substitution
     bool partial = false;
     bool mixed = false;
     /* [ext:gnu_zero_length_array]: an array of no elements may be made, as
-       in a member or a body (else substituting it is a deduction failure,
+       in a member's declaration or a body (else substituting it is a deduction failure,
        clang's) */
     bool empty_arrays = false;
     /* [temp.variadic]/7: the elements of the expansion `written` (false:
@@ -1128,9 +1133,10 @@ class Substitution
     }
     /* ... whether another kind of member was named, which is left */
     bool names_member = false;
-    /* a class's declarations instantiated: a member named without access
-       is an error there, not a candidate left out ([temp.deduct]/8) */
-    bool diagnoses_access = false;
+    /* a class's declarations instantiated: a member named without access and
+       constraints not satisfied are errors there, not a candidate left out
+       ([temp.deduct]/8) */
+    bool diagnoses_failures = false;
     /* what is substituted can only name a class: a qualifier, a base */
     bool names_class = false;
     /* the base a mem-initializer names */
