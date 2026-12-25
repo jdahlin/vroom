@@ -157,29 +157,13 @@ void member_not_exported(Context &context, SyntaxElement id);
 class DeclarationRules
 {
   public:
-    /* [class.virtual] of a class template specialization's member function,
-       as `pattern` is declared */
     /* [dcl.fct.def.general]/2: neither the return type nor a parameter's of
        a function being defined is abstract */
     static Checked signature_not_abstract(Context &context, Function function);
     static Checked return_type_complete(Context &context, Function function);
-    static Checked instantiated_virtual_function(Context &context, Function f,
-                                                 Class of, Function pattern);
-    /* [class.virtual]/2: whether `f`, a member of `of`, overrides one */
-    static bool overrides_any(Function f, Class of);
-    /* [except.spec]/4: of the complete class `of`, whose members' exception
-       specifications are known */
-    static Checked exceptions_no_laxer(Context &context, Class of);
     /* [dcl.constexpr]/3: of a function being defined */
     static Checked literal_signature(Context &context, Function defined,
                                      ParameterList parameters);
-    /* [class.virtual]/2, /4, /17: what the functions of `of` and of its
-       bases override, once it is complete */
-    static void completed_overriders(Context &context, Class of);
-    /* [impl.clang] the static member function `f` of `of` would override a
-       virtual function if it were not static */
-    static Checked static_overrides_none(Context &context, Function f,
-                                         Class of);
     /* [dcl.init]/7: `type`, default-initialized at `at` */
     static Checked const_initialized(Context &context, Location at, Type type,
                                      ConstexprKind constexpr_kind);
@@ -733,7 +717,6 @@ class DeclarationRules
                                bool declares);
     Analysed<ExceptionSpecification>
     exception_specification(SyntaxElement argument);
-    void overriders_no_laxer(Class of);
     [[gnu::cold]] Failed qualified_member(QualifiedId written);
     SyntaxElement extra_qualification(QualifiedId written);
     /* whether d1 of `d1 ( parameter-declaration-clause )` is the
@@ -1359,12 +1342,6 @@ class DeclarationRules
         const ScratchFrame<TemplateParameter> &parameters);
     Checked overloads_by_object(SyntaxElement id, Function earlier,
                                 ParameterList parameters, bool static_);
-    /* [class.virtual]: whether the member function `f` is virtual, the
-       one it overrides, and their rules */
-    Checked virtual_function(SyntaxElement id, Function f, Class of,
-                             VirtualSpecifiers virtuals);
-    /* [class.mem]/1: a virt-specifier-seq's override and final */
-    void virt_specifiers(SyntaxElement seq, VirtualSpecifiers &out);
     void member_declaration(syntax::MemberSimpleDeclaration written);
     /* [class.friend] (friends.cpp) */
     void friend_declaration(syntax::MemberSimpleDeclaration written, Type type,

@@ -550,6 +550,7 @@ class.mem-layout-compatible-pairs	compiles
 class.mem-nested-auto-member-before-outer-body	compiles
 class.mem-nested-base-member-in-sibling	compiles
 class.mem-nested-class-member-type	compiles
+class.mem-nested-deferred	compiles
 class.mem-outer-qualified-name-in-nested-class-defined-outside	compiles
 class.mem.default-initializer-in-instantiation	compiles
 class.member.lookup-base-of-template-argument-base	compiles

@@ -18,8 +18,8 @@ no clang needed when it runs.  Clang is the reference for behaviour.
 and links x86-64 Linux and MinGW-w64 programs itself.  V8, PostgreSQL, SQLite, FFmpeg,
 Stockfish and OpenTTD build with it.  Every function goes through one SSA form (VIR)
 with its own optimizer, vectorizer and register allocator.  The largest piece of
-unfinished work is the C++ semantic analysis: a second one, `sema2`, is to replace the
-first, and today both are in the tree.
+unfinished work is the C++ semantic analysis: a second one, `sema2`, replaced the
+first for C++20 on Linux (2026-12-24); the first still does the other editions and targets.
 
 ## Modules
 
@@ -31,8 +31,8 @@ Lines are source lines without tests.
 | `frontend/pp` | 25,100 | preprocessor for C and C++, header cache | in use |
 | `frontend/c` | 50,300 | C89 to C23, GNU extensions | maintained |
 | `frontend/cplusplus/parser`, `lexer` | 30,800 | C++ parser written against the standard's grammar | in use |
-| `frontend/cplusplus/sema` | 145,700 | the first C++ analysis, C++98 to C++26 | the default; to be replaced |
-| `frontend/cplusplus/sema2` | 172,700 | the second, with its own lowering; C++20 and later | `-fsema2` |
+| `frontend/cplusplus/sema` | 145,700 | the first C++ analysis, C++98 to C++26 | below C++20, and on Windows and Apple; to be replaced |
+| `frontend/cplusplus/sema2` | 172,700 | the second, with its own lowering; C++20 and later | the default there on Linux |
 | `frontend/cplusplus/{vir-build,emit}` | 27,500 | the first analysis's code and data | goes with it |
 | `frontend/cplusplus/abi` | 10,400 | Itanium and Microsoft names and layouts | in use |
 | `codegen/walk`, `codegen/vir` | 26,900 | C's walker; the VIR builder and pass pipeline | in use |
@@ -83,7 +83,7 @@ compile and run (`static-local-of-uncalled-function` is refused).  It does not s
 C++20.  The list is in
 [PLAN-sema2-migration.md](PLAN-sema2-migration.md), "Switching".
 
-**In neither analysis:** importing a module or header unit and code for a module unit (sema2 parses and checks a module unit, the default analysis refuses it), code for coroutines, contracts, reflection.
+**In neither analysis:** importing a module or header unit and code for a module unit (sema2 parses and checks a module unit, the first analysis refuses it), code for coroutines, contracts, reflection.
 `std::format` and `std::println` compile with `sema2` only.
 
 ## Optimization
@@ -139,9 +139,8 @@ Then valid programs that are refused, slow paths, and dead code.
 
 ## Decisions that are open
 
-- When `sema2` becomes the default, and whether C++11 to C++17 move to it or keep the
-  first analysis in the tree.  New rules go into `sema2`; a bug that the default has
-  too is fixed in both until then.
+- Whether C++11 to C++17 move to `sema2` or keep the first analysis in the tree.  New
+  rules and fixes go into `sema2` only.
 - Whether declaration replay (4,500 lines, off) and precompiled headers (no gain, no
   test) stay.
 - The gates of 1.0 for C++ and for the speed of compiled programs.  The goal set for

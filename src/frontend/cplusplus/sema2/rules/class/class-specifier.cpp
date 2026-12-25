@@ -33,6 +33,7 @@
 #include "../initialization/initialization.h"
 #include "../expression/expressions.h"
 #include "special-members.h"
+#include "virtual-functions.h"
 
 namespace cplusplus::sema2
 {
@@ -565,17 +566,6 @@ DeclarationRules::member_class_definition(syntax::ClassSpecifier written,
     return class_body(written, *declared);
 }
 
-/* (once the outermost class's exception specifications are known, of its
-   nested classes too; each a recovery point) */
-void DeclarationRules::overriders_no_laxer(Class of)
-{
-    for (Declaration member : of.members())
-        if (auto inner = member.as_class();
-            inner && inner->is_defined() && inner->scope() == of.members())
-            overriders_no_laxer(*inner);
-    (void)exceptions_no_laxer(context, of);
-}
-
 /* [dcl.fct.def.default]: of the class and its member classes, whose default
    member initializers are known by now; each a recovery point */
 static void constexpr_defaulted(Context &context, Class of)
@@ -646,7 +636,7 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
     SpecialMemberRules(context).inherit_constructors(defined);
     ClassCompletion(context).complete(defined);
     AllocationRules(context).completed_class_deallocation(defined);
-    completed_overriders(context, defined);
+    VirtualFunctionRules(context).completed(defined);
     /* (a static data member of the class itself, declared before the class
        was complete; a recovery point) */
     for (Declaration d : defined.members())
@@ -669,7 +659,7 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
     if (!nested) {
         own.default_arguments(*this);
         own.exceptions(*this);
-        overriders_no_laxer(defined);
+        VirtualFunctionRules(context).nested_exceptions_no_laxer(defined);
         own.initializers(context);
         constexpr_defaulted(context, defined);
     }
@@ -1762,7 +1752,8 @@ void DeclarationRules::member_declarator(SyntaxElement member,
                     requires_clause = with.requires_clause();
                 virtuals.pure = SyntaxElement(with.pure_specifier());
                 own_attributes = with.attribute_specifier_seq();
-                virt_specifiers(parts.virt_specifiers, virtuals);
+                VirtualFunctionRules(context).virt_specifiers(
+                    parts.virt_specifiers, virtuals);
             },
         });
     if (parts.bit_field && flags.placeholder) {
@@ -2255,7 +2246,8 @@ void DeclarationRules::member_function_definition(
     VirtualSpecifiers virtuals{
         .virtual_ = specifiers.virtual_, .override_ = {}, .final_ = {}};
     virtuals.deleted_body = written.function_body().deleted();
-    virt_specifiers(syntax::function_virt_specifiers(written), virtuals);
+    VirtualFunctionRules(context).virt_specifiers(
+        syntax::function_virt_specifiers(written), virtuals);
     auto declared = member_function(
         *meaning, meaning->type, specifiers.constexpr_,
         specifiers.storage.kind == StorageClass::Static, virtuals);
@@ -2464,9 +2456,11 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
     }
     Checked overrides = done;
     if (static_)
-        overrides = static_overrides_none(context, declared, of);
+        overrides =
+            VirtualFunctionRules(context).static_overrides_none(declared, of);
     else if (!meaning.names_constructor)
-        overrides = virtual_function(id, declared, of, virtuals);
+        overrides =
+            VirtualFunctionRules(context).declared(id, declared, of, virtuals);
     if (!overrides)
         return overrides.failure();
     return declared;
@@ -2575,7 +2569,8 @@ void DeclarationRules::constructor_declaration(
             if (!attributes(context, with.attribute_specifier_seq(),
                             AttributeSubject::Function, own))
                 continue;
-            virt_specifiers(parts.virt_specifiers, virtuals);
+            VirtualFunctionRules(context).virt_specifiers(parts.virt_specifiers,
+                                                          virtuals);
             written_declarator = parts.declarator;
         }
         auto meaning = declarator(written_declarator,
