@@ -73,6 +73,10 @@ vcc_add_test(NAME pp-cxx-token COMMAND ${OUT}/pp-cxx-token-test)
 vcc_test_properties(pp-cxx-token PROPERTIES LABELS "x86;fast")
 vcc_add_test(NAME lex-tokens-release COMMAND ${OUT}/lex-tokens-release-test ${SRC}/frontend/lex/lex.cpp ${SRC}/test/lex/tokens-release-test.cpp)
 vcc_test_properties(lex-tokens-release PROPERTIES LABELS fast)
+# ... in v++ itself: an error found after the parse quotes a line with its colours
+vcc_add_test(NAME lex-tokens-release-colour COMMAND ${OUT}/v++ -fsyntax-only -fcolor-diagnostics ${SRC}/test/lex/tokens-release-colour.cpp)
+vcc_test_properties(lex-tokens-release-colour PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION
+  "0;34mstatic.*0;34mreturn.*0;33m// not a pointer")
 vcc_add_test(NAME driver-command-lines COMMAND ${OUT}/command-lines-test ${OUT}/command-lines)
 vcc_test_properties(driver-command-lines PROPERTIES LABELS "x86;fast")
 # a target v++ has no link step for: an error, not some other output

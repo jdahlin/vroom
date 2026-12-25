@@ -202,14 +202,16 @@ const lex::File *file_identifier_characters(const lex::File *f,
  * f itself when it has none in a name or number */
 const lex::File *file_dollars_split(const lex::File *f);
 void cache_flush(); /* only with no lookups in flight */
-/* The cache epoch: an answer of an older epoch is checked against the file system once before it is used again. */
 /* The token arrays of the files this thread lexed for the cache, given back
    to the system: their bytes stay.  For a process that reads no file again
    (its one translation unit is preprocessed); a File's tok then reads as
-   zeroes until file_tokens_restore lexes it again. */
+   zeroes until file_tokens_restore lexes it again, and so do a macro's
+   body and parameter list (frontend/pp), which nothing restores. */
 void thread_tokens_release();
-/* f's tokens, lexed again when this thread gave them back */
+/* f's tokens, lexed again (on any thread) when they were given back; the
+   caller lets no other thread read f->tok meanwhile */
 void file_tokens_restore(const lex::File *f);
+/* The cache epoch: an answer of an older epoch is checked against the file system once before it is used again. */
 uint32_t vcache_epoch();
 /* A new epoch: files may have changed since the last one (a build ran a generator).  Any time, lookups in flight or not.
    C's header cache (pp/header-cache-key.cpp) does not ask the epoch: a header that has not changed is replayed with what

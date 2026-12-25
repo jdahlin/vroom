@@ -8,11 +8,18 @@
 
 #include "common/intern.h"
 #include "frontend/lex/lex.h"
+#include "port/thread.h"
 
 static int fail(const char *what)
 {
     fprintf(stderr, "tokens-release-test: %s\n", what);
     return 1;
+}
+
+/* another thread, which lexed nothing, asks for the tokens */
+static void restore_elsewhere(const lex::File *file)
+{
+    lex::file_tokens_restore(file);
 }
 
 int main(int argc, char **argv)
@@ -55,11 +62,17 @@ int main(int argc, char **argv)
     lex::file_tokens_restore(first);
     if (first->tok != at)
         return fail("restored tokens were lexed a second time");
-    /* a second release takes the second file's and the restored ones */
+    /* a second release takes the second file's and the restored ones; a
+       code generation worker prints a diagnostic on its own thread */
     lex::thread_tokens_release();
-    lex::file_tokens_restore(first);
+    const lex::Token *second_at = second->tok;
+    at = first->tok;
+    port::OwnedThread worker(restore_elsewhere, first);
+    worker.join();
+    if (first->tok == at)
+        return fail("another thread did not see the tokens as given back");
     lex::file_tokens_restore(second);
-    if (memcmp(before, first->tok, bytes) != 0 || second->tok == at)
+    if (memcmp(before, first->tok, bytes) != 0 || second->tok == second_at)
         return fail("the tokens restored after a second release differ");
     free(before);
     puts("tokens-release-test: ok");

@@ -14,7 +14,9 @@
 #if defined(__x86_64__) && !defined(VLEX_SCALAR)
 #define LEX_X86_SIMD 1
 #include "port/memory.h"
+#include "common/asan.h"
 #include "common/attributes.h"
+#include "common/scoped-cleanup.h"
 #include "common/startup.h"
 #include "port/x86native.h"
 #endif
@@ -1998,14 +2000,23 @@ static void region_trim(void *p, size_t used)
 /* The cache's token arrays, apart from the bytes they were lexed from: a
    process that ends after its job gives them back once its translation unit
    is preprocessed (lex::thread_tokens_release), while the bytes stay for the
-   diagnostics.  `stale`: how much of a chunk was given back. */
+   diagnostics.  The preprocessor's macros point into them too (a body, a
+   parameter list): nothing expands one after the parse.  The chunks are the
+   process's, since a diagnostic may be printed, and the tokens asked for
+   again, on another thread than the one that lexed (a code generation
+   worker).  `owner`: the region of the thread that fills it; `stale`: how
+   much of it was given back. */
 struct TokenChunk {
     uint8_t *base;
     size_t size, stale;
+    const common::Region *owner;
 };
 static thread_local common::Region token_region;
-static thread_local std::array<TokenChunk, 256> token_chunks;
-static thread_local size_t token_chunk_count;
+static std::array<TokenChunk, 1024> token_chunks;
+static size_t token_chunk_count;
+static port::Mutex token_chunks_lock = PORT_MUTEX_INIT;
+/* one thread at a time lexes a file's tokens again */
+static port::Mutex tokens_restore_lock = PORT_MUTEX_INIT;
 
 static void *token_allocate(size_t n)
 {
@@ -2015,10 +2026,16 @@ static void *token_allocate(size_t n)
         void *p = port::vaddress_reserve(size);
         if (!p)
             common::job_fail_errno("cannot reserve the lexer's memory");
-        /* (a chunk past the last slot is kept, as all were before) */
-        if (lex::token_chunk_count < lex::token_chunks.size())
-            lex::token_chunks[lex::token_chunk_count++] = {
-                .base = static_cast<uint8_t *>(p), .size = size, .stale = 0};
+        {
+            VLOCK(lex::token_chunks_lock);
+            /* (a chunk past the last slot is kept, as all were before) */
+            if (lex::token_chunk_count < lex::token_chunks.size())
+                lex::token_chunks[lex::token_chunk_count++] = {
+                    .base = static_cast<uint8_t *>(p),
+                    .size = size,
+                    .stale = 0,
+                    .owner = &lex::token_region};
+        }
         common::region_init(&lex::token_region, p, size,
                             "the lexer's memory is full");
     }
@@ -2036,8 +2053,11 @@ static void token_trim(void *p, size_t used)
 
 void thread_tokens_release()
 {
+    VLOCK(lex::token_chunks_lock);
     for (size_t i = 0; i < lex::token_chunk_count; i++) {
         lex::TokenChunk &chunk = lex::token_chunks[i];
+        if (chunk.owner != &lex::token_region)
+            continue;
         size_t used = chunk.size;
         if (chunk.base == lex::token_region.base)
             used = lex::token_region.used;
@@ -2047,15 +2067,19 @@ void thread_tokens_release()
         if (used <= chunk.stale)
             continue;
         port::vaddress_drop(chunk.base + chunk.stale, used - chunk.stale);
+        /* a reader that file_tokens_restore does not serve is a report in
+           the sanitizer build, not a line of zeroes */
+        common::asan_poison(chunk.base + chunk.stale, used - chunk.stale);
         chunk.stale = used;
     }
 }
 
-/* f's tokens were given back by this thread */
+/* f's tokens were given back, by any thread */
 static bool tokens_stale(const lex::File *f)
 {
     const auto *at =
         static_cast<const uint8_t *>(static_cast<const void *>(f->tok));
+    VLOCK(lex::token_chunks_lock);
     for (size_t i = 0; i < lex::token_chunk_count; i++) {
         const lex::TokenChunk &chunk = lex::token_chunks[i];
         if (at >= chunk.base && at < chunk.base + chunk.stale)
@@ -2165,10 +2189,13 @@ static void source_tokenize_mode(lex::File *f, const char *src, size_t size,
 
 void file_tokens_restore(const lex::File *f)
 {
-    if (!f->tok || !lex::tokens_stale(f))
+    if (!f->tok)
+        return;
+    VLOCK(lex::tokens_restore_lock);
+    if (!lex::tokens_stale(f))
         return;
     /* const_cast: the lexer's own record of the file, whose tokens it made
-       and gave back on this thread */
+       and gave back */
     lex::source_tokenize_mode(const_cast<lex::File *>(f), f->src, f->size, true,
                               true);
 }
