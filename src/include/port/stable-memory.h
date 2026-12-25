@@ -56,20 +56,14 @@ class StableMemory : public PageSnapshots
     }
     void protect(size_t n)
     {
-#ifdef __linux__
         n &= ~size_t{4095};
-        if (n && mprotect(start, n, PROT_READ) == 0)
+        if (n && make_writable(start, n, false))
             protected_bytes = n;
-#else
-        (void)n;
-#endif
     }
     void release(size_t used)
     {
-#ifdef __linux__
         if (protected_bytes)
-            mprotect(start, protected_bytes, PROT_READ | PROT_WRITE);
-#endif
+            make_writable(start, protected_bytes, true);
         if (mapped) {
             snapshot_unmap(start, bytes);
             used = 0;
@@ -83,6 +77,20 @@ class StableMemory : public PageSnapshots
     }
 
   private:
+    /* full pages writable or read only; false where the host does not do it */
+    static bool make_writable([[maybe_unused]] void *p,
+                              [[maybe_unused]] size_t n,
+                              [[maybe_unused]] bool writable)
+    {
+#ifdef __linux__
+        int access = PROT_READ;
+        if (writable)
+            access |= PROT_WRITE;
+        return mprotect(p, n, access) == 0;
+#else
+        return false;
+#endif
+    }
     JobRegion *region;
     void *start;
     size_t protected_bytes = 0;
