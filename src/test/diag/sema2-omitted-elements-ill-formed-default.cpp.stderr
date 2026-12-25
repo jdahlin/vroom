@@ -46,4 +46,47 @@ sema2-omitted-elements-ill-formed-default.cpp:40:17: error: constexpr variable '
 sema2-omitted-elements-ill-formed-default.cpp:41:24: error: constexpr variable 's' must be initialized by a constant expression [dcl.constexpr]
    41 |     static constexpr Y s[2] = {};
       |                        ^
-15 errors generated.
+sema2-omitted-elements-ill-formed-default.cpp:47:17: error: constexpr variable 'dependent' must be initialized by a constant expression [dcl.constexpr]
+   47 |     constexpr T dependent[2] = {};
+      |                 ^
+  ...
+   50 | template void instance<Y>();
+      |               - in instantiation of function template specialization 'instance' requested here
+sema2-omitted-elements-ill-formed-default.cpp:50:15: note: in instantiation of function template specialization 'instance' requested here
+sema2-omitted-elements-ill-formed-default.cpp:53:24: error: variable does not have a constant initializer [dcl.constinit]
+   53 |     static constinit T constant[2] = {};
+      |                        ^ required by 'constinit' specifier here
+   54 | }
+   55 | template void constinit_instance<Y>();
+      |               - in instantiation of function template specialization 'constinit_instance' requested here
+sema2-omitted-elements-ill-formed-default.cpp:53:24: note: required by 'constinit' specifier here
+sema2-omitted-elements-ill-formed-default.cpp:55:15: note: in instantiation of function template specialization 'constinit_instance' requested here
+sema2-omitted-elements-ill-formed-default.cpp:57:17: error: constexpr variable 'variable_template' must be initialized by a constant expression [dcl.constexpr]
+   57 | const Y *used = variable_template<Y>;
+      |                 ^ in instantiation of variable template specialization 'variable_template' requested here
+sema2-omitted-elements-ill-formed-default.cpp:57:17: note: in instantiation of variable template specialization 'variable_template' requested here
+sema2-omitted-elements-ill-formed-default.cpp:59:24: error: constexpr variable 'member' must be initialized by a constant expression [dcl.constexpr]
+   59 |     static constexpr T member[2] = {};
+      |                        ^
+sema2-omitted-elements-ill-formed-default.cpp:67:29: error: use of undeclared identifier 'nope' [basic.lookup.unqual]
+   67 |     constexpr Named(int k = nope) : n(k) {}
+      |                             ^
+sema2-omitted-elements-ill-formed-default.cpp:68:35: error: use of undeclared identifier 'nope' [basic.lookup.unqual]
+   68 |     constexpr Named(char, int k = nope) : n(1) {}
+      |                                   ^
+sema2-omitted-elements-ill-formed-default.cpp:69:31: error: use of undeclared identifier 'nope' [basic.lookup.unqual]
+   69 |     constexpr int get(int k = nope) const { return k; }
+      |                               ^
+sema2-omitted-elements-ill-formed-default.cpp:70:35: error: use of undeclared identifier 'nope' [basic.lookup.unqual]
+   70 |     constexpr int unnamed(int k = nope) const { return n; }
+      |                                   ^
+sema2-omitted-elements-ill-formed-default.cpp:72:17: error: constexpr variable 'given' must be initialized by a constant expression [dcl.constexpr]
+   72 | constexpr Named given(1);
+      |                 ^
+sema2-omitted-elements-ill-formed-default.cpp:74:15: error: constexpr variable 'got' must be initialized by a constant expression [dcl.constexpr]
+   74 | constexpr int got = not_named.get(1);
+      |               ^
+sema2-omitted-elements-ill-formed-default.cpp:77:13: error: constexpr variable 'some_given' must be initialized by a constant expression [dcl.constexpr]
+   77 | constexpr Y some_given[2] = {Y(1), Y(2)};
+      |             ^
+26 errors generated.

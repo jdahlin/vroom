@@ -333,6 +333,9 @@ Evaluated Evaluator::local_value(Expression name)
     auto place = memory.named(name.named().index(), frame.base);
     if (!place || (defining && is_unknown(memory.address(*place))))
         return {};
+    if (auto variable = name.named().as_variable();
+        variable && context.has_refused_default(*variable))
+        return {};
     Type type = name.type();
     ConstantView held = memory.view(*place);
     if (!type.is_integral() || type.is_volatile() || held.size > 8 ||
@@ -669,6 +672,8 @@ Evaluated Evaluator::locate_name(Expression name)
     auto variable = named.as_variable();
     if (!variable)
         return unsupported(name, "an object of this kind");
+    if (context.has_refused_default(*variable))
+        return violated(Violation::None, name);
     bool reference = static_cast<bool>(variable->type().as_reference());
     if (auto place = memory.named(variable->index(), frame.base)) {
         if (auto alias = memory[*place].alias)

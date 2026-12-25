@@ -3171,6 +3171,14 @@ bool Context::is_refused_parameter(Declaration named) const
            refused_parameters.end();
 }
 
+bool Context::has_refused_default(Variable parameter) const
+{
+    if (refused_defaults.empty())
+        return false;
+    return std::ranges::find(refused_defaults, parameter.where()) !=
+           refused_defaults.end();
+}
+
 Optional<uint32_t> Context::refused(Scope region, Name name) const
 {
     for (RefusedName r : refused_names)

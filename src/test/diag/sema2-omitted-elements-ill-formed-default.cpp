@@ -40,3 +40,38 @@ void local()
     constexpr Y l[2] = {};
     static constexpr Y s[2] = {};
 }
+
+/* an instance's too; of one that does not depend on T, once */
+template <class T> void instance()
+{
+    constexpr T dependent[2] = {};
+    constexpr T one = {};
+}
+template void instance<Y>();
+template <class T> void constinit_instance()
+{
+    static constinit T constant[2] = {};
+}
+template void constinit_instance<Y>();
+template <class T> constexpr T variable_template[2] = {};
+const Y *used = variable_template<Y>;
+template <class T> struct Holder {
+    static constexpr T member[2] = {};
+};
+const Y *held = Holder<Y>::member;
+
+/* a parameter with such a default, given an argument: no constant expression
+   names it */
+struct Named {
+    int n;
+    constexpr Named(int k = nope) : n(k) {}
+    constexpr Named(char, int k = nope) : n(1) {}
+    constexpr int get(int k = nope) const { return k; }
+    constexpr int unnamed(int k = nope) const { return n; }
+};
+constexpr Named given(1);
+constexpr Named not_named('a', 1);
+constexpr int got = not_named.get(1);
+constexpr int kept = not_named.unnamed(1);
+Named dynamic(1);
+constexpr Y some_given[2] = {Y(1), Y(2)};

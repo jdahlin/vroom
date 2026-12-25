@@ -1986,7 +1986,7 @@ Failed InitializationRules::not_constinit(Location at, Location specifier)
 void InitializationRules::check_omitted_elements(Variable variable,
                                                  Location constinit_at)
 {
-    if (!omitted_refused)
+    if (context.refused_omissions() == refused_omissions)
         return;
     if (variable.is_constexpr())
         (void)not_constant(variable.where(), variable);

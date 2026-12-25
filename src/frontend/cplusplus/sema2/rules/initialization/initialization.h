@@ -548,8 +548,8 @@ class InitializationRules
     Context &context;
     ConstantExpressionRules constants;
     bool conversion_refused = false;
-    /* check_omitted_elements */
-    bool omitted_refused = false;
+    /* check_omitted_elements: those refused before */
+    uint32_t refused_omissions = context.refused_omissions();
     Failed not_constant(Location at, Variable variable);
     Failed not_constinit(Location at, Location specifier);
     /* `value` gives the flexible array member of type `member` elements */

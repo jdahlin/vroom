@@ -852,7 +852,7 @@ InitializationRules::aggregate_array(Type type, ListCursor &cursor, bool elided)
     if (hole)
         omitted = omitted_value(element, at);
     if (omitted.diagnosed() && context.errors() == errors)
-        omitted_refused = true;
+        context.omitted_elements_refused();
     if (!omitted)
         return omitted.failure();
     ScratchFrame<Expression> listed(context.scratch);

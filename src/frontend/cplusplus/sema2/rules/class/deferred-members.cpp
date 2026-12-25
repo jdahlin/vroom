@@ -140,6 +140,8 @@ uint32_t DeferredMembers::function_arguments(DeclarationRules &rules,
                 pending[next].initializer, parameter.type,
                 function.constexpr_kind() == ConstexprKind::Consteval))
             context.set_default_argument(function, i, *value);
+        else if (value.diagnosed())
+            context.parameter_default_refused(parameter.where);
         context.closures_written_in(closures, function,
                                     function.parameters().size() - i);
         next++;

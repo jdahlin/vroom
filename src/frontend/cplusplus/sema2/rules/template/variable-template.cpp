@@ -778,8 +778,12 @@ Checked TemplateRules::initialize_instance(Variable made, Variable pattern,
             return done;
         return default_initialized(made, at);
     }
+    InitializationRules initialization(
+        context, {.kind = InitializedEntity::Kind::Variable, .place = at});
     ClosureIndex closures = context.next_closure();
     auto value = substitution.expression(*initializer);
+    if (value.diagnosed())
+        initialization.check_omitted_elements(made, at);
     if (!value)
         return value.failure();
     /* [abi:closure-types]: "the initializers of inline or templated
@@ -788,8 +792,6 @@ Checked TemplateRules::initialize_instance(Variable made, Variable pattern,
     Expression initial = *value;
     bound_given(made, initial);
     if (!(initial.type() == made.type())) {
-        InitializationRules initialization(
-            context, {.kind = InitializedEntity::Kind::Variable, .place = at});
         auto converted = initialization.copy_initialize(made.type(), initial);
         if (!converted)
             return converted.failure();

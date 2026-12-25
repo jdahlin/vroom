@@ -1022,6 +1022,9 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
                       .place = variable.where()});
         if (auto initializer = variable.initializer()) {
             auto value = expression(*initializer);
+            if (value.diagnosed())
+                initialization.check_omitted_elements(instance,
+                                                      instance.where());
             /* (the variable is declared all the same: what names it is
                analysed; a constexpr one's value is asked for) */
             if (!value && !instance.is_constexpr()) {

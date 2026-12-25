@@ -1740,6 +1740,24 @@ class Context : public Diagnostics
         refused_parameters.append(where);
     }
     bool is_refused_parameter(Declaration named) const;
+    /* [impl.clang]: the default argument of the member's parameter declared
+       at `where` is ill-formed, reported: no constant expression names the
+       parameter */
+    void parameter_default_refused(Location where)
+    {
+        refused_defaults.append(where);
+    }
+    bool has_refused_default(Variable parameter) const;
+    /* InitializationRules::check_omitted_elements: an array's omitted
+       elements were refused, how many times */
+    void omitted_elements_refused()
+    {
+        omissions++;
+    }
+    uint32_t refused_omissions() const
+    {
+        return omissions;
+    }
     /* `name` was so refused in `region` (or, of a class template
        specialization's scope, in its pattern's) */
     Optional<uint32_t> refused(Scope region, Name name) const;
@@ -2149,6 +2167,8 @@ class Context : public Diagnostics
     };
     OwnedArray<RefusedName> refused_names;
     OwnedArray<Location> refused_parameters;
+    OwnedArray<Location> refused_defaults;
+    uint32_t omissions = 0;
     bool name_refused(SyntaxElement d)
     {
         return name_refused(d, {});

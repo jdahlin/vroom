@@ -2420,8 +2420,11 @@ Checked DeclarationRules::parameter_default(WrittenParameter &p,
     /* (a syntax error, reported, left nothing there: a call that uses it
        finds none) */
     p.made.default_refused = !p.parts.default_argument;
-    if (p.made.default_refused)
+    if (p.made.default_refused) {
+        if (p.deferred)
+            context.parameter_default_refused(p.made.where);
         return done;
+    }
     /* [class.mem]/7: a member's is a complete-class context */
     if (p.deferred)
         p.deferred->await({.initializer = p.parts.default_argument,

@@ -830,6 +830,8 @@ Checked TemplateRules::instantiate_definition(Variable used, Variable pattern)
     }
     ClosureIndex closures = context.next_closure();
     auto value = substitution.expression(*initializer);
+    if (value.diagnosed())
+        initialization.check_omitted_elements(used, at);
     if (!value)
         return value.failure();
     context.closures_written_in(closures, used, 0);
@@ -3425,20 +3427,22 @@ Checked TemplateRules::initialize_static_member(
                 VariableRules(declarations).initialized_in_its_class(at, type);
             !allowed)
             return allowed;
+    InitializationRules initialization(
+        context, {.kind = InitializedEntity::Kind::Variable,
+                  .written = SyntaxElement()});
     Analysed<Expression> value(initializer);
     if (converted_initializer)
         value = *converted_initializer;
     else
         value = substitution.expression(initializer);
+    if (value.diagnosed())
+        initialization.check_omitted_elements(declared, at);
     if (!value)
         return value.failure();
     context.closures_written_in(closures, declared, 0);
     Expression initial = *value;
     /* [dcl.init]/17: copy-initialized (the pattern's conversion was to
        a dependent type) */
-    InitializationRules initialization(
-        context, {.kind = InitializedEntity::Kind::Variable,
-                  .written = SyntaxElement()});
     if (!(initial.type() == type)) {
         auto converted = initialization.copy_initialize(type, initial);
         if (!converted)
