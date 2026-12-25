@@ -687,14 +687,14 @@ bool TemplateRules::deduce_through_placeholders(Template partial,
     return true;
 }
 
-/* [temp.deduct.type]/13: a value deduced for a parameter whose type depends
-   on others, those of the templates around it too, must have that type once
-   their arguments are in it (or be a noexcept function's address,
-   [conv.fctptr]/1) */
-Analysed<bool>
-TemplateRules::values_of_declared_types(Template partial,
-                                        Substitution &substitution,
-                                        const ScratchFrame<Deduced> &found)
+/* a value deduced for a parameter whose type depends on others, those of the
+   templates around it too, once their arguments are in it: converted to that
+   type as a template argument is ([temp.arg.nontype]/2, [impl.clang]; the
+   standard has deduction fail where the types differ, but for an array's
+   bound, [temp.deduct.type]/17) */
+Analysed<bool> TemplateRules::values_of_declared_types(
+    Template partial, Substitution &substitution,
+    const ScratchFrame<Deduced> &found, OwnedArray<TemplateArgument> &deduced)
 {
     for (uint32_t i = 0; i < partial.parameter_count(); i++) {
         TemplateParameter parameter = partial.parameter(i);
@@ -710,19 +710,33 @@ TemplateRules::values_of_declared_types(Template partial,
             return made.failure();
         if (!*made)
             return false;
+        /* (ordering: no value has a type only the other's parameter names; an
+           enclosing template's is any) */
+        if (ordering && (*made)->is_dependent()) {
+            OwnedArray<bool> own;
+            for (uint32_t j = 0; j < partial.parameter_count(); j++)
+                own.append(false);
+            deducible(context, declared, depth, own);
+            for (bool named : own)
+                if (named)
+                    return false;
+            continue;
+        }
         Type wanted = **made;
-        Type given = context.bound_type(found[i].argument.type).unqualified();
         if (wanted.has_placeholder()) {
-            auto part = placeholder_part(context, wanted, given);
+            auto part = placeholder_part(
+                context, wanted, context.bound_type(found[i].argument.type));
             if (!part)
                 return false;
             wanted = with_placeholder(context, partial.where(), wanted, *part);
         }
-        wanted = wanted.unqualified();
-        if (!(wanted == given) &&
-            !ConversionSequenceRules(context).function_pointer_convertible(
-                given, wanted))
+        auto converted =
+            converted_argument(found[i].argument, wanted, partial.where());
+        if (!converted)
+            return converted.failure();
+        if (!*converted)
             return false;
+        deduced[i] = **converted;
     }
     return true;
 }
@@ -825,7 +839,8 @@ TemplateRules::partial_matches(Template of, Template partial,
     Substitution substitution(context, partial.where(), partial.depth(),
                               arguments_of(deduced));
     (void)enclose(of, substitution);
-    auto typed = values_of_declared_types(partial, substitution, found);
+    auto typed =
+        values_of_declared_types(partial, substitution, found, deduced);
     if (!typed || !*typed)
         return typed;
     {

@@ -2937,6 +2937,7 @@ sema2-partial-own-arguments	compiles
 sema2-partial-specialization-const-reference	compiles
 sema2-partial-specialization-inline-namespace	compiles
 sema2-partial-specialization	compiles
+sema2-partial-specialization-converted-value	compiles
 sema2-partial-specialization-enclosing-type	compiles
 sema2-passed-by-target-rules	compiles
 sema2-placeholder-parameter-declarators	compiles

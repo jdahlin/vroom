@@ -1874,6 +1874,13 @@ Each is validated by a test in `src/test/cxx/run` or `src/test/diag` against cla
 - sema2: `union M { X x; int y = 0; };` with X's constructor private counts as constructible.
 - sema2: a deleted implicit move assignment that overrides is accepted, and a base's `operator=`
   with a ref-qualifier is not checked against the implicit one.
+- sema2: statements the parser kept as tokens: `vm<L<int>>=8;` is refused with "vcc does not analyse
+  statements the parser kept as tokens yet" and a class member `L<L<int>>=3;` with "no node"; clang asks for
+  a space between the `>`.  *Validate:* a diag test with clang's message.
+- sema2, ranking: for a `C *` argument `f(A *const &)` loses to `f(const A *&&)` (clang and gcc: the first,
+  [over.ics.rank]/3.2.5 before /3.2.3), and `f(const C *)` against `f(const C *const &)` is not ambiguous.
+- sema2: `template <class T> struct M { template <auto> struct Q; template <T N> struct Q<N>; };` is refused
+  as not more specialized than the primary template.
 - sema2, wrong function without a message: in a generic lambda a block's function declared after
   the call is found (`int k(long); auto l = [](auto x) { return k(x); }; int k(int);`), and a
   using-directive written after a call is seen by it.

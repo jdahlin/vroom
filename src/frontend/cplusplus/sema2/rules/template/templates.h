@@ -121,6 +121,9 @@ struct Deduced {
     /* [temp.arg.explicit]/7: specified, not deduced: an argument is
        converted to its parameter's type ([temp.deduct.call]/4) */
     bool explicit_ = false;
+    /* the type of an array's bound, std::size_t ([temp.deduct.type]/13):
+       any other type deduced for it is the one */
+    bool of_bound = false;
 };
 
 class TemplateRules;
@@ -612,6 +615,10 @@ class TemplateRules
     matched_argument(Template of, uint32_t i, TemplateArgument argument,
                      CheckedSpan<const TemplateArgument> earlier, Location at,
                      Optional<uint32_t> element = none_value);
+    /* a non-type argument converted to a parameter's `type` (none: it is no
+       converted constant expression of it) */
+    Substituted<TemplateArgument> converted_argument(TemplateArgument argument,
+                                                     Type type, Location at);
     /* [temp.arg.explicit]/3: a template-id's arguments `made`, read before
        their template was known, converted to `of`'s first parameters
        (false: they are none of its) */
@@ -830,9 +837,10 @@ class TemplateRules
     /* [temp.class.order]: `a` more specialized than `b` */
     Analysed<bool> more_specialized(Template a, Template b);
     Type ordered_type(Expression named) const;
-    Analysed<bool> values_of_declared_types(Template partial,
-                                            Substitution &substitution,
-                                            const ScratchFrame<Deduced> &found);
+    Analysed<bool>
+    values_of_declared_types(Template partial, Substitution &substitution,
+                             const ScratchFrame<Deduced> &found,
+                             OwnedArray<TemplateArgument> &deduced);
     bool deduce_through_placeholders(Template partial,
                                      ScratchFrame<Deduced> &found);
     bool ends_beyond(Specialization a, Specialization b);
