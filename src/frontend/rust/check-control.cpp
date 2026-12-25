@@ -120,6 +120,12 @@ void Checker::check_statement(Statement &s)
         demand(s.value, t);
     } else {
         t = check(s.value, nullptr);
+        /* `let (a, b) = return;`: the pattern says of what type */
+        if (s.pattern->kind != Pattern::Kind::Binding &&
+            TypeTable::known(t)->is(Type::Kind::Never)) {
+            t = types.unknown();
+            adjust(s.value, Adjustment::Diverges, t);
+        }
     }
     if (s.otherwise) {
         bool before = ended;

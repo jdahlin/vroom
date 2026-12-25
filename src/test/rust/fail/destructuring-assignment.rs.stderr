@@ -1,0 +1,39 @@
+destructuring-assignment.rs:16:5: error: invalid left-hand side of assignment [E0070]
+   16 |     f(a) = 3;
+      |     ^
+destructuring-assignment.rs:17:9: error: invalid left-hand side of assignment [E0070]
+   17 |     (a, 5) = (1, 2);
+      |         ^
+destructuring-assignment.rs:18:11: error: invalid left-hand side of assignment [E0070]
+   18 |     (a, b + 1) = (1, 2);
+      |           ^
+destructuring-assignment.rs:20:5: error: pattern requires 2 elements but array has 3 [E0527]
+   20 |     [a, b] = [1, 2, 3];
+      |     ^
+destructuring-assignment.rs:21:5: error: mismatched types: expected `({integer}, {integer}, {integer})`, found a tuple of 2 elements [E0308]
+   21 |     (a, b) = (1, 2, 3);
+      |     ^
+destructuring-assignment.rs:22:5: error: pattern does not mention field `b` [E0027]
+   22 |     S { a } = Z;
+      |     ^
+destructuring-assignment.rs:23:5: error: this pattern has 1 fields, but the tuple variant has 2 [E0023]
+   23 |     T(a) = T(1, 2);
+      |     ^
+destructuring-assignment.rs:26:5: error: mismatched types: expected `&({integer}, {integer})`, found a tuple of 2 elements [E0308]
+   26 |     (p, q) = &pair;
+      |     ^
+destructuring-assignment.rs:28:6: error: cannot assign twice to immutable variable `c` [E0384]
+   28 |     (c, b) = (1, 2);
+      |      ^
+destructuring-assignment.rs:29:6: error: mismatched types: expected `i32`, found `&str` [E0308]
+   29 |     (a, b) = ("x", 1);
+      |      ^
+destructuring-assignment.rs:30:13: error: base expression required after `..` [E0797]
+   30 |     let s = S { a, .. };
+      |             ^
+destructuring-assignment.rs:31:13: error: in expressions, `_` can only be used on the left-hand side of an assignment
+   31 |     let u = _;
+      |             ^
+destructuring-assignment.rs:32:14: error: in expressions, `_` can only be used on the left-hand side of an assignment
+   32 |     let v = (_, 1);
+      |              ^

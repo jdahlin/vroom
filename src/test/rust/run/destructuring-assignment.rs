@@ -54,6 +54,17 @@ fn never() -> i32 {
     let (_a, _b): (i32, i32);
     (_a, _b) = return 6;
 }
+fn declared() -> i32 {
+    let (a, P { x, .. }): (i32, P) = return 7;
+}
+fn inferred(n: Option<i32>) -> i32 {
+    let (a, [b, c]) = match n {
+        Some(n) => (n, [1, 2]),
+        None => return 8,
+    };
+    let (d, e) = return a + b + c;
+    let _: (i32, u8) = (d, e);
+}
 
 fn tuples() {
     let (mut a, mut b, mut c) = (1, 2, 3);
@@ -184,6 +195,7 @@ macro_rules! assign {
 fn main() {
     println!("{} {G12} {LENGTHS:?}", fibonacci(50));
     println!("{} {} {}", leaves(true), leaves(false), never());
+    println!("{} {} {}", declared(), inferred(None), inferred(Some(9)));
     tuples();
     places();
     shapes();

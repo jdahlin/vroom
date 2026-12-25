@@ -6,6 +6,7 @@
  *
  * v0 and v1 are names that no program can write.
  */
+#include <array>
 #include <stdio.h>
 
 #include "parser.h"
@@ -60,7 +61,7 @@ void Parser::assigned_fields(Pattern *p, List<Expression *> operands,
         }
         FieldPattern f;
         f.at = e->at;
-        f.position = static_cast<uint32_t>(fields.size());
+        f.position = fields.size();
         f.pattern = assigned_pattern(e, out);
         fields.append(f);
     }
@@ -85,13 +86,13 @@ Pattern *Parser::assigned_pattern(Expression *e, OwnedArray<Statement> &out)
     if (is_underscore(unit, *e))
         return p;
     if (!is_destructured(*e)) {
-        char text[24];
-        const int length = snprintf(text, sizeof(text), "value %u",
-                                    static_cast<uint32_t>(out.size()));
+        std::array<char, 24> text{};
+        const int length =
+            snprintf(text.data(), text.size(), "value %u", out.size());
         p->kind = Pattern::Kind::Binding;
         p->name_at = e->at;
-        p->name = unit.intern(
-            unit.pool.text(text, static_cast<size_t>(length), "", 0, ""));
+        p->name = unit.intern(unit.pool.text(
+            text.data(), static_cast<size_t>(length), "", 0, ""));
         Statement s;
         s.at = e->at;
         s.has_semicolon = true;
