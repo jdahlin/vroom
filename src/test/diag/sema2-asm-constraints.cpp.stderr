@@ -1,0 +1,28 @@
+sema2-asm-constraints.cpp:5:32: error: invalid input constraint 'k' in asm [ext:gnu_asm_statements]
+    5 |     __asm__("" : "=r"(a) : "k"(b));
+      |                                ^
+sema2-asm-constraints.cpp:7:21: error: invalid output constraint '' in asm [ext:gnu_asm_statements]
+    7 |     __asm__("" : ""(a));
+      |                     ^
+sema2-asm-constraints.cpp:8:23: error: invalid output constraint '=&' in asm [ext:gnu_asm_statements]
+    8 |     __asm__("" : "=&"(a));
+      |                       ^
+sema2-asm-constraints.cpp:9:23: error: invalid output constraint '=n' in asm [ext:gnu_asm_statements]
+    9 |     __asm__("" : "=n"(a));
+      |                       ^
+sema2-asm-constraints.cpp:12:25: error: invalid input constraint '&r' in asm [ext:gnu_asm_statements]
+   12 |     __asm__("" : : "&r"(a));
+      |                         ^
+sema2-asm-constraints.cpp:13:28: error: invalid input constraint '{rsi}' in asm [ext:gnu_asm_statements]
+   13 |     __asm__("" : : "{rsi}"(a));
+      |                            ^
+sema2-asm-constraints.cpp:19:32: error: invalid input constraint '1' in asm [ext:gnu_asm_statements]
+   19 |     __asm__("" : "=r"(a) : "1"(b));
+      |                                ^
+sema2-asm-constraints.cpp:20:32: error: invalid input constraint '0' in asm [ext:gnu_asm_statements]
+   20 |     __asm__("" : "+r"(a) : "0"(b));
+      |                                ^
+sema2-asm-constraints.cpp:22:38: error: invalid input constraint '[y]' in asm [ext:gnu_asm_statements]
+   22 |     __asm__("" : [x] "=r"(a) : "[y]"(b));
+      |                                      ^
+9 errors generated.

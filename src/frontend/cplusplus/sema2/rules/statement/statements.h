@@ -116,7 +116,10 @@ class StatementRules
                                          const syntax::LabelKind &parts);
     Analysed<Statement> goto_statement(syntax::Jump written);
     Analysed<Statement> assembly_statement(GnuAsmStatement written);
-    Analysed<Expression> assembly_operand(const AssemblyPart &part);
+    /* before: the statement's operands in front of it */
+    Analysed<Expression>
+    assembly_operand(const AssemblyPart &part,
+                     const ScratchFrame<AssemblyPart> &before);
     Analysed<Statement> computed_goto(GnuComputedGoto written);
     Analysed<Statement> local_labels(GnuLocalLabelDeclaration written);
     /* [stmt.jump] */

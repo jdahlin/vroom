@@ -489,6 +489,15 @@ void collect_asm_clang(const Host &h, const Options &o, Collected *out)
                                                 "--target=aarch64-linux-gnu",
                                                 "--target=x86_64-linux-gnu"));
                 test.probe_argument("-nostdinc");
+                if (arm) {
+                    /* vcc's own <arm_neon.h>, <arm_sve.h> and <stdint.h> */
+                    for (const char *headers :
+                         {text_format("%s/freestanding", h.headers),
+                          text_dup(h.headers)}) {
+                        test.probe_argument("-isystem");
+                        test.probe_argument(headers);
+                    }
+                }
                 test.probe_argument("-x");
                 test.probe_argument(
                     choose_text(!strcmp(suffix, ".cpp"), "c++", "c"));
