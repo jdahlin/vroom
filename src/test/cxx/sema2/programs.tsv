@@ -2978,6 +2978,7 @@ sema2-narrowing-dependent	compiles
 sema2-narrowing-of-dependent-value	compiles
 sema2-nested-default-member-initializer-in-template	compiles
 sema2-nested-default-member-initializer	compiles
+sema2-nested-declarators	compiles
 sema2-new-of-current-instantiation	compiles
 sema2-no-exceptions-system	compiles
 sema2-noexcept-sizeof	compiles
