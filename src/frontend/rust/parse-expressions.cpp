@@ -283,7 +283,7 @@ Expression *Parser::binary(uint32_t least)
             row->kind == Expression::Kind::LogicalOr)
             made->left->ends_temporaries = made->right->ends_temporaries = true;
         made->has_constant_block = constant_blocks != before;
-        left = made;
+        left = assignment(made);
         /* reference.expressions.precedence: a < b < c needs parentheses */
         const BinaryRow *next = binary_row(current.kind);
         if (row->precedence == precedence::Compare && next &&
@@ -444,7 +444,9 @@ Expression *Parser::struct_literal(Path *of)
     OwnedArray<FieldValue> fields;
     while (!at(TokenKind::RightBrace) && !at(TokenKind::End)) {
         if (take(TokenKind::DotDot)) {
-            e->left = expression(); /* the fields not named are its */
+            e->has_rest = at(TokenKind::RightBrace);
+            if (!e->has_rest)
+                e->left = expression(); /* the fields not named are its */
             break;
         }
         const bool is_left_out = attributes().is_left_out;

@@ -413,6 +413,12 @@ Type *Checker::check_path(Expression *e, Type *expected)
             types.undo(mark);
         return use_variant(e, v, of);
     }
+    if (segments == 1 && !path.of && unit.is_named(s.name, "_")) {
+        unit.error(s.at, nullptr,
+                   "in expressions, `_` can only be used on the left-hand side "
+                   "of an assignment");
+        return types.unknown();
+    }
     const char *code = "E0425";
     if (unit.is_named(s.name, "self"))
         code = "E0424";

@@ -980,7 +980,9 @@ Type *Checker::check_struct(Expression *e, Type *expected)
         demand(e->left, t);
         return t;
     }
-    if (has_unknown)
+    if (e->has_rest)
+        unit.error(e->at, "E0797", "base expression required after `..`");
+    if (has_unknown || e->has_rest)
         return t;
     for (uint32_t i = 0; i < v.fields.count && !v.adt->is_union; i++)
         if (!given[i]) {

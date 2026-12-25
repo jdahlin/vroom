@@ -1,0 +1,9 @@
+destructuring-assignment-rests.rs:9:16: error: `..` can only be used once per pattern
+    9 |     (a, .., b, ..) = (1, 2, 3);
+      |                ^
+destructuring-assignment-rests.rs:10:13: error: `..` can only be used once per pattern
+   10 |     [.., a, ..] = [1, 2, 3];
+      |             ^
+destructuring-assignment-rests.rs:11:14: error: functional record updates are not allowed in destructuring assignments
+   11 |     S { a, ..S { a: 1, b: 2 } } = S { a: 3, b: 4 };
+      |              ^
