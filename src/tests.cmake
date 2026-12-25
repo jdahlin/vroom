@@ -219,6 +219,29 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64
   vcc_test(vlink-shared-run "x86;fast" ${OUT}/vlink-shared-program)
   vcc_test_properties(vlink-shared-run PROPERTIES FIXTURES_REQUIRED vlink-shared-program PASS_REGULAR_EXPRESSION
     "lib ctor\ntls=7\n123 len=3 hook=1 data=11/11 app=42 weak=0 s=1\n11\nlib dtor")
+  # extern "C++" in a version script
+  vcc_test(vlink-names-library "x86;fast" ${OUT}/v++ -O1 -fPIC -ffunction-sections -shared ${shared_dir}/names.cpp
+    -o ${OUT}/libvlink-names.so -Wl,--version-script=${shared_dir}/names.version -Wl,--gc-sections -Wl,--no-undefined)
+  vcc_test_properties(vlink-names-library PROPERTIES FIXTURES_SETUP vlink-names)
+  vcc_test(vlink-names-program "x86;fast" ${OUT}/v++ -O1 ${shared_dir}/names-app.cpp -o ${OUT}/vlink-names-program)
+  vcc_test_properties(vlink-names-program PROPERTIES FIXTURES_SETUP vlink-names)
+  vcc_test(vlink-names-run "x86;fast" ${OUT}/vlink-names-program ${OUT}/libvlink-names.so)
+  vcc_test_properties(vlink-names-run PROPERTIES FIXTURES_REQUIRED vlink-names)
+  vcc_test(vlink-order-library "x86;fast" ${OUT}/v++ -O1 -fPIC -ffunction-sections -shared ${shared_dir}/names.cpp
+    -o ${OUT}/libvlink-order.so -Wl,--version-script=${shared_dir}/order-first.version
+    -Wl,--version-script=${shared_dir}/order-second.version -Wl,--gc-sections)
+  vcc_test_properties(vlink-order-library PROPERTIES FIXTURES_SETUP vlink-order)
+  vcc_test(vlink-order-program "x86;fast" ${OUT}/v++ -O1 ${shared_dir}/order-app.cpp -o ${OUT}/vlink-order-program)
+  vcc_test_properties(vlink-order-program PROPERTIES FIXTURES_SETUP vlink-order)
+  vcc_test(vlink-order-run "x86;fast" ${OUT}/vlink-order-program ${OUT}/libvlink-order.so)
+  vcc_test_properties(vlink-order-run PROPERTIES FIXTURES_REQUIRED vlink-order)
+  vcc_test(vlink-names-debug "x86;fast" ${OUT}/v++ -g -O2 -fPIC -ffunction-sections -shared ${shared_dir}/names.cpp
+    -o ${OUT}/libvlink-names-debug.so -Wl,--version-script=${shared_dir}/names.version -Wl,--gc-sections -Wl,-z,defs)
+  vcc_test(vlink-dropped-program "x86;fast" ${OUT}/v++ -g -O1 -ffunction-sections ${shared_dir}/dropped.cpp
+    -o ${OUT}/vlink-dropped-program -Wl,--dynamic-list=${shared_dir}/dropped.list -Wl,--gc-sections)
+  vcc_test_properties(vlink-dropped-program PROPERTIES FIXTURES_SETUP vlink-dropped)
+  vcc_test(vlink-dropped-run "x86;fast" ${OUT}/vlink-dropped-program)
+  vcc_test_properties(vlink-dropped-run PROPERTIES FIXTURES_REQUIRED vlink-dropped)
 endif()
 
 # A suite of `vtest NAME`: collected, built, run and judged by one tool, no Python, no other
