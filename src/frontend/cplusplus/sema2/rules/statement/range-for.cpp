@@ -164,6 +164,15 @@ Analysed<bool> RangeForRules::ends_wait(Expression initializer)
     if (initializer.is_type_dependent() ||
         (awaits && context.coroutine.templated))
         return true;
+    /* (the initializer_list deduced from a braced-init-list is as dependent
+       as its elements) */
+    if (initializer.kind() == ExpressionKind::BracedList) {
+        for (Expression clause : initializer.arguments())
+            if (clause.kind() != ExpressionKind::BracedList &&
+                context.is_dependent(TemplateArgument::of_type(clause.type())))
+                return true;
+        return false;
+    }
     auto c = initializer.type().as_class();
     if (!c || !c->is_pattern())
         return false;

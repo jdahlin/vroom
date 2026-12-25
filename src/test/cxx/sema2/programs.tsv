@@ -2558,6 +2558,7 @@ sema2-class-template-deduction	compiles
 sema2-class-template-member-templates	compiles
 sema2-class-templates	compiles
 sema2-cleanup-pointer	compiles
+sema2-closure-pointer-in-template	compiles
 sema2-closures-of-default-arguments	compiles
 sema2-comma-temporary	compiles
 sema2-comparison-first-use	compiles
@@ -2810,6 +2811,7 @@ sema2-lambda-in-rebuilt-expression	compiles
 sema2-lambda-target-pragma	compiles
 sema2-late-immediate	compiles
 sema2-list-initialization	compiles
+sema2-list-of-current-instantiation	compiles
 sema2-list-of-two-pointers	compiles
 sema2-literal-by-inherited-constructor	compiles
 sema2-literal-suffix-macro	compiles
