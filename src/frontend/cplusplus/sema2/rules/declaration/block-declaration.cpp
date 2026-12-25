@@ -245,7 +245,9 @@ FunctionRules::instantiated_block_function(Function pattern, Type returns,
     return *function;
 }
 
-Analysed<Variable> VariableRules::block_variable(SyntaxElement id, Type type)
+Analysed<Variable>
+VariableRules::block_variable(SyntaxElement id, Type type,
+                              const DeclSpecifiers &specifiers)
 {
     Name name = context.name(id);
     Scope target = innermost_namespace(context.scope());
@@ -259,6 +261,9 @@ Analysed<Variable> VariableRules::block_variable(SyntaxElement id, Type type)
     if (!earlier)
         earlier = context.hidden_variable(target, name);
     if (earlier) {
+        if (Checked checked = thread_redeclared(specifiers, id, *earlier);
+            !checked)
+            return checked.failure();
         auto again =
             variable_redeclaration(id, *earlier, type, false, false, false);
         if (!again)
@@ -270,7 +275,8 @@ Analysed<Variable> VariableRules::block_variable(SyntaxElement id, Type type)
              .constexpr_ = false,
              .internal = false,
              .defined = false,
-             .inline_ = false});
+             .inline_ = false,
+             .thread_ = specifiers.thread_storage()});
     }
     if (auto array = type.as_array(); array && !array->is_variable())
         context.block_arrays.append({.scope = context.scope(),

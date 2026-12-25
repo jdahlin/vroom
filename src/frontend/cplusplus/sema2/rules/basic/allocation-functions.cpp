@@ -376,6 +376,36 @@ Analysed<DestructorDeallocation> AllocationRules::for_destructor(Class c,
         .function = *chosen, .parameters = *usual_parameters(*chosen, types)};
 }
 
+/* (used only where a `delete[]` of the class is: its errors are that
+   expression's) */
+void AllocationRules::array_for_destructor(Class c, Location at)
+{
+    if (!context.microsoft_layout())
+        return;
+    Diagnostics::Trap trap(context);
+    bool aligned = new_extended(Type::of_class(c));
+    auto found = lookup(Name::allocation(true, true), c, at);
+    trap.answered();
+    if (!found)
+        return;
+    AllocationTypes types = allocation_types(context);
+    auto chosen = usual_deallocation(
+        found->functions, types,
+        {.sized = !found->in_class &&
+                  context.has(LanguageFeature::SizedDeallocation),
+         .aligned = aligned});
+    if (!chosen || chosen->is_deleted())
+        return;
+    if (aligned && !types.align && !found->in_class)
+        context.set_array_deallocation(
+            c, {.function = none_value,
+                .parameters = {.sized = true, .aligned = true}});
+    else if (TemplateRules(context).define(*chosen))
+        context.set_array_deallocation(
+            c, {.function = *chosen,
+                .parameters = *usual_parameters(*chosen, types)});
+}
+
 Checked AllocationRules::destructor_deallocation(Class c, Location at)
 {
     if (!virtual_destructor(c) || Type::of_class(c).is_dependent())
@@ -400,6 +430,7 @@ Checked AllocationRules::destructor_deallocation(Class c, Location at)
         }
     }
     context.set_deallocation(c, *chosen);
+    array_for_destructor(c, at);
     /* [temp.inst]/4 */
     if (chosen->function)
         return TemplateRules(context).define(*chosen->function);
@@ -415,17 +446,40 @@ void AllocationRules::defaulted_destructor_deallocation(Class c)
     auto chosen = for_destructor(c, Declaration(c).where());
     bool failed = trap.sprung() && context.refusals() == refused;
     trap.answered();
-    if (chosen)
+    if (chosen) {
         context.set_deallocation(c, *chosen);
-    else if (failed)
+        array_for_destructor(c, Declaration(c).where());
+    } else if (failed) {
         context.mark_deallocation_missing(c);
+    }
+}
+
+void AllocationRules::declared_destructor_deallocation(Class c)
+{
+    if (!virtual_destructor(c) || Type::of_class(c).is_dependent())
+        return;
+    Diagnostics::Trap trap(context);
+    auto chosen = for_destructor(c, Declaration(c).where());
+    bool defined = static_cast<bool>(chosen);
+    if (chosen && chosen->function)
+        defined =
+            static_cast<bool>(TemplateRules(context).define(*chosen->function));
+    trap.answered();
+    if (defined)
+        context.set_deallocation(c, *chosen);
+    array_for_destructor(c, Declaration(c).where());
 }
 
 void AllocationRules::completed_class_deallocation(Class c)
 {
     /* (a deleted one is provided too: never called) */
-    if (c.provided_destructor())
+    if (auto declared = c.provided_destructor()) {
+        /* [impl.clang]: by Microsoft's ABI each unit with the virtual table
+           makes the one it holds, wherever the destructor is defined */
+        if (context.microsoft_layout() && !declared->is_deleted())
+            declared_destructor_deallocation(c);
         return;
+    }
     defaulted_destructor_deallocation(c);
     /* [class.virtual]/17: a deleted destructor overrides a base's virtual
        one, implicitly declared or not */

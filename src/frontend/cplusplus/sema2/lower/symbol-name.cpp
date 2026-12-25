@@ -18,7 +18,7 @@ SymbolName::Chosen SymbolName::chosen(Context &context, common::Buffer *out)
 static MicrosoftStructor microsoft_structor(Class of, StructorSymbol which)
 {
     if (which == StructorSymbol::Deleting)
-        return MicrosoftStructor::ScalarDeleting;
+        return MicrosoftStructor::VectorDeleting;
     if (which == StructorSymbol::Complete && of.has_virtual_bases())
         return MicrosoftStructor::Complete;
     return MicrosoftStructor::Base;
@@ -81,11 +81,6 @@ void SymbolName::implicit_member_symbol(Class c, bool destructor,
     else if (which == StructorSymbol::Complete)
         variant = C1CompleteConstructor;
     std::get_if<Mangler>(&mangler)->implicit_member_symbol(c, variant);
-}
-
-void SymbolName::static_guard(Variable local, uint32_t number)
-{
-    std::get_if<MicrosoftMangler>(&mangler)->static_guard(local, number);
 }
 
 void SymbolName::type_name(Type of)

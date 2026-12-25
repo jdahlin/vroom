@@ -1027,6 +1027,9 @@ struct LayoutPragmas {
     uint8_t displacement = 3;
     /* one that analysis has no rules for: ms_struct on, options align */
     bool unknown = false;
+    /* Microsoft's init_seg: the variables after it are initialized before or
+       after the others, or by the program itself */
+    bool initializer_segment = false;
     friend bool operator==(const LayoutPragmas &,
                            const LayoutPragmas &) = default;
 };

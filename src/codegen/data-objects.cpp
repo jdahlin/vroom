@@ -606,6 +606,8 @@ VPRIV void codegen_data_object_emit(CodegenContext *e, uint32_t s)
             codegen_data_relocation_add(e, r.offset, r.reference, r.addend,
                                         r.size, r.image_relative);
         }
+        if (y.raw->before)
+            codegen_reference_note(e, y.raw->before);
     }
     if (y.body)
         codegen_data_initializer_store(e, 0, y.type, y.body);

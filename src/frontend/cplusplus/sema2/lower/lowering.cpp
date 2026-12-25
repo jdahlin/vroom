@@ -273,7 +273,8 @@ void Lowering::explicit_variables(Optional<Location> at)
    weak, in each unit that uses it ([abi:vague]) */
 Symbol Lowering::implicit_member(Class c, bool destructor, bool complete)
 {
-    if (!c.has_virtual_bases())
+    /* (Microsoft's ABI has one constructor for both) */
+    if (!c.has_virtual_bases() || (context.microsoft_layout() && !destructor))
         complete = false;
     for (const ImplicitMember &made : implicit_members)
         if (made.of == c && made.destructor == destructor &&
@@ -301,29 +302,65 @@ Symbol Lowering::implicit_member(Class c, bool destructor, bool complete)
     return made;
 }
 
-/* (a VTT is an array of pointers) */
-bool Lowering::takes_vtt(Class c, bool complete)
+Lowering::CallShape::Hidden Lowering::hidden_parameter(Class c, bool destructor,
+                                                       bool complete) const
 {
-    return !complete && c.has_virtual_bases();
+    using Hidden = CallShape::Hidden;
+    if (!c.has_virtual_bases())
+        return Hidden::None;
+    if (context.microsoft_layout() && !destructor)
+        return Hidden::MostDerived;
+    if (context.microsoft_layout() || complete)
+        return Hidden::None;
+    return Hidden::Vtt;
+}
+
+Value Lowering::hidden_argument(CallShape::Hidden hidden,
+                                const Optional<BaseSubobject> &base,
+                                FunctionBuilder &b)
+{
+    if (hidden == CallShape::Hidden::Vtt)
+        return b.to_piece(*base->vtt, Scalar::Ptr);
+    if (base && base->most_derived)
+        return b.to_piece(*base->most_derived, Scalar::I32);
+    return b.to_piece(b.integer(vir::Type::I32, static_cast<int64_t>(!base)),
+                      Scalar::I32);
+}
+
+void Lowering::take_hidden(CallShape::Hidden hidden, Value given,
+                           FunctionBuilder &b)
+{
+    if (hidden == CallShape::Hidden::Vtt)
+        vtt_value = given;
+    else if (hidden == CallShape::Hidden::MostDerived)
+        most_derived = b.from_piece(given, Scalar::I32);
 }
 
 void Lowering::implicit_member_body(const ImplicitMember &member)
 {
     AbiSignature abi;
-    bool vtt = takes_vtt(member.of, member.complete);
+    auto hidden =
+        hidden_parameter(member.of, member.destructor, member.complete);
     bool throws = default_construction_throws(member.of);
     if (member.destructor)
         throws = destruction_throws(member.of);
     begin_function(member.symbol, !throws);
     bool returns = structor_returns_object(member.destructor);
-    abi_signature({.member = true, .returns_object = returns, .vtt = vtt}, abi);
+    abi_signature({.member = true, .returns_object = returns, .hidden = hidden},
+                  abi);
     vir::Function built{};
     FunctionBuilder b = body_builder(built, abi.signature);
-    this_value = b.parameter(object_group, Scalar::Ptr);
+    OwnedArray<Value> incoming;
+    incoming_pieces(abi, incoming, b);
+    this_value = incoming[object_group];
     if (returns)
         returned_object = this_value;
-    if (vtt)
-        vtt_value = b.parameter(vtt_group, Scalar::Ptr);
+    if (member.destructor && context.microsoft_layout() &&
+        member.of.virtual_destructor_slot())
+        this_value = b.offset(*this_value,
+                              -given_past(member.of, member.of.destructor()));
+    if (hidden != CallShape::Hidden::None)
+        take_hidden(hidden, incoming[abi.hidden_group], b);
     instrument(member.symbol, b);
     /* [class.cdtor]/4: the destructor's own class's virtual functions */
     if (member.destructor) {
@@ -358,6 +395,7 @@ void Lowering::begin_function(Symbol symbol, bool terminates)
     this_value = none_value;
     returned_object = none_value;
     vtt_value = none_value;
+    most_derived = none_value;
     returned = {};
     result_object = none_value;
     result_in_memory = false;
@@ -528,8 +566,10 @@ void Lowering::function(Function f, Optional<Symbol> as)
     CallShape shape{.returns = returns,
                     .member = member,
                     .returns_object = returns_object(f),
-                    .vtt = structor && takes_vtt(*of, complete),
                     .variadic = parameters.variadic()};
+    if (structor)
+        shape.hidden =
+            hidden_parameter(*of, f.name().is_destructor(), complete);
     shape.declare(parameters);
     /* (its instruction set says how a vector is passed) */
     Symbol symbol = as.value_or(function_symbol(f));
@@ -578,8 +618,11 @@ void Lowering::function(Function f, Optional<Symbol> as)
         this_value = incoming[object_group];
     if (shape.returns_object)
         returned_object = this_value;
-    if (shape.vtt)
-        vtt_value = incoming[vtt_group];
+    if (shape.hidden != CallShape::Hidden::None)
+        take_hidden(shape.hidden,
+                    incoming[abi.groups[abi.hidden_group].first_piece], b);
+    if (context.microsoft_layout() && f.is_virtual())
+        this_value = b.offset(*this_value, -given_past(*of, f));
     if (member)
         debug.object_parameter(
             *of, context.type_of(f).as_function_type()->qualifiers().cv,
@@ -657,7 +700,7 @@ void Lowering::function(Function f, Optional<Symbol> as)
     /* ([temp.explicit]/2: an explicit instantiation's too, inline or not) */
     bool where_used =
         defined_where_used(f) && f.explicitly() != Explicitly::Instantiated;
-    if (!made || as || where_used || !of)
+    if (!made || as || where_used || !of || context.microsoft_layout())
         return;
     /* a function of external linkage: the variants another unit may call
        are defined with it (an implicit instantiation's: where they are
@@ -665,10 +708,9 @@ void Lowering::function(Function f, Optional<Symbol> as)
        bases the complete object constructor (C1) is the base object
        constructor's (C2) body ([impl.clang]: an alias of it; another copy
        here, the back end making no alias); an inline one's C1 is made where
-       it is used, which calls only C2 */
-    if (structor && context.microsoft_layout()) {
-        /* (a class without virtual bases has the one symbol) */
-    } else if (structor && !of->has_virtual_bases()) {
+       it is used, which calls only C2.  (Microsoft's ABI has one symbol,
+       and each unit makes what its tables hold) */
+    if (structor && !of->has_virtual_bases()) {
         if (f.is_constructor())
             function(f, complete_constructor(f));
         else
@@ -1319,7 +1361,8 @@ void Lowering::default_initialize(Class c, Value at, FunctionBuilder &b,
     if (c.default_constructor_is_implicit()) {
         if (!c.has_trivial_default_constructor())
             call_structor(implicit_member(c, false, !base), false, at, b,
-                          default_construction_throws(c), base);
+                          default_construction_throws(c), base,
+                          hidden_parameter(c, false, !base));
         return;
     }
     if (!construction) {
@@ -1339,8 +1382,21 @@ void Lowering::destroy(Class c, Value at, FunctionBuilder &b,
                        Optional<BaseSubobject> base)
 {
     if (c.has_nontrivial_destructor())
-        call_structor(destructor_symbol(c, !base), true, at, b,
-                      destruction_throws(c), base);
+        call_structor(destructor_symbol(c, !base), true,
+                      destructor_object(c, at, !base, b), b,
+                      destruction_throws(c), base,
+                      hidden_parameter(c, true, !base));
+}
+
+/* `this` as the destructor of `c` is given it: Microsoft's ??_D, of a
+   complete object with virtual bases, takes the object */
+Value Lowering::destructor_object(Class c, Value at, bool complete,
+                                  FunctionBuilder &b)
+{
+    if (!context.microsoft_layout() || !c.virtual_destructor_slot() ||
+        (complete && c.has_virtual_bases()))
+        return at;
+    return b.offset(at, given_past(c, c.destructor()));
 }
 
 void Lowering::leave(FunctionBuilder &b, bool result_made)
@@ -1392,17 +1448,17 @@ void Lowering::destroy_subobjects(Class c, Value at, FunctionBuilder &b)
    object at `at` */
 void Lowering::call_structor(Symbol structor, bool destructor, Value at,
                              FunctionBuilder &b, bool may_throw,
-                             Optional<BaseSubobject> base)
+                             Optional<BaseSubobject> base,
+                             CallShape::Hidden hidden)
 {
-    bool vtt = base && base->vtt;
     std::array<Value, 2> arguments = {b.to_piece(at, Scalar::Ptr), Value{}};
     uint32_t count = 1;
-    if (vtt)
-        arguments[count++] = b.to_piece(*base->vtt, Scalar::Ptr);
+    if (hidden != CallShape::Hidden::None)
+        arguments[count++] = hidden_argument(hidden, base, b);
     AbiSignature abi;
     abi_signature({.member = true,
                    .returns_object = structor_returns_object(destructor),
-                   .vtt = vtt},
+                   .hidden = hidden},
                   abi);
     Value callee = b.symbol_address(structor.reference());
     before_call(may_throw, b);
@@ -1418,15 +1474,16 @@ Lowering::BaseSubobject Lowering::base_subobject(Class c, Class base,
                                                  uint64_t offset,
                                                  FunctionBuilder &b)
 {
-    if (!base.has_virtual_bases())
-        return {.vtt = none_value};
+    if (!base.has_virtual_bases() || context.microsoft_layout())
+        return {};
     Value vtt;
     if (vtt_value)
         vtt = *vtt_value;
     else
         vtt = b.symbol_address(vtt_symbol(c).reference());
     uint32_t index = *VttLayout(c).sub_vtt(base, offset);
-    return {.vtt = b.offset(vtt, int64_t{8} * index)};
+    return {.vtt = b.offset(vtt, int64_t{8} * index),
+            .most_derived = none_value};
 }
 
 void Lowering::initialize_base(Class of, Class base, Value at,
@@ -1472,7 +1529,8 @@ void Lowering::initialize_subobjects(Class c, Value at,
         if (auto target = constructor->member_initializer(c)) {
             Optional<BaseSubobject> base;
             if (!complete)
-                base = BaseSubobject{.vtt = vtt_value};
+                base = BaseSubobject{.vtt = vtt_value,
+                                     .most_derived = most_derived};
             uint32_t mark = live.size();
             initialize_object(*target, at, false, b, base);
             end_full_expression(mark, b);
@@ -1483,6 +1541,18 @@ void Lowering::initialize_subobjects(Class c, Value at,
             this_value = outer;
             return;
         }
+    /* (Microsoft's: one constructor, told which it is) */
+    Optional<codegen::gen::Label> others;
+    if (most_derived) {
+        complete = true;
+        others = b.label();
+        codegen::gen::Label whole = b.label();
+        b.branch_if(b.compare(codegen::gen::Compare::Ne, *most_derived,
+                              b.integer(vir::Type::I32, 0), false),
+                    whole, *others);
+        b.place(whole);
+        store_base_tables(c, at, b);
+    }
     if (complete && c.has_virtual_bases()) {
         OwnedArray<Class> order;
         construction_order(c, order);
@@ -1492,6 +1562,10 @@ void Lowering::initialize_subobjects(Class c, Value at,
                             base_subobject(c, base, offset, b), constructor,
                             false, b);
         }
+    }
+    if (others) {
+        b.branch(*others);
+        b.place(*others);
     }
     for (BaseClass base : c.bases()) {
         if (base.virtual_)
@@ -1910,16 +1984,24 @@ Value Lowering::callee_of(Expression e, Optional<Function> named, bool complete,
 {
     if (named && named->is_virtual() &&
         e.kind() == ExpressionKind::MemberCall && !e.is_qualified_call() &&
-        !is_known_overrider(e, *named))
-        return virtual_callee(*named, *object_pointer, b);
+        !is_known_overrider(e, *named)) {
+        Value object = *object_pointer;
+        Value callee = virtual_callee(*named, object, b);
+        object_pointer = object;
+        return callee;
+    }
     if (named && e.kind() == ExpressionKind::Construct)
         return b.symbol_address(
             constructor_symbol(*named, complete).reference());
     if (named && named->name().is_destructor())
         return b.symbol_address(
             destructor_symbol(*named->object_class(), true).reference());
-    if (named)
+    if (named) {
+        if (object_pointer && named->is_virtual() && context.microsoft_layout())
+            object_pointer = b.offset(
+                *object_pointer, given_past(*named->object_class(), named));
         return b.symbol_address(function_symbol(*named).reference());
+    }
     if (e.callee().kind() != ExpressionKind::MemberPointerAccess)
         return expression(e.callee(), b);
     Value object{};
@@ -1969,7 +2051,8 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
         shape.returns = f.return_type();
         shape.variadic = f.parameters().variadic();
         shape.returns_object = returns_object(f);
-        shape.vtt = base && base->vtt;
+        if (e.kind() == ExpressionKind::Construct)
+            shape.hidden = hidden_parameter(*f.object_class(), false, !base);
         shape.declare(f.parameters());
     } else {
         if (e.callee().type().as_block_pointer()) {
@@ -2050,8 +2133,10 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
         arguments.append(b.to_piece(*object_pointer, Scalar::Ptr));
     if (abi.result_after_object)
         arguments.append(b.to_piece(destination, Scalar::Ptr));
-    if (base && base->vtt)
-        arguments.append(b.to_piece(*base->vtt, Scalar::Ptr));
+    using Hidden = CallShape::Hidden;
+    bool hidden_last = shape.hidden == Hidden::MostDerived && !shape.variadic;
+    if (shape.hidden != Hidden::None && !hidden_last)
+        arguments.append(hidden_argument(shape.hidden, base, b));
     /* [expr.call]/8: "the initialization and destruction of each parameter
        occurs within the context of the calling function" (their order is
        unspecified: left to right here); a parameter of class type is a
@@ -2065,6 +2150,8 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
     }
     for (Value piece : right)
         arguments.append(piece);
+    if (hidden_last)
+        arguments.append(hidden_argument(shape.hidden, base, b));
     hand_over(mark);
     /* [except.spec]/6.1: the function called, or the pointer's type */
     bool may_throw = true;
@@ -2353,6 +2440,31 @@ bool Lowering::unit_local(Declaration entity, const SymbolName &name)
     return name.unit_local() || has_local_symbol(entity);
 }
 
+/* [ext:gnu_attributes]: overloads that differ in their enable_if conditions
+   alone have one name by Microsoft's ABI */
+void Lowering::refuse_condition_alone(Function f, const OwnedBuffer &name)
+{
+    if (f.parameters().declared().conditions)
+        conditions_used = true;
+    if (!conditions_used)
+        return;
+    for (Declaration d : f.scope()) {
+        auto other = d.as_function();
+        if (!other || *other == f || !(other->name() == f.name()) ||
+            !symbols[other->index()])
+            continue;
+        OwnedBuffer its;
+        SymbolName mangler(context, its.get());
+        mangler.symbol(*other);
+        if (its.size() == name.size() &&
+            !memcmp(its.data(), name.data(), name.size())) {
+            refuse(f.where(), "ext:gnu_attributes",
+                   "overloads with one name by Microsoft's ABI");
+            return;
+        }
+    }
+}
+
 Symbol Lowering::function_symbol(Function f)
 {
     if (auto made = symbols[f.index()])
@@ -2368,6 +2480,8 @@ Symbol Lowering::function_symbol(Function f)
     OwnedBuffer name;
     SymbolName mangler(context, name.get());
     mangler.symbol(f);
+    if (context.microsoft_layout())
+        refuse_condition_alone(f, name);
     bool emitted = false;
     Symbol made = variant_symbol(f, unit_local(f, mangler), name, emitted);
     back_end.preserve(made, f.parameters().declared().convention);
@@ -2428,7 +2542,8 @@ bool Lowering::complete_variant_elsewhere(Function f)
 Symbol Lowering::constructor_symbol(Function f, bool complete)
 {
     bool virtual_bases = f.object_class()->has_virtual_bases();
-    if (!complete || (!virtual_bases && !complete_variant_elsewhere(f)))
+    if (!complete || context.microsoft_layout() ||
+        (!virtual_bases && !complete_variant_elsewhere(f)))
         return function_symbol(f);
     return complete_constructor(f);
 }

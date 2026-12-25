@@ -104,6 +104,10 @@ endif()
 vcc_objects(pp_cxx_token_test_main SOURCES test/pp/cxx-token-test.cpp)
 vcc_tool(pp-cxx-token-test HOST_LIBS OBJECTS pp_cxx_token_test_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
+# lex-tokens-release-test: the lexer's tokens given back and lexed again (the test lex-tokens-release)
+vcc_objects(lex_tokens_release_test_main SOURCES test/lex/tokens-release-test.cpp)
+vcc_tool(lex-tokens-release-test HOST_LIBS OBJECTS lex_tokens_release_test_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
+  LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
 # command-lines-test: the driver on command lines that gave a wrong result without a message
 vcc_objects(command_lines_test_main SOURCES test/driver/command-lines-test.cpp)
 vcc_tool(command-lines-test HOST_LIBS OBJECTS command_lines_test_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
