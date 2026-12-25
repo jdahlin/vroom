@@ -36,6 +36,13 @@ static int x64_abi_class_merge(int a, int b)
     return X64AbiClassSse;
 }
 
+/* [abi:calls], [impl.clang]: the psABI has no class for _Atomic; a member or
+   an element of such a type, or a whole record, gives MEMORY */
+static bool x64_abi_type_is_atomic(cc::Unit *c, cc::AstQualifiedType t)
+{
+    return T(c, t)->flags & cc::AstTypeFlagAtomic;
+}
+
 /* the classes of the eightbytes of t at byte offset off; false: memory */
 static bool x64_abi_classes_find(cc::Unit *c, cc::AstQualifiedType t,
                                  uint64_t off, int cls[2])
@@ -65,7 +72,8 @@ static bool x64_abi_classes_find(cc::Unit *c, cc::AstQualifiedType t,
                     x64_abi_class_merge(cls[fo / 8], X64AbiClassInteger);
                 continue;
             }
-            if (!x64_abi_classes_find(c, f->ty, fo, cls))
+            if (x64_abi_type_is_atomic(c, f->ty) ||
+                !x64_abi_classes_find(c, f->ty, fo, cls))
                 return false;
         }
         return true;
@@ -80,7 +88,8 @@ static bool x64_abi_classes_find(cc::Unit *c, cc::AstQualifiedType t,
                  n = es ? codegen_type_size(c, t) / es : 0;
 
         for (uint64_t i = 0; i < n; i++)
-            if (!x64_abi_classes_find(c, x->base, off + i * es, cls))
+            if (x64_abi_type_is_atomic(c, x->base) ||
+                !x64_abi_classes_find(c, x->base, off + i * es, cls))
                 return false;
         return true;
     }
@@ -173,6 +182,8 @@ static bool x64_abi_wide_classes_find(cc::Unit *c, cc::AstQualifiedType t,
 
             if (f->bitfield && !f->name)
                 continue;
+            if (x64_abi_type_is_atomic(c, f->ty))
+                return false;
             if (size > 16 && x->kind != cc::AstTypeUnion &&
                 codegen_type_size(c, f->ty) != size)
                 return false;
@@ -212,7 +223,8 @@ static bool x64_abi_wide_classes_find(cc::Unit *c, cc::AstQualifiedType t,
             return true;
 
         for (uint64_t i = 0; es && i < size / es; i++)
-            if (!x64_abi_wide_classes_find(c, x->base, off + i * es, cls))
+            if (x64_abi_type_is_atomic(c, x->base) ||
+                !x64_abi_wide_classes_find(c, x->base, off + i * es, cls))
                 return false;
         return true;
     }
@@ -355,7 +367,9 @@ VPRIV void x64_abi_classify_named(CodegenContext *e, cc::AstQualifiedType t,
             true; /* COMPLEX_X87: passed in memory, returned in st(0) (real), st(1) */
         return;
     }
-    if (size > 16 || !x64_abi_classes_find(c, t, 0, cls.data()) ||
+    if (size > 16 ||
+        (codegen_type_is_record(c, t) && x64_abi_type_is_atomic(c, t)) ||
+        !x64_abi_classes_find(c, t, 0, cls.data()) ||
         cls[0] == X64AbiClassMemory || cls[1] == X64AbiClassMemory) {
         a->is_in_memory = true;
         return;

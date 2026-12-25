@@ -30,6 +30,12 @@ using codegen::gen::Value;
    scalar the lowering has none for */
 bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
 {
+    /* ([impl.clang]: SysV has no class for _Atomic; passed_as takes the
+       whole objects of such a type, this is a member's or an element's) */
+    if (type.as_atomic() && back_end.target() == vir::Target::X8664linux) {
+        out.append({.offset = base, .memory = true});
+        return true;
+    }
     if (auto scalar = scalar_of(type)) {
         out.append({.offset = base, .scalar = *scalar});
         return true;

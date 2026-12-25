@@ -63,6 +63,17 @@ Template:
 
 ## Entries
 
+### 2026-12-26 x86-64: a record with an _Atomic member passed in registers
+- **Symptom**: a call between an object of vcc's and one of clang's reads garbage or crashes, C and C++, every level.
+- **Reduced**: `struct S { _Atomic(int) a; long t; }; long f(struct S s) { return s.t; }`: clang reads `16(%rsp)`.
+- **Root cause**: both classifiers looked through `_Atomic` at a member's value; the psABI has no class for it and clang
+  gives MEMORY.  C also passed a whole `_Atomic(struct P)` in registers.
+- **Why nothing caught it**: the abi suites build both sides with vcc; no test had an atomic member.
+- **Fix and test**: the commit that adds this entry; `asm-shape/x86-atomic-member-in-memory.{c,cpp}` pins the convention,
+  `abi/atomic_records` and `cxx/abi/atomic_records` were linked by hand with clang's halves in every combination.
+- **Class**: an ABI rule of clang's that the psABI does not state.
+- **Structure**: two classifiers for one ABI, C's and C++'s.
+
 ### 2026-12-25 C++: a virtual table without what its implicit virtual destructor destroys
 - **Symptom**: a link error, `undefined symbol` of the destructor of a class template's member (a `std::map` in the Vulkan
   validation layers), every level and target.
