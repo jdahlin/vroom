@@ -4,7 +4,8 @@
  *
  *   vdigest_xxh3(data, len)                  XXH3-64, seed 0 (lld's merge-section sharding; the header cache key)
  *   vdigest_blake3(data, len, out, outlen)   BLAKE3 truncated to outlen bytes (lld's --build-id=sha1 and md5)
- *   digest_md5(data, len, out)               MD5 (the C++ front end's names of Microsoft's ABI)
+ *   digest_md5(data, len, out)               MD5 (the C++ front end's names of Microsoft's ABI; a source's
+ *                                          checksum in the assembler's DWARF 5 line table)
  *   vdigest_sha256(data, len, out)           SHA-256 (Mach-O code signatures)
  *
  * They are not the tables' string hash: that is hash.h.
