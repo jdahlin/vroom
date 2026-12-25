@@ -38,6 +38,7 @@
 #include "cc-internal.h"
 #include "common/span.h"
 #include "common/fail.h"
+#include "common/hash-table.h"
 
 #define VEC(AST_TYPE)                                                          \
     struct {                                                                   \
@@ -545,10 +546,8 @@ struct Drent {
         a1;
     Drread *rd;
     uint32_t nrd;
-    /* W, per kind: (A index << 32 | position) sorted, and the records by position */
-    uint64_t *wk
-        [cc::WnCount]; /* per kind, open addressing: (A index + 1) << 32 | position; 0: empty */
-    std::array<uint32_t, cc::WnCount> wmask;
+    /* W, per kind: A index -> position, and the records by position */
+    std::array<common::HashMap<uint32_t, uint32_t>, cc::WnCount> positions;
     uint32_t nw[cc::WnCount];
     Wsym *ws;
     Wtag *wt;
@@ -761,12 +760,6 @@ static std::array<const char *const, cc::FnCount> fname = {
     "unhooked-write", "ext-bind", "unmapped",     "type-mutated", "type-log",
     "heap",           "budget",   "variants",     "no gain"};
 
-struct Wmap {
-    uint64_t *k;
-    uint32_t *v;
-    uint32_t cap, n;
-}; /* (kind << 32 | A index) -> position */
-
 struct Drrec {
     bool open;
     uint64_t b;
@@ -784,11 +777,10 @@ struct Drrec {
     uint32_t fail; /* F_* bits */
     size_t heap0;  /* heap used at the start */
     /* reads */
-    uint64_t *hs;
-    uint32_t hcap, hn;
+    common::HashSet<uint64_t> names; /* (name space << 31 | identifier) */
     VEC(Drread) rds;
     /* W */
-    Wmap wm;
+    common::HashMap<uint64_t, uint32_t> world; /* (world_key) -> position */
     VEC(Wsym) ws;
     VEC(Wtag) wt;
     VEC(Wty) wy;
@@ -803,10 +795,8 @@ struct Drrec {
     /* the type log */
     VEC(Drop) ops;
     VEC(cc::AstQualifiedType) opar;
-    uint32_t *rt, rcap, rn; /* the region's cc_type_intern table */
-    uint32_t *real, realcap;
-    uint32_t *rf, rfcap, rfn; /* the region's cc_type_function table */
-    uint32_t *freal, frealcap, fnreal;
+    /* the types the region interned, by content */
+    common::ClearableHashIndex types, function_types;
     /* VCC_DRCHECK: the state at the start */
     cc::Sym *ssym;
     cc::Tag *stag;
@@ -931,123 +921,20 @@ static void tk_set(Drrec *r, uint32_t t, const void *k)
     r->tk[t] = k;
 }
 
-/* ---------------- small hash tables ---------------- */
+/* ---------------- the records of W by A index ---------------- */
 
-static uint32_t hmix(uint64_t k)
+static uint64_t world_key(int kind, uint32_t a)
 {
-    return static_cast<uint32_t>(k * 0x9E3779B97F4A7C15ull >> 32);
+    return static_cast<uint64_t>(kind) << 32 | a;
 }
 
-static bool rs_add(Drrec *r, uint64_t k)
+/* the position of the record of the kind's entry a, UINT32_MAX without one */
+static uint32_t world_position(const Drrec *r, int kind, uint32_t a)
 {
-    uint32_t m = 0;
-
-    if (r->hn * 2 >= r->hcap) {
-        uint32_t ncap = 0;
-        if (r->hcap) {
-            ncap = r->hcap * 2;
-        } else {
-            ncap = 1024;
-        }
-        auto *nh = static_cast<uint64_t *>(calloc(ncap, sizeof(uint64_t)));
-
-        for (auto entry : common::vspan(r->hs, r->hcap))
-            if (entry) {
-                uint32_t j = hmix(entry) & (ncap - 1);
-
-                while (nh[j])
-                    j = (j + 1) & (ncap - 1);
-                nh[j] = entry;
-            }
-        free(r->hs);
-        r->hs = nh, r->hcap = ncap;
-    }
-    m = r->hcap - 1;
-    k++; /* (0: empty) */
-    for (uint32_t j = hmix(k) & m;; j = (j + 1) & m) {
-        if (!r->hs[j]) {
-            r->hs[j] = k, r->hn++;
-            return true;
-        }
-        if (r->hs[j] == k)
-            return false;
-    }
-}
-
-/* position of key k, or insert it with value v (returns UINT32_MAX then) */
-static uint32_t wm_get(Wmap *w, uint64_t k, uint32_t v)
-{
-    uint32_t m = 0;
-
-    k++;
-    if (w->n * 2 >= w->cap) {
-        uint32_t ncap = 0;
-        if (w->cap) {
-            ncap = w->cap * 2;
-        } else {
-            ncap = 1024;
-        }
-        auto *nk = static_cast<uint64_t *>(calloc(ncap, sizeof(uint64_t)));
-        auto *nv = static_cast<uint32_t *>(malloc(ncap * sizeof(uint32_t)));
-
-        for (uint32_t i = 0; i < w->cap; i++)
-            if (w->k[i]) {
-                uint32_t j = hmix(w->k[i]) & (ncap - 1);
-
-                while (nk[j])
-                    j = (j + 1) & (ncap - 1);
-                nk[j] = w->k[i], nv[j] = w->v[i];
-            }
-        free(w->k), free(w->v);
-        w->k = nk, w->v = nv, w->cap = ncap;
-    }
-    m = w->cap - 1;
-    for (uint32_t j = hmix(k) & m;; j = (j + 1) & m) {
-        if (!w->k[j]) {
-            w->k[j] = k, w->v[j] = v, w->n++;
-            return UINT32_MAX;
-        }
-        if (w->k[j] == k)
-            return w->v[j];
-    }
-}
-
-static bool wm_has(const Wmap *w, uint64_t k)
-{
-    uint32_t m = w->cap - 1;
-
-    if (!w->cap)
-        return false;
-    k++;
-    for (uint32_t j = hmix(k) & m;; j = (j + 1) & m) {
-        if (!w->k[j])
-            return false;
-        if (w->k[j] == k)
-            return true;
-    }
-}
-
-/* position of key k, UINT32_MAX if absent */
-static uint32_t wm_find(const Wmap *w, uint64_t k)
-{
-    uint32_t m = w->cap - 1;
-
-    if (!w->cap)
+    auto at = r->world.find(world_key(kind, a));
+    if (at == r->world.end())
         return UINT32_MAX;
-    k++;
-    for (uint32_t j = hmix(k) & m;; j = (j + 1) & m) {
-        if (!w->k[j])
-            return UINT32_MAX;
-        if (w->k[j] == k)
-            return w->v[j];
-    }
-}
-
-static void wm_clear(Wmap *w)
-{
-    if (w->n)
-        memset(w->k, 0, w->cap * sizeof(uint64_t));
-    w->n = 0;
+    return at->second;
 }
 
 /* ---------------- recording: the world W ---------------- */
@@ -1064,8 +951,7 @@ static void w_sym(cc::Context *c, uint32_t s)
     Drrec *r = c->dr;
 
     if (!s || s >= r->s0 ||
-        wm_get(&r->wm, static_cast<uint64_t>(cc::WSym) << 32 | s, r->ws.n) !=
-            UINT32_MAX)
+        !r->world.try_emplace(world_key(cc::WSym, s), r->ws.n).second)
         return;
     VPUSH(r->ws, (VCC_LITERAL(Wsym, s, c->syms[s])));
     w_push(r, cc::WSym, r->ws.n - 1);
@@ -1078,8 +964,7 @@ static void w_tag(cc::Context *c, uint32_t t)
     Wtag w;
 
     if (!t || t >= r->t0 ||
-        wm_get(&r->wm, static_cast<uint64_t>(cc::WTag) << 32 | t, r->wt.n) !=
-            UINT32_MAX)
+        !r->world.try_emplace(world_key(cc::WTag, t), r->wt.n).second)
         return;
     w.a = t, w.t = *g, w.fo = r->wf.n;
     w.k = nullptr;
@@ -1097,8 +982,7 @@ static void w_attr(cc::Context *c, uint32_t a)
     Drrec *r = c->dr;
 
     if (!a || a >= r->a0 ||
-        wm_get(&r->wm, static_cast<uint64_t>(cc::WAttr) << 32 | a, r->wa.n) !=
-            UINT32_MAX)
+        !r->world.try_emplace(world_key(cc::WAttr, a), r->wa.n).second)
         return;
     VPUSH(r->wa, (VCC_LITERAL(Wattr, a, c->attr[a])));
     w_push(r, cc::WAttr, r->wa.n - 1);
@@ -1111,8 +995,7 @@ static void w_str(cc::Context *c, uint32_t s)
     size_t n = static_cast<size_t>(x->n) * x->esz;
 
     if (!s || s >= r->st0 ||
-        wm_get(&r->wm, static_cast<uint64_t>(cc::WStr) << 32 | s, r->wst.n) !=
-            UINT32_MAX)
+        !r->world.try_emplace(world_key(cc::WStr, s), r->wst.n).second)
         return;
     VPUSH(r->wst, (VCC_LITERAL(Wstr, s, r->wb.n, *x)));
     VGROW_SIZE(r->wb, n);
@@ -1124,8 +1007,8 @@ static void w_list(cc::Context *c, uint32_t l, uint32_t n)
 {
     Drrec *r = c->dr;
 
-    if (l >= r->l0 || wm_get(&r->wm, static_cast<uint64_t>(cc::WList) << 32 | l,
-                             r->wl.n) != UINT32_MAX)
+    if (l >= r->l0 ||
+        !r->world.try_emplace(world_key(cc::WList, l), r->wl.n).second)
         return;
     VPUSH(r->wl, (VCC_LITERAL(Wlist, l, n, r->wv.n)));
     VGROW(r->wv, n);
@@ -1178,13 +1061,13 @@ static void w_ty(cc::Context *c, uint32_t i, bool intern)
 {
     Drrec *r = c->dr;
     const cc::Ctype *t = &c->types.ty[i];
-    uint32_t p = 0;
     Wty w;
 
     if (i < r->nty_bi || i >= r->y0)
         return;
-    p = wm_get(&r->wm, static_cast<uint64_t>(cc::WTy) << 32 | i, r->wy.n);
-    if (p != UINT32_MAX) {
+    if (auto [at, added] = r->world.try_emplace(world_key(cc::WTy, i), r->wy.n);
+        !added) {
+        uint32_t p = at->second;
         if (!intern && r->wy.v[p].intern) {
             r->wy.v[p].intern = 0; /* reached from a read after all: compared */
             w_push(r, cc::WTy, p);
@@ -1289,7 +1172,7 @@ CC_PRIVATE VNOINLINE void replay_symbol_read(cc::Context *c, int ns,
     }
     if (s && s >= r->s0)
         return;
-    if (!rs_add(r, static_cast<uint64_t>(ns) << 31 | id))
+    if (!r->names.insert(static_cast<uint64_t>(ns) << 31 | id).second)
         return;
     VPUSH(r->rds,
           (VCC_LITERAL(Drread, id, s, s ? c->syms[s].flags : 0, (uint8_t)ns,
@@ -1312,98 +1195,31 @@ CC_PRIVATE VNOINLINE void replay_symbol_read(cc::Context *c, int ns,
 
 /* ---------------- recording: the type log ---------------- */
 
-static void rt_insert(Drrec *r, cc::Context *c, uint32_t idx)
-{
-    uint32_t m = 0;
-
-    if ((r->rn + 1) * 2 > r->rcap) {
-        uint32_t ncap = r->rcap * 2,
-                 *nh = static_cast<uint32_t *>(calloc(ncap, sizeof(uint32_t)));
-
-        for (auto entry : common::vspan(r->rt, r->rcap)) {
-            uint32_t x = entry, k = 0;
-
-            if (!x)
-                continue;
-            for (k = cc::type_hash(&c->types.ty[x]) & (ncap - 1); nh[k];
-                 k = (k + 1) & (ncap - 1))
-                ;
-            nh[k] = x;
-        }
-        free(r->rt);
-        r->rt = nh, r->rcap = ncap;
-        c->tyhash = r->rt, c->tyhcap = r->rcap;
-    }
-    m = r->rcap - 1;
-    for (uint32_t k = cc::type_hash(&c->types.ty[idx]) & m;; k = (k + 1) & m)
-        if (!r->rt[k]) {
-            r->rt[k] = idx, r->rn++;
-            return;
-        }
-}
-
 /*
- * While a region is recorded, c->tyhash and c->fnhash are tables of its own,
- * so cc_type_intern and cc_type_function reach cc_replay_type_intern / cc_replay_type_function once per structural type
- * the region interns: its type log.  The TU's tables stay complete.  cc_type_pointer's
+ * While a region is recorded, cc_type_intern and cc_type_function go to
+ * cc_replay_type_intern / cc_replay_type_function, which look in tables of the
+ * region's own first and so reach the unit's once per structural type
+ * the region interns: its type log.  cc_type_pointer's
  * cache ignores pointer types from before the region (ptr_lo).
  */
 CC_PRIVATE VNOINLINE uint32_t replay_type_intern(cc::Context *c,
                                                  const cc::Ctype *t)
 {
     Drrec *r = c->dr;
-    uint32_t i = 0;
+    uint32_t hash = cc::type_hash(t);
+    uint32_t i = r->types.find(
+        hash, [&](uint32_t e) { return cc::type_equal(&c->types.ty[e], t); });
 
-    c->tyhash = r->real, c->tyhcap = r->realcap, c->dr_on = 0;
+    if (i != common::no_index)
+        return i;
+    c->dr_on = 0;
     i = cc::type_intern(c, t);
-    r->real = c->tyhash, r->realcap = c->tyhcap, c->dr_on = 1;
-    c->tyhash = r->rt, c->tyhcap = r->rcap;
-    rt_insert(r, c, i);
+    c->dr_on = 1;
+    r->types.insert(hash, i);
     VPUSH(r->ops, (VCC_LITERAL(Drop, cc::OpIntern, i, 0, *t)));
     if (i < r->y0)
         w_ty(c, i, true);
     return i;
-}
-
-static void rf_insert(Drrec *r, cc::Context *c, uint32_t idx)
-{
-    uint32_t m = 0;
-
-    if ((r->rfn + 1) * 2 > r->rfcap) {
-        uint32_t ncap = r->rfcap * 2,
-                 *nh = static_cast<uint32_t *>(calloc(ncap, sizeof(uint32_t)));
-
-        for (auto entry : common::vspan(r->rf, r->rfcap)) {
-            uint32_t x = entry, k = 0;
-            const cc::Ctype *f = &c->types.ty[x];
-
-            if (!x)
-                continue;
-            for (k = cc::type_function_hash(f->base, &c->types.params[f->aux],
-                                            f->n, f->flags | f->ext << 8) &
-                     (ncap - 1);
-                 nh[k]; k = (k + 1) & (ncap - 1))
-                ;
-            nh[k] = x;
-        }
-        free(r->rf);
-        r->rf = nh, r->rfcap = ncap;
-        c->fnhash = r->rf, c->fnhcap = r->rfcap;
-    }
-    m = r->rfcap - 1;
-    {
-        const cc::Ctype *f = &c->types.ty[idx];
-
-        for (uint32_t k =
-                 cc::type_function_hash(f->base, &c->types.params[f->aux], f->n,
-                                        f->flags | f->ext << 8) &
-                 m;
-             ; k = (k + 1) & m)
-            if (!r->rf[k]) {
-                r->rf[k] = idx, r->rfn++;
-                return;
-            }
-    }
 }
 
 CC_PRIVATE VNOINLINE cc::AstQualifiedType
@@ -1411,17 +1227,19 @@ replay_type_function(cc::Context *c, cc::AstQualifiedType ret,
                      const cc::AstQualifiedType *par, uint32_t n, int flags)
 {
     Drrec *r = c->dr;
-    uint32_t nfn = c->nfn;
+    uint32_t hash = cc::type_function_hash(ret, par, n, flags);
+    uint32_t known = r->function_types.find(hash, [&](uint32_t e) {
+        return cc::type_is_function(c, e, ret, par, n, flags);
+    });
     cc::AstQualifiedType q = 0;
     Drop o = {.op = cc::OpFunc, .a = 0, .po = r->opar.n, .t = {.kind = 0}};
 
-    c->fnhash = r->freal, c->fnhcap = r->frealcap, c->nfn = r->fnreal,
+    if (known != common::no_index)
+        return AST_QUALIFIED_TYPE(known, 0);
     c->dr_on = 0;
     q = cc::type_function(c, ret, par, n, flags);
-    r->freal = c->fnhash, r->frealcap = c->fnhcap, r->fnreal = c->nfn,
     c->dr_on = 1;
-    c->fnhash = r->rf, c->fnhcap = r->rfcap, c->nfn = nfn;
-    rf_insert(r, c, AST_QUALIFIED_TYPE_INDEX(q));
+    r->function_types.insert(hash, AST_QUALIFIED_TYPE_INDEX(q));
     o.a = AST_QUALIFIED_TYPE_INDEX(q);
     o.t.kind = cc::AstTypeFunction, o.t.flags = static_cast<uint8_t>(flags),
     o.t.ext = static_cast<uint16_t>(flags >> 8), o.t.base = ret, o.t.n = n;
@@ -1456,7 +1274,7 @@ CC_PRIVATE VNOINLINE void replay_tag_write_log(cc::Context *c, uint32_t ti)
 
     tk_set(r, ti, nullptr);
     if (r->open && ti < r->t0 && ti >= r->ntag_bi &&
-        !wm_has(&r->wm, static_cast<uint64_t>(cc::WTag) << 32 | ti))
+        !r->world.contains(world_key(cc::WTag, ti)))
         r->fail |=
             1u << cc::
                 FUnhooked; /* (an older tag the reads did not reach: the entry would miss the write) */
@@ -1472,15 +1290,10 @@ static void *grow(void *p, uint32_t *cap, uint32_t need, size_t el)
     return realloc(p, static_cast<size_t>(*cap) * el);
 }
 
-/* the TU's own tables back */
 static void rec_stop(cc::Context *c)
 {
     Drrec *r = c->dr;
 
-    if (c->tyhash == r->rt)
-        c->tyhash = r->real, c->tyhcap = r->realcap;
-    if (c->fnhash == r->rf)
-        c->fnhash = r->freal, c->fnhcap = r->frealcap, c->nfn = r->fnreal;
     c->ptr_lo = 1;
     c->dr_on = 0;
     r->open = false;
@@ -1509,12 +1322,9 @@ static void rec_open(cc::Context *c, uint64_t b, const void *he, uint32_t base,
     r->pperr0 = pp::error_count(c->p);
     memcpy(r->cplx0, c->cplx, sizeof(r->cplx0));
     r->fail = 0;
-    if (r->hn) {
-        memset(r->hs, 0, r->hcap * sizeof(uint64_t));
-        r->hn = 0;
-    }
+    r->names.clear();
     r->rds.n = 0;
-    wm_clear(&r->wm);
+    r->world.clear();
     r->ws.n = r->wt.n = r->wy.n = r->wa.n = r->wst.n = r->wl.n = 0;
     r->wf.n = r->wp.n = r->wb.n = r->wv.n = r->work.n = 0;
     r->ops.n = r->opar.n = 0;
@@ -1532,22 +1342,8 @@ static void rec_open(cc::Context *c, uint64_t b, const void *he, uint32_t base,
             grow(r->sattr, &r->cattr, c->nattr, sizeof(Attrs)));
         memcpy(r->sattr, c->attr, c->nattr * sizeof(Attrs));
     }
-    if (!r->rt)
-        r->rt =
-            static_cast<uint32_t *>(calloc(r->rcap = 1024, sizeof(uint32_t)));
-    else if (r->rn)
-        memset(r->rt, 0, r->rcap * sizeof(uint32_t));
-    r->rn = 0;
-    if (!r->rf)
-        r->rf =
-            static_cast<uint32_t *>(calloc(r->rfcap = 256, sizeof(uint32_t)));
-    else if (r->rfn)
-        memset(r->rf, 0, r->rfcap * sizeof(uint32_t));
-    r->rfn = 0;
-    r->real = c->tyhash, r->realcap = c->tyhcap;
-    c->tyhash = r->rt, c->tyhcap = r->rcap;
-    r->freal = c->fnhash, r->frealcap = c->fnhcap, r->fnreal = c->nfn;
-    c->fnhash = r->rf, c->fnhcap = r->rfcap;
+    r->types.clear();
+    r->function_types.clear();
     c->ptr_lo = c->types.nty;
     c->dr_on = 1;
     count(cc::SOpen, 0);
@@ -1568,18 +1364,12 @@ struct Trx {
 
 static int64_t wfind(const Drent *e, int k, uint32_t a)
 {
-    const uint64_t *v = e->wk[k];
-    uint32_t m = e->wmask[static_cast<size_t>(k)];
+    const auto &positions = e->positions[static_cast<size_t>(k)];
+    auto at = positions.find(a);
 
-    for (uint32_t j = hmix(static_cast<uint64_t>(a) + 1) & m;;
-         j = (j + 1) & m) {
-        uint64_t x = v[j];
-
-        if (!x)
-            return -1;
-        if (static_cast<uint32_t>(x >> 32) == a + 1)
-            return static_cast<int64_t>(static_cast<uint32_t>(x));
-    }
+    if (at == positions.end())
+        return -1;
+    return at->second;
 }
 
 /* a W member's CC_COMPLEX_BINARY index (check: present) */
@@ -2426,19 +2216,19 @@ static void rec_close(cc::Context *c, uint64_t endpos)
     if (dr_check) {
         for (uint32_t i = 1; i < r->s0; i++)
             if (memcmp(&r->ssym[i], &c->syms[i], sizeof(cc::Sym)) &&
-                !wm_has(&r->wm, static_cast<uint64_t>(cc::WSym) << 32 | i))
+                !r->world.contains(world_key(cc::WSym, i)))
                 fail |= 1u << cc::FUnhooked;
         for (uint32_t i = 1; i < r->t0; i++)
             if (memcmp(&r->stag[i], &c->types.tags[i], sizeof(cc::Tag)) &&
-                !wm_has(&r->wm, static_cast<uint64_t>(cc::WTag) << 32 | i))
+                !r->world.contains(world_key(cc::WTag, i)))
                 fail |= 1u << cc::FUnhooked;
         for (uint32_t i = 0; i < r->y0; i++)
             if (memcmp(&r->sty[i], &c->types.ty[i], sizeof(cc::Ctype)) &&
-                !wm_has(&r->wm, static_cast<uint64_t>(cc::WTy) << 32 | i))
+                !r->world.contains(world_key(cc::WTy, i)))
                 fail |= 1u << cc::FUnhooked;
         for (uint32_t i = 1; i < r->a0; i++)
             if (memcmp(&r->sattr[i], &c->attr[i], sizeof(Attrs)) &&
-                !wm_has(&r->wm, static_cast<uint64_t>(cc::WAttr) << 32 | i))
+                !r->world.contains(world_key(cc::WAttr, i)))
                 fail |= 1u << cc::FUnhooked;
     }
     for (uint32_t i = r->tl0; i < c->ntoplevel; i++)
@@ -2467,26 +2257,19 @@ static void rec_close(cc::Context *c, uint64_t endpos)
                                     r->wa.n, r->wst.n, r->wl.n};
 
         for (int k = 0; k < cc::WnCount; k++) {
-            uint32_t cap = 2;
+            auto &positions = e->positions[static_cast<size_t>(k)];
 
-            while (cap < nw[k] * 2)
-                cap *= 2;
             e->nw[k] = nw[k];
-            e->wmask[static_cast<size_t>(k)] = cap - 1;
-            e->wk[k] = static_cast<uint64_t *>(calloc(cap, sizeof(uint64_t)));
+            positions.reserve(nw[k]);
             for (uint32_t i = 0; i < nw[k]; i++) {
                 uint32_t a = k == cc::WSym    ? r->ws.v[i].a
                              : k == cc::WTag  ? r->wt.v[i].a
                              : k == cc::WTy   ? r->wy.v[i].a
                              : k == cc::WAttr ? r->wa.v[i].a
                              : k == cc::WStr  ? r->wst.v[i].a
-                                              : r->wl.v[i].a,
-                         j = 0;
+                                              : r->wl.v[i].a;
 
-                for (j = hmix(static_cast<uint64_t>(a) + 1) & (cap - 1);
-                     e->wk[k][j]; j = (j + 1) & (cap - 1))
-                    ;
-                e->wk[k][j] = (static_cast<uint64_t>(a) + 1) << 32 | i;
+                positions.try_emplace(a, i);
             }
         }
     }
@@ -2571,16 +2354,13 @@ static void rec_close(cc::Context *c, uint64_t endpos)
                 PUTR(y, FD(cc::Field, ty, cc::KType));
             }
             if (w->t.nenum) {
-                uint32_t lp =
-                    wm_find(&r->wm, static_cast<uint64_t>(cc::WList) << 32 |
-                                        w->t.enums);
+                uint32_t lp = world_position(r, cc::WList, w->t.enums);
 
                 if (lp == UINT32_MAX)
                     ok = false;
                 for (uint32_t j = 0; ok && j < r->wl.v[lp].n; j++) {
-                    uint32_t sp =
-                        wm_find(&r->wm, static_cast<uint64_t>(cc::WSym) << 32 |
-                                            r->wv.v[r->wl.v[lp].vo + j]);
+                    uint32_t sp = world_position(r, cc::WSym,
+                                                 r->wv.v[r->wl.v[lp].vo + j]);
 
                     if (sp == UINT32_MAX) {
                         ok = false;
@@ -2639,9 +2419,7 @@ static void rec_close(cc::Context *c, uint64_t endpos)
     e->wvp = static_cast<uint32_t *>(malloc((r->wv.n + 1) * sizeof(uint32_t)));
     for (uint32_t i = 0; i < r->wv.n; i++)
         e->wvp[i] =
-            r->wv.v[i] ? wm_find(&r->wm, static_cast<uint64_t>(cc::WSym) << 32 |
-                                             r->wv.v[i])
-                       : UINT32_MAX;
+            r->wv.v[i] ? world_position(r, cc::WSym, r->wv.v[i]) : UINT32_MAX;
     e->ops = static_cast<Drop *>(xdup(r->ops.v, r->ops.n * sizeof(Drop))),
     e->nops = r->ops.n;
     e->opar = static_cast<cc::AstQualifiedType *>(
@@ -2928,8 +2706,8 @@ static void rec_close(cc::Context *c, uint64_t endpos)
                (e->nxs + e->nxt + e->nxa + e->nxy) * sizeof(Xrec);
     for (int k = 0; k < cc::RaN; k++)
         e->bytes += e->nrel[k] * sizeof(Drrel) + e->dn[k][cc::RoDa + 1] * 4;
-    for (auto entry : e->wmask)
-        e->bytes += (entry + 1) * 8;
+    for (const auto &positions : e->positions)
+        e->bytes += positions.capacity() * positions.slot_size();
     if (!fail) {
         uint64_t m = std::atomic_fetch_add_explicit(&dr_mem, e->bytes,
                                                     std::memory_order_relaxed);
@@ -2965,8 +2743,8 @@ static void rec_close(cc::Context *c, uint64_t endpos)
     }
     /* not published */
     free(e->rd);
-    for (auto &entry : e->wk)
-        free(entry);
+    for (auto &positions : e->positions)
+        positions.release();
     free(e->ws), free(e->wt), free(e->wy), free(e->wa), free(e->wst),
         free(e->wl), free(e->wf), free(e->wp);
     free(e->wb), free(e->wv), free(e->wvp), free(e->ops), free(e->opar),
@@ -4280,11 +4058,13 @@ CC_PRIVATE void replay_region_end(cc::Context *c)
         rec_stop(c);
         count(cc::SAbandon, 0);
     }
-    free(r->hs), free(r->rds.v), free(r->wm.k), free(r->wm.v);
+    r->names.release(), r->world.release(), r->types.release(),
+        r->function_types.release();
+    free(r->rds.v);
     free(r->ws.v), free(r->wt.v), free(r->wy.v), free(r->wa.v), free(r->wst.v),
         free(r->wl.v);
     free(r->wf.v), free(r->wp.v), free(r->wb.v), free(r->wv.v), free(r->work.v);
-    free(r->ops.v), free(r->opar.v), free(r->rt), free(r->rf);
+    free(r->ops.v), free(r->opar.v);
     free(r->ssym), free(r->stag), free(r->sty), free(r->sattr);
     for (auto &entry : r->slot)
         free(entry);
@@ -4303,8 +4083,7 @@ void replay_restored(cc::Context *c)
     if (c->dr && c->dr->ctk) /* (the tags are the snapshot's) */
         memset(c->dr->tk, 0, c->dr->ctk * sizeof(*c->dr->tk));
     if (c->dr && c->dr->open) {
-        c->dr->open =
-            false; /* (the snapshot's tables are in place: no swap back) */
+        c->dr->open = false; /* (the snapshot's tables are in place) */
         c->dr->chk = nullptr;
         c->ptr_lo = 1;
         c->dr_on = 0;

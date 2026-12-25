@@ -12,6 +12,7 @@
  * of 2026-11 requires: the per-node tables first, o
  * next to ty, under 504 bytes in all.
  */
+#include "common/hash-table.h"
 #include "common/int128.h"
 #include <stddef.h>
 #include "frontend/c/cc.h"
@@ -35,6 +36,20 @@ struct Label {
     uint8_t local; /* declared with __label__ */
     uint8_t addr_taken;
 };
+
+namespace cc
+{
+/* a table's memory from the translation unit's heap, never given back */
+struct HeapTableAllocator {
+    cc::Context *context;
+    void *allocate_zeroed(size_t bytes) const;
+    static void release(void *)
+    {
+    }
+};
+using HeapIndex =
+    common::BasicHashIndex<common::IndexSlot, cc::HeapTableAllocator>;
+} // namespace cc
 
 /* Call-site restrictions kept with declaration attributes, including redeclarations. */
 enum {
@@ -196,9 +211,8 @@ struct AstTypeTable {
     uint32_t nfpool;                                                                            \
     Cstr *strs;                                                                                 \
     uint32_t nstr;                                                                              \
-    uint32_t *                                                                                  \
-        str_table; /* the literals of ast_builder_string_data by content: index + 1 */          \
-    uint32_t str_table_size;                                                                    \
+    cc::HeapIndex                                                                               \
+        string_index; /* the literals of ast_builder_string_data by content */                  \
     Label *labels;                                                                              \
     uint32_t nlabel;                                                                            \
     Attrs *attr;                                                                                \

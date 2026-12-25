@@ -436,6 +436,12 @@ CC_PRIVATE bool type_is_initializer_aggregate(cc::Context *c,
 CC_PRIVATE cc::AstQualifiedType canon(cc::Context *c, cc::AstQualifiedType t);
 CC_PRIVATE bool type_is_signed(cc::Context *c, cc::AstQualifiedType t);
 CC_PRIVATE uint32_t type_hash(const cc::Ctype *t);
+CC_PRIVATE bool type_equal(const cc::Ctype *a, const cc::Ctype *b);
+/* whether the function type x is this one */
+CC_PRIVATE bool type_is_function(const cc::Context *c, uint32_t x,
+                                 cc::AstQualifiedType ret,
+                                 const cc::AstQualifiedType *par, uint32_t n,
+                                 int flags);
 CC_PRIVATE uint32_t type_function_hash(cc::AstQualifiedType ret,
                                        const cc::AstQualifiedType *par,
                                        uint32_t n, int flags);

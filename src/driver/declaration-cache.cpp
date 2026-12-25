@@ -307,8 +307,17 @@ static void snapshot_state_translate(driver::SnapshotCoder *k, cc::Context *s,
             decltype(x)>)(enc ? driver::snapshot_pointer_encode(k, (x))        \
                               : driver::snapshot_pointer_decode(k, (x))))
     P(s->ptag);
-    P(s->tyhash);
-    P(s->fnhash); /* (dops: the TU keeps its own, see driver_snapshot_restore) */
+    cc::HeapTableAllocator heap{nullptr};
+    if (!enc)
+        heap.context = s;
+    auto translated = [&]<typename Slot>(Slot *slots) {
+        P(slots);
+        return slots;
+    };
+    s->type_index.relocate(translated, heap);
+    s->function_type_index.relocate(
+        translated,
+        heap); /* (dops: the TU keeps its own, see driver_snapshot_restore) */
     for (uint32_t i = 0; i < CC_DIRECTORY_COUNT; i++) {
         P(s->odir[i]);
         P(s->tdir[i]);
@@ -534,8 +543,9 @@ static void snapshot_restore(cc::Context *c, const driver::Snapshot *s,
     /* (a list in the recording TU's heap, not translated: -Wpsabi reports a
        prefix definition's result at its name) */
     c->psabi_sites = keep.psabi_sites;
-    c->psabi_table = nullptr, c->psabi_table_size = 0, c->psabi_table_count = 0,
-    c->psabi_table_seen = nullptr;
+    const cc::HeapTableAllocator heap{c};
+    c->psabi_calls = decltype(c->psabi_calls)(heap);
+    c->psabi_calls_seen = nullptr;
     c->dops = keep.dops,
     c->ndops = keep.ndops; /* (scratch in this TU's heap) */
     c->next_n = 0,

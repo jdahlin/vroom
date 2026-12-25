@@ -8,7 +8,7 @@
 #include "frontend/c/ast-builder.h"
 #include "common/span.h"
 #include "common/hash.h"
-#include "common/string-index.h"
+#include "common/hash-table.h"
 #include "port/sync.h"
 
 namespace cc
@@ -94,68 +94,22 @@ void ast_builder_psabi_site(cc::Context *c, int kind, uint32_t key,
     cc::psabi_site_note(c, kind, key, location);
 }
 
-static uint32_t psabi_call_hash(uint32_t caller, uint32_t location)
-{
-    return (caller * 0x9e3779b1u) ^ (location * 0x85ebca6bu);
-}
-
-static void psabi_table_insert(cc::Context *c, cc::PsabiSite *site)
-{
-    uint32_t mask = c->psabi_table_size - 1;
-    uint32_t i = psabi_call_hash(site->key, site->loc) & mask;
-
-    while (c->psabi_table[i])
-        i = (i + 1) & mask;
-    c->psabi_table[i] = site;
-    c->psabi_table_count++;
-}
-
-/* whether the same call (caller, location, type, result) is among the sites;
-   the table indexes the list's direct calls, each looked at once */
+/* whether the same call (caller, location, type, result) is among the sites,
+   each of which is looked at once */
 static bool psabi_call_noted(cc::Context *c, uint32_t caller, uint32_t location,
                              cc::AstQualifiedType t, bool result)
 {
-    if (!c->psabi_table) {
-        c->psabi_table_size = 1024;
-        c->psabi_table_count = 0;
-        c->psabi_table_seen = nullptr;
-        c->psabi_table = static_cast<cc::PsabiSite **>(cc::heap_allocate(
-            c, c->psabi_table_size * sizeof(cc::PsabiSite *)));
-        memset(c->psabi_table, 0,
-               c->psabi_table_size * sizeof(cc::PsabiSite *));
-    }
     /* the sites noted since (newest first, down to the last seen) */
-    for (cc::PsabiSite *s = c->psabi_sites; s && s != c->psabi_table_seen;
-         s = s->next) {
-        if (s->kind != cc::AstBuilderPsabiDirectCall)
-            continue;
-        if ((c->psabi_table_count + 1) * 2 > c->psabi_table_size) {
-            cc::PsabiSite **old = c->psabi_table;
-            uint32_t old_size = c->psabi_table_size;
-
-            c->psabi_table_size *= 2;
-            c->psabi_table_count = 0;
-            c->psabi_table = static_cast<cc::PsabiSite **>(cc::heap_allocate(
-                c, c->psabi_table_size * sizeof(cc::PsabiSite *)));
-            memset(c->psabi_table, 0,
-                   c->psabi_table_size * sizeof(cc::PsabiSite *));
-            for (uint32_t k = 0; k < old_size; k++)
-                if (old[k])
-                    psabi_table_insert(c, old[k]);
-        }
-        psabi_table_insert(c, s);
-    }
-    c->psabi_table_seen = c->psabi_sites;
-    uint32_t mask = c->psabi_table_size - 1;
-
-    for (uint32_t i = psabi_call_hash(caller, location) & mask;
-         c->psabi_table[i]; i = (i + 1) & mask) {
-        const cc::PsabiSite *site = c->psabi_table[i];
-        if (site->key == caller && site->loc == location && site->type == t &&
-            site->result == static_cast<uint32_t>(result))
-            return true;
-    }
-    return false;
+    for (const cc::PsabiSite *s = c->psabi_sites; s && s != c->psabi_calls_seen;
+         s = s->next)
+        if (s->kind == cc::AstBuilderPsabiDirectCall)
+            c->psabi_calls.insert({.caller = s->key,
+                                   .location = s->loc,
+                                   .type = s->type,
+                                   .result = s->result});
+    c->psabi_calls_seen = c->psabi_sites;
+    return c->psabi_calls.contains(
+        {.caller = caller, .location = location, .type = t, .result = result});
 }
 
 void ast_builder_psabi_call(cc::Context *c, uint32_t caller, uint32_t callee,
@@ -884,44 +838,30 @@ uint32_t ast_builder_list(cc::Context *c, const uint32_t *items, uint32_t count)
 /* the builtin table's rows by name, the first of each name that is not a
    library builtin: the C++ parser asks for every name it classifies, and a
    scan of the table (strlen of each row) was 3% of a V8 TU */
-static common::StringIndex ast_builder_builtin_names;
+static common::HashMap<common::StringKey, uint32_t> ast_builder_builtin_names;
 static port::Once ast_builder_builtin_names_once = PORT_ONCE_INIT;
-
-static const char *ast_builder_builtin_name(const void *entries, uint32_t index,
-                                            uint32_t *length)
-{
-    const char *name = (static_cast<const cc::Builtin *>(entries))[index].name;
-    *length = static_cast<uint32_t>(strlen(name));
-    return name;
-}
 
 static void ast_builder_builtin_names_init()
 {
     const cc::Builtin *table = cc::builtin_table_get();
     for (uint32_t i = 0; table[i].name; i++)
-        if (table[i].id != cc::CcBuiltinLibrary &&
-            common::string_index_find(
-                &ast_builder_builtin_names, table, ast_builder_builtin_name,
-                table[i].name, static_cast<uint32_t>(strlen(table[i].name))) ==
-                VSTRING_INDEX_NONE)
-            common::string_index_add(&ast_builder_builtin_names, table,
-                                     ast_builder_builtin_name, i);
+        if (table[i].id != cc::CcBuiltinLibrary)
+            ast_builder_builtin_names.try_emplace(
+                common::string_key(table[i].name, static_cast<uint32_t>(
+                                                      strlen(table[i].name))),
+                i);
 }
 
 static const cc::Builtin *ast_builder_builtin(const char *name, size_t length)
 {
-    const cc::Builtin *table = cc::builtin_table_get();
-    uint32_t i = 0;
-
     if (length >= UINT32_MAX)
         return nullptr;
     port::once(&ast_builder_builtin_names_once, ast_builder_builtin_names_init);
-    i = common::string_index_find(&ast_builder_builtin_names, table,
-                                  ast_builder_builtin_name, name,
-                                  static_cast<uint32_t>(length));
-    if (i == VSTRING_INDEX_NONE)
+    auto row = ast_builder_builtin_names.find(
+        common::string_key(name, static_cast<uint32_t>(length)));
+    if (row == ast_builder_builtin_names.end())
         return nullptr;
-    return &table[i];
+    return &cc::builtin_table_get()[row->second];
 }
 
 const char *ast_builder_builtin_signature(const char *name, size_t length)
@@ -1199,23 +1139,6 @@ static uint32_t ast_builder_string_hash(const Cstr &s)
            (static_cast<uint32_t>(s.esz) << 24) ^ s.kind;
 }
 
-/* the slot of the table (index + 1, 0 empty) at which a literal with this hash is or goes */
-static uint32_t *ast_builder_string_slot(cc::Context *c, const Cstr &want,
-                                         uint32_t hash)
-{
-    uint32_t mask = c->str_table_size - 1;
-
-    for (uint32_t k = hash & mask;; k = (k + 1) & mask) {
-        uint32_t held = c->str_table[k];
-        if (!held)
-            return &c->str_table[k];
-        const Cstr &o = c->strs[held - 1];
-        if (o.n == want.n && o.esz == want.esz && o.kind == want.kind &&
-            !memcmp(o.s, want.s, static_cast<size_t>(o.n) * o.esz))
-            return &c->str_table[k];
-    }
-}
-
 /* A literal of this content is one object per translation unit, as clang's: the same address wherever it is
    read (a constexpr pointer to "hello" copied to another constant), whether or not the linker merges strings. */
 uint32_t ast_builder_string_data(cc::Context *c, const void *bytes,
@@ -1225,30 +1148,15 @@ uint32_t ast_builder_string_data(cc::Context *c, const void *bytes,
     char *keep = static_cast<char *>(cc::heap_allocate(c, n));
     memcpy(keep, bytes, n);
     Cstr made = VCC_LITERAL(Cstr, keep, count, size, kind);
-    uint32_t hash = ast_builder_string_hash(made);
+    auto [i, added] = c->string_index.try_emplace(
+        ast_builder_string_hash(made), c->nstr, [&](uint32_t held) {
+            const Cstr &o = c->strs[held];
+            return o.n == made.n && o.esz == made.esz && o.kind == made.kind &&
+                   !memcmp(o.s, made.s, n);
+        });
 
-    if (c->str_table_size < 2 * (c->nstr + 1)) {
-        uint32_t *old = c->str_table;
-        uint32_t old_size = c->str_table_size, grown = 1024;
-
-        while (grown < 4 * (c->nstr + 1))
-            grown *= 2;
-        c->str_table = static_cast<uint32_t *>(
-            cc::heap_allocate(c, grown * sizeof(uint32_t)));
-        memset(c->str_table, 0, grown * sizeof(uint32_t));
-        c->str_table_size = grown;
-        for (uint32_t k = 0; k < old_size; k++)
-            if (old[k])
-                *ast_builder_string_slot(
-                    c, c->strs[old[k] - 1],
-                    ast_builder_string_hash(c->strs[old[k] - 1])) = old[k];
-    }
-    uint32_t *slot = ast_builder_string_slot(c, made, hash);
-    if (*slot)
-        return *slot - 1;
-    uint32_t i = c->nstr++;
-    c->strs[i] = made;
-    *slot = i + 1;
+    if (added)
+        c->strs[c->nstr++] = made;
     return i;
 }
 

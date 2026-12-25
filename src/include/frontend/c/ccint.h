@@ -84,6 +84,15 @@ struct PsabiSite {
     uint32_t callee, type, result;
     cc::PsabiSite *next;
 };
+/* what tells one direct call site from another */
+struct PsabiCall {
+    uint32_t caller, location, type, result;
+    friend bool operator==(const PsabiCall &, const PsabiCall &) = default;
+    uint64_t hashed() const
+    {
+        return common::pair_key(caller, location);
+    }
+};
 
 } // namespace cc
 namespace driver
@@ -177,12 +186,12 @@ struct Context {
         sie; /* cc_initializer_static_is_ok looks through AST_NODE_FLAG_ERROR (after such an error) */
     uint32_t tn_tdef; /* the last cc_type_name_parse's typedef (sym), 0: none */
     cc::PsabiSite *psabi_sites;
-    /* the direct-call sites of psabi_sites by (caller, location): open
-       addressing, power-of-two size, 0 slots empty; the list's first site
-       the table has seen (a restore of the list resets the table) */
-    cc::PsabiSite **psabi_table;
-    uint32_t psabi_table_size, psabi_table_count;
-    const cc::PsabiSite *psabi_table_seen;
+    /* the direct calls among psabi_sites, and the list's first site they
+       include (a restore of the list empties them) */
+    common::HashSet<cc::PsabiCall, common::Hash<cc::PsabiCall>,
+                    cc::HeapTableAllocator>
+        psabi_calls;
+    const cc::PsabiSite *psabi_calls_seen;
     bool built; /* made by ast_builder_open (C++'s lowering): no source
 				   locations, no typedef names */
     /* C++'s diagnostics, for -Wpsabi (ast_builder_psabi_reporter) */
@@ -207,9 +216,9 @@ struct Context {
     uint32_t cv_loc, cv_fn, cv_arg, cv_callee;
     /* cv_callee: CC_CONVERSION_CONTEXT_ARGUMENT: the callee expression's first location */ /* CC_CONVERSION_CONTEXT_ARGUMENT: the callee's sym (0: unknown) and the argument */
 
-    uint32_t *tyhash; /* interning, open addressing */
-    uint32_t tyhcap;
-    uint32_t *fnhash, fnhcap, nfn;
+    /* the types by content; a function type, whose key has its parameters, is
+       in its own */
+    cc::HeapIndex type_index, function_type_index;
     uint32_t *
         ptrc; /* qty -> type index of a pointer to it (a cache, checked on use) */
     uint32_t

@@ -131,7 +131,7 @@ CC_PRIVATE uint32_t type_hash(const cc::Ctype *t)
     return static_cast<uint32_t>(h ^ (h >> 32));
 }
 
-static bool type_equal(const cc::Ctype *a, const cc::Ctype *b)
+CC_PRIVATE bool type_equal(const cc::Ctype *a, const cc::Ctype *b)
 {
     return a->kind == b->kind && a->flags == b->flags && a->base == b->base &&
            a->n == b->n && a->aux == b->aux && a->align == b->align &&
@@ -141,48 +141,19 @@ static bool type_equal(const cc::Ctype *a, const cc::Ctype *b)
 /* intern a type (records and enums are created with cc_type_new) */
 CC_PRIVATE uint32_t type_intern(cc::Context *c, const cc::Ctype *t)
 {
-    uint32_t h = cc::type_hash(t), m = c->tyhcap - 1;
+    if (c->dr_on) [[unlikely]]
+        return cc::replay_type_intern(c, t);
+    auto [idx, added] = c->type_index.try_emplace(
+        cc::type_hash(t), c->types.nty,
+        [&](uint32_t e) { return cc::type_equal(&c->types.ty[e], t); });
 
-    for (uint32_t i = h & m;; i = (i + 1) & m) {
-        uint32_t e = c->tyhash[i];
-
-        if (!e) {
-            uint32_t idx = 0;
-
-            if (c->dr_on) [[unlikely]]
-                return cc::replay_type_intern(
-                    c, t); /* (a region's own table: first use of t in it) */
-            idx = c->types.nty++;
-
-            c->types.ty[idx] = *t;
-            if (!(t->flags & cc::AstTypeFlagAligned))
-                c->types.ty[idx].canon = idx;
-            c->tyhash[i] = idx;
-            if (c->types.nty * 2 > c->tyhcap) { /* grow */
-                uint32_t ncap = c->tyhcap * 2,
-                         *nh = static_cast<uint32_t *>(
-                             cc::heap_allocate(c, ncap * sizeof(uint32_t)));
-
-                memset(nh, 0, ncap * sizeof(uint32_t));
-                for (auto entry : common::vspan(c->tyhash, c->tyhcap)) {
-                    uint32_t x = entry, k = 0;
-
-                    if (!x)
-                        continue;
-                    for (k = cc::type_hash(&c->types.ty[x]) & (ncap - 1); nh[k];
-                         k = (k + 1) & (ncap - 1))
-                        ;
-                    nh[k] = x;
-                }
-                c->tyhash = nh;
-                c->tyhcap = ncap;
-            }
-            return idx;
-        }
-        if (cc::type_equal(&c->types.ty[e], t)) {
-            return e;
-        }
+    if (added) {
+        c->types.nty++;
+        c->types.ty[idx] = *t;
+        if (!(t->flags & cc::AstTypeFlagAligned))
+            c->types.ty[idx].canon = idx;
     }
+    return idx;
 }
 
 CC_PRIVATE uint32_t type_new(cc::Context *c, int kind)
@@ -368,78 +339,49 @@ CC_PRIVATE cc::AstQualifiedType type_qualify(cc::Context *c,
                                   (cc::AstQualifiedType)q);
 }
 
+CC_PRIVATE bool type_is_function(const cc::Context *c, uint32_t x,
+                                 cc::AstQualifiedType ret,
+                                 const cc::AstQualifiedType *par, uint32_t n,
+                                 int flags)
+{
+    const cc::Ctype *t = &c->types.ty[x];
+
+    if (t->base != ret || t->n != n || (t->flags | t->ext << 8) != flags)
+        return false;
+    /* (short lists: no memcmp call) */
+    const cc::AstQualifiedType *parameters = &c->types.params[t->aux];
+    uint32_t k = 0;
+    while (k < n && parameters[k] == par[k])
+        k++;
+    return k == n;
+}
+
 CC_PRIVATE cc::AstQualifiedType type_function(cc::Context *c,
                                               cc::AstQualifiedType ret,
                                               const cc::AstQualifiedType *par,
                                               uint32_t n, int flags)
 {
-    uint32_t m = c->fnhcap - 1;
+    if (c->dr_on) [[unlikely]]
+        return cc::replay_type_function(c, ret, par, n, flags);
+    auto [idx, added] = c->function_type_index.try_emplace(
+        cc::type_function_hash(ret, par, n, flags), c->types.nty,
+        [&](uint32_t e) {
+            return cc::type_is_function(c, e, ret, par, n, flags);
+        });
 
-    for (uint32_t i = cc::type_function_hash(ret, par, n, flags) & m;;
-         i = (i + 1) & m) {
-        uint32_t e = c->fnhash[i];
+    if (added) {
+        cc::Ctype *t = &c->types.ty[cc::type_new(c, cc::AstTypeFunction)];
 
-        if (!e) {
-            uint32_t idx = 0;
-
-            if (c->dr_on) [[unlikely]]
-                return cc::replay_type_function(
-                    c, ret, par, n,
-                    flags); /* (a region's own table: first use) */
-            idx = cc::type_new(c, cc::AstTypeFunction);
-            cc::Ctype *t = &c->types.ty[idx];
-
-            t->flags = static_cast<uint8_t>(flags),
-            t->ext = static_cast<uint16_t>(flags >> 8), t->base = ret, t->n = n,
-            t->size = 1, t->align = 4;
-            t->aux = c->types.nparams;
-            if (n) /* par is NULL for an implicit or unprototyped function: memcpy(_, NULL, 0) is UB */
-                memcpy(&c->types.params[c->types.nparams], par,
-                       n * sizeof(cc::AstQualifiedType));
-            c->types.nparams += n;
-            c->fnhash[i] = idx;
-            if (++c->nfn * 2 > c->fnhcap) {
-                uint32_t ncap = c->fnhcap * 2,
-                         *nh = static_cast<uint32_t *>(
-                             cc::heap_allocate(c, ncap * sizeof(uint32_t)));
-
-                memset(nh, 0, ncap * sizeof(uint32_t));
-                for (auto entry : common::vspan(c->fnhash, c->fnhcap)) {
-                    uint32_t x = entry, k = 0;
-                    const cc::Ctype *f = &c->types.ty[x];
-
-                    if (!x)
-                        continue;
-                    for (k = cc::type_function_hash(
-                                 f->base, &c->types.params[f->aux], f->n,
-                                 f->flags | f->ext << 8) &
-                             (ncap - 1);
-                         nh[k]; k = (k + 1) & (ncap - 1))
-                        ;
-                    nh[k] = x;
-                }
-                c->fnhash = nh;
-                c->fnhcap = ncap;
-            }
-            return AST_QUALIFIED_TYPE(idx, 0);
-        }
-        {
-            const cc::Ctype *x = &c->types.ty[e];
-
-            if (x->base == ret && x->n == n &&
-                (x->flags | x->ext << 8) == flags) {
-                const cc::AstQualifiedType *xp =
-                    &c->types
-                         .params[x->aux]; /* (short lists: no memcmp call) */
-                uint32_t k = 0;
-
-                while (k < n && xp[k] == par[k])
-                    k++;
-                if (k == n)
-                    return AST_QUALIFIED_TYPE(e, 0);
-            }
-        }
+        t->flags = static_cast<uint8_t>(flags),
+        t->ext = static_cast<uint16_t>(flags >> 8), t->base = ret, t->n = n,
+        t->size = 1, t->align = 4;
+        t->aux = c->types.nparams;
+        if (n) /* par is NULL for an implicit or unprototyped function: memcpy(_, NULL, 0) is UB */
+            memcpy(&c->types.params[c->types.nparams], par,
+                   n * sizeof(cc::AstQualifiedType));
+        c->types.nparams += n;
     }
+    return AST_QUALIFIED_TYPE(idx, 0);
 }
 
 /*

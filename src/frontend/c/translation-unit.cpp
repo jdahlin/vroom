@@ -49,6 +49,13 @@ CC_PRIVATE void *heap_allocate(cc::Context *c, size_t n)
     return r;
 }
 
+void *HeapTableAllocator::allocate_zeroed(size_t bytes) const
+{
+    void *p = cc::heap_allocate(context, bytes);
+    memset(p, 0, bytes);
+    return p;
+}
+
 /* ---------------- driver ---------------- */
 
 CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
@@ -120,14 +127,13 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
         cc::heap_allocate(c, c->capdops * sizeof(cc::DeclaratorOperation)));
     c->ndops = 0;
     cc::record_scratch_thread.n = 0;
-    c->tyhcap = 1 << 16;
-    c->tyhash = static_cast<uint32_t *>(
-        cc::heap_allocate(c, c->tyhcap * sizeof(uint32_t)));
-    memset(c->tyhash, 0, c->tyhcap * sizeof(uint32_t));
-    c->fnhcap = 1 << 14;
-    c->fnhash = static_cast<uint32_t *>(
-        cc::heap_allocate(c, c->fnhcap * sizeof(uint32_t)));
-    memset(c->fnhash, 0, c->fnhcap * sizeof(uint32_t));
+    const cc::HeapTableAllocator heap{c};
+    c->string_index = cc::HeapIndex(heap);
+    c->psabi_calls = decltype(c->psabi_calls)(heap);
+    c->type_index = cc::HeapIndex(heap);
+    c->type_index.reserve(1 << 13);
+    c->function_type_index = cc::HeapIndex(heap);
+    c->function_type_index.reserve(1 << 11);
     /* index 0 of every table is "none" */
     c->nsym = c->nnode = c->types.ntag = c->nlabel = c->nattr = c->nstr = 1;
     memset(c->cplx, 0, sizeof(c->cplx));
@@ -150,15 +156,9 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
         c->types.ty[k].canon = static_cast<uint32_t>(k);
         c->types.nty++;
     }
-    for (int k = 0; k < cc::AstTypePointer;
-         k++) { /* make them findable by cc_type_intern */
-        uint32_t h = cc::type_hash(&c->types.ty[k]), m = c->tyhcap - 1, i = 0;
-
-        for (i = h & m; c->tyhash[i]; i = (i + 1) & m)
-            ;
-        if (k)
-            c->tyhash[i] = static_cast<uint32_t>(k);
-    }
+    for (uint32_t k = 1; k < cc::AstTypePointer;
+         k++) /* make them findable by cc_type_intern */
+        c->type_index.insert(cc::type_hash(&c->types.ty[k]), k);
     int selected = 0;
     if (o->target == pp::PpWin64) {
         selected = cc::AstTypeUnsignedLongLong;
