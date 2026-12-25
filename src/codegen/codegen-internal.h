@@ -438,6 +438,7 @@ struct CodegenUnit {
     uint32_t *queue;
     uint32_t queue_head, queue_tail;
     int busy_count, thread_count, done;
+    bool failed; /* a worker left through the job's exit: the others stop */
     /* output */
     port::Mutex chunk_mutex;
     CodegenChunk *chunks;

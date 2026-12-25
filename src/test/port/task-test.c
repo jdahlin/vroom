@@ -17,6 +17,7 @@
 #define setenv(name, value, overwrite) _putenv_s(name, value)
 #define unsetenv(name) _putenv_s(name, "")
 #endif
+#include "common/fail.h"
 #include "port/clock.h"
 #include "port/fd.h"
 #include "port/task.h"
@@ -355,6 +356,74 @@ static void test_blocking(void)
 	CHECK(port::task_stats_get().running == 0);
 }
 
+/* ---- an item that fails is the job's failure, on whichever thread ---- */
+
+typedef struct Failing {
+	std::atomic<int> run;
+	bool on_helper, internal, blocking;
+} Failing;
+
+static void failing_item(void *arg, size_t)
+{
+	Failing *f = (Failing *)arg;
+
+	std::atomic_fetch_add(&f->run, 1);
+	spin(20000);
+	if (f->on_helper != (port::task_worker_index() >= 0))
+		return;
+	if (f->blocking)
+		port::task_blocking_begin();
+	if (f->internal)
+		VBUG("task-test: expected");
+	common::job_fail("task-test: expected");
+}
+
+static void failing_outer_item(void *arg, size_t)
+{
+	port::task_parallel_for(100000, 4, failing_item, arg, 0);
+}
+
+static Failing f;
+static jmp_buf job_exit;
+static volatile bool failed;
+
+static void test_failure(void)
+{
+	port::task_budget_set(4);
+	for (int k = 0; k < 16; k++) {
+		std::atomic_store(&f.run, 0);
+		f.on_helper = k & 1;
+		f.internal = k & 2;
+		f.blocking = k & 4;
+		failed = false;
+		common::job_fail_fd = -1;
+		common::job_name = "task-test";
+		if (setjmp(job_exit)) {
+			failed = true;
+		} else {
+			common::job_jb = &job_exit;
+			if (k & 8)
+				port::task_parallel_for(8, 2, failing_outer_item, &f, 0);
+			else
+				port::task_parallel_for(100000, 4, failing_item, &f, 0);
+		}
+		CHECK(failed);
+		CHECK(common::job_jb == &job_exit);
+		common::job_context_set({ .exit = NULL, .fail_fd = 2, .name = NULL });
+		CHECK(common::job_failure_status() == (f.internal ? common::internal_error_status : 1));
+		/* no further item starts (an inner loop that is already going ends by itself) */
+		CHECK((k & 8) || std::atomic_load(&f.run) < 100000);
+		CHECK(port::task_stats_get().running == 0);
+		CHECK(port::task_stats_get().blocked == 0);
+
+		/* the pool is as before: a loop outside a job runs whole */
+		Counts *c = counts_new(1000, 300);
+		port::task_parallel_for(c->n, 4, count_item, c, 0);
+		counts_check_once(c);
+		counts_free(c);
+	}
+}
+
 int main(void)
 {
 	port::TaskCpus c = port::task_cpus_probe();
@@ -377,6 +446,7 @@ int main(void)
 	test_outside_threads();
 	test_jobs();
 	test_blocking();
+	test_failure();
 	port::task_budget_set(0);
 	CHECK(port::task_budget() == c.granted);
 	if (failures) {

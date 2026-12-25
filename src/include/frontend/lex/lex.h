@@ -169,6 +169,8 @@ const lex::File *file_without_digraphs(const lex::File *f);
 void cache_flush(); /* only with no lookups in flight */
 /* The cache epoch: an answer of an older epoch is checked against the file system once before it is used again. */
 uint32_t vcache_epoch();
+/* A new epoch: files may have changed since the last one (a build ran a generator).  Any time, lookups in flight or not. */
+void cache_epoch_advance();
 /*
  * Read-ahead hint: path will probably be needed.  I/O threads open and read
  * it, so that lex_file_get() only lexes.  Never required for correctness.

@@ -274,7 +274,7 @@ static void codegen_work_item_run(CodegenContext *e, uint32_t it)
     }
 }
 
-static void *codegen_worker_run(void *arg)
+static void codegen_items_run(void *arg)
 {
     auto *e = static_cast<CodegenContext *>(arg);
     CodegenUnit *unit = e->unit;
@@ -283,9 +283,10 @@ static void *codegen_worker_run(void *arg)
     for (;;) {
         uint32_t it = 0;
 
-        while (unit->queue_head == unit->queue_tail && unit->busy_count > 0)
+        while (!unit->failed && unit->queue_head == unit->queue_tail &&
+               unit->busy_count > 0)
             port::cond_wait(&unit->queue_condition, &unit->queue_mutex);
-        if (unit->queue_head == unit->queue_tail)
+        if (unit->failed || unit->queue_head == unit->queue_tail)
             break;
         it = unit->queue[unit->queue_head++];
         unit->busy_count++;
@@ -298,7 +299,21 @@ static void *codegen_worker_run(void *arg)
     }
     port::cond_broadcast(&unit->queue_condition);
     port::mutex_unlock(&unit->queue_mutex);
-    return nullptr;
+}
+
+/* A worker that fails is still counted busy: the ones that wait for what it
+   may queue are told, before the failure goes on to the loop. */
+static void codegen_worker_run(CodegenContext *e)
+{
+    CodegenUnit *unit = e->unit;
+
+    if (common::job_try(codegen_items_run, e))
+        return;
+    port::mutex_lock(&unit->queue_mutex);
+    unit->failed = true;
+    port::cond_broadcast(&unit->queue_condition);
+    port::mutex_unlock(&unit->queue_mutex);
+    common::job_leave();
 }
 
 /* one slot of the drain loop (vtask_parallel_for item) */

@@ -9,8 +9,10 @@
 #include <string.h>
 
 #include "driver/driver.h"
+#include "frontend/lex/lex.h"
 #include "port/fd.h"
 #include "port/path.h"
+#include "port/task.h"
 #include "../common/check.h"
 
 namespace
@@ -212,6 +214,67 @@ void targets()
     }
 }
 
+/* an option whose value is not there is an error, also for one that a handler reads */
+void missing_values()
+{
+    for (const char *option : {"-MT", "-MQ", "-MF", "-o", "-target"}) {
+        std::array<char, 64> message{};
+
+        snprintf(message.data(), message.size(), "argument to '%s' is missing",
+                 option);
+        CHECK(run({LINUX, "-c", "a.c", option}) == 1);
+        CHECK(contains("messages", message.data()));
+        CHECK(object_machine("a.o") == 0);
+    }
+}
+
+/* a failure on a thread that helps with the code is the job's: its message in the job's messages,
+   no object, and this process goes on */
+void failure_on_helper()
+{
+    FILE *f = open_here("many.c", "wb");
+
+    CHECK(f != nullptr);
+    if (!f)
+        return;
+    for (int i = 0; i < 400; i++)
+        fprintf(f, "int many%d(int a) { return a * %d; }\n", i, i + 3);
+    fclose(f);
+    port::task_budget_set(4);
+    for (int i = 0; i < 20; i++) {
+        CHECK(run({LINUX, "-O2", "-fvcc-threads=4", "-fvir-passes=nonsense",
+                   "-c", "many.c", "-o", "x.o"}) == 1);
+        CHECK(contains("messages", "-fvir-passes: unknown item nonsense"));
+        CHECK(object_machine("x.o") == 0);
+        CHECK(port::task_stats_get().running == 0);
+    }
+    CHECK(run({LINUX, "-O2", "-fvcc-threads=4", "-c", "many.c", "-o",
+               "x.o"}) == 0);
+    CHECK(contains("x.o", "many399"));
+    port::task_budget_set(0);
+}
+
+/* a header made between two jobs of one process is found by the second, after a new cache epoch */
+void header_made_later()
+{
+    std::array<char, 4096> made{};
+
+    snprintf(made.data(), made.size(), "%s/made", directory);
+    port::path_make_directory(made.data());
+    remove_here("made/later.h");
+    write_text("later.c", "#include <later.h>\n#if __has_include(<made.h>)\n"
+                          "int has_made;\n#endif\n");
+    write_text("later.h", "int in_first;\n");
+    remove_here("made/made.h");
+    CHECK(run({LINUX, "-c", "-Imade", "-I.", "later.c", "-o", "x.o"}) == 0);
+    CHECK(contains("x.o", "in_first") && !contains("x.o", "has_made"));
+    write_text("made/later.h", "int in_second;\n");
+    write_text("made/made.h", "\n");
+    lex::cache_epoch_advance();
+    CHECK(run({LINUX, "-c", "-Imade", "-I.", "later.c", "-o", "x.o"}) == 0);
+    CHECK(contains("x.o", "in_second") && contains("x.o", "has_made"));
+}
+
 int no_linker(int, char **, void *)
 {
     CHECK(!"the linker is not reached");
@@ -267,6 +330,9 @@ int main(int argc, char **argv)
     write_text("wrong.c", "int wrong( {\n");
     several_inputs();
     targets();
+    missing_values();
+    failure_on_helper();
+    header_made_later();
     rust_sysroot();
     return check_failures != 0;
 }

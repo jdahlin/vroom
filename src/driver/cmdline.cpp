@@ -2013,10 +2013,15 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
         if (const OptionDef *opt = exact_table.find(a)) {
             const char *val = nullptr;
             if (opt->arg == ArgKind::Separate) {
-                if (i + 1 < argc)
-                    val = argv[++i];
-                else if (opt->store != StoreKind::Handler)
-                    continue;
+                if (i + 1 >= argc) {
+                    dprintf(job->errfd,
+                            "vcc: error: argument to '%s' is missing "
+                            "(expected 1 value)\n",
+                            a);
+                    job->status = 1;
+                    return 1;
+                }
+                val = argv[++i];
             }
             if (!apply_option(job, *opt, a, val))
                 return 1;
