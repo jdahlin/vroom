@@ -859,6 +859,14 @@ Expression *Parser::primary()
     case TokenKind::Unsafe:
         return block_expression();
     case TokenKind::Const: {
+        /* (core's: one that a constant may call) */
+        const TokenKind after = ahead(1).kind;
+        if (scope->in_core &&
+            (after == TokenKind::Move || after == TokenKind::Or ||
+             after == TokenKind::OrOr)) {
+            advance();
+            return closure();
+        }
         Expression *constant = make(Expression::Kind::Constant, current.at);
         advance();
         constant_blocks++;

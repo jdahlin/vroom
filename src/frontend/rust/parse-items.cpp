@@ -209,7 +209,8 @@ static constexpr auto hints =
 static constexpr auto core_hints = std::to_array<const char *>(
     {"stable", "unstable", "rustc_", "fundamental", "allow_internal_un",
      "alloc_error_handler", "may_dangle", "prelude_import", "no_core",
-     "needs_allocator", "crate_", "link", "used"});
+     "needs_allocator", "crate_", "link", "used", "miri", "marker", "coverage",
+     "must_not_suspend", "optimize"});
 
 static bool is_hint(const Unit &unit, Name name, bool in_core)
 {
@@ -420,16 +421,22 @@ void Parser::attribute(Attributes &given)
         expect(TokenKind::LeftParenthesis);
     Location where = current.at;
     Name name = identifier();
-    if (unit.is_named(name, "derive")) {
+    if (unit.is_named(name, "derive") ||
+        (scope->in_core && unit.is_named(name, "derive_const"))) {
         derive_list(given);
     } else if (scope->in_core &&
                (unit.is_named(name, "lang") ||
                 unit.is_named(name, "rustc_diagnostic_item"))) {
         expect(TokenKind::Equal);
+        /* (a macro's fragment, or a concat!, which no name we know is) */
+        const bool is_group = take(TokenKind::OpenGroup);
         /* (an item with both is known by the first) */
-        if (!given.lang || unit.is_named(name, "lang"))
+        if (at(TokenKind::String) &&
+            (!given.lang || unit.is_named(name, "lang")))
             given.lang = unit.intern(Unit::string_of(current));
-        expect(TokenKind::String);
+        skip_attribute_arguments();
+        if (is_group)
+            expect(TokenKind::CloseGroup);
     } else if (unit.is_named(name, "no_mangle")) {
         given.keeps_name = true;
     } else if (unit.is_named(name, "link_name") ||
@@ -443,6 +450,8 @@ void Parser::attribute(Attributes &given)
         expect(TokenKind::String);
     } else if (unit.is_named(name, "default")) {
         given.is_default = true;
+    } else if (scope->in_core && unit.is_named(name, "rustc_intrinsic")) {
+        given.is_intrinsic = true;
     } else if (!scope->in_core && unit.is_named(name, "link")) {
         linked_library(given);
     } else if (unit.is_named(name, "allow") || unit.is_named(name, "warn")) {
@@ -526,6 +535,10 @@ void Parser::attribute(Attributes &given)
         given.immediate_bits = static_cast<uint32_t>(current.value);
         expect(TokenKind::Integer);
         expect(TokenKind::RightParenthesis);
+    } else if (unit.is_named(name, "diagnostic") &&
+               at(TokenKind::PathSeparator)) {
+        /* #[diagnostic::on_unimplemented(...)]: advice for messages */
+        skip_attribute_arguments();
     } else if (unit.is_named(name, "path")) {
         expect(TokenKind::Equal);
         given.path = current.text;
@@ -899,6 +912,21 @@ void Parser::captured_generics()
         fail(">");
 }
 
+/* `[const] A`, `const A`: A's functions may be called in constants.  Not
+   followed: what a constant calls is looked at when it is evaluated */
+void Parser::constant_bound()
+{
+    if (!scope->in_core)
+        return;
+    if (at(TokenKind::LeftBracket) && ahead(1).kind == TokenKind::Const) {
+        advance();
+        advance();
+        expect(TokenKind::RightBracket);
+        return;
+    }
+    take(TokenKind::Const);
+}
+
 /* A + B + 'a, after the colon */
 void Parser::bounds(List<Path *> &out, bool &may_be_unsized)
 {
@@ -922,6 +950,7 @@ void Parser::bounds(List<Path *> &out, bool &may_be_unsized)
         }
         bool is_wrapped = take(TokenKind::LeftParenthesis);
         higher_ranked();
+        constant_bound();
         found.append(path(false));
         if (is_wrapped)
             expect(TokenKind::RightParenthesis);
@@ -1175,6 +1204,26 @@ Function *Parser::function(bool in_block)
     return f;
 }
 
+/* f, one of core's that the compiler makes: a function of C's library, or one
+   that lowering knows.  A body that it has is what it does when it is none */
+void Parser::make_intrinsic(Function &f)
+{
+    f.intrinsic = intrinsic_named(unit, f.name);
+    std::string_view suffix;
+    const std::string_view in_c = library_function(
+        {unit.text_of(f.name), static_cast<size_t>(unit.length_of(f.name))},
+        suffix);
+    if (!in_c.empty()) {
+        f.body = nullptr;
+        f.is_c = true;
+        f.link_name = unit.intern(unit.pool.text(
+            in_c.data(), in_c.size(), suffix.data(), suffix.size(), ""));
+    } else if (f.intrinsic == Intrinsic::None && !f.body) {
+        f.body = unit.pool.make<Block>();
+        f.body->refused = "this intrinsic";
+    }
+}
+
 /* extern "C" { fn f(...); static X: T; } */
 void Parser::external_block()
 {
@@ -1240,21 +1289,7 @@ void Parser::external_block()
         if (instructions) {
             f->intrinsic = Intrinsic::Instruction;
         } else if (intrinsics) {
-            f->intrinsic = intrinsic_named(unit, f->name);
-            std::string_view suffix;
-            const std::string_view in_c =
-                library_function({unit.text_of(f->name),
-                                  static_cast<size_t>(unit.length_of(f->name))},
-                                 suffix);
-            if (!in_c.empty()) {
-                f->is_c = true;
-                f->link_name = unit.intern(
-                    unit.pool.text(in_c.data(), in_c.size(), suffix.data(),
-                                   suffix.size(), ""));
-            } else if (f->intrinsic == Intrinsic::None) {
-                f->body = unit.pool.make<Block>();
-                f->body->refused = "this intrinsic";
-            }
+            make_intrinsic(*f);
         } else {
             f->is_c = !is_rust;
             f->link_name = given.symbol_of(f->name);
@@ -1441,7 +1476,9 @@ Alias *Parser::associated_alias(bool declared_only)
     Alias *a = alias(declared_only, {});
     where_clause(a->generics);
     expect(TokenKind::Semicolon);
-    if (!a->generics.empty())
+    if (!a->generics.empty() && scope->in_core)
+        unsupported("an associated type with type parameters");
+    else if (!a->generics.empty())
         unit.unsupported(a->generics[0].at,
                          "an associated type with type parameters");
     return a;
@@ -1858,6 +1895,15 @@ void Parser::trait(Visibility visible, const Attributes &given)
             predicates[i].is_implied = true;
         t->generics.predicates = unit.pool.list(predicates);
     }
+    const bool is_alias = scope->in_core && take(TokenKind::Equal);
+    if (is_alias) {
+        OwnedArray<Predicate> predicates;
+        for (const Predicate &p : t->generics.predicates)
+            predicates.append(p);
+        bounds_of(named_type(unit.intern("Self"), t->at), t->supertraits,
+                  unused, predicates);
+        t->generics.predicates = unit.pool.list(predicates);
+    }
     where_clause(t->generics);
     /* (where Self: A is trait B: A) */
     OwnedArray<Path *> supertraits;
@@ -1877,6 +1923,12 @@ void Parser::trait(Visibility visible, const Attributes &given)
     }
     t->supertraits = unit.pool.list(supertraits);
     t->generics.predicates = unit.pool.list(others);
+    if (is_alias) {
+        expect(TokenKind::Semicolon);
+        unit.traits.append(t);
+        alias_impl(*t);
+        return;
+    }
     expect(TokenKind::LeftBrace);
     Members members;
     trait_members(t, members);
@@ -1887,6 +1939,27 @@ void Parser::trait(Visibility visible, const Attributes &given)
     unit.traits.append(t);
     if (given.lang)
         unit.lang_items.append({.name = given.lang, .trait = t});
+}
+
+/* `trait A = B + C;`: every type that has B and C has A.
+   impl<Self#: ?Sized + B + C> A for Self# {}; an alias of core's has no
+   parameters */
+void Parser::alias_impl(const Trait &t)
+{
+    if (!t.generics.empty()) {
+        unsupported("a trait alias with parameters");
+        return;
+    }
+    const Name name = unit.intern("Self#");
+    auto *i = unit.pool.make<Impl>();
+    i->at = t.at;
+    i->module = scope;
+    Generic all{.name = name, .at = t.at, .bounds = t.supertraits};
+    all.may_be_unsized = true;
+    static_cast<List<Generic> &>(i->generics) = unit.pool.list(&all, 1);
+    i->self_type = named_type(name, t.at);
+    i->trait_path = named_type(t.name, t.at)->path;
+    unit.impls.append(i);
 }
 
 void Parser::trait_members(Trait *t, Members &out)
@@ -1925,6 +1998,8 @@ void Parser::trait_members(Trait *t, Members &out)
         }
         Function qualified;
         function_qualifiers(&qualified);
+        if (at(TokenKind::Async))
+            unsupported("an async function");
         Function *f = function(true);
         f->is_unsafe = qualified.is_unsafe;
         f->is_constant = qualified.is_constant;
@@ -1951,6 +2026,7 @@ void Parser::implementation()
     bool is_negative = scope->in_core && take(TokenKind::Not);
     if (at(TokenKind::Not) && ahead(1).kind == TokenKind::Identifier)
         unsupported("a negative impl");
+    constant_bound();
     i->self_type = type();
     if (take(TokenKind::For)) {
         if (i->self_type->kind != TypeSyntax::Kind::Path)
@@ -2075,7 +2151,9 @@ bool Parser::at_item() const
     case TokenKind::Extern:
         return true;
     case TokenKind::Const:
-        return after != TokenKind::LeftBrace;
+        /* (a block or a closure, else) */
+        return after != TokenKind::LeftBrace && after != TokenKind::Move &&
+               after != TokenKind::Or && after != TokenKind::OrOr;
     case TokenKind::Unsafe:
         return after == TokenKind::Fn || after == TokenKind::Impl ||
                after == TokenKind::Trait || after == TokenKind::Extern;
@@ -2164,11 +2242,19 @@ void Parser::known_item(const Attributes &given)
          after == TokenKind::Extern);
     if (is_constant)
         advance();
+    /* (a trait or an impl whose functions constants may call) */
+    if (scope->in_core && at(TokenKind::Const) &&
+        (after == TokenKind::Trait || after == TokenKind::Impl ||
+         after == TokenKind::Unsafe ||
+         (after == TokenKind::Identifier && ahead(2).kind == TokenKind::Trait)))
+        advance();
     /* pub macro Copy($item:item) { }: what `derive` is, for one */
     if (scope->in_core && at_word("macro")) {
         advance();
         identifier();
-        skip_tree();
+        /* (one of several rules has no pattern here) */
+        if (at(TokenKind::LeftParenthesis))
+            skip_tree();
         skip_tree();
         return;
     }
@@ -2193,7 +2279,9 @@ void Parser::known_item(const Attributes &given)
         is_c = calling_convention();
     }
     if (at(TokenKind::Fn)) {
-        Function *f = function(false);
+        Function *f = function(given.is_intrinsic);
+        if (given.is_intrinsic)
+            make_intrinsic(*f);
         f->visibility = visible;
         f->is_unsafe = is_unsafe;
         f->is_constant = is_constant;

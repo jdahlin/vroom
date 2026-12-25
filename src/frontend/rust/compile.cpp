@@ -18,6 +18,7 @@ namespace rust
 struct Sources {
     bool has_core = false; /* and alloc */
     bool has_standard = false;
+    bool is_newer = false; /* 1.97's, not 1.49's */
     /* where `library/core` and the like are, ended by a slash */
     const char *directory = "";
 };
@@ -52,6 +53,8 @@ static Sources find_library(Unit &unit, const CompileOptions &options)
                                      directory.data(), directory.size(), "");
     found.has_core =
         unit.is_readable(file_of(unit, found, "library/core/src/lib.rs"));
+    found.is_newer =
+        unit.is_readable(file_of(unit, found, "library/core/src/range.rs"));
     found.has_standard = found.has_core;
     for (const Vendored &crate : vendored)
         found.has_standard = found.has_standard &&
@@ -59,11 +62,19 @@ static Sources find_library(Unit &unit, const CompileOptions &options)
     return found;
 }
 
-static Module *library_crate(Unit &unit)
+/* the library's own */
+static uint32_t edition_of(const Sources &sources)
+{
+    if (sources.is_newer)
+        return 2024;
+    return 2018;
+}
+
+static Module *library_crate(Unit &unit, uint32_t edition)
 {
     auto *root = unit.pool.make<Module>();
     root->in_core = true;
-    root->edition = 2018;
+    root->edition = edition;
     return root;
 }
 
@@ -103,6 +114,8 @@ static void leave_out(Unit &unit, const Module *of, const char *name)
 /* what the modules of core or alloc that are there have in later versions */
 static void read_newer(Unit &unit, const Sources &sources, Module *crate)
 {
+    if (sources.is_newer)
+        return;
     for (const NewerSource &newer : newer_sources(crate == unit.alloc)) {
         Module *into = nullptr;
         for (Module *m : unit.modules)
@@ -131,8 +144,7 @@ static bool read_library(Unit &unit, const CompileOptions &options,
     read_newer(unit, sources, unit.alloc);
     if (sources.has_standard)
         for (const Vendored &crate : vendored) {
-            Module *root = library_crate(unit);
-            root->edition = crate.edition;
+            Module *root = library_crate(unit, crate.edition);
             define_crate(unit, unit.library_externs, crate.name, root);
             if (!parse_file(unit, options, file_of(unit, sources, crate.path),
                             root, source))
@@ -308,15 +320,16 @@ static bool read_crates(Unit &unit, const CompileOptions &options)
     if (!read_conditions(unit, options.configuration) ||
         !find_externals(unit, options, externals))
         return false;
-    unit.core = library_crate(unit);
     unit.externs = unit.pool.make<Module>();
     unit.library_externs = unit.pool.make<Module>();
     const Sources sources = find_library(unit, options);
+    const uint32_t edition = edition_of(sources);
+    unit.core = library_crate(unit, edition);
     Module *standard = unit.core;
     const char *path = "<core>";
     if (sources.has_core) {
-        unit.alloc = library_crate(unit);
-        standard = unit.standard = library_crate(unit);
+        unit.alloc = library_crate(unit, edition);
+        standard = unit.standard = library_crate(unit, edition);
         define_crate(unit, unit.externs, "alloc", unit.alloc);
         define_crate(unit, unit.library_externs, "alloc", unit.alloc);
         define_crate(unit, unit.library_externs, "alloc_crate", unit.alloc);
@@ -326,7 +339,8 @@ static bool read_crates(Unit &unit, const CompileOptions &options)
         define_crate(unit, among, "core", unit.core);
         define_crate(unit, among, "std", standard);
     }
-    const std::string_view text = prelude_source(sources.has_core);
+    const std::string_view text =
+        prelude_source(sources.has_core, sources.is_newer);
     parse_crate(unit, unit.add_source(path, text.data(), text.size()),
                 unit.core);
     const std::string_view arch = arch_source(unit.architecture() == "aarch64");

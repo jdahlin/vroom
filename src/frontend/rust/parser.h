@@ -18,7 +18,8 @@ namespace rust
 {
 
 struct Attributes {
-    bool is_default = false; /* #[default] */
+    bool is_default = false;   /* #[default] */
+    bool is_intrinsic = false; /* #[rustc_intrinsic]: core's */
     /* the symbol of an item that is called name, null if its path makes it */
     Name symbol_of(Name name) const
     {
@@ -176,6 +177,7 @@ class Parser
     void macro_crate(const Attributes &given, Name name, Location where);
     void find_macro_crates();
     Function *function(bool in_block);
+    void make_intrinsic(Function &f);
     void function_parameters(Function *f);
     void self_parameter(OwnedArray<Parameter> &out);
     void structure(Visibility visible, const Attributes &given, bool is_union);
@@ -195,6 +197,7 @@ class Parser
         OwnedArray<Constant *> constants;
     };
     void trait(Visibility visible, const Attributes &given);
+    void alias_impl(const Trait &t);
     void implementation();
     void implementation_members(Impl *i, Members &out);
     void trait_members(Trait *t, Members &out);
@@ -210,6 +213,7 @@ class Parser
     void bounds_of(TypeSyntax *t, List<Path *> &out, bool &may_be_unsized,
                    OwnedArray<Predicate> &predicates);
     void associated_bounds(PathSegment &s);
+    void constant_bound();
     void bounds(List<Path *> &out, bool &may_be_unsized);
     void where_clause(Generics &of);
     void higher_ranked();
@@ -231,6 +235,8 @@ class Parser
     Pattern *pattern_literal();
     void range_end(Pattern *p);
     bool at_pattern_literal() const;
+    bool at_range_to() const;
+    bool at_associated_bound() const;
     void field_patterns(Pattern *p, TokenKind end);
 
     /* ---- expressions ---- */

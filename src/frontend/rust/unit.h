@@ -288,7 +288,7 @@ bool sees(const Module *from, Visibility visibility);
 /* the stand-in core's Rust source */
 /* has_core: the text for the directory of core's own sources, some of which
    it has as modules */
-std::string_view prelude_source(bool has_core);
+std::string_view prelude_source(bool has_core, bool is_newer);
 std::string_view arch_source(bool is_arm); /* core::arch */
 /* more of a module of core or alloc: what later versions have in it */
 struct NewerSource {

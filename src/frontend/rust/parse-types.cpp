@@ -337,8 +337,7 @@ void Parser::generic_arguments(PathSegment &s)
             advance();
             binding.type = type();
             bindings.append(binding);
-        } else if (at(TokenKind::Identifier) &&
-                   ahead(1).kind == TokenKind::Colon) {
+        } else if (at_associated_bound()) {
             associated_bounds(s);
         } else if (!take(TokenKind::Lifetime)) {
             arguments.append(generic_argument());
@@ -350,6 +349,25 @@ void Parser::generic_arguments(PathSegment &s)
         fail(">");
     s.arguments = unit.pool.list(arguments);
     s.bindings = unit.pool.list(bindings);
+}
+
+/* `Item: ` or, with lifetimes alone, `Item<'a>: ` */
+bool Parser::at_associated_bound() const
+{
+    if (!at(TokenKind::Identifier))
+        return false;
+    uint32_t n = 1;
+    if (ahead(1).kind == TokenKind::Less &&
+        ahead(2).kind == TokenKind::Lifetime) {
+        n = 3;
+        while (ahead(n).kind == TokenKind::Comma ||
+               ahead(n).kind == TokenKind::Lifetime)
+            n++;
+        if (ahead(n).kind != TokenKind::Greater)
+            return false;
+        n++;
+    }
+    return ahead(n).kind == TokenKind::Colon;
 }
 
 /* Iterator<Item: A>, in a bound of T: <T as Iterator>::Item: A
@@ -374,8 +392,9 @@ void Parser::associated_bounds(PathSegment &s)
     named->path->as_trait = of_trait;
     PathSegment name{.name = current.name, .at = current.at};
     named->path->segments = unit.pool.list(&name, 1);
-    advance();
-    advance();
+    /* (its lifetimes are not looked at) */
+    while (!take(TokenKind::Colon))
+        advance();
     Predicate p;
     p.type = named;
     OwnedArray<Predicate> &out = *of_associated;
@@ -476,12 +495,12 @@ Pattern *Parser::pattern()
     return p;
 }
 
-bool Parser::at_pattern_literal() const
+static bool begins_literal(const Token &t)
 {
-    switch (current.kind) {
+    switch (t.kind) {
     case TokenKind::OpenGroup:
-        return current.fragment == Fragment::Literal ||
-               current.fragment == Fragment::Expression;
+        return t.fragment == Fragment::Literal ||
+               t.fragment == Fragment::Expression;
     case TokenKind::Integer:
     case TokenKind::Float:
     case TokenKind::String:
@@ -495,6 +514,19 @@ bool Parser::at_pattern_literal() const
     default:
         return false;
     }
+}
+
+bool Parser::at_pattern_literal() const
+{
+    return begins_literal(current);
+}
+
+/* `..9`, `..MAX`, and not the `..` that stands for other fields */
+bool Parser::at_range_to() const
+{
+    const Token &next = ahead(1);
+    return at(TokenKind::DotDot) &&
+           (begins_literal(next) || next.kind == TokenKind::Identifier);
 }
 
 /* a literal or a range from one */
@@ -538,9 +570,11 @@ void Parser::field_patterns(Pattern *p, TokenKind end)
         if (position != from && at(TokenKind::DotDot))
             fail("an identifier");
         f.position = fields.size();
-        if (at(TokenKind::DotDot) && p->has_rest)
+        const bool is_rest = at(TokenKind::DotDot) && !at_range_to();
+        if (is_rest && p->has_rest)
             fail(token_spelling(end));
-        if (take(TokenKind::DotDot)) {
+        if (is_rest) {
+            advance();
             p->has_rest = true;
             if (!at(end) && !take(TokenKind::Comma))
                 fail(token_spelling(end));
@@ -672,7 +706,8 @@ Pattern *Parser::pattern_alternative()
         advance();
         p->kind = Pattern::Kind::Slice;
         field_patterns(p, TokenKind::RightBracket);
-    } else if (at_pattern_literal() || at(TokenKind::DotDotEqual)) {
+    } else if (at_pattern_literal() || at(TokenKind::DotDotEqual) ||
+               at_range_to()) {
         p = pattern_literal();
     } else {
         p = pattern_path();

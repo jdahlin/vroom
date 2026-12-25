@@ -2006,6 +2006,77 @@ impl<T, const N: usize> IntoIterator for [T; N] {
 }
 )rust";
 
+/* the same for the library since 1.97, whose num, prelude and error differ */
+static constexpr std::string_view newer_core_modules = R"rust(
+pub use crate::marker::{Sized, Send, Sync, Copy, Unpin, PhantomData};
+pub use crate::clone::Clone;
+pub use crate::default::Default;
+pub use crate::cmp::{PartialEq, Eq, PartialOrd, Ord, Ordering, Reverse, min, max};
+pub use crate::ops::*;
+pub use crate::option::Option::{self, Some, None};
+pub use crate::result::Result::{self, Ok, Err};
+pub use crate::iter::{Iterator, DoubleEndedIterator, ExactSizeIterator, IntoIterator};
+pub use crate::mem::drop;
+}
+#[macro_use]
+mod internal_macros;
+#[path = "num/shells/legacy_int_modules.rs"] mod legacy_int_modules;
+pub use legacy_int_modules::{i8, i16, i32, i64, isize, u8, u16, u32, u64, usize};
+pub use legacy_int_modules::{i128, u128};
+#[path = "num/f32.rs"] pub mod f32;
+#[path = "num/f64.rs"] pub mod f64;
+#[macro_use]
+pub mod num;
+pub mod prelude;
+pub mod hint;
+pub mod intrinsics;
+pub mod mem;
+pub mod ptr;
+pub mod ub_checks;
+pub mod borrow;
+pub mod clone;
+pub mod cmp;
+pub mod convert;
+pub mod default;
+pub mod error;
+pub mod field;
+pub mod index;
+pub mod marker;
+pub mod ops;
+pub mod any;
+pub mod array;
+pub mod ascii;
+pub mod bstr;
+pub mod cell;
+pub mod char;
+pub mod ffi;
+pub mod io;
+pub mod iter;
+pub mod net;
+pub mod option;
+pub mod panic;
+pub mod panicking;
+pub mod pin;
+pub mod random;
+pub mod range;
+pub mod result;
+pub mod sync;
+pub mod fmt;
+pub mod hash;
+pub mod slice;
+pub mod str;
+pub mod time;
+pub mod wtf8;
+pub mod unicode;
+pub mod future;
+pub mod task;
+pub mod alloc;
+mod bool;
+mod escape;
+mod tuple;
+mod unit;
+)rust";
+
 static constexpr std::string_view own_facade = R"rust(
 mod __values { pub fn __panic_value(message: &str, place: &str) -> ! { crate::__library::__panic_text(message, place) } }
 pub mod slice { pub use crate::__library::{Iter, IterMut, Windows, Chunks}; }
@@ -2058,11 +2129,17 @@ static constexpr Parts own_parts = {
     sequences, printing, own_modules, formatting, facade, own_facade};
 static constexpr Parts core_parts = {macros,   basis,        traits,
                                      printing, core_modules, facade};
+static constexpr Parts newer_core_parts = {
+    macros, basis, traits, printing, newer_core_modules, facade};
 static constexpr auto own_source = joined<size_of(own_parts)>(own_parts);
 static constexpr auto core_source = joined<size_of(core_parts)>(core_parts);
+static constexpr auto newer_core_source =
+    joined<size_of(newer_core_parts)>(newer_core_parts);
 
-std::string_view prelude_source(bool has_core)
+std::string_view prelude_source(bool has_core, bool is_newer)
 {
+    if (is_newer)
+        return {newer_core_source.data(), newer_core_source.size()};
     if (has_core)
         return {core_source.data(), core_source.size()};
     return {own_source.data(), own_source.size()};

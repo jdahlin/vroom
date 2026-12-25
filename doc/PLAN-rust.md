@@ -469,6 +469,18 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
      text, prints what it does with rustc at every level (by hand; 0.08 s at
      `-O1`, rustc's `-O`
      0.03 s).  Still missing: for indexmap slices indexed by `(Bound, Bound)`.
+     Begun with 1.97's (a `--sysroot` of it is told by `library/core/src/range.rs`;
+     its root is `newer_core_modules` in `prelude.cpp`, where ours of 1.49 is
+     `core_modules`).  Every file of its `core` and `alloc` that the roots name is parsed, bodies
+     apart, which are read where they are used.  Next, in this order:
+     the names (first `prelude/v1.rs`, which takes the built-in macros from
+     modules); intrinsics by their new names and forms, for one an atomic's
+     order as a constant parameter; `pattern_type!`, which says what a `NonZero`
+     may be; `Formatter` and `fmt::Arguments`, whose layout changed; then
+     `alloc`, and `std` with its crates.  1.49's stays until every test and crate
+     here passes with it, and then goes, with `newer_sources`.
+     Left out so far: `core::arch` and `core::simd` of the library's own,
+     `f16` and `f128`, a macro of `macro name { }`, an async function.
   3. `#[test]` and its harness (done: `--test`, `testing.cpp`).  Of rustc's
      options there are `--list`, `--exact`, `--skip`, `--ignored`,
      `--include-ignored`, `--show-output`, `--test-threads` and `-q`.  With them
