@@ -109,6 +109,8 @@ struct AssociatedConstant {
 
 /* bits as type keeps them: extended from its width by its signedness */
 Bits integer_wrapped(Bits bits, const Type &type);
+/* the float that bits are, width of them */
+bool is_nan(Bits bits, uint32_t width);
 
 class CrateLowering;
 

@@ -86,6 +86,8 @@ class CrateLowering
        of it is what no pattern is */
     Pattern *pattern_in(Type *t, uint64_t at, const cc::RawData &data,
                         Location where);
+    bool is_structural(Type *t);
+    void not_structural(Type *t, Location where);
     Pattern *elements_in(Type *t, uint64_t count, uint64_t at,
                          const cc::RawData &data, Location where);
     Pattern *referred_in(Type *t, uint64_t at, const cc::RawData &data,

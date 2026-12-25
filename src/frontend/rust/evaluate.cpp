@@ -488,9 +488,38 @@ Pattern *CrateLowering::referred_in(Type *t, uint64_t at,
     return made;
 }
 
+/* (reference.patterns.const.structural-equality): its `==` is derived, so it
+   compares as a pattern does */
+bool CrateLowering::is_structural(Type *t)
+{
+    if (t->adt->derives & derive::PartialEq)
+        return true;
+    const Trait *said = program.lang_trait("structural_peq");
+    return said && program.satisfies(program.standard_ref(*said, t), false) ==
+                       Match::One;
+}
+
+void CrateLowering::not_structural(Type *t, Location where)
+{
+    Spelled spelled(program.types, t);
+    program.unit.error(where, nullptr,
+                       "constant of non-structural type `%s` in a pattern",
+                       spelled.c_str());
+}
+
+bool is_nan(Bits bits, uint32_t width)
+{
+    Bits infinity = 0x7ff0000000000000;
+    if (width == 32)
+        infinity = 0x7f800000;
+    const Bits sign = Bits{1} << (width - 1);
+    return (bits & ~sign) > infinity;
+}
+
 Pattern *CrateLowering::pattern_in(Type *t, uint64_t at,
                                    const cc::RawData &data, Location where)
 {
+    VCHECK(at + program.layout_of(t).size <= data.size);
     if (t->is(Type::Kind::Array))
         return elements_in(t, t->length, at, data, where);
     if (t->is(Type::Kind::Reference))
@@ -504,11 +533,15 @@ Pattern *CrateLowering::pattern_in(Type *t, uint64_t at,
         t->is(Type::Kind::Character) || t->is(Type::Kind::Float)) {
         const Bits bits = number_of(data.bytes + at, layout.size);
         made->kind = Pattern::Kind::Literal;
+        if (t->is(Type::Kind::Float) && is_nan(bits, t->bits)) {
+            unit.error(where, nullptr, "cannot use NaN in patterns");
+            return nullptr;
+        }
         if (!t->is(Type::Kind::Float)) {
             made->low = made->high = integer_wrapped(bits, *t);
             return made;
         }
-        Expression *value = unit.pool.make<Expression>();
+        auto *value = unit.pool.make<Expression>();
         value->kind = Expression::Kind::Float;
         value->at = where;
         value->type = t;
@@ -525,6 +558,10 @@ Pattern *CrateLowering::pattern_in(Type *t, uint64_t at,
         made->kind = Pattern::Kind::Tuple;
     } else if (t->is(Type::Kind::Adt) && !t->adt->is_union) {
         made->kind = Pattern::Kind::Struct;
+        if (!is_structural(t)) {
+            not_structural(t, where);
+            return nullptr;
+        }
         /* (one without bytes has one variant or none) */
         if (t->adt->is_enum && layout.size)
             variant = variant_in(t, at, data);
@@ -649,7 +686,12 @@ Pattern *Program::constant_pattern(Constant *c, Type *definition, Type *t,
     cc::RawData data{};
     if (layout_of(t).size && (!symbol || !lowering->object.data(symbol, data)))
         return nullptr;
-    return lowering->pattern_in(t, 0, data, at);
+    const uint32_t errors = unit.errors;
+    Pattern *made = lowering->pattern_in(t, 0, data, at);
+    if (made && unit.errors == errors &&
+        satisfies(standard_ref(*equal_trait, t), false) != Match::One)
+        lowering->not_structural(t, at);
+    return made;
 }
 
 Evaluation Program::evaluate_call(Type *definition, Type *type, Bits &bits)

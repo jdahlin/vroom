@@ -61,6 +61,9 @@ fn main() {
     println!("{} {}", shape(Shape::Line(8)), shape(Shape::Box { w: 1, h: 'i' }));
     println!("{} {} {} {}", marked((8, I(8))), marked((16, I(6))), marked((2, I(0))), marked((8, I(6))));
     println!("{} {} {}", many((2, false)), many((4, true)), many((4, false)));
+    for x in [f64::MAX, f64::INFINITY, 1.0] {
+        println!("{}", match x { f64::MAX => "greatest", f64::INFINITY => "infinite", _ => "other" });
+    }
     println!("{}", match (1, 'x', true) { TUPLE => 1, _ => 0 });
     println!("{} {}", matches!([1, -1, 0], ARRAY), matches!([1, 1, 0], ARRAY));
     println!("{} {}", matches!((0.5, 0.0), HALF), matches!((0.25, 0.0), HALF));

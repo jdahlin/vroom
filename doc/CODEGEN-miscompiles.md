@@ -1470,3 +1470,23 @@ Template:
   constants it printed wrong numbers.
 - **Class**: a case that the checker let through and the lowering took for another.
 - **Structure**: `match_pattern` checks that what it compares as a number is one, so that the next such case is an internal error.
+
+### 2026-12-25 A slice shorter than every pattern ends in an illegal instruction (Rust)
+- **Symptom**: `match x { b"ab" => 1, [_, ..] => 2 }` of a `&[u8]` was accepted, and `x` empty reached the trap behind the last arm.
+- **Reduced**: `test/rust/fail/pattern-coverage.rs`; found by a review of the pattern constants.
+- **Root cause**: `length_of` of `exhaustive.cpp` counts a slice pattern's fields, and a byte string has none: it counted as `[]`.
+- **Why nothing caught it**: no test had a byte string beside slice patterns.
+- **Fix and test**: the search takes `b"ab"` as `[b'a', b'b']` (`CoverageSearch::bytes_of`).  The match is an error (E0004), as with rustc;
+  `run/byte-string-patterns.rs` has those that do cover.
+- **Class**: two forms of one pattern, of which an analysis knew one.
+- **Structure**: `misses` meets only patterns that have been taken apart.
+
+### 2026-12-25 A const parameter as a pattern matches everything (Rust)
+- **Symptom**: in `fn f<const N: u8>(x: u8) -> u8 { match x { N => 1, _ => 0 } }`, `f::<1>(2)` gave 1; `A @ 1`, of a constant `A`, made a
+  variable `A`.  rustc refuses both (E0158, E0530).
+- **Reduced**: `test/rust/fail/pattern-shadowing.rs`; found by the same review.
+- **Root cause**: `Checker::check_pattern` asked only whether the name is a constant's or a unit variant's, and made a variable of any other.
+- **Why nothing caught it**: the tests had only programs that rustc accepts.
+- **Fix and test**: `Checker::shadowed` has what no variable may be called.  Each line of the test was accepted before.
+- **Class**: invalid code accepted with another meaning.
+- **Structure**: none asked for.

@@ -719,10 +719,10 @@ void Checker::coerce_cast(Expression *value, Type *to)
     const Type *from = TypeTable::known(value->type);
     if (from->is(Type::Kind::Reference) && to->is(Type::Kind::Pointer)) {
         const Type *array = TypeTable::known(from->element);
-        mark = types.mark();
+        /* (a number's type is not decided by what it is cast to) */
         if (array->is(Type::Kind::Array) &&
-            !types.unify(array->element, to->element))
-            types.undo(mark);
+            TypeTable::known(to->element)->is(Type::Kind::Unknown))
+            static_cast<void>(types.unify(array->element, to->element));
     }
 }
 

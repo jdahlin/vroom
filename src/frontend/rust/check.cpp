@@ -795,7 +795,8 @@ void Checker::finish_cast(Expression *e)
     if (good)
         return;
     Spelled source(types, used_type(e->left)), target(types, e->type);
-    if (to_integer && from.is(Type::Kind::Pointer))
+    if ((to_integer && from.is(Type::Kind::Pointer)) ||
+        (from.is(Type::Kind::Reference) && to.is(Type::Kind::Pointer)))
         unit.error(e->at, "E0606", "casting `%s` as `%s` is invalid",
                    source.c_str(), target.c_str());
     else if (to.is(Type::Kind::Character) && from_integer)
