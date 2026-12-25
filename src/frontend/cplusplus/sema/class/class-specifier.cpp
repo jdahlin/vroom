@@ -1741,6 +1741,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
     /* [dcl.meaning]: a class whose members are all declared and only
        whose member function bodies are ill-formed is a complete class
        the declarations after it use ([impl.clang] clang recovers) */
+    const bool members_declared = bodies_only_ill_formed;
     bodies_only_ill_formed =
         bodies_only_ill_formed && result == AnalysisResult::IllFormed;
     if (result == AnalysisResult::WellFormed || bodies_only_ill_formed) {
@@ -1774,6 +1775,9 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                 result = worse(result, implicit);
         }
     }
+    /* (and one whose implicit constructor's definition is ill-formed) */
+    bodies_only_ill_formed =
+        members_declared && result == AnalysisResult::IllFormed;
     /* [impl.clang] one policy, on a polymorphic class with no polymorphic
        base */
     if (ptrauth_policies > 1 && result == AnalysisResult::WellFormed)
@@ -2675,11 +2679,12 @@ bool SemanticAnalysis::accessible_here(sema::Declared member,
  * a base class B of N that is accessible at R, and m is accessible at R
  * when named in class B."  m is a member of class declared with access
  * access; [class.access.base]/4: B is accessible at R when an invented
- * public member of B, as a member of N, would be.
+ * public member of B, as a member of N, would be.  name is m's, for the
+ * using-declarations of the classes between (0: a base class's).
  */
 bool SemanticAnalysis::accessible_named_in(sema::Class naming,
-                                           sema::Class declared,
-                                           Access access) const
+                                           sema::Class declared, Access access,
+                                           uint32_t name) const
 {
     /* [temp.spec]/6 and [impl.clang] the classes clang does not check, as
        accessible_here */
@@ -2690,8 +2695,14 @@ bool SemanticAnalysis::accessible_named_in(sema::Class naming,
         (k.instantiation &&
          entity_table[specialized_template(declared)].access_unchecked))
         return true;
+    /* [namespace.udecl]/19: a member naming's own using-declaration names
+       has that declaration's access there, whatever the base's */
+    Access by_using = Access::Public;
+    if (name && naming != declared &&
+        entity_table.bound_by_using_access(naming, name, by_using))
+        return accessible_at_here(naming, by_using);
     if (accessible_at_here(naming,
-                           access_as_member_of(naming, declared, access)))
+                           access_as_member_of(naming, declared, access, name)))
         return true;
     if (naming == declared)
         return false;
@@ -2701,7 +2712,7 @@ bool SemanticAnalysis::accessible_named_in(sema::Class naming,
         if (of != declared && !base_step(of, declared, ambiguous))
             continue;
         if (accessible_at_here(naming, base_index.access()) &&
-            accessible_named_in(of, declared, access))
+            accessible_named_in(of, declared, access, name))
             return true;
     }
     return false;
@@ -2780,8 +2791,9 @@ bool SemanticAnalysis::friend_of_using_class(sema::Class naming,
    [class.protected]/1: one that is protected there, a non-static one, is
    accessed by a member or friend of a class derived from object_class
    only through an object of that class */
-bool SemanticAnalysis::accessible_through(
-    sema::Declared member, Optional<sema::Class> object_class) const
+bool SemanticAnalysis::accessible_through(sema::Declared member,
+                                          Optional<sema::Class> object_class,
+                                          Optional<sema::Class> naming) const
 {
     const Entity &x = entity_table[member];
     bool ambiguous = false;
@@ -2793,16 +2805,18 @@ bool SemanticAnalysis::accessible_through(
         !object_class->declared() ||
         !base_step(object_class, x.enclosing.to_class(), ambiguous))
         return true;
+    /* [class.access.base]/5: "The access to a member is affected by the
+       class in which the member is named" */
+    const sema::Class named_in = naming.value_or(object_class.value());
     Access by_using = Access::Public;
-    if (entity_table.bound_by_using_access(object_class->index(), x.name,
-                                           by_using))
+    if (entity_table.bound_by_using_access(named_in.index(), x.name, by_using))
         return true;
-    Access as = access_as_member_of(object_class.value(),
-                                    x.enclosing.to_class(), x.access, x.name);
+    Access as =
+        access_as_member_of(named_in, x.enclosing.to_class(), x.access, x.name);
     if (as == Access::Public)
         return true;
-    if (!accessible_named_in(object_class.value(), x.enclosing.to_class(),
-                             x.access))
+    if (!accessible_named_in(named_in, x.enclosing.to_class(), x.access,
+                             x.name))
         return false;
     if (as != Access::Protected || !x.nonstatic_member ||
         in_friend_of(object_class.value()) ||
@@ -2906,8 +2920,10 @@ bool SemanticAnalysis::nested_class_awaits(sema::Class c, SyntaxRef declaration,
     auto head = only.class_specifier().class_head();
     if (!head || head.size() != 2 || !head.identifier())
         return false;
+    /* (a member class that is no union is defined at its first use:
+       define_deferred_member_class) */
     StandardKeyword key = leading_keyword(head);
-    if (!is_class_key(key))
+    if (key != StandardKeyword::Union)
         return false;
     uint32_t self = c.name();
     bool own_type = false;
@@ -2945,7 +2961,7 @@ bool SemanticAnalysis::nested_class_awaits(sema::Class c, SyntaxRef declaration,
     entity_table[e].linkage_of_name = c.linkage_of_name();
     entity_table[e].type = QualifiedType::make(
         type_table.of_entity(Type::Kind::ClassType, e), cv_none);
-    entity_table[e].union_ = key == StandardKeyword::Union;
+    entity_table[e].union_ = true;
     entity_table[e].access = access;
     entity_table.bind(c, name, e);
     return true;
@@ -3630,11 +3646,17 @@ AnalysisResult SemanticAnalysis::member_declarators(
             return anonymous_union_member(c, n, s, access);
         /* [class.nest]/1: a nested class's definition, or its declaration
            ([class.nest]/3) */
-        if (plain && seq.size() == 1)
-            for (SyntaxElement only : seq.elements())
-                if (only.is(SyntaxKind::ClassSpecifier,
-                            SyntaxKind::ElaboratedTypeSpecifier))
-                    return AnalysisResult::WellFormed;
+        bool nested = false, other = false;
+        for (SyntaxElement part : seq.elements())
+            if (part.is(SyntaxKind::ClassSpecifier,
+                        SyntaxKind::ElaboratedTypeSpecifier))
+                nested = true;
+            else if (!part.is(SyntaxKind::GnuAttributeSpecifier))
+                other = true;
+        /* ([ext:gnu_attributes] those after the '}' are the class's:
+           struct H { ... } __attribute__((packed));) */
+        if (plain && nested && !other)
+            return AnalysisResult::WellFormed;
         /* a nested class, an anonymous union */
         return not_supported_because(
             n, "class.mem",
@@ -3744,6 +3766,23 @@ AnalysisResult SemanticAnalysis::held_property(SyntaxRef declaration,
     return AnalysisResult::WellFormed;
 }
 
+/* [ext:gnu_attributes] the member's type by the declarator's mode or
+   vector_size (the decl-specifiers' is in s.type) */
+AnalysisResult SemanticAnalysis::member_declarator_attributes(
+    SyntaxRef declaration, DeclaratorMeaning &m, QualifiedType &type)
+{
+    if (m.mode) {
+        VTRY(moded, gnu_mode_type(declaration, m.mode, type));
+        m.mode = 0;
+    }
+    if (m.vector_bytes) {
+        VTRY(vectored, gnu_vector_type(declaration, m.vector_bytes, type));
+        m.vector_bytes = 0;
+    }
+    m.gnu_flags -= GnuFlag::Mode | GnuFlag::VectorSize;
+    return AnalysisResult::WellFormed;
+}
+
 /*
  *     member-declarator:
  *         declarator virt-specifier-seq_opt pure-specifier_opt
@@ -3835,29 +3874,10 @@ AnalysisResult SemanticAnalysis::member_declarator(
         const Optional<sema::Declared> e = last_declared;
         if (e && entity_table[*e].kind == Entity::Kind::Variable &&
             !entity_table[*e].nonstatic_member) {
-            /* [temp.inst]/3: the implicit instantiation of a class does not
-               instantiate its static data members' definitions; a constexpr
-               or inline one's in-class initializer is analysed when the
-               member is used (clang), so one that is ill-formed makes
-               the specialization no worse (libc++'s
-               basic_format_string<wchar_t, ...>::__handles_); the member
-               stays undefined */
-            const bool lazy =
-                instantiation_depth && !explicitly_instantiating &&
-                literal_type(entity_table[*e].type) == Constness::Constant &&
-                (s.constexpr_ || s.inline_);
-            size_t refusals_before = unsupported.size();
-            AnalysisResult analysed = AnalysisResult::WellFormed;
-            {
-                DiagnosticsSuppressedIf hush(diagnostics, lazy);
-                analysed = static_member_initializer(d, variable_of(e->index()),
-                                                     initializer, s);
-            }
-            if (lazy && analysed == AnalysisResult::IllFormed) {
-                unsupported.resize(refusals_before);
+            const sema::Variable member = variable_of(e->index());
+            if (defer_static_initializer(d, member, initializer, s))
                 return AnalysisResult::WellFormed;
-            }
-            return analysed;
+            return static_member_initializer(d, member, initializer, s);
         }
         if (e && entity_table[e].kind == Entity::Kind::Function &&
             entity_table[e].pure)
@@ -3999,6 +4019,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
         return not_supported_because(
             declaration, "class.mem",
             "a member declarator with no name or a qualified name");
+    VTRY(attributes, member_declarator_attributes(declaration, m, type));
     /* [ext:gnu_attributes] the declaration's and the declarator's */
     join_gnu_attributes(m, s);
     /* clang's layout of a data member keeps alignments up to 2^28 only */

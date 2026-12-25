@@ -41,7 +41,8 @@ SemanticAnalysis::alias_template_definition(SyntaxRef n, AliasDeclaration alias,
                               "redefinition of a name as a different kind of "
                               "entity",
                               "basic.scope.declarative");
-        if (!same || !same_tokens(function_templates[same].declaration, n))
+        if (!same ||
+            !same_alias(function_templates[same], parameters, n, alias))
             return not_supported_because(
                 n, "temp.alias",
                 "a redeclaration of a name as a different alias template");
@@ -80,12 +81,8 @@ SemanticAnalysis::alias_template_definition(SyntaxRef n, AliasDeclaration alias,
         return r;
     if (index != function_templates.size()) {
         index = function_templates.size();
-        for (auto &parameter :
-             template_parameter_entities.run(first, parameters.size())) {
-            Optional<sema::Declared> e = parameter;
-            if (entity_table[e].kind != Entity::Kind::TemplateEntity)
-                entity_table[e].template_record = TemplateRef::at(index);
-        }
+        set_template_of_parameters(TemplateRef::at(index), first,
+                                   parameters.size());
     }
     FunctionTemplate record =
         new_template(name, outer, n, index, first, parameters.size());
@@ -98,6 +95,50 @@ SemanticAnalysis::alias_template_definition(SyntaxRef n, AliasDeclaration alias,
     entity_table[record.entity].access = access;
     entity_table[record.name].access = access;
     return AnalysisResult::WellFormed;
+}
+
+/* whether n redeclares the alias template prior: the same tokens but for
+   default arguments the redeclaration leaves out ([temp.param]/14: "The set
+   of default template-arguments available for use is obtained by merging
+   the default arguments from all prior declarations of the template"; one
+   it adds is not followed) */
+bool SemanticAnalysis::same_alias(const FunctionTemplate &prior,
+                                  const OwnedArray<SyntaxRef> &parameters,
+                                  SyntaxRef n, SyntaxRef alias)
+{
+    if (same_tokens(prior.declaration, n))
+        return true;
+    OwnedArray<SyntaxRef> before;
+    if (template_head_constrained(n) || head_constraint(n) ||
+        template_head_constrained(prior.declaration) ||
+        head_constraint(prior.declaration) ||
+        template_head_parameters(prior.declaration, before, true, true, false,
+                                 true) != AnalysisResult::WellFormed ||
+        before.size() != parameters.size() ||
+        !same_tokens(prior.definition, alias))
+        return false;
+    for (size_t i = 0; i < before.size(); i++) {
+        TemplateParameterParts a, b;
+        if (!template_parameter_form(before[i], a) ||
+            !template_parameter_form(parameters[i], b) ||
+            (b.has_default && !a.has_default))
+            return false;
+        if (a.has_default == b.has_default) {
+            if (!same_tokens(before[i], parameters[i]))
+                return false;
+            continue;
+        }
+        /* (the '=' before the default argument is no part of it) */
+        const TokenIndex first = before[i].first_token();
+        const uint32_t length = first_token(a.default_argument) - 1 - first;
+        if (parameters[i].end_token() - parameters[i].first_token() != length)
+            return false;
+        for (uint32_t t = 0; t < length; t++)
+            if (!same_token_spelling(first + t,
+                                     parameters[i].first_token() + t))
+                return false;
+    }
+    return true;
 }
 
 /*
@@ -468,6 +509,92 @@ SemanticAnalysis::alias_mangled_expansion_of(Optional<sema::Declared> e) const
     return {};
 }
 
+/*
+ * [temp.alias]/2: the type xs<a, r...> of template<int... I> using xs =
+ * is<X, I...>, whose pack parameter `mixed` has several elements, an
+ * expansion among them: is<X, a, r...>.  The alias's type-id is analysed
+ * with I denoting itself, and the elements put where it is expanded.  False
+ * where the type-id is no template-id that names I once, as I..., or
+ * another argument is an expansion.
+ */
+bool SemanticAnalysis::mixed_pack_alias(
+    TemplateRef at, const OwnedArray<TemplateArgument> &arguments,
+    uint32_t mixed, TypeIndex &type)
+{
+    const FunctionTemplate ft = function_templates[at];
+    const SyntaxRef id = alias_template_id(ft.definition);
+    if (!id || !template_parameter_is_pack(ft.first_parameter + mixed))
+        return false;
+    const sema::Declared own = template_parameters_of(ft)[mixed].value();
+    uint32_t named = 0;
+    for (TokenIndex t = id.first_token(); t < id.end_token(); t++)
+        if (tokens.identifier(t) == entity_table[own].name) {
+            named++;
+            if (!SyntaxElement::from_token(t + 1).is(
+                    PreprocessingOpOrPunc::Ellipsis))
+                return false;
+        }
+    if (named != 1)
+        return false;
+    OwnedArray<Optional<sema::Declared>> forwarded;
+    for (uint32_t i = 0; i < ft.parameter_count; i++) {
+        Optional<sema::Declared> itself;
+        if (i == mixed)
+            itself = own;
+        else if (arguments[i].kind == TemplateArgument::KindT::Pack)
+            for (const TemplateArgument &x :
+                 pack_arguments.run(arguments[i].value, arguments[i].count))
+                if (x.count == UINT32_MAX)
+                    return false;
+        forwarded.append(itself);
+    }
+    ScopedValue in_scope(
+        current_scope,
+        argument_scope(ft.first_parameter, ft.parameter_count, arguments.data(),
+                       declared_or_none(entity_table[ft.entity].enclosing),
+                       {forwarded.data(), forwarded.size()}));
+    ScopedValue horizon(lookup_horizon, horizon_of(ft.declaration));
+    ScopedValue not_expanding(expanding, false);
+    const size_t refusals = unsupported.size();
+    DiagnosticsSuppressedIf hush(diagnostics, true);
+    const Analysed<TypedefMeaning> written =
+        alias_type(AliasDeclaration(ft.definition));
+    unsupported.resize(refusals);
+    if (written.result() != AnalysisResult::WellFormed ||
+        written.value().type.cv())
+        return false;
+    const struct Type denoted = type_table[written.value().type.unqualified()];
+    if (denoted.kind != Type::Kind::Dependent ||
+        entity_table[denoted.entity].kind !=
+            Entity::Kind::TemplateSpecialization)
+        return false;
+    const InstantiationRecord record =
+        instantiations[entity_table[denoted.entity].instantiation];
+    OwnedArray<TemplateArgument> spliced;
+    for (uint32_t i = 0; i < record.argument_count; i++) {
+        const TemplateArgument a =
+            template_arguments[record.first_argument + i];
+        if (a.kind != TemplateArgument::KindT::Pack) {
+            spliced.append(a);
+            continue;
+        }
+        OwnedArray<TemplateArgument> elements;
+        for (uint32_t k = 0; k < a.count; k++) {
+            const TemplateArgument x = pack_arguments[a.value + k];
+            if (x.count != UINT32_MAX || x.template_entity != own) {
+                elements.append(x);
+                continue;
+            }
+            for (uint32_t m = 0; m < arguments[mixed].count; m++)
+                elements.append(pack_arguments[arguments[mixed].value + m]);
+        }
+        spliced.append(make_pack({elements.data(), elements.size()}));
+    }
+    type = dependent_specialization(
+        template_name_of(record.template_entity.value()), spliced);
+    return true;
+}
+
 /* the type alias template function_templates[at] denotes with
    arguments (one per parameter, a pack's as one) */
 AnalysisResult SemanticAnalysis::alias_template_specialization(
@@ -518,6 +645,8 @@ AnalysisResult SemanticAnalysis::alias_template_specialization(
                           entity_table[x.template_entity].kind !=
                               Entity::Kind::TemplateEntity &&
                           !same_non_type)) {
+                    if (mixed_pack_alias(at, arguments, i, type))
+                        return AnalysisResult::WellFormed;
                     type = dependent_specialization(template_name_of(ft.entity),
                                                     arguments);
                     return AnalysisResult::WellFormed;

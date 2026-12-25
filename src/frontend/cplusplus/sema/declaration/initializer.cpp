@@ -2018,6 +2018,20 @@ bool SemanticAnalysis::has_user_constructor_template(sema::Class c) const
     return false;
 }
 
+/* [dcl.init.list]/2: the first parameter of the function type is
+   std::initializer_list<E> or a reference to one */
+bool SemanticAnalysis::takes_initializer_list(QualifiedType function) const
+{
+    if (!type_table[function.unqualified()].parameter_count)
+        return false;
+    QualifiedType first = type_table.parameters(function.unqualified())[0];
+    const struct Type &p = type_table[first.unqualified()];
+    if (p.kind == Type::Kind::LvalueReference ||
+        p.kind == Type::Kind::RvalueReference)
+        first = p.operand;
+    return list_initializer_list(first);
+}
+
 /*
  * [dcl.init.list]/3.5: "if the initializer list has no elements and T is a
  * class type with a default constructor, the object is value-initialized";
@@ -2037,14 +2051,7 @@ bool SemanticAnalysis::empty_list_uses_constructors(sema::Class c) const
         const struct Type &ft = type_table[x.type.unqualified()];
         if (ft.parameter_count == x.details().default_arguments)
             return false;
-        QualifiedType first = type_table.parameters(x.type.unqualified())[0];
-        const struct Type *p = &type_table[first.unqualified()];
-        if (p->kind == Type::Kind::LvalueReference ||
-            p->kind == Type::Kind::RvalueReference)
-            p = &type_table[p->operand.unqualified()];
-        if (p->kind == Type::Kind::ClassType &&
-            named(declared_of(p->entity), "initializer_list") &&
-            declaring_scope(p->entity).std_namespace())
+        if (takes_initializer_list(x.type))
             initializer_list_constructor = true;
     }
     return initializer_list_constructor;
@@ -3294,7 +3301,7 @@ AnalysisResult SemanticAnalysis::aggregate_element_clause(
     }
     if (record.kind == Type::Kind::ClassType) {
         ExpressionMeaning e;
-        VTRY(r, expression(clause, e));
+        VTRY(r, target_expression(clause, element, e));
         if (e.type.unqualified() == element.unqualified()) {
             next++;
             return initialize_with(at, e, element, InitForm::CopyList)

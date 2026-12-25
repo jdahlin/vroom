@@ -1284,6 +1284,10 @@ bool TemplateRules::deduce_argument(TemplateArgument p, TemplateArgument a,
 bool TemplateRules::deduce_specialization(Specialization pattern, Type argument,
                                           ScratchFrame<Deduced> &deduced)
 {
+    /* [impl.clang] the template-id of a builtin template,
+       __type_pack_element<I, T...>, is a non-deduced context */
+    if (!ordering && context.builtin_template_of(pattern.of()))
+        return true;
     Optional<Specialization> actual;
     if (auto written = argument.as_dependent_specialization())
         actual = context.specialization(*written);

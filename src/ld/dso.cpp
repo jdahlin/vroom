@@ -283,9 +283,10 @@ VPRIV void input_expand(ld::Context *ctx, ld::InputVector *outv,
                         ld::InputArgument in, int depth);
 
 static void expand_script(ld::Context *ctx, ld::InputVector *outv,
-                          const char *path, const char *t, size_t n, bool whole,
-                          bool asn, int depth)
+                          const ld::InputArgument &in, const char *t, size_t n,
+                          int depth)
 {
+    const char *path = in.path;
     const char *p = t, *e = t + n;
     int as_needed_depth = -1, paren = 0;
 
@@ -399,11 +400,12 @@ static void expand_script(ld::Context *ctx, ld::InputVector *outv,
                 continue;
             }
         }
-        ld::input_expand(ctx, outv,
-                         VCC_LITERAL(ld::InputArgument, .path = file,
-                                     .whole = whole,
-                                     .as_needed = as_needed_depth >= 0 || asn),
-                         depth + 1);
+        ld::input_expand(
+            ctx, outv,
+            VCC_LITERAL(ld::InputArgument, .path = file, .whole = in.whole,
+                        .as_needed = as_needed_depth >= 0 || in.as_needed,
+                        .static_only = in.static_only),
+            depth + 1);
     }
 }
 
@@ -421,8 +423,8 @@ VPRIV void input_expand(ld::Context *ctx, ld::InputVector *outv,
         return;
     }
     if (ld::is_input_script(b, n)) {
-        ld::expand_script(ctx, outv, in.path, reinterpret_cast<const char *>(b),
-                          n, in.whole, in.as_needed, depth);
+        ld::expand_script(ctx, outv, in, reinterpret_cast<const char *>(b), n,
+                          depth);
         ld::region_unmap(b, n); /* (its words were copied) */
         return;
     }

@@ -1,0 +1,18 @@
+static-member-initializer-instantiated.cpp:5:38: error: 'char' is not a class, namespace, or enumeration [basic.lookup.qual]
+    5 |     static constexpr bool value = T::value;
+      |                                      ^
+  ...
+    8 | template <class T, bool = X<T>::value> int f(int);
+      |                                            - in instantiation of default argument for 'f' required here
+    9 | template <class T> int f(...);
+   10 | int z = f<char>(1);
+      |         - while substituting explicitly-specified template arguments into function template 'f'
+static-member-initializer-instantiated.cpp:8:44: note: in instantiation of default argument for 'f' required here
+static-member-initializer-instantiated.cpp:10:9: note: while substituting explicitly-specified template arguments into function template 'f'
+static-member-initializer-instantiated.cpp:5:38: error: 'int' is not a class, namespace, or enumeration [basic.lookup.qual]
+    5 |     static constexpr bool value = T::value;
+      |                                      ^
+static-member-initializer-instantiated.cpp:13:16: note: while checking the satisfaction of concept 'C' requested here
+   13 | static_assert(!C<int>);
+      |                ^
+2 errors generated.

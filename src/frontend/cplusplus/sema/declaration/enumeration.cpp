@@ -474,14 +474,15 @@ AnalysisResult SemanticAnalysis::enumeration_previously_declared(
 }
 
 /* [class.access]: a member named from outside its class (through an object of
-   class through, or in that class, 0: neither) is an error unless it is
-   accessible */
+   class through, or in that class, 0: neither; naming the class a
+   qualified name gives) is an error unless it is accessible */
 AnalysisResult
 SemanticAnalysis::member_access_allowed(TokenIndex t, sema::Declared e,
-                                        Optional<sema::Class> through)
+                                        Optional<sema::Class> through,
+                                        Optional<sema::Class> naming)
 {
     if (e.enclosing().class_scope() &&
-        (!accessible(e, through) || !accessible_through(e, through))) {
+        (!accessible(e, through) || !accessible_through(e, through, naming))) {
         if (const AnalysisResult denied =
                 access_error(t,
                              "a private or protected member's name can "

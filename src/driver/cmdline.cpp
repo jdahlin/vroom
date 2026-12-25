@@ -1946,6 +1946,17 @@ VPRIV const char *selected_triple(const driver::Job &job)
     return "aarch64-unknown-linux-gnu";
 }
 
+VPRIV bool option_value_follows(const char *a)
+{
+    for (const auto &opt : option_defs)
+        if ((opt.arg == ArgKind::Separate ||
+             opt.arg == ArgKind::JoinedOrSeparate ||
+             opt.arg == ArgKind::EqualsOrSeparate) &&
+            !strcmp(a, opt.spelling))
+            return true;
+    return false;
+}
+
 /* 0 to continue; 1 to end the job (job->status is set). */
 VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
 {

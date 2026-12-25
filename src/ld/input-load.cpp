@@ -31,6 +31,11 @@ VPRIV void inputs_load(ld::Context *ctx)
         if (n >= sizeof(ld::ElfFileHeader) && !memcmp(b, "\177ELF\2\1", 6) &&
             (reinterpret_cast<const ld::ElfFileHeader *>(b))->e_type == 3 &&
             !ctx->options.relocatable) {
+            if (ctx->options.inputs.v[i].static_only) {
+                ld::error_report(
+                    ctx, "attempted static link of dynamic object %s", p);
+                continue;
+            }
             uint32_t before = ctx->dso.dsos.n;
             ld::dso_add(ctx, p, b, n, ctx->options.inputs.v[i].as_needed);
             if (lazy && ctx->dso.dsos.n > before)
