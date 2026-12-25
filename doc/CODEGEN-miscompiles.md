@@ -78,6 +78,27 @@ Template:
 - **Class**: a scope that begins too early.
 - **Structure**: `open_loop` takes its mark when it is called; what is evaluated once comes first.
 
+### 2026-12-25 Rust: a reference to a value made from parts of constants
+- **Symptom**: a reference that a function returns is to its own frame, at every level.  The
+  first needs no destructor at all.  Found by review.
+- **Reduced**: with `struct D(i32)`, which has a destructor,
+  ```
+  const Q: P = P { a: 1, b: 2 };
+  fn a() -> &'static P { &P { a: 7, ..Q } }
+  const K: (Option<D>, u32) = (None, 5);
+  fn b() -> &'static (Option<D>, u32) { &(K.0, 7) }
+  const Z: (([D; 0],), u32) = { let a = (([],), 5); a };
+  fn c() -> &'static (([D; 0],), u32) { &Z }
+  ```
+- **Root cause**: a struct expression with a base was never promoted; a field or an element was
+  taken to have whatever its type may have; and so was a part that has no bytes.
+- **Why nothing caught it**: the tests of the entries below took whole constants.
+- **Fix and test**: `CrateLowering::known_data` finds a part among the bytes of its constant, a
+  base is asked as any other operand, and `data_has` goes into parts without bytes.
+  `rust/run/promotion-parts.rs`.  What is left is in `doc/PLAN-rust.md`, "Known gaps".
+- **Class**: the one of the two entries below.
+- **Structure**: "not promoted" is a silent answer; the check in the plan would make it an error.
+
 ### 2026-12-25 Rust: a reference to a constant whose value is computed, or could have a cell
 - **Symptom**: a reference that a function returns is to its own frame, at every level.  And
   `&&K` of a constant with a `Cell` was one cell in memory that cannot be written: `set` crashed.
