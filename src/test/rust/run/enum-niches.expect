@@ -1,0 +1,35 @@
+vtest-expect exit=0
+1 4 1
+1 1 1
+8 1 1
+24 3 4
+2 8
+None true
+Some(true) false
+Some(false) false
+None true
+Two 3 false
+None 0 true
+One(true) 2 false
+One(false) 1 true
+none
+some none
+x
+Small(7) true true
+Large(8, false) true true
+Nothing true false
+Other { n: 9 } true false
+None false
+Some(Less) false
+Some(Same) true
+Some(More) true
+Some(First) None
+A(None) 0
+A(One(true)) 2
+A(Two) 11
+B 10
+C 12
+Large(9, true)
+Other { n: 1 }
+2 More text
+true

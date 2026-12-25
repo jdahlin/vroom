@@ -6,8 +6,9 @@
  * tag, of the smallest integer type that has all its discriminants, and
  * behind it each variant's fields, laid out as a struct's; with repr(C) the
  * tag is an int and the variants' fields a union of structs behind it.  An
- * enum such as Option<&T>, of a reference or function pointer or nothing, has
- * no tag (core's Option documentation, "Representation").
+ * enum has no tag where its largest variant has a scalar that is never some
+ * values, enough for the other variants: Option<&T>, Option<bool>
+ * (core's Option documentation, "Representation").
  */
 #include <algorithm>
 #include <array>
@@ -135,57 +136,182 @@ void Program::number_variants(Adt &a)
         unit.unsupported(a.at, "a discriminant that is no C int");
 }
 
-/* a part of t that is never 0: where it is, in an enum of a t */
-bool Program::find_nonzero(Type *t, Layout &in)
+/* of the scalar's size, and without a sign */
+static Scalar unsigned_scalar(Scalar s)
 {
-    if (t->is(Type::Kind::Reference) || t->is(Type::Kind::Function))
-        return true;
-    /* (core's NonNull, NonZeroU8 and so on) */
-    if (t->is(Type::Kind::Adt) && t->adt->is_never_null) {
-        const Type *own = types.known(field_type(t, t->adt->variants[0], 0));
-        const bool is_number = own->is(Type::Kind::Integer);
-        in.is_niche_wide = is_number && own->is_wide();
-        if (in.is_niche_wide)
-            in.niche = Scalar::U64;
-        else if (is_number)
-            in.niche = scalar_of(*own);
-        return own->is(Type::Kind::Pointer) || is_number;
+    switch (s) {
+    case Scalar::I8:
+        return Scalar::U8;
+    case Scalar::I16:
+        return Scalar::U16;
+    case Scalar::I32:
+        return Scalar::U32;
+    case Scalar::I64:
+        return Scalar::U64;
+    default:
+        return s;
     }
-    if (!t->is(Type::Kind::Tuple) &&
-        (!t->is(Type::Kind::Adt) || t->adt->is_enum || t->adt->is_union ||
-         is_lang(*t, "unsafe_cell")))
-        return false;
-    const Layout &layout = layout_of(t);
-    if (has_infinite_type || layout.variants.empty())
-        return false;
-    for (const FieldLayout &part : layout.variants[0])
-        if (find_nonzero(part.type, in)) {
-            in.niche_offset += part.offset;
-            return true;
-        }
-    return false;
 }
 
-/* the one field of an enum that needs no tag: the other variant has none */
-bool Program::is_nullable(Type *t, Layout &made)
+/* core's NonNull, NonZeroU8 and so on: a struct of one scalar */
+Niche Program::niche_of_scalar(const Adt &a, Type *field)
+{
+    if (field->is(Type::Kind::Pointer))
+        return {.first = 1};
+    if (!field->is(Type::Kind::Integer) && !field->is(Type::Kind::Character))
+        return {};
+    if (field->is_wide())
+        return {.scalar = Scalar::U64, .is_wide = true, .first = 1};
+    Niche made{.scalar = unsigned_scalar(scalar_of(*field))};
+    made.last = made.mask();
+    if (!a.values) {
+        made.first = 1;
+        return made;
+    }
+    /* a..=b, or ..b | a.. */
+    const Pattern *from = a.values, *to = a.values;
+    if (a.values->kind == Pattern::Kind::Or) {
+        to = a.values->alternatives[0];
+        from = a.values->alternatives[a.values->alternatives.count - 1];
+    }
+    const Environment in{.module = a.module};
+    Bits first = 0, last = made.mask();
+    if ((from->first &&
+         evaluate_whole(*from->first, field, in, first) != Evaluation::Done) ||
+        (to->last &&
+         evaluate_whole(*to->last, field, in, last) != Evaluation::Done))
+        return {};
+    if (to->last && to->excludes_last)
+        last--;
+    made.first = static_cast<uint64_t>(first) & made.mask();
+    made.last = static_cast<uint64_t>(last) & made.mask();
+    return made;
+}
+
+/* the one of the fields' that leaves the most values */
+Niche Program::niche_among(const List<FieldLayout> &fields)
+{
+    Niche best;
+    for (const FieldLayout &field : fields) {
+        Niche own = layout_of(field.type).niche;
+        own.offset += field.offset;
+        if (own.count() > best.count())
+            best = own;
+    }
+    return best;
+}
+
+/* what layout, a t's, leaves for an enum around it */
+Niche Program::niche_of(Type *t, const Layout &layout)
+{
+    constexpr uint64_t last_character = 0x10FFFF;
+    if (has_infinite_type)
+        return {};
+    switch (t->kind) {
+    case Type::Kind::Bool:
+        return {.scalar = Scalar::U8, .last = 1};
+    case Type::Kind::Character:
+        return {.scalar = Scalar::U32, .last = last_character};
+    case Type::Kind::Reference:
+    case Type::Kind::Function:
+        return {.first = 1};
+    case Type::Kind::Array:
+        if (!t->length)
+            return {};
+        return layout_of(t->element).niche;
+    case Type::Kind::Tuple:
+    case Type::Kind::Closure:
+        return niche_among(layout.variants[0]);
+    case Type::Kind::Adt:
+        break;
+    default:
+        return {};
+    }
+    const Adt &a = *t->adt;
+    if (a.is_union || is_lang(*t, "unsafe_cell") || a.variants.empty())
+        return {};
+    if (a.is_never_null || a.values)
+        return niche_of_scalar(a, types.known(field_type(t, a.variants[0], 0)));
+    if (!a.is_enum)
+        return niche_among(layout.variants[0]);
+    if (layout.is_tagless) {
+        Niche left = layout.tag;
+        /* (before the first, or behind the last) */
+        if (layout.value_of(layout.first_empty + layout.empty_count) ==
+            left.first)
+            left.first = layout.first_value;
+        else
+            left.last =
+                layout.value_of(layout.first_empty + layout.empty_count - 1);
+        return left;
+    }
+    int64_t least = a.variants[0].value, greatest = least;
+    for (const Variant &v : a.variants) {
+        least = std::min(least, v.value);
+        greatest = std::max(greatest, v.value);
+    }
+    Niche tag{.scalar = unsigned_scalar(a.tag)};
+    tag.first = static_cast<uint64_t>(least) & tag.mask();
+    tag.last = static_cast<uint64_t>(greatest) & tag.mask();
+    return tag;
+}
+
+/* the enum t without a tag, if it is smaller so; its variants' fields */
+bool Program::fill_niche(Type *t, Layout &made,
+                         OwnedArray<List<FieldLayout>> &variants)
 {
     const Adt &a = *t->adt;
-    if (!a.is_enum || a.representation.is_c || a.representation.number ||
-        a.variants.count != 2)
+    if (a.representation.is_c || a.representation.number ||
+        a.variants.count < 2)
         return false;
-    for (const Variant &v : a.variants)
+    OwnedArray<Layout> parts;
+    uint64_t tagged_size = 0;
+    Layout tagged;
+    for (const Variant &v : a.variants) {
         if (v.value != v.index)
             return false;
-    uint32_t with = 0;
-    if (a.variants[0].fields.empty())
-        with = 1;
-    if (a.variants[with].fields.count != 1 ||
-        !a.variants[1 - with].fields.empty())
+        OwnedArray<FieldLayout> fields;
+        for (uint32_t i = 0; i < v.fields.count; i++)
+            fields.append({.type = field_type(t, v, i)});
+        place_fields(fields, codegen::gen::scalar_size(a.tag), tagged, 0);
+        Layout part;
+        place_fields(fields, 0, part, 0);
+        part.size = rounded_up(part.size, part.align);
+        if (parts.empty() || part.size >= parts[made.largest].size)
+            made.largest = v.index;
+        parts.append(part);
+        variants.append(unit.pool.list(fields));
+    }
+    tagged_size = rounded_up(std::max<uint64_t>(tagged.size, 1), tagged.align);
+    if (has_infinite_type)
         return false;
-    Type *field = types.known(field_type(t, a.variants[with], 0));
-    made.is_tagless = find_nonzero(field, made);
-    made.pointer_variant = with;
-    return made.is_tagless;
+    made.first_empty = uint32_t{made.largest == 0};
+    uint32_t last_empty = a.variants.count - 1;
+    if (last_empty == made.largest)
+        last_empty--;
+    made.empty_count = last_empty - made.first_empty + 1;
+    made.tag = niche_among(variants[made.largest]);
+    const Layout &largest = parts[made.largest];
+    if (made.tag.count() < made.empty_count || tagged_size <= largest.size)
+        return false;
+    for (uint32_t i = 0; i < parts.size(); i++) {
+        made.align = std::max(made.align, parts[i].align);
+        if (i == made.largest || parts[i].size <= made.tag.offset)
+            continue;
+        const uint64_t behind = rounded_up(made.tag.end(), parts[i].align);
+        if (behind + parts[i].size > largest.size)
+            return false;
+        for (FieldLayout &field : variants[i])
+            field.offset += behind;
+    }
+    made.size = largest.size;
+    /* (0 is the one it takes, of what is never 0) */
+    made.first_value = made.tag.last + 1;
+    if (made.empty_count <= made.tag.first)
+        made.first_value = made.tag.first - made.empty_count;
+    made.first_value &= made.tag.mask();
+    made.is_tagless = true;
+    return true;
 }
 
 /* what has no size at the end of a t: t itself, or the last field of a struct
@@ -266,8 +392,11 @@ Layout *Program::laid_out(Type *t)
         made->packed = t->adt->representation.packed;
         if (t->adt->is_enum && !t->adt->variants.empty()) {
             number_variants(*t->adt);
-            if (!is_nullable(t, *made))
-                tag_size = codegen::gen::scalar_size(t->adt->tag);
+            if (fill_niche(t, *made, variants))
+                break;
+            *made = {.packed = made->packed};
+            variants.resize(0);
+            tag_size = codegen::gen::scalar_size(t->adt->tag);
             made->align =
                 static_cast<uint32_t>(std::max<uint64_t>(tag_size, 1));
             made->size = tag_size;
@@ -347,6 +476,7 @@ const Layout &Program::layout_of(Type *t)
     t->is_laying_out = true;
     layout_depth++;
     Layout *made = laid_out(t);
+    made->niche = niche_of(t, *made);
     layout_depth--;
     t->is_laying_out = false;
     if (!t->layout)

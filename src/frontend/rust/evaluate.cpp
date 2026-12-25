@@ -155,13 +155,11 @@ static uint32_t variant_of(const Type &t, const Layout &layout, uint64_t at,
                            const uint8_t *data)
 {
     if (layout.is_tagless) {
-        const uint64_t size = codegen::gen::scalar_size(layout.niche);
-        uint64_t niche = number_at(data, at + layout.niche_offset, size);
-        if (layout.is_niche_wide)
-            niche |= number_at(data, at + layout.niche_offset + size, size);
-        if (niche)
-            return layout.pointer_variant;
-        return 1 - layout.pointer_variant;
+        const uint64_t size = codegen::gen::scalar_size(layout.tag.scalar);
+        uint64_t value = number_at(data, at + layout.tag.offset, size);
+        if (layout.tag.is_wide)
+            value |= number_at(data, at + layout.tag.offset + size, size);
+        return layout.variant_at(value);
     }
     const uint64_t size = codegen::gen::scalar_size(t.adt->tag);
     constexpr uint32_t bits_per_byte = 8;
@@ -181,8 +179,8 @@ uint32_t CrateLowering::variant_in(Type *t, uint64_t at,
 {
     const Layout &layout = program.layout_of(t);
     for (uint32_t i = 0; layout.is_tagless && i < data.relocation_count; i++)
-        if (data.relocations[i].offset == at + layout.niche_offset)
-            return layout.pointer_variant;
+        if (data.relocations[i].offset == at + layout.tag.offset)
+            return layout.largest;
     return variant_of(*t, layout, at, data.bytes);
 }
 

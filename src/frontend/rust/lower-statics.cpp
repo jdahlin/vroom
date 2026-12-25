@@ -50,6 +50,21 @@ void CrateLowering::write_bytes(StaticData &out, uint64_t at, Bits bits,
         out.bytes[at + i] = static_cast<uint8_t>(bits >> (bits_per_byte * i));
 }
 
+/* what tells v of a t at `at` */
+void CrateLowering::write_tag(StaticData &out, uint64_t at, Type *t,
+                              const Variant &v)
+{
+    if (!t->adt->is_enum)
+        return;
+    const Layout &layout = program.layout_of(t);
+    if (!layout.is_tagless)
+        write_bytes(out, at, static_cast<uint64_t>(v.value),
+                    codegen::gen::scalar_size(t->adt->tag));
+    else if (v.index != layout.largest)
+        write_bytes(out, at + layout.tag.offset, layout.value_of(v.index),
+                    codegen::gen::scalar_size(layout.tag.scalar));
+}
+
 void CrateLowering::write_address(StaticData &out, uint64_t at, Symbol symbol)
 {
     out.addresses.append({.offset = static_cast<uint32_t>(at),
@@ -136,9 +151,7 @@ bool CrateLowering::write_fields(Expression &e, Type *t, uint64_t at,
     uint32_t variant = 0;
     if (e.variant) {
         variant = e.variant->index;
-        if (t->adt->is_enum && !layout.is_tagless)
-            write_bytes(out, at, static_cast<uint64_t>(e.variant->value),
-                        codegen::gen::scalar_size(t->adt->tag));
+        write_tag(out, at, t, *e.variant);
     }
     const List<FieldLayout> &fields = layout.variants[variant];
     const bool is_union = t->is(Type::Kind::Adt) && t->adt->is_union;
@@ -275,9 +288,7 @@ bool CrateLowering::write_static_value(Expression &e, Type *t, uint64_t at,
         break;
     case Expression::Kind::Path:
         if (e.variant) {
-            if (t->adt->is_enum && !program.layout_of(t).is_tagless)
-                write_bytes(out, at, static_cast<uint64_t>(e.variant->value),
-                            codegen::gen::scalar_size(t->adt->tag));
+            write_tag(out, at, t, *e.variant);
             return true;
         }
         if (e.is_known && t->is(Type::Kind::Float)) {

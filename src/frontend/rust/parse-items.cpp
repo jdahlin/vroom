@@ -1418,8 +1418,10 @@ void Parser::structure(Visibility visible, const Attributes &given,
     v.adt = a;
     bool braces = at(TokenKind::LeftBrace);
     has_nonzero = false;
+    field_values = nullptr;
     variant_fields(v);
     a->is_never_null = a->is_never_null || has_nonzero;
+    a->values = field_values;
     if (!braces) {
         where_clause(a->generics);
         expect(TokenKind::Semicolon);

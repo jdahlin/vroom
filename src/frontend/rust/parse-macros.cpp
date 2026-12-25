@@ -994,25 +994,8 @@ Expression *Parser::macro_expression(Path *name)
     return made;
 }
 
-/* whether what p matches is never 0, of the ranges that core's types have */
-static bool excludes_zero(const Pattern &p)
-{
-    if (p.kind == Pattern::Kind::Or) {
-        bool excludes = true;
-        for (const Pattern *one : p.alternatives)
-            excludes = excludes && excludes_zero(*one);
-        return excludes;
-    }
-    if (p.kind != Pattern::Kind::Range)
-        return false;
-    if (p.first)
-        return p.first->kind == Expression::Kind::Integer && p.first->value > 0;
-    return p.excludes_last && p.last->kind == Expression::Kind::Integer &&
-           p.last->value == 0;
-}
-
 /* core's own: pattern_type!(T is 1..), pattern_type!(T is !null): a T here, and
-   the struct around it is one that is never 0 */
+   the struct around it has only those values */
 TypeSyntax *Parser::pattern_type()
 {
     const TokenKind end = tokens[closing(position)].kind;
@@ -1025,7 +1008,7 @@ TypeSyntax *Parser::pattern_type()
         identifier(); /* null */
         has_nonzero = true;
     } else {
-        has_nonzero = excludes_zero(*pattern()) || has_nonzero;
+        field_values = pattern();
     }
     expect(end);
     return made;

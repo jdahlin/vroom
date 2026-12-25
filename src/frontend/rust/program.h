@@ -430,8 +430,11 @@ class Program
     List<Type *> complete(const Trait &t, OwnedArray<Type *> &arguments,
                           bool uses_defaults);
     Layout *laid_out(Type *t);
-    bool is_nullable(Type *t, Layout &made);
-    bool find_nonzero(Type *t, Layout &in);
+    Niche niche_of_scalar(const Adt &a, Type *field);
+    Niche niche_among(const List<FieldLayout> &fields);
+    Niche niche_of(Type *t, const Layout &layout);
+    bool fill_niche(Type *t, Layout &made,
+                    OwnedArray<List<FieldLayout>> &variants);
     void place_fields(OwnedArray<FieldLayout> &fields, uint64_t from,
                       Layout &in, uint32_t packed);
     Type *stated_type(const Expression &e, const Environment &in);

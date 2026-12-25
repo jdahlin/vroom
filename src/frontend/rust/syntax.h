@@ -846,6 +846,8 @@ struct Adt {
     bool is_union = false;
     /* core's NonNull: Option<it> needs no tag */
     bool is_never_null = false;
+    /* ... or what its one field may be */
+    const Pattern *values = nullptr;
     uint32_t derives = 0;
     Representation representation;
     Generics generics;

@@ -1316,6 +1316,11 @@ Value FunctionBuilder::compare(Compare c, Value a, Value b, bool is_signed)
     return emit<vir::Op::Icmp>(code, a, b);
 }
 
+Value FunctionBuilder::select(Value condition, Value yes, Value no)
+{
+    return emit<vir::Op::Select>(yes.type, 0, condition, yes, no);
+}
+
 Value FunctionBuilder::convert(Value a, Scalar from, Scalar to)
 {
     vir::Type t = scalar_type(to);

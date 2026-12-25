@@ -145,11 +145,13 @@ variables and labels, what `$crate` means, and how a panic or an error finds
 the call.  Function bodies are read after the crate's items, so that they may
 call by path a macro defined further down.
 
-- Structs are laid out in declaration order, enums as a tag and the fields; an
-  enum of a reference, function pointer, `NonNull` or `NonZeroU32` and the
-  like, or nothing, has no tag, so
-  `Option<&T>` is a pointer in memory and in an `extern "C"` call.  Other
-  niches are not used (`Result<&T, ()>` is 16 bytes, rustc's 8).  `repr(C)`
+- Structs are laid out in declaration order, enums as a tag and the fields.  An
+  enum has no tag where its largest variant has a scalar that is never some
+  values (a reference, `NonZeroU32`, a `bool`, another enum's tag), enough for
+  the other variants, whose fields lie before or behind it: `Option<&T>` is a
+  pointer in memory and in an `extern "C"` call.  Such a scalar is not moved to
+  a struct's start or end, as rustc does (`Cow<str>` is 32 bytes, rustc's 24).
+  `repr(C)`
   enums have an `int` tag and a union behind it.
 - A generic function that instantiates itself ends in an error after 128, a type or
   expression nested past a fixed depth in "not supported yet".
@@ -474,10 +476,10 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
      `core_modules`).  Every file of its `core` and `alloc` that the roots
      name is parsed, bodies apart, which are read where they are used, and
      `core`'s names bind.  Programs that need only `core` and `alloc` run with
-     it, formatting, collections and constants included: 114 of the suite's (by
-     hand, at `-O0`), all but the two that compare slices with `<`, which reads a
-     `ControlFlow<bool>` as the one byte it is in rustc.  Next: that layout; then
-     `std` with its crates.  1.49's stays until every test and crate here passes
+     it, formatting, collections and constants included: every one of the
+     suite's, 121 (by hand, at `-O0`).  An enum has no tag where rustc's has none,
+     but for a variant that can not be (`Result<u8, !>`), and a struct's fields
+     are not reordered.  Next: `std` with its crates.  1.49's stays until every test and crate here passes
      with it, and then goes, with `newer_sources`.
      Left out so far: `core::arch` and `core::simd` of the library's own (it is
      read as for Miri, which has no assembler), `f16` and `f128`, an async

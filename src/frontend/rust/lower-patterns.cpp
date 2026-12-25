@@ -19,19 +19,36 @@ void FunctionLowering::test(Value condition, Label no)
 Value FunctionLowering::load_tag(Type *t, Value address)
 {
     const Layout &layout = program.layout_of(t);
-    if (layout.is_tagless) {
-        const auto at = static_cast<int64_t>(layout.niche_offset);
-        Value pointer = load_scalar(layout.niche, b.offset(address, at));
-        if (layout.is_niche_wide)
-            pointer =
-                combine(Binary::Or, pointer,
-                        load_scalar(layout.niche, b.offset(address, at + 8)));
+    if (!layout.is_tagless)
+        return load_scalar(t->adt->tag, address);
+    const Scalar scalar = layout.tag.scalar;
+    const auto at = static_cast<int64_t>(layout.tag.offset);
+    Value value = load_scalar(scalar, b.offset(address, at));
+    if (layout.tag.is_wide)
+        value = combine(Binary::Or, value,
+                        load_scalar(scalar, b.offset(address, at + 8)));
+    const Value first =
+        b.integer(value.type, static_cast<int64_t>(layout.first_value));
+    if (t->adt->variants.count == 2) {
         Compare is_one = Compare::Ne;
-        if (!layout.pointer_variant)
+        if (!layout.largest)
             is_one = Compare::Eq;
-        return b.compare(is_one, pointer, b.integer(pointer.type, 0), false);
+        return b.compare(is_one, value, first, false);
     }
-    return load_scalar(t->adt->tag, address);
+    /* Layout::variant_at */
+    Value number = combine(Binary::Sub, value, first);
+    constexpr uint64_t most = UINT32_MAX;
+    if (layout.tag.mask() < most)
+        number = combine(
+            Binary::And, number,
+            b.integer(number.type, static_cast<int64_t>(layout.tag.mask())));
+    const Value is_empty = b.compare(
+        Compare::Lt, number, b.integer(number.type, layout.empty_count), false);
+    number = b.convert(number, scalar, Scalar::U32);
+    number = combine(Binary::Add, number,
+                     b.integer(vir::Type::I32, layout.first_empty));
+    return b.select(is_empty, number,
+                    b.integer(vir::Type::I32, layout.largest));
 }
 
 /* its variant's discriminant, as an isize */

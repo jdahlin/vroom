@@ -359,6 +359,7 @@ class Parser
     /* the body being read is a function's of core: Block::refused */
     /* a pattern_type! that is never 0 was read */
     bool has_nonzero = false;
+    const Pattern *field_values = nullptr;
     Block *lenient = nullptr;
     /* an item of core is being read: one that uses what is not supported yet
        is left out */

@@ -538,6 +538,8 @@ class FunctionBuilder
     Value difference(Value a, Value b);
     /* an i32 0 or 1 */
     Value compare(Compare c, Value a, Value b, bool is_signed);
+    /* yes where condition, an i32, is not 0 */
+    Value select(Value condition, Value yes, Value no);
     /* the value of a as type to (from's signedness extends) */
     Value convert(Value a, Scalar from, Scalar to);
 

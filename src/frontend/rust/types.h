@@ -23,6 +23,37 @@ struct FieldLayout {
     uint64_t offset = 0;
 };
 
+/* a scalar in a type that has only the values from first to last, wrapping
+   around: a bool, a reference, an enum's tag */
+struct Niche {
+    uint64_t offset = 0;
+    codegen::gen::Scalar scalar = codegen::gen::Scalar::Ptr;
+    /* two U64: a NonZeroU128, which is not 0 */
+    bool is_wide = false;
+    uint64_t first = 0, last = UINT64_MAX;
+
+    uint64_t mask() const
+    {
+        constexpr uint32_t bits_per_byte = 8;
+        const uint64_t size = codegen::gen::scalar_size(scalar);
+        if (size == sizeof(uint64_t))
+            return UINT64_MAX;
+        return (uint64_t{1} << (bits_per_byte * size)) - 1;
+    }
+    /* how many values it never has */
+    uint64_t count() const
+    {
+        return (first - last - 1) & mask();
+    }
+    uint64_t end() const
+    {
+        const uint64_t size = codegen::gen::scalar_size(scalar);
+        if (is_wide)
+            return offset + 2 * size;
+        return offset + size;
+    }
+};
+
 struct Layout {
     uint64_t size = 0;
     uint32_t align = 1;
@@ -30,14 +61,29 @@ struct Layout {
     uint32_t packed = 0;
     /* a tuple's or struct's fields; an enum's variants in order */
     List<List<FieldLayout>> variants;
-    /* an enum of a pointer, or a number that is not 0, or nothing has no tag:
-       that, at niche_offset, is 0 in the variant that is not pointer_variant */
+    /* what an enum around it may use */
+    Niche niche;
+    /* an enum without a tag: its largest variant has a scalar, `tag`, that is
+       never some values, and those are the other variants, from first_empty
+       on */
     bool is_tagless = false;
-    uint64_t niche_offset = 0;
-    codegen::gen::Scalar niche = codegen::gen::Scalar::Ptr;
-    /* two U64: a NonZeroU128 */
-    bool is_niche_wide = false;
-    uint32_t pointer_variant = 0;
+    Niche tag;
+    uint64_t first_value = 0;
+    uint32_t largest = 0, first_empty = 0, empty_count = 0;
+
+    /* what tag is in a variant that is not the largest */
+    uint64_t value_of(uint32_t variant) const
+    {
+        return (first_value + variant - first_empty) & tag.mask();
+    }
+    /* the variant whose tag is value */
+    uint32_t variant_at(uint64_t value) const
+    {
+        const uint64_t number = (value - first_value) & tag.mask();
+        if (number < empty_count)
+            return first_empty + static_cast<uint32_t>(number);
+        return largest;
+    }
 };
 
 /* Trait<A, B> for a type: Self, then the trait's own arguments, as the first

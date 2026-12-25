@@ -410,14 +410,15 @@ void FunctionLowering::set_tag(Type *t, const Variant &v, Value address)
         return;
     const Layout &layout = program.layout_of(t);
     if (layout.is_tagless) {
-        if (v.index == layout.pointer_variant)
+        if (v.index == layout.largest)
             return;
-        const auto at = static_cast<int64_t>(layout.niche_offset);
-        const Value none =
-            b.integer(codegen::gen::scalar_type(layout.niche), 0);
-        store_scalar(layout.niche, b.offset(address, at), none);
-        if (layout.is_niche_wide)
-            store_scalar(layout.niche, b.offset(address, at + 8), none);
+        const auto at = static_cast<int64_t>(layout.tag.offset);
+        const Value value =
+            b.integer(codegen::gen::scalar_type(layout.tag.scalar),
+                      static_cast<int64_t>(layout.value_of(v.index)));
+        store_scalar(layout.tag.scalar, b.offset(address, at), value);
+        if (layout.tag.is_wide)
+            store_scalar(layout.tag.scalar, b.offset(address, at + 8), value);
         return;
     }
     Scalar tag = t->adt->tag;

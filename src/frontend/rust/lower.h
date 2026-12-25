@@ -174,6 +174,7 @@ class CrateLowering
     bool write_fields(Expression &e, Type *t, uint64_t at, StaticData &out);
     static void write_bytes(StaticData &out, uint64_t at, Bits bits,
                             uint64_t size);
+    void write_tag(StaticData &out, uint64_t at, Type *t, const Variant &v);
     void lower_main();
     void find_tests(OwnedArray<Function *> &out);
     void name_test(const Function &f, OwnedArray<char> &out) const;
