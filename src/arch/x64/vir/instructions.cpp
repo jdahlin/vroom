@@ -2087,6 +2087,10 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             x64_mov(e, R11, a);
         /* (last: nothing else is read from an argument's register now) */
         X64Arguments loaded(context->function, i->b, callms);
+        /* (a constant may be built in the temporary, which can be r11, the
+           callee's now; rax is no argument's, and al is set below) */
+        int temporary = context->general_temporary;
+        context->general_temporary = Rax;
         for (uint32_t k = 0; late && k < ng; k++) {
             uint8_t r = loaded.next().reg;
             if (k + 1 < VIR_REGISTER_CONSTRAINT_MAX ||
@@ -2099,6 +2103,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                 x64_vir_slot_access(context, true, r,
                                     context->allocation->slot[value]);
         }
+        context->general_temporary = temporary;
         if (callms &&
             VIR_SIGNATURE_IS_VARIADIC(context->function->extra[i->b])) {
             X64Arguments arguments(context->function, i->b, true);
