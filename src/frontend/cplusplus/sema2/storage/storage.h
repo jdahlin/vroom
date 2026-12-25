@@ -1191,14 +1191,12 @@ struct Storage {
            are satisfied by its arguments, once asked */
         Optional<Satisfaction> satisfied;
     };
-    struct FunctionRecord {
-        StoredType return_type;
+    /* what few functions have (one in ten of a large unit): a record of
+       its own, made when the first of these is set */
+    struct RareFunctionRecord {
         /* [dcl.spec.auto]/3: the declared one, with a placeholder, once
            return_type is deduced */
         Optional<StoredType> declared_return;
-        FunctionParameters parameters, definition_parameters;
-        Optional<ScopeIndex> parameter_scope;
-        Optional<StatementIndex> body;
         /* ... /4: explicit ( constant-expression ), value-dependent */
         Optional<ExpressionIndex> explicit_condition;
         /* [dcl.decl]/4: a templated function's trailing requires-clause;
@@ -1213,11 +1211,6 @@ struct Storage {
         /* [temp.inst]/1: of a friend definition of a class template, the
            specialization it was made with */
         Optional<DeclarationIndex> friend_of_instance;
-        /* [temp.spec]/4: the specialization it is, if one */
-        Optional<SpecializationIndex> specialization;
-        /* [temp.inst]/3: a member of a class template specialization: the
-           template's member it was instantiated from */
-        Optional<DeclarationIndex> instantiated_from;
         /* [abi:closure-types]: the last closure type written in it */
         Optional<ClosureIndex> last_closure;
         /* [class.inhctor.init]: the base class's constructor it is in a
@@ -1225,6 +1218,30 @@ struct Storage {
         Optional<DeclarationIndex> inherited_from;
         /* [ext:gnu_attributes]: what is asked of its symbol, if anything */
         Optional<SymbolAttributesIndex> symbol;
+        Optional<Satisfaction> satisfied;
+        /* the compiler-declared builtin it is: its row of builtin_table and
+           then x86_builtin_table, counted from 1 (0: none) */
+        uint16_t builtin = 0;
+        /* Function::header_instruction */
+        X86Operation header_instruction = X86Operation::None;
+        /* Function::library_builtin, of a declaration */
+        BuiltinId library_builtin = BuiltinId::None;
+        /* Function::is_replaceable_allocation (a byte: GCC 14 takes no
+           designated initializer of a record with an enumeration's
+           bit-field that has a default) */
+        ReplaceableAllocation replaceable_allocation =
+            ReplaceableAllocation::None;
+    };
+    struct FunctionRecord {
+        StoredType return_type;
+        FunctionParameters parameters, definition_parameters;
+        Optional<ScopeIndex> parameter_scope;
+        Optional<StatementIndex> body;
+        /* [temp.spec]/4: the specialization it is, if one */
+        Optional<SpecializationIndex> specialization;
+        /* [temp.inst]/3: a member of a class template specialization: the
+           template's member it was instantiated from */
+        Optional<DeclarationIndex> instantiated_from;
         bool main : 1 = false;
         bool inline_ : 1 = false;
         /* a member first declared inline after its class's definition */
@@ -1294,23 +1311,11 @@ struct Storage {
            a parameter of a template around it */
         bool friend_names_enclosing : 1 = false;
         ConstexprKind constexpr_kind{};
-        Optional<Satisfaction> satisfied;
         /* [temp.inst]/4: its definition, instantiated: a specialization's
            or a class template specialization's member's */
         Instantiation instantiation{};
         Explicitly explicitly{};
-        /* the compiler-declared builtin it is: its row of builtin_table and
-           then x86_builtin_table, counted from 1 (0: none) */
-        uint16_t builtin = 0;
-        /* Function::header_instruction */
-        X86Operation header_instruction = X86Operation::None;
-        /* Function::library_builtin, of a declaration */
-        BuiltinId library_builtin = BuiltinId::None;
-        /* Function::is_replaceable_allocation (a byte: GCC 14 takes no
-           designated initializer of a record with an enumeration's
-           bit-field that has a default) */
-        ReplaceableAllocation replaceable_allocation =
-            ReplaceableAllocation::None;
+        Optional<RareFunctionIndex> rare;
     };
     struct VariableRecord {
         StoredType type;
@@ -1410,6 +1415,7 @@ struct Storage {
     /* [stmt.label]/1: "Labels have their own name space" */
     unordered_map<IndexPair<ScopeIndex, Name>, LabelIndex> label_names;
     Table<FunctionRecordIndex, FunctionRecord> functions;
+    Table<RareFunctionIndex, RareFunctionRecord> rare_functions;
     Table<ParameterIndex, ParameterRecord> parameters;
     Table<VariableRecordIndex, VariableRecord> variables;
     /* [ext:microsoft_declspec]: a property: its type and its accessors'

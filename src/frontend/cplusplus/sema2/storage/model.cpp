@@ -1250,7 +1250,7 @@ const auto &DataMember::record() const
 
 Type Function::declared_return_type() const
 {
-    if (auto declared = record().declared_return)
+    if (auto declared = rare().declared_return)
         return Type::bound(*home, *declared);
     return return_type();
 }
@@ -1262,7 +1262,7 @@ bool Function::deduces_return() const
 
 bool Function::has_undeduced_return() const
 {
-    return !record().declared_return && return_type().has_placeholder();
+    return !rare().declared_return && return_type().has_placeholder();
 }
 
 /* `scope` is the function parameter scope of an instantiation's body (in
@@ -1484,7 +1484,7 @@ SymbolAttributes Declaration::symbol_attributes() const
     const DeclarationDetail &detail = home->declarations[slot].detail;
     Optional<SymbolAttributesIndex> asked;
     if (kind() == DeclarationKind::Function)
-        asked = home->functions[detail.function_record()].symbol;
+        asked = as_function()->rare().symbol;
     else if (kind() == DeclarationKind::Variable ||
              kind() == DeclarationKind::DataMember ||
              kind() == DeclarationKind::TypeAlias)
@@ -1548,7 +1548,7 @@ bool Function::is_nonnull() const
 
 Optional<Expression> Function::explicit_condition() const
 {
-    if (auto condition = record().explicit_condition)
+    if (auto condition = rare().explicit_condition)
         return Expression(*home, *condition);
     return none_value;
 }
@@ -1556,7 +1556,7 @@ Optional<Expression> Function::explicit_condition() const
 Optional<Expression> Function::trailing_requires_clause() const
 {
     Function declared = *this;
-    while (!declared.record().trailing_requires_clause) {
+    while (!declared.rare().trailing_requires_clause) {
         Optional<Function> from = declared.inherited_from();
         if (!from)
             if (auto member = declared.instantiated_from())
@@ -1565,7 +1565,7 @@ Optional<Expression> Function::trailing_requires_clause() const
             return none_value;
         declared = *from;
     }
-    return Expression(*home, *declared.record().trailing_requires_clause);
+    return Expression(*home, *declared.rare().trailing_requires_clause);
 }
 
 bool Function::is_inline_out_of_class() const
@@ -1610,7 +1610,7 @@ bool Function::is_pure() const
 
 uint32_t Function::vtable_slot() const
 {
-    return record().vtable_slot;
+    return rare().vtable_slot;
 }
 
 bool Function::is_final() const
@@ -1625,7 +1625,7 @@ bool Function::is_constructor() const
 
 Optional<Expression> Function::member_initializer(Declaration target) const
 {
-    const auto &stored = record();
+    const auto &stored = rare();
     if (stored.initialized.count == 0)
         return none_value;
     for (auto [variable, initializer] :
@@ -1640,7 +1640,7 @@ Optional<Expression> Function::member_initializer(Declaration target) const
 
 Optional<Expression> Function::direct_base_initializer(Declaration target) const
 {
-    const auto &stored = record();
+    const auto &stored = rare();
     Optional<Expression> found;
     if (stored.initialized.count == 0)
         return found;
@@ -1663,7 +1663,7 @@ Optional<Class> Function::class_of_instance() const
 
 Optional<Class> Function::friend_of_instance() const
 {
-    auto found = record().friend_of_instance;
+    auto found = rare().friend_of_instance;
     if (!found)
         return none_value;
     return Declaration(*home, *found).as_class();
@@ -1880,7 +1880,7 @@ bool Function::is_deleted() const
 
 Optional<Function> Function::inherited_from() const
 {
-    auto from = record().inherited_from;
+    auto from = rare().inherited_from;
     if (!from)
         return none_value;
     return Declaration(*home, *from).as_function();
@@ -1926,7 +1926,7 @@ bool Function::is_defaulted() const
 
 Optional<Name> Function::deleted_message() const
 {
-    return record().deleted_message;
+    return rare().deleted_message;
 }
 
 bool Function::is_virtual_written() const
@@ -1971,7 +1971,7 @@ bool Function::is_defaulted_later() const
 
 Optional<const BuiltinDescriptor &> Function::builtin_descriptor() const
 {
-    uint16_t row = record().builtin;
+    uint16_t row = rare().builtin;
     if (row == 0)
         return none_value;
     if (row > builtin_table.size())
@@ -1981,12 +1981,12 @@ Optional<const BuiltinDescriptor &> Function::builtin_descriptor() const
 
 bool Function::is_replaceable_allocation() const
 {
-    return record().replaceable_allocation != ReplaceableAllocation::None;
+    return rare().replaceable_allocation != ReplaceableAllocation::None;
 }
 
 bool Function::is_implicitly_declared_allocation() const
 {
-    return record().replaceable_allocation == ReplaceableAllocation::Implicit;
+    return rare().replaceable_allocation == ReplaceableAllocation::Implicit;
 }
 
 BuiltinId Function::library_builtin() const
@@ -1998,14 +1998,14 @@ BuiltinId Function::library_builtin() const
     }
     if (body())
         return BuiltinId::None;
-    return record().library_builtin;
+    return rare().library_builtin;
 }
 
 X86Operation Function::header_instruction() const
 {
     if (body())
         return X86Operation::None;
-    return record().header_instruction;
+    return rare().header_instruction;
 }
 
 BuiltinId Function::builtin() const
@@ -2809,14 +2809,12 @@ bool Function::initializes_member_of(Class c) const
 
 uint32_t Function::initializer_count() const
 {
-    return home->functions[home->declarations[slot].detail.function_record()]
-        .initialized.count;
+    return rare().initialized.count;
 }
 
 MemberInitializer Function::initializer(uint32_t i) const
 {
-    const Storage::FunctionRecord &record =
-        home->functions[home->declarations[slot].detail.function_record()];
+    const Storage::RareFunctionRecord &record = rare();
     check_element(i < record.initialized.count &&
                   i < record.initializers.count);
     return {
