@@ -1,7 +1,6 @@
 /* cxx-run-requires: os!=windows */
 /* [abi:class-types]: the sizes of classes with virtual bases in the Itanium
-   ABI.  (Microsoft's layout, with its vbptr and vtordisp, is not written:
-   TODO.md) */
+   ABI.  (Microsoft's: cxx/layout-ms/virtual-bases.cpp) */
 struct Stream {
     virtual ~Stream() {}
     int flags;

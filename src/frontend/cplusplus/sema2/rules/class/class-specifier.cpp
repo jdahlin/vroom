@@ -63,6 +63,42 @@ static Analysed<Class> class_named(Context &context, SyntaxElement key_at,
                                    SyntaxElement id, ClassKey key,
                                    bool definition);
 
+/* #pragma vtordisp's value where `at` is */
+ConstructionDisplacement ClassRules::displacement(SyntaxElement at)
+{
+    switch (context.layout_pragmas(at).displacement) {
+    case 0:
+        return ConstructionDisplacement::Never;
+    case 1:
+        return ConstructionDisplacement::Overridden;
+    case 2:
+        return ConstructionDisplacement::Always;
+    default:
+        return ConstructionDisplacement::Unsaid;
+    }
+}
+
+/* ... for a class or class template that may be declared before: in cl.exe a
+   later declaration's replaces 0, and 2 replaces the default */
+ConstructionDisplacement ClassRules::displacement(SyntaxElement at,
+                                                  Declaration declared)
+{
+    ConstructionDisplacement here = displacement(at);
+    ConstructionDisplacement before = declared.symbol_attributes().displacement;
+    if (declared.where() == context.location(at))
+        return here;
+    if (before == ConstructionDisplacement::Never) {
+        if (here == ConstructionDisplacement::Unsaid)
+            return ConstructionDisplacement::Default;
+        return here;
+    }
+    bool defaults = before == ConstructionDisplacement::Unsaid ||
+                    before == ConstructionDisplacement::Default;
+    if (defaults && here == ConstructionDisplacement::Always)
+        return here;
+    return before;
+}
+
 /* [class.pre]/2: in a class-head, "The optional attribute-specifier-seq
    appertains to the class", and so does GNU's after the class-specifier
    ([ext:gnu_attributes]): of what they ask, its alignment */
@@ -71,12 +107,13 @@ Checked ClassRules::class_attributes(syntax::ClassSpecifier written,
                                      Optional<Template> pattern_of,
                                      SyntaxElement among)
 {
-    uint8_t limit = context.alignment_limit(written);
-    if (limit == SourceReader::other_layout_pragma)
+    LayoutPragmas pragmas = context.layout_pragmas(written);
+    if (pragmas.unknown)
         return context.not_yet(written, "cpp.pragma",
                                "a class in a region of a layout pragma other "
                                "than #pragma pack");
-    effects.symbol.alignment_limit = limit;
+    effects.symbol.alignment_limit = pragmas.alignment_limit;
+    effects.symbol.displacement = displacement(written);
     SyntaxElement name = written.class_head().identifier();
     if (!name)
         name = written.class_head().class_head_name();
@@ -96,7 +133,7 @@ Checked ClassRules::class_attributes(syntax::ClassSpecifier written,
                 !same)
                 return same;
         if (Checked checked =
-                template_attributes(written, *pattern_of, true, effects);
+                template_attributes(written, name, *pattern_of, true, effects);
             !checked)
             return checked;
     }
@@ -181,8 +218,8 @@ void ClassRules::preferred_names(Template of, const AttributeEffects &effects)
    definition its alignment too, which the definition's must be
    ([dcl.align]/6: "every defining declaration of that entity shall specify
    an equivalent alignment") */
-Checked ClassRules::template_attributes(SyntaxElement at, Template of,
-                                        bool definition,
+Checked ClassRules::template_attributes(SyntaxElement at, SyntaxElement id,
+                                        Template of, bool definition,
                                         AttributeEffects &effects)
 {
     preferred_names(of, effects);
@@ -220,6 +257,10 @@ Checked ClassRules::template_attributes(SyntaxElement at, Template of,
         effects.symbol.alignment = 0;
         effects.symbol.dependent_alignment = none_value;
     }
+    asked.displacement = displacement(id, of);
+    effects.symbol.displacement = ConstructionDisplacement::Unsaid;
+    if (definition)
+        effects.symbol.displacement = asked.displacement;
     asked.no_specializations = effects.symbol.no_specializations;
     asked.no_specializations_message =
         effects.symbol.no_specializations_message;
@@ -247,40 +288,22 @@ Checked ClassRules::template_attributes(SyntaxElement at, Template of,
     return done;
 }
 
+void ClassRules::note_displacement(SyntaxElement id, Declaration declared)
+{
+    SymbolAttributes asked = declared.symbol_attributes();
+    asked.displacement = displacement(id, declared);
+    if (!(asked == declared.symbol_attributes()))
+        context.set_symbol_attributes(declared, asked);
+}
+
 /* what ClassLayout does not place yet: a virtual table pointer of a packed
-   class ([ext:gnu_attributes]), Microsoft's layout under #pragma pack */
+   class ([ext:gnu_attributes]) */
 Checked ClassRules::close_layout(Context &context, Class defined)
 {
-    /* (each part's errors are its own) */
-    Failures failed;
-    SymbolAttributes of_class = defined.symbol_attributes();
-    if (of_class.alignment_limit && defined.is_polymorphic() &&
-        context.microsoft_layout())
-        return context.not_yet(defined.where(), "cpp.pragma",
-                               "a polymorphic class under #pragma pack");
-    if (of_class.packed && defined.is_polymorphic())
+    if (defined.symbol_attributes().packed && defined.is_polymorphic() &&
+        !context.microsoft_layout())
         return context.not_yet(defined.where(), "ext:gnu_attributes",
                                "a packed polymorphic class");
-    /* (laid out as the Itanium ABI says, whose bit-fields are others) */
-    bool other_layout =
-        context.microsoft_layout() && defined.has_virtual_bases();
-    if (other_layout && defined.first_unnamed_bit_field())
-        return context.not_yet(defined.where(), "class.bit",
-                               "a bit-field of Microsoft's layout in a class "
-                               "with virtual bases");
-    for (Declaration d : defined.members()) {
-        auto member = d.as_data_member();
-        if (!member)
-            continue;
-        if (other_layout && member->bit_width()) {
-            failed.add(context.not_yet(member->where(), "class.bit",
-                                       "a bit-field of Microsoft's layout in "
-                                       "a class with virtual bases"));
-            continue;
-        }
-    }
-    if (failed)
-        return failed.failed();
     return flexible_array_members(context, defined);
 }
 
@@ -390,6 +413,8 @@ Analysed<Class> ClassRules::class_specifier(syntax::ClassSpecifier written,
     if (!pattern_of && defined->symbol_attributes().alignas_)
         if (Checked same = same_alignment(written, *defined, effects); !same)
             return same.failure();
+    if (!pattern_of)
+        effects.symbol.displacement = displacement(id, *defined);
     /* [temp.dep.type]/1: its members name the current instantiation */
     if (pattern_of)
         pattern_of->set_pattern(context, *defined);
@@ -559,7 +584,9 @@ ClassRules::member_class_definition(syntax::ClassSpecifier written,
         context.enclose_members(*declared, around);
     }
     EnteredScope in(context, around);
-    declared->add_symbol_attributes(context, effects.symbol);
+    SymbolAttributes asked = effects.symbol;
+    asked.displacement = displacement(id, *declared);
+    declared->add_symbol_attributes(context, asked);
     declared->add_pragma_visibility(context, context.location(id));
     return class_body(written, *declared);
 }
@@ -803,9 +830,11 @@ ClassRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
             return same.failure();
         if (!(effects.symbol == SymbolAttributes()))
             declared->add_symbol_attributes(context, effects.symbol);
-        if (!declared->is_defined())
+        if (!declared->is_defined()) {
+            note_displacement(written.identifier(), *declared);
             declared->add_pragma_visibility(
                 context, context.location(written.identifier()));
+        }
         return Type::of_class(*declared);
     }
     auto found = elaborated_class_found(written, *key);
@@ -826,6 +855,7 @@ ClassRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
                                 written.identifier(), *key, false);
     if (!declared)
         return declared.failure();
+    note_displacement(written.identifier(), *declared);
     return Type::of_class(*declared);
 }
 

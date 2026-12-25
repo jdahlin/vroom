@@ -201,6 +201,10 @@ struct BaseRecord {
     MemberAccess access{};
     /* [class.mi]/4: declared virtual */
     bool virtual_ = false;
+    /* BaseClass::construction_displacement */
+    bool construction_displacement = false;
+    /* of a class's first virtual base: Class::base_table_pointer */
+    uint32_t base_table_pointer = 0;
     /* [abi:class-types]: its offset in the derived class */
     uint64_t offset = 0;
 };
@@ -986,6 +990,7 @@ struct Storage {
         /* LaidOutClass's, of Microsoft's layout */
         bool ends_with_empty : 1 = false;
         bool leads_with_empty : 1 = false;
+        bool leading_table_pointer : 1 = false;
         /* Class::is_empty (before it is laid out), Class::is_structural */
         bool empty : 1 = false;
         bool structural : 1 = false;

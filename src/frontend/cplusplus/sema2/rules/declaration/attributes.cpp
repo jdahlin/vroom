@@ -124,6 +124,9 @@ constexpr auto rules = std::to_array<AttributeRule>({
     rule("no_unique_address", AttributeMeaning::NoUniqueAddress, standard,
          subject_bit(AttributeSubject::DataMember),
          "non-bit-field non-static data members", "dcl.attr.nouniqueaddr"),
+    rule("no_unique_address", AttributeMeaning::NoUniqueAddress,
+         scope_bit(Namespace::Msvc), subject_bit(AttributeSubject::DataMember),
+         "non-bit-field non-static data members", "dcl.attr.nouniqueaddr"),
     /* [dcl.attr.fallthrough]/1 (also clang's and GCC's), [dcl.attr.likelihood]/1:
        of statements (statements.h) */
     rule("fallthrough", AttributeMeaning::Fallthrough, standard | vendor,
@@ -336,8 +339,7 @@ constexpr auto rules = std::to_array<AttributeRule>({
          "ext:clang_musttail"),
     /* [impl.clang]: known from Visual Studio 2022 17.3 on, whose version only
        Windows' target has; ignored on another */
-    rule("constexpr", AttributeMeaning::MsConstexpr,
-         scope_bit(Namespace::Other),
+    rule("constexpr", AttributeMeaning::MsConstexpr, scope_bit(Namespace::Msvc),
          function | subject_bit(AttributeSubject::Statement),
          "functions and return statements", "dcl.attr.grammar"),
     /* What the code generator or a call's rules do */
@@ -1136,6 +1138,11 @@ Checked microsoft_attribute(Context &context, const syntax::SyntaxAttribute &a,
         token.names("process"))
         return done;
     /* of the Microsoft layout and its sections alone */
+    if (token.names("empty_bases") && context.microsoft_layout() && here &&
+        subject == AttributeSubject::Class) {
+        effects->symbol.empty_bases = true;
+        return done;
+    }
     bool layout = token.names("empty_bases") || token.names("layout_version") ||
                   token.names("code_seg");
     if (layout && !context.is_windows())
@@ -1338,7 +1345,7 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     /* [impl.clang]: "unknown attribute 'no_unique_address' ignored" with
        Microsoft's layout, whose own is msvc::no_unique_address */
     case AttributeMeaning::NoUniqueAddress:
-        if (context.is_windows())
+        if (context.microsoft_layout() == (r.scopes == standard))
             return done;
         if (taken)
             return effect(context, a, r, *effects);

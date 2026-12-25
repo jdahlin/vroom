@@ -281,6 +281,10 @@ void Class::record_layout(Context &context, const LaidOutClass &laid_out)
         static_cast<uint8_t>(std::countr_zero(laid_out.required_alignment));
     record.ends_with_empty = laid_out.ends_with_empty;
     record.leads_with_empty = laid_out.leads_with_empty;
+    record.leading_table_pointer = laid_out.leading_table_pointer;
+    if (has_virtual_bases())
+        context.storage.bases[record.first_virtual_base].base_table_pointer =
+            laid_out.base_table_pointer;
 }
 
 void Class::keep_tail_padding(Context &context)
@@ -337,6 +341,12 @@ void BaseClass::place(Context &context, uint64_t at) const
 {
     check_element(base.stored_in(context.storage));
     context.storage.bases[record].offset = at;
+}
+
+void BaseClass::displace_construction(Context &context) const
+{
+    check_element(base.stored_in(context.storage));
+    context.storage.bases[record].construction_displacement = true;
 }
 
 void DataMember::place(Context &context, uint64_t at)

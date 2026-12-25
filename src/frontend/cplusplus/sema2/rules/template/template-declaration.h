@@ -161,6 +161,9 @@ class TemplateDeclarationRules
         syntax::ElaboratedClassSpecifier written, SimpleTemplateId id,
         const ScratchFrame<TemplateParameter> &parameters,
         const TemplateConstraints &constraints);
+    void declare_partial(Template of, SimpleTemplateId id,
+                         const ScratchFrame<TemplateParameter> &parameters,
+                         const TemplateConstraints &constraints);
     void templated_function_definition(
         syntax::FunctionDefinition written,
         const ScratchFrame<TemplateParameter> &parameters,

@@ -130,10 +130,8 @@ class SourceReader
     }
     Location location(SyntaxElement written) const;
     Location location(SyntaxRef written) const;
-    /* [cpp.pragma]: the N of the #pragma pack(N) `written` begins under
-       (0: none; other_layout_pragma: another layout pragma) */
-    static constexpr uint8_t other_layout_pragma = 255;
-    uint8_t alignment_limit(SyntaxRef written) const;
+    /* [cpp.pragma]: those `written` begins under */
+    LayoutPragmas layout_pragmas(SyntaxElement written) const;
     /* a literal at `at` with a base prefix: 0xff, 0377 or 0b1 */
     bool writes_bits(Location at) const;
     /* [ext:clang_pragma_attribute]: the target("...") features of the
@@ -185,7 +183,14 @@ class SourceReader
        allow, and
        its attribute-namespace: none, gnu (also GNU's __attribute__),
        clang (also _Clang), or another */
-    enum class AttributeNamespace : uint8_t { None, Gnu, Clang, Gsl, Other };
+    enum class AttributeNamespace : uint8_t {
+        None,
+        Gnu,
+        Clang,
+        Gsl,
+        Msvc,
+        Other
+    };
     struct AttributeToken {
         std::array<char, 64> identifier{};
         size_t length = 0;

@@ -174,8 +174,10 @@ Location SourceReader::location(SyntaxElement written) const
     return Location(written.first_token());
 }
 
-uint8_t SourceReader::alignment_limit(SyntaxRef written) const
+LayoutPragmas SourceReader::layout_pragmas(SyntaxElement written) const
 {
+    if (written.is_token())
+        return tokens.layout_pragma_at(written.token());
     return tokens.layout_pragma_at(written.first_token());
 }
 
@@ -328,6 +330,8 @@ SourceReader::attribute_token(const syntax::SyntaxAttribute &a)
         made.scope = AttributeNamespace::Clang;
     if (scope.names("gsl"))
         made.scope = AttributeNamespace::Gsl;
+    if (scope.names("msvc"))
+        made.scope = AttributeNamespace::Msvc;
     return made;
 }
 

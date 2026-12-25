@@ -10,7 +10,7 @@ require clang or LLVM at runtime.
 
 **State (2026-12-25): C++ on sema2 makes code for Windows, without virtual tables and exceptions.**  Microsoft's names
 (`sema2/lower/microsoft-*.cpp`, SPEC-msvc-mangling.md), member functions' class results, constructors' and destructors'
-symbols and results, and array cookies are made and tested; what needs a virtual table, RTTI, a virtual base, a
+symbols and results, and array cookies are made and tested; what needs a virtual table, RTTI, an object with a virtual base, a
 landing pad or a dynamic `thread_local` is refused (`src/test/cxx/target/msvc-refused.cpp`).  Those were written on the first
 C++ analysis, which is deleted; with it a self-hosted `v++` was made (last at commit `289b103f21`, with its tests).
 What is left is in TODO.md, R24-167.

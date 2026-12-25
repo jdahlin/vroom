@@ -29,8 +29,12 @@ class ClassRules
                                            AttributeEffects &effects,
                                            Optional<Template> pattern_of,
                                            SyntaxElement among);
-    Checked template_attributes(SyntaxElement at, Template of, bool definition,
-                                AttributeEffects &effects);
+    /* (`id` its name there) */
+    Checked template_attributes(SyntaxElement at, SyntaxElement id, Template of,
+                                bool definition, AttributeEffects &effects);
+    /* #pragma vtordisp's effect on a class or class template that the
+       declaration of the name `id` does not define */
+    void note_displacement(SyntaxElement id, Declaration declared);
     /* the class an elaborated-type-specifier names or declares
        (`declaration_alone`: the whole declaration, no declarator) */
     Analysed<Type> elaborated_class(syntax::ElaboratedClassSpecifier written,
@@ -42,6 +46,9 @@ class ClassRules
     Analysed<Type> base_class_type(const syntax::BaseSpecifierParts &parts);
 
   private:
+    ConstructionDisplacement displacement(SyntaxElement at);
+    ConstructionDisplacement displacement(SyntaxElement at,
+                                          Declaration declared);
     static Checked flexible_array_members(Context &context, Class defined);
     static void members_named_as_class(Context &context, Class defined);
     /* [class.nest]/3: `class X::Y { ... }` */

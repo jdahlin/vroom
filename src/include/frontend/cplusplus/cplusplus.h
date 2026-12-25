@@ -1017,6 +1017,18 @@ class WaitingSymbolPragmas
     OwnedArray<uint8_t> marked;
 };
 
+/* the pragmas that change the layout of the classes defined under them */
+struct LayoutPragmas {
+    /* #pragma pack's value (1, 2, 4, 8, 16), 0 none */
+    uint8_t alignment_limit = 0;
+    /* #pragma vtordisp's: 0, 1 or 2; 3, none, does what 1 does */
+    uint8_t displacement = 3;
+    /* one that analysis has no rules for: ms_struct on, options align */
+    bool unknown = false;
+    friend bool operator==(const LayoutPragmas &,
+                           const LayoutPragmas &) = default;
+};
+
 /*
  * [lex.separate]/1: "A source file together with all the headers and source
  * files included via the preprocessing directive #include, less any source
@@ -1115,14 +1127,14 @@ class SourceFiles
     bool floating_point_pragma_seen = false;
     /* what float_control(push) saved */
     OwnedArray<FloatingRoundingMode> floating_point_pragma_stack;
-    /* a pragma that changes the layout of classes is in effect here:
-       #pragma pack's value, or 255 (ms_struct on, options align, another
-       packing), for which analysis has no rules.  The preprocessor keeps the
-       state (layout_pragma_directive); the token stream records where it
-       changes. */
-    uint8_t layout_pragma = 0; /* 255: other than a pack value */
+    /* the pragmas in effect here that change the layout of classes.  The
+       preprocessor keeps the state (layout_pragma_directive); the token
+       stream records where it changes. */
+    LayoutPragmas layout_pragma;
     /* #pragma pack's value (1, 2, 4, 8, 16), 0 none, 255 another */
     uint8_t pack_pragma = 0;
+    /* what #pragma vtordisp(push, N) put away */
+    OwnedArray<uint8_t> displacement_stack;
     bool ms_struct_pragma = false;
     bool other_layout_pragma = false;
     OwnedArray<uint8_t> pack_stack;
