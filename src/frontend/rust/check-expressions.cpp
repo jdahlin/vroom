@@ -666,6 +666,11 @@ Type *Checker::check_cast(Expression *e, Type *wanted)
         value->kind == Expression::Kind::MethodCall ||
         value->kind == Expression::Kind::Cast)
         expected = nullptr;
+    /* (nor of what the branches of one give) */
+    if (value->kind == Expression::Kind::If ||
+        value->kind == Expression::Kind::Match ||
+        value->kind == Expression::Kind::Loop)
+        expected = nullptr;
     Type *from = TypeTable::known(check(e->left, expected));
     /* (a number's type is not decided by what it is cast to) */
     if (!from->is(Type::Kind::Unknown) && !from->is_number())
