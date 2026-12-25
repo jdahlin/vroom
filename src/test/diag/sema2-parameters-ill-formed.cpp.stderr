@@ -1,6 +1,19 @@
 sema2-parameters-ill-formed.cpp:4:12: error: a parameter of type void [dcl.fct]
+    4 | int a(void x);              /* /4: a named void parameter */
+      |            ^
 sema2-parameters-ill-formed.cpp:5:16: error: a parameter of type void [dcl.fct]
+    5 | int b(int, void);           /* /4: void beside another */
+      |                ^
 sema2-parameters-ill-formed.cpp:6:18: error: two parameters of one name [basic.scope.declarative]
+    6 | int c(int p, int p);        /* two parameters of one name */
+      |                  ^
 sema2-parameters-ill-formed.cpp:8:6: error: functions that differ only in their return type cannot be overloaded [over.load]
+    8 | long d(int);                /* [over.load]/2.1 */
+      |      ^
 sema2-parameters-ill-formed.cpp:10:9: error: a parameter of an incomplete type [dcl.fct.def.general]
+   10 | int e(S s)                  /* [dcl.fct.def.general]/2 */
+      |         ^
 sema2-parameters-ill-formed.cpp:16:9: error: a member declared twice [class.mem]
+   16 |     int m(int);             /* [class.mem]/5 */
+      |         ^
+6 errors generated.

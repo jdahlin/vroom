@@ -195,7 +195,7 @@ static Equivalence equivalent_positions(const Context &context,
     if (context.equivalent_depths && a.depth == context.equivalent_depths->a &&
         b.depth == context.equivalent_depths->b)
         b.depth = a.depth;
-    if (context.equivalent_by_index && !a.pack && !b.pack)
+    if (context.equivalent_by_index && a.pack == b.pack)
         b.depth = a.depth;
     return same_if(a == b);
 }

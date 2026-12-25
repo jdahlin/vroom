@@ -467,7 +467,7 @@ bool AllocationRules::array_cookie(Type element)
 bool AllocationRules::new_extended(Type type) const
 {
     auto layout = context.layout(type);
-    return layout && layout->alignment > 16;
+    return context.aligned_new() && layout && layout->alignment > 16;
 }
 
 } // namespace cplusplus::sema2

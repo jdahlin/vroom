@@ -345,6 +345,12 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
             print(e.operand());
             out.append(")");
             return;
+        case WrittenCast::Braced:
+            context.append_type(out, e.type());
+            out.append("{");
+            print(e.operand());
+            out.append("}");
+            return;
         case WrittenCast::Notation:
         case WrittenCast::Dynamic:
         case WrittenCast::Implicit:

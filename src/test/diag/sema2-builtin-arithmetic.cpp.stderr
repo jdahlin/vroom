@@ -1,4 +1,13 @@
 sema2-builtin-arithmetic.cpp:3:29: error: argument 1 of __builtin_popcountg has the type 'int': it shall be an unsigned integer [expr.call]
+    3 | int signed_(int i) { return __builtin_popcountg(i); }
+      |                             ^
 sema2-builtin-arithmetic.cpp:4:57: error: argument 3 of __builtin_mul_overflow has the type 'const int *': it shall be a pointer to a non-const integer [expr.call]
+    4 | bool constant(int i, unsigned u, const int *p) { return __builtin_mul_overflow(i, u, p); }
+      |                                                         ^
 sema2-builtin-arithmetic.cpp:5:49: error: argument 1 of __builtin_mul_overflow has the type 'double': it shall be an integer [expr.call]
+    5 | bool floating(unsigned u, unsigned *p) { return __builtin_mul_overflow(1.0, u, p); }
+      |                                                 ^
 sema2-builtin-arithmetic.cpp:6:38: error: argument 3 of __builtin_mul_overflow has the type 'const int[1]': it shall be a pointer to a non-const integer [expr.call]
+    6 | bool f(const int (&out)[1]) { return __builtin_mul_overflow(2, 3, out); }
+      |                                      ^
+4 errors generated.

@@ -37,11 +37,12 @@ class LocalClassRules
     Checked static_data_member(Location at, Name name, Class of,
                                const char *key);
 
+    bool outside_default_argument(Variable variable) const;
+
   private:
     /* whether `variable` is one of a function around the innermost class
        of the current scope */
     bool encloses(Variable variable) const;
-    bool outside_default_argument(Variable variable) const;
     Failed odr_used(Location at, Variable variable);
     Failed variable_used(Location at, Variable variable);
     Context &context;

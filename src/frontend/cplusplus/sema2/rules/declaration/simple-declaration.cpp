@@ -43,8 +43,6 @@ static Analysed<Expression> initial_value(InitializationRules &initialization,
                                           Optional<Expression> analysed,
                                           SyntaxElement initializer);
 static bool is_memcpy(Context &context, Function declared);
-static Failed using_conflict(Context &context, SyntaxElement id,
-                             LookupEntry using_);
 
 /* the first run-time bound of the variably sized `type` */
 static Expression bound_of(Context &context, Type type)
@@ -855,6 +853,12 @@ Checked DeclarationRules::noreturn_declared(const DeclaratorMeaning &meaning,
     /* ([impl.clang]: the first declaration's alone) */
     if (!first)
         asked.no_specializations = false;
+    /* [impl.clang]: written at a definition outside the class template
+       alone, a member function's instances do not have it */
+    if (auto owner = function.member_of();
+        owner && owner->is_pattern() && function.is_declared_outside() &&
+        function.scope().kind() == ScopeKind::Class)
+        asked = asked.without_visibility();
     if (Checked same = same_abi_tag(context, function, asked,
                                     context.location(meaning.id));
         !same)
@@ -888,6 +892,8 @@ DeclarationRules::function_declaration(const DeclaratorMeaning &meaning,
                                        const DeclSpecifiers &specifiers)
 {
     auto declared = function_entity(meaning, returns, specifiers);
+    if (declared && declared->member_of())
+        Function(*declared).mark_declared_outside(context);
     if (!declared || !specifiers.inline_)
         return declared;
     /* [dcl.inline]/5: "If a definition of a function or variable is
@@ -1023,7 +1029,7 @@ DeclarationRules::same_function(const WrittenFunction &written,
         bool c_function = function && context.c_linkage() &&
                           function->has_c_language_linkage();
         if (!c_function && !previous.as_class() && !previous.as_enumeration())
-            return using_conflict(context, id, entry);
+            return using_conflict(context, context.location(id), entry);
     }
     /* [basic.scope.declarative]/4: declarations of one name in one
        declarative region "shall all refer to the same entity, or all
@@ -1108,8 +1114,9 @@ Checked DeclarationRules::redeclared_function(const WrittenFunction &written,
        function type"; [basic.link]/11: "the types specified by all
        declarations referring to a given variable or function shall be
        identical" */
-    if (Checked same =
-            same_exception_specification(id, earlier, written.parameters);
+    if (Checked same = same_exception_specification(
+            id, earlier, written.parameters,
+            written.meaning.effects.symbol.nothrow);
         !same)
         return same;
     /* [ext:gnu_attributes]: a later declaration may leave the calling
@@ -1177,8 +1184,9 @@ Checked DeclarationRules::revealed_friend(const WrittenFunction &written,
         return context.ill_formed(id, "dcl.stc",
                                   "a static declaration after a "
                                   "non-static one");
-    if (Checked same =
-            same_exception_specification(id, hidden, written.parameters);
+    if (Checked same = same_exception_specification(
+            id, hidden, written.parameters,
+            written.meaning.effects.symbol.nothrow);
         !same)
         return same;
     if (Checked merged = merge_default_arguments(context, hidden,
@@ -1197,12 +1205,19 @@ DeclarationRules::first_declared_function(const WrittenFunction &written,
                                           bool is_main)
 {
     SyntaxElement id = written.meaning.id;
+    if (!written.static_)
+        if (Checked checked =
+                LinkageRules(context).c_conflict(id, written.name, true);
+            !checked)
+            return checked.failure();
     Function declared = context.declare_function(
         context.location(id), written.name, written.returns,
         written.meaning.parameters, is_main, written.specifiers.constexpr_.kind,
         written.static_);
-    if (!written.static_)
+    if (!written.static_) {
         LinkageRules(context).declared(declared);
+        LinkageRules(context).c_declared(declared);
+    }
     AllocationRules(context).recognize(declared);
     if (context.c_linkage()) {
         size_t length = 0;
@@ -1389,8 +1404,7 @@ Checked add_default_arguments(Context &context, Function function,
 
 /* [namespace.udecl]/14: a declaration of a name a using-declaration
    introduced in its scope, of another entity (clang's words) */
-static Failed using_conflict(Context &context, SyntaxElement id,
-                             LookupEntry using_)
+Failed using_conflict(Context &context, Location id, LookupEntry using_)
 {
     Failed failed = context.ill_formed(
         id, "namespace.udecl",
@@ -1401,9 +1415,26 @@ static Failed using_conflict(Context &context, SyntaxElement id,
     return failed;
 }
 
+Checked type_after_using(Context &context, SyntaxElement id, Name name)
+{
+    auto introduced = context.scope().introduction(name);
+    if (!introduced || introduced->kind() != DeclarationKind::Using)
+        return done;
+    LookupEntry using_(*introduced);
+    Declaration target = using_.target();
+    auto of = target.as_template();
+    if ((!target.as_class() && !target.as_enumeration() &&
+         !(of && of->templated() == DeclarationKind::Class)) ||
+        target.scope() == context.scope())
+        return done;
+    /* [namespace.udecl]/15: the derived class's member hides the base's */
+    return using_conflict(context, context.location(id), using_);
+}
+
 Checked DeclarationRules::same_exception_specification(SyntaxElement id,
                                                        Function earlier,
-                                                       ParameterList later)
+                                                       ParameterList later,
+                                                       bool nothrow)
 {
     TemplateRules templates(context);
     /* (a friend's, which waits for the class it is in) */
@@ -1423,17 +1454,31 @@ Checked DeclarationRules::same_exception_specification(SyntaxElement id,
     bool later_known = later.exception_state() == ExceptionState::Known;
     if (known && later_known) {
         /* [impl.clang]: <mm_malloc.h> declares glibc's posix_memalign again
-           without its noexcept: a function of C a system header declared
-           keeps its specification */
+           without its noexcept: a function of C a system header declared, or
+           a builtin, keeps its specification */
         if (first.non_throwing() && !later.non_throwing() &&
             Declaration(earlier).has_c_language_linkage() &&
-            context.in_system_header(earlier.where()))
+            (context.in_system_header(earlier.where()) ||
+             is_library_function(context, earlier.name())))
             return done;
         /* (a defaulted one's is what it calls: [except.spec]/8) */
         bool non_throwing = first.non_throwing();
         if (earlier.is_defaulted())
             non_throwing = sema2::non_throwing(earlier);
-        if (non_throwing != later.non_throwing())
+        /* ([ext:gnu_attributes]: the attribute says it as noexcept does, and
+           a later declaration may leave it out) */
+        if (!later.non_throwing() && !nothrow &&
+            earlier.symbol_attributes().nothrow && !non_throwing) {
+            context.extension_warning(context.location(id),
+                                      "missing-exception-spec",
+                                      "'{}' is missing exception specification "
+                                      "'__attribute__((nothrow))'",
+                                      Declaration(earlier));
+            context.note(earlier.where(), "previous declaration is here");
+            return done;
+        }
+        non_throwing = non_throwing || earlier.symbol_attributes().nothrow;
+        if (non_throwing != (later.non_throwing() || nothrow))
             return exception_specification_mismatch(context, id, earlier);
         return done;
     }
@@ -1471,7 +1516,7 @@ static Failed exception_specification_mismatch(Context &context,
         failed = context.ill_formed(
             id, "except.spec",
             "'{}' is missing exception specification 'noexcept'",
-            earlier.name());
+            Declaration(earlier));
     else
         failed = context.ill_formed(id, "except.spec",
                                     "exception specification in declaration "
@@ -1566,9 +1611,8 @@ static Failed redefinition(Context &context, SyntaxElement id,
 
 /* [dcl.stc]/1: "If thread_local appears in any declaration of a variable it
    shall be present in all declarations of that entity" (clang's words) */
-static Checked thread_redeclared(Context &context,
-                                 const DeclSpecifiers &specifiers,
-                                 SyntaxElement id, Variable earlier)
+Checked DeclarationRules::thread_redeclared(const DeclSpecifiers &specifiers,
+                                            SyntaxElement id, Variable earlier)
 {
     Name name = context.name(id);
     if (earlier.is_thread_local() && !specifiers.thread_)
@@ -1675,7 +1719,9 @@ DeclarationRules::variable_defined(SyntaxElement id, Type type,
         initialized_variable(object, type, *declared, deduced.initial);
     /* [abi:closure-types]: "the initializers of inline or templated
        variables" */
-    if (initialized && declared->is_inline())
+    bool constexpr_member =
+        declared->is_constexpr() && context.scope().kind() == ScopeKind::Class;
+    if (initialized && (declared->is_inline() || constexpr_member))
         context.closures_written_in(closures, *declared, 0);
     if (!initialized)
         return initialized.failure();
@@ -1880,7 +1926,9 @@ Checked DeclarationRules::object_type(const ObjectDeclaration &object,
     bool bound_to_come = object.initializer &&
                          type.is_array_of_unknown_bound() &&
                          type.element_type().is_complete();
-    if (object.defines && !type.is_complete() &&
+    /* ([impl.clang]: of void in a declaration too, which no definition can
+       complete) */
+    if ((object.defines || type.is_void()) && !type.is_complete() &&
         !type.is_instantiation_dependent() && !bound_to_come)
         return incomplete_variable(id, type);
     /* [basic.types]/8: void is no object type, of a declaration either */
@@ -1979,7 +2027,8 @@ DeclarationRules::earlier_variable(const ObjectDeclaration &object)
         !LookupEntry(*introduced).target().as_data_member()) {
         if (object.block && LookupEntry(*introduced).is_block_declaration())
             return redefinition(context, id, introduced->where());
-        return using_conflict(context, id, LookupEntry(*introduced));
+        return using_conflict(context, context.location(id),
+                              LookupEntry(*introduced));
     }
     /* [basic.link]/6: a variable a block-scope declaration first
        declared: this declaration introduces its name */
@@ -2027,8 +2076,7 @@ DeclarationRules::redeclared_variable(const ObjectDeclaration &object,
             context, object.specifiers.constinit_, id, earlier, object.defines);
         !checked)
         return checked.failure();
-    if (Checked checked =
-            thread_redeclared(context, object.specifiers, id, earlier);
+    if (Checked checked = thread_redeclared(object.specifiers, id, earlier);
         !checked)
         return checked.failure();
     auto again = variable_redeclaration(id, earlier, type,
@@ -2077,7 +2125,14 @@ DeclarationRules::first_declared(const ObjectDeclaration &object, Type type)
     bool const_internal = type.is_const() && !type.is_volatile() &&
                           !object.extern_ && !object.inline_ &&
                           context.const_is_internal();
-    return context.declare_variable(
+    bool shared = !object.block && !object.class_member && !object.static_ &&
+                  !const_internal;
+    if (shared)
+        if (Checked checked =
+                LinkageRules(context).c_conflict(object.id, object.name, false);
+            !checked)
+            return checked.failure();
+    Variable made = context.declare_variable(
         context.location(object.id), object.name, type,
         {.duration = duration,
          .constexpr_ = object.is_constexpr(),
@@ -2087,6 +2142,9 @@ DeclarationRules::first_declared(const ObjectDeclaration &object, Type type)
          .inline_ = object.inline_,
          .constinit_ = static_cast<bool>(specifiers.constinit_),
          .thread_ = specifiers.thread_storage()});
+    if (shared)
+        LinkageRules(context).c_declared(made);
+    return made;
 }
 
 /* [dcl.constexpr]/10, [dcl.constinit]/2: `value` is as constant as the

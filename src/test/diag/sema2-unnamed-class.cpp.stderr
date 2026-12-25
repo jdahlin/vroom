@@ -1,2 +1,7 @@
 sema2-unnamed-class.cpp:5:11: error: no member named 'b' in '(unnamed struct at sema2-unnamed-class.cpp:4:1)' [expr.ref]
+    5 | int x = s.b;
+      |           ^
 sema2-unnamed-class.cpp:7:13: error: no member named 'd' in 'T' [expr.ref]
+    7 | int y = T().d;
+      |             ^
+2 errors generated.

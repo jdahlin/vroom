@@ -1,16 +1,49 @@
 sema2-constraint-explained-by-assignment.cpp:16:15: error: static assertion failed due to requirement 'true && false' [dcl.pre]
+   16 | static_assert(Either<int> && false);
+      |               ^
 sema2-constraint-explained-by-assignment.cpp:17:15: error: static assertion failed due to requirement 'true && false' [dcl.pre]
+   17 | static_assert(Either<int> && false);
+      |               ^
 sema2-constraint-explained-by-assignment.cpp:18:15: error: static assertion failed due to requirement 'true && false' [dcl.pre]
+   18 | static_assert(Other<int> && false);
+      |               ^
 sema2-constraint-explained-by-assignment.cpp:19:15: error: static assertion failed due to requirement '!false && false' [dcl.pre]
+   19 | static_assert(!Assign<int> && false);
+      |               ^
 sema2-constraint-explained-by-assignment.cpp:20:15: error: static assertion failed due to requirement '(false || true) && false' [dcl.pre]
+   20 | static_assert((Assign<int> || true) && false);
+      |               ^
 sema2-constraint-explained-by-assignment.cpp:21:15: error: static assertion failed due to requirement 'false || false' [dcl.pre]
+   21 | static_assert(Assign<int> || false);
+      |               ^
 sema2-constraint-explained-by-assignment.cpp:22:15: error: static assertion failed due to requirement 'false && false' [dcl.pre]
+   22 | static_assert(No<int> && Assign<int>);
+      |               ^
 sema2-constraint-explained-by-assignment.cpp:28:1: error: constraints not satisfied for class template 'Q' [with T = int] [temp.names]
+   28 | Q<int> q;
+      | ^
 sema2-constraint-explained-by-assignment.cpp:38:5: error: no matching function for call to 'f' [over.match.viable]
+   38 |     f(1);
+      |     ^
 sema2-constraint-explained-by-assignment.cpp:39:5: error: no matching function for call to 'g' [over.match.viable]
+   39 |     g(1);
+      |     ^
 sema2-constraint-explained-by-assignment.cpp:43:15: error: static assertion failed due to requirement 'true && false' [dcl.pre]
+   43 | static_assert(true && Assign<int>);
+      |               ^
 sema2-constraint-explained-by-assignment.cpp:7:18: error: expression is not assignable [expr.ass]
+    7 | concept Assign = __is_assignable(T, T);
+      |                  ^
 sema2-constraint-explained-by-assignment.cpp:44:15: error: static assertion failed due to requirement 'false && false' [dcl.pre]
+   44 | static_assert(Assign<int> && No<int>);
+      |               ^
 sema2-constraint-explained-by-assignment.cpp:7:18: error: expression is not assignable [expr.ass]
+    7 | concept Assign = __is_assignable(T, T);
+      |                  ^
 sema2-constraint-explained-by-assignment.cpp:50:5: error: no matching function for call to 'h' [over.match.viable]
+   50 |     h(1);
+      |     ^
 sema2-constraint-explained-by-assignment.cpp:7:18: error: expression is not assignable [expr.ass]
+    7 | concept Assign = __is_assignable(T, T);
+      |                  ^
+16 errors generated.

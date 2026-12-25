@@ -1,16 +1,45 @@
 sema2-address-of-immediate-function.cpp:8:43: error: cannot take address of consteval function 'one' outside of an immediate invocation [expr.prim.id]
+    8 | int rt(int (*f)()); int bad() { return rt(one); }
+      |                                           ^
 sema2-address-of-immediate-function.cpp:11:26: error: call to consteval function 'apply' is not a constant expression [expr.const]
+   11 | int bad2(int n) { return apply(one, n); }
+      |              -           ^          - function parameter 'n' with unknown value cannot be used in a constant expression
+      |              |
+      |              declared here
 sema2-address-of-immediate-function.cpp:11:37: note: function parameter 'n' with unknown value cannot be used in a constant expression
 sema2-address-of-immediate-function.cpp:11:14: note: declared here
 sema2-address-of-immediate-function.cpp:13:10: error: call to consteval function 'give' is not a constant expression [expr.const]
+   13 | auto g = give(one);
+      |          ^ pointer to a consteval declaration is not a constant expression
 sema2-address-of-immediate-function.cpp:13:10: note: pointer to a consteval declaration is not a constant expression
 sema2-address-of-immediate-function.cpp:14:27: error: cannot take address of consteval function 'one' outside of an immediate invocation [expr.prim.id]
+   14 | void loc() { int (*q)() = one; auto k = one; static_assert(ap(one) == 1); }
+      |                           ^
 sema2-address-of-immediate-function.cpp:14:41: error: cannot take address of consteval function 'one' outside of an immediate invocation [expr.prim.id]
+   14 | void loc() { int (*q)() = one; auto k = one; static_assert(ap(one) == 1); }
+      |                                         ^
 sema2-address-of-immediate-function.cpp:15:44: error: cannot take address of consteval function 'one' outside of an immediate invocation [expr.prim.id]
+   15 | template <class T> void t() { int (*q)() = one; int m = ap(one); }
+      |                                            ^
 sema2-address-of-immediate-function.cpp:15:60: error: cannot take address of consteval function 'one' outside of an immediate invocation [expr.prim.id]
+   15 | template <class T> void t() { int (*q)() = one; int m = ap(one); }
+      |                                                            ^
 sema2-address-of-immediate-function.cpp:15:44: error: cannot take address of consteval function 'one' outside of an immediate invocation [expr.prim.id]
+   15 | template <class T> void t() { int (*q)() = one; int m = ap(one); }
+      |                                            ^
 sema2-address-of-immediate-function.cpp:15:60: error: cannot take address of consteval function 'one' outside of an immediate invocation [expr.prim.id]
+   15 | template <class T> void t() { int (*q)() = one; int m = ap(one); }
+      |                                                            ^
+   16 | template void t<int>();
+      |               - in instantiation of function template specialization 't' requested here
 sema2-address-of-immediate-function.cpp:16:15: note: in instantiation of function template specialization 't' requested here
 sema2-address-of-immediate-function.cpp:6:14: error: cannot take address of consteval function 'one' outside of an immediate invocation [expr.prim.id]
+    6 | int (*p)() = one;
+      |              ^
 sema2-address-of-immediate-function.cpp:7:13: error: cannot take address of consteval function 'one' outside of an immediate invocation [expr.prim.id]
+    7 | int nc = ap(one);
+      |             ^
 sema2-address-of-immediate-function.cpp:9:14: error: cannot take address of consteval function 'one' outside of an immediate invocation [expr.prim.id]
+    9 | int (&r)() = one;
+      |              ^
+12 errors generated.

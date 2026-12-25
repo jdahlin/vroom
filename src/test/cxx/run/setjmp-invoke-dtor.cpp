@@ -1,6 +1,4 @@
 //% flags -fexceptions
-/* cxx-run-symbols-differ: vcc names its LSDA and personality reference with
-   local labels, clang with GCC_except_table and DW.ref symbols */
 // A -fexceptions program links glibc, whose setjmp stores the signal mask
 // past the first 22 words of the buffer: with src/test/rt's 22-word jmp_buf
 // that wrote `destroyed`, placed after env, and Guard looked destroyed twice.

@@ -1,4 +1,4 @@
-cxx_vector_void_cast.cpp:11:9: error: a static_cast between ext vector types of different types is not allowed ([ext.clang])
+cxx_vector_void_cast.cpp:11:9: error: static_cast from 'long long __attribute__((ext_vector_type(2)))' to 'char __attribute__((ext_vector_type(16)))' is not allowed [expr.static.cast]
    11 |   (void)static_cast<c16e>(e);
       |         ^
 1 error generated.

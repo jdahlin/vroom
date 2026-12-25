@@ -1,4 +1,11 @@
-cxx-defaulted-equality-reference-member.cpp:9:34: error: a program that refers to a deleted function, other than to declare it, is ill-formed ([dcl.fct.def.delete])
+cxx-defaulted-equality-reference-member.cpp:7:10: warning: explicitly defaulted equality comparison operator is implicitly deleted [-Wdefaulted-function-deleted]
+    7 |     bool operator==(const R &) const = default;
+      |          ^
+cxx-defaulted-equality-reference-member.cpp:9:34: error: object of type 'R' cannot be compared because its 'operator==' is implicitly deleted [class.compare.default]
+    7 |     bool operator==(const R &) const = default;
+      |          - explicitly defaulted function was implicitly deleted here
+    8 | };
     9 | bool same(const R &a) { return a == a; }
       |                                  ^
-1 error generated.
+cxx-defaulted-equality-reference-member.cpp:7:10: note: explicitly defaulted function was implicitly deleted here
+1 warning and 1 error generated.

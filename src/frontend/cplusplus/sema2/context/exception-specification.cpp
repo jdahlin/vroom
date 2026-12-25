@@ -331,6 +331,10 @@ OperandEffects Effects::operand_effects(Expression e)
     case ExpressionKind::Materialize:
         return temporary_effects(e.operand());
     case ExpressionKind::LvalueToRvalue:
+        found = operand_effects(e.operand());
+        /* ([intro.execution]/7: reading a volatile glvalue is a side effect) */
+        found.calls = found.calls || e.operand().type().is_volatile();
+        return found;
     case ExpressionKind::AddressOf:
     case ExpressionKind::Indirection:
     case ExpressionKind::Unary:

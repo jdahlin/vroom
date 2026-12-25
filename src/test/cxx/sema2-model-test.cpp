@@ -786,14 +786,24 @@ struct ParsedUnit {
     ParsedUnit &operator=(const ParsedUnit &) = delete;
 };
 
+/* (the test's units have no errors to show) */
+class Unshown final : public DiagnosticSink
+{
+    void report(const Report &made) override
+    {
+        (void)made;
+    }
+};
+
 /* two contexts over one unit, a function declared in the first */
 struct TwoContexts {
     ParsedUnit unit;
     /* (the views read the unit's tree while the contexts exist) */
     SyntaxContext syntax{unit.tree, unit.tokens, unit.parse};
     SyntaxScope reading{syntax};
-    Context first{unit.tokens, -1};
-    Context second{unit.tokens, -1};
+    Unshown unshown;
+    Context first{unit.tokens, unshown};
+    Context second{unit.tokens, unshown};
     Optional<Function> declared;
     /* (the second declares one too, at the same index: only the owner
        check, not a table's bounds, tells the two apart) */
@@ -868,7 +878,8 @@ struct TwoAnalyses {
         PreprocessorOptions preprocessing;
         Preprocessor preprocessor{files, preprocessing};
         TokenStream tokens{preprocessor};
-        Context context{tokens, -1};
+        Unshown unshown;
+        Context context{tokens, unshown};
         Optional<Expression> held;
         Optional<Variable> pattern, instance;
         Optional<Function> function;

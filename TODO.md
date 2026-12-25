@@ -98,18 +98,48 @@ by its effect, whoever found it and however sure it is.
   `decltype(void(T::hidden))` with `v = 1`, and `C::hidden` private, `Sees<C>::v` is 1 inside a member or friend of `C` (0 with
   clang and GCC), and 1 from then on everywhere.  The arguments of a partial specialization are substituted with the access of
   the place that asked.  *Validate:* a `cxx/run` program whose value tells.
-- [ ] **R24-109 [R] sema2: a closure in a variable template's initializer is numbered as the unit's own**:
-  `template <class T> inline auto v = [](T x) { return x; };` gives a local `v<int>` and a closure called `$_0`, one object in
-  each unit; clang has the weak `_Z1vIiE` and `_ZNK1vIiEMUliE_clEi`.  The first analysis is right.
 - [ ] **R24-110 [R] Symbols that differ from clang's**, so that they do not link with its objects.  First analysis:
   `std::visit`'s return type has `EOSF_` where clang has `EOSG_` (libstdc++), and `decltype(t.n, A())` is `cl1AE` for
-  `cv1A_E`.  `-fsema2`: `requires Sm<decltype(a)>` of a generic lambda is `SmIS1_E` for `SmIDtfp_EE`.  Both: `decltype(vz<T>)` in a signature is
-  `DT2vzIS0_EE` for `Dt2vzIS0_EE`.  Reported by a reviewer,
+  `cv1A_E`.  `-fsema2`: `requires Sm<decltype(a)>` of a generic lambda is `SmIS1_E` for `SmIDtfp_EE`.  First analysis: `decltype(vz<T>)` in a
+  signature is `DT2vzIS0_EE` for `Dt2vzIS0_EE`.  Reported by a reviewer,
   not reproduced: a member function of a local class in a non-template `auto` function has a tag that clang leaves out.
-- [ ] **R24-111 [R] sema2: a closure in the initializer of a constexpr or a class template's static member is each unit's own**:
-  `struct C { static constexpr auto k = [](int x) { return x + 1; }; };` and `template <class T> struct Q { static inline auto s =
-  [](T x) { return x; }; };` give local members and closures called `$_N`; clang has the weak `_ZN1C1kE`,
-  `_ZNK1C1kMUliE_clEi`, `_ZN1QIiE1sE`.  The first analysis is right.  *Validate:* `cxx/abi/shared_entities` with `-fsema2`.
+- [ ] **R24-126 [R] sema2: more symbols that differ from clang's**, all in signatures.  A constant argument of a concept-id keeps
+  its conversion: `Sz<T, (int)sizeof(char)>` is `XcvLm1EE` with `i` for clang's `Li1E`, `Cp<T, fn>` has an `X..E` around the function,
+  `Sz<T, S(2).m>` is `Li2E` for `Xdtcv1SLi2E1mE`.  In a member class of a class template, clang's `gssr1OIiE` for `O<U>::s(t)` and
+  for a typedef-name of the class, `sr1OIiE1IIlEE` for `I::s2(t)` in `O<U>::I<V>`, `sr1KE` for `O::K::s3(t)`; in
+  `this->G::k(u)` it leaves `sr1G` out.  `p[1]->k(u)` and `p[1].k(u)` of a pointer that is
+  not dependent have `dtdepl` for `ptix` and `dtix`.  Three lambdas, each in the default argument of the next one's parameter, are
+  numbered in another order.  A generic lambda in a member template's default template-argument may be numbered one too high.  An
+  init-capture named in the trailing return type of a default argument's lambda has an `Ed_` clang leaves out.  A lambda of an alias
+  with known arguments is `S::$_0`, so the unit's own, in a data member of a class template (clang's `SUliE_`), and one for all of the
+  class's specializations in a member function (clang makes one each); one in a member template's default type writes `UliE_` for
+  clang's `UlT_E_`.  Also of lambdas: `DTplfp_` for `DTplfL0p_` in a function with a parameter in its trailing return type, `TM3$_0` in
+  a member template's signature, one in a default template argument, the numbering after a requires-clause, `A3$_2` for
+  `AUlTL0__E_` in a class template's member's requires-clause; and a member's
+  requires-clause that names its own parameter, `int o(C c) requires requires { c + 1; }`.  *Validate:*
+  `cxx/mangle/own-class-in-signature.cpp`.
+- [ ] **R24-127 [R] sema2: valid code that is refused, found in review**: a fold-expression over a pack known in part
+  (`requires(X... x) { (x + ...); }` named with `int, X...`); `requires T::q || sizeof(F) > 1` with an invalid left operand, rebuilt in
+  a template; `requires(T t) { t.z; }` where `z` is a type, which is false; a captured pack that is expanded in part; `xp(P<int>(), 1)`
+  for `template<class... T> void xp(P<X<T>...>, T...)` with `template<class T> using X = int`; a generic lambda with a template
+  template-parameter in an alias template that is named in a template; in an alias's requires-expression, a lambda's constraint that
+  names the requires-parameter; `constexpr int k = sizeof(U)` of a body as an alias's argument; `[c](this auto self, int n)`.  *Validate:*
+  `cxx/run/sema2-requires-with-pack-known-in-part.cpp`.
+- [ ] **R24-131 [R] sema2: private access leaks through variable templates and partial specializations**, as it did through
+  concepts: `template<class T> constexpr bool v2 = requires(T t) { t.x; };` first asked in a member of R, whose `x` is private, is
+  true, and is then so everywhere; the constraint of a partial specialization likewise.  *Validate:*
+  `cxx/run/sema2-concept-has-its-own-access.cpp`.
+- [ ] **R24-132 [R] C++ parser: `BJ<map>::object_t::value_type{1}`**, a braced conversion to a member type of a class the parser
+  does not know (it comes of an argument of a template template-parameter), is a syntax error, in both analyses; `value_type(1)`
+  is taken since 2026-12-25.  *Validate:* the braced forms in `cxx/run/sema2-qualified-type-conversion.cpp`.
+- [ ] **R24-128 [R] C++, both analyses: temporaries destroyed too early**, read after their destructor ran: `const D &h =
+  E(7).ar[1];`, `static R s = c ? R{D(3)} : R{D(4)};` and `E().*pd` bound to a reference ([class.temporary]/6).  *Validate:* a
+  `cxx/run` program that counts destructors.
+- [ ] **R24-130 [R] sema2 for the Windows target: a static local that a template argument or a local class names is two symbols**, so
+  its `.refptr.` stub is written twice and the assembler refuses the unit; it is defined here and needs no stub.  *Validate:*
+  `cxx/run/static-local-of-uncalled-function-template.cpp` with `-fsema2`, `vtest --msvc-root`.
+- [ ] **R24-129 [R] sema2: `<chrono>` costs 3.71 G instructions against the first analysis's 2.03** (`vpp -fsyntax-only`,
+  libstdc++; peak memory is 14-35 % lower on every header).  *Validate:* `perf stat -e instructions:u`.
 - [ ] **R24-125 [R] C++: an ABI tag of a variable is missing from the name of a closure in its initializer**:
   `[[gnu::abi_tag("t3")]] inline int iv = ret([] { return 1; });` names the closure `2ivM...`; clang has `2ivB2t3M...`.
   *Validate:* `cxx/mangle/closure-member-initializer.cpp`.
@@ -126,7 +156,7 @@ by its effect, whoever found it and however sure it is.
   its static inline member, with the initialization.  In both, a use of a nested class's virtual table differs from clang's:
   clang refers to `W<T>::N::v`, ours does not; a reviewer saw the table left undefined.
 - [ ] **R24-115 [P, reviewer] sema2: "invalid symbol redefinition"** of `_ZZ4mainENK3$_2clEi` in one program of two units at
-  `-O0`; not reduced, perhaps R24-109.
+  `-O0`; not reduced.
 - [ ] **R24-82 [R] `sdiv` of the minimum by -1 is the minimum in SPEC-vir.md, but x86-64's `idiv` traps.**  No C program shows
   it, since it is undefined there; a pass that trusts the specification would.  Guard it, or make it undefined.
 

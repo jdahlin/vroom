@@ -10,6 +10,7 @@
 #include "lower/lowering.h"
 #include "rules/class/special-members.h"
 #include "rules/declaration/declarations.h"
+#include "rules/expression/lambda-escape.h"
 #include "rules/template/templates.h"
 
 namespace cplusplus::sema2
@@ -17,10 +18,10 @@ namespace cplusplus::sema2
 
 struct Analysis::State {
     State(const SyntaxTree &tree, TokenStream &tokens, const Parser &parser,
-          int errfd, bool statistics)
+          DiagnosticSink &sink, int errfd, bool statistics)
         : tree(tree), tokens(tokens), parser(parser),
           syntax(tree, tokens, parser), errfd(errfd), statistics(statistics),
-          context(tokens, errfd), declarations(context)
+          context(tokens, sink), declarations(context)
     {
     }
     const SyntaxTree &tree;
@@ -49,8 +50,8 @@ static Checked define_initializer(Context &context, Variable variable)
 
 Analysis::Analysis(const SyntaxTree &tree, TokenStream &tokens,
                    const Parser &parser, DiagnosticConsumer &diagnostics,
-                   int errfd, bool statistics)
-    : state(tree, tokens, parser, errfd, statistics)
+                   DiagnosticSink &sink, int errfd, bool statistics)
+    : state(tree, tokens, parser, sink, errfd, statistics)
 {
     (*state).context.define_function = define_function;
     (*state).context.define_initializer = define_initializer;
@@ -88,6 +89,7 @@ uint32_t Analysis::finish(Optional<cc::Context &> unit, const char *main_path)
                              "ext:gnu_attributes",
                              "'clang::unsafe_buffer_usage' attribute takes no "
                              "arguments");
+    LambdaEscapes(s.context).unit();
     analysis.stop();
     if (s.statistics)
         s.context.print_statistics(s.errfd, analysis);
@@ -108,6 +110,11 @@ uint32_t Analysis::finish(Optional<cc::Context &> unit, const char *main_path)
         dprintf(s.errfd, "sema2-statistics: constant-visits\t%llu\n",
                 static_cast<unsigned long long>(lowering.constant_visits()));
     return s.context.errors();
+}
+
+uint32_t Analysis::refusals() const
+{
+    return (*state).context.refusals();
 }
 
 void Analysis::write_claims(Claims wanted, common::Buffer *out)

@@ -1,6 +1,19 @@
 sema2-access-through-this.cpp:29:24: error: cannot cast 'Below' to its private base class 'Base' [class.access.base]
+   29 |         return ::Base::kept;
+      |                        ^
 sema2-access-through-this.cpp:19:17: note: constrained by private inheritance here
+   19 | struct Hidden : private Base {
+      |                 ^
 sema2-access-through-this.cpp:33:24: error: cannot cast 'Below' to its private base class 'Base' [class.access.base]
+   33 |         return ::Base::open;
+      |                        ^
 sema2-access-through-this.cpp:19:17: note: constrained by private inheritance here
+   19 | struct Hidden : private Base {
+      |                 ^
 sema2-access-through-this.cpp:37:31: error: cannot cast 'Below' to its private base class 'Base' [class.access.base]
+   37 |         return sizeof(::Base::open);
+      |                               ^
 sema2-access-through-this.cpp:19:17: note: constrained by private inheritance here
+   19 | struct Hidden : private Base {
+      |                 ^
+3 errors generated.

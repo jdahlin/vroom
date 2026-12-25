@@ -291,6 +291,7 @@ Checked LambdaRules::declarator_specifiers(LambdaDeclarator declared,
         lambda.constexpr_ = true;
         context.closure_written_constexpr(closure);
     }
+    lambda.mutable_ = static_cast<bool>(specifiers.mutable_);
     if (specifiers.throws) {
         FunctionParameters unused;
         DeclarationRules(context).dynamic_exceptions(specifiers.throws, unused);
@@ -378,8 +379,9 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
         return checked.failure();
     Optional<LambdaBody &> outer = context.active_lambda();
     Class closure_class =
-        context.declare_closure(at, context.enclosing_function());
+        context.declare_closure(at, context.closure_function());
     Closure closure = *closure_class.closure();
+    ClosureIndex inner = context.next_closure();
     LambdaBody lambda{.closure = closure_class,
                       .call = none_value,
                       .outer = outer,
@@ -389,6 +391,7 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
     if (Checked checked = captures(written.lambda_introducer(), lambda);
         !checked)
         return checked.failure();
+    context.closures_before(inner, closure);
     Restore<Optional<Class>> around(context.lambda_closure, closure_class);
     uint32_t explicit_captures = 0;
     for (Optional<CaptureIndex> c = closure.first_capture(); c;
@@ -430,14 +433,18 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
     Type returns = Type::placeholder();
     /* (a recovery point: the body is analysed all the same) */
     Checked trailing = done;
+    Restore<Optional<LambdaBody &>> declarator_of(context.lambda_declarator,
+                                                  context.lambda_declarator);
     if (declared) {
         auto clause = declarations.lambda_parameters(declared, list);
         if (!clause)
             return clause.failure();
         list = *clause;
+        context.closures_before(inner, closure);
         if (Checked checked = captures_not_shadowed(closure, list, parameters);
             !checked)
             return checked.failure();
+        context.lambda_declarator = lambda;
         if (declared.trailing_return_type()) {
             EnteredScope in(context,
                             *context.parameter_list(list).declarator_scope());
@@ -457,6 +464,7 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
                                                parameters, list, constraints);
         !checked)
         return checked.failure();
+    context.lambda_declarator = none_value;
     /* /3: "The function call operator ... is a constexpr function if either
        the corresponding lambda-expression's parameter-declaration-clause is
        followed by constexpr or consteval, or it satisfies the requirements

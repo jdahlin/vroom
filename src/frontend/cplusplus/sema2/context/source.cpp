@@ -78,14 +78,9 @@ SourcePosition SourceReader::position(SourceLocation at) const
     return tokens.files.position(at);
 }
 
-SourceLocation SourceReader::included_from(Location at) const
+SourceLocation SourceReader::source_location(Location at) const
 {
-    return included_from(tokens.location(at.token));
-}
-
-SourceLocation SourceReader::included_from(SourceLocation at) const
-{
-    return tokens.files.included_from(at);
+    return tokens.location(at.token);
 }
 
 /* [over.oper]/1: an operator-function-id's spelling, operator and the

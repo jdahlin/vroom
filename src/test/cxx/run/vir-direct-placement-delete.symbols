@@ -6,4 +6,5 @@ _ZL9evaluated local
 _ZN4NodeC2Ei weak comdat
 _ZN4NodedlEPvR5Arenail weak comdat
 _ZN4NodenwEmR5Arenail weak comdat
+__clang_call_terminate weak comdat hidden
 main global

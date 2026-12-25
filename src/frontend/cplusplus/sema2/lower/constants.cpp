@@ -238,7 +238,7 @@ Lowering::StaticInitialization Lowering::static_object(Variable v,
     Type type = v.type();
     ObjectLayout layout = context.pointer_layout();
     Optional<Scalar> scalar = scalar_of(type);
-    if (!type.as_reference() && (!scalar || type.as_member_pointer())) {
+    if (!type.as_reference()) {
         auto laid_out = context.layout(type);
         if (!laid_out) {
             context.not_yet(v.where(), "basic.start.static",

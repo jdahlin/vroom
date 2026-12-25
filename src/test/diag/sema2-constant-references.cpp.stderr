@@ -1,11 +1,30 @@
 sema2-constant-references.cpp:4:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+    4 | constexpr int null(int n)
+      |               ^
+  ...
+    7 |     return *p + n;
+      |            - dereferencing a null pointer is not allowed in a constant expression
 sema2-constant-references.cpp:7:12: note: dereferencing a null pointer is not allowed in a constant expression
 sema2-constant-references.cpp:29:15: error: constexpr variable 'a' must be initialized by a constant expression [dcl.constexpr]
+   29 | constexpr int a = null(1);
+      |               ^   - in call to 'null(1)'
 sema2-constant-references.cpp:7:12: note: dereferencing a null pointer is not allowed in a constant expression
+    7 |     return *p + n;
+      |            ^
 sema2-constant-references.cpp:29:19: note: in call to 'null(1)'
 sema2-constant-references.cpp:30:15: error: constexpr variable 'b' must be initialized by a constant expression [dcl.constexpr]
+   30 | constexpr int b = dangling(1);
+      |               ^   - in call to 'dangling(1)'
 sema2-constant-references.cpp:17:12: note: read of object outside its lifetime is not allowed in a constant expression
+   17 |     return *p + other;
+      |            ^
 sema2-constant-references.cpp:30:19: note: in call to 'dangling(1)'
 sema2-constant-references.cpp:31:15: error: constexpr variable 'c' must be initialized by a constant expression [dcl.constexpr]
+   27 |     return r;
+      |            - read of object outside its lifetime is not allowed in a constant expression
+  ...
+   31 | constexpr int c = used(1);
+      |               ^   - in call to 'used(1)'
 sema2-constant-references.cpp:27:12: note: read of object outside its lifetime is not allowed in a constant expression
 sema2-constant-references.cpp:31:19: note: in call to 'used(1)'
+4 errors generated.

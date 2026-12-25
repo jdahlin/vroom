@@ -1,4 +1,4 @@
-cxx_using_enumerator_repeated_after_using_enum.cpp:11:12: error: a using-declaration shall not be repeated where multiple declarations are not allowed, in a class ([namespace.udecl])
+cxx_using_enumerator_repeated_after_using_enum.cpp:11:12: error: redeclaration of using declaration [namespace.udecl]
    11 |   using E::a;
       |            ^
 1 error generated.

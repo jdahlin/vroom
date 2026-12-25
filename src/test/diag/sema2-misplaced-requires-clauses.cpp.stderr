@@ -1,10 +1,4 @@
 vcc: note: -fsema2: analysed what parsed, after syntax errors
-sema2-misplaced-requires-clauses.cpp:5:23: error: non-templated function cannot have a requires clause [dcl.decl]
-sema2-misplaced-requires-clauses.cpp:7:15: error: non-templated function cannot have a requires clause [dcl.decl]
-sema2-misplaced-requires-clauses.cpp:8:26: error: non-templated function cannot have a requires clause [dcl.decl]
-sema2-misplaced-requires-clauses.cpp:8:44: error: non-templated function cannot have a requires clause [dcl.decl]
-sema2-misplaced-requires-clauses.cpp:17:7: error: trailing requires clause can only be used when declaring a function [dcl.decl]
-sema2-misplaced-requires-clauses.cpp:19:15: error: non-templated function cannot have a requires clause [dcl.decl]
 sema2-misplaced-requires-clauses.cpp:6:13: error: trailing requires clause should be placed outside parentheses ([dcl.decl])
     6 | void (f8n() requires true);
       |             ^
@@ -26,4 +20,22 @@ sema2-misplaced-requires-clauses.cpp:13:25: error: trailing requires clause can 
 sema2-misplaced-requires-clauses.cpp:14:25: error: trailing requires clause should be placed outside parentheses ([dcl.decl])
    14 | void g3(int (*(*d)(int) requires true)() );
       |                         ^
-7 errors generated.
+sema2-misplaced-requires-clauses.cpp:5:23: error: non-templated function cannot have a requires clause [dcl.decl]
+    5 | void (f7n()) requires true;
+      |                       ^
+sema2-misplaced-requires-clauses.cpp:7:15: error: non-templated function cannot have a requires clause [dcl.decl]
+    7 | T xn requires true;
+      |               ^
+sema2-misplaced-requires-clauses.cpp:8:26: error: non-templated function cannot have a requires clause [dcl.decl]
+    8 | struct S { T m1 requires true, m2 requires true; };
+      |                          ^
+sema2-misplaced-requires-clauses.cpp:8:44: error: non-templated function cannot have a requires clause [dcl.decl]
+    8 | struct S { T m1 requires true, m2 requires true; };
+      |                                            ^
+sema2-misplaced-requires-clauses.cpp:17:7: error: trailing requires clause can only be used when declaring a function [dcl.decl]
+   17 | int x requires true;
+      |       ^
+sema2-misplaced-requires-clauses.cpp:19:15: error: non-templated function cannot have a requires clause [dcl.decl]
+   19 | T2 y requires true;
+      |               ^
+13 errors generated.

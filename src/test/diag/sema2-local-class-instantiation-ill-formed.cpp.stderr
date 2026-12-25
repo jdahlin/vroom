@@ -1,15 +1,51 @@
 sema2-local-class-instantiation-ill-formed.cpp:8:27: error: 'int' is not a class, namespace, or enumeration [basic.lookup.qual]
+    8 |         void g(int n = T::error);
+      |                           ^
+  ...
+   11 | template void argument<int>();
+      |               - in instantiation of function template specialization 'argument' requested here
 sema2-local-class-instantiation-ill-formed.cpp:11:15: note: in instantiation of function template specialization 'argument' requested here
 sema2-local-class-instantiation-ill-formed.cpp:16:30: error: 'int' is not a class, namespace, or enumeration [basic.lookup.qual]
+   16 |         void g() noexcept(T::error);
+      |                              ^
+  ...
+   19 | template void specification<int>();
+      |               - in instantiation of function template specialization 'specification' requested here
 sema2-local-class-instantiation-ill-formed.cpp:19:15: note: in instantiation of function template specialization 'specification' requested here
 sema2-local-class-instantiation-ill-formed.cpp:24:24: error: 'int' is not a class, namespace, or enumeration [basic.lookup.qual]
+   24 |         int value = T::error;
+      |                        ^
+  ...
+   27 | template void initializer<int>();
+      |               - in instantiation of function template specialization 'initializer' requested here
 sema2-local-class-instantiation-ill-formed.cpp:27:15: note: in instantiation of function template specialization 'initializer' requested here
 sema2-local-class-instantiation-ill-formed.cpp:35:35: error: 'int' is not a class, namespace, or enumeration [basic.lookup.qual]
+   35 |                 void g(int n = T::error);
+      |                                   ^
+  ...
+   40 | template void nested<int>();
+      |               - in instantiation of function template specialization 'nested' requested here
 sema2-local-class-instantiation-ill-formed.cpp:40:15: note: in instantiation of function template specialization 'nested' requested here
 sema2-local-class-instantiation-ill-formed.cpp:46:27: error: use of undeclared identifier 'undefined' [basic.lookup.unqual]
+   46 |         void g() noexcept(undefined);
+      |                           ^
 sema2-local-class-instantiation-ill-formed.cpp:50:43: error: base class has incomplete type [class.derived]
+   50 | template <typename> class Itself : public Itself<int> {};
+      |                                           ^
 sema2-local-class-instantiation-ill-formed.cpp:60:19: error: 'In' cannot be defined in a parameter type [dcl.type]
+   60 |     void g(struct In {} x);
+      |                   ^
 sema2-local-class-instantiation-ill-formed.cpp:66:19: error: constexpr member function not allowed in struct with virtual base class [dcl.constexpr]
+   66 |     constexpr int member() const { return 0; }
+      |                   ^
 sema2-local-class-instantiation-ill-formed.cpp:71:27: error: defaulted definition of copy assignment operator cannot be marked constexpr before C++23 [dcl.fct.def.default]
+   71 |     constexpr NotLiteral &operator=(const NotLiteral &) = default;
+      |                           ^
 sema2-local-class-instantiation-ill-formed.cpp:78:20: error: defaulted definition of equality comparison operator cannot be declared constexpr because it invokes a non-constexpr comparison function [dcl.fct.def.default]
+   78 |     constexpr bool operator==(const Compared &) const = default;
+      |                    ^
+   79 | };
+   80 | Compared<Plain> compared;
+      |                 - in instantiation of template class 'Compared<Plain>' requested here
 sema2-local-class-instantiation-ill-formed.cpp:80:17: note: in instantiation of template class 'Compared<Plain>' requested here
+10 errors generated.

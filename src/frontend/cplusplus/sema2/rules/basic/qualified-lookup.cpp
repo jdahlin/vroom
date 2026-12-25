@@ -359,6 +359,7 @@ Checked QualifierNames::member_of_dependent(const Component &c)
         return given.failure();
     result.dependent =
         context.dependent_name_type(*result.dependent, c.name, *given);
+    result.alias.members++;
     return done;
 }
 
@@ -448,8 +449,10 @@ QualifierNames::template_component(const Component &c, Declaration found,
     if (!of)
         return context.ill_formed(c.id, "temp.names", "'{}' is not a template",
                                   c.name);
+    Optional<SpecializationIndex> written_as;
+    Restore<bool> named_alone(context.keeps_aliases, false);
     auto named = DeclarationRules(context).template_id_type(
-        SimpleTemplateId(c.written), *of);
+        SimpleTemplateId(c.written), *of, none_value, written_as);
     if (!named)
         return named.failure();
     /* [temp.dep.type]/9.6: a template-id with a dependent
@@ -463,6 +466,7 @@ QualifierNames::template_component(const Component &c, Declaration found,
                 return done;
             }
         result.dependent = *named;
+        result.alias = {.template_id = written_as};
         result.written.arguments = written_arguments(context, *of, c.written);
         return done;
     }
@@ -510,7 +514,7 @@ bool QualifierNames::dependent_component(const Component &c, Declaration found)
         result.dependent = *aliased;
         result.written.levels = WrittenQualifier::Unnamed;
         if (names.size() == 1 && !parts.global)
-            result.alias = c.name;
+            result.alias.name = c.name;
         return true;
     }
     /* [namespace.udecl]/20: "the name introduced by the

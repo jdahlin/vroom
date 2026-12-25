@@ -290,10 +290,9 @@ void Mangler::object_value(Type of, Specialization values, uint32_t first)
     writer.write(itanium::Terminal::EEnd);
 }
 
-/* [impl.clang] _ZTA and the value as a template argument */
-void Mangler::parameter_object_symbol(Variable object)
+/* [impl.clang] TA and the value as a template argument */
+void Mangler::parameter_object(Variable object)
 {
-    writer.write(itanium::Terminal::UnderscoreZMangledName);
     writer.write(itanium::Terminal::TATemplateParameterObject);
     value_argument(
         object.type().unqualified(),

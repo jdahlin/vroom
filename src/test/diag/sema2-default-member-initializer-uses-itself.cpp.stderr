@@ -1,1 +1,4 @@
 sema2-default-member-initializer-uses-itself.cpp:6:9: error: default member initializer for 'n' uses itself [class.mem]
+    6 |     int n = Aggregate{}.n;
+      |         ^
+1 error generated.

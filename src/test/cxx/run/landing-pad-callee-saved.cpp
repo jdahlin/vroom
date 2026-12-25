@@ -3,8 +3,6 @@
    them (the unwinder restores callee-saved registers to their values at the call), and the
    handler sees each one's value. */
 //% flags -fexceptions
-/* cxx-run-symbols-differ: vcc names its LSDA and personality reference with
-   local labels, clang -O0 with symbols (GCC_except_table, DW.ref.__gxx_personality_v0) */
 extern "C" int printf(const char *, ...);
 
 __attribute__((noinline)) static void work(int k)

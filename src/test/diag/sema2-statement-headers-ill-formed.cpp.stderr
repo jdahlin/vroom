@@ -1,43 +1,141 @@
 sema2-statement-headers-ill-formed.cpp:26:35: warning: expression with side effects has no effect in an unevaluated context [-Wunevaluated-expression]
+   26 | A(7, true, for (int x : arr) nt();)
+      |                                   ^
 sema2-statement-headers-ill-formed.cpp:28:51: warning: expression with side effects has no effect in an unevaluated context [-Wunevaluated-expression]
+   28 | A(9, false, for (int k = thr(); int x : arr) nt();)
+      |                                                   ^
 sema2-statement-headers-ill-formed.cpp:31:51: warning: expression with side effects has no effect in an unevaluated context [-Wunevaluated-expression]
+   31 | A(12, false, for (int i = 0; i < thr(); i++) nt();)
+      |                                                   ^
 sema2-statement-headers-ill-formed.cpp:32:54: warning: expression with side effects has no effect in an unevaluated context [-Wunevaluated-expression]
+   32 | A(13, false, for (int i = 0; i < 3; i += thr()) nt();)
+      |                                                      ^
 sema2-statement-headers-ill-formed.cpp:43:33: error: reference to local variable 'p' declared in enclosing function 'enclosing' [class.local]
+   41 | void enclosing(int p, int q, int r) {
+      |                    - 'p' declared here
+   42 |     struct L {
+   43 |         void a() { for (int i = p; i < q; i += r) use(i); }
+      |                                 ^
 sema2-statement-headers-ill-formed.cpp:41:20: note: 'p' declared here
 sema2-statement-headers-ill-formed.cpp:43:40: error: reference to local variable 'q' declared in enclosing function 'enclosing' [class.local]
+   41 | void enclosing(int p, int q, int r) {
+      |                           - 'q' declared here
+   42 |     struct L {
+   43 |         void a() { for (int i = p; i < q; i += r) use(i); }
+      |                                        ^
 sema2-statement-headers-ill-formed.cpp:41:27: note: 'q' declared here
 sema2-statement-headers-ill-formed.cpp:43:48: error: reference to local variable 'r' declared in enclosing function 'enclosing' [class.local]
+   41 | void enclosing(int p, int q, int r) {
+      |                                  - 'r' declared here
+   42 |     struct L {
+   43 |         void a() { for (int i = p; i < q; i += r) use(i); }
+      |                                                ^
 sema2-statement-headers-ill-formed.cpp:41:34: note: 'r' declared here
 sema2-statement-headers-ill-formed.cpp:44:33: error: reference to local variable 'p' declared in enclosing function 'enclosing' [class.local]
+   41 | void enclosing(int p, int q, int r) {
+      |                    - 'p' declared here
+  ...
+   44 |         void b() { for (int k = p; int x : {q, r}) use(x); }
+      |                                 ^
 sema2-statement-headers-ill-formed.cpp:41:20: note: 'p' declared here
 sema2-statement-headers-ill-formed.cpp:44:45: error: reference to local variable 'q' declared in enclosing function 'enclosing' [class.local]
+   41 | void enclosing(int p, int q, int r) {
+      |                           - 'q' declared here
+  ...
+   44 |         void b() { for (int k = p; int x : {q, r}) use(x); }
+      |                                             ^
 sema2-statement-headers-ill-formed.cpp:41:27: note: 'q' declared here
 sema2-statement-headers-ill-formed.cpp:44:48: error: reference to local variable 'r' declared in enclosing function 'enclosing' [class.local]
+   41 | void enclosing(int p, int q, int r) {
+      |                                  - 'r' declared here
+  ...
+   44 |         void b() { for (int k = p; int x : {q, r}) use(x); }
+      |                                                ^
 sema2-statement-headers-ill-formed.cpp:41:34: note: 'r' declared here
 sema2-statement-headers-ill-formed.cpp:44:44: error: cannot deduce type of initializer list because std::initializer_list was not found; include <initializer_list> [dcl.init.list]
+   44 |         void b() { for (int k = p; int x : {q, r}) use(x); }
+      |                                            ^
 sema2-statement-headers-ill-formed.cpp:45:32: error: reference to local variable 'p' declared in enclosing function 'enclosing' [class.local]
+   41 | void enclosing(int p, int q, int r) {
+      |                    - 'p' declared here
+  ...
+   45 |         void c() { if (int k = p; k < q) use(r); }
+      |                                ^
 sema2-statement-headers-ill-formed.cpp:41:20: note: 'p' declared here
 sema2-statement-headers-ill-formed.cpp:45:39: error: reference to local variable 'q' declared in enclosing function 'enclosing' [class.local]
+   41 | void enclosing(int p, int q, int r) {
+      |                           - 'q' declared here
+  ...
+   45 |         void c() { if (int k = p; k < q) use(r); }
+      |                                       ^
 sema2-statement-headers-ill-formed.cpp:41:27: note: 'q' declared here
 sema2-statement-headers-ill-formed.cpp:45:46: error: reference to local variable 'r' declared in enclosing function 'enclosing' [class.local]
+   41 | void enclosing(int p, int q, int r) {
+      |                                  - 'r' declared here
+  ...
+   45 |         void c() { if (int k = p; k < q) use(r); }
+      |                                              ^
 sema2-statement-headers-ill-formed.cpp:41:34: note: 'r' declared here
 sema2-statement-headers-ill-formed.cpp:46:35: error: reference to local variable 'p' declared in enclosing function 'enclosing' [class.local]
+   41 | void enclosing(int p, int q, int r) {
+      |                    - 'p' declared here
+  ...
+   46 |         void d() { while (int k = p) use(q); }
+      |                                   ^
 sema2-statement-headers-ill-formed.cpp:41:20: note: 'p' declared here
 sema2-statement-headers-ill-formed.cpp:46:42: error: reference to local variable 'q' declared in enclosing function 'enclosing' [class.local]
+   41 | void enclosing(int p, int q, int r) {
+      |                           - 'q' declared here
+  ...
+   46 |         void d() { while (int k = p) use(q); }
+      |                                          ^
 sema2-statement-headers-ill-formed.cpp:41:27: note: 'q' declared here
 sema2-statement-headers-ill-formed.cpp:47:36: error: reference to local variable 'p' declared in enclosing function 'enclosing' [class.local]
+   47 |         void e() { switch (int k = p; q) { case 1: use(r); } }
+      |                                    ^
 sema2-statement-headers-ill-formed.cpp:41:20: note: 'p' declared here
+   41 | void enclosing(int p, int q, int r) {
+      |                    ^
 sema2-statement-headers-ill-formed.cpp:47:39: error: reference to local variable 'q' declared in enclosing function 'enclosing' [class.local]
+   47 |         void e() { switch (int k = p; q) { case 1: use(r); } }
+      |                                       ^
 sema2-statement-headers-ill-formed.cpp:41:27: note: 'q' declared here
+   41 | void enclosing(int p, int q, int r) {
+      |                           ^
 sema2-statement-headers-ill-formed.cpp:47:56: error: reference to local variable 'r' declared in enclosing function 'enclosing' [class.local]
+   47 |         void e() { switch (int k = p; q) { case 1: use(r); } }
+      |                                                        ^
 sema2-statement-headers-ill-formed.cpp:41:34: note: 'r' declared here
+   41 | void enclosing(int p, int q, int r) {
+      |                                  ^
 sema2-statement-headers-ill-formed.cpp:48:27: error: reference to local variable 'p' declared in enclosing function 'enclosing' [class.local]
+   48 |         void g() { do use(p); while (q); }
+      |                           ^
 sema2-statement-headers-ill-formed.cpp:41:20: note: 'p' declared here
+   41 | void enclosing(int p, int q, int r) {
+      |                    ^
 sema2-statement-headers-ill-formed.cpp:48:38: error: reference to local variable 'q' declared in enclosing function 'enclosing' [class.local]
+   48 |         void g() { do use(p); while (q); }
+      |                                      ^
 sema2-statement-headers-ill-formed.cpp:41:27: note: 'q' declared here
+   41 | void enclosing(int p, int q, int r) {
+      |                           ^
 sema2-statement-headers-ill-formed.cpp:49:30: error: reference to local variable 'p' declared in enclosing function 'enclosing' [class.local]
+   49 |         void h() { try { use(p); } catch (...) { use(q); } }
+      |                              ^
 sema2-statement-headers-ill-formed.cpp:41:20: note: 'p' declared here
+   41 | void enclosing(int p, int q, int r) {
+      |                    ^
 sema2-statement-headers-ill-formed.cpp:49:54: error: reference to local variable 'q' declared in enclosing function 'enclosing' [class.local]
+   49 |         void h() { try { use(p); } catch (...) { use(q); } }
+      |                                                      ^
 sema2-statement-headers-ill-formed.cpp:41:27: note: 'q' declared here
+   41 | void enclosing(int p, int q, int r) {
+      |                           ^
 sema2-statement-headers-ill-formed.cpp:50:35: error: reference to local variable 'p' declared in enclosing function 'enclosing' [class.local]
+   50 |         void i() { asm("" : : "r"(p)); }
+      |                                   ^
 sema2-statement-headers-ill-formed.cpp:41:20: note: 'p' declared here
+   41 | void enclosing(int p, int q, int r) {
+      |                    ^
+4 warnings and 20 errors generated.

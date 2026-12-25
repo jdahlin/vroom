@@ -1,0 +1,21 @@
+_GLOBAL__sub_I_basic.def.odr_discarded_names.cpp local
+_Z10inline_onev weak comdat
+_Z14of_conditionalIcEvv weak comdat
+_Z14of_conditionalIiEvv weak comdat
+_Z5aloneILi0EEvv weak comdat
+_Z7in_castILi0EEvv weak comdat
+_Z7in_castILi1EEvv weak comdat
+_ZL10static_onev local
+_ZL11device_read local
+_ZL2to local
+_ZL4from local
+_ZL4kept local
+_ZL6effect local
+_ZN1SIiE1fEv weak comdat
+_ZN1SIiE1gEv weak comdat
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+__cxx_global_var_init.2 local
+device global
+main global
+outside global

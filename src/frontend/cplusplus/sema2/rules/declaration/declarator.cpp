@@ -200,8 +200,9 @@ Analysed<Scope> DeclarationRules::enclosed_by(Scope here, Scope nominated,
    the caller analyses the declaration in it.  (A member of a class, and
    one declared in an inline namespace of the one named, wait.) */
 Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written,
-                                                       bool befriends)
+                                                       QualifiedOf declared)
 {
+    bool befriends = declared == QualifiedOf::Friend;
     SyntaxElement identifier =
         declarator_name(written, befriends || reads_template_id());
     if (SyntaxElement id = syntax::template_declarator_id(written);
@@ -222,6 +223,8 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written,
             declarator_region(written, identifier, *region, befriends);
         !checked)
         return checked.failure();
+    if (declared == QualifiedOf::Declaration)
+        qualified_in_own_namespace(identifier, region->members());
     Scope nominated = region->members();
     /* [dcl.meaning]/1: a friend's may be a member of any class or
        namespace */
@@ -1217,6 +1220,18 @@ SyntaxElement DeclarationRules::extra_qualification(QualifiedId written)
     return identifier;
 }
 
+/* [impl.clang]: a namespace's member declared in it with the namespace named
+   before it, in clang's words */
+void DeclarationRules::qualified_in_own_namespace(SyntaxElement name,
+                                                  Scope named)
+{
+    Scope here = context.scope().outside_template_parameters();
+    if (here.kind() == ScopeKind::Namespace && named == here)
+        context.warning(context.location(name), "extra-qualification",
+                        "extra qualification on member '{}'",
+                        context.name(name));
+}
+
 /* [dcl.meaning]/1: a member declared in its class by a qualified name (clang's
    words) */
 Failed DeclarationRules::qualified_member(QualifiedId written)
@@ -1430,6 +1445,13 @@ Analysed<DeclaratorMeaning> DeclarationRules::declared_function(
         id = conversion;
         specified = *type;
     }
+    /* [impl.clang]: S<T>(...) in the class template's definition declares a
+       constructor, as before C++20 ([class.ctor]/1 now has the
+       injected-class-name alone) */
+    if (id && !qualified_declarator && !reads_template_id() &&
+        SyntaxRef(whole).has(SyntaxFact::Constructor) &&
+        syntax::is_template_id(id))
+        id = syntax::unqualified_name(id).name;
     bool template_id = reads_template_id() && id && syntax::is_template_id(id);
     if (!id || (!id.is_identifier() && !syntax::destructor_declarator_id(id) &&
                 !syntax::operator_declarator_id(id) &&
@@ -2276,6 +2298,7 @@ Analysed<bool> DeclarationRules::parameter_declaration(
     DeclSpecifiers specifiers{.placeholder_allowed = true};
     Analysed<Type> type = Type::placeholder();
     specifiers.constrains = false;
+    bool folded_before = std::exchange(context.alias_folded, false);
     Restore<const char *> place(placeholder_place, "in function prototype");
     if (generic || syntax::has_trailing_return(written))
         type = decl_specifier_seq(written.decl_specifier_seq(), true,
@@ -2304,6 +2327,10 @@ Analysed<bool> DeclarationRules::parameter_declaration(
     if (p.parts.declarator)
         if (Checked checked = declared_parameter(p, specifiers); !checked)
             return checked.failure();
+    p.made.written_by_alias =
+        context.alias_folded && context.collecting_obligations &&
+        !context.keeps_aliases && !generic && !p.made.type.is_dependent();
+    context.alias_folded = context.alias_folded || folded_before;
     if (generic)
         if (Checked checked = invented_parameter(p, generic, adjoining);
             !checked)
@@ -2317,8 +2344,48 @@ Analysed<bool> DeclarationRules::parameter_declaration(
     if (p.parts.equal)
         if (Checked checked = parameter_default(p, list.count); !checked)
             return checked.failure();
+    if (p.made.written_by_alias)
+        p.made.written_by_alias = keep_aliases(written, p.made.where);
     context.add_parameter(list, p.made);
     return p.pack;
+}
+
+/* [impl.clang]: the parameter `written` read again, its alias templates'
+   specializations kept (Context::keeps_aliases), for the parameter declared
+   `where` */
+bool DeclarationRules::keep_aliases(syntax::ParameterDeclaration written,
+                                    Location where)
+{
+    Diagnostics::Trap trap(context);
+    Restore<bool> kept(context.keeps_aliases, true);
+    uint32_t obliged = context.obligations.size();
+    auto type = decl_specifier_seq(written.decl_specifier_seq(), true);
+    SyntaxElement around =
+        syntax::parameter_declaration_parts(written).declarator;
+    if (type && around) {
+        auto meaning = parameter_declarator(around, *type);
+        if (meaning)
+            type = meaning->type;
+        else
+            type = meaning.failure();
+    }
+    context.obligations.truncate(obliged);
+    if (!type)
+        return false;
+    Type kept_type = context.adjusted_parameter(*type);
+    if (!TemplateRules(context).record_aliases(kept_type, where))
+        return false;
+    /* (an alias of a type that is adjusted, [dcl.fct]/5: what the parameter
+       has is no longer the alias's) */
+    if (auto named = context.written_by_alias(kept_type)) {
+        Type plain = context.bound_type(named->plain);
+        if (plain.as_array() || plain.as_function_type() ||
+            plain.qualifiers().any())
+            return false;
+    }
+    context.written_parameters.append(
+        {.where = where, .type = kept_type.stored()});
+    return true;
 }
 
 /* [ext:clang_vla] clang's and GCC's variable length array in C++: the

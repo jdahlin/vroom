@@ -305,7 +305,7 @@ struct Generic {
     const char *constant;
 };
 
-const std::array<Generic, 50> generics = {{
+const std::array<Generic, 53> generics = {{
     {.pattern = "__builtin_(add|sub|mul)_overflow$",
      .params = "int a, int b, int *r",
      .call = "{N}(a, b, r)",
@@ -507,6 +507,19 @@ const std::array<Generic, 50> generics = {{
     {.pattern = "__builtin_assume_aligned$",
      .params = "int *p",
      .call = "{N}(p, 8)",
+     .constant = nullptr},
+    /* C++ converts no void * to the buffer's type, and moves complete objects */
+    {.pattern = "__builtin_setjmp$",
+     .params = "void **p",
+     .call = "{N}(p)",
+     .constant = nullptr},
+    {.pattern = "__builtin_longjmp$",
+     .params = "void **p",
+     .call = "{N}(p, 1)",
+     .constant = nullptr},
+    {.pattern = "__builtin_trivially_relocate$",
+     .params = "int *to, int *from, __SIZE_TYPE__ n",
+     .call = "{N}(to, from, n)",
      .constant = nullptr},
     {.pattern = "__builtin_va_start$|__builtin_c23_va_start$",
      .params = "int n, ...",

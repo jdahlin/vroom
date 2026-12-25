@@ -1,5 +1,16 @@
 sema2-unsatisfied-assignment.cpp:22:5: error: no matching function for call to 'f' [over.match.viable]
+   22 |     f(1);
+      |     ^
 sema2-unsatisfied-assignment.cpp:23:5: error: no matching function for call to 'g' [over.match.viable]
+   23 |     g(1);
+      |     ^
 sema2-unsatisfied-assignment.cpp:18:19: error: assigning to 'int' from incompatible type 'void' [expr.ass]
+   18 |     requires std::is_assignable_v<T &, void>
+      |                   ^
 sema2-unsatisfied-assignment.cpp:24:5: error: no matching function for call to 'g' [over.match.viable]
+   24 |     g(1);
+      |     ^
 sema2-unsatisfied-assignment.cpp:18:19: error: assigning to 'int' from incompatible type 'void' [expr.ass]
+   18 |     requires std::is_assignable_v<T &, void>
+      |                   ^
+5 errors generated.

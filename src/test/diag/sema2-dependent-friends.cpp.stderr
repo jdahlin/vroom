@@ -1,49 +1,147 @@
 sema2-dependent-friends.cpp:3:39: error: partial specialization cannot be declared as a friend [temp.friend]
+    3 | struct E1 { template <class U> friend struct X::C<U>; };
+      |                                       ^
 sema2-dependent-friends.cpp:4:13: error: extraneous template parameter list in template specialization or out-of-line template definition [temp.mem]
+    4 | struct E2 { template <class T> template <class U> friend struct X::C; };
+      |             ^
 sema2-dependent-friends.cpp:5:13: error: extraneous template parameter list in template specialization or out-of-line template definition [temp.mem]
+    5 | struct E3 { template <class T> template <class U> friend void X::f(U); };
+      |             ^
 sema2-dependent-friends.cpp:6:13: error: extraneous template parameter list in template specialization or out-of-line template definition [temp.mem]
+    6 | struct E4 { template <class T> template <class U> void h(U); };
+      |             ^
 sema2-dependent-friends.cpp:7:13: error: extraneous template parameter list in template specialization or out-of-line template definition [temp.mem]
+    7 | struct E5 { template <class T> template <class U> struct Y; };
+      |             ^
 sema2-dependent-friends.cpp:8:13: error: extraneous template parameter list in template specialization or out-of-line template definition [temp.mem]
+    8 | struct E6 { template <class T> template <class U> friend struct Z; };
+      |             ^
 sema2-dependent-friends.cpp:9:13: error: extraneous template parameter list in template specialization or out-of-line template definition [temp.mem]
+    9 | struct E7 { template <class T> template <class U> void h(U) {} };
+      |             ^
 sema2-dependent-friends.cpp:10:51: error: extraneous template parameter list in alias template declaration [temp.mem]
+   10 | struct E8 { template <class T> template <class U> using V = U; };
+      |                                                   ^
 sema2-dependent-friends.cpp:11:13: error: extraneous template parameter list in template specialization or out-of-line template definition [temp.mem]
+   11 | struct E9 { template <class T> template <class U> static int s; };
+      |             ^
 sema2-dependent-friends.cpp:12:14: error: extraneous template parameter list in template specialization or out-of-line template definition [temp.mem]
+   12 | struct E10 { template <class T> template <class U> friend void ff(U); };
+      |              ^
 sema2-dependent-friends.cpp:13:50: warning: dependent nested name specifier for friend template declaration is not supported; ignoring this friend declaration [-Wunsupported-friend]
+   13 | struct E11 { template <class T> friend struct T::Q; };
+      |                                                  ^
 sema2-dependent-friends.cpp:14:40: error: partial specialization cannot be declared as a friend [temp.friend]
+   14 | struct E12 { template <class T> friend struct X::C<long>; };
+      |                                        ^
 sema2-dependent-friends.cpp:15:81: error: friend type templates must use an elaborated type [temp.friend]
+   15 | namespace cwg5 { template <class T> struct T1 {}; struct F { template <class U> friend T1<U>; template <class U> friend class T1<U>; }; }
+      |                                                                                 ^
 sema2-dependent-friends.cpp:15:121: error: partial specialization cannot be declared as a friend [temp.friend]
+   15 | namespace cwg5 { template <class T> struct T1 {}; struct F { template <class U> friend T1<U>; template <class U> friend class T1<U>; }; }
+      |                                                                                                                         ^
 sema2-dependent-friends.cpp:18:59: warning: dependent nested name specifier for friend class declaration is not supported; turning off access control for 'D4' [-Wunsupported-friend]
+   18 |   template <class T> template <class U> friend void A<T>::h(U);
+      |                                                           ^
 sema2-dependent-friends.cpp:22:61: warning: dependent nested name specifier for friend template declaration is not supported; ignoring this friend declaration [-Wunsupported-friend]
+   22 |   template <class T> template <class U> friend struct A<T>::C;
+      |                                                             ^
 sema2-dependent-friends.cpp:26:76: warning: dependent nested name specifier for friend class declaration is not supported; turning off access control for 'D6' [-Wunsupported-friend]
+   26 |   template <class T> template <class U> friend struct A<T>::template C<U>::E;
+      |                                                                            ^
 sema2-dependent-friends.cpp:30:35: warning: dependent nested name specifier for friend class declaration is not supported; turning off access control for 'D7' [-Wunsupported-friend]
+   30 |   template <class T> friend A<T>::A();
+      |                                   ^
 sema2-dependent-friends.cpp:31:35: warning: dependent nested name specifier for friend class declaration is not supported; turning off access control for 'D7' [-Wunsupported-friend]
+   31 |   template <class T> friend A<T>::~A();
+      |                                   ^
 sema2-dependent-friends.cpp:32:35: warning: dependent nested name specifier for friend class declaration is not supported; turning off access control for 'D7' [-Wunsupported-friend]
+   32 |   template <class T> friend A<T>::operator int();
+      |                                   ^
 sema2-dependent-friends.cpp:36:29: warning: dependent nested name specifier for friend class declaration is not supported; turning off access control for 'D8' [-Wunsupported-friend]
+   36 |   template <class T> friend struct A<T>::template C<long>;
+      |                             ^
 sema2-dependent-friends.cpp:40:40: warning: dependent nested name specifier for friend class declaration is not supported; turning off access control for 'D9' [-Wunsupported-friend]
+   40 |   template <class T> friend void A<T>::template h<long>(long);
+      |                                        ^
 sema2-dependent-friends.cpp:44:39: error: friends can only be classes or functions [class.friend]
+   44 |   template <class T> friend int A<T>::n;
+      |                                       ^
 sema2-dependent-friends.cpp:45:57: error: friends can only be classes or functions [class.friend]
+   45 |   template <class T> template<class U> friend int A<T>::m;
+      |                                                         ^
 sema2-dependent-friends.cpp:49:14: error: 'n' is a private member of 'D5' [class.access]
+   49 | int a5 = D5::n;
+      |              ^
 sema2-dependent-friends.cpp:23:21: note: declared private here
+   23 | private: static int n;
+      |                     ^
 sema2-dependent-friends.cpp:52:16: error: 'n' is a private member of 'D10' [class.access]
+   52 | int a10 = D10::n;
+      |                ^
 sema2-dependent-friends.cpp:46:21: note: declared private here
+   46 | private: static int n;
+      |                     ^
 sema2-dependent-friends.cpp:55:45: error: redefinition of 'f2' [basic.def.odr]
+   55 |   struct M { template <class U> friend void f2() requires K<U> {} };
+      |                                             ^ previous definition is here
+  ...
+   60 | R<int>::M a; R<float>::M b;
+      |                          - in instantiation of template class 'R::M' requested here
 sema2-dependent-friends.cpp:55:45: note: previous definition is here
 sema2-dependent-friends.cpp:60:26: note: in instantiation of template class 'R::M' requested here
 sema2-dependent-friends.cpp:56:46: error: redefinition of 'f3' [basic.def.odr]
+   56 |   struct C1 { template <class U> friend void f3() {} };
+      |                                              ^ previous definition is here
+  ...
+   61 | R<int>::C1 a1; R<float>::C1 b1;
+      |                             - in instantiation of template class 'R::C1' requested here
 sema2-dependent-friends.cpp:56:46: note: previous definition is here
 sema2-dependent-friends.cpp:61:29: note: in instantiation of template class 'R::C1' requested here
 sema2-dependent-friends.cpp:57:27: error: redefinition of 'f4' [basic.def.odr]
+   57 |   struct C2 { friend void f4() {} };
+      |                           ^ previous definition is here
+  ...
+   62 | R<int>::C2 a2; R<float>::C2 b2;
+      |                             - in instantiation of template class 'R::C2' requested here
 sema2-dependent-friends.cpp:57:27: note: previous definition is here
 sema2-dependent-friends.cpp:62:29: note: in instantiation of template class 'R::C2' requested here
 sema2-dependent-friends.cpp:58:43: error: redefinition of 'f5' [basic.def.odr]
+   58 |   template<class> struct C3 { friend void f5() {} };
+      |                                           ^ previous definition is here
+  ...
+   63 | R<int>::C3<int> a3; R<float>::C3<int> b3;
+      |                                       - in instantiation of template class 'R::C3<int>' requested here
 sema2-dependent-friends.cpp:58:43: note: previous definition is here
 sema2-dependent-friends.cpp:63:39: note: in instantiation of template class 'R::C3<int>' requested here
 sema2-dependent-friends.cpp:66:15: error: redefinition of 'foo' [basic.def.odr]
+   65 |   friend void foo() requires true {}
+      |               - previous definition is here
+   66 |   friend void foo() requires true {}
+      |               ^
+   67 | };
+   68 | N<int> n;
+      |        - in instantiation of template class 'N<int>' requested here
 sema2-dependent-friends.cpp:65:15: note: previous definition is here
 sema2-dependent-friends.cpp:68:8: note: in instantiation of template class 'N<int>' requested here
 sema2-dependent-friends.cpp:71:15: error: redefinition of 'foo2' [basic.def.odr]
+   70 |   friend void foo2() {}
+      |               - previous definition is here
+   71 |   friend void foo2() {}
+      |               ^
+   72 | };
+   73 | N2<int> n2;
+      |         - in instantiation of template class 'N2<int>' requested here
 sema2-dependent-friends.cpp:70:15: note: previous definition is here
 sema2-dependent-friends.cpp:73:9: note: in instantiation of template class 'N2<int>' requested here
 sema2-dependent-friends.cpp:76:15: error: redefinition of 'foo3' [basic.def.odr]
+   75 |   friend void foo3(T) {}
+      |               - previous definition is here
+   76 |   friend void foo3(T) {}
+      |               ^
+   77 | };
+   78 | N3<int> n3;
+      |         - in instantiation of template class 'N3<int>' requested here
 sema2-dependent-friends.cpp:75:15: note: previous definition is here
 sema2-dependent-friends.cpp:78:9: note: in instantiation of template class 'N3<int>' requested here
+9 warnings and 24 errors generated.

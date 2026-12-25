@@ -849,6 +849,44 @@ Template:
   Since then the pass is gone: `promote` makes such a vector an SSA value, whose lanes need no
   search for the other half.
 
+### 2026-12-24 The stack of a variable length array is not released in a handler (sema2)
+- **Symptom**: a loop that catches an exception thrown out of a block with a variable
+  length array ran out of stack.
+- **Reduced**:
+  ```c++
+  for (int i = 0; i < 200000; i++)
+      try { char bytes[i % 7 + 4000]; fill(bytes); /* throws */ } catch (int) {}
+  ```
+- **Root cause**: `Lowering::unwind_node` left out the entry that restores the stack
+  pointer, as an object without a destructor has nothing to do when it is unwound.  That
+  is right only when the exception leaves the function.
+- **Why nothing caught it**: one pass through the handler works, the stack is merely
+  deeper.  `vir-shape/vla-catch-direct.cpp` had the rule, but ran the old analysis alone
+  until sema2 became the default.
+- **Fix and test**: `Lowering::handler_around`, `cxx/run/except.throw-vla-stack-released.cpp`
+  (without the fix: a segmentation fault).
+- **Class**: B (a second lowering of what the first had right).
+- **Structure**: shape and run suites run on both analyses while both exist.
+
+### 2026-12-24 Each unit has its own copy of a template's closure variable (sema2)
+- **Symptom**: a variable whose type is a closure type written in a template was local to
+  the object file, so two units that count in it count apart.
+- **Reduced**:
+  ```c++
+  template <int V> struct Holds { static inline auto next = [n = V]() mutable { return ++n; }; };
+  int f() { return Holds<3>::next(); }  // _ZN5HoldsILi3EE4nextE: b, clang has V
+  ```
+- **Root cause**: a closure type was given the function being analysed as its context, also
+  when that function only asked for the instantiation of a class or variable.  A closure
+  type of an ordinary function is of one unit, and so is a variable of that type.
+- **Why nothing caught it**: one unit runs the same either way, and the two symbol lists
+  that showed it had been written from sema2's own output.
+- **Fix and test**: `Context::closure_function` asks the scope,
+  `cxx/run/expr.prim.lambda-closure-owner.cpp` (its symbols are clang's; without the fix
+  the variables are local).
+- **Class**: A (the current function and the current scope can disagree).
+- **Structure**: the closure's context follows from its scope alone.
+
 ### 2026-12-24 Every index of a shuffle is 0 when it is a function's value
 - **Symptom**: none in a project; a new test of all shuffle sizes failed 7518 lanes at
   every level, and on main as well.
@@ -905,3 +943,128 @@ Template:
 - **Fix and test**: ae7b7f245; PLAN-invariants.md, "The trigger", has the account.
 - **Class**: A and C.
 - **Structure**: PLAN-invariants.md rules 1 and 3.
+
+### 2026-12-24 A bit-field's store rewrote the member after it (sema2)
+- **Symptom**: `src/test/cxx/vir-direct/separator.cpp` in `vir-x86`, hidden until the check
+  before it was corrected: a volatile bit-field written with four bytes instead of one.
+- **Reduced**: `struct { int field : 8; unsigned char neighbour; }`, one thread storing to each:
+  the neighbour's stores were lost ([intro.memory]/3: two memory locations).
+- **Root cause**: sema2's lowering read and wrote a bit-field in the whole unit of its declared
+  type, plain ones too.  The old analysis used the bytes that hold the bits (`bit_field_place`).
+- **Why nothing caught it**: every program with bit-fields ran in one thread, where rewriting
+  the same bytes is invisible.  The one test of the width was behind an outdated refusal.
+- **Fix and test**: `Lowering::bit_field_place`; `cxx/thread/intro.memory-bit-field-and-neighbour.cpp`
+  (without the fix: fails within milliseconds), `vir-shape/o1-bit-field-bytes.cpp`.
+- **Class**: B (a rule the old lowering had was not carried over).
+- **Structure**: the access width is the shared builder's `Place` now, for both lowerings.
+
+### 2026-12-24 A surrogate call function called instead of a static operator() (sema2)
+- **Symptom**: clang's `over.best.ics/p6.cpp`: another symbol was emitted.
+- **Reduced**: a class with `static int operator()()` and a conversion to `int (*)()`: `u()`
+  called what the conversion returned.
+- **Root cause**: overload resolution gave a static operator() no implied object operand, so by
+  count of operands it was not viable.
+- **Why nothing caught it**: the tests of static operator() had no conversion function.
+- **Fix and test**: `OverloadResolution::object_operand`,
+  `cxx/run/over.call.object-static-operator-and-surrogate.cpp`.
+- **Class**: B.
+- **Structure**: none; a rule of [over.match.funcs]/4 missed.
+
+### 2026-12-24 A volatile bit-field accessed in pieces (sema2)
+- **Symptom**: found in review: a store to a volatile `int a : 24` was a two-byte and a one-byte
+  store, a read of `{int a : 3; int b : 10; int c : 7;}`'s c an unaligned load of two bytes.
+- **Reduced**: `struct F { int a : 24; }; void f(volatile F *p, int v) { p->a = v; }` on x86-64.
+- **Root cause**: the fix of the entry above took a field's own bytes, and a wider unit only where
+  the run of bit-fields was itself an integer's size: the padding after it was not used.
+- **Why nothing caught it**: the values were right; no test counted a volatile access's pieces.
+- **Fix and test**: `sema2/lower/bit-field-units.cpp` divides a class's bit-fields as clang's
+  accumulateBitFields does; compared with clang's -fdump-record-layouts on random classes (20,000
+  fields on x86-64: no difference; arm64: only where clang's container holds a base's member).
+  `vir-shape/o1-bit-field-units.cpp`.
+- **Class**: A (the width of an access).
+- **Structure**: the units have a file of their own, computed once for a class.
+
+### 2026-12-24 A call through *&f<T> named no function there is (sema2)
+- **Symptom**: found while testing: `(*&s<T>)(t)` in a template called `_Z1sIT_EiS0_`, which no unit
+  defines; `(*s<T>)(t)` was an internal error; `*&s<int>` was the pointer, not the function.
+- **Reduced**: `template<class T> int s(T); template<class T> int g(T t) { return (*&s<T>)(t); }`.
+- **Root cause**: the unary * took the function out of the set of a template-id at once, though its
+  arguments were still the template's, and returned what the set named without the indirection.
+- **Why nothing caught it**: the spelling is rare; only clang's syntax tests have it.
+- **Fix and test**: `sema2/rules/expression/expression.cpp`: a dependent set waits as any dependent
+  operand, another is resolved in `address_or_indirection`, which then applies the *.
+  `cxx/run/indirection-of-template-id.cpp`.
+- **Class**: a dependent entity lowered.
+- **Structure**: one place resolves the operand of *, as written and as substituted.
+
+### 2026-12-24 A requires-expression with a generic lambda was false in a template (sema2)
+- **Symptom**: found in review: "is a specialization of", written as a requires-expression that calls
+  a generic lambda, chose the other type: `sizeof` was 2 for clang's 16.
+- **Reduced**: `template<class F> using G = Choose<requires(F f) { [](auto x) { return x; }(f); }, long,
+  char>; template<class T> struct H { G<T> n; char c; };` and `sizeof(H<int>)`.
+- **Root cause**: with arguments that are another template's parameters the lambda is made as a pattern,
+  but its call operator, a template, had no body: the second substitution failed to deduce its return
+  type, which made the requirement false.  The closure also did not keep its class's arguments.
+- **Why nothing caught it**: a failed substitution is an answer there, not an error; the tests named such
+  an alias with known arguments only.
+- **Fix and test**: `LambdaRules::instantiated` makes the body too, `TemplateRules::enclose`
+  (`rules/expression/closure-type.cpp`).  `cxx/run/sema2-lambda-in-rebuilt-expression.cpp`.
+- **Class**: a dependent entity lowered.
+- **Structure**: none.
+
+### 2026-12-24 Closures of an inline function that are not one in the program (sema2)
+- **Symptom**: found in review: two units that call an inline function counted 1 1 2 2 for clang's 1 2 3
+  4 at -O2; with clang's objects, a lambda and the one in its init-capture had each other's symbol.
+- **Reduced**: `inline int k() { auto l = [](int x = [] { static int n; return ++n; }()) { return x; };
+  return l(); }`; `[c = [](int y) { return y; }(1)](int x) { return x + c; }`.
+- **Root cause**: a closure in a default argument of a lambda-expression's parameter had no function, so
+  it was the unit's own; a lambda-expression was numbered before what its captures and parameters hold.
+- **Why nothing caught it**: only two units together show it, and the two numberings are each consistent.
+- **Fix and test**: `Context::closures_before`.  `cxx/abi/shared_entities`,
+  `cxx/mangle/closure-order-in-inline-function.cpp`, `cxx/run/sema2-closures-of-default-arguments.cpp`.
+- **Class**: linkage.
+- **Structure**: the numbering is one list a function, in clang's order.
+
+### 2026-12-24 A generic lambda of an alias named in a nested template, and a concept with a member's access (sema2)
+- **Symptom**: found in review: `O<int>::I<int>::a`, whose type is an alias's requires-expression that
+  calls a generic lambda, was the type for false; and `Hx<R>`, which asks for a private member, was true
+  in a member of R and from then on everywhere.
+- **Reduced**: `template<class T> using A = bc<requires(T t) { [](auto a) { return a; }(t); }>;` with
+  `template<class T> struct O { template<class U> struct I { A<U> a; }; };`; and `template<class T>
+  concept Hx = requires(T t) { t.x; }; class R { int x; public: static int g() { return Hx<R>; } };`.
+- **Root cause**: the lambda's `auto` kept the depth it has in the alias, 1, which is `U`'s where it was
+  named: `U`'s argument took its place.  Its constraints were read from the alias, with the wrong
+  arguments.  A concept was evaluated in the scope that names it, and its answer is remembered.
+- **Why nothing caught it**: the tests had one template level, where the depths happen to be right; both
+  are silent, a requirement that is false or true.
+- **Fix and test**: `Substitution::move_parameters`, `own_pattern` and `Closure::first_level`
+  (`rules/expression/closure-type.cpp`); `ConceptScope` (`context/context.h`).
+  `cxx/run/sema2-generic-lambda-in-alias-of-nested-template.cpp`,
+  `cxx/run/sema2-concept-has-its-own-access.cpp`.
+- **Class**: a dependent entity lowered; an answer that depends on who asks first.
+- **Structure**: a closure made in an instantiation keeps the arguments of every template around it.
+
+### 2026-12-24 Lambdas of an alias template: default arguments and `sizeof...` in a nested template (sema2)
+- **Symptom**: found in review of the fix above: `decltype(O<int>::H<E0>::a)::v` was false where the alias's lambda has a
+  default function argument; with known arguments, a capture or a default template argument the compiler stopped with
+  "a template's dependent expression lowered".
+- **Reduced**: `template<class T> using X = bc<requires(T t) { []<class Q>(Q q, Q r = Q()) { return r; }(1); }>;` with
+  `template<class T> struct O { template<class U> struct H { X<U> a; }; };`; and `template<class T> int g() { return X<int>::v; }`.
+- **Root cause**: the rebuilt closure counted as a template's by where it was named, not by what it names, and its default
+  arguments, `noexcept`, init-captures and `sizeof...(parameters)` were still the alias's, in the alias's depths.
+- **Why nothing caught it**: the tests had one shape at a time and were checked with `-fsyntax-only`.
+- **Fix and test**: `Closure::pattern_levels`, `Closure::is_known`, `Substitution::levels_left`, `own_defaults`.  `cxx/run/sema2-lambda-forms-in-alias.cpp` (every form, argument order and place),
+  `cxx/run/sema2-lambda-in-alias-named-in-templates.cpp`, `cxx/mangle/lambda-in-signature.cpp`.
+- **Class**: a dependent entity lowered.
+- **Structure**: a rebuilt closure is instantiated from nothing: all it needs is remade with it.
+
+### 2026-12-25 A generic lambda in a class template's initializer, friend or default argument (sema2)
+- **Symptom**: found in review: internal error, "a template's dependent expression lowered", on ordinary code.
+- **Reduced**: `template<class T> struct A { T t{1}; int k = [this](auto v) { return t + v; }(3); };`; the same in a friend
+  defined in the class, a default argument, and a local class of a friend.
+- **Root cause**: a closure's operator() is instantiated with the arguments the closure keeps; the class it is written in, whose
+  members its body names, was entered only for a member function's.  A friend's befriending class was never asked for.
+- **Why nothing caught it**: the tests had them in member functions, in non-templates, or naming `T` alone.
+- **Fix and test**: `TemplateRules::enclose(Closure)`, `Function::class_of_instance`.
+  `cxx/run/sema2-lambda-in-class-template.cpp`.
+- **Class**: a dependent entity lowered.

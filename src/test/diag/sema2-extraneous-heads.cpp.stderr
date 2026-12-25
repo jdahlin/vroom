@@ -1,5 +1,16 @@
 sema2-extraneous-heads.cpp:4:1: error: extraneous template parameter list in template specialization or out-of-line template definition [temp.mem]
+    4 | template <class> template <class T> constexpr bool variable = true;
+      | ^
 sema2-extraneous-heads.cpp:5:1: error: extraneous template parameter list in template specialization or out-of-line template definition [temp.mem]
+    5 | template <class> template <class T> struct type {};
+      | ^
 sema2-extraneous-heads.cpp:6:1: error: extraneous template parameter list in template specialization or out-of-line template definition [temp.mem]
+    6 | template <class> template <class T> void function(T);
+      | ^
 sema2-extraneous-heads.cpp:7:37: error: extraneous template parameter list in alias template declaration [temp.mem]
+    7 | template <class> template <class T> using alias = T;
+      |                                     ^
 sema2-extraneous-heads.cpp:8:45: error: extraneous template parameter list in concept definition [temp.concept]
+    8 | template <class> template <class T> concept constraint = true;
+      |                                             ^
+5 errors generated.

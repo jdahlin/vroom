@@ -1,2 +1,5 @@
 sema2-enum-constants.cpp:10:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   10 | static_assert(cv == k);
+      |               ^ read of volatile-qualified type 'const volatile K' is not allowed in a constant expression
 sema2-enum-constants.cpp:10:15: note: read of volatile-qualified type 'const volatile K' is not allowed in a constant expression
+1 error generated.

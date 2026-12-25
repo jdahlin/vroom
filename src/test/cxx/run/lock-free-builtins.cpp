@@ -27,6 +27,8 @@ static_assert(!always<big>::value);
 static_assert(__c11_atomic_is_lock_free(4));
 static_assert(__atomic_is_lock_free(8, 0));
 static_assert(__atomic_is_lock_free(4, nullptr));
+// one byte is aligned wherever it is
+static_assert(__atomic_is_lock_free(1, "a"));
 static_assert(__builtin_constant_p(1));
 static_assert(__builtin_constant_p(1.5));
 static_assert(__builtin_constant_p(sizeof(int) + 2));

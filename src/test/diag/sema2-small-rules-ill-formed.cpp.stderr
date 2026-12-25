@@ -1,16 +1,46 @@
 sema2-small-rules-ill-formed.cpp:7:9: error: no enum named 'Missing' [temp.mem.enum]
+    7 | enum N::Missing : int {};
+      |         ^
 sema2-small-rules-ill-formed.cpp:11:51: error: implicit instantiation of undefined member 'Enums::Q' [temp.inst]
+   11 | template <int I> struct Uses { using Enums<I>::Q::nothing; };
+      |                                                   ^
+   12 | Uses<1> uses_opaque;
+      |         - in instantiation of template class 'Uses<1>' requested here
 sema2-small-rules-ill-formed.cpp:12:9: note: in instantiation of template class 'Uses<1>' requested here
 sema2-small-rules-ill-formed.cpp:13:52: error: no member named 'absent' in 'Enums::R' [namespace.udecl]
+   13 | template <int I> struct Uses2 { using Enums<I>::R::absent; using Enums<I>::R::r; };
+      |                                                    ^
+   14 | Uses2<1> uses_absent;
+      |          - in instantiation of template class 'Uses2<1>' requested here
 sema2-small-rules-ill-formed.cpp:14:10: note: in instantiation of template class 'Uses2<1>' requested here
 sema2-small-rules-ill-formed.cpp:17:47: error: redefinition of 'twice' [basic.def.odr]
+   17 | template <class T> struct Twice { friend void twice(int) {} };
+      |                                               ^ previous definition is here
+   18 | Twice<int> once_;
+   19 | Twice<char> again;
+      |             - in instantiation of template class 'Twice<char>' requested here
 sema2-small-rules-ill-formed.cpp:17:47: note: previous definition is here
 sema2-small-rules-ill-formed.cpp:19:13: note: in instantiation of template class 'Twice<char>' requested here
 sema2-small-rules-ill-formed.cpp:23:18: error: reference to overloaded function could not be resolved; did you mean to call it? [over.over]
+   22 | struct S1 { operator int(); template <class T> operator T(); };
+      |             -                                  - possible target for call
+      |             |
+      |             possible target for call
+   23 | auto undecided = &S1::operator int;
+      |                  ^
 sema2-small-rules-ill-formed.cpp:22:48: note: possible target for call
 sema2-small-rules-ill-formed.cpp:22:13: note: possible target for call
 sema2-small-rules-ill-formed.cpp:32:19: error: variable 'y' with type '_Atomic(auto) &' has incompatible initializer of type '_Atomic(int)' [dcl.type.auto.deduct]
+   32 |     _Atomic auto &y = q;
+      |                   ^
 sema2-small-rules-ill-formed.cpp:33:24: error: deduced type 'int' does not satisfy 'Never' [dcl.type.auto.deduct]
+   33 |     _Atomic Never auto z = 5;
+      |                        ^
 sema2-small-rules-ill-formed.cpp:38:15: error: too many template arguments for class template 'One' [temp.arg]
+   38 | struct Many : __make_integer_seq<One, int, 3> { int m; };
+      |               ^
 sema2-small-rules-ill-formed.cpp:51:8: error: default member initializer for 'k' needed within definition of enclosing class 'Self' outside of member functions [class.mem]
+   51 | struct Self { int k = [] { return Self().k; }(); };
+      |        ^                          - in evaluation of exception specification for 'Self' needed here
 sema2-small-rules-ill-formed.cpp:51:35: note: in evaluation of exception specification for 'Self' needed here
+9 errors generated.

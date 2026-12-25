@@ -1,6 +1,20 @@
 sema2-attribute-names.cpp:12:26: error: use of undeclared identifier 'missing' [basic.lookup.unqual]
+   12 |     int d GUARDED(missing);
+      |                          ^
 sema2-attribute-names.cpp:17:45: error: use of undeclared identifier 'absent' [basic.lookup.unqual]
+   17 | void lacks(int *p __attribute__((guarded_by(absent))));
+      |                                             ^
 sema2-attribute-names.cpp:24:11: error: function returns a type 'Task<int>' marked with [[clang::coro_return_type]] but is neither a coroutine nor a coroutine wrapper; non-coroutines should be marked with [[clang::coro_wrapper]] to allow returning coroutine return type [impl.clang]
+   24 | Task<int> plain() { return {}; }
+      |           ^
 sema2-attribute-names.cpp:31:16: error: function returns a type 'Task<int>' marked with [[clang::coro_return_type]] but is neither a coroutine nor a coroutine wrapper; non-coroutines should be marked with [[clang::coro_wrapper]] to allow returning coroutine return type [impl.clang]
+   31 |     auto bad = []() -> Task<int> { return {}; };
+      |                ^
 sema2-attribute-names.cpp:27:31: error: function returns a type 'Task<char>' marked with [[clang::coro_return_type]] but is neither a coroutine nor a coroutine wrapper; non-coroutines should be marked with [[clang::coro_wrapper]] to allow returning coroutine return type [impl.clang]
+   27 | template <typename T> Task<T> made() { return {}; }
+      |                               ^
+  ...
+   30 |     made<char>();
+      |     - in instantiation of function template specialization 'made' requested here
 sema2-attribute-names.cpp:30:5: note: in instantiation of function template specialization 'made' requested here
+5 errors generated.

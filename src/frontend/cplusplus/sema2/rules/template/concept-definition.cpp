@@ -125,15 +125,17 @@ Analysed<Expression> DeclarationRules::type_constraint(TypeConstraint written,
         template_argument_items(list, &items);
     ScratchFrame<TemplateArgument> given(context.scratch);
     given.append(TemplateArgument::of_type(constrained));
+    uint32_t values = context.written_values.size();
     if (Checked checked =
             template_arguments(*concept_, items, written, &given, false, 1);
         !checked)
         return checked.failure();
-    return new (context) VariableTemplateIdNode(
+    Expression made = new (context) VariableTemplateIdNode(
         written, Type::fundamental(FundamentalType::Bool),
         Specializations(context).written(
             *concept_, given.span(), defaulted_arguments(*concept_, items, 1)),
         ValueCategory::Prvalue, written_qualifier);
+    return context.keep_written_values(made, values);
 }
 
 /* left && right, the associated constraints so far */
