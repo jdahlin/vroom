@@ -473,6 +473,19 @@ bool TemplateRules::more_specialized_conversion(Template a, Template b)
            ConstraintOrder(context).more_constrained(a, b);
 }
 
+/* [temp.dep.constexpr]: whether the constraint of the member template `of`
+   with `arguments` depends on its class template's parameters */
+bool TemplateRules::class_decides(Expression constraint, Template of,
+                                  CheckedSpan<const TemplateArgument> arguments)
+{
+    Diagnostics::Trap trap(context);
+    Substitution substitution(context, of.where(), of.depth(), arguments);
+    auto made = substitution.expression(constraint);
+    if (trap.sprung())
+        trap.answered();
+    return made && made->is_value_dependent();
+}
+
 Analysed<Optional<Function>>
 TemplateRules::deduced_specialization(Template of,
                                       const ScratchFrame<Deduced> &deduced,
@@ -509,8 +522,9 @@ TemplateRules::deduced_specialization(Template of,
             parameter.kind == TemplateParameterKind::NonType &&
             d.argument.kind == TemplateArgumentKind::Pack) {
             /* [temp.param]/17: a pack that expands an enclosing template's
-               has as many elements as that */
-            auto length = expanded_length(of, k, of.where());
+               has as many elements as that (a deduction guide's, the class
+               template's own) */
+            auto length = expanded_length(of, k, of.where(), found.span());
             if (!length)
                 return length.failure();
             Specialization given = context.elements(d.argument);
@@ -552,7 +566,13 @@ TemplateRules::deduced_specialization(Template of,
        constraints ([temp.constr.decl]), those constraints are checked for
        satisfaction ([temp.constr.constr]). If the constraints are not
        satisfied, type deduction fails." */
-    if (Optional<Expression> constraint = origin(of).constraint()) {
+    Optional<Expression> constraint = origin(of).constraint();
+    if (constraint && constraints_later &&
+        class_decides(*constraint, of, found.span())) {
+        constraints_undecided = true;
+        constraint = none_value;
+    }
+    if (constraint) {
         uint32_t errors = context.errors();
         /* [class.access]/1: what it names is checked as the template's
            declaration does */
@@ -1568,6 +1588,13 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
         CvQualifiers a = argument.qualifiers();
         if (!((a | parameter.qualifiers()) == a) && ordering)
             return false;
+        /* (an alias template's, kept as written: the type it stands for is
+           known with the class's arguments; [impl.clang]: nothing is
+           deduced from one) */
+        Template of = context.specialization(*written).of();
+        if (!ordering && !of.parameter_position() &&
+            of.templated() == DeclarationKind::TypeAlias)
+            return true;
         return deduce_specialization(context.specialization(*written),
                                      bare_argument, deduced);
     }

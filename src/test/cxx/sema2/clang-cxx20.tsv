@@ -214,7 +214,7 @@ CXX/temp/temp.res/temp.local/p8.cpp	agree
 CXX/temp/temp.spec/temp.expl.spec/p14-23.cpp	agree
 CXX/temp/temp.spec/temp.expl.spec/p2-20.cpp	agree
 CXX/temp/temp.spec/temp.expl.spec/p7.cpp	agree
-CXX/temp/temp.spec/temp.expl.spec/p8.cpp	not-yet	temp.dep.constexpr
+CXX/temp/temp.spec/temp.expl.spec/p8.cpp	agree
 SemaCXX/GH156458.cpp	agree
 SemaCXX/GH161671.cpp	agree
 SemaCXX/GH190333.cpp	agree
@@ -367,7 +367,7 @@ SemaCXX/cxx20-p0388-unbound-ary.cpp	agree
 SemaCXX/cxx20-using-enum.cpp	agree
 SemaCXX/cxx20-warn-dangling-paren-list-agg-init.cpp	agree
 SemaCXX/cxx23-assume.cpp	agree
-SemaCXX/cxx2a-adl-only-template-id.cpp	not-parsed
+SemaCXX/cxx2a-adl-only-template-id.cpp	agree
 SemaCXX/cxx2a-compat.cpp	agree
 SemaCXX/cxx2a-consteval-default-params.cpp	agree
 SemaCXX/cxx2a-consteval.cpp	not-yet	expr.const
@@ -627,7 +627,7 @@ SemaTemplate/cxx1z-fold-expressions.cpp	agree
 SemaTemplate/cxx2a-constraint-caching.cpp	agree
 SemaTemplate/cxx2a-constraint-exprs.cpp	agree
 SemaTemplate/deduction-guide-partial-ordering.cpp	agree
-SemaTemplate/deduction-guide.cpp	not-yet	temp.inst
+SemaTemplate/deduction-guide.cpp	agree
 SemaTemplate/default-arguments-cxx0x.cpp	agree
 SemaTemplate/default-member-init.cpp	agree
 SemaTemplate/defaulted.cpp	agree

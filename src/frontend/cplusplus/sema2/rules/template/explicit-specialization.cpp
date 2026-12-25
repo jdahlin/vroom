@@ -703,7 +703,8 @@ DeclarationRules::specialized_function(const DeclaratorMeaning &meaning,
                                   Declaration(*chosen));
     if (auto made = chosen->specialization();
         made && kept_by_class_template(made->of()) && dependent(*made))
-        context.kept_specializations.append(chosen->index());
+        context.kept_specializations.append(
+            {.function = chosen->index(), .of = chosen->index()});
     if (chosen->explicitly() == Explicitly::Specialized) {
         if (Checked same = same_constexpr(context, id, *chosen,
                                           specifiers.constexpr_.kind);
@@ -1041,6 +1042,9 @@ DeclarationRules::named_specialization(
        `own` of the one chosen alone) */
     constexpr uint32_t whole = TemplateRules::whole_type;
     Optional<Template> best;
+    /* (the class's arguments decide whether the constraints of the ones
+       that matched so far hold) */
+    bool undecided = false;
     while (!left.empty()) {
         uint32_t next = 0;
         for (uint32_t i = 1; i < left.size(); i++)
@@ -1049,7 +1053,7 @@ DeclarationRules::named_specialization(
         Template t = left[next];
         left[next] = left[left.size() - 1];
         left.resize(left.size() - 1);
-        if (best && templates.more_specialized(*best, t, whole))
+        if (best && !undecided && templates.more_specialized(*best, t, whole))
             continue;
         /* [temp.deduct]/2: a template the explicit arguments do not fit is
            not the one */
@@ -1082,12 +1086,26 @@ DeclarationRules::named_specialization(
             !(pattern->as_function()->parameters().object_qualifiers() ==
               declared.object_qualifiers()))
             continue;
+        Restore<bool> later(templates.constraints_later,
+                            kept_by_class_template(t));
+        templates.constraints_undecided = false;
         auto made = templates.declared_specialization(t, meaning.type, declared,
                                                       given.span(), with);
         if (!made)
             return made.failure();
         if (!*made)
             continue;
+        if (undecided && templates.more_specialized(*best, t, whole)) {
+            context.kept_specializations.append(
+                {.function = named.chosen->index(), .of = (*made)->index()});
+            undecided = templates.constraints_undecided;
+            continue;
+        }
+        if (!best && templates.constraints_undecided) {
+            undecided = true;
+            context.kept_specializations.append(
+                {.function = (*made)->index(), .of = (*made)->index()});
+        }
         if (!best) {
             named.chosen = *made;
             best = t;

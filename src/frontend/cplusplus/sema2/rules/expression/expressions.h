@@ -1069,6 +1069,10 @@ class ExpressionRules
     Checked constant_argument(const BuiltinDescriptor &builtin, Location place,
                               Expression argument, uint64_t most);
     /* (`others`: argument-dependent lookup finds templates beside `found`) */
+    bool misfits_at_instantiation(Template t,
+                                  const ScratchFrame<SyntaxElement> &items,
+                                  SyntaxElement written,
+                                  OwnedArray<TemplateArgument> &kept);
     Checked explicit_arguments(Location place,
                                Optional<SyntaxElement> specified,
                                const LookupResult &found,

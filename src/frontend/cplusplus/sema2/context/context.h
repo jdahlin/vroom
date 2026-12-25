@@ -628,8 +628,15 @@ class Context : public Diagnostics
     OwnedArray<FriendDefaults> friend_defaults;
     /* [temp.expl.spec]/3: the explicit specializations class templates keep
        of their member function templates, of arguments that depend on the
-       class template's parameters */
-    OwnedArray<DeclarationIndex> kept_specializations;
+       class template's parameters; ([temp.deduct.decl]/2) and of the
+       templates one is of where the class's arguments leave the constraints
+       of those before it (its earlier entries) unsatisfied: `of`, that
+       template's specialization the declaration matches */
+    struct KeptSpecialization {
+        DeclarationIndex function;
+        DeclarationIndex of;
+    };
+    OwnedArray<KeptSpecialization> kept_specializations;
     /* [namespace.udecl]/1, [enum.udecl]/2: a class's
        using-enum-declarations and its using-declarations of enumerators,
        in the order written: what says one is repeated, and what each

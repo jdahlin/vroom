@@ -3454,6 +3454,7 @@ temp.static-pointer-declarator	compiles
 temp.static.member-definition-attribute	compiles
 temp.variable-template-specializations	compiles
 temp.variadic-braced-pack-expansion-as-argument	compiles
+temp.variadic-class-and-member-packs	compiles
 temp.variadic-class-braced-list-expansion	compiles
 temp.variadic-dedup-pack	compiles
 temp.variadic-expansion-in-class-list	compiles

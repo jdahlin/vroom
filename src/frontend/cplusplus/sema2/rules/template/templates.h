@@ -225,6 +225,11 @@ class TemplateRules
     /* [temp.deduct.partial]/3.2: `a` is more specialized than `b`, two
        conversion function templates, compared by their return types */
     bool more_specialized_conversion(Template a, Template b);
+    /* [temp.expl.spec]/3: for an explicit specialization written in a class
+       template, constraints its parameters decide are left to each of its
+       specializations; whether the last specialization's were */
+    bool constraints_later = false;
+    bool constraints_undecided = false;
     /* [temp.deduct.decl]/1: the specialization of `of` a declaration of
        return type `returns` and parameters `declared` names, its
        arguments deduced from the declaration's types (none: no match; no
@@ -260,6 +265,11 @@ class TemplateRules
        keeps that `made`, of one of its specializations' member template,
        is defined by */
     Optional<Function> class_scope_specialization(Specialization made);
+    bool kept_arguments(Template sibling, Function kept,
+                        ScratchFrame<TemplateArgument> &given);
+    bool kept_constraints_hold(Template sibling, Function kept);
+    bool class_decides(Expression constraint, Template of,
+                       CheckedSpan<const TemplateArgument> arguments);
     Optional<Function> constrained_friend(Class made, Function function,
                                           FunctionParameters parameters);
     /* [temp.class.spec.match]/1: the partial specialization that `of`'s
@@ -475,10 +485,13 @@ class TemplateRules
                     CheckedSpan<const TemplateArgument> arguments);
     /* [temp.alias]/2: the type the alias template `of`'s template-id
        with `arguments` is (none: invalid with them), and in `alias` the
-       alignment a typedef-name gave it ([impl.clang]: kept) */
+       alignment a typedef-name gave it ([impl.clang]: kept); a member of a
+       class template with `of_class`, that template's arguments, when they
+       are of no specialization yet (a deduction guide's) */
     Substituted<Type>
     aliased_type(Template of, CheckedSpan<const TemplateArgument> arguments,
-                 Location at, Optional<AliasAlignment &> alias = {});
+                 Location at, Optional<AliasAlignment &> alias = {},
+                 Optional<Specialization> of_class = {});
     /* [temp.dep.type]/1, /9.6: `of`'s simple-template-id with dependent
        `arguments`: the current instantiation when they are its own
        parameters in order, else a dependent type */
@@ -588,8 +601,9 @@ class TemplateRules
     /* [temp.param]/17: how many elements parameter `i`'s expansion has (a
        pack whose type names packs of an enclosing template; none: it is no
        such pack, or they have no arguments yet) */
-    Analysed<Optional<uint32_t>> expanded_length(Template of, uint32_t i,
-                                                 Location at);
+    Analysed<Optional<uint32_t>>
+    expanded_length(Template of, uint32_t i, Location at,
+                    CheckedSpan<const TemplateArgument> earlier = {});
     /* [temp.arg.explicit]/4: the parameter the `i`th argument of a
        template-id is for: a pack takes the rest, one of a known length as
        many as that */
@@ -1119,6 +1133,9 @@ class Substitution
     /* [temp.mem]/1: a member template of a class template's
        specialization: the class's parameters, of depth `outer_depth`,
        replaced by `outer_arguments` too */
+    /* the arguments of the class template the member template `of`, named
+       in a deduction guide of it, is of (none: none given here) */
+    Optional<Specialization> guided_class(Template of) const;
     void enclosing(uint16_t outer_depth, Specialization outer_arguments)
     {
         outers.append({.depth = outer_depth, .arguments = outer_arguments});

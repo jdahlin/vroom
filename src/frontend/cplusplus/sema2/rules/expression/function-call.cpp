@@ -1319,6 +1319,36 @@ Failed ExpressionRules::also_items(Failed failed, SyntaxElement list)
    each template of `found` in order, into `given`, each one's end in
    `ends` (`items`, the arguments as written, and `given` the caller's
    frames, opened in that order: the scratch frames are a stack) */
+/* [temp.res]/8: explicit arguments that `t` alone does not take
+   and that depend on a template parameter: the instantiation's deduction
+   fails with them, as written in `kept` */
+bool ExpressionRules::misfits_at_instantiation(
+    Template t, const ScratchFrame<SyntaxElement> &items, SyntaxElement written,
+    OwnedArray<TemplateArgument> &kept)
+{
+    {
+        Diagnostics::Trap trap(context);
+        ScratchFrame<TemplateArgument> its(context.scratch);
+        Checked checked = DeclarationRules(context).template_arguments(
+            t, items, written, &its, true);
+        if (checked || checked.failure().why == Failure::Unsupported)
+            return false;
+        trap.answered();
+    }
+    Diagnostics::Trap trap(context);
+    Checked read = written_arguments_of(
+        syntax::unqualified_name(written).arguments, none_value, kept);
+    if (!read)
+        trap.answered();
+    bool dependent = false;
+    for (const TemplateArgument &argument : kept)
+        dependent = dependent || context.awaits_instantiation(argument);
+    if (read && dependent)
+        return true;
+    kept.resize(0);
+    return false;
+}
+
 Checked ExpressionRules::explicit_arguments(
     Location place, Optional<SyntaxElement> specified,
     const LookupResult &found, const ScratchFrame<SyntaxElement> &items,
@@ -1342,6 +1372,13 @@ Checked ExpressionRules::explicit_arguments(
            the template's fail its deduction alone (of the only template
            they are errors) */
         OwnedArray<TemplateArgument> made;
+        if (overloads == 1 && !others && context.scope().is_templated() &&
+            misfits_at_instantiation(*t, items, *specified, made)) {
+            for (const TemplateArgument &argument : made)
+                given.append(argument);
+            ends[templates_given++] = given.size();
+            continue;
+        }
         {
             ScratchFrame<TemplateArgument> its(context.scratch);
             DeclarationRules rules(context);

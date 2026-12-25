@@ -202,7 +202,8 @@ TemplateRules::parameter_type(Template of, uint32_t i,
 }
 
 Analysed<Optional<uint32_t>>
-TemplateRules::expanded_length(Template of, uint32_t i, Location at)
+TemplateRules::expanded_length(Template of, uint32_t i, Location at,
+                               CheckedSpan<const TemplateArgument> earlier)
 {
     TemplateParameter parameter = of.parameter(i);
     if (!parameter.pack || parameter.kind != TemplateParameterKind::NonType)
@@ -210,7 +211,7 @@ TemplateRules::expanded_length(Template of, uint32_t i, Location at)
     auto pattern = context.bound_type(parameter.type).as_pack_expansion();
     if (!pattern)
         return Optional<uint32_t>();
-    Substitution substitution(context, at);
+    Substitution substitution(context, at, of.depth(), earlier);
     (void)enclose(of, substitution);
     UnexpandedPacks named;
     unexpanded_packs(context, *pattern, named);
@@ -663,6 +664,15 @@ DeclarationRules::dependent_arguments(SyntaxElement list, Optional<Template> of)
                     return i.failure();
                 if (*i < of->parameter_count())
                     form = of->parameter(*i).kind;
+                /* (a value for a type parameter fails the instantiation's
+                   deduction) */
+                if (form == TemplateParameterKind::Type &&
+                    argument.is_identifier()) {
+                    auto as_written = written_form(context, argument);
+                    if (as_written &&
+                        *as_written == TemplateParameterKind::NonType)
+                        form = as_written.value();
+                }
             }
             if (Checked checked = template_argument(none_value, 0, argument,
                                                     true, analysed, form);
@@ -967,10 +977,9 @@ static void oblige_each(Context &context, OwnedArray<Context::Obliged> &list,
             list[i].expanded = true;
 }
 
-Substituted<Type>
-TemplateRules::aliased_type(Template of,
-                            CheckedSpan<const TemplateArgument> arguments,
-                            Location at, Optional<AliasAlignment &> alias)
+Substituted<Type> TemplateRules::aliased_type(
+    Template of, CheckedSpan<const TemplateArgument> arguments, Location at,
+    Optional<AliasAlignment &> alias, Optional<Specialization> of_class)
 {
     Optional<Declaration> pattern = of.pattern();
     if (!pattern)
@@ -984,15 +993,29 @@ TemplateRules::aliased_type(Template of,
         return Optional<Type>();
     Substitution substitution(context, at, of.depth(), arguments);
     (void)enclose(of, substitution);
+    if (of_class)
+        substitution.enclosing(static_cast<uint16_t>(of.depth() - 1),
+                               *of_class);
     /* [impl.clang]: a closure type written in a member's is of the class, one
        in a namespace's of the function that names the alias */
     Scope in = context.scope();
     if (of.scope().kind() == ScopeKind::Class)
         in = of.scope();
     EnteredScope around(context, in);
+    /* [temp.alias]/2: "equivalent to the associated type obtained by
+       substitution": of a member alias template whose expansion has a pack
+       of its class too, known with the class's arguments; its template-id
+       stands for it until then */
+    substitution.partial = true;
+    auto kept = [&](Substituted<Type> made) -> Substituted<Type> {
+        if (!substitution.mixed)
+            return made;
+        return Optional<Type>(Specializations(context).written(of, arguments));
+    };
     if (!alias)
-        return substitution.type(*pattern->as_type_alias());
-    auto made = substitution.type_keeping(*pattern->as_type_alias(), *alias);
+        return kept(substitution.type(*pattern->as_type_alias()));
+    auto made =
+        kept(substitution.type_keeping(*pattern->as_type_alias(), *alias));
     if (made && !*alias)
         *alias = pattern->symbol_attributes().alias();
     return made;

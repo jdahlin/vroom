@@ -964,7 +964,9 @@ bool Mangler::takes_parameters_of(Template parameter,
         TemplateParameter a = parameter.parameter(i);
         TemplateParameter b = given.parameter(i);
         if (a.kind != b.kind || a.pack != b.pack ||
-            (a.kind == TemplateParameterKind::NonType && a.type != b.type))
+            (a.kind == TemplateParameterKind::NonType &&
+             equivalent(context, context.bound_type(a.type),
+                        context.bound_type(b.type)) != Equivalence::Same))
             return false;
         if (!same_constraint(constraint_of(a), constraint_of(b)))
             return false;

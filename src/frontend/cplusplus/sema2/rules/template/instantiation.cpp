@@ -564,6 +564,40 @@ bool TemplateRules::of_class_pattern(Function used)
            Declaration(*region.owner()->as_class()).is_pattern();
 }
 
+/* the arguments of `kept`, a specialization of a class template's member
+   template, with those of the class `sibling` is a member template of */
+bool TemplateRules::kept_arguments(Template sibling, Function kept,
+                                   ScratchFrame<TemplateArgument> &given)
+{
+    Substitution of_class(context, kept.where());
+    if (!enclose(sibling, of_class))
+        return false;
+    auto valid = of_class.substituted_complete_arguments(
+        kept.specialization()->index(), given);
+    return valid && *valid;
+}
+
+/* ... whether they satisfy the constraints of that class's member template */
+bool TemplateRules::kept_constraints_hold(Template sibling, Function kept)
+{
+    Template pattern = kept.specialization()->of();
+    for (Declaration d : context.lookup_in(sibling.scope(), pattern.name())) {
+        Optional<Declaration> from = d.instantiated_from();
+        if (!d.as_template() || !from || !(*from == Declaration(pattern)))
+            continue;
+        ScratchFrame<TemplateArgument> given(context.scratch);
+        if (!kept_arguments(sibling, kept, given))
+            return false;
+        Diagnostics::Trap trap(context);
+        Checked hold =
+            constraints_hold(*d.as_template(), given.span(), kept.where());
+        if (trap.sprung())
+            trap.answered();
+        return static_cast<bool>(hold);
+    }
+    return false;
+}
+
 Optional<Function>
 TemplateRules::class_scope_specialization(Specialization made)
 {
@@ -580,23 +614,28 @@ TemplateRules::class_scope_specialization(Specialization made)
             f && f->explicitly() == Explicitly::Specialized)
             return *f;
     /* (its arguments the class's are substituted into) */
-    for (DeclarationIndex i : context.kept_specializations) {
-        Function f = *context.declaration(i).as_function();
-        if (!(f.specialization()->of() == *member->as_template()))
+    for (uint32_t i = 0; i < context.kept_specializations.size(); i++) {
+        Context::KeptSpecialization kept_one = context.kept_specializations[i];
+        Function of = *context.declaration(kept_one.of).as_function();
+        if (!(of.specialization()->of() == *member->as_template()))
             continue;
-        Substitution of_class(context, made.declaration().where());
         ScratchFrame<TemplateArgument> given(context.scratch);
-        if (!enclose(made.of(), of_class))
-            continue;
-        auto valid = of_class.substituted_complete_arguments(
-            f.specialization()->index(), given);
-        if (!valid || !*valid || given.size() != arguments.size())
+        if (!kept_arguments(made.of(), of, given) ||
+            given.size() != arguments.size())
             continue;
         bool same = true;
         for (auto [mine, theirs] : std::views::zip(given, arguments))
             same = same && equivalent(mine, theirs) == Equivalence::Same;
+        /* [temp.deduct.decl]/2: ... whose constraints the class's arguments
+           satisfy, the first */
+        for (uint32_t j = 0; same && j < i; j++)
+            if (context.kept_specializations[j].function == kept_one.function)
+                same = !kept_constraints_hold(
+                    made.of(),
+                    *context.declaration(context.kept_specializations[j].of)
+                         .as_function());
         if (same)
-            return f;
+            return *context.declaration(kept_one.function).as_function();
     }
     return none_value;
 }
@@ -2936,6 +2975,7 @@ TemplateRules::instantiate_member_template(Substitution &substitution,
     Optional<Type> returns = *returns_substituted;
     Optional<FunctionParameters> parameters;
     if (returns) {
+        Restore<bool> partial(substitution.partial, true);
         auto substituted = substitution.parameters(pattern);
         if (!substituted)
             return substituted.failure();

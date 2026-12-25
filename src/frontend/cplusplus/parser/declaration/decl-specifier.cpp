@@ -80,7 +80,8 @@ NameClass classify(Parser &p, unsigned ahead, unsigned *length,
     uint32_t class_name = 0;
     bool class_known = false, dependent = false;
     /* it names the specialization of a function, variable or concept
-       template, which has no members */
+       template, which has no members, or has the arguments of a function
+       ([temp.names]/2) */
     bool no_class = false;
     for (;;) {
         bool template_keyword = false;
@@ -226,7 +227,8 @@ NameClass classify(Parser &p, unsigned ahead, unsigned *length,
                    specialization, and so are its members */
                 class_name = name;
                 class_known = false;
-            } else if (arguments && is_template_kind(kind)) {
+            } else if (arguments &&
+                       (is_template_kind(kind) || kind == NameKind::Function)) {
                 class_name = name;
                 class_known = false;
                 no_class = true;
