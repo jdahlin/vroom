@@ -6,7 +6,7 @@
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O2
- * FLAGS: -std=c++20 -fsema2
+ * FLAGS: -std=c++20
  * MATCH: c: \.size\tc, 1
  * MATCH: i: \.size\ti, 4
  */

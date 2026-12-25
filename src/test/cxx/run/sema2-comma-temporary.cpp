@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [class.temporary]/4: a temporary in a comma's discarded left
    operand lives to the end of the full-expression, after the right
    operand ([expr.comma]/1), and is destroyed once */

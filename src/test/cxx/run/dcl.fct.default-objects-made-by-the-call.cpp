@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [dcl.fct.default]/9: "A default argument is evaluated each time the function is called with no argument for
 // the corresponding parameter": its objects' destructors are needed by such a call alone; without one the
 // class pointed to may stay incomplete (JSC's RefPtr<RegisterID>)

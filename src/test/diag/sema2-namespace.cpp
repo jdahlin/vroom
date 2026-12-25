@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [namespace.def]: namespaces sema2 analyses: nested, extended, inline,
    nested-namespace-definitions; a main in a namespace is no main function */
 namespace N {

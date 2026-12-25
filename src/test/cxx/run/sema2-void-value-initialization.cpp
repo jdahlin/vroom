@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [expr.type.conv]/2: T() and T{} of a T that is cv void, in a template, and
    an empty pack folded over a comma ([temp.variadic]/10) */
 template <class R> struct Hook {

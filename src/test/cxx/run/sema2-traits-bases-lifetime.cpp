@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [ext:clang_type_traits]: reference temporaries of a base that is
    private or ambiguous; implicit-lifetime classes by their eligible
    constructors and destructor; a reference member makes no standard-layout

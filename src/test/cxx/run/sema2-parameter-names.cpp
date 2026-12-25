@@ -1,4 +1,4 @@
-/* cxx-run-flags: -fsema2 -w */
+/* cxx-run-flags: -w */
 /* [dcl.fct]/5: an array or a function parameter is printed as the pointer it is
    adjusted to; [impl.clang] unnamed types by their place */
 #line 1 "names.cpp"

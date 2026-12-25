@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.arg.nontype]: the name of a function template as an argument of a template not known yet
 template<class C> constexpr bool isW(C c) { return c == ' '; }
 struct Str { const char *p; template<bool isF(char)> bool only() const { return isF(p[0]); } };

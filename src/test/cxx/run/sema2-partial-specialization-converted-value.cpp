@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.deduct.type]/17: a partial specialization's value, deduced from an
    array's bound or an argument of another type, takes the type its parameter
    declares, which names another template parameter; one that type cannot hold

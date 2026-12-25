@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* cxx-run-requires: cpu=x86_64, feature=ssse3 */
 /* [ext:clang_pragma_attribute]: a region's target("...") with
    apply_to=function is a lambda's operator() too */

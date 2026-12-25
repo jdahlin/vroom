@@ -43,7 +43,7 @@ template <typename I, typename Record> class Table
     {
         return records.size();
     }
-    /* the records there is room for (-fcxx-sema2-statistics) */
+    /* the records there is room for (-fcxx-analysis-statistics) */
     uint32_t room() const
     {
         return records.room();

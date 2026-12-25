@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [temp.class]: class templates sema2 analyses: declared, defined,
    members that do not depend on the parameters, defaults merged */
 template <class T> struct A;

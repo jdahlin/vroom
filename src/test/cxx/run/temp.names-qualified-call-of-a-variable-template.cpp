@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.names]/8: a qualified template-id of a variable template names an object, called through its operator()
 extern "C" int printf(const char *, ...);
 namespace style {

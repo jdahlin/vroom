@@ -1,4 +1,3 @@
-/* cxx-run-flags: -fsema2 */
 /* [temp.variadic]/5: a lambda-expression in the pattern of an expansion may
    name the packs in its template-head, its constraints and its default
    arguments; [namespace.udecl]/14: call operators of one signature, each

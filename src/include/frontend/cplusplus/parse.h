@@ -1021,13 +1021,6 @@ enum class StandardKeyword : uint8_t {
     Extension,
 };
 
-/* [class.pre]/1: class-key: class, struct or union */
-inline bool is_class_key(StandardKeyword k)
-{
-    return k == StandardKeyword::Class || k == StandardKeyword::Struct ||
-           k == StandardKeyword::Union;
-}
-
 /* the keywords of an extension's own grammar (ext/extension-keywords.inc),
    when the extension is on */
 enum class ExtensionKeyword : uint8_t {
@@ -1185,34 +1178,6 @@ struct DeclSpecifierFacts {
 
 /* what an attribute-specifier-seq holds that the rules on its context
    check */
-/* [dcl.attr.grammar]/5: "Each attribute-specifier-seq is said to
-   appertain to some entity or statement": what each attribute may appertain
-   to, one bit each */
-enum class AttributeSubject : uint16_t {
-    Variable = 1,
-    Function = 2,
-    Class = 4,
-    Enumeration = 8,
-    DataMember = 16,
-    Statement = 32,
-    Other = 64,
-};
-template <> inline constexpr bool is_flag_enum<AttributeSubject> = true;
-/* a set of them */
-using AttributeSubjects = Flags<AttributeSubject>;
-
-/* the GNU attributes analysis has rules for (its flags are in sema.h) */
-enum class GnuFlag : uint64_t;
-
-/* what analysis knows of an attribute by its name: whether it has a rule,
-   what it may appertain to, the subclause saying so, and the GNU flag that
-   records it (none: changes nothing vcc generates) */
-struct AttributeRule {
-    bool known = false;
-    AttributeSubjects subjects;
-    const char *subclause = "ext.gnu";
-    Flags<GnuFlag> flag;
-};
 struct AttributeFacts {
     /* [dcl.attr.likelihood]: the attribute-tokens likely and unlikely */
     bool likely = false, unlikely = false;
@@ -1294,7 +1259,6 @@ class Parser
         enclosing_braces = base.enclosing_braces;
         debug_fallbacks = base.debug_fallbacks;
         unparsed_reasons.clone_from(base.unparsed_reasons);
-        unknown_name = base.unknown_name;
         unknown_names_are_types = base.unknown_names_are_types;
         extension_diagnosed_at = base.extension_diagnosed_at;
         nesting = base.nesting;
@@ -1464,11 +1428,6 @@ class Parser
         bool later_step = false;
     };
     OwnedArray<UnparsedReason> unparsed_reasons;
-    /* an expression of the current declaration named something
-       declared_names does not know (a template, a class's member, a name
-       declared in a part kept as tokens): if the declaration then does not
-       parse, that may be for what the name is, so it is kept as tokens */
-    bool unknown_name = false;
     /* [dcl.ambig.res]/2's second reading (ambiguity-resolution.cpp): a name the
        parser cannot classify is taken for a type-name, to see whether the
        tokens could be a type-id at all */

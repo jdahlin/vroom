@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.names]/2 (C++20), [basic.lookup.argdep]: a name no lookup finds,
    followed by a template-argument-list and a call, names a function
    template that argument-dependent lookup finds: a statement that begins

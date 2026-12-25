@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.dep.type]/6: an object of a member class with a dependent base: a call, a subscript and the other
 // operators are the base's, known in the instantiation
 extern "C" int printf(const char *, ...);

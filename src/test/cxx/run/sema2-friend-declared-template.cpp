@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [temp.friend]/1: a class template first declared by a friend
    declaration in another class template (libstdc++'s _Rb_tree, befriended
    by _Node_handle): its members are defined with its own parameters */

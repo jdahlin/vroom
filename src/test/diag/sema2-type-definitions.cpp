@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 /* [stmt.pre]/4, [except.handle]/2, [class.conv.fct]/1: no class or enumeration
    is defined there; [stmt.pre]: a template-declaration is no statement */
 void f()

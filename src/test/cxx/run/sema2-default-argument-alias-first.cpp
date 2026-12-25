@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.deduct]/8, [temp.alias]/2: in a default template argument, what an
    alias template requires of its arguments is checked before what it stands
    for is formed: an index past the pack is a deduction failure, not an

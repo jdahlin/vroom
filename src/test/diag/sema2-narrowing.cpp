@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [dcl.init.list]/7 narrowing conversions in list-initialization,
    [dcl.init]/14 and [dcl.init.list]/3.12 more than one element for a
    scalar, as clang diagnoses them */

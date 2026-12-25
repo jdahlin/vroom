@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -fno-exceptions */
+/* cxx-run-flags: -std=c++20 -fno-exceptions */
 /* cxx-run-requires: os!=windows */
 /* [dcl.fct.def.coroutine], [expr.await]: the frame, its parameters' copies,
    suspension, resumption, destruction and symmetric transfer */

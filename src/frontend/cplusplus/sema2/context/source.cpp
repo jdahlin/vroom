@@ -350,6 +350,16 @@ bool SourceReader::names_register(Name name) const
     return number != gnu_register_unknown && number != gnu_register_foreign;
 }
 
+Optional<uint32_t> SourceReader::general_register(Name name) const
+{
+    size_t length = 0;
+    const char *given = spelling(name, &length);
+    int number = gnu_register_variable_number(is_x86_64(), given, length);
+    if (number < 0)
+        return none_value;
+    return static_cast<uint32_t>(number);
+}
+
 Name SourceReader::name(SyntaxElement identifier)
 {
     /* [over.oper]/1: operator @ */

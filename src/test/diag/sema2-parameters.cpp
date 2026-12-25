@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [dcl.fct]: parameters sema2 analyses: named and unnamed, (void), the
    ellipsis, overloads by parameter-type-list, redeclarations */
 int f(int a, long b);

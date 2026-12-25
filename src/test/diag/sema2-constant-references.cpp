@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2 [expr.const]/5: a null or a dangling pointer in a constexpr
    function */
 constexpr int null(int n)

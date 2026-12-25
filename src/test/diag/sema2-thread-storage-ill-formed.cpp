@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 /* [dcl.stc]/1, [ext:gnu_thread_local], [ext:clang_c11_thread_local]: where
    thread_local, __thread and _Thread_local are not allowed, and what the last
    two ask of the variable */

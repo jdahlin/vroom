@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* cxx-run-requires: os!=windows */
 // (the offsets are the Itanium ABI's)
 // [abi:class-types]: each element of an array holds empty subobjects that a member at the same offset may not share

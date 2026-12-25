@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2 T11: redeclarations across compound types, on clang's lines */
 int e;
 extern int e[2];               /* [basic.link]/11 */

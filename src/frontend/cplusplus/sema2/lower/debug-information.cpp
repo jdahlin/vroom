@@ -8,7 +8,7 @@
 
 #include "frontend/c/ast-builder.h"
 #include "frontend/c/cc.h"
-#include "frontend/cplusplus/basic-type.h"
+#include "basic-type.h"
 #include "lowering.h"
 #include "mangling.h"
 

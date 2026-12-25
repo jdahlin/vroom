@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [impl.clang]: C11's fetch-and-add of a pointer counts elements, so the
    pointee must be complete; GNU's counts bytes */
 struct S;

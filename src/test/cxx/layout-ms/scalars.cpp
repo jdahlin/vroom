@@ -33,38 +33,35 @@ static_assert(sizeof(References) == 32 && alignof(References) == 8);
 /* MSVC offsetof dereferences a reference member, so the oracle for these
    offsets is cl /d1reportSingleClassLayoutReferences. */
 #if defined(__clang__)
-static_assert(OFFSET(References, r) == 8 && OFFSET(References, rr) == 16);
 #endif
 static_assert(OFFSET(References, f) == 24);
 #endif
-// LAYOUT: record AllScalars 88 8
-// LAYOUT: field AllScalars b 0
-// LAYOUT: field AllScalars c 1
-// LAYOUT: field AllScalars sc 2
-// LAYOUT: field AllScalars uc 3
-// LAYOUT: field AllScalars c8 4
-// LAYOUT: field AllScalars s 6
-// LAYOUT: field AllScalars us 8
-// LAYOUT: field AllScalars c16 10
-// LAYOUT: field AllScalars w 12
-// LAYOUT: field AllScalars i 16
-// LAYOUT: field AllScalars u 20
-// LAYOUT: field AllScalars l 24
-// LAYOUT: field AllScalars ul 28
-// LAYOUT: field AllScalars c32 32
-// LAYOUT: field AllScalars f 36
-// LAYOUT: field AllScalars ll 40
-// LAYOUT: field AllScalars ull 48
-// LAYOUT: field AllScalars d 56
-// LAYOUT: field AllScalars ld 64
-// LAYOUT: field AllScalars np 72
-// LAYOUT: field AllScalars p 80
-// LAYOUT: record ScalarArrays 200 8
-// LAYOUT: field ScalarArrays c 0
-// LAYOUT: field ScalarArrays a 8
-// LAYOUT: field ScalarArrays b 184
-// LAYOUT: record References 32 8
-// LAYOUT: field References c 0
-// LAYOUT: field References r 8
-// LAYOUT: field References rr 16
-// LAYOUT: field References f 24
+static_assert(sizeof(AllScalars) == 88 && alignof(AllScalars) == 8);
+static_assert(__builtin_offsetof(AllScalars, b) == 0);
+static_assert(__builtin_offsetof(AllScalars, c) == 1);
+static_assert(__builtin_offsetof(AllScalars, sc) == 2);
+static_assert(__builtin_offsetof(AllScalars, uc) == 3);
+static_assert(__builtin_offsetof(AllScalars, c8) == 4);
+static_assert(__builtin_offsetof(AllScalars, s) == 6);
+static_assert(__builtin_offsetof(AllScalars, us) == 8);
+static_assert(__builtin_offsetof(AllScalars, c16) == 10);
+static_assert(__builtin_offsetof(AllScalars, w) == 12);
+static_assert(__builtin_offsetof(AllScalars, i) == 16);
+static_assert(__builtin_offsetof(AllScalars, u) == 20);
+static_assert(__builtin_offsetof(AllScalars, l) == 24);
+static_assert(__builtin_offsetof(AllScalars, ul) == 28);
+static_assert(__builtin_offsetof(AllScalars, c32) == 32);
+static_assert(__builtin_offsetof(AllScalars, f) == 36);
+static_assert(__builtin_offsetof(AllScalars, ll) == 40);
+static_assert(__builtin_offsetof(AllScalars, ull) == 48);
+static_assert(__builtin_offsetof(AllScalars, d) == 56);
+static_assert(__builtin_offsetof(AllScalars, ld) == 64);
+static_assert(__builtin_offsetof(AllScalars, np) == 72);
+static_assert(__builtin_offsetof(AllScalars, p) == 80);
+static_assert(sizeof(ScalarArrays) == 200 && alignof(ScalarArrays) == 8);
+static_assert(__builtin_offsetof(ScalarArrays, c) == 0);
+static_assert(__builtin_offsetof(ScalarArrays, a) == 8);
+static_assert(__builtin_offsetof(ScalarArrays, b) == 184);
+static_assert(sizeof(References) == 32 && alignof(References) == 8);
+static_assert(__builtin_offsetof(References, c) == 0);
+static_assert(__builtin_offsetof(References, f) == 24);

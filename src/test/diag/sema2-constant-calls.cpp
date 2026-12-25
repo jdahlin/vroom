@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2 [expr.const]/5: calls that are no constant expression */
 int mutable_global = 1;
 constexpr int undefined(int);

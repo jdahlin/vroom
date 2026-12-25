@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [basic.type.qualifier]/3: const of a template template-parameter's
    template-id that names an array type qualifies its elements */
 template <class T> struct Wrap {

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [over.match.class.deduct]: an explicit guide from another specialization is no
 // candidate of a copy-initialization, which copies
 extern "C" int printf(const char *, ...);

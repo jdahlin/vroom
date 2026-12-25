@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [temp.expl.spec] explicit specializations: of a class template
    (its own members in place of the template's), of a function template
    named by a template-id and deduced from its declaration

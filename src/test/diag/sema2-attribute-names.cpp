@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 /* clang's attributes that name declarations or mark coroutine types */
 #define GUARDED(x) __attribute__((guarded_by(x)))
 struct __attribute__((capability("mutex"))) Mutex {

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [expr.call]/1 calls through a function lvalue or a prvalue of
    function pointer type: a pointer variable or parameter, a reference to
    a function,

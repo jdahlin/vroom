@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [basic.scope.block]/1, [stmt.if]: an if statement that is the else substatement of another
 // declares a name the first one's condition or init-statement has
 extern "C" int printf(const char *, ...);

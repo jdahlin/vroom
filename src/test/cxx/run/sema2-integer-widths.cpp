@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: objects of each integer width and signedness, static and
    automatic, with constant initializers converted to their types
    ([conv.integral]/3).  The exit status follows one chain: an unsigned

@@ -1,5 +1,5 @@
 /*
- * statistics.cpp: -fcxx-sema2-statistics (doc/PLAN-sema2.md, "Measurements"):
+ * statistics.cpp: -fcxx-analysis-statistics (doc/PLAN-sema2.md, "Measurements"):
  * what the model's handles and storage's records cost, and how many records
  * a translation unit made.  `vtest sema2-model` reads it.
  *
@@ -20,7 +20,7 @@ namespace
 
 template <typename T> void representation(int fd, const char *name)
 {
-    dprintf(fd, "sema2-statistics: representation\t%s\t%zu\t%zu\n", name,
+    dprintf(fd, "analysis-statistics: representation\t%s\t%zu\t%zu\n", name,
             sizeof(T), alignof(T));
 }
 
@@ -34,7 +34,7 @@ void table(int fd, const char *name, const Table<I, R> &t)
     uint32_t growths = 0;
     if (t.room())
         growths = static_cast<uint32_t>(std::bit_width(t.room() / 16));
-    dprintf(fd, "sema2-statistics: table\t%s\t%u\t%u\t%zu\t%u\n", name,
+    dprintf(fd, "analysis-statistics: table\t%s\t%u\t%u\t%zu\t%u\n", name,
             t.size(), t.room(), sizeof(R), growths);
 }
 
@@ -45,7 +45,7 @@ static void name_index(int fd, const char *name, const NameIndex &names)
     uint32_t growths = 0;
     if (room)
         growths = static_cast<uint32_t>(std::bit_width(room / 64));
-    dprintf(fd, "sema2-statistics: table\t%s\t%u\t%u\t%zu\t%u\n", name,
+    dprintf(fd, "analysis-statistics: table\t%s\t%u\t%u\t%zu\t%u\n", name,
             names.size(), room, size_t{12}, growths);
 }
 
@@ -53,7 +53,7 @@ static void name_index(int fd, const char *name, const NameIndex &names)
    (bounded by the deepest nesting met, not by the program's size) */
 void scratch_line(int fd, const Scratch &scratch)
 {
-    dprintf(fd, "sema2-statistics: scratch\tbytes\t%u\t%u\n", scratch.room(),
+    dprintf(fd, "analysis-statistics: scratch\tbytes\t%u\t%u\n", scratch.room(),
             scratch.growths());
 }
 
@@ -61,11 +61,11 @@ void scratch_line(int fd, const Scratch &scratch)
 
 void Context::print_statistics(int fd, const Measurement &analysis) const
 {
-    dprintf(fd, "sema2-statistics: time\t%.6f\t%llu\n", analysis.seconds,
+    dprintf(fd, "analysis-statistics: time\t%.6f\t%llu\n", analysis.seconds,
             static_cast<unsigned long long>(analysis.instructions));
     /* every heap call of the interval: the tables' growths, the scratch
        stacks', and any other temporary's */
-    dprintf(fd, "sema2-statistics: heap\t%llu\n",
+    dprintf(fd, "analysis-statistics: heap\t%llu\n",
             static_cast<unsigned long long>(analysis.allocations));
     representation<Declaration>(fd, "Declaration");
     representation<Function>(fd, "Function");
@@ -128,10 +128,10 @@ void Context::print_statistics(int fd, const Measurement &analysis) const
         uint32_t growths = 0;
         if (room)
             growths = static_cast<uint32_t>(std::bit_width(room / 64));
-        dprintf(
-            fd,
-            "sema2-statistics: table\tcompound_type_index\t%u\t%u\t%zu\t%u\n",
-            storage.compound_types.size(), room, size_t{4}, growths);
+        dprintf(fd,
+                "analysis-statistics: "
+                "table\tcompound_type_index\t%u\t%u\t%zu\t%u\n",
+                storage.compound_types.size(), room, size_t{4}, growths);
     }
     scratch_line(fd, scratch);
 }

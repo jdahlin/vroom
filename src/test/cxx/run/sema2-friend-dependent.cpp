@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.friend], [temp.inst]/3: the friend declarations of a class template
    that its arguments decide are made again in each specialization */
 struct User;

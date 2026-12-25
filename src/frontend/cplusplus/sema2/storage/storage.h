@@ -934,6 +934,9 @@ struct Storage {
         bool flexible_array : 1 = false;
         /* [abi:class-types]: its primary base class is a (nearly empty)
            virtual one */
+        /* before C++20: none of its constructors is user-provided,
+           explicit or inherited */
+        bool aggregate_despite_constructors : 1 = false;
         bool primary_virtual : 1 = false;
         /* [class.dtor]/16: Class::deallocation's (`deallocation`, below) */
         UsualParameters deallocation_parameters;

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* cxx-run-requires: os!=windows */
 // [impl.clang] The destructor of a class that is final, or that is final itself, is called directly by a destructor call
 // and by a delete-expression, at every level: each works where the object's virtual table pointer is a base class's.

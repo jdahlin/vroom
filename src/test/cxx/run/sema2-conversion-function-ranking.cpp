@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [over.ics.rank]/4.3, /4.4: of the results of two conversion functions the
    better is the one whose second standard conversion is: a pointer to the
    nearer base class, a reference to it, a member pointer's nearer derived one */

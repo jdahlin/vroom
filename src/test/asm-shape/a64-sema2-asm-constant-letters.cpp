@@ -6,7 +6,7 @@
  *
  * TARGET: aarch64-linux-gnu
  * LEVEL: -O2
- * FLAGS: -std=c++20 -fsema2
+ * FLAGS: -std=c++20
  * MATCH: machine_letters: add w0, w0, 200\n
  * MATCH: machine_letters: add w0, w0, 255\n
  * MATCH: machine_letters: add w0, w0, 201\n

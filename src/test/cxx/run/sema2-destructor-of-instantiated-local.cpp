@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -w */
+/* cxx-run-flags: -std=c++20  -w */
 /* [class.dtor]/15, [temp.inst]: a local variable of an instantiated body
    invokes its destructor, which is defined though no constructor of its class
    was called (aggregate initialization) */

@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 /* P2564R3: a constructor made an immediate function by a default member
    initializer is called by another when that call is constant; a default
    member initializer or default argument that nothing uses invokes nothing:

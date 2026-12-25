@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [dcl.constexpr]/3: what a constexpr function's body does not enclose before
    C++23: a warning in a function written constexpr; a lambda that is not is no
    constexpr function ([expr.prim.lambda.closure]/4).  [dcl.meaning]/1,

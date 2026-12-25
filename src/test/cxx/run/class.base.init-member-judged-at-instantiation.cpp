@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [class.base.init]/9: a template's constructor that leaves a member without a default constructor out is an
 // error only if it is instantiated (WTF's WeakHashMap::AddResult)
 extern "C" int printf(const char *, ...);

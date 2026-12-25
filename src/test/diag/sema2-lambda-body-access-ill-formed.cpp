@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [class.access]/4: a declaration in a lambda's body is not of the entity whose template-head, explicit instantiation or return type the lambda-expression is in: its initializer's names are checked there, neither as a friend's nor waived */
 class Head { static constexpr int p = 1; template <int N> friend struct Befriended; };
 template <int N = [] { int x = Head::p; return x; }()> struct Befriended {};

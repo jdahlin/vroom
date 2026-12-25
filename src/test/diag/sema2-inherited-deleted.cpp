@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 /* [class.inhctor.init]/1, [class.default.ctor]/2: the rest of the object */
 struct G { G(int); };
 struct H : G { using G::G; G g; };

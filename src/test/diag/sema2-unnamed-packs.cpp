@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 /* [ext:clang_unnamed_parenthesized_pack] and [temp.variadic]/5: packs in
    pointer-to-member types */
 template <class... T> constexpr int f(T (&...)[3]) { return sizeof...(T); }

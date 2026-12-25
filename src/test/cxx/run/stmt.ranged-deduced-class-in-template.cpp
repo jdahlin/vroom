@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [stmt.ranged], [dcl.type.class.deduct]: for (Ref e : range), whose range depends
 struct N { int n; void ref(){} void deref(){} N* next; };
 template<class T> struct Ref { T* p; Ref(T& t) : p(&t) {} Ref(const Ref&)=default; ~Ref(){} T* operator->() const { return p; } T& get() const { return *p; } T* ptr() const { return p; } operator T&() const { return *p; } };

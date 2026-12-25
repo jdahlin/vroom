@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [ext:gnu_attributes]: an aligned typedef-name of a class template's specialization nothing has completed, and
 // of a class defined later (WebCore's Matrix4)
 extern "C" int printf(const char *, ...);

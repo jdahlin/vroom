@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [ext:gnu_restrict] __restrict pointers: part of the type
    (mangled r: _Z4nextPrPi), dropped from a parameter's at the top level
    ([dcl.fct]/5: copy's two declarations are one function, _Z4copyPiPKii),

@@ -3157,6 +3157,11 @@ bool Class::has_constructors() const
     return record().constructors != 0 || record().inherits_constructors;
 }
 
+bool Class::inherits_constructors() const
+{
+    return record().inherits_constructors;
+}
+
 Optional<Function> Class::default_constructor() const
 {
     auto found = record().default_constructor;
@@ -3315,7 +3320,9 @@ bool Class::is_aggregate() const
     /* ([expr.prim.lambda.closure]/1: "The closure type is not an aggregate
        type") */
     bool aggregate =
-        !is_closure() && !has_constructors() && !is_polymorphic() &&
+        !is_closure() &&
+        (!has_constructors() || record().aggregate_despite_constructors) &&
+        !is_polymorphic() &&
         (data_member_access() & ~static_cast<uint8_t>(MemberAccess::Public)) ==
             0;
     for (BaseClass base : bases())

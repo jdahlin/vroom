@@ -1,4 +1,0 @@
-cxx-elaborated-template-keyword.cpp:6:13: error: uses of the template keyword outside a template are a C++11 extension [-Wc++11-extensions]
-    6 | struct ::n::template X<int> x2;
-      |             ^
-1 error generated.

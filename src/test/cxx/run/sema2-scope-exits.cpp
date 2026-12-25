@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: what leaves a scope destroys its objects ([stmt.jump]/2): gotos out
    of blocks to a label after or before them, a condition's variable of each
    iteration ([stmt.while]/2), variable length arrays; labels in dead code

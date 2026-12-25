@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* cxx-run-requires: os!=windows */
 // (the offsets are the Itanium ABI's)
 // [intro.object]/9: two objects of the same type have distinct addresses: an

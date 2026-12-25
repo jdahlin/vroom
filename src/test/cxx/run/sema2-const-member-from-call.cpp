@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -w */
+/* cxx-run-flags: -std=c++20  -w */
 /* [expr.const]/4, [class.static.data]/4: a const static data member
    initialized by a constexpr call, of a class or of a class template, is a
    constant: a read of it needs no object, and none is defined (a reference to

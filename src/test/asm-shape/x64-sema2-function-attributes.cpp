@@ -9,7 +9,7 @@
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O2
- * FLAGS: -std=c++20 -fsema2 -fstack-protector-strong
+ * FLAGS: -std=c++20  -fstack-protector-strong
  * MATCH: _Z13calls_inlinedv: movl\t\$1
  * MATCH: _Z14calls_noinlinev: (call|jmp).*_Z10not_inlinev
  * MATCH: _Z11calls_noipav: (call|jmp).*_Z7not_ipav

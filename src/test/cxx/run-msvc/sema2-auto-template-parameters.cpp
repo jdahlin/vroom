@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.param]/6.4, /11: template parameters of placeholder types, called and
    mangled ([impl.clang]: Tn Da, Dc and Dk <type-constraint>) */
 template <auto V> int f() { return sizeof V; }

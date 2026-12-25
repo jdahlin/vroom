@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.alias]/3, [temp.deduct]/8: an alias template's arguments that its
    type leaves out still decide whether a partial specialization matches
    (the detection idiom), with a parameter pack or without */

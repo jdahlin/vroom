@@ -1,5 +1,5 @@
-/* sema2-inventory.h: what -fsema2 refused (doc/PLAN-sema2-recovery.md, SR3).  The sema2 and sema2-programs suites
-   read the refusals out of each compile's diagnostics and, under --inventory DIR, write DIR/SUITE.tsv; DIR/report.txt
+/* sema2-inventory.h: what the C++ analysis refused (doc/PLAN-sema2-recovery.md, SR3).  The sema2 suite
+   reads the refusals out of each compile's diagnostics and, under --inventory DIR, writes DIR/SUITE.tsv; DIR/report.txt
    ranks the refusal sites of every SUITE.tsv there.  A report of a run, never a list a test is judged against. */
 #ifndef VTEST_SEMA2_INVENTORY_H
 #define VTEST_SEMA2_INVENTORY_H

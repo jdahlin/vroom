@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.variadic]/7, [temp.deduct]/8: an explicit-specifier that expands a
    pack of the class together with one of the constructor template is
    evaluated when both are known */

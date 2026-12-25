@@ -1,10 +1,19 @@
-cxx_cxx03_virtual_dtor_no_delete.cpp:6:1: error: no deallocation function can be selected ([expr.delete])
+cxx_cxx03_virtual_dtor_no_delete.cpp:6:8: error: deleted function '~C' cannot override a non-deleted function [class.virtual]
+    5 | struct CBase { virtual ~CBase(); };
+      |                        - overridden virtual function is here
     6 | struct C : CBase {
-      | ^
-cxx_cxx03_virtual_dtor_no_delete.cpp:9:1: error: the implicit destructor this declaration needs first is ill-formed ([class.dtor])
+      |        ^ virtual destructor requires an unambiguous, accessible 'operator delete'
+cxx_cxx03_virtual_dtor_no_delete.cpp:5:24: note: overridden virtual function is here
+cxx_cxx03_virtual_dtor_no_delete.cpp:6:8: note: virtual destructor requires an unambiguous, accessible 'operator delete'
+cxx_cxx03_virtual_dtor_no_delete.cpp:9:17: error: attempt to use a deleted function [dcl.fct.def.delete]
+    6 | struct C : CBase {
+      |        - virtual destructor requires an unambiguous, accessible 'operator delete'
+  ...
     9 | void test() { C c; }
-      | ^
-cxx_cxx03_virtual_dtor_no_delete.cpp:10:9: error: use of an undeclared identifier ([basic.lookup.unqual])
+      |                 ^
+cxx_cxx03_virtual_dtor_no_delete.cpp:6:8: note: virtual destructor requires an unambiguous, accessible 'operator delete'
+cxx_cxx03_virtual_dtor_no_delete.cpp:10:9: error: use of undeclared identifier 'undeclared' [basic.lookup.unqual]
    10 | int x = undeclared;
       |         ^
 3 errors generated.
+vcc: note: vcc's C++ analysis has the rules of C++20 and later only; an older -std= is analysed by C++20's

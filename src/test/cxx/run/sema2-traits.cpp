@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [ext:clang_type_traits]: the construction, assignment and relationship
    traits, each answer clang's; dependent ones asked again at
    instantiation */

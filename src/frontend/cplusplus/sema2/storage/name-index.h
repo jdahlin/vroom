@@ -60,7 +60,7 @@ template <typename Declared> class RegionNames
     {
         return uint32_t{1} << (name.identifier * 0x9e3779b1u >> 27);
     }
-    /* the slots there is room for (-fcxx-sema2-statistics) */
+    /* the slots there is room for (-fcxx-analysis-statistics) */
     uint32_t room() const
     {
         return slots.size();

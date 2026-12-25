@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 /* a static_assert that failed changes nothing of what its function computes:
    the function is defined, and its calls are no second error */
 template <class T> constexpr int in_template() { static_assert(sizeof(T) == 1); return 1; }

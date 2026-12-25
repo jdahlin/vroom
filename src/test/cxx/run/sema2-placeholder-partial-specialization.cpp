@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.deduct.type]/13: the template parameters in the declared type of a
    parameter `auto (*P)(U)` are deduced from the type of its value;
    [temp.class.order]: `auto (*)(int)` is more specialized than `auto (*)(U)` */

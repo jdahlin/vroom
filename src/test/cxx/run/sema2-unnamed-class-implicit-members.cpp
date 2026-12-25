@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [abi:mangling.named]: the implicit constructors and destructors of unnamed
    classes, at namespace scope and in functions */
 int count;

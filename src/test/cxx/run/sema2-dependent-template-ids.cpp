@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [temp.dep.type] template-ids of dependent arguments: the
    current instantiation (Box, Box<T> inside Box), Box<T *> and Arr<T, N>
    as member types, instantiated with the class; [temp.deduct.type]/8

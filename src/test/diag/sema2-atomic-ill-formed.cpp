@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [ext:clang_atomic]: what _Atomic(T) and the atomic builtins do not take,
    clang's errors and warnings of each */
 struct NT {

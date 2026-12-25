@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -fexceptions */
+/* cxx-run-flags: -std=c++20  -fexceptions */
 /* cxx-run-requires: os!=windows */
 /* [ext:gnu_int128] __int128: constants, static objects, operators,
    conversions, the calling convention, va_arg, exceptions, switch */

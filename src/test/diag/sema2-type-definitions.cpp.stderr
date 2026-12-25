@@ -1,4 +1,3 @@
-vcc: note: -fsema2: analysed what parsed, after syntax errors
 sema2-type-definitions.cpp:16:43: error: expected '<' after template ([temp.pre])
    16 | template <class T> void h(T a) { template k<int>(a); }
       |                                           ^

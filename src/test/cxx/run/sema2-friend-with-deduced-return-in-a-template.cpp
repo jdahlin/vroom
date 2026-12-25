@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [dcl.spec.auto]/12: a friend defined in a class template is a templated entity: its return type is deduced at instantiation, from returns of dependent and other types */
 template <class I> struct A {
     I i;

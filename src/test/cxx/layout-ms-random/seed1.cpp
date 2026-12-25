@@ -1,6 +1,5 @@
 // seed 1 of the generator of the old cxx-layout-ms-random.py (random records, bit-fields, bases, member pointers, packed);
 // the static_asserts hold clang++ --target=x86_64-pc-windows-msvc's sizes, alignments and offsets.
-// REFUSALS: 1
 struct E0 {}; struct E1 {}; struct E2 { };
 struct N0 { char c; }; struct N1 { int i; };
 struct N2 { double d; short s; };

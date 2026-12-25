@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 /* [temp.param]/7: a structural type is "a literal class type with" public,
    non-mutable bases and members of structural types */
 struct NoConstexpr {

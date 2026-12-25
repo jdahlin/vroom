@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [temp.inst]/2: a class template specialization named where a
    complete type is not needed (a pointer) is declared alone, so an
    explicit specialization may still follow ([temp.expl.spec]/7) and the

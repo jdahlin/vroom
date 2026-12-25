@@ -1141,8 +1141,8 @@ struct DependentScopeNameNode : ExpressionNode {
        and nothing else (Expression::only_function) */
     template <class At>
     DependentScopeNameNode(At at, Type named, WrittenQualifier written,
-                           Optional<Function> only)
-        : DependentScopeNameNode(at, named, written)
+                           Optional<Function> only, WrittenAlias alias = {})
+        : DependentScopeNameNode(at, named, written, alias)
     {
         if (only)
             record.payload.scoped.only = only->index();

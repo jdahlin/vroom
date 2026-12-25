@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [dcl.fct.def.default]/5: a defaulted comparison is defined when it is used, so what it calls is not instantiated
 // before (WebKit's RectCorners of a class without operator==)
 extern "C" int printf(const char *, ...);

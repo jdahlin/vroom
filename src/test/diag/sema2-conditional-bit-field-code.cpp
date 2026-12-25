@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* diag-mode: -c */
 /* [impl.clang]: an assignment to a conditional of bit-fields is analysed
    and constant-evaluated, and has no code */

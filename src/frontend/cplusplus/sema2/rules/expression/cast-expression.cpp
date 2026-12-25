@@ -281,6 +281,9 @@ Analysed<Expression> ExpressionRules::null_pointer_cast(Location at, Type to,
     Expression address = new (context) ConversionExpression(
         value, pointer_type(Type::fundamental(FundamentalType::Void)),
         ConversionKind::NullPointer);
+    /* ([impl.clang]: too small a type is an error with -fms-extensions too) */
+    if (context.layout(result)->size < context.pointer_layout().size)
+        return loses_information(at, to);
     return pointer_integer_cast(at, to, address, kinds);
 }
 

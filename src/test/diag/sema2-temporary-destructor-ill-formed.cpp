@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [class.dtor]/15, [class.temporary]: a temporary's destructor is not
    deleted, in an unevaluated operand and where the temporary is converted
    to the member's type or is the member itself */

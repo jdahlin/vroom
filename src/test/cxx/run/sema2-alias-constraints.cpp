@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* constrained alias templates with dependent arguments in alias templates'
    definitions, their constraints asked where the arguments are known */
 template <class T>

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.func.order]/3 members beside non-members, [over.over]/5 by
    constraints, [expr.static.cast]/3 of a bit-field, [class.dtor] through
    operator->, friend allocation functions, typeof of dependent expressions */

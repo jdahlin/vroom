@@ -1784,7 +1784,8 @@ Analysed<Expression> ExpressionRules::member_function_call(
     object = to_member_class(object, *best);
     /* [class.copy.assign]/9: a trivial one named copies the bytes */
     if (best->is_defaulted() && best->is_trivial() && !best->is_virtual() &&
-        SpecialMemberRules::is_copy_member(*best))
+        SpecialMemberRules::is_copy_member(*best) &&
+        !InitializationRules(context).call_measured(*best))
         return trivial_assignment(place, object, arguments[0],
                                   (*best->parameters().begin()).type);
     Expression pointer = new (context) AddressOf(object.where(), object);

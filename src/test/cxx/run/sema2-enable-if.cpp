@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [ext:gnu_attributes] clang's enable_if: which function a call chooses by
    the values of its arguments, of members, constructors, conversions,
    templates and default arguments; and whose address may be taken */

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [over.load]/1: a member function declared after a member function
    template of its name overloads it */
 struct S {

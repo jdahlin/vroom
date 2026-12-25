@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [temp.expl.spec]/15, /16: a 'template<>' for each implicitly instantiated
    specialization around the member, and one for a specialization of a
    member template */
