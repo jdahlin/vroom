@@ -116,8 +116,8 @@ static VNOINLINE VCOLD const lex::File *stdin_file_lex(pp::Context *p,
 
 /* a buffer of the TU's own, lexed; its bytes immortal (interned identifiers
    point into it) */
-static void text_file_lex(pp::Context *p, lex::File *f, const char *name,
-                          const char *text, size_t n)
+VPRIV void text_file_lex(pp::Context *p, lex::File *f, const char *name,
+                         const char *text, size_t n)
 {
     char *src = static_cast<char *>(pp::shared_allocate(n + 129));
     auto *tok = static_cast<lex::Token *>(common::region_alloc(

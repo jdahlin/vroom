@@ -113,3 +113,13 @@ fnstenv %ax
 frstor %ax
 fldenv %ax
 fnsave $1
+vpaddd %ymm1, %xmm3, %xmm2
+vpaddd %xmm1, %ymm3, %ymm2
+vaddpd (%rax), %ymm3, %xmm2
+vpsllw %ymm1, %ymm3, %ymm2
+vpermd %xmm1, %xmm3, %xmm2
+vpermps (%rax), %xmm3, %xmm2
+vperm2i128 $1, %xmm1, %xmm3, %xmm2
+vinserti128 $1, %ymm1, %ymm3, %ymm2
+vinsertf128 $1, %xmm1, %xmm3, %xmm2
+vcmpsd $1, %ymm1, %ymm3, %ymm2

@@ -14,6 +14,6 @@ _ZN1MIiE1cE weak comdat
 _ZN1MIiEC1Ev global
 _ZN1MIiEC2Ev global
 _ZN1MIiEcviEv global
-_ZN6Holder1fIcEEiv global
+_ZN6Holder1fIcEEiv weak comdat
 _ZN6Holder1fIiEEiv weak comdat
 main global

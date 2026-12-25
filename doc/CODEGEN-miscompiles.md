@@ -115,6 +115,19 @@ Template:
 - **Class**: a rule of the language that evaluation and lowering each implement.
 - **Structure**: the ends of full-expressions are in the tree, not found by each reader.
 
+### 2026-12-25 `#pragma pack(K)`: a macro as an operand is no operand
+- **Symptom**: a struct between `#pragma pack(push, K)` or `_Pragma("pack(K)")`, `K` a macro, had its natural layout; C and
+  C++, every level and target, without a message.  In C, `#pragma redefine_extname` was ignored: the function kept its name.
+- **Reduced**: `vcc/pragma-macro-operands.c`, `cxx/run/pragma-macro-operands.cpp`, `vcc/pragma-redefine-extname.c`; found by
+  Chromium's link, which has compiler-rt's `atomic.c`.
+- **Root cause**: the preprocessor hands a pragma on as its source text, and the front ends' readers of it take words they
+  do not know for a pragma that asks for nothing.
+- **Why nothing caught it**: the tests write numbers; an operand that is not understood gives no diagnostic.
+- **Fix and test**: the preprocessor expands the operands of the pragmas whose handlers in clang do, except for `-E`; the
+  tests print the sizes, 8 instead of 6 and 5 without the fix.
+- **Class**: input that is ignored instead of refused.
+- **Structure**: a pragma that changes layout or symbols reports the operand it does not understand.
+
 ### 2026-12-25 A default member initializer lost when a member template is used in its own class
 - **Symptom**: a member of a specialization of a member template was left uninitialized, its default member initializer
   forgotten; sema2, every level and target.  With a union or a const member the constructor was refused instead.

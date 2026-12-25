@@ -971,7 +971,7 @@ CC_PRIVATE void mangle_overload_name_set(cc::Context *c, uint32_t s);
 /* decl.c */
 CC_PRIVATE uint32_t symbol_file_scope_find(cc::Context *c, uint32_t name);
 CC_PRIVATE void pragma_weak_parse(cc::Context *c, const char *s, const char *e,
-                                  const char *base, uint32_t loc);
+                                  const char *base, uint32_t loc, bool renames);
 CC_PRIVATE void pragma_weak_declared(cc::Context *c, uint32_t s);
 CC_PRIVATE const char *conversion_char_signedness(cc::Context *c,
                                                   cc::AstQualifiedType t);

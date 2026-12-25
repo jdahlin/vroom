@@ -612,6 +612,9 @@ Checked SpecializationRules::explicit_function_specialization(
     auto chosen = specialized_function(*meaning, specifiers);
     if (!chosen)
         return chosen.failure();
+    /* [class.mfct]/1: a member function defined in its class is inline */
+    if (in_class)
+        Function(*chosen).mark_inline(context);
     context.used_by.entity = *chosen;
     /* (in a member template's specialization the template's own head
        follows) */
