@@ -190,6 +190,7 @@ struct ParameterRecord {
     uint8_t object_size = 0;
     uint32_t alias_alignment = 0;
     bool written_by_alias = false;
+    ParameterAdjustment adjustment = ParameterAdjustment::None;
     bool explicit_object = false;
 };
 
@@ -955,6 +956,10 @@ struct Storage {
         bool overlapping_members : 1 = false;
         /* Context::mark_virtual_bases_asked */
         bool virtual_bases_asked : 1 = false;
+        /* Class::is_nontrivially_copied and has_nontrivial_assignment, once
+           copies_declared */
+        bool nontrivially_copied : 1 = false;
+        bool nontrivial_assignment : 1 = false;
         /* log2 of Class::required_alignment */
         uint8_t required_alignment = 0;
         /* [class.ctor]: how many constructors it declares, and its default

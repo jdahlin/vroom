@@ -295,7 +295,7 @@ Analysed<Statement> StatementRules::handler(syntax::Handler written, bool last)
         inner.controlled = context.scope();
     Restore<Context::Nesting> nesting(context.nesting, inner);
     if (what.variable) {
-        BlockScope controlled(context);
+        BlockScope controlled(context, BlockNumber::Enclosing);
         context.nesting.controlled = context.scope();
         auto body = compound_statement(written.compound_statement());
         if (!body)

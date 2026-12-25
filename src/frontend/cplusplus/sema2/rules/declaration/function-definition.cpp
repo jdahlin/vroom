@@ -933,8 +933,11 @@ Analysed<Statement> FunctionDefinitionRules::function_body_statement(
             uninitialized = initialized.failure();
     StatementRules statements(context);
     ScopeEntry entry = ScopeEntry::Free;
-    if (written.try_handlers())
+    if (written.try_handlers()) {
         entry = ScopeEntry::Try;
+        /* [impl.clang]: the try block is a block around the body */
+        context.count_block();
+    }
     auto body = statements.compound_statement(
         syntax::CompoundStatement(written.any_compound_statement()), false,
         entry);

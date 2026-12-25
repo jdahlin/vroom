@@ -329,6 +329,7 @@ Analysed<Type> PlaceholderRules::deduced_list_type(Location at, Expression list)
    though e had been the operand of the decltype" */
 Type PlaceholderRules::decltype_of(Expression e)
 {
+    context.keeps_written_parameters(e.type());
     /* [dcl.type.decltype]/1.3: "if E is an unparenthesized id-expression or
        an unparenthesized class member access, decltype(E) is the type of the
        entity named by E" */
@@ -477,6 +478,7 @@ PlaceholderRules::unconstrained_type(Location at, Optional<Name> variable,
     }
     if (argument.is_dependent())
         return later;
+    context.keeps_written_parameters(argument);
     if (declared.is_decltype_auto()) {
         if (declared.qualifiers().any())
             return context.ill_formed(at, "dcl.type.auto.deduct",

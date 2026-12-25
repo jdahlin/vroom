@@ -484,17 +484,33 @@ void SpecialMemberRules::declare_copies(Class c)
        or destructor, or no copy or move constructor that is not deleted */
     uint32_t usable = 0;
     bool nontrivial = c.has_nontrivial_destructor();
+    bool assigned = false;
     for (Declaration d : c.members()) {
         auto f = d.as_function();
         auto kind = Optional<CopyMember>();
-        if (f && f->is_constructor() && !f->is_deleted() && !f->is_ineligible())
+        if (f && !f->is_deleted() && !f->is_ineligible())
             kind = copy_member(*f, c);
         if (!kind)
             continue;
+        bool provided = !f->is_defaulted() || !f->is_trivial();
+        if (!f->is_constructor()) {
+            assigned = assigned || provided;
+            continue;
+        }
         usable++;
-        nontrivial = nontrivial || !f->is_defaulted() || !f->is_trivial();
+        nontrivial = nontrivial || provided;
     }
     nontrivial = nontrivial || !usable;
+    context.set_copied(c, nontrivial, assigned);
+    if (context.microsoft_layout()) {
+        MicrosoftCalls found = microsoft_calls(c);
+        if (found.in_register) {
+            context.set_class_calls(c, ClassCalls::Trivial);
+            return;
+        }
+        nontrivial = !found.trivial;
+        usable = static_cast<uint32_t>(found.copyable);
+    }
     if (context.has_trivial_abi && nontrivial) {
         settle_trivial_abi(c, usable != 0);
         return;
@@ -503,6 +519,33 @@ void SpecialMemberRules::declare_copies(Class c)
     if (nontrivial)
         calls = ClassCalls::Nontrivial;
     context.set_class_calls(c, calls);
+}
+
+/* [impl.clang], Microsoft's x64 ABI: a class is passed by its bytes if a copy
+   constructor that is not deleted is trivial, and the destructor is or the
+   class is no wider than a register: a move constructor says nothing */
+SpecialMemberRules::MicrosoftCalls SpecialMemberRules::microsoft_calls(Class c)
+{
+    MicrosoftCalls out;
+    bool trivial_copy = false;
+    for (Declaration d : c.members()) {
+        auto f = d.as_function();
+        if (!f || !f->is_constructor() || f->is_deleted() ||
+            f->is_ineligible() ||
+            copy_member(*f, c) !=
+                Optional<CopyMember>(CopyMember::CopyConstructor))
+            continue;
+        out.copyable = true;
+        trivial_copy = trivial_copy || (f->is_defaulted() && f->is_trivial());
+    }
+    auto destructor = c.destructor();
+    bool destroys = c.has_nontrivial_destructor() ||
+                    (destructor && destructor->is_deleted());
+    out.trivial = trivial_copy && !destroys;
+    auto layout = context.layout(Type::of_class(c));
+    out.in_register =
+        trivial_copy && layout && layout->size <= context.pointer_layout().size;
+    return out;
 }
 
 /* the class passes by its bytes for trivial_abi, its own or that of a class
@@ -610,7 +653,8 @@ void SpecialMemberRules::prepare_calls(Type type)
         return;
     }
     if (!c->is_nontrivial_for_calls() ||
-        (context.has_trivial_abi && c->has_nontrivial_destructor()))
+        ((context.has_trivial_abi || context.microsoft_layout()) &&
+         c->has_nontrivial_destructor()))
         declare_copies(*c);
 }
 

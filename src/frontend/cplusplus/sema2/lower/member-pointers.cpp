@@ -144,7 +144,10 @@ Lowering::MemberFunctionWords Lowering::member_function_words(Type pointer,
         pointer, value, *f.scope().owner()->as_class());
     if (marks_adjustment())
         adjustment *= 2;
-    if (f.is_virtual() && context.microsoft_layout())
+    if (f.is_virtual() &&
+        itanium_alone(f.where(), "expr.unary.op",
+                      "a pointer to a virtual member function by Microsoft's "
+                      "ABI"))
         return {.function = table_thunk_symbol(f), .adjustment = adjustment};
     if (!f.is_virtual())
         return {.function = function_symbol(f), .adjustment = adjustment};

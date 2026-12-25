@@ -1253,10 +1253,9 @@ static Analysed<Type> member_pointer(Context &context,
 {
     /* (GNU's placement for the pointer's class is a syntax error clang
        reports: "'N' does not point into a class") */
-    /* (the class need not be complete, [dcl.mptr], but where the size of the
-       pointer depends on its bases) */
-    auto named = qualifier(context, of_class, false, none_value, none_value,
-                           context.microsoft_layout());
+    /* (the class need not be complete, [dcl.mptr]) */
+    auto named =
+        qualifier(context, of_class, false, none_value, none_value, false);
     if (!named)
         return named.failure();
     Optional<Type> class_ = named->dependent;
@@ -1270,6 +1269,12 @@ static Analysed<Type> member_pointer(Context &context,
             return context.ill_formed(written, "dcl.mptr",
                                       "the nested-name-specifier of a pointer "
                                       "to member does not name a class");
+        /* (the size of the pointer depends on the class's bases: a
+           specialization is made, and an incomplete class is of the most
+           general form) */
+        if (context.microsoft_layout())
+            if (Checked made = TemplateRules(context).complete(*c); !made)
+                return made.failure();
         class_ = Type::of_class(*c);
     }
     /* /3: "A pointer to member shall not point to a static member of a
@@ -2279,6 +2284,7 @@ Checked DeclarationRules::parameter_adjusted(WrittenParameter &p,
     bool specified_space =
         before_adjustment.element_type().qualifiers().space ||
         p.taken.take_space().at;
+    p.made.adjustment = Context::adjustment_of(p.made.type);
     p.made.type = context.adjusted_parameter(p.made.type);
     /* [dcl.fct]/21: "A declarator-id or abstract-declarator containing an
        ellipsis shall only be used in a parameter-declaration.  When it is

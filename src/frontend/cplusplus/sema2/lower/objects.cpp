@@ -175,17 +175,23 @@ static bool assigns_nontrivially(Class c)
 
 /* [impl.clang], the Microsoft ABI: a class is returned in a register only
    if it is an aggregate as C++14 has it and copied by its bytes: no base
-   class, virtual function, private or protected member, or constructor or
-   assignment operator the user provided */
+   class, virtual function, private or protected member, non-trivial
+   destructor, or constructor (a template's too) or assignment operator the
+   user provided */
 static bool returned_in_memory(Class c)
 {
     if (!c.bases().empty() || c.is_polymorphic() ||
+        c.has_nontrivial_destructor() ||
         (c.data_member_access() & ~static_cast<uint8_t>(MemberAccess::Public)))
         return true;
-    for (Declaration d : c.members())
+    for (Declaration d : c.members()) {
+        if (auto generic = d.as_template())
+            if (auto pattern = generic->pattern())
+                d = *pattern;
         if (auto f = d.as_function();
-            f && f->is_constructor() && !f->is_defaulted())
+            f && f->is_constructor() && !f->is_defaulted() && !f->is_deleted())
             return true;
+    }
     return assigns_nontrivially(c);
 }
 
@@ -273,9 +279,26 @@ void Lowering::AbiSignature::add(const Passed &passed, bool unnamed)
         signature.parameter(passed.scalar, unnamed);
 }
 
-bool Lowering::structors_return_object() const
+bool Lowering::structor_returns_object(bool destructor) const
 {
-    return back_end.target() == vir::Target::A64Darwin;
+    return back_end.target() == vir::Target::A64Darwin ||
+           (context.microsoft_layout() && !destructor);
+}
+
+bool Lowering::returns_object(Function f) const
+{
+    bool destructor = f.name().is_destructor();
+    return (destructor || f.is_constructor()) &&
+           structor_returns_object(destructor);
+}
+
+bool Lowering::itanium_alone(Location at, const char *subclause,
+                             const char *what)
+{
+    if (!context.microsoft_layout())
+        return false;
+    refuse(at, subclause, what);
+    return true;
 }
 
 void Lowering::abi_signature(const CallShape &shape, AbiSignature &out) const
@@ -285,11 +308,18 @@ void Lowering::abi_signature(const CallShape &shape, AbiSignature &out) const
         out.described = Described::Nothing;
         return;
     }
-    if (shape.structor && structors_return_object()) {
+    if (shape.returns_object) {
         out.has_result = true;
         out.result = {.scalar = Scalar::Ptr};
     }
-    if (out.has_result && out.result.aggregate)
+    if (context.microsoft_layout() && shape.member &&
+        shape.returns.as_class()) {
+        out.result_after_object = true;
+        auto layout = context.layout(shape.returns);
+        out.result.passing = PassingRules::in_memory(
+            {.size = layout->size, .align = layout->alignment}, true);
+        out.signature.result(Scalar::Ptr);
+    } else if (out.has_result && out.result.aggregate)
         out.signature.result(out.result.passing);
     else if (out.has_result)
         out.signature.result(out.result.scalar);
@@ -297,6 +327,8 @@ void Lowering::abi_signature(const CallShape &shape, AbiSignature &out) const
         out.signature.variadic();
     const Passed pointer{.scalar = Scalar::Ptr};
     if (shape.member)
+        out.add(pointer, false);
+    if (out.result_after_object)
         out.add(pointer, false);
     if (shape.vtt)
         out.add(pointer, false);

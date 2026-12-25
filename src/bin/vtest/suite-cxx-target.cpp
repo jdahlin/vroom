@@ -5,7 +5,8 @@
 //   win64-macros        the six LLP64 macros
 //   win64-llp64         win64-llp64.cpp's scalar and pointer model holds, MinGW and MSVC
 //   coff-weak           weak definitions are weak externals, vague linkage COMDATs (coff-weak.c)
-//   no-code             C++ code for Windows is refused
+//   no-code             C++ code for MinGW is refused
+//   msvc-refused        what Microsoft's ABI does in another way and is not made yet is an error (msvc-refused.cpp)
 //   macho-sections      a Mach-O object's sections lie in the file as they do in memory
 //   layout-ms/NAME, layout-ms-random/NAME   the Microsoft layout of each fixture's classes
 #include "check.h"
@@ -228,13 +229,44 @@ char *macho_sections_judge(int index)
    does not know is refused, not made with Linux's */
 char *no_code_judge()
 {
-    for (const char *triple :
-         {"--target=x86_64-pc-windows-msvc", "--target=x86_64-w64-mingw32"}) {
-        Run r = vxx_run({triple, "-x", "c++", "-S", "-o", "-"},
-                        "src/test/cxx/target/win64-llp64.cpp");
-        if (r.status != 1 || *r.out ||
-            !strstr(r.err, "C++ code is not generated for this target yet"))
-            return text_format("%s: exit %d: %s", triple, r.status, r.err);
+    Run r =
+        vxx_run({"--target=x86_64-w64-mingw32", "-x", "c++", "-S", "-o", "-"},
+                "src/test/cxx/target/win64-llp64.cpp");
+    if (r.status != 1 || *r.out ||
+        !strstr(r.err, "C++ code is not generated for this target yet"))
+        return text_format("exit %d: %s", r.status, r.err);
+    return nullptr;
+}
+
+/* each case of msvc-refused.cpp is one error, with its reason */
+char *msvc_refused_judge()
+{
+    const std::array<const char *, 16> reasons = {
+        "a virtual table of Microsoft's ABI",
+        "a virtual call by Microsoft's ABI",
+        "a virtual table of Microsoft's ABI",
+        "a virtual destructor of Microsoft's ABI",
+        "a dynamic_cast by Microsoft's ABI",
+        "a pointer to a virtual member function by Microsoft's ABI",
+        "what an exception leaves to do in this function by Microsoft's ABI",
+        "a throw-expression without exceptions enabled",
+        "a thread_local variable that code may initialize on this target",
+        "the address of a subobject in a Microsoft name",
+        "a function type whose parameter is written as an array",
+        "a function type whose parameter is written as an array",
+        "the dynamic initialization of an inline or templated variable",
+        "a guarded static thread_local variable of an inline function",
+        "cannot pass object of non-trivial type",
+        "of a type that is not trivially copyable"};
+    for (size_t i = 0; i < reasons.size(); i++) {
+        char *which = text_format("-DREFUSED=%zu", i + 1);
+        Run r = vxx_run({"--target=x86_64-pc-windows-msvc", "-x", "c++",
+                         "-std=c++20", "-S", "-o", "-", which},
+                        "src/test/cxx/target/msvc-refused.cpp");
+        if (r.status != 1 || *r.out || !strstr(r.err, reasons[i]))
+            return text_format("%s: exit %d, not refused for %s: %s", which,
+                               r.status, reasons[i], r.err);
+        free(which);
     }
     return nullptr;
 }
@@ -251,7 +283,7 @@ char *asserted_judge(const char *triple, const char *source)
     return nullptr;
 }
 
-constexpr int fixed_cases = 7;
+constexpr int fixed_cases = 8;
 
 char *judge_target(void *, const Instance &instance)
 {
@@ -276,6 +308,8 @@ char *judge_target(void *, const Instance &instance)
         return no_code_judge();
     case 6:
         return macho_sections_judge(index);
+    case 7:
+        return msvc_refused_judge();
     default:
         return asserted_judge("--target=x86_64-pc-windows-msvc",
                               text_format("src/test/cxx/%s",
@@ -295,7 +329,7 @@ int run_target(const Host &h, const Options &o)
     Collector collector;
     for (const char *name :
          {"msvc-pointer-casts", "c-msvc-model", "win64-macros", "win64-llp64",
-          "coff-weak", "no-code", "macho-sections"})
+          "coff-weak", "no-code", "macho-sections", "msvc-refused"})
         collector.test(name);
     const std::array<const char *, 1> suffixes = {".cpp"};
     for (const char *directory : {"layout-ms", "layout-ms-random"}) {

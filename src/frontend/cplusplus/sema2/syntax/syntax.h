@@ -3082,6 +3082,15 @@ member_declarator_parts(MemberDeclaratorWithParts d)
     }
     return parts;
 }
+/* the identifier a member-declarator declares ({}: an operator's name or a
+   qualified-id, or an unnamed bit-field) */
+inline SyntaxElement member_declarator_id(SyntaxElement member)
+{
+    SyntaxElement d = declarator_of_gnu(member);
+    if (d && !d.is_token() && MemberDeclaratorWithParts::accepts(d.kind()))
+        d = member_declarator_parts(MemberDeclaratorWithParts(d)).declarator;
+    return declarator_id(d);
+}
 
 /*
  * [class.derived]/1:

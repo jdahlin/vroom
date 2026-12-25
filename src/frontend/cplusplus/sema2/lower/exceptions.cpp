@@ -48,6 +48,7 @@ void Lowering::begin_unwinding(bool terminates)
     resume_block = none_value;
     terminate_block = none_value;
     terminate_pad = none_value;
+    pad_missing = false;
     function_terminates = terminates;
     parameters_live = 0;
     stack_object = false;
@@ -150,13 +151,17 @@ uint32_t Lowering::unwind_node(uint32_t depth, FunctionBuilder &b)
 
 Optional<BlockLabel> Lowering::unwind_pad(FunctionBuilder &b)
 {
-    if (!back_end.exceptions())
+    if (!back_end.exceptions() && !back_end.microsoft_exceptions())
         return none_value;
     uint32_t node = 0;
     if (!cleaning_up)
         node = unwind_node(unwinding_depth.value_or(live.size()), b);
     if (!node && !cleaning_up && !function_terminates)
         return none_value;
+    if (back_end.microsoft_exceptions()) {
+        pad_missing = true;
+        return none_value;
+    }
     if (!exception_symbols)
         exception_symbols = back_end.exception_symbols();
     b.personality(exception_symbols->personality.reference());
@@ -265,6 +270,10 @@ void Lowering::finish_unwinding(Location at, FunctionBuilder &b)
 {
     b.unwind_to({});
     cleaning_up = true;
+    if (pad_missing)
+        refuse(at, "except.ctor",
+               "what an exception leaves to do in this function by "
+               "Microsoft's ABI (-fno-exceptions has none)");
     for (uint32_t node = 1; node <= unwind_nodes.size() && !failed; node++) {
         if (unwind_nodes[node - 1].pad)
             landing_pad(node, b);

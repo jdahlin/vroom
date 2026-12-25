@@ -45,6 +45,20 @@ asm where it falls through; the blocks at the labels reload the slot, which noth
 their way (`addl %r13d, 4(%rsp)` at the label, with the value of before the asm in it).
 Reproducer: `src/test/cxx/run/asm-goto-outputs-on-every-way.cpp`, which exits 2.
 
+## 4. Microsoft's ABI: the guard of a static local after a constant-initialized one
+
+Found 2026-12-25, clang 23.1.6 against cl 19.52, `--target=x86_64-pc-windows-msvc`:
+
+```c++
+int f();
+inline int g() { static int a = 5; static int b = f(); return a + b; }
+int h() { return g(); }
+```
+
+clang names the guard of `b` `?$TSS1@?1??g@@YAHXZ@4HA`, cl `?$TSS0@...`: clang numbers every
+static local variable (`getStaticLocalNumber`), cl those that have a guard.  Linked together at
+`-O2`, where each unit has `g` inline, `b` is initialized twice.  v++ has clang's names.
+
 ## Related: warning analysis
 
 `vtest cxx-sema` also notes that clang 23's `-Wthread-safety` crashes on

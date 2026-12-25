@@ -125,6 +125,9 @@ Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
         unused_register(specifiers.register_);
     for (SyntaxElement written_declarator : declarators) {
         Checked declared = done;
+        if (SyntaxElement id = syntax::declarator_id(
+                syntax::init_declarator_parts(written_declarator).declarator))
+            context.declarator_names(*type, context.name(id));
         if (specifiers.typedef_)
             declared = typedef_name(written_declarator, *type, specifiers);
         else
