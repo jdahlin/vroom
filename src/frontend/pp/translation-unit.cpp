@@ -140,6 +140,9 @@ static void text_file_lex(pp::Context *p, lex::File *f, const char *name,
         *f = *lex::file_without_digraphs(f);
     *f = *lex::file_identifier_characters(
         f, pp::identifier_characters(p->options), !p->options->no_digraphs);
+    if (pp::digit_separators(p->options))
+        *f = *lex::file_digit_separators_join(
+            f, pp::identifier_characters(p->options));
     if (p->options->split_dollars)
         *f = *lex::file_dollars_split(f);
 }
@@ -153,10 +156,10 @@ static const lex::File *main_file_convert(const pp::Opts *o, const lex::File *f)
         f = lex::file_c89_convert(f);
     if (o->no_digraphs)
         f = lex::file_without_digraphs(f);
-    if (pp::digit_separators(o))
-        f = lex::file_digit_separators_join(f);
     f = lex::file_identifier_characters(f, pp::identifier_characters(o),
                                         !o->no_digraphs);
+    if (pp::digit_separators(o))
+        f = lex::file_digit_separators_join(f, pp::identifier_characters(o));
     if (o->split_dollars)
         f = lex::file_dollars_split(f);
     return f;

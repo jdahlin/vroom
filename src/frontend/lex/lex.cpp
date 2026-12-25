@@ -2519,7 +2519,8 @@ static size_t literal_or_comment_skip(const char *s, size_t n, size_t i)
     return i + 1;
 }
 
-const lex::File *file_digit_separators_join(const lex::File *f)
+const lex::File *file_digit_separators_join(const lex::File *f,
+                                            IdentifierCharacters allowed)
 {
     const char *s = f->src;
     size_t n = f->size, i = 0;
@@ -2606,7 +2607,9 @@ const lex::File *file_digit_separators_join(const lex::File *f)
     nf->ino = f->ino;
     /* the tokens of the copy, over the file's own bytes: the offsets are the
        same, and every spelling keeps its separators */
+    lex::identifier_characters = allowed;
     lex::source_tokenize(nf, b, n);
+    lex::identifier_characters = usual_characters;
     nf->src = s;
     return nf;
 }

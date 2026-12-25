@@ -188,7 +188,8 @@ const lex::File *file_from_text(const char *path, const char *text,
  * f itself when it has none */
 const lex::File *file_trigraphs_replace(const lex::File *f, bool raw_strings);
 /* C23, C++14: f with tokens that take digit separators (1'000) into their pp-numbers */
-const lex::File *file_digit_separators_join(const lex::File *f);
+const lex::File *file_digit_separators_join(const lex::File *f,
+                                            IdentifierCharacters allowed);
 const lex::File *file_c89_convert(const lex::File *f);
 const lex::File *file_without_digraphs(const lex::File *f);
 /* f with the identifiers of a dialect that has the characters `allowed`; f
