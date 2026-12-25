@@ -15,12 +15,13 @@ A class is laid out once as if it had no pointer of its own, then what lies behi
   defaulted copy constructor, a deleted one), but for those inherited.
 - `#pragma vtordisp(0)` gives no vtordisp, `(2)` one to each virtual base with a virtual function, `(1)` and none the rule above.
   It acts as it is read, whatever follows: `vtordisp(push)` alone saves the value, `vtordisp(pop) junk` pops.  Of a class or
-  template declared more than once a later declaration's value replaces 0, and 2 replaces none; an explicit specialization has
-  its own.
+  template declared more than once a later declaration's value replaces 0, and 2 replaces none; a friend
+  declaration is one too.  An explicit specialization has its own declarations' value, a member class's its definition's.
 - `#pragma pack` limits the alignment of members, bases and both pointers, never what `alignas` or `__declspec(align)` requires.
   One with tokens after it (`pack(1) junk`) warns and is applied, on other targets ignored, as by clang; one malformed
   within its parentheses (`pack(push, "lab", 1)`) warns and is ignored.  A
-  value that is no power of two up to 16 warns and is ignored; cl.exe also takes `pack(push, 3)` as 8.
+  value that is no power of two up to 16 (0 too) warns: `pack(3)` is ignored, `pack(push, 3)` pushes and sets the default,
+  `pack(pop, 3)` pops.
 - `__declspec(empty_bases)`: an empty base lies at 0 and takes no room, an own vbptr goes behind the furthest base, and no byte
   is put between such a class and an empty base before it.
 - The standard's `[[no_unique_address]]` does nothing.

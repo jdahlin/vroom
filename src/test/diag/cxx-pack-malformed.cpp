@@ -14,3 +14,10 @@ struct C { char c; int i; };
 #pragma pack(1
 struct D { char c; int i; };
 static_assert(sizeof(A) == 6 && sizeof(B) == 6 && sizeof(C) == 8 && sizeof(D) == 8, "");
+/* [lex.icon]: any integer-suffix; a keyword is no label */
+#pragma pack(push, 1zu)
+struct E { char c; int i; };
+#pragma pack(pop)
+#pragma pack(push, int, 1)
+struct F { char c; int i; };
+static_assert(sizeof(E) == 5 && sizeof(F) == 8, "");

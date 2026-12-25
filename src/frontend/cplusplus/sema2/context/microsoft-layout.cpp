@@ -106,7 +106,7 @@ void MicrosoftClassLayout::run()
         return;
     /* (cl.exe's: nothing but empty members at zero is a class of no bytes) */
     if (only_empty && size == 1 && c.bases().empty() && !c.is_polymorphic() &&
-        !c.first_unnamed_bit_field())
+        (union_ || !c.first_unnamed_bit_field()))
         size = 0;
     place_pointers();
     size = valign_up(size, capped(alignment));
@@ -417,8 +417,15 @@ MicrosoftClassLayout::place_bit_field(const BitField &field)
 
 void MicrosoftClassLayout::end_unit(const BitField &field)
 {
-    if (!in_unit)
+    if (!in_unit) {
+        /* (cl.exe's: beside it, empty members do take room) */
+        if (!union_) {
+            after_bit_field = true;
+            if (only_empty)
+                data_size = size;
+        }
         return;
+    }
     in_unit = false;
     if (union_) {
         size = std::max(size, field.type.size);
@@ -453,8 +460,10 @@ bool MicrosoftClassLayout::place_member(DataMember member)
     }
     auto natural = context.member_object_layout(member.type());
     if (!natural) {
-        /* (any other type without a layout was refused where it is written) */
-        if (member.element_type().as_member_pointer())
+        /* (any other type without a layout was refused where it is written;
+           a template's has one in an instantiation) */
+        if (member.element_type().as_member_pointer() &&
+            !c.members().is_templated())
             context.not_yet(member.where(), "abi:member-pointers",
                             "a member that points to a member of a class that "
                             "is incomplete or has a virtual base by "
@@ -553,7 +562,7 @@ bool MicrosoftClassLayout::empty_member(DataMember member, Class type,
         else if (!first_member)
             only_empty = true;
         (void)holds(type, held, overlapping);
-    } else if (!first_member) {
+    } else if (!first_member && !after_bit_field) {
         only_empty = true;
     }
     size = std::max(size, offset + 1);

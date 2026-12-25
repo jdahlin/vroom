@@ -142,3 +142,73 @@ struct HoldsMore { SHARES UnionOfMore u; char c; };
 struct AfterInt { int i; SHARES UnionOfOne u; SHARES UnionOfTwo v; };
 static_assert(sizeof(HoldsOne) == 1 && sizeof(HoldsTwo) == 1 && sizeof(HoldsMore) == 2);
 static_assert(sizeof(AfterInt) == 8 && __builtin_offsetof(AfterInt, u) == 0 && __builtin_offsetof(AfterInt, v) == 4);
+union BesideZeroBits { SHARES E e; int : 0; };
+union BehindBits { char b : 3; SHARES E e; };
+struct HoldsZeroBits { SHARES BesideZeroBits u; char c; };
+struct HoldsBits { SHARES BehindBits u; char c; };
+static_assert(sizeof(HoldsZeroBits) == 1 && sizeof(HoldsBits) == 2);
+/* ... but in a struct, beside a bit-field of no width they do take room */
+struct ZeroBitsAfter { SHARES E e; int : 0; char c; };
+struct ZeroBitsBefore { int : 0; SHARES E e; char c; };
+static_assert(sizeof(ZeroBitsAfter) == 2 && sizeof(ZeroBitsBefore) == 2);
+
+/* a friend declaration is a declaration of the class as any other */
+#pragma vtordisp(push, 0)
+struct Befriends0 { friend struct Friend0; friend class FriendAgain; };
+template <class T> struct TemplateBefriends { friend struct FriendOfTemplate; };
+struct Friend0 OVERRIDES(Friend0);
+struct FriendOfTemplate OVERRIDES(FriendOfTemplate);
+struct DeclaredUnder0;
+#pragma vtordisp(pop)
+struct BefriendsLater { friend struct DeclaredUnder0; friend struct FriendAgain; };
+#pragma vtordisp(push, 2)
+struct Befriends2 { friend struct Friend2; };
+#pragma vtordisp(pop)
+#pragma vtordisp(push, 0)
+struct DeclaredUnder0 OVERRIDES(DeclaredUnder0);
+struct FriendAgain OVERRIDES(FriendAgain);
+struct Friend2 : virtual V {};
+#pragma vtordisp(pop)
+static_assert(sizeof(Friend0) == 24 && sizeof(FriendOfTemplate) == 24);
+static_assert(sizeof(DeclaredUnder0) == 32 && sizeof(FriendAgain) == 32);
+static_assert(sizeof(Friend2) == 32);
+
+/* so is one of an explicit specialization; a member class's specialization
+   goes by its definition alone */
+template <class T> struct Special;
+template <class T> struct HasMember { struct M; };
+#pragma vtordisp(push, 2)
+template <> struct Special<int>;
+template <> struct HasMember<int>::M;
+#pragma vtordisp(pop)
+#pragma vtordisp(push, 0)
+template <> struct Special<int> : virtual V {};
+template <> struct HasMember<int>::M : virtual V {};
+#pragma vtordisp(pop)
+static_assert(sizeof(Special<int>) == 32 && sizeof(HasMember<int>::M) == 24);
+
+/* a template's member that points to a member is placed in an instantiation */
+template <class T> struct PointsTo { int T::*m; };
+template <class R, class T> struct PointsToFunction { R (T::*p)(); int k; };
+template <class T> struct PointsToTwo { int T::*m[2]; };
+template <class T> struct PointsWithin { struct In { int T::*m; int k; } in; };
+template <class T> constexpr int points_in_local() { struct Local { int T::*m; int k; }; return sizeof(Local); }
+struct Plain { int x; };
+static_assert(sizeof(PointsTo<Plain>) == 4 && sizeof(PointsToFunction<int, Plain>) == 16);
+static_assert(sizeof(PointsToTwo<Plain>) == 8 && sizeof(PointsWithin<Plain>) == 8);
+static_assert(points_in_local<Plain>() == 8);
+
+/* no power of two up to 16: a push pushes the default, a pop only pops */
+#pragma clang diagnostic ignored "-Wignored-pragmas"
+#pragma pack(push, 2)
+#pragma pack(push, 3)
+struct PushedThree { char c; long long i; };
+#pragma pack(pop)
+struct PoppedOnce { char c; long long i; };
+#pragma pack(push, 1)
+#pragma pack(pop, 0)
+struct PoppedZero { char c; long long i; };
+#pragma pack(pop)
+struct PoppedAll { char c; long long i; };
+static_assert(sizeof(PushedThree) == 16 && sizeof(PoppedOnce) == 10);
+static_assert(sizeof(PoppedZero) == 10 && sizeof(PoppedAll) == 16);

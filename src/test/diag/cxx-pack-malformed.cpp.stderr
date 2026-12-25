@@ -10,4 +10,7 @@ cxx-pack-malformed.cpp:13:13: warning: missing '(' after '#pragma pack' - ignori
 cxx-pack-malformed.cpp:14:15: warning: missing ')' after '#pragma pack' - ignoring [-Wignored-pragmas]
    14 | #pragma pack(1
       |               ^
-4 warnings generated.
+cxx-pack-malformed.cpp:21:20: warning: expected integer or identifier in '#pragma pack' - ignored [-Wignored-pragmas]
+   21 | #pragma pack(push, int, 1)
+      |                    ^
+5 warnings generated.

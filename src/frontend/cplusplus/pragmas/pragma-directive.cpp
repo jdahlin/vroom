@@ -125,6 +125,24 @@ static bool known_pragma(Preprocessor &p, const PreprocessingToken &t)
     return false;
 }
 
+/* [lex.icon]: whether it is an integer-suffix, or none */
+static bool integer_suffix(const char *p, const char *stop)
+{
+    bool is_unsigned = p < stop && (*p == 'u' || *p == 'U');
+    if (is_unsigned)
+        p++;
+    if (p < stop && (*p == 'l' || *p == 'L')) {
+        char first = *p++;
+        if (p < stop && *p == first)
+            p++;
+    } else if (p < stop && (*p == 'z' || *p == 'Z')) {
+        p++;
+    }
+    if (!is_unsigned && p < stop && (*p == 'u' || *p == 'U'))
+        p++;
+    return p == stop;
+}
+
 /* the packing a number token sets: an integer literal of any base and
    suffix (0 the default, the powers of two to 16), else invalid */
 struct Packing {
@@ -169,10 +187,7 @@ static Packing packing(const SourceFiles &files, const PreprocessingToken &n)
         if (value > 16)
             return {.valid = false, .value = 0};
     }
-    for (; p < stop; p++)
-        if (!strchr("uUlL", *p))
-            return {.valid = false, .value = 0};
-    if (!digits || (value & (value - 1)) != 0)
+    if (!digits || !integer_suffix(p, stop) || (value & (value - 1)) != 0)
         return {.valid = false, .value = 0};
     return {.valid = true, .value = static_cast<uint8_t>(value)};
 }
@@ -196,6 +211,15 @@ class LayoutPragmaReader
     bool at_word() const
     {
         return !at_end() && is_identifier(t[at]);
+    }
+    /* an identifier once a token: no keyword */
+    bool at_label() const
+    {
+        if (!at_word())
+            return false;
+        OwnedBuffer b;
+        files.spelling(t[at], b.get());
+        return lookup_keyword(files.behavior, b.data(), b.size()) < 0;
     }
     bool at_number() const
     {
@@ -337,7 +361,7 @@ static void pack_pragma(SourceFiles &files, DiagnosticConsumer &diagnostics,
     if ((push || pop) && read.punctuator(","))
         operands = true;
     uint32_t label = 0;
-    if ((push || pop) && operands && read.at_word()) {
+    if ((push || pop) && operands && read.at_label()) {
         label = pack_label(files, read.take());
         operands = read.punctuator(",");
     }
@@ -358,13 +382,17 @@ static void pack_pragma(SourceFiles &files, DiagnosticConsumer &diagnostics,
         if (!files.behavior.microsoft_abi)
             return;
     }
-    /* (0 is the default to clang, no packing to cl.exe) */
+    /* (0 is the default to clang, no packing to cl.exe, which pushes the
+       default for one and pops all the same) */
     if (files.behavior.microsoft_abi && !number.value)
         number.valid = false;
     if (numbered && !number.valid) {
         diagnostics.issue(DiagnosticId::PragmaPackInvalidAlignment,
                           name.location);
-        return;
+        if (!files.behavior.microsoft_abi)
+            return;
+        number.value = 0;
+        numbered = push;
     }
     if (push) {
         files.pack_stack.append(files.pack_pragma);
