@@ -356,7 +356,8 @@ void Lowering::implicit_member_body(const ImplicitMember &member)
         returned_object = this_value;
     if (member.destructor && context.microsoft_layout() &&
         member.of.virtual_destructor_slot())
-        this_value = b.offset(*this_value, -given_past(member.of, none_value));
+        this_value = b.offset(*this_value,
+                              -given_past(member.of, member.of.destructor()));
     if (hidden != CallShape::Hidden::None)
         take_hidden(hidden, incoming[abi.hidden_group], b);
     instrument(member.symbol, b);
