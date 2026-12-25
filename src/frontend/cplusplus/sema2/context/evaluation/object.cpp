@@ -1742,7 +1742,10 @@ Evaluated Evaluator::kept_value(ConstantAddress place, Type type, Expression at,
         }
         if (found.kind == ValuePlace::Kind::Scalar &&
             found.type.as_member_pointer() &&
-            !constant_member(raw_bytes(from.bytes + found.offset, size), at))
+            /* (a pointer to a member function has 16 bytes, its value the
+               first 8) */
+            !constant_member(
+                raw_bytes(from.bytes + found.offset, std::min(size, 8U)), at))
             return false;
         if (found.is_mutable && place.base() == Base::Object && self)
             memset(memory.kept(block).mask + found.offset, 0, size);

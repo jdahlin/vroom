@@ -111,7 +111,8 @@ Rules:
 
 - **An xfail names a bug.**  It points at its `TODO.md` item; when the bug is
   fixed the case XPASSes, which is an error, so the fix removes the marker in
-  the same commit.  No lists of known failures.
+  the same commit.  No lists of known failures.  It covers no signal and no
+  timeout unless it says so after the item: `ITEM, signal: signal 4`.
 - **A codegen change gets a test that fails without it** (`asm-shape`,
   `vir-shape` or a run test), in the same PR.
 - **No new harness in Python or shell.**  A new kind of test is a

@@ -65,6 +65,15 @@ bool xfail_covers(const char *declared, const char *stage)
     return !strcmp(declared, stage);
 }
 
+const char *xfail_stage_named(const char *bug)
+{
+    if (strstr(bug, ", signal: "))
+        return "signal";
+    if (strstr(bug, ", timeout: "))
+        return "timeout";
+    return nullptr;
+}
+
 namespace
 {
 

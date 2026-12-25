@@ -372,8 +372,8 @@ Analysed<Expression> StructDump::made()
     Variable object =
         context.declare_variable(at, context.name_of("p"), type,
                                  {.duration = StorageDuration::Automatic,
-                                  .defined = true,
-                                  .constexpr_ = static_cast<bool>(*constant)});
+                                  .constexpr_ = static_cast<bool>(*constant),
+                                  .defined = true});
     context.initialize_variable(object, *pointer);
     {
         ScratchFrame<Variable> variables(context.scratch);

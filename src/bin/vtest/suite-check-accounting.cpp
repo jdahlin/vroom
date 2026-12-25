@@ -372,6 +372,12 @@ char *judge_rerun()
         if (xfail_covers(v.declared, v.stage) != v.covered)
             return text_format("xfail@%s covering %s: expected %d",
                                text_or_empty(v.declared), v.stage, v.covered);
+    if (strcmp(text_or_empty(xfail_stage_named("R1, signal: signal 4")),
+               "signal") != 0 ||
+        strcmp(text_or_empty(xfail_stage_named("R1, timeout: 10 s")),
+               "timeout") != 0 ||
+        xfail_stage_named("R1, exit: exit 3, expected 0"))
+        return text_format("the stage an xfail's text names is misread");
     return nullptr;
 }
 

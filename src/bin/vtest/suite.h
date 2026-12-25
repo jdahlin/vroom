@@ -383,6 +383,9 @@ const char *outcome_kind(bool passed, bool xfail, bool infrastructure);
 /* does a marker declared for DECLARED (null: any stage) cover a failure at STAGE?  A crash, a timeout or a lost run
    is covered only by a marker that names that stage. */
 bool xfail_covers(const char *declared, const char *stage);
+/* the stage an xfail directive names after its item, `ITEM, signal: signal 4`,
+   where that is one an xfail without a stage does not cover; else null */
+const char *xfail_stage_named(const char *bug);
 
 void failures_record(const Options &o, const common::vector<char *> &selected,
                      const common::vector<char *> &failed);
