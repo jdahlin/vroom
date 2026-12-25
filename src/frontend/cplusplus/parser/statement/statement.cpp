@@ -205,6 +205,29 @@ NodeIndex Parser::statement_alternative()
         });
 }
 
+/* a statement at `position`, or how it does not parse and whether that is for
+   a name the parser cannot classify */
+Optional<NodeIndex> Parser::statement_attempt(FailureState &failed_with,
+                                              bool &unknown)
+{
+    bool unknown_before = unknown_name;
+    unknown_name = false;
+    unsigned level = recovery_level;
+    TentativeParse attempt(*this);
+    recovery_level = speculation;
+    NodeIndex n = statement_alternative();
+    recovery_level = level;
+    if (!failed()) {
+        attempt.commit();
+        unknown_name = unknown_before || unknown_name;
+        return n;
+    }
+    failed_with = failure;
+    unknown = unknown_name;
+    unknown_name = unknown_before;
+    return none_value;
+}
+
 /*
  * [intro.compliance]/2.2: a statement that does not parse gets "at least
  * one diagnostic message", and the statements after it are parsed as if it
@@ -222,24 +245,28 @@ NodeIndex Parser::statement()
     if (speculation != recovery_level)
         return statement_alternative();
     TokenIndex first = position;
-    bool unknown_before = unknown_name;
-    unknown_name = false;
-    unsigned level = recovery_level;
+    bool unknown = false;
     FailureState failed_with;
-    {
-        TentativeParse attempt(*this);
-        recovery_level = speculation;
-        NodeIndex n = statement_alternative();
-        recovery_level = level;
-        if (!failed()) {
-            attempt.commit();
-            unknown_name = unknown_before || unknown_name;
-            return n;
+    if (auto n = statement_attempt(failed_with, unknown))
+        return *n;
+    /* ([impl.clang]: a ';' missing before the block's } is reported after the
+       expression, which is analysed) */
+    if (tokens.files.behavior.sema2 && !nesting_limit_exceeded &&
+        !failed_with.beyond_step && failed_with.at > first &&
+        !strcmp(failed_with.subclause, "stmt.expr") &&
+        is_operator(tokens[failed_with.at],
+                    PreprocessingOpOrPunc::RightBrace)) {
+        FailureState again;
+        without_semicolon = failed_with.at;
+        auto n = statement_attempt(again, unknown);
+        without_semicolon = 0;
+        if (n) {
+            diagnostics.issue(failed_with.id,
+                              tokens.location(failed_with.at - 1))
+                << failed_with.expected << failed_with.subclause;
+            return *n;
         }
-        failed_with = failure;
     }
-    bool unknown = unknown_name;
-    unknown_name = unknown_before;
     if (nesting_limit_exceeded) {
         /* [implimits]: the declaration's diagnostic (simple-declaration.cpp) */
         failure = failed_with;

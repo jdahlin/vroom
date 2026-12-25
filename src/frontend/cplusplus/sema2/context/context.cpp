@@ -2924,6 +2924,14 @@ void Context::definition_refused(Class c)
                           .origin = last_refusal()});
 }
 
+bool Context::is_refused_parameter(Declaration named) const
+{
+    if (refused_parameters.empty() || !named.as_variable())
+        return false;
+    return std::ranges::find(refused_parameters, named.where()) !=
+           refused_parameters.end();
+}
+
 Optional<uint32_t> Context::refused(Scope region, Name name) const
 {
     for (RefusedName r : refused_names)

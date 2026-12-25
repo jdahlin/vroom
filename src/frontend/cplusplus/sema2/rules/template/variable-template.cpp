@@ -84,6 +84,13 @@ Checked DeclarationRules::variable_template(
         return checked;
     if (Checked checked = not_mutable(specifiers, meaning.id); !checked)
         return checked;
+    /* [dcl.meaning]/3.4: a qualified declarator-id "shall refer to a
+       previously declared member of" what its qualifier names */
+    if (Scope target = *context.scope().enclosing();
+        !member && qualified_declarator && !target.find(name)) {
+        EnteredScope in_target(context, target);
+        return no_previous_declaration(meaning, false, true);
+    }
     if (specializing_member_template)
         storage_of_specialization(specifiers);
     if (auto owner = context.scope().enclosing()->owner();

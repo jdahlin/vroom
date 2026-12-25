@@ -369,6 +369,8 @@ Analysed<Expression> ExpressionRules::id_expression(SyntaxElement identifier)
                                "a builtin of the implementation");
     if (!found)
         return undeclared(identifier, name);
+    if (context.is_refused_parameter(*found))
+        return context.refused_quietly(context.last_report());
     return named_entity(identifier, *looked_up, true);
 }
 

@@ -215,7 +215,10 @@ NodeIndex Parser::postfix_expression_suffixes(size_t mark, TokenIndex first,
             } else if (at(PreprocessingOpOrPunc::LeftBrace)) {
                 if (!list_initialization_missing())
                     braced_init_list();
-            } else {
+            } else if (!tokens.files.behavior.sema2 ||
+                       !at(PreprocessingOpOrPunc::RightBracket)) {
+                /* (sema2 reports the subscript of nothing, with the operand's
+                   own errors) */
                 expression();
             }
             if (failed())

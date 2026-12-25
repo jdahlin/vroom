@@ -1130,6 +1130,8 @@ struct DeclSpecifierFacts {
     /* in: [temp.res]/5's contexts, where a qualified-id that names a member
        of an unknown specialization is assumed to name a type */
     bool implicit_typename = false;
+    /* in: an enum-base, after whose type a { or a ; follows */
+    bool enum_base = false;
     /* in: an alias-declaration's type-id, whose first specifier is a type
        ([dcl.typedef]/2) */
     bool alias_type_id = false;
@@ -1476,6 +1478,9 @@ class Parser
        diagnostic is this one, whatever a tentative parse made of it */
     bool nesting_limit_exceeded = false;
     TokenIndex nesting_limit_at = 0;
+    /* the token before which an expression-statement's missing ';' was
+       reported (0: none) */
+    TokenIndex without_semicolon = 0;
     /* the tentative parses of the current declaration, and the most it may
        make: past them it is refused as nesting past the limit is (a
        grammar that backtracks exponentially fails, it does not hang) */
@@ -1553,6 +1558,8 @@ class Parser
            template, a later step's entity): the declaration is erroneous
            even when it named something the parser does not know */
         bool whatever_the_names = false;
+        /* a ';' is where a braced-init-list lacks its '}' */
+        bool unclosed_list = false;
     } failure;
     bool failed() const
     {
@@ -1947,6 +1954,8 @@ class Parser
        than the enclosing statement's or declaration's is open: inside one,
        the statement's failure is the reading's. */
     NodeIndex statement();
+    Optional<NodeIndex> statement_attempt(FailureState &failed_with,
+                                          bool &unknown);
     /* the statement without recovery */
     NodeIndex statement_alternative();
     /* the tokens of the statement at the current token, to its ';' or the

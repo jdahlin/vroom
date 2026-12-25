@@ -205,6 +205,7 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
     auto type = specified_type(seq);
     if (!type)
         return type;
+    type_unknown = false;
     if (Checked qualified = seq.nullability.qualifies(*type); !qualified)
         return qualified.failure();
     specifiers_written = SyntaxElement(written);
@@ -1124,6 +1125,21 @@ static Optional<Type> predeclared_type(Context &context,
     return context.builtin_va_list(context.location(identifier));
 }
 
+/* [lex.name]/3, [impl.clang]: a reserved name clang declares a type of before
+   the program, which is not analysed: the vectors of Arm's scalable extension
+   and the others of a target */
+static bool is_type_of_clang(Context &context, SyntaxElement identifier)
+{
+    size_t length = 0;
+    const char *spelled = context.spelling(context.name(identifier), &length);
+    std::string_view name(spelled, length);
+    static constexpr auto begin = std::to_array<std::string_view>(
+        {"__SV", "__clang_sv", "__clang_arm_", "__rvv_", "__builtin_",
+         "__NSConstantString", "__mfp8", "__va_list_tag"});
+    return std::ranges::any_of(
+        begin, [&](std::string_view start) { return name.starts_with(start); });
+}
+
 /* [dcl.type.simple]/2: "A type-specifier of the form typename_opt
    nested-name-specifier_opt template-name is a placeholder for a deduced
    class type" */
@@ -1180,17 +1196,17 @@ Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier,
     if (!found)
         if (auto predeclared = predeclared_type(context, identifier))
             return *predeclared;
-    /* [lex.name]/3: a reserved name no declaration has is the
-       implementation's (clang's __builtin_va_list, __float128's kin) */
-    if (!found && context.is_reserved(context.name(identifier)))
+    if (!found && is_type_of_clang(context, identifier))
         return context.not_yet(identifier, "lex.name",
                                "a builtin type of the implementation");
     if (!found)
         if (auto predeclared = predeclared_type(context, identifier))
             return *predeclared;
-    if (!found)
+    if (!found) {
+        type_unknown = !context.is_trapping();
         return context.ill_formed(identifier, "basic.lookup.unqual",
                                   "a type-name that names nothing declared");
+    }
     if (Checked checked =
             AccessRules(context).accessible_found(identifier, *looked_up);
         !checked)

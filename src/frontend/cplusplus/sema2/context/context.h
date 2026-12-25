@@ -1594,6 +1594,13 @@ class Context : public Diagnostics
     {
         name_refused(declarator);
     }
+    /* [impl.clang]: the parameter declared at `where` has an ill-formed type,
+       reported: int for its function, no more errors for its name's uses */
+    void parameter_refused(Location where)
+    {
+        refused_parameters.append(where);
+    }
+    bool is_refused_parameter(Declaration named) const;
     /* `name` was so refused in `region` (or, of a class template
        specialization's scope, in its pattern's) */
     Optional<uint32_t> refused(Scope region, Name name) const;
@@ -1983,6 +1990,7 @@ class Context : public Diagnostics
         bool ill_formed_template = false;
     };
     OwnedArray<RefusedName> refused_names;
+    OwnedArray<Location> refused_parameters;
     bool name_refused(SyntaxElement d)
     {
         return name_refused(d, {});

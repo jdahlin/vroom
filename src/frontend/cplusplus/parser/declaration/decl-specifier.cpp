@@ -911,6 +911,20 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                         "a type-specifier before a pointer to member's "
                         "nested-name-specifier",
                         "dcl.type", position);
+                /* (enum E : T { ... } with T undeclared: the analysis reports
+                   T, and goes on with the enumerators) */
+                if (tokens.files.behavior.sema2 && facts.enum_base &&
+                    !facts.has_defining_type_specifier && length == 1 &&
+                    at_identifier() &&
+                    (at(PreprocessingOpOrPunc::LeftBrace, 1) ||
+                     at(PreprocessingOpOrPunc::Semicolon, 1)) &&
+                    undeclared_for_certain(tokens.identifier(position), false,
+                                           true)) {
+                    add_token();
+                    facts.has_defining_type_specifier = true;
+                    facts.count++;
+                    continue;
+                }
                 /* a name the parser cannot classify where a type could be:
                    T x; with T undeclared is ill-formed, but the parser
                    cannot tell it from a type a later step declares */
@@ -948,8 +962,8 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                         !type_specifiers_only &&
                         (at_identifier(1) ||
                          at(PreprocessingOpOrPunc::Star, 1) ||
-                         at(PreprocessingOpOrPunc::Ampersand, 1)) &&
-                        !is_reserved(position) &&
+                         at(PreprocessingOpOrPunc::Ampersand, 1) ||
+                         at(PreprocessingOpOrPunc::AmpersandAmpersand, 1)) &&
                         undeclared_for_certain(tokens.identifier(position),
                                                false, true)) {
                         add_token();

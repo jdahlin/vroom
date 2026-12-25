@@ -1,0 +1,113 @@
+vcc: note: -fsema2: analysed what parsed, after syntax errors
+sema2-recovery-unknown-type.cpp:34:25: error: expected ';' after the expression ([stmt.expr])
+   34 | void last_statement() { missing11 }
+      |                         ^
+sema2-recovery-unknown-type.cpp:5:16: error: a type-name that names nothing declared [basic.lookup.unqual]
+    5 | void parameter(unknown1 x) { missing0; x.y(); x = 3; }
+      |                ^
+sema2-recovery-unknown-type.cpp:5:30: error: use of undeclared identifier 'missing0' [basic.lookup.unqual]
+    5 | void parameter(unknown1 x) { missing0; x.y(); x = 3; }
+      |                              ^
+sema2-recovery-unknown-type.cpp:6:25: error: a type-name that names nothing declared [basic.lookup.unqual]
+    6 | void references(int *p, unknown2 &x, unknown3 &&y) { missing1; x.y(); y.z(); }
+      |                         ^
+sema2-recovery-unknown-type.cpp:6:38: error: a type-name that names nothing declared [basic.lookup.unqual]
+    6 | void references(int *p, unknown2 &x, unknown3 &&y) { missing1; x.y(); y.z(); }
+      |                                      ^
+sema2-recovery-unknown-type.cpp:6:54: error: use of undeclared identifier 'missing1' [basic.lookup.unqual]
+    6 | void references(int *p, unknown2 &x, unknown3 &&y) { missing1; x.y(); y.z(); }
+      |                                                      ^
+sema2-recovery-unknown-type.cpp:7:1: error: a type-name that names nothing declared [basic.lookup.unqual]
+    7 | unknown4 returned() { missing2; return 1; }
+      | ^
+sema2-recovery-unknown-type.cpp:7:23: error: use of undeclared identifier 'missing2' [basic.lookup.unqual]
+    7 | unknown4 returned() { missing2; return 1; }
+      |                       ^
+sema2-recovery-unknown-type.cpp:8:1: error: a type-name that names nothing declared [basic.lookup.unqual]
+    8 | unknown5 v = missing3;
+      | ^
+sema2-recovery-unknown-type.cpp:8:14: error: use of undeclared identifier 'missing3' [basic.lookup.unqual]
+    8 | unknown5 v = missing3;
+      |              ^
+sema2-recovery-unknown-type.cpp:9:1: error: a type-name that names nothing declared [basic.lookup.unqual]
+    9 | unknown6 *w = missing4(1);
+      | ^
+sema2-recovery-unknown-type.cpp:9:15: error: use of undeclared identifier 'missing4' [basic.lookup.unqual]
+    9 | unknown6 *w = missing4(1);
+      |               ^
+sema2-recovery-unknown-type.cpp:11:5: error: a type-name that names nothing declared [basic.lookup.unqual]
+   11 |     unknown7 a;
+      |     ^
+sema2-recovery-unknown-type.cpp:12:5: error: a type-name that names nothing declared [basic.lookup.unqual]
+   12 |     unknown8 m() { missing5; return a; }
+      |     ^
+sema2-recovery-unknown-type.cpp:13:12: error: a type-name that names nothing declared [basic.lookup.unqual]
+   13 |     void k(unknown9 q) { missing6; q(); }
+      |            ^
+sema2-recovery-unknown-type.cpp:12:20: error: use of undeclared identifier 'missing5' [basic.lookup.unqual]
+   12 |     unknown8 m() { missing5; return a; }
+      |                    ^
+sema2-recovery-unknown-type.cpp:13:26: error: use of undeclared identifier 'missing6' [basic.lookup.unqual]
+   13 |     void k(unknown9 q) { missing6; q(); }
+      |                          ^
+sema2-recovery-unknown-type.cpp:16:1: error: a type-name that names nothing declared [basic.lookup.unqual]
+   16 | unknown15 S::made() { return missing12; }
+      | ^
+sema2-recovery-unknown-type.cpp:16:30: error: use of undeclared identifier 'missing12' [basic.lookup.unqual]
+   16 | unknown15 S::made() { return missing12; }
+      |                              ^
+sema2-recovery-unknown-type.cpp:19:5: error: a type-name that names nothing declared [basic.lookup.unqual]
+   19 |     unknown10 b = missing7;
+      |     ^
+sema2-recovery-unknown-type.cpp:19:19: error: use of undeclared identifier 'missing7' [basic.lookup.unqual]
+   19 |     unknown10 b = missing7;
+      |                   ^
+sema2-recovery-unknown-type.cpp:23:15: error: use of undeclared identifier 'missing8' [basic.lookup.unqual]
+   23 |     parameter(missing8);
+      |               ^
+sema2-recovery-unknown-type.cpp:24:5: error: no matching function for call to 'references' [over.match.viable]
+   24 |     references(1, 2);
+      |     ^
+sema2-recovery-unknown-type.cpp:6:6: note: candidate function not viable: requires 3 arguments, but 2 were provided
+    6 | void references(int *p, unknown2 &x, unknown3 &&y) { missing1; x.y(); y.z(); }
+      |      ^
+sema2-recovery-unknown-type.cpp:25:15: error: member reference base type 'int' is not a structure or union [expr.ref]
+   25 |     returned().z;
+      |               ^
+sema2-recovery-unknown-type.cpp:28:37: error: a type-name that names nothing declared [basic.lookup.unqual]
+   28 | template <class T> void in_template(unknown11 t) { missing9; T::foo(t); }
+      |                                     ^
+sema2-recovery-unknown-type.cpp:28:52: error: use of undeclared identifier 'missing9' [basic.lookup.unqual]
+   28 | template <class T> void in_template(unknown11 t) { missing9; T::foo(t); }
+      |                                                    ^
+sema2-recovery-unknown-type.cpp:29:26: error: a type-name that names nothing declared [basic.lookup.unqual]
+   29 | void around(int a, const unknown12 *q, int b) { a.x; b.x; q->x; }
+      |                          ^
+sema2-recovery-unknown-type.cpp:29:50: error: member reference base type 'int' is not a structure or union [expr.ref]
+   29 | void around(int a, const unknown12 *q, int b) { a.x; b.x; q->x; }
+      |                                                  ^
+sema2-recovery-unknown-type.cpp:29:55: error: member reference base type 'int' is not a structure or union [expr.ref]
+   29 | void around(int a, const unknown12 *q, int b) { a.x; b.x; q->x; }
+      |                                                       ^
+sema2-recovery-unknown-type.cpp:30:19: error: a type-name that names nothing declared [basic.lookup.unqual]
+   30 | auto closure = [](unknown13 x) { missing10; };
+      |                   ^
+sema2-recovery-unknown-type.cpp:30:34: error: use of undeclared identifier 'missing10' [basic.lookup.unqual]
+   30 | auto closure = [](unknown13 x) { missing10; };
+      |                                  ^
+sema2-recovery-unknown-type.cpp:31:9: error: a type-name that names nothing declared [basic.lookup.unqual]
+   31 | typedef unknown14 Named;
+      |         ^
+sema2-recovery-unknown-type.cpp:32:27: error: member reference base type 'int' is not a structure or union [expr.ref]
+   32 | void of_named(Named x) { x.y; }
+      |                           ^
+sema2-recovery-unknown-type.cpp:33:15: error: a type-name that names nothing declared [basic.lookup.unqual]
+   33 | void reserved(__unknown_type x) { __unknown_type y; y.z; }
+      |               ^
+sema2-recovery-unknown-type.cpp:33:35: error: a type-name that names nothing declared [basic.lookup.unqual]
+   33 | void reserved(__unknown_type x) { __unknown_type y; y.z; }
+      |                                   ^
+sema2-recovery-unknown-type.cpp:34:25: error: use of undeclared identifier 'missing11' [basic.lookup.unqual]
+   34 | void last_statement() { missing11 }
+      |                         ^
+36 errors generated.

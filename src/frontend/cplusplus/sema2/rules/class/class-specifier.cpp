@@ -2312,9 +2312,12 @@ void DeclarationRules::member_function_definition(
                               .typeless = !written.decl_specifier_seq(),
                               .placeholder_allowed = true};
     Analysed<Type> return_type = Type::fundamental(FundamentalType::Void);
+    type_unknown = false;
     if (written.decl_specifier_seq())
         return_type =
             decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
+    if (!return_type && type_unknown)
+        return_type = Type::fundamental(FundamentalType::Int);
     if (!return_type)
         return;
     Restore<DeclaratorOf> of(declarator_of, declarator_of_member(specifiers));

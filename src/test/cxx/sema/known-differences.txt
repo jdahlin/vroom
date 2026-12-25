@@ -139,3 +139,4 @@ CXX/drs/cwg4xx.cpp:1442 [basic.lookup.unqual]/10: T, in the declarator and no te
 SemaCXX/conversion-function.cpp:485 [temp.expl.spec]/2: an explicit specialization of a conversion function template in its class; the test, newer than the compiler, says that it is valid (GH218261)
 SemaCXX/conversion-function.cpp:490 as SemaCXX/conversion-function.cpp:485
 SemaCXX/conversion-function.cpp:557 [dcl.fct.def.delete]/2: the surrogate call converts through a deleted conversion function; the test, newer than the compiler, says that it is ill-formed (GH189146)
+SemaCXX/typo-correction.cpp:494 [temp.expl.spec]: the qualified name of line 495 names nothing; the test expects the errors of line 495 alone, clang 23 also takes the name's end for a variable of the global namespace, whose "template<>" is extraneous

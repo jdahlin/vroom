@@ -1717,6 +1717,14 @@ class DeclarationRules
        ([impl.clang]: a function's definition and a parameter are analysed
        as of int) */
     bool type_missing = false;
+    /* [impl.clang]: the last decl-specifiers name a type that no lookup
+       finds, which was reported: the declaration is analysed as of int, for
+       the errors of the rest of it */
+    bool type_unknown = false;
+    /* ... of the function being defined */
+    bool return_unknown = false;
+    void declarators_without_type(SyntaxElement list,
+                                  const DeclSpecifiers &specifiers);
     /* [temp.res]/5: the specifiers analysed are in no context where a
        dependent qualified name is taken for a type */
     bool needs_typename = false;

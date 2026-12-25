@@ -115,7 +115,7 @@ Checked DeclarationRules::redeclares(SyntaxElement id, Function earlier,
     /* [over.load]/2.1: "Function declarations that differ only in the
        return type ... cannot be overloaded" (of a deduced one, the type
        written) */
-    if (!(earlier.declared_return_type() == returns)) {
+    if (!(earlier.declared_return_type() == returns) && !return_unknown) {
         Failed failed = context.ill_formed(
             id, "over.load",
             "functions that differ only in their return type cannot be "

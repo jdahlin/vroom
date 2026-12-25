@@ -54,10 +54,12 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
                               .placeholder_allowed = true};
     Analysed<Type> return_type = Type::fundamental(FundamentalType::Void);
     type_missing = false;
+    type_unknown = false;
     if (written.decl_specifier_seq())
         return_type =
             decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
-    bool missing = !return_type && type_missing;
+    bool missing = !return_type && (type_missing || type_unknown);
+    Restore<bool> unknown(return_unknown, !return_type && type_unknown);
     if (missing)
         return_type = Type::fundamental(FundamentalType::Int);
     if (!return_type)

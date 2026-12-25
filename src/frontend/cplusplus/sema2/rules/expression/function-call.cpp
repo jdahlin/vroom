@@ -174,6 +174,13 @@ Analysed<Expression>
 ExpressionRules::several_subscripts(PostfixOperation at,
                                     PostfixOperationSubscript written)
 {
+    /* (before C++23 the grammar's expression is missing: P2128R6) */
+    if (!written.index() &&
+        !context.has(LanguageFeature::MultidimensionalSubscript)) {
+        (void)place_operand(written.operand());
+        return context.ill_formed(written.bracket(), "expr.sub",
+                                  "expected an expression in the subscript");
+    }
     if (!context.has(LanguageFeature::MultidimensionalSubscript))
         return context.ill_formed(written.bracket(), "expr.sub",
                                   "a subscript of other than one expression "

@@ -921,6 +921,8 @@ DeclarationRules::specialized_static_member(const DeclaratorMeaning &meaning,
                 template_headers(context.scope(), false, meaning.id);
             !counted)
             return counted;
+    if (qualified_declarator && !context.scope().find(name))
+        return no_previous_declaration(meaning, false, true);
     if (!member || !member->instantiated_from())
         return context.not_yet(meaning.id, "temp.expl.spec",
                                "this explicit-specialization");

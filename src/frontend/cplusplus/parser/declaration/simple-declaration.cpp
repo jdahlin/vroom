@@ -200,6 +200,17 @@ NodeIndex Parser::recover_declaration(NodeIndex (Parser::*alternative)())
     }
     /* the tokens were not a declaration of the grammar written so far */
     report_fallback(first, failed_with);
+    /* ([impl.clang]: the ';' ends the declaration too, whatever braces its
+       tokens leave open) */
+    if (tokens.files.behavior.sema2 && !limit && failed_with.unclosed_list) {
+        while (position <= failed_with.at)
+            consume();
+        diagnostics.issue(failed_with.id, tokens.location(failed_with.at))
+            << failed_with.expected << failed_with.subclause;
+        NodeIndex n = tree.make(SyntaxKind::Erroneous, {}, first, position);
+        add(n);
+        return n;
+    }
     size_t messages = diagnostics.messages.size();
     NodeIndex n = unparsed_declaration();
     /* a declaration that named something the parser does not know may have

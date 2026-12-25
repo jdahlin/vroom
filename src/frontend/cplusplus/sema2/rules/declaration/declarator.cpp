@@ -316,6 +316,8 @@ DeclarationRules::no_previous_declaration(const DeclaratorMeaning &meaning,
             region = QualifiedRegion::of_namespace(*owner->as_namespace());
         else
             region = QualifiedRegion::global(here);
+        if (syntax::is_template_id(id))
+            id = syntax::unqualified_name(id).name;
         return not_found_in(context, id, *region, "member");
     }
     DiagnosticText written;
@@ -2393,6 +2395,7 @@ Analysed<bool> DeclarationRules::parameter_declaration(
     bool folded_before = std::exchange(context.alias_folded, false);
     Restore<const char *> place(placeholder_place, "in function prototype");
     type_missing = false;
+    type_unknown = false;
     if (generic || syntax::has_trailing_return(written))
         type = decl_specifier_seq(written.decl_specifier_seq(), true,
                                   specifiers, alias);
@@ -2406,7 +2409,8 @@ Analysed<bool> DeclarationRules::parameter_declaration(
         type = in_address_space(context, taken.take_space(), *type);
     if (generic)
         taken.merge(specifiers.effects);
-    if (!type && type_missing)
+    bool refused = !type && type_unknown;
+    if (!type && (type_missing || refused))
         type = Type::fundamental(FundamentalType::Int);
     if (!type)
         return type.failure();
@@ -2447,6 +2451,8 @@ Analysed<bool> DeclarationRules::parameter_declaration(
     if (p.made.written_by_alias)
         p.made.written_by_alias = keep_aliases(written, p.made.where);
     context.add_parameter(list, p.made);
+    if (refused && p.id)
+        context.parameter_refused(p.made.where);
     return p.pack;
 }
 

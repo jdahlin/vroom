@@ -497,7 +497,7 @@ SemaCXX/type-traits-unsatisfied-diags-std.cpp#3	agree
 SemaCXX/type-traits-unsatisfied-diags.cpp	agree
 SemaCXX/type-traits.cpp	agree
 SemaCXX/typeid-requires-typeinfo.cpp	agree
-SemaCXX/typo-correction.cpp	not-parsed
+SemaCXX/typo-correction.cpp	agree
 SemaCXX/undefined-partial-specialization.cpp	agree
 SemaCXX/uninitialized.cpp	agree
 SemaCXX/unsafe-buffer-usage-diag-type.cpp	agree
@@ -978,7 +978,7 @@ src/test/cxx/sema/gram/using-overload-set-unusable.cpp	agree
 src/test/cxx/sema/gram/variable-template-no-init.cpp	agree
 src/test/cxx/sema/gram/variable-template-placeholder.cpp	agree
 SemaCXX/ambiguous-builtin-unary-operator.cpp	agree
-SemaCXX/amdgpu-feature-builtins-invalid-use.cpp	not-parsed
+SemaCXX/amdgpu-feature-builtins-invalid-use.cpp	agree
 SemaCXX/atomic-builtin-compound-assignment-overload.cpp	agree
 SemaCXX/builtin-assume-dereferenceable.cpp	agree
 SemaCXX/builtin-bitreverseg.cpp	agree

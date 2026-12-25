@@ -89,6 +89,7 @@ NodeIndex enum_base(Parser &p)
     p.add_token();
     DeclSpecifierFacts base;
     base.type_specifier_seq = true;
+    base.enum_base = true;
     /* (no context of [temp.res]/5's: the analysis asks for typename) */
     base.implicit_typename = p.tokens.files.behavior.sema2;
     p.decl_specifier_seq(base, true);

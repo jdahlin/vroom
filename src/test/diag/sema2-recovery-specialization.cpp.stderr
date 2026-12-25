@@ -1,0 +1,63 @@
+vcc: note: -fsema2: analysed what parsed, after syntax errors
+sema2-recovery-specialization.cpp:18:28: error: expected '}' to close the braced-init-list ([dcl.init])
+   18 | struct Unclosed { int a { 0; int b = missing0; };
+      |                            ^
+sema2-recovery-specialization.cpp:19:17: error: expected '}' to close the braced-init-list ([dcl.init])
+   19 | int unclosed { 0;
+      |                 ^
+sema2-recovery-specialization.cpp:8:44: error: no member named 'x' in 'A' [basic.lookup.qual]
+    8 | template <> template <class U> int A<int>::x<U &> = 4;
+      |                                            ^
+sema2-recovery-specialization.cpp:9:44: error: no member named 'w' in 'A' [basic.lookup.qual]
+    9 | template <> template <class U> int A<int>::w = 4;
+      |                                            ^
+sema2-recovery-specialization.cpp:10:49: error: no member named 'u' in 'A' [basic.lookup.qual]
+   10 | template <class T> template <class U> int A<T>::u = 4;
+      |                                                 ^
+sema2-recovery-specialization.cpp:11:25: error: no member named 'r' in 'A' [basic.lookup.qual]
+   11 | template <> int A<int>::r = 4;
+      |                         ^
+sema2-recovery-specialization.cpp:12:27: error: no member named 'q' in 'B' [basic.lookup.qual]
+   12 | template <class U> int B::q = 4;
+      |                           ^
+sema2-recovery-specialization.cpp:13:27: error: no member named 'gone' in namespace 'N' [basic.lookup.qual]
+   13 | template <class U> int N::gone = 4;
+      |                           ^
+sema2-recovery-specialization.cpp:18:38: error: use of undeclared identifier 'missing0' [basic.lookup.unqual]
+   18 | struct Unclosed { int a { 0; int b = missing0; };
+      |                                      ^
+sema2-recovery-specialization.cpp:20:13: error: use of undeclared identifier 'missing1' [basic.lookup.unqual]
+   20 | int after = missing1;
+      |             ^
+sema2-recovery-specialization.cpp:23:10: error: a type-name that names nothing declared [basic.lookup.unqual]
+   23 | enum E : unknown0 { e0 = missing2 };
+      |          ^
+sema2-recovery-specialization.cpp:23:26: error: use of undeclared identifier 'missing2' [basic.lookup.unqual]
+   23 | enum E : unknown0 { e0 = missing2 };
+      |                          ^
+sema2-recovery-specialization.cpp:24:17: error: use of undeclared identifier 'missing3' [basic.lookup.unqual]
+   24 | enum : decltype(missing3) { e1 = missing4, e2 = 2 };
+      |                 ^
+sema2-recovery-specialization.cpp:24:34: error: use of undeclared identifier 'missing4' [basic.lookup.unqual]
+   24 | enum : decltype(missing3) { e1 = missing4, e2 = 2 };
+      |                                  ^
+sema2-recovery-specialization.cpp:25:15: error: static assertion failed due to requirement 'e2 == 3' [dcl.pre]
+   25 | static_assert(e2 == 3);
+      |               ^  - expression evaluates to '2 == 3'
+sema2-recovery-specialization.cpp:25:18: note: expression evaluates to '2 == 3'
+sema2-recovery-specialization.cpp:30:6: error: expected an expression in the subscript [expr.sub]
+   30 |     p[] = missing5;
+      |      ^
+sema2-recovery-specialization.cpp:30:11: error: use of undeclared identifier 'missing5' [basic.lookup.unqual]
+   30 |     p[] = missing5;
+      |           ^
+sema2-recovery-specialization.cpp:31:5: error: use of undeclared identifier 'missing6' [basic.lookup.unqual]
+   31 |     missing6[];
+      |     ^
+sema2-recovery-specialization.cpp:31:13: error: expected an expression in the subscript [expr.sub]
+   31 |     missing6[];
+      |             ^
+sema2-recovery-specialization.cpp:35:1: error: a type specifier is required for all declarations [dcl.type]
+   35 | ::~B {};
+      | ^
+20 errors generated.

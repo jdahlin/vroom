@@ -881,6 +881,11 @@ Analysed<FundamentalType> DeclarationRules::enum_base(SyntaxElement base,
     }
     Restore<bool> typed(needs_typename, true);
     auto type = decl_specifier_seq(EnumBase(base).type_specifier_seq(), false);
+    /* ([impl.clang]: int in place of an ill-formed one, for the errors of
+       the enumerators) */
+    if (!type && !context.is_trapping() &&
+        type.failure().why == Failure::Diagnosed)
+        return FundamentalType::Int;
     if (!type)
         return type.failure();
     if (Checked checked =

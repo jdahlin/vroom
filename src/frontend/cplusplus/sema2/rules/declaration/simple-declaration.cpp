@@ -69,16 +69,17 @@ Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
                               .thread_allowed = true,
                               .register_allowed = true,
                               .anonymous_allowed = true};
+    /* [dcl.pre]/9: a declarator without decl-specifiers, no function's */
+    if (list && !written.decl_specifier_seq())
+        return context.ill_formed(list, "dcl.type",
+                                  "a type specifier is required for all "
+                                  "declarations");
+    type_unknown = false;
     auto type = decl_specifier_seq(written.decl_specifier_seq(),
                                    static_cast<bool>(list), specifiers);
     access.collected();
-    /* (clang goes on with the first name declared, of an unknown type) */
-    if (!type && list && type.failure().why == Failure::Diagnosed) {
-        ScratchFrame<SyntaxElement> declarators(context.scratch);
-        syntax::init_declarators(list, &declarators);
-        if (!declarators.empty())
-            context.declarator_refused(declarators[0]);
-    }
+    if (!type && list && type_unknown)
+        declarators_without_type(list, specifiers);
     if (!type)
         return type.failure();
     /* [dcl.pre]/2: "The attribute-specifier-seq appertains to each of
@@ -163,6 +164,30 @@ Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
     if (result && !specifiers.typedef_)
         result = alone_in_group(specifiers, declarators);
     return result;
+}
+
+/* the declarators of `list`, whose decl-specifiers name an ill-formed type
+   that was reported (DeclarationRules::type_unknown): a typedef-name is declared,
+   another name is refused and its initializer analysed */
+void DeclarationRules::declarators_without_type(
+    SyntaxElement list, const DeclSpecifiers &specifiers)
+{
+    ScratchFrame<SyntaxElement> declarators(context.scratch);
+    syntax::init_declarators(list, &declarators);
+    for (SyntaxElement written : declarators) {
+        syntax::InitDeclaratorParts parts =
+            syntax::init_declarator_parts(written);
+        if (specifiers.typedef_) {
+            (void)typedef_name(written, Type::fundamental(FundamentalType::Int),
+                               specifiers);
+            continue;
+        }
+        context.declarator_refused(written);
+        if (SyntaxElement value =
+                syntax::equal_initializer_clause(parts.initializer);
+            value && !BracedInitList::accepts(value.kind()))
+            (void)ExpressionRules(context).expression(value);
+    }
 }
 
 /* [dcl.spec.auto]/7: "If the init-declarator-list contains more than one
@@ -1115,7 +1140,7 @@ Checked DeclarationRules::redeclared_function(const WrittenFunction &written,
     }
     /* [over.load]/2.1: "Function declarations that differ only in the
        return type ... cannot be overloaded" */
-    if (!same_return)
+    if (!same_return && !return_unknown)
         return context.ill_formed(id, "over.load",
                                   "functions that differ only in their "
                                   "return type cannot be overloaded");
@@ -1185,7 +1210,7 @@ Checked DeclarationRules::revealed_friend(const WrittenFunction &written,
         context.note(hidden.where(), "previous declaration is here");
         return failed;
     }
-    if (!(hidden.declared_return_type() == written.returns))
+    if (!(hidden.declared_return_type() == written.returns) && !return_unknown)
         return context.ill_formed(id, "over.load",
                                   "functions that differ only in their "
                                   "return type cannot be overloaded");
