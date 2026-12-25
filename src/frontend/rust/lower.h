@@ -78,6 +78,7 @@ class CrateLowering
     Symbol drop_symbol(Type *of);
     /* where a constant's value is, a run's result */
     Symbol constant_symbol(Constant &c);
+    Symbol evaluated(Expression &e, Type *t);
     Symbol associated_symbol(Type *own, Type *t);
     Bits number_in(Symbol constant) const;
     /* a constant checked, for its value to be lowered */
@@ -125,6 +126,8 @@ class CrateLowering
     static void write_address(StaticData &out, uint64_t at, Symbol symbol);
     Symbol private_function(const char *format);
     void make_drop(Type *of);
+    bool write_evaluated(Expression &value, Type *t, uint64_t at,
+                         StaticData &out);
     bool write_constant(Expression &e, Type *t, uint64_t at, StaticData &out);
     bool write_static(Expression &e, Type *t, uint64_t at, StaticData &out);
     bool write_adjusted(Expression &e, Type *t, uint64_t at, StaticData &out);
@@ -441,7 +444,7 @@ class FunctionLowering
     void set_flags(Owned &place, bool is_there);
     void take(Pattern *p, Type *t, Value address, const Owned *place);
     Owned *own(Type *t, Value address);
-    void hold(Type *t, Value v);
+    void hold(const Expression &of, Type *t, Value v);
     void consume(size_t first);
     void own_local(Local *local, bool is_there);
     void own_bindings(const Pattern *p);
@@ -488,7 +491,8 @@ class FunctionLowering
                       Value into);
     Value swap_bytes(Type *t, Value x);
     Value evaluate_call(Expression *e, Value into);
-    void evaluate_arguments(const List<Expression *> &items,
+    void evaluate_arguments(const Expression &of,
+                            const List<Expression *> &items,
                             OwnedArray<Value> &out);
     Value call_callable(Expression *e, Value into);
     /* a reference to a `from` as one to the slice or object `to` */

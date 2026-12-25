@@ -30,7 +30,7 @@ hobby project in the spirit of gccrs, not part of any release gate.
   a closure captures places, not whole variables, so its size and the order of
   destructors may differ, and `[a, b].into_iter()` gives values, not
   references.  The rest shows as an error, or as one that is missing: `$p:pat`
-  matches `a | b`, `TryFrom`, `TryInto` and `FromIterator` are in scope,
+  matches `a | b`, `$e:expr` matches `const { }`, `TryFrom`, `TryInto` and `FromIterator` are in scope,
   `panic!("{}")` is a format string, `async` is no name, trait objects need
   `dyn`, a trait's parameters need names.  The library's own crates are always
   of theirs, 2018, and `libc` of 2015, under the same rules.

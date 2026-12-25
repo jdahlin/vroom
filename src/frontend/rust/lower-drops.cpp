@@ -371,15 +371,17 @@ Owned *FunctionLowering::own(Type *t, Value address)
 }
 
 /* an operand, until the expression it is of has all of them */
-void FunctionLowering::hold(Type *t, Value v)
+void FunctionLowering::hold(const Expression &of, Type *t, Value v)
 {
     if (b.is_terminated() || !program.needs_drop(t) || program.unsized_tail(t))
         return;
     own(t, spill(t, v));
     Scheduled &operand = scheduled[scheduled.size() - 1];
     operand.is_operand = true;
-    /* (one goes before the temporaries around it) */
-    operand.scope = ++scope_count;
+    /* (one goes before the temporaries around `of`, among those that are
+       its own) */
+    if (!of.ends_temporaries)
+        operand.scope = ++scope_count;
 }
 
 /* ... which it has now: those since `first` are its own */
