@@ -356,8 +356,8 @@ struct Storage {
            another operation than was written */
         bool rewritten_operator : 1 = false;
         /* Indirection: [expr.sub]/1, a subscript with an array operand;
-           Aggregate, or Dependent that may be one: [expr.type.conv]/2,
-           written T{...} (is_written_object) */
+           Aggregate, Conditional, or Dependent that may be one:
+           [expr.type.conv]/2, written T{...} (is_written_object) */
         bool array_element : 1 = false;
         /* Aggregate: [dcl.init]/16.6: initialized from parentheses, whose
            temporaries bound to references are not lifetime-extended */
@@ -1335,6 +1335,8 @@ struct Storage {
         bool initialized_outside = false;
         /* [temp.dep.expr]/3: declared as an array of unknown bound */
         bool completed_array = false;
+        /* Variable::is_initializer_refused */
+        bool initializer_refused = false;
         /* [temp.inst]/3: such a member's definition, instantiated */
         Instantiation instantiation{};
         Explicitly explicitly{};

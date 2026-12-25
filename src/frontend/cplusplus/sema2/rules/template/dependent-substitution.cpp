@@ -443,7 +443,7 @@ Substitution::dependent(Expression pattern,
             if (!made)
                 return made.failure();
             if (pattern.is_written_object())
-                context.mark_written_object(*made);
+                InitializationRules(context).written_object(*made);
             return ExpressionRules(context).braced_as_written(
                 *made, *destination, operands[0]);
         }

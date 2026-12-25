@@ -222,8 +222,15 @@ Analysed<Expression> InitializationRules::construct_implicitly(
     }
     if (arguments.size() == 1 &&
         (from_list || (arguments[0].type().as_class() &&
-                       derived_to_base(arguments[0].type(), type))))
-        return copy_initialize(type, arguments[0]);
+                       derived_to_base(arguments[0].type(), type)))) {
+        auto made = copy_initialize(type, arguments[0]);
+        /* (T({x}) is a copy of what the constructor's parameter is bound to:
+           a temporary that a member of that is bound to ends with the
+           full-expression, [class.temporary]/6.9) */
+        if (made && from_list)
+            context.mark_from_parentheses(*made);
+        return made;
+    }
     if (c.is_aggregate() &&
         context.has(LanguageFeature::ParenthesizedAggregateInitialization))
         return parenthesized_aggregate(c, at, arguments);
@@ -707,6 +714,10 @@ static BoundTemporary bound_temporary(Type type, Expression value)
     }
     auto of = type.as_class();
     if (!of || value.kind() != ExpressionKind::Aggregate)
+        return BoundTemporary::None;
+    /* [impl.clang]: only what the mem-initializer's own braced-init-list
+       binds; a temporary of T(x) or T{x} ends with the full-expression */
+    if (value.from_parentheses() || value.is_written_object())
         return BoundTemporary::None;
     BoundTemporary found = BoundTemporary::None;
     uint32_t place = of->bases().size();

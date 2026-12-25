@@ -676,7 +676,7 @@ Analysed<Expression> ExpressionRules::braced_type_conversion(SyntaxElement at,
         initialization.list_initialize(*to, *clauses, false), *to);
     if (made) {
         context.braced(*made, count);
-        context.mark_written_object(*made);
+        initialization.written_object(*made);
     }
     /* (T{e} is part of a template's symbol as written) */
     if (made && made->kind() == ExpressionKind::Dependent &&
@@ -686,7 +686,7 @@ Analysed<Expression> ExpressionRules::braced_type_conversion(SyntaxElement at,
             made_dependent(context.location(at), DependentForm::Construct,
                            static_cast<uint8_t>(DependentConstruct::Braced),
                            CheckedSpan<const Expression>(&given, 1), *to);
-        context.mark_written_object(written);
+        initialization.written_object(written);
         return written;
     }
     if (!made)

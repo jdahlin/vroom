@@ -819,17 +819,35 @@ Checked TemplateRules::instantiate_definition(Variable used, Variable pattern)
         return done;
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Variable, .place = at});
-    /* (a constexpr member's was refused in the template, and reported:
-       [class.static.data]/3 asks for one) */
-    if (!initializer && used.is_constexpr())
+    if (!initializer && pattern.is_initializer_refused())
         return Failed{Failure::Diagnosed};
     if (!initializer) {
+        /* [dcl.constexpr]/10 */
+        bool constexpr_ = used.is_constexpr();
+        if (constexpr_ && !type.element_type().as_class())
+            return initialization.not_constant(at, used);
+        auto kind = ConstexprKind::None;
+        if (constexpr_)
+            kind = ConstexprKind::Constexpr;
+        if (Checked checked =
+                VariableRules::const_initialized(context, at, type, kind);
+            !checked)
+            return checked;
         auto made =
             initialization.default_initialize(SyntaxElement(), at, type);
         if (!made)
             return made.failure();
-        if (*made)
-            context.initialize_variable(used, **made);
+        Optional<Expression> value = *made;
+        if (constexpr_) {
+            if (!value)
+                value = Expression(new (context) ValueInitialized(at, type));
+            if (Checked checked =
+                    initialization.check_constexpr(at, used, *value);
+                !checked)
+                return checked;
+        }
+        if (value)
+            context.initialize_variable(used, *value);
         return done;
     }
     ClosureIndex closures = context.next_closure();
@@ -3380,9 +3398,11 @@ Checked TemplateRules::instantiate_static_member(Substitution &substitution,
                                   *type);
     /* [temp.inst]/3: a static data member's definition is instantiated
        where it is used: here an inline one's initialization that its
-       class's constructor is to do, the class not complete yet */
+       class's constructor is to do, the class not complete yet; or one
+       that a const object may not go without ([dcl.init]/7) */
     Type element = type->element_type();
-    bool later = !pattern.initializer() && element.as_class();
+    bool later =
+        !pattern.initializer() && (element.as_class() || element.is_const());
     /* [temp.inst]/3: a definition's initializer is instantiated with
        it, where it is needed; [impl.clang]: but not one a
        placeholder's type is deduced from, nor a declaration's */

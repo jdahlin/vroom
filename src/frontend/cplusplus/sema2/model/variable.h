@@ -124,6 +124,9 @@ class Variable : public Declaration
     /* its initializer's constant value, once evaluated: constant_value()
        is read only when Constant */
     ConstantState constant_state() const;
+    /* whether it was written with an initializer that is ill-formed, and
+       reported: it has no initializer() */
+    bool is_initializer_refused() const;
     uint64_t constant_value() const;
     /* [basic.stc] */
     StorageDuration storage_duration() const;

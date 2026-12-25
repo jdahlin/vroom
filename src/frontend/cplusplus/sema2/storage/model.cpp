@@ -819,6 +819,7 @@ bool Expression::is_written_object() const
 {
     const Storage::ExpressionRecord &record = home->expressions[slot];
     return (record.kind == ExpressionKind::Aggregate ||
+            record.kind == ExpressionKind::Conditional ||
             record.kind == ExpressionKind::Dependent) &&
            record.array_element;
 }
@@ -859,7 +860,8 @@ Optional<Expression> Expression::subscripted_array() const
 
 bool Expression::is_array_element() const
 {
-    return home->expressions[slot].array_element;
+    const Storage::ExpressionRecord &record = home->expressions[slot];
+    return record.kind == ExpressionKind::Indirection && record.array_element;
 }
 
 bool Expression::involves_template_parameter() const
@@ -1745,6 +1747,11 @@ Optional<Specialization> Variable::parameter_object() const
     if (auto values = record().parameter_object)
         return Specialization(*home, *values);
     return none_value;
+}
+
+bool Variable::is_initializer_refused() const
+{
+    return record().initializer_refused;
 }
 
 ConstantState Variable::constant_state() const

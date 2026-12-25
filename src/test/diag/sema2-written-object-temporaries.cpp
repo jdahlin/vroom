@@ -30,6 +30,11 @@ constexpr auto deduced = C{1};
 constexpr M written_default_member = M{};
 constexpr R written_bound = R{C{1}};
 constinit C constant = C{1};
+constexpr C written_conditional = C{true ? C{1} : C{2}};
+constexpr C listed_conditional = {true ? C{1} : C{2}};
+constexpr C copied_list({1});
+constexpr C functional_list = C({1});
+constexpr const C &bound_list = C({1});
 void local() { static constexpr C l = C{1}; }
 
 template <class T> struct Member {

@@ -1228,6 +1228,7 @@ class Context : public Diagnostics
        initializer is already being evaluated (a cycle), else marks it so;
        end_constant: the answer found, or none to leave it unknown */
     void refuse_constant(Variable variable);
+    void refuse_initializer(Variable variable);
     bool begin_constant(Variable variable);
     void end_constant(Variable variable, Optional<Optional<uint64_t>> found);
     /* [dcl.array]/7 ([basic.link]/11): a later declaration's array bound
@@ -1330,8 +1331,15 @@ class Context : public Diagnostics
     {
         ExpressionKind kind = made.kind();
         if (kind == ExpressionKind::Aggregate ||
+            kind == ExpressionKind::Conditional ||
             kind == ExpressionKind::Dependent)
             storage.expressions[made.index()].array_element = true;
+    }
+    /* Expression::from_parentheses, of an Aggregate */
+    void mark_from_parentheses(Expression made)
+    {
+        if (made.kind() == ExpressionKind::Aggregate)
+            storage.expressions[made.index()].parenthesized_aggregate = true;
     }
     void mark_subscript(Expression subscript)
     {

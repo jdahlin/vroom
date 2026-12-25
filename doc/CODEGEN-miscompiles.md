@@ -63,6 +63,17 @@ Template:
 
 ## Entries
 
+### 2026-12-25 The temporaries of `T({x})` live too long
+- **Symptom**: `H h({'a'});` and `H h = H({'a'});` of an aggregate with a reference member destroyed the temporary at the end of `h`'s scope,
+  not of the declaration; every level and target.
+- **Reduced**: `cxx/run/sema2-parenthesized-list-temporaries.cpp`; found by the review of PR 1685 (as a constant that clang refuses).
+- **Root cause**: the copy that the constructor's parameter stands for was left out, and `T({x})` was made as if it were `T{x}`; the lifetime
+  rules of the parameter ([class.temporary]/6.9) went with it.
+- **Why nothing caught it**: no test had a temporary with a destructor in such a list; GCC does the same.
+- **Fix and test**: the aggregate is marked as one of parentheses, which extends nothing.  The test's output differs without it.
+- **Class**: a step that is elided takes with it a rule that is not.
+- **Structure**: none known.
+
 ### 2026-12-25 memcpy between whole arrays copies their first element alone in a constant expression (sema2)
 - **Symptom**: `__builtin_memcpy(&b, &a, sizeof a)` of `int a[4]` gave `b` the values 1, 2, 0, 0 for 1, 2, 3, 4 in a constant; the
   same function called at run time was right.  Every level and target.  Found by clang's `SemaCXX/constexpr-string.cpp`.
