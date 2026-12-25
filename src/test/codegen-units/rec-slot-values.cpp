@@ -4,11 +4,6 @@
 #include "codegen/rec/slot-values.cpp"
 namespace codegen
 {
-/* the file alone: the job's failure path is not linked */
-} // namespace codegen
-namespace common { void out_of_memory() { abort(); } }
-namespace codegen
-{
 
 namespace
 {

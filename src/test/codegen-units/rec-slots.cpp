@@ -4,11 +4,6 @@
 #include "codegen/rec/slots.cpp"
 namespace codegen
 {
-/* the file alone: the job's failure path is not linked */
-} // namespace codegen
-namespace common { void out_of_memory() { abort(); } }
-namespace codegen
-{
 namespace
 {
 struct TestAccess {
@@ -128,7 +123,7 @@ int test_main()
     record_slot_collect(&s,1,-8,8); /* first range repeated after transition */
     assert(record_slot_finish(&s));
     assert(record_slot_find(&s,1,-8,8) && record_slot_find(&s,1,0,8));
-    free(s.allocations); free(s.cells); free(s.writes); free(s.write_ends); free(s.flags);
+    s.allocations.release(); s.cells.release(); s.writes.release(); s.write_ends.release(); s.flags.release();
     return 0;
 }
 } // namespace codegen

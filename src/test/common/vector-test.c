@@ -116,15 +116,15 @@ template <typename Vector> static void vector_test(Vector v)
 int main(void)
 {
 	static unsigned char pool[1 << 22];
-	common::Arena arena;
+	common::Region region = {};
 	jmp_buf jb;
 
 	vector_test(common::vector<uint32_t>());
 	vector_test(common::vector<uint8_t>());
 	vector_test(common::vector<pair>());
-	common::region_init(&arena, pool, sizeof pool);
-	vector_test(common::vector<uint32_t, common::ArenaAllocator>(common::ArenaAllocator{&arena}));
-	CHECK(arena.used > 0);
+	common::region_init(&region, pool, sizeof pool, "full");
+	vector_test(common::vector<uint32_t, common::RegionAllocator>(common::RegionAllocator{&region}));
+	CHECK(region.used > 0);
 
 	{	/* the capacities: from 8, doubling */
 		common::Owned<common::vector<int>> v;

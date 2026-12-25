@@ -60,9 +60,12 @@ uint32_t optimize(Record *records, uint32_t count, uint32_t budget, bool debug, 
 {
     WalkState w={.frame_alignment=16};
     X64LoweringContext x={.records=records,.record_count=count,.interrupt=interrupt};
-    CodegenContext e={.walk_state=&w,.x64_context=&x,.debug_row_count=debug};
+    CodegenContext e={.walk_state=&w,.x64_context=&x};
+    if (debug)
+        e.debug_rows.push_back({});
     nremaps=0;
     x64_dead_budget(&e,budget);
+    e.debug_rows.release();
     return x.record_count;
 }
 void unchanged(Record *a, uint32_t n, uint32_t budget)

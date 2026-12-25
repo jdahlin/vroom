@@ -557,7 +557,9 @@ void all_examples(const char *spec, common::vector<Example> *out)
                     priors.emplace_back();
                     slot = static_cast<int>(stables.size()) - 1;
                 }
-                e.earlier = priors[slot];
+                /* (its own: priors[slot] moves when it grows) */
+                for (char *before : priors[slot])
+                    e.earlier.push_back(before);
                 priors[slot].push_back(e.code);
             }
         }
