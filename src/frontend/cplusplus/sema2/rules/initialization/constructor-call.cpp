@@ -939,7 +939,7 @@ Analysed<Expression> InitializationRules::user_converted(Class c,
                                                          Type destination,
                                                          Expression initializer)
 {
-    /* ([class.mem.general]/6: it has no constructors that could convert) */
+    /* ([class.mem]/7: it has no constructors that could convert) */
     if (!destination.is_complete())
         return no_conversion(destination, initializer);
     UserConversionRules conversions(context, direct);
