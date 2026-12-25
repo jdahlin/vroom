@@ -34,6 +34,7 @@ enum class Intrinsic : uint8_t {
     SizeOfValue,
     AlignOfValue,
     NeedsDrop,
+    TypeNumber,
     DropInPlace,
     Distance, /* between two pointers, in elements */
     PointersEqual,
@@ -61,6 +62,20 @@ enum class Intrinsic : uint8_t {
     ReverseBits,
     Lesser, /* of two floats */
     Greater,
+    /* core's atomics (lower-atomics.cpp) */
+    AtomicLoad,
+    AtomicStore,
+    AtomicExchange,
+    AtomicCompareExchange,
+    AtomicAdd,
+    AtomicSubtract,
+    AtomicAnd,
+    AtomicOr,
+    AtomicXor,
+    AtomicNand,
+    AtomicLesser,
+    AtomicGreater,
+    AtomicFence,
     /* the bodies of derives, which go through a type's fields */
     EqualParts,
     CompareParts, /* PartialOrd */

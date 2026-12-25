@@ -325,6 +325,8 @@ SourceReader::attribute_token(const syntax::SyntaxAttribute &a)
         made.scope = AttributeNamespace::Gnu;
     if (scope.names("clang") || scope.names("_Clang"))
         made.scope = AttributeNamespace::Clang;
+    if (scope.names("gsl"))
+        made.scope = AttributeNamespace::Gsl;
     return made;
 }
 

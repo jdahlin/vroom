@@ -990,7 +990,8 @@ SubstitutedByKind Substitution::of_kind(Expression pattern)
             return made.failure();
         if (!pattern.delete_form().dependent &&
             made->type() == pattern.operand().type())
-            return new (context) DeleteNode(at, *made, pattern.delete_form(),
+            return new (context) DeleteNode(at, *made, pattern.deleted_type(),
+                                            pattern.delete_form(),
                                             pattern.deallocation_function());
         return ExpressionRules(context).delete_value(
             at, pattern.delete_form().global, pattern.delete_form().array,
@@ -1023,6 +1024,62 @@ SubstitutedByKind Substitution::of_kind(Expression pattern)
         break;
     }
     return SubstitutedByKind::from_operands();
+}
+
+/* the place among the parameters of the function `call` calls of the one
+   whose default argument `argument` is (converted to its type, it is where
+   the default argument is written) */
+static Optional<uint32_t> default_argument_place(Expression call,
+                                                 Expression argument)
+{
+    if (call.kind() != ExpressionKind::Call &&
+        call.kind() != ExpressionKind::MemberCall &&
+        call.kind() != ExpressionKind::Construct)
+        return none_value;
+    const Function called = call.called();
+    uint32_t place = 0;
+    for (Parameter parameter : called.parameters()) {
+        if (parameter.default_argument &&
+            parameter.default_argument->where() == argument.where())
+            return place;
+        place++;
+    }
+    return none_value;
+}
+
+/* [dcl.fct.default]/9: the default argument `written` of a call in a template
+   is the one of the function that the instantiation calls: a
+   lambda-expression of it is one closure type, whoever calls (none: `written`
+   is no default argument, or the function is the same) */
+Analysed<Optional<Expression>>
+Substitution::default_argument(Expression call, Expression written)
+{
+    auto place = default_argument_place(call, written);
+    /* (std::source_location::current() is of the place of the call) */
+    if (!place || SourceLocationRules(context).names_place(written))
+        return Optional<Expression>();
+    if (Checked found = member_specialization(call.called()); !found)
+        return found.failure();
+    auto instance = instance_of(call.called());
+    if (!instance || !instance->as_function() ||
+        *instance == Declaration(call.called()))
+        return Optional<Expression>();
+    Function called = *instance->as_function();
+    auto made = ExpressionRules(context).default_argument_of(called, *place,
+                                                             call.where());
+    if (!made)
+        return made.failure();
+    InitializationRules initialization(
+        context, {.kind = InitializedEntity::Kind::Argument,
+                  .written = SyntaxElement(),
+                  .place = call.where()});
+    uint32_t at = 0;
+    for (Parameter parameter : called.parameters())
+        if (at++ == *place)
+            made = initialization.copy_initialize(parameter.type, *made);
+    if (!made)
+        return made.failure();
+    return Optional<Expression>(*made);
 }
 
 Analysed<Expression> Substitution::of_substituted_operands(Expression pattern)
@@ -1078,8 +1135,13 @@ Analysed<Expression> Substitution::of_substituted_operands(Expression pattern)
             changed = true;
             continue;
         }
+        auto by_default = default_argument(pattern, child);
+        if (!by_default)
+            return by_default.failure();
         Analysed<Expression> made = Failed{Failure::Diagnosed};
-        if (places && substituted.empty())
+        if (*by_default)
+            made = **by_default;
+        else if (places && substituted.empty())
             made = place(child);
         else
             made = expression(child);

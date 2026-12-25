@@ -2227,16 +2227,15 @@ void InitializationRules::warn_fault(Expression binary,
     }
 }
 
-/* [class.mem]/6: whether a default member initializer of `of` is written
-   and not analysed yet, as the outermost class's end is waited for */
+/* [temp.inst]/3: whether an object of the pattern `of` has a default member
+   initializer, which each instantiation has its own of (a lambda-expression
+   of it is one closure type, whoever makes an object) */
 bool InitializationRules::awaits_initializer(Class of)
 {
     bool awaits = false;
     for (Declaration d : of.members())
         if (auto member = d.as_data_member())
-            awaits = awaits || (member->initializer_instantiation() ==
-                                    Instantiation::Used &&
-                                !member->default_initializer());
+            awaits = awaits || member->has_default_initializer();
     return awaits;
 }
 

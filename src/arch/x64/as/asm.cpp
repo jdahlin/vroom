@@ -1619,8 +1619,47 @@ static bool x64_needs_evex(const char *mn, common::VspanRange<const as::XOp> o)
     return false;
 }
 
+/* MC's aliases vcmp{eq,lt,...,true_us}{ps,pd,ss,sd}: vcmp{ps,pd,ss,sd} with
+   the predicate, by its number in the SDM's table, as the immediate; X64Next
+   for a mnemonic that is none of these */
+static int x64_float_compare_alias(as::Context *a, const char *mn, as::XOp *o,
+                                   int nops)
+{
+    static const auto predicates = std::to_array<const char *const>(
+        {"eq",     "lt",     "le",    "unord",  "neq",    "nlt",     "nle",
+         "ord",    "eq_uq",  "nge",   "ngt",    "false",  "neq_oq",  "ge",
+         "gt",     "true",   "eq_os", "lt_oq",  "le_oq",  "unord_s", "neq_us",
+         "nlt_uq", "nle_uq", "ord_s", "eq_us",  "nge_uq", "ngt_uq",  "false_os",
+         "neq_os", "ge_oq",  "gt_oq", "true_us"});
+    const size_t n = strlen(mn);
+    /* (its operands are vcmpps's without the immediate) */
+    if (nops != 3 || o[0].kind == as::XkImm || strncmp(mn, "vcmp", 4) || n <= 6)
+        return as::X64Next;
+    const char *element = mn + n - 2;
+    if ((element[0] != 'p' && element[0] != 's') ||
+        (element[1] != 's' && element[1] != 'd'))
+        return as::X64Next;
+    for (size_t p = 0; p < predicates.size(); p++) {
+        if (strlen(predicates[p]) != n - 6 ||
+            memcmp(mn + 4, predicates[p], n - 6))
+            continue;
+        std::array<char, 7> name = {'v',        'c',        'm', 'p',
+                                    element[0], element[1], 0};
+        std::array<as::XOp, 4> operands = {};
+        operands[0].kind = as::XkImm;
+        operands[0].v.c = static_cast<int64_t>(p);
+        for (size_t i = 0; i < 3; i++)
+            operands[i + 1] = o[i];
+        return x64_insn(a, name.data(), operands.data(), 4);
+    }
+    return as::X64Next;
+}
+
 int x64_insn(as::Context *a, char *mn, as::XOp *o, int nops)
 {
+    const int compared = x64_float_compare_alias(a, mn, o, nops);
+    if (compared != as::X64Next)
+        return compared;
     if (a->dwarf_row_is_pending)
         as::dwarf_line_row_append(a);
     a->x64_operand_size = 0;

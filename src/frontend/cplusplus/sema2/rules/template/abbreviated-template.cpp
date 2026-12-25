@@ -6,6 +6,7 @@
  * a template-head, with the constraints their type-constraints introduce.
  */
 #include "../basic/qualified-lookup.h"
+#include "templates.h"
 #include "../declaration/declarations.h"
 #include "../../syntax/lambda-expression.h"
 #include <array>
@@ -230,8 +231,10 @@ Analysed<bool> DeclarationRules::heads_of_classes(
     auto region = member_region(qualifier);
     if (!region)
         return region.failure();
-    return heads_written(region->members()) <=
-           region->members().template_levels();
+    uint32_t written = 0;
+    for (auto head = heads; head; head = head->outer)
+        written++;
+    return written <= TemplateRules::heads_around(region->members());
 }
 
 /* [temp.mem]/1: a template-declaration of several template-heads, the first
@@ -344,7 +347,7 @@ DeclarationRules::abbreviated_specialization(ExplicitSpecialization written,
             break;
         if (c.specialization())
             needed++;
-        around = c.scope();
+        around = c.scope().outside_template_parameters();
     }
     if (specialization_heads > needed)
         return context.ill_formed(written, "temp.expl.spec",

@@ -204,6 +204,8 @@ struct SymbolAttributes {
     bool after_main = false;
     /* a definition elsewhere may replace it, or there may be none */
     bool weak = false;
+    /* weak_import: weak unless it is defined */
+    bool weak_import = false;
     /* [ext:microsoft_declspec] selectany: the linker keeps one of its
        definitions */
     bool selectany = false;
@@ -335,6 +337,7 @@ struct SymbolAttributes {
         before_main = before_main || other.before_main;
         after_main = after_main || other.after_main;
         weak = weak || other.weak;
+        weak_import = weak_import || other.weak_import;
         selectany = selectany || other.selectany;
         used = used || other.used;
         gnu_inline = gnu_inline || other.gnu_inline;

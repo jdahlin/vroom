@@ -295,7 +295,10 @@ Evaluated Evaluator::invoke(Expression call, Function f, ConstantAddress object,
     }
     auto body = f.body();
     if (!body) {
-        bool instantiates = f.specialization() || f.instantiated_from();
+        /* (a lambda's conversion function is defined when it is needed) */
+        auto of = f.object_class();
+        bool instantiates = f.specialization() || f.instantiated_from() ||
+                            (of && of->is_closure());
         Checked made = done;
         if (instantiates && !folding() && context.define_function)
             made = (*context.define_function)(context, f);

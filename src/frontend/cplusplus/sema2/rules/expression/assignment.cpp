@@ -64,12 +64,12 @@ static PreprocessingOpOrPunc assignment_token(Optional<BinaryOperator> compound)
     return PreprocessingOpOrPunc::Equal;
 }
 
-static AssignmentOperator assignment_operator(SyntaxElement op)
+static AssignmentOperator assignment_operator(PreprocessingOpOrPunc op)
 {
-    if (op.is(PreprocessingOpOrPunc::Equal))
+    if (op == PreprocessingOpOrPunc::Equal)
         return {.known = true, .compound = none_value};
     for (const CompoundSpelling &s : compound_spellings)
-        if (op.is(s.punctuator))
+        if (op == s.punctuator)
             return {.known = true, .compound = s.op};
     return {};
 }
@@ -77,7 +77,8 @@ static AssignmentOperator assignment_operator(SyntaxElement op)
 /* [expr.prim.fold]/1: an assignment operator as a fold-operator */
 Optional<FoldOperator> ExpressionRules::assignment_fold(SyntaxElement op)
 {
-    AssignmentOperator found = assignment_operator(op);
+    AssignmentOperator found =
+        assignment_operator(syntax_operator(SyntaxKind::FoldExpression, op));
     if (!found.known)
         return none_value;
     uint8_t compound = 0;
@@ -165,7 +166,8 @@ Analysed<Expression> ExpressionRules::assignment(Assignment written)
     syntax::AssignmentParts parts = syntax::assignment_parts(written);
     if (!parts.op)
         return context.not_yet(written, "expr.ass", "this assignment");
-    AssignmentOperator op = assignment_operator(parts.op);
+    AssignmentOperator op =
+        assignment_operator(syntax_operator(written.kind(), parts.op));
     if (!op.known)
         return context.not_yet(written, "expr.ass", "this assignment");
     auto left = place_operand(parts.left);

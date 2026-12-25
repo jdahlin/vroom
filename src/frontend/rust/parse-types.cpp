@@ -89,7 +89,21 @@ bool Parser::take_greater()
         split(TokenKind::Equal);
         return true;
     }
+    if (at(TokenKind::ShiftRightEqual)) {
+        split(TokenKind::GreaterEqual);
+        return true;
+    }
     return take(TokenKind::Greater);
+}
+
+/* a field's name, a number in a tuple struct */
+Name Parser::field_name()
+{
+    if (!at(TokenKind::Integer))
+        return identifier();
+    const Name name = unit.intern(unit.text_at(current));
+    advance();
+    return name;
 }
 
 Name Parser::identifier()
@@ -121,6 +135,12 @@ TypeSyntax *Parser::type()
         return t;
     }
     inner_depth++;
+    /* for<'a> fn(&'a T) */
+    const bool is_higher_ranked = at(TokenKind::For);
+    higher_ranked();
+    if (is_higher_ranked && !at(TokenKind::Fn) && !at(TokenKind::Unsafe) &&
+        !at(TokenKind::Extern))
+        fail("fn");
     if (at(TokenKind::OpenGroup) && current.fragment == Fragment::Type) {
         advance();
         t = type();
@@ -166,14 +186,17 @@ TypeSyntax *Parser::type()
         return t;
     } else if (at(TokenKind::Fn) || at(TokenKind::Unsafe) ||
                at(TokenKind::Extern)) {
-        if (!take(TokenKind::Fn)) {
-            unsupported("an unsafe or extern function pointer type");
-            return t;
-        }
         t->kind = TypeSyntax::Kind::Function;
+        t->convention.is_unsafe = take(TokenKind::Unsafe);
+        if (take(TokenKind::Extern))
+            t->convention.is_c = calling_convention();
+        expect(TokenKind::Fn);
         expect(TokenKind::LeftParenthesis);
         OwnedArray<TypeSyntax *> parameters;
         while (!at(TokenKind::RightParenthesis)) {
+            t->convention.is_variadic = take(TokenKind::DotDotDot);
+            if (t->convention.is_variadic)
+                break;
             if (at(TokenKind::Identifier) &&
                 ahead(1).kind == TokenKind::Colon) {
                 advance();
@@ -232,8 +255,9 @@ TypeSyntax *Parser::implemented_type(TypeSyntax *t)
         t->kind = TypeSyntax::Kind::Opaque;
         t->function = &f;
         t->number = opaques->size();
-        bounds(t->bounds, t->may_be_unsized);
+        /* (its bounds may name more of them) */
         opaques->append(t);
+        bounds(t->bounds, t->may_be_unsized);
         return t;
     }
     std::array<char, 32> name{};
@@ -304,7 +328,8 @@ void Parser::generic_arguments(PathSegment &s)
         expect(TokenKind::Less);
     s.has_arguments = true;
     while (!at(TokenKind::Greater) && !at(TokenKind::ShiftRight) &&
-           !at(TokenKind::GreaterEqual) && !at(TokenKind::End)) {
+           !at(TokenKind::ShiftRightEqual) && !at(TokenKind::GreaterEqual) &&
+           !at(TokenKind::End)) {
         /* Add<Output = T> */
         if (at(TokenKind::Identifier) && ahead(1).kind == TokenKind::Equal) {
             TypeBinding binding{.name = current.name, .at = current.at};
@@ -505,8 +530,13 @@ void Parser::field_patterns(Pattern *p, TokenKind end)
     const bool was_in_slice = in_slice_pattern;
     in_slice_pattern = end == TokenKind::RightBracket;
     while (!at(end) && !at(TokenKind::End)) {
+        const uint32_t from = position;
+        const bool is_left_out = named && attributes().is_left_out;
         FieldPattern f;
         f.at = current.at;
+        /* (`..` is no field) */
+        if (position != from && at(TokenKind::DotDot))
+            fail("an identifier");
         f.position = fields.size();
         if (at(TokenKind::DotDot) && p->has_rest)
             fail(token_spelling(end));
@@ -519,9 +549,9 @@ void Parser::field_patterns(Pattern *p, TokenKind end)
             before_rest = fields.size();
             continue;
         }
-        if (named && at(TokenKind::Identifier) &&
+        if (named && (at(TokenKind::Identifier) || at(TokenKind::Integer)) &&
             ahead(1).kind == TokenKind::Colon) {
-            f.name = identifier();
+            f.name = field_name();
             advance();
             f.pattern = pattern();
         } else if (named) {
@@ -537,7 +567,8 @@ void Parser::field_patterns(Pattern *p, TokenKind end)
         if (f.is_rest && p->has_rest)
             fail(token_spelling(end));
         p->has_rest = p->has_rest || f.is_rest;
-        fields.append(f);
+        if (!is_left_out)
+            fields.append(f);
         if (f.is_rest)
             before_rest = fields.size();
         if (!take(TokenKind::Comma))

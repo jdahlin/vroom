@@ -1011,6 +1011,10 @@ class ArrayType
     /* [temp.dep.type]/7.8: its bound is value-dependent, the expression
        dependent_bound() */
     bool has_dependent_bound() const;
+    bool states_bound() const
+    {
+        return has_bound() || has_dependent_bound();
+    }
     ExpressionIndex dependent_bound() const;
     constexpr Type type() const
     {

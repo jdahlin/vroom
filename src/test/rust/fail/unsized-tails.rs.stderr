@@ -1,0 +1,9 @@
+unsized-tails.rs:7:17: error: the size for values of type `Tail` cannot be known at compilation time [E0277]
+    7 | fn in_option(x: Option<Tail>) {}
+      |                 ^
+unsized-tails.rs:9:9: error: the size for values of type `Tail` cannot be known at compilation time [E0277]
+    9 |     let y = *x;
+      |         ^
+unsized-tails.rs:12:7: error: casting `*const Tail` as `usize` is invalid [E0606]
+   12 |     x as usize
+      |       ^

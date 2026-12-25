@@ -149,7 +149,9 @@ bool Evaluator::of_weak(ConstantAddress address) const
 {
     if (address.base() != Base::Variable && address.base() != Base::Function)
         return false;
-    return context.declaration(address.declaration()).symbol_attributes().weak;
+    Declaration of = context.declaration(address.declaration());
+    const SymbolAttributes &asked = of.symbol_attributes();
+    return asked.weak || (asked.weak_import && !of.is_defined());
 }
 
 /* a pointer to `type` and where the subobject it designates, or is past the

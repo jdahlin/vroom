@@ -1263,15 +1263,26 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
     QualifiedType first_deduced;
     for (SyntaxElement item : items) {
         s.type = written_type;
-        if (deduced_template && item.is(SyntaxKind::InitDeclarator) &&
-            item.size() == 2 && plain_name(first_element(item.elements())) &&
-            last_element(item.elements())
-                .is(SyntaxKind::Initializer, SyntaxKind::BracedInitList,
-                    SyntaxKind::BraceOrEqualInitializer)) {
+        SyntaxElement initializer;
+        if (item.is(SyntaxKind::InitDeclarator) && item.size() == 2 &&
+            plain_name(first_element(item.elements())))
+            initializer = last_element(item.elements());
+        /* (C a; with no initializer is deduced from no arguments) */
+        if (deduced_template &&
+            (plain_name(item) ||
+             (initializer &&
+              initializer.is(SyntaxKind::Initializer,
+                             SyntaxKind::BracedInitList,
+                             SyntaxKind::BraceOrEqualInitializer)))) {
+            /* [dcl.type.class.deduct]/1: "of an initializing declaration" */
+            if (!initializer && s.extern_)
+                return ill_formed(declaration,
+                                  "a variable of a deduced class type needs an "
+                                  "initializer",
+                                  "dcl.type.class.deduct");
             Optional<sema::Declared> deduced_c;
             closure_reuse = ClosureKey::of_node(item.index());
-            r = deduced_class(last_element(item.elements()), deduced_template,
-                              deduced_c);
+            r = deduced_class(initializer, deduced_template, deduced_c);
             if (r == AnalysisResult::IllFormed)
                 return r;
             if (r == AnalysisResult::WellFormed && deduced_c) {

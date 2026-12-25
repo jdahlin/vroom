@@ -360,7 +360,9 @@ DeclarationRules::array_binding_object(Location at, Type declared,
         return bound.failure();
     Expression source_object = initial;
     if (!named) {
-        Variable from = unnamed_variable(at, reference, specifics);
+        VariableSpecifics copied = specifics;
+        copied.copied_array = true;
+        Variable from = unnamed_variable(at, reference, copied);
         context.initialize_variable(from, *bound);
         source_object = new (context) VariableName(at, from);
     }

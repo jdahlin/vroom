@@ -426,6 +426,33 @@ bool handle_macro_prefix_map(Job *job, const char *, const char *v)
     return true;
 }
 
+bool handle_crate_type(Job *job, const char *a, const char *val)
+{
+    job->rust_library = !strcmp(val, "lib");
+    if (job->rust_library || !strcmp(val, "bin"))
+        return true;
+    dprintf(job->errfd, "error: invalid value '%s' in '--crate-type'\n", val);
+    return false;
+}
+
+bool handle_configuration(Job *job, const char *a, const char *val)
+{
+    driver::buffer_append(&job->rust_configuration, val, strlen(val) + 1);
+    return true;
+}
+
+bool handle_edition(Job *job, const char *a, const char *val)
+{
+    for (const int year : {2015, 2018, 2021, 2024}) {
+        if (atoi(val) == year && strlen(val) == 4) {
+            job->rust_edition = year;
+            return true;
+        }
+    }
+    dprintf(job->errfd, "error: invalid value '%s' in '%s'\n", val, a);
+    return false;
+}
+
 struct CxxStandard {
     const char *name;
     int year;
@@ -1001,6 +1028,15 @@ constexpr auto option_defs = std::to_array<OptionDef>({
            "Language standard (c89..c23, gnu89..gnu23, c++98..c++26, "
            "gnu++98..26).",
            ArgKind::Equals, handle_std),
+    opt_fn(OptionGroup::Language, "--edition", "YEAR",
+           "Edition of a Rust crate: 2015, 2018, 2021 or 2024 (default).",
+           ArgKind::EqualsOrSeparate, handle_edition),
+    opt_fn(OptionGroup::Language, "--crate-type", "TYPE",
+           "Compile a Rust crate as bin (default) or lib, which needs no main.",
+           ArgKind::EqualsOrSeparate, handle_crate_type),
+    opt_fn(OptionGroup::Language, "--cfg", "SPEC",
+           "Set a condition of a Rust crate's #[cfg]: name or name=\"value\".",
+           ArgKind::EqualsOrSeparate, handle_configuration),
     opt_fn(OptionGroup::Language, "-fexceptions", nullptr,
            "Enable exception handling.", ArgKind::Flag, handle_exceptions),
     opt_fn(OptionGroup::Language, "-fno-exceptions", nullptr,
@@ -1451,6 +1487,9 @@ constexpr auto option_defs = std::to_array<OptionDef>({
              "Report job timing on stderr.", &Job::report_time, 1, true),
     opt_atoi(OptionGroup::Developer, "-fvcc-threads=", "N",
              "Set codegen helper thread count.", &Job::codegen_threads, true),
+    opt_str(OptionGroup::Developer, "-fvcc-fail-walk=", "NAME",
+            "Fail as out of memory in the walk of function NAME (for tests).",
+            ArgKind::Equals, &Job::fail_walk, true),
     opt_help(OptionGroup::Developer, "-fcxx-dump=", "WHAT",
              "Dump C++ front-end phase output (-fcxx-dump=help lists them).",
              true),
@@ -1560,6 +1599,14 @@ bool apply_option(Job *job, const OptionDef &opt, const char *arg,
     return true;
 }
 
+/* the last word is an option whose value should follow */
+void missing_value_report(Job *job, const char *a)
+{
+    dprintf(job->errfd,
+            "vcc: error: argument to '%s' is missing (expected 1 value)\n", a);
+    job->status = 1;
+}
+
 /* Match non-exact options (JoinedOrSeparate, Equals, EqualsOrSeparate, Prefix). */
 int match_prefix_option(Job *job, const char *a, int &i, int argc, char **argv)
 {
@@ -1581,16 +1628,22 @@ int match_prefix_option(Job *job, const char *a, int &i, int argc, char **argv)
                 val = a + n;
             else if (i + 1 < argc)
                 val = argv[++i];
-            else
-                val = "";
+            else {
+                missing_value_report(job, a);
+                return -1;
+            }
             break;
         case ArgKind::EqualsOrSeparate:
             if (a[n] == '=')
                 val = a + n + 1;
-            else if (!a[n] && i + 1 < argc)
-                val = argv[++i];
-            else
+            else if (a[n])
                 continue;
+            else if (i + 1 < argc)
+                val = argv[++i];
+            else {
+                missing_value_report(job, a);
+                return -1;
+            }
             break;
         case ArgKind::Flag:
         case ArgKind::Separate:
@@ -1931,6 +1984,17 @@ VPRIV const char *selected_triple(const driver::Job &job)
     return "aarch64-unknown-linux-gnu";
 }
 
+VPRIV bool option_value_follows(const char *a)
+{
+    for (const auto &opt : option_defs)
+        if ((opt.arg == ArgKind::Separate ||
+             opt.arg == ArgKind::JoinedOrSeparate ||
+             opt.arg == ArgKind::EqualsOrSeparate) &&
+            !strcmp(a, opt.spelling))
+            return true;
+    return false;
+}
+
 /* 0 to continue; 1 to end the job (job->status is set). */
 VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
 {
@@ -1987,10 +2051,11 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
         if (const OptionDef *opt = exact_table.find(a)) {
             const char *val = nullptr;
             if (opt->arg == ArgKind::Separate) {
-                if (i + 1 < argc)
-                    val = argv[++i];
-                else if (opt->store != StoreKind::Handler)
-                    continue;
+                if (i + 1 >= argc) {
+                    missing_value_report(job, a);
+                    return 1;
+                }
+                val = argv[++i];
             }
             if (!apply_option(job, *opt, a, val))
                 return 1;
@@ -2019,6 +2084,10 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
 
         /* 5. An option vcc does not know, with its value. */
         if (driver::option_takes_value(a)) {
+            if (i + 1 >= argc) {
+                missing_value_report(job, a);
+                return 1;
+            }
             i++;
             continue;
         }

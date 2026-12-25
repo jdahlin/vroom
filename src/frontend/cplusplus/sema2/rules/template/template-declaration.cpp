@@ -1802,11 +1802,15 @@ DeclarationRules::static_member_definition(syntax::SimpleDeclaration written,
                                   "redefinition as a different kind of "
                                   "entity");
     Restore<Optional<Scope>> in_head(member_head, head);
+    bool in_class = static_cast<bool>(previous->as_variable()->initializer());
     auto defined = variable_definition(meaning->id, meaning->type, specifiers,
                                        parts.initializer);
     if (!defined)
         return defined.failure();
-    context.define_outside(*defined, static_cast<bool>(parts.initializer));
+    /* (the call of a default constructor is an initializer too, made where
+       the member is defined and not with its class) */
+    context.define_outside(*defined, parts.initializer ||
+                                         (!in_class && defined->initializer()));
     return variable_effects(*defined, meaning->effects);
 }
 

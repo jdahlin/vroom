@@ -64,6 +64,8 @@ What an "assumed" proof rests on, all of it printed:
   proofs do not need it.
 - *no part of a pointer is written or read as a number*: a pointer in memory is
   no number to Alive2 unless the pair is translated so (next section).
+- *an address made a number and a pointer again reaches what it did*: the pass
+  folded `i2p(p2i p)` of a slot's or symbol's address to `p` (finding 2).
 - *loops are bounded*: also only for the rounds unrolled.
 
 ## VIR in Alive2's terms
@@ -92,7 +94,8 @@ A slot's address has another number in each of the two functions.  Call
 arguments are compared by the slot they point into; an address stored in memory
 cannot be, so a counterexample in such a pair is reported as unknown; the same
 goes for a symbol's, since a pointer read back from memory may reach a
-neighbouring object and the symbol may not (finding 2).  So is
+neighbouring object to Alive2 and the symbol may not (6.7 rules that out only
+for a round trip, finding 2).  So is
 one with an exposed slot in outside memory: what a pass may do because a slot
 is not reachable *yet* looks wrong there.
 
@@ -138,6 +141,44 @@ By pass, both corpora, passes with at least 10 changes (checked is proved + boun
 | `induction-offsets` | 20 | 2 (10%) | 0 | 0 | 17 | 1 |
 | `x86-operators` | 17 | 0 (0%) | 0 | 0 | 17 | 0 |
 
+## The simplifier's rules
+
+`virtest --rules` (`src/bin/virtest/rule-units.cpp`) prints functions of a few
+instructions that the rules of `simplify/rules.cpp` and `lanes.cpp` rewrite:
+120 shapes, each with every choice of constant, condition, width and flag from
+its pools, 49214 functions, of which the pass rewrites 33324.  They reach every
+rule (line coverage, 2026-12-25; what is left are refusals and full arrays) but
+those on the target's own operators (`X86`), which only the compiler has.
+
+| Functions | Proved | Bounded | Assumed | Vacuous | Refuted | Unknown |
+|---|---|---|---|---|---|---|
+| 33324 | 33094 | 12 | 42 | 176 | 0 | 0 |
+
+Assumed: a slot's or symbol's address through an integer, as it was or computed on to the
+same number (finding 2 below), without that assumption refuted.  Vacuous: chains whose `nsw` and `nuw` no
+argument keeps, both at once in most.  Not tried: the order of two exact quotients by 3
+of `i64`, which Z3 does not finish; `eq` and `ne` of them, and all ten conditions of
+`i32`, are proved.
+
+A rule looks at its constants, so what is proved is the constants tried, not all
+of them: the ends of each range and both sides of a rule's own limits.
+
+Whether a wrong rule would be seen: 27 mistakes made in the rules one at a time
+(a flag kept, a bound off by one, a guard left out).  21 were refuted, and one
+made invalid VIR.  The other five change nothing a program can see: two left the
+pass's output as it was, one was a guard stricter than it has to be
+(`sign_extended_compare` refuses an unsigned compare with a negative constant,
+which is right too), and two rewrote a value that something else still reads
+(right, but no shorter); these two change the number of functions rewritten.
+
+Tests: `simplify-rules`, in CI, runs them in the interpreter on 64 seeds.  It
+fails when a shape is rewritten another number of times than it says
+(`rewritten`: a rule that stopped or began to fire), or has another number of functions
+that no seed compares than it says (`uncompared`: undefined before the pass on every seed; two
+shapes of flags).  `virprove-rules` proves them, where `VCC_ALIVE2` is set (2 to 4 minutes),
+and fails when one is unknown or unsupported, or more are vacuous or assumed than above.  A new rule
+gets a shape.
+
 ## Found
 
 1. **C front end: alignment claims that are false (fixed).**  Elements and
@@ -146,14 +187,23 @@ By pass, both corpora, passes with at least 10 changes (checked is proved + boun
    as vacuous proofs: the source function was undefined.  Under `-mstrict-align`
    `merge-stores` believed it and made a misaligned word store.  Test:
    `src/test/asm-shape/a64-initializer-strict-align.c`.
-2. **The simplifier does what 6.7 forbids (open, a decision).**
+2. **The simplifier did what 6.7 forbade (decided: 6.7 allows it).**
    `rules.cpp` replaces `i2p(p2i(p))` by `p`.  For a pointer already based on the
-   exposed set (6.3) the two are the same.  For a slot's address they are not:
-   the result may only reach that slot, where `i2p`'s could reach any exposed
-   object.  The same holds for a symbol: `i2p(p2i(@a)) + v0` may reach another
-   object, `ptradd @a, v0` may not, and Alive2 refutes the change.  No C program
-   with defined behaviour is known to notice.  Either the rule asks that `p` is
-   based on neither, or 6.7 allows it.
+   exposed set (6.3) the two are the same.  For the address of a slot or symbol
+   `p` may only reach that object, where 6.7 let `i2p`'s result reach any exposed
+   one, and Alive2 refuted the change.  LLVM 23 makes the same change for a
+   parameter, a global and a stack slot (`opt -passes=instcombine`;
+   `-disable-i2p-p2i-opt` turns it off for a slot), also through `(p + n) - n` and an exact
+   quotient times its divisor, and leaves `i2p(p2i(p) + n)` alone.  6.7 now says the same: a program that reaches another object
+   through the round trip is undefined.  virprove takes it so, and says it
+   with the proof, where the pass left no round trip.  Where it left some, the
+   others are still pointers to anything exposed, and a counterexample is unknown.
+
+   Checking 6.7 against what makes pointers found two miscompiles (jdahlin/vroom#1637,
+   doc/CODEGEN-miscompiles.md): the vectorizer made `i2p(p2i(@a) + 4k)` the sum
+   `ptradd(i2p(p2i(@a)), 4k)`, which `simplify-factored` then folded to `ptradd(@a, 4k)`, so a
+   load of the neighbouring object left the loop; and C's builder made `(long)a + d` a
+   `ptradd`.  Neither came from a proof: the first is for A2 to prove.
 
 Not found: the lost width in `hoist-loop-addresses`
 (`src/test/vir-equiv/lost-width.txt`), which `virtest --equiv` reports.  Z3 gives
@@ -164,9 +214,9 @@ up at every bound tried (1, 2 and 4 rounds, up to 250 s).
 | Step | What | Status |
 |---|---|---|
 | A0 | The adaptor, `virprove`, the coverage above | done (2026-12-24) |
-| A1 | Decide 6.7 against `i2p(p2i(p))` | open |
+| A1 | Decide 6.7 against `i2p(p2i(p))` | done (2026-12-25): the round trip is the pointer it began with, as in LLVM |
 | A2 | The loop passes: most of the time limits.  Smaller functions written for the purpose, one per pass, rather than a longer limit | open |
 | A3 | String literals and data items from the unit, x86 operations with a simple meaning (`pshufd`, `blend`) as vector operations | open |
-| A4 | Generated single-instruction units for each rule in `simplify/rules.cpp`, as Alive2 is used on InstCombine: the only way here to cover a rule for all constants | open |
+| A4 | Generated units for each rule of the simplifier, as Alive2 is used on InstCombine | done (2026-12-25): no rule refuted; for the constants tried, not for all |
 | A5 | A `vtest` suite, run where `virprove` was built: wrong changes never proved, right ones proved | done (2026-12-24) |
 | A6 | Whether a plain load may take an older value across an `aload` | done (2026-12-24): no, as in LLVM; SPEC-vir 10.3 says so, and the passes already asked for it |

@@ -415,6 +415,21 @@ bool SemanticAnalysis::nonstatic_overload_set_alone(TokenIndex t,
     return !set.empty();
 }
 
+/* whether the name at t is all of a decltype((x)): [impl.clang] the one
+   operand in a lambda's noexcept-specifier that has the type of the capture;
+   any other names the variable outside */
+bool SemanticAnalysis::parenthesized_decltype_operand(TokenIndex t) const
+{
+    uint32_t depth = 0;
+    while (is_operator(tokens[t - depth - 1],
+                       PreprocessingOpOrPunc::LeftParenthesis) &&
+           is_operator(tokens[t + depth + 1],
+                       PreprocessingOpOrPunc::RightParenthesis))
+        depth++;
+    return depth > 1 && syntax_parser.keyword_of(tokens[t - depth - 1]) ==
+                            StandardKeyword::Decltype;
+}
+
 AnalysisResult SemanticAnalysis::named_entity(TokenIndex t,
                                               sema::Declared e_declared,
                                               ExpressionMeaning &m,
@@ -457,6 +472,7 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t,
     if (entity_table[e].kind == Entity::Kind::StructuredBinding)
         return structured_binding_use(t, declared_of(e), m);
     complete_static_member_array(declared_of(e));
+    VTRY(defined, define_named_static_member(declared_of(e)));
     const Entity &x = entity_table[e];
     /* [expr.prim.id.unqual]/1: a namespace is no expression */
     if (is_namespace(declared_or_none(e)))
@@ -519,6 +535,14 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t,
     }
     if (x.kind == Entity::Kind::Variable) {
         VTRY(r, unavailable_use(t, declared_of(e)));
+    }
+    if (x.kind == Entity::Kind::Function && t && t != overloaded_callee &&
+        noescape_parameters && x.first_declaration) {
+        const SyntaxRef d = entity_table.declaration(x.first_declaration).node;
+        if (names_noescape(d.first_token(), d.end_token()))
+            return not_supported_because(
+                current_declaration, "dcl.fct",
+                "the type of a function with a noescape parameter");
     }
     /* [ext:gnu_attributes] clang: the address of a function with a
        non-tautological enable_if condition cannot be taken */
@@ -701,7 +725,8 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t,
         /* in the lambda-declarator, of the lambda-expression in the body
            of which the name will be a member's: the type as captured */
         if (declaring_lambda && unevaluated &&
-            s == index_of(function_state.function)) {
+            s == index_of(function_state.function) &&
+            (!declarator_lambda || parenthesized_decltype_operand(t))) {
             lambdas.append(*declaring_lambda);
             QualifiedType seen = enclosing_capture_type(
                 declared_of(e), lambdas.size(), lambda_captures.size());
@@ -1249,6 +1274,24 @@ AnalysisResult SemanticAnalysis::member_template_specialization(
     return AnalysisResult::WellFormed;
 }
 
+void SemanticAnalysis::note_object_access(TokenIndex t, sema::Class object,
+                                          sema::Class base)
+{
+    EntityIndex refused = 0;
+    if (!accessible_named_in(object, base, Access::Public, 0))
+        refused = base.index();
+    if (refused || inaccessible_object(t))
+        inaccessible_objects.append({.at = t, .naming = refused});
+}
+
+bool SemanticAnalysis::inaccessible_object(TokenIndex t) const
+{
+    for (size_t i = inaccessible_objects.size(); i-- > 0;)
+        if (inaccessible_objects[i].at == t)
+            return !!inaccessible_objects[i].naming;
+    return false;
+}
+
 Optional<sema::Class> SemanticAnalysis::using_naming_class(TokenIndex t) const
 {
     for (size_t i = using_named_members.size(); i-- > 0;)
@@ -1265,7 +1308,8 @@ bool SemanticAnalysis::evaluated_in_default()
 {
     if (init_capture_in_default)
         return unevaluated == 0;
-    return unevaluated == default_argument_unevaluated && !current_lambda();
+    return unevaluated == default_argument_unevaluated &&
+           (!current_lambda() || lambdas.size() == default_argument_lambdas);
 }
 
 AnalysisResult SemanticAnalysis::class_member_value(SyntaxRef n, TokenIndex t,
@@ -1274,6 +1318,7 @@ AnalysisResult SemanticAnalysis::class_member_value(SyntaxRef n, TokenIndex t,
                                                     ExpressionMeaning &m)
 {
     complete_static_member_array(e);
+    VTRY(defined, define_named_static_member(e));
     const Entity &x = entity_table[e];
     if (x.kind == Entity::Kind::Function && !x.details().next_overload) {
         VTRY(r, deleted_use(t, function_of(e)));
@@ -1323,6 +1368,13 @@ AnalysisResult SemanticAnalysis::class_member_value(SyntaxRef n, TokenIndex t,
         return not_supported_because(
             n, "expr.prim.id.qual",
             "a qualified-id naming neither a function nor a variable");
+    /* a set whose first function is static: the call may choose another */
+    if (x.kind == Entity::Kind::Function && has_this_object()) {
+        const Optional<sema::Class> object = current_class();
+        bool ambiguous = false;
+        if (object && *object != naming && base_step(object, naming, ambiguous))
+            note_object_access(t, *object, naming);
+    }
     /* [class.access]/4, as named_entity */
     if (!overload_set_called(t, e)) {
         VTRY(allowed, member_access_allowed(

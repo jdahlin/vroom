@@ -1,0 +1,10 @@
+vtest-expect exit=0
+4
+[9, 3, 2, 1]
+4 42-x
+16 16 1 8
+B 4 200 -1
+4
+9 0
+here up nothing name 
+2.7183 1.4142 0.8415 1024

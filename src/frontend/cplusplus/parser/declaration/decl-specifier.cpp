@@ -580,6 +580,14 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                 return 0;
             continue;
         }
+        if ((position != first || facts.leading_attributes) &&
+            !facts.has_defining_type_specifier &&
+            at_ignored_attributes_before_name()) {
+            attribute_specifier_seq(true);
+            if (failed())
+                return 0;
+            continue;
+        }
         /* [ext:gnu_restrict] a cv-qualifier ([dcl.decl]) */
         if (accept(ExtensionKeyword::Restrict) ||
             accept(ExtensionKeyword::Unaligned) ||
@@ -1021,7 +1029,9 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
            attribute-specifier-seq ends the sequence ([dcl.spec]/1: it
            "appertains to the type determined by the preceding
            decl-specifiers") */
-        if (at_attribute_specifier() && !at_gnu_attribute()) {
+        if (at_attribute_specifier() && !at_gnu_attribute() &&
+            (facts.has_defining_type_specifier ||
+             !at_ignored_attributes_before_name())) {
             attribute_specifier_seq(true);
             if (failed())
                 return 0;

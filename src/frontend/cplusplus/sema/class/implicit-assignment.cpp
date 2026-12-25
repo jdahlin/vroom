@@ -333,10 +333,10 @@ AnalysisResult SemanticAnalysis::implicit_assignment_definitions(sema::Class c,
             /* [class.copy.assign]/12: defined when odr-used: what its body
                needs waits for its use (as constructor.cpp's defaulted
                members) */
-            ScopedValue<Optional<sema::Function>> deferring(needs_deferred_by,
-                                                            needs_deferred_by);
+            ScopedValue<Optional<sema::FunctionOrVariable>> deferring(
+                needs_deferred_by, needs_deferred_by);
             if (!entity_table[f].member_definition_needed)
-                needs_deferred_by = f;
+                needs_deferred_by = sema::FunctionOrVariable(f);
             r = implicit_assignment_body(c, n, f, returns);
         }
         if (r == AnalysisResult::WellFormed)

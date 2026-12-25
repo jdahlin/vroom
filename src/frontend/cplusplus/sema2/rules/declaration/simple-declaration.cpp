@@ -35,6 +35,7 @@ static Checked declare_typedef_name(Context &context, SyntaxElement id,
                                     Type type, AliasAlignment alias = {});
 static Type earlier_bound(Context &context, SyntaxElement id, Type type,
                           bool constexpr_);
+static bool same_declared_type(Context &context, Type earlier, Type later);
 static Failed exception_specification_mismatch(Context &context,
                                                SyntaxElement id,
                                                Function earlier);
@@ -2398,7 +2399,7 @@ static Type earlier_bound(Context &context, SyntaxElement id, Type type,
                           bool constexpr_)
 {
     auto array = type.as_array();
-    if (array->has_bound())
+    if (array->states_bound())
         return type;
     auto previous = context.scope().find(context.name(id));
     if (!previous)
@@ -2407,14 +2408,14 @@ static Type earlier_bound(Context &context, SyntaxElement id, Type type,
     if (!earlier)
         return type;
     auto earlier_array = earlier->type().as_array();
-    if (!earlier_array || !earlier_array->has_bound())
+    if (!earlier_array || !earlier_array->states_bound())
         return type;
     Type element = array->element();
     /* ([depr.static.constexpr]/1: its const is the specifier's,
        [dcl.constexpr]/6, not yet in the type) */
     if (constexpr_ && earlier->is_constexpr())
         element = context.qualified(element, {.const_ = true});
-    if (!(earlier_array->element() == element))
+    if (!same_declared_type(context, earlier_array->element(), element))
         return type;
     return earlier->type();
 }
@@ -2458,6 +2459,16 @@ static bool same_declared_type(Context &context, Type earlier, Type later)
                                        earlier, later) == Equivalence::Same;
 }
 
+/* [basic.link]/11: "declarations for an array object can specify array types
+   that differ by the presence or absence of a major array bound" */
+bool DeclarationRules::differ_in_bound(Type earlier, Type later)
+{
+    auto before = earlier.as_array();
+    auto now = later.as_array();
+    return before && now && before->states_bound() != now->states_bound() &&
+           same_declared_type(context, before->element(), now->element());
+}
+
 /* [basic.def]/2: a declaration of a namespace-scope variable declared
    before, as the same variable (the one declared first) */
 Analysed<Variable>
@@ -2484,14 +2495,11 @@ DeclarationRules::variable_redeclaration(SyntaxElement id, Variable earlier,
        declarations for an array object can specify array types that
        differ by the presence or absence of a major array bound" */
     if (!same_declared_type(context, earlier.type(), type)) {
-        auto before = earlier.type().as_array();
-        auto now = type.as_array();
-        if (!before || !now || before->has_bound() == now->has_bound() ||
-            !same_declared_type(context, before->element(), now->element()))
+        if (!differ_in_bound(earlier.type(), type))
             return context.ill_formed(id, "basic.link",
                                       "a variable redeclared with another "
                                       "type");
-        if (now->has_bound())
+        if (type.as_array()->states_bound())
             context.complete_variable_type(earlier, type);
     }
     if (Checked again = redeclared_in_module(context, id, earlier); !again)

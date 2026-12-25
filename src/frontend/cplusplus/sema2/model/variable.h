@@ -38,6 +38,8 @@ struct VariableSpecifics {
     /* (`duration` is Static: its name, linkage and initialization are such
        a one's) */
     ThreadStorage thread_ = ThreadStorage::None;
+    /* Variable::is_copied_array() */
+    bool copied_array = false;
 };
 
 /* [expr.const]/2: what the evaluation of a variable's initializer has
@@ -82,6 +84,9 @@ class Variable : public Declaration
     bool is_constexpr() const;
     /* [dcl.constinit]/1: a declaration of it has the specifier */
     bool is_constinit() const;
+    /* [dcl.struct.bind]/1: the implementation's reference to the array that
+       the next variable copies, within that one's full-expression */
+    bool is_copied_array() const;
     /* [basic.stc.thread]/1: declared thread_local */
     bool is_thread_local() const;
     ThreadStorage thread_storage() const;

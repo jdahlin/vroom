@@ -148,13 +148,22 @@ Value Emitter::mixed_call(const SemanticNode &n,
     NodeList items = a.semantics.nodes(builtin_operands(n).first);
     std::array<Address, 2> x;
     std::array<Value, 2> v;
+    /* (a gather's: the source, the address, the indices, the mask, the scale) */
+    std::array<Value, 4> gather;
     if (op.kind == Kind::Gather) {
-        v[1] = value(items[1]);
-        if (!v[1] || !materialize(items[2], x[0]))
+        gather[1] = value(items[1]);
+        if (!gather[1])
             return {};
-        v[0] = b->load_vector(
-            x[0].at, integer_vector(a.size_of_type(node(items[2]).type)),
-            x[0].align);
+        for (const uint32_t i : {0u, 2u, 3u}) {
+            Address from;
+            if (i != 2 && !op.masked)
+                continue;
+            if (!materialize(items[i], from))
+                return {};
+            gather[i] = b->load_vector(
+                from.at, integer_vector(a.size_of_type(node(items[i]).type)),
+                from.align);
+        }
     }
     for (uint32_t i = 0; i < op.operands; i++)
         if (!materialize(items[i], x[i]))
@@ -174,13 +183,17 @@ Value Emitter::mixed_call(const SemanticNode &n,
     else
         out = temporary_object(n.type);
     Value made;
-    if (op.kind == Kind::Zero)
+    if (op.kind == Kind::Zero && type == vir::Type::Void)
+        b->fill(out.at, out.align, 0, a.size_of_type(n.type));
+    else if (op.kind == Kind::Zero)
         made = b->splat_lanes(type, b->integer(vir::Type::I64, 0));
     else if (op.kind == Kind::Gather)
-        made = b->x86_gather(type, v[0], v[1], op.code);
+        made = b->x86_gather(type, op.code, gather[2], gather[1], gather[0],
+                             gather[3]);
     else
         made = b->x86(type, v[0], v[1], op.code);
-    b->store_vector(out.at, made, out.align);
+    if (made)
+        b->store_vector(out.at, made, out.align);
     if (into && into->at.id != out.at.id) {
         copy_object(*into, out, n.type);
         return into->at;

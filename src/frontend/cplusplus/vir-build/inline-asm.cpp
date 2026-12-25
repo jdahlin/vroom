@@ -575,11 +575,11 @@ bool Emitter::asm_statement(const SemanticNode &n)
         CheckedSpan<const uint32_t> labels =
             a.semantics.items(assembled.labels_first());
         for (uint32_t i = 0; i < label_count; i++) {
-            b->place(targets[i + 1]);
+            b->place_alone(targets[i + 1]);
             outputs_written();
             b->branch(named_label(labels[i]).label);
         }
-        b->place(targets[0]);
+        b->place_alone(targets[0]);
         outputs_written();
         return whole.end();
     }

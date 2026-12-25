@@ -74,6 +74,33 @@ Trait *Program::lang_trait(const char *name) const
     return found;
 }
 
+/* t is a struct that CoerceUnsized has an impl for: around one pointer, in its
+   first type argument */
+bool Program::is_coercible(const Type &t) const
+{
+    if (!t.is(Type::Kind::Adt) || t.arguments.empty() || !coerce_trait)
+        return false;
+    for (Impl *i = coerce_trait->first_impl; i; i = i->next_of_trait) {
+        const Path *path = i->self_type->path;
+        if (i->self_type->kind != TypeSyntax::Kind::Path || path->of)
+            continue;
+        const Resolved r =
+            unit.resolve(*path, path->segments.count, Namespace::Type, false);
+        if (r.found && r.found->adt == t.adt)
+            return true;
+    }
+    return false;
+}
+
+/* Box<content>, of alloc's own allocator */
+Type *Program::box_of(Type *content)
+{
+    std::array<Type *, 2> arguments = {content, nullptr};
+    VCHECK(box->generics.count == 2);
+    arguments[1] = convert(*box->generics[1].standard, {.module = box->module});
+    return types.adt(box, unit.pool.list(arguments.data(), arguments.size()));
+}
+
 Trait *Program::core_trait(const char *name) const
 {
     for (Trait *t : unit.traits)
@@ -108,6 +135,15 @@ Program::Program(Unit &crate_unit) : unit(crate_unit), types(crate_unit, *this)
     dereference_trait = lang_trait("deref");
     dereference_mutable_trait = lang_trait("deref_mut");
     drop_trait = lang_trait("drop");
+    for (const LangItem &item : unit.lang_items) {
+        if (unit.is_named(item.name, "owned_box"))
+            box = item.adt;
+        else if (unit.is_named(item.name, "box_free"))
+            box_free = item.function;
+        else if (unit.is_named(item.name, "exchange_malloc"))
+            box_allocate = item.function;
+    }
+    coerce_trait = lang_trait("coerce_unsized");
     index_trait = lang_trait("index");
     index_mutable_trait = lang_trait("index_mut");
     discriminant_trait = lang_trait("discriminant_kind");
@@ -404,12 +440,16 @@ Type *Program::converted(const TypeSyntax &syntax, const Environment &in)
         Type *result = types.unit_type;
         if (syntax.element)
             result = convert(*syntax.element, in);
-        return types.function(unit.pool.list(elements), result);
+        return types.function(unit.pool.list(elements), result,
+                              syntax.convention);
     }
     case TypeSyntax::Kind::Object:
         return converted_object(syntax, in);
     case TypeSyntax::Kind::Opaque:
-        return types.opaque(syntax.function, in.arguments, syntax.number);
+        if (!in.opened.empty())
+            return in.opened[syntax.number];
+        return types.opaque(syntax.function, in.function->arguments,
+                            syntax.number);
     case TypeSyntax::Kind::Constant:
         break;
     case TypeSyntax::Kind::Inferred:
@@ -562,11 +602,18 @@ Type *Program::with_parameters(Type *definition)
     for (Type *argument : viewed->arguments)
         if (argument->is(Type::Kind::Parameter))
             argument->parameter->bounds_in = &made->in;
-    made->in = environment_of(viewed);
     OwnedArray<Type *> subjects;
     subjects.resize(made->in.outer.predicates.count +
                     made->in.inner.predicates.count);
     made->subjects = unit.pool.list(subjects);
+    if (f.impl) {
+        /* (a predicate's type may be Self, which is not known yet) */
+        made->is_converting = true;
+        made->in.self = self_of(*f.impl, made->in);
+        made->is_converting = false;
+    }
+    made->in = environment_of(viewed);
+    made->known_subjects = 0;
     return viewed;
 }
 
@@ -575,7 +622,8 @@ Environment Program::environment_of(Type *definition)
     const Function &f = *definition->function;
     Environment in{.inner = f.generics,
                    .arguments = definition->arguments,
-                   .module = f.module};
+                   .module = f.module,
+                   .function = definition};
     if (f.trait) {
         in.outer = f.trait->generics;
         in.self = in.arguments[0];
@@ -605,6 +653,18 @@ SignatureTypes Program::signature_of(Type *definition)
     if (f.result)
         signature.result = convert(*f.result, in);
     return signature;
+}
+
+/* f's result with a type to be found in place of each `impl A` */
+Type *Program::opened_result(const Function &f, Environment &in)
+{
+    if (!f.result)
+        return types.unit_type;
+    OwnedArray<Type *> unknown;
+    for (uint32_t i = 0; i < f.opaques.count; i++)
+        unknown.append(types.unknown());
+    in.opened = unit.pool.list(unknown);
+    return convert(*f.result, in);
 }
 
 SignatureTypes Program::lowered_signature(Type *definition)

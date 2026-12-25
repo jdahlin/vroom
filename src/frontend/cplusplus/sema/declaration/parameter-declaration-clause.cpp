@@ -41,6 +41,21 @@ VNOINLINE bool SemanticAnalysis::counts_the_object(SyntaxRef parameters)
     return false;
 }
 
+/* [impl.clang] whether clang::noescape is among the tokens from first */
+bool SemanticAnalysis::names_noescape(TokenIndex first, TokenIndex end) const
+{
+    for (TokenIndex t = first; t < end; t++) {
+        if (tokens[t].kind != TokenKind::Identifier)
+            continue;
+        size_t length = 0;
+        const char *text = identifier_text(tokens.identifier(t), &length);
+        const std::string_view name(text, length);
+        if (name == "noescape" || name == "__noescape__")
+            return true;
+    }
+    return false;
+}
+
 /*
  *     parameter-declaration:
  *         attribute-specifier-seq_opt decl-specifier-seq declarator
@@ -87,8 +102,11 @@ AnalysisResult SemanticAnalysis::parameter_declaration(
                          SyntaxKind::AttributeSpecifier) ||
                    !attributes_without_effect(c))
             break;
+        if (names_noescape(c.first_token(), c.end_token()))
+            noescape_parameters++;
         lead++;
     }
+    const uint32_t noescape_before = noescape_parameters;
     /* [dcl.fct]/6 (C++23): this decl-specifier-seq declarator, an explicit
        object parameter: analysed as the parameter it declares; the clause
        makes the function one whose object is its first argument */
@@ -177,6 +195,12 @@ AnalysisResult SemanticAnalysis::parameter_declaration(
     if (r == AnalysisResult::WellFormed) {
         VTRY_SET(r, misplaced_function_qualifiers(n, type, false));
     }
+    if (r == AnalysisResult::WellFormed &&
+        noescape_parameters != noescape_before &&
+        names_noescape(first_token(at(0)), n.end_token()))
+        return not_supported_because(
+            n, "dcl.fct",
+            "a parameter's function type with a noescape parameter");
     declared_pack = m.pack;
     unnamed = !m.has_id;
     if (m.has_id)
@@ -522,12 +546,9 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
     }
     /* a function declarator of the parameters is not the member's */
     in_member_declarator = false;
-    for (auto c : parameters.elements()) {
-        if (c.is(Punct::RightParenthesis))
-            break;
-        if (!c.is(Punct::LeftParenthesis))
-            work.append(c);
-    }
+    if (clause_part[0].is(Punct::LeftParenthesis))
+        for (uint32_t i = 1; !clause_part[i].is(Punct::RightParenthesis); i++)
+            work.append(clause_part[i]);
     for (size_t k = 0; k < work.size(); k++) {
         auto c = work[k];
         if (c.is(Punct::Comma))
@@ -1000,8 +1021,15 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
         AnalysisResult specified{};
         {
             FunctionParameterGuard guard(*this, false);
+            Optional<LambdaContext &> outer = declaring_lambda;
+            /* [impl.clang] not after parentheses, where clang reads it before
+               it knows whether the lambda is mutable */
+            if (parameters.lambda_declarator() &&
+                !clause_part[0].is(Punct::LeftParenthesis))
+                declaring_lambda = declarator_lambda;
             specified = parameter_scope_noexcept(exceptions, may_qualify,
                                                  non_throwing, value_dependent);
+            declaring_lambda = outer;
         }
         bool failed = false;
         if (specified != AnalysisResult::WellFormed) {

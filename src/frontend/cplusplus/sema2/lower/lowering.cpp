@@ -1126,7 +1126,9 @@ void Lowering::automatic_variable(Variable v, FunctionBuilder &b)
         variable_length_array(v, b);
         return;
     }
-    uint32_t mark = live.size();
+    /* (the copy of an array ends the full-expression that names the array) */
+    uint32_t mark = copied_array.value_or(live.size());
+    copied_array = none_value;
     if (held_in_memory(v.type()) || v.type().as_array()) {
         if (!context.layout(v.type())) {
             refuse(v.where(), "basic.stc.auto",
@@ -1166,8 +1168,11 @@ void Lowering::automatic_variable(Variable v, FunctionBuilder &b)
     if (zeroed_first(v))
         b.fill(slot, scalar_bytes(*scalar), 0, scalar_bytes(*scalar));
     if (auto initializer = v.initializer())
-        initialize(v.type(), *initializer, slot, true, b);
-    end_full_expression(mark, b);
+        initialize(v.type(), *initializer, slot, !v.is_copied_array(), b);
+    if (v.is_copied_array())
+        copied_array = mark;
+    else
+        end_full_expression(mark, b);
 }
 
 /* a constexpr variable of a block, whose value is found */
@@ -2105,7 +2110,7 @@ void Lowering::symbol_attributes(Declaration entity, Symbol made)
     if (asked == SymbolAttributes())
         return;
     size_t length = 0;
-    if (asked.weak)
+    if (asked.weak || (asked.weak_import && !entity.is_defined()))
         back_end.weak(made);
     if (asked.selectany && entity.is_defined())
         back_end.selectany(made);
@@ -3314,6 +3319,10 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
 {
     if (common && common->operand == e)
         return common->value;
+    if (extending && *extending == e) {
+        Restore<Optional<Expression>> restore(extending, none_value);
+        return extended_address(e, b);
+    }
     switch (e.kind()) {
     case ExpressionKind::Name: {
         auto variable = e.named().as_variable();

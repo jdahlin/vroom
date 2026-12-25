@@ -1,0 +1,9 @@
+function-conventions.rs:6:5: error: call to unsafe function is unsafe and requires unsafe block [E0133]
+    6 |     f(1);
+      |     ^
+function-conventions.rs:7:29: error: mismatched types: expected `fn(i32) -> i32`, found `fn item raw` [E0308]
+    7 |     let g: fn(i32) -> i32 = raw;
+      |                             ^
+function-conventions.rs:8:29: error: mismatched types: expected `fn(i32) -> i32`, found `fn item foreign` [E0308]
+    8 |     let h: fn(i32) -> i32 = foreign;
+      |                             ^

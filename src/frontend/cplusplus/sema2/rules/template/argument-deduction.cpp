@@ -1127,7 +1127,7 @@ bool TemplateRules::deduce_parameter(TemplateParameterPosition position,
     if (earlier.explicit_ &&
         earlier.argument.kind == TemplateArgumentKind::Pack)
         return true;
-    if (earlier.explicit_ || earlier.found)
+    if (earlier.explicit_ || (earlier.found && !earlier.of_bound))
         return same(earlier.argument, found);
     deduced.set(position.index, {.argument = found, .found = true});
     return true;
@@ -1187,7 +1187,18 @@ bool TemplateRules::deduce_value(Expression parameter, TemplateArgument found,
             return false;
         return deduce_parameter(parameter.template_parameter(), value, deduced);
     }
-    if (own.is_dependent()) {
+    auto type_parameter = own.as_template_parameter();
+    if (type_parameter && array_bound) {
+        /* (/17: the bound's type may be any integral type, so that it gives
+           way to one deduced elsewhere) */
+        if (type_parameter->depth == depth &&
+            !deduced[type_parameter->index].explicit_ &&
+            !deduced[type_parameter->index].found)
+            deduced.set(type_parameter->index,
+                        {.argument = TemplateArgument::of_type(given),
+                         .found = true,
+                         .of_bound = true});
+    } else if (own.is_dependent()) {
         if (!deduce_type(own, given, deduced))
             return false;
     } else if (ordering && own.as_class() && !(own == given)) {
@@ -1304,6 +1315,10 @@ bool TemplateRules::deduce_argument(TemplateArgument p, TemplateArgument a,
 bool TemplateRules::deduce_specialization(Specialization pattern, Type argument,
                                           ScratchFrame<Deduced> &deduced)
 {
+    /* [impl.clang] the template-id of a builtin template,
+       __type_pack_element<I, T...>, is a non-deduced context */
+    if (!ordering && context.builtin_template_of(pattern.of()))
+        return true;
     Optional<Specialization> actual;
     if (auto written = argument.as_dependent_specialization())
         actual = context.specialization(*written);
@@ -1570,6 +1585,9 @@ bool TemplateRules::deduce_function_type(FunctionType function, Type argument,
 bool TemplateRules::deduce_type(Type parameter, Type argument,
                                 ScratchFrame<Deduced> &deduced)
 {
+    /* (what a placeholder stands for is matched when all are deduced) */
+    if (!parameter.as_array() && parameter.unqualified().is_placeholder())
+        return true;
     /* [temp.deduct.partial]: in partial ordering a P that is not
        dependent matches its A alone */
     if (!parameter.is_dependent())

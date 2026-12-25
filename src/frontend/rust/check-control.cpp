@@ -15,11 +15,12 @@ Type *Checker::pointer_to(Type *callable)
     callable = TypeTable::known(callable);
     if (callable->is(Type::Kind::Closure))
         return types.function(callable->closure->parameters,
-                              callable->closure->result);
+                              callable->closure->result, {});
     if (!callable->is(Type::Kind::Definition))
         return nullptr;
     SignatureTypes signature = program.signature_of(callable);
-    return types.function(signature.parameters, signature.result);
+    return types.function(signature.parameters, signature.result,
+                          callable->function->convention());
 }
 
 /* e is one of j's: a value of j's type, or it does not end */
@@ -87,6 +88,19 @@ Type *Checker::check_block(Block *b, Type *expected, bool demanded)
     return t;
 }
 
+/* whether p says nothing of the type it is matched with */
+static bool fits_any(const Pattern &p)
+{
+    if (p.kind == Pattern::Kind::Wildcard)
+        return true;
+    if (p.kind == Pattern::Kind::Binding)
+        return !p.element || fits_any(*p.element);
+    bool fits = p.kind == Pattern::Kind::Or;
+    for (const Pattern *alternative : p.alternatives)
+        fits = fits && fits_any(*alternative);
+    return fits;
+}
+
 void Checker::check_statement(Statement &s)
 {
     if (s.defines) {
@@ -119,6 +133,17 @@ void Checker::check_statement(Statement &s)
         demand(s.value, t);
     } else {
         t = check(s.value, nullptr);
+    }
+    const bool diverges =
+        TypeTable::known(s.value->type)->is(Type::Kind::Never);
+    if (diverges && fits_any(*s.pattern)) {
+        /* `let _: _ = return;`: nothing else says of what type */
+        if (TypeTable::known(t)->is(Type::Kind::Unknown))
+            static_cast<void>(types.unify(t, types.never));
+    } else if (diverges && !s.annotation) {
+        /* `let (a, b) = return;`: the pattern says */
+        t = types.unknown();
+        adjust(s.value, Adjustment::Diverges, t);
     }
     if (s.otherwise) {
         bool before = ended;
@@ -229,15 +254,18 @@ Type *Checker::check_loop(Expression *e, Type *expected, bool demanded)
     Join j;
     OpenLoop open{.loop = e, .outer = loops};
     e->broken = false;
+    const bool was_ended = ended;
+    loops = &open;
     if (e->kind == Expression::Kind::While) {
+        open.is_in_condition = true;
         check_condition(e->left);
+        open.is_in_condition = false;
     } else {
         j.is_demanded = demanded;
         if (demanded)
             j.type = expected;
         open.join = &j;
     }
-    loops = &open;
     bool before = ended;
     Type *body = check_block(e->block, types.unit_type, true);
     if (!TypeTable::known(body)->is(Type::Kind::Never) &&
@@ -246,8 +274,12 @@ Type *Checker::check_loop(Expression *e, Type *expected, bool demanded)
     ended = before;
     loops = open.outer;
     scope.resize(outer);
-    if (e->kind == Expression::Kind::While)
+    if (e->kind == Expression::Kind::While) {
+        /* (while { break 'a } { } goes on behind it) */
+        if (e->broken)
+            ended = was_ended;
         return types.unit_type;
+    }
     if (!e->broken)
         return types.never;
     return joined(j);
@@ -327,7 +359,6 @@ Type *Checker::check_for(Expression *e)
     return types.unit_type;
 }
 
-/* return, break, continue */
 /* whether a jump's label is the loop's, as find_local() says of variables */
 bool Checker::is_label(const Expression &jump, const Expression &loop) const
 {
@@ -346,6 +377,7 @@ bool Checker::is_label(const Expression &jump, const Expression &loop) const
     return expansion == loop.name_at.expansion;
 }
 
+/* return, break, continue */
 Type *Checker::check_jump(Expression *e)
 {
     if (e->kind == Expression::Kind::Return) {
@@ -362,6 +394,14 @@ Type *Checker::check_jump(Expression *e)
     OpenLoop *target = loops;
     while (e->name && target && !is_label(*e, *target->loop))
         target = target->outer;
+    if (!e->name && target && target->is_in_condition) {
+        unit.error(e->at, "E0590",
+                   "`break` or `continue` with no label in the condition of a "
+                   "`while` loop");
+        if (e->left)
+            check(e->left, nullptr);
+        return types.never;
+    }
     if (!target) {
         const char *code = "E0268";
         if (closure)
@@ -376,6 +416,11 @@ Type *Checker::check_jump(Expression *e)
         return types.never;
     }
     e->loop = target->loop;
+    if (!e->name && e->loop->is_labeled_block)
+        unit.error(e->at, "E0695",
+                   "unlabeled `break` or `continue` inside of a labeled block");
+    else if (e->kind == Expression::Kind::Continue && e->loop->is_labeled_block)
+        unit.error(e->at, "E0696", "`continue` pointing to a labeled block");
     if (e->kind == Expression::Kind::Continue)
         return types.never;
     target->loop->broken = true;

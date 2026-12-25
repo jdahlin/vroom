@@ -206,9 +206,12 @@ void Checker::check_variant_pattern(Pattern *p, Type *type, Binding mode)
     p->variant = variant_of_path(*p->path, n, of);
     if (!p->variant) {
         const PathSegment &last = p->path->last();
-        unit.error(p->at, "E0531",
-                   "cannot find struct, variant or constant `%.*s`",
-                   unit.length_of(last.name), unit.text_of(last.name));
+        if (p->is_assigned)
+            unit.error(p->at, "E0070", "invalid left-hand side of assignment");
+        else
+            unit.error(p->at, "E0531",
+                       "cannot find struct, variant or constant `%.*s`",
+                       unit.length_of(last.name), unit.text_of(last.name));
         for (const FieldPattern &f : p->fields)
             check_pattern(f.pattern, types.unknown(), mode);
         return;
@@ -231,7 +234,11 @@ void Checker::check_variant_pattern(Pattern *p, Type *type, Binding mode)
         (p->fields.count != 1 || p->has_rest))
         unit.error(p->at, nullptr,
                    "union patterns should have exactly one field");
-    uint32_t matched = 0;
+    OwnedArray<bool> given;
+    given.resize(v.fields.count);
+    for (bool &g : given)
+        g = false;
+    bool has_unknown = false;
     for (FieldPattern &f : p->fields) {
         if (is_union && f.pattern->kind != Pattern::Kind::Wildcard)
             require_unsafe(p->at, "access to union field");
@@ -244,7 +251,11 @@ void Checker::check_variant_pattern(Pattern *p, Type *type, Binding mode)
                 f.position++;
         }
         if (f.position < v.fields.count) {
-            matched++;
+            if (given[f.position])
+                unit.error(f.at, "E0025",
+                           "field `%.*s` bound multiple times in the pattern",
+                           unit.length_of(f.name), unit.text_of(f.name));
+            given[f.position] = true;
             const FieldSyntax &field = v.fields[f.position];
             require_visible(f.at, "E0451", "field", field.name,
                             field.visibility);
@@ -257,11 +268,38 @@ void Checker::check_variant_pattern(Pattern *p, Type *type, Binding mode)
                        "`%.*s` does not have a field named `%.*s`",
                        unit.length_of(v.name), unit.text_of(v.name),
                        unit.length_of(f.name), unit.text_of(f.name));
+        has_unknown = true;
         check_pattern(f.pattern, types.unknown(), mode);
     }
-    if (p->kind == Pattern::Kind::Struct && !p->has_rest && !is_union &&
-        matched < v.fields.count)
-        unit.error(p->at, "E0027", "pattern does not mention all fields");
+    if (p->kind != Pattern::Kind::Struct || p->has_rest || is_union)
+        return;
+    uint32_t missing = 0;
+    for (const bool g : given)
+        missing += static_cast<uint32_t>(!g);
+    /* (one unknown and one missing: a name that is misspelled) */
+    if (!missing || (has_unknown && missing == 1))
+        return;
+    const char *what = "field";
+    if (missing > 1)
+        what = "fields";
+    OwnedArray<char> names;
+    for (uint32_t i = 0; i < v.fields.count; i++) {
+        if (given[i])
+            continue;
+        names.append('`');
+        types.write(names, v.fields[i].name);
+        names.append('`');
+        const char *between = "";
+        if (--missing == 1)
+            between = " and ";
+        else if (missing)
+            between = ", ";
+        for (; *between; between++)
+            names.append(*between);
+    }
+    names.append('\0');
+    unit.error(p->at, "E0027", "pattern does not mention %s %s", what,
+               names.data());
 }
 
 /* reference.patterns.slice */
@@ -348,13 +386,20 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
         p->first->path = p->path;
         p->kind = kind = Pattern::Kind::Literal;
     }
-    bool is_string = p->first && p->first->kind == Expression::Kind::String;
-    bool looks_through =
-        kind != Pattern::Kind::Wildcard && kind != Pattern::Kind::Binding &&
-        kind != Pattern::Kind::Reference && kind != Pattern::Kind::Or;
+    const bool is_string =
+        p->first && p->first->kind == Expression::Kind::String;
+    const bool is_bytes =
+        p->first && p->first->kind == Expression::Kind::ByteString;
+    bool looks_through = kind != Pattern::Kind::Wildcard &&
+                         kind != Pattern::Kind::Binding &&
+                         kind != Pattern::Kind::Reference &&
+                         kind != Pattern::Kind::Or && !p->is_assigned;
     while (looks_through && type->is(Type::Kind::Reference)) {
         Type *element = TypeTable::known(type->element);
         if (is_string && !element->is(Type::Kind::Reference))
+            break;
+        /* (b"." is a slice where one is matched) */
+        if (is_bytes && element->is(Type::Kind::Slice))
             break;
         if (!type->is_mutable)
             mode = Binding::Reference;
@@ -385,7 +430,7 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
             if (!end)
                 continue;
             check(end, type);
-            if (!types.unify(type, end->type))
+            if (!coerce(end, type))
                 mismatch(end->at, type, end->type);
         }
         return;
@@ -403,7 +448,9 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
         bool fits = type->is(Type::Kind::Tuple) &&
                     (p->fields.count == count ||
                      (p->has_rest && p->fields.count < count));
-        if (!fits) {
+        if (type->is_open()) {
+            unit.error(p->at, "E0282", "type annotations needed");
+        } else if (!fits) {
             Spelled spelled(types, type);
             unit.error(p->at, "E0308",
                        "mismatched types: expected `%s`, found a tuple of %u "

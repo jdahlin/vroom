@@ -149,12 +149,35 @@ static bool names_self(const Unit &unit, const TypeSyntax *t)
     return found;
 }
 
+/* self: Box<Self>, self: Pin<&mut Self>, self: &Rc<Self>: not Self or a
+   reference to it */
+bool Program::is_wrapped(const Function &f) const
+{
+    const TypeSyntax *whole = f.parameters[0].type;
+    if (whole->kind == TypeSyntax::Kind::Reference)
+        whole = whole->element;
+    const TypeSyntax &t = *whole;
+    return !t.path || (t.path->of || t.path->segments.count != 1 ||
+                       !unit.is_named(t.path->segments[0].name, "Self"));
+}
+
+/* self, not &self */
+bool Program::takes_value(const Function &f) const
+{
+    return f.parameters[0].type->kind != TypeSyntax::Kind::Reference &&
+           !is_wrapped(f);
+}
+
 /* (one `where Self: Sized` is not called through an object, and a self by
-   value has no size) */
+   value has no size: only FnOnce's is given by its address) */
+
 bool Program::is_dispatched(const Function &f)
 {
+    if (!f.constant && f.has_self && is_wrapped(f) &&
+        f.parameters[0].type->kind == TypeSyntax::Kind::Reference)
+        return false;
     return !f.constant && f.has_self && f.generics.empty() &&
-           f.parameters[0].type->kind == TypeSyntax::Kind::Reference &&
+           (!takes_value(f) || f.trait->marker == Marker::Callable) &&
            !asks_size(f.generics, unit.intern("Self"));
 }
 
@@ -183,6 +206,8 @@ void Program::require_dispatched(const Trait &of, Location at)
             own = "has no `self` parameter";
         else if (!f->generics.empty())
             own = "has generic type parameters";
+        else if (!f->opaques.empty())
+            own = "has an `impl Trait` result";
         else if (names)
             own = "references the `Self` type in its signature";
         if (own) {
@@ -304,15 +329,17 @@ Symbol CrateLowering::table_symbol(Type *of, Type *as)
     data.bytes.resize((first + functions.size() + supers.size()) * word);
     for (uint8_t &b : data.bytes)
         b = 0;
+    if (program.needs_drop(of))
+        write_address(data, 0, drop_symbol(of));
     write_bytes(data, word, layout.size, word);
     write_bytes(data, 2 * word, std::max(layout.align, 1u), word);
     for (uint32_t i = 0; i < functions.size(); i++) {
         Type *own = program.implementation_of(functions[i]);
         Symbol symbol = 0;
-        if (own)
+        if (own && !program.takes_value(*functions[i]->function))
             symbol = function_symbol(own);
         else
-            symbol = callable_symbol(of, functions[i]);
+            symbol = callable_symbol(functions[i]);
         write_address(data, (first + i) * word, symbol);
     }
     for (uint32_t i = 0; i < supers.size(); i++)
@@ -323,40 +350,55 @@ Symbol CrateLowering::table_symbol(Type *of, Type *as)
     return made;
 }
 
-/* the function `call` of what is called without an impl: a function, a pointer
-   to one, a closure or a reference to one of these */
-Symbol CrateLowering::callable_symbol(Type *of, Type *definition)
+/* a function of the Fn traits, with its self's address in place of a self by
+   value */
+SignatureTypes Program::callable_signature(Type *definition)
 {
-    vir::ContextScope inner;
-    std::array<char, 32> number{};
-    snprintf(number.data(), number.size(), ".Lcall.%u", promoted_count++);
-    OwnedArray<char> name;
-    for (const char *c = number.data(); *c; c++)
-        name.append(*c);
-    const Symbol made = object.define_function(name, false);
-    const SignatureTypes called = program.lowered_signature(definition);
-    Signature signature;
-    add_result(signature, called.result);
-    for (Type *t : called.parameters)
-        add_parameter(signature, t, false);
-    vir::Function built{};
-    FunctionBuilder b(&built, object.target(), made, signature,
-                      object.is_windows());
-    FunctionLowering lowering(*this, nullptr, made, b);
-    lowering.run_callable(of, called);
-    if (!b.finish())
-        VBUG("the function of a table could not be built");
-    codegen::gen::NamedBlocks named;
-    b.take_named_blocks(named);
-    object.function_body(made, built, named);
+    SignatureTypes made = lowered_signature(definition);
+    if (!takes_value(*definition->function))
+        return made;
+    OwnedArray<Type *> parameters;
+    for (Type *t : made.parameters)
+        parameters.append(t);
+    parameters[0] = types.pointer(types.unit_type, true);
+    made.parameters = unit.pool.list(parameters);
     return made;
 }
 
-void FunctionLowering::run_callable(Type *of, const SignatureTypes &signature)
+/* the function `call`, `call_mut` or `call_once` of what is called without an
+   impl: a function, a pointer to one, a closure or a reference to one of
+   these; or call_once of an impl, by its self's address */
+Symbol CrateLowering::callable_symbol(Type *definition)
+{
+    if (definition->symbol)
+        return definition->symbol;
+    vir::ContextScope inner;
+    definition->symbol = private_function(".Lcall.%u");
+    lower_body(definition, definition->symbol, Role::Callable,
+               program.callable_signature(definition),
+               definition->function->at);
+    return definition->symbol;
+}
+
+void FunctionLowering::run_callable(Type *definition,
+                                    const SignatureTypes &signature)
 {
     OwnedArray<Value> received;
     receive(signature, received);
     Value at = load_scalar(Scalar::Ptr, received[0]);
+    Type *of = definition->arguments[0];
+    if (Type *own = program.implementation_of(definition)) {
+        const std::array<Value, 2> arguments = {
+            load(of, at), load(signature.parameters[1], received[1])};
+        return_value(call_function(own, arguments.data(), result_address));
+        return;
+    }
+    /* (a closure that is moved out of when it is called drops the rest) */
+    Type *dropped = nullptr;
+    if (program.takes_value(*definition->function) &&
+        of->is(Type::Kind::Closure) && of->closure->use != Use::Move)
+        dropped = of;
+    const Value self_address = at;
     while (of->is(Type::Kind::Reference)) {
         at = load(of, at);
         of = of->element;
@@ -382,14 +424,24 @@ void FunctionLowering::run_callable(Type *of, const SignatureTypes &signature)
         arguments.append(
             load(field.type,
                  b.offset(received[1], static_cast<int64_t>(field.offset))));
-    return_value(call(callee, parameters, signature.result, arguments.data(),
-                      result_address, nullptr));
+    const Value made = call(callee, parameters, signature.result,
+                            arguments.data(), result_address, nullptr);
+    if (dropped)
+        drop_at(dropped, self_address);
+    if (!b.is_terminated())
+        return_value(made);
 }
 
 /* ---- calls ---- */
 
 Value FunctionLowering::unsize(Value v, Type *from, Type *to, Value into)
 {
+    /* (what is at the ends of two structs) */
+    while (to->is(Type::Kind::Adt)) {
+        const uint32_t last = to->adt->variants[0].fields.count - 1;
+        from = program.layout_of(from).variants[0][last].type;
+        to = program.layout_of(to).variants[0][last].type;
+    }
     if (!to->is(Type::Kind::Object))
         return make_fat(v, size_constant(from->length), into);
     Value table;
@@ -411,13 +463,101 @@ Value FunctionLowering::unsize(Value v, Type *from, Type *to, Value into)
     return make_fat(v, b.convert(table, Scalar::Ptr, Scalar::U64), into);
 }
 
+/* a struct around a pointer, as the same around one with a length or table:
+   the other fields are as they were */
+Value FunctionLowering::unsize_struct(Value v, Type *from, Type *to, Value into)
+{
+    if (b.is_terminated())
+        return anything(to, into);
+    if (!into.id)
+        into = slot_of(to);
+    const List<FieldLayout> &old = program.layout_of(from).variants[0];
+    const List<FieldLayout> &made = program.layout_of(to).variants[0];
+    for (uint32_t i = 0; i < old.count; i++) {
+        const Value part = b.offset(v, static_cast<int64_t>(old[i].offset));
+        const Value at = b.offset(into, static_cast<int64_t>(made[i].offset));
+        Type *type = old[i].type;
+        if (type == made[i].type || !program.layout_of(type).size)
+            store(type, at, load(type, part));
+        else if (type->is(Type::Kind::Adt))
+            unsize_struct(part, type, made[i].type, at);
+        else
+            unsize(load(type, part), type->element, made[i].type->element, at);
+    }
+    return into;
+}
+
 /* the how manieth word of the table that the reference `object` has */
 Value FunctionLowering::table_part(Scalar s, Value object, uint32_t part)
 {
+    return table_word(s, open_fat(object).length, part);
+}
+
+Value FunctionLowering::table_word(Scalar s, Value table, uint32_t part)
+{
     constexpr int64_t word = 8;
-    const Value table =
-        b.convert(open_fat(object).length, Scalar::U64, Scalar::Ptr);
-    return load_scalar(s, b.offset(table, word * static_cast<int64_t>(part)));
+    return load_scalar(s, b.offset(b.convert(table, Scalar::U64, Scalar::Ptr),
+                                   word * static_cast<int64_t>(part)));
+}
+
+/* ---- what has no size ---- */
+
+/* n as the next multiple of a power of two */
+Value FunctionLowering::rounded_up(Value n, Value align)
+{
+    const Value most =
+        combine(Binary::Sub, combine(Binary::Add, n, align), size_constant(1));
+    return combine(Binary::And, most,
+                   combine(Binary::Sub, size_constant(0), align));
+}
+
+/* the size and alignment of a t, whose pointers have `length` beside the
+   address if it has no size itself */
+Extent FunctionLowering::extent_of(Type *t, Value length)
+{
+    const Layout &layout = program.layout_of(t);
+    const Value align = size_constant(std::max(layout.align, 1u));
+    if (!program.unsized_tail(t))
+        return {.size = size_constant(layout.size), .align = align};
+    if (t->is(Type::Kind::Str))
+        return {.size = length, .align = align};
+    if (t->is(Type::Kind::Slice)) {
+        const uint64_t stride = program.layout_of(t->element).size;
+        return {.size = combine(Binary::Mul, length, size_constant(stride)),
+                .align = align};
+    }
+    if (t->is(Type::Kind::Object))
+        return {.size = table_word(Scalar::U64, length, 1),
+                .align = table_word(Scalar::U64, length, 2)};
+    const List<FieldLayout> &fields = layout.variants[0];
+    const FieldLayout &last = fields[fields.count - 1];
+    const Extent end = extent_of(last.type, length);
+    const Value size =
+        combine(Binary::Add, rounded_up(size_constant(last.offset), end.align),
+                end.size);
+    /* (the larger of two powers of two) */
+    const Value most = rounded_up(align, end.align);
+    return {.size = rounded_up(size, most), .align = most};
+}
+
+/* the index-th field of the t at whole.  An object's place in what it ends
+   depends on its alignment */
+Reached FunctionLowering::field_of(Type *t, const Reached &whole,
+                                   uint32_t index)
+{
+    const FieldLayout &field = program.layout_of(t).variants[0][index];
+    const Type *tail = program.unsized_tail(field.type);
+    if (!tail)
+        return {.address = b.offset(whole.address,
+                                    static_cast<int64_t>(field.offset))};
+    if (!tail->is(Type::Kind::Object))
+        return {.address =
+                    b.offset(whole.address, static_cast<int64_t>(field.offset)),
+                .length = whole.length};
+    const Value align = extent_of(field.type, whole.length).align;
+    return {.address = b.offset(whole.address,
+                                rounded_up(size_constant(field.offset), align)),
+            .length = whole.length};
 }
 
 Value FunctionLowering::call_dispatched(Type *definition,
@@ -442,10 +582,21 @@ Value FunctionLowering::call_dispatched(Type *definition,
         parameters.append(signature.parameters[i]);
         given.append(arguments[i]);
     }
+    /* (a Box<Self> is given as the address in it, as a Box of what has a size
+       is) */
+    Value object_address, table;
+    if (program.is_wrapped(*definition->function)) {
+        constexpr int64_t word = 8;
+        object_address = load_scalar(Scalar::Ptr, arguments[0]);
+        table = load_scalar(Scalar::U64, b.offset(arguments[0], word));
+    } else {
+        const Reached fat = open_fat(arguments[0]);
+        object_address = fat.address;
+        table = fat.length;
+    }
     parameters[0] = types.pointer(types.unit_type, false);
-    given[0] = open_fat(arguments[0]).address;
-    const Value callee =
-        table_part(Scalar::Ptr, arguments[0], first_function + slot);
+    given[0] = object_address;
+    const Value callee = table_word(Scalar::Ptr, table, first_function + slot);
     return call(callee,
                 {.items = parameters.data(), .count = parameters.size()},
                 signature.result, given.data(), into, nullptr);

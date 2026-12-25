@@ -39,6 +39,13 @@ bool type_without_linkage(QualifiedType t)
     }
 }
 
+bool defined_elsewhere(sema::Declared e)
+{
+    return !sema::current_analysis().entity_table[e].defined ||
+           sema::current_analysis().explicitly_instantiated(e) ==
+               EntityDetails::InstantiationKind::Declaration;
+}
+
 SymbolLinkage symbol_linkage_of(sema::Declared e)
 {
     const SemanticAnalysis &analysis = sema::current_analysis();
@@ -78,6 +85,9 @@ SymbolLinkage symbol_linkage_of(sema::Declared e)
            whether used or not, weak (clang's weak_odr) */
         out.weak = true;
         out.comdat = true;
+    } else if (explicit_ == EntityDetails::InstantiationKind::Declaration &&
+               x.kind == Entity::Kind::Variable) {
+        out.storage = SymbolStorage::Declared;
     } else if (x.inline_ &&
                explicit_ != EntityDetails::InstantiationKind::Declaration &&
                !x.gnu_flags.has(GnuFlag::InlineDefinition)) {

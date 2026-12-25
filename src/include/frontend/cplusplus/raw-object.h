@@ -29,6 +29,7 @@ struct RawObjectTarget {
         Label, /* the address of the label of LabelAddress node `literal` */
         SourceLocation, /* the object of the source-location node `literal` */
         ExtendedTemporary, /* the temporary the reference variable `entity` extends */
+        MemberTemporary, /* the temporary a reference member extends, bound by the node `literal` */
     };
     Kind kind = Kind::Address;
     EntityIndex entity;

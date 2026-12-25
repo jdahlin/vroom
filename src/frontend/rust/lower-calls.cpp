@@ -93,6 +93,20 @@ Value FunctionLowering::call_function(Type *definition, const Value *arguments,
         program.object_ref(definition->arguments[0],
                            *definition->function->trait))
         return call_dispatched(definition, arguments, into);
+    if (definition->function->trait &&
+        definition->function->trait->marker == Marker::Callable &&
+        !program.implementation_of(definition)) {
+        std::array<Value, 2> given = {arguments[0], arguments[1]};
+        if (program.takes_value(*definition->function)) {
+            Type *of = definition->arguments[0];
+            given[0] = spill(of, given[0]);
+            if (form_of(of) == Form::Nothing)
+                given[0] = b.slot(1, 1);
+        }
+        const SignatureTypes own = program.callable_signature(definition);
+        return call(b.symbol_address(crate.callable_symbol(definition)),
+                    own.parameters, own.result, given.data(), into, nullptr);
+    }
     SignatureTypes signature = program.lowered_signature(definition);
     return call(b.symbol_address(crate.function_symbol(definition)),
                 signature.parameters, signature.result, arguments, into,
@@ -120,18 +134,52 @@ Value FunctionLowering::call_closure(Expression *e, Value into)
     OwnedArray<Value> arguments;
     if (!t->closure->captures.empty())
         arguments.append(at.address);
-    for (Expression *item : e->items)
-        arguments.append(evaluate(item));
-    return call(b.symbol_address(crate.closure_symbol(t)), signature.parameters,
-                signature.result, arguments.data(), into, nullptr);
+    /* f(), which is called once: it is gone */
+    const bool is_moved =
+        e->calls_by == Use::Move && !e->peeled && program.needs_drop(t);
+    if (is_moved)
+        move_out(e->left);
+    const size_t first = scheduled.size();
+    if (is_moved)
+        hold(*e, t, at.address);
+    evaluate_arguments(*e, e->items, arguments);
+    consume(first);
+    Value made =
+        call(b.symbol_address(crate.closure_symbol(t)), signature.parameters,
+             signature.result, arguments.data(), into, nullptr);
+    if (is_moved && t->closure->use != Use::Move)
+        drop_at(t, at.address);
+    return made;
+}
+
+/* each is dropped if another one leaves the function; the caller consumes
+   them */
+void FunctionLowering::evaluate_arguments(const Expression &of,
+                                          const List<Expression *> &items,
+                                          OwnedArray<Value> &out)
+{
+    for (Expression *item : items) {
+        out.append(evaluate(item));
+        hold(of, used_type(item), out[out.size() - 1]);
+    }
 }
 
 /* f(a), of a type that has an impl of the Fn traits: core's own do.  The
    arguments are one tuple */
 Value FunctionLowering::call_callable(Expression *e, Value into)
 {
-    Type *t = nullptr;
-    Reached at = reach_through(e->left, e->peeled, t);
+    Type *t = used_type(e->left);
+    const size_t first = scheduled.size();
+    Reached at;
+    Value moved;
+    /* (make()(): what is called is the call's own) */
+    if (e->calls_by == Use::Move && !e->peeled &&
+        !CrateLowering::is_place(*e->left)) {
+        moved = evaluate(e->left);
+        hold(*e, t, moved);
+    } else {
+        at = reach_through(e->left, e->peeled, t);
+    }
     const Trait *trait = program.call_shared_trait;
     if (e->calls_by == Use::Write)
         trait = program.call_mutable_trait;
@@ -141,21 +189,27 @@ Value FunctionLowering::call_callable(Expression *e, Value into)
     for (const Expression *item : e->items)
         elements.append(used_type(item));
     Type *tuple = types.tuple(unit.pool.list(elements));
-    Value given;
-    if (form_of(tuple) != Form::Nothing)
-        given = slot_of(tuple);
+    const Value given = slot_of(tuple);
     for (uint32_t i = 0; i < e->items.count; i++) {
         const FieldLayout &field = program.layout_of(tuple).variants[0][i];
-        store(field.type, b.offset(given, static_cast<int64_t>(field.offset)),
-              evaluate(e->items[i]));
+        const Value to = b.offset(given, static_cast<int64_t>(field.offset));
+        store(field.type, to, evaluate(e->items[i]));
+        hold(*e, field.type, to);
     }
+    consume(first);
     std::array<Value, 2> arguments = {at.address, {}};
     if (t->is(Type::Kind::Object))
         arguments[0] = reference_to(at, {});
-    if (e->calls_by == Use::Move)
+    else if (moved.id) {
+        arguments[0] = moved;
+    } else if (e->calls_by == Use::Move) {
         arguments[0] = load(t, at.address);
-    if (given.id)
-        arguments[1] = load(tuple, given);
+        if (program.needs_drop(t) && !can_move(*e->left))
+            refuse_move(e->left->at);
+        if (program.needs_drop(t) && !e->peeled)
+            move_out(e->left);
+    }
+    arguments[1] = load(tuple, given);
     const std::array<Type *, 2> of = {t, tuple};
     Type *called =
         types.definition(trait->functions[0], unit.pool.list(of.data(), 2));
@@ -165,12 +219,12 @@ Value FunctionLowering::call_callable(Expression *e, Value into)
     return call_function(called, arguments.data(), into);
 }
 
-/* the variables it captures, or where they are */
+/* the places it captures, or where they are */
 Value FunctionLowering::evaluate_closure(Expression *e, Value into)
 {
     Type *t = e->type;
     crate.closure_symbol(t);
-    if (form_of(t) == Form::Nothing)
+    if (t->closure->captures.empty())
         return {};
     if (!into.id)
         into = slot_of(t);
@@ -180,13 +234,111 @@ Value FunctionLowering::evaluate_closure(Expression *e, Value into)
         const Capture &capture = c.captures[i];
         Value at =
             b.offset(into, static_cast<int64_t>(layout.variants[0][i].offset));
-        Value from = local_slot(capture.local);
+        const Reached from = reach_captured(capture);
         if (capture.is_reference)
-            store_scalar(Scalar::Ptr, at, from);
+            store(capture.type, at, reference_to(from, {}));
         else
-            store(capture.type, at, load(capture.type, from));
+            store(capture.type, at, load(capture.type, from.address));
+        if (!capture.is_reference && program.needs_drop(capture.type))
+            moved_from(owned_capture(capture, false));
     }
     return into;
+}
+
+const Capture *FunctionLowering::capture_of(const Local *local,
+                                            const PlaceStep *steps,
+                                            size_t count, uint32_t &used) const
+{
+    if (!captured)
+        return nullptr;
+    for (const Capture &c : *captured) {
+        used = 0;
+        while (c.local == local && used < c.steps.count && used < count &&
+               c.steps[used].leads_as(steps[used]))
+            used++;
+        if (c.local == local && used == c.steps.count)
+            return &c;
+    }
+    return nullptr;
+}
+
+Local *FunctionLowering::held_place(const Expression &e, uint32_t peeled)
+{
+    if (!captured)
+        return nullptr;
+    OwnedArray<PlaceStep> steps;
+    const Local *local = place_of(program, e, peeled, steps);
+    uint32_t used = 0;
+    if (!local || steps.empty())
+        return nullptr;
+    const Capture *c = capture_of(local, steps.data(), steps.size(), used);
+    if (!c || used != steps.size())
+        return nullptr;
+    return c->held;
+}
+
+Value FunctionLowering::held_reference(const Expression &e, uint32_t peeled)
+{
+    if (const Local *held = held_place(e, peeled))
+        return reference_to(held_at(*held), {});
+    return {};
+}
+
+Reached FunctionLowering::reach_captured(const Capture &c)
+{
+    uint32_t at = 0;
+    Type *t = c.local->type;
+    Reached place;
+    if (const Capture *own =
+            capture_of(c.local, c.steps.items, c.steps.count, at)) {
+        t = own->held->type;
+        place = held_at(*own->held);
+    } else {
+        at = 0;
+        place.address = local_slot(c.local);
+    }
+    for (; at < c.steps.count; at++) {
+        const PlaceStep &step = c.steps[at];
+        Type *to = nullptr;
+        if (!step.is_dereference) {
+            to = program.layout_of(t).variants[0][step.field].type;
+            place = field_of(t, place, step.field);
+        } else {
+            Value v;
+            if (program.is_box(*t)) {
+                to = t->arguments[0];
+                v = box_pointer(t, place.address);
+            } else {
+                to = t->element;
+                v = load(t, place.address);
+            }
+            place = {.address = v};
+            if (program.unsized_tail(to))
+                place = open_fat(v);
+        }
+        t = to;
+    }
+    return place;
+}
+
+Owned *FunctionLowering::owned_capture(const Capture &c, bool make)
+{
+    uint32_t at = 0;
+    Owned *place = nullptr;
+    if (const Capture *own =
+            capture_of(c.local, c.steps.items, c.steps.count, at)) {
+        place = owned_local(own->held, make);
+    } else {
+        at = 0;
+        place = owned_local(c.local, make);
+    }
+    for (; place && at < c.steps.count; at++) {
+        if (make)
+            place = make_part(*place, Owned::Kind::Field, 0, c.steps[at].field);
+        else
+            place = find_part(*place, Owned::Kind::Field, 0, c.steps[at].field);
+    }
+    return place;
 }
 
 Value FunctionLowering::evaluate_call(Expression *e, Value into)
@@ -203,22 +355,31 @@ Value FunctionLowering::evaluate_call(Expression *e, Value into)
             return call_callable(e, into);
     }
     OwnedArray<Value> arguments;
+    OwnedArray<Expression *> unnamed;
     if (!e->callee) {
+        const size_t first = scheduled.size();
         Value callee = evaluate(e->left);
-        for (Expression *item : e->items)
-            arguments.append(evaluate(item));
         Type *t = used_type(e->left);
+        const uint32_t named = std::min(e->items.count, t->arguments.count);
+        evaluate_arguments(*e, {.items = e->items.items, .count = named},
+                           arguments);
+        consume(first);
+        for (uint32_t i = named; i < e->items.count; i++)
+            unnamed.append(e->items[i]);
+        const OwnedArray<Expression *> *rest = nullptr;
+        if (t->convention.is_variadic)
+            rest = &unnamed;
         return call(callee, t->arguments, t->element, arguments.data(), into,
-                    nullptr);
+                    rest);
     }
     const Function &f = *e->callee->function;
-    OwnedArray<Expression *> unnamed;
-    for (uint32_t i = 0; i < e->items.count; i++) {
-        if (i < f.parameters.count)
-            arguments.append(evaluate(e->items[i]));
-        else
-            unnamed.append(e->items[i]);
-    }
+    const size_t first = scheduled.size();
+    const uint32_t named = std::min(e->items.count, f.parameters.count);
+    evaluate_arguments(*e, {.items = e->items.items, .count = named},
+                       arguments);
+    consume(first);
+    for (uint32_t i = named; i < e->items.count; i++)
+        unnamed.append(e->items[i]);
     if (!f.is_variadic)
         return call_function(e->callee, arguments.data(), into);
     SignatureTypes signature = program.lowered_signature(e->callee);
@@ -230,7 +391,11 @@ Value FunctionLowering::evaluate_call(Expression *e, Value into)
 Value FunctionLowering::evaluate_method_call(Expression *e, Value into)
 {
     OwnedArray<Value> arguments;
-    if (e->borrows && !e->peeled) {
+    const size_t first = scheduled.size();
+    if (!e->borrows && !e->peeled) {
+        arguments.append(evaluate(e->left));
+        hold(*e, used_type(e->left), arguments[0]);
+    } else if (e->borrows && !e->peeled) {
         Value receiver = borrow(e->left, e->borrows_mutable, {});
         if (e->unsizes)
             receiver = make_fat(receiver,
@@ -244,13 +409,12 @@ Value FunctionLowering::evaluate_method_call(Expression *e, Value into)
         else
             at = reach_through(e->left, e->peeled, t);
         if (e->borrows) {
-            if (!e->unsizes && !t->is_unsized())
+            if (!e->unsizes && !program.unsized_tail(t))
                 at.length = {};
             arguments.append(reference_to(at, {}));
         } else {
             if (program.needs_drop(t))
-                unit.unsupported(e->left->at,
-                                 "moving a value that has a destructor");
+                refuse_move(e->left->at);
             Value v = load(t, at.address);
             if (form_of(t) == Form::Memory) {
                 Value copied = slot_of(t);
@@ -260,8 +424,8 @@ Value FunctionLowering::evaluate_method_call(Expression *e, Value into)
             arguments.append(v);
         }
     }
-    for (Expression *item : e->items)
-        arguments.append(evaluate(item));
+    evaluate_arguments(*e, e->items, arguments);
+    consume(first);
     return call_function(e->callee, arguments.data(), into);
 }
 
@@ -333,6 +497,20 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
         return overflowing(Binary::Sub, definition, arguments, into);
     case Intrinsic::MultiplyOverflows:
         return overflowing(Binary::Mul, definition, arguments, into);
+    case Intrinsic::AtomicLoad:
+    case Intrinsic::AtomicStore:
+    case Intrinsic::AtomicExchange:
+    case Intrinsic::AtomicCompareExchange:
+    case Intrinsic::AtomicAdd:
+    case Intrinsic::AtomicSubtract:
+    case Intrinsic::AtomicAnd:
+    case Intrinsic::AtomicOr:
+    case Intrinsic::AtomicXor:
+    case Intrinsic::AtomicNand:
+    case Intrinsic::AtomicLesser:
+    case Intrinsic::AtomicGreater:
+    case Intrinsic::AtomicFence:
+        return atomic(definition, arguments, into);
     case Intrinsic::Divide:
         return integer_arithmetic(Binary::Div, t, arguments[0], arguments[1],
                                   nullptr);
@@ -413,30 +591,23 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
         return format_parts(t, arguments[0], arguments[1], into);
     case Intrinsic::SizeOfValue:
     case Intrinsic::AlignOfValue: {
-        const bool wants_size =
-            definition->function->intrinsic == Intrinsic::SizeOfValue;
-        if (t->is(Type::Kind::Slice)) {
-            const Layout &element = program.layout_of(t->element);
-            if (!wants_size)
-                return size_constant(element.align);
-            return b.binary(Binary::Mul, open_fat(arguments[0]).length,
-                            size_constant(element.size), false, false);
-        }
-        if (t->is(Type::Kind::Object))
-            return table_part(Scalar::U64, arguments[0],
-                              2 - static_cast<uint32_t>(wants_size));
-        if (t->is(Type::Kind::Str) && wants_size)
-            return open_fat(arguments[0]).length;
-        if (wants_size)
-            return size_constant(layout.size);
-        return size_constant(std::max(layout.align, 1u));
+        Value length;
+        if (program.unsized_tail(t))
+            length = open_fat(arguments[0]).length;
+        const Extent extent = extent_of(t, length);
+        if (definition->function->intrinsic == Intrinsic::SizeOfValue)
+            return extent.size;
+        return extent.align;
     }
     case Intrinsic::DropInPlace:
-        drop_at(t, arguments[0], definition->function->at);
+        drop_at(t, arguments[0]);
         return {};
     case Intrinsic::NeedsDrop:
         return b.integer(vir::Type::I32,
                          static_cast<int64_t>(program.needs_drop(t)));
+    case Intrinsic::TypeNumber:
+        return b.integer(vir::Type::I64,
+                         std::bit_cast<int64_t>(type_number(program, t)));
     case Intrinsic::Distance:
         return b.binary(Binary::Div, b.difference(arguments[0], arguments[1]),
                         size_constant(std::max<uint64_t>(layout.size, 1)), true,

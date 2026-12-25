@@ -1143,6 +1143,9 @@ class Context : public Diagnostics
     /* [dcl.array]/7 ([basic.link]/11): a later declaration's array bound
        completes the variable's type, an array of unknown bound before */
     void complete_variable_type(Variable variable, Type completed);
+    /* [temp.expl.spec]/7: a static data member that an explicit
+       specialization declares has nothing of the template's definition */
+    void forget_definition(Variable variable);
     /* [dcl.constinit]/1: by a declaration after its first */
     void declared_constinit(Variable variable);
     /* [namespace.def]: a new namespace, a member of the current scope, and
@@ -1719,6 +1722,11 @@ class Context : public Diagnostics
         bool constexpr_ = false;
         /* its lambda-declarator has mutable */
         bool mutable_ = false;
+        /* the noexcept-specifier of a lambda-declarator without parameters is
+           being analysed: [impl.clang] what it captures by copy is const in
+           decltype((x)) alone (parenthesized_decltype), any other operand
+           names the variable */
+        bool in_specifiers = false;
         /* [expr.prim.lambda.capture]/7.3: the depth of the parameters of
            the outermost generic lambda it is, or is in (none: of none) */
         Optional<uint32_t> generic_depth;
@@ -1744,6 +1752,7 @@ class Context : public Diagnostics
        is being analysed, past its parameters: its captures are named there as
        in the body */
     Optional<LambdaBody &> lambda_declarator;
+    bool parenthesized_decltype = false;
     /* [temp.variadic]/5: the closure type of the innermost lambda-expression
        being analysed, past its captures */
     Optional<Class> lambda_closure;

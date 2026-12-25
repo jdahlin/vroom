@@ -75,6 +75,19 @@ bool CrateLowering::copy_constant(Symbol constant, StaticData &out, uint64_t at)
     return true;
 }
 
+/* a constant's value is evaluated, whatever it is in */
+bool CrateLowering::write_evaluated(Expression &value, Type *t, uint64_t at,
+                                    StaticData &out)
+{
+    const bool is_run = out.is_run, may_fail = out.may_fail;
+    out.is_run = true;
+    out.may_fail = false;
+    bool is_written = write_static(value, t, at, out);
+    out.is_run = is_run;
+    out.may_fail = may_fail;
+    return is_written;
+}
+
 /* e names a constant, or not one with a value */
 bool CrateLowering::write_constant(Expression &e, Type *t, uint64_t at,
                                    StaticData &out)
@@ -91,13 +104,7 @@ bool CrateLowering::write_constant(Expression &e, Type *t, uint64_t at,
     }
     if (!c || c->is_static || !open(*c))
         return false;
-    /* (a constant is evaluated, whatever it is in) */
-    const bool is_run = out.is_run, may_fail = out.may_fail;
-    out.is_run = true;
-    out.may_fail = false;
-    bool is_written = write_static(*c->value, t, at, out);
-    out.is_run = is_run;
-    out.may_fail = may_fail;
+    bool is_written = write_evaluated(*c->value, t, at, out);
     c->is_lowering = false;
     return is_written;
 }
@@ -241,6 +248,8 @@ bool CrateLowering::write_static_value(Expression &e, Type *t, uint64_t at,
             number->kind != Expression::Kind::Float)
             return false;
         double value = number->floating;
+        if (t->bits == 32)
+            value = double{number->single};
         if (number != &e)
             value = -value;
         bits = std::bit_cast<uint64_t>(value);
@@ -274,11 +283,13 @@ bool CrateLowering::write_static_value(Expression &e, Type *t, uint64_t at,
         if (e.is_known && t->is(Type::Kind::Float)) {
             bits = std::bit_cast<uint64_t>(e.floating);
             if (t->bits == 32)
-                bits = std::bit_cast<uint32_t>(static_cast<float>(e.floating));
+                bits = std::bit_cast<uint32_t>(e.single);
             write_bytes(out, at, bits, size);
             return true;
         }
         return write_constant(e, t, at, out);
+    case Expression::Kind::Constant:
+        return copy_constant(block_symbol(e), out, at);
     case Expression::Kind::Call:
         if (!e.variant)
             return false;
@@ -329,10 +340,192 @@ bool CrateLowering::is_place(const Expression &e)
     }
 }
 
+/* whether a t may have such a part, and whether t is one itself */
+bool CrateLowering::type_has(Type *t, Part part)
+{
+    if (part == Part::Cell)
+        return program.has_cell(t);
+    return program.needs_drop(t);
+}
+
+bool CrateLowering::type_is(Type *t, Part part)
+{
+    if (part == Part::Cell)
+        return program.is_lang(*t, "unsafe_cell");
+    return program.has_destructor(t);
+}
+
+/* whether the t at `at` of a constant's data has such a part: None of an
+   Option<D> has no destructor to run */
+bool CrateLowering::data_has(Type *t, uint64_t at, const cc::RawData &data,
+                             Part part)
+{
+    if (!type_has(t, part))
+        return false;
+    if (type_is(t, part))
+        return true;
+    const Layout &layout = program.layout_of(t);
+    bool found = false;
+    if (t->is(Type::Kind::Array)) {
+        const uint64_t stride = program.layout_of(t->element).size;
+        for (uint64_t i = 0; i < t->length && !found; i++)
+            found = data_has(t->element, at + i * stride, data, part);
+        return found;
+    }
+    const bool has_fields = t->is(Type::Kind::Tuple) ||
+                            t->is(Type::Kind::Closure) ||
+                            (t->is(Type::Kind::Adt) && !t->adt->is_union);
+    if (!has_fields)
+        return true;
+    uint32_t variant = 0;
+    if (t->is(Type::Kind::Adt) && t->adt->is_enum) {
+        const uint32_t count = t->adt->variants.count;
+        /* (one without bytes has one variant or none) */
+        if (layout.size)
+            variant = variant_in(t, at, data);
+        if (variant >= count)
+            return true;
+    }
+    for (const FieldLayout &f : layout.variants[variant])
+        found = found || data_has(f.type, at + f.offset, data, part);
+    return found;
+}
+
+/* the data of a const { }, which is evaluated once in each instance of the
+   function it is in */
+Symbol CrateLowering::block_symbol(Expression &e)
+{
+    if (!e.is_evaluated || e.evaluated_for != instance) {
+        e.evaluated = evaluated(*e.left, e.type);
+        e.evaluated_for = instance;
+        e.is_evaluated = true;
+    }
+    return e.evaluated;
+}
+
+/* the data of the constant that e names or is; 0: it is none, or one that has
+   no bytes or no value */
+Symbol CrateLowering::symbol_named(Expression &e)
+{
+    if (e.kind == Expression::Kind::Constant)
+        return block_symbol(e);
+    if (e.kind != Expression::Kind::Path || !e.constant ||
+        e.constant->is_static)
+        return 0;
+    if (!e.callee)
+        return constant_symbol(*e.constant);
+    Type *own = program.implementation_of(e.callee);
+    if (!own)
+        return 0;
+    return associated_symbol(own, e.type);
+}
+
+/* where e's value is among the data of the constant that it is, or is a part
+   of; false: it is of none, or that has no known value */
+bool CrateLowering::known_data(Expression &e, cc::RawData &data, uint64_t &at)
+{
+    if (e.kind == Expression::Kind::Path ||
+        e.kind == Expression::Kind::Constant) {
+        const Symbol symbol = symbol_named(e);
+        at = 0;
+        if (!symbol)
+            return !program.layout_of(e.type).size;
+        return object.data(symbol, data);
+    }
+    if ((e.kind != Expression::Kind::Field &&
+         e.kind != Expression::Kind::Index) ||
+        e.peeled || e.callee || !known_data(*e.left, data, at))
+        return false;
+    Type *whole = TypeTable::known(e.left->type);
+    if (e.kind == Expression::Kind::Field) {
+        at += program.layout_of(whole).variants[0][e.field].offset;
+        return true;
+    }
+    Bits index = 0;
+    if (!whole->is(Type::Kind::Array) ||
+        program.evaluate(*e.right, program.types.usize, {}, index) !=
+            Evaluation::Done ||
+        index >= whole->length)
+        return false;
+    at += static_cast<uint64_t>(index) * program.layout_of(e.type).size;
+    return true;
+}
+
+/* whether what a struct expression takes from its base has such a part */
+bool CrateLowering::base_has(Expression &e, Part part)
+{
+    cc::RawData data{};
+    uint64_t at = 0;
+    if (!known_data(*e.left, data, at))
+        return value_has(*e.left, part);
+    const List<FieldLayout> &fields = program.layout_of(e.type).variants[0];
+    bool found = false;
+    for (uint32_t i = 0; i < fields.count; i++) {
+        bool is_given = false;
+        for (const FieldValue &f : e.fields)
+            is_given = is_given || f.name == e.variant->fields[i].name;
+        found = found ||
+                (!is_given &&
+                 data_has(fields[i].type, at + fields[i].offset, data, part));
+    }
+    return found;
+}
+
+/* whether e's value has such a part, for all that is known */
+bool CrateLowering::value_has(Expression &e, Part part)
+{
+    Type *t = e.type;
+    if (!type_has(t, part) || (t->is(Type::Kind::Array) && !t->length))
+        return false;
+    if (type_is(t, part) || (t->is(Type::Kind::Adt) && t->adt->is_union))
+        return true;
+    bool found = false;
+    cc::RawData data{};
+    uint64_t at = 0;
+    switch (e.kind) {
+    case Expression::Kind::Path:
+        if (!e.constant)
+            return !e.variant;
+        return !known_data(e, data, at) || data_has(t, at, data, part);
+    case Expression::Kind::Constant:
+        return value_has(*e.left, part) &&
+               (!known_data(e, data, at) || data_has(t, at, data, part));
+    case Expression::Kind::Field:
+    case Expression::Kind::Index:
+        return !known_data(e, data, at) || data_has(t, at, data, part);
+    case Expression::Kind::Repeat:
+        return value_has(*e.left, part);
+    case Expression::Kind::Struct:
+        for (const FieldValue &f : e.fields)
+            found = found || value_has(*f.value, part);
+        return found || (e.left && base_has(e, part));
+    case Expression::Kind::Block:
+        return !e.block->statements.empty() || !e.block->tail ||
+               value_has(*e.block->tail, part);
+    case Expression::Kind::Call:
+        found = !e.variant;
+        break;
+    case Expression::Kind::Tuple:
+    case Expression::Kind::Array:
+        break;
+    default:
+        return true;
+    }
+    for (Expression *item : e.items)
+        found = found || value_has(*item, part);
+    return found;
+}
+
+/* whether one e in memory does for all: none is dropped or changed */
+bool CrateLowering::is_shareable(Expression &e)
+{
+    return !value_has(e, Part::Destructor) && !value_has(e, Part::Cell);
+}
+
 /* whether &e lives as long as the program in any function
    (reference.destructors.scope.const-promotion): nothing in it is called, may
-   panic or is a variable */
-static bool is_promotable(const Expression &e)
+   panic or is a variable, and no destructor runs behind it */
+bool CrateLowering::is_promotable(Expression &e)
 {
     if (e.adjustment != Adjustment::None &&
         e.adjustment != Adjustment::Unsize &&
@@ -346,20 +539,22 @@ static bool is_promotable(const Expression &e)
     case Expression::Kind::Character:
     case Expression::Kind::String:
     case Expression::Kind::ByteString:
+    case Expression::Kind::Constant:
         return true;
     case Expression::Kind::Path:
         return !e.local && !(e.constant && e.constant->is_static);
     case Expression::Kind::Borrow:
-        return !e.is_mutable && is_promotable(*e.left);
+        return !e.is_mutable && is_promotable(*e.left) && is_shareable(*e.left);
     case Expression::Kind::Negate:
     case Expression::Kind::Not:
     case Expression::Kind::Cast:
         return !e.callee && is_promotable(*e.left);
     case Expression::Kind::Field:
-        return !e.peeled && is_promotable(*e.left);
+        return !e.peeled && is_promotable(*e.left) &&
+               !value_has(*e.left, Part::Destructor);
     case Expression::Kind::Index:
         return !e.peeled && !e.callee && is_promotable(*e.left) &&
-               is_promotable(*e.right);
+               is_promotable(*e.right) && !value_has(*e.left, Part::Destructor);
     case Expression::Kind::Closure:
         return e.type->closure->captures.empty();
     case Expression::Kind::Binary:
@@ -369,7 +564,10 @@ static bool is_promotable(const Expression &e)
     case Expression::Kind::Struct:
         for (const FieldValue &f : e.fields)
             are_parts = are_parts && is_promotable(*f.value);
-        return are_parts && !e.left;
+        /* (the fields taken from a base leave the others to be dropped) */
+        return are_parts &&
+               (!e.left || (is_promotable(*e.left) &&
+                            !value_has(*e.left, Part::Destructor)));
     case Expression::Kind::Call:
         are_parts =
             e.variant || (e.callee && e.callee->function->is_promotable);
@@ -380,7 +578,7 @@ static bool is_promotable(const Expression &e)
     default:
         return false;
     }
-    for (const Expression *item : e.items)
+    for (Expression *item : e.items)
         are_parts = are_parts && is_promotable(*item);
     return are_parts;
 }
@@ -397,9 +595,9 @@ Symbol CrateLowering::constant_data(const StaticData &data, uint32_t align)
 Symbol CrateLowering::promoted(Expression &e, Type *t, bool is_run)
 {
     const Layout &layout = program.layout_of(t);
-    /* (what has no bytes needs no memory; a value whose destructor runs is
-       not a constant, except in one) */
-    if (!layout.size || (!is_run && program.needs_drop(t)))
+    /* (what has no bytes needs no memory; one that is dropped or
+       changed is not a constant, except in one) */
+    if (!layout.size || (!is_run && !is_shareable(e)))
         return 0;
     StaticData data;
     data.is_run = is_run || is_promotable(e);
@@ -410,25 +608,30 @@ Symbol CrateLowering::promoted(Expression &e, Type *t, bool is_run)
     return constant_data(data, layout.align);
 }
 
+/* e's value as a t, which must be known now; 0 as constant_symbol() */
+Symbol CrateLowering::evaluated(Expression &e, Type *t)
+{
+    const Layout &layout = program.layout_of(t);
+    StaticData data;
+    data.is_run = true;
+    resize_to_zeros(data, layout.size);
+    const uint32_t errors = program.unit.errors;
+    if (!write_static(e, t, 0, data) && program.unit.errors == errors)
+        program.unit.unsupported(e.at, "this expression as a constant's value");
+    if (!layout.size)
+        return 0;
+    return constant_data(data, layout.align);
+}
+
 /* the value of c, whose uses are copies of it; 0: it has no bytes, or it is
    none, which is reported */
 Symbol CrateLowering::constant_symbol(Constant &c)
 {
     if (c.is_written || !open(c))
         return c.symbol;
-    const Layout &layout = program.layout_of(c.type);
-    StaticData data;
-    data.is_run = true;
-    resize_to_zeros(data, layout.size);
-    const uint32_t errors = program.unit.errors;
-    if (!write_static(*c.value, c.type, 0, data) &&
-        program.unit.errors == errors)
-        program.unit.unsupported(c.value->at,
-                                 "this expression as a constant's value");
+    c.symbol = evaluated(*c.value, c.type);
     c.is_lowering = false;
     c.is_written = true;
-    if (layout.size)
-        c.symbol = constant_data(data, layout.align);
     return c.symbol;
 }
 
@@ -536,12 +739,10 @@ Symbol CrateLowering::static_symbol(Constant &c)
 {
     if (c.symbol)
         return c.symbol;
-    const Unit &unit = program.unit;
     const Layout &layout = program.layout_of(program.constant_type(c));
     OwnedArray<char> name;
-    if (c.keeps_name)
-        for (int i = 0; i < unit.length_of(c.name); i++)
-            name.append(unit.text_of(c.name)[i]);
+    if (c.link_name)
+        program.types.write(name, c.link_name);
     else
         mangle_static(program, c, name);
     if (c.is_external) {
@@ -553,9 +754,9 @@ Symbol CrateLowering::static_symbol(Constant &c)
     data.is_run = true;
     resize_to_zeros(data, std::max<uint64_t>(layout.size, 1));
     /* (its value may have its own address, but not read it) */
-    c.symbol = object.begin_data(name, data.bytes.size(), layout.align,
-                                 c.visibility.is_public() || c.keeps_name,
-                                 is_constant);
+    c.symbol =
+        object.begin_data(name, data.bytes.size(), layout.align,
+                          c.visibility.is_public() || c.link_name, is_constant);
     open_statics.append(&c);
     if (!ready(c) || !write_static(*c.value, c.type, 0, data))
         program.unit.unsupported(c.value->at,

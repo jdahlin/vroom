@@ -141,10 +141,12 @@ Function LambdaRules::conversion(Class of, Function call)
     return made;
 }
 
+/* (a template's own closure type is converted where it is instantiated, any
+   other in a template too) */
 Checked LambdaRules::declare_conversion(Class of)
 {
     Closure closure = *of.closure();
-    if (closure.has_lambda_capture() || context.in_template() ||
+    if (closure.has_lambda_capture() || Declaration(of).is_pattern() ||
         !closure.call_operator())
         return done;
     /* (P0847R7: none of an explicit object parameter's) */
@@ -169,7 +171,7 @@ Analysed<Optional<Function>>
 LambdaRules::conversion_candidate(Location at, Class of, Type to)
 {
     Closure closure = *of.closure();
-    if (closure.has_lambda_capture() || context.in_template() ||
+    if (closure.has_lambda_capture() || Declaration(of).is_pattern() ||
         !closure.call_operator())
         return Optional<Function>();
     auto generic = closure.call_operator()->as_template();

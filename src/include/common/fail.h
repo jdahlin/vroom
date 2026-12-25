@@ -20,6 +20,15 @@
  *   VCHECK(condition)    VBUG("check failed: condition") when it is false, in
  *                        every build
  *
+ *   job_try(fn, arg)     fn(arg) with an exit of its own: false when the job
+ *                        failed in it (the message is written, the mutexes it
+ *                        took are given back: port/sync.h), and the caller
+ *                        puts its own state right before job_leave(), which goes
+ *                        on out through the job's exit.  Without a job it is
+ *                        fn(arg): a failure ends the process.
+ *   JobContext           the thread-locals below as one value, for a thread that
+ *                        does a part of another's job (port/task.cpp)
+ *
  * Nothing in the library calls abort(), and only fail.cpp exit(), or prints an error.
  * A scope that holds a scoped resource (common/scoped-cleanup.h) must not call anything that
  * can vjob_fail (scoped-cleanup.h).
@@ -44,6 +53,18 @@ extern thread_local bool
 inline constexpr int internal_error_status = 70;
 /* the status a job that was left through job_jb ends with, and the flag cleared */
 int job_failure_status();
+
+struct JobContext {
+    jmp_buf *exit;
+    int fail_fd;
+    const char *name;
+};
+JobContext job_context_get();
+void job_context_set(const JobContext &context);
+
+using JobPart = void(void *arg);
+bool job_try(JobPart *part, void *arg);
+VNORETURN VCOLD void job_leave();
 
 VNORETURN VCOLD void job_fail(const char *message);
 VNORETURN VCOLD void job_fail_errno(const char *what);

@@ -296,6 +296,9 @@ Analysed<Type> DeclarationRules::deduced_list_type(Location at, Expression list)
                                   "found; include <initializer_list>");
     ScratchFrame<TemplateArgument> arguments(context.scratch);
     arguments.append(TemplateArgument::of_type(*element));
+    /* [temp.dep.type]/1: of objects of the current instantiation */
+    if (context.is_dependent(arguments[0]))
+        return context.dependent_type();
     TemplateRules templates(context);
     for (uint32_t rest = 1; rest < of->parameter_count(); rest++) {
         auto given = templates.default_argument(*of, rest, arguments.span());

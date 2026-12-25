@@ -377,7 +377,18 @@ Analysed<Expression> InitializationRules::list_initialize(Type destination,
         if (!deduced->as_deduced_class())
             return list_initialize(*deduced, list, copy);
     }
-    /* [impl.clang]: an _Atomic object takes no braced-init-list */
+    /* [impl.clang]: an _Atomic object takes no braced-init-list, but one of a
+       class type a list of an object of that class or one derived from it */
+    if (auto atomic = destination.as_atomic();
+        atomic && atomic->value().as_class() && list.argument_count() == 1) {
+        Expression object = list.argument(0);
+        if (auto c = object.type().as_class();
+            c && object.kind() != ExpressionKind::BracedList &&
+            object.kind() != ExpressionKind::Designated &&
+            (*c == *atomic->value().as_class() ||
+             c->derives_from(*atomic->value().as_class())))
+            return copy_initialize(destination, object);
+    }
     if (destination.as_atomic() && !destination.is_dependent())
         return context.ill_formed(list.where(), "ext:clang_atomic",
                                   "illegal initializer type '{}'",

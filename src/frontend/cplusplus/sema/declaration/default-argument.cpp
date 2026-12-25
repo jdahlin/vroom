@@ -58,6 +58,23 @@ void SemanticAnalysis::block_defaults_restore(sema::Scope scope)
     }
 }
 
+/* [dcl.fct.default]/4: the number of trailing parameters with a default
+   argument, which a call may leave out.  [temp.arg.explicit]/4: a function
+   parameter pack takes no argument; it does not end the defaults before it */
+uint32_t SemanticAnalysis::trailing_default_arguments(
+    const OwnedArray<ParameterMeaning> &parameters) const
+{
+    uint32_t defaults = 0;
+    for (const ParameterMeaning &p : parameters) {
+        if (type_table[p.type.unqualified()].kind == Type::Kind::PackExpansion)
+            continue;
+        defaults++;
+        if (!p.default_argument)
+            defaults = 0;
+    }
+    return defaults;
+}
+
 AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n,
                                                    sema::Declared f,
                                                    Entity::Kind kind,
@@ -215,6 +232,8 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n,
         /* [ext:clang_source_location] the call's place is the value of a
            builtin that names it */
         uint32_t site_nodes = call_site_nodes;
+        ScopedValue<uint32_t> sites_from(default_argument_site_nodes,
+                                         site_nodes);
         struct CallSiteScope {
             unsigned &depth;
             ~CallSiteScope()
@@ -227,6 +246,7 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n,
         ScopedValue<uint32_t> position(
             default_argument_from_end,
             static_cast<uint32_t>(signature(f).parameter_count() - i));
+        ScopedValue around(default_argument_lambdas, lambdas.size());
         ScopedValue<unsigned> recording(default_argument_unevaluated,
                                         unevaluated);
         ScopedValue<unsigned> recording_substitution(

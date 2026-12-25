@@ -523,6 +523,10 @@ bool Emitter::address_of(SemanticIndex index, Address &x)
             }
             return true;
         }
+        if (take_static(index)) {
+            x = {.at = static_bound(index), .align = align_of(n.type)};
+            return static_cast<bool>(x.at);
+        }
         bool extended = take_extended(index);
         if (!extended && !can_destroy_temporary(n.type))
             return refuse("a temporary with a destructor");

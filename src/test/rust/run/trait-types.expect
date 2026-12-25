@@ -1,0 +1,29 @@
+vtest-expect exit=0
+holds A
+drop A
+end
+drop A
+holds A
+drop A
+end
+drop A
+holds Double
+drop two 7
+drop one
+drop two
+end
+drop two 7
+drop one
+drop two
+drop b
+drop c
+drop e
+got d
+drop d
+drop a
+3 11 12 13
+2 false
+1 true
+0 false
+8 11
+10 21

@@ -207,7 +207,7 @@ Analysed<StatementRules::Caught> StatementRules::caught(Location at, Type type,
                                       "class",
                                       object.unqualified());
     }
-    Caught made{.type = object.unqualified(), .variable = none_value};
+    Caught made{.type = context.unqualified(object), .variable = none_value};
     /* (an unnamed object of class type is copied and destroyed too) */
     if (!name && (!c || reference || !c->is_nontrivial_for_calls()))
         return made;

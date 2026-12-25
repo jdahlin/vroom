@@ -231,7 +231,10 @@ DeclarationRules::member_enumeration_definition(EnumSpecifier written)
     if (!region)
         return region.failure();
     Scope members = region->members();
-    if (heads_written(members) > members.template_levels())
+    uint32_t levels = 0;
+    for (auto outer = heads; outer; outer = outer->outer)
+        levels++;
+    if (levels > TemplateRules::heads_around(members))
         return context.ill_formed(head.key, "temp.pre",
                                   "enumeration cannot be a template");
     if (Checked counted = template_headers(members, false, head.name); !counted)

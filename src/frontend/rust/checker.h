@@ -44,10 +44,51 @@ struct OpenLoop {
     Expression *loop = nullptr;
     Join *join = nullptr;
     OpenLoop *outer = nullptr;
+    bool is_in_condition = false; /* a while's */
 };
 
+/* what a function moves values with destructors out of (check-closures.cpp) */
+struct MovedPlaces {
+    OwnedArray<const Expression *> moved;
+    /* S { a: 1, ..base }: base's other fields */
+    OwnedArray<const Expression *> bases;
+    struct Matched {
+        const Expression *value = nullptr;
+        const Pattern *pattern = nullptr;
+    };
+    OwnedArray<Matched> matched;
+    /* a closure takes the place */
+    struct Captured {
+        const Capture *capture = nullptr;
+        Location at;
+    };
+    OwnedArray<Captured> captured;
+};
+/* those of a checked body, either one */
+void find_moves(Program &program, Expression *e, const Block *block,
+                MovedPlaces &out);
+/* the variable that e, dereferenced `peeled` times more, is a part of, and the
+   steps from there; null: it is no such place */
+Local *place_of(Program &program, const Expression &e, uint32_t peeled,
+                OwnedArray<PlaceStep> &steps);
+
 /* how a method takes its receiver */
-enum class SelfMode : uint8_t { Any, Value, Reference, MutableReference };
+/* (rustc's limit is its recursion_limit too) */
+static constexpr uint32_t most_dereferences = 128;
+
+enum class SelfMode : uint8_t {
+    Any,
+    Value,
+    Reference,
+    MutableReference,
+    Wrapped, /* Box<Self> */
+};
+
+/* p as *const _, whose _ something else may say */
+struct OpenCast {
+    Expression *value = nullptr;
+    Type *to = nullptr;
+};
 
 class Checker
 {
@@ -99,6 +140,7 @@ class Checker
     void erase();
     /* t as far as it is known, settled if it is not */
     Type *settled(Type *t);
+    Type *required(Type *t);
     void check_parts(Type *of, const Trait &trait);
     void mismatch(Location at, Type *expected, Type *found);
     void require_unsafe(Location at, const char *what);
@@ -110,8 +152,10 @@ class Checker
     void demand(Expression *e, Type *to);
     /* e, checked, coerced to `to`; false: there is no such coercion */
     bool coerce(Expression *e, Type *to);
+    bool unsizes(Expression *e, Type *from, Type *to, Type *whole);
     bool coerce_to_object(Expression *e, Type *from, Type *to, Type *whole);
     bool coerce_reference(Expression *e, Type *from, Type *to);
+    bool coerce_struct(Expression *e, Type *from, Type *to);
     void adjust(Expression *e, Adjustment how, Type *to);
     Type *check_kind(Expression *e, Type *expected);
     Type *check_integer(Expression *e, Type *expected);
@@ -123,15 +167,19 @@ class Checker
     bool check_right_operand(Expression *e, const Trait &t, Type *left);
     void check_coherence(Impl &i);
     /* t is known at last: a place or a result of it has a size */
-    void require_size(Location at, Type *t);
+    bool require_size(Location at, Type *t);
+    bool require_parts(Location at, Type *t);
     void read_operand(Expression *e);
-    Type *check_cast(Expression *e);
+    Type *check_cast(Expression *e, Type *wanted);
+    void coerce_cast(Expression *value, Type *to);
+    bool settle_casts();
     bool has_field(const Type &t, const Expression &e) const;
     Type *check_field(Expression *e);
     Type *check_index(Expression *e);
     Type *check_range(Expression *e, Type *expected);
     Type *check_tuple(Expression *e, Type *expected);
     Type *check_array(Expression *e, Type *expected);
+    Type *check_constant_block(Expression *e, Type *expected);
     Type *check_struct(Expression *e, Type *expected);
     Type *check_try(Expression *e);
     void convert_error(Expression *e, Type *error, Type *to);
@@ -167,6 +215,8 @@ class Checker
     void make_constructor(Expression *e);
     Type *use_variant(Expression *e, Variant *v, Type *of);
     Type *instance_of(Function *f, List<Type *> outer, const PathSegment &s);
+    bool has_open_closure(Type *t);
+    bool is_open(Type *definition);
     Type *instance(Type *definition);
     Type *check_trait_item(Expression *e, const TraitRef &from);
     Type *use_constant(Expression *e, Type *definition);
@@ -176,17 +226,24 @@ class Checker
     Type *find_associated(Type *of, const PathSegment &s, SelfMode mode);
     Type *check_call(Expression *e, Type *expected);
     Type *check_variant_call(Expression *e, Type *expected);
-    Type *check_method_call(Expression *e);
+    Type *call_through(Expression *e, uint32_t count, Type *t);
+    Type *check_method_call(Expression *e, Type *expected);
+    List<Type *> expected_parameters(const SignatureTypes &signature,
+                                     Type *expected);
+    void check_argument(Expression *e, Type *parameter, Type *hint);
     void no_method(const Expression *e, const char *type);
+    Type *find_wrapped(Type *t, const PathSegment &s, bool of_trait);
     Type *find_method(Expression *e, Type *receiver);
     void check_arguments(Expression *e, List<Type *> parameters, uint32_t first,
-                         bool is_variadic);
+                         bool is_variadic, List<Type *> hints = {});
 
     /* ---- closures (check-closures.cpp) ---- */
     Type *closure_type(Expression *e);
     bool expects_call(const List<Path *> &bounds, Type *of,
                       const Environment &in, SignatureTypes &out);
     bool expected_call(Type *expected, SignatureTypes &out);
+    bool expects_argument(const Environment &in, Type *expected,
+                          SignatureTypes &out);
     Type *check_closure(Expression *e, Type *expected);
     void settle_results();
     void find_captures();
@@ -227,10 +284,14 @@ class Checker
     const Constant *checked_constant = nullptr;
     /* it is evaluated at compile time: it calls only const functions */
     bool is_constant = false;
+    /* how many of `scope` a `const { }` is inside, and may not use */
+    size_t outside_constant = 0;
     /* the closure whose body is being checked, or null */
     Type *closure = nullptr;
     OwnedArray<Type *> closures;
     OwnedArray<Hidden> hidden;
+    /* the structs and variants whose fields are being checked */
+    OwnedArray<Type *> open_values;
     /* an associated type that is not what was taken for it */
     struct Contradiction {
         Type *expected = nullptr, *found = nullptr;
@@ -243,6 +304,7 @@ class Checker
     OwnedArray<Expression *> expressions;
     /* instances whose arguments are not all known yet */
     OwnedArray<Type *> open_instances;
+    OwnedArray<OpenCast> open_casts;
     OwnedArray<Pattern *> patterns;
     OwnedArray<Local *> locals;
     /* a let's, parameter's or for's: they must match every value */

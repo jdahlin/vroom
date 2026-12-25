@@ -147,7 +147,7 @@ Checked DeclarationRules::template_headers(Scope member_of, bool templated,
             needed++;
             implicit = c;
         }
-        around = c.scope();
+        around = c.scope().outside_template_parameters();
     }
     if (specialization_heads < needed && heads && implicit)
         return context.ill_formed(at, "temp.expl.spec",
@@ -942,6 +942,13 @@ DeclarationRules::specialized_static_member(const DeclaratorMeaning &meaning,
                                   "explicit specialization of '{}' after "
                                   "instantiation",
                                   Declaration(*member));
+    /* (an initializer in the class, not of an inline member, is still the
+       specialization's: [class.static.data]/4) */
+    Variable declared = *member->instantiated_from()->as_variable();
+    bool in_class = declared.initializer() && !declared.is_inline() &&
+                    !declared.is_initialized_outside();
+    if (member->explicitly() != Explicitly::Specialized && !in_class)
+        context.forget_definition(*member);
     context.declare_inline(*member, static_cast<bool>(specifiers.inline_));
     /* (its array bound is its own, not what the template's definition
        gave the member) */

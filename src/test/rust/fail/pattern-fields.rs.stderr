@@ -1,0 +1,24 @@
+pattern-fields.rs:10:20: error: field `0` bound multiple times in the pattern [E0025]
+   10 |     let S { 0: _a, 0: _b, .. } = S(1, 2, 3);
+      |                    ^
+pattern-fields.rs:11:20: error: field `a` bound multiple times in the pattern [E0025]
+   11 |     let P { a: _c, a: _d, .. } = P { a: 1, b: 2, c: 3 };
+      |                    ^
+pattern-fields.rs:12:9: error: pattern does not mention fields `1` and `2` [E0027]
+   12 |     let S { 0: _e } = S(1, 2, 3);
+      |         ^
+pattern-fields.rs:13:9: error: pattern does not mention field `c` [E0027]
+   13 |     let P { a: _f, b: _g } = P { a: 1, b: 2, c: 3 };
+      |         ^
+pattern-fields.rs:14:13: error: `P` does not have a field named `d` [E0026]
+   14 |     let P { d: _h } = P { a: 1, b: 2, c: 3 };
+      |             ^
+pattern-fields.rs:14:9: error: pattern does not mention fields `a`, `b` and `c` [E0027]
+   14 |     let P { d: _h } = P { a: 1, b: 2, c: 3 };
+      |         ^
+pattern-fields.rs:15:27: error: `P` does not have a field named `e` [E0026]
+   15 |     let P { a: _i, b: _j, e: _k } = P { a: 1, b: 2, c: 3 };
+      |                           ^
+pattern-fields.rs:16:18: error: `S` has no field named `00` [E0560]
+   16 |     let _l = S { 00: 1 };
+      |                  ^

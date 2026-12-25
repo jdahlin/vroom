@@ -676,6 +676,9 @@ class Expression : public Handle<ExpressionIndex>
     Function allocation_function() const;
     Function deallocation_function() const;
     DeleteForm delete_form() const;
+    /* Delete: the type of the object, which the operand of a destroying
+       operator delete is converted from */
+    Type deleted_type() const;
     /* Destroy: the type its name names, and whether it is dependent */
     Type destroyed_type() const;
     bool destroys_dependent() const;
@@ -792,6 +795,12 @@ class Expression : public Handle<ExpressionIndex>
     bool is_explicit() const
     {
         return written_cast() != WrittenCast::Implicit;
+    }
+    /* a glvalue Conversion no cast wrote: an entity moved from, or the
+       result of std::move and its like, a function's */
+    bool is_moved() const
+    {
+        return conversion() == ConversionKind::Identity && !is_explicit();
     }
     WrittenCast written_cast() const;
     /* a Unary's operator (its operand is operand()) */
@@ -934,6 +943,8 @@ class Expression : public Handle<ExpressionIndex>
     bool is_array_element() const;
     /* ... of an array or a pointer */
     bool is_subscript() const;
+    /* [expr.sub]/1: ... the array one of its operands is, a glvalue */
+    Optional<Expression> subscripted_array() const;
     /* Call, MemberCall: an operator function's, written with the operator;
        of a rewritten or reversed candidate */
     bool written_as_operator() const;

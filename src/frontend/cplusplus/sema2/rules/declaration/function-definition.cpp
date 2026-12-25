@@ -222,7 +222,7 @@ Analysed<Function> DeclarationRules::function_defined(
         return checked.failure();
     /* [basic.def.odr]/1: "No translation unit shall contain more than one
        definition of any ... function" */
-    if (function->is_defined())
+    if (function->is_defined() || TemplateRules::defined_by_friend(*function))
         return context.ill_formed(meaning->id, "basic.def.odr",
                                   "redefinition of '{}'", function->name());
     if (Checked one =

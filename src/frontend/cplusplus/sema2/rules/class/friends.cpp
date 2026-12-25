@@ -795,7 +795,7 @@ Checked DeclarationRules::instantiated_friend(Substitution &substitution,
 Analysed<Function>
 DeclarationRules::friend_function(const DeclaratorMeaning &meaning,
                                   Class befriending,
-                                  const DeclSpecifiers &flags)
+                                  const DeclSpecifiers &flags, bool defines)
 {
     SyntaxElement id = meaning.id;
     if (meaning.parameters.of_object())
@@ -857,8 +857,12 @@ DeclarationRules::friend_function(const DeclaratorMeaning &meaning,
             !same)
             return same.failure();
         (void)only_friend_declaration(id, *earlier, parameters);
-        context.befriend(befriending, *earlier);
-        return *earlier;
+        /* [temp.inst]/3: a class template's definition of it defines the
+           function in each specialization, not here */
+        if (!defines || !befriending.is_pattern()) {
+            context.befriend(befriending, *earlier);
+            return *earlier;
+        }
     }
     /* [class.friend]/11: of a local class, "if there is no prior
        declaration, the program is ill-formed" */

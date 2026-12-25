@@ -315,6 +315,17 @@ void add_program(const Host &h, const Options &o, Collector &collector,
         free(source);
         return;
     }
+    /* --vflags -fno-sema2: the previous analysis runs its own programs, not
+       those written for what only sema2 takes */
+    bool previous_analysis = false;
+    for (int k = 0; k < o.vflags.n; k++)
+        previous_analysis |= !strcmp(o.vflags.v[k], "-fno-sema2");
+    for (char *f : own)
+        if (previous_analysis && !strcmp(f, "-fsema2")) {
+            collector.drop(text_format("%s: a sema2 program", name));
+            free(source);
+            return;
+        }
     const char *cxx_library = nullptr;
     if (hosted) { /* exceptions: libstdc++'s run time (the unwinder, __cxa_throw), the system's loader */
         cxx_library = cxx_library_find(h);

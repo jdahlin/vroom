@@ -1,0 +1,8 @@
+requires-known-call.cpp:5:1: error: C++ code generation does not handle an entity whose symbol is not mangled yet: function template specialization 'call<...>': the mangler does not handle a call of a known specialization in a requires-clause (clang's L _Z <encoding> E) in the name
+    5 | template <class T> constexpr bool truth() { return true; }
+      | ^
+  ...
+    9 | template <class T> int call(T *) requires(truth<int>()) { return 0; }
+      | - declared here
+requires-known-call.cpp:9:1: note: declared here
+1 error generated.

@@ -906,8 +906,9 @@ bool CEmitter::thread_access(sema::Declared e, codegen::ThreadAccess *out)
     if (!out->symbol)
         return false;
     const Entity &x = l->analysis.entity_table[e];
-    out->model = l->thread_model(x.defined || x.linkage_of_name ==
-                                                  Entity::Linkage::Internal);
+    out->model =
+        l->thread_model(!defined_elsewhere(e) ||
+                        x.linkage_of_name == Entity::Linkage::Internal);
     return true;
 }
 
@@ -1345,10 +1346,19 @@ bool CEmitter::function_definition(sema::Declared e)
 bool CEmitter::raw_object(uint32_t s, QualifiedType object,
                           SemanticIndex definition, EntityIndex variable)
 {
+    ScopedValue<Optional<sema::Declared>> owner(static_owner,
+                                                analysis.declared_of(variable));
+    ScopedValue<uint32_t> named(static_temporaries, 0u);
+    return raw_data(s, object, definition, variable);
+}
+
+/* ... the variable's object, or a temporary of its initializer */
+bool CEmitter::raw_data(uint32_t s, QualifiedType object,
+                        SemanticIndex definition, EntityIndex variable)
+{
     RawObject raw;
-    if (!constants.build(object, definition, variable, raw))
-        return false;
-    return raw_data_set(s, raw);
+    return constants.build(object, definition, variable, raw) &&
+           raw_data_set(s, raw);
 }
 
 /* the symbol s holds the object raw: its bytes and the symbols its
@@ -1390,6 +1400,10 @@ bool CEmitter::raw_data_set(uint32_t s, const RawObject &raw)
                 return false;
             sym = made.symbol;
             extra_addend = made.addend;
+        } else if (r.target.kind == RawObjectTarget::Kind::MemberTemporary) {
+            sym = member_temporary_data(r.target.literal);
+            if (!sym)
+                return false;
         } else if (r.target.kind == RawObjectTarget::Kind::VcallThunk) {
             sym =
                 vcall_thunk(analysis.function_of(r.target.entity), r.target.at);
@@ -1826,16 +1840,20 @@ bool CEmitter::translation_unit()
                     analysis.declared_of(analysis.index_of(d.entity))))
                 return false;
         } else if (x.kind == Entity::Kind::Variable) {
-            if (!variable_definition(
-                    analysis.declared_of(analysis.index_of(d.entity))))
+            EntityIndex e = analysis.index_of(d.entity);
+            if (definition_policy(e) == DefinitionPolicy::WhenUsed &&
+                !worklist.used(e)) {
+                while (waiting_places.size() <= e.index())
+                    waiting_places.append(0);
+                waiting_places[e] = i;
+                worklist.wait(e);
+                continue;
+            }
+            variable_place = i;
+            if (!variable_definition(analysis.declared_of(e)))
                 return false;
         }
     }
-    if (!(initializers.empty() && constant_initializers.empty() &&
-          constant_member_initializers.empty() &&
-          prioritized_initializers.empty()) &&
-        !dynamic_initialization())
-        return false;
     /* (after every definition, whose initializers it calls) */
     if (!thread_initialization())
         return false;
@@ -1899,10 +1917,13 @@ bool CEmitter::translation_unit()
     /* a complete object variant uses virtual tables, and so functions that
        wait for a use, which may use further variants */
     for (bool again = true; again;) {
-        if (!lower_waiting_functions() || !complete_variants())
+        if (!lower_waiting() || !complete_variants())
             return false;
         again = worklist.waiting_used();
     }
+    /* (every variable that has an initialization is defined now) */
+    if (!initializers.empty() && !dynamic_initialization())
+        return false;
     /* (not while a function that takes the handle is being built) */
     if (noop_coro_symbol &&
         !direct_function(EntityIndex(), noop_coro_symbol, TokenIndex(), 0,
@@ -1945,12 +1966,16 @@ void CEmitter::non_throwing_inference()
     }
 }
 
-/* the waiting functions a lowered definition uses, until none is left
-   that one uses; the others have no code */
-bool CEmitter::lower_waiting_functions()
+/* the waiting functions and variables a lowered definition uses, until none
+   is left that one uses; the others have no code */
+bool CEmitter::lower_waiting()
 {
     ScopedValue<bool> waiting(lowering_waiting, true);
     return worklist.drain_waiting([&](EntityIndex e) {
+        if (analysis.entity_table[e].kind == Entity::Kind::Variable) {
+            variable_place = waiting_places[e];
+            return variable_definition(analysis.declared_of(e));
+        }
         return function_definition_or_drop(analysis.declared_of(e));
     });
 }

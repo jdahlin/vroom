@@ -9,6 +9,9 @@
 
 #include <stddef.h>
 
+#include <string_view>
+#include <stdint.h>
+
 #include "frontend/c/cc.h"
 #include "frontend/pp/pp.h"
 
@@ -26,6 +29,12 @@ struct CompileOptions {
     /* --sysroot: where core's own sources are looked for; null: nowhere, the
        stand-in's are used */
     const char *sysroot = nullptr;
+    /* --edition, of the crate; the library's own have theirs */
+    uint32_t edition = 2024;
+    /* --cfg: each `name` or `name="value"`, and a NUL */
+    std::string_view configuration;
+    /* --crate-type=lib: `main` is not looked for */
+    bool is_library = false;
     bool is_msvc = false; /* cfg(target_env = "msvc") */
     int errfd = 2;
 };

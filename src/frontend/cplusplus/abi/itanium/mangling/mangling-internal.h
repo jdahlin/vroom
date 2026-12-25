@@ -552,7 +552,9 @@ class ItaniumMangler
     bool type_of_written(QualifiedType t, EntityIndex member_class);
     bool typename_of_written(QualifiedType t, SyntaxRef n);
     bool typename_head_of_written(SyntaxElement head);
-    bool make_integer_seq_of_written(QualifiedType t);
+    void builtin_template_name(const char *spelled, EntityIndex scope);
+    bool builtin_template_value(const SemanticAnalysis::WrittenBinding &value);
+    bool builtin_template_id(QualifiedType t);
 
     /* ---- template-arguments.cpp: [abi:mangle.template-arg] ---- */
     void template_param(uint64_t position)
@@ -622,6 +624,12 @@ class ItaniumMangler
                               EntityIndex &scope) const;
     uint64_t constraint_level(sema::Declared t) const;
     bool type_constraint(sema::Declared t, SyntaxElement q);
+    bool template_id_of_constraint(sema::Declared t, sema::Declared found,
+                                   SyntaxElement q);
+    bool constraint_depends(sema::Declared t, SyntaxElement written,
+                            unsigned depth) const;
+    bool depends_in_constraint(sema::Declared t, TokenIndex k,
+                               unsigned depth) const;
     bool template_param_of_constraint(EntityIndex t, sema::Declared parameter);
     bool template_param_of_written(sema::Declared parameter);
 
@@ -637,6 +645,8 @@ class ItaniumMangler
             return Form::Mangled;
         return Form::Failed;
     }
+    Form known_specialization_of_constraint(SyntaxElement id,
+                                            EntityIndex scope);
     Form requires_expression_of_written(SyntaxElement expression);
     Form unresolved_name_as_written(const OwnedArray<SyntaxElement> &names,
                                     bool global, SyntaxElement member);
@@ -659,6 +669,7 @@ class ItaniumMangler
     Optional<const SemanticAnalysis::WrittenBinding &>
     written_value_binding(SyntaxElement name) const;
     bool value_expansion(SyntaxElement pattern, uint32_t &count) const;
+    bool expansion_resolves_call(SyntaxElement pattern) const;
     EntityIndex written_call(SyntaxElement call) const;
     /* an initializer-list's expressions, a pattern followed by ... as
        sp <expression> */
@@ -692,12 +703,7 @@ class ItaniumMangler
     bool expression_of_structure(uint32_t s);
 
     /* ---- compression.cpp: [abi:mangling-compression], the builder's side ---- */
-    EntityIndex level_of_type(QualifiedType t) const
-    {
-        if (leveled_template && analysis.type_depends_on_template_parameter(t))
-            return leveled_template;
-        return 0;
-    }
+    EntityIndex level_of_type(QualifiedType t) const;
     void add_candidate(QualifiedType t, EntityIndex member_class = 0)
     {
         Candidate c;

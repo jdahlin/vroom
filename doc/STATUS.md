@@ -78,7 +78,7 @@ judges them, by `-std=`:
 "We accept" is the column to read: programs clang rejects and vcc does not.
 
 **C++, `sema2`.**  Of clang's 1,017 C++20 runs 1003 agree, 11 meet something not
-written yet and 3 are not parsed; none is wrong.  Our 3,893 C++20 programs all
+written yet and 3 are not parsed; none is wrong.  Of our 4,003 C++20 programs 4,001
 compile and run.  It does not stand alone yet: no debug information, no edition below
 C++20.  The list is in
 [PLAN-sema2-migration.md](PLAN-sema2-migration.md), "Switching".
@@ -131,11 +131,9 @@ confirmed.  First the ones that give a wrong result without a message:
 1. `vlink` on x86-64: a reference into a discarded COMDAT group becomes address 0, a relocation that overflows is cut,
    and a mergeable section loses its relocations (R24-44).
 2. An object with 65,280 sections or more is wrong (R24-46).
-3. The default C++ analysis, in programs of several files: a closure in a static data member's initializer is another
-   object in each file (R24-111), and members whose type belongs to one file are shared (R24-113).
-4. Both C++ analyses: a template can see private members that only its user may name (R24-108), and
+3. Both C++ analyses: a template can see private members that only its user may name (R24-108), and
    `#pragma STDC FENV_ACCESS ON` is ignored (R24-101).
-5. The MSVC target gives a name its mangler refuses an Itanium name (R24-36).
+4. The MSVC target gives a name its mangler refuses an Itanium name (R24-36).
 
 Then valid programs that are refused, slow paths, and dead code.
 

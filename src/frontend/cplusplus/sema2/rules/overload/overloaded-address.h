@@ -25,7 +25,7 @@ class OverloadedAddress
     {
         return e.kind() == ExpressionKind::OverloadSet &&
                !e.is_type_dependent() && !target.is_dependent() &&
-               !target.as_class();
+               !target.without_reference().as_class();
     }
     /* /1-/5: the function of `set` that `target` chooses, named or its
        address as written; none when none or several match (nothing is

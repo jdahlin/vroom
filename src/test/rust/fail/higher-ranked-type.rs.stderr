@@ -1,0 +1,3 @@
+higher-ranked-type.rs:1:17: error: expected `fn`, found `u32`
+    1 | fn f(x: for<'a> u32) {}
+      |                 ^

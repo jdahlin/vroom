@@ -26,6 +26,7 @@ struct Run {
     /* of the data last asked for */
     OwnedArray<vir::RunAddress> addresses;
     bool has_panicked = false;
+    Type *destroyed = nullptr; /* its destructor would run: it does not */
 };
 
 const vir::Function *run_function(void *context, uint32_t symbol)
@@ -33,6 +34,11 @@ const vir::Function *run_function(void *context, uint32_t symbol)
     Run &run = *static_cast<Run *>(context);
     if (symbol == run.crate.panic_symbol) {
         run.has_panicked = true;
+        return nullptr;
+    }
+    Type *dropped = run.crate.dropped_by(symbol);
+    if (dropped && run.crate.program.has_destructor(dropped)) {
+        run.destroyed = dropped;
         return nullptr;
     }
     run.crate.make_now(symbol);
@@ -83,6 +89,15 @@ bool run_finish(void *context, const vir::RunMemory &memory)
 void CrateLowering::make_now(Symbol symbol)
 {
     vir::ContextScope inner;
+    for (size_t i = 0; i < pending_drops.size(); i++) {
+        Type *found = pending_drops[i];
+        if (found->drop_symbol != symbol)
+            continue;
+        pending_drops[i] = pending_drops[pending_drops.size() - 1];
+        pending_drops.resize(pending_drops.size() - 1);
+        make_drop(found);
+        return;
+    }
     for (OwnedArray<Type *> *waiting : {&pending, &pending_closures})
         for (size_t i = 0; i < waiting->size(); i++) {
             Type *found = (*waiting)[i];
@@ -92,8 +107,7 @@ void CrateLowering::make_now(Symbol symbol)
                 (*waiting)[k - 1] = (*waiting)[k];
             waiting->resize(waiting->size() - 1);
             if (found->is(Type::Kind::Closure)) {
-                lower_body(found, program.closure_signature(found),
-                           found->closure->expression->at);
+                make_closure(found);
                 return;
             }
             if (found->function->is_being_made) {
@@ -108,19 +122,20 @@ void CrateLowering::make_now(Symbol symbol)
         }
 }
 
-static uint64_t number_at(const StaticData &data, uint64_t at, uint64_t size)
+static uint64_t number_at(const uint8_t *bytes, uint64_t at, uint64_t size)
 {
     uint64_t value = 0;
-    memcpy(&value, data.bytes.data() + at, size);
+    memcpy(&value, bytes + at, size);
     return value;
 }
 
 /* which variant the enum t at `at` of data is; their count: none */
 static uint32_t variant_of(const Type &t, const Layout &layout, uint64_t at,
-                           const StaticData &data)
+                           const uint8_t *data)
 {
     if (layout.is_tagless) {
-        if (number_at(data, at, codegen::gen::scalar_size(layout.niche)))
+        if (number_at(data, at + layout.niche_offset,
+                      codegen::gen::scalar_size(layout.niche)))
             return layout.pointer_variant;
         return 1 - layout.pointer_variant;
     }
@@ -136,12 +151,23 @@ static uint32_t variant_of(const Type &t, const Layout &layout, uint64_t at,
     return t.adt->variants.count;
 }
 
+/* ... of a constant's data, whose addresses are 0 among its bytes */
+uint32_t CrateLowering::variant_in(Type *t, uint64_t at,
+                                   const cc::RawData &data)
+{
+    const Layout &layout = program.layout_of(t);
+    for (uint32_t i = 0; layout.is_tagless && i < data.relocation_count; i++)
+        if (data.relocations[i].offset == at + layout.niche_offset)
+            return layout.pointer_variant;
+    return variant_of(*t, layout, at, data.bytes);
+}
+
 /* the address at `at` of out, of a run's memory: what it points to, a `to`, is
    made a constant's data (what rustc calls interning); false: that cannot be */
 bool CrateLowering::keep_address(const vir::RunMemory &memory, const Type &t,
                                  uint64_t at, StaticData &out, uint32_t depth)
 {
-    const uint64_t address = number_at(out, at, 8);
+    const uint64_t address = number_at(out.bytes.data(), at, 8);
     vir::RunPlace place = memory.place(memory.run, address);
     if (place.kind == vir::RunPlace::Kind::None)
         return true;
@@ -151,12 +177,13 @@ bool CrateLowering::keep_address(const vir::RunMemory &memory, const Type &t,
         uint64_t size = layout.size;
         uint32_t align = std::max(layout.align, 1u);
         if (to->is(Type::Kind::Str)) {
-            size = number_at(out, at + 8, 8);
+            size = number_at(out.bytes.data(), at + 8, 8);
         } else if (to->is(Type::Kind::Slice)) {
             const Layout &element = program.layout_of(to->element);
             align = std::max(element.align, 1u);
-            size = element.size * number_at(out, at + 8, 8);
-            to = program.types.array(to->element, number_at(out, at + 8, 8));
+            size = element.size * number_at(out.bytes.data(), at + 8, 8);
+            to = program.types.array(to->element,
+                                     number_at(out.bytes.data(), at + 8, 8));
         }
         /* (one of nothing may be behind the last element) */
         if (!size) {
@@ -220,8 +247,8 @@ bool CrateLowering::keep(const vir::RunMemory &memory, Type *t, uint64_t at,
            data) */
         const Type &table =
             *program.types.pointer(program.types.unit_type, false);
-        return memory.place(memory.run, number_at(out, at, 8)).kind !=
-                   vir::RunPlace::Kind::Frame &&
+        return memory.place(memory.run, number_at(out.bytes.data(), at, 8))
+                       .kind != vir::RunPlace::Kind::Frame &&
                keep_address(memory, table, at, out, depth) &&
                keep_address(memory, table, at + 8, out, depth);
     }
@@ -246,7 +273,7 @@ bool CrateLowering::keep(const vir::RunMemory &memory, Type *t, uint64_t at,
         return true;
     uint32_t variant = 0;
     if (t->is(Type::Kind::Adt) && t->adt->is_enum) {
-        variant = variant_of(*t, layout, at, out);
+        variant = variant_of(*t, layout, at, out.bytes.data());
         if (variant == t->adt->variants.count)
             return false;
     }
@@ -260,7 +287,8 @@ bool CrateLowering::keep(const vir::RunMemory &memory, Type *t, uint64_t at,
         scalar_fields(t, 0, fields);
         for (const codegen::gen::Field &f : fields)
             if (with_bytes > 1 && f.scalar == Scalar::Ptr &&
-                memory.place(memory.run, number_at(out, at + f.offset, 8))
+                memory.place(memory.run,
+                             number_at(out.bytes.data(), at + f.offset, 8))
                         .kind != vir::RunPlace::Kind::None)
                 return false;
         if (with_bytes > 1)
@@ -318,7 +346,7 @@ Evaluation CrateLowering::run(Expression *e, Type *called, Type *t,
                           object.is_windows());
         /* (a number of its own: it has no symbol) */
         FunctionLowering lowering(*this, called, UINT32_MAX - run_count++, b);
-        lowering.run_constant(e, called, t);
+        lowering.run_constant(e, called, t, out.may_fail);
         if (!b.finish())
             VBUG("a constant's function could not be built");
         vir::function_save(&kept, &built, 0);
@@ -339,13 +367,19 @@ Evaluation CrateLowering::run(Expression *e, Type *called, Type *t,
     /* (reported: whatever the value, nothing is written) */
     if (unit.errors != errors)
         return Evaluation::Done;
+    Location where{};
+    if (e)
+        where = e->at;
+    else
+        where = called->function->at;
     if (report.status == vir::RunStatus::Timeout) {
-        Location where{};
-        if (e)
-            where = e->at;
-        else
-            where = called->function->at;
         unit.error(where, nullptr, "constant evaluation is taking a long time");
+        return Evaluation::Done;
+    }
+    if (run.destroyed) {
+        if (out.may_fail)
+            return Evaluation::NotConstant;
+        refuse_destructor(run.destroyed, where);
         return Evaluation::Done;
     }
     if (run.has_panicked || report.status == vir::RunStatus::Ub)

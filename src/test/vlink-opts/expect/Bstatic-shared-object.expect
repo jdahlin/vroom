@@ -1,0 +1,2 @@
+status 1
+error: attempted static link of dynamic object shared.so

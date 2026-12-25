@@ -366,7 +366,8 @@ Analysed<Expression> LambdaRules::named(Location at, Declaration entity)
         innermost = lambda;
     if (auto declarator = declarator_around(context);
         declarator && variable &&
-        variable->storage_duration() == StorageDuration::Automatic)
+        variable->storage_duration() == StorageDuration::Automatic &&
+        (!declarator->in_specifiers || context.parenthesized_decltype))
         innermost = declarator;
     if (variable && innermost && context.within.unevaluated > 0 &&
         const_copy(entity, *innermost))

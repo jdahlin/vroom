@@ -17,7 +17,9 @@
  * Rules:
  *   - A destructor runs when the block is left normally; longjmp and exit()
  *     skip it.  Leave a lock before a longjmp (emit's efatal does) and use
- *     these only where nothing jumps out of the scope.
+ *     these only where nothing jumps out of the scope.  (A failing job's locks
+ *     are given back where it lands, port/sync.h: a page that cannot be mapped
+ *     fails it at any touch.  Other jumps give nothing back.)
  *   - A scope that holds one of these must not call anything that can
  *     vjob_fail (common/fail.h: it leaves through a longjmp, or exits, and
  *     the destructor never runs): allocation helpers, a vbuffer without
