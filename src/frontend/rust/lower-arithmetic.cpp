@@ -265,6 +265,29 @@ static bool compares_directly(Program &program, const Type &t)
     }
 }
 
+/* two pointers of an address and a length or a table: by the address, then by
+   the other */
+Value FunctionLowering::compare_wide(Compare how, Value x, Value y)
+{
+    const Reached a = open_fat(x), c = open_fat(y);
+    const Value left = b.convert(a.address, Scalar::Ptr, Scalar::U64);
+    const Value right = b.convert(c.address, Scalar::Ptr, Scalar::U64);
+    const Value rest = b.compare(how, a.length, c.length, false);
+    if (how == Compare::Ne)
+        return b.binary(Binary::Or, b.compare(how, left, right, false), rest,
+                        false, false);
+    const Value decides =
+        b.binary(Binary::And, b.compare(Compare::Eq, left, right, false), rest,
+                 false, false);
+    if (how == Compare::Eq)
+        return decides;
+    Compare strictly = Compare::Lt;
+    if (how == Compare::Gt || how == Compare::Ge)
+        strictly = Compare::Gt;
+    return b.binary(Binary::Or, b.compare(strictly, left, right, false),
+                    decides, false, false);
+}
+
 /* reference.expressions.operator-expr.comparison: two references are
    compared by what they lead to */
 Value FunctionLowering::equals(Type *t, Value x, Value y, bool is_negated)
@@ -274,10 +297,13 @@ Value FunctionLowering::equals(Type *t, Value x, Value y, bool is_negated)
         how = Compare::Ne;
     if (compares_directly(program, *t))
         return compare_numbers(how, t, x, y);
+    if (t->is(Type::Kind::Pointer))
+        return compare_wide(how, x, y);
     std::array<Value, 2> arguments = {x, y};
     if (t->is(Type::Kind::Reference)) {
         t = t->element;
-        if (compares_directly(program, *t) || t->is(Type::Kind::Reference))
+        if (compares_directly(program, *t) || t->is(Type::Kind::Reference) ||
+            t->is(Type::Kind::Pointer))
             return equals(t, load(t, x), load(t, y), is_negated);
     } else {
         arguments = {spill(t, x), spill(t, y)};
@@ -315,7 +341,7 @@ Value FunctionLowering::tuples_differ(Type *t, Value x, Value y)
 /* <, <=, > or >= */
 Value FunctionLowering::compares(Operator op, Type *t, Value x, Value y)
 {
-    if (compares_directly(program, *t)) {
+    if (compares_directly(program, *t) || t->is(Type::Kind::Pointer)) {
         Compare how = Compare::Lt;
         if (op == Operator::LessEqual)
             how = Compare::Le;
@@ -323,12 +349,15 @@ Value FunctionLowering::compares(Operator op, Type *t, Value x, Value y)
             how = Compare::Gt;
         else if (op == Operator::GreaterEqual)
             how = Compare::Ge;
+        if (!compares_directly(program, *t))
+            return compare_wide(how, x, y);
         return compare_numbers(how, t, x, y);
     }
     std::array<Value, 2> arguments = {x, y};
     if (t->is(Type::Kind::Reference)) {
         t = t->element;
-        if (compares_directly(program, *t) || t->is(Type::Kind::Reference))
+        if (compares_directly(program, *t) || t->is(Type::Kind::Reference) ||
+            t->is(Type::Kind::Pointer))
             return compares(op, t, load(t, x), load(t, y));
     } else {
         arguments = {spill(t, x), spill(t, y)};

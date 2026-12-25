@@ -483,7 +483,9 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
      and `backtrace` (`std_detect` is ours, in `arch.cpp`; its root is `newer_full_modules` in
      `standard.cpp`; a panic ends the process there as with 1.49's): the
      suite's 23 programs that need it run, files, processes and the test harness
-     among them (by hand, at `-O0`).  Next: the levels, and the crates with it.
+     among them (by hand, at `-O0`).  The own
+     tests of 20 crates end with it as with 1.49's, and so does a program with
+     regex (at `-O0` and `-O1`).
      1.49's stays until every test and crate here passes
      with it, and then goes, with `newer_sources`.
      Left out so far: `core::arch` and `core::simd` of the library's own (it is

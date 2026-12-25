@@ -393,6 +393,7 @@ class FunctionLowering
     Value float_to_integer(Value v, Type *from, Type *to);
     /* is_negated: != */
     Value tuples_differ(Type *t, Value x, Value y);
+    Value compare_wide(Compare how, Value x, Value y);
     Value equals(Type *t, Value x, Value y, bool is_negated = false);
     Value compares(Operator op, Type *t, Value x, Value y);
     void panic_if(Value condition, Location at, const char *message);

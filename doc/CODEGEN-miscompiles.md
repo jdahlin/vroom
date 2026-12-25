@@ -62,6 +62,19 @@ Template:
 
 ## Entries
 
+### 2026-12-25 Rust: `==` of two wide raw pointers calls itself
+- **Symptom**: the stack overflows.  Rust only, found by a program with regex and Rust 1.97's library; every
+  level and target.
+- **Reduced**: `p == q` or `p < q` of a `p: *const [u8]` or `*const dyn Display`, `ptr::eq` of two `Arc<[u8]>`.
+- **Root cause**: the operator was made a call of the pointer's `PartialEq`, which core writes with the
+  operator.  Only a pointer of one word was compared here.
+- **Why nothing caught it**: the suite compared thin pointers.
+- **Fix and test**: `FunctionLowering::compare_wide`.  `rust/run/wide-pointers.rs`, which fails without
+  the fix.
+- **Class**: a new one: an operator the language has is left to an impl that is written with it.
+- **Structure**: a call that lowering makes for an operator of a type that has it in the language is an
+  internal error.
+
 ### 2026-12-25 Rust: `Deref::deref` of an unsized struct gets no length
 - **Symptom**: a wrong length, then a crash.  Rust only, found by the `Debug` of Rust 1.97's `CStr`; every
   level and target, in programs without the library's files too.
