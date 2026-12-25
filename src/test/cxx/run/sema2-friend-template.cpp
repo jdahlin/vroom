@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.friend]: friend class and function templates, declared and
    defined, and a class template with friends instantiated */
 namespace n

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.alias]/2, [temp.variadic]/5: an expansion whose pattern is an alias
    template's specialization expands the packs of its arguments, though the
    type it names uses none */

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.param]/10: a parameter whose type an argument makes an array or a function is a pointer
 template <class T, T t> int second() { return t[1]; }
 int two[2] = {1, 2};

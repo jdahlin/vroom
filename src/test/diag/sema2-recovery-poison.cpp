@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2 recovery (doc/PLAN-sema2-recovery.md): the operands of an operator
    are all analysed */
 #define REFUSED ({ typedef float M __attribute__((matrix_type(2, 2))); 1; })

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -fsema2 -std=c++20 */
+/* cxx-run-flags: -std=c++20 */
 /* annotate's arguments, several assume attributes, __builtin_classify_type,
    __builtin_verbose_trap's strings, default arguments whose immediate
    invocation has its value only where they are used, and functions a

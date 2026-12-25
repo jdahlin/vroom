@@ -831,7 +831,7 @@ Checked StatementRules::case_fits(Location at, Expression value,
     FundamentalType to = switch_type.representation();
     /* (a signed value fits every signed type as wide) */
     if (from == FundamentalType::None || to == FundamentalType::None ||
-        from == to)
+        from == to || !context.has(LanguageFeature::ListInitialization))
         return done;
     auto constant = InitializationRules(context).constant_value(value);
     if (!constant)

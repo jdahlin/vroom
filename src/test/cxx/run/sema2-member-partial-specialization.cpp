@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.class.spec.mfunc]/2: the partial specializations of a member class
    template for one specialization of its class template: the class
    template's, one declared for it, and none of the former where the primary

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [ext:clang_bit_int]: a _BitInt(N) is not promoted: its arithmetic is in N
    bits.  N of a machine integer's width lowers to it; its name is mangled
    with DB N _ */

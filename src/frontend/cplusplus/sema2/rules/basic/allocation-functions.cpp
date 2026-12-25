@@ -310,11 +310,12 @@ Analysed<Function> AllocationRules::selected(Deallocated of, Location at)
     if (!found)
         return found.failure();
     AllocationTypes types = allocation_types(context);
-    auto chosen =
-        usual_deallocation(found->functions, types,
-                           {.sized = of.sized && !found->in_class,
-                            .aligned = of.aligned,
-                            .destroying = of.destroying && found->in_class});
+    auto chosen = usual_deallocation(
+        found->functions, types,
+        {.sized = of.sized && !found->in_class &&
+                  context.has(LanguageFeature::SizedDeallocation),
+         .aligned = of.aligned,
+         .destroying = of.destroying && found->in_class});
     if (!chosen) {
         /* (at namespace scope the implicit ones are always found) */
         if (!of.of)

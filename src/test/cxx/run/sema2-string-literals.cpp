@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [lex.string]: string-literals of each encoding-prefix, their pieces
 // concatenated, as arguments, operands and the values of static pointers;
 // [ext:gnu_restrict]: __restrict in types and symbols.

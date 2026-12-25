@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.deduct]/8, [temp.alias]/3: a function template's alias arguments
    that its types leave out still remove it from overload resolution: in
    the return type, a default template argument and a member template */

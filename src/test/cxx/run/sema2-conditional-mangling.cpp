@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [abi:expressions] qu: a conditional in a function template's signature,
    the omitted form's condition and comparisons; the symbols are clang's */
 template <class T> auto lvalue(T t) -> decltype(true ? t : t)

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [basic.lookup.unqual]/10: names in the template arguments of a friend's declarator-id are looked up in the class
 // granting friendship (WebKit's SharedTimebase and std::make_unique)
 extern "C" int printf(const char *, ...);

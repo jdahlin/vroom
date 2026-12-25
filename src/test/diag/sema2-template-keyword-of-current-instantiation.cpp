@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 /* [temp.names]/4: a member template of the current instantiation, found in a
    dependent base, is named with `template`; of a cast to a class that is no
    template's the member is found at the definition */

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [expr.ref]/6.4: a nested type is no member an expression names, which a
 // requirement finds false
 extern "C" int printf(const char *, ...);

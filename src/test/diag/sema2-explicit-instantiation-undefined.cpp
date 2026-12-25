@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 /* [temp.explicit]/5: an explicit instantiation definition of what has no
    definition */
 template<class T> void f1(T);

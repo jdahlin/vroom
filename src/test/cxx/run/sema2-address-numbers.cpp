@@ -1,4 +1,3 @@
-/* cxx-run-flags: -fsema2 */
 /* [impl.clang], [expr.const]/5: an address as an integer is
    followed only where __builtin_constant_p asks; predefined names in a lambda's
    exception specification are the enclosing function's */

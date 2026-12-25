@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [over.match.list]/1.1, [temp.deduct.call]/1: an initializer-list constructor
 // that is a template is a candidate of the first phase, before the explicit one
 namespace std

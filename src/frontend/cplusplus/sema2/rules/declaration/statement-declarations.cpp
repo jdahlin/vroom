@@ -152,7 +152,7 @@ VariableRules::initialized_variable(const NamedDeclaration &declared,
                                     Expression element)
 {
     Type type = declared.type;
-    if (declared.placeholder) {
+    if (declared.placeholder || type.as_deduced_class()) {
         auto deduced = PlaceholderRules(context).deduced_type(
             declared.at, declared.name, type, element);
         if (!deduced)

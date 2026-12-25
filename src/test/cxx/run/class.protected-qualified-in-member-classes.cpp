@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [class.protected]/1: a protected member named B::m through this, B and the class both members of a class
 // template
 extern "C" int printf(const char *, ...);

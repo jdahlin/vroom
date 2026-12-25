@@ -1,20 +1,18 @@
 vtest-expect exit=0
-used
-in a called member
-named by the next one
-next one
-template argument
-object
-in a virtual function
-in an uncalled function
-constant
-outside its class
 of a class
 constant of a class
 explicitly instantiated
 of a specialization
 nested in a specialization
-specialized variable
+used
+next one
+object
+constant
+outside its class
 nested
-19
+in a called member
+template argument
+in a virtual function
+named by the next one
+18
 destroyed

@@ -8,7 +8,7 @@
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O2
- * FLAGS: -std=c++20 -fsema2
+ * FLAGS: -std=c++20
  * TEXT: _Z3sumiz: \tmovups\t%xmm7, -16\(%rbp\)
  * TEXT: _Z3sumiz: \tleaq\t16\(%rbp\), %r
  */

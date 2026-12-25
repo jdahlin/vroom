@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.variadic]/5: an expansion of one element as the initializer a
    placeholder is deduced from; [dcl.struct.bind]/1: arrays bound by name */
 #include <stdio.h>

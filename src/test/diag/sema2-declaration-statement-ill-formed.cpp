@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [basic.scope.block], [basic.def.odr], [basic.def]: what a
    declaration-statement may not declare */
 struct S;

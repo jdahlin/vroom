@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.mem], [temp.alias]: a member alias template, of a class and of a
    class template, whose type-id names the class's parameter and its own */
 template<class A, class B> struct Pair { A a; B b; };

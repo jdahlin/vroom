@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.dep.expr]/3.1: a call of one of several members whose parameters are
 // dependent is chosen at instantiation, with its default arguments;
 // [class.mem]/6: a member class template's default arguments; [stmt.return]:

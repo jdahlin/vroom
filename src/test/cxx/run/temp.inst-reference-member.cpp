@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.inst]/2: a data member that is a reference to a class template's
 // specialization does not instantiate it: its argument may be completed
 // later (WebCore's RectEdges<BorderEdge>, whose default constructor's

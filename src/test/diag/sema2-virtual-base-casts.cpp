@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: no cast goes from a virtual base, or from a base of one, to the
    derived class ([expr.static.cast]/2, /11), and the cast notation is that
    static_cast ([expr.cast]/4) */

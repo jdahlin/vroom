@@ -108,5 +108,5 @@ Windows and the sanitizer builds were not run for this table.
 | G7 | nothing published | the measurements, against tcc and clang |
 | G9 | - | packages, tarballs, the licence review of generated tables |
 
-The largest open decision is the C++ analysis: when `sema2/` replaces `sema/`, and
-whether C++11 to C++17 stay on the old one (PLAN-sema2-migration.md, "Switching").
+The largest open question is C++: how much of C++11 to C++17 and of the Windows and
+macOS targets 1.0 needs (PLAN-sema2-migration.md, "What went with sema1").

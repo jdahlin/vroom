@@ -258,9 +258,6 @@ registers; D3 changes that and measures run time and compile time.
    without renaming it (`(x + 3) * 5` made `x * 5 + 15`) leaves the variable's
    record on the changed value (TODO.md, 2026-12-24).
 6. A check on Windows, C++ on arm64 under a debugger, and COFF weak functions.
-7. **The new C++ analysis**: `-fsema2 -g` gives functions with one line row each
-   and no variables or types.  It has to have what this file describes before it
-   can be the default (PLAN-sema2-migration.md).
 
 ## Lexical blocks
 

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [over.match.best]/3: the built-in operator is chosen where it is better than each of several candidates none of
 // which is best (WTF's Checked against LayoutUnit's operator<=>)
 extern "C" int printf(const char *, ...);

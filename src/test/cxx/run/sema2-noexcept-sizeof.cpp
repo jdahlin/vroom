@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -w */
+/* cxx-run-flags: -std=c++20  -w */
 /* sema2: [expr.comma]/1 a written comma whose right operand is a sizeof
    keeps the left one's effects; [ext:clang_vla] the bounds a variably sized
    size is measured after are no exception of the noexcept operand's */

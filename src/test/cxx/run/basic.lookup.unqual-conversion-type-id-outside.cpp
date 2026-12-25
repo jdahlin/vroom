@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [basic.lookup.unqual]/8: the names in A::operator DV's conversion-type-id are
 // looked up in A
 extern "C" int printf(const char *, ...);

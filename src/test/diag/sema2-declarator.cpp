@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [dcl.meaning], [dcl.ptr]: declarators compose their type from the
    outside in; each redeclaration below must give the same type as the
    first ([basic.link]/11), whatever the parentheses.  No diagnostic. */

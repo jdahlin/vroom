@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [abi:class-types], [class.bit]: the same classes as Microsoft's compiler
    lays them out (run/sema2-bit-field-layouts): clang's for
    x86_64-pc-windows-msvc, and pointers to members of its sizes */

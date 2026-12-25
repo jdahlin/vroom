@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [expr.mul] to [expr.or] and [expr.unary.op]/7-/10 at run time,
    on parameters so that nothing folds: each term counts a result that
    differs from the one the standard gives; the exit status is the count

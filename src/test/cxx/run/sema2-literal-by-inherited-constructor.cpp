@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [basic.types]/10.5.2: a class whose only constexpr constructor is one it
    inherits, through two bases, is a literal type */
 template <class T> struct Storage {

@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [class.default.ctor]/2.3, /2.4, [class.copy.assign]/7.2, /7.3 and
    [dcl.init]/7: const and reference members, as clang reports them */
 struct R { int &r; };

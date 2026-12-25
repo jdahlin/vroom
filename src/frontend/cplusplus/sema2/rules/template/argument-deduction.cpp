@@ -1577,8 +1577,11 @@ bool TemplateRules::deduce_function_type(FunctionType function, Type argument,
                                        ConstantValue::of(actual.non_throwing));
             /* (a noexcept argument converts to an N specified
                false, [temp.deduct.call]/4.2) */
+            bool specified =
+                condition.template_parameter().depth == depth &&
+                deduced[condition.template_parameter().index].explicit_;
             if (!deduce_value(condition, found, true, deduced) &&
-                (ordering || !actual.non_throwing))
+                (ordering || !actual.non_throwing || !specified))
                 return false;
         }
         expected.dependent_noexcept = false;

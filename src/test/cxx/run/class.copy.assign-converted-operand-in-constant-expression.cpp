@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [class.copy.assign]/12: a trivial assignment copies the converted operand, in a constant expression too
 struct X { int v; constexpr X(int i) : v(i) {} };
 constexpr int h() { X r(3); r = 1; return r.v; }

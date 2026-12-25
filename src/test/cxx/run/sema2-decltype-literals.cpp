@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [dcl.type.decltype]: decltype of a literal alone; a string literal is an
    lvalue. */
 static_assert(__is_same(decltype(0), int));

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [stmt.if]/2: the discarded substatement of a constexpr if, in a
    template not instantiated */
 template<class T, int N> struct P {

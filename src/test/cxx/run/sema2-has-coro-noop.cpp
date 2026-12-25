@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -w */
+/* cxx-run-flags: -std=c++20  -w */
 /* __has_builtin answers 1 for __builtin_coro_noop, which the front end has:
    libc++'s noop coroutine_handle declares its handle only then */
 #if __has_builtin(__builtin_coro_noop)

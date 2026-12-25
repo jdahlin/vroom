@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++23 -fsema2 */
+/* cxx-run-flags: -std=c++23 */
 /* P2128R6: operator[] of any number of arguments, default ones and packs too; C++23 */
 struct M { int v[4][4]; int &operator[](int i, int j) { return v[i][j]; } int operator[]() const { return 100; } int operator[](int i, int j, int k = 5) const { return i + j + k; } };
 template <class T, class... I> int at(const T &t, I... i) { return t[i...]; }

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.explicit]/4: explicit instantiations of members named by
    qualified-ids, of a specialization by an alias of it too */
 template<class C> struct Stream {

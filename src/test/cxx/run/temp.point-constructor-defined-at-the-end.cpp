@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.point]/8: a constructor used before a class it converts to its base is complete is instantiated at the
 // end of the translation unit, where the class is known to derive (WTF's Ref)
 extern "C" int printf(const char *, ...);

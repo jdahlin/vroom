@@ -1,4 +1,3 @@
-vcc: note: -fsema2: analysed what parsed, after syntax errors
 sema2-misplaced-requires-clauses.cpp:6:13: error: trailing requires clause should be placed outside parentheses ([dcl.decl])
     6 | void (f8n() requires true);
       |             ^

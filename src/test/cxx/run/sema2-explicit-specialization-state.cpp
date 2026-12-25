@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [temp.expl.spec]/1: an explicit specialization's definition is its
    own: a recursive call in its body names the specialization being
    defined and instantiates nothing from the template (whose body would be

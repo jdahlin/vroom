@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.dep.type]/6: in a class template, a member named with a base of a
    dependent base qualifying it is found by each specialization */
 struct Vehicle { int n = 5; static int s() { return 3; } virtual int Crash(bool f) { return 1; } typedef int I; enum { K = 2 }; };

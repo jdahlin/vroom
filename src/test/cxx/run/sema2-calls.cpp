@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* cxx-run-units: sema2-calls-other.cpp */
 /* sema2: [expr.call] calls of int functions: arguments evaluated and
    passed, results returned, overloads by their number of parameters, a

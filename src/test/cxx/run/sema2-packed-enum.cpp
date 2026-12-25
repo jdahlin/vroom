@@ -1,4 +1,3 @@
-/* cxx-run-flags: -fsema2 */
 /* packed enumerations take the smallest type of their values; large
    alignments; an explicit specialization constexpr where its template is
    not */

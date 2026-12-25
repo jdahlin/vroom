@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* cxx-run-requires: os!=windows */
 // [abi:class-types] III: a virtual base is placed where none of its empty subobjects is at the offset of another
 // of the same type, one in a member included (it was placed over the member's).

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.constr.decl]/3: a member function template's trailing
    requires-clause chooses among its overloads */
 struct S {

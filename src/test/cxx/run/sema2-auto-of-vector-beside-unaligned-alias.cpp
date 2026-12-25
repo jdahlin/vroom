@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [ext:gnu_attributes]: auto of vector arithmetic on braced operands, where
    another typedef-name gives the vector type another alignment */
 typedef float Vector __attribute__((vector_size(16)));

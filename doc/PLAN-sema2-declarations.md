@@ -131,7 +131,7 @@ initializers are per class today.
 | C++ compiles that include it | 82 of 1,122 (53 files outside its directory name it) |
 | rebuild after touching it, `-j 6`, CPUs 2-7, no ccache | 14.0 s wall, 72 s CPU |
 
-The front end, `-std=c++20 -fsema2 -fsyntax-only`, on the 20 largest
+The front end, `-std=c++20 -fsyntax-only`, on the 20 largest
 programs of `test/cxx/run` that sema2 compiles (112,508 tokens, 4,194
 declarations):
 
@@ -144,7 +144,7 @@ declarations):
 | deepest stack (drd) | 192,903 bytes |
 
 Region bytes are not reported for sema2 (`-fcxx-dump=stats` prints
-nothing with `-fsema2`); the resident set stands in for them.
+nothing); the resident set stands in for them.
 
 Suites: `cxx-layering`, `std-headers` and `sema2-model` pass; `sema2` 978
 passed; `sema2-programs` 3,376 passed (2,910 compile, 465 not yet, 1

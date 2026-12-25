@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 /* [temp.class.spec]/9.2: no more specialized than the primary template */
 template <typename, typename...> struct Packed {
 };

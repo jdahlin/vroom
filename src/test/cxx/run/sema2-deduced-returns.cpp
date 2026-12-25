@@ -1,4 +1,3 @@
-/* cxx-run-flags: -fsema2 */
 /* [dcl.spec.auto]: deduced return types in recursive templates and in
    overload sets, decltype(auto) before a qualified name, and variable
    template specializations first named in unevaluated operands */

@@ -1,6 +1,0 @@
-[dcl.fct] noptr-declarator noescape-function-type.cpp:7:21	a function type with a noescape parameter	frontend/cplusplus/sema/declaration/declarator-meaning.cpp:N
-[dcl.fct] noptr-declarator noescape-function-type.cpp:8:6	a function type with a noescape parameter	frontend/cplusplus/sema/declaration/declarator-meaning.cpp:N
-[dcl.fct] noptr-declarator noescape-function-type.cpp:9:14	a function type with a noescape parameter	frontend/cplusplus/sema/declaration/declarator-meaning.cpp:N
-[dcl.fct] noptr-abstract-declarator noescape-function-type.cpp:11:10	a function type with a noescape parameter	frontend/cplusplus/sema/declaration/declarator-meaning.cpp:N
-[dcl.fct] simple-declaration noescape-function-type.cpp:12:1	the type of a function with a noescape parameter	frontend/cplusplus/sema/expression/id-expression.cpp:N
-[dcl.fct] simple-declaration noescape-function-type.cpp:13:1	the type of a function with a noescape parameter	frontend/cplusplus/sema/expression/id-expression.cpp:N

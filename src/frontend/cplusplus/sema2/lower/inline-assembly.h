@@ -80,6 +80,7 @@ class AssemblyLowering
     bool input_kind(const char *constraint, const Classes &classes,
                     Operand &made);
     bool fix_register(uint32_t reg, Operand &made);
+    bool variable_register(const Operand &made, Classes &classes);
     uint32_t take();
     uint32_t take_vector(bool low);
     bool evaluate(Operand &made);

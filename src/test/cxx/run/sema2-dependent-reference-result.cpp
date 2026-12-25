@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [expr.call]/14: a call in a template whose dependent result type is an
 // lvalue or rvalue reference with the arguments is a glvalue (the standard
 // library's vector::emplace_back returns back())

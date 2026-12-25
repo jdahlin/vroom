@@ -1811,9 +1811,8 @@ int main(int argc, char **argv)
 #endif
     /* vtest --snapshot NAME: the developer-only recording of clang's answers (the only place clang runs);
        run from the checkout, LLVM=DIR picks clang */
-    if (argc > 2 && !strcmp(argv[1], "snapshot") &&
-        !strcmp(argv[2], "cxx-sema"))
-        return system("python3 src/scripts/cxx-sema-snapshot.py") != 0;
+    if (argc > 2 && !strcmp(argv[1], "snapshot") && !strcmp(argv[2], "sema2"))
+        return system("python3 src/scripts/sema2-oracle.py") != 0;
     if (argc > 2 && !strcmp(argv[1], "snapshot") && !strcmp(argv[2], "diagids"))
         return system(
                    "CLANG_TD_VERSION=${CLANG_TD_VERSION:-$(ls work/clang-td | "

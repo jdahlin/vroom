@@ -1,0 +1,4 @@
+cxx98-narrowing.cpp:9:8: warning: implicit conversion from 'int' to 'char' changes value from 300 to 44 [-Wconstant-conversion]
+    9 | T t = {300};
+      |        ^
+1 warning generated.

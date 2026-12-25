@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* cxx-run-requires: os!=windows */
 /* [expr.prim.this]/2, [temp.deduct]/8: an argument an alias template leaves out of a member's trailing return type is
    checked with the member's object: an unqualified member call there means this-> (HarfBuzz's hb_hash) */

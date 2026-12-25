@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.arg.nontype]/2: an array is no int and is converted to a pointer; a template that takes an int is no
 // candidate for it (an internal error).
 template <int t> int chosen(int)

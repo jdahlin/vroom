@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.dep.expr]/3.1, [over.sub]: a subscript of the current instantiation
 // whose operator[]s take a dependent type is chosen at instantiation
 template<class A> struct S {

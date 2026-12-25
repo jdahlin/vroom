@@ -33,11 +33,10 @@ struct ProtocolOf {
     const char *name;
 };
 /* port/thread.h names `type` and `decay` after the traits; `using type =` is a trait's; ssize_t is POSIX's */
-constexpr std::array<ProtocolOf, 4> protocol_of = {{
+constexpr std::array<ProtocolOf, 3> protocol_of = {{
     {.path = "src/include/host-windows/host/posix.h", .name = "ssize_t"},
     {.path = "src/include/port/thread.h", .name = "type"},
     {.path = "src/include/port/thread.h", .name = "decay"},
-    {.path = "src/include/frontend/cplusplus/sema.h", .name = "type"},
 }};
 
 bool camel(const char *name, size_t length)

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.class.spec]: partial specializations naming the parameters in
    order that still specialize: one argument of a pack, and constraints */
 template<class... T> struct First { static int of() { return 0; } };

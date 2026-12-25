@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [func.require]/1: __builtin_invoke of a member function and a data
    member through an object, a derived object, a pointer and a
    reference_wrapper; of a function, a function pointer and a function

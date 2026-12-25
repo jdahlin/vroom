@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.arg.nontype]: a template-parameter of function type, adjusted to a
 // pointer, given a function template and passed on; members' pointers that
 // choose among overloads by their type, a base's own type among the arguments

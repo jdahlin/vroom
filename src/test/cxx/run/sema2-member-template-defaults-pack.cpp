@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.dep.type]/1: a member template of the current instantiation named
    with a pack expansion has the specialization's default arguments */
 template <class U> struct Plain {

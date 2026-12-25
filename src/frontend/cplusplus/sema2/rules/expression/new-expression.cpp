@@ -756,7 +756,16 @@ ExpressionRules::new_initializer(const NewParts &parts,
                                                    &items) &&
                     items.empty();
         }
-        if (empty) {
+        Optional<uint32_t> bound;
+        const bool braced = parts.form == NewInitializerForm::Braced;
+        if (parts.count && (!empty || (c && braced))) {
+            auto constant = constant_count(*parts.count);
+            if (!constant)
+                return constant.failure();
+            bound = *constant;
+        }
+        /* (an array of no elements constructs none) */
+        if (empty && bound.value_or(1) != 0) {
             if (c) {
                 ScratchFrame<Expression> none(context.scratch);
                 Restore<Optional<Location>> constructed(
@@ -766,16 +775,8 @@ ExpressionRules::new_initializer(const NewParts &parts,
                 made = initialization.value_initialize(object, at);
             }
         } else {
-            Optional<uint32_t> bound;
-            if (parts.count) {
-                auto constant = constant_count(*parts.count);
-                if (!constant)
-                    return constant.failure();
-                bound = *constant;
-            }
-            made = initialization.new_array_list(
-                parts.allocated, bound, clauses,
-                parts.form == NewInitializerForm::Braced, at);
+            made = initialization.new_array_list(parts.allocated, bound,
+                                                 clauses, braced, at);
         }
     } else if (parts.form == NewInitializerForm::Braced) {
         /* (an instantiation's, whose braces are its clauses) */

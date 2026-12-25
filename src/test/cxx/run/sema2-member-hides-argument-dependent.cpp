@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [basic.lookup.argdep]/1: a class member found by unqualified lookup, a
    static one too, leaves argument-dependent lookup nothing to add */
 struct P {};

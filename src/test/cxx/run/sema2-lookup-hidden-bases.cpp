@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -fno-rtti */
+/* cxx-run-flags: -std=c++20  -fno-rtti */
 /* sema2: [class.member.lookup]/6: a declaration in a virtual base that
    another base class derives from is hidden there, in every order of the
    bases, also one of two that are ambiguous between themselves */

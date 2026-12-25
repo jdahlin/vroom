@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [dcl.attr.nouniqueaddr]/1: "The attribute may appertain to a non-static
    data member other than a bit-field."; [dcl.align]/1: an alignment-specifier
    "shall not be applied to a bit-field" */

@@ -967,6 +967,10 @@ void TemplateRules::partial_specializations(Template of,
     uint32_t own = found.size();
     for (Optional<Template> partial = from.first_partial(); partial;
          partial = partial->next_partial()) {
+        /* (/2: "as part of creating the members of the class template
+           specialization": not one declared after that) */
+        if (!(from == of) && !partial->index().precedes(of.index()))
+            continue;
         bool replaced = false;
         for (uint32_t i = 0; i < own; i++)
             replaced = replaced || same_arguments(context, found[i], *partial);

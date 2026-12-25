@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* (not on Windows: sema2 lowers no pointer to member of the Microsoft ABI) */
 /* [ext:gnu_conditional_omitted]: a ?: b of pointers to member functions; a
    is evaluated once */

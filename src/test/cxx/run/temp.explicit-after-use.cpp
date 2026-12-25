@@ -1,4 +1,3 @@
-/* cxx-run-flags: -fsema2 */
 /* [temp.explicit]/11, /12: an explicit instantiation declaration and then the
    definition, in one unit: a header's and its source file's.  The definition
    defines each member, also one whose value was used in between.  /4: one that

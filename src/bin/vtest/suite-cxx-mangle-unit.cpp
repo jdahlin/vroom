@@ -160,13 +160,12 @@ int run_mangle(const Host &h, const Options &o)
                          true);
 }
 
-Suite mangle_suite = {
-    .name = "cxx-mangle-unit",
-    .covers = "src/frontend/cplusplus src/frontend/cplusplus/abi/itanium "
-              "src/test/cxx/mangle",
-    .about = "the Itanium mangler's symbols, one file per "
-             "ABI section (src/test/cxx/mangle)",
-    .run = run_mangle};
+Suite mangle_suite = {.name = "cxx-mangle-unit",
+                      .covers = "src/frontend/cplusplus "
+                                "src/test/cxx/mangle",
+                      .about = "the Itanium mangler's symbols, one file per "
+                               "ABI section (src/test/cxx/mangle)",
+                      .run = run_mangle};
 SuiteRegistration mangle_registration(&mangle_suite);
 
 } // namespace

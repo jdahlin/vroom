@@ -3,7 +3,7 @@
  * others leave is taken by a number behind them, so a place read wrong shows.
  * -DCALLER and -DCALLEE build the halves, for one half by another compiler.
  */
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 #if !defined CALLER && !defined CALLEE
 #define CALLER
 #define CALLEE

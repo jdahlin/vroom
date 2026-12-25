@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only -pedantic-errors */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only -pedantic-errors */
 /* [dcl.dcl], [temp], [class]: declarations that declare nothing they may, in
    clang's words */
 namespace n1

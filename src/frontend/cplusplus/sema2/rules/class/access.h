@@ -56,6 +56,11 @@ class ImmediateAccess
     Restore<bool> deferring;
 };
 
+/* [class.friend]/2, [temp.friend]/1, [class.access.nest]/1: the members of
+   `from` may use the private members of `n`: it is `n`, a friend class of it
+   or a specialization of a friend template, or a class nested in one */
+bool class_in_member_or_friend(Class from, Class n);
+
 class AccessRules
 {
   public:

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.mem], [class.ctor]: constructor templates of a class and of a
    class template, chosen by overload resolution */
 struct S {

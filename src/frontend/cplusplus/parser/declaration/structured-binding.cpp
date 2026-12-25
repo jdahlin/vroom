@@ -84,12 +84,10 @@ bool Parser::structured_binding_after_pointers()
  * ref-qualifier_opt [ identifier-list ]: the tokens are added to the
  * caller's node, the identifier-list is a node when it has more than one
  * identifier.  Structured bindings are C++17's (P0217R3); in an earlier
- * edition they are clang's extension, P9's.
+ * edition they are clang's extension, which the analysis warns of.
  */
 NodeIndex Parser::structured_binding_identifiers()
 {
-    if (!tokens.files.behavior.has(LanguageFeature::StructuredBindings))
-        return beyond_this_step();
     if (!structured_binding_follows())
         while (!failed() && at_ptr_operator()) {
             Derivation kind = Derivation::None;
@@ -107,8 +105,7 @@ NodeIndex Parser::structured_binding_identifiers()
     /* ([ext:clang_empty_structured_binding]: none) */
     while (!at(PreprocessingOpOrPunc::RightBracket) || count) {
         /* [ext:clang_structured_binding_packs] */
-        if (tokens.files.behavior.sema2)
-            accept(PreprocessingOpOrPunc::Ellipsis);
+        accept(PreprocessingOpOrPunc::Ellipsis);
         if (!at_identifier())
             return expected("an identifier", "dcl.struct.bind");
         names.declare(tokens.identifier(position), NameKind::Other);

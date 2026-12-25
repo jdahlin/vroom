@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [over.match.class.deduct]/1: the constraints of a constructor name a member of its class template: that of the specialization deduced (libc++ tuple) */
 template <bool, class T = void> struct EnableIf {};
 template <class T> struct EnableIf<true, T> {

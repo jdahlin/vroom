@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++17 -fsema2 */
+/* cxx-run-flags: -std=c++17 */
 // [temp.mem.func]/1: a member function of a member class of a class
 // template, defined outside with a qualified return type that names no
 // template parameter (lib::size)

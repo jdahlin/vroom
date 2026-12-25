@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [class.static] static members: static member functions called as
    X::f(), unqualified in a member and through an object; static data
    members declared in the class and defined out of it, a const integral

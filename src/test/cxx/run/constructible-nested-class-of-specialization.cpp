@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.inst]/3: the default member initializers of a specialization's nested class are instantiated when needed, so
 // it is default constructible before the class around it is complete (it was not, and std::generator needs it).
 template <class T> constexpr bool constructible = __is_constructible(T);

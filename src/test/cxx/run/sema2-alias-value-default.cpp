@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.alias]/3, [temp.deduct]/8: a non-type default argument of an alias
 // template that the type does not keep is substituted when deducing: the
 // standard library's tuple_size<const T> matches only a tuple-like T

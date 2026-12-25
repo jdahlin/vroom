@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [ext:gnu_zero_length_array]: a member array of a bound the arguments make
    zero, with a default member initializer */
 template <unsigned long Length, unsigned long Padding = 0> struct Table {
