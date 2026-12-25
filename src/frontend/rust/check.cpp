@@ -114,6 +114,7 @@ bool Checker::check_body(Type *of)
     checked = of;
     checked_constant = f.constant;
     is_constant = f.constant || f.is_constant;
+    features = f.features;
     SignatureTypes signature = program.signature_of(viewed);
     result = program.opened_result(f, environment);
     for (uint32_t i = 0; i < f.opaques.count; i++)
@@ -695,7 +696,8 @@ void Checker::finish_cast(Expression *e)
         good = from_integer && from.bits == 8 && !from.is_signed;
     else if (to.is(Type::Kind::Pointer) && is_thin_pointer(program, to))
         good = from_integer || is_thin_pointer(program, from) ||
-               from.is(Type::Kind::Pointer) || from.is(Type::Kind::Function);
+               from.is(Type::Kind::Pointer) || from.is(Type::Kind::Function) ||
+               from.is(Type::Kind::Definition);
     else if (to.is(Type::Kind::Pointer) && from.is(Type::Kind::Pointer))
         /* (what stands for a parameter is checked for each instance) */
         good = to.element->is(Type::Kind::Parameter) ||

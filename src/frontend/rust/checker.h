@@ -224,6 +224,8 @@ class Checker
     Type *find_own(Type *of, const PathSegment &s, SelfMode mode);
     Type *find_of_trait(Type *of, const PathSegment &s, SelfMode mode);
     Type *find_associated(Type *of, const PathSegment &s, SelfMode mode);
+    void take_constant(Expression &call);
+    void require_features(Location at, const Function &callee);
     Type *check_call(Expression *e, Type *expected);
     Type *check_variant_call(Expression *e, Type *expected);
     Type *call_through(Expression *e, uint32_t count, Type *t);
@@ -315,6 +317,7 @@ class Checker
     size_t pattern_scope = 0;
     bool in_alternative = false;
     bool in_unsafe = false;
+    Features features = 0; /* the function's */
     /* control does not come here */
     bool ended = false;
     static constexpr uint32_t deepest_nesting = 1000;

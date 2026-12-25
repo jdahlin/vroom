@@ -4,6 +4,8 @@
  */
 #include "lower.h"
 
+#include "codegen/x86-stencil.h"
+
 #include "intrinsics.h"
 
 namespace rust
@@ -474,6 +476,86 @@ Value FunctionLowering::swap_bytes(Type *t, Value x)
         Scalar::U64, s);
 }
 
+/* a vector or a number at any address */
+Value FunctionLowering::unaligned(Intrinsic which, Type *t,
+                                  const Value *arguments, Value into)
+{
+    const bool is_load = which == Intrinsic::LoadUnaligned;
+    if (form_of(t) == Form::Scalar) {
+        const codegen::gen::Place place{
+            .address = arguments[0], .scalar = scalar_of(*t), .align = 1};
+        if (is_load)
+            return b.load(place);
+        b.store(place, arguments[1]);
+        return {};
+    }
+    const Layout &layout = program.layout_of(t);
+    vir::Type vector = vir::Type::I64x2;
+    if (layout.size == vir::type_size(vir::Type::I64x4))
+        vector = vir::Type::I64x4;
+    if (!is_load) {
+        b.store_vector(arguments[0],
+                       b.load_vector(arguments[1], vector, layout.align), 1);
+        return {};
+    }
+    if (!into.id)
+        into = slot_of(t);
+    b.store_vector(into, b.load_vector(arguments[0], vector, 1), layout.align);
+    return into;
+}
+
+/* the instruction that the function in extern "x86" is named after */
+Value FunctionLowering::instruction(const Type &definition,
+                                    const Value *arguments, Value into)
+{
+    const Function &f = *definition.function;
+    Type *t = definition.arguments[0];
+    const Layout &layout = program.layout_of(t);
+    std::array<char, 16> name{};
+    VCHECK(static_cast<size_t>(unit.length_of(f.name)) < name.size());
+    memcpy(name.data(), unit.text_of(f.name),
+           static_cast<size_t>(unit.length_of(f.name)));
+    const std::string_view mnemonic = name.data();
+    vir::Type vector = vir::Type::I64x2;
+    if (layout.size == vir::type_size(vir::Type::I64x4))
+        vector = vir::Type::I64x4;
+
+    int immediate = -1;
+    if (definition.arguments.count > 1) {
+        constexpr uint32_t byte = 0xff;
+        const auto value = static_cast<uint32_t>(
+            static_cast<uint64_t>(definition.arguments[1]->length));
+        if (value > byte)
+            unit.error(f.at, "E0080", "the constant is not a byte");
+        immediate = static_cast<int>(value & byte);
+    }
+    const bool is_unary = f.parameters.count == 1;
+    const bool is_shift =
+        immediate >= 0 && is_unary &&
+        (mnemonic.starts_with("psll") || mnemonic.starts_with("psrl") ||
+         mnemonic.starts_with("psra"));
+    uint32_t code = 0;
+    bool found = false;
+    if (is_shift)
+        found = codegen::x64_operator_by_count(
+            name.data(), static_cast<uint32_t>(immediate), &code);
+    else
+        found = codegen::x64_instruction_named(name.data(), is_unary, immediate,
+                                               &code);
+    VCHECK(found);
+
+    const Value left = b.load_vector(arguments[0], vector, layout.align);
+    Value right = left;
+    if (!is_unary)
+        right = b.load_vector(arguments[1], vector, layout.align);
+    if (mnemonic == "pmovmskb")
+        return b.x86(vir::Type::I32, left, right, code);
+    if (!into.id)
+        into = slot_of(t);
+    b.store_vector(into, b.x86(vector, left, right, code), layout.align);
+    return into;
+}
+
 Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
                                   Value into)
 {
@@ -511,6 +593,20 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
     case Intrinsic::AtomicGreater:
     case Intrinsic::AtomicFence:
         return atomic(definition, arguments, into);
+    case Intrinsic::Instruction:
+        return instruction(*definition, arguments, into);
+    case Intrinsic::Splat: {
+        constexpr uint32_t half = 16;
+        if (!into.id)
+            into = slot_of(t);
+        const Value lanes = b.splat(arguments[0]);
+        for (uint32_t at = 0; at < layout.size; at += half)
+            b.store_vector(b.offset(into, size_constant(at)), lanes, half);
+        return into;
+    }
+    case Intrinsic::LoadUnaligned:
+    case Intrinsic::StoreUnaligned:
+        return unaligned(definition->function->intrinsic, t, arguments, into);
     case Intrinsic::Divide:
         return integer_arithmetic(Binary::Div, t, arguments[0], arguments[1],
                                   nullptr);

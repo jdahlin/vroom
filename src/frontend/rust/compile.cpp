@@ -291,6 +291,12 @@ static bool read_crates(Unit &unit, const CompileOptions &options)
     const std::string_view text = prelude_source(sources.has_core);
     parse_crate(unit, unit.add_source(path, text.data(), text.size()),
                 unit.core);
+    const std::string_view arch = arch_source(unit.architecture() == "aarch64");
+    parse_crate(
+        unit,
+        unit.add_source(file_of(unit, sources, "library/core/src/<arch>"),
+                        arch.data(), arch.size()),
+        unit.core);
     if (sources.has_core && !read_library(unit, options, sources))
         return false;
     if (unit.errors)

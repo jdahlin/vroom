@@ -116,6 +116,8 @@ struct NameEntry {
     /* the methods and associated functions of the name (Function::same_name) */
     Function *first_method = nullptr;
     Constant *first_constant = nullptr; /* Constant::same_name */
+    /* a function of the name has a Function::constant_argument */
+    bool may_take_constant = false;
 };
 
 /* a macro's call, and in what it became the tokens that expansion `outside`
@@ -285,6 +287,7 @@ bool sees(const Module *from, Visibility visibility);
 /* has_core: the text for the directory of core's own sources, some of which
    it has as modules */
 std::string_view prelude_source(bool has_core);
+std::string_view arch_source(bool is_arm); /* core::arch */
 std::string_view standard_source(bool has_files);
 
 /* the keywords' names, the first interned: by TokenKind */

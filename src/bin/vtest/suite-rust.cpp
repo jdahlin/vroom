@@ -9,6 +9,7 @@
  * own sources are compiled (src/scripts/fetch-testsuites.sh rust-src); a
  * program with `rust-run-needs: core` runs only then, and one with
  * `rust-run-needs: std` only if the crates that std uses are there as well.
+ * `rust-run-target: x86_64` keeps a program to one target's CPU.
  * `rust-run-edition: 2021` is passed as --edition, and the words of
  * `rust-run-flags: ...` as they are.
  *
@@ -48,6 +49,7 @@ void collect_rust_run(const Host &h, const Options &o, Collected *out)
         const char *only = directive_text(source, "rust-run-level");
         const char *needs = directive_text(source, "rust-run-needs");
         const char *edition = directive_text(source, "rust-run-edition");
+        const char *target = directive_text(source, "rust-run-target");
         char *flags = directive_text(source, "rust-run-flags");
         const bool needs_std = needs && strstr(needs, "std");
         free(source);
@@ -65,6 +67,10 @@ void collect_rust_run(const Host &h, const Options &o, Collected *out)
                                sysroot),
                    R_OK)) {
             collector.drop(text_format("%s: needs std's crates", stem));
+            continue;
+        }
+        if (target && strcmp(target, h.cpu) != 0) {
+            collector.drop(text_format("%s: another target's", stem));
             continue;
         }
         if (only && !strchr(only, o.level[strlen(o.level) - 1])) {

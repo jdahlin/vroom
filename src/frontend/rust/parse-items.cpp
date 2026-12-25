@@ -45,6 +45,9 @@ static constexpr auto intrinsic_names = std::to_array<IntrinsicRow>({
     {.name = "__order_parts", .is = Intrinsic::OrderParts},
     {.name = "__clone_parts", .is = Intrinsic::CloneParts},
     {.name = "__format_parts", .is = Intrinsic::FormatParts},
+    {.name = "__splat", .is = Intrinsic::Splat},
+    {.name = "__load_unaligned", .is = Intrinsic::LoadUnaligned},
+    {.name = "__store_unaligned", .is = Intrinsic::StoreUnaligned},
     /* core's own (intrinsics.rs) */
     {.name = "size_of", .is = Intrinsic::SizeOf},
     {.name = "min_align_of", .is = Intrinsic::AlignOf},
@@ -293,6 +296,40 @@ void Parser::represent(Representation &r)
         unsupported("this representation");
 }
 
+/* target_feature(enable = "avx2,bmi2", ...), behind its name */
+void Parser::target_features(Attributes &given)
+{
+    const bool is_arm = unit.architecture() == "aarch64";
+    expect(TokenKind::LeftParenthesis);
+    while (at_word("enable")) {
+        advance();
+        expect(TokenKind::Equal);
+        /* (a macro's $feature:literal) */
+        const bool is_fragment = take(TokenKind::OpenGroup);
+        std::string_view names = Unit::string_of(current);
+        while (at(TokenKind::String) && !names.empty()) {
+            std::string_view name = names;
+            if (const size_t end = names.find(',');
+                end != std::string_view::npos)
+                name.remove_suffix(names.size() - end);
+            names.remove_prefix(std::min(name.size() + 1, names.size()));
+            const Features found = feature_named(name, is_arm);
+            given.features |= found;
+            if (!found)
+                unit.error(current.at, nullptr,
+                           "the feature named `%.*s` is not valid for this "
+                           "target",
+                           static_cast<int>(name.size()), name.data());
+        }
+        expect(TokenKind::String);
+        if (is_fragment)
+            expect(TokenKind::CloseGroup);
+        if (!take(TokenKind::Comma))
+            break;
+    }
+    expect(TokenKind::RightParenthesis);
+}
+
 /* one attribute, without its #[ ] */
 void Parser::attribute(Attributes &given)
 {
@@ -360,6 +397,14 @@ void Parser::attribute(Attributes &given)
                 limit = limit * ten + (digit - '0');
         unit.recursion_limit = limit;
         expect(TokenKind::String);
+    } else if (unit.is_named(name, "target_feature")) {
+        target_features(given);
+    } else if (scope->in_core &&
+               unit.is_named(name, "rustc_legacy_const_generics")) {
+        expect(TokenKind::LeftParenthesis);
+        given.constant_argument = static_cast<int>(current.value);
+        expect(TokenKind::Integer);
+        expect(TokenKind::RightParenthesis);
     } else if (unit.is_named(name, "path")) {
         expect(TokenKind::Equal);
         given.path = current.text;
@@ -959,14 +1004,17 @@ Function *Parser::function(bool in_block)
 /* extern "C" { fn f(...); static X: T; } */
 void Parser::external_block()
 {
-    bool intrinsics = false, is_rust = false;
+    bool intrinsics = false, instructions = false, is_rust = false;
     if (at(TokenKind::String)) {
         List<uint8_t> abi = current.text;
         /* ("intrinsic", "rust-intrinsic") */
         intrinsics = scope->in_core && (abi.count == 9 || abi.count == 14);
+        /* ("x86": instructions by their names, X86Operation) */
+        instructions = scope->in_core && abi.count == 3;
         /* ("Rust": alloc's own, which std has) */
         is_rust = scope->in_core && abi.count == 4;
-        if (!intrinsics && !is_rust && (abi.count != 1 || abi[0] != 'C'))
+        if (!intrinsics && !instructions && !is_rust &&
+            (abi.count != 1 || abi[0] != 'C'))
             unsupported("this calling convention");
         else
             advance();
@@ -1010,7 +1058,9 @@ void Parser::external_block()
         if (f->body)
             unit.error(f->at, nullptr,
                        "a function in an `extern` block has no body");
-        if (intrinsics) {
+        if (instructions) {
+            f->intrinsic = Intrinsic::Instruction;
+        } else if (intrinsics) {
             f->intrinsic = intrinsic_named(unit, f->name);
             std::string_view suffix;
             const std::string_view in_c =
@@ -1703,6 +1753,7 @@ void Parser::implementation_members(Impl *i, Members &out)
         f->is_c = qualified.is_c;
         f->link_name = given.symbol_of(f->name);
         f->is_promotable = given.is_promotable;
+        f->features = given.features;
         f->impl = i;
         if (end_item(start))
             continue;
@@ -1856,6 +1907,10 @@ void Parser::known_item(const Attributes &given)
         f->is_c = is_c;
         f->link_name = given.symbol_of(f->name);
         f->is_promotable = given.is_promotable;
+        f->features = given.features;
+        f->constant_argument = given.constant_argument;
+        if (f->constant_argument >= 0)
+            unit.entry(f->name).may_take_constant = true;
         /* (its own body only calls itself: the compiler makes it) */
         if (given.lang && unit.is_named(given.lang, "drop_in_place"))
             f->intrinsic = Intrinsic::DropInPlace;

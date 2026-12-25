@@ -15,6 +15,7 @@
 
 #include "codegen/gen.h"
 #include "common/int128.h"
+#include "features.h"
 #include "frontend/cplusplus/owned.h"
 
 namespace rust
@@ -737,6 +738,11 @@ struct Function {
     }
     /* its symbol, where that is not made of its path: #[no_mangle] */
     Name link_name;
+    /* #[target_feature], with what those imply */
+    Features features = 0;
+    /* #[rustc_legacy_const_generics(1)] of this library's: its last generic is
+       also given as argument 1 of a call.  -1: it is not */
+    int constant_argument = -1;
     bool has_self = false;
     Module *module = nullptr;
     Visibility visibility; /* a trait's or its impl's: public */

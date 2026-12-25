@@ -44,6 +44,8 @@ struct Attributes {
     /* #[rustc_layout_scalar_valid_range_start(1)] */
     bool is_never_null = false;
     bool is_promotable = false;
+    Features features = 0;
+    int constant_argument = -1;
 };
 
 /* a function's body, read once the crate's items are: it may call a macro by
@@ -133,6 +135,7 @@ class Parser
     Attributes attributes();
     void refuse_unknown(const Attributes &given);
     void represent(Representation &r);
+    void target_features(Attributes &given);
     void written_items(const OwnedArray<uint8_t> &text, Location at);
     void written_derives(const Adt &a, uint32_t derived,
                          List<Token> generics_written);

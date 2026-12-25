@@ -1941,11 +1941,29 @@ pub mod sync;
 pub mod future;
 pub mod task;
 pub mod ffi;
-mod arch {
-    pub mod x86_64 { pub unsafe fn _mm_pause() {} }
-    pub mod aarch64 { pub unsafe fn __yield() {} }
-}
 mod unit;
+/* (of a later library, and used by crates that the ladder of
+   doc/PLAN-rust.md has: 1.58, 1.53) */
+impl<T> Option<T> {
+    pub unsafe fn unwrap_unchecked(self) -> T {
+        match self { Some(value) => value, None => crate::hint::unreachable_unchecked() }
+    }
+}
+impl<T, E> Result<T, E> {
+    pub unsafe fn unwrap_unchecked(self) -> T {
+        match self { Ok(value) => value, Err(_) => crate::hint::unreachable_unchecked() }
+    }
+}
+macro_rules! nonzero_zeros {
+    ($($name:ident)*) => { $(
+        impl crate::num::$name {
+            pub const fn leading_zeros(self) -> u32 { self.get().leading_zeros() }
+            pub const fn trailing_zeros(self) -> u32 { self.get().trailing_zeros() }
+        }
+    )* }
+}
+nonzero_zeros! { NonZeroU8 NonZeroU16 NonZeroU32 NonZeroU64 NonZeroU128 NonZeroUsize
+    NonZeroI8 NonZeroI16 NonZeroI32 NonZeroI64 NonZeroI128 NonZeroIsize }
 /* (of a later library, which the 2021 edition needs) */
 impl<T, const N: usize> IntoIterator for [T; N] {
     type Item = T;

@@ -62,6 +62,12 @@ Symbol ObjectUnit::define_function(const OwnedArray<char> &name, bool is_global)
     return s;
 }
 
+void ObjectUnit::allow(Symbol function, const OwnedArray<char> &features)
+{
+    cc::ast_builder_symbol_target(&unit, function, features.data(),
+                                  features.size());
+}
+
 Symbol ObjectUnit::declare_function(const OwnedArray<char> &name)
 {
     Symbol s = cc::ast_builder_symbol(

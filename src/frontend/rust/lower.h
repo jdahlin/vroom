@@ -158,6 +158,7 @@ class CrateLowering
     static void write_bytes(StaticData &out, uint64_t at, Bits bits,
                             uint64_t size);
     void lower_main();
+    void allow_features(Symbol function, Features features);
     /* an instance, checked with `with`, and its closures */
     void make(Type *definition, Checker &with);
     void check_unused();
@@ -529,6 +530,10 @@ class FunctionLowering
     Value evaluate_closure(Expression *e, Value into);
     Value evaluate_method_call(Expression *e, Value into);
     Value intrinsic(Type *definition, const Value *arguments, Value into);
+    Value instruction(const Type &definition, const Value *arguments,
+                      Value into);
+    Value unaligned(Intrinsic which, Type *t, const Value *arguments,
+                    Value into);
     Value atomic(Type *definition, const Value *arguments, Value into);
     Value update(Intrinsic how, Type *t, const codegen::gen::Place &at,
                  Value with);

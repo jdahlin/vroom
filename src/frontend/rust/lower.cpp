@@ -212,6 +212,7 @@ Symbol CrateLowering::function_symbol(Type *definition)
         f.link_name || (f.visibility.is_public() && !is_trait_method &&
                         !f.module->in_core && definition->arguments.empty());
     definition->symbol = object.define_function(name, is_global);
+    allow_features(definition->symbol, f.features);
     /* (rustc's limit is its recursion_limit too) */
     constexpr uint32_t deepest = 128, most_parts = 1u << 16;
     if (f.module->in_core && program.unit.is_named(f.name, "__open_panic"))
@@ -234,6 +235,15 @@ Symbol CrateLowering::function_symbol(Type *definition)
     return definition->symbol;
 }
 
+void CrateLowering::allow_features(Symbol function, Features features)
+{
+    if (!features || program.unit.architecture() != "x86_64")
+        return;
+    OwnedArray<char> names;
+    write_features(features, names);
+    object.allow(function, names);
+}
+
 Symbol CrateLowering::closure_symbol(Type *closure)
 {
     if (closure->symbol)
@@ -242,6 +252,11 @@ Symbol CrateLowering::closure_symbol(Type *closure)
     if (!is_too_deep)
         mangle_closure(program, *closure->closure, name);
     closure->symbol = object.define_function(name, false);
+    /* (reference.attributes.codegen.target_feature.closures: it has what the
+       function around it has) */
+    if (closure->closure->in)
+        allow_features(closure->symbol,
+                       closure->closure->in->function->features);
     if (!closure->closure->in)
         pending_closures.append(closure);
     return closure->symbol;

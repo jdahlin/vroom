@@ -1,0 +1,122 @@
+/* features.cpp: the names of instruction sets (features.h) */
+#include "features.h"
+
+#include <stddef.h>
+
+#include <array>
+
+namespace rust
+{
+
+struct FeatureRow {
+    std::string_view name;
+    /* C's name of it, where that is another */
+    std::string_view in_c;
+    /* a row above, which this one is on top of */
+    std::string_view on;
+};
+
+/* reference.attributes.codegen.target_feature.x86 */
+static constexpr auto x86_features = std::to_array<FeatureRow>({
+    {.name = "fxsr"},
+    {.name = "sse"},
+    {.name = "sse2", .on = "sse"},
+    {.name = "sse3", .on = "sse2"},
+    {.name = "ssse3", .on = "sse3"},
+    {.name = "sse4.1", .on = "ssse3"},
+    {.name = "sse4.2", .on = "sse4.1"},
+    {.name = "sse4a", .on = "sse3"},
+    {.name = "avx", .on = "sse4.2"},
+    {.name = "avx2", .on = "avx"},
+    {.name = "f16c", .on = "avx"},
+    {.name = "fma", .on = "avx"},
+    {.name = "avx512f", .on = "avx2"},
+    {.name = "avx512bw", .on = "avx512f"},
+    {.name = "avx512cd", .on = "avx512f"},
+    {.name = "avx512dq", .on = "avx512f"},
+    {.name = "avx512vl", .on = "avx512f"},
+    {.name = "avx512ifma", .on = "avx512f"},
+    {.name = "avx512vbmi", .on = "avx512bw"},
+    {.name = "avx512vbmi2", .on = "avx512bw"},
+    {.name = "avx512vnni", .on = "avx512f"},
+    {.name = "avx512bitalg", .on = "avx512bw"},
+    {.name = "avx512vpopcntdq", .on = "avx512f"},
+    {.name = "aes", .on = "sse2"},
+    {.name = "pclmulqdq", .in_c = "pclmul", .on = "sse2"},
+    {.name = "sha", .on = "sse2"},
+    {.name = "gfni", .on = "sse2"},
+    {.name = "vaes", .on = "avx2"},
+    {.name = "vpclmulqdq", .on = "avx"},
+    {.name = "adx"},
+    {.name = "bmi1", .in_c = "bmi"},
+    {.name = "bmi2"},
+    {.name = "cmpxchg16b", .in_c = "cx16"},
+    {.name = "lzcnt"},
+    {.name = "movbe"},
+    {.name = "popcnt"},
+    {.name = "rdrand", .in_c = "rdrnd"},
+    {.name = "rdseed"},
+    {.name = "tbm"},
+    {.name = "xsave"},
+    {.name = "xsavec", .on = "xsave"},
+    {.name = "xsaveopt", .on = "xsave"},
+    {.name = "xsaves", .on = "xsave"},
+});
+
+/* ....aarch64: the code generator is not told of them */
+static constexpr auto arm_features = std::to_array<FeatureRow>({
+    {.name = "neon"},
+    {.name = "aes", .on = "neon"},
+    {.name = "sha2", .on = "neon"},
+    {.name = "sha3", .on = "sha2"},
+    {.name = "crc"},
+    {.name = "dotprod", .on = "neon"},
+    {.name = "fp16", .on = "neon"},
+    {.name = "i8mm"},
+    {.name = "lse"},
+    {.name = "rdm", .on = "neon"},
+});
+
+template <size_t N>
+static Features found_in(const std::array<FeatureRow, N> &rows,
+                         std::string_view name)
+{
+    Features found = 0;
+    for (size_t i = N; i-- > 0;)
+        if (rows[i].name == name) {
+            found |= Features{1} << i;
+            name = rows[i].on;
+        }
+    return found;
+}
+
+Features feature_named(std::string_view name, bool is_arm)
+{
+    if (is_arm)
+        return found_in(arm_features, name);
+    return found_in(x86_features, name);
+}
+
+Features common_features(bool is_arm)
+{
+    if (is_arm)
+        return feature_named("neon", is_arm);
+    return feature_named("sse2", is_arm) | feature_named("fxsr", is_arm);
+}
+
+void write_features(Features of, cplusplus::OwnedArray<char> &out)
+{
+    for (size_t i = 0; i < x86_features.size(); i++) {
+        if (!(of >> i & 1))
+            continue;
+        std::string_view name = x86_features[i].in_c;
+        if (name.empty())
+            name = x86_features[i].name;
+        if (!out.empty())
+            out.append(',');
+        for (const char c : name)
+            out.append(c);
+    }
+}
+
+} // namespace rust
