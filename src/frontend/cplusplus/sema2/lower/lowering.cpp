@@ -348,6 +348,7 @@ void Lowering::begin_function(Symbol symbol, bool terminates)
     placed_locals.resize(0);
     locals.resize_zeroed(context.next_declaration());
     lowered = none_value;
+    body_block = none_value;
     this_value = none_value;
     vtt_value = none_value;
     returned = {};
@@ -364,6 +365,7 @@ void Lowering::begin_function(Symbol symbol, bool terminates)
 FunctionBuilder Lowering::body_builder(vir::Function &built,
                                        codegen::gen::Signature &signature)
 {
+    debug.begin(*building, !lowered || !asked_of(*lowered).no_debug.asked);
     return {&built,    back_end.target(),  (*building).reference(),
             signature, back_end.windows(), back_end.signed_wraps()};
 }
@@ -401,6 +403,7 @@ bool Lowering::finish_body(Location at, vir::Function &built,
     named.stack_object = stack_object;
     named.unprotected =
         lowered && asked_of(*lowered).asks(SymbolRequest::NoStackProtector);
+    debug.finish(named);
     back_end.function_body(*building, built, named);
     /* (no other body is this symbol's) */
     building = none_value;
@@ -470,7 +473,7 @@ void Lowering::number_closures(Function f)
         if (within != f && !SourceReader::precedes(early.at, f.where()))
             return;
         if (!Context::closure_numbered(closure))
-            (void)unit_local_number(context, closure.type());
+            (void)context.unit_number(closure.type());
     }
 }
 
@@ -545,10 +548,16 @@ void Lowering::function(Function f, Optional<Symbol> as)
         this_value = incoming[object_group];
     if (shape.vtt)
         vtt_value = incoming[vtt_group];
+    if (member)
+        debug.object_parameter(
+            *of, context.type_of(f).as_function_type()->qualifiers().cv,
+            *this_value, b);
     if (abi.described == Described::Whole) {
         parameter_slots(f, abi, incoming, b);
         parameter_bounds(f, b);
     }
+    debug.define(f, body->where());
+    body_block = *body;
     instrument(symbol, b);
     /* [class.base.init]/13: a constructor initializes the bases, then the
        members, before its compound-statement */
@@ -592,6 +601,7 @@ void Lowering::function(Function f, Optional<Symbol> as)
        function other than main or a coroutine results in undefined
        behavior": a trap there */
     if (!b.is_terminated()) {
+        debug.place(context.closing_brace(body->where()), b);
         /* [stmt.return]/2: "Flowing off the end of a ... non-coroutine
            function with a cv void return type is equivalent to a return
            with no operand." */
@@ -683,6 +693,8 @@ void Lowering::parameter_slots(Function f, const AbiSignature &abi,
         uint32_t place = abi.places[at++];
         const Passed &p = abi.groups[place].passed;
         uint32_t pieces = abi.groups[place].first_piece;
+        if (!parameter.name)
+            debug.parameter(parameter.type);
         if (!parameter.name && !destroyed_by_callee(parameter.type))
             continue;
         /* an object of class type: the caller's copy in memory, or a
@@ -704,12 +716,15 @@ void Lowering::parameter_slots(Function f, const AbiSignature &abi,
             if (!parameter.name)
                 continue;
             place_local(*variable, object);
+            debug.parameter(*(*variable).as_variable(), object,
+                            p.passing.kind != Passing::Kind::Registers, b);
             ++variable;
             continue;
         }
         Value piece = incoming[pieces];
         Scalar scalar = p.scalar;
         Value slot = local_slot(*(*variable).as_variable(), scalar, b);
+        debug.parameter(*(*variable).as_variable(), slot, false, b);
         b.store({.address = slot,
                  .scalar = scalar,
                  .align = scalar_bytes(scalar),
@@ -856,15 +871,29 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
             unreached_variables(s, b);
         return;
     }
+    /* (a declaration's variables and what a label labels have places of
+       their own) */
+    if (s.kind() != StatementKind::Compound &&
+        s.kind() != StatementKind::Declaration &&
+        s.kind() != StatementKind::Case)
+        debug.place(s.where(), b);
     switch (s.kind()) {
     case StatementKind::Compound: {
         uint32_t mark = live.size();
         uint64_t bytes = block_bytes;
+        /* (the function's own block is the function's scope) */
+        bool scoped = !(body_block == s);
+        if (scoped)
+            debug.enter();
         for (Statement inner : s.statements())
             statement(inner, b);
+        if (live.size() > mark && !b.is_terminated())
+            debug.place(context.closing_brace(s.where()), b);
         /* [stmt.dcl]/2: "Variables with automatic storage duration
            declared in the block are destroyed on exit from the block" */
         end_scope(mark, b);
+        if (scoped)
+            debug.leave();
         block_bytes = bytes;
         return;
     }
@@ -877,6 +906,7 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
     case StatementKind::If: {
         using codegen::gen::Label;
         uint32_t mark = live.size();
+        DebugBlock block(debug);
         if (auto init = s.init_statement())
             statement(*init, b);
         /* [impl.clang]: of a constant one the substatement chosen alone,
@@ -966,8 +996,10 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
     /* [stmt.dcl]/2: "Variables with automatic storage duration are
        initialized each time their declaration-statement is executed" */
     case StatementKind::Declaration:
-        for (Variable v : s.variables())
+        for (Variable v : s.variables()) {
+            debug.place(v.where(), b);
             local_variable(v, b);
+        }
         return;
     /* [stmt.expr]/1: the expression is evaluated for its effects */
     case StatementKind::Expression:
@@ -1142,6 +1174,7 @@ void Lowering::automatic_variable(Variable v, FunctionBuilder &b)
         else
             object = object_slot(v, b);
         place_local(v, object);
+        debug.variable(v, object, in_result, b);
         if (auto layout = context.layout(v.type());
             layout->size && zeroed_first(v))
             b.fill(object, layout->alignment, 0, layout->size);
@@ -1165,6 +1198,7 @@ void Lowering::automatic_variable(Variable v, FunctionBuilder &b)
         return;
     }
     Value slot = local_slot(v, *scalar, b);
+    debug.variable(v, slot, false, b);
     if (zeroed_first(v))
         b.fill(slot, scalar_bytes(*scalar), 0, scalar_bytes(*scalar));
     if (auto initializer = v.initializer())
@@ -1184,6 +1218,7 @@ void Lowering::constant_local(Variable v, FunctionBuilder &b)
     if (!scalar || has_two_words(type.atomic_value().representation())) {
         Value object = object_slot(v, b);
         place_local(v, object);
+        debug.variable(v, object, false, b);
         if (is_half(wide_kind(type))) {
             store_wide_constant(object, ConstantValue::of(v.constant_value()),
                                 type, b);
@@ -1202,6 +1237,7 @@ void Lowering::constant_local(Variable v, FunctionBuilder &b)
         return;
     }
     Value slot = local_slot(v, *scalar, b);
+    debug.variable(v, slot, false, b);
     Value stored;
     if (*scalar == Scalar::Ptr)
         stored = address_value(v.constant_value(), v.where(), b);
@@ -1537,6 +1573,7 @@ void Lowering::variable_length_array(Variable v, FunctionBuilder &b)
                                    false, false));
     }
     place_local(v, at);
+    debug.variable(v, at, true, b);
     auto initializer = v.initializer();
     if (initializer || !trivially_default_constructible(v.type()))
         construct_elements(v.where(), v.type(), initializer, at, b);
@@ -2101,6 +2138,12 @@ void Lowering::symbol_attributes(Declaration entity, Symbol made)
 {
     SymbolAttributes asked = asked_of(entity);
     /* (more than the back end is given with the type) */
+    if (auto v = entity.as_variable(); v && v->is_defined()) {
+        Optional<Symbol> within;
+        if (v->scope().is_block())
+            within = building;
+        debug.object(made, *v, within);
+    }
     if (auto v = entity.as_variable())
         if (auto aligned = v->object_alignment(context);
             aligned && *aligned > context.layout(v->type())->alignment)

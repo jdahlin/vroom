@@ -112,7 +112,7 @@ class Variable : public Declaration
        its type, then its scalar subobjects' values in order, bases before
        members; before a union's, the position of its active member (0:
        none) */
-    Optional<SpecializationIndex> parameter_object() const;
+    Optional<Specialization> parameter_object() const;
     /* [expr.const]/3: "constexpr or ... of non-volatile const-qualified
        integral or enumeration type" (no reference or enumeration yet):
        usable in constant expressions when its initializer is a constant

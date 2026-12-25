@@ -186,6 +186,17 @@ struct AliasAlignment {
     }
 };
 
+/* [ext:gnu_attributes] nodebug: -g says nothing of the entity.  It asks
+   nothing of the symbol, and what has none takes it too: attributes that
+   differ in this alone are the same */
+struct NoDebug {
+    bool asked = false;
+    friend bool operator==(NoDebug, NoDebug)
+    {
+        return true;
+    }
+};
+
 /* [ext:gnu_attributes], [ext:gnu_asm_labels]: what a function's or
    variable's declarations ask of its symbol beyond the standard */
 struct SymbolAttributes {
@@ -220,6 +231,7 @@ struct SymbolAttributes {
     /* a call of it throws nothing (its type does not say so) */
     bool nothrow = false;
     uint16_t requests = 0;
+    NoDebug no_debug;
     /* tls_model("NAME"): of a thread_local variable */
     ThreadModel tls_model = ThreadModel::Unsaid;
     /* no_specializations, no_specializations("message"): of a class or
@@ -344,6 +356,7 @@ struct SymbolAttributes {
         always_inline = always_inline || other.always_inline;
         overloadable = overloadable || other.overloadable;
         nothrow = nothrow || other.nothrow;
+        no_debug.asked = no_debug.asked || other.no_debug.asked;
         requests |= other.requests;
         if (other.tls_model != ThreadModel::Unsaid)
             tls_model = other.tls_model;

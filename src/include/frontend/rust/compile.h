@@ -18,6 +18,18 @@
 namespace rust
 {
 
+constexpr bool is_edition(int year)
+{
+    return year == 2015 || year == 2018 || year == 2021 || year == 2024;
+}
+
+/* what the first byte of one of CompileOptions::externals says it is */
+enum class ExternalOption : char {
+    Path = 'p',      /* --extern NAME=FILE */
+    Edition = 'e',   /* --extern-edition NAME=EDITION */
+    Condition = 'c', /* --extern-cfg NAME=SPEC */
+};
+
 struct CompileOptions {
     /* the crate's root file, as the command line names it */
     const char *path = nullptr;
@@ -33,6 +45,9 @@ struct CompileOptions {
     uint32_t edition = 2024;
     /* --cfg: each `name` or `name="value"`, and a NUL */
     std::string_view configuration;
+    /* the crates compiled with it: each an ExternalOption's byte, what follows
+       the option, and a NUL */
+    std::string_view externals;
     /* --crate-type=lib: `main` is not looked for */
     bool is_library = false;
     bool is_msvc = false; /* cfg(target_env = "msvc") */

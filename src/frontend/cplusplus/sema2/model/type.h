@@ -201,6 +201,18 @@ struct StoredType {
             return none_value;
         return reference.compound;
     }
+    /* what a hash takes of it: equal types give equal numbers */
+    uint32_t hashed() const
+    {
+        uint32_t parts =
+            static_cast<uint32_t>(form) | static_cast<uint32_t>(which) << 8 |
+            uint32_t{cv.const_} << 30 | uint32_t{cv.volatile_} << 31;
+        if (auto record = compound_record())
+            return parts ^ (*record).hashed() * 0x9e3779b1u;
+        if (form != TypeForm::Fundamental && reference.class_)
+            return parts ^ (*reference.class_).hashed() * 0x9e3779b1u;
+        return parts;
+    }
     /* one storage's types: the same exactly when the forms and what they
        refer to are, interning having made one record per compound type */
     friend constexpr bool operator==(StoredType a, StoredType b)

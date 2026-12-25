@@ -1,0 +1,18 @@
+extern-private.rs:4:30: error: field `kept` is private [E0451]
+    4 |     let k = keeper::Keeper { kept: 1 };
+      |                              ^
+extern-private.rs:5:13: error: `own` is private [E0603]
+    5 |     keeper::own();
+      |             ^
+extern-private.rs:6:13: error: `within` is private [E0603]
+    6 |     keeper::within();
+      |             ^
+extern-private.rs:7:13: error: cannot find value `opened` in this scope [E0425]
+    7 |     keeper::opened();
+      |             ^
+extern-private.rs:9:13: error: `hidden` is private [E0603]
+    9 |     keeper::hidden::Inner;
+      |             ^
+extern-private.rs:10:7: error: failed to resolve: use of undeclared type or module `keper` [E0433]
+   10 |     ::keper::uses(&k);
+      |       ^

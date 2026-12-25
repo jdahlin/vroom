@@ -69,6 +69,13 @@ void Mangler::crate(const Module &root)
         identifier(name.data(), static_cast<uint32_t>(name.size()));
         return;
     }
+    if (root.name) {
+        /* (a disambiguator: the crate itself may have the same name) */
+        write("s_");
+        identifier(unit.text_of(root.name),
+                   static_cast<uint32_t>(unit.length_of(root.name)));
+        return;
+    }
     const char *base = unit.sources[unit.main_source].path;
     for (const char *c = base; *c; c++)
         if (*c == '/')

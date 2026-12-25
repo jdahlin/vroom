@@ -166,6 +166,9 @@ class Checker
     bool check_comparison(Expression *e);
     bool check_right_operand(Expression *e, const Trait &t, Type *left);
     void check_coherence(Impl &i);
+    bool check_implementer(const Impl &i, Type *self);
+    bool may_be_copy(Location at, Type *t);
+    Type *inside_fundamental(Type *t) const;
     /* t is known at last: a place or a result of it has a size */
     bool require_size(Location at, Type *t);
     bool require_parts(Location at, Type *t);
@@ -224,6 +227,8 @@ class Checker
     Type *find_own(Type *of, const PathSegment &s, SelfMode mode);
     Type *find_of_trait(Type *of, const PathSegment &s, SelfMode mode);
     Type *find_associated(Type *of, const PathSegment &s, SelfMode mode);
+    void take_constant(Expression &call);
+    void require_features(Location at, const Function &callee);
     Type *check_call(Expression *e, Type *expected);
     Type *check_variant_call(Expression *e, Type *expected);
     Type *call_through(Expression *e, uint32_t count, Type *t);
@@ -315,6 +320,7 @@ class Checker
     size_t pattern_scope = 0;
     bool in_alternative = false;
     bool in_unsafe = false;
+    Features features = 0; /* the function's */
     /* control does not come here */
     bool ended = false;
     static constexpr uint32_t deepest_nesting = 1000;

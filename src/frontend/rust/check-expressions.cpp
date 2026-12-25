@@ -225,6 +225,10 @@ bool Checker::coerce(Expression *e, Type *to)
     if (from->is(Type::Kind::Definition) && to->is(Type::Kind::Function)) {
         SignatureTypes signature = program.signature_of(from);
         Convention convention = from->function->convention();
+        /* (reference.attributes.codegen.target_feature: a safe one is an
+           unsafe fn but where its features are given) */
+        if (!to->convention.is_unsafe && (from->function->features & ~features))
+            return false;
         convention.is_unsafe = convention.is_unsafe || to->convention.is_unsafe;
         if (!types.unify(types.function(signature.parameters, signature.result,
                                         convention),
@@ -657,15 +661,32 @@ Type *Checker::check_cast(Expression *e, Type *wanted)
         expected = types.u8;
     else if (to->is(Type::Kind::Pointer))
         expected = types.usize;
-    /* (f(x) as u8 says nothing of what f returns) */
+    /* (f(x) as u8 says nothing of what f returns, nor of what the branches of
+       an `if`, `match` or `loop` give, wherever in blocks that is) */
     const Expression *value = e->left;
-    while (value->kind == Expression::Kind::Negate ||
-           value->kind == Expression::Kind::Not)
-        value = value->left;
-    if (value->kind == Expression::Kind::Call ||
-        value->kind == Expression::Kind::MethodCall ||
-        value->kind == Expression::Kind::Cast)
-        expected = nullptr;
+    while (value) {
+        const Expression *inner = nullptr;
+        switch (value->kind) {
+        case Expression::Kind::Negate:
+        case Expression::Kind::Not:
+            inner = value->left;
+            break;
+        case Expression::Kind::Block:
+            inner = value->block->tail;
+            break;
+        case Expression::Kind::Call:
+        case Expression::Kind::MethodCall:
+        case Expression::Kind::Cast:
+        case Expression::Kind::If:
+        case Expression::Kind::Match:
+        case Expression::Kind::Loop:
+            expected = nullptr;
+            break;
+        default:
+            break;
+        }
+        value = inner;
+    }
     Type *from = TypeTable::known(check(e->left, expected));
     /* (a number's type is not decided by what it is cast to) */
     if (!from->is(Type::Kind::Unknown) && !from->is_number())

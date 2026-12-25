@@ -14,6 +14,8 @@ VPRIV void virbuild_tkeep(
     int r); /* r in use again (an operation consumed it, the walker still holds it) */
 VPRIV int virbuild_nfree(CodegenContext *e);  /* free temporaries left */
 VPRIV int virbuild_nffree(CodegenContext *e); /* free float temporaries left */
+VPRIV void virbuild_number(CodegenContext *e, CodegenValue *v);
+VPRIV bool virbuild_is_pointer(CodegenContext *e, CodegenValue v);
 VPRIV int virbuild_toreg(
     CodegenContext *e,
     CodegenValue *

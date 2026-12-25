@@ -223,9 +223,10 @@ constexpr auto rules = std::to_array<AttributeRule>({
     hint("no_speculative_load_hardening"),
     hint("cfi_canonical_jump_table"),
     hint("lto_visibility_public"),
-    /* For a debugger (sema2 writes no debug information), Swift's or
-       Objective-C's importer and the static analyzer */
-    hint("nodebug"),
+    rule("nodebug", AttributeMeaning::NoDebug, vendor, anything, "",
+         "ext:gnu_attributes", false),
+    /* For a debugger, Swift's or Objective-C's importer and the static
+       analyzer */
     hint("artificial"),
     rule("preferred_name", AttributeMeaning::PreferredName, vendor, anything,
          "", "ext:clang_predefined_names", true),
@@ -1267,6 +1268,10 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
         break;
     case AttributeMeaning::Visibility:
         return visibility(context, a, subject, effects);
+    case AttributeMeaning::NoDebug:
+        if (taken)
+            effects->symbol.no_debug.asked = true;
+        return done;
     case AttributeMeaning::Annotate:
         return annotation(context, a);
     case AttributeMeaning::InternalLinkage:

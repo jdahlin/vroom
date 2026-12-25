@@ -1,0 +1,30 @@
+vtest-expect exit=0
+9 1 20 2
+45 9
+[Transition { byte: 0, next: 0, link: 0 }, Transition { byte: 1, next: 1000, link: 7 }, Transition { byte: 2, next: 2000, link: 14 }, Transition { byte: 3, next: 3000, link: 21 }, Transition { byte: 4, next: 4000, link: 28 }]
+3 3000 21 3000
+true true
+Two { a: 1, b: 18446744073709551615, c: 5.0, d: 9 } true
+Holds { tag: 1, pair: Pair { a: 2, b: 8 }, all: [4, 50, 6], s: "text" } 10 50 6
+Pair { a: 2, b: 8 } 4
+6 1
+1
+Pair { a: 2, b: 8 }
+3
+made
+drop 10 0
+drop 20 0
+moved 30 3
+drop 30 0
+then
+NotCopy(1, 2, -3) true true NotCopy(0, 0, 0)
+8 1 103
+1 77 2999 2
+Transition { byte: 4, next: 5, link: 6 } 3
+3001
+79
+21
+Wide([3, 4])
+6
+11
+drop 40 0

@@ -10,7 +10,7 @@
  *   nm           -r of lazy archive members: the symbols of the result
  *   rgrp         -r, then linking its result: the image, and the section groups -r made
  *   err          lld's whole stderr (undefined symbols), the program name aside
- *   ver          --version names LLD, as scripts/ld-version.sh wants
+ *   ver          --version names LLD, as scripts/ld-version.sh wants; --help lists the options
  * rgrp needs llvm-readelf (collection leaves those cases out without it).
  */
 #include "collect.h"
@@ -288,7 +288,7 @@ void collect_vlink_opts(const Host &h, const Options &o, Collected *out)
                              ProbeFormat::Stderr, expect);
                 } else if (!strcmp(kind, "ver")) {
                     Array<char *> v;
-                    v.add() = text_dup("--version");
+                    v.add() = text_dup(arguments);
                     tool_add(test, "vlink", v, ProbeFormat::Stdout, expect);
                 }
             }

@@ -2818,6 +2818,7 @@ sema2-inherited-object-parameter	compiles
 sema2-injected-class-name-templates	compiles
 sema2-injected-name-arguments	compiles
 sema2-inline-assembly	compiles
+sema2-inline-code-with-debug-info	compiles
 sema2-inline	compiles
 sema2-instrument-functions	compiles
 sema2-int128-bit-fields	compiles

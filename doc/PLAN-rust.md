@@ -213,7 +213,8 @@ and `cfg!`.  `-MD` lists the modules' files.
 A library crate: `--crate-type=lib` asks for no `main`.  What is not generic is
 compiled, the rest is checked for any type.  `--cfg NAME` and
 `--cfg 'NAME="VALUE"'` are the conditions, as rustc has them; Cargo's feature
-`std` is `--cfg 'feature="std"'`.
+`std` is `--cfg 'feature="std"'`.  `--extern NAME=lib.rs` compiles another crate
+from its source with this one (R8, step 1).
 
 `macro_rules!`: all fragments, nested repetitions, macros that define macros,
 hygiene, `$crate`; calls as expressions, statements, items, members of traits
@@ -237,7 +238,7 @@ compiles here.  An item of an inner block does not hide a variable of the
 same name outside it, as it does in Rust.
 
 Refused with an error at the construct: `macro` items, `${count(x)}`,
-negative impls, `async`, `const { }` in a pattern, `repr(packed)`, and in a
+negative impls, `async`, `const { }` in a pattern, and in a
 closure a pattern or a struct's `..base` that takes a part of a captured place
 and leaves another that has a destructor.
 
@@ -442,15 +443,56 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
   itoa, lexopt, percent-encoding, ryu, smallvec, strsim, textwrap).  Each of
   the 18, with a small `main` added by hand, printed what it does with rustc,
   at `-O0` and `-O2`; their own tests wait for step 3.  The steps:
-  1. `--extern NAME=lib.rs`: several crates from source in one compile, each
-     with its edition and its conditions (bstr, crc32fast, indexmap,
-     miniz_oxide and regex wait for this).
-  2. The library of a newer Rust than 1.49 (regex-syntax, semver and
-     unicode-width wait for this alone: `u8::try_from(char)`, `retain_mut`,
-     `NonZeroU64::leading_zeros`, `wrapping_add_signed`).
+  1. (done) `--extern NAME=lib.rs`: several crates from source in one compile,
+     a crate after those it uses, each with its edition (`--extern-edition
+     NAME=2018`) and its conditions (`--extern-cfg 'NAME=feature="std"'`); an
+     option after `--extern` is for the crate it names.  There is no `.rlib`:
+     the crates are compiled anew with each program.  The 18 crates as crates
+     of their own, with the same `main`, print what they do with rustc at
+     `-O1`; `miniz_oxide` with `adler2` does at every level.  bstr, crc32fast
+     (with `cfg-if`), hashbrown and semver compile; no program has been run
+     with them.  Known gaps: every crate sees the names of all the others, not
+     only of those it depends on, so two versions of one crate cannot be in one
+     program.  Accepted, where rustc refuses it: an `impl` of another crate's
+     trait for another crate's type; an inherent `impl` for another crate's type
+     (E0116); what `#[non_exhaustive]` forbids outside its crate (E0004, E0638,
+     E0639).  An older edition is not followed in: `[1, 2].into_iter()`,
+     which gives references until 2021 (a wrong value here); `panic!("{}")` with
+     no argument, a plain text until 2021; `TryFrom`, `TryInto` and
+     `FromIterator`, in the prelude only from 2021; `async`, `await`, `dyn` and
+     `try` as names in 2015.  `module_path!()` is an error in
+     every crate.
+  2. The library of a newer Rust than 1.49.  Until then `newer_sources`
+     (`prelude.cpp`) adds to its modules what a crate was found to need:
+     `ptr::addr_of!`, `core::panic::UnwindSafe`, `u8::try_from(char)`,
+     `Vec::retain_mut`, and `Vec::retain` in the order it drops in since.  With them regex-syntax, regex-automata and regex
+     compile: a program with some 20 patterns, five of them over 285 kB of
+     text, prints what it does with rustc at every level (by hand; 0.08 s at
+     `-O1`, rustc's `-O`
+     0.03 s).  Their own tests wait for step 3.  Still missing:
+     `wrapping_add_signed` (unicode-width), and for indexmap slices indexed by
+     `(Bound, Bound)`.
   3. `#[test]` and its harness.
-  4. `#[target_feature]` and `core::arch` (hashbrown, memchr),
-     `repr(packed)` (aho-corasick).
+  4. (done, for x86-64's integer vectors) `#[target_feature]`, `core::arch`,
+     `repr(packed)`.  `memchr` and `aho-corasick`, each with a program that
+     compares its searches with plain loops, print what they do with rustc at
+     every level.  `core::arch` has the integer functions that those two use and
+     their like, not all.  Missing: `maskload`, `cvtep*`, shifts by a vector
+     (`sll`, `sllv`), `permutevar8x32`, `blend`, `hadd`, `crc32`, `aesenc` and
+     others; vectors of floats; `core::arch` of arm64; a `__m256i` by value in an
+     `extern "C"` function, which is refused.  Differs from rustc:
+     - A reference to a field of a generic packed type (`&self.t` of a `G<T>`) is
+       E0793 only where a `T` makes it unaligned, not at the definition, and a
+       derive on a generic packed type does not ask for `T: Copy` (E0507).
+     - `impl Copy` for a generic type is not checked for its fields (E0204) or a
+       destructor (E0184).
+     - A packed type that has a `repr(align)` one in it is accepted, as by
+       rustc 1.101; 1.97 says E0588.
+     - A constant that an instruction does not have (E0080) is an error in a
+       function that is never called too.
+     - If `retain`'s predicate panics, the vector is left empty; this can be seen
+       only once panics unwind.
+     - `core::panic::UnwindSafe` and `std::panic::UnwindSafe` are two traits.
   5. `async`: VIR has nothing for coroutines yet.
 
 ## Tests

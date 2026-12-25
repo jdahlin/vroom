@@ -1326,12 +1326,12 @@ bool TemplateRules::enclose_local(Class made, Substitution &substitution)
         if (!of || !enclose(*of, substitution))
             return false;
     }
-    for (Context::BlockType at : context.block_types()) {
+    for (Context::BlockType at : context.block_types(function)) {
         Class other = made;
         if (auto c = context.declaration(at.type).as_class())
             other = *c;
         auto from = other.instantiated_from();
-        if (from && other.scope().function() == function)
+        if (from)
             substitution.current_instantiation(*from->as_class(), other);
     }
     return true;
