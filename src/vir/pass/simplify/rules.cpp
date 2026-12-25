@@ -1874,7 +1874,7 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
     switch (in.op) {
     case vir::Op::I2p:
     case vir::Op::
-        P2i: { /* a pointer and its address as an integer are the same bits */
+        P2i: { /* a pointer and its address as an integer are the same bits, and the round trip is the pointer (SPEC-vir 6.7) */
         if (in.op == vir::Op::I2p && f->insns[in.a].type == vir::Type::Ptr) {
             *r = in.a;
             break;
