@@ -1,7 +1,22 @@
 sema2-unnamed-packs.cpp:4:43: warning: ISO C++11 requires a parenthesized pack declaration to have a name [-Wanonymous-pack-parens]
+    4 | template <class... T> constexpr int f(T (&...)[3]) { return sizeof...(T); }
+      |                                           ^
 sema2-unnamed-packs.cpp:5:43: warning: ISO C++11 requires a parenthesized pack declaration to have a name [-Wanonymous-pack-parens]
+    5 | template <class... T> constexpr int g(T (*...)(int)) { return sizeof...(T); }
+      |                                           ^
 sema2-unnamed-packs.cpp:6:44: warning: ISO C++11 requires a parenthesized pack declaration to have a name [-Wanonymous-pack-parens]
+    6 | template <class... T> constexpr int h(T (&&...)[2]) { return sizeof...(T); }
+      |                                            ^
 sema2-unnamed-packs.cpp:7:55: warning: ISO C++11 requires a parenthesized pack declaration to have a name [-Wanonymous-pack-parens]
+    7 | template <class C, class... T> constexpr int k(T (C::*...)()) { return sizeof...(T); }
+      |                                                       ^
 sema2-unnamed-packs.cpp:10:68: warning: ISO C++11 requires a parenthesized pack declaration to have a name [-Wanonymous-pack-parens]
+   10 | template <class... T> void m(int (&...a)[sizeof(T)]); void n(int (&...)); void o(int (*)(...)); template <class T, unsigned... N> int p(const T (&...)[N]); int q = p("a", "bc");
+      |                                                                    ^
 sema2-unnamed-packs.cpp:10:62: error: type 'int &' of function parameter pack does not contain any unexpanded parameter packs [dcl.fct]
+   10 | template <class... T> void m(int (&...a)[sizeof(T)]); void n(int (&...)); void o(int (*)(...)); template <class T, unsigned... N> int p(const T (&...)[N]); int q = p("a", "bc");
+      |                                                              ^
 sema2-unnamed-packs.cpp:10:147: warning: ISO C++11 requires a parenthesized pack declaration to have a name [-Wanonymous-pack-parens]
+   10 | template <class... T> void m(int (&...a)[sizeof(T)]); void n(int (&...)); void o(int (*)(...)); template <class T, unsigned... N> int p(const T (&...)[N]); int q = p("a", "bc");
+      |                                                                                                                                                   ^
+6 warnings and 1 error generated.

@@ -313,16 +313,14 @@ Analysed<Expression> ExpressionRules::vector_shift(Location at,
                                       "required",
                                       operand.type());
     }
-    /* [impl.clang]: a scalar shifted by a vector_size vector is of an
-       ext_vector_type */
-    if (!x && !y->is_extended())
-        return context.not_yet(at, "ext:gnu_vector_size",
-                               "a scalar shifted by a vector");
+    /* [impl.clang]: a scalar shifted by a vector is converted to its lanes'
+       type, and is of an ext_vector_type whatever the vector's is */
     if (!x) {
-        auto splat = vector_operand(at, left, *y, true);
+        Type result = context.vector_of(y->element(), y->lanes(), true);
+        auto splat = vector_operand(at, left, *result.as_vector(), true);
         if (!splat)
             return splat.failure();
-        return new (context) BinaryExpression(at, op, *splat, right, y->type());
+        return new (context) BinaryExpression(at, op, *splat, right, result);
     }
     if (!y) {
         auto splat = vector_operand(at, right, *x, true);

@@ -132,7 +132,8 @@ void compile_one(Program &p, const Compile &c, int at)
 {
     Array<char *> args = driver_arguments(c);
     for (const char *option :
-         {"-fsema2", "-fno-color-diagnostics", "-c", "-o", "/dev/null"})
+         {"-fsema2", "-fno-color-diagnostics", "-fno-caret-diagnostics", "-c",
+          "-o", "/dev/null"})
         args.add() = text_dup(option);
     char *diagnostics = nullptr;
     int status = compile_capture(p.built->cwd, args.v, args.n, &diagnostics);

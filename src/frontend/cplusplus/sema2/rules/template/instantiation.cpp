@@ -388,8 +388,45 @@ Checked TemplateRules::may_nest(Location at)
                               context.template_depth());
 }
 
+/* `pattern`, a default argument of `used`, instantiated: its closure types are
+   the function's.  [impl.clang]: written in its class they are the default
+   argument's, else of the function, numbered when it is inline */
+static Analysed<Expression> argument_instance(Context &context, Function used,
+                                              uint32_t place, bool in_class,
+                                              Substitution &substitution,
+                                              Expression pattern)
+{
+    if (auto kept = context.closure_argument(pattern, used);
+        kept && !context.within.unevaluated)
+        return *kept;
+    ClosureIndex closures = context.next_closure();
+    Restore<bool> instantiates(context.within.instantiates_argument, true);
+    Optional<DeclarationIndex> in;
+    if (auto function = context.enclosing_function())
+        in = function->index();
+    Restore<Optional<DeclarationIndex>> used_in(context.within.argument_used_in,
+                                                in);
+    /* (a closure type of it is written in the class, whose members it names) */
+    Scope region = context.scope();
+    if (Optional<Class> of = used.member_of(); of && !of->is_closure())
+        region = of->members();
+    EnteredScope written_in(context, region);
+    auto value = substitution.initializer(pattern);
+    bool named = in_class || used.is_inline() ||
+                 used.constexpr_kind() != ConstexprKind::None;
+    if (!in_class)
+        place = 0;
+    context.closures_written_in(closures, used, place, !named);
+    /* (an unevaluated one uses nothing) */
+    if (value && closures.precedes(context.next_closure()) &&
+        !context.within.unevaluated)
+        context.keep_closure_argument(pattern, used, *value);
+    return value;
+}
+
 Analysed<Expression>
-TemplateRules::function_default_argument(Function used, Expression pattern)
+TemplateRules::function_default_argument(Function used, uint32_t place,
+                                         Expression pattern)
 {
     /* (a default argument's call may use a default argument) */
     if (Checked room = may_nest(used.where()); !room)
@@ -410,19 +447,22 @@ TemplateRules::function_default_argument(Function used, Expression pattern)
         Template of = specialization->of();
         Substitution substitution(context, used.where(), of.depth(),
                                   *specialization);
-        (void)enclose(of, substitution);
-        return substitution.initializer(pattern);
+        bool of_class = enclose(of, substitution);
+        auto written = of.definition().pattern();
+        bool in_class = (of_class || used.member_of()) &&
+                        (of_class || !written ||
+                         !written->as_function()->is_declared_outside());
+        return argument_instance(context, used, place, in_class, substitution,
+                                 pattern);
     }
-    Optional<Class> made = used.friend_of_instance();
-    if (!made)
-        made = used.member_of();
+    Optional<Class> made = used.class_of_instance();
     /* (a lambda's in a template: the enclosing ones' arguments alone) */
     if (!made)
         return pattern;
     Substitution substitution(context, used.where());
     if (!enclose(*made, substitution))
         return pattern;
-    return substitution.initializer(pattern);
+    return argument_instance(context, used, place, true, substitution, pattern);
 }
 
 /* [temp.inst]/4: `used`'s definition, from its template's or its class
@@ -474,9 +514,7 @@ Checked TemplateRules::instantiate_definition(Function used, Needed needed)
     /* [temp.inst]/4: a member function of a class template
        specialization, from the template's member */
     /* (a friend definition's: with the class that befriends it) */
-    Optional<Class> in = used.friend_of_instance();
-    if (!in)
-        in = used.member_of();
+    Optional<Class> in = used.class_of_instance();
     if (!in)
         return context.not_yet(used.where(), "temp.inst",
                                "this function's definition");
@@ -690,9 +728,11 @@ Checked TemplateRules::instantiate_definition(Variable used, Variable pattern)
             context.initialize_variable(used, **made);
         return done;
     }
+    ClosureIndex closures = context.next_closure();
     auto value = substitution.expression(*initializer);
     if (!value)
         return value.failure();
+    context.closures_written_in(closures, used, 0);
     Expression initial = *value;
     /* [dcl.array]/7, [dcl.init.aggr]/9: an array of unknown bound has the
        bound its initializer gives it */
@@ -843,6 +883,9 @@ Checked TemplateRules::instantiate_exception(Substitution &substitution,
         if (!found)
             return found.failure();
         made = *found;
+        /* (a pattern still: a lambda-expression's of an alias) */
+        if (made.state == ExceptionState::Dependent)
+            context.set_declarator_scope(used, context.scope());
         break;
     }
     }
@@ -1207,7 +1250,7 @@ bool TemplateRules::enclose_local(Class made, Substitution &substitution)
         substitution.enclosing(of.depth(), *specialization);
         (void)enclose(of, substitution);
     } else {
-        auto of = function->member_of();
+        auto of = function->class_of_instance();
         if (!of || !enclose(*of, substitution))
             return false;
     }
@@ -1459,10 +1502,12 @@ TemplateRules::default_argument(Template of, uint32_t i,
     Substitution substitution(context, of.where(), of.depth(), earlier);
     (void)enclose(of, substitution);
     if (parameter.kind == TemplateParameterKind::Type) {
+        ClosureIndex closures = context.next_closure();
         auto type_substituted =
             substitution.type(context.bound_type(parameter.default_type));
         if (!type_substituted)
             return type_substituted.failure();
+        context.closures_as_their_patterns(closures);
         Optional<Type> type = *type_substituted;
         if (!type)
             return context.ill_formed(*parameter.default_argument, "temp.arg",
@@ -1497,10 +1542,15 @@ TemplateRules::default_argument(Template of, uint32_t i,
     if (!type_substituted)
         return type_substituted.failure();
     Optional<Type> type = *type_substituted;
+    ClosureIndex closures = context.next_closure();
     auto value =
         substitution.expression(context.expression(*parameter.default_value));
     if (!value)
         return value.failure();
+    /* [impl.clang]: the closure types of a member template's are its
+       class's */
+    if (auto owner = of.scope().owner(); owner && owner->as_class())
+        context.closures_written_in(closures, *owner, 0);
     if (!type)
         return context.ill_formed(*parameter.default_argument, "temp.arg",
                                   "a default template argument invalid "
@@ -2185,6 +2235,7 @@ Checked TemplateRules::instantiate_members(Substitution &substitution,
                                            Class pattern, Class made)
 {
     EnteredScope body(context, made.members());
+    ClosureIndex closures = context.next_closure();
     /* (each member is instantiated, after a failure too: one not made
        is refused by name, and its class may lack it) */
     Failures failed;
@@ -2220,6 +2271,8 @@ Checked TemplateRules::instantiate_members(Substitution &substitution,
         }
     }
     failed.add(instantiate_using_enums(pattern, previous, none_value));
+    /* [impl.clang]: those of its members' types are numbered in it */
+    context.closures_written_in(closures, made, 0);
     if (failed)
         return failed.failed();
     if (Checked used = instantiate_after_members(substitution, pattern, made);
@@ -3083,6 +3136,7 @@ Checked TemplateRules::instantiate_static_member(Substitution &substitution,
     Optional<Type> type;
     AliasAlignment named;
     Optional<Expression> converted_initializer;
+    ClosureIndex closures = context.next_closure();
     if (pattern.declared_type().has_placeholder()) {
         auto deduced = substitution.deduced(pattern);
         if (!deduced)
@@ -3145,13 +3199,14 @@ Checked TemplateRules::instantiate_static_member(Substitution &substitution,
     if (!initializer || deferred || pattern.is_initialized_outside())
         return done;
     return initialize_static_member(substitution, pattern, declared, *type,
-                                    converted_initializer);
+                                    converted_initializer, closures);
 }
 
-/* ... `converted_initializer`: where `type` was deduced from it */
+/* ... `converted_initializer`: where `type` was deduced from it; `closures`: the
+   first of its declaration's */
 Checked TemplateRules::initialize_static_member(
     Substitution &substitution, Variable pattern, Variable declared, Type type,
-    Optional<Expression> converted_initializer)
+    Optional<Expression> converted_initializer, ClosureIndex closures)
 {
     Location at = Declaration(pattern).where();
     Expression initializer = *pattern.initializer();
@@ -3170,6 +3225,7 @@ Checked TemplateRules::initialize_static_member(
         value = substitution.expression(initializer);
     if (!value)
         return value.failure();
+    context.closures_written_in(closures, declared, 0);
     Expression initial = *value;
     /* [dcl.init]/17: copy-initialized (the pattern's conversion was to
        a dependent type) */

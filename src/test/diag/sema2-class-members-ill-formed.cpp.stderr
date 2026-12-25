@@ -1,8 +1,25 @@
 sema2-class-members-ill-formed.cpp:5:5: error: incomplete type 'Incomplete' named in nested name specifier [dcl.meaning]
+    5 | int Incomplete::f() { return 0; }          /* incomplete in the qualifier */
+      |     ^
 sema2-class-members-ill-formed.cpp:7:16: error: non-const static data member must be initialized out of line [class.static.data]
+    7 |     static int a = 1;                      /* [class.static.data]/4 */
+      |                ^
 sema2-class-members-ill-formed.cpp:8:25: error: in-class initializer for static data member of type 'const double' requires 'constexpr' specifier [class.static.data]
+    8 |     static const double d = 1.0;           /* needs constexpr */
+      |                         ^
 sema2-class-members-ill-formed.cpp:9:20: error: static member function cannot have 'const' qualifier [class.static.mfct]
+    9 |     static int f() const;                  /* [class.static.mfct]/2 */
+      |                    ^
 sema2-class-members-ill-formed.cpp:11:16: error: a member declared twice [class.mem]
+   11 |     static int b;                          /* declared twice */
+      |                ^
 sema2-class-members-ill-formed.cpp:14:1: error: 'static' can only be specified inside the class definition [dcl.stc]
+   14 | static int S::g() { return 0; }            /* static out of the class */
+      | ^
 sema2-class-members-ill-formed.cpp:15:8: error: out-of-line definition of 'h' does not match any declaration in 'S' [dcl.meaning]
+   15 | int S::h() { return 0; }                   /* no such member */
+      |        ^
 sema2-class-members-ill-formed.cpp:16:23: error: call to non-static member function without an object argument [class.mfct.non-static]
+   16 | int use() { return S::g(); }               /* non-static, qualified */
+      |                       ^
+8 errors generated.

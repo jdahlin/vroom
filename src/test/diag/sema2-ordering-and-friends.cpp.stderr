@@ -1,21 +1,69 @@
 sema2-ordering-and-friends.cpp:5:34: error: class template partial specialization is not more specialized than the primary template [temp.class.spec]
+    3 | template <typename, typename...> struct Packed {
+      |                                         - template is declared here
+    4 | };
+    5 | template <typename... Ts> struct Packed<Ts...> {
+      |                                  ^
 sema2-ordering-and-friends.cpp:3:41: note: template is declared here
 sema2-ordering-and-friends.cpp:8:31: error: variable template partial specialization is not more specialized than the primary template [temp.class.spec]
+    7 | template <int, typename, typename...> int packed;
+      |                                           - template is declared here
+    8 | template <typename... Ts> int packed<0, Ts...>;
+      |                               ^
 sema2-ordering-and-friends.cpp:7:43: note: template is declared here
 sema2-ordering-and-friends.cpp:17:30: error: class template partial specialization of 'Outer' not in a namespace enclosing 'N' [temp.class.spec]
+   17 | template <class T> struct N::Outer<int, T>;
+      |                              ^
 sema2-ordering-and-friends.cpp:18:30: error: class template partial specialization of 'Outer' not in a namespace enclosing 'N' [temp.class.spec]
+   18 | template <class T> struct N::Outer<long, T> {
+      |                              ^
 sema2-ordering-and-friends.cpp:27:22: error: default argument references 'this' [dcl.fct.default]
+   27 |         void h(int = i);
+      |                      ^
 sema2-ordering-and-friends.cpp:28:23: error: lambda expression in default argument cannot capture any entity [expr.prim.lambda.capture]
+   28 |         void k(int = [this] { return i; }());
+      |                       ^
 sema2-ordering-and-friends.cpp:29:39: error: default argument references 'this' [dcl.fct.default]
+   29 |         void unevaluated(int = sizeof(i));
+      |                                       ^
 sema2-ordering-and-friends.cpp:40:10: error: cannot overload a member function with ref-qualifier '&' with a member function without a ref-qualifier [over.load]
+   35 |     virtual void f();
+      |                  - previous declaration is here
+  ...
+   40 |     void f() &;
+      |          ^
 sema2-ordering-and-friends.cpp:35:18: note: previous declaration is here
 sema2-ordering-and-friends.cpp:41:10: error: cannot overload a member function without a ref-qualifier with a member function with ref-qualifier '&' [over.load]
+   36 |     virtual void g() &;
+      |                  - previous declaration is here
+  ...
+   41 |     void g();
+      |          ^
 sema2-ordering-and-friends.cpp:36:18: note: previous declaration is here
 sema2-ordering-and-friends.cpp:52:5: error: reference to overloaded function could not be resolved; did you mean to call it? [over.over]
+   47 |     void f(short) requires B;
+      |          - possible target for call
+   48 |     void f(long);
+      |          - possible target for call
+  ...
+   52 |     &Overloads<true>::f;
+      |     ^
 sema2-ordering-and-friends.cpp:48:10: note: possible target for call
 sema2-ordering-and-friends.cpp:47:10: note: possible target for call
 sema2-ordering-and-friends.cpp:57:12: error: a function with a trailing-return-type whose decl-specifier-seq is not auto [dcl.fct]
+   57 | Large auto trailing() -> void;
+      |            ^
 sema2-ordering-and-friends.cpp:67:22: error: exception specification in declaration does not match previous declaration [except.spec]
+   67 |     friend constexpr Implicit::Implicit();
+      |                      ^
 sema2-ordering-and-friends.cpp:68:33: error: exception specification in declaration does not match previous declaration [except.spec]
+   64 |     constexpr Defaulted() = default;
+      |               - previous declaration is here
+  ...
+   68 |     friend constexpr Defaulted::Defaulted();
+      |                                 ^
 sema2-ordering-and-friends.cpp:64:15: note: previous declaration is here
 sema2-ordering-and-friends.cpp:74:69: warning: ISO C++ specifies that qualified reference to 'A' is a constructor name rather than a template name in this context, despite preceding 'template' keyword [-Winjected-class-name]
+   74 | template <class T, template <class> class U = T::template A> struct Third {
+      |                                                                     ^
+1 warning and 13 errors generated.

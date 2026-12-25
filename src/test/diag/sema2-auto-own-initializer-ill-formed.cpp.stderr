@@ -1,4 +1,13 @@
 sema2-auto-own-initializer-ill-formed.cpp:9:14: error: variable 'x' declared with deduced type 'auto' cannot appear in its own initializer [dcl.spec.auto]
+    9 |     auto x = x;
+      |              ^
 sema2-auto-own-initializer-ill-formed.cpp:14:14: error: variable 'y' declared with deduced type 'auto' cannot appear in its own initializer [dcl.spec.auto]
+   14 |     auto y = y;
+      |              ^
 sema2-auto-own-initializer-ill-formed.cpp:24:21: error: variable 'x' declared with deduced type 'auto' cannot appear in its own initializer [dcl.spec.auto]
+   24 |     auto x = sizeof(x);
+      |                     ^
 sema2-auto-own-initializer-ill-formed.cpp:28:1: error: 'auto' deduced as 'int *' in declaration of 'c' and deduced as 'int' in declaration of 'd' [dcl.spec.auto]
+   28 | auto c = &global, *d = &global;
+      | ^
+4 errors generated.

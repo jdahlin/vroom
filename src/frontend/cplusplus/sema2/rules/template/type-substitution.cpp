@@ -315,6 +315,8 @@ Substituted<Type> Substitution::type(Type pattern)
             return operand.failure();
         if (!*operand)
             return invalid();
+        if (transformation->which == TypeTransformation::AliasNamed)
+            return made(context.qualified(**operand, cv));
         Diagnostics::Trap trap(context);
         auto transformed = TypeTransformationRules(context).transformed(
             point, transformation->which, **operand);
@@ -417,6 +419,9 @@ Substituted<Type> Substitution::decltype_type(Expression operand,
     if (outside_of && operand.kind() == ExpressionKind::Member &&
         !operand.parentheses() && within_outside(operand.accessed_member()))
         return type(operand.accessed_member().type());
+    if (operand.kind() == ExpressionKind::Lambda)
+        if (auto known = closure_of(*operand.lambda_type().closure()))
+            return made(Type::of_class(*known).qualified(cv));
     DecltypeOperand analysed(context);
     auto e = trapped(operand, analysed);
     if (!e)

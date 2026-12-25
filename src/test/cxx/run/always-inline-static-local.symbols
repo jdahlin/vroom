@@ -3,6 +3,7 @@ _ZN6ObjectC2Ei weak comdat
 _ZN6ObjectD2Ev weak comdat
 _ZZL4textvE5value local
 _ZZL5inneriE6values local
+_ZZL5outeriE6chosen local
 _ZZL5outeriE7factors local
 _ZZL5tableiE6values local
 _ZZL7countervE5count local

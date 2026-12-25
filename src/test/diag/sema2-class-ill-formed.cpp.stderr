@@ -1,4 +1,13 @@
 sema2-class-ill-formed.cpp:5:9: error: a member declared twice [class.mem]
+    5 |     int x;          /* [class.mem]/5 */
+      |         ^
 sema2-class-ill-formed.cpp:9:8: error: redefinition of a class [basic.def.odr]
+    9 | struct C {          /* [basic.def.odr] */
+      |        ^
 sema2-class-ill-formed.cpp:12:1: error: a class-key that does not agree with the class's declaration [dcl.type.elab]
+   12 | struct D {          /* [dcl.type.elab]/3 */
+      | ^
 sema2-class-ill-formed.cpp:16:8: error: redefinition as a different kind of entity [basic.scope.declarative]
+   16 | struct E;           /* [basic.scope.declarative] */
+      |        ^
+4 errors generated.

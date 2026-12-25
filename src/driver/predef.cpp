@@ -251,6 +251,17 @@ VPRIV void predef_build(driver::Job *job)
         !job->undefine_predefined)
         driver::buffer_append_string(&job->predefines,
                                      "#define __EXCEPTIONS 1\n");
+    if (job->cxx && !job->undefine_predefined) {
+        bool aligned_new = true;
+        const auto arguments =
+            common::vspan(job->cxx_arguments, job->cxx_argument_count);
+        for (const char *a : arguments)
+            if (!strcmp(a, "-faligned-new") || !strcmp(a, "-fno-aligned-new"))
+                aligned_new = a[2] == 'a';
+        if (!aligned_new)
+            driver::buffer_append_string(&job->predefines,
+                                         "#undef __cpp_aligned_new\n");
+    }
     job->pp_options.ms_pragma = job->cxx && job->target_msvc;
     if (job->darwin) {
         job->pp_options.target = pp::PpDarwin;

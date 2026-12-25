@@ -9,6 +9,7 @@
  * between ([expr.prim.lambda.capture]/8).
  */
 #include "lambda.h"
+#include "../class/local-class.h"
 #include "../../context/expression-nodes.h"
 #include "../../context/unexpanded.h"
 #include "../basic/name-lookup.h"
@@ -270,11 +271,15 @@ bool LambdaRules::const_copy(Declaration entity, LambdaBody &innermost)
     for (Optional<LambdaBody &> lambda = innermost; lambda;
          lambda = lambda->outer) {
         Declaration closure = lambda->closure;
-        if (closure.index().precedes(entity.index()) || !lambda->call)
+        if (closure.index().precedes(entity.index()))
             return false;
         bool copied = lambda->capture_default == CaptureDefault::Copy;
         if (auto earlier = find(*lambda->closure.closure(), entity))
             copied = earlier->kind.by_copy;
+        /* (its operator() is not declared before its lambda-declarator is
+           analysed) */
+        if (copied && !lambda->call)
+            return !lambda->mutable_;
         if (copied)
             return lambda->call->object_qualifiers().const_;
     }
@@ -290,6 +295,20 @@ static bool in_head(DataMember member, Optional<Context::LambdaBody &> lambda)
     for (; lambda; lambda = lambda->outer)
         head = head && !(Declaration(lambda->closure) == closure);
     return head;
+}
+
+/* the lambda-expression whose lambda-declarator a name is in, not in the body
+   of another one there */
+static Optional<Context::LambdaBody &> declarator_around(Context &context)
+{
+    auto declarator = context.lambda_declarator;
+    auto body = context.active_lambda();
+    if (declarator && body &&
+        !Declaration(body->closure)
+             .index()
+             .precedes(Declaration(declarator->closure).index()))
+        return none_value;
+    return declarator;
 }
 
 Analysed<Expression> LambdaRules::named(Location at, Declaration entity)
@@ -309,8 +328,15 @@ Analysed<Expression> LambdaRules::named(Location at, Declaration entity)
           Declaration(lambda->closure).index().precedes(entity.index())));
     /* [expr.prim.id.unqual]/2: "naming it from outside of an unevaluated
        operand" alone captures the entity */
-    if (variable && !own && context.within.unevaluated > 0 &&
-        const_copy(entity, *lambda))
+    Optional<Context::LambdaBody &> innermost;
+    if (!own)
+        innermost = lambda;
+    if (auto declarator = declarator_around(context);
+        declarator && variable &&
+        variable->storage_duration() == StorageDuration::Automatic)
+        innermost = declarator;
+    if (variable && innermost && context.within.unevaluated > 0 &&
+        const_copy(entity, *innermost))
         return new (context)
             VariableName(at, *variable,
                          VariableName::referred(variable->type())
@@ -324,6 +350,9 @@ Analysed<Expression> LambdaRules::named(Location at, Declaration entity)
         context.lambda_closure &&
         context.lambda_closure->members() == entity.scope()) {
         Type object = Type::of_class(*context.lambda_closure);
+        if (auto declarator = declarator_around(context);
+            declarator && !declarator->mutable_)
+            object = context.qualified(object, CvQualifiers{.const_ = true});
         Expression pointer =
             new (context) ThisPointer(at, context.pointer_to(object));
         return ExpressionRules(context).data_member_access(
@@ -530,6 +559,13 @@ Checked LambdaRules::explicit_capture(const syntax::CaptureParts &parts,
             "'{}' cannot be captured because it does not have automatic "
             "storage duration",
             name);
+    /* /9: "a lambda-expression appearing in a default argument cannot
+       implicitly or explicitly capture any local entity" */
+    if (variable && !lambda.outer &&
+        LocalClassRules(context).outside_default_argument(*variable))
+        return context.ill_formed(at, "expr.prim.lambda.capture",
+                                  "lambda expression in default argument "
+                                  "cannot capture any entity");
     /* /17: "A simple-capture followed by an ellipsis is a pack expansion" */
     bool pack = names_pack(entity);
     if (parts.ellipsis && !pack)
@@ -690,6 +726,9 @@ Checked LambdaRules::captures(LambdaIntroducer written, LambdaBody &lambda)
     if (capture_default || !list.empty())
         context.closure_written_captures(*lambda.closure.closure(),
                                          lambda.capture_default);
+    /* (a simple-capture without a block around names no variable of automatic
+       storage duration, but a requires-expression's parameter: [impl.clang]
+       takes that) */
     /* each capture is read whatever another's was; the body is not after a
        failed one, whose names it would miss */
     Failures failures;
@@ -698,13 +737,6 @@ Checked LambdaRules::captures(LambdaIntroducer written, LambdaBody &lambda)
             break;
         if (parts.initializer) {
             failures.add(init_capture(parts, lambda));
-            continue;
-        }
-        if (!local && !parts.this_) {
-            failures.add(
-                context.ill_formed(parts.written, "expr.prim.lambda.capture",
-                                   "non-local lambda expression cannot have "
-                                   "a capture-default"));
             continue;
         }
         /* /2: "If a lambda-capture includes a capture-default that is &, no

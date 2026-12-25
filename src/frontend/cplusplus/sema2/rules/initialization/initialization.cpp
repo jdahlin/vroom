@@ -1688,6 +1688,16 @@ InitializationRules::temporary_bound(Type referred, Expression initializer,
                                      yielded.qualifiers().volatile_ &&
                                      !referred.qualifiers().volatile_))
                 return no_conversion(referred, initializer);
+        } else if (chosen->function && value.as_class() &&
+                   Declaration(*chosen->function).name().is_conversion()) {
+            /* (a prvalue `const T4`, /5.4.3: no T &&) */
+            Type yielded = chosen->function->return_type();
+            CvQualifiers to = referred.qualifiers();
+            CvQualifiers from_cv = yielded.qualifiers();
+            if (context.unqualified(yielded) == value &&
+                ((from_cv.const_ && !to.const_) ||
+                 (from_cv.volatile_ && !to.volatile_)))
+                return no_conversion(referred, initializer);
         }
     }
     /* (no explicit constructor makes it, in a direct-initialization of the

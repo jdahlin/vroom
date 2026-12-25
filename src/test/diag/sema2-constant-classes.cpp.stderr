@@ -1,8 +1,23 @@
 sema2-constant-classes.cpp:13:20: error: constexpr function never produces a constant expression [dcl.constexpr]
+   13 | constexpr unsigned inactive()
+      |                    ^
+  ...
+   16 |     return e.u;
+      |            - read of member 'u' of union with active member 'i' is not allowed in a constant expression
 sema2-constant-classes.cpp:16:12: note: read of member 'u' of union with active member 'i' is not allowed in a constant expression
 sema2-constant-classes.cpp:18:20: error: constexpr variable 'a' must be initialized by a constant expression [dcl.constexpr]
+   16 |     return e.u;
+      |            - read of member 'u' of union with active member 'i' is not allowed in a constant expression
+   17 | }
+   18 | constexpr unsigned a = inactive();
+      |                    ^   - in call to 'inactive()'
 sema2-constant-classes.cpp:16:12: note: read of member 'u' of union with active member 'i' is not allowed in a constant expression
 sema2-constant-classes.cpp:18:24: note: in call to 'inactive()'
 sema2-constant-classes.cpp:19:15: error: constexpr variable 'b' must be initialized by a constant expression [dcl.constexpr]
+   19 | constexpr int b = held.n;
+      |               ^   - read of mutable member 'n' is not allowed in a constant expression
 sema2-constant-classes.cpp:19:19: note: read of mutable member 'n' is not allowed in a constant expression
 sema2-constant-classes.cpp:9:17: note: declared here
+    9 |     mutable int n;
+      |                 ^
+3 errors generated.

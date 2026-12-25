@@ -53,7 +53,11 @@ Analysed<Expression> Substitution::callee(Expression pattern)
         if ((*named)->as_dependent_name()->qualifier.as_class() &&
             pattern.scoped_qualifier().as_dependent_specialization())
             written.levels++;
-        return new (context) DependentScopeNameNode(at, **named, written);
+        auto alias = written_alias(pattern.scoped_alias());
+        if (!alias)
+            return alias.failure();
+        return new (context)
+            DependentScopeNameNode(at, **named, written, *alias);
     }
     if (pattern.kind() != ExpressionKind::UnresolvedName)
         return pattern;
@@ -84,6 +88,27 @@ Analysed<Expression> Substitution::callee(Expression pattern)
         Specializations(context).written(
             context.specialization(*specified).of(), given.span()),
         pattern.written_qualifier());
+}
+
+/* the alias a qualifier that still depends is written by, with the arguments
+   substituted (one invalid makes no name: the qualifier is what it stands
+   for) */
+Analysed<WrittenAlias> Substitution::written_alias(WrittenAlias pattern)
+{
+    if (!pattern.template_id)
+        return pattern;
+    ScratchFrame<TemplateArgument> given(context.scratch);
+    auto valid = substituted_written_arguments(*pattern.template_id, given);
+    if (!valid)
+        return valid.failure();
+    WrittenAlias made{.members = pattern.members};
+    if (*valid)
+        made.template_id =
+            Specializations(context)
+                .written(context.specialization(*pattern.template_id).of(),
+                         given.span())
+                .as_dependent_specialization();
+    return made;
 }
 
 /* [temp.dep.expr]: whether an argument of a call, its operands after the
@@ -137,6 +162,40 @@ bool Substitution::waits(Type named) const
     return false;
 }
 
+/* [temp.dep.type]/5: `callee`, the name of a call that still depends, looked
+   up from now on in the specialization of the class it is a member of, which
+   a later substitution does not know */
+Analysed<Expression> Substitution::member_of_instance(Expression callee)
+{
+    if (instances.empty())
+        return callee;
+    Name name = callee.unresolved_name();
+    LookupResult found;
+    {
+        EnteredScope defined_in(context, callee.unresolved_scope());
+        NameLookup as_at_definition(context);
+        as_at_definition.before(callee.unresolved_before());
+        auto looked_up = as_at_definition.unqualified(name, callee.where());
+        if (!looked_up)
+            return looked_up.failure();
+        found = *looked_up;
+    }
+    auto first = found.first();
+    if (!first)
+        return callee;
+    Optional<Declaration> owner = first->scope().owner();
+    if (auto naming = found.naming())
+        owner = Declaration(*naming);
+    if (!owner)
+        return callee;
+    auto instance = instance_of(*owner);
+    if (!instance || !instance->as_class())
+        return callee;
+    return new (context) UnresolvedNameNode(
+        callee.where(), name, instance->as_class()->members(),
+        context.next_declaration(), callee.type(), callee.written_qualifier());
+}
+
 /* [temp.mem], [temp.alias]/2: an operation whose operands still depend
    on a template's parameters this substitution leaves, or on the
    template's the arguments came from: made again as it is, on the
@@ -157,6 +216,8 @@ Substitution::still_dependent(Expression pattern,
         auto target = callee(operand);
         if (target && waits_for_arguments(operands))
             target = waiting_callee(*target);
+        if (target && target->kind() == ExpressionKind::UnresolvedName)
+            target = member_of_instance(*target);
         if (!target)
             return target.failure();
         made.append(*target);

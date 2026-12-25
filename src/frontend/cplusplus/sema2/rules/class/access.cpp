@@ -243,8 +243,26 @@ bool AccessRules::granted(const Site &r, MemberAccess access, Class n,
         return false;
     if (r.template_ && within_derived(r.template_->scope(), n, object))
         return true;
+    IndexSet<DeclarationIndex> refused;
     return within_derived(r.scope, n, object) ||
-           within_derived(r.instance, n, object);
+           within_derived(r.instance, n, object) ||
+           (object && friend_of_derived(r, *object, n, refused));
+}
+
+/* [class.protected]/1: "access to a protected member is granted because the
+   reference occurs in a friend or member of some class C", "the class of
+   the object expression shall be C or a class derived from C": a friend of
+   `of` or of a class between it and `n` */
+bool AccessRules::friend_of_derived(const Site &r, Class of, Class n,
+                                    IndexSet<DeclarationIndex> &refused) const
+{
+    if (Declaration(of) == Declaration(n) || !refused.insert(of.index()) ||
+        !of.derives_from(n))
+        return false;
+    bool granted = in_member_or_friend(r, of);
+    for (BaseClass edge : of.bases())
+        granted = granted || friend_of_derived(r, edge.base, n, refused);
+    return granted;
 }
 
 /* [class.access.base]/4, [class.protected]/1: `from` is in a member of a
@@ -367,6 +385,20 @@ void AccessRules::declared_here(Declaration member, MemberAccess access)
                      spelled(access));
 }
 
+Checked AccessRules::redeclared(SyntaxElement at, Declaration earlier)
+{
+    if (!context.specified_access ||
+        !(earlier.scope() == context.scope().outside_template_parameters()) ||
+        earlier.member_access() == *context.specified_access)
+        return done;
+    Failed failed = context.ill_formed(
+        at, "class.access.spec", "'{}' redeclared with '{}' access",
+        earlier.name(), spelled(*context.specified_access));
+    context.note(earlier.where(), "previously declared '{}' here",
+                 spelled(earlier.member_access()));
+    return failed;
+}
+
 Checked AccessRules::accessible(Location at, Declaration member)
 {
     auto owner = member_class(member);
@@ -430,23 +462,34 @@ Declaration AccessRules::introduced(Class naming, Declaration member)
     return last;
 }
 
+/* ([impl.clang]: the access is that of the binding in the first base class
+   that has the enumerator, along any path to it when it is public there) */
 bool AccessRules::inherited_accessible(Declaration member, Class naming,
                                        IndexSet<DeclarationIndex> &refused)
 {
+    Declaration binding = introduced(naming, member);
+    auto binder = member_class(binding);
+    /* (its own: asked already) */
+    if (binder && Declaration(*binder) == Declaration(naming))
+        return false;
+    bool public_ = binding.member_access() == MemberAccess::Public;
     for (BaseClass edge : naming.bases()) {
-        if (!granted(here(), edge.access, naming, Optional<Class>()) ||
-            !refused.insert(edge.base.index()))
+        if (!refused.insert(edge.base.index()))
             continue;
         auto looked_up = MemberLookupRules(context).lookup(
             edge.base, member.name(), member.where());
         if (!looked_up)
             continue;
         auto first = looked_up->found.first();
-        if (first && *first == member &&
+        if (!first || *first != member)
+            continue;
+        if (granted(here(), edge.access, naming, Optional<Class>()) &&
             (named_accessible(here(), introduced(edge.base, member), edge.base,
                               Optional<Class>()) ||
              inherited_accessible(member, edge.base, refused)))
             return true;
+        if (!public_)
+            return false;
     }
     return false;
 }

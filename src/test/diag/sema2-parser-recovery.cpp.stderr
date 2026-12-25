@@ -1,23 +1,53 @@
 vcc: note: -fsema2: analysed what parsed, after syntax errors
-sema2-parser-recovery.cpp:7:17: error: reference to enumeration must use 'enum' not 'enum class' [dcl.type.elab]
-sema2-parser-recovery.cpp:7:12: warning: elaborated enum specifier cannot be declared as a friend [-Wfriend-enum]
-sema2-parser-recovery.cpp:7:12: note: remove 'enum class' to befriend an enum
-sema2-parser-recovery.cpp:8:12: warning: elaborated enum specifier cannot be declared as a friend [-Wfriend-enum]
-sema2-parser-recovery.cpp:8:12: note: remove 'enum' to befriend an enum
-sema2-parser-recovery.cpp:9:12: warning: elaborated enum specifier cannot be declared as a friend [-Wfriend-enum]
-sema2-parser-recovery.cpp:9:12: note: remove 'enum' to befriend an enum
-sema2-parser-recovery.cpp:9:17: error: ISO C++ forbids forward references to 'enum' types [dcl.type.elab]
-sema2-parser-recovery.cpp:16:34: error: member 'Same' has the same name as its class [class.mem]
-sema2-parser-recovery.cpp:19:32: error: constructor cannot have a return type [class.ctor]
-sema2-parser-recovery.cpp:22:33: error: member 'Aliased' has the same name as its class [class.mem]
-sema2-parser-recovery.cpp:25:38: error: member 'Data' has the same name as its class [class.mem]
-sema2-parser-recovery.cpp:28:18: error: cannot determine allocated array size from initializer [expr.new]
-sema2-parser-recovery.cpp:29:1: warning: replacement function 'operator delete' cannot be declared 'inline' [-Winline-new-delete]
-sema2-parser-recovery.cpp:29:13: warning: function previously declared with an explicit exception specification redeclared with an implicit exception specification [-Wimplicit-exception-spec-mismatch]
-sema2-parser-recovery.cpp:30:7: error: exception specification in declaration does not match previous declaration [except.spec]
-sema2-parser-recovery.cpp:31:6: error: exception specification in declaration does not match previous declaration [except.spec]
-sema2-parser-recovery.cpp:35:27: error: a member of a lambda should not be explicitly specialized [temp.expl.spec]
 sema2-parser-recovery.cpp:13:18: error: invalid suffix on literal; C++11 requires a space between literal and identifier [-Wreserved-user-defined-literal]
    13 | float operator ""reserved(const char *);
       |                  ^
-1 error generated.
+sema2-parser-recovery.cpp:7:17: error: reference to enumeration must use 'enum' not 'enum class' [dcl.type.elab]
+    7 |     friend enum class Color;
+      |                 ^
+sema2-parser-recovery.cpp:7:12: warning: elaborated enum specifier cannot be declared as a friend [-Wfriend-enum]
+    7 |     friend enum class Color;
+      |            ^ remove 'enum class' to befriend an enum
+sema2-parser-recovery.cpp:7:12: note: remove 'enum class' to befriend an enum
+sema2-parser-recovery.cpp:8:12: warning: elaborated enum specifier cannot be declared as a friend [-Wfriend-enum]
+    8 |     friend enum Plain;
+      |            ^ remove 'enum' to befriend an enum
+sema2-parser-recovery.cpp:8:12: note: remove 'enum' to befriend an enum
+sema2-parser-recovery.cpp:9:12: warning: elaborated enum specifier cannot be declared as a friend [-Wfriend-enum]
+    9 |     friend enum Unknown;
+      |            ^ remove 'enum' to befriend an enum
+sema2-parser-recovery.cpp:9:12: note: remove 'enum' to befriend an enum
+sema2-parser-recovery.cpp:9:17: error: ISO C++ forbids forward references to 'enum' types [dcl.type.elab]
+    9 |     friend enum Unknown;
+      |                 ^
+sema2-parser-recovery.cpp:16:34: error: member 'Same' has the same name as its class [class.mem]
+   16 |     template <typename T> struct Same {};
+      |                                  ^
+sema2-parser-recovery.cpp:19:32: error: constructor cannot have a return type [class.ctor]
+   19 |     template <typename T> void Constructor() {}
+      |                                ^
+sema2-parser-recovery.cpp:22:33: error: member 'Aliased' has the same name as its class [class.mem]
+   22 |     template <typename T> using Aliased = T;
+      |                                 ^
+sema2-parser-recovery.cpp:25:38: error: member 'Data' has the same name as its class [class.mem]
+   25 |     template <typename T> static int Data;
+      |                                      ^
+sema2-parser-recovery.cpp:28:18: error: cannot determine allocated array size from initializer [expr.new]
+   28 | int *unbounded = new int[]();
+      |                  ^
+sema2-parser-recovery.cpp:29:1: warning: replacement function 'operator delete' cannot be declared 'inline' [-Winline-new-delete]
+   29 | inline void operator delete(void *);
+      | ^
+sema2-parser-recovery.cpp:29:13: warning: function previously declared with an explicit exception specification redeclared with an implicit exception specification [-Wimplicit-exception-spec-mismatch]
+   29 | inline void operator delete(void *);
+      |             ^
+sema2-parser-recovery.cpp:30:7: error: exception specification in declaration does not match previous declaration [except.spec]
+   30 | void *operator new(__SIZE_TYPE__) noexcept;
+      |       ^
+sema2-parser-recovery.cpp:31:6: error: exception specification in declaration does not match previous declaration [except.spec]
+   31 | void operator delete[](void *) noexcept(false);
+      |      ^
+sema2-parser-recovery.cpp:35:27: error: a member of a lambda should not be explicitly specialized [temp.expl.spec]
+   35 | template <> auto Closure::operator()(int) const { return 6; }
+      |                           ^
+5 warnings and 11 errors generated.

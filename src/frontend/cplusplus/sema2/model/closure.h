@@ -89,6 +89,8 @@ class Closure
     /* ... that parameter's place from the last, 1 the last (0: not in a
        default argument) */
     uint32_t default_argument_of() const;
+    /* ... in a function's default argument, its name this unit's alone */
+    bool is_unit_local() const;
     /* ... the closure before it in the same context */
     Optional<Closure> previous() const;
     /* [temp.inst]: in a template's instantiation, the pattern's closure */
@@ -96,11 +98,25 @@ class Closure
     /* [temp.variadic]/7: ... made for this element of the packs of an
        expansion around it */
     Optional<uint32_t> element() const;
-    /* [temp.inst]: ... of a template that is not the function it is written
-       in (a concept, a variable template): that one's arguments, and its
-       depth */
-    Optional<Specialization> arguments() const;
-    uint16_t depth() const;
+    /* [temp.inst]: ... of templates that are not the function it is written
+       in (a concept, a variable template, the class of a member's type):
+       the arguments of each, and its depth */
+    Optional<ClosureLevelIndex> first_level() const;
+    Optional<ClosureLevelIndex> next_level(ClosureLevelIndex which) const;
+    Specialization arguments(ClosureLevelIndex which) const;
+    uint16_t depth(ClosureLevelIndex which) const;
+    /* the levels of template parameters around it that it may name, a bit
+       each: all those it is written in, or what an instantiation left */
+    uint32_t pattern_levels() const;
+    /* the bits of the first `count` levels */
+    static uint32_t first_levels(uint32_t count)
+    {
+        if (count >= 32)
+            return UINT32_MAX;
+        return (uint32_t{1} << count) - 1;
+    }
+    /* ... an instantiation left none of them */
+    bool is_known() const;
 
   private:
     const Storage *home{};

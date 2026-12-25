@@ -1,5 +1,11 @@
-cxx_friend_member_template_unqualified.cpp:5:3: error: the rules of [temp.mem] are not implemented yet: a member template that is no function or member declaration, or not in a class within a namespace
+cxx_friend_member_template_unqualified.cpp:5:3: error: extraneous template parameter list in template specialization or out-of-line template definition [temp.mem]
     5 |   template<class T> template<class U> friend void f();
-      |   ^ refused by vcc's frontend/cplusplus/sema/class/constructor.cpp:271 (member_template_declaration)
-cxx_friend_member_template_unqualified.cpp:5:3: note: refused by vcc's frontend/cplusplus/sema/class/constructor.cpp:271 (member_template_declaration)
-1 error generated.
+      |   ^
+cxx_friend_member_template_unqualified.cpp:9:24: error: 'n' is a private member of 'S' [class.access]
+    7 |   int n;
+      |       - declared private here
+    8 | };
+    9 | int g(S &s) { return s.n; }
+      |                        ^
+cxx_friend_member_template_unqualified.cpp:7:7: note: declared private here
+2 errors generated.

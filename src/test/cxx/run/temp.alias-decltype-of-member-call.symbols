@@ -1,0 +1,4 @@
+_Z3oneIiEDTcl4makescPT_LDnEEES0_ weak comdat
+_Z3twoIiEDTcl9explicit_IT_ELi0EEES0_ weak comdat
+_ZN5CallsI5MakesIcEEclIlEEDTcl4makescPT_LDnEEES4_ weak comdat
+main global

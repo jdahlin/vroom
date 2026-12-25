@@ -1,16 +1,52 @@
 sema2-deduced-returns-ill-formed.cpp:5:21: error: explicit instantiation of 'deduced' does not refer to a function template, variable template, member function, member class, or static data member [temp.explicit]
+    5 | extern template int deduced<char>();
+      |                     ^
 sema2-deduced-returns-ill-formed.cpp:16:12: error: function 'sets::f' with deduced return type cannot be used before it is defined [dcl.spec.auto]
+   12 | auto f(int);
+      |      - 'sets::f' declared here
+  ...
+   16 | int &b = g(f);
+      |            ^
 sema2-deduced-returns-ill-formed.cpp:12:6: note: 'sets::f' declared here
 sema2-deduced-returns-ill-formed.cpp:22:18: error: function with deduced return type cannot be virtual [dcl.spec.auto]
+   22 |     virtual auto f() { return 0; }
+      |                  ^
 sema2-deduced-returns-ill-formed.cpp:27:10: error: virtual function 'g' has a different return type ('auto') than the function it overrides (which has return type 'int') [class.virtual]
+   23 |     virtual int g();
+      |                 - overridden virtual function is here
+  ...
+   27 |     auto g();
+      |          ^
 sema2-deduced-returns-ill-formed.cpp:23:17: note: overridden virtual function is here
 sema2-deduced-returns-ill-formed.cpp:30:12: error: 'decltype(auto)' not allowed here [dcl.spec.auto]
+   30 | struct A : decltype(auto) {
+      |            ^
 sema2-deduced-returns-ill-formed.cpp:33:11: error: 'decltype(auto)' not allowed here [dcl.spec.auto]
+   33 |     B() : decltype(auto)() {}
+      |           ^
 sema2-deduced-returns-ill-formed.cpp:38:21: error: cannot specify any part of a return type in the declaration of a conversion function; put the complete type after 'operator' [class.conv.fct]
+   38 |     operator auto() -> int { return 0; }
+      |                     ^
 sema2-deduced-returns-ill-formed.cpp:42:21: error: cannot specify any part of a return type in the declaration of a conversion function; put the complete type after 'operator' [class.conv.fct]
+   42 |     operator auto() -> int & { return 0; }
+      |                     ^
 sema2-deduced-returns-ill-formed.cpp:42:39: error: non-const lvalue reference to type 'int' cannot bind to a temporary of type 'int' [dcl.init.ref]
+   42 |     operator auto() -> int & { return 0; }
+      |                                       ^
 sema2-deduced-returns-ill-formed.cpp:50:14: error: use of undeclared identifier 'undeclared' [basic.lookup.unqual]
+   50 |     auto c = undeclared;
+      |              ^
 sema2-deduced-returns-ill-formed.cpp:55:7: error: variable has incomplete type 'a<int>' [basic.def]
+   55 |     a c;
+      |       ^
 sema2-deduced-returns-ill-formed.cpp:60:49: error: 'int *' is not a class, namespace, or enumeration [basic.lookup.qual]
+   60 | template <class V> constexpr bool of_value = V::value;
+      |                                                 ^
+  ...
+   63 | template <class V> requires of_value<V *> struct Asked {};
+      |                             - in instantiation of variable template specialization 'of_value' requested here
+   64 | Asked<int> asked;
+      | - while checking constraint satisfaction for 'Asked' required here
 sema2-deduced-returns-ill-formed.cpp:63:29: note: in instantiation of variable template specialization 'of_value' requested here
 sema2-deduced-returns-ill-formed.cpp:64:1: note: while checking constraint satisfaction for 'Asked' required here
+12 errors generated.

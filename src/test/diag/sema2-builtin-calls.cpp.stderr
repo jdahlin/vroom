@@ -1,7 +1,22 @@
 sema2-builtin-calls.cpp:3:45: error: the address of an rvalue [expr.unary.op]
+    3 | int *address() { return __builtin_addressof(1); }
+      |                                             ^
 sema2-builtin-calls.cpp:4:45: error: too few arguments to function call, expected 2, have 1 [expr.call]
+    4 | long few(long x) { return __builtin_expect(x); }
+      |                                             ^
 sema2-builtin-calls.cpp:5:40: error: too few arguments to function call, expected 1, have 0 [expr.call]
+    5 | void *none() { return __builtin_alloca(); }
+      |                                        ^
 sema2-builtin-calls.cpp:6:49: error: too many arguments to function call, expected 1, have 2 [expr.call]
+    6 | int two(int x) { return __builtin_constant_p(x, x); }
+      |                                                 ^
 sema2-builtin-calls.cpp:7:59: error: too many arguments to function call, expected 0, have 1 [expr.call]
+    7 | bool evaluated() { return __builtin_is_constant_evaluated(1); }
+      |                                                           ^
 sema2-builtin-calls.cpp:10:6: error: cannot initialize a variable of type 'int *' with an rvalue of type 'int' [dcl.init]
+   10 | int *null = __builtin_constant_p(variable);
+      |      ^
 sema2-builtin-calls.cpp:12:23: error: no matching function for call to 'takes' [over.match.viable]
+   12 | int passes() { return takes(__builtin_constant_p(variable)); }
+      |                       ^
+7 errors generated.

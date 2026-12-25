@@ -100,8 +100,12 @@ static void deducible(const Context &context, Type type, uint16_t depth,
         if (!array->has_dependent_bound())
             return;
         Expression bound = context.expression(array->dependent_bound());
-        if (bound.kind() == ExpressionKind::TemplateParameterValue)
+        /* [temp.deduct.type]/14: "The type of N in the type T[N] is
+           std::size_t", which the parameter's type is deduced from */
+        if (bound.kind() == ExpressionKind::TemplateParameterValue) {
             deducible(bound.template_parameter(), depth, used);
+            deducible(context, bound.type(), depth, used);
+        }
         return;
     }
     /* [ext:clang_ext_vector_type]: T and N of an extended vector's; of
@@ -182,6 +186,41 @@ static void deducible(const Context &context, const TemplateArgument &argument,
             deducible(context, element, depth, used);
         return;
     }
+}
+
+/* a template-argument that is the identifier of a non-type parameter, or a
+   type or template */
+static bool names_parameter(const Context &context,
+                            const TemplateArgument &argument)
+{
+    if (argument.kind == TemplateArgumentKind::Value)
+        return false;
+    if (argument.kind != TemplateArgumentKind::Expression)
+        return true;
+    return context.expression(*argument.dependent)
+               .without_conversions()
+               .kind() == ExpressionKind::TemplateParameterValue;
+}
+
+/* the placeholder types of the two template-heads' non-type parameters are
+   the same: `auto *` is not `auto **` */
+static bool same_placeholders(const Context &context, Template earlier,
+                              CheckedSpan<const TemplateParameter> parameters)
+{
+    if (earlier.parameter_count() != parameters.size())
+        return true;
+    for (uint32_t i = 0; i < parameters.size(); i++) {
+        TemplateParameter parameter = earlier.parameter(i);
+        if (parameter.kind != TemplateParameterKind::NonType ||
+            parameters[i].kind != TemplateParameterKind::NonType)
+            continue;
+        Type before = context.bound_type(parameter.type);
+        Type now = context.bound_type(parameters[i].type);
+        if (before.has_placeholder() && now.has_placeholder() &&
+            !(before == now))
+            return false;
+    }
+    return true;
 }
 
 bool TemplateRules::own_arguments(
@@ -338,6 +377,38 @@ nontypes_independent(Context &context, SimpleTemplateId id,
     return done;
 }
 
+/* [temp.class.spec]/8: ... nor a value where the type of the parameter is
+   dependent still */
+static Checked no_dependent_type(Context &context, SimpleTemplateId id,
+                                 Template of,
+                                 const ScratchFrame<SyntaxElement> &items,
+                                 CheckedSpan<const TemplateArgument> arguments)
+{
+    for (uint32_t i = 0; i < arguments.size() && i < of.parameter_count();
+         i++) {
+        TemplateParameter parameter = of.parameter(i);
+        Type declared = context.bound_type(parameter.type);
+        if (parameter.kind != TemplateParameterKind::NonType ||
+            parameter.pack || declared.has_placeholder() ||
+            !declared.is_dependent() || names_parameter(context, arguments[i]))
+            continue;
+        auto type = TemplateRules(context).parameter_type(of, i, arguments,
+                                                          context.location(id));
+        if (!type)
+            return type.failure();
+        if (!*type || !(*type)->is_dependent())
+            continue;
+        Failed failed = context.ill_formed(
+            items[i], "temp.class.spec",
+            "non-type template argument specializes a template parameter with "
+            "dependent type '{}'",
+            declared);
+        context.note(parameter.where, "template parameter is declared here");
+        return failed;
+    }
+    return done;
+}
+
 /* [impl.clang]: clang 23 has template <bool &v> struct X<bool &, v> no
    more specialized than template <class T, T v> struct X, later ones
    do */
@@ -411,7 +482,9 @@ static Checked parameters_deducible(
    (its template-id the same: its parameters are named by position) */
 static Analysed<Optional<Template>>
 earlier_partial(Context &context, SimpleTemplateId id, Template of,
-                Type specialized, const TemplateConstraints &constraints)
+                Type specialized,
+                const ScratchFrame<TemplateParameter> &parameters,
+                const TemplateConstraints &constraints)
 {
     for (Optional<Template> earlier = of.first_partial(); earlier;
          earlier = earlier->next_partial())
@@ -425,6 +498,10 @@ earlier_partial(Context &context, SimpleTemplateId id, Template of,
             if (same == Equivalence::Unknown)
                 return context.not_yet(id, "temp.over.link",
                                        "comparing these constraints");
+            /* (template <auto *p> and template <auto **p>: the arguments
+               name each a parameter of no type yet) */
+            if (!same_placeholders(context, *earlier, parameters.span()))
+                continue;
             if (!earlier->pattern() || !earlier->pattern()->as_class())
                 return earlier;
             Failed failed = context.ill_formed(
@@ -496,6 +573,10 @@ Analysed<Template> DeclarationRules::partial_specialization(
     if (Checked typed = nontypes_independent(context, id, arguments.span());
         !typed)
         return typed.failure();
+    if (Checked typed =
+            no_dependent_type(context, id, of, items, arguments.span());
+        !typed)
+        return typed.failure();
     general =
         general || names_reference_parameter(context, of, arguments.span());
     Type specialized = Specializations(context).written(of, arguments.span());
@@ -503,7 +584,8 @@ Analysed<Template> DeclarationRules::partial_specialization(
                                                parameters, kind);
         !deduced)
         return deduced.failure();
-    auto earlier = earlier_partial(context, id, of, specialized, constraints);
+    auto earlier =
+        earlier_partial(context, id, of, specialized, parameters, constraints);
     if (!earlier)
         return earlier.failure();
     if (*earlier)
@@ -553,6 +635,23 @@ bool TemplateRules::names_undeduced(Type p,
         undeduced = undeduced || (used[i] && !known);
     }
     return undeduced;
+}
+
+/* the type of `named`, an argument of the partial specialization whose order
+   is asked: of a parameter declared with a placeholder type, that type (the
+   expression has none yet) */
+Type TemplateRules::ordered_type(Expression named) const
+{
+    if (!ordered || named.kind() != ExpressionKind::TemplateParameterValue)
+        return named.type();
+    TemplateParameterPosition position = named.template_parameter();
+    if (position.depth != ordered->depth() ||
+        position.index >= ordered->parameter_count())
+        return named.type();
+    Type declared = context.bound_type(ordered->parameter(position.index).type);
+    if (!declared.has_placeholder())
+        return named.type();
+    return declared;
 }
 
 /*
@@ -616,16 +715,16 @@ TemplateRules::partial_matches(Template of, Template partial,
         /* (ordering: `auto *` from another parameter's `auto`) */
         if (ordering &&
             found[i].argument.kind == TemplateArgumentKind::Expression &&
-            context.bound_type(parameter.type).has_placeholder() &&
-            !(context.bound_type(parameter.type).as_deduced_class() &&
-              stands_for_class(context.bound_type(parameter.type).unqualified(),
-                               context.expression(*found[i].argument.dependent)
-                                   .type()
-                                   .unqualified())) &&
-            !placeholder_part(
-                context, context.bound_type(parameter.type),
-                context.expression(*found[i].argument.dependent).type()))
-            return false;
+            context.bound_type(parameter.type).has_placeholder()) {
+            Type declared_type = context.bound_type(parameter.type);
+            Type given_type =
+                ordered_type(context.expression(*found[i].argument.dependent));
+            if (!(declared_type.as_deduced_class() &&
+                  stands_for_class(declared_type.unqualified(),
+                                   given_type.unqualified())) &&
+                !placeholder_part(context, declared_type, given_type))
+                return false;
+        }
         if (found[i].argument.kind == TemplateArgumentKind::Value &&
             context.bound_type(parameter.type).has_placeholder()) {
             /* [temp.arg.nontype]/1: a value the declared type can be
@@ -883,6 +982,7 @@ Analysed<bool> TemplateRules::more_specialized(Template a, Template b)
     }
     OwnedArray<TemplateArgument> deduced;
     Restore<bool> partial(ordering, true);
+    Restore<Optional<Template>> named(ordered, a);
     return partial_matches(b, b, arguments_of(mine), deduced);
 }
 

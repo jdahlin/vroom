@@ -1,12 +1,37 @@
 sema2-explicit-object-ill-formed.cpp:4:25: error: an explicit object parameter cannot appear in a static function [dcl.fct]
+    4 |     static void b(this A);
+      |                         ^
 sema2-explicit-object-ill-formed.cpp:5:26: error: an explicit object parameter cannot appear in a virtual function [dcl.fct]
+    5 |     virtual void c(this A);
+      |                          ^
 sema2-explicit-object-ill-formed.cpp:6:10: error: explicit object member function cannot have 'const' qualifier [dcl.fct]
+    6 |     void d(this A) const;
+      |          ^
 sema2-explicit-object-ill-formed.cpp:7:12: error: the explicit object parameter cannot have a default argument [dcl.fct]
+    7 |     void e(this A = {});
+      |            ^
 sema2-explicit-object-ill-formed.cpp:9:8: error: an explicit object parameter cannot appear in a non-member function [dcl.fct]
+    9 | void f(this int);
+      |        ^
 sema2-explicit-object-ill-formed.cpp:14:9: error: invalid use of 'this' outside of a non-static member function [expr.prim.this]
+   14 |         this->v = 1;
+      |         ^
 sema2-explicit-object-ill-formed.cpp:15:9: error: invalid use of non-static data member 'v' [class.mfct.non-static]
+   15 |         v = 2;
+      |         ^
 sema2-explicit-object-ill-formed.cpp:20:9: error: too many arguments to function call, expected 0, have 1 [over.match.viable]
+   20 |     b.a(1);
+      |         ^
 sema2-explicit-object-ill-formed.cpp:12:10: note: 'a' declared here
+   12 |     void a(this B b)
+      |          ^
 sema2-explicit-object-ill-formed.cpp:22:12: error: an explicit object parameter cannot appear in a non-member function [dcl.fct]
+   22 | void (*fp)(this int);
+      |            ^
 sema2-explicit-object-ill-formed.cpp:25:12: error: auto(...) with other than one expression [expr.type.conv]
+   25 |     return auto(a, a) + p[a, a];
+      |            ^
 sema2-explicit-object-ill-formed.cpp:25:26: error: type 'int *' does not provide a subscript operator [expr.sub]
+   25 |     return auto(a, a) + p[a, a];
+      |                          ^
+11 errors generated.

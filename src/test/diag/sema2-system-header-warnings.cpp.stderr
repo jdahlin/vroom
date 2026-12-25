@@ -1,6 +1,17 @@
 In file included from sema2-system-header-warnings.cpp:5:
 ./sema2-system-header-warnings.h:17:23: warning: told [-Wuser-defined-warnings]
+   17 | inline void calls() { told(); }
+      |                       ^
 sema2-system-header-warnings.cpp:8:24: warning: implicit conversion from 'int' to 'unsigned char' changes value from 300 to 44 [-Wconstant-conversion]
+    8 | unsigned char narrow = 300;
+      |                        ^
 sema2-system-header-warnings.cpp:9:35: warning: initializer overrides prior initialization of this subobject [-Winitializer-overrides]
+    9 | Pair mine() { return Pair{.a = 1, .a = 2}; }
+      |                                -  ^
+      |                                |
+      |                                previous initialization is here
 sema2-system-header-warnings.cpp:9:32: note: previous initialization is here
 sema2-system-header-warnings.cpp:10:15: warning: told [-Wuser-defined-warnings]
+   10 | void here() { told(); }
+      |               ^
+4 warnings generated.

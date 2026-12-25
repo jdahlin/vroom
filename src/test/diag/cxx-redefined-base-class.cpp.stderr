@@ -1,13 +1,13 @@
-cxx-redefined-base-class.cpp:7:8: error: no translation unit shall contain more than one definition of any class type ([basic.def.odr])
+cxx-redefined-base-class.cpp:7:8: error: redefinition of a class [basic.def.odr]
     7 | struct R { int x; };
       |        ^
-cxx-redefined-base-class.cpp:8:8: error: no translation unit shall contain more than one definition of any class type ([basic.def.odr])
+cxx-redefined-base-class.cpp:8:8: error: redefinition of a class [basic.def.odr]
     8 | struct B { int x; };
       |        ^
-cxx-redefined-base-class.cpp:15:8: error: if B is a virtual base class of D or a base class of a virtual base class of D, the program is ill-formed ([expr.static.cast])
+cxx-redefined-base-class.cpp:15:8: error: cannot cast 'B' to 'D' via virtual base 'B' [expr.static.cast]
    15 | D *d = (D *)b;
       |        ^
-cxx-redefined-base-class.cpp:19:5: error: the id-expression shall name a member of the class ([expr.ref])
+cxx-redefined-base-class.cpp:19:5: error: no member named 'x' in 'E' [expr.ref]
    19 |   e.x = 2;
       |     ^
 4 errors generated.

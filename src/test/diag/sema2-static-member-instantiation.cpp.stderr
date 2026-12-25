@@ -1,8 +1,25 @@
 sema2-static-member-instantiation.cpp:6:33: error: 'int' is not a class, namespace, or enumeration [basic.lookup.qual]
+    6 |     static constexpr int x = T::value;
+      |                                 ^
 sema2-static-member-instantiation.cpp:12:33: error: 'char' is not a class, namespace, or enumeration [basic.lookup.qual]
+   12 |     static constexpr int x = T::value;
+      |                                 ^
 sema2-static-member-instantiation.cpp:17:27: error: 'long' is not a class, namespace, or enumeration [basic.lookup.qual]
+   17 |     enum class E { v = T::value };
+      |                           ^
 sema2-static-member-instantiation.cpp:27:26: error: constexpr variable 'x' must be initialized by a constant expression [dcl.constexpr]
+   24 |     static int get();
+      |                - declared here
+  ...
+   27 |     static constexpr int x = T::get();
+      |                          ^   - non-constexpr function 'get' cannot be used in a constant expression
 sema2-static-member-instantiation.cpp:27:30: note: non-constexpr function 'get' cannot be used in a constant expression
 sema2-static-member-instantiation.cpp:24:16: note: declared here
 sema2-static-member-instantiation.cpp:34:29: error: 'int' is not a class, namespace, or enumeration [basic.lookup.qual]
+   34 |     static const int x = T::value;
+      |                             ^
+   35 | };
+   36 | Declared<int> with_class;
+      |               - in instantiation of template class 'Declared<int>' requested here
 sema2-static-member-instantiation.cpp:36:15: note: in instantiation of template class 'Declared<int>' requested here
+5 errors generated.

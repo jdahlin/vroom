@@ -22,8 +22,11 @@ namespace cplusplus::sema2
 Analysed<Statement> StatementRules::jump_statement(syntax::Jump written)
 {
     switch (syntax::jump_keyword(written)) {
-    case StandardKeyword::Return:
-        return return_statement(written);
+    case StandardKeyword::Return: {
+        auto made = return_statement(written);
+        context.return_refused = context.return_refused || !made;
+        return made;
+    }
     case StandardKeyword::Break:
         return break_or_continue(written, true);
     case StandardKeyword::Continue:

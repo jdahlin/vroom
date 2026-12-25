@@ -1,21 +1,64 @@
 sema2-conversion-contexts-ill-formed.cpp:11:36: error: statement requires expression of integer type ('N' invalid) [stmt.switch]
+   11 | void f0(N n, E e, T t, C c, D d) { switch (n) { } }
+      |                                    ^
 sema2-conversion-contexts-ill-formed.cpp:12:44: error: switch condition type 'E' requires explicit conversion to 'int' [conv]
+   12 | void f1(N n, E e, T t, C c, D d) { switch (e) { } }
+      |                                            ^
 sema2-conversion-contexts-ill-formed.cpp:13:44: error: multiple conversions from switch condition type 'T' to an integral or enumeration type [conv]
+   13 | void f2(N n, E e, T t, C c, D d) { switch (t) { } }
+      |                                            ^
 sema2-conversion-contexts-ill-formed.cpp:14:36: error: statement requires expression of integer type ('D' invalid) [stmt.switch]
+   14 | void f3(N n, E e, T t, C c, D d) { switch (d) { } }
+      |                                    ^
 sema2-conversion-contexts-ill-formed.cpp:16:40: error: no viable conversion from 'E' to 'int' [dcl.init]
+   16 | void f5(N n, E e, T t, C c, D d) { int z = e; }
+      |                                        ^
 sema2-conversion-contexts-ill-formed.cpp:17:43: error: value of type 'N' is not contextually convertible to 'bool' [conv]
+   17 | void f6(N n, E e, T t, C c, D d) { (void)(n ? 1 : 2); }
+      |                                           ^
 sema2-conversion-contexts-ill-formed.cpp:18:37: error: type 'N' does not provide a subscript operator [over.sub]
+   18 | void f7(N n, E e, T t, C c, D d) { n[1]; }
+      |                                     ^
 sema2-conversion-contexts-ill-formed.cpp:19:38: error: no member named 'operator long' in 'E' [expr.ref]
+   19 | void f8(N n, E e, T t, C c, D d) { e.operator long(); }
+      |                                      ^
 sema2-conversion-contexts-ill-formed.cpp:21:55: error: value of type 'E' is not implicitly convertible to 'int' [expr.const]
+   21 | void f10(N n, E e, T t, C c, D d) { switch (1) { case E(): ; } }
+      |                                                       ^
 sema2-conversion-contexts-ill-formed.cpp:22:55: error: value of type 'N' is not implicitly convertible to 'int' [expr.const]
+   22 | void f11(N n, E e, T t, C c, D d) { switch (1) { case N(): ; } }
+      |                                                       ^
 sema2-conversion-contexts-ill-formed.cpp:23:8: error: value of type 'N' is not implicitly convertible to 'unsigned long' [expr.const]
+   23 | int a1[N()];
+      |        ^
 sema2-conversion-contexts-ill-formed.cpp:24:8: error: value of type 'E' is not implicitly convertible to 'unsigned long' [expr.const]
+   24 | int a2[E()];
+      |        ^
 sema2-conversion-contexts-ill-formed.cpp:25:8: error: conversion from 'T' to 'unsigned long' is ambiguous [dcl.init]
+   25 | int a3[T()];
+      |        ^
 sema2-conversion-contexts-ill-formed.cpp:27:8: error: size of array has non-integer type 'double' [dcl.array]
+   27 | int a5[D()];
+      |        ^
 sema2-conversion-contexts-ill-formed.cpp:28:13: error: integral constant expression must have integral or unscoped enumeration type, not 'N' [expr.const]
+   28 | enum { x1 = N() };
+      |             ^
 sema2-conversion-contexts-ill-formed.cpp:29:13: error: integral constant expression requires explicit conversion from 'E' to 'int' [conv]
+   29 | enum { x2 = E() };
+      |             ^
 sema2-conversion-contexts-ill-formed.cpp:30:13: error: ambiguous conversion from type 'T' to an integral or unscoped enumeration type [conv]
+   30 | enum { x3 = T() };
+      |             ^
 sema2-conversion-contexts-ill-formed.cpp:33:19: error: value of type 'E' is not implicitly convertible to 'int' [expr.const]
+   33 | enum : int { x6 = E() };
+      |                   ^
 sema2-conversion-contexts-ill-formed.cpp:34:19: error: value of type 'N' is not implicitly convertible to 'int' [expr.const]
+   34 | enum : int { x7 = N() };
+      |                   ^
 sema2-conversion-contexts-ill-formed.cpp:35:15: error: value of type 'E' is not contextually convertible to 'bool' [conv]
+   35 | static_assert(E());
+      |               ^
 sema2-conversion-contexts-ill-formed.cpp:36:15: error: value of type 'N' is not contextually convertible to 'bool' [conv]
+   36 | static_assert(N());
+      |               ^
+21 errors generated.

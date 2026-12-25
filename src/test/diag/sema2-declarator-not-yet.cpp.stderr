@@ -1,1 +1,4 @@
-sema2-declarator-not-yet.cpp:8:17: error: -fsema2 does not analyse an array of more than 2^32 - 1 elements yet [dcl.array]
+sema2-declarator-not-yet.cpp:8:17: error: vcc does not analyse an array of more than 2^32 - 1 elements yet [dcl.array]
+    8 | extern char big[5000000000];  /* [dcl.array] */
+      |                 ^
+1 error generated.

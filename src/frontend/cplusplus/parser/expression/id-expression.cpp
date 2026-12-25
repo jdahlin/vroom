@@ -773,7 +773,10 @@ NodeIndex Parser::declarator_id(DeclaratorFacts &facts)
         if (failed())
             return 0;
         facts.template_id = true;
-        facts.constructor = false;
+        /* [impl.clang]: S<T>(...) in the definition of S declares a
+           constructor, as before C++20 */
+        facts.constructor = facts.constructor && !names_class && !qualifier &&
+                            !facts.has_member_of;
         facts.name = 0;
     }
     facts.id_last = position - 1;

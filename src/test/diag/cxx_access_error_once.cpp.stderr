@@ -1,10 +1,24 @@
-cxx_access_error_once.cpp:12:15: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
+cxx_access_error_once.cpp:12:15: error: 'B' is a private member of 'A' [class.access]
    12 | void g() { A::B::f(); }
       |               ^
-cxx_access_error_once.cpp:13:43: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
+cxx_access_error_once.cpp:5:9: note: implicitly declared private here
+    5 |   class B {
+      |         ^
+cxx_access_error_once.cpp:13:45: error: 'T' is a private member of 'A' [class.access]
+    9 |   typedef int T;
+      |               - implicitly declared private here
+  ...
    13 | template <class U> struct C { typename U::T t; };
-      |                                           ^
-cxx_access_error_once.cpp:15:12: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
+      |                                             ^
+   14 | C<A> c;
+      |      - in instantiation of template class 'C<A>' requested here
+cxx_access_error_once.cpp:9:15: note: implicitly declared private here
+cxx_access_error_once.cpp:14:6: note: in instantiation of template class 'C<A>' requested here
+cxx_access_error_once.cpp:15:12: error: 'x' is a private member of 'A' [class.access]
+   10 |   enum { x = 1 };
+      |          - implicitly declared private here
+  ...
    15 | int y = A::x;
       |            ^
+cxx_access_error_once.cpp:10:10: note: implicitly declared private here
 3 errors generated.

@@ -128,4 +128,16 @@ int counted_in_callee();
 int closures_in_callee();
 int shared_closure_in_callee();
 
+
+/* a closure in the default argument of a lambda-expression's parameter: the
+   inline function's, so one n */
+inline int argument_closure()
+{
+    auto l = [](int x = [] {
+        static int n;
+        return ++n;
+    }()) { return x; };
+    return l();
+}
+int argument_closure_in_callee();
 #endif

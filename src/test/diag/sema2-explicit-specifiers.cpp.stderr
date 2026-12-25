@@ -1,16 +1,41 @@
 sema2-explicit-specifiers.cpp:5:39: error: explicit specifier argument is not a constant expression [except.spec]
+    5 | template<int a> struct E { explicit(1 << a) E(int); };
+      |                                       ^ negative shift count -1
+    6 | E<-1> e(0);
+      |       - in instantiation of template class 'E<-1>' requested here
 sema2-explicit-specifiers.cpp:5:39: note: negative shift count -1
 sema2-explicit-specifiers.cpp:6:7: note: in instantiation of template class 'E<-1>' requested here
 sema2-explicit-specifiers.cpp:6:7: error: excess elements in struct initializer [dcl.init]
+    6 | E<-1> e(0);
+      |       ^
 sema2-explicit-specifiers.cpp:7:45: error: cannot create object of function type 'void ()' [dcl.init]
+    7 | template <typename T> struct F { explicit((T{}, false)) F(int); };
+      |                                             ^
+    8 | F<void ()> f = 1;
+      |            - in instantiation of template class 'F<void ()>' requested here
 sema2-explicit-specifiers.cpp:8:12: note: in instantiation of template class 'F<void ()>' requested here
 sema2-explicit-specifiers.cpp:8:12: error: no viable conversion from 'int' to 'F<void ()>' [dcl.init]
+    8 | F<void ()> f = 1;
+      |            ^
 sema2-explicit-specifiers.cpp:10:24: error: explicit specifier argument is not a constant expression [except.spec]
+   10 | struct B3 { explicit(  1 << -1) B3(int); };
+      |                        ^ - negative shift count -1
 sema2-explicit-specifiers.cpp:10:26: note: negative shift count -1
 sema2-explicit-specifiers.cpp:11:29: error: explicit specifier argument is not a constant expression [except.spec]
+   11 | int n; struct C3 { explicit(n) C3(int); };
+      |     -                       ^ read of non-const variable 'n' is not allowed in a constant expression
+      |     |
+      |     declared here
 sema2-explicit-specifiers.cpp:11:29: note: read of non-const variable 'n' is not allowed in a constant expression
 sema2-explicit-specifiers.cpp:11:5: note: declared here
 sema2-explicit-specifiers.cpp:12:30: error: noexcept specifier argument is not a constant expression [except.spec]
+   12 | struct D3 { D3(int) noexcept(1 << -1); };
+      |                              ^ - negative shift count -1
 sema2-explicit-specifiers.cpp:12:32: note: negative shift count -1
 sema2-explicit-specifiers.cpp:13:29: error: duplicate 'explicit' declaration specifier [dcl.fct.spec]
+   13 | struct B2 { explicit(false) explicit B2(int); explicit explicit B2(long); };
+      |                             ^
 sema2-explicit-specifiers.cpp:13:56: warning: duplicate 'explicit' declaration specifier [-Wduplicate-decl-specifier]
+   13 | struct B2 { explicit(false) explicit B2(int); explicit explicit B2(long); };
+      |                                                        ^
+1 warning and 8 errors generated.

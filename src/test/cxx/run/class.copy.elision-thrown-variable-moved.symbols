@@ -1,5 +1,5 @@
 _Z2fn1V global
-_Z2mvIZ4mainE3$_0ET_S1_ local
+_Z2mvIZ4mainE3$_1ET_S1_ local
 _Z3fn21V global
 _Z3fn3I1VEiT_ weak comdat
 _Z3refO1V global
@@ -36,13 +36,13 @@ _ZTI1B weak comdat
 _ZTI1C weak comdat
 _ZTI1D weak comdat
 _ZTI1V weak comdat
-_ZTIZ4mainE3$_0 local
+_ZTIZ4mainE3$_1 local
 _ZTS1A weak comdat
 _ZTS1B weak comdat
 _ZTS1C weak comdat
 _ZTS1D weak comdat
 _ZTS1V weak comdat
-_ZTSZ4mainE3$_0 local
+_ZTSZ4mainE3$_1 local
 _ZTT1B weak comdat
 _ZTT1C weak comdat
 _ZTT1D weak comdat
@@ -58,13 +58,14 @@ _ZTv0_n24_N1CD0Ev weak comdat
 _ZTv0_n24_N1CD1Ev weak comdat
 _ZTv0_n24_N1DD0Ev weak comdat
 _ZTv0_n24_N1DD1Ev weak comdat
-_ZZ4mainEN3$_0C2EOS_ local
 _ZZ4mainEN3$_0C2ERKS_ local
 _ZZ4mainEN3$_0D2Ev local
+_ZZ4mainEN3$_0clIiEEDaT_ local
+_ZZ4mainEN3$_1C2EOS_ local
 _ZZ4mainEN3$_1C2ERKS_ local
 _ZZ4mainEN3$_1D2Ev local
-_ZZ4mainEN3$_1clIiEEDaT_ local
-_ZZ4mainENK3$_0clEv local
+_ZZ4mainENK3$_1clEv local
+__clang_call_terminate weak comdat hidden
 copies global
 dead global
 main global
