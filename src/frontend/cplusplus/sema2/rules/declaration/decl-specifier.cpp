@@ -186,6 +186,11 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
             !checked)
             return checked.failure();
         take_made_type(leading, seq);
+        if (SyntaxElement thread =
+                thread_attribute(context, specifiers->attributes))
+            if (Checked checked = thread_specifier(thread, specifiers);
+                !checked)
+                return checked.failure();
     }
     /* [class.friend]/3: a friend's elaborated-type-specifier names a class
        (friend before or after it) */
@@ -1747,7 +1752,7 @@ ThreadStorage DeclSpecifiers::thread_storage() const
 {
     if (!thread_)
         return ThreadStorage::None;
-    if (thread_.is(StandardKeyword::ThreadLocal))
+    if (thread_.is(StandardKeyword::ThreadLocal) || thread_by_code)
         return ThreadStorage::Dynamic;
     return ThreadStorage::Static;
 }
@@ -1756,6 +1761,8 @@ const char *DeclarationRules::thread_word(SyntaxElement specifier) const
 {
     if (specifier.is(StandardKeyword::ThreadLocal))
         return "thread_local";
+    if (specifier.is_identifier())
+        return "__declspec(thread)";
     OwnedBuffer written;
     if (context.spelling(specifier, written.get()) == strlen("__thread"))
         return "__thread";
@@ -1787,6 +1794,8 @@ DeclarationRules::thread_specifier(SyntaxElement specifier,
             "duplicate '{}' declaration specifier", thread_word(specifier));
     }
     specifiers->thread_ = specifier;
+    specifiers->thread_by_code =
+        specifier.is_identifier() && context.microsoft_layout();
     return done;
 }
 

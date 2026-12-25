@@ -125,4 +125,10 @@ int both(int n)
 {
     return limited(n) + limited(1);
 }
+#elif REFUSED == 15
+int f();
+int before = f();
+#pragma init_seg(lib)
+int constant = 3;
+int early = f();
 #endif

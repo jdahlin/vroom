@@ -69,7 +69,10 @@ internal. A temporary that a reference extends is `?$RT`, its number from 1,
 its `??__F` has that symbol whole.
 
 The addresses of the initializers are in `.CRT$XCU`, a thread's in
-`.CRT$XDU`, in the order of the definitions. That of an inline variable or a
+`.CRT$XDU`, in the order of the definitions. Those with an `init_priority` are
+where clang puts them: below 200 in `.CRT$XCA`, 200 to 399 in `.CRT$XCC`, 400 in
+`.CRT$XCL`, else `.CRT$XCT`, with the priority as five digits but for 200 and
+400. That of an inline variable or a
 template's has a section of its own, associative with the variable, and no
 guard: the linker drops it with the variable where another object's is kept.
 `/include:` in `.drectve` keeps the variable though nothing refers to it, and

@@ -268,6 +268,14 @@ void Lowering::namespace_object(Variable v)
         return;
     if (!by_code)
         return;
+    if (!v.is_thread_local() &&
+        context.layout_pragmas(v.where()).initializer_segment) {
+        context.not_yet(v.where(), "cpp.pragma",
+                        "a variable that code initializes after #pragma "
+                        "init_seg");
+        failed = true;
+        return;
+    }
     if (!warned_static_storage.contains(v.index()))
         warn_static_storage(v, dynamic);
     dynamic_initializers.append(

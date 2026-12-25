@@ -260,7 +260,7 @@ char *msvc_one_symbol_judge()
 /* the sections of msvc-initializers.cpp's object whose addresses the run-time
    library calls: the linker keeps their order, by number, so that an inline
    variable is initialized between those defined before and after it
-   ([basic.start.dynamic]/3); it is of a COMDAT group (*), dropped with it */
+   ([basic.start.dynamic]/3); it is of a COMDAT group (*), dropped with it; the first is written by hand */
 char *msvc_initializers_judge()
 {
     char *path = text_format("%s/msvc-initializers.obj", target.scratch);
@@ -293,7 +293,7 @@ char *msvc_initializers_judge()
             mark = "*";
         order = text_format("%s%.2s%u%s ", order, at + 6, size / 8, mark);
     }
-    const char *expected = "CU2 CU1* CU1 CU1* DU1 DU1* ";
+    const char *expected = "CU1 CU2 CU1* CU1 CU1* DU1 DU1* CC1 CL1 ";
     if (strcmp(order, expected))
         return text_format("%s, not %s", order, expected);
     r = vxx_run({"--target=x86_64-pc-windows-msvc", "-x", "c++", "-std=c++20",
@@ -301,7 +301,9 @@ char *msvc_initializers_judge()
                 "src/test/cxx/target/msvc-initializers.cpp");
     for (const char *text :
          {R"(.CRT$XCU,"dr",associative,"?shared@@3HA")",
-          "/include:?shared@@3HA\"", "/include:__dyn_tls_init\""})
+          "/include:?shared@@3HA\"", "/include:__dyn_tls_init\"",
+          ".CRT$XCA00101,\"dr\"", ".CRT$XCC,\"dr\"", ".CRT$XCC00201,\"dr\"",
+          ".CRT$XCL,\"dr\"", ".CRT$XCT00401,\"dr\"", ".CRT$XCU,\"dr\",unique"})
         if (!strstr(r.out, text))
             return text_format("no %s", text);
     return nullptr;
@@ -310,7 +312,7 @@ char *msvc_initializers_judge()
 /* each case of msvc-refused.cpp is one error, with its reason */
 char *msvc_refused_judge()
 {
-    const std::array<const char *, 14> reasons = {
+    const std::array<const char *, 15> reasons = {
         "what an exception leaves to do in this function by Microsoft's ABI",
         "a throw-expression without exceptions enabled",
         "a function with this many initialized thread_local variables",
@@ -324,7 +326,8 @@ char *msvc_refused_judge()
         "the place Microsoft's compiler gives this member",
         "a member that points to a member of a class",
         "a member that points to a member of a class",
-        "overloads with one name by Microsoft's ABI"};
+        "overloads with one name by Microsoft's ABI",
+        "a variable that code initializes after #pragma init_seg"};
     for (size_t i = 0; i < reasons.size(); i++) {
         char *which = text_format("-DREFUSED=%zu", i + 1);
         Run r = vxx_run({"--target=x86_64-pc-windows-msvc", "-x", "c++",

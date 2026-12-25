@@ -96,6 +96,9 @@ struct DeclSpecifiers {
        is written, in a declaration that may have it */
     bool thread_allowed = false;
     SyntaxElement thread_;
+    /* [impl.clang]: Microsoft's __declspec(thread), which code may
+       initialize as a thread_local's */
+    bool thread_by_code = false;
     ThreadStorage thread_storage() const;
     /* [diff.cpp17.dcl.dcl]/1: register, in a declaration that may have it
        (clang's register variables, [ext:gnu_asm_labels]) */

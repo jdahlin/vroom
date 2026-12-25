@@ -12,6 +12,7 @@
 #include "symbol-name.h"
 #include "../context/expression-nodes.h"
 
+#include "codegen/initializer-section.h"
 #include "frontend/cplusplus/print.h"
 
 namespace cplusplus::sema2
@@ -70,12 +71,9 @@ void Lowering::initializer_tables()
     for (const DynamicInitializer &d : dynamic_initializers) {
         if (!d.function)
             continue;
-        std::array<char, 24> its{".CRT$XCU"};
-        if (d.thread)
-            its = {".CRT$XDU"};
-        else if (uint16_t priority = asked_of(d.of).init_priority)
-            (void)snprintf(its.data(), its.size(), ".CRT$XCT%05u",
-                           static_cast<unsigned>(priority));
+        std::array<char, 24> its{".CRT$XDU"};
+        if (!d.thread)
+            its = codegen::initializer_section(asked_of(d.of).init_priority);
         threads = threads || d.thread;
         if (d.guarded || its != section) {
             initializer_table(section.data(), together, none_value);
