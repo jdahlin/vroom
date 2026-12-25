@@ -1278,11 +1278,9 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   `regress/`.
 - [ ] **PostgreSQL completeness**: TAP tests (`-Dtap_tests=enabled`) not
   run.  *Validate:* the `postgresql` port in `packages/ports` with them on.
-- [ ] **What is left of the shared data structures** (`doc/REVIEW-repo-2026-12-25.md`: A23, M1).
+- [ ] **What is left of the shared data structures** (`doc/REVIEW-repo-2026-12-25.md`: M1).
   The tree has one hash table, growable array, byte buffer and pair of arenas, and
-  `vtest --check` refuses others.  Left: the C++ front end's `OwnedArray` and `StableArray`
-  (`include/frontend/cplusplus/owned.h`, `stable-array.h`), which Rust includes from there
-  and `common/` should hold; VIR's per-thread arrays, whose pages stay resident after a very
+  `vtest --check` refuses others.  Left: VIR's per-thread arrays, whose pages stay resident after a very
   large function; the C++ front end's `IdentifierTable`, a second one beside the
   preprocessor's.  *Validate:* outputs byte-identical (objects, `-S`), the C++ and Rust
   suites, and CPU and peak memory before and after.

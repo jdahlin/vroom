@@ -36,7 +36,7 @@ preprocessor (`src/frontend/pp/`); the state of the rest is in [STATUS.md](STATU
   used in the front end's code: an if/else, a switch, a table or a small
   named helper says the same more plainly.  `vtest --check conditional-operator` holds it.
 - **Memory is held by owners** (`src/include/frontend/cplusplus/owned.h`:
-  `owned_array`, `owned_buffer`, `owned_string`, RAII): no `free()`,
+  `OwnedArray` (`common/owned-array.h`'s), `OwnedBuffer`, `OwnedString`, RAII): no `free()`,
   `malloc()`, `realloc()` or `strdup()` outside that header.  The pre-commit
   hook `no-raw-allocation` enforces it, and CI runs it on every file.
 - **C++23 without exceptions, RTTI or the allocating standard library.**  Only the headers
