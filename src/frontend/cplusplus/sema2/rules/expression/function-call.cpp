@@ -698,10 +698,12 @@ Analysed<Expression> ExpressionRules::template_id_call(
     uint32_t templates = 0;
     for (Declaration d : found)
         templates += static_cast<uint32_t>(d.as_template().has_value());
-    bool others = argument_dependent && !dependent && templates == 1 &&
-                  ArgumentDependentLookup(context, name, found, arguments)
-                      .next()
-                      .has_value();
+    /* (what a dependent argument's type has is known at instantiation) */
+    bool others =
+        argument_dependent && templates == 1 &&
+        (dependent || ArgumentDependentLookup(context, name, found, arguments)
+                          .next()
+                          .has_value());
     if (Checked checked = explicit_arguments(context.location(id), template_id,
                                              found, items, given, ends, others);
         !checked)
@@ -714,10 +716,13 @@ Analysed<Expression> ExpressionRules::template_id_call(
        arguments are kept as they are written, for the ones
        argument-dependent lookup finds */
     bool refused = !first;
-    for (uint32_t end : ends)
+    bool taken = false;
+    for (uint32_t end : ends) {
         refused = refused || (end & invalid_arguments);
+        taken = taken || !(end & invalid_arguments);
+    }
     Optional<Type> unfound;
-    if (!first || (!dependent && refused)) {
+    if (!first || !taken || (!dependent && refused)) {
         auto written_name = DeclarationRules(context).written_member_name(
             Type::placeholder(), syntax::unqualified_name(template_id));
         if (!written_name)
@@ -733,7 +738,7 @@ Analysed<Expression> ExpressionRules::template_id_call(
         Type unresolved_id = Type::placeholder();
         /* (of the first template that takes them: `true` is no argument
            of one whose parameter is a type) */
-        if (first) {
+        if (first && taken) {
             /* [temp.arg.explicit]: kept as written, each candidate of the
                instantiation converting them by itself */
             Optional<Template> takes;

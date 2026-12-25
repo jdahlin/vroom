@@ -133,17 +133,16 @@ void ClassLayout::place_vptr()
 /* II: the primary base first, at offset 0 */
 bool ClassLayout::place_bases()
 {
+    find_indirect_primaries(c, none_value, none_value, 0);
     auto primary = c.primary_base();
     if (primary && c.primary_base_is_virtual()) {
-        BaseClass base = *c.virtual_base(*primary);
-        if (!place_base(base))
+        if (!place_sharing(*c.virtual_base(*primary)))
             return false;
-        placed_bases.append(base.base);
     }
     if (primary && !c.primary_base_is_virtual())
         for (BaseClass base : c.bases())
             if (Declaration(base.base) == Declaration(*primary) &&
-                !place_base(base))
+                !place_sharing(base))
                 return false;
     /* (stops at the first the model does not lay out) */
     bool laid_out = true;
@@ -151,7 +150,7 @@ bool ClassLayout::place_bases()
         bool first = primary && !c.primary_base_is_virtual() &&
                      Declaration(base.base) == Declaration(*primary);
         if (!base.virtual_ && !first)
-            laid_out = laid_out && place_base(base);
+            laid_out = laid_out && place_sharing(base);
     }
     return laid_out;
 }
@@ -168,6 +167,7 @@ bool ClassLayout::is_placed(Class v) const
    base, depth first in declaration order, shares its place (clang's and
    GCC's choice when several do) */
 void ClassLayout::find_indirect_primaries(Class of, Optional<Class> anchor,
+                                          Optional<Class> direct,
                                           uint64_t offset)
 {
     auto primary = of.primary_base();
@@ -176,12 +176,16 @@ void ClassLayout::find_indirect_primaries(Class of, Optional<Class> anchor,
         for (const IndirectPrimary &known : primaries)
             claimed = claimed || Declaration(known.of) == Declaration(*primary);
         if (!claimed)
-            primaries.append(
-                {.of = *primary, .anchor = anchor, .offset = offset});
+            primaries.append({.of = *primary,
+                              .anchor = anchor,
+                              .direct = direct,
+                              .offset = offset});
     }
     for (BaseClass base : of.bases()) {
         if (!base.virtual_) {
-            find_indirect_primaries(base.base, anchor, offset + base.offset);
+            find_indirect_primaries(base.base, anchor,
+                                    direct.value_or(base.base),
+                                    offset + base.offset);
             continue;
         }
         bool seen = false;
@@ -190,7 +194,7 @@ void ClassLayout::find_indirect_primaries(Class of, Optional<Class> anchor,
         if (seen)
             continue;
         visited.append(base.base);
-        find_indirect_primaries(base.base, base.base, 0);
+        find_indirect_primaries(base.base, base.base, base.base, 0);
     }
 }
 
@@ -217,6 +221,26 @@ void ClassLayout::gather_shared(Class v, uint64_t at)
     }
 }
 
+/* `base` with the virtual bases that share its place: those that are the
+   primary base of a subobject in it */
+bool ClassLayout::place_sharing(BaseClass base)
+{
+    shared_primaries.clear();
+    if (!base.virtual_)
+        for (const IndirectPrimary &inner : primaries) {
+            if (inner.anchor || !inner.direct ||
+                Declaration(*inner.direct) != Declaration(base.base))
+                continue;
+            shared_primaries.append({.type = inner.of, .offset = inner.offset});
+            gather_shared(inner.of, inner.offset);
+        }
+    else
+        gather_shared(base.base, 0);
+    bool laid_out = place_base(base);
+    shared_primaries.clear();
+    return laid_out;
+}
+
 /* [abi:class-types] III: each virtual base class, direct or indirect,
    depth first in declaration order, as a non-virtual base is (II), except
    those that are a primary base: allocated with the subobject they are
@@ -225,25 +249,10 @@ bool ClassLayout::place_virtual_bases()
 {
     if (!c.has_virtual_bases())
         return true;
-    placed_bases.clear();
-    find_indirect_primaries(c, none_value, 0);
-    /* the ones the primary base's part holds come first, their empty
-       subobjects known before the others are placed ([impl.clang]) */
-    if (auto primary = c.primary_base()) {
-        for (BaseClass base : c.virtual_bases()) {
-            uint64_t at = 0;
-            auto ending = primary->primary_virtual_base();
-            bool own = c.primary_base_is_virtual() &&
-                       Declaration(*primary) == Declaration(base.base);
-            if (!own &&
-                !(ending && Declaration(*ending) == Declaration(base.base)))
-                continue;
-            base.place(context, at);
-            if (!own)
-                record_empty(base.base, at, false, false);
-            place_with(base.base, at);
-        }
-    }
+    /* (the bases have their offsets now) */
+    primaries.clear();
+    visited.clear();
+    find_indirect_primaries(c, none_value, none_value, 0);
     for (BaseClass base : c.virtual_bases()) {
         if (is_placed(base.base))
             continue;
@@ -259,11 +268,7 @@ bool ClassLayout::place_virtual_bases()
         /* (with its virtual base, when that one is placed) */
         if (claimed)
             continue;
-        shared_primaries.clear();
-        gather_shared(base.base, 0);
-        bool laid_out = place_base(base);
-        shared_primaries.clear();
-        if (!laid_out)
+        if (!place_sharing(base))
             return false;
         place_with(base.base, c.virtual_base(base.base)->offset);
     }
