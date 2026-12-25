@@ -343,6 +343,28 @@ void Parser::target_features(Attributes &given)
     expect(TokenKind::RightParenthesis);
 }
 
+/* = "text", or (name = "text") */
+List<uint8_t> Parser::test_text(const char *name)
+{
+    const bool is_list = name && take(TokenKind::LeftParenthesis);
+    if (is_list) {
+        if (!at_word(name))
+            fail(name);
+        advance();
+    }
+    List<uint8_t> text;
+    if (is_list || at(TokenKind::Equal)) {
+        expect(TokenKind::Equal);
+        text = current.text;
+        expect(TokenKind::String);
+    }
+    if (is_list) {
+        take(TokenKind::Comma);
+        expect(TokenKind::RightParenthesis);
+    }
+    return text;
+}
+
 /* one attribute, without its #[ ] */
 void Parser::attribute(Attributes &given)
 {
@@ -399,7 +421,18 @@ void Parser::attribute(Attributes &given)
             expect(TokenKind::RightParenthesis);
         }
     } else if (unit.is_named(name, "test")) {
+        given.is_test = true;
+        if (!unit.is_test || scope->root() != unit.root)
+            given.is_left_out = true;
+    } else if (unit.is_named(name, "bench")) {
         given.is_left_out = true;
+        skip_attribute_arguments();
+    } else if (unit.is_named(name, "should_panic")) {
+        given.test.panics = true;
+        given.test.expected = test_text("expected");
+    } else if (unit.is_named(name, "ignore")) {
+        given.test.is_ignored = true;
+        given.test.reason = test_text(nullptr);
     } else if (unit.is_named(name, "cfg")) {
         expect(TokenKind::LeftParenthesis);
         if (!configuration())
@@ -2069,6 +2102,12 @@ void Parser::known_item(const Attributes &given)
             f->intrinsic = Intrinsic::DropInPlace;
         if (given.lang)
             unit.lang_items.append({.name = given.lang, .function = f});
+        /* (one in a function's body is not run: nothing names it) */
+        if (given.is_test && scope->nearest() == scope) {
+            auto *test = unit.pool.make<TestCase>();
+            *test = given.test;
+            f->test = test;
+        }
         if (f->has_self)
             unit.error(f->at, nullptr,
                        "`self` parameter is only allowed in associated "

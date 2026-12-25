@@ -1315,10 +1315,19 @@ pub fn __print(stream: i32, args: Arguments, place: &str) {
     }
 }
 
+/* the test that this process runs (testing.cpp), or empty */
+pub static mut __TEST: &str = "";
 /* (what a panic at compile time is known by) */
 pub fn __open_panic(place: &str) -> __Stream {
     let mut to = __Stream(2);
-    let _ = to.write_str("thread 'main' panicked at ");
+    let test = unsafe { __TEST };
+    if test.is_empty() {
+        let _ = to.write_str("thread 'main");
+    } else {
+        let _ = to.write_str("\nthread '");
+        let _ = to.write_str(test);
+    }
+    let _ = to.write_str("' panicked at ");
     let _ = to.write_str(place);
     let _ = to.write_str(":\n");
     to
@@ -2050,15 +2059,6 @@ pub use crate::{__addr_of as addr_of, __addr_of_mut as addr_of_mut};
 pub auto trait UnwindSafe {}
 pub auto trait RefUnwindSafe {}
 )rust"},
-    {.module = "char", .text = R"rust(
-/* 1.59 */
-#[derive(Debug, Copy, Clone, PartialEq, Eq)]
-pub struct TryFromCharError(());
-impl crate::fmt::Display for TryFromCharError {
-    fn fmt(&self, f: &mut crate::fmt::Formatter<'_>) -> crate::fmt::Result {
-        crate::fmt::Display::fmt("unicode code point out of range", f)
-    }
-)rust"},
     {.module = "num", .text = R"rust(
 /* 1.66 */
 macro_rules! __add_signed {
@@ -2081,6 +2081,15 @@ macro_rules! __add_signed {
     )* }
 }
 __add_signed! { u8 i8 u16 i16 u32 i32 u64 i64 u128 i128 usize isize }
+)rust"},
+    {.module = "char", .text = R"rust(
+/* 1.59 */
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub struct TryFromCharError(());
+impl crate::fmt::Display for TryFromCharError {
+    fn fmt(&self, f: &mut crate::fmt::Formatter<'_>) -> crate::fmt::Result {
+        crate::fmt::Display::fmt("unicode code point out of range", f)
+    }
 }
 impl crate::convert::TryFrom<char> for u8 {
     type Error = TryFromCharError;

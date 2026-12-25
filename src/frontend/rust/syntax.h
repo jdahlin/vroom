@@ -734,6 +734,14 @@ struct Block {
 
 enum class Intrinsic : uint8_t;
 
+/* #[test], and the attributes beside it (reference.attributes.testing) */
+struct TestCase {
+    bool panics = false;    /* #[should_panic] */
+    List<uint8_t> expected; /* ... which prints this */
+    bool is_ignored = false;
+    List<uint8_t> reason;
+};
+
 struct Function {
     Name name;
     Location at;
@@ -769,7 +777,8 @@ struct Function {
     Visibility visibility; /* a trait's or its impl's: public */
     Intrinsic intrinsic{};
     Impl *impl = nullptr;
-    Trait *trait = nullptr; /* declared in this trait */
+    Trait *trait = nullptr;         /* declared in this trait */
+    const TestCase *test = nullptr; /* with --test alone */
     /* the associated constant this is the value of (Constant::function) */
     Constant *constant = nullptr;
     /* the next method or associated function of the same name */

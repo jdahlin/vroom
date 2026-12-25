@@ -1,0 +1,9 @@
+test-functions.rs:5:4: error: functions used as tests can not have any non-lifetime generic parameters
+    5 | fn generic<T>() {}
+      |    ^
+test-functions.rs:7:4: error: a test that returns a value is not supported yet
+    7 | fn returns() -> i32 { 1 }
+      |    ^
+test-functions.rs:3:4: error: functions used as tests can not have any arguments
+    3 | fn takes(_: i32) {}
+      |    ^

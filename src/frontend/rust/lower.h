@@ -171,6 +171,11 @@ class CrateLowering
     static void write_bytes(StaticData &out, uint64_t at, Bits bits,
                             uint64_t size);
     void lower_main();
+    void find_tests(OwnedArray<Function *> &out);
+    void name_test(const Function &f, OwnedArray<char> &out) const;
+    void list_tests(FunctionBuilder &b, const OwnedArray<Function *> &tests,
+                    Value count, Value texts);
+    void list_test(FunctionBuilder &b, Function &f);
     void allow_features(Symbol function, Features features);
     /* an instance, checked with `with`, and its closures */
     void make(Type *definition, Checker &with);

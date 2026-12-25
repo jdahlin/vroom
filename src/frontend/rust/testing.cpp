@@ -1,0 +1,449 @@
+/*
+ * testing.cpp: what --test puts in place of `main`, in Rust: a part of the
+ * module __library of the core that is there.
+ *
+ * It is not the crate `test`: a panic ends the process here, so each test runs
+ * in a process of its own, and what it prints goes to a file that nobody else
+ * sees.  The options and what is printed are the crate's, but for the time it
+ * took.  C's functions and slices are all it uses, so that it is the same with
+ * the library's files and without them.
+ */
+#include "unit.h"
+
+#include <string_view>
+
+namespace rust
+{
+
+static constexpr std::string_view harness = R"rust(
+#[derive(Clone, Copy)]
+struct __Test {
+    name: &'static str,
+    place: &'static str,
+    /* what runs a function of its type, and its function: 0 if it succeeds */
+    call: fn(fn()) -> i32,
+    function: fn(),
+    panics: bool,
+    expected: &'static str,
+    is_ignored: bool,
+    reason: &'static str,
+    /* its process, and the file of what it prints */
+    process: i32,
+    output: i32,
+    status: i32,
+    is_good: bool,
+}
+struct __Tests { all: *mut __Test, count: usize, arguments: *const *const u8, argument_count: usize }
+static mut TESTS: __Tests = __Tests { all: 0 as *mut __Test, count: 0, arguments: 0 as *const *const u8, argument_count: 0 };
+
+extern "C" {
+    fn malloc(size: usize) -> *mut u8;
+    fn free(what: *mut u8);
+    fn fork() -> i32;
+    fn waitpid(process: i32, status: *mut i32, options: i32) -> i32;
+    fn tmpfile() -> *mut u8;
+    fn fileno(file: *mut u8) -> i32;
+    fn dup2(from: i32, to: i32) -> i32;
+    fn close(file: i32) -> i32;
+    fn lseek(file: i32, offset: i64, from: i32) -> i64;
+    fn read(file: i32, to: *mut u8, count: usize) -> isize;
+    fn sysconf(name: i32) -> i64;
+    fn setvbuf(file: *mut u8, buffer: *mut u8, mode: i32, size: usize) -> i32;
+}
+
+fn __slice(at: *const u8, length: usize) -> &'static str {
+    unsafe { __transmute::<&'static [u8], &'static str>(__make_slice(at, length)) }
+}
+fn __c_text(at: *const u8) -> &'static str {
+    let mut length = 0;
+    unsafe { while *at.add(length) != 0 { length += 1; } }
+    __slice(at, length)
+}
+fn __same(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() { return false; }
+    let mut i = 0;
+    while i < a.len() {
+        if a[i] != b[i] { return false; }
+        i += 1;
+    }
+    true
+}
+/* where b first is in a; a's length: nowhere */
+fn __find(a: &[u8], b: &[u8]) -> usize {
+    let mut i = 0;
+    while i + b.len() <= a.len() {
+        if __same(&a[i..i + b.len()], b) { return i; }
+        i += 1;
+    }
+    a.len()
+}
+fn __has(a: &str, b: &str) -> bool { b.is_empty() || __find(a.as_bytes(), b.as_bytes()) < a.len() }
+
+fn __say(text: &str) {
+    let mut done = 0;
+    while done < text.len() {
+        let wrote = unsafe { write(1, text.as_ptr().add(done), text.len() - done) };
+        if wrote <= 0 { return; }
+        done += wrote as usize;
+    }
+}
+fn __say_number(mut n: usize) {
+    let mut digits = [0u8; 20];
+    let mut at = 20;
+    loop {
+        at -= 1;
+        digits[at] = b'0' + (n % 10) as u8;
+        n /= 10;
+        if n == 0 { break; }
+    }
+    unsafe { write(1, digits.as_ptr().add(at), 20 - at); }
+}
+fn __say_count(n: usize, what: &str) {
+    __say_number(n);
+    __say(what);
+    if n != 1 { __say("s"); }
+}
+
+/* C's main tells of each test, in the order of their names */
+pub fn __tests_begin(count: usize, argument_count: usize, arguments: *const *const u8) {
+    unsafe {
+        TESTS.all = malloc((count + 1) * __size_of::<__Test>()) as *mut __Test;
+        TESTS.arguments = arguments;
+        TESTS.argument_count = argument_count;
+    }
+}
+pub fn __add_test(name: *const u8, name_length: usize, place: *const u8, place_length: usize,
+                  call: fn(fn()) -> i32, function: fn(), panics: bool, expected: *const u8, expected_length: usize,
+                  is_ignored: bool, reason: *const u8, reason_length: usize) {
+    unsafe {
+        let made = __Test {
+            name: __slice(name, name_length), place: __slice(place, place_length), call, function, panics,
+            expected: __slice(expected, expected_length), is_ignored,
+            reason: __slice(reason, reason_length), process: 0, output: -1, status: 0, is_good: false,
+        };
+        __write(TESTS.all.add(TESTS.count), made);
+        TESTS.count += 1;
+    }
+}
+/* what runs a test that returns nothing (std has one for the others) */
+pub fn __call_plain_test(function: fn()) -> i32 { function(); 0 }
+
+struct __Asked {
+    has_filter: bool, is_exact: bool, is_list: bool, only_ignored: bool, with_ignored: bool,
+    shows: bool, captures: bool, is_quiet: bool, at_once: usize,
+}
+fn __argument(i: usize) -> &'static str { unsafe { __c_text(*TESTS.arguments.add(i)) } }
+fn __complain(what: &str) { unsafe { write(2, what.as_ptr(), what.len()); } }
+fn __refuse(what: &str, argument: &str, after: &str) -> ! {
+    __complain(what);
+    __complain(argument);
+    __complain(after);
+    __complain("\n");
+    exit(101)
+}
+/* the option called name, whose value is behind an = or the next argument;
+   i goes to its last */
+fn __value(i: &mut usize, name: &str) -> Option<&'static str> {
+    let argument = __argument(*i);
+    if __same(argument.as_bytes(), name.as_bytes()) {
+        *i += 1;
+        if *i >= unsafe { TESTS.argument_count } { __refuse("error: Argument to option '", __slice(unsafe { name.as_ptr().add(2) }, name.len() - 2), "' missing"); }
+        return Some(__argument(*i));
+    }
+    let n = name.len();
+    if argument.len() > n && __same(&argument.as_bytes()[..n], name.as_bytes()) && argument.as_bytes()[n] == b'=' {
+        return Some(__slice(unsafe { argument.as_ptr().add(n + 1) }, argument.len() - n - 1));
+    }
+    None
+}
+fn __read_options() -> __Asked {
+    let mut asked = __Asked {
+        has_filter: false, is_exact: false, is_list: false, only_ignored: false, with_ignored: false,
+        shows: false, captures: true, is_quiet: false, at_once: 0,
+    };
+    let mut i = 1;
+    while i < unsafe { TESTS.argument_count } {
+        let argument = __argument(i);
+        let is = |name: &str| __same(argument.as_bytes(), name.as_bytes());
+        if is("--exact") { asked.is_exact = true; }
+        else if is("--list") { asked.is_list = true; }
+        else if is("--ignored") { asked.only_ignored = true; }
+        else if is("--include-ignored") { asked.with_ignored = true; }
+        else if is("--show-output") { asked.shows = true; }
+        else if is("--nocapture") || is("--no-capture") { asked.captures = false; }
+        else if is("--quiet") || is("-q") { asked.is_quiet = true; }
+        else if let Some(_) = __value(&mut i, "--skip") {}
+        else if let Some(number) = __value(&mut i, "--test-threads") {
+            for digit in number.as_bytes() {
+                if *digit < b'0' || *digit > b'9' || asked.at_once > 9999 {
+                    __refuse("error: argument for --test-threads must be a number > 0: ", number, "");
+                }
+                asked.at_once = asked.at_once * 10 + (*digit - b'0') as usize;
+            }
+            if asked.at_once == 0 { __refuse("error: argument for --test-threads must not be 0", "", ""); }
+        }
+        else if let Some(_) = __value(&mut i, "--color") {}
+        else if argument.len() > 0 && argument.as_bytes()[0] == b'-' {
+            let mut dashes = 1;
+            if argument.len() > 1 && argument.as_bytes()[1] == b'-' { dashes = 2; }
+            let name = __slice(unsafe { argument.as_ptr().add(dashes) }, argument.len() - dashes);
+            __refuse("error: Unrecognized option: '", name, "'");
+        }
+        else { asked.has_filter = true; }
+        i += 1;
+    }
+    asked
+}
+/* whether what is asked for, or left out, names the test */
+fn __names(test: &__Test, asked: &__Asked, skips: bool) -> bool {
+    let mut i = 1;
+    while i < unsafe { TESTS.argument_count } {
+        let mut text = __argument(i);
+        let skipped = __value(&mut i, "--skip");
+        let is_skip = skipped.is_some();
+        if let Some(name) = skipped { text = name; }
+        else if __value(&mut i, "--test-threads").is_some() || __value(&mut i, "--color").is_some()
+            || text.len() > 0 && text.as_bytes()[0] == b'-' {
+            i += 1;
+            continue;
+        }
+        if is_skip == skips {
+            if asked.is_exact {
+                if __same(test.name.as_bytes(), text.as_bytes()) { return true; }
+            } else if __has(test.name, text) { return true; }
+        }
+        i += 1;
+    }
+    false
+}
+fn __is_asked(test: &__Test, asked: &__Asked) -> bool {
+    if asked.only_ignored && !test.is_ignored { return false; }
+    (!asked.has_filter || __names(test, asked, false)) && !__names(test, asked, true)
+}
+
+fn __start_test(test: &mut __Test) {
+    unsafe {
+        let file = tmpfile();
+        if file.is_null() { __refuse("error: no file for the output of ", test.name, ""); }
+        test.output = fileno(file);
+        test.process = fork();
+        if test.process < 0 { __refuse("error: no process for ", test.name, ""); }
+        if test.process == 0 {
+            dup2(test.output, 1);
+            dup2(test.output, 2);
+            /* (_IONBF: what goes to stdout and stderr stays in its order) */
+            setvbuf(stdout, 0 as *mut u8, 2, 0);
+            __TEST = test.name;
+            exit((test.call)(test.function));
+        }
+    }
+}
+/* what the test printed */
+fn __output(test: &__Test) -> &'static str {
+    unsafe {
+        let size = lseek(test.output, 0, 2) as usize;
+        lseek(test.output, 0, 0);
+        let text = malloc(size + 1);
+        let mut done = 0;
+        while done < size {
+            let got = read(test.output, text.add(done), size - done);
+            if got <= 0 { break; }
+            done += got as usize;
+        }
+        __slice(text, done)
+    }
+}
+/* the message of the panic that ended the test, the last: it is after the line
+   that says where */
+fn __message(output: &'static str) -> &'static str {
+    let heading = "\nthread '";
+    let mut at = output.len();
+    let mut from = 0;
+    loop {
+        let rest = &output.as_bytes()[from..];
+        let next = __find(rest, heading.as_bytes());
+        if next == rest.len() { break; }
+        at = from + next + 1;
+        from = at;
+    }
+    let bytes = output.as_bytes();
+    while at < bytes.len() && bytes[at] != b'\n' { at += 1; }
+    if at < bytes.len() { at += 1; }
+    let mut length = bytes.len() - at;
+    if length > 0 && bytes[at + length - 1] == b'\n' { length -= 1; }
+    __slice(unsafe { output.as_ptr().add(at) }, length)
+}
+/* the status of a process that ended by a panic */
+const PANICKED: i32 = 101 << 8;
+fn __succeeded(test: &__Test) -> bool {
+    if !test.panics { return test.status == 0; }
+    if test.status != PANICKED { return false; }
+    if test.expected.is_empty() { return true; }
+    let text = __output(test);
+    let found = __has(__message(text), test.expected);
+    unsafe { free(text.as_ptr() as *mut u8); }
+    found
+}
+fn __show(test: &__Test, is_first: &mut bool) {
+    let text = __output(test);
+    let has_note = !test.is_good && test.panics && (test.status == 0 || test.status == PANICKED);
+    if text.is_empty() && !has_note && test.status & 0x7f == 0 { return; }
+    if *is_first { __say("\n"); }
+    *is_first = false;
+    __say("---- ");
+    __say(test.name);
+    __say(" stdout ----\n");
+    __say(text);
+    if has_note && test.status == 0 {
+        __say("note: test did not panic as expected at ");
+        __say(test.place);
+        __say("\n");
+    }
+    if has_note && test.status == PANICKED {
+        __say("note: panic did not contain expected string\n      panic message: \"");
+        __say(__message(text));
+        __say("\"\n expected substring: \"");
+        __say(test.expected);
+        __say("\"\n");
+    }
+    if test.status & 0x7f != 0 {
+        __say("note: the test's process was ended by signal ");
+        __say_number((test.status & 0x7f) as usize);
+        __say("\n");
+    }
+    if !has_note { __say("\n"); }
+    unsafe { free(text.as_ptr() as *mut u8); }
+}
+/* what those that failed, or did not, printed; then their names */
+fn __show_all(all: *mut __Test, count: usize, heading: &str, failed: bool) {
+    __say(heading);
+    let mut is_first = true;
+    for i in 0..count {
+        let test = unsafe { &*all.add(i) };
+        if test.output >= 0 && test.is_good != failed { __show(test, &mut is_first); }
+    }
+    __say(heading);
+    for i in 0..count {
+        let test = unsafe { &*all.add(i) };
+        if test.output >= 0 && test.is_good != failed { __say("    "); __say(test.name); __say("\n"); }
+    }
+}
+fn __say_name(test: &__Test, runs: bool) {
+    __say("test ");
+    __say(test.name);
+    if runs && test.panics { __say(" - should panic"); }
+    __say(" ... ");
+}
+
+fn __say_progress(done: usize, count: usize) {
+    __say(" ");
+    __say_number(done);
+    __say("/");
+    __say_number(count);
+    __say("\n");
+}
+
+pub fn __run_tests() {
+    let asked = __read_options();
+    let (all, count) = unsafe { (TESTS.all, TESTS.count) };
+    /* those asked for come first */
+    let mut n = 0;
+    for i in 0..count {
+        unsafe {
+            if __is_asked(&*all.add(i), &asked) {
+                __write(all.add(n), *all.add(i));
+                n += 1;
+            }
+        }
+    }
+    if asked.is_list {
+        for i in 0..n {
+            unsafe { __say((*all.add(i)).name); }
+            __say(": test\n");
+        }
+        if !asked.is_quiet {
+            if n > 0 { __say("\n"); }
+            __say_count(n, " test");
+            __say(", 0 benchmarks\n");
+        }
+        exit(0)
+    }
+    let mut at_once = asked.at_once;
+    if at_once == 0 {
+        /* _SC_NPROCESSORS_ONLN */
+        let name = if cfg!(target_os = "macos") { 58 } else { 84 };
+        let processors = unsafe { sysconf(name) };
+        at_once = if processors > 0 { processors as usize } else { 1 };
+    }
+    let runs = |test: &__Test| asked.only_ignored || asked.with_ignored || !test.is_ignored;
+    __say("\nrunning ");
+    __say_count(n, " test");
+    __say("\n");
+    let (mut passed, mut failed, mut ignored) = (0, 0, 0);
+    /* the tests before `started` run, or have, and those before i are told of */
+    let mut started = 0;
+    /* --quiet: how many are told of on this line */
+    let mut on_line = 0;
+    for i in 0..n {
+        while started < n && started < i + at_once {
+            let next = unsafe { &mut *all.add(started) };
+            if runs(next) { __start_test(next); }
+            started += 1;
+        }
+        let test = unsafe { &mut *all.add(i) };
+        if !runs(test) {
+            ignored += 1;
+            if asked.is_quiet { __say("i"); on_line += 1; continue; }
+            __say_name(test, false);
+            __say("ignored");
+            if !test.reason.is_empty() { __say(", "); __say(test.reason); }
+            __say("\n");
+            continue;
+        }
+        let ended = unsafe { waitpid(test.process, &mut test.status, 0) };
+        let is_good = ended == test.process && __succeeded(test);
+        test.is_good = is_good;
+        if !asked.captures {
+            let text = __output(test);
+            __say(text);
+            unsafe { free(text.as_ptr() as *mut u8); }
+        }
+        if is_good { passed += 1; } else { failed += 1; }
+        if asked.is_quiet && is_good {
+            __say(".");
+            on_line += 1;
+        } else if asked.is_quiet {
+            if on_line > 0 { __say_progress(i, n); }
+            on_line = 0;
+            __say(test.name);
+            __say(" --- FAILED\n");
+        } else {
+            __say_name(test, true);
+            __say(if is_good { "ok\n" } else { "FAILED\n" });
+        }
+        if is_good && !asked.shows {
+            unsafe { close(test.output); }
+            test.output = -1;
+        }
+    }
+    if asked.shows { __show_all(all, n, "\nsuccesses:\n", false); }
+    if failed > 0 { __show_all(all, n, "\nfailures:\n", true); }
+    __say(if failed > 0 { "\ntest result: FAILED. " } else { "\ntest result: ok. " });
+    __say_number(passed);
+    __say(" passed; ");
+    __say_number(failed);
+    __say(" failed; ");
+    __say_number(ignored);
+    __say(" ignored; 0 measured; ");
+    __say_number(count - n);
+    __say(" filtered out\n\n");
+    exit(if failed > 0 { 101 } else { 0 })
+}
+)rust";
+
+std::string_view testing_source()
+{
+    return harness;
+}
+
+} // namespace rust

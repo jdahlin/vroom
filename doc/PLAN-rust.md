@@ -442,7 +442,7 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
   base64, bitflags, byteorder, either, equivalent, fastrand, fnv, heck, hex,
   itoa, lexopt, percent-encoding, ryu, smallvec, strsim, textwrap).  Each of
   the 18, with a small `main` added by hand, printed what it does with rustc,
-  at `-O0` and `-O2`; their own tests wait for step 3.  The steps:
+  at `-O0` and `-O2`; step 3 has what their own tests say.  The steps:
   1. (done) `--extern NAME=lib.rs`: several crates from source in one compile,
      a crate after those it uses, each with its edition (`--extern-edition
      NAME=2018`) and its conditions (`--extern-cfg 'NAME=feature="std"'`); an
@@ -469,10 +469,23 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
      compile: a program with some 20 patterns, five of them over 285 kB of
      text, prints what it does with rustc at every level (by hand; 0.08 s at
      `-O1`, rustc's `-O`
-     0.03 s).  Their own tests wait for step 3.  Still missing:
-     `wrapping_add_signed` (unicode-width), and for indexmap slices indexed by
-     `(Bound, Bound)`.
-  3. `#[test]` and its harness.
+     0.03 s).  Still missing: for indexmap slices indexed by `(Bound, Bound)`.
+  3. `#[test]` and its harness (done: `--test`, `testing.cpp`).  The options are
+     rustc's (`--list`, `--exact`, `--skip`, `--ignored`, `--include-ignored`,
+     `--show-output`, `--test-threads`, `-q`), and so is what is printed, but for
+     the time.  A panic ends the process, so each test runs in one of its own.
+     Tests that return a value need the library.  Not there: `#[bench]` (left
+     out), `--nocapture` as the test runs (it is printed when it ends), Windows.
+     By hand, the crates' own tests with `-O0`, against rustc's results.  The same:
+     aho-corasick 163 (its unit tests), regex-syntax 144, heck 111, strsim 96,
+     bitflags 39, unicode-width 34, semver 34, ryu 22, lexopt 19, fastrand 13,
+     itoa 10, either 7, adler2, base64 and textwrap 6 each, and fnv.  Of smallvec's
+     63, 57 pass: five ask `catch_unwind` for a panic, and `test_size` wants an
+     enum's variant to lie beside another's niche, where rustc puts it.  What needs
+     a crate that was not there was not compiled with either: `quickcheck` for
+     memchr, bstr, byteorder, crc32fast, regex-automata; `rand`,
+     `pretty_assertions`, `matches` and others for the rest.  Left: those crates,
+     `include_bytes!`, and regex's own tests, which need them.
   4. (done, for x86-64's integer vectors) `#[target_feature]`, `core::arch`,
      `repr(packed)`.  `memchr` and `aho-corasick`, each with a program that
      compares its searches with plain loops, print what they do with rustc at
