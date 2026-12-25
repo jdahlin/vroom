@@ -140,14 +140,14 @@ static void source_assemble(driver::Job *job, const driver::Environment *env)
 
 /* whether sema2 analyses this C++ unit, or the old analysis: the last of
    -fsema2 and -fno-sema2, else sema2, but the old one for what sema2 does not
-   have (doc/PLAN-sema2-migration.md, "Switching"): editions before C++20,
-   debug information, a prefix, the claims and trees of -fcxx-dump=, and the
-   Windows and Apple targets.  `debug`: with debug information */
-static bool uses_sema2(const driver::Job *job, bool debug)
+   have (doc/PLAN-sema2-migration.md, "Switching"): editions before C++20, a
+   prefix, the claims and trees of -fcxx-dump=, and the Windows and Apple
+   targets */
+static bool uses_sema2(const driver::Job *job)
 {
     /* (98 and 3 are the oldest editions) */
-    bool chosen = job->cxx >= 20 && job->cxx < 98 && !debug &&
-                  !job->target_msvc && !job->target_win64 && !job->darwin;
+    bool chosen = job->cxx >= 20 && job->cxx < 98 && !job->target_msvc &&
+                  !job->target_win64 && !job->darwin;
     const auto arguments =
         common::vspan(job->cxx_arguments, job->cxx_argument_count);
 
@@ -217,16 +217,23 @@ static void job_pp_options_finish(driver::Job *job,
     if (job->target_win64 &&
         job->unicode) /* clang's driver: -municode is -DUNICODE, before the user's -D */
         driver::buffer_append_string(&job->predefines, "#define UNICODE 1\n");
-    if (job->command_line_defines.length)
+    size_t before_header = job->command_line_defines.length;
+    if (job->pch_header[0])
+        before_header = job->pch_defines_length;
+    if (before_header)
         driver::buffer_append(&job->predefines, job->command_line_defines.data,
-                              job->command_line_defines.length);
+                              before_header);
     job->pp_options.predef_incl = static_cast<unsigned>(job->predefines.length);
+    if (job->pch_header[0]) { /* -include-pch: first of all (clang) */
+        driver::buffer_append_string(&job->predefines, job->pch_header.data());
+        size_t length = 0;
+        char *own = driver::pch_own_defines(job, &length);
+        driver::buffer_append(&job->predefines, own, length);
+        free(own);
+    }
     if (job->include_macros_text.length)
         driver::buffer_append(&job->predefines, job->include_macros_text.data,
                               job->include_macros_text.length);
-    if (job->pch_header[0]) { /* -include-pch: first of all (clang) */
-        driver::buffer_append_string(&job->predefines, job->pch_header.data());
-    }
     if (job->include_text.length)
         driver::buffer_append(&job->predefines, job->include_text.data,
                               job->include_text.length);
@@ -239,8 +246,8 @@ static void job_pp_options_finish(driver::Job *job,
         c_preprocessor && !job->preprocess_explicit;
     if (c_preprocessor) {
         cplusplus_feature_checks(&job->pp_options, !job->strict_standard,
-                                 uses_sema2(job, job->debug),
-                                 job->cxx_arguments, job->cxx_argument_count);
+                                 uses_sema2(job), job->cxx_arguments,
+                                 job->cxx_argument_count);
         if (job->no_exceptions)
             job->pp_options.cxx_dialect |= pp::CxxDialectNoExceptions;
         if (job->no_rtti)
@@ -315,6 +322,12 @@ static void job_pp_options_finish(driver::Job *job,
     job->pp_options.wargs = job->warning_arguments,
     job->pp_options.nwargs = job->warning_argument_count;
     job->pp_options.asm_mode = job->asm_mode;
+    job->pp_options.split_dollars = job->asm_mode;
+    for (int i = 0; i < job->cxx_argument_count; i++)
+        if (!strcmp(job->cxx_arguments[i], "-fdollars-in-identifiers"))
+            job->pp_options.split_dollars = 0;
+        else if (!strcmp(job->cxx_arguments[i], "-fno-dollars-in-identifiers"))
+            job->pp_options.split_dollars = job->asm_mode;
     if (job->prefix_map) {
         char *eq = strchr(job->prefix_map, '=');
 
@@ -384,6 +397,7 @@ static void cxx_delta_release(driver::CxxBoundary *b)
         driver::buffer_free(&j->include_text);
         driver::buffer_free(&j->include_macros_text);
         driver::buffer_free(&j->rust_configuration);
+        driver::buffer_free(&j->rust_externals);
         free(j);
     }
     free(b->defines);
@@ -490,8 +504,7 @@ static int job_compile_cplusplus(driver::Job *job, pp::Context *p,
     o.directory = env->cwd;
     o.edition = job->cxx;
     o.gnu = !job->strict_standard;
-    o.sema2 = uses_sema2(job, job->debug);
-    o.old_for_debug_info = !o.sema2 && uses_sema2(job, false);
+    o.sema2 = uses_sema2(job);
     o.predefines = job->predefines.data;
     o.predefines_length = job->predefines.length - 1; /* (its '\0') */
     o.search = &job->pp_options;
@@ -553,6 +566,8 @@ static int job_compile_rust(const driver::Job *job, pp::Context *p,
     if (job->rust_configuration.length)
         o.configuration = {job->rust_configuration.data,
                            job->rust_configuration.length};
+    if (job->rust_externals.length)
+        o.externals = {job->rust_externals.data, job->rust_externals.length};
     if (job->rust_edition)
         o.edition = static_cast<uint32_t>(job->rust_edition);
     int failed = rust::compile(o, p, &co);
@@ -974,6 +989,25 @@ static bool job_run_several(int argc, char **argv,
     return true;
 }
 
+/* whether sema2 analyses the unit of this command line: it has no prefix, so
+   it reads the header of an -include-pch as an -include (doc/PLAN-pch.md) */
+static bool unit_for_sema2(int argc, char **argv,
+                           const driver::Environment *env)
+{
+    port::JobRegion *regions = driver::buffer_region =
+        port::job_region_pool_take(&driver::buffer_pool);
+    driver::Environment quiet = *env;
+    driver::Job job;
+
+    quiet.errfd = -1; /* the job itself says what is wrong */
+    driver::job_init(&job, regions, &quiet);
+    driver::searchpath_alloc(&job, argc, &quiet);
+    bool sema2 =
+        !driver::cmdline_parse(&job, argc, argv) && driver::uses_sema2(&job);
+    driver::job_cleanup(&job, regions);
+    return sema2;
+}
+
 int job_run(int argc, char **argv, const driver::Environment *env)
 {
     int x = driver::explain_run(argc, argv, env);
@@ -988,7 +1022,13 @@ int job_run(int argc, char **argv, const driver::Environment *env)
 
         if (!cwd && port::path_current_directory(here.data(), here.size()))
             cwd = here.data();
-        if (cwd && driver::pch_prefix_open(cwd, argc, argv, &prefix)) {
+        bool opened = cwd && driver::pch_prefix_open(cwd, argc, argv, &prefix);
+
+        if (opened && driver::unit_for_sema2(argc, argv, env)) {
+            driver::pch_prefix_close(&prefix);
+            opened = false;
+        }
+        if (opened) {
             driver::Environment e = *env;
             driver::Files unit = {.delta_argc = argc, .delta_argv = argv};
 
@@ -1192,6 +1232,7 @@ static void job_cleanup(driver::Job *job, port::JobRegion *br)
     driver::buffer_free(&job->include_text);
     driver::buffer_free(&job->include_macros_text);
     driver::buffer_free(&job->rust_configuration);
+    driver::buffer_free(&job->rust_externals);
     port::job_region_pool_give(&driver::buffer_pool, br);
     driver::buffer_region = nullptr;
     driver::object_state_release();

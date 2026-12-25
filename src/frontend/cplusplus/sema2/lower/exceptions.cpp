@@ -161,6 +161,8 @@ Optional<BlockLabel> Lowering::unwind_pad(FunctionBuilder &b)
         exception_symbols = back_end.exception_symbols();
     b.personality(exception_symbols->personality.reference());
     if (!exception_slot) {
+        /* (a coroutine is not suspended while it unwinds) */
+        Restore<bool> on_stack(b.on_stack, true);
         exception_slot = b.slot(8, 8);
         selector_slot = b.slot(4, 4);
     }
@@ -369,6 +371,12 @@ void Lowering::clean_up(const LiveObject &entry, FunctionBuilder &b)
     case LiveObject::Kind::Cleanup:
         run_cleanup(entry, b);
         break;
+    case LiveObject::Kind::Coroutine:
+        call_coroutine(suspending.destroy, entry.at, b);
+        break;
+    case LiveObject::Kind::Body:
+        finally_suspended(b);
+        break;
     case LiveObject::Kind::Try:
     case LiveObject::Kind::Done:
         break;
@@ -387,7 +395,7 @@ void Lowering::retire(uint32_t index)
 
 void Lowering::constructed(Type type, Value at, Optional<BaseSubobject> base)
 {
-    if (!back_end.exceptions() || trivially_destructible(type))
+    if (!guards_parts() || trivially_destructible(type))
         return;
     LiveObject made{.of = type, .at = at, .unwinding_only = true};
     made.base = base;
@@ -601,6 +609,8 @@ void Lowering::handler(Statement s, bool rethrows, BlockLabel done_,
                        FunctionBuilder &b)
 {
     uint32_t mark = live.size();
+    DebugBlock block(debug);
+    debug.place(s.where(), b);
     Value exception = b.load(pointer_at(*exception_slot));
     auto type = s.caught_type();
     auto variable = s.caught_variable();

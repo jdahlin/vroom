@@ -180,8 +180,6 @@ bool flags_use_sema2(const Host &h, const Array<char *> &flags)
         if (!strncmp(f, "-std=", 5)) {
             const char *plus = strstr(f, "++");
             edition = plus && plus[2] == '2';
-        } else if (!strcmp(f, "-g")) {
-            chosen = false;
         } else if (!strcmp(f, "-fsema2") || !strcmp(f, "-fno-sema2")) {
             said = f;
         }

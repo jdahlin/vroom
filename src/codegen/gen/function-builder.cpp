@@ -35,6 +35,7 @@ template <class T> void Array<T>::push(const T &x)
 }
 
 template class Array<uint32_t>;
+template class Array<uint64_t>;
 
 /* ---- scalars ---- */
 
@@ -690,6 +691,9 @@ Value FunctionBuilder::from_piece(Value v, Scalar s)
 
 void FunctionBuilder::location(uint32_t at)
 {
+    /* (what came before the first is the function's own, which 0 says) */
+    if (!f->location_count && at)
+        f->locations[f->location_count++] = {.first = 0, .source_location = 0};
     vir::location_add(f, at);
 }
 
@@ -710,9 +714,16 @@ void FunctionBuilder::describe(Value slot, uint32_t symbol, bool keep,
     f->debug_values[f->debug_value_count - 1].constant = address;
 }
 
+void FunctionBuilder::describe_value(Value value, uint32_t symbol)
+{
+    vir::debug_value_add(f, symbol, value.id);
+}
+
 Value FunctionBuilder::slot(uint64_t size, uint32_t align, int64_t hint)
 {
     uint32_t s = vir::slot_add(f, size, align, 0, hint);
+    if (on_stack)
+        stack_slots.push(s);
     return {vir::constant_add(f, vir::Op::Slotaddr, vir::Type::Ptr, s, 0, 0),
             vir::Type::Ptr};
 }
@@ -2049,6 +2060,8 @@ bool FunctionBuilder::finish()
         return false; /* (the front end ends every path) */
     if (!labels_resolve())
         return false;
+    if (frame_header)
+        return frame_conversion(f, frame_header, stack_slots, &frame_bytes);
     return vir::canon(f);
 }
 

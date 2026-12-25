@@ -1,0 +1,119 @@
+; expect refuted
+; function f after canon
+; slots 1 2
+vir 1
+target x86_64-linux
+sig %s0 = (int) -> int
+
+func @f %s0 {
+  slot $0 size 16 align 16
+  slot $1 size 16 align 16
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  v2:i64 = p2i $0
+  v3:i64 = p2i $1
+  v4:i64 = add v2, 16
+  v5:i32 = icmp.eq v3, v4
+  brif v5, b5, b1
+b1:
+  br b2(0, 0)
+b2(v6:i64, v7:i64):
+  v8:i32 = icmp.slt v6, 8
+  brif v8, b3, b4
+b3:
+  v9:i64 = add v6, 1 nsw
+  v10:i64 = mul v7, v0
+  br b2(v9, v10)
+b4:
+  ret v7
+b5:
+  br b6(0)
+b6(v11:i64):
+  v12:i32 = icmp.slt v11, 8
+  brif v12, b7, b8
+b7:
+  v13:i64 = shl v11, 2
+  v14:i64 = add v2, v13
+  v15:ptr = i2p v14
+  store.4 v15, v1 align 4
+  v16:i64 = add v11, 1 nsw
+  br b6(v16)
+b8:
+  v17:i64 = load.4u $1+4
+  ret v17
+}
+
+; function f after vectorize
+; slots 1 2
+vir 1
+target x86_64-linux
+sig %s0 = (int) -> int
+
+func @f %s0 {
+  slot $0 size 16 align 16
+  slot $1 size 16 align 16
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  v2:i64 = p2i $0
+  v3:i64 = p2i $1
+  v4:i64 = add v2, 16
+  v5:i32 = icmp.eq v3, v4
+  brif v5, b5, b1
+b1:
+  br b2(0, 0)
+b2(v6:i64, v7:i64):
+  v8:i32 = icmp.slt v6, 8
+  brif v8, b3, b4
+b3:
+  v9:i64 = add v6, 1 nsw
+  v10:i64 = mul v7, v0
+  br b2(v9, v10)
+b4:
+  ret v7
+b5:
+  br b6
+b6:
+  v11:i32 = icmp.slt 0:i64, 8:i64
+  v12:i32 = icmp.sge 8:i64, 8:i64
+  v13:i32 = and v12, v11
+  brif v13, b8, b7
+b7:
+  br b12(0)
+b8:
+  v14:i64 = and 8, -8
+  v15:i32x4 = vsplat v1
+  v16:ptr = i2p v2
+  v17:i64 = shl v14, 2
+  br b9(v14, 0, 0)
+b9(v18:i64, v19:i64, v20:i64):
+  v21:ptr = ptradd v16, v20
+  store.4 v21, v15 align 4
+  v22:i64 = add v20, 16
+  v23:ptr = ptradd v16, v22
+  store.4 v23, v15 align 4
+  v24:i64 = add v20, 32
+  v25:i32 = icmp.ne v24, v17
+  brif v25, b10, b11
+b10:
+  br b9(v18, v19, v24)
+b11:
+  br b12(v14)
+b12(v26:i64):
+  br b13(v26)
+b13(v27:i64) short:
+  v28:i32 = icmp.slt v27, 8
+  brif v28, b14, b15
+b14:
+  v29:i64 = shl v27, 2
+  v30:i64 = add v2, v29
+  v31:ptr = i2p v30
+  store.4 v31, v1 align 4
+  v32:i64 = add v27, 1 nsw
+  br b13(v32)
+b15:
+  v33:i64 = load.4u $1+4
+  ret v33
+}
+

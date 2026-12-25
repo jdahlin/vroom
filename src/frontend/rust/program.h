@@ -210,6 +210,9 @@ class Program
     const Layout &layout_of(Type *t);
     /* a type without a finite size was reported: layouts are not to be used */
     bool has_infinite_type = false;
+    /* layout_of was asked for a packed type (see
+       FunctionLowering::alignment) */
+    bool meets_packed = false;
     /* the enum's discriminants numbered and its tag chosen */
     void number_variants(Adt &a);
     /* an enum whose variants have no fields: kept as its tag alone */

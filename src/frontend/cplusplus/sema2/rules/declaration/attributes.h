@@ -101,6 +101,7 @@ enum class AttributeMeaning : uint8_t {
     InitPriority,
     /* clang's annotate: a note in the IR, which vcc does not keep */
     Annotate,
+    NoDebug,
     /* clang's pass_object_size and pass_dynamic_object_size */
     PassObjectSize,
     /* clang's diagnose_if */

@@ -346,8 +346,11 @@ void Lowering::begin_function(Symbol symbol, bool terminates)
     for (DeclarationIndex placed : placed_locals)
         locals[placed] = none_value;
     placed_locals.resize(0);
+    suspending = {};
+    coroutine_parameters.resize(0);
     locals.resize_zeroed(context.next_declaration());
     lowered = none_value;
+    body_block = none_value;
     this_value = none_value;
     vtt_value = none_value;
     returned = {};
@@ -364,6 +367,7 @@ void Lowering::begin_function(Symbol symbol, bool terminates)
 FunctionBuilder Lowering::body_builder(vir::Function &built,
                                        codegen::gen::Signature &signature)
 {
+    debug.begin(*building, !lowered || !asked_of(*lowered).no_debug.asked);
     return {&built,    back_end.target(),  (*building).reference(),
             signature, back_end.windows(), back_end.signed_wraps()};
 }
@@ -401,6 +405,7 @@ bool Lowering::finish_body(Location at, vir::Function &built,
     named.stack_object = stack_object;
     named.unprotected =
         lowered && asked_of(*lowered).asks(SymbolRequest::NoStackProtector);
+    debug.finish(named);
     back_end.function_body(*building, built, named);
     /* (no other body is this symbol's) */
     building = none_value;
@@ -470,7 +475,7 @@ void Lowering::number_closures(Function f)
         if (within != f && !SourceReader::precedes(early.at, f.where()))
             return;
         if (!Context::closure_numbered(closure))
-            (void)unit_local_number(context, closure.type());
+            (void)context.unit_number(closure.type());
     }
 }
 
@@ -485,12 +490,6 @@ void Lowering::function(Function f, Optional<Symbol> as)
        emitted */
     if (f.constexpr_kind() == ConstexprKind::Consteval)
         return;
-    /* [dcl.fct.def.coroutine]/5: the body a coroutine's is replaced by */
-    if (f.is_coroutine()) {
-        context.not_yet(f.where(), "dcl.fct.def.coroutine",
-                        "the code of a coroutine");
-        return;
-    }
     /* [dcl.fct]: a void result, a scalar's, or an object of class type
        ([abi:calls]); [class.this]/1: a member function's object pointer
        first.  The parameters are passed as the signature says when each is
@@ -511,7 +510,14 @@ void Lowering::function(Function f, Optional<Symbol> as)
     shape.declare(parameters);
     /* (its instruction set says how a vector is passed) */
     Symbol symbol = as.value_or(function_symbol(f));
+    /* [dcl.fct.def.coroutine]/5: the body is another function's, which
+       this one calls */
+    CoroutineLowering coroutine;
+    if (f.is_coroutine() && !coroutine_body(f, coroutine))
+        return;
     begin_function(symbol, non_throwing(f));
+    if (f.is_coroutine())
+        suspending = coroutine;
     lowered = f;
     parameters_as_written =
         !f.specialization() && f.instantiation() == Instantiation::NotBegun;
@@ -545,10 +551,16 @@ void Lowering::function(Function f, Optional<Symbol> as)
         this_value = incoming[object_group];
     if (shape.vtt)
         vtt_value = incoming[vtt_group];
+    if (member)
+        debug.object_parameter(
+            *of, context.type_of(f).as_function_type()->qualifiers().cv,
+            *this_value, b);
     if (abi.described == Described::Whole) {
         parameter_slots(f, abi, incoming, b);
         parameter_bounds(f, b);
     }
+    debug.define(f, body->where());
+    body_block = *body;
     instrument(symbol, b);
     /* [class.base.init]/13: a constructor initializes the bases, then the
        members, before its compound-statement */
@@ -580,7 +592,9 @@ void Lowering::function(Function f, Optional<Symbol> as)
         find_elided_variables(*body);
     if (f.name().is_destructor() && !function_try)
         guard_subobjects(*of, *this_value, b);
-    if (function_try)
+    if (suspending.active)
+        coroutine_start(b);
+    else if (function_try)
         try_statement(*body, b, f, complete);
     else
         statement(*body, b);
@@ -592,6 +606,7 @@ void Lowering::function(Function f, Optional<Symbol> as)
        function other than main or a coroutine results in undefined
        behavior": a trap there */
     if (!b.is_terminated()) {
+        debug.place(context.closing_brace(body->where()), b);
         /* [stmt.return]/2: "Flowing off the end of a ... non-coroutine
            function with a cv void return type is equivalent to a return
            with no operand." */
@@ -683,7 +698,10 @@ void Lowering::parameter_slots(Function f, const AbiSignature &abi,
         uint32_t place = abi.places[at++];
         const Passed &p = abi.groups[place].passed;
         uint32_t pieces = abi.groups[place].first_piece;
-        if (!parameter.name && !destroyed_by_callee(parameter.type))
+        if (!parameter.name)
+            debug.parameter(parameter.type);
+        if (!parameter.name && !destroyed_by_callee(parameter.type) &&
+            !suspending.active)
             continue;
         /* an object of class type: the caller's copy in memory, or a
            frame object the pieces (none of an empty class's) are stored
@@ -701,20 +719,34 @@ void Lowering::parameter_slots(Function f, const AbiSignature &abi,
             }
             if (destroyed_by_callee(parameter.type))
                 live.append({.of = parameter.type, .at = object});
+            if (suspending.active)
+                coroutine_parameters.append(object);
             if (!parameter.name)
                 continue;
             place_local(*variable, object);
+            debug.parameter(*(*variable).as_variable(), object,
+                            p.passing.kind != Passing::Kind::Registers, b);
             ++variable;
             continue;
         }
         Value piece = incoming[pieces];
         Scalar scalar = p.scalar;
-        Value slot = local_slot(*(*variable).as_variable(), scalar, b);
+        Value slot;
+        if (parameter.name) {
+            slot = local_slot(*(*variable).as_variable(), scalar, b);
+            debug.parameter(*(*variable).as_variable(), slot, false, b);
+        } else {
+            slot = b.slot(scalar_bytes(scalar), scalar_bytes(scalar));
+        }
+        if (suspending.active)
+            coroutine_parameters.append(slot);
         b.store({.address = slot,
                  .scalar = scalar,
                  .align = scalar_bytes(scalar),
                  .is_volatile = parameter.type.is_volatile()},
                 b.from_piece(piece, scalar));
+        if (!parameter.name)
+            continue;
         if (parameter.object_size)
             sized_parameter(*(*variable).as_variable(), parameter.object_size,
                             incoming[abi.groups[place + 1].first_piece], b);
@@ -856,15 +888,29 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
             unreached_variables(s, b);
         return;
     }
+    /* (a declaration's variables and what a label labels have places of
+       their own) */
+    if (s.kind() != StatementKind::Compound &&
+        s.kind() != StatementKind::Declaration &&
+        s.kind() != StatementKind::Case)
+        debug.place(s.where(), b);
     switch (s.kind()) {
     case StatementKind::Compound: {
         uint32_t mark = live.size();
         uint64_t bytes = block_bytes;
+        /* (the function's own block is the function's scope) */
+        bool scoped = !(body_block == s);
+        if (scoped)
+            debug.enter();
         for (Statement inner : s.statements())
             statement(inner, b);
+        if (live.size() > mark && !b.is_terminated())
+            debug.place(context.closing_brace(s.where()), b);
         /* [stmt.dcl]/2: "Variables with automatic storage duration
            declared in the block are destroyed on exit from the block" */
         end_scope(mark, b);
+        if (scoped)
+            debug.leave();
         block_bytes = bytes;
         return;
     }
@@ -877,6 +923,7 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
     case StatementKind::If: {
         using codegen::gen::Label;
         uint32_t mark = live.size();
+        DebugBlock block(debug);
         if (auto init = s.init_statement())
             statement(*init, b);
         /* [impl.clang]: of a constant one the substatement chosen alone,
@@ -966,8 +1013,10 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
     /* [stmt.dcl]/2: "Variables with automatic storage duration are
        initialized each time their declaration-statement is executed" */
     case StatementKind::Declaration:
-        for (Variable v : s.variables())
+        for (Variable v : s.variables()) {
+            debug.place(v.where(), b);
             local_variable(v, b);
+        }
         return;
     /* [stmt.expr]/1: the expression is evaluated for its effects */
     case StatementKind::Expression:
@@ -981,7 +1030,9 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
         /* (what `leave` destroyed is no longer live in the statements after
            this one, reached by a label) */
         uint32_t mark = live.size();
-        if (s.is_musttail())
+        if (suspending.active)
+            coroutine_return(s, b);
+        else if (s.is_musttail())
             tail_return(s, b);
         else
             return_statement(s, b);
@@ -1142,6 +1193,7 @@ void Lowering::automatic_variable(Variable v, FunctionBuilder &b)
         else
             object = object_slot(v, b);
         place_local(v, object);
+        debug.variable(v, object, in_result, b);
         if (auto layout = context.layout(v.type());
             layout->size && zeroed_first(v))
             b.fill(object, layout->alignment, 0, layout->size);
@@ -1165,6 +1217,7 @@ void Lowering::automatic_variable(Variable v, FunctionBuilder &b)
         return;
     }
     Value slot = local_slot(v, *scalar, b);
+    debug.variable(v, slot, false, b);
     if (zeroed_first(v))
         b.fill(slot, scalar_bytes(*scalar), 0, scalar_bytes(*scalar));
     if (auto initializer = v.initializer())
@@ -1184,6 +1237,7 @@ void Lowering::constant_local(Variable v, FunctionBuilder &b)
     if (!scalar || has_two_words(type.atomic_value().representation())) {
         Value object = object_slot(v, b);
         place_local(v, object);
+        debug.variable(v, object, false, b);
         if (is_half(wide_kind(type))) {
             store_wide_constant(object, ConstantValue::of(v.constant_value()),
                                 type, b);
@@ -1202,6 +1256,7 @@ void Lowering::constant_local(Variable v, FunctionBuilder &b)
         return;
     }
     Value slot = local_slot(v, *scalar, b);
+    debug.variable(v, slot, false, b);
     Value stored;
     if (*scalar == Scalar::Ptr)
         stored = address_value(v.constant_value(), v.where(), b);
@@ -1537,6 +1592,7 @@ void Lowering::variable_length_array(Variable v, FunctionBuilder &b)
                                    false, false));
     }
     place_local(v, at);
+    debug.variable(v, at, true, b);
     auto initializer = v.initializer();
     if (initializer || !trivially_default_constructible(v.type()))
         construct_elements(v.where(), v.type(), initializer, at, b);
@@ -1635,6 +1691,9 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
         discarded(e.left(), b);
         discarded(e.right(), b);
         return;
+    case ExpressionKind::Await:
+        discarded(await(e, b), b);
+        return;
     case ExpressionKind::Logical:
         (void)logical(e, b);
         return;
@@ -1674,8 +1733,6 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     case ExpressionKind::TemplateParameterValue:
     case ExpressionKind::Lambda:
     case ExpressionKind::Dependent:
-    /* (a coroutine's: its body is not lowered) */
-    case ExpressionKind::Await:
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::Property:
     case ExpressionKind::DependentMember:
@@ -1747,6 +1804,51 @@ Optional<Value> Lowering::library_copy(Expression e, FunctionBuilder &b)
     return to;
 }
 
+/* [impl.clang] whether the virtual function `f` a call names is known to be
+   the final overrider, at every level: `f` or the class of the object
+   expression is final, or that names a variable or member, or is a prvalue.
+   A program may see it: WebKit's operator delete destroys the object of a
+   final class, and calls a function of it after that */
+static bool is_known_overrider(Expression call, Function f)
+{
+    if (f.is_pure())
+        return false;
+    if (f.is_final())
+        return true;
+    Expression object = call.object_pointer();
+    while (object.kind() == ExpressionKind::AddressOf ||
+           (object.kind() == ExpressionKind::Conversion &&
+            object.conversion() == ConversionKind::DerivedToBase))
+        object = object.operand();
+    auto of = object.type().as_class();
+    if (auto pointer = object.type().as_pointer())
+        of = pointer->pointee().as_class();
+    if (!of)
+        return false;
+    bool known = of->is_final() || object.kind() == ExpressionKind::Materialize;
+    if (auto destructor = of->destructor())
+        known = known || destructor->is_final();
+    if (object.kind() == ExpressionKind::Name)
+        if (auto variable = object.named().as_variable())
+            known = known || variable->type().as_class();
+    if (object.kind() == ExpressionKind::Member)
+        known = known || object.accessed_member().type().as_class();
+    Class declared = *f.object_class();
+    Class::BaseSubobjects place{.count = 1};
+    if (Declaration(*of) != Declaration(declared))
+        place = of->find_base(declared);
+    if (!known || place.count != 1 || place.virtual_base)
+        return false;
+    VirtualMember last =
+        final_overrider(*of, {.function = f,
+                              .destructor = f.name().is_destructor(),
+                              .slot = f.vtable_slot(),
+                              .at = {.of = declared,
+                                     .in = none_value,
+                                     .within = place.first_offset}});
+    return last.function && Declaration(*last.function) == Declaration(f);
+}
+
 /* [expr.call]/1: the address `e` calls: `named`'s, the final overrider's of a
    virtual one, or what the postfix-expression has; `object_pointer` is set
    from a pointer to member's object.  `complete`: a constructor's object is
@@ -1755,7 +1857,8 @@ Value Lowering::callee_of(Expression e, Optional<Function> named, bool complete,
                           Optional<Value> &object_pointer, FunctionBuilder &b)
 {
     if (named && named->is_virtual() &&
-        e.kind() == ExpressionKind::MemberCall && !e.is_qualified_call())
+        e.kind() == ExpressionKind::MemberCall && !e.is_qualified_call() &&
+        !is_known_overrider(e, *named))
         return virtual_callee(*named, *object_pointer, b);
     if (named && e.kind() == ExpressionKind::Construct)
         return b.symbol_address(
@@ -2090,10 +2193,30 @@ void Lowering::variant_visibility(Symbol made, Optional<Function> f, Class c)
         give_visibility(made, visibilities.of_implicit_member(c));
 }
 
+/* what code is made for `made`, and where: a coroutine's parts are as it is */
+void Lowering::code_attributes(const SymbolAttributes &asked, Symbol made)
+{
+    size_t length = 0;
+    if (asked.section) {
+        const char *name = context.spelling(*asked.section, &length);
+        back_end.section(made, name, length);
+    }
+    if (asked.target) {
+        const char *features = context.spelling(*asked.target, &length);
+        back_end.target_features(made, features, length);
+    }
+}
+
 void Lowering::symbol_attributes(Declaration entity, Symbol made)
 {
     SymbolAttributes asked = asked_of(entity);
     /* (more than the back end is given with the type) */
+    if (auto v = entity.as_variable(); v && v->is_defined()) {
+        Optional<Symbol> within;
+        if (v->scope().is_block())
+            within = building;
+        debug.object(made, *v, within);
+    }
     if (auto v = entity.as_variable())
         if (auto aligned = v->object_alignment(context);
             aligned && *aligned > context.layout(v->type())->alignment)
@@ -2102,7 +2225,6 @@ void Lowering::symbol_attributes(Declaration entity, Symbol made)
         give_visibility(made, visibilities.of_entity(entity, asked));
     if (asked == SymbolAttributes())
         return;
-    size_t length = 0;
     if (asked.weak || (asked.weak_import && !entity.is_defined()))
         back_end.weak(made);
     if (asked.selectany && entity.is_defined())
@@ -2117,14 +2239,7 @@ void Lowering::symbol_attributes(Declaration entity, Symbol made)
                "a thread_local variable the linker retains");
     if (asked.tls_model != ThreadModel::Unsaid)
         back_end.thread_model(made, asked.tls_model);
-    if (asked.section) {
-        const char *name = context.spelling(*asked.section, &length);
-        back_end.section(made, name, length);
-    }
-    if (asked.target) {
-        const char *features = context.spelling(*asked.target, &length);
-        back_end.target_features(made, features, length);
-    }
+    code_attributes(asked, made);
     if (asked.always_inline)
         back_end.always_inline(made);
     if (entity.is_defined() && (asked.before_main || asked.after_main))
@@ -2337,8 +2452,6 @@ Value Lowering::unextended(Expression e, FunctionBuilder &b)
     case ExpressionKind::TemplateParameterValue:
     case ExpressionKind::Lambda:
     case ExpressionKind::Dependent:
-    /* (a coroutine's: its body is not lowered) */
-    case ExpressionKind::Await:
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::Property:
     case ExpressionKind::DependentMember:
@@ -2366,6 +2479,8 @@ Value Lowering::unextended(Expression e, FunctionBuilder &b)
     case ExpressionKind::Comma:
         discarded(e.left(), b);
         return expression(e.right(), b);
+    case ExpressionKind::Await:
+        return expression(await(e, b), b);
     case ExpressionKind::VariableSize:
         return object_bytes(e.where(), e.measured_type(), b);
     case ExpressionKind::VariableBound:
@@ -2389,6 +2504,8 @@ Value Lowering::unextended(Expression e, FunctionBuilder &b)
         return b.symbol_address(label_symbol(e.label(), e.where()).reference());
     /* [expr.ass]/6: E1's value, read once by its assignment */
     case ExpressionKind::Assigned:
+        if (e.coroutine_value().kind != CoroutineValue::Kind::None)
+            return coroutine_value(e, b);
         if (assignment && assignment->old_left)
             return *assignment->old_left;
         break;
@@ -3434,7 +3551,6 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     case ExpressionKind::BracedList:
     case ExpressionKind::Designated:
     case ExpressionKind::BitCast:
-    case ExpressionKind::Assigned:
     case ExpressionKind::This:
     case ExpressionKind::TypeTrait:
     case ExpressionKind::Noexcept:
@@ -3458,8 +3574,6 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     case ExpressionKind::TemplateParameterValue:
     case ExpressionKind::Lambda:
     case ExpressionKind::Dependent:
-    /* (a coroutine's: its body is not lowered) */
-    case ExpressionKind::Await:
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::Property:
     case ExpressionKind::DependentMember:
@@ -3483,6 +3597,12 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     case ExpressionKind::Comma:
         discarded(e.left(), b);
         return address(e.right(), b);
+    case ExpressionKind::Assigned:
+        if (e.coroutine_value().kind != CoroutineValue::Kind::None)
+            return coroutine_value(e, b);
+        break;
+    case ExpressionKind::Await:
+        return address(await(e, b), b);
     case ExpressionKind::Conditional:
         return conditional(e, Chosen::Address, b);
     }

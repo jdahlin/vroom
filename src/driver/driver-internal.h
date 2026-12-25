@@ -97,6 +97,8 @@ struct Job {
         *pch_cwd; /* pch_cwd: the job's directory (NULL: the process's) */
     std::array<char, 8192>
         pch_header; /* #include lines of the PCH's header and its parents */
+    size_t
+        pch_defines_length; /* the PCH's part of command_line_defines, first */
     int pch_build, pch_emit, pch_no_validate, pch_ignore, pch_content,
         include_file_count; /* pch_emit: -emit-pch (pch_build: also a header language) */
     const char *
@@ -114,13 +116,15 @@ struct Job {
     const char *sysroot;               /* --sysroot= */
     int rust_edition;                  /* --edition=, or 0 */
     int rust_library;                  /* --crate-type=lib */
+    driver::Buffer rust_externals;     /* CompileOptions::externals */
     driver::Buffer rust_configuration; /* --cfg, each with its NUL */
     const char *
         resource_dir; /* -resource-dir=: Windows takes DIR/include in place of vcc's own headers */
     int no_builtin_includes; /* -nobuiltininc: Windows leaves out vcc's own headers (or DIR/include) */
     int verbose; /* -v: with no input, the version banner configure scripts read (cmdline.c) */
     int version; /* --version: the same banner on stdout, whatever else is given */
-    int linker_version; /* -Wl,--version: with no input, the linker's banner */
+    int linker_version; /* 1: -Wl,--version, 2: -Wl,--help: with no input, the
+                           linker's banner or options */
     const char *target_name; /* --target=T as given */
     int syntax_only_given; /* -fsyntax-only; syntax_only is also -S and others */
     bool target_without_code; /* ... and vcc generates no code for it */
@@ -269,6 +273,7 @@ VPRIV int pch_use(Job *job);
 VPRIV size_t defines_delta(const char *prefix, size_t prefix_length,
                            const char *unit, size_t unit_length, char *out,
                            size_t cap);
+VPRIV char *pch_own_defines(const Job *job, size_t *length);
 VPRIV void pch_implicit(Job *job);
 VPRIV bool optimization_option(driver::Job *job, const char *a);
 VPRIV cc::Optimizations optimization_resolve(const struct driver::Job *job);

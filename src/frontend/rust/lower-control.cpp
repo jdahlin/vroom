@@ -29,6 +29,7 @@ void FunctionLowering::lower_let(const Statement &s)
             s.value->is_extended = true;
         const Reached at = matched_at(s.value);
         plan_value(*s.value, at.owned, s.pattern);
+        require_aligned(*s.value, *s.pattern);
         if (s.otherwise) {
             Label no = b.label(), yes = b.label();
             match_pattern(s.pattern, t, at.address, no);
@@ -139,6 +140,7 @@ void FunctionLowering::condition(Expression *e, Label yes, Label no)
             Type *t = used_type(e->left);
             const Reached at = matched_at(e->left);
             plan_value(*e->left, at.owned, e->pattern);
+            require_aligned(*e->left, *e->pattern);
             const size_t end = scheduled.size();
             Label fails = no;
             if (has_scheduled(first))
@@ -323,8 +325,10 @@ Value FunctionLowering::evaluate_match(Expression *e, Value into)
 {
     Type *t = e->type, *matched = used_type(e->left);
     const Reached at = matched_at(e->left);
-    for (const Arm &arm : e->arms)
+    for (const Arm &arm : e->arms) {
         plan_value(*e->left, at.owned, arm.pattern);
+        require_aligned(*e->left, *arm.pattern);
+    }
     if (!into.id && form_of(t) != Form::Nothing)
         into = slot_of(t);
     Label end = b.label();

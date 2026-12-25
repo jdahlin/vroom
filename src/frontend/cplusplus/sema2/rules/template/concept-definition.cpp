@@ -72,8 +72,9 @@ void DeclarationRules::concept_definition(
 
 /* [temp.param]/4: "If Q is of the form C<A_1, ..., A_n>, then let E' be
    C<T, A_1, ..., A_n>.  Otherwise, let E' be C<T>." */
-Analysed<Expression> DeclarationRules::type_constraint(TypeConstraint written,
-                                                       Type constrained)
+Analysed<Expression>
+DeclarationRules::type_constraint(TypeConstraint written, Type constrained,
+                                  Optional<TemplateParameterPosition> of)
 {
     TypeConstraintNamed named = written.named();
     SyntaxElement id = named.concept_name();
@@ -107,6 +108,21 @@ Analysed<Expression> DeclarationRules::type_constraint(TypeConstraint written,
         if (!looked_up)
             return looked_up.failure();
         found = *looked_up;
+        /* [basic.scope.pdecl]/12: "The point of declaration for a template
+           parameter is immediately after its complete template-parameter.":
+           `template <C<T> C>` names the concept (the constraints are
+           analysed once all are declared) */
+        Optional<TemplateParameterPosition> parameter;
+        if (auto first = found->first(); first && of)
+            parameter = first->template_parameter_position();
+        if (parameter && parameter->depth == of->depth &&
+            parameter->index >= of->index) {
+            EnteredScope outside(context, *found->first()->scope().enclosing());
+            looked_up = NameLookup(context).unqualified(name, id);
+            if (!looked_up)
+                return looked_up.failure();
+            found = *looked_up;
+        }
     }
     Optional<Template> concept_;
     if (auto first = found->first())
@@ -239,7 +255,7 @@ Checked DeclarationRules::parameter_constraint(
         constrained = context.dependent_decltype(value);
     }
     ImpliedChecks checks(context, context.obligations);
-    auto constraint = type_constraint(written, constrained);
+    auto constraint = type_constraint(written, constrained, parameter.position);
     if (!constraint)
         return constraint.failure();
     /* (the concept-id as written, which symbols name; what it implies is a

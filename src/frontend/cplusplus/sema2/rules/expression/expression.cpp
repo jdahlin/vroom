@@ -659,7 +659,7 @@ Analysed<Expression> ExpressionRules::overload_set(
         if (SyntaxElement list = syntax::unqualified_name(*written).arguments)
             template_argument_items(list, &items);
     ScratchFrame<TemplateArgument> given(context.scratch);
-    ExplicitEnds ends{};
+    ExplicitEnds ends;
     Optional<SyntaxElement> specified;
     if (written)
         specified = at;

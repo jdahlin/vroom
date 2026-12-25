@@ -558,11 +558,50 @@ Type *Checker::call_through(Expression *e, uint32_t count, Type *t)
     return program.associated_type(callable, unit.intern("Output"));
 }
 
+/* reference.attributes.codegen.target_feature.safety-restrictions: a call from
+   a function that has not all of the callee's */
+void Checker::require_features(Location at, const Function &callee)
+{
+    const Features given =
+        features | common_features(unit.architecture() == "aarch64");
+    if (!callee.is_unsafe && (callee.features & ~given))
+        require_unsafe(at, "call to function with `#[target_feature]`");
+}
+
+/* _mm_srli_epi16(a, 4) is _mm_srli_epi16::<4>(a) */
+void Checker::take_constant(Expression &call)
+{
+    Path &path = *call.left->path;
+    if (path.of || path.last().has_arguments ||
+        !unit.entry(path.last().name).may_take_constant)
+        return;
+    const uint32_t segments = path.segments.count;
+    const Resolved r = unit.resolve(path, segments, Namespace::Value, false);
+    if (!r.found || r.next != segments || !r.found->function)
+        return;
+    const Function &f = *r.found->function;
+    if (f.constant_argument < 0 || call.items.count != f.parameters.count + 1)
+        return;
+    const auto at = static_cast<uint32_t>(f.constant_argument);
+    auto *constant = unit.pool.make<TypeSyntax>();
+    constant->kind = TypeSyntax::Kind::Constant;
+    constant->at = call.items[at]->at;
+    constant->length = call.items[at];
+    OwnedArray<Expression *> rest;
+    for (uint32_t i = 0; i < call.items.count; i++)
+        if (i != at)
+            rest.append(call.items[i]);
+    call.items = unit.pool.list(rest);
+    path.segments[segments - 1].arguments = unit.pool.list(&constant, 1);
+    path.segments[segments - 1].has_arguments = true;
+}
+
 Type *Checker::check_call(Expression *e, Type *expected)
 {
     without_implicit(e->left);
     Expression *callee = e->left;
     if (callee->kind == Expression::Kind::Path) {
+        take_constant(*e);
         expressions.append(callee);
         callee->adjustment = Adjustment::None;
         callee->adjusted = nullptr;
@@ -589,6 +628,7 @@ Type *Checker::check_call(Expression *e, Type *expected)
         e->callee = t;
         if (t->function->is_unsafe)
             require_unsafe(e->at, "call to unsafe function");
+        require_features(e->at, *t->function);
         SignatureTypes signature = program.signature_of(t);
         check_arguments(e, signature.parameters, 0, t->function->is_variadic,
                         expected_parameters(signature, expected));
@@ -791,6 +831,7 @@ Type *Checker::check_method_call(Expression *e, Type *expected)
         unit.error(e->at, "E0040", "explicit use of destructor method");
     if (found->function->is_unsafe)
         require_unsafe(e->at, "call to unsafe method");
+    require_features(e->at, *found->function);
     if (!e->borrows && found->arguments.count &&
         TypeTable::known(found->arguments[0])->is(Type::Kind::Object) &&
         mode_of(program, *found->function) == SelfMode::Value) {

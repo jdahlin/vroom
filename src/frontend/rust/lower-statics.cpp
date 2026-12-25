@@ -753,10 +753,12 @@ Symbol CrateLowering::static_symbol(Constant &c)
     StaticData data;
     data.is_run = true;
     resize_to_zeros(data, std::max<uint64_t>(layout.size, 1));
+    const bool is_global =
+        c.link_name ||
+        (c.visibility.is_public() && c.module->root() == program.unit.root);
     /* (its value may have its own address, but not read it) */
-    c.symbol =
-        object.begin_data(name, data.bytes.size(), layout.align,
-                          c.visibility.is_public() || c.link_name, is_constant);
+    c.symbol = object.begin_data(name, data.bytes.size(), layout.align,
+                                 is_global, is_constant);
     open_statics.append(&c);
     if (!ready(c) || !write_static(*c.value, c.type, 0, data))
         program.unit.unsupported(c.value->at,

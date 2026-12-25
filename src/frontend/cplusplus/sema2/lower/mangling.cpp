@@ -421,7 +421,7 @@ void Mangler::closure_type_name(Closure closure)
         OwnedBuffer written;
         print(written.get(), "$_",
               static_cast<unsigned long long>(
-                  unit_local_number(context, closure.type())));
+                  context.unit_number(closure.type())));
         writer.source_name(written.data(), written.size());
         return;
     }
@@ -1779,6 +1779,9 @@ void Mangler::find_derived_tags(Declaration entity, Optional<Function> local_to)
     }
     if (!of || of->is_void())
         return;
+    /* (a template's own variable of a type to deduce has none yet) */
+    if (!of->as_array() && of->unqualified().is_undeduced())
+        return;
     Restore<bool> finding(finding_tags, true);
     Restore<bool> unit(names_unit_local);
     size_t bytes = out->n;
@@ -2029,7 +2032,7 @@ void Mangler::unnamed_type_name(Declaration entity)
         /* (`$_` and at most ten digits) */
         std::array<char, 16> spelled{'$', '_'};
         size_t length = 2;
-        uint32_t number = unit_local_number(context, entity);
+        uint32_t number = context.unit_number(entity);
         uint32_t scale = 1;
         while (number / scale >= 10)
             scale *= 10;

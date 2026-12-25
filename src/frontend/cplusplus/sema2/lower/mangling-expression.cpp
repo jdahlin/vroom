@@ -373,6 +373,16 @@ void Mangler::unresolved_scope(Type qualifier, WrittenQualifier before,
         writer.write(itanium::Terminal::EEnd);
 }
 
+/* the last `count` names of `qualifier`, each a dependent type's member */
+void Mangler::written_members(Type qualifier, uint32_t count)
+{
+    if (!count)
+        return;
+    auto name = qualifier.unqualified().as_dependent_name();
+    written_members(name->qualifier, count - 1);
+    dependent_unqualified(*name);
+}
+
 /* the unresolved name of a namespace's member: `region` its scope, the
    levels of it that were written */
 void Mangler::written_scope(Scope region, WrittenQualifier written)
@@ -1008,6 +1018,15 @@ void Mangler::expression(Expression e)
         operands(e);
         writer.write(itanium::Terminal::EEnd);
         return;
+    /* (a call of the builtin function clang declares) */
+    case ExpressionKind::ConstantProbe:
+        writer.write(itanium::OperatorName::ClCall);
+        writer.write(itanium::Terminal::LZExternalName);
+        writer.source_name("__builtin_constant_p", 20);
+        writer.write(itanium::Terminal::EEnd);
+        expression(e.operand());
+        writer.write(itanium::Terminal::EEnd);
+        return;
     case ExpressionKind::IndirectCall:
         writer.write(itanium::OperatorName::ClCall);
         operands(e);
@@ -1055,6 +1074,7 @@ void Mangler::expression(Expression e)
         if (!(e.scoped_alias().name == Name(0))) {
             writer.write(itanium::Terminal::SrUnresolvedScope);
             source_name(e.scoped_alias().name);
+            written_members(e.scoped_qualifier(), e.scoped_alias().members);
             writer.write(itanium::Terminal::EEnd);
         } else {
             unresolved_scope(e.scoped_qualifier(), e.written_qualifier(),

@@ -266,7 +266,13 @@ NodeIndex Parser::parameter_declaration(Optional<bool &> placeholder)
             "trailing requires clause can only be used when declaring a "
             "function"))
         return 0;
-    if (facts.name && !facts.qualified_id)
+    /* [basic.scope.pdecl]/9: "The point of declaration for a template
+       parameter is immediately after its complete template-parameter."
+       (bool B = B<T>::value) */
+    const bool named = facts.name && !facts.qualified_id;
+    const bool of_template =
+        names.kind_of(names.current()) == ScopeKind::TemplateParameter;
+    if (named && !of_template)
         names.declare_in(names.current(), facts.name, NameKind::Other);
     if (accept(PreprocessingOpOrPunc::Equal)) {
         /* [temp.res]/5: not in a default argument */
@@ -294,6 +300,8 @@ NodeIndex Parser::parameter_declaration(Optional<bool &> placeholder)
         if (failed())
             return 0;
     }
+    if (named && of_template)
+        names.declare_in(names.current(), facts.name, NameKind::Other);
     return finish_node(SyntaxKind::ParameterDeclaration, mark, first);
 }
 

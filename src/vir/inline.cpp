@@ -692,11 +692,7 @@ uint32_t round_run(vir::Function *f, const vir::InlineHost &host, bool first)
                         break;
                     }
             }
-        /* (debug values go with canon's renumbering: one canon per round) */
-        if (f->debug_value_count)
-            edit.finish();
-        else
-            edit.rename();
+        edit.rename();
     }
     free(values);
     free(sites);
@@ -830,7 +826,7 @@ uint32_t inline_calls(vir::Function *f, const vir::InlineHost &host)
             break;
         made += n;
     }
-    if (made && !f->debug_value_count && !vir::is_failed() && !vir::canon(f))
+    if (made && !vir::is_failed() && !vir::canon(f))
         vir::context_get()->fail = true;
     return made;
 }

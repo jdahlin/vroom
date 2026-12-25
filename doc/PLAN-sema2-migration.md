@@ -149,7 +149,7 @@ comparison under `auto`, and the constant evaluation of one declared again
 after its class (clang 23 calls it undefined, a FIXME of its own).
 
 M10's coroutines came after M5 (`rules/declaration/coroutine-definition.cpp`):
-the analysis only, as in the old one; lowering refuses a coroutine's code, and
+the analysis, and since round 8 the code (`lower/coroutines.cpp`, `codegen/gen/coroutine-frame.cpp`);
 a coroutine in a template refuses.  M10 left out: conditions and range iterators of class type that need conversion
 functions or overloaded operators, structured bindings and implicit move
 (M2), braced-init-list ranges, variable length arrays outside a local's own
@@ -166,7 +166,7 @@ type, `clang::musttail`, `clang::code_align`, register variables.
   [ext:gnu_vector_size] 55, [ext:gnu_attributes] 12, [ext:clang_vla] 11,
   [lex.name] 10, [namespace.udecl] 9.
 - **Whole features missing**: compiled module interfaces, so every import, and code for
-  module units; code for coroutines (they are analysed);
+  module units;
   function multiversioning; `_BitInt` over 128 bits; blocks; structured exception
   handling; on the Microsoft target exceptions and dynamic `thread_local`.
 - **The inventory**: 489 rows ported, 379 replaced, 395 partial, 182 missing, 40
@@ -703,7 +703,7 @@ sema2 becomes the default when all of this holds; then sema1 (`sema/`, `emit/`,
 
 | Criterion | Today (2026-12-24) |
 |---|---|
-| **Debug information**: `-g` gives what the old path gives (PLAN-debuginfo.md) | a function and one line row; no locals, no types.  Not started |
+| **Debug information**: `-g` gives what the old path gives (PLAN-debuginfo.md) | Done (2026-12-25): `-g` selects sema2 as everything else does.  Lines, scopes, types, variables, `this`, captures (`lower/debug-information.cpp`); every debug suite passes, Stockfish's `-g` objects verify |
 | **Editions**: C++11 to C++26 in sema2 | C++20 and later.  Decided 2026-12-24: the older ones may be worse in sema2 at first and follow later |
 | `vtest cxx-run` and `cxx-sema` give at least sema1's results with `-fsema2` | `cxx-run` at every level: all.  `cxx-sema`: all but GH176155.cpp (Wrong symbols) |
 | `sema2-run` at `-O0` and `-O2` and `sema2-claims` pass in CI | `cxx-run` runs sema2 now that it is the default, no symbol differs; `sema2-claims` is not in CI |

@@ -1733,6 +1733,36 @@ vir::Op add_op(vir::Type ty)
     return vir::Op::Add;
 }
 
+/* whether address v steps with the loop as an integer that i2p makes a pointer of */
+bool address_is_integer(State *state, uint32_t v)
+{
+    while (v < state->value_count && state->insn(v).op == vir::Op::Ptradd)
+        v = state->insn(v).a;
+    return v < state->value_count && state->insn(v).op == vir::Op::I2p &&
+           info_get(state, v)->kind == Kind::Lin;
+}
+
+/* address a, which stands for v of the loop, by bytes further.  A sum of integers stays one, under i2p: it may reach
+ * another object than the pointer it began with, where ptradd may not (SPEC-vir 6.7).  Its number is taken in
+ * number_block: the loop's header for an address that does not change in the body */
+uint32_t address_advance(State *state, uint32_t block, uint32_t number_block,
+                         uint32_t v, uint32_t a, uint32_t by)
+{
+    int64_t constant = 0;
+
+    if (integer_constant(state->f, by, &constant) && !constant)
+        return a;
+    if (!address_is_integer(state, v))
+        return insn_append(state, block, vir::Op::Ptradd, vir::Type::Ptr, 0, a,
+                           by, 0);
+    uint32_t number = insn_append(state, number_block, vir::Op::P2i,
+                                  vir::Type::I64, 0, a, 0, 0);
+    uint32_t sum = insn_append(state, block, vir::Op::Add, vir::Type::I64, 0,
+                               number, by, 0);
+    return insn_append(state, block, vir::Op::I2p, vir::Type::Ptr, 0, sum, 0,
+                       0);
+}
+
 /* lanes 0, c, 2c, 3c */
 uint32_t step_vector(State *state, int64_t c)
 {
@@ -1853,8 +1883,12 @@ uint32_t lane_expression_rebuild(State *state, uint32_t v, uint32_t lane,
         uint32_t a = scalar_make(state, v, Mode::Body);
         if (!a || !lane)
             return a;
+        if (in.type == vir::Type::Ptr)
+            return address_advance(
+                state, vb, vb, v, a,
+                constant_integer(state, vb, vir::Type::I64, lane * x->step));
         return insn_append(
-            state, vb, add_op(in.type), in.type, 0, a,
+            state, vb, vir::Op::Add, in.type, 0, a,
             constant_integer(state, vb, addend_type(in.type), lane * x->step),
             0);
     }
@@ -1955,9 +1989,9 @@ uint32_t lanes_gather(State *state, const vir::Insn &in, uint32_t a,
     for (uint32_t lane = 0; lane < state->vf; lane++) {
         uint32_t addr = a;
         if (lane)
-            addr = insn_append(
-                state, vb, vir::Op::Ptradd, vir::Type::Ptr, 0, a,
-                constant_integer(state, vb, vir::Type::I64, lane * stride), 0);
+            addr = address_advance(
+                state, vb, vb, in.a, a,
+                constant_integer(state, vb, vir::Type::I64, lane * stride));
         val[lane] = insn_append(state, vb, vir::Op::Load, in.type, in.flags,
                                 addr, in.b, 0);
     }
@@ -2327,13 +2361,11 @@ uint32_t address_make(State *state, uint32_t q, bool *rev)
     if (!(s = scalar_make(state, a, Mode::T0)))
         return 0;
     if (*rev)
-        s = insn_append(
-            state, state->vector_header_block, vir::Op::Ptradd, vir::Type::Ptr,
-            0, s,
+        s = address_advance(
+            state, state->vector_header_block, state->vector_header_block, a, s,
             constant_integer(
                 state, state->vector_header_block, vir::Type::I64,
-                -static_cast<int64_t>((state->vf - 1) * state->esz)),
-            0);
+                -static_cast<int64_t>((state->vf - 1) * state->esz)));
     state->pin[state->npin].a = a, state->pin[state->npin].rev = *rev;
     state->pin[state->npin].offset = false;
     if (info_get(state, a)->step == static_cast<int64_t>(state->esz)) {
@@ -2348,9 +2380,8 @@ uint32_t address_make(State *state, uint32_t q, bool *rev)
                                  vir::Type::I64, 0),
                 0, 0);
         state->pin[state->npin].offset = true;
-        state->pin[state->npin].par =
-            insn_append(state, vb, vir::Op::Ptradd, vir::Type::Ptr, 0, s,
-                        state->offset_par, 0);
+        state->pin[state->npin].par = address_advance(
+            state, vb, state->vector_header_block, a, s, state->offset_par);
     } else {
         state->pin[state->npin].par = parameter_new(
             state, state->vector_body_block, vir::Type::Ptr, s, 0, 0);
@@ -3105,13 +3136,11 @@ bool reduction_update_build(State *state, uint32_t q, const vir::Insn &in)
                     if (!address)
                         return false;
                     if (lane)
-                        address = insn_append(
-                            state, vb, vir::Op::Ptradd, vir::Type::Ptr, 0,
-                            address,
+                        address = address_advance(
+                            state, vb, vb, load.a, address,
                             constant_integer(state, vb, vir::Type::I64,
                                              static_cast<int64_t>(lane) *
-                                                 state->esz),
-                            0);
+                                                 state->esz));
                     val = insn_append(state, vb, vir::Op::Load, load.type,
                                       load.flags, address, load.b, 0);
                 } else {
@@ -3232,10 +3261,9 @@ bool store_build(State *state, uint32_t q, const vir::Insn &in)
         for (uint32_t lane = 0; lane < state->vf; lane++) {
             uint32_t addr = a;
             if (lane)
-                addr = insn_append(
-                    state, vb, vir::Op::Ptradd, vir::Type::Ptr, 0, a,
-                    constant_integer(state, vb, vir::Type::I64, lane * stride),
-                    0);
+                addr = address_advance(
+                    state, vb, vb, in.a, a,
+                    constant_integer(state, vb, vir::Type::I64, lane * stride));
             uint32_t val = insn_append(state, vb, vir::Op::Vextract,
                                        state->insn(in.b).type, 0, x, lane, 0);
             insn_append(state, vb, vir::Op::Store, vir::Type::Void, in.flags,
@@ -3361,13 +3389,11 @@ void body_unroll(State *state)
     for (uint32_t i = 0; i < state->npin; i++)
         if (!state->pin[i].offset) {
             from[n] = state->pin[i].par;
-            to[n++] = insn_append(
-                state, vb, vir::Op::Ptradd, vir::Type::Ptr, 0,
-                state->pin[i].par,
+            to[n++] = address_advance(
+                state, vb, vb, state->pin[i].a, state->pin[i].par,
                 constant_integer(state, vb, vir::Type::I64,
                                  info_get(state, state->pin[i].a)->step *
-                                     state->vf),
-                0);
+                                     state->vf));
         }
     for (const auto &reduction :
          common::vspan(state->reductions.data(), state->reduction_count)) {
@@ -3442,13 +3468,11 @@ bool latch_build(State *state, uint32_t cnt, NewTerminator *terminator)
         if (!state->pin[i].offset)
             parameter_operand_set(
                 state, state->pin[i].par, 1,
-                insn_append(
-                    state, vb, vir::Op::Ptradd, vir::Type::Ptr, 0,
-                    state->pin[i].par,
+                address_advance(
+                    state, vb, vb, state->pin[i].a, state->pin[i].par,
                     constant_integer(state, vb, vir::Type::I64,
                                      info_get(state, state->pin[i].a)->step *
-                                         state->trip),
-                    0));
+                                         state->trip)));
     uint32_t guard = 0;
     if (state
             ->offset_par) { /* the offset runs to the bytes the vector iterations cover */

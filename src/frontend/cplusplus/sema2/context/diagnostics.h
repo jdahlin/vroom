@@ -201,6 +201,9 @@ class Diagnostics : public SourceReader
     void append_type(DiagnosticText &out, Type type) const;
     /* ... its classes and enumerations named by it (none: as here) */
     Optional<const TypeNaming &> naming;
+    /* a template argument of class type is told with its values, "N<P{1, 2}>"
+       (a message leaves them out, "N<P{...}>") */
+    bool object_arguments_whole = false;
     void append_name(DiagnosticText &out, Name name) const
     {
         size_t length = 0;
@@ -210,6 +213,11 @@ class Diagnostics : public SourceReader
     /* [class.conv.fct]/1: a conversion function's conversion-type-id, after
        `operator`; of another declaration nothing */
     void append_conversion_type(DiagnosticText &out, Declaration d) const;
+    /* a specialization of itself twice, nested, doubles its name at each
+       level: arguments past this many bytes are left out */
+    static constexpr size_t name_bound = 1 << 16;
+    /* a specialization's template-argument-list, "<int, 3>" */
+    void append_template_arguments(DiagnosticText &out, Specialization s) const;
     /* ... as the type of what `declarator` declares */
     void append_declaration(DiagnosticText &out, Type type,
                             const DiagnosticText &declarator) const;
@@ -280,6 +288,29 @@ class Diagnostics : public SourceReader
             return {Failure::Unsupported, refusal_origin};
         return {Failure::Diagnosed};
     }
+    /* [temp.deduct]/8, [temp.constr.atomic]/3: whether a deduction succeeds
+       or a constraint is satisfied: once that is known, the errors trapped
+       on the way are its answer, and an enclosing Trap does not see them */
+    class Question
+    {
+      public:
+        explicit Question(Diagnostics &d) : d(d), before(d.trapped_count)
+        {
+        }
+        Question(const Question &) = delete;
+        Question &operator=(const Question &) = delete;
+        template <typename Answer> Answer settled(Answer answer)
+        {
+            if (answer)
+                d.answered(before);
+            return answer;
+        }
+
+      private:
+        Diagnostics &d;
+        uint32_t before;
+    };
+
     /* [temp.constr.atomic]/3, [temp.deduct]/8: while one lives, an error
        is not reported but counted (trapped()); a refusal still is */
     /* (a Trap is open: what is reported now is a substitution's) */
@@ -326,10 +357,7 @@ class Diagnostics : public SourceReader
         /* its errors were an answer: an enclosing trap does not see them */
         void answered()
         {
-            d.trapped_count = before;
-            /* (the counts after it are given out again) */
-            d.deleted_error = 0;
-            d.unchosen_error = 0;
+            d.answered(before);
         }
 
       private:
@@ -465,6 +493,15 @@ class Diagnostics : public SourceReader
     /* the counts when the innermost Trap opened */
     uint32_t innermost_trapped = 0;
     uint32_t innermost_refused = 0;
+    void answered(uint32_t trapped_before)
+    {
+        if (trapped_count == trapped_before)
+            return;
+        trapped_count = trapped_before;
+        /* (the counts after it are given out again) */
+        deleted_error = 0;
+        unchosen_error = 0;
+    }
     uint32_t trapped_count = 0;
     uint32_t deleted_error = 0;
     uint32_t unchosen_error = 0;

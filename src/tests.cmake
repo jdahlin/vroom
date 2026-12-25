@@ -181,7 +181,9 @@ vcc_test_properties(equiv-dump-unwritten-unused PROPERTIES LABELS "passes;vir;fa
 # rewritten, and do the same afterwards in the interpreter; virprove-rules below proves them
 if(NOT MSVC) # (the command is sh's)
   vcc_add_test(NAME simplify-rules COMMAND sh -c [=["$1" --rules > /dev/null]=] sh ${OUT}/virtest)
-  vcc_test_properties(simplify-rules PROPERTIES LABELS "passes;vir;fast" TIMEOUT 300)
+  # ... and the loop passes on small loops (bin/virtest/loop-shapes.cpp)
+  vcc_add_test(NAME loop-rules COMMAND sh -c [=["$1" --loops > /dev/null]=] sh ${OUT}/virtest)
+  vcc_test_properties(simplify-rules loop-rules PROPERTIES LABELS "passes;vir;fast" TIMEOUT 300)
 endif()
 # vtest --tests itself on a made-up list (src/test/test-list/selftest.list): a pass, an exit status, an output
 # pattern across lines, a skip code, a failed fixture setup and the test that needs it, a timeout, WILL_FAIL and an
@@ -204,6 +206,19 @@ function(vcc_test name labels)
   endif()
 endfunction()
 
+# '$' in an assembler source: a token of its own, or with the option a part of names (clang's -E of the same)
+vcc_test(pp-assembler-dollars "x86;fast" ${OUT}/v++ -E -P ${SRC}/test/pp/assembler-dollars.S)
+vcc_test_properties(pp-assembler-dollars PROPERTIES PASS_REGULAR_EXPRESSION
+  "\\[.p.q\\] \\[a.p\\] \\[..p\\] \\[.p.q\\] \\[.1.q\\] .4.4 a.4\n")
+vcc_test(pp-assembler-dollars-digit-separator "x86;fast" ${OUT}/v++ -std=gnu23 -fdollars-in-identifiers
+  -fno-dollars-in-identifiers -E -P ${SRC}/test/pp/assembler-dollars.S)
+vcc_test_properties(pp-assembler-dollars-digit-separator PROPERTIES PASS_REGULAR_EXPRESSION
+  "\\[.p.q\\] \\[a.p\\] \\[..p\\] \\[.p.q\\] \\[.1.q\\] .4.4 a.4\n")
+vcc_test(pp-assembler-dollars-in-identifiers "x86;fast" ${OUT}/v++ -fdollars-in-identifiers -E -P
+  ${SRC}/test/pp/assembler-dollars.S)
+vcc_test_properties(pp-assembler-dollars-in-identifiers PROPERTIES PASS_REGULAR_EXPRESSION
+  "\\[.name.x\\] \\[a.name\\] \\[..name\\] \\[.name.x\\] \\[.1.x\\] .FOUR.FOUR a.FOUR\n")
+
 # -shared: a library and its program built and linked by v++ and vlink, then run (x86-64 Linux)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
   set(shared_dir "${SRC}/test/vlink-shared")
@@ -217,6 +232,42 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64
   vcc_test(vlink-shared-run "x86;fast" ${OUT}/vlink-shared-program)
   vcc_test_properties(vlink-shared-run PROPERTIES FIXTURES_REQUIRED vlink-shared-program PASS_REGULAR_EXPRESSION
     "lib ctor\ntls=7\n123 len=3 hook=1 data=11/11 app=42 weak=0 s=1\n11\nlib dtor")
+  # an output section's place is by the flags of all its inputs
+  vcc_test(vlink-relro-read-only-program "x86;fast" ${OUT}/v++ -O1 -fPIE -pie ${shared_dir}/relro-read-only.s
+    ${shared_dir}/relro-read-only.c -o ${OUT}/vlink-relro-read-only-program)
+  vcc_test_properties(vlink-relro-read-only-program PROPERTIES FIXTURES_SETUP vlink-relro-read-only-program)
+  vcc_test(vlink-relro-read-only-run "x86;fast" ${OUT}/vlink-relro-read-only-program)
+  vcc_test_properties(vlink-relro-read-only-run PROPERTIES FIXTURES_REQUIRED vlink-relro-read-only-program
+    PASS_REGULAR_EXPRESSION "started\none\ntwo\n41\n")
+  vcc_test(vlink-init-array-types-program "x86;fast" ${OUT}/v++ -O1 -fPIE -pie ${shared_dir}/init-array-types.c
+    ${shared_dir}/init-array-types.s -o ${OUT}/vlink-init-array-types-program)
+  vcc_test_properties(vlink-init-array-types-program PROPERTIES FIXTURES_SETUP vlink-init-array-types-program)
+  vcc_test(vlink-init-array-types-run "x86;fast" ${OUT}/vlink-init-array-types-program)
+  vcc_test_properties(vlink-init-array-types-run PROPERTIES FIXTURES_REQUIRED vlink-init-array-types-program
+    PASS_REGULAR_EXPRESSION "array\nprogbits\n1\nend\n")
+  # extern "C++" in a version script
+  vcc_test(vlink-names-library "x86;fast" ${OUT}/v++ -O1 -fPIC -ffunction-sections -shared ${shared_dir}/names.cpp
+    -o ${OUT}/libvlink-names.so -Wl,--version-script=${shared_dir}/names.version -Wl,--gc-sections -Wl,--no-undefined)
+  vcc_test_properties(vlink-names-library PROPERTIES FIXTURES_SETUP vlink-names)
+  vcc_test(vlink-names-program "x86;fast" ${OUT}/v++ -O1 ${shared_dir}/names-app.cpp -o ${OUT}/vlink-names-program)
+  vcc_test_properties(vlink-names-program PROPERTIES FIXTURES_SETUP vlink-names)
+  vcc_test(vlink-names-run "x86;fast" ${OUT}/vlink-names-program ${OUT}/libvlink-names.so)
+  vcc_test_properties(vlink-names-run PROPERTIES FIXTURES_REQUIRED vlink-names)
+  vcc_test(vlink-order-library "x86;fast" ${OUT}/v++ -O1 -fPIC -ffunction-sections -shared ${shared_dir}/names.cpp
+    -o ${OUT}/libvlink-order.so -Wl,--version-script=${shared_dir}/order-first.version
+    -Wl,--version-script=${shared_dir}/order-second.version -Wl,--gc-sections)
+  vcc_test_properties(vlink-order-library PROPERTIES FIXTURES_SETUP vlink-order)
+  vcc_test(vlink-order-program "x86;fast" ${OUT}/v++ -O1 ${shared_dir}/order-app.cpp -o ${OUT}/vlink-order-program)
+  vcc_test_properties(vlink-order-program PROPERTIES FIXTURES_SETUP vlink-order)
+  vcc_test(vlink-order-run "x86;fast" ${OUT}/vlink-order-program ${OUT}/libvlink-order.so)
+  vcc_test_properties(vlink-order-run PROPERTIES FIXTURES_REQUIRED vlink-order)
+  vcc_test(vlink-names-debug "x86;fast" ${OUT}/v++ -g -O2 -fPIC -ffunction-sections -shared ${shared_dir}/names.cpp
+    -o ${OUT}/libvlink-names-debug.so -Wl,--version-script=${shared_dir}/names.version -Wl,--gc-sections -Wl,-z,defs)
+  vcc_test(vlink-dropped-program "x86;fast" ${OUT}/v++ -g -O1 -ffunction-sections ${shared_dir}/dropped.cpp
+    -o ${OUT}/vlink-dropped-program -Wl,--dynamic-list=${shared_dir}/dropped.list -Wl,--gc-sections)
+  vcc_test_properties(vlink-dropped-program PROPERTIES FIXTURES_SETUP vlink-dropped)
+  vcc_test(vlink-dropped-run "x86;fast" ${OUT}/vlink-dropped-program)
+  vcc_test_properties(vlink-dropped-run PROPERTIES FIXTURES_REQUIRED vlink-dropped)
 endif()
 
 # A suite of `vtest NAME`: collected, built, run and judged by one tool, no Python, no other
@@ -279,7 +330,7 @@ if(vtest_dep)
       # (one at a time: they share one wineserver, which hung under several)
       vcc_test_properties(cxx-run-windows-O${level} PROPERTIES RESOURCE_LOCK wine)
     endif()
-    # ... and by the previous C++ analysis, which still compiles the editions before C++20, -g and the
+    # ... and by the previous C++ analysis, which still compiles the editions before C++20 and the
     # Windows and Apple targets (doc/PLAN-sema2-migration.md): one level, until it is deleted; not -O0,
     # whose symbol lists are sema2's
     if(NOT MSVC AND level EQUAL 2)
@@ -514,5 +565,10 @@ if(VCC_ALIVE2)
     [=["$1/virtest" --rules > "$2" && "$1/virprove" -j 4 --limit 60 --timeout 50000 --at-most unknown=0 --at-most vacuous=176 --at-most assumed=42 --at-most unsupported=0 "$2"]=]
     sh ${OUT} ${OUT}/virprove-rules.txt)
   vcc_test_properties(virprove-rules PROPERTIES TIMEOUT 1800 PROCESSORS 4)
+  # (--loops fails when a function runs more rounds than that: UNROLLED in bin/virtest/rule-units.cpp)
+  vcc_add_test(NAME virprove-loops COMMAND sh -c
+    [=["$1/virtest" --loops > "$2" && "$1/virprove" --unroll 10 -j 4 --limit 60 --timeout 50000 --at-most unknown=0 --at-most vacuous=0 --at-most assumed=42 --at-most unsupported=0 "$2"]=]
+    sh ${OUT} ${OUT}/virprove-loops.txt)
+  vcc_test_properties(virprove-loops PROPERTIES TIMEOUT 1800 PROCESSORS 4)
   vcc_add_test(NAME virprove-right COMMAND ${OUT}/virprove --expect --limit 60 --timeout 60000 ${virprove_right})
 endif()

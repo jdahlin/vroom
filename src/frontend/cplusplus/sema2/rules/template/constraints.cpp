@@ -133,7 +133,8 @@ Analysed<bool> TemplateRules::satisfies(Function f, Location at)
     EnteredScope member(context, made->members());
     uint32_t errors = context.errors();
     uint32_t diagnosed = context.constraint_failures.on_diagnosed;
-    auto result = substitution.satisfied(*constraint);
+    Diagnostics::Question satisfaction(context);
+    auto result = satisfaction.settled(substitution.satisfied(*constraint));
     if (!result && context.errors() != errors)
         context.note(at,
                      "while checking constraint satisfaction for function "
@@ -422,7 +423,8 @@ Analysed<Satisfaction> TemplateRules::constraint_satisfied(
         enclosed = *within;
     (void)enclose(enclosed, substitution);
     uint32_t diagnosed = context.constraint_failures.on_diagnosed;
-    auto result = substitution.satisfied(constraint);
+    Diagnostics::Question satisfaction(context);
+    auto result = satisfaction.settled(substitution.satisfied(constraint));
     context.active_constraints.truncate(context.active_constraints.size() - 1);
     /* (nor an answer an error before gave) */
     if (result && !member &&
@@ -457,13 +459,17 @@ Substitution::partly_invalid_concept(Expression constraint)
             concept_.parameter(i).pack)
             return Optional<Satisfaction>();
         used_invalid = false;
+        Diagnostics::Trap trap(context);
         auto argument = substituted_argument(given, ArgumentMatching::Matched);
-        if (!argument)
-            return argument.failure();
-        if (*argument && !used_invalid) {
+        if (argument && *argument && !used_invalid) {
             made.append(**argument);
             continue;
         }
+        if (!argument &&
+            (argument.failure().why != Failure::Diagnosed || !trap.sprung()))
+            return argument.failure();
+        if (!argument)
+            trap.answered();
         invalid_here |= uint64_t{1} << i;
         made.append(TemplateArgument::of_type(
             Type::fundamental(FundamentalType::Void)));

@@ -70,6 +70,14 @@ VNORETURN VCOLD void job_fail(const char *message);
 VNORETURN VCOLD void job_fail_errno(const char *what);
 VNORETURN VCOLD void job_fail_table_full(const char *message);
 VNORETURN VCOLD void out_of_memory();
+
+/* what malloc, calloc or realloc returned; none: the job fails */
+inline void *allocated(void *p)
+{
+    if (!p)
+        out_of_memory();
+    return p;
+}
 VNORETURN VCOLD void vbug(const char *file, int line, const char *message);
 #define VBUG(message) common::vbug(__FILE__, __LINE__, (message))
 #define VCHECK(condition)                                                      \
