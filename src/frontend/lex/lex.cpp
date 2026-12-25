@@ -728,7 +728,11 @@ static inline size_t character_next(const char *s, size_t p)
 static size_t utf8_length(const uint8_t *s);
 
 /* what this thread's tokenize() takes into identifiers */
-static thread_local IdentifierCharacters identifier_characters;
+/* the usual dialect's: C before C23 */
+static constexpr IdentifierCharacters usual_characters = {
+    .mathematical = false, .universal_names = true};
+static thread_local IdentifierCharacters identifier_characters =
+    usual_characters;
 thread_local IdentifierCharacters dialect_characters;
 
 /* C11 annex D: characters allowed in identifiers */
@@ -2129,7 +2133,6 @@ const lex::File *file_identifier_characters(const lex::File *f,
                                             IdentifierCharacters allowed,
                                             bool digraphs)
 {
-    constexpr IdentifierCharacters usual{};
     if (!(f->dialect_characters.mathematical && allowed.mathematical) &&
         !(f->dialect_characters.universal_names && !allowed.universal_names))
         return f;
@@ -2138,7 +2141,7 @@ const lex::File *file_identifier_characters(const lex::File *f,
     *nf = {.path = f->path, .dev = f->dev, .ino = f->ino};
     lex::identifier_characters = allowed;
     lex::source_tokenize_mode(nf, f->src, f->size, digraphs);
-    lex::identifier_characters = usual;
+    lex::identifier_characters = usual_characters;
     return nf;
 }
 

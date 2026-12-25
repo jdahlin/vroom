@@ -110,9 +110,9 @@ static inline bool token_is_comparison(int op)
 /* what the characters of an identifier are, where the dialects differ */
 struct IdentifierCharacters {
     /* U+2202, U+2207 and U+221E: C++'s and C23's, clang's extension */
-    bool mathematical = false;
+    bool mathematical;
     /* \u and \U: not C89's */
-    bool universal_names = true;
+    bool universal_names;
 };
 
 struct Token {
@@ -137,7 +137,7 @@ struct File {
     uint64_t dev,
         ino; /* the file's identity (0, 0: unknown): #pragma once, as clang */
     /* which of these it has, where a dialect lexes it otherwise */
-    IdentifierCharacters dialect_characters{};
+    IdentifierCharacters dialect_characters;
 };
 
 /* clang's name for a token kind (as in -dump-raw-tokens) */
