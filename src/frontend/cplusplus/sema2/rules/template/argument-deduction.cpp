@@ -1702,6 +1702,29 @@ bool TemplateRules::type_as_specialized(Type argument, Type p,
     return !more_cv;
 }
 
+/* [temp.deduct.partial]/12: "for partial ordering purposes a template
+   parameter may remain without a value provided it is not used in the types
+   being used for partial ordering. [Note 2: A template parameter used in a
+   non-deduced context is considered used.]"; /13: not a pack, which may have
+   no element */
+bool TemplateRules::used_without_value(
+    CheckedSpan<const Type> compared,
+    const ScratchFrame<Deduced> &deduced) const
+{
+    UnexpandedPacks named;
+    named.every = true;
+    for (Type type : compared)
+        unexpanded_packs(context, type, named);
+    bool without = false;
+    for (UnexpandedPack each : named) {
+        if (!each.parameter || each.parameter->depth != depth ||
+            each.parameter->index >= deduced.size() || each.parameter->pack)
+            continue;
+        without = without || !deduced[each.parameter->index].found;
+    }
+    return without;
+}
+
 /*
  * [temp.func.order]/3-/4, [temp.deduct.partial]: whether `a` is at least
  * as specialized as `b` for a call of `count` arguments: `b`'s parameters
@@ -1743,12 +1766,16 @@ bool TemplateRules::at_least_as_specialized(Template a, Template b,
         !type_as_specialized(pa->as_function()->return_type(),
                              pb->as_function()->return_type(), deduced))
         return false;
+    OwnedArray<Type> compared;
+    if (count == whole_type)
+        compared.append(pb->as_function()->return_type());
     uint32_t i = 0;
     for (Type parameter : bs) {
         auto repeated = parameter.as_pack_expansion();
         if (!repeated) {
             if (i == theirs.size())
                 break;
+            compared.append(parameter);
             /* [temp.deduct.partial]/8: "if A was transformed from a
                function parameter pack and P is not a parameter pack, type
                deduction fails" */
@@ -1775,9 +1802,12 @@ bool TemplateRules::at_least_as_specialized(Template a, Template b,
                 return false;
             pack.end_element(also.has_value());
         }
-        return pack.finish();
+        if (!pack.finish())
+            return false;
+        compared.append(parameter);
+        break;
     }
-    return true;
+    return !used_without_value({compared.data(), compared.size()}, deduced);
 }
 
 /* [temp.deduct.partial]/11: "if G has a trailing function parameter pack

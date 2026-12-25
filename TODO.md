@@ -1073,8 +1073,13 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   non-temporal gathers, widening and narrowing, histogram, crypto; SME.
 - [ ] **x86-64 forms that clang takes and `vasm` refuses** (review of PR 1673): `vpmovsxbq` and `vpmovsxwq` in VEX form,
   `vblendmpd`, the AMX instructions, `vcvt*`, `vsqrt*`, `vpabsd` and `vpopcnt*` with a `{1toN}` operand, `vpermq` and
-  `vpermpd` by an immediate with a writemask.
+  `vpermpd` by an immediate with a writemask or into a zmm or ymm16 and up, `vdbpsadbw`, `movd` between `%xmm`
+  registers (AVX10.2).
   *Validate:* `vtest vas-obj`.
+- [ ] **VEX operands that `vasm` takes and llvm-mc refuses**: 814 of 12,160 forms of the 160 names (registers of two
+  widths or a general register with an instruction of two operands: `vmovaps %xmm1, %ymm2`, `vpmovmskb`, `vsqrtps`,
+  `vblendvps`, `vcvtpd2ps (%rax), %ymm2`, which llvm-mc encodes with a zmm source).  Three-operand rows have
+  `x64_vex_widths`.  *Validate:* `src/test/vas/x86-refused.s`.
 - [ ] **Assembler directives**: `.arch` and `.cpu` do not gate instructions.  *Validate:* `vtest vas-obj`.
 - [~] **Mach-O syntax** `@PAGE`/`@PAGEOFF`/`@GOTPAGE…`/`@TLVPPAGE…`: `v++ -c x.s`
   for a Darwin target reads Apple's dialect (`macho_dialect_translate`, the inverse of
@@ -1566,6 +1571,8 @@ in `src/test/cxx/run` (or the suite named) that compiles and passes.
 - `__builtin_LINE()` in a default argument that a nested `{}` uses is the line of what the outer list initializes:
   `new In{` with the `{}` on the next line; clang gives the inner list's line.
 - `[] __attribute__((aligned(64))) {}`: `aligned` on a lambda.
+- A private name in a requires-clause hides the same error in the body.
+- `template <class U, A::H *P> friend struct Z;`, with `A::H` private and `A` the class befriending `Z`.
 - A generic lambda captures `this` for a non-dependent call it need not, and
   not for a qualified name `S::s1(v)`.
 - `struct { int x; k{(int)c...} }`: a scalar's braced list with a pack.
