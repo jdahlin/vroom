@@ -101,8 +101,8 @@ VPRIV uint32_t virbuild_register_read_raw(CodegenContext *e,
                                           int r) /* name r's value as it is */
 {
     VirbuildContext *context = e->vir_builder;
-    uint32_t *d = virbuild_variable_slot(e, context->current_block,
-                                         static_cast<uint32_t>(r), false);
+    uint32_t *d = virbuild_variable_find(e, context->current_block,
+                                         static_cast<uint32_t>(r));
 
     if (d)
         return *d;
@@ -1301,8 +1301,8 @@ static bool virbuild_vector_op(CodegenContext *e, int op,
 static uint32_t virbuild_splat_pattern(CodegenContext *e, int rs, unsigned size)
 {
     VirbuildContext *context = e->vir_builder;
-    uint32_t *held = virbuild_variable_slot(e, context->current_block,
-                                            static_cast<uint32_t>(rs), false);
+    uint32_t *held = virbuild_variable_find(e, context->current_block,
+                                            static_cast<uint32_t>(rs));
     const vir::Insn *in = nullptr;
 
     if (held)
@@ -1358,8 +1358,8 @@ static uint32_t virbuild_vector_constant64(CodegenContext *e, int64_t k)
 static bool virbuild_register_constant(CodegenContext *e, int r, int64_t *out)
 {
     VirbuildContext *context = e->vir_builder;
-    uint32_t *held = virbuild_variable_slot(e, context->current_block,
-                                            static_cast<uint32_t>(r), false);
+    uint32_t *held = virbuild_variable_find(e, context->current_block,
+                                            static_cast<uint32_t>(r));
 
     if (!held || context->f.insns[*held].op != vir::Op::Iconst)
         return false;

@@ -49,37 +49,13 @@ bool SemanticAnalysis::template_parameter_form(
         return true;
     }
     /* OPTIMIZATION: each parameter's form once */
-    OwnedArray<TemplateParameterForm> &forms = template_parameter_forms;
-    if (2 * (template_parameter_forms_used + 1) > forms.size()) {
-        OwnedArray<TemplateParameterForm> old;
-        for (const TemplateParameterForm &f : forms)
-            if (f.node)
-                old.append(f);
-        size_t grown = 256;
-        if (!forms.empty())
-            grown = 2 * forms.size();
-        forms.resize(grown);
-        for (TemplateParameterForm &f : forms)
-            f = TemplateParameterForm();
-        for (const TemplateParameterForm &f : old) {
-            size_t i = (f.node * 0x9E3779B1u) & (grown - 1);
-            while (forms[i].node)
-                i = (i + 1) & (grown - 1);
-            forms[i] = f;
-        }
-    }
-    uint32_t node = p.index().index() + 1;
-    size_t mask = forms.size() - 1;
-    size_t i = (node * 0x9E3779B1u) & mask;
-    while (forms[i].node && forms[i].node != node)
-        i = (i + 1) & mask;
-    if (!forms[i].node) {
-        forms[i].node = node;
-        forms[i].well_formed = template_parameter_form_of(p, forms[i].parts);
-        template_parameter_forms_used++;
-    }
-    out = forms[i].parts;
-    return forms[i].well_formed;
+    auto [form, added] =
+        template_parameter_forms.try_emplace(p.index().index());
+    if (added)
+        form->second.well_formed =
+            template_parameter_form_of(p, form->second.parts);
+    out = form->second.parts;
+    return form->second.well_formed;
 }
 
 /* template_parameter_form of a type-parameter or a parameter-declaration */

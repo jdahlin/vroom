@@ -2048,22 +2048,8 @@ VPRIV void virbuild_begin(CodegenContext *e, uint32_t s)
     context->live_float_names = 0;
     memset(context->float_products, 0, sizeof context->float_products);
     memset(context->register_types, 0, sizeof context->register_types);
-    context->variable_entry_count = 0;
-    virbuild_variable_table_clear(context);
-    if (context->variable_entry_allocated < VIRBUILD_VARIABLE_TABLE_INITIAL) {
-        context->variable_entry_capacity = context->variable_entry_allocated;
-    } else {
-        context->variable_entry_capacity =
-            static_cast<uint32_t>(VIRBUILD_VARIABLE_TABLE_INITIAL);
-    }
-    if (context->local_hash_capacity)
-        memset(context->local_hash, 0,
-               context->local_hash_capacity * sizeof *context->local_hash);
-    if (context->local_hash_allocated < 256) {
-        context->local_hash_capacity = context->local_hash_allocated;
-    } else {
-        context->local_hash_capacity = 256;
-    }
+    context->variable_definitions.clear();
+    context->location_index.clear();
     if (context->label_high) /* (only the labels the last function used) */
         memset(context->labels, 0xff,
                context->label_high * sizeof *context->labels);
@@ -2139,12 +2125,12 @@ VPRIV void virbuild_ecx_free(CodegenContext *e)
     if (!context)
         return;
     common::vscratch_destroy(&context->pass_scratch);
+    context->variable_definitions.release();
+    context->location_index.release();
     free(context->joins);
     free(context->indirect_targets);
-    free(context->slot_of), free(context->stores),
-        free(context->variable_entries), free(context->local_hash),
-        free(context->labels), free(context->slots),
-        free(context->active_slots);
+    free(context->slot_of), free(context->stores), free(context->labels),
+        free(context->slots), free(context->active_slots);
     free(context->debug_memory_records);
     vir::debug_locations_free(&context->debug_locations);
     free(context->debug_points);

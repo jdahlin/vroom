@@ -21,25 +21,22 @@ ValueEntry *value_table_lookup(State *state, const ValueEntry *x)
     h = (h ^ x->a ^ static_cast<uint64_t>(x->b) << 32) * 0xc4ceb9fe1a85ec53ull;
     h = (h ^ x->c ^ static_cast<uint64_t>(x->generation) << 32) *
         0x9e3779b97f4a7c15ull;
-    for (uint32_t i = static_cast<uint32_t>(h >> 40) & state->value_table_mask;;
-         i = (i + 1) & state->value_table_mask) {
-        uint32_t k = state->value_table[i];
-
-        if (!k) {
-            ValueEntry *t = &state->value_entries[state->value_entry_count];
-
-            *t = {};
-            state->value_pending_slot = i;
-            return t;
-        }
-        ValueEntry *t = &state->value_entries[k - 1];
-        if (t->opcode == x->opcode && t->far_load == x->far_load &&
-            t->type == x->type && t->flags == x->flags && t->a == x->a &&
-            t->b == x->b && t->c == x->c && t->generation == x->generation) {
-            state->value_hit_slot = i;
-            return t;
-        }
+    state->value_hash = static_cast<uint32_t>(h >> 32);
+    uint32_t found =
+        state->value_table->find(state->value_hash, [&](uint32_t i) {
+            const ValueEntry *t = &state->value_entries[i];
+            return t->opcode == x->opcode && t->far_load == x->far_load &&
+                   t->type == x->type && t->flags == x->flags && t->a == x->a &&
+                   t->b == x->b && t->c == x->c &&
+                   t->generation == x->generation;
+        });
+    if (found == common::no_index) {
+        ValueEntry *t = &state->value_entries[state->value_entry_count];
+        *t = {};
+        return t;
     }
+    state->value_hit_entry = found;
+    return &state->value_entries[found];
 }
 
 void debug_values_widen(const State *state, uint32_t v)

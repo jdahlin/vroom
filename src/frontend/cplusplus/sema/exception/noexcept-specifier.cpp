@@ -351,41 +351,6 @@ bool SemanticAnalysis::names_template_or_scope(TokenIndex t) const
            op == PreprocessingOpOrPunc::ColonColon;
 }
 
-/* the slot of name in member_name_counts (0 when made) */
-uint32_t &SemanticAnalysis::member_name_count(uint32_t name)
-{
-    MemberNameCounts &m = member_name_counts;
-    if (2 * (m.used + 1) > m.names.size()) {
-        OwnedArray<uint32_t> old_names, old_counts;
-        for (size_t i = 0; i < m.names.size(); i++) {
-            old_names.append(m.names[i]);
-            old_counts.append(m.counts[i]);
-        }
-        size_t grown = 64;
-        if (!m.names.empty())
-            grown = 2 * m.names.size();
-        m.names.resize(grown);
-        m.counts.resize(grown);
-        for (size_t i = 0; i < grown; i++) {
-            m.names[i] = UINT32_MAX;
-            m.counts[i] = 0;
-        }
-        m.used = 0;
-        for (size_t i = 0; i < old_names.size(); i++)
-            if (old_names[i] != UINT32_MAX)
-                member_name_count(old_names[i]) = old_counts[i];
-    }
-    size_t mask = m.names.size() - 1;
-    size_t i = (name * 0x9E3779B1u) & mask;
-    while (m.names[i] != name && m.names[i] != UINT32_MAX)
-        i = (i + 1) & mask;
-    if (m.names[i] == UINT32_MAX) {
-        m.names[i] = name;
-        m.used++;
-    }
-    return m.counts[i];
-}
-
 /* how many identifiers of the members being defined are name and no use
    of it (names_template_or_scope) */
 uint32_t SemanticAnalysis::member_names_declaring(uint32_t name)
@@ -394,18 +359,17 @@ uint32_t SemanticAnalysis::member_names_declaring(uint32_t name)
     if (m.first != defining_members_first || m.end != defining_members_end) {
         m.first = defining_members_first;
         m.end = defining_members_end;
-        for (size_t i = 0; i < m.names.size(); i++) {
-            m.names[i] = UINT32_MAX;
-            m.counts[i] = 0;
-        }
-        m.used = 0;
+        m.counts.clear();
         for (TokenIndex u = defining_members_first; u < defining_members_end;
              u++)
             if (tokens[u].kind == TokenKind::Identifier &&
                 !names_template_or_scope(u))
-                member_name_count(tokens.identifier(u))++;
+                m.counts[tokens.identifier(u)]++;
     }
-    return member_name_count(name);
+    auto count = m.counts.find(name);
+    if (count == m.counts.end())
+        return 0;
+    return count->second;
 }
 
 bool SemanticAnalysis::noexcept_names_later_member(SyntaxRef n)

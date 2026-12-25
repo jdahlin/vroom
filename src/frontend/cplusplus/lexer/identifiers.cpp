@@ -21,40 +21,19 @@ uint32_t hash_spelling(const char *s, size_t n)
 
 uint32_t IdentifierTable::intern(const char *s, size_t n)
 {
-    uint32_t h = hash_spelling(s, n);
-    if (slots.size() < 2 * entries.size() + 16) {
-        /* grow the table to keep it at most half full */
-        size_t size = 1024;
-        if (!slots.empty())
-            size = slots.size() * 2;
-        slots.resize(size);
-        memset(slots.data(), 0, size * sizeof(uint32_t));
-        for (uint32_t i = 0; i < entries.size(); i++) {
-            size_t k = entries[i].hash & (size - 1);
-            while (slots[k])
-                k = (k + 1) & (size - 1);
-            slots[k] = i + 1;
-        }
+    auto [number, added] =
+        index.try_emplace(hash_spelling(s, n), entries.size(), [&](uint32_t i) {
+            const Entry &e = entries[i];
+            return e.length == n &&
+                   !memcmp(spellings.data() + e.spelling_offset, s, n);
+        });
+    if (added) {
+        entries.append({.spelling_offset = spellings.size(),
+                        .length = static_cast<uint32_t>(n)});
+        memcpy(spellings.extend(n + 1), s, n);
+        spellings[spellings.size() - 1] = 0;
     }
-    size_t mask = slots.size() - 1;
-    for (size_t k = h & mask;; k = (k + 1) & mask) {
-        uint32_t slot = slots[k];
-        if (!slot) {
-            Entry e{};
-            e.spelling_offset = spellings.size();
-            e.length = static_cast<uint32_t>(n);
-            e.hash = h;
-            memcpy(spellings.extend(n + 1), s, n);
-            spellings[spellings.size() - 1] = 0;
-            entries.append(e);
-            slots[k] = entries.size();
-            return entries.size() - 1;
-        }
-        const Entry &e = entries[slot - 1];
-        if (e.hash == h && e.length == n &&
-            !memcmp(spellings.data() + e.spelling_offset, s, n))
-            return slot - 1;
-    }
+    return number;
 }
 
 namespace

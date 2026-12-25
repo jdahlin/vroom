@@ -37,37 +37,19 @@ Entities::Entities()
 {
     records.append(Entity());
     declarations.append(EntityDeclaration());
-    slots.resize(64);
-    for (Binding &slot : slots)
-        slot = Binding();
 }
-
-namespace
-{
-
-uint32_t scope_hash(EntityIndex scope, uint32_t name)
-{
-    /* OPTIMIZATION: a multiplicative mix of the two words, its high bits */
-    uint64_t key = (uint64_t{scope.index()} << 32 | name) * 0x9E3779B97F4A7C15u;
-    return static_cast<uint32_t>(key >> 32 ^ key >> 13);
-}
-
-} // namespace
 
 Optional<const Entities::Binding &> Entities::binding(EntityIndex scope,
                                                       uint32_t name) const
 {
-    uint32_t hashed = scope_hash(scope, name);
-    const OwnedArray<Binding> *table = &slots;
-    for (;;) {
-        size_t mask = table->size() - 1;
-        for (size_t i = hashed & mask; (*table)[i].entity; i = (i + 1) & mask)
-            if ((*table)[i].scope == scope && (*table)[i].name == name)
-                return (*table)[i];
-        if (!inherited || table == &inherited.value())
-            return {};
-        table = &inherited.value();
-    }
+    BoundName key{.scope = scope, .name = name};
+    if (auto own = bindings.find(key); own != bindings.end())
+        return own->second;
+    if (inherited)
+        if (auto base = inherited.value().find(key);
+            base != inherited.value().end())
+            return base->second;
+    return {};
 }
 
 EntityIndex Entities::find(EntityIndex scope, uint32_t name) const
@@ -127,39 +109,10 @@ bool Entities::bound_by_using_access(EntityIndex scope, uint32_t name,
     return true;
 }
 
-void Entities::grow()
-{
-    OwnedArray<Binding> old;
-    old.resize(slots.size());
-    for (size_t i = 0; i < slots.size(); i++)
-        old[i] = slots[i];
-    slots.resize(slots.size() * 2);
-    for (Binding &slot : slots)
-        slot = Binding();
-    size_t mask = slots.size() - 1;
-    for (const Binding &b : old) {
-        if (!b.entity)
-            continue;
-        size_t i = scope_hash(b.scope, b.name) & mask;
-        while (slots[i].entity)
-            i = (i + 1) & mask;
-        slots[i] = b;
-    }
-}
-
 /* the entity e is what the name refers to in the scope from now on */
 void Entities::bind(EntityIndex scope, uint32_t name, EntityIndex e,
                     bool by_using_declaration, Access using_access)
 {
-    size_t mask = slots.size() - 1;
-    size_t i = scope_hash(scope, name) & mask;
-    for (; slots[i].entity; i = (i + 1) & mask)
-        if (slots[i].scope == scope && slots[i].name == name) {
-            slots[i].entity = e;
-            slots[i].by_using_declaration = by_using_declaration;
-            slots[i].using_access = using_access;
-            return;
-        }
     if (name >= scopes_by_name.size()) {
         size_t old_size = scopes_by_name.size();
         scopes_by_name.resize(name + 1 + name / 2);
@@ -167,14 +120,10 @@ void Entities::bind(EntityIndex scope, uint32_t name, EntityIndex e,
             scopes_by_name[k] = 0;
     }
     scopes_by_name[name] |= uint64_t{1} << (scope.index() & 63);
-    slots[i].scope = scope;
-    slots[i].name = name;
-    slots[i].entity = e;
-    slots[i].by_using_declaration = by_using_declaration;
-    slots[i].using_access = using_access;
-    used++;
-    if (used * 2 > slots.size())
-        grow();
+    bindings.insert_or_assign({.scope = scope, .name = name},
+                              {.entity = e,
+                               .by_using_declaration = by_using_declaration,
+                               .using_access = using_access});
 }
 
 EntityIndex Entities::make(Entity::Kind kind, uint32_t name,
@@ -491,7 +440,7 @@ void SemanticAnalysis::share_from(const SemanticAnalysis &base)
     member_initializer_failed = base.member_initializer_failed;
     source_location_at = base.source_location_at;
     expression_nodes.clone_from(base.expression_nodes);
-    expression_node_slots.clone_from(base.expression_node_slots);
+    expression_node_index.clone_from(base.expression_node_index);
     invalid_specialization_called = base.invalid_specialization_called;
     deferred_noexcept = base.deferred_noexcept;
     forming_guide_type = base.forming_guide_type;
@@ -527,7 +476,6 @@ void SemanticAnalysis::share_from(const SemanticAnalysis &base)
     defining_members_first = base.defining_members_first;
     defining_members_end = base.defining_members_end;
     member_name_pairs.clone_from(base.member_name_pairs);
-    member_name_pairs_used = base.member_name_pairs_used;
     member_name_asks.clone_from(base.member_name_asks);
     trailing_class_alignment = base.trailing_class_alignment;
     trailing_class_flags = base.trailing_class_flags;
@@ -631,13 +579,12 @@ void SemanticAnalysis::share_from(const SemanticAnalysis &base)
     property_put_left = base.property_put_left;
     property_put_whole = base.property_put_whole;
     template_parameter_forms.clone_from(base.template_parameter_forms);
-    template_parameter_forms_used = base.template_parameter_forms_used;
     dependent_values.clone_from(base.dependent_values);
     dependent_values_by_structure.clone_from(
         base.dependent_values_by_structure);
     argument_scopes.clone_from(base.argument_scopes);
     argument_scope_keys.clone_from(base.argument_scope_keys);
-    argument_scope_slots.clone_from(base.argument_scope_slots);
+    argument_scope_index.clone_from(base.argument_scope_index);
     explicitly_specialized_enumerations.clone_from(
         base.explicitly_specialized_enumerations);
     deferred_member_enums.clone_from(base.deferred_member_enums);

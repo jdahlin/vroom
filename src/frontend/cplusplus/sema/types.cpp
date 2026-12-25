@@ -20,9 +20,6 @@ namespace cplusplus
 Types::Types()
 {
     records.append(Type());
-    slots.resize(64);
-    for (TypeIndex &slot : slots)
-        slot = 0;
 }
 
 uint32_t Types::hash(const Type &t,
@@ -73,52 +70,25 @@ bool Types::same(const Type &a, CheckedSpan<const QualifiedType> a_parameters,
     return true;
 }
 
-void Types::grow()
-{
-    size_t size = slots.size() * 2;
-    slots.resize(size);
-    for (TypeIndex &slot : slots)
-        slot = 0;
-    uint32_t first = 1;
-    if (inherited_types)
-        first = inherited_types;
-    for (uint32_t n = first; n < records.size(); n++) {
-        TypeIndex t{n};
-        size_t i = hash(records[t], parameters(t)) & (size - 1);
-        while (slots[i])
-            i = (i + 1) & (size - 1);
-        slots[i] = t;
-    }
-}
-
 TypeIndex Types::intern(const Type &t,
                         CheckedSpan<const QualifiedType> parameters)
 {
-    size_t mask = slots.size() - 1;
     uint32_t hashed = hash(t, parameters);
-    size_t i = hashed & mask;
-    while (slots[i]) {
-        if (same(t, parameters, slots[i]))
-            return slots[i];
-        i = (i + 1) & mask;
-    }
-    if (inherited) {
-        const OwnedArray<TypeIndex> &base = inherited.value();
-        size_t base_mask = base.size() - 1;
-        for (size_t k = hashed & base_mask; base[k]; k = (k + 1) & base_mask)
-            if (same(t, parameters, base[k]))
-                return base[k];
-    }
+    auto same_type = [&](uint32_t i) {
+        return same(t, parameters, TypeIndex{i});
+    };
+    uint32_t found = slots.find(hashed, same_type);
+    if (found == common::no_index && inherited)
+        found = inherited.value().find(hashed, same_type);
+    if (found != common::no_index)
+        return TypeIndex{found};
     Type added = t;
     added.first_parameter = parameter_lists.size();
     for (const auto &parameter : parameters)
         parameter_lists.append(parameter);
     TypeIndex index = TypeIndex{records.size()};
     records.append(added);
-    slots[i] = index;
-    /* at most half full */
-    if ((records.size() - inherited_types) * 2 > slots.size())
-        grow();
+    slots.insert(hashed, index.index());
     return index;
 }
 

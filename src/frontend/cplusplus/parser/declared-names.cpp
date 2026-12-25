@@ -37,7 +37,11 @@ size_t DeclaredNames::latest_named(const Scope &s, uint32_t name) const
     size_t count = s.declarations.size();
     if (count <= searched_linearly)
         return named_before(s, name, count + 1);
-    return names_of(s).of(name).latest;
+    const ByName &names = names_of(s);
+    auto at = names.latest.find(name);
+    if (at == names.latest.end())
+        return 0;
+    return at->second;
 }
 
 size_t DeclaredNames::named_before(const Scope &s, uint32_t name,
@@ -142,43 +146,12 @@ DeclaredNames::find_uncached(ScopeIndex in, uint32_t name, unsigned depth,
     return none_value;
 }
 
-/* the name's slot, made (latest 0) if there is none; no slot is removed, and
-   an empty one has name
-   UINT32_MAX */
-DeclaredNames::ByName::Slot &DeclaredNames::ByName::of(uint32_t name)
-{
-    if (2 * (used + 1) > slots.size()) {
-        OwnedArray<Slot> old;
-        for (const Slot &x : slots)
-            old.append(x);
-        size_t grown = 64;
-        if (!slots.empty())
-            grown = 2 * slots.size();
-        slots.resize(grown);
-        for (Slot &x : slots)
-            x = {.name = UINT32_MAX, .latest = 0};
-        used = 0;
-        for (const Slot &x : old)
-            if (x.name != UINT32_MAX)
-                of(x.name).latest = x.latest;
-    }
-    size_t mask = slots.size() - 1;
-    size_t i = (name * 0x9E3779B1u) & mask;
-    while (slots[i].name != name && slots[i].name != UINT32_MAX)
-        i = (i + 1) & mask;
-    if (slots[i].name == UINT32_MAX) {
-        slots[i].name = name;
-        used++;
-    }
-    return slots[i];
-}
-
 void DeclaredNames::ByName::index(const OwnedArray<Declaration> &declarations)
 {
     for (size_t k = previous.size(); k < declarations.size(); k++) {
-        Slot &at = of(declarations[k].name);
-        previous.append(at.latest);
-        at.latest = static_cast<uint32_t>(k + 1);
+        uint32_t &last = latest[declarations[k].name];
+        previous.append(last);
+        last = static_cast<uint32_t>(k + 1);
     }
 }
 
@@ -542,7 +515,7 @@ void DeclaredNames::rollback(Mark m)
             if (s.by_name) {
                 ByName &names = name_indexes[s.by_name - 1];
                 if (names.previous.size() > last) {
-                    names.of(s.declarations[last].name).latest =
+                    names.latest[s.declarations[last].name] =
                         names.previous[last];
                     names.previous.resize(last);
                 }

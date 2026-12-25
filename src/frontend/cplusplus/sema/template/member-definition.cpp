@@ -627,40 +627,6 @@ bool SemanticAnalysis::member_class_function_unjudged(
  * for each specialization of the class there is or will be
  * (define_template_member).
  */
-/* the set of member_name_pairs: whether key is in it (inserted when asked) */
-bool SemanticAnalysis::member_name_pair(uint64_t key, bool insert)
-{
-    OwnedArray<uint64_t> &set = member_name_pairs;
-    if (insert && 2 * (member_name_pairs_used + 1) > set.size()) {
-        OwnedArray<uint64_t> old;
-        for (uint64_t k : set)
-            if (k)
-                old.append(k);
-        size_t grown = 1024;
-        if (!set.empty())
-            grown = 2 * set.size();
-        set.resize(grown);
-        for (uint64_t &k : set)
-            k = 0;
-        member_name_pairs_used = 0;
-        for (uint64_t k : old)
-            member_name_pair(k, true);
-    }
-    if (set.empty())
-        return false;
-    size_t mask = set.size() - 1;
-    size_t i = static_cast<size_t>((key * 0x9E3779B97F4A7C15u) >> 20) & mask;
-    while (set[i] && set[i] != key)
-        i = (i + 1) & mask;
-    if (set[i])
-        return true;
-    if (insert) {
-        set[i] = key;
-        member_name_pairs_used++;
-    }
-    return false;
-}
-
 static bool token_is_ellipsis(const Token &t)
 {
     return t.kind == TokenKind::OperatorOrPunctuator &&
@@ -687,9 +653,9 @@ bool SemanticAnalysis::member_writes_name(SyntaxElement member, uint32_t name)
         member_name_asks[at]++;
         for (TokenIndex t = member.first_token(); t < member.end_token(); t++)
             if (tokens[t].kind == TokenKind::Identifier)
-                member_name_pair(node << 32 | tokens.identifier(t), true);
+                member_name_pairs.insert(node << 32 | tokens.identifier(t));
     }
-    return member_name_pair(node << 32 | name, false);
+    return member_name_pairs.contains(node << 32 | name);
 }
 
 AnalysisResult SemanticAnalysis::member_definition_of_template(

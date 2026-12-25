@@ -33,6 +33,7 @@
 #define VCC_CODEGEN_VIR_BUILDER_H
 #include <algorithm>
 #include "common/attributes.h"
+#include "common/hash-table.h"
 #include "common/scratch.h"
 #include "common/vector.h"
 #include "vir/vir.h"
@@ -41,11 +42,6 @@
 #include "common/span.h"
 namespace codegen
 {
-
-struct VirbuildVariableEntry {
-    uint64_t key;
-    uint32_t value, generation;
-}; /* (block, variable) -> current definition */
 
 struct VirbuildSlot {
     int64_t off; /* the walker's frame offset */
@@ -91,12 +87,10 @@ struct VirbuildContext {
        debug_locals_in_memory completes */
     uint32_t *debug_memory_records;
     uint32_t debug_memory_record_count, debug_memory_record_capacity;
-    VirbuildVariableEntry *variable_entries;
-    uint32_t variable_entry_count, variable_entry_capacity, variable_generation,
-        variable_entry_allocated; /* an entry of another gen is empty (no clearing per function);
-						 * hcap: the part in use, small again at each function */
-    uint32_t *local_hash, local_hash_capacity,
-        local_hash_allocated; /* (symbol, inlining instance) -> local + 1 */
+    /* (virbuild_variable_key) -> current definition */
+    common::HashMap<uint64_t, uint32_t> variable_definitions;
+    common::ClearableHashIndex
+        location_index; /* of locations, by (symbol, inlining instance) */
     uint32_t *labels;
     uint32_t label_capacity, label_high; /* walker label -> block */
     VirbuildSlot *slots;
@@ -205,8 +199,6 @@ inline constexpr uint16_t VIRBUILD_BLOCK_WRITES = 1,
             (cap) = (uint32_t)nc_;                                             \
         }                                                                      \
     } while (0)
-
-inline constexpr auto VIRBUILD_VARIABLE_TABLE_INITIAL = 1024;
 
 /*
  * An asm statement's operands in VIR (SPEC-vir.md 8.6; arm64): each output's
@@ -342,9 +334,9 @@ VPRIV void virbuild_branch_if(
     bool nz); /* to the walker's label lbl if c (an i32 or i64) is nonzero */
 
 /* variables.cpp */
-VPRIV void virbuild_variable_table_clear(VirbuildContext *context);
-VPRIV uint32_t *virbuild_variable_slot(CodegenContext *e, uint32_t b,
-                                       uint32_t var, bool add);
+/* the current definition of var in block b, null: none (until the next is written) */
+VPRIV uint32_t *virbuild_variable_find(CodegenContext *e, uint32_t b,
+                                       uint32_t var);
 struct VirbuildLowering;
 VPRIV void debug_locals_in_memory(CodegenContext *e);
 /* the builder's slots by the walker's offset, for the named locals (noted at an offset): sorted

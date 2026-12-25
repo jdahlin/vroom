@@ -259,39 +259,6 @@ void SemanticAnalysis::bind_template_argument(sema::Scope scope,
     entity_table.bind(scope, name, made.value());
 }
 
-size_t SemanticAnalysis::argument_scope_slot(uint32_t hash, uint32_t first_word,
-                                             uint32_t words) const
-{
-    size_t mask = argument_scope_slots.size() - 1;
-    size_t i = hash & mask;
-    for (; argument_scope_slots[i]; i = (i + 1) & mask) {
-        const ArgumentScopeRecord &r =
-            argument_scopes[argument_scope_slots[i] - 1];
-        if (r.hash == hash && r.words == words &&
-            memcmp(argument_scope_keys.data() + r.first_word,
-                   argument_scope_keys.data() + first_word,
-                   words * sizeof(uint64_t)) == 0)
-            break;
-    }
-    return i;
-}
-
-void SemanticAnalysis::grow_argument_scopes()
-{
-    size_t size = 64;
-    if (!argument_scope_slots.empty())
-        size = argument_scope_slots.size() * 2;
-    argument_scope_slots.resize(size);
-    for (uint32_t &slot : argument_scope_slots)
-        slot = 0;
-    for (uint32_t n = 0; n < argument_scopes.size(); n++) {
-        size_t i = argument_scopes[n].hash & (size - 1);
-        while (argument_scope_slots[i])
-            i = (i + 1) & (size - 1);
-        argument_scope_slots[i] = n + 1;
-    }
-}
-
 sema::Scope SemanticAnalysis::argument_scope(
     uint32_t first, uint32_t count, const TemplateArgument *arguments,
     Optional<sema::Declared> outer_declared,
@@ -324,12 +291,16 @@ sema::Scope SemanticAnalysis::argument_scope(
         object_bytes(argument_scope_keys.data() + first_word),
         words * sizeof(uint64_t));
     if (shared) {
-        if (argument_scopes.size() * 2 >= argument_scope_slots.size())
-            grow_argument_scopes();
-        if (uint32_t found = argument_scope_slots[argument_scope_slot(
-                hash, first_word, words)]) {
+        uint32_t found = argument_scope_index.find(hash, [&](uint32_t i) {
+            const ArgumentScopeRecord &r = argument_scopes[i];
+            return r.words == words &&
+                   memcmp(argument_scope_keys.data() + r.first_word,
+                          argument_scope_keys.data() + first_word,
+                          words * sizeof(uint64_t)) == 0;
+        });
+        if (found != common::no_index) {
             argument_scope_keys.resize(first_word);
-            return argument_scopes[found - 1].scope.value();
+            return argument_scopes[found].scope.value();
         }
     }
     const sema::ScopeDeclaration scope =
@@ -345,13 +316,9 @@ sema::Scope SemanticAnalysis::argument_scope(
         bind_template_argument(scope, parameter.value(), arguments[i]);
     }
     if (shared) {
-        /* (found again: binding the arguments may have grown the table) */
-        size_t slot = argument_scope_slot(hash, first_word, words);
-        argument_scopes.append({.first_word = first_word,
-                                .words = words,
-                                .hash = hash,
-                                .scope = scope});
-        argument_scope_slots[slot] = argument_scopes.size();
+        argument_scope_index.insert(hash, argument_scopes.size());
+        argument_scopes.append(
+            {.first_word = first_word, .words = words, .scope = scope});
     } else {
         argument_scope_keys.resize(first_word);
     }

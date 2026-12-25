@@ -415,47 +415,21 @@ SemanticAnalysis::dependent_entity_in(SyntaxElement e)
 uint32_t SemanticAnalysis::expression_node_make(uint32_t tag, uint64_t word,
                                                 uint32_t a, uint32_t b)
 {
-    if (expression_nodes.empty()) {
+    if (expression_nodes.empty()) /* (index 0 is none) */
         expression_nodes.append(
             StructureNode{.word = 0, .tag = 0, .a = 0, .b = 0});
-        expression_node_slots.resize(64);
-        for (size_t i = 0; i < 64; i++)
-            expression_node_slots[i] = 0;
-    }
     uint64_t h = (word ^ static_cast<uint64_t>(tag) << 59 ^
                   static_cast<uint64_t>(a) << 29 ^ static_cast<uint64_t>(b)) *
                  0x9e3779b97f4a7c15ull;
-    size_t mask = expression_node_slots.size() - 1;
-    size_t i = (h >> 32) & mask;
-    for (;; i = (i + 1) & mask) {
-        uint32_t k = expression_node_slots[i];
-        if (!k)
-            break;
-        const StructureNode &n = expression_nodes[k];
-        if (n.tag == tag && n.word == word && n.a == a && n.b == b)
-            return k;
-    }
-    auto made = expression_nodes.size();
-    expression_nodes.append(
-        StructureNode{.word = word, .tag = tag, .a = a, .b = b});
-    expression_node_slots[i] = made;
-    if (expression_nodes.size() * 2 > expression_node_slots.size()) {
-        size_t grown = expression_node_slots.size() * 2;
-        expression_node_slots.resize(grown);
-        for (size_t j = 0; j < grown; j++)
-            expression_node_slots[j] = 0;
-        for (uint32_t k = 1; k < expression_nodes.size(); k++) {
+    auto [made, added] = expression_node_index.try_emplace(
+        static_cast<uint32_t>(h >> 32), expression_nodes.size(),
+        [&](uint32_t k) {
             const StructureNode &n = expression_nodes[k];
-            uint64_t g = (n.word ^ static_cast<uint64_t>(n.tag) << 59 ^
-                          static_cast<uint64_t>(n.a) << 29 ^
-                          static_cast<uint64_t>(n.b)) *
-                         0x9e3779b97f4a7c15ull;
-            size_t j = (g >> 32) & (grown - 1);
-            while (expression_node_slots[j])
-                j = (j + 1) & (grown - 1);
-            expression_node_slots[j] = k;
-        }
-    }
+            return n.tag == tag && n.word == word && n.a == a && n.b == b;
+        });
+    if (added)
+        expression_nodes.append(
+            StructureNode{.word = word, .tag = tag, .a = a, .b = b});
     return made;
 }
 

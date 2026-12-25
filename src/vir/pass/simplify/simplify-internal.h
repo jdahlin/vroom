@@ -74,22 +74,17 @@ struct State {
     uint8_t *
         reordered; /* per block: its list changed order or gained instructions */
 
-    uint32_t *
-        value_table; /* pure instructions and loads of the dominators, by content: an
-                              entry's index + 1 (0: empty) */
-    uint32_t value_table_mask;
+    /* pure instructions and loads of the dominators, by content: the entries */
+    common::ClearableHashIndex *value_table;
     ValueEntry *value_entries; /* the entries, in the order they were added */
-    uint32_t value_entry_count,
-        value_pending_slot, /* a missed lookup's slot, until added */
-        value_hit_slot;     /* a found lookup's slot */
+    uint32_t value_entry_count, value_hash, /* the last lookup's */
+        value_hit_entry;                    /* ... and the entry it found */
     uint32_t
         block_entry_first; /* the first entry the block being numbered added */
     uint32_t *table_log,
-        table_log_count; /* the entries added, in order, each a slot and the entry it hid
+        table_log_count; /* the entries added, in order, each its hash and, plus one, the entry it hid
                             (undone leaving a block) */
-    uint32_t *constant_table, constant_table_mask,
-        constant_entry_count; /* constants by content:
-                                                                               value + 1 */
+    common::ClearableHashIndex *constant_table; /* constants by content */
     uint32_t *new_constants,
         new_constant_count; /* the constants the pass made */
 
@@ -139,21 +134,20 @@ struct State {
     {
         if (t != &value_entries[value_entry_count])
             VBUG("value_add: not the entry of the last miss");
-        value_table[value_pending_slot] = ++value_entry_count;
-        table_log[table_log_count++] = value_pending_slot;
+        value_table->insert(value_hash, value_entry_count++);
+        table_log[table_log_count++] = value_hash;
         table_log[table_log_count++] = 0;
     }
     /* a new entry for the key the last lookup found, in front of the found one (an outer
        block's) until this block is left: its copy, for the caller to change */
     ValueEntry *value_shadow()
     {
-        uint32_t k = value_table[value_hit_slot];
         ValueEntry *t = &value_entries[value_entry_count];
 
-        *t = value_entries[k - 1];
-        value_table[value_hit_slot] = ++value_entry_count;
-        table_log[table_log_count++] = value_hit_slot;
-        table_log[table_log_count++] = k;
+        *t = value_entries[value_hit_entry];
+        value_table->replace(value_hash, value_hit_entry, value_entry_count++);
+        table_log[table_log_count++] = value_hash;
+        table_log[table_log_count++] = value_hit_entry + 1;
         return t;
     }
 };

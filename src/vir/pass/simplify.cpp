@@ -38,8 +38,9 @@ namespace
 
 struct Arrays {
     uint32_t *block_of, *forward, *next, *inserted_before, *use_counts,
-        *pointer_copies, *positions, *writers, *stack, *table_log, *value_table,
-        *constant_table, *new_constants, *path_marks, *path_queue;
+        *pointer_copies, *positions, *writers, *stack, *table_log,
+        *new_constants, *path_marks, *path_queue;
+    common::ClearableHashIndex value_table, constant_table;
     ValueEntry *value_entries;
     vir::Insn *original; /* the instructions as they came */
     uint32_t *first, *end_generations, *end_slot_generations,
@@ -78,8 +79,6 @@ void arrays_init()
     a->writers = reserve<uint32_t>(values);
     a->stack = reserve<uint32_t>(values + 2 * blocks);
     a->table_log = reserve<uint32_t>(6 * values + 2);
-    a->value_table = reserve<uint32_t>(8 * values);
-    a->constant_table = reserve<uint32_t>(4 * values);
     a->new_constants = reserve<uint32_t>(values);
     a->value_entries = reserve<ValueEntry>(3 * values + 1);
     a->original = reserve<vir::Insn>(values);
@@ -104,21 +103,11 @@ void arrays_init()
     a->ready = true;
 }
 
-/* the smallest power of two at least n (n <= 2^31) */
-uint32_t power_of_two_at_least(uint64_t n)
-{
-    uint32_t p = 16;
-
-    while (p < n)
-        p *= 2;
-    return p;
-}
-
 /* the state over f: blocks, lists, tables; every value its own */
 void state_init(State *state, vir::Function *f, const vir::PassContext *ctx)
 {
     Arrays *a = &simplify_arrays;
-    uint32_t n = f->insn_count, numbered = 0;
+    uint32_t n = f->insn_count;
 
     *state = {};
     state->f = f;
@@ -182,19 +171,12 @@ void state_init(State *state, vir::Function *f, const vir::PassContext *ctx)
             else
                 state->first[b] = v;
             previous = v;
-            numbered++;
         }
     }
-    state->value_table_mask =
-        power_of_two_at_least(4 * uint64_t{numbered} + 2) - 1;
-    state->value_table = a->value_table;
-    memset(state->value_table, 0, (state->value_table_mask + uint64_t{1}) * 4);
-    /* every constant of f, and room for as many again of the pass's own */
-    state->constant_table_mask =
-        power_of_two_at_least(2 * (uint64_t{n} + 64)) - 1;
-    state->constant_table = a->constant_table;
-    memset(state->constant_table, 0,
-           (state->constant_table_mask + uint64_t{1}) * 4);
+    state->value_table = &a->value_table;
+    state->value_table->clear();
+    state->constant_table = &a->constant_table;
+    state->constant_table->clear();
     for (uint32_t v = 1; v < f->constant_count; v++)
         constant_seed(state, v);
     memcpy(a->original, f->insns, n * sizeof(vir::Insn));
@@ -269,9 +251,13 @@ void dominator_tree_walk(State *state)
         if (phase) { /* leaving b: its entries go */
             while (state->table_log_count > phase - 1) {
                 state->table_log_count -= 2;
-                state->value_table[state->table_log[state->table_log_count]] =
-                    state->table_log[state->table_log_count + 1];
-                state->value_entry_count--;
+                uint32_t hash = state->table_log[state->table_log_count],
+                         hidden = state->table_log[state->table_log_count + 1],
+                         entry = --state->value_entry_count;
+                if (hidden)
+                    state->value_table->replace(hash, entry, hidden - 1);
+                else
+                    state->value_table->erase(hash, entry);
             }
             continue;
         }

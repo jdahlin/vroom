@@ -20,6 +20,7 @@
 #include "common/attributes.h"
 #include "common/bytes.h"
 #include "common/constant-arithmetic.h"
+#include "frontend/cplusplus/hash-table.h"
 #include "frontend/cplusplus/parse.h"
 #include "frontend/cplusplus/syntax.h"
 #include "frontend/cplusplus/builtin-registry.h"
@@ -378,11 +379,7 @@ class Types
         /* the base's table is read where it is; this one takes the unit's
            own types */
         inherited = base.slots;
-        inherited_types = records.size();
-        slots.clear();
-        slots.resize(64);
-        for (TypeIndex &slot : slots)
-            slot = TypeIndex{};
+        slots.release();
     }
 
   private:
@@ -393,15 +390,12 @@ class Types
                   CheckedSpan<const QualifiedType> parameters) const;
     bool same(const Type &a, CheckedSpan<const QualifiedType> a_parameters,
               TypeIndex b) const;
-    void grow();
 
     StableArray<Type, TypeIndex> records;
     StableArray<QualifiedType> parameter_lists;
-    /* open addressing: a type's index, 0 for an empty slot */
-    OwnedArray<TypeIndex> slots;
-    /* a prefix's table, never written, and the number of its types */
-    Optional<const OwnedArray<TypeIndex> &> inherited;
-    uint32_t inherited_types = 0;
+    HashIndex slots; /* the records by content */
+    /* a prefix's table, never written */
+    Optional<const HashIndex &> inherited;
 };
 
 /* ---- entities ----------------------------------------------------------- */
@@ -1705,12 +1699,8 @@ class Entities
         declarations.share_base(base.declarations);
         /* the base's bindings are read where they are (a unit's bind of the
            same name in the same scope is found before them) */
-        inherited = base.slots;
-        slots.clear();
-        slots.resize(64);
-        for (Binding &slot : slots)
-            slot = Binding();
-        used = 0;
+        inherited = base.bindings;
+        bindings.release();
         scopes_by_name.clone_from(base.scopes_by_name);
         c_linkage.clone_from(base.c_linkage);
         explicit_definitions = base.explicit_definitions;
@@ -1770,19 +1760,25 @@ class Entities
     StableArray<EntityDetails> detail_records;
     StableArray<Entity, EntityIndex> records;
     StableArray<EntityDeclaration> declarations;
-    /* the names bound in scopes: open addressing over (scope, name); an
-       empty slot has entity 0 */
     struct Binding {
-        EntityIndex scope = 0;
-        uint32_t name = 0;
         EntityIndex entity = 0;
         bool by_using_declaration = false;
         Access using_access = Access::Public;
     };
-    OwnedArray<Binding> slots;
-    size_t used = 0;
+    struct BoundName {
+        EntityIndex scope;
+        uint32_t name;
+        friend bool operator==(const BoundName &, const BoundName &) = default;
+        uint64_t hashed() const
+        {
+            return common::pair_key(scope.index(), name);
+        }
+    };
+    /* the names bound in scopes */
+    using Bindings = HashMap<BoundName, Binding>;
+    Bindings bindings;
     /* a prefix's table, never written */
-    Optional<const OwnedArray<Binding> &> inherited;
+    Optional<const Bindings &> inherited;
     /* some entity was explicitly instantiated by a definition */
     bool explicit_definitions = false;
     /* what the name is bound to in the scope, none if nothing */
@@ -7234,7 +7230,7 @@ class SemanticAnalysis
         uint32_t tag, a, b;
     };
     OwnedArray<StructureNode> expression_nodes;
-    OwnedArray<uint32_t> expression_node_slots;
+    HashIndex expression_node_index;
     uint32_t expression_node_make(uint32_t tag, uint64_t word, uint32_t a,
                                   uint32_t b);
     uint32_t expression_structure(SyntaxElement e);
@@ -9281,24 +9277,19 @@ class SemanticAnalysis
     bool noexcept_names_later_member(SyntaxRef n);
     /* whether an identifier token of member is name.  A member asked about
        often has its identifiers kept as (node + 1) << 32 | name pairs
-       (name UINT32_MAX: the member is indexed), open addressing; how often
+       (name UINT32_MAX: the member is indexed); how often
        each member was asked, by node */
     bool member_writes_name(SyntaxElement member, uint32_t name);
-    OwnedArray<uint64_t> member_name_pairs;
-    size_t member_name_pairs_used = 0;
+    HashSet<uint64_t> member_name_pairs;
     OwnedArray<uint8_t> member_name_asks;
-    bool member_name_pair(uint64_t key, bool insert);
     /* noexcept_names_later_member's count, per name, of the identifiers of
        defining_members_first..end that are no use (names_template_or_scope)
        there: made once per region */
     struct MemberNameCounts {
         TokenIndex first, end;
-        OwnedArray<uint32_t> names;
-        OwnedArray<uint32_t> counts;
-        uint32_t used = 0;
+        HashMap<uint32_t, uint32_t> counts;
     };
     MemberNameCounts member_name_counts;
-    uint32_t &member_name_count(uint32_t name);
     uint32_t member_names_declaring(uint32_t name);
     bool names_template_or_scope(TokenIndex t) const;
     /* [ext:gnu_attributes] the alignment aligned attributes after a
@@ -10663,14 +10654,12 @@ class SemanticAnalysis
     bool template_parameter_form_of(SyntaxRef parameter,
                                     TemplateParameterParts &out) const;
     /* template_parameter_form's answers by node (the syntax tree does not
-       change under a node): open addressing, node index plus one, 0 empty */
+       change under a node) */
     struct TemplateParameterForm {
-        uint32_t node = 0;
         bool well_formed = false;
         TemplateParameterParts parts;
     };
-    mutable OwnedArray<TemplateParameterForm> template_parameter_forms;
-    mutable uint32_t template_parameter_forms_used = 0;
+    mutable HashMap<uint32_t, TemplateParameterForm> template_parameter_forms;
     uint32_t parameter_position_named(TokenIndex at, uint32_t first,
                                       uint32_t count) const;
     bool same_dependent_parameter_type(SyntaxRef a, SyntaxRef b, uint32_t first,
@@ -10824,19 +10813,12 @@ class SemanticAnalysis
                    CheckedSpan<const Optional<sema::Declared>> forwarded = {});
     struct ArgumentScopeRecord {
         /* its key: argument_scope_keys[first_word .. first_word + words) */
-        uint32_t first_word = 0, words = 0, hash = 0;
+        uint32_t first_word = 0, words = 0;
         Optional<sema::Scope> scope;
     };
     OwnedArray<ArgumentScopeRecord> argument_scopes;
     OwnedArray<uint64_t> argument_scope_keys;
-    /* open addressing, at most half full: a record's index plus one, 0 an
-       empty slot.  It grows with the records, so that a small translation
-       unit does not set up a large table */
-    OwnedArray<uint32_t> argument_scope_slots;
-    /* the slot of the key, or the empty one it goes to */
-    size_t argument_scope_slot(uint32_t hash, uint32_t first_word,
-                               uint32_t words) const;
-    void grow_argument_scopes();
+    HashIndex argument_scope_index; /* of argument_scopes, by key */
     bool
     explicitly_specialized_class(Optional<sema::Declared> c_declared) const;
     bool renames_parameters(const FunctionTemplate &f, uint32_t first) const;

@@ -22,14 +22,13 @@
  *                     without a lock
  *   OwnedTable<T>     a T that gives its memory back at the end of its scope
  *
- * A string is a key as a StringKey, which keeps its hash, or through StringIndex
- * (string-index.h) when the entries have the names.
+ * A string is a key as a StringKey, which keeps its hash; the bytes stay where
+ * they are.
  *
  * What differs from the standard library's: the entries are in one array, open
  * addressing with linear probing, doubled at 3/4 full, so inserting moves them
  * (an iterator or a reference lives until the next insertion); keys and values
- * are trivially copyable; nothing is erased; an allocation that fails ends the
- * job (fail.h).  The iteration order depends on the hashes: nothing the user
+ * are trivially copyable; an allocation that fails ends the job (fail.h).  The iteration order depends on the hashes: nothing the user
  * sees may depend on it.
  *
  * A zero table is empty and ready, so one may be in a structure that is
@@ -119,13 +118,13 @@ inline StringKey string_key(const char *text, uint32_t length)
  * hash (`hashed()`).  A slot is taken when its generation is the table's, so
  * a new generation empties the table; a Slot without one ignores it.
  */
-template <typename Slot, typename Allocator> class ProbeTable : Allocator
+template <typename Slot, typename Allocator> class ProbeTable
 {
     static_assert(std::is_trivially_copyable_v<Slot>);
 
   public:
     ProbeTable() = default;
-    explicit ProbeTable(Allocator from) : Allocator(from)
+    explicit ProbeTable(Allocator from) : memory(from)
     {
     }
     uint32_t size() const
@@ -169,9 +168,30 @@ template <typename Slot, typename Allocator> class ProbeTable : Allocator
     }
     void release()
     {
-        Allocator::release(slots);
+        memory.release(slots);
         slots = nullptr;
         slot_count = allocated = used = generation = 0;
+    }
+    /* the entries of `other`, a copy, in place of its own */
+    void clone_from(const ProbeTable &other)
+    {
+        release();
+        if (other.empty())
+            return;
+        size_t bytes = size_t{other.slot_count} * sizeof(Slot);
+        slots = static_cast<Slot *>(memory.allocate_zeroed(bytes));
+        memcpy(static_cast<void *>(slots), other.slots, bytes);
+        slot_count = allocated = other.slot_count;
+        used = other.used;
+        generation = other.generation;
+    }
+    /* the slots' memory was moved with what holds it (a snapshot's heap):
+       `moved` gives the new address of the old; the next slots come from
+       `from` */
+    template <typename Moved> void relocate(Moved moved, Allocator from)
+    {
+        memory = from;
+        slots = moved(slots);
     }
 
   protected:
@@ -202,6 +222,25 @@ template <typename Slot, typename Allocator> class ProbeTable : Allocator
         return probe(hash, [](const Slot &) { return false; });
     }
 
+    /* a taken slot freed: the entries after it that a search would then miss
+       move up */
+    void remove(Slot *slot)
+    {
+        uint32_t mask = slot_count - 1;
+        auto hole = static_cast<uint32_t>(slot - slots);
+        for (uint32_t at = (hole + 1) & mask; slots[at].taken(generation);
+             at = (at + 1) & mask) {
+            uint32_t home = slots[at].hashed() & mask;
+            if (((at - home) & mask) >= ((at - hole) & mask)) {
+                slots[hole] = slots[at];
+                hole = at;
+            }
+        }
+        slots[hole].vacate();
+        used--;
+    }
+
+    [[no_unique_address]] Allocator memory{};
     Slot *slots = nullptr;
     uint32_t slot_count = 0; /* a power of two, or 0 */
     uint32_t allocated = 0;  /* at least slot_count */
@@ -235,7 +274,7 @@ template <typename Slot, typename Allocator> class ProbeTable : Allocator
         Slot *old = slots;
         uint32_t old_count = slot_count, old_generation = generation;
 
-        slots = static_cast<Slot *>(Allocator::allocate_zeroed(
+        slots = static_cast<Slot *>(memory.allocate_zeroed(
             static_cast<size_t>(wanted) * sizeof(Slot)));
         slot_count = allocated = static_cast<uint32_t>(wanted);
         generation = 1;
@@ -248,7 +287,7 @@ template <typename Slot, typename Allocator> class ProbeTable : Allocator
             slot->take(generation);
         }
         if (old)
-            Allocator::release(old);
+            memory.release(old);
     }
     /* the entries over the first `wanted` slots of the memory there is: each
        goes where the new generation has a free slot, and one of the old that it
@@ -304,6 +343,10 @@ template <typename Key, typename Value, typename Hasher> struct MapSlot {
     {
         generation = current;
     }
+    void vacate()
+    {
+        generation = 0;
+    }
     uint32_t hashed() const
     {
         return Hasher()(first);
@@ -321,6 +364,10 @@ template <typename Key, typename Hasher> struct SetSlot {
     void take(uint32_t current)
     {
         generation = current;
+    }
+    void vacate()
+    {
+        generation = 0;
     }
     uint32_t hashed() const
     {
@@ -410,6 +457,15 @@ class KeyedTable : public ProbeTable<Slot, Allocator>
     bool contains(const Key &key) const
     {
         return slot_of(key);
+    }
+    /* the entries erased: 1 or 0 */
+    uint32_t erase(const Key &key)
+    {
+        Slot *slot = slot_of(key);
+        if (!slot)
+            return 0;
+        this->remove(slot);
+        return 1;
     }
 
   protected:
@@ -522,6 +578,10 @@ struct IndexSlot {
     void take(uint32_t)
     {
     }
+    void vacate()
+    {
+        next = 0;
+    }
     uint32_t hashed() const
     {
         return hash;
@@ -550,6 +610,10 @@ struct ClearableIndexSlot {
     void take(uint32_t current)
     {
         generation = current;
+    }
+    void vacate()
+    {
+        generation = 0;
     }
     uint32_t hashed() const
     {
@@ -597,7 +661,26 @@ class BasicHashIndex : public ProbeTable<Slot, Allocator>
         try_emplace(hash, index, [](uint32_t) { return false; });
     }
 
+    /* `now` in place of `index`, which has the hash */
+    void replace(uint32_t hash, uint32_t index, uint32_t now)
+    {
+        entry(hash, index)->set(hash, now, this->generation);
+    }
+    /* `index`, which has the hash, taken out */
+    void erase(uint32_t hash, uint32_t index)
+    {
+        this->remove(entry(hash, index));
+    }
+
   private:
+    Slot *entry(uint32_t hash, uint32_t index)
+    {
+        auto same = [index](uint32_t held) { return held == index; };
+        Slot *slot = this->lookup(hash, matching(hash, same));
+        if (!slot)
+            VBUG("an index that is not in its HashIndex");
+        return slot;
+    }
     template <typename Same> static auto matching(uint32_t hash, Same &same)
     {
         return [hash, &same](const Slot &slot) {

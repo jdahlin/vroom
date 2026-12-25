@@ -31,7 +31,7 @@ template <typename Map> static void map_test(uint32_t keys, int rounds)
 			uint32_t key = (uint32_t)(next() % limit), v = (uint32_t)next();
 			bool added;
 
-			switch (next() % 4) {
+			switch (next() % 5) {
 			case 0: {
 				auto [at, made] = map.try_emplace(key, v);
 				added = made;
@@ -47,6 +47,12 @@ template <typename Map> static void map_test(uint32_t keys, int rounds)
 				if (added) { CHECK(map[key] == 0); }
 				map[key] = v;
 				break;
+			case 3:
+				CHECK(map.erase(key) == (there[key] ? 1u : 0u));
+				n -= there[key];
+				there[key] = false;
+				CHECK(map.size() == n && !map.contains(key));
+				continue;
 			default:
 				CHECK(map.contains(key) == there[key]);
 				if (there[key]) CHECK(constant.find(key)->second == value[key]);
@@ -64,8 +70,14 @@ template <typename Map> static void map_test(uint32_t keys, int rounds)
 			met++;
 		}
 		CHECK(met == n);
+		common::OwnedTable<Map> copy;
+		copy[KEYS] = 1;
+		copy.clone_from(map);
+		CHECK(copy.size() == n);
 		for (uint32_t key = 0; key < limit; key++)
-			CHECK(map.contains(key) == there[key]);
+			CHECK(map.contains(key) == there[key] && copy.contains(key) == there[key]);
+		copy[KEYS] = 1;	/* its own memory */
+		CHECK(!map.contains(KEYS));
 		map.clear();
 		CHECK(map.empty() && !map.contains(0) && !(map.begin() != map.end()));
 	}
@@ -126,6 +138,59 @@ template <typename Index> static void index_test(void)
 	CHECK(index.find(5, [](uint32_t) { return false; }) == common::no_index);
 }
 
+/* scopes, each hiding what the one around it has and leaving it as it was; the hash is one of few */
+template <typename Index> static void scopes_test(void)
+{
+	static uint32_t record[KEYS], hidden[KEYS];
+	common::OwnedTable<Index> index;
+
+	for (int round = 0; round < 200; round++) {
+		uint32_t n = 0, expected[64];
+
+		for (uint32_t &e : expected) e = common::no_index;
+		for (int k = 0; k < 400; k++) {
+			uint32_t v = (uint32_t)(next() % 64), hash = v % 13 * 7;
+			auto same = [&](uint32_t i) { return record[i] == v; };
+
+			CHECK(index.find(hash, same) == expected[v]);
+			if (next() % 5 < 3) {
+				hidden[n] = expected[v];
+				record[n] = v;
+				if (hidden[n] == common::no_index) index.insert(hash, n);
+				else index.replace(hash, hidden[n], n);
+				expected[v] = n++;
+			} else if (n) {
+				uint32_t last = record[--n];
+				if (hidden[n] == common::no_index) index.erase(last % 13 * 7, n);
+				else index.replace(last % 13 * 7, n, hidden[n]);
+				expected[last] = hidden[n];
+			}
+		}
+		index.clear();
+	}
+}
+
+/* slots whose memory was copied elsewhere, as a snapshot's */
+static void relocate_test(void)
+{
+	common::HashIndex index{};
+	auto any = [](uint32_t) { return true; };
+
+	for (uint32_t i = 0; i < 100; i++) index.insert(i * 977, i);
+	void *old = nullptr;
+	index.relocate([&](auto *slots) {
+		old = slots;
+		size_t bytes = index.capacity() * sizeof *slots;
+		auto *moved = static_cast<decltype(slots)>(malloc(bytes));
+		memcpy(static_cast<void *>(moved), slots, bytes);
+		return moved;
+	}, {});
+	free(old);
+	for (uint32_t i = 100; i < 500; i++) index.insert(i * 977, i);
+	for (uint32_t i = 0; i < 500; i++) CHECK(index.find(i * 977, any) == i);
+	index.release();
+}
+
 constexpr const char *words[] = { "alpha", "beta", "gamma", "Delta" };
 constexpr common::FixedHashIndex<8, uint8_t> make_words()
 {
@@ -176,6 +241,9 @@ int main(void)
 	generations_test();
 	index_test<common::HashIndex>();
 	index_test<common::ClearableHashIndex>();
+	scopes_test<common::HashIndex>();
+	scopes_test<common::ClearableHashIndex>();
+	relocate_test();
 	atomic_test();
 
 	common::OwnedTable<common::HashSet<const char *>> set;

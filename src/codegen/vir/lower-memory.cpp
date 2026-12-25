@@ -1028,13 +1028,6 @@ VPRIV void virbuild_locals_begin(CodegenContext *e, uint32_t s)
     (void)e, (void)s;
 }
 
-static uint32_t virbuild_local_hash(uint32_t sym, uint32_t inst)
-{
-    return static_cast<uint32_t>((static_cast<uint64_t>(sym) << 32 | inst) *
-                                     0x9e3779b97f4a7c15ull >>
-                                 40);
-}
-
 /* every eligible scalar local is a variable, keyed by (symbol, inline copy) */
 /* the function being built calls __builtin_setjmp (CODEGEN_NODE_BUILTIN_SETJMP) */
 VPRIV bool virbuild_function_has_builtin_setjmp(CodegenContext *e)
@@ -1049,7 +1042,7 @@ VPRIV bool virbuild_local(CodegenContext *e, uint32_t s, CodegenLvalue *l)
     cc::Context *c = e->compile_context;
     cc::AstQualifiedType t = SymbolInfo::of(c, s, false).type;
     vir::Type ty{};
-    uint32_t inst = e->walk_state->instance, lj = 0;
+    uint32_t inst = e->walk_state->instance;
 
     /* -O0: every local and parameter stays in its frame slot, as clang's (a debugger finds
        it there, doc/PLAN-debuginfo.md) */
@@ -1074,56 +1067,21 @@ VPRIV bool virbuild_local(CodegenContext *e, uint32_t s, CodegenLvalue *l)
         ty = vir::Type::I32; /* (a half's bits, SPEC-vir.md 7.6) */
     else
         return false;
-    if ((context->location_count + 1) * 2 >
-        context
-            ->local_hash_capacity) { /* (a function with everything inlined has thousands) */
-        uint32_t nc = 0;
-        if (context->local_hash_capacity) {
-            nc = context->local_hash_capacity * 2;
-        } else {
-            nc = 256;
-        }
-
-        if (nc > context->local_hash_allocated) {
-            free(context->local_hash);
-            context->local_hash = static_cast<uint32_t *>(
-                malloc(nc * sizeof *context->local_hash));
-            if (!context->local_hash) {
-                context->local_hash_capacity = context->local_hash_allocated =
-                    0;
-                virbuild_fail(e, VIRBUILD_FAILURE(out_of_memory));
-            }
-            context->local_hash_allocated = nc;
-        }
-        memset(context->local_hash, 0, nc * sizeof *context->local_hash);
-        context->local_hash_capacity = nc;
-        for (uint32_t i = 0; i < context->location_count; i++) {
-            uint32_t j = virbuild_local_hash(context->locations[i].symbol,
-                                             context->locations[i].instance) &
-                         (nc - 1);
-
-            while (context->local_hash[j])
-                j = (j + 1) & (nc - 1);
-            context->local_hash[j] = i + 1;
-        }
-    }
-    lj = virbuild_local_hash(s, inst) & (context->local_hash_capacity - 1);
-    for (; context->local_hash[lj];
-         lj = (lj + 1) & (context->local_hash_capacity - 1)) {
-        uint32_t i = context->local_hash[lj] - 1;
-
-        if (context->locations[i].symbol == s &&
-            context->locations[i].instance == inst) {
-            *l = VCC_LITERAL(CodegenLvalue, .kind = CodegenLvalueVariable,
-                             .align = codegen_symbol_alignment(c, s),
-                             .reference = VIRBUILD_LOCAL_VARIABLE_FIRST + i);
-            return true;
-        }
+    uint32_t hash = common::hash_u64(common::pair_key(s, inst));
+    uint32_t known = context->location_index.find(hash, [&](uint32_t i) {
+        return context->locations[i].symbol == s &&
+               context->locations[i].instance == inst;
+    });
+    if (known != common::no_index) {
+        *l = VCC_LITERAL(CodegenLvalue, .kind = CodegenLvalueVariable,
+                         .align = codegen_symbol_alignment(c, s),
+                         .reference = VIRBUILD_LOCAL_VARIABLE_FIRST + known);
+        return true;
     }
     /* (past the limit a new local stays in its slot) */
     if (context->location_count >= codegen::virbuild_local_variable_max(e))
         return false;
-    context->local_hash[lj] = context->location_count + 1;
+    context->location_index.insert(hash, context->location_count);
     VIRBUILD_ARRAY_GROW(context->locations, context->location_count,
                         context->location_capacity, 1);
     VIRBUILD_ARRAY_GROW(context->variable_types, context->location_count,

@@ -1571,10 +1571,9 @@ uint32_t verify(vir::Function *f, const vir::Unit *u, common::Buffer *out,
         return v.error_count;
     }
     /* S2: the constant region */
-    vir::constant_table_reset(vir::context_get());
+    vir::context_get()->constants.clear();
     for (uint32_t i = 1; i < f->constant_count; i++) {
         const vir::Insn *c = &f->insns[i];
-        uint32_t slot = 0;
         const char *why = nullptr;
 
         if (!vir::opcode_is_constant(c->op)) {
@@ -1641,16 +1640,12 @@ uint32_t verify(vir::Function *f, const vir::Unit *u, common::Buffer *out,
             continue;
         }
         if (vir::constant_find(vir::context_get(), f, c->op, c->type, c->a,
-                               c->b, c->c, &slot)) {
+                               c->b, c->c)) {
             vir::verify_fail(&v, "S2", VIR_BLOCK_NONE, VIR_BLOCK_NONE,
                              "constant %u (%s) is a duplicate", i,
                              vir::opcode_info(c->op).name);
         } else {
-            vir::Context *x = vir::context_get();
-
-            x->ctab[slot].gen = x->gen;
-            x->ctab[slot].val = i;
-            x->ncon++; /* what makes the table grow */
+            vir::constant_enter(vir::context_get(), *c, i);
         }
     }
     vir::constant_table_rebuild(f);
