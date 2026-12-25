@@ -217,7 +217,17 @@ CC_PRIVATE void pragma_parse(cc::Context *c, const pp::Ptok *t)
         (e - s == 4 || s[4] == ' ' || s[4] == '\t')) {
         if (c->dr_on) [[unlikely]]
             cc::replay_pragma_log(c, 1);
-        cc::pragma_weak_parse(c, s + 4, e, t->s, t->loc);
+        cc::pragma_weak_parse(c, s + 4, e, t->s, t->loc, false);
+        return;
+    }
+    constexpr std::string_view rename = "redefine_extname";
+    std::string_view text(s, static_cast<size_t>(e - s));
+    if (text.starts_with(rename) &&
+        (text.size() == rename.size() || text[rename.size()] == ' ' ||
+         text[rename.size()] == '\t')) {
+        if (c->dr_on) [[unlikely]]
+            cc::replay_pragma_log(c, 1);
+        cc::pragma_weak_parse(c, s + rename.size(), e, t->s, t->loc, true);
         return;
     }
     if (e - s > 14 && !memcmp(s, "GCC visibility", 14)) {

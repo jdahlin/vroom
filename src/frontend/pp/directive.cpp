@@ -407,6 +407,89 @@ bad:
                              selected);
 }
 
+/* the pragma's operands are macro-expanded ([impl.clang]: its handlers of
+   those that the front ends act on; #pragma STDC's and GCC's are not) */
+static bool pragma_expands(const char **q, const char *e)
+{
+    bool matched = false;
+
+    for (const char *name :
+         {"pack", "weak", "redefine_extname", "ms_struct", "align", "options"})
+        matched = matched || pp::pragma_word_match(q, e, name);
+    return matched;
+}
+
+static bool pragma_names_macro(pp::Context *p, const char *s, const char *e)
+{
+    bool found = false;
+
+    while (s < e) {
+        const char *const w = s;
+
+        while (s < e && poison_word_char(*s))
+            s++;
+        if (s == w) {
+            s++;
+            continue;
+        }
+        if (*w >= '0' && *w <= '9')
+            continue;
+        auto n = static_cast<size_t>(s - w);
+        auto *b = VALLOCA(char, n + 17);
+
+        memcpy(b, w, n);
+        memset(b + n, 0, 17);
+        found = pp::macro_read(p, common::intern_copy(b, n)).macro() || found;
+    }
+    return found;
+}
+
+/* out, the pragma whose operands are out->s + operands .., with them expanded */
+static void pragma_operands_expand(pp::Context *p, pp::Ptok *out,
+                                   uint32_t operands)
+{
+    const char *const text = out->s + operands;
+    uint32_t const length = out->len - operands;
+    int const depth = p->context_depth;
+    lex::File lexed{};
+    common::Owned<common::vector<char>> made;
+
+    if (!pp::pragma_names_macro(p, text, text + length))
+        return;
+    PP_HEADER_CACHE_REGION_REJECT(p); /* (a replay would keep the text) */
+    pp::text_file_lex(p, &lexed, "<scratch space>", text, length);
+    pp::PpContext line{};
+    line.lexed_tokens = lexed.tok;
+    line.source = lexed.src;
+    line.location = out->loc;
+    pp::context_directive_line_push(p, &line, 0, lexed.ntok);
+    p->contexts[p->context_depth - 1].location_per_token = 0;
+    p->in_directive++;
+    for (pp::Ptok t{};;) {
+        pp::token_expanded_next(p, &t);
+        if (t.kind == lex::LexTokenEof)
+            break;
+        char *spelled = VALLOCA(char, t.len + 1);
+        size_t n = 0;
+        const char *s = pp::token_spell(&t, spelled, &n);
+
+        made.push_back(' ');
+        for (size_t i = 0; i < n; i++)
+            made.push_back(s[i]);
+    }
+    p->in_directive--;
+    pp::context_pop_to(p, depth);
+    auto *kept = static_cast<char *>(common::region_alloc(
+        &p->permanent_region, operands + made.size() + 129));
+
+    memcpy(kept, out->s, operands);
+    memcpy(kept + operands, made.data(), made.size());
+    memset(kept + operands + made.size(), 0, 129);
+    out->s = kept;
+    out->len = operands + static_cast<uint32_t>(made.size());
+    out->flags &= static_cast<uint16_t>(~pp::PpTokenFlagSourceText);
+}
+
 /*
  * A pragma, text "pragma ..." (from #pragma or _Pragma).  The ones the
  * preprocessor implements are run and dropped, as clang -E does; the rest
@@ -530,6 +613,8 @@ VPRIV int pragma_run(pp::Context *p, const char *s, size_t n, uint32_t loc,
         out->loc = sloc;
         out->flags |= pp::PpTokenFlagSourceText;
     }
+    if (!p->output_text_mode && pp::pragma_expands(&q, e))
+        pp::pragma_operands_expand(p, out, static_cast<uint32_t>(q - s));
     return 1;
 }
 

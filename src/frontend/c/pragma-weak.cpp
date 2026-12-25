@@ -1,4 +1,4 @@
-/* vcc front end: #pragma weak, pending names and aliases */
+/* vcc front end: #pragma weak and #pragma redefine_extname, pending names and aliases */
 #include <array>
 #include "common/literal.h"
 #include "cc-internal.h"
@@ -14,6 +14,8 @@ namespace cc
  * weak alias of t, now or when t is first declared.  Pending ones left at the
  * end are reported.  Like clang's code generator, a function or variable
  * already defined or named before the pragma keeps its binding.
+ * "#pragma redefine_extname n a" gives the external n the symbol name a in the
+ * same way; one left at the end is not reported.
  */
 static void pragma_weak_push(cc::Context *c, uint32_t key, uint32_t alias,
                              uint32_t loc, uint32_t s)
@@ -93,42 +95,88 @@ static bool pragma_weak_is_function_or_variable(const cc::Sym *y)
     return y->kind == cc::AstSymbolFunction || y->kind == cc::AstSymbolVariable;
 }
 
-/* s .. e: the text after "weak"; base: the directive's text, at loc + 1 */
+/* the symbol of y is made after the pragma: clang's code generator has not
+   named one that is neither defined nor used */
+static bool pragma_weak_symbol_is_open(const cc::Sym *y)
+{
+    return y->sc != cc::AstStorageStatic &&
+           !(y->flags &
+             (cc::AstSymbolFlagDefined | cc::AstSymbolFlagReferenced));
+}
+
+/* #pragma redefine_extname: y's symbol is named `name`, unless y has a label */
+static void pragma_extname_apply(cc::Context *c, cc::Sym *y, uint32_t name)
+{
+    if (y->attrs && c->attr[y->attrs].asmname)
+        return;
+    if (y->sc == cc::AstStorageStatic ||
+        !(y->flags & cc::AstSymbolFlagGlobal)) {
+        const char *kind = "variable";
+        if (y->kind == cc::AstSymbolFunction)
+            kind = "function";
+        cc::report_warning(
+            c, "pragmas", true, nullptr, y->loc, nullptr, 0, nullptr, 0,
+            "#pragma redefine_extname is applicable to external C declarations "
+            "only; not applied to %s '%.*s'",
+            kind, CC_IDENTIFIER(y->name));
+        return;
+    }
+    Attrs at = {};
+    at.asmname = cc::pragma_weak_identifier_string(c, name);
+    cc::attribute_apply_symbol(c, y, &at);
+}
+
+/* s .. e: the text after "weak" or "redefine_extname"; base: the directive's
+   text, at loc + 1 */
 CC_PRIVATE void pragma_weak_parse(cc::Context *c, const char *s, const char *e,
-                                  const char *base, uint32_t loc)
+                                  const char *base, uint32_t loc, bool renames)
 {
     uint32_t name = 0, target = 0, nl = 0, k = 0;
+    const char *kind = "weak";
+    if (renames)
+        kind = "redefine_extname";
 
 #define CC_PRAGMA_WEAK_LOCATION(p) (loc + 1 + (uint32_t)((p) - base))
     s = cc::pragma_weak_space_skip(s, e);
     nl = CC_PRAGMA_WEAK_LOCATION(s);
-    if (!(name = cc::pragma_weak_identifier_parse(&s, e))) {
+    name = cc::pragma_weak_identifier_parse(&s, e);
+    s = cc::pragma_weak_space_skip(s, e);
+    bool second = name && renames;
+    if (name && !renames && s < e && *s == '=') {
+        s = cc::pragma_weak_space_skip(s + 1, e);
+        second = true;
+    }
+    if (second) {
+        target = cc::pragma_weak_identifier_parse(&s, e);
+        s = cc::pragma_weak_space_skip(s, e);
+    }
+    if (!name || (second && !target)) {
         cc::report_warning(c, "ignored-pragmas", true, nullptr,
                            CC_PRAGMA_WEAK_LOCATION(s), nullptr, 0, nullptr, 0,
-                           "expected identifier in '#pragma weak' - ignored");
+                           "expected identifier in '#pragma %s' - ignored",
+                           kind);
         return;
-    }
-    s = cc::pragma_weak_space_skip(s, e);
-    if (s < e && *s == '=') {
-        s = cc::pragma_weak_space_skip(s + 1, e);
-        if (!(target = cc::pragma_weak_identifier_parse(&s, e))) {
-            cc::report_warning(
-                c, "ignored-pragmas", true, nullptr, CC_PRAGMA_WEAK_LOCATION(s),
-                nullptr, 0, nullptr, 0,
-                "expected identifier in '#pragma weak' - ignored");
-            return;
-        }
-        s = cc::pragma_weak_space_skip(s, e);
     }
     if (s < e) {
         cc::report_warning(c, "ignored-pragmas", true, nullptr,
                            CC_PRAGMA_WEAK_LOCATION(s), nullptr, 0, nullptr, 0,
-                           "extra tokens at end of '#pragma weak' - ignored");
+                           "extra tokens at end of '#pragma %s' - ignored",
+                           kind);
         return;
     }
 #undef CC_PRAGMA_WEAK_LOCATION
     driver::declaration_cache_kill(
         c); /* (the pending list is not in the declaration cache's snapshots) */
+    if (renames) {
+        k = cc::symbol_file_scope_find(c, name);
+        if (!k || !cc::pragma_weak_is_function_or_variable(&c->syms[k]))
+            c->pweak.push_back(
+                {.key = name, .alias = target, .loc = nl, .renames = true});
+        else if (c->syms[k].sc == cc::AstStorageStatic ||
+                 cc::pragma_weak_symbol_is_open(&c->syms[k]))
+            cc::pragma_extname_apply(c, &c->syms[k], target);
+        return;
+    }
     uint32_t name_2 = 0;
     if (target) {
         name_2 = target;
@@ -141,9 +189,7 @@ CC_PRIVATE void pragma_weak_parse(cc::Context *c, const char *s, const char *e,
 
         if (target)
             cc::pragma_weak_alias(c, k, name, nl);
-        else if (y->sc != cc::AstStorageStatic &&
-                 !(y->flags &
-                   (cc::AstSymbolFlagDefined | cc::AstSymbolFlagReferenced)))
+        else if (cc::pragma_weak_symbol_is_open(y))
             y->flags |= cc::AstSymbolFlagWeak;
         return;
     }
@@ -165,15 +211,22 @@ CC_PRIVATE void pragma_weak_parse(cc::Context *c, const char *s, const char *e,
 /* s was just declared: the pragmas waiting for it */
 CC_PRIVATE void pragma_weak_declared(cc::Context *c, uint32_t s)
 {
-    const cc::Sym *y = &c->syms[s];
+    cc::Sym *y = &c->syms[s];
 
-    if (!cc::pragma_weak_is_function_or_variable(y) ||
-        !(y->flags & cc::AstSymbolFlagGlobal) || y->sc == cc::AstStorageStatic)
+    if (!cc::pragma_weak_is_function_or_variable(y))
+        return;
+    /* (the first of several, as clang) */
+    for (const cc::Pweak &w : c->pweak)
+        if (w.renames && w.key == y->name) {
+            cc::pragma_extname_apply(c, y, w.alias);
+            break;
+        }
+    if (!(y->flags & cc::AstSymbolFlagGlobal) || y->sc == cc::AstStorageStatic)
         return;
     for (uint32_t i = 0; i < c->pweak.size();) {
         cc::Pweak w = c->pweak[i];
 
-        if (w.sym || w.key != y->name) {
+        if (w.sym || w.renames || w.key != y->name) {
             i++;
             continue;
         }
@@ -193,7 +246,8 @@ CC_PRIVATE void pragma_weak_finish(cc::Context *c)
     for (uint32_t i = 0; i < c->pweak.size(); i++) {
         const struct cc::Pweak *w = &c->pweak[i];
 
-        if (!w->sym && st && !pp::location_is_in_system_header(c->p, w->loc))
+        if (!w->sym && !w->renames && st &&
+            !pp::location_is_in_system_header(c->p, w->loc))
             cc::report(c, st == 2 ? "error" : "warning", w->loc, nullptr, 0,
                        nullptr, 0, "weak identifier '%.*s' never declared%s",
                        CC_IDENTIFIER(w->key), st == 2 ? " [-Werror]" : "");

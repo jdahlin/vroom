@@ -63,6 +63,8 @@ struct OpenTag {
 
 struct Pweak {
     uint32_t key, alias, loc, sym;
+    /* #pragma redefine_extname key alias, not weak */
+    bool renames;
 };
 
 struct NodeParentheses {
@@ -300,7 +302,7 @@ struct Context : Ast {
        body gets, of the block that ended last */
     uint8_t fp_state, fp_state_seen, fp_state_throughout, fp_state_block;
     struct cc::OpenTag *open_tags; /* the tags whose bodies are being parsed */
-    /* #pragma weak (decl.c): waiting for key's declaration (alias: 0, or the weak alias of key) */
+    /* #pragma weak and redefine_extname: waiting for key's declaration (alias: 0, or the weak alias of key) */
     common::vector<cc::Pweak>
         pweak; /* (the done aliases, sym set, stay for the end-of-TU check) */
     /* may_alias attributes parsed so far: the type does not keep the attribute, so a

@@ -382,6 +382,13 @@ by its effect, whoever found it and however sure it is.
   other.
 - [ ] **R24-90 [R] arm64 expands pseudo-instructions twice**, for `-S` (`arch/a64/codegen/print.cpp`) and for `-c` (`obj.cpp`),
   against the decision on target tables (doc/DECISIONS.md).
+- [ ] **Peak memory: the lexer's token arrays are kept after the parse** (branch `parser/token-storage`, `9e2ee4e789`): hand
+  them back after a single unit's parse and lex again only when a diagnostic asks: 126 -> 115 MB on Stockfish's
+  `position.cpp`, measured with the old analysis.  *Validate:* an automated test of a diagnostic after the release, and new
+  numbers with sema2.
+- [ ] **A heap array per token** in `frontend/cplusplus/lexer/c-token.cpp` (`OwnedArray<PreprocessingToken> fields`): a small
+  stack array for the usual one to four pieces (branch `parser/token-storage`, `e925732c94`).  *Validate:* instructions
+  before and after (`perf stat -e instructions:u`).
 - [ ] **R24-91 No recorded speed of the C++ front end**: the script that measured it is gone.
 - [ ] **R24-64 `src/diag/` below the preprocessor**: a source-map interface in place of `frontend/pp/pp-internal.h`, and the
   assembler, linker and driver reporting through it (doc/DECISIONS.md).
