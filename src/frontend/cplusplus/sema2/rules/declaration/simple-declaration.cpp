@@ -174,7 +174,8 @@ DeclarationRules::alone_in_group(const DeclSpecifiers &specifiers,
    declare identifiers that can be used later for naming fundamental or
    compound types" */
 Checked DeclarationRules::typedef_name(SyntaxElement written, Type type,
-                                       const DeclSpecifiers &specifiers)
+                                       const DeclSpecifiers &specifiers,
+                                       Optional<DeferredMembers &> deferred)
 {
     syntax::InitDeclaratorParts parts = syntax::init_declarator_parts(written);
     if (parts.requires_clause || parts.initializer) {
@@ -183,8 +184,10 @@ Checked DeclarationRules::typedef_name(SyntaxElement written, Type type,
                                "requires-clause");
     }
     Type specified = type;
-    Restore<DeclaratorOf> of(declarator_of, DeclaratorOf::Typedef);
-    auto meaning = declarator(parts.declarator, type);
+    auto meaning = declarator(parts.declarator, type,
+                              {.of = DeclaratorOf::Typedef,
+                               .specifiers = specifiers.written,
+                               .deferred = deferred});
     if (!meaning)
         return meaning.failure();
     meaning =
@@ -251,10 +254,12 @@ Checked DeclarationRules::typedef_name(SyntaxElement written, Type type,
    alias-declaration.  The identifier following the using keyword is not
    looked up; it becomes a typedef-name ... It has the same semantics as
    if it were introduced by the typedef specifier" */
-Checked DeclarationRules::alias_declaration(syntax::AliasDeclaration written)
+Checked
+DeclarationRules::alias_declaration(syntax::AliasDeclaration written,
+                                    Optional<DeferredMembers &> deferred)
 {
     AliasAlignment alias;
-    auto type = alias_type(written, alias);
+    auto type = alias_type(written, {.alias = alias, .deferred = deferred});
     if (!type)
         return type.failure();
     return declare_typedef_name(context, written.identifier(), *type, alias);
@@ -263,7 +268,7 @@ Checked DeclarationRules::alias_declaration(syntax::AliasDeclaration written)
 /* [dcl.typedef]/2: the type an alias-declaration's defining-type-id
    names */
 Analysed<Type> DeclarationRules::alias_type(syntax::AliasDeclaration written,
-                                            Optional<AliasAlignment &> alias)
+                                            SpecifiersPlace place)
 {
     /* [dcl.typedef]/2: the attributes appertain to the typedef-name; a
        vector one makes its type */
@@ -277,7 +282,7 @@ Analysed<Type> DeclarationRules::alias_type(syntax::AliasDeclaration written,
        takes none yet) */
     AliasAlignment own{.bytes = effects.symbol.alignment,
                        .dependent = effects.symbol.dependent_alignment};
-    if (own && alias) {
+    if (own && place.alias) {
         effects.symbol.alignment = 0;
         effects.symbol.dependent_alignment = none_value;
         effects.settle();
@@ -286,11 +291,12 @@ Analysed<Type> DeclarationRules::alias_type(syntax::AliasDeclaration written,
         return checked.failure();
     syntax::DefiningTypeId type_id = written.defining_type_id();
     Restore<bool> implied(context.typename_implied, true);
-    Restore<const char *> place(placeholder_place, "in type alias");
+
     NamedType named;
+    place.without_placeholder = "in type alias";
     if (Checked checked =
             named_type(type_id.defining_type_specifier_seq(),
-                       type_id.abstract_declarator(), none_value, named);
+                       type_id.abstract_declarator(), none_value, named, place);
         !checked)
         return checked.failure();
     if (Checked checked = expanded(context, named.type,
@@ -299,19 +305,20 @@ Analysed<Type> DeclarationRules::alias_type(syntax::AliasDeclaration written,
         !checked)
         return checked.failure();
     auto made = vector_type(context, vector, named.type);
-    if (!made || !alias)
+    if (!made || !place.alias)
         return made;
-    *alias = own;
+    AliasAlignment &alias = *place.alias;
+    alias = own;
     if (!own && *made == named.type) {
-        *alias = kept_alias(named.specified, *made, named.alias);
+        alias = kept_alias(named.specified, *made, named.alias);
         if (Checked divides =
-                aligned_elements(written, named.specified, *made, *alias);
+                aligned_elements(written, named.specified, *made, alias);
             !divides)
             return divides.failure();
     } else if (own.bytes && !made->is_dependent()) {
         auto natural = context.layout(*made);
         if (natural && natural->alignment == own.bytes)
-            *alias = {};
+            alias = {};
     }
     return made;
 }
@@ -428,21 +435,20 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
             return nominated.failure();
         target = *nominated;
         context.used_by.region = target;
-        if (specialization_heads == 0)
-            if (Checked counted = SpecializationRules(*this).template_headers(
-                    target, false, qualified_id);
-                !counted)
-                return counted;
+        if (Checked counted = SpecializationRules(*this).template_headers(
+                target, false, qualified_id);
+            !counted)
+            return counted;
     }
     EnteredScope entered(context, target);
-    Restore<bool> qualified(qualified_declarator,
-                            static_cast<bool>(qualified_id));
     /* [ext:clang_vla] what the declarator writes is evaluated where a
        variable is declared */
-    Restore<bool> consteval_(immediate_arguments, specifiers.constexpr_.kind ==
-                                                      ConstexprKind::Consteval);
     BoundsCollector bounds(context);
-    auto meaning = declarator(parts.declarator, type);
+    auto meaning = declarator(
+        parts.declarator, type,
+        {.qualified = static_cast<bool>(qualified_id),
+         .immediate = specifiers.constexpr_.kind == ConstexprKind::Consteval,
+         .specifiers = specifiers.written});
     /* (not what it was before: in a lambda's body the declaration around the
        lambda-expression defers its own names, none of the body's) */
     context.defer_access = false;

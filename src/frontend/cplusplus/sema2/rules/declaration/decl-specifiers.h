@@ -10,6 +10,8 @@
 namespace cplusplus::sema2
 {
 
+class DeferredMembers;
+
 /* [dcl.constexpr]: constexpr or consteval, or neither, and where it is
    written */
 struct ConstexprSpecifier {
@@ -25,9 +27,31 @@ struct StorageClassSpecifier {
     SyntaxElement at;
 };
 
+/* [dcl.spec]: what a declaration knows of its decl-specifier-seq before it is
+   read; the type-ids in it start from the defaults */
+struct SpecifiersPlace {
+    /* a typedef-name's alignment, where another than its type's */
+    Optional<AliasAlignment &> alias;
+    /* a parameter's: what GNU's attributes among them ask */
+    Optional<AttributeEffects &> parameter;
+    /* [dcl.spec.auto]/6: what is analysed, where a placeholder is not
+       allowed, in clang's words */
+    const char *without_placeholder = "here";
+    /* [temp.res]/5: in no context where a dependent qualified name is taken
+       for a type */
+    bool needs_typename = false;
+    /* [temp.explicit]/4: of an explicit instantiation */
+    bool explicit_instantiation = false;
+    /* [class.mem]/6: in a class being defined: what waits for the outermost
+       of them to be complete */
+    Optional<DeferredMembers &> deferred;
+};
+
 /* [dcl.spec]: the decl-specifiers that are no type-specifier and that
    analysis has rules for */
 struct DeclSpecifiers {
+    /* the decl-specifier-seq they were read from */
+    SyntaxElement written;
     /* [dcl.typedef] */
     bool typedef_ = false;
     /* [dcl.constexpr] */

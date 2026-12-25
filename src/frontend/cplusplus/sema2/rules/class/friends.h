@@ -14,8 +14,9 @@ class Substitution;
 class FriendRules
 {
   public:
-    explicit FriendRules(DeclarationRules &rules)
-        : rules(rules), context(rules.context)
+    explicit FriendRules(DeclarationRules &rules,
+                         const DeclarationPlace &place = {})
+        : rules(rules), context(rules.context), place(place)
     {
     }
     /* [class.friend] (friends.cpp) */
@@ -85,6 +86,7 @@ class FriendRules
                    Optional<CheckedSpan<const TemplateArgument>> given);
     DeclarationRules &rules;
     Context &context;
+    const DeclarationPlace place;
 };
 
 } // namespace cplusplus::sema2

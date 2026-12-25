@@ -12,8 +12,10 @@ namespace cplusplus::sema2
 class FunctionRules
 {
   public:
-    explicit FunctionRules(DeclarationRules &rules)
-        : rules(rules), context(rules.context)
+    /* `deferred`: DeclaratorPlace::deferred, of a declaration in a class */
+    explicit FunctionRules(DeclarationRules &rules,
+                           Optional<DeferredMembers &> deferred = {})
+        : rules(rules), context(rules.context), deferred(deferred)
     {
     }
     /* ... its steps */
@@ -77,6 +79,7 @@ class FunctionRules
                                       const DeclSpecifiers &specifiers);
     DeclarationRules &rules;
     Context &context;
+    const Optional<DeferredMembers &> deferred;
 };
 
 } // namespace cplusplus::sema2

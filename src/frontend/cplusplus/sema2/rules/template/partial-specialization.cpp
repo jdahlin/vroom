@@ -305,12 +305,13 @@ Checked SpecializationRules::partial_class_specialization(
         context.scope(), context.location(id), of->name(), *key);
     declared->set_pattern(context, pattern);
     AttributeEffects effects;
-    if (Checked checked = ClassRules(rules).class_attributes(written, effects,
-                                                             *declared, among);
+    if (Checked checked =
+            ClassRules(rules, place)
+                .class_attributes(written, effects, *declared, among);
         !checked)
         return checked;
     pattern.add_symbol_attributes(context, effects.symbol);
-    auto defined = ClassRules(rules).class_body(written, pattern);
+    auto defined = ClassRules(rules, place).class_body(written, pattern);
     if (!defined)
         return defined.failure();
     return done;

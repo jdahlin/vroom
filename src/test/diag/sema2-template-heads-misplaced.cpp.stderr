@@ -1,0 +1,91 @@
+sema2-template-heads-misplaced.cpp:5:50: error: out-of-line definition of 'g' does not match any declaration in 'X' [dcl.meaning]
+    5 | template <class T> template <class U> void X<T>::g() {}
+      |                                                  ^
+sema2-template-heads-misplaced.cpp:6:31: error: too few template parameter lists in the definition of the member template 'f' [temp.mem]
+    6 | template <class T> void X<T>::f(int) {}
+      |                               ^
+sema2-template-heads-misplaced.cpp:7:38: error: no function template matches function template specialization 'g' [temp.expl.spec]
+    7 | template <> template <> void X<int>::g() {}
+      |                                      ^
+sema2-template-heads-misplaced.cpp:8:27: error: template specialization requires 'template<>' [temp.expl.spec]
+    8 | template <> void X<char>::f(int) {}
+      |                           ^
+sema2-template-heads-misplaced.cpp:9:1: error: extraneous template parameter list in template specialization [temp.expl.spec]
+    9 | template <> template <> template <> void X<long>::f(int) {}
+      | ^
+sema2-template-heads-misplaced.cpp:10:49: error: redefinition as a different kind of entity [basic.scope.declarative]
+   10 | template <class T> template <class U> int X<T>::s = 1;
+      |                                                 ^
+sema2-template-heads-misplaced.cpp:11:6: error: template specialization requires 'template<>' [temp.expl.spec]
+   11 | void X<short>::g() {}
+      |      ^
+sema2-template-heads-misplaced.cpp:12:5: error: template specialization requires 'template<>' [temp.expl.spec]
+   12 | int X<short>::s = 2;
+      |     ^
+sema2-template-heads-misplaced.cpp:13:28: error: no function template matches function template specialization 'fp' [temp.expl.spec]
+   13 | template <> struct X<int> *fp<int>();
+      |                            ^
+sema2-template-heads-misplaced.cpp:14:45: error: 'auto' not allowed here [dcl.spec.auto]
+   14 | template <class T> struct X<T> tf(auto x, X<auto> y);
+      |                                             ^
+sema2-template-heads-misplaced.cpp:15:22: error: explicit template instantiation cannot have a definition; if this definition is meant to be an explicit specialization, add '<>' after the 'template' keyword [temp.expl.spec]
+   15 | template struct X<int> {};
+      |                      ^
+sema2-template-heads-misplaced.cpp:16:10: error: explicit instantiation of undefined member class 'N' of class template 'X<double>' [temp.explicit]
+   16 | template struct X<double>::N;
+      |          ^
+sema2-template-heads-misplaced.cpp:4:92: note: explicit instantiation refers here
+    4 | template <class T> struct X { template <class U> void f(U); void g(); static int s; struct N; };
+      |                                                                                            ^
+sema2-template-heads-misplaced.cpp:18:25: error: function template partial specialization is not allowed [temp.pre]
+   18 | template <class T> void p<T>(T);
+      |                         ^
+sema2-template-heads-misplaced.cpp:19:55: error: function template partial specialization is not allowed [temp.pre]
+   19 | template <class T> void q(T); template <class T> void q<T *>(T *);
+      |                                                       ^
+sema2-template-heads-misplaced.cpp:20:31: error: extraneous template parameter list in template specialization or out-of-line template definition [temp.mem]
+   20 | template <class T> struct Y { template <class U> template <class W> void h(); template <class U> template <class W> friend void X<U>::f(W); };
+      |                               ^
+sema2-template-heads-misplaced.cpp:20:135: warning: dependent nested name specifier for friend class declaration is not supported; turning off access control for 'Y' [-Wunsupported-friend]
+   20 | template <class T> struct Y { template <class U> template <class W> void h(); template <class U> template <class W> friend void X<U>::f(W); };
+      |                                                                                                                                       ^
+sema2-template-heads-misplaced.cpp:21:47: error: a member of a lambda should not be explicitly specialized [temp.expl.spec]
+   21 | auto l = [] {}; template <> void decltype(l)::operator()<int>() const; template void decltype(l)::operator()() const; template <class T> int decltype(l)::x<T *>;
+      |                                               ^
+sema2-template-heads-misplaced.cpp:21:99: error: a member of a lambda should not be explicitly instantiated [temp.expl.spec]
+   21 | auto l = [] {}; template <> void decltype(l)::operator()<int>() const; template void decltype(l)::operator()() const; template <class T> int decltype(l)::x<T *>;
+      |                                                                                                   ^
+sema2-template-heads-misplaced.cpp:21:155: error: a 'decltype' specifier cannot be used in a declarative nested name specifier [dcl.meaning]
+   21 | auto l = [] {}; template <> void decltype(l)::operator()<int>() const; template void decltype(l)::operator()() const; template <class T> int decltype(l)::x<T *>;
+      |                                                                                                                                                           ^
+sema2-template-heads-misplaced.cpp:21:155: error: 'x' is not a variable template [temp.names]
+   21 | auto l = [] {}; template <> void decltype(l)::operator()<int>() const; template void decltype(l)::operator()() const; template <class T> int decltype(l)::x<T *>;
+      |                                                                                                                                                           ^
+sema2-template-heads-misplaced.cpp:22:50: error: out-of-line definition of 'f' does not match any declaration in 'X' [dcl.meaning]
+   22 | template <> template <class T> void X<unsigned>::f(auto) {}
+      |                                                  ^
+sema2-template-heads-misplaced.cpp:23:36: error: 'auto' not allowed in function prototype [dcl.spec.auto]
+   23 | template <class T> void r(void (*)(auto), auto) {}
+      |                                    ^
+sema2-template-heads-misplaced.cpp:24:25: error: 'pv' is not a variable template [temp.names]
+   24 | template <class T> int *pv<T *>; template <> int pw<int>;
+      |                         ^
+sema2-template-heads-misplaced.cpp:24:50: error: 'pw' is not a variable template [temp.names]
+   24 | template <class T> int *pv<T *>; template <> int pw<int>;
+      |                                                  ^
+sema2-template-heads-misplaced.cpp:25:29: error: no function template matches function template specialization 'z' [temp.expl.spec]
+   25 | struct Q { template <> void z<int>(); template <class T> static int w = sizeof(T); template <class T> int bad; template <class T> static auto a; template <class T> static int in = 3; };
+      |                             ^
+sema2-template-heads-misplaced.cpp:25:69: error: non-const static data member must be initialized out of line [class.static.data]
+   25 | struct Q { template <> void z<int>(); template <class T> static int w = sizeof(T); template <class T> int bad; template <class T> static auto a; template <class T> static int in = 3; };
+      |                                                                     ^
+sema2-template-heads-misplaced.cpp:25:107: error: non-static data member 'bad' cannot be declared as a template [temp.pre]
+   25 | struct Q { template <> void z<int>(); template <class T> static int w = sizeof(T); template <class T> int bad; template <class T> static auto a; template <class T> static int in = 3; };
+      |                                                                                                           ^
+sema2-template-heads-misplaced.cpp:25:143: error: declaration of variable 'a' with deduced type 'auto' requires an initializer [dcl.spec.auto]
+   25 | struct Q { template <> void z<int>(); template <class T> static int w = sizeof(T); template <class T> int bad; template <class T> static auto a; template <class T> static int in = 3; };
+      |                                                                                                                                               ^
+sema2-template-heads-misplaced.cpp:25:176: error: non-const static data member must be initialized out of line [class.static.data]
+   25 | struct Q { template <> void z<int>(); template <class T> static int w = sizeof(T); template <class T> int bad; template <class T> static auto a; template <class T> static int in = 3; };
+      |                                                                                                                                                                                ^
+1 warning and 28 errors generated.
