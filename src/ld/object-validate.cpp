@@ -206,7 +206,7 @@ VPRIV bool object_is_valid(ld::Context *ctx, ld::Object *o,
 VPRIV void object_parse(void *arg, size_t i)
 {
     auto *ctx = static_cast<ld::Context *>(arg);
-    ld::Object *o = ctx->inputs.objects.v[i];
+    ld::Object *o = ctx->inputs.objects[i];
     if (!o->file_bytes) {
         o->file_bytes = ld::file_map(ctx, o->path, &o->size);
         o->mapped = true;

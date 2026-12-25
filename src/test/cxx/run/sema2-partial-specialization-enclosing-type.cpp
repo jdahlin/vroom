@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.deduct.type]/13: a member template's partial specialization whose
    parameter's type names a parameter of the class template around it matches
    only a value of that type */

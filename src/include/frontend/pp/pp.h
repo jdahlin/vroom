@@ -19,6 +19,7 @@
 #include <stdarg.h>
 #include <atomic>
 
+#include "common/vector.h"
 #include "common/attributes.h"
 #include "frontend/lex/lex.h"
 
@@ -139,7 +140,6 @@ enum CxxDialect : unsigned {
     CxxDialectNoChar8 = 8, /* -fno-char8_t */
     CxxDialectNoExceptions = 16,
     CxxDialectNoRtti = 32,
-    CxxDialectSema2 = 64, /* -fsema2: what it has, not the old analysis */
 };
 
 /* digit separators (1'000): C23 and C++14 on (98 is C++98) */
@@ -199,9 +199,9 @@ void fatal_jump_set(pp::Context *p, jmp_buf *jb);
 void dependency_note(pp::Context *p, const char *path, int system);
 /* the dependencies' first file, the main one, is path */
 void dependency_main_set(pp::Context *p, const char *path);
-/* the distinct files read so far, as spelled (for -MD dependency files) */
-size_t file_names(const pp::Context *p, const char **names, size_t max,
-                  int nosys);
+/* the distinct files read so far, as spelled (for -MD dependency files), added to names */
+void file_names(const pp::Context *p, common::vector<const char *> *names,
+                int nosys);
 /* the next token; LEX_TOKEN_EOF at the end (and ever after) */
 void token_next(pp::Context *p, pp::Ptok *t);
 /*

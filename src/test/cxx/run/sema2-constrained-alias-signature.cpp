@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [temp.names]/7, [temp.deduct]/8: a constrained alias template with
    dependent arguments in a signature: unsatisfied, deduction fails */
 template<class T> concept Small = sizeof(T) <= 4;

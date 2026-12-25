@@ -44,6 +44,7 @@
 #include "frontend/pp/pp.h"
 #include "port/job-regions.h"
 #include "common/region.h"
+#include "common/vector.h"
 
 /* functions one file defines and another calls (external: each file compiles alone) */
 #ifndef VPRIV
@@ -386,10 +387,12 @@ struct PrefixFile {
     uint32_t includes, macros; /* PrefixLink lists */
     uint8_t system, hidden;
 };
+/* in the context's permanent region */
+template <typename T>
+using PermanentVector = common::vector<T, common::RegionAllocator>;
 struct PrefixState {
-    pp::PrefixFile *files;
-    pp::PrefixLink *links;
-    uint32_t file_count, file_capacity, link_count, link_capacity;
+    pp::PermanentVector<pp::PrefixFile> files;
+    pp::PermanentVector<pp::PrefixLink> links;
     uint32_t last_file; /* the one found last */
     bool hiding;
     uint64_t *hidden_macros; /* a bit per identifier below hidden_ids */
@@ -402,8 +405,7 @@ struct Context {
     pp::MacroEntry *macro_directory[PP_MACRO_DIRECTORY_SIZE];
     const pp::Opts *options;
     uint32_t main_file_index; /* files[] of the main file (main_enter) */
-    pp::UnusedMacro *unused_macros;
-    uint32_t unused_macro_count, unused_macro_capacity;
+    pp::PermanentVector<pp::UnusedMacro> unused_macros;
     /* C++20: identifiers that are no macro have more to
        do (identifier_hooks_run); one test for C */
     bool identifier_hooks;
@@ -414,7 +416,7 @@ struct Context {
     uint32_t cxx_spelling_file; /* the file entry that spelled the last one */
     pp::PpContext *contexts;
     int context_depth, file_context_count;
-    common::Arena permanent_region, temporary_region;
+    common::Region permanent_region, temporary_region;
     bool
         temporary_held; /* the consumer holds earlier tokens: tmp is not reset (pp_temporary_hold) */
     pp::Ptok *scratch_tokens; /* scratch token stack */
@@ -445,8 +447,7 @@ struct Context {
     int argument_preexpansion; /* in argument pre-expansion */
     int error_count;
     unsigned counter_value;
-    const lex::File **once_files;
-    uint32_t once_file_count, once_file_capacity;
+    pp::PermanentVector<const lex::File *> once_files;
     struct {
         uint32_t id;
         const pp::Macro *m;
@@ -462,10 +463,9 @@ struct Context {
         diagnostic_current, diagnostic_stack_depth, diagnostic_stack[64];
     uint32_t
         diagnostic_enabling_count; /* "warning"/"error" nodes: only they turn a warning on */
-    struct MacroDefineRecord *
+    pp::PermanentVector<pp::MacroDefineRecord>
         macro_definition_sites; /* every #define's site, by name (built for a macro note) */
-    uint32_t macro_definition_site_count, macro_definition_site_capacity,
-        macro_definition_site_files;
+    uint32_t macro_definition_site_files;
     const void *warning_cache_options; /* the options wc[] was computed for */
     bool warning_cache
         [pp::PpWarningCount]; /* -pedantic warnings on hot paths: on (command line) */
@@ -526,11 +526,12 @@ struct Context {
         marker_builtin_line; /* predefined macros before the command line (+1); <built-in>'s line */
     const char *marker_file_name; /* the current file's presumed name */
     uint32_t marker_file_name_length;
-    struct {
+    struct DefineEvent {
         uint32_t id;
         const pp::Macro *m;
-    } *define_events; /* -dD: <built-in>'s #define/#undef, until printed */
-    uint32_t define_event_count, define_event_capacity;
+    };
+    common::vector<DefineEvent>
+        define_events; /* -dD: <built-in>'s #define/#undef, until printed */
     int define_events_printed;
     /* header cache */
     int header_cache_on; /* on (pp_text_render or pp_token_next, not disabled) */
@@ -576,7 +577,7 @@ VPRIV void diag_pragma_file_end(pp::Context *p, uint32_t fe);
 
 VPRIV void diag_warning_cache_fill(pp::Context *p);
 
-/* macro.cpp: called while unused_macro_count is not 0 */
+/* macro.cpp: called while there are unused_macros */
 VPRIV void unused_macro_used(pp::Context *p, uint32_t id);
 /* id's definition ends (#undef, another #define): warn if nothing used it */
 VPRIV void unused_macro_end(pp::Context *p, uint32_t id);
@@ -928,7 +929,7 @@ static inline pp::MacroEntry *macro_table_slot(pp::Context *p, uint32_t id)
     pp::MacroEntry **pg = &p->macro_directory[id >> PP_MACRO_PAGE_BITS];
 
     if (!*pg) [[unlikely]] {
-        *pg = static_cast<pp::MacroEntry *>(common::arena_alloc(
+        *pg = static_cast<pp::MacroEntry *>(common::region_alloc(
             &p->permanent_region, PP_MACRO_PAGE_SIZE * sizeof(pp::MacroEntry)));
         memset(static_cast<void *>(*pg), 0,
                PP_MACRO_PAGE_SIZE * sizeof(pp::MacroEntry));
@@ -1041,7 +1042,7 @@ static inline bool macro_is_defined(pp::Context *p, uint32_t id)
 
     if (p->recording.on) [[unlikely]]
         pp::header_cache_read_record(p, id, e, 1);
-    if (p->unused_macro_count) [[unlikely]]
+    if (!p->unused_macros.empty()) [[unlikely]]
         pp::unused_macro_used(p, id);
     return static_cast<bool>(e);
 }

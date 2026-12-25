@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* cxx-run-requires: os!=windows */
 /* [abi:class-types]: an empty subobject past a class's data raises sizeof;
    [impl.clang]: what comes after the class as a base or as an overlapping

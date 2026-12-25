@@ -27,7 +27,7 @@ static Collector &collected_tests(Collected *c)
 
 void case_drop(Collected *c, const char *name, const char *why)
 {
-    Dropped &d = c->dropped.add();
+    Dropped &d = c->dropped.emplace_back();
     d.name = text_dup(name);
     d.why = why;
     collected_tests(c).drop(text_format("%s: %s", name, why));
@@ -35,7 +35,7 @@ void case_drop(Collected *c, const char *name, const char *why)
 
 void compile_add(Case *c, const char *const *argv, int argc)
 {
-    Compile &k = c->sources.add();
+    Compile &k = c->sources.emplace_back();
     k.argv = static_cast<char **>(
         calloc(static_cast<size_t>(argc) + 1, sizeof(char *)));
     for (int i = 0; i < argc; i++)
@@ -46,7 +46,7 @@ Case &case_add(Collected *c, const char *suite, const char *name,
                const char *path, const Options &, bool plain_ok,
                bool read_expect)
 {
-    Case &k = c->cases.add();
+    Case &k = c->cases.emplace_back();
     collected_tests(c).test(text_format("%s/%s", suite, name));
     k.id = text_format("%s__%s", suite, name);
     for (char *p = k.id; *p; p++)
@@ -123,7 +123,8 @@ char *directive_text(const char *source, const char *directive)
 }
 
 /* the flags a cxx-run program declares: `cxx-run-flags`, `cxx-run-vflags` and `//% flags` (an error in the directives is the suite's to report) */
-void run_flag_words(const char *source, const char *path, Array<char *> *flags)
+void run_flag_words(const char *source, const char *path,
+                    common::vector<char *> *flags)
 {
     directive_words(source, "cxx-run-flags", flags);
     directive_words(source, "cxx-run-vflags", flags);
@@ -135,7 +136,7 @@ void run_flag_words(const char *source, const char *path, Array<char *> *flags)
 
 /* words of the first DIRECTIVE comment onto flags */
 void directive_words(const char *source, const char *directive,
-                     Array<char *> *flags)
+                     common::vector<char *> *flags)
 {
     char *text = directive_text(source, directive);
     if (!text)
@@ -143,7 +144,7 @@ void directive_words(const char *source, const char *directive,
     char *rest = text;
     for (char *w = nullptr; (w = strsep(&rest, " \t\n"));)
         if (*w)
-            flags->add() = text_dup(w);
+            flags->push_back(text_dup(w));
     free(text);
 }
 
@@ -162,33 +163,34 @@ int directory_names(const char *dir, const char *suffix, char ***names)
     port::DirList entries(dir);
     if (!entries)
         return 0;
-    Array<char *> list;
+    common::vector<char *> list;
     size_t sl = strlen(suffix);
     while (const char *name = entries.next()) {
         size_t n = strlen(name);
         if (n > sl && !strcmp(name + n - sl, suffix))
-            list.add() = text_dup(name);
+            list.push_back(text_dup(name));
     }
-    if (list.n >
+    if (std::ssize(list) >
         1) /* (qsort of a null array is undefined, even of no elements) */
-        qsort(list.v, static_cast<size_t>(list.n), sizeof(char *),
+        qsort(list.data(), list.size(), sizeof(char *),
               [](const void *a, const void *b) {
                   return strcmp(*static_cast<char *const *>(a),
                                 *static_cast<char *const *>(b));
               });
-    *names = list.v;
-    return list.n;
+    *names = list.data();
+    return static_cast<int>(list.size());
 }
 
 /* the flags the C suites share for one native x86-64 Linux test: freestanding headers, the test
    runtime's libc declarations, no clang resource directory */
-void c_native_flags(const Host &h, const Options &o, Array<char *> *flags,
-                    bool hosted, bool lenient, bool run)
+void c_native_flags(const Host &h, const Options &o,
+                    common::vector<char *> *flags, bool hosted, bool lenient,
+                    bool run)
 {
     const bool windows = run && !strcmp(h.os, "windows");
-    flags->add() = text_format("--target=%s", h.triple);
+    flags->push_back(text_format("--target=%s", h.triple));
     if (run)
-        flags->v[flags->n - 1] = text_format("--target=%s", h.native_triple);
+        flags->back() = text_format("--target=%s", h.native_triple);
     if (windows ||
         (run &&
          !strcmp(
@@ -196,34 +198,34 @@ void c_native_flags(const Host &h, const Options &o, Array<char *> *flags,
              "darwin"))) /* the SDK's and the CRT's headers (the registry; the SDK on macOS: the test runtime's are glibc's) */
         hosted = true;
     if (!hosted) { /* the test runtime's libc declarations; a hosted test reads the system's */
-        flags->add() = text_dup("-nostdinc");
-        flags->add() = text_dup("-I");
-        flags->add() = text_format("%s/src/test/rt/include", h.source_root);
+        flags->push_back(text_dup("-nostdinc"));
+        flags->push_back(text_dup("-I"));
+        flags->push_back(text_format("%s/src/test/rt/include", h.source_root));
     }
-    flags->add() = text_dup("-isystem");
-    flags->add() = text_format("%s/freestanding", h.headers);
+    flags->push_back(text_dup("-isystem"));
+    flags->push_back(text_format("%s/freestanding", h.headers));
     const bool arm64 = !strcmp(h.cpu, "aarch64");
     if (arm64) { /* vcc's own <arm_neon.h>, <arm_sve.h>, <arm_acle.h> */
-        flags->add() = text_dup("-isystem");
-        flags->add() = text_dup(h.headers);
+        flags->push_back(text_dup("-isystem"));
+        flags->push_back(text_dup(h.headers));
     }
     if (arm64 &&
         h.libgcc) { /* gcc's <unwind.h> (x86-64's default directories have it), last in the search */
         char *include = text_dup(h.libgcc);
         *strrchr(include, '/') = 0;
-        flags->add() = text_dup("-idirafter");
-        flags->add() = text_format("%s/include", include);
+        flags->push_back(text_dup("-idirafter"));
+        flags->push_back(text_format("%s/include", include));
         free(include);
     }
     if (arm64 &&
         hosted) { /* the target's glibc headers (host.cpp: the sysroot's, else this system's) */
-        flags->add() = text_dup("-isystem");
-        flags->add() = text_dup(h.arch_include);
-        flags->add() = text_dup("-isystem");
-        flags->add() = text_dup(h.system_include);
+        flags->push_back(text_dup("-isystem"));
+        flags->push_back(text_dup(h.arch_include));
+        flags->push_back(text_dup("-isystem"));
+        flags->push_back(text_dup(h.system_include));
     }
-    flags->add() = text_dup(o.pic);
-    flags->add() = text_dup(o.level);
+    flags->push_back(text_dup(o.pic));
+    flags->push_back(text_dup(o.level));
     /* clang's leniency for old code: the tests were written for gcc -w */
     static constexpr std::array<const char *, 9> lenient_flags = {
         "-w",
@@ -237,7 +239,7 @@ void c_native_flags(const Host &h, const Options &o, Array<char *> *flags,
         "-ffp-contract=off"};
     for (const char *f : lenient_flags) {
         if (lenient)
-            flags->add() = text_dup(f);
+            flags->push_back(text_dup(f));
     }
 }
 
@@ -251,20 +253,20 @@ void runtime_source_add(const Host &h, Case *c)
     char *runtime_headers =
         text_format("%s/src/test/rt/include", h.source_root);
     char *target = text_format("--target=%s", h.native_triple);
-    Array<const char *> argv;
-    argv.add() = target;
+    common::vector<const char *> argv;
+    argv.push_back(target);
     if (strcmp(
             h.os,
             "windows")) { /* (Windows: the SDK's headers, found through the registry) */
-        argv.add() = "-nostdinc";
-        argv.add() = "-I";
-        argv.add() = runtime_headers;
+        argv.push_back("-nostdinc");
+        argv.push_back("-I");
+        argv.push_back(runtime_headers);
     }
-    argv.add() = "-isystem";
-    argv.add() = headers;
-    argv.add() = "-O2";
-    argv.add() = assert_c;
-    compile_add(c, argv.v, argv.n);
+    argv.push_back("-isystem");
+    argv.push_back(headers);
+    argv.push_back("-O2");
+    argv.push_back(assert_c);
+    compile_add(c, argv.data(), static_cast<int>(argv.size()));
     free(runtime_headers);
     free(headers);
     free(assert_c);
@@ -299,7 +301,7 @@ bool selector_applies(const char *begin, const char *end)
 
 /* { dg-options [{] "FLAGS" [}] [{SELECTOR}] }: the selector must name aarch64, all targets, lp64,
    int128 or negate (the filter vcc-ctests.py used); -m, -fno-tree, -ftree and -fdump flags are gcc's */
-void dg_flags_add(const char *source, Array<char *> *flags)
+void dg_flags_add(const char *source, common::vector<char *> *flags)
 {
     static constexpr std::array<const char *, 2> names = {
         "dg-options", "dg-additional-options"};
@@ -349,7 +351,7 @@ void dg_flags_add(const char *source, Array<char *> *flags)
             if (!*w || !strncmp(w, "-m", 2) || !strncmp(w, "-fno-tree", 9) ||
                 !strncmp(w, "-ftree", 6) || !strncmp(w, "-fdump", 6))
                 continue;
-            flags->add() = text_dup(w);
+            flags->push_back(text_dup(w));
         }
         free(text);
         at = p;
@@ -387,7 +389,7 @@ bool inline_flag_wanted(const char *f)
     return !strcmp(name, "unsigned-char");
 }
 
-void skip_table_read(const char *path, Array<SkipEntry> *table)
+void skip_table_read(const char *path, common::vector<SkipEntry> *table)
 {
     size_t length = 0;
     char *text = file_text(path, &length);
@@ -406,12 +408,12 @@ void skip_table_read(const char *path, Array<SkipEntry> *table)
         if (!strcmp(
                 verb,
                 "unlist")) { /* (arm64's file: this x86-64 entry does not hold there) */
-            for (int i = 0; i < table->n; i++)
+            for (int i = 0; i < std::ssize(*table); i++)
                 if (!strcmp((*table)[i].name, name))
                     (*table)[i].name = text_dup("");
             continue;
         }
-        SkipEntry &e = table->add();
+        SkipEntry &e = table->emplace_back();
         e.name = text_dup(name);
         e.verb = text_dup(verb);
         e.why = text_dup(line);
@@ -427,9 +429,9 @@ void skip_table_read(const char *path, Array<SkipEntry> *table)
     }
 }
 
-const SkipEntry *skip_find(Array<SkipEntry> &table, const char *name)
+const SkipEntry *skip_find(common::vector<SkipEntry> &table, const char *name)
 {
-    for (int i = 0; i < table.n; i++)
+    for (int i = 0; i < std::ssize(table); i++)
         if (!strcmp(table[i].name, name))
             return &table[i];
     return nullptr;
@@ -437,40 +439,41 @@ const SkipEntry *skip_find(Array<SkipEntry> &table, const char *name)
 
 Case &native_case_add(const Host &h, const Options &o, Collected *out,
                       const char *suite, const char *name, const char *path,
-                      const Array<char *> &flags_in, bool hosted, bool plain_ok,
-                      const Array<char *> *companions, bool lenient)
+                      const common::vector<char *> &flags_in, bool hosted,
+                      bool plain_ok, const common::vector<char *> *companions,
+                      bool lenient)
 {
     Case &c = case_add(out, suite, name, path, o, plain_ok);
-    Array<char *> flags;
+    common::vector<char *> flags;
     c_native_flags(h, o, &flags, hosted, lenient);
-    for (int i = 0; i < flags_in.n; i++)
-        flags.add() = flags_in.v[i];
-    for (int k = 0; k < o.vflags.n; k++)
-        flags.add() = text_dup(o.vflags.v[k]);
+    for (int i = 0; i < std::ssize(flags_in); i++)
+        flags.push_back(flags_in[i]);
+    for (int k = 0; k < std::ssize(o.vflags); k++)
+        flags.push_back(text_dup(o.vflags[k]));
     /* the sources by file name: the case's cwd is its directory, and __FILE__ stays the same wherever the checkout is */
-    Array<char *> sources;
-    sources.add() = text_dup(path);
+    common::vector<char *> sources;
+    sources.push_back(text_dup(path));
     if (companions)
-        for (int i = 0; i < companions->n; i++)
-            sources.add() = companions->v[i];
-    for (int i = 0; i < sources.n; i++) {
+        for (int i = 0; i < std::ssize(*companions); i++)
+            sources.push_back((*companions)[i]);
+    for (int i = 0; i < std::ssize(sources); i++) {
         const char *slash = strrchr(sources[i], '/');
         if (!slash || i > 0) {
-            flags.add() = sources[i];
+            flags.push_back(sources[i]);
         } else {
-            flags.add() = text_dup(slash + 1);
+            flags.push_back(text_dup(slash + 1));
         }
-        compile_add(&c, flags.v, flags.n);
-        flags.n--;
+        compile_add(&c, flags.data(), static_cast<int>(flags.size()));
+        flags.pop_back();
     }
     runtime_source_add(h, &c);
     return c;
 }
 
 Case *table_case_add(const Host &h, const Options &o, Collected *out,
-                     Array<SkipEntry> &table, const char *suite,
+                     common::vector<SkipEntry> &table, const char *suite,
                      const char *name, const char *path,
-                     const Array<char *> &flags, bool plain_ok)
+                     const common::vector<char *> &flags, bool plain_ok)
 {
     const SkipEntry *e = skip_find(table, name);
     if (e && !strcmp(e->verb, "drop")) {
@@ -526,7 +529,7 @@ void case_settings_read(Case *c, const char *source)
         char *rest = text;
         for (char *w = nullptr; (w = strsep(&rest, " \t\n"));)
             if (*w)
-                c->args.add() = text_dup(w);
+                c->args.push_back(text_dup(w));
         free(text);
     }
     if (char *text = directive_text(source, "vcc-timeout")) {
@@ -572,7 +575,7 @@ namespace
 struct Select {
     const char *at = nullptr;
     const char *name = nullptr; /* lower case */
-    const Array<char *> *tags =
+    const common::vector<char *> *tags =
         nullptr; /* -m: a word is one of these, exactly */
     const char *error = nullptr;
 };
@@ -671,7 +674,8 @@ bool select_or(Select *s)
 }
 
 bool select_evaluate(const char *expression, const char *name,
-                     const char **error, const Array<char *> *tags = nullptr)
+                     const char **error,
+                     const common::vector<char *> *tags = nullptr)
 {
     Select s;
     s.tags = tags;
@@ -714,7 +718,7 @@ bool select_matches(const char *expression, const char *name)
 const char *marker_error(const char *expression)
 {
     const char *error = nullptr;
-    Array<char *> none;
+    common::vector<char *> none;
     select_evaluate(expression, "", &error, &none);
     return error;
 }
@@ -723,21 +727,21 @@ namespace
 {
 struct TagRow {
     char *test = nullptr;
-    Array<char *> tags;
+    common::vector<char *> tags;
 };
-Array<TagRow> tag_rows;
+common::vector<TagRow> tag_rows;
 } // namespace
 
 void case_tag_add(const char *test, const char *tag)
 {
     for (TagRow &r : tag_rows)
         if (!strcmp(r.test, test)) {
-            r.tags.add() = text_dup(tag);
+            r.tags.push_back(text_dup(tag));
             return;
         }
-    TagRow &r = tag_rows.add();
+    TagRow &r = tag_rows.emplace_back();
     r.test = text_dup(test);
-    r.tags.add() = text_dup(tag);
+    r.tags.push_back(text_dup(tag));
 }
 
 /* a pytest node id selects a case named NODE or NODE[params], whatever suite or directory comes before it */
@@ -763,18 +767,18 @@ static bool node_matches(const char *node, const char *name)
 bool case_selected(const Options &o, const char *name)
 {
     if (o.markers) {
-        Array<char *> tags;
+        common::vector<char *> tags;
         for (const TagRow &r : tag_rows)
             if (node_matches(r.test, name))
                 for (char *t : r.tags)
-                    tags.add() = t;
+                    tags.push_back(t);
         if (!select_evaluate(o.markers, name, nullptr, &tags))
             return false;
     }
-    if (o.nodes.n) {
+    if (!o.nodes.empty()) {
         bool listed = false;
-        for (int i = 0; i < o.nodes.n && !listed; i++)
-            listed = node_matches(o.nodes.v[i], name);
+        for (int i = 0; i < std::ssize(o.nodes) && !listed; i++)
+            listed = node_matches(o.nodes[i], name);
         if (!listed)
             return false;
     }
@@ -794,39 +798,39 @@ bool case_selected(const Options &o, const char *name)
     }
     if (o.failed_only) {
         bool known = false;
-        for (int i = 0; i < o.failed_names.n; i++)
-            known |= !strcmp(o.failed_names.v[i], name);
+        for (int i = 0; i < std::ssize(o.failed_names); i++)
+            known |= !strcmp(o.failed_names[i], name);
         if (!known)
             return false;
     }
-    if (!o.filters.n)
+    if (o.filters.empty())
         return true;
-    return select_matches(o.filters.v[0], name);
+    return select_matches(o.filters[0], name);
 }
 
-void failures_record(const Options &o, const Array<char *> &selected,
-                     const Array<char *> &failed)
+void failures_record(const Options &o, const common::vector<char *> &selected,
+                     const common::vector<char *> &failed)
 {
     if (!o.failed_file)
         return;
-    Array<char *> keep;
+    common::vector<char *> keep;
     for (
-        int i = 0; i < o.failed_names.n;
+        int i = 0; i < std::ssize(o.failed_names);
         i++) { /* (read only with --failed: earlier failures of cases not run now) */
         bool covered = false;
-        for (int k = 0; k < selected.n; k++)
-            covered |= !strcmp(selected.v[k], o.failed_names.v[i]);
+        for (int k = 0; k < std::ssize(selected); k++)
+            covered |= !strcmp(selected[k], o.failed_names[i]);
         if (!covered)
-            keep.add() = o.failed_names.v[i];
+            keep.push_back(o.failed_names[i]);
     }
     port::tree_make("build/vtest-failed");
     FILE *f = fopen(o.failed_file, "wb");
     if (!f)
         return;
-    for (int i = 0; i < keep.n; i++)
-        fprintf(f, "%s\n", keep.v[i]);
-    for (int i = 0; i < failed.n; i++)
-        fprintf(f, "%s\n", failed.v[i]);
+    for (int i = 0; i < std::ssize(keep); i++)
+        fprintf(f, "%s\n", keep[i]);
+    for (int i = 0; i < std::ssize(failed); i++)
+        fprintf(f, "%s\n", failed[i]);
     fclose(f);
 }
 

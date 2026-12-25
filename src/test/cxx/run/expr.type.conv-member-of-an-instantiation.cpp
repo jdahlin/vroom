@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [expr.type.conv]/1: P::value_type::In{5}, whose members the parser does not know
 template<class T> struct Pt { using value_type = T; T a, b; static constexpr bool ok = true; };
 struct D { struct In { int v; }; In i; }; using P = Pt<D>;

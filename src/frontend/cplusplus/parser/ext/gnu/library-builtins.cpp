@@ -17,7 +17,6 @@
 #include "frontend/cplusplus/c-headers.h"
 #include "frontend/cplusplus/c-builtin-fold.h"
 #include "frontend/cplusplus/c-front-end.h"
-#include "frontend/cplusplus/builtin-registry.h"
 #include <limits>
 
 namespace cplusplus

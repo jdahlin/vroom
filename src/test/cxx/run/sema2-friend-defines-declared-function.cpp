@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.friend], [temp.inst]/3: a friend function defined in a class template
    that the namespace has declared before: each specialization defines it, the
    template does not */

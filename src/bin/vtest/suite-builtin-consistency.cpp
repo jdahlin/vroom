@@ -60,11 +60,12 @@ struct Found {
 struct ConsistencyContext {
     char *root = nullptr;
     char *scratch = nullptr;
-    Array<Row> rows;
-    Array<Sample> samples;
-    Array<char *> cxx_only_folds; /* VFOLD_CXX rows of builtin-fold.inc */
-    Array<char *> known;          /* the lines of consistency-failures.txt */
-    std::array<Array<Found>, 2> blessed;
+    common::vector<Row> rows;
+    common::vector<Sample> samples;
+    common::vector<char *>
+        cxx_only_folds;           /* VFOLD_CXX rows of builtin-fold.inc */
+    common::vector<char *> known; /* the lines of consistency-failures.txt */
+    std::array<common::vector<Found>, 2> blessed;
     bool bless = false;
 };
 
@@ -98,7 +99,7 @@ int prelude_lines()
 
 struct Decoded {
     char *ret = nullptr;
-    Array<char *> params;
+    common::vector<char *> params;
     bool variadic = false;
     bool ok = false;
 };
@@ -186,7 +187,7 @@ Decoded decode_vcc(const char *sig)
         const char *t = vcc_letter(*p);
         if (!t)
             return d;
-        d.params.add() = text_dup(t);
+        d.params.push_back(text_dup(t));
     }
     d.ok = true;
     return d;
@@ -229,7 +230,7 @@ const char *clang_base(char c)
 Decoded decode_clang(const char *sig)
 {
     Decoded d;
-    Array<char *> items;
+    common::vector<char *> items;
     size_t i = 0, n = strlen(sig);
     while (i < n) {
         if (sig[i] == '.') {
@@ -285,13 +286,13 @@ Decoded decode_clang(const char *sig)
         }
         if (is_const)
             text = text_format("const %s", text);
-        items.add() = text;
+        items.push_back(text);
     }
-    if (!items.n)
+    if (items.empty())
         return d;
-    d.ret = items.v[0];
-    for (int k = 1; k < items.n; k++)
-        d.params.add() = items.v[k];
+    d.ret = items[0];
+    for (int k = 1; k < std::ssize(items); k++)
+        d.params.push_back(items[k]);
     d.ok = true;
     return d;
 }
@@ -607,21 +608,21 @@ bool scalar_return(const char *t)
     return !strcmp(t, "VWCHAR");
 }
 
-char *join(const Array<char *> &items, const char *separator)
+char *join(const common::vector<char *> &items, const char *separator)
 {
     char *out = text_dup("");
-    for (int i = 0; i < items.n; i++) {
+    for (int i = 0; i < std::ssize(items); i++) {
         if (i)
             out = text_format("%s%s", out, separator);
-        out = text_format("%s%s", out, items.v[i]);
+        out = text_format("%s%s", out, items[i]);
     }
     return out;
 }
 
 bool cxx_only_fold(const char *name)
 {
-    for (int i = 0; i < consistency.cxx_only_folds.n; i++)
-        if (!strcmp(consistency.cxx_only_folds.v[i], name))
+    for (int i = 0; i < std::ssize(consistency.cxx_only_folds); i++)
+        if (!strcmp(consistency.cxx_only_folds[i], name))
             return true;
     return false;
 }
@@ -649,8 +650,8 @@ bool sample_build(const Row &row, int index, Sample *out)
     if (!d.ok)
         return false;
     const char *first = "int";
-    if (d.params.n)
-        first = d.params.v[0];
+    if (!d.params.empty())
+        first = d.params[0];
     for (const Generic &g : generics) {
         const char *why = nullptr;
         Regex *r = regex_compile(g.pattern, &why);
@@ -674,45 +675,46 @@ bool sample_build(const Row &row, int index, Sample *out)
                                                      "d.", "f.", "D.", "p."})
         if (!strcmp(sig, g))
             generic_sig = true;
-    if (generic_sig || (d.params.n && !strcmp(d.params.v[0], "void")) ||
+    if (generic_sig || (!d.params.empty() && !strcmp(d.params[0], "void")) ||
         strstr(sig, ".."))
         return false;
     (void)sn;
-    Array<char *> params, args, constants, plain, declared;
+    common::vector<char *> params, args, constants, plain, declared;
     bool all_constants = true;
-    for (int k = 0; k < d.params.n; k++) {
-        const char *t = d.params.v[k];
-        params.add() = text_format("%s p%d", t, k);
-        plain.add() = text_format("p%d", k);
+    for (int k = 0; k < std::ssize(d.params); k++) {
+        const char *t = d.params[k];
+        params.push_back(text_format("%s p%d", t, k));
+        plain.push_back(text_format("p%d", k));
         char *value = literal(t);
         if (!value) {
-            args.add() = text_format("p%d", k);
-            declared.add() = params.v[k];
-            constants.add() = nullptr;
+            args.push_back(text_format("p%d", k));
+            declared.push_back(params[k]);
+            constants.push_back(nullptr);
             all_constants = false;
             continue;
         }
         if (!strcmp(t, "const char *") &&
             name_matches(row.name, "__builtin_nans?[fl]?"))
-            constants.add() = text_dup("\"\""); /* a payload is no constant */
+            constants.push_back(
+                text_dup("\"\"")); /* a payload is no constant */
         else if (!strcmp(t, "const char *") || !strcmp(t, "const void *"))
-            constants.add() = text_dup("\"abc\"");
+            constants.push_back(text_dup("\"abc\""));
         else if (!strcmp(t, "const wchar_t *") || !strcmp(t, "const VWCHAR *"))
-            constants.add() = text_dup("L\"abc\"");
+            constants.push_back(text_dup("L\"abc\""));
         else
-            constants.add() = value;
-        args.add() = value;
+            constants.push_back(value);
+        args.push_back(value);
     }
     if (d.variadic) {
-        args.add() = text_dup("1");
-        plain.add() = text_dup("1");
-        constants.add() = text_dup("1");
+        args.push_back(text_dup("1"));
+        plain.push_back(text_dup("1"));
+        constants.push_back(text_dup("1"));
     }
     out->constant = nullptr;
     if (all_constants && scalar_return(d.ret)) {
-        Array<char *> cs;
-        for (int k = 0; k < constants.n; k++)
-            cs.add() = constants.v[k];
+        common::vector<char *> cs;
+        for (int k = 0; k < std::ssize(constants); k++)
+            cs.push_back(constants[k]);
         out->constant = text_format("%s(%s)", row.name, join(cs, ", "));
     }
     out->params_a = join(declared, ", ");
@@ -729,8 +731,8 @@ bool sample_build(const Row &row, int index, Sample *out)
 
 struct Probe1 {
     int status = 0; /* 0 ok, 1 error */
-    Array<int> error_lines;
-    Array<char *> error_messages;
+    common::vector<int> error_lines;
+    common::vector<char *> error_messages;
     char *last = nullptr;
 };
 
@@ -749,29 +751,29 @@ Probe1 vxx_run_source(int target, const char *language, int level, bool syntax,
         abort();
     fputs(source, f);
     fclose(f);
-    Array<char *> args;
-    args.add() =
-        text_format("--target=%s", targets[static_cast<size_t>(target)]);
+    common::vector<char *> args;
+    args.push_back(
+        text_format("--target=%s", targets[static_cast<size_t>(target)]));
     if (target == 1) {
-        args.add() = text_dup("-msse4.2");
-        args.add() = text_dup("-mcrc32");
-        args.add() = text_dup("-mfma");
+        args.push_back(text_dup("-msse4.2"));
+        args.push_back(text_dup("-mcrc32"));
+        args.push_back(text_dup("-mfma"));
     }
     for (const char *a : std::array<const char *, 3>{"-x", language, "-w"})
-        args.add() = text_dup(a);
-    args.add() = text_dup("-ferror-limit=0");
+        args.push_back(text_dup(a));
+    args.push_back(text_dup("-ferror-limit=0"));
     if (syntax)
-        args.add() = text_dup("-fsyntax-only");
+        args.push_back(text_dup("-fsyntax-only"));
     else {
-        args.add() = text_dup("-c");
-        args.add() = text_format("-O%d", level);
-        args.add() = text_dup("-o");
-        args.add() = text_dup(port::NULL_DEVICE);
+        args.push_back(text_dup("-c"));
+        args.push_back(text_format("-O%d", level));
+        args.push_back(text_dup("-o"));
+        args.push_back(text_dup(port::NULL_DEVICE));
     }
-    args.add() = path;
+    args.push_back(path);
     char *err = nullptr;
-    int status =
-        compile_capture(consistency.scratch, args.v, args.n, &err, nullptr);
+    int status = compile_capture(consistency.scratch, args.data(),
+                                 static_cast<int>(args.size()), &err, nullptr);
     unlink(path);
     if (status != 0 && status != 1) {
         fprintf(stderr, "crash: exit %d on %s\n", status, source);
@@ -801,14 +803,14 @@ Probe1 vxx_run_source(int target, const char *language, int level, bool syntax,
                 if (s < l) {
                     int ln = atoi(s);
                     bool seen = false;
-                    for (int k = 0; k < r.error_lines.n; k++)
-                        if (r.error_lines.v[k] == ln)
+                    for (int k = 0; k < std::ssize(r.error_lines); k++)
+                        if (r.error_lines[k] == ln)
                             seen = true;
                     if (!seen) {
-                        r.error_lines.add() = ln;
-                        r.error_messages.add() = text_format(
+                        r.error_lines.push_back(ln);
+                        r.error_messages.push_back(text_format(
                             "%.*s", static_cast<int>(line + n - (e + 9)),
-                            e + 9);
+                            e + 9));
                     }
                 }
             }
@@ -826,66 +828,67 @@ struct Batch {
     int level = 0;
     bool syntax = true;
     bool refusals = false;
-    Array<char *> *lines = nullptr; /* by key index */
-    Array<Observation> *result = nullptr;
+    common::vector<char *> *lines = nullptr; /* by key index */
+    common::vector<Observation> *result = nullptr;
 };
 
-void probe_go(Batch &b, Array<int> keys)
+void probe_go(Batch &b, common::vector<int> keys)
 {
-    if (!keys.n)
+    if (keys.empty())
         return;
     char *source = text_dup(typedefs);
-    for (int i = 0; i < keys.n; i++)
-        source = text_format("%s%s\n", source, b.lines->v[keys.v[i]]);
+    for (int i = 0; i < std::ssize(keys); i++)
+        source = text_format("%s%s\n", source, (*b.lines)[keys[i]]);
     Probe1 r = vxx_run_source(b.target, b.language, b.level, b.syntax, source);
     if (r.status == 0) {
-        for (int i = 0; i < keys.n; i++)
-            b.result->v[keys.v[i]].status = 0;
+        for (int i = 0; i < std::ssize(keys); i++)
+            (*b.result)[keys[i]].status = 0;
         return;
     }
-    if (keys.n == 1) {
-        Observation &o = b.result->v[keys.v[0]];
+    if (std::ssize(keys) == 1) {
+        Observation &o = (*b.result)[keys[0]];
         o.status = 1;
-        if (r.error_messages.n)
-            o.detail = r.error_messages.v[0];
+        if (!r.error_messages.empty())
+            o.detail = r.error_messages[0];
         else if (r.last)
             o.detail = r.last;
         return;
     }
     int pre = prelude_lines();
-    bool within = r.error_lines.n > 0;
-    for (int i = 0; i < r.error_lines.n; i++)
-        if (!(r.error_lines.v[i] > pre && r.error_lines.v[i] <= pre + keys.n))
+    bool within = !r.error_lines.empty();
+    for (int i = 0; i < std::ssize(r.error_lines); i++)
+        if (!(r.error_lines[i] > pre &&
+              r.error_lines[i] <= pre + static_cast<int>(keys.size())))
             within = false;
     if (b.syntax && within) {
-        Array<int> rest;
-        for (int i = 0; i < keys.n; i++) {
+        common::vector<int> rest;
+        for (int i = 0; i < std::ssize(keys); i++) {
             int line = pre + 1 + i;
             int at = -1;
-            for (int k = 0; k < r.error_lines.n; k++)
-                if (r.error_lines.v[k] == line)
+            for (int k = 0; k < std::ssize(r.error_lines); k++)
+                if (r.error_lines[k] == line)
                     at = k;
             if (at >= 0) {
-                Observation &o = b.result->v[keys.v[i]];
+                Observation &o = (*b.result)[keys[i]];
                 o.status = 1;
-                o.detail = r.error_messages.v[at];
+                o.detail = r.error_messages[at];
             } else
-                rest.add() = keys.v[i];
+                rest.push_back(keys[i]);
         }
         if (b.refusals && !strcmp(b.language, "c++"))
             probe_go(b, rest);
         else
-            for (int i = 0; i < rest.n; i++)
-                b.result->v[rest.v[i]].status = 0;
+            for (int i = 0; i < std::ssize(rest); i++)
+                (*b.result)[rest[i]].status = 0;
         return;
     }
-    int middle = keys.n / 2;
-    Array<int> left, right;
-    for (int i = 0; i < keys.n; i++) {
+    int middle = static_cast<int>(keys.size()) / 2;
+    common::vector<int> left, right;
+    for (int i = 0; i < std::ssize(keys); i++) {
         if (i < middle)
-            left.add() = keys.v[i];
+            left.push_back(keys[i]);
         else
-            right.add() = keys.v[i];
+            right.push_back(keys[i]);
     }
     probe_go(b, left);
     probe_go(b, right);
@@ -893,8 +896,8 @@ void probe_go(Batch &b, Array<int> keys)
 
 /* the probes of NAMES (indices into the samples), each line a one-line item; the result by sample index */
 void probe(int target, const char *language, int level, bool syntax,
-           bool refusals, Array<char *> &lines, Array<int> &keys,
-           Array<Observation> *result)
+           bool refusals, common::vector<char *> &lines,
+           common::vector<int> &keys, common::vector<Observation> *result)
 {
     Batch b;
     b.target = target;
@@ -917,13 +920,13 @@ struct Has {
     bool constexpr_builtin = false;
 };
 
-void has_builtins(int target, const char *language, Array<Has> *out)
+void has_builtins(int target, const char *language, common::vector<Has> *out)
 {
     char *source = text_dup("");
-    for (int i = 0; i < consistency.rows.n; i++)
+    for (int i = 0; i < std::ssize(consistency.rows); i++)
         source = text_format(
             "%s%d __has_builtin(%s) __has_constexpr_builtin(%s)\n", source, i,
-            consistency.rows.v[i].name, consistency.rows.v[i].name);
+            consistency.rows[i].name, consistency.rows[i].name);
     const char *suffix = ".c";
     if (!strcmp(language, "c++"))
         suffix = ".cpp";
@@ -932,20 +935,21 @@ void has_builtins(int target, const char *language, Array<Has> *out)
     FILE *f = fopen(path, "wb");
     fputs(source, f);
     fclose(f);
-    Array<char *> args;
-    args.add() =
-        text_format("--target=%s", targets[static_cast<size_t>(target)]);
+    common::vector<char *> args;
+    args.push_back(
+        text_format("--target=%s", targets[static_cast<size_t>(target)]));
     if (target == 1) {
-        args.add() = text_dup("-msse4.2");
-        args.add() = text_dup("-mcrc32");
-        args.add() = text_dup("-mfma");
+        args.push_back(text_dup("-msse4.2"));
+        args.push_back(text_dup("-mcrc32"));
+        args.push_back(text_dup("-mfma"));
     }
     for (const char *a :
          std::array<const char *, 5>{"-x", language, "-E", "-P", "-w"})
-        args.add() = text_dup(a);
-    args.add() = path;
+        args.push_back(text_dup(a));
+    args.push_back(path);
     char *err = nullptr, *text = nullptr;
-    compile_capture(consistency.scratch, args.v, args.n, &err, &text);
+    compile_capture(consistency.scratch, args.data(),
+                    static_cast<int>(args.size()), &err, &text);
     unlink(path);
     int n = 0;
     for (const char *line = text; line && *line;) {
@@ -964,28 +968,28 @@ void has_builtins(int target, const char *language, Array<Has> *out)
             if (*tok && k < w.size())
                 w[k++] = tok;
         if (k == 3) {
-            Has &h = out->add();
+            Has &h = out->emplace_back();
             h.builtin = atoi(w[1]) != 0;
             h.constexpr_builtin = atoi(w[2]) != 0;
             n++;
         }
         line = next;
     }
-    if (n != consistency.rows.n) {
+    if (n != std::ssize(consistency.rows)) {
         fprintf(stderr, "__has_builtin query failed for %s %s: %s\n",
                 targets[static_cast<size_t>(target)], language, err);
         _exit(3);
     }
 }
 
-void found_add(Array<Found> *found, const char *invariant, const char *name,
-               const char *tag, const char *detail)
+void found_add(common::vector<Found> *found, const char *invariant,
+               const char *name, const char *tag, const char *detail)
 {
     char *key = text_format("%s %s %s", invariant, name, tag);
-    for (int i = 0; i < found->n; i++)
-        if (!strcmp(found->v[i].key, key))
+    for (int i = 0; i < std::ssize(*found); i++)
+        if (!strcmp((*found)[i].key, key))
             return;
-    Found &f = found->add();
+    Found &f = found->emplace_back();
     f.key = key;
     f.detail = text_dup("");
     if (detail)
@@ -993,47 +997,47 @@ void found_add(Array<Found> *found, const char *invariant, const char *name,
 }
 
 /* every observation of one target and the violations among them */
-void observe_target(int target, Array<Found> *found)
+void observe_target(int target, common::vector<Found> *found)
 {
-    int count = consistency.samples.n;
+    int count = static_cast<int>(consistency.samples.size());
     const char *shortname = shorts[static_cast<size_t>(target)];
-    Array<int> all;
+    common::vector<int> all;
     for (int i = 0; i < count; i++)
-        all.add() = i;
-    std::array<std::array<Array<Observation>, 2>, 2>
+        all.push_back(i);
+    std::array<std::array<common::vector<Observation>, 2>, 2>
         calls; /* [language][a|b] */
-    std::array<Array<Observation>, 2> folds;
-    std::array<Array<Has>, 2> has;
-    std::array<std::array<Array<Observation>, 3>, 2> compiled;
+    std::array<common::vector<Observation>, 2> folds;
+    std::array<common::vector<Has>, 2> has;
+    std::array<std::array<common::vector<Observation>, 3>, 2> compiled;
     for (size_t l = 0; l < 2; l++) {
         has_builtins(target, languages[l], &has[l]);
         for (size_t variant = 0; variant < 2; variant++) {
-            Array<char *> lines;
+            common::vector<char *> lines;
             for (int i = 0; i < count; i++) {
-                const Sample &s = consistency.samples.v[i];
+                const Sample &s = consistency.samples[i];
                 if (variant == 0)
-                    lines.add() = special_wrapper(i, s.params_a, s.call_a);
+                    lines.push_back(special_wrapper(i, s.params_a, s.call_a));
                 else
-                    lines.add() = special_wrapper(i, s.params_b, s.call_b);
-                calls[l][variant].add();
+                    lines.push_back(special_wrapper(i, s.params_b, s.call_b));
+                calls[l][variant].emplace_back();
             }
             probe(target, languages[l], 0, true, true, lines, all,
                   &calls[l][variant]);
         }
-        Array<char *> fold_lines;
-        Array<int> fold_keys;
+        common::vector<char *> fold_lines;
+        common::vector<int> fold_keys;
         for (int i = 0; i < count; i++) {
-            fold_lines.add() = nullptr;
-            folds[l].add();
+            fold_lines.push_back(nullptr);
+            folds[l].emplace_back();
         }
         int position = 0;
         for (int i = 0; i < count; i++) {
-            const Sample &s = consistency.samples.v[i];
+            const Sample &s = consistency.samples[i];
             if (!s.constant)
                 continue;
             /* compared with itself, not cast: an infinity or a NaN has no long */
             if (l == 0) {
-                fold_lines.v[i] = text_format(
+                fold_lines[i] = text_format(
                     "_Static_assert((((%s) == (%s)) + 1) != 0, \"\");",
                     s.constant, s.constant);
             } else {
@@ -1043,11 +1047,11 @@ void observe_target(int target, Array<Found> *found)
                 if (name_matches(s.name, "__builtin_(add|sub|mul)_overflow"))
                     k = text_format("[]{ int r; return %s(1, 2, &r); }()",
                                     s.name);
-                fold_lines.v[i] =
+                fold_lines[i] =
                     text_format("constexpr long c%d = (long)((%s) == (%s));",
                                 position, k, k);
             }
-            fold_keys.add() = i;
+            fold_keys.push_back(i);
             position++;
         }
         probe(target, languages[l], 0, true, true, fold_lines, fold_keys,
@@ -1055,113 +1059,111 @@ void observe_target(int target, Array<Found> *found)
     }
     for (size_t l = 0; l < 2; l++) {
         for (size_t level = 0; level < 3; level++) {
-            Array<char *> first, second;
-            Array<int> first_keys, second_keys;
+            common::vector<char *> first, second;
+            common::vector<int> first_keys, second_keys;
             for (int i = 0; i < count; i++) {
-                first.add() = nullptr;
-                second.add() = nullptr;
-                compiled[l][level].add();
+                first.push_back(nullptr);
+                second.push_back(nullptr);
+                compiled[l][level].emplace_back();
             }
             for (int i = 0; i < count; i++) {
-                const Sample &s = consistency.samples.v[i];
-                bool a_ok = calls[l][0].v[i].status == 0;
-                bool b_ok = calls[l][1].v[i].status == 0;
+                const Sample &s = consistency.samples[i];
+                bool a_ok = calls[l][0][i].status == 0;
+                bool b_ok = calls[l][1][i].status == 0;
                 if (b_ok) {
-                    first.v[i] = special_wrapper(i, s.params_b, s.call_b);
-                    first_keys.add() = i;
+                    first[i] = special_wrapper(i, s.params_b, s.call_b);
+                    first_keys.push_back(i);
                     if (a_ok && !s.same) {
-                        second.v[i] = special_wrapper(i, s.params_a, s.call_a);
-                        second_keys.add() = i;
+                        second[i] = special_wrapper(i, s.params_a, s.call_a);
+                        second_keys.push_back(i);
                     }
                 } else if (a_ok) {
-                    first.v[i] = special_wrapper(i, s.params_a, s.call_a);
-                    first_keys.add() = i;
+                    first[i] = special_wrapper(i, s.params_a, s.call_a);
+                    first_keys.push_back(i);
                 }
             }
             probe(target, languages[l], static_cast<int>(level), false, false,
                   first, first_keys, &compiled[l][level]);
-            Array<int> retry;
-            for (int k = 0; k < second_keys.n; k++)
-                if (compiled[l][level].v[second_keys.v[k]].status != 0)
-                    retry.add() = second_keys.v[k];
-            Array<Observation> again;
+            common::vector<int> retry;
+            for (int k = 0; k < std::ssize(second_keys); k++)
+                if (compiled[l][level][second_keys[k]].status != 0)
+                    retry.push_back(second_keys[k]);
+            common::vector<Observation> again;
             for (int i = 0; i < count; i++)
-                again.add();
+                again.emplace_back();
             probe(target, languages[l], static_cast<int>(level), false, false,
                   second, retry, &again);
-            for (int k = 0; k < retry.n; k++)
-                if (again.v[retry.v[k]].status == 0)
-                    compiled[l][level].v[retry.v[k]] = again.v[retry.v[k]];
+            for (int k = 0; k < std::ssize(retry); k++)
+                if (again[retry[k]].status == 0)
+                    compiled[l][level][retry[k]] = again[retry[k]];
         }
     }
     /* the violations */
-    Array<char> callable_flags; /* [language * count + i] */
+    common::vector<char> callable_flags; /* [language * count + i] */
     for (int i = 0; i < 2 * count; i++)
-        callable_flags.add() = 0;
+        callable_flags.push_back(0);
     for (size_t l = 0; l < 2; l++) {
         for (int i = 0; i < count; i++) {
-            const Sample &s = consistency.samples.v[i];
-            bool ok =
-                calls[l][0].v[i].status == 0 || calls[l][1].v[i].status == 0;
-            callable_flags.v[static_cast<int>(l) * count + i] = ok;
-            if (has[l].v[s.row].builtin && !ok) {
+            const Sample &s = consistency.samples[i];
+            bool ok = calls[l][0][i].status == 0 || calls[l][1][i].status == 0;
+            callable_flags[static_cast<int>(l) * count + i] = ok;
+            if (has[l][s.row].builtin && !ok) {
                 found_add(found, "claimed-not-callable", s.name,
                           text_format("%s/%s", languages[l], shortname),
-                          calls[l][0].v[i].detail);
+                          calls[l][0][i].detail);
             }
         }
     }
     for (int i = 0; i < count; i++)
-        if (callable_flags.v[i] && !callable_flags.v[count + i])
-            found_add(found, "c-only-callable", consistency.samples.v[i].name,
-                      text_format("c++/%s", shortname),
-                      calls[1][0].v[i].detail);
+        if (callable_flags[i] && !callable_flags[count + i])
+            found_add(found, "c-only-callable", consistency.samples[i].name,
+                      text_format("c++/%s", shortname), calls[1][0][i].detail);
     for (size_t l = 0; l < 2; l++)
         for (size_t level = 0; level < 3; level++)
             for (int i = 0; i < count; i++) {
-                const Observation &o = compiled[l][level].v[i];
-                bool attempted = calls[l][0].v[i].status == 0 ||
-                                 calls[l][1].v[i].status == 0;
+                const Observation &o = compiled[l][level][i];
+                bool attempted =
+                    calls[l][0][i].status == 0 || calls[l][1][i].status == 0;
                 if (attempted && o.status != 0)
                     found_add(found, "not-compiled",
-                              consistency.samples.v[i].name,
+                              consistency.samples[i].name,
                               text_format("%s/%s/O%d", languages[l], shortname,
                                           static_cast<int>(level)),
                               o.detail);
             }
-    Array<char>
+    common::vector<char>
         folded; /* 0 unknown, 1 folds, 2 does not, per [language * count + i] */
     for (int i = 0; i < 2 * count; i++)
-        folded.add() = 0;
+        folded.push_back(0);
     for (size_t l = 0; l < 2; l++)
         for (int i = 0; i < count; i++) {
-            const Sample &s = consistency.samples.v[i];
+            const Sample &s = consistency.samples[i];
             if (!s.constant)
                 continue;
-            if (!callable_flags.v[static_cast<int>(l) * count + i])
+            if (!callable_flags[static_cast<int>(l) * count + i])
                 continue;
-            bool ok = folds[l].v[i].status == 0;
-            folded.v[static_cast<int>(l) * count + i] = 2;
+            bool ok = folds[l][i].status == 0;
+            folded[static_cast<int>(l) * count + i] = 2;
             if (ok)
-                folded.v[static_cast<int>(l) * count + i] = 1;
-            bool claim = has[l].v[s.row].constexpr_builtin;
+                folded[static_cast<int>(l) * count + i] = 1;
+            bool claim = has[l][s.row].constexpr_builtin;
             const char *tag = text_format("%s/%s", languages[l], shortname);
             if (claim && !ok)
                 found_add(found, "constexpr-claimed-not-folded", s.name, tag,
-                          folds[l].v[i].detail);
+                          folds[l][i].detail);
             if (!claim && ok)
                 found_add(found, "constexpr-folds-unclaimed", s.name, tag,
                           nullptr);
         }
     for (int i = 0; i < count; i++) {
-        char c = folded.v[i], x = folded.v[count + i];
+        char c = folded[i], x = folded[count + i];
         if (!c || !x || c == x)
             continue;
         if (c == 1)
-            found_add(found, "fold-c-only", consistency.samples.v[i].name,
+            found_add(found, "fold-c-only", consistency.samples[i].name,
                       text_format("c++/%s", shortname), nullptr);
-        else if (!cxx_only_fold(consistency.samples.v[i].name))
-            found_add(found, "fold-cxx-only", consistency.samples.v[i].name,
+        else if (!cxx_only_fold(consistency.samples[i].name))
+            found_add(found, "fold-cxx-only", consistency.samples[i].name,
                       text_format("c/%s", shortname), nullptr);
     }
 }
@@ -1202,33 +1204,33 @@ void problem_add(char **problems, char *piece)
 char *judge_consistency(void *, const Instance &instance)
 {
     int index = instance.index;
-    Array<Found> found;
+    common::vector<Found> found;
     observe_target(index, &found);
     const char *shortname = shorts[static_cast<size_t>(index)];
     if (consistency.bless) {
-        for (int i = 0; i < found.n; i++)
-            consistency.blessed[static_cast<size_t>(index)].add() = found.v[i];
+        for (int i = 0; i < std::ssize(found); i++)
+            consistency.blessed[static_cast<size_t>(index)].push_back(found[i]);
         return nullptr;
     }
     char *problems = nullptr;
     int bad = 0;
-    for (int i = 0; i < found.n && bad < 20; i++) {
+    for (int i = 0; i < std::ssize(found) && bad < 20; i++) {
         bool listed = false;
-        for (int k = 0; k < consistency.known.n; k++)
-            if (!strcmp(known_key(consistency.known.v[k]), found.v[i].key))
+        for (int k = 0; k < std::ssize(consistency.known); k++)
+            if (!strcmp(known_key(consistency.known[k]), found[i].key))
                 listed = true;
         if (!listed) {
-            problem_add(&problems, text_format("NEW %s", found.v[i].key));
+            problem_add(&problems, text_format("NEW %s", found[i].key));
             bad++;
         }
     }
-    for (int k = 0; k < consistency.known.n && bad < 20; k++) {
-        char *key = known_key(consistency.known.v[k]);
+    for (int k = 0; k < std::ssize(consistency.known) && bad < 20; k++) {
+        char *key = known_key(consistency.known[k]);
         if (!key_has_target(key, shortname))
             continue;
         bool now = false;
-        for (int i = 0; i < found.n; i++)
-            if (!strcmp(found.v[i].key, key))
+        for (int i = 0; i < std::ssize(found); i++)
+            if (!strcmp(found[i].key, key))
                 now = true;
         if (!now) {
             problem_add(&problems,
@@ -1267,7 +1269,7 @@ bool table_read(const char *path)
                 }
             }
             if (k == 4) {
-                Row &r = consistency.rows.add();
+                Row &r = consistency.rows.emplace_back();
                 r.name = text_dup(f[0]);
                 r.signature = text_dup(f[2]);
                 r.vcc_letters = f[3][0] == 'v';
@@ -1275,7 +1277,7 @@ bool table_read(const char *path)
         }
         line = next;
     }
-    return consistency.rows.n > 0;
+    return !consistency.rows.empty();
 }
 
 int run_consistency(const Host &h, const Options &o)
@@ -1293,10 +1295,10 @@ int run_consistency(const Host &h, const Options &o)
         fprintf(stderr, "cannot read %s\n", table);
         return 1;
     }
-    for (int i = 0; i < consistency.rows.n; i++) {
+    for (int i = 0; i < std::ssize(consistency.rows); i++) {
         Sample s;
-        if (sample_build(consistency.rows.v[i], i, &s))
-            consistency.samples.add() = s;
+        if (sample_build(consistency.rows[i], i, &s))
+            consistency.samples.push_back(s);
     }
     char *fold_path =
         text_format("%s/src/include/frontend/builtin-fold.inc", h.source_root);
@@ -1319,7 +1321,7 @@ int run_consistency(const Host &h, const Options &o)
             char *end = strchr(name, '"');
             if (end) {
                 *end = 0;
-                consistency.cxx_only_folds.add() = name;
+                consistency.cxx_only_folds.push_back(name);
             }
         }
         line = next;
@@ -1340,7 +1342,7 @@ int run_consistency(const Host &h, const Options &o)
             next = eol + 1;
         }
         if (*line && *line != '#')
-            consistency.known.add() = line;
+            consistency.known.push_back(line);
         line = next;
     }
     Collector collector;
@@ -1349,17 +1351,17 @@ int run_consistency(const Host &h, const Options &o)
     int status = collector_run("builtin-consistency", collector,
                                judge_consistency, nullptr, o, !o.bless);
     if (o.bless && !o.list) {
-        Array<Found> all;
+        common::vector<Found> all;
         for (auto &t : consistency.blessed)
-            for (int i = 0; i < t.n; i++)
-                all.add() = t.v[i];
+            for (int i = 0; i < std::ssize(t); i++)
+                all.push_back(t[i]);
         /* sorted as the tuple (invariant, name, tag): the key text orders the same */
-        for (int a = 1; a < all.n; a++)
-            for (int b = a; b > 0 && strcmp(all.v[b - 1].key, all.v[b].key) > 0;
+        for (int a = 1; a < std::ssize(all); a++)
+            for (int b = a; b > 0 && strcmp(all[b - 1].key, all[b].key) > 0;
                  b--) {
-                Found t = all.v[b];
-                all.v[b] = all.v[b - 1];
-                all.v[b - 1] = t;
+                Found t = all[b];
+                all[b] = all[b - 1];
+                all[b - 1] = t;
             }
         FILE *f = fopen(failures, "wb");
         if (!f)
@@ -1372,17 +1374,17 @@ int run_consistency(const Host &h, const Options &o)
               " Never add a line to hide a regression.\n"
               "# The text after # is informational and not compared.\n",
               f);
-        for (int i = 0; i < all.n; i++) {
-            char *detail = text_dup(all.v[i].detail);
+        for (int i = 0; i < std::ssize(all); i++) {
+            char *detail = text_dup(all[i].detail);
             for (char *p = detail; *p; p++)
                 if (*p == '\n')
                     *p = ' ';
             if (strlen(detail) > 150)
                 detail[150] = 0;
             if (*detail)
-                fprintf(f, "%s # %s\n", all.v[i].key, detail);
+                fprintf(f, "%s # %s\n", all[i].key, detail);
             else
-                fprintf(f, "%s\n", all.v[i].key);
+                fprintf(f, "%s\n", all[i].key);
         }
         fclose(f);
         return 0;

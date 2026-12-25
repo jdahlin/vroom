@@ -38,6 +38,7 @@
 #include <array>
 #include <bit>
 
+#include "common/bytes.h"
 #include "../vir-internal.h"
 #include "port/reserve.h"
 #include "vir/alias.h"
@@ -190,8 +191,8 @@ void Merger::merge(const Pending *run, uint32_t n, uint32_t size)
         const auto at =
             static_cast<uint32_t>(run[i].bytes.offset - run[0].bytes.offset);
         if (run[0].is_constant)
-            for (uint32_t k = 0; k < run[i].bytes.size; k++)
-                m.bytes[at + k] = static_cast<uint8_t>(bits >> (8 * k));
+            common::bytes_store(&m.bytes[at], bits,
+                                static_cast<int>(run[i].bytes.size));
         mark[run[i].insn] = GONE;
         last = std::max(last, run[i].insn);
     }

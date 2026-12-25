@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [except.spec]/13: a noexcept-specifier of a member function of a class
 // template is instantiated only when needed: one that asks for an argument
 // class still incomplete (std::tuple<Slot *>'s swap) waits until a noexcept

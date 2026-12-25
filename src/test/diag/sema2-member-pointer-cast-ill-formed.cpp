@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: what a const_cast of a pointer to member does not perform, and the casts that would cast away constness ([expr.const.cast]); clang accepts the third, against [expr.static.cast]/12 (GCC refuses it) */
 struct B {};
 struct D : B {};

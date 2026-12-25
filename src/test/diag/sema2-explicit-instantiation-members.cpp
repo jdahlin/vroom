@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [temp.explicit]: a member class instantiated twice or outside its
    template's namespace; a variable of another type than the
    specialization's */

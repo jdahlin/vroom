@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.constr.order]/1: subsumption between associated constraints whose
 // normal forms are exponential in either form, wide, deep, and named twice
 // over by their concepts

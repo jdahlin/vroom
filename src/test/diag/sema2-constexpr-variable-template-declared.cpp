@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 /* [dcl.constexpr]/1: a constexpr variable template is a definition */
 template<typename T> extern constexpr T vc;
 template<typename T> extern constexpr T vd = 1;

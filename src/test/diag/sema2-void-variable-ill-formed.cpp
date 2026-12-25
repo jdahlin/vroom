@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [basic.types]/8: a declaration that is no definition declares no variable of type void either */
 struct M { static void v; static const void w; };
 template <class T> struct D { static T t; static const T u; };

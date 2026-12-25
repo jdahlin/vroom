@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2 [expr.const], [stmt]: the statements and modifications of a
    constexpr function, each value computed at compile time (static_assert)
    and again at run time.  The exit status is the number of wrong values */

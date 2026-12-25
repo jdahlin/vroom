@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [ext:clang_type_traits] as clang diagnoses them: an incomplete
    class, the number of arguments, and a failed static_assert of a trait
    (printed with its canonical types; parentheses as written) */

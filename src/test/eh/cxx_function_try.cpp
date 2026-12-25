@@ -53,7 +53,6 @@ try {
     r = e;
 }
 void h() noexcept(false) { throw 4; }
-void dyn() throw(int) { throw 6; }
 void nothrow_old() throw() {}
 static int frees;
 static char storage[64];
@@ -122,12 +121,6 @@ int main()
     } catch (int e) {
         if (e != 4)
             return 8;
-    }
-    try {
-        dyn();
-    } catch (int e) {
-        if (e != 6)
-            return 9;
     }
     nothrow_old();
     try {

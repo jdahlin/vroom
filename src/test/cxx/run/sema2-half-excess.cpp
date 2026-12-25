@@ -1,5 +1,4 @@
 // std: c++20
-/* cxx-run-flags: -fsema2 */
 /* [ext:clang_fp_eval_method] where _Float16 and __bf16 arithmetic is rounded:
    a hash of many results, clang's (arm64's differs where _Float16 keeps no
    excess) */

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.explicit]/12: after an explicit instantiation declaration an inline
 // function is still instantiated; no unit need define an always_inline one
 // (the standard library's allocator<char>::allocate)

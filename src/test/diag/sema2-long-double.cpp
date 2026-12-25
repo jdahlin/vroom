@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 --target=x86_64-linux-gnu */
+/* diag-vxx-flags: -std=c++20  --target=x86_64-linux-gnu */
 /* [basic.fundamental]/12 long double and [ext:gnu_float128] __float128:
    literal ranges, overload resolution, narrowing and the operators that
    want integers */

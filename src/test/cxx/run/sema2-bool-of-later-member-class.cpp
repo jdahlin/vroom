@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -w */
+/* cxx-run-flags: -std=c++20  -w */
 /* [temp.res]/8: a member class of a class template defined after the body that
    converts it to bool waits for its conversion function */
 int puts_;

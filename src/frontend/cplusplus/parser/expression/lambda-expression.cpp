@@ -333,9 +333,8 @@ NodeIndex Parser::lambda_declarator(ScopeIndex *parameters)
         {
             /* [temp.res]/5: a parameter-declaration in a lambda-declarator */
             FlagSet implicit(parameters_implicit_typename, true);
-            /* C++23's explicit object parameter, this auto self (the old
-               analysis has no rule for a lambda's: kept as tokens there) */
-            explicit_object_clause = b.sema2;
+            /* C++23's explicit object parameter, this auto self */
+            explicit_object_clause = true;
             parameter_declaration_clause();
         }
         if (failed())

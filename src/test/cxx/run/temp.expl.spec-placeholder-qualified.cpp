@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.expl.spec]/2, [temp.spec.partial], [dcl.spec.auto]/4: specializations of
 // a variable template declared auto, outside its namespace or class
 namespace Web {

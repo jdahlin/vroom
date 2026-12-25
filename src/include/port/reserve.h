@@ -4,11 +4,16 @@
  * vcc's regions never move: a table, an arena or a stack is a fixed range,
  * so pointers into it stay good, and it is sized for the largest input
  * (gigabytes, MAP_NORESERVE).  Linux counts every mapping toward
- * RLIMIT_AS (ulimit -v), PROT_NONE and untouched pages included, so a
- * hello world "used" 330 GiB, and a 39-bit arm64 kernel (512 GiB of user
- * address space) could not run in a container with a memory ulimit.
+ * RLIMIT_AS (ulimit -v), PROT_NONE and untouched pages included.
  *
- * vaddress_reserve(n) on Linux maps one page and claims [p, p + n) in a
+ * vaddress_reserve(n) is a MAP_NORESERVE mmap where that costs nothing.
+ * There is a second way on Linux, for a process with a limit on its address
+ * space (ulimit -v), a kernel that counts every mapping as memory
+ * (overcommit_memory 2), and from the first reservation that does not fit
+ * (39 bits of address space with many threads).  Only then is a SIGSEGV
+ * handler installed, so a debugger or Valgrind normally sees none.
+ *
+ * That way maps one page and claims [p, p + n) in a
  * zone of the address space the kernel does not place mappings in (between
  * the program and a 32nd of the top; the kernel maps top down from below
  * the stack, the program and its heap sit at two thirds).  A touch of an
@@ -26,10 +31,12 @@
  * kernel does not fault for user buffers): read(2) into a reservation and
  * write(2) out of one go through vaddress_touch first.
  *
- * Elsewhere (macOS, which does not enforce RLIMIT_AS; the sanitizer
- * builds, whose shadow memory lies in that zone; VCC_VMREG_CHECK and _STATS)
- * it is a MAP_NORESERVE mmap.
- * Under gdb: handle SIGSEGV nostop noprint pass.
+ * Never on macOS, which does not enforce RLIMIT_AS, in the sanitizer
+ * builds, whose shadow memory lies in that zone, or with VCC_VMREG_CHECK and
+ * _STATS.  Under gdb with a limit: handle SIGSEGV nostop noprint pass.
+ *
+ * Valgrind has 126 GiB for a program (3.22): what one compilation reserves,
+ * 77 GiB for C with one thread, has to stay below that.
  */
 #ifndef VCC_PORT_RESERVE_H
 #define VCC_PORT_RESERVE_H

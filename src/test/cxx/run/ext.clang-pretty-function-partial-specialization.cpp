@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [ext:clang_predefined_names]: a partial specialization's own name is printed with the arguments it writes
 extern "C" int puts(const char *);
 template <class, class> struct F;

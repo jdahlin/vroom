@@ -1,4 +1,9 @@
-cxx_variable_template_as_type.cpp:9:26: error: a variable template's name where a type is required ([temp.names])
+cxx_variable_template_as_type.cpp:9:33: error: a type invalid with the template's arguments [temp.inst]
     9 |     typename T::template a<int> x;
-      |                          ^
+      |                                 ^
+   10 | }
+   11 | template void f<S>();
+      |               - in instantiation of function template specialization 'f' requested here
+cxx_variable_template_as_type.cpp:11:15: note: in instantiation of function template specialization 'f' requested here
 1 error generated.
+vcc: note: vcc's C++ analysis has the rules of C++20 and later only; an older -std= is analysed by C++20's

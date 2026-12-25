@@ -21,7 +21,6 @@
 #define VCC_FRONTEND_CPLUSPLUS_H
 
 #include "common/int128.h"
-#include "common/string-index.h"
 #include <stddef.h>
 #include <stdint.h>
 #include <array>
@@ -114,21 +113,14 @@ enum class Extension : uint8_t {
  * implementation, plus the extensions ([intro.compliance]/8) that are on.
  */
 struct ImplementationDefinedBehavior {
-    /* -fcxx-prefix-checked: a use of what only a header of the prefix that
-       the file does not include declares fails the compile
-       (Preprocessor::hide_prefix_files).  Without it -fcxx-prefix=P is
-       -include P */
-    bool prefix_checked = false;
-    /* -fsema2: the rewritten rules (doc/PLAN-sema2.md) take the constructs
-       they have a rule for.  A developer switch, not a language choice: it
-       goes when the old rules do */
-    bool sema2 = false;
-    /* ... asked for by name: what it did after syntax errors is noted */
-    bool sema2_notes = false;
-    /* -fcxx-sema2-statistics: sema2's sizes and records made, to stderr */
-    bool sema2_statistics = false;
+    /* -fcxx-analysis-notes: what the analysis did after syntax errors, to
+       stderr (the sema2 suite reads it) */
+    bool analysis_notes = false;
+    /* -fcxx-analysis-statistics: the analysis's sizes and records made, to
+       stderr */
+    bool analysis_statistics = false;
     /* [temp.inst]/16, [implimits]: -ftemplate-depth=N, how deep
-       instantiations nest (clang's 1024); sema2 alone reads it */
+       instantiations nest (clang's 1024) */
     uint32_t template_depth = 1024;
     /* [ext:gnu_library_builtins]: memcpy by its plain name is the builtin
        (no -fno-builtin or -fno-builtin-memcpy) */
@@ -162,9 +154,10 @@ struct ImplementationDefinedBehavior {
        poisoned padding between a class's members (clang's
        mayInsertExtraPadding), which analysis does not lay out */
     bool address_field_padding = false;
-    /* -fno-aligned-new: a type's alignment chooses no allocation or
-       deallocation function ([expr.new]/14) */
-    bool aligned_new = true;
+    /* -faligned-new, -fno-aligned-new: whether a type's alignment chooses the
+       allocation and deallocation functions ([expr.new]/14); the edition's
+       rule when neither is given */
+    Optional<bool> aligned_new;
     /* [lex.phases]/1.1: trigraphs are part of the phase 1 mapping before C++17 */
     bool trigraphs = false;
     /* [lex.digraph]/2: and, or, ... are alternative tokens (clang's
@@ -331,7 +324,7 @@ enum class DiagnosticId : uint16_t {
 #define DIAGNOSTIC(name, text, class, mapping, group, format) name,
 #include "../../../frontend/cplusplus/intro/diagnostic-messages.inc"
 #include "../../../frontend/cplusplus/parser/diagnostic-messages.inc"
-#include "../../../frontend/cplusplus/sema/diagnostic-messages.inc"
+#include "../../../frontend/cplusplus/intro/analysis-messages.inc"
 #undef DIAGNOSTIC
     Count
 };
@@ -465,12 +458,6 @@ class DiagnosticConsumer
        met (clang's -Wunused-macros, decided at the #define) */
     DiagnosticMessage &issue_as(DiagnosticId id, SourceLocation location,
                                 DiagnosticSeverity severity);
-    /* the options it was made with were replaced (a PCH's use: the unit's
-       warnings): the severities found so far are stale */
-    void settings_replaced()
-    {
-        mappings_version++;
-    }
     void share_from(const DiagnosticConsumer &base)
     {
         mappings.clone_from(base.mappings);
@@ -1282,15 +1269,10 @@ struct PreprocessorOptions {
     /* clang's -undef: of the predefined macros only those the standards
        name (__cplusplus, __STDC*), and the dynamic ones (__FILE__, ...) */
     bool predefined_macros = true;
-    /* [cpp.include]/6: "up to an implementation-defined nesting limit" */
-    unsigned include_nesting_limit = 200;
     /* told of each file the translation unit depends on, as spelled, at
        every use of it: what is included (a skipped file too), embedded or
        found by __has_include */
     Optional<PreprocessorHook<const char *, bool>> dependency;
-    /* the end of the command line's includes is an end of the tokens: the
-       main file is opened and entered by enter_main (-fcxx-prefix=) */
-    bool stop_before_main = false;
     /* the main file's bytes are main_text, not read from its path (standard
        input, a named pipe) */
     bool main_from_memory = false;
@@ -1298,124 +1280,6 @@ struct PreprocessorOptions {
     size_t main_length = 0;
     /* told of every path stat_file asks about, found or not */
     Optional<PreprocessorHook<const char *>> probe;
-    /* for clang's -dM: keep definitions in the order made */
-    bool keep_definition_order = false;
-};
-
-/* the macros an implementation defines whose replacement is computed where
-   they are used ([cpp.predefined]/1 __FILE__, __LINE__, __DATE__, __TIME__),
-   the operators that [cpp.cond]/7 treats as macro names, and clang's own */
-enum class DynamicMacro : uint8_t {
-    None,
-    File,
-    Line,
-    Date,
-    Time,
-    Counter,
-    IncludeLevel,
-    BaseFile,
-    FileName,
-    Timestamp,
-    PragmaOperator,
-    HasInclude,
-    HasIncludeNext,
-    HasCppAttribute,
-    HasAttribute,
-    HasCAttribute,
-    HasDeclspecAttribute,
-    HasBuiltin,
-    HasFeature,
-    HasExtension,
-    HasWarning,
-    IsIdentifier,
-    HasEmbed,
-    IsTargetArch,
-    IsTargetVendor,
-    IsTargetOs,
-    IsTargetEnvironment,
-    BuildingModule,
-    IsTargetVariant,
-    MicrosoftPragma,
-    FltEvalMethod,
-    HasConstexprBuiltin,
-};
-
-/* [cpp.replace]: one element of a replacement list: a preprocessing token,
-   and which parameter it names (-1: none) */
-struct ReplacementElement {
-    PreprocessingToken token;
-    int32_t parameter;
-};
-
-/* [cpp.import]/5: "Each #define directive encountered when preprocessing
-   each translation unit in a program results in a distinct macro
-   definition." */
-struct MacroDefinition {
-    uint32_t name = 0; /* the macro name's identifier ([cpp.replace]/8) */
-    SourceLocation location = 0; /* the point of definition */
-    /* the replacement list: elements [first_element, first_element + length) */
-    uint32_t first_element = 0, length = 0;
-    /* the identifier-list's identifiers */
-    uint32_t first_parameter = 0, parameter_count = 0;
-    bool function_like = false;
-    /* [cpp.replace]/15: "If there is a ... immediately preceding the )" */
-    bool variadic = false;
-    /* GNU's named variable arguments: #define f(args...) */
-    bool named_variadic = false;
-    bool predefined = false;
-    DynamicMacro dynamic = DynamicMacro::None;
-    /* [cpp.rescan]/3: the macro is being replaced: its name is not */
-    bool being_replaced = false;
-    bool used = false;
-    /* the definition this one replaced (#pragma push_macro), or -1 */
-    int32_t pushed = -1;
-};
-
-/* [cpp.pre]: the directive names "appearing after a # in the syntax", and
-   the conditionally-supported-directives this implementation supports */
-enum class DirectiveKind : uint8_t {
-    Unknown,
-    Include,
-    IncludeNext, /* GNU */
-    Import,      /* Objective-C's and Microsoft's #import */
-    Define,
-    Undef,
-    Line,
-    Error,
-    Warning, /* C++23 ([cpp.error]) */
-    Pragma,
-    If,
-    Ifdef,
-    Ifndef,
-    Elif,
-    Elifdef,  /* C++23 */
-    Elifndef, /* C++23 */
-    Else,
-    Endif,
-    Ident, /* GNU, as #sccs */
-    Embed, /* C23, an extension in C++ */
-};
-
-/* what stat_file answered for a path, found or not: the same header is asked
-   about again for every include of it (85% of the probes of a large
-   translation unit repeat one), and on a network or virtio share each is a
-   round trip.  One translation unit's, as clang's file manager keeps. */
-struct StatMemoEntry {
-    uint32_t offset, length; /* the path in StatMemo::text */
-    int result;
-    port::FileStat stat;
-};
-struct StatMemo {
-    OwnedArray<StatMemoEntry> entries;
-    OwnedBuffer text;
-    common::StringIndex index{};
-    StatMemo() = default;
-    StatMemo(const StatMemo &) = delete;
-    StatMemo &operator=(const StatMemo &) = delete;
-    ~StatMemo()
-    {
-        common::string_index_free(&index);
-    }
 };
 
 /* What the C++ front end keeps beside the C preprocessor (frontend/pp/, which
@@ -1445,26 +1309,6 @@ struct Preprocessor {
     {
         return files.identifiers.intern(spelling, n);
     }
-
-    /* -fcxx-prefix-checked: what the prefix read is hidden until the unit
-       includes it; the C preprocessor knows which (pp::prefix_hide) */
-    void hide_prefix_files()
-    {
-        hiding = files.behavior.prefix_checked;
-    }
-    bool hides() const
-    {
-        return hiding;
-    }
-    bool hidden(SourceLocation location) const;
-    void note_hidden_use(const char *what, size_t length);
-    /* the first use of something hidden, "" if none */
-    const char *hidden_use() const
-    {
-        return first_hidden_use.data();
-    }
-    bool hiding = false;
-    std::array<char, 96> first_hidden_use = {};
 
     /* ---- [cpp.pragma] */
     bool string_contents(const PreprocessingToken &token, OwnedBuffer &out);

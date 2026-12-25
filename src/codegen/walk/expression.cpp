@@ -378,9 +378,9 @@ template <class Target> int64_t walk_local_slot_t(CodegenContext *e, uint32_t s)
             /* (-g: a VLA's slot starts with its address) */
             bool vla = T(c, c->syms[s].ty)->flags & cc::AstTypeFlagVla;
             codegen_debug_local_add(e, s, state->symbol_offsets[s], false, vla);
-            if (e->debug_local_count &&
-                e->debug_locals[e->debug_local_count - 1].symbol == s)
-                e->debug_locals[e->debug_local_count - 1].slot_limit =
+            if (!e->debug_locals.empty() &&
+                e->debug_locals[e->debug_locals.size() - 1].symbol == s)
+                e->debug_locals[e->debug_locals.size() - 1].slot_limit =
                     codegen::virbuild_slot_count(e);
         }
     }
@@ -3593,7 +3593,7 @@ VNOINLINE static CodegenValue walk_call_emit_t(CodegenContext *e, uint32_t n)
         codegen_musttail_check(e, n, e->walk_state->function_symbol);
         if (e->walk_state->inline_call || e->walk_state->instance)
             codegen_musttail_refuse(e, "the function is inlined");
-        if (e->walk_state->cleanup_count)
+        if (!e->walk_state->cleanups.empty())
             codegen_musttail_refuse(e, "an object to destroy after the call");
     }
     if (KIND(c, f->base) != cc::AstTypeVoid)
@@ -3809,7 +3809,7 @@ VNOINLINE static CodegenValue walk_call_emit_t(CodegenContext *e, uint32_t n)
         e->musttail = musttail;
         e->sibling = false;
         if (!musttail && em_tail_site(e, n) && !e->walk_state->inline_call &&
-            !e->walk_state->instance && !e->walk_state->cleanup_count &&
+            !e->walk_state->instance && e->walk_state->cleanups.empty() &&
             !e->walk_state->eh_fn)
             e->sibling =
                 !ref ||
@@ -3858,7 +3858,7 @@ static CodegenValue walk_statement_expression_emit_t(CodegenContext *e,
     cc::Context *c = e->compile_context;
     const cc::Node *b = N(N(n)->a);
 
-    int cmark = e->walk_state->cleanup_count;
+    uint32_t cmark = e->walk_state->cleanups.size();
     CodegenValue v = codegen_value_constant(0);
     /* (as an inlined call's body: walk_call_inline) */
     bool condition_jumped = e->walk_state->condition_jumped;
@@ -3876,14 +3876,14 @@ static CodegenValue walk_statement_expression_emit_t(CodegenContext *e,
             e->walk_state->condition_jumped = condition_jumped;
         }
     }
-    if (e->walk_state->cleanup_count > cmark) {
+    if (e->walk_state->cleanups.size() > cmark) {
         /* (a register value survives the calls: they save the live temporaries) */
         if (v.kind == CodegenValueRegister || v.kind == CodegenValueConstant)
             walk_cleanups_run_t<Target>(e, cmark);
         else
             walk_unsupported_fail(
                 e, n, "a statement expression's value with cleanups");
-        e->walk_state->cleanup_count = cmark;
+        e->walk_state->cleanups.resize(cmark);
     }
     return v;
 }

@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [temp.explicit]: the forms an explicit instantiation cannot take, and the
    definitions it needs ([temp.expl.spec]/7's counterpart) */
 template <class T> void f(T) {}

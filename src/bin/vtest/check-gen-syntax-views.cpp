@@ -29,6 +29,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <host/posix.h>
+#include "common/hash-table.h"
 #include "spec-grammar.h"
 
 namespace vtest_check
@@ -100,11 +101,11 @@ struct Kind {
 
 struct Nonterminal {
     char *name = nullptr;
-    Array<char *> alternatives;
+    common::vector<char *> alternatives;
 };
 
 struct Strs {
-    Array<char *> v;
+    common::vector<char *> v;
 };
 
 /* ---- names ---- */
@@ -200,90 +201,38 @@ char *base_of(const char *symbol)
 
 /* ---- a string-keyed index ---- */
 
-struct StrMap {
-    Array<char *> keys;
-    Array<int> values;
-    Array<int> table;
-    int mask = 0;
-    static uint32_t hash(const char *s)
-    {
-        uint32_t h = 2166136261u;
-        for (; *s; s++)
-            h = (h ^ static_cast<unsigned char>(*s)) * 16777619u;
-        return h;
-    }
-    void rebuild()
-    {
-        int cap = 1024;
-        while (cap < keys.n * 2 + 2)
-            cap *= 2;
-        table = Array<int>{};
-        for (int i = 0; i < cap; i++)
-            table.add() = -1;
-        mask = cap - 1;
-        for (int i = 0; i < keys.n; i++) {
-            auto h =
-                static_cast<int>(hash(keys[i]) & static_cast<uint32_t>(mask));
-            while (table[h] >= 0)
-                h = (h + 1) & mask;
-            table[h] = i;
-        }
-    }
-    int find(const char *key)
-    {
-        if (!table.n)
-            return -1;
-        auto h = static_cast<int>(hash(key) & static_cast<uint32_t>(mask));
-        while (table[h] >= 0) {
-            if (!strcmp(keys[table[h]], key))
-                return table[h];
-            h = (h + 1) & mask;
-        }
+using StrMap = common::Owned<common::unordered_map<common::StringKey, int>>;
+
+common::StringKey text_key(const char *text)
+{
+    return common::string_key(text, static_cast<uint32_t>(strlen(text)));
+}
+void put(StrMap &map, const char *key, int value)
+{
+    map.insert_or_assign(text_key(vtest_suite::text_dup(key)), value);
+}
+int get(const StrMap &map, const char *key) /* the value, or -1 */
+{
+    auto at = map.find(text_key(key));
+    if (at == map.end())
         return -1;
-    }
-    /* put KEY -> VALUE; the index of the entry */
-    int put(const char *key, int value)
-    {
-        int at = find(key);
-        if (at >= 0) {
-            values.v[at] = value;
-            return at;
-        }
-        keys.add() = vtest_suite::text_dup(key);
-        values.add() = value;
-        if (keys.n * 2 + 2 > table.n)
-            rebuild();
-        else {
-            auto h = static_cast<int>(hash(key) & static_cast<uint32_t>(mask));
-            while (table[h] >= 0)
-                h = (h + 1) & mask;
-            table[h] = keys.n - 1;
-        }
-        return keys.n - 1;
-    }
-    int get(const char *key) /* the value, or -1 */
-    {
-        int at = find(key);
-        if (at < 0)
-            return -1;
-        return values[at];
-    }
-};
+    return at->second;
+}
 
 /* ---- the grammar ---- */
 
 struct Grammar {
-    Array<Nonterminal> g;
+    common::vector<Nonterminal> g;
     StrMap g_index;
-    Array<Kind> kinds;
+    common::vector<Kind> kinds;
     StrMap kind_of;      /* nonterminal -> kind index */
     StrMap kind_by_name; /* kind name -> index */
-    Array<KSet> memo;
-    Array<char> memo_set;
+    common::vector<KSet> memo;
+    common::vector<char> memo_set;
 
     int gi(const char *nt)
     {
-        return g_index.get(nt);
+        return get(g_index, nt);
     }
     bool in_g(const char *nt)
     {
@@ -291,16 +240,16 @@ struct Grammar {
     }
     Nonterminal &at(const char *nt)
     {
-        return g.v[gi(nt)];
+        return g[gi(nt)];
     }
 };
 
 Grammar grammar;
 
-bool in_stack(const Array<char *> &stack, const char *nt)
+bool in_stack(const common::vector<char *> &stack, const char *nt)
 {
-    Array<char *> copy = stack;
-    for (int i = 0; i < copy.n; i++)
+    common::vector<char *> copy = stack;
+    for (int i = 0; i < std::ssize(copy); i++)
         if (!strcmp(copy[i], nt))
             return true;
     return false;
@@ -322,30 +271,30 @@ bool is_always_node(const char *nt)
 /* the nonterminal an alternative of NT passes on, or null */
 char *single(const char *alternative, const char *nt, bool strict)
 {
-    Array<char *> t;
+    common::vector<char *> t;
     split_words(alternative, &t);
     if (strict || is_always_node(nt)) {
-        if (t.n == 1 && grammar.in_g(t[0]))
+        if (std::ssize(t) == 1 && grammar.in_g(t[0]))
             return t[0];
         return nullptr;
     }
-    Array<char *> required;
-    for (int i = 0; i < t.n; i++)
+    common::vector<char *> required;
+    for (int i = 0; i < std::ssize(t); i++)
         if (!ends_opt(t[i]))
-            required.add() = t[i];
-    if (!required.n) {
-        for (int i = 0; i < t.n; i++) {
+            required.push_back(t[i]);
+    if (required.empty()) {
+        for (int i = 0; i < std::ssize(t); i++) {
             char *b = base_of(t[i]);
             if (grammar.in_g(b))
-                required.add() = b;
+                required.push_back(b);
         }
     }
-    if (required.n == 1 && grammar.in_g(required[0]))
+    if (std::ssize(required) == 1 && grammar.in_g(required[0]))
         return required[0];
     return nullptr;
 }
 
-KSet member_kinds(const char *nt, Array<char *> &stack)
+KSet member_kinds(const char *nt, common::vector<char *> &stack)
 {
     int idx = grammar.gi(nt);
     if (idx >= 0 && grammar.memo_set[idx])
@@ -353,99 +302,99 @@ KSet member_kinds(const char *nt, Array<char *> &stack)
     KSet out;
     if (in_stack(stack, nt))
         return out;
-    int k = grammar.kind_of.get(nt);
+    int k = get(grammar.kind_of, nt);
     if (k >= 0)
         out.add(k);
     for (const TextPair &p : extra_members) {
         if (!strcmp(p.first, nt)) {
-            int e = grammar.kind_by_name.get(p.second);
+            int e = get(grammar.kind_by_name, p.second);
             if (e >= 0)
                 out.add(e);
         }
     }
     if (idx >= 0) {
-        Array<char *> alts = grammar.g[idx].alternatives;
-        stack.add() = const_cast<char *>(nt);
-        for (int i = 0; i < alts.n; i++) {
+        common::vector<char *> alts = grammar.g[idx].alternatives;
+        stack.push_back(const_cast<char *>(nt));
+        for (int i = 0; i < std::ssize(alts); i++) {
             char *s = single(alts[i], nt, false);
             if (s)
                 out.unite(member_kinds(s, stack));
         }
-        stack.n--;
+        stack.pop_back();
     }
-    if (!stack.n && idx >= 0) {
-        grammar.memo.v[idx] = out;
-        grammar.memo_set.v[idx] = 1;
+    if (stack.empty() && idx >= 0) {
+        grammar.memo[idx] = out;
+        grammar.memo_set[idx] = 1;
     }
     return out;
 }
 
 KSet kinds_of(const char *nt)
 {
-    Array<char *> stack;
+    common::vector<char *> stack;
     return member_kinds(nt, stack);
 }
 
 bool transparent(const char *nt)
 {
-    return grammar.kind_of.get(nt) < 0 && kinds_of(nt).empty();
+    return get(grammar.kind_of, nt) < 0 && kinds_of(nt).empty();
 }
 
 /* the nonterminals of the alternatives that make nodes, as the tree has them */
-void symbols_of(const Array<char *> &alternatives, Array<char *> &stack,
-                Array<Strs> *rows)
+void symbols_of(const common::vector<char *> &alternatives,
+                common::vector<char *> &stack, common::vector<Strs> *rows)
 {
-    Array<char *> alts = alternatives;
-    for (int i = 0; i < alts.n; i++) {
+    common::vector<char *> alts = alternatives;
+    for (int i = 0; i < std::ssize(alts); i++) {
         Strs row;
-        Array<char *> words;
+        common::vector<char *> words;
         split_words(alts[i], &words);
-        for (int k = 0; k < words.n; k++) {
+        for (int k = 0; k < std::ssize(words); k++) {
             char *b = base_of(words[k]);
             if (!grammar.in_g(b))
                 continue;
-            bool keep = grammar.kind_of.get(b) >= 0 || in_stack(stack, b);
+            bool keep = get(grammar.kind_of, b) >= 0 || in_stack(stack, b);
             if (!keep) {
                 KSet ks = kinds_of(b);
                 keep = !ks.empty() && !transparent(b);
             }
             if (keep) {
-                row.v.add() = b;
+                row.v.push_back(b);
                 continue;
             }
-            stack.add() = b;
-            Array<Strs> inner;
+            stack.push_back(b);
+            common::vector<Strs> inner;
             symbols_of(grammar.at(b).alternatives, stack, &inner);
-            stack.n--;
-            for (int m = 0; m < inner.n; m++)
-                for (int x = 0; x < inner[m].v.n; x++)
-                    row.v.add() = inner[m].v[x];
+            stack.pop_back();
+            for (int m = 0; m < std::ssize(inner); m++)
+                for (int x = 0; x < std::ssize(inner[m].v); x++)
+                    row.v.push_back(inner[m].v[x]);
         }
-        rows->add() = row;
+        rows->push_back(row);
     }
 }
 
-bool derives_identifier(const char *nt, Array<char *> &stack)
+bool derives_identifier(const char *nt, common::vector<char *> &stack)
 {
     if (!strcmp(nt, "identifier"))
         return true;
     if (in_stack(stack, nt) || !grammar.in_g(nt))
         return false;
-    Array<char *> alts = grammar.at(nt).alternatives;
-    for (int i = 0; i < alts.n; i++) {
-        Array<char *> words;
+    common::vector<char *> alts = grammar.at(nt).alternatives;
+    for (int i = 0; i < std::ssize(alts); i++) {
+        common::vector<char *> words;
         split_words(alts[i], &words);
-        Array<char *> t;
-        for (int k = 0; k < words.n; k++)
+        common::vector<char *> t;
+        for (int k = 0; k < std::ssize(words); k++)
             if (!ends_opt(words[k]))
-                t.add() = words[k];
-        if (t.n == 1 && !strcmp(t[0], "identifier"))
+                t.push_back(words[k]);
+        if (std::ssize(t) == 1 && !strcmp(t[0], "identifier"))
             return true;
         char *s = single(alts[i], nt, false);
         if (s) {
-            stack.add() = const_cast<char *>(nt);
+            stack.push_back(const_cast<char *>(nt));
             bool r = derives_identifier(s, stack);
-            stack.n--;
+            stack.pop_back();
             if (r)
                 return true;
         }
@@ -464,28 +413,28 @@ bool token_shape(const char *s) /* ^[a-z_][a-z0-9_-]*$ */
     return true;
 }
 
-bool derives_token(const char *nt, Array<char *> &stack)
+bool derives_token(const char *nt, common::vector<char *> &stack)
 {
     if (in_stack(stack, nt) || !grammar.in_g(nt))
         return !grammar.in_g(nt);
-    Array<char *> alts = grammar.at(nt).alternatives;
-    for (int i = 0; i < alts.n; i++) {
-        Array<char *> words;
+    common::vector<char *> alts = grammar.at(nt).alternatives;
+    for (int i = 0; i < std::ssize(alts); i++) {
+        common::vector<char *> words;
         split_words(alts[i], &words);
-        Array<char *> t;
-        for (int k = 0; k < words.n; k++)
+        common::vector<char *> t;
+        for (int k = 0; k < std::ssize(words); k++)
             if (!ends_opt(words[k]))
-                t.add() = words[k];
-        if (t.n != 1)
+                t.push_back(words[k]);
+        if (std::ssize(t) != 1)
             continue;
         if (!grammar.in_g(t[0])) {
             if (token_shape(t[0]))
                 return true;
             continue;
         }
-        stack.add() = const_cast<char *>(nt);
+        stack.push_back(const_cast<char *>(nt));
         bool r = derives_token(t[0], stack);
-        stack.n--;
+        stack.pop_back();
         if (r)
             return true;
     }
@@ -494,43 +443,43 @@ bool derives_token(const char *nt, Array<char *> &stack)
 
 bool derives_token_top(const char *nt)
 {
-    Array<char *> stack;
+    common::vector<char *> stack;
     return derives_token(nt, stack);
 }
 
 /* the token positions of an alternative that get an accessor */
-void tokens_of(const char *alternative, Array<char *> *out)
+void tokens_of(const char *alternative, common::vector<char *> *out)
 {
-    Array<char *> words;
+    common::vector<char *> words;
     split_words(alternative, &words);
-    for (int i = 0; i < words.n; i++) {
+    for (int i = 0; i < std::ssize(words); i++) {
         char *b = base_of(words[i]);
         if (!strcmp(b, "string-literal")) {
-            out->add() = vtest_suite::text_dup("string_literal");
+            out->push_back(vtest_suite::text_dup("string_literal"));
         } else if (!strcmp(b, "identifier")) {
-            out->add() = vtest_suite::text_dup("identifier");
+            out->push_back(vtest_suite::text_dup("identifier"));
         } else if (grammar.in_g(b)) {
-            Array<char *> stack;
+            common::vector<char *> stack;
             if (derives_identifier(b, stack))
-                out->add() = vtest_suite::text_dup("identifier");
+                out->push_back(vtest_suite::text_dup("identifier"));
         }
     }
 }
 
-Array<char *> sorted_copy(const Array<char *> &in)
+common::vector<char *> sorted_copy(const common::vector<char *> &in)
 {
-    Array<char *> out = in;
-    std::sort(out.v, out.v + out.n, string_less);
+    common::vector<char *> out = in;
+    std::sort(out.begin(), out.end(), string_less);
     return out;
 }
 
-Array<char *> own_alternatives(const char *nt)
+common::vector<char *> own_alternatives(const char *nt)
 {
-    Array<char *> out;
-    Array<char *> alts = grammar.at(nt).alternatives;
-    for (int i = 0; i < alts.n; i++)
+    common::vector<char *> out;
+    common::vector<char *> alts = grammar.at(nt).alternatives;
+    for (int i = 0; i < std::ssize(alts); i++)
         if (!single(alts[i], nt, true))
-            out.add() = alts[i];
+            out.push_back(alts[i]);
     return sorted_copy(out);
 }
 
@@ -539,21 +488,21 @@ char *list_element(const char *nt)
 {
     if (!grammar.in_g(nt))
         return nullptr;
-    Array<char *> alts = grammar.at(nt).alternatives;
-    Array<char *> singles;
-    for (int i = 0; i < alts.n; i++) {
+    common::vector<char *> alts = grammar.at(nt).alternatives;
+    common::vector<char *> singles;
+    for (int i = 0; i < std::ssize(alts); i++) {
         char *s = single(alts[i], nt, false);
         if (s)
-            singles.add() = s;
+            singles.push_back(s);
     }
-    if (singles.n != 1)
+    if (std::ssize(singles) != 1)
         return nullptr;
     char *e = singles[0];
     char *a1 = vtest_suite::text_format("%s %s", nt, e);
     char *a2 = vtest_suite::text_format("%s , %s", nt, e);
     int rest = 0;
     bool within = true;
-    for (int i = 0; i < alts.n; i++) {
+    for (int i = 0; i < std::ssize(alts); i++) {
         if (!strcmp(alts[i], e))
             continue;
         rest++;
@@ -576,7 +525,8 @@ char *read_text(Context &c, const char *relative)
 }
 
 /* the lines of TEXT that start with MACRO( and then a word: calls EACH with the rest of the line */
-void macro_rows(const char *text, const char *macro, Array<char *> *rows)
+void macro_rows(const char *text, const char *macro,
+                common::vector<char *> *rows)
 {
     size_t ml = strlen(macro);
     for (const char *p = text; *p;) {
@@ -585,7 +535,7 @@ void macro_rows(const char *text, const char *macro, Array<char *> *rows)
         if (e)
             n = static_cast<size_t>(e - p);
         if (n > ml + 1 && !strncmp(p, macro, ml) && p[ml] == '(')
-            rows->add() = dup_n(p + ml + 1, n - ml - 1);
+            rows->push_back(dup_n(p + ml + 1, n - ml - 1));
         if (!e)
             break;
         p = e + 1;
@@ -615,11 +565,11 @@ char *row_spelling(const char *row, char **name)
 
 struct Extra {
     char *type = nullptr;
-    Array<char *> names;
+    common::vector<char *> names;
 };
 
 /* type -> names declared in syntax.h's SyntaxExtra<type> */
-void extras(const char *text, Array<Extra> *out)
+void extras(const char *text, common::vector<Extra> *out)
 {
     static constexpr const char *head = "template <>";
     for (const char *p = strstr(text, head); p; p = strstr(p + 1, head)) {
@@ -654,7 +604,7 @@ void extras(const char *text, Array<Extra> *out)
         const char *end = strstr(q, "\n};");
         if (!end)
             continue;
-        Extra &e = out->add();
+        Extra &e = out->emplace_back();
         e.type = type;
         for (const char *r = q; r < end; r++) {
             if (*r != '(' || r == q || !is_word(r[-1]))
@@ -671,16 +621,17 @@ void extras(const char *text, Array<Extra> *out)
     }
 }
 
-const Extra *extra_of(const Array<Extra> &list, const char *type)
+const Extra *extra_of(const common::vector<Extra> &list, const char *type)
 {
-    Array<Extra> copy = list;
-    for (int i = 0; i < copy.n; i++)
+    common::vector<Extra> copy = list;
+    for (int i = 0; i < std::ssize(copy); i++)
         if (!strcmp(copy[i].type, type))
-            return &list.v[i];
+            return &list[i];
     return nullptr;
 }
 
-bool extra_has(const Array<Extra> &list, const char *type, const char *name)
+bool extra_has(const common::vector<Extra> &list, const char *type,
+               const char *name)
 {
     const Extra *e = extra_of(list, type);
     return e && has(e->names, name);
@@ -702,20 +653,20 @@ struct Slot {
 struct View {
     char *method = nullptr;
     char *type = nullptr;
-    Array<char *> alternatives;
-    Array<char *> slots;
-    Array<Strs> patterns;
-    Array<int> anchors;
+    common::vector<char *> alternatives;
+    common::vector<char *> slots;
+    common::vector<Strs> patterns;
+    common::vector<int> anchors;
 };
 
 struct TypeViews {
     char *type = nullptr;
-    Array<View> views;
+    common::vector<View> views;
 };
 
 struct Sum {
     char *type = nullptr;
-    Array<int> kinds; /* sorted by name */
+    common::vector<int> kinds; /* sorted by name */
     KSet set;
 };
 
@@ -726,8 +677,8 @@ struct Accessor {
 
 struct TypeAccessors {
     char *type = nullptr;
-    Array<Accessor> accessors;
-    Array<char *> tokens;
+    common::vector<Accessor> accessors;
+    common::vector<char *> tokens;
 };
 
 struct Binding {
@@ -740,13 +691,13 @@ bool kind_name_less(int a, int b)
     return strcmp(grammar.kinds[a].name, grammar.kinds[b].name) < 0;
 }
 
-Array<int> kinds_sorted_by_name(const KSet &s)
+common::vector<int> kinds_sorted_by_name(const KSet &s)
 {
-    Array<int> out;
-    for (int i = 0; i < grammar.kinds.n; i++)
+    common::vector<int> out;
+    for (int i = 0; i < std::ssize(grammar.kinds); i++)
         if (s.has(i))
-            out.add() = i;
-    std::sort(out.v, out.v + out.n, kind_name_less);
+            out.push_back(i);
+    std::sort(out.begin(), out.end(), kind_name_less);
     return out;
 }
 
@@ -788,27 +739,27 @@ VFORMAT(2, 3) void wf(Context &out, const char *format, ...)
 
 int generate(Context &c);
 
-Array<char *> kind_type;
-Array<Sum> sums;
-Array<Binding> nt_type; /* insertion order */
+common::vector<char *> kind_type;
+common::vector<Sum> sums;
+common::vector<Binding> nt_type; /* insertion order */
 StrMap nt_type_index;
-Array<Binding> lists; /* type -> element nonterminal */
-Array<char *> types;
-Array<Extra> extra;
-Array<char *> extension_keywords;
-Array<TokenSpelling> tables;
+common::vector<Binding> lists; /* type -> element nonterminal */
+common::vector<char *> types;
+common::vector<Extra> extra;
+common::vector<char *> extension_keywords;
+common::vector<TokenSpelling> tables;
 
 Sum *find_sum(const char *t)
 {
-    for (int i = 0; i < sums.n; i++)
+    for (int i = 0; i < std::ssize(sums); i++)
         if (!strcmp(sums[i].type, t))
-            return &sums.v[i];
+            return &sums[i];
     return nullptr;
 }
 
 const char *list_element_of_type(const char *t)
 {
-    for (int i = 0; i < lists.n; i++)
+    for (int i = 0; i < std::ssize(lists); i++)
         if (!strcmp(lists[i].key, t))
             return lists[i].value;
     return nullptr;
@@ -816,7 +767,7 @@ const char *list_element_of_type(const char *t)
 
 const char *type_of_nt(const char *nt)
 {
-    int i = nt_type_index.get(nt);
+    int i = get(nt_type_index, nt);
     if (i < 0)
         return nullptr;
     return nt_type[i].value;
@@ -841,50 +792,51 @@ int run_syntax_views(Context &c)
         return 1;
     }
     load_spec(spec);
-    for (int i = 0; i < spec.grammar.n; i++) {
-        Production &p = spec.grammar.v[i];
+    for (int i = 0; i < std::ssize(spec.grammar); i++) {
+        Production &p = spec.grammar[i];
         if (p.one_of)
             continue;
-        Nonterminal &n = grammar.g.add();
+        Nonterminal &n = grammar.g.emplace_back();
         n.name = p.name;
         n.alternatives = p.alternatives;
-        grammar.g_index.put(p.name, grammar.g.n - 1);
+        put(grammar.g_index, p.name, static_cast<int>(grammar.g.size()) - 1);
     }
     char *ext_text =
         read_text(c, "src/frontend/cplusplus/parser/ext/grammar.inc");
     if (!ext_text)
         return 1;
-    Array<ExtRow> rows;
+    common::vector<ExtRow> rows;
     extension_grammar(ext_text, &rows);
-    for (int i = 0; i < rows.n; i++) {
+    for (int i = 0; i < std::ssize(rows); i++) {
         if (!rows[i].alternative || !*rows[i].alternative)
             continue;
         int idx = grammar.gi(rows[i].nonterminal);
         if (idx < 0) {
-            Nonterminal &n = grammar.g.add();
+            Nonterminal &n = grammar.g.emplace_back();
             n.name = rows[i].nonterminal;
-            grammar.g_index.put(n.name, grammar.g.n - 1);
-            idx = grammar.g.n - 1;
+            put(grammar.g_index, n.name,
+                static_cast<int>(grammar.g.size()) - 1);
+            idx = static_cast<int>(grammar.g.size()) - 1;
         }
-        add_unique(&grammar.g.v[idx].alternatives,
+        add_unique(&grammar.g[idx].alternatives,
                    normalize(rows[i].alternative));
     }
-    for (int i = 0; i < grammar.g.n; i++) {
-        grammar.memo.add();
-        grammar.memo_set.add() = 0;
+    for (int i = 0; i < std::ssize(grammar.g); i++) {
+        grammar.memo.emplace_back();
+        grammar.memo_set.push_back(0);
     }
     char *kinds_text =
         read_text(c, "src/frontend/cplusplus/parser/syntax-kinds.inc");
     if (!kinds_text)
         return 1;
     {
-        Array<char *> krows;
+        common::vector<char *> krows;
         macro_rows(kinds_text, "SYNTAX_NODE", &krows);
-        for (int i = 0; i < krows.n; i++) {
+        for (int i = 0; i < std::ssize(krows); i++) {
             char *nt = row_spelling(krows[i], nullptr);
             if (!nt)
                 continue;
-            Kind &k = grammar.kinds.add();
+            Kind &k = grammar.kinds.emplace_back();
             k.nt = nt;
             /* nt.strip('()').replace('-', '_') */
             size_t a = 0, z = strlen(nt);
@@ -897,11 +849,13 @@ int run_syntax_views(Context &c)
                 if (*p == '-')
                     *p = '_';
             k.name = name;
-            grammar.kind_of.put(nt, grammar.kinds.n - 1);
-            grammar.kind_by_name.put(name, grammar.kinds.n - 1);
+            put(grammar.kind_of, nt,
+                static_cast<int>(grammar.kinds.size()) - 1);
+            put(grammar.kind_by_name, name,
+                static_cast<int>(grammar.kinds.size()) - 1);
         }
     }
-    int nkinds = grammar.kinds.n;
+    int nkinds = static_cast<int>(grammar.kinds.size());
     if (nkinds > static_cast<int>(kind_words) * 64) {
         c.print("gen-syntax-views: %d node kinds: raise kind_words", nkinds);
         return 1;
@@ -919,45 +873,45 @@ int run_syntax_views(Context &c)
     if (!extension_keywords_text || !operators_text || !keywords_text)
         return 1;
     {
-        Array<char *> r;
+        common::vector<char *> r;
         macro_rows(extension_keywords_text, "EXTENSION_KEYWORD", &r);
-        for (int i = 0; i < r.n; i++) {
+        for (int i = 0; i < std::ssize(r); i++) {
             char *s = row_spelling(r[i], nullptr);
             if (s)
                 add_unique(&extension_keywords, s);
         }
     }
     {
-        Array<char *> r;
+        common::vector<char *> r;
         macro_rows(operators_text, "PREPROCESSING_OP_OR_PUNC", &r);
-        for (int i = 0; i < r.n; i++) {
+        for (int i = 0; i < std::ssize(r); i++) {
             char *name = nullptr;
             char *s = row_spelling(r[i], &name);
             if (!s)
                 continue;
             bool seen = false;
-            for (int k = 0; k < tables.n; k++)
+            for (int k = 0; k < std::ssize(tables); k++)
                 seen = seen || !strcmp(tables[k].spelling, s);
             if (!seen) {
-                TokenSpelling &t = tables.add();
+                TokenSpelling &t = tables.emplace_back();
                 t.spelling = s;
                 t.what = vtest_suite::text_dup("Punctuator");
                 t.enumerator =
                     vtest_suite::text_format("PreprocessingOpOrPunc::%s", name);
             }
         }
-        Array<char *> k;
+        common::vector<char *> k;
         macro_rows(keywords_text, "STANDARD_KEYWORD", &k);
-        for (int i = 0; i < k.n; i++) {
+        for (int i = 0; i < std::ssize(k); i++) {
             char *name = nullptr;
             char *s = row_spelling(k[i], &name);
             if (!s)
                 continue;
             bool seen = false;
-            for (int m = 0; m < tables.n; m++)
+            for (int m = 0; m < std::ssize(tables); m++)
                 seen = seen || !strcmp(tables[m].spelling, s);
             if (!seen) {
-                TokenSpelling &t = tables.add();
+                TokenSpelling &t = tables.emplace_back();
                 t.spelling = s;
                 t.what = vtest_suite::text_dup("Keyword");
                 t.enumerator =
@@ -968,7 +922,7 @@ int run_syntax_views(Context &c)
 
     /* the type of each node kind, and of each nonterminal with kinds */
     {
-        Array<char *> missing;
+        common::vector<char *> missing;
         for (int i = 0; i < nkinds; i++) {
             const char *nt = grammar.kinds[i].nt;
             KSet ks;
@@ -982,18 +936,18 @@ int run_syntax_views(Context &c)
                     own = p.second;
             if (ks.count() > 1) {
                 if (!own)
-                    missing.add() = grammar.kinds[i].name;
+                    missing.push_back(grammar.kinds[i].name);
                 if (own)
-                    kind_type.add() = vtest_suite::text_dup(own);
+                    kind_type.push_back(vtest_suite::text_dup(own));
                 else
-                    kind_type.add() = grammar.kinds[i].name;
+                    kind_type.push_back(grammar.kinds[i].name);
             } else {
-                kind_type.add() = camel(grammar.kinds[i].name);
+                kind_type.push_back(camel(grammar.kinds[i].name));
             }
         }
-        if (missing.n) {
+        if (!missing.empty()) {
             char *list = vtest_suite::text_dup("");
-            for (int i = 0; i < missing.n; i++) {
+            for (int i = 0; i < std::ssize(missing); i++) {
                 const char *sep = " ";
                 if (!i)
                     sep = "";
@@ -1006,7 +960,7 @@ int run_syntax_views(Context &c)
             return 1;
         }
         for (const TextPair &p : own_names) {
-            int k = grammar.kind_by_name.get(p.first);
+            int k = get(grammar.kind_by_name, p.first);
             if (k < 0 || kinds_of(grammar.kinds[k].nt).count() < 2) {
                 c.print("gen-syntax-views: OWN names %s, which is no sum",
                         p.first);
@@ -1015,11 +969,11 @@ int run_syntax_views(Context &c)
         }
     }
     {
-        Array<char *> names;
-        for (int i = 0; i < grammar.g.n; i++)
-            names.add() = grammar.g[i].name;
-        std::sort(names.v, names.v + names.n, string_less);
-        for (int i = 0; i < names.n; i++) {
+        common::vector<char *> names;
+        for (int i = 0; i < std::ssize(grammar.g); i++)
+            names.push_back(grammar.g[i].name);
+        std::sort(names.begin(), names.end(), string_less);
+        for (int i = 0; i < std::ssize(names); i++) {
             char *nt = names[i];
             KSet ks = kinds_of(nt);
             if (ks.empty())
@@ -1029,66 +983,66 @@ int run_syntax_views(Context &c)
                 for (int k = 0; k < nkinds; k++)
                     if (ks.has(k))
                         only = k;
-                Binding &b = nt_type.add();
+                Binding &b = nt_type.emplace_back();
                 b.key = nt;
                 b.value = kind_type[only];
-                nt_type_index.put(nt, nt_type.n - 1);
+                put(nt_type_index, nt, static_cast<int>(nt_type.size()) - 1);
                 continue;
             }
             char *t = camel(snake(nt));
-            Binding &b = nt_type.add();
+            Binding &b = nt_type.emplace_back();
             b.key = nt;
             b.value = t;
-            nt_type_index.put(nt, nt_type.n - 1);
+            put(nt_type_index, nt, static_cast<int>(nt_type.size()) - 1);
             int slot = -1;
-            for (int s = 0; s < sums.n; s++)
+            for (int s = 0; s < std::ssize(sums); s++)
                 if (!strcmp(sums[s].type, t))
                     slot = s;
             if (slot < 0) {
-                sums.add().type = t;
-                slot = sums.n - 1;
+                sums.emplace_back().type = t;
+                slot = static_cast<int>(sums.size()) - 1;
             }
-            sums.v[slot].set = ks;
-            sums.v[slot].kinds = kinds_sorted_by_name(ks);
+            sums[slot].set = ks;
+            sums[slot].kinds = kinds_sorted_by_name(ks);
             char *e = list_element(nt);
             if (e && grammar.in_g(e) && !kinds_of(e).empty() &&
-                grammar.kind_of.get(nt) >= 0 &&
+                get(grammar.kind_of, nt) >= 0 &&
                 !name_in(nt, not_lists.data(), not_lists.size())) {
                 int l = -1;
-                for (int m = 0; m < lists.n; m++)
+                for (int m = 0; m < std::ssize(lists); m++)
                     if (!strcmp(lists[m].key, t))
                         l = m;
                 if (l < 0) {
-                    lists.add().key = t;
-                    l = lists.n - 1;
+                    lists.emplace_back().key = t;
+                    l = static_cast<int>(lists.size()) - 1;
                 }
-                lists.v[l].value = e;
+                lists[l].value = e;
             }
         }
         for (int i = 0; i < nkinds; i++) {
-            if (nt_type_index.get(grammar.kinds[i].nt) < 0) {
-                Binding &b = nt_type.add();
+            if (get(nt_type_index, grammar.kinds[i].nt) < 0) {
+                Binding &b = nt_type.emplace_back();
                 b.key = grammar.kinds[i].nt;
                 b.value = kind_type[i];
-                nt_type_index.put(b.key, nt_type.n - 1);
+                put(nt_type_index, b.key, static_cast<int>(nt_type.size()) - 1);
             }
         }
     }
     for (int i = 0; i < nkinds; i++)
         add_unique(&types, kind_type[i]);
-    for (int i = 0; i < sums.n; i++)
+    for (int i = 0; i < std::ssize(sums); i++)
         add_unique(&types, sums[i].type);
-    std::sort(types.v, types.v + types.n, string_less);
+    std::sort(types.begin(), types.end(), string_less);
     {
-        Array<char *> clash;
-        for (int i = 0; i < sums.n; i++)
+        common::vector<char *> clash;
+        for (int i = 0; i < std::ssize(sums); i++)
             for (int k = 0; k < nkinds; k++)
                 if (!strcmp(kind_type[k], sums[i].type))
                     add_unique(&clash, sums[i].type);
-        if (clash.n) {
-            std::sort(clash.v, clash.v + clash.n, string_less);
+        if (!clash.empty()) {
+            std::sort(clash.begin(), clash.end(), string_less);
             char *list = vtest_suite::text_dup("");
-            for (int i = 0; i < clash.n; i++) {
+            for (int i = 0; i < std::ssize(clash); i++) {
                 const char *sep = ", ";
                 if (!i)
                     sep = "";
@@ -1109,7 +1063,7 @@ KSet kinds_of_type(const char *t)
     if (s)
         return s->set;
     KSet ks;
-    for (int i = 0; i < grammar.kinds.n; i++)
+    for (int i = 0; i < std::ssize(grammar.kinds); i++)
         if (!strcmp(kind_type[i], t))
             ks.add(i);
     return ks;
@@ -1125,15 +1079,15 @@ char *py_repr(const char *s)
 
 struct NameBind {
     char *symbol = nullptr;
-    Array<char *> values;
+    common::vector<char *> values;
     bool list = false;
 };
 
 struct ViewRow {
     char *nt = nullptr;
     char *method = nullptr;
-    Array<char *> alternatives;
-    Array<NameBind> names;
+    common::vector<char *> alternatives;
+    common::vector<NameBind> names;
 };
 
 bool view_row_less(const ViewRow &a, const ViewRow &b)
@@ -1144,11 +1098,11 @@ bool view_row_less(const ViewRow &a, const ViewRow &b)
     return strcmp(a.method, b.method) < 0;
 }
 
-NameBind *name_for(Array<NameBind> &names, const char *symbol)
+NameBind *name_for(common::vector<NameBind> &names, const char *symbol)
 {
-    for (int i = 0; i < names.n; i++)
+    for (int i = 0; i < std::ssize(names); i++)
         if (!strcmp(names[i].symbol, symbol))
-            return &names.v[i];
+            return &names[i];
     return nullptr;
 }
 
@@ -1159,33 +1113,33 @@ bool is_punctuator_class(const char *b)
 
 const TokenSpelling *table_for(const char *spelling)
 {
-    for (int i = 0; i < tables.n; i++)
+    for (int i = 0; i < std::ssize(tables); i++)
         if (!strcmp(tables[i].spelling, spelling))
-            return &tables.v[i];
+            return &tables[i];
     return nullptr;
 }
 
 /* node type -> its alternative views, from alternative_views: each pattern a list of C++
    SyntaxPatternItem initializers */
-bool alternative_views_of(Context &c, Array<TypeViews> *out)
+bool alternative_views_of(Context &c, common::vector<TypeViews> *out)
 {
-    Array<ViewRow> rows;
+    common::vector<ViewRow> rows;
     for (const char *text : alternative_views) {
-        Array<char *> fields;
+        common::vector<char *> fields;
         char *copy = vtest_suite::text_dup(text);
         for (char *rest = copy, *f = nullptr; (f = strsep(&rest, "\t"));)
-            fields.add() = f;
-        ViewRow &r = rows.add();
+            fields.push_back(f);
+        ViewRow &r = rows.emplace_back();
         r.nt = fields[0];
         r.method = fields[1];
-        for (int i = 2; i < fields.n; i++) {
+        for (int i = 2; i < std::ssize(fields); i++) {
             char *f = fields[i];
             if (f[0] != '@') {
-                r.alternatives.add() = f;
+                r.alternatives.push_back(f);
                 continue;
             }
             char *eq = strrchr(f, '=');
-            NameBind &nb = r.names.add();
+            NameBind &nb = r.names.emplace_back();
             nb.symbol = dup_n(f + 1, static_cast<size_t>(eq - f - 1));
             char *value = eq + 1;
             size_t vl = strlen(value);
@@ -1193,16 +1147,16 @@ bool alternative_views_of(Context &c, Array<TypeViews> *out)
                 nb.list = true;
                 char *list = dup_n(value, vl - 1);
                 for (char *rest = list, *v = nullptr; (v = strsep(&rest, "|"));)
-                    nb.values.add() = v;
+                    nb.values.push_back(v);
             } else {
-                nb.values.add() = value;
+                nb.values.push_back(value);
             }
         }
     }
-    std::sort(rows.v, rows.v + rows.n, view_row_less);
-    for (int ri = 0; ri < rows.n; ri++) {
-        ViewRow &row = rows.v[ri];
-        int k = grammar.kind_of.get(row.nt);
+    std::sort(rows.begin(), rows.end(), view_row_less);
+    for (int ri = 0; ri < std::ssize(rows); ri++) {
+        ViewRow &row = rows[ri];
+        int k = get(grammar.kind_of, row.nt);
         if (k < 0 || !grammar.in_g(row.nt)) {
             c.print("gen-syntax-views: ALTERNATIVES names %s, which makes "
                     "no node",
@@ -1211,8 +1165,8 @@ bool alternative_views_of(Context &c, Array<TypeViews> *out)
         }
         char *t = kind_type[k];
         View view;
-        Array<char *> alternatives = row.alternatives;
-        for (int ai = 0; ai < alternatives.n; ai++) {
+        common::vector<char *> alternatives = row.alternatives;
+        for (int ai = 0; ai < std::ssize(alternatives); ai++) {
             char *a = alternatives[ai];
             bool beyond = a[0] == '+';
             while (*a == '+')
@@ -1223,17 +1177,17 @@ bool alternative_views_of(Context &c, Array<TypeViews> *out)
                 return false;
             }
             Strs items;
-            Array<char *> seen_symbols;
-            Array<int> seen_counts;
-            Array<char *> words;
+            common::vector<char *> seen_symbols;
+            common::vector<int> seen_counts;
+            common::vector<char *> words;
             split_words(a, &words);
-            for (int si = 0; si < words.n; si++) {
+            for (int si = 0; si < std::ssize(words); si++) {
                 bool optional = ends_opt(words[si]);
                 char *b = base_of(words[si]);
                 NameBind *bound = name_for(row.names, b);
                 int seen = 0;
                 int seen_slot = -1;
-                for (int m = 0; m < seen_symbols.n; m++)
+                for (int m = 0; m < std::ssize(seen_symbols); m++)
                     if (!strcmp(seen_symbols[m], b))
                         seen_slot = m;
                 if (seen_slot >= 0)
@@ -1246,10 +1200,10 @@ bool alternative_views_of(Context &c, Array<TypeViews> *out)
                         slot_name = bound->values[0];
                 }
                 if (seen_slot < 0) {
-                    seen_symbols.add() = b;
-                    seen_counts.add() = 1;
+                    seen_symbols.push_back(b);
+                    seen_counts.push_back(1);
                 } else {
-                    seen_counts.v[seen_slot]++;
+                    seen_counts[seen_slot]++;
                 }
                 const char *what = nullptr;
                 char *value = nullptr;
@@ -1265,8 +1219,8 @@ bool alternative_views_of(Context &c, Array<TypeViews> *out)
                         known.w[x] &= ~own.w[x];
                     if (!own.empty() && !known.empty()) {
                         char *list = vtest_suite::text_dup("");
-                        Array<int> ks = kinds_sorted_by_name(known);
-                        for (int x = 0; x < ks.n; x++) {
+                        common::vector<int> ks = kinds_sorted_by_name(known);
+                        for (int x = 0; x < std::ssize(ks); x++) {
                             const char *sep = " || ";
                             if (!x)
                                 sep = "";
@@ -1330,12 +1284,12 @@ bool alternative_views_of(Context &c, Array<TypeViews> *out)
                 int slot = -1;
                 if (slot_name) {
                     int at = -1;
-                    for (int m = 0; m < view.slots.n; m++)
+                    for (int m = 0; m < std::ssize(view.slots); m++)
                         if (!strcmp(view.slots[m], slot_name))
                             at = m;
                     if (at < 0) {
-                        view.slots.add() = slot_name;
-                        at = view.slots.n - 1;
+                        view.slots.push_back(slot_name);
+                        at = static_cast<int>(view.slots.size()) - 1;
                     }
                     slot = at;
                 }
@@ -1345,15 +1299,15 @@ bool alternative_views_of(Context &c, Array<TypeViews> *out)
                 const char *opt = "false";
                 if (optional)
                     opt = "true";
-                items.v.add() = vtest_suite::text_format(
+                items.v.push_back(vtest_suite::text_format(
                     "{.what=SyntaxPatternItem::What::%s, .optional=%s, "
                     ".token=%s, "
                     ".value=%s, .slot=%d%s}",
-                    what, opt, token, value, slot, tail);
+                    what, opt, token, value, slot, tail));
             }
-            view.patterns.add() = items;
+            view.patterns.push_back(items);
             int anchor = -1;
-            for (int i = 0; i < words.n; i++) {
+            for (int i = 0; i < std::ssize(words); i++) {
                 if (ends_opt(words[i]))
                     break;
                 char *b = base_of(words[i]);
@@ -1363,20 +1317,20 @@ bool alternative_views_of(Context &c, Array<TypeViews> *out)
                     break;
                 }
             }
-            view.anchors.add() = anchor;
-            view.alternatives.add() = a;
+            view.anchors.push_back(anchor);
+            view.alternatives.push_back(a);
         }
         view.method = row.method;
         view.type = vtest_suite::text_format("%s%s", t, camel(row.method));
         TypeViews *tv = nullptr;
-        for (int i = 0; i < out->n; i++)
-            if (!strcmp(out->v[i].type, t))
-                tv = &out->v[i];
+        for (int i = 0; i < std::ssize(*out); i++)
+            if (!strcmp((*out)[i].type, t))
+                tv = &(*out)[i];
         if (!tv) {
-            out->add().type = t;
-            tv = &out->v[out->n - 1];
+            out->emplace_back().type = t;
+            tv = &out->back();
         }
-        tv->views.add() = view;
+        tv->views.push_back(view);
     }
     return true;
 }
@@ -1384,10 +1338,10 @@ bool alternative_views_of(Context &c, Array<TypeViews> *out)
 void write_alternative_view(Context &o, const char *t, const View &v)
 {
     View view = v;
-    int n = view.slots.n;
+    int n = static_cast<int>(view.slots.size());
     w(o, "");
     char *joined = vtest_suite::text_dup("");
-    for (int i = 0; i < view.alternatives.n; i++) {
+    for (int i = 0; i < std::ssize(view.alternatives); i++) {
         const char *sep = "; ";
         if (!i)
             sep = "";
@@ -1399,22 +1353,22 @@ void write_alternative_view(Context &o, const char *t, const View &v)
     wf(o, "    %s() = default;", view.type);
     wf(o, "    explicit %s(SyntaxRef n)", view.type);
     w(o, "    {");
-    for (int i = 0; i < view.patterns.n; i++) {
+    for (int i = 0; i < std::ssize(view.patterns); i++) {
         wf(o, "        static const SyntaxPatternItem a%d[] = {", i);
-        for (int k = 0; k < view.patterns[i].v.n; k++)
+        for (int k = 0; k < std::ssize(view.patterns[i].v); k++)
             wf(o, "            %s,", view.patterns[i].v[k]);
         w(o, "        };");
     }
     char *list = vtest_suite::text_dup("");
     char *counts = vtest_suite::text_dup("");
     char *anchors = vtest_suite::text_dup("");
-    for (int i = 0; i < view.patterns.n; i++) {
+    for (int i = 0; i < std::ssize(view.patterns); i++) {
         const char *sep = ", ";
         if (!i)
             sep = "";
         list = vtest_suite::text_format("%s%sa%d", list, sep, i);
-        counts = vtest_suite::text_format("%s%s%d", counts, sep,
-                                          view.patterns[i].v.n);
+        counts = vtest_suite::text_format(
+            "%s%s%d", counts, sep, static_cast<int>(view.patterns[i].v.size()));
         anchors =
             vtest_suite::text_format("%s%s%d", anchors, sep, view.anchors[i]);
     }
@@ -1424,9 +1378,9 @@ void write_alternative_view(Context &o, const char *t, const View &v)
     wf(o, "        static const uint32_t counts[] = {%s};", counts);
     wf(o, "        static const int8_t anchors[] = {%s};", anchors);
     wf(o, "        match(n, alternatives, counts, anchors, %d);",
-       view.patterns.n);
+       static_cast<int>(view.patterns.size()));
     w(o, "    }");
-    for (int i = 0; i < view.slots.n; i++) {
+    for (int i = 0; i < std::ssize(view.slots); i++) {
         wf(o, "    SyntaxElement %s() const", view.slots[i]);
         w(o, "    {");
         wf(o, "        return slots[%d];", i);
@@ -1457,79 +1411,80 @@ bool sum_less(const char *a, const char *b)
 {
     Sum *x = find_sum(a);
     Sum *y = find_sum(b);
-    if (x->kinds.n != y->kinds.n)
-        return x->kinds.n < y->kinds.n;
+    if (std::ssize(x->kinds) != std::ssize(y->kinds))
+        return std::ssize(x->kinds) < std::ssize(y->kinds);
     return strcmp(a, b) < 0;
 }
 
-TypeViews *views_for(Array<TypeViews> &table, const char *t)
+TypeViews *views_for(common::vector<TypeViews> &table, const char *t)
 {
-    for (int i = 0; i < table.n; i++)
+    for (int i = 0; i < std::ssize(table); i++)
         if (!strcmp(table[i].type, t))
-            return &table.v[i];
+            return &table[i];
     return nullptr;
 }
 
-TypeAccessors *accessors_for(Array<TypeAccessors> &table, const char *t)
+TypeAccessors *accessors_for(common::vector<TypeAccessors> &table,
+                             const char *t)
 {
-    for (int i = table.n - 1; i >= 0; i--)
+    for (int i = static_cast<int>(table.size()) - 1; i >= 0; i--)
         if (!strcmp(table[i].type, t))
-            return &table.v[i];
+            return &table[i];
     return nullptr;
 }
 
 int generate(Context &c)
 {
-    int nkinds = grammar.kinds.n;
+    int nkinds = static_cast<int>(grammar.kinds.size());
     /* child accessors of each node kind */
-    Array<TypeAccessors> accessor_table;
+    common::vector<TypeAccessors> accessor_table;
     for (int i = 0; i < nkinds; i++) {
         const char *nt = grammar.kinds[i].nt;
         char *t = kind_type[i];
         TypeAccessors ta;
         ta.type = t;
         if (!grammar.in_g(nt)) {
-            accessor_table.add() = ta;
+            accessor_table.push_back(ta);
             continue;
         }
         KSet mk = kinds_of(nt);
-        Array<char *> alternatives;
+        common::vector<char *> alternatives;
         if (mk.count() == 1)
             alternatives = sorted_copy(grammar.at(nt).alternatives);
         else
             alternatives = own_alternatives(nt);
-        Array<Binding> symbols_seen;
-        Array<KSet> symbol_kinds;
-        Array<char *> repeated;
-        Array<Strs> rows;
-        Array<char *> stack;
+        common::vector<Binding> symbols_seen;
+        common::vector<KSet> symbol_kinds;
+        common::vector<char *> repeated;
+        common::vector<Strs> rows;
+        common::vector<char *> stack;
         symbols_of(alternatives, stack, &rows);
-        for (int r = 0; r < rows.n; r++) {
-            Array<char *> seen;
-            for (int x = 0; x < rows[r].v.n; x++) {
+        for (int r = 0; r < std::ssize(rows); r++) {
+            common::vector<char *> seen;
+            for (int x = 0; x < std::ssize(rows[r].v); x++) {
                 char *b = rows[r].v[x];
                 KSet ks = kinds_of(b);
                 if (ks.empty())
                     continue;
                 if (has(seen, b))
                     add_unique(&repeated, b);
-                seen.add() = b;
+                seen.push_back(b);
                 int at = -1;
-                for (int m = 0; m < symbols_seen.n; m++)
+                for (int m = 0; m < std::ssize(symbols_seen); m++)
                     if (!strcmp(symbols_seen[m].key, b))
                         at = m;
                 if (at < 0) {
-                    symbols_seen.add().key = b;
-                    symbol_kinds.add() = ks;
+                    symbols_seen.emplace_back().key = b;
+                    symbol_kinds.push_back(ks);
                 } else {
-                    symbol_kinds.v[at] = ks;
+                    symbol_kinds[at] = ks;
                 }
             }
         }
-        Array<int> order;
-        for (int m = 0; m < symbols_seen.n; m++)
-            order.add() = m;
-        for (int x = 1; x < order.n; x++) {
+        common::vector<int> order;
+        for (int m = 0; m < std::ssize(symbols_seen); m++)
+            order.push_back(m);
+        for (int x = 1; x < std::ssize(order); x++) {
             int moving = order[x];
             int y = x;
             while (y > 0 && strcmp(symbols_seen[order[y - 1]].key,
@@ -1539,13 +1494,13 @@ int generate(Context &c)
             }
             order[y] = moving;
         }
-        for (int oi = 0; oi < order.n; oi++) {
+        for (int oi = 0; oi < std::ssize(order); oi++) {
             int m = order[oi];
             const char *b = symbols_seen[m].key;
             if (has(repeated, b))
                 continue;
             bool overlaps = false;
-            for (int o = 0; o < symbols_seen.n; o++)
+            for (int o = 0; o < std::ssize(symbols_seen); o++)
                 overlaps = overlaps || (strcmp(symbols_seen[o].key, b) &&
                                         symbol_kinds[m].meets(symbol_kinds[o]));
             if (overlaps)
@@ -1553,37 +1508,37 @@ int generate(Context &c)
             char *name = snake(b);
             if (extra_has(extra, t, name))
                 continue;
-            Accessor &a = ta.accessors.add();
+            Accessor &a = ta.accessors.emplace_back();
             a.name = name;
             a.type = vtest_suite::text_dup(type_of_nt(b));
         }
         /* token accessors: a token kind at most once in each alternative */
-        Array<Binding> counts;
-        Array<int> count_values;
-        for (int ai = 0; ai < alternatives.n; ai++) {
-            Array<char *> row;
+        common::vector<Binding> counts;
+        common::vector<int> count_values;
+        for (int ai = 0; ai < std::ssize(alternatives); ai++) {
+            common::vector<char *> row;
             tokens_of(alternatives[ai], &row);
-            for (int x = 0; x < row.n; x++) {
+            for (int x = 0; x < std::ssize(row); x++) {
                 int n = 0;
-                for (int y = 0; y < row.n; y++)
+                for (int y = 0; y < std::ssize(row); y++)
                     if (!strcmp(row[y], row[x]))
                         n++;
                 int at = -1;
-                for (int m = 0; m < counts.n; m++)
+                for (int m = 0; m < std::ssize(counts); m++)
                     if (!strcmp(counts[m].key, row[x]))
                         at = m;
                 if (at < 0) {
-                    counts.add().key = row[x];
-                    count_values.add() = n;
+                    counts.emplace_back().key = row[x];
+                    count_values.push_back(n);
                 } else if (n > count_values[at]) {
-                    count_values.v[at] = n;
+                    count_values[at] = n;
                 }
             }
         }
-        Array<int> corder;
-        for (int m = 0; m < counts.n; m++)
-            corder.add() = m;
-        for (int x = 1; x < corder.n; x++) {
+        common::vector<int> corder;
+        for (int m = 0; m < std::ssize(counts); m++)
+            corder.push_back(m);
+        for (int x = 1; x < std::ssize(corder); x++) {
             int moving = corder[x];
             int y = x;
             while (y > 0 &&
@@ -1593,26 +1548,26 @@ int generate(Context &c)
             }
             corder[y] = moving;
         }
-        for (int oi = 0; oi < corder.n; oi++) {
+        for (int oi = 0; oi < std::ssize(corder); oi++) {
             int m = corder[oi];
             const char *tok = counts[m].key;
             if (count_values[m] != 1 || extra_has(extra, t, tok))
                 continue;
             bool named = false;
-            for (int x = 0; x < ta.accessors.n; x++)
+            for (int x = 0; x < std::ssize(ta.accessors); x++)
                 named = named || !strcmp(ta.accessors[x].name, tok);
             if (!named)
-                ta.tokens.add() = vtest_suite::text_dup(tok);
+                ta.tokens.push_back(vtest_suite::text_dup(tok));
         }
-        accessor_table.add() = ta;
+        accessor_table.push_back(ta);
     }
-    Array<TypeViews> alternative_table;
+    common::vector<TypeViews> alternative_table;
     if (!alternative_views_of(c, &alternative_table))
         return 1;
-    Array<char *> alt_types;
-    for (int i = 0; i < alternative_table.n; i++)
-        alt_types.add() = alternative_table[i].type;
-    std::sort(alt_types.v, alt_types.v + alt_types.n, string_less);
+    common::vector<char *> alt_types;
+    for (int i = 0; i < std::ssize(alternative_table); i++)
+        alt_types.push_back(alternative_table[i].type);
+    std::sort(alt_types.begin(), alt_types.end(), string_less);
     Context o;
     int words = (nkinds + 63) / 64;
     w(o,
@@ -1621,38 +1576,38 @@ int generate(Context &c)
          "do not edit */");
     w(o, "");
     w(o, "#ifdef SYNTAX_VIEWS_DECLARE");
-    for (int i = 0; i < types.n; i++)
+    for (int i = 0; i < std::ssize(types); i++)
         wf(o, "struct %s;", types[i]);
-    for (int i = 0; i < alt_types.n; i++) {
+    for (int i = 0; i < std::ssize(alt_types); i++) {
         TypeViews *tv = views_for(alternative_table, alt_types[i]);
-        for (int k = 0; k < tv->views.n; k++)
+        for (int k = 0; k < std::ssize(tv->views); k++)
             wf(o, "struct %s;", tv->views[k].type);
     }
     w(o, "/* a member of a sum, or a sum within it, converts to the sum */");
     {
-        Array<char *> sum_names;
-        for (int i = 0; i < sums.n; i++)
-            sum_names.add() = sums[i].type;
-        std::sort(sum_names.v, sum_names.v + sum_names.n, string_less);
-        for (int i = 0; i < sum_names.n; i++) {
+        common::vector<char *> sum_names;
+        for (int i = 0; i < std::ssize(sums); i++)
+            sum_names.push_back(sums[i].type);
+        std::sort(sum_names.begin(), sum_names.end(), string_less);
+        for (int i = 0; i < std::ssize(sum_names); i++) {
             Sum *s = find_sum(sum_names[i]);
-            Array<char *> members;
-            for (int k = 0; k < s->kinds.n; k++)
+            common::vector<char *> members;
+            for (int k = 0; k < std::ssize(s->kinds); k++)
                 if (strcmp(kind_type[s->kinds[k]], s->type))
                     add_unique(&members, kind_type[s->kinds[k]]);
-            std::sort(members.v, members.v + members.n, string_less);
-            Array<char *> subsums;
-            for (int k = 0; k < sums.n; k++)
+            std::sort(members.begin(), members.end(), string_less);
+            common::vector<char *> subsums;
+            for (int k = 0; k < std::ssize(sums); k++)
                 if (strcmp(sums[k].type, s->type) &&
                     sums[k].set.subset_of(s->set))
-                    subsums.add() = sums[k].type;
-            std::sort(subsums.v, subsums.v + subsums.n, string_less);
-            for (int k = 0; k < members.n; k++)
+                    subsums.push_back(sums[k].type);
+            std::sort(subsums.begin(), subsums.end(), string_less);
+            for (int k = 0; k < std::ssize(members); k++)
                 wf(o,
                    "template <> inline constexpr bool syntax_converts<%s, %s> "
                    "= true;",
                    members[k], s->type);
-            for (int k = 0; k < subsums.n; k++)
+            for (int k = 0; k < std::ssize(subsums); k++)
                 wf(o,
                    "template <> inline constexpr bool syntax_converts<%s, %s> "
                    "= true;",
@@ -1662,60 +1617,60 @@ int generate(Context &c)
     w(o, "#endif");
     w(o, "");
     /* nonterminals by their snake names, stably */
-    Array<OrderedNt> nt_order;
-    for (int i = 0; i < nt_type.n; i++) {
-        OrderedNt &x = nt_order.add();
+    common::vector<OrderedNt> nt_order;
+    for (int i = 0; i < std::ssize(nt_type); i++) {
+        OrderedNt &x = nt_order.emplace_back();
         x.snake_name = snake(nt_type[i].key);
         x.index = i;
     }
-    std::sort(nt_order.v, nt_order.v + nt_order.n, ordered_nt_less);
-    Array<int> kind_order;
+    std::sort(nt_order.begin(), nt_order.end(), ordered_nt_less);
+    common::vector<int> kind_order;
     for (int i = 0; i < nkinds; i++)
-        kind_order.add() = i;
-    std::sort(kind_order.v, kind_order.v + kind_order.n, kind_name_less);
+        kind_order.push_back(i);
+    std::sort(kind_order.begin(), kind_order.end(), kind_name_less);
     w(o, "#ifdef SYNTAX_VIEWS_ACCESSORS");
     w(o, "/* SyntaxRef::name(): the node as that view, {} if it is not one */");
     {
-        Array<char *> seen;
-        for (int i = 0; i < nt_order.n; i++) {
+        common::vector<char *> seen;
+        for (int i = 0; i < std::ssize(nt_order); i++) {
             const char *t = nt_type[nt_order[i].index].value;
             char *name = nt_order[i].snake_name;
             if (has(seen, name))
                 continue;
-            seen.add() = name;
+            seen.push_back(name);
             wf(o, "%s %s() const;", t, name);
         }
-        for (int i = 0; i < kind_order.n; i++) {
+        for (int i = 0; i < std::ssize(kind_order); i++) {
             const char *t = kind_type[kind_order[i]];
             char *name = type_to_name(t);
             if (has(seen, name) || find_sum(t))
                 continue;
-            seen.add() = name;
+            seen.push_back(name);
             wf(o, "%s %s() const;", t, name);
         }
     }
     w(o, "#endif");
     w(o, "");
     w(o, "#ifdef SYNTAX_VIEWS_DEFINE");
-    for (int ti = 0; ti < types.n; ti++) {
+    for (int ti = 0; ti < std::ssize(types); ti++) {
         const char *t = types[ti];
         Sum *sum = find_sum(t);
         w(o, "");
         if (sum) {
-            Array<char *> nts;
-            for (int i = 0; i < nt_type.n; i++)
+            common::vector<char *> nts;
+            for (int i = 0; i < std::ssize(nt_type); i++)
                 if (!strcmp(nt_type[i].value, t))
-                    nts.add() = nt_type[i].key;
-            std::sort(nts.v, nts.v + nts.n, string_less);
+                    nts.push_back(nt_type[i].key);
+            std::sort(nts.begin(), nts.end(), string_less);
             char *a = vtest_suite::text_dup("");
-            for (int i = 0; i < nts.n; i++) {
+            for (int i = 0; i < std::ssize(nts); i++) {
                 const char *sep = ", ";
                 if (!i)
                     sep = "";
                 a = vtest_suite::text_format("%s%s%s", a, sep, nts[i]);
             }
             char *b = vtest_suite::text_dup("");
-            for (int i = 0; i < sum->kinds.n; i++) {
+            for (int i = 0; i < std::ssize(sum->kinds); i++) {
                 const char *sep = ", ";
                 if (!i)
                     sep = "";
@@ -1724,9 +1679,9 @@ int generate(Context &c)
             }
             wf(o, "/* %s: one of %s */", a, b);
         } else {
-            Array<int> ks = kinds_sorted_by_name(kinds_of_type(t));
+            common::vector<int> ks = kinds_sorted_by_name(kinds_of_type(t));
             char *a = vtest_suite::text_dup("");
-            for (int i = 0; i < ks.n; i++) {
+            for (int i = 0; i < std::ssize(ks); i++) {
                 const char *sep = ", ";
                 if (!i)
                     sep = "";
@@ -1779,17 +1734,18 @@ int generate(Context &c)
                plural(snake(list_e)));
         TypeAccessors *ta = accessors_for(accessor_table, t);
         if (ta) {
-            for (int i = 0; i < ta->accessors.n; i++)
+            for (int i = 0; i < std::ssize(ta->accessors); i++)
                 wf(o, "    %s %s() const;", ta->accessors[i].type,
                    ta->accessors[i].name);
-            for (int i = 0; i < ta->tokens.n; i++)
+            for (int i = 0; i < std::ssize(ta->tokens); i++)
                 wf(o, "    SyntaxElement %s() const;", ta->tokens[i]);
         }
         TypeViews *tv = views_for(alternative_table, t);
         if (tv) {
-            for (int i = 0; i < tv->views.n; i++) {
+            for (int i = 0; i < std::ssize(tv->views); i++) {
                 char *joined = vtest_suite::text_dup("");
-                for (int k = 0; k < tv->views[i].alternatives.n; k++) {
+                for (int k = 0; k < std::ssize(tv->views[i].alternatives);
+                     k++) {
                     const char *sep = "; ";
                     if (!k)
                         sep = "";
@@ -1805,15 +1761,15 @@ int generate(Context &c)
     }
     w(o, "");
     /* definitions */
-    for (int ti = 0; ti < types.n; ti++) {
+    for (int ti = 0; ti < std::ssize(types); ti++) {
         const char *t = types[ti];
         Sum *sum = find_sum(t);
         w(o, "");
         wf(o, "inline bool %s::accepts(SyntaxKind k)", t);
         w(o, "{");
         KSet ks = kinds_of_type(t);
-        Array<int> sorted_kinds = kinds_sorted_by_name(ks);
-        if (sorted_kinds.n == 1) {
+        common::vector<int> sorted_kinds = kinds_sorted_by_name(ks);
+        if (std::ssize(sorted_kinds) == 1) {
             wf(o, "    return k == SyntaxKind::%s;",
                camel(grammar.kinds[sorted_kinds[0]].name));
         } else {
@@ -1836,7 +1792,7 @@ int generate(Context &c)
             Sum *esum = find_sum(et);
             char *cond = vtest_suite::text_dup("");
             bool first = true;
-            for (int i = 0; i < sum->kinds.n; i++) {
+            for (int i = 0; i < std::ssize(sum->kinds); i++) {
                 int k = sum->kinds[i];
                 if (!strcmp(kind_type[k], et))
                     continue;
@@ -1863,7 +1819,7 @@ int generate(Context &c)
         }
         TypeAccessors *ta = accessors_for(accessor_table, t);
         if (ta) {
-            for (int i = 0; i < ta->accessors.n; i++) {
+            for (int i = 0; i < std::ssize(ta->accessors); i++) {
                 w(o, "");
                 wf(o, "inline %s %s::%s() const", ta->accessors[i].type, t,
                    ta->accessors[i].name);
@@ -1871,7 +1827,7 @@ int generate(Context &c)
                 wf(o, "    return first<%s>();", ta->accessors[i].type);
                 w(o, "}");
             }
-            for (int i = 0; i < ta->tokens.n; i++) {
+            for (int i = 0; i < std::ssize(ta->tokens); i++) {
                 w(o, "");
                 wf(o, "inline SyntaxElement %s::%s() const", t, ta->tokens[i]);
                 w(o, "{");
@@ -1884,9 +1840,9 @@ int generate(Context &c)
         }
     }
     w(o, "");
-    for (int i = 0; i < alt_types.n; i++) {
+    for (int i = 0; i < std::ssize(alt_types); i++) {
         TypeViews *tv = views_for(alternative_table, alt_types[i]);
-        for (int k = 0; k < tv->views.n; k++)
+        for (int k = 0; k < std::ssize(tv->views); k++)
             write_alternative_view(o, alt_types[i], tv->views[k]);
     }
     w(o, "/* the view of s's kind if that kind is a member of S, else s itself "
@@ -1900,13 +1856,13 @@ int generate(Context &c)
     for (int k = 0; k < nkinds; k++) {
         wf(o, "    case SyntaxKind::%s:", camel(grammar.kinds[k].name));
         wf(o, "        if constexpr (syntax_converts<%s, S>)", kind_type[k]);
-        Array<char *> within;
-        for (int i = 0; i < sums.n; i++)
+        common::vector<char *> within;
+        for (int i = 0; i < std::ssize(sums); i++)
             if (sums[i].set.has(k) && strcmp(sums[i].type, kind_type[k]))
-                within.add() = sums[i].type;
-        std::sort(within.v, within.v + within.n, sum_less);
+                within.push_back(sums[i].type);
+        std::sort(within.begin(), within.end(), sum_less);
         char *list = vtest_suite::text_dup("");
-        for (int i = 0; i < within.n; i++) {
+        for (int i = 0; i < std::ssize(within); i++) {
             const char *sep = ", ";
             if (!i)
                 sep = "";
@@ -1923,25 +1879,25 @@ int generate(Context &c)
     w(o, "}");
     w(o, "");
     {
-        Array<char *> seen;
-        for (int i = 0; i < nt_order.n; i++) {
+        common::vector<char *> seen;
+        for (int i = 0; i < std::ssize(nt_order); i++) {
             const char *t = nt_type[nt_order[i].index].value;
             char *name = nt_order[i].snake_name;
             if (has(seen, name))
                 continue;
-            seen.add() = name;
+            seen.push_back(name);
             w(o, "");
             wf(o, "inline %s SyntaxRef::%s() const", t, name);
             w(o, "{");
             wf(o, "    return as<%s>();", t);
             w(o, "}");
         }
-        for (int i = 0; i < kind_order.n; i++) {
+        for (int i = 0; i < std::ssize(kind_order); i++) {
             const char *t = kind_type[kind_order[i]];
             char *name = type_to_name(t);
             if (has(seen, name) || find_sum(t))
                 continue;
-            seen.add() = name;
+            seen.push_back(name);
             w(o, "");
             wf(o, "inline %s SyntaxRef::%s() const", t, name);
             w(o, "{");
@@ -1961,20 +1917,20 @@ int generate(Context &c)
         const char *nt = grammar.kinds[k].nt;
         KSet allowed;
         if (grammar.in_g(nt)) {
-            int u = grammar.kind_by_name.get("unparsed");
-            int e = grammar.kind_by_name.get("erroneous");
+            int u = get(grammar.kind_by_name, "unparsed");
+            int e = get(grammar.kind_by_name, "erroneous");
             if (u >= 0)
                 allowed.add(u);
             if (e >= 0)
                 allowed.add(e);
-            Array<char *> alternatives = grammar.at(nt).alternatives;
+            common::vector<char *> alternatives = grammar.at(nt).alternatives;
             if (kinds_of(nt).count() > 1)
                 alternatives = own_alternatives(nt);
-            Array<Strs> rows;
-            Array<char *> stack;
+            common::vector<Strs> rows;
+            common::vector<char *> stack;
             symbols_of(alternatives, stack, &rows);
-            for (int r = 0; r < rows.n; r++)
-                for (int x = 0; x < rows[r].v.n; x++)
+            for (int r = 0; r < std::ssize(rows); r++)
+                for (int x = 0; x < std::ssize(rows[r].v); x++)
                     allowed.unite(kinds_of(rows[r].v[x]));
             for (const TextPair &p : known_children)
                 if (!strcmp(p.first, nt))
@@ -1991,8 +1947,8 @@ int generate(Context &c)
       "/* the list kinds: a child of the same kind is a list not flattened */");
     {
         KSet list_kinds;
-        for (int i = 0; i < nt_type.n; i++) {
-            int k = grammar.kind_of.get(nt_type[i].key);
+        for (int i = 0; i < std::ssize(nt_type); i++) {
+            int k = get(grammar.kind_of, nt_type[i].key);
             if (k >= 0 && list_element_of_type(nt_type[i].value))
                 list_kinds.add(k);
         }
@@ -2005,7 +1961,7 @@ int generate(Context &c)
     w(o, "static bool syntax_alternative_matches(SyntaxRef n)");
     w(o, "{");
     w(o, "    switch (n.kind()) {");
-    for (int i = 0; i < alt_types.n; i++) {
+    for (int i = 0; i < std::ssize(alt_types); i++) {
         int k = -1;
         for (int m = 0; m < nkinds && k < 0; m++)
             if (!strcmp(kind_type[m], alt_types[i]))
@@ -2013,7 +1969,7 @@ int generate(Context &c)
         wf(o, "    case SyntaxKind::%s:", camel(grammar.kinds[k].name));
         TypeViews *tv = views_for(alternative_table, alt_types[i]);
         char *cond = vtest_suite::text_dup("");
-        for (int v = 0; v < tv->views.n; v++) {
+        for (int v = 0; v < std::ssize(tv->views); v++) {
             const char *sep = " || ";
             if (!v)
                 sep = "";
@@ -2031,8 +1987,7 @@ int generate(Context &c)
     if (c.check) {
         size_t length = 0;
         char *current = vtest_suite::file_text(target, &length);
-        if (!current || length != o.out_size ||
-            memcmp(current, o.out, length)) {
+        if (!current || length != o.out.n || memcmp(current, o.out.p, length)) {
             c.print("src/include/frontend/cplusplus/syntax-views.inc is out of "
                     "date: run vtest --gen syntax-views");
             return 1;
@@ -2042,7 +1997,7 @@ int generate(Context &c)
     FILE *f = fopen(target, "w");
     if (!f)
         return 2;
-    fwrite(o.out, 1, o.out_size, f);
+    fwrite(o.out.p, 1, o.out.n, f);
     fclose(f);
     return 0;
 }

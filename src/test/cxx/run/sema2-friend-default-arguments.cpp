@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [dcl.fct.default]/4: a function a friend declaration declares first is given its default arguments by later declarations */
 struct B {
     int v;

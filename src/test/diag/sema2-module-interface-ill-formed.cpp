@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: what an export-declaration may not export, and to which module a
    declaration is attached, on clang's lines */
 module;

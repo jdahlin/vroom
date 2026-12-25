@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [dcl.constexpr]: constexpr and consteval functions and variables */
 constexpr int c = 3;
 constexpr int f();

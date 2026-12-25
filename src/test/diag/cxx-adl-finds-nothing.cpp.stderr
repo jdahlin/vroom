@@ -1,4 +1,5 @@
-cxx-adl-finds-nothing.cpp:15:5: error: use of an undeclared identifier ([basic.lookup.unqual])
+cxx-adl-finds-nothing.cpp:15:5: error: use of undeclared identifier 'f' [basic.lookup.unqual]
    15 |     f(s); // expected-error {{use of undeclared}}
       |     ^
 1 error generated.
+vcc: note: vcc's C++ analysis has the rules of C++20 and later only; an older -std= is analysed by C++20's

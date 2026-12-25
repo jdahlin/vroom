@@ -1,7 +1,7 @@
 # Microsoft x64 class layout
 
-`src/frontend/cplusplus/abi/microsoft/layout.cpp` lays out classes for the MSVC target, for the default analysis only
-(`-fsema2` has its own layout code); `-fcxx-dump=microsoft-layout-claims` prints its results.  Laid out: scalars,
+`src/frontend/cplusplus/sema2/context/microsoft-layout.cpp` lays out classes for the MSVC target; the fixtures of
+`src/test/cxx/layout-ms/` assert its results (`vtest cxx-target`).  Laid out: scalars,
 arrays, unions, non-virtual bases, virtual functions, bit-fields, `#pragma pack`, `alignas` and member pointers.  Refused:
 virtual bases and some shapes with empty bases or empty members.  `[[msvc::no_unique_address]]` has no effect yet.  A
 class whose rules are not implemented is refused, never laid out by the Itanium algorithm.

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [dcl.fct]/18, [temp.friend]/1: a friend declared with placeholder parameters is
 // a function template, without a template-head or after its parameters
 template <class T> concept Arithmetic = sizeof(T) > 1;

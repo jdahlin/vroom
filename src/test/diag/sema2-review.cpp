@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* PR #1516's review: an alias template's constraint, a redeclaration's
    requires-clause, two default member initializers of a union, noreturn
    after the first declaration, an enumeration's compound assignment, and

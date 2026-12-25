@@ -133,11 +133,12 @@ constexpr auto places = std::to_array<Place>({
     /* constants of formats and processors, which use nothing of ours */
     {.start = "src/include/arch/a64/reloc.h", .module = Module::Facts},
     {.start = "src/include/arch/x64/", .module = Module::Facts},
-    {.start = "src/include/platform/win/coff-format.h",
-     .module = Module::Facts},
 
     {.start = "src/common/", .module = Module::Common},
     {.start = "src/include/common/", .module = Module::Common},
+    /* constants, and the byte helpers that read them */
+    {.start = "src/include/platform/win/coff-format.h",
+     .module = Module::Common},
     /* the compiler's differences, not the system's */
     {.start = "src/include/host-posix/host/attributes.h",
      .module = Module::Common},
@@ -294,24 +295,18 @@ bool path_less(const char *a, const char *b)
 
 /* the paths of the tree, to tell which file an #include means */
 struct Paths {
-    Array<const char *> sorted;
+    common::vector<const char *> sorted;
 
     explicit Paths(const Context &c)
     {
-        for (int i = 0; i < c.tree.n; i++)
-            sorted.add() = c.tree[i].path;
-        std::sort(sorted.v, sorted.v + sorted.n, path_less);
+        for (const SourceFile &f : c.tree)
+            sorted.push_back(f.path);
+        std::sort(sorted.begin(), sorted.end(), path_less);
     }
-    ~Paths()
-    {
-        free(sorted.v);
-    }
-    Paths(const Paths &) = delete;
-    Paths &operator=(const Paths &) = delete;
 
     bool has(const char *path) const
     {
-        return std::binary_search(sorted.v, sorted.v + sorted.n, path,
+        return std::binary_search(sorted.begin(), sorted.end(), path,
                                   path_less);
     }
 
@@ -362,15 +357,15 @@ bool finding_less(const Finding &a, const Finding &b)
 }
 
 struct Scan {
-    Array<Finding> found;
+    common::vector<Finding> found;
     int files = 0, includes = 0, homeless = 0;
 
     void add(const char *kind, const char *file, const char *what,
              char *message)
     {
-        found.add() = {
-            .key = vtest_suite::text_format("%s %s %s", kind, file, what),
-            .message = message};
+        found.push_back(
+            {.key = vtest_suite::text_format("%s %s %s", kind, file, what),
+             .message = message});
     }
 
     void include(const SourceFile &f, Module from, const char *target, int line)
@@ -477,17 +472,17 @@ struct Scan {
     }
 };
 
-bool listed_in(const Array<char *> &listed, const char *key)
+bool listed_in(const common::vector<char *> &listed, const char *key)
 {
-    for (int i = 0; i < listed.n; i++)
-        if (!strcmp(listed[i], key))
-            return true;
-    return false;
+    bool found = false;
+    for (const char *line : listed)
+        found = found || !strcmp(line, key);
+    return found;
 }
 
 /* the baseline without the lines whose finding is gone */
-bool baseline_shrink(const Context &c, const Array<Finding> &found,
-                     const Array<char *> &listed)
+bool baseline_shrink(const Context &c, const common::vector<Finding> &found,
+                     const common::vector<char *> &listed)
 {
     char *path = c.path("src/scripts/layering.baseline");
     FILE *out = fopen(path, "w");
@@ -496,9 +491,9 @@ bool baseline_shrink(const Context &c, const Array<Finding> &found,
         return false;
     fprintf(out, "# vtest --check layering: what is there today, to be taken "
                  "out (doc/PLAN-layering.md); add no line\n");
-    for (int i = 0; i < found.n; i++)
-        if (listed_in(listed, found[i].key))
-            fprintf(out, "%s\n", found[i].key);
+    for (const Finding &f : found)
+        if (listed_in(listed, f.key))
+            fprintf(out, "%s\n", f.key);
     return !fclose(out);
 }
 
@@ -510,46 +505,47 @@ int run_modules(Context &c)
                    .skip_count = outside.size()};
     Paths paths(c);
     Scan scan;
-    for (int i = 0; i < c.tree.n; i++)
-        if (selected(s, c.tree[i].path))
-            scan.file(c, paths, c.tree[i]);
+    for (const SourceFile &f : c.tree)
+        if (selected(s, f.path))
+            scan.file(c, paths, f);
     if (!scan.files) {
         c.print("layering: no source file below src/");
         return 1;
     }
     /* one finding for a file and what it names, however often it does */
-    Array<Finding> &found = scan.found;
-    std::sort(found.v, found.v + found.n, finding_less);
-    int distinct = 0;
-    for (int i = 0; i < found.n; i++) {
-        if (distinct && !strcmp(found[distinct - 1].key, found[i].key)) {
-            free(found[i].key);
-            free(found[i].message);
+    common::vector<Finding> &found = scan.found;
+    std::sort(found.begin(), found.end(), finding_less);
+    size_t distinct = 0;
+    for (const Finding &f : found) {
+        if (distinct && !strcmp(found[distinct - 1].key, f.key)) {
+            free(f.key);
+            free(f.message);
         } else {
-            found[distinct++] = found[i];
+            found[distinct++] = f;
         }
     }
-    found.n = distinct;
+    found.resize(distinct);
 
-    Array<char *> listed;
+    common::vector<char *> listed;
     baseline_read(c, "layering", &listed);
-    int fresh = 0, stale = 0;
-    for (int i = 0; i < found.n; i++) {
-        if (listed_in(listed, found[i].key))
+    int known = 0, fresh = 0, stale = 0;
+    for (const Finding &f : found) {
+        if (listed_in(listed, f.key)) {
+            known++;
             continue;
-        c.print("%s", found[i].message);
+        }
+        c.print("%s", f.message);
         fresh++;
     }
-    for (int k = 0; k < listed.n; k++) {
+    for (const char *line : listed) {
         bool present = false;
-        for (int i = 0; i < found.n && !present; i++)
-            present = !strcmp(listed[k], found[i].key);
+        for (const Finding &f : found)
+            present = present || !strcmp(line, f.key);
         if (present)
             continue;
         stale++;
         if (!c.bless)
-            c.print("stale: %s (fixed: remove its line, or --bless)",
-                    listed[k]);
+            c.print("stale: %s (fixed: remove its line, or --bless)", line);
     }
     if (c.bless) {
         if (!baseline_shrink(c, found, listed))
@@ -559,7 +555,7 @@ int run_modules(Context &c)
     }
     c.print("layering: %d files, %d includes between modules; %d known, %d "
             "new, %d stale",
-            scan.files, scan.includes, found.n - fresh, fresh, stale);
+            scan.files, scan.includes, known, fresh, stale);
     return verdict(fresh || stale || scan.homeless);
 }
 

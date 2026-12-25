@@ -5,6 +5,7 @@
  *         postfix-expression ( expression-list_opt )
  */
 #include <algorithm>
+#include "common/hash.h"
 #include "source-location.h"
 #include "../template/templates.h"
 #include "../class/special-members.h"
@@ -421,7 +422,7 @@ static uint64_t parameters_key(ParameterList parameters)
             referred = compound.value().hashed();
         else if (auto class_ = type.class_declaration())
             referred = class_.value().hashed();
-        key = (key ^ referred) * 0x100000001b3;
+        key = common::hash_combine(key, referred);
     }
     return key;
 }
@@ -1784,7 +1785,8 @@ Analysed<Expression> ExpressionRules::member_function_call(
     object = to_member_class(object, *best);
     /* [class.copy.assign]/9: a trivial one named copies the bytes */
     if (best->is_defaulted() && best->is_trivial() && !best->is_virtual() &&
-        SpecialMemberRules::is_copy_member(*best))
+        SpecialMemberRules::is_copy_member(*best) &&
+        !InitializationRules(context).call_measured(*best))
         return trivial_assignment(place, object, arguments[0],
                                   (*best->parameters().begin()).type);
     Expression pointer = new (context) AddressOf(object.where(), object);

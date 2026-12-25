@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [dcl.attr.fallthrough]/1: "if the fallthrough statement is
    contained in an iteration statement, the next statement shall be part
    of the same execution of the substatement of the innermost enclosing

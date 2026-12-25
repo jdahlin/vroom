@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [abi:mangling-expression]: a constraint in a symbol names the class template's own variable, whose type is still to
 // deduce there (WebKit's Evaluation of LengthPercentage)
 extern "C" int printf(const char *, ...);

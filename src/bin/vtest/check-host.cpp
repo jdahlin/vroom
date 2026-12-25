@@ -181,7 +181,7 @@ struct Hit {
 
 struct Tally {
     int count = 0;
-    Array<Hit> hits;
+    common::vector<Hit> hits;
 };
 
 /* one text being scanned: the buffer, the end, and per-rule end of the last match */
@@ -219,7 +219,7 @@ void record(Scan &s, Rule rule, const char *from, const char *to)
     Tally &tally = (*s.tallies)[static_cast<size_t>(index)];
     tally.count++;
     s.cursor[static_cast<size_t>(index)] = to;
-    Hit &h = tally.hits.add();
+    Hit &h = tally.hits.emplace_back();
     h.file = s.file->path;
     h.line = s.lines.at(static_cast<size_t>(from - s.t));
     /* group(0).strip()[:50] */
@@ -772,7 +772,7 @@ int run_host(Context &c)
                   .skips = skipped.data(),
                   .skip_count = skipped.size()};
     std::array<Tally, rule_count> tallies;
-    for (int i = 0; i < c.tree.n; i++) {
+    for (int i = 0; i < std::ssize(c.tree); i++) {
         const SourceFile &f = c.tree[i];
         if (!selected(sel, f.path))
             continue;
@@ -808,14 +808,14 @@ int run_host(Context &c)
             mark = "ENFORCED";
         c.print("%5d  %-26s %-9s %s", t.count, info.name, mark, info.why);
         if (c.verbose)
-            for (int k = 0; k < t.hits.n; k++)
-                c.print("        %s:%d  %s", t.hits.v[k].file, t.hits.v[k].line,
-                        t.hits.v[k].text.data());
+            for (int k = 0; k < std::ssize(t.hits); k++)
+                c.print("        %s:%d  %s", t.hits[k].file, t.hits[k].line,
+                        t.hits[k].text.data());
         if (t.count && info.enforced) {
             failed = true;
-            for (int k = 0; k < t.hits.n && k < 20; k++)
-                c.print("        %s:%d  %s", t.hits.v[k].file, t.hits.v[k].line,
-                        t.hits.v[k].text.data());
+            for (int k = 0; k < std::ssize(t.hits) && k < 20; k++)
+                c.print("        %s:%d  %s", t.hits[k].file, t.hits[k].line,
+                        t.hits[k].text.data());
         }
     }
     return verdict(failed && c.check);

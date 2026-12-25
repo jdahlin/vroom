@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [over.best.ics]/4: a list in a list is no user-defined conversion to the
    class whose copy constructor would take it */
 

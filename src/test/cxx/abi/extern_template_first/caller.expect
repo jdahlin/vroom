@@ -1,6 +1,0 @@
-vtest-expect exit=0
-inline member: 20
-per thread: 20
-constant: 5
-nested member: 20
-functions: 6 8 7

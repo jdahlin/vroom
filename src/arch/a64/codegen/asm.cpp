@@ -37,7 +37,7 @@ static int a64_asm_vector_register_letter(cc::Context *c,
    operand i; vector registers, registers, zero, memory as [xN], immediates)
    and its labels (labels[k] for operand nops + k) substituted, appended to
    rb: the direct emitter's (a64_asm_emit) and VIR's (arch/a64/vir) */
-VPRIV void a64_asm_template_append(CodegenContext *e, common::Tbuf *rb,
+VPRIV void a64_asm_template_append(CodegenContext *e, common::Buffer *rb,
                                    const AstAsmStatement *a, uint32_t loc,
                                    const A64AsmOperand *op,
                                    const uint32_t *labels)

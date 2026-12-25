@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [ext.gnu] a typedef-name declared with aligned and named through its class
 // has the alignment, as one named without
 struct Matrix {

@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [ext:clang_float16] what _Float16 and __bf16 refuse, as clang */
 typedef _Float16 H;
 typedef __bf16 B;

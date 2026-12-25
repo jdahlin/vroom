@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -w */
+/* diag-vxx-flags: -std=c++20  -w */
 /* sema2: -w leaves out a warning's notes too; an error after it has its
    own */
 struct Pair {

@@ -1,4 +1,5 @@
 /* vcc preprocessor: #if expressions */
+#include "common/format.h"
 #include "port/cpu.h"
 #include "pp-internal.h"
 #include <array>
@@ -100,19 +101,9 @@ VPRIV pp::IfValue number_parse(pp::Context *p, const pp::Ptok *t)
     }
     size_t first_digit = i;
     for (; i < n; i++) {
-        unsigned d;
-        char c = s[i];
-
-        if (c == '\'')
+        if (s[i] == '\'')
             continue;
-        if (c >= '0' && c <= '9')
-            d = static_cast<unsigned>(c - '0');
-        else if (base == 16 && c >= 'a' && c <= 'f')
-            d = static_cast<unsigned>(c - 'a' + 10);
-        else if (base == 16 && c >= 'A' && c <= 'F')
-            d = static_cast<unsigned>(c - 'A' + 10);
-        else
-            break;
+        const auto d = static_cast<unsigned>(common::hex_digit_value(s[i]));
         if (d >= base)
             break;
         if (v > (UINT64_MAX - d) / base)
@@ -213,8 +204,7 @@ static pp::IfValue character_constant_parse(pp::Context *p, const pp::Ptok *t)
                 c = 0;
                 for (s++; s < e && strchr("0123456789abcdefABCDEF", *s); s++)
                     c = c * 16 +
-                        static_cast<unsigned>(*s <= '9' ? *s - '0'
-                                                        : (*s | 32) - 'a' + 10);
+                        static_cast<unsigned>(common::hex_digit_value(*s));
                 break;
             default:
                 if (*s >= '0' && *s <= '7') {

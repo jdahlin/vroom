@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [basic.lookup.classref]/3: the type-name after ~ is looked up in the object's
 // class and in the context: an inaccessible member of the class that names
 // another type is not the one used (optional<optional<T>>'s _Stored_type)

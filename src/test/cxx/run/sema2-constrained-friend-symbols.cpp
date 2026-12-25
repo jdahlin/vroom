@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.friend]/9 with [abi:mangle.name]: the symbols of friends defined with
    a constraint, as clang writes them.  A member-like one (a non-template with
    a trailing requires-clause, a template whose constraint names a parameter

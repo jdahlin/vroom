@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -fno-rtti */
+/* cxx-run-flags: -std=c++20  -fno-rtti */
 /* [over.match.oper]/3.3, [over.built]: the built-in operators of operands
    that conversion functions convert; [over.call.object]/2 a call through a
    pointer to function; conversions to pointers, references to a base, and

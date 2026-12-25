@@ -1,4 +1,4 @@
-/* cxx-run-flags: -fsema2 -w */
+/* cxx-run-flags: -w */
 extern "C" int printf(const char *, ...);
 /* [temp.arg.nontype]: arguments of complex and vector types */
 template <auto V> int f() { return 0; }

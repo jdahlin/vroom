@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [class.access]/6: a static data member's or a member variable template's type and initializer name what the class may use, at instantiation too */
 template <int N, class D> class Inputs {
   protected:

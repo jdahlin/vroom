@@ -13,56 +13,21 @@
 #ifndef VCC_PPDRIVER_H
 #define VCC_PPDRIVER_H
 
-struct CplusplusPrefix;
 #include <stdbool.h>
 #include <array>
 #include <atomic>
 namespace driver
 {
-/* the files of a -c job; depfile NULL: no -MD */
-struct Files {
-    const char *main_file, *output_file, *depfile, *depfile_target;
-    /* a precompiled header's job: the unit's whole command line (pch.cpp,
-       pch_delta): its include path, warnings and macros take the place of the
-       prefix's at the boundary */
-    int delta_argc;
-    char **delta_argv;
-};
 struct Environment {
     const char
         *cwd; /* relative paths are relative to this (NULL: process cwd) */
     int outfd, errfd; /* output without -o; diagnostics */
     char **envp;      /* the client's environment; NULL: this process's */
     int infd;         /* the input `-` is read from (0: this process's stdin) */
-    /* with -fcxx-prefix=: called at the stop after the prefix, and may give
-       the job other files (vbuild --prefix-server forks there).  Only for jobs without -g. */
-    void (*cxx_boundary)(void *context, driver::Files *files);
-    void *cxx_boundary_context;
-    /* every path the C++ preprocessor asks the filesystem about, found or
-       not (as the process is to see it); or NULL */
-    void (*cxx_probe)(void *context, const char *path);
-    void *cxx_probe_context;
     /* write an output file where it is, not to a temporary renamed over it (a test harness that owns the
        directory: the create, stat and rename were a tenth of a small compile on macOS) */
     bool direct_output;
-    /* HU3: in-process immutable prefix (zero fork(), cross-platform). */
-    const CplusplusPrefix *cxx_prefix;
-    CplusplusPrefix **cxx_prefix_out;
 };
-
-/* a C++ unit with -include-pch RECIPE as the prefix path runs it (pch.cpp,
-   doc/PLAN-pch.md): the command line the prefix is analysed with (the
-   recipe's options and includes, the unit's other options, -fcxx-prefix= the
-   recipe's header) and the recipe's hash.  false: not eligible (not a vcc
-   recipe, C, an -include the recipe does not have, ...) */
-struct PchPrefix {
-    char **argv;
-    int argc;
-    std::array<char, 24> hash;
-    char *text; /* (the recipe's, which argv points into) */
-};
-bool pch_prefix_open(const char *cwd, int argc, char **wrapped, PchPrefix *out);
-void pch_prefix_close(PchPrefix *p);
 
 /* the compile a command line asks for, one job for each input; argv[0] is ignored.  Returns the exit status. */
 int job_run(int argc, char **argv, const driver::Environment *env);

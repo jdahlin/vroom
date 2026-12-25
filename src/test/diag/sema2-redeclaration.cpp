@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2 T11: redeclarations and overloads across compound types;
    accepted, as clang does */
 void a(int *);

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [class.mem]/6, /7: a default argument written in a class is analysed once
    the outermost class is complete: a nested class's, a member template's, a
    partial specialization's, a friend's and a friend template's */

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* cxx-run-requires: os!=windows */
 /* sema2: [abi:x86-64-psabi] 3.1.2: an array of 16 bytes or more is 16
    aligned, unless its declaration asks for an alignment; the constant

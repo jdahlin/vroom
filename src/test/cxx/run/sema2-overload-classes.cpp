@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [over.ics.ref]/1: a class argument binds directly to a reference to its
    class, an identity; [over.best.ics]/6: to a parameter of its class, an
    identity; a class converts to no int (the model's classes declare no

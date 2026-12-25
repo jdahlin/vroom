@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.variadic]/5, [dcl.align]/1: an alignment-specifier that is a pack
    expansion; and structured bindings of a vector's lanes and of a complex
    value's parts */

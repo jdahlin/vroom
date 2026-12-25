@@ -6,7 +6,7 @@
 #include "../basic/qualified-lookup.h"
 #include "../../context/context.h"
 #include "../../model/index-set.h"
-#include "../../model/index-map.h"
+#include "frontend/cplusplus/hash-table.h"
 #include "../../syntax/syntax.h"
 #include <array>
 
@@ -846,6 +846,8 @@ class ExpressionRules
     Checked downcast(Location at, WrittenCast kinds, Class base, Class derived);
     Analysed<Expression> pointer_cast(Location at, Type to, Expression value,
                                       WrittenCast kinds);
+    /* a cast of a pointer to an integral type too small for it */
+    Failed loses_information(Location at, Type to);
     Analysed<Expression> pointer_integer_cast(Location at, Type to,
                                               Expression value,
                                               WrittenCast kinds);
@@ -983,7 +985,7 @@ class ExpressionRules
     Analysed<bool> relocatable(Location at, Type type, bool cpp26,
                                PassedClasses &passed);
     /* the bits of the classes with unique representations */
-    using UniqueBits = IndexMap<uint64_t>;
+    using UniqueBits = unordered_map<DeclarationIndex, uint64_t>;
     Analysed<bool> unique_representation(Location at, Type type,
                                          bool check_copyable);
     Analysed<bool> unique_representation(Location at, Type type,
@@ -1013,7 +1015,8 @@ class ExpressionRules
     Analysed<Optional<Expression>> conversion_of(Location at, Type from,
                                                  Type to);
     /* of two classes compared: whether they are layout-compatible */
-    using ComparedClasses = IndexMap<bool>;
+    using ComparedClasses =
+        unordered_map<IndexPair<DeclarationIndex, DeclarationIndex>, bool>;
     Analysed<bool> layout_compatible(Location at, Type a, Type b);
     Analysed<bool> layout_compatible(Location at, Type a, Type b,
                                      ComparedClasses &compared);

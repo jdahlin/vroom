@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* a friend declaration of a constrained class template in a class template:
    its parameters are a level deeper, the same template all the same */
 template <class T>

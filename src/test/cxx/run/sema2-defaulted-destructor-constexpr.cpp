@@ -1,4 +1,3 @@
-//% flags -fsema2
 /* [dcl.constexpr]/5, [class.dtor]/9: a destructor defaulted on its first
    declaration is constexpr when its subobjects' are, whether or not it says
    so: its class is literal, and a member, an array's element or a base of a

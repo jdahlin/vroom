@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [temp.explicit]/7: a static data member explicitly instantiated is defined,
    here or further on */
 template <class T> struct A {

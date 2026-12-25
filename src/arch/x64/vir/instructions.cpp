@@ -1,4 +1,5 @@
 /* x86-64 lowering of VIR: one instruction. */
+#include "common/bytes.h"
 #include "common/literal.h"
 #include "common/indexed-table.h"
 #include <array>
@@ -1922,7 +1923,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             x64::vir_stack_argument_alignment(context->function, i->b));
         if (callms)
             outgoing_align = 16;
-        total = (total + outgoing_align - 1) & -outgoing_align;
+        total = common::align_up_power(total, outgoing_align);
         /* (x86-64 System V and Windows x64: a musttail call jumps past the
            epilogue as clang's; stack arguments are staged below rsp and copied
            to the caller's own incoming argument slots at (%rbp + off)) */

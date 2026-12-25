@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [ext:clang_predefined_names]: __PRETTY_FUNCTION__ names a class template's
 // parameters as its definition does, one without a name by its place; and a
 // function whose name is in parentheses

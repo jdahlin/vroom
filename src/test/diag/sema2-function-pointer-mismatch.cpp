@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: clang's messages when a function pointer is initialized from a
    function of another type: where the types first differ */
 int g(int);

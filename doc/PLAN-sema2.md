@@ -1,49 +1,27 @@
-# PLAN-sema2: the C++ semantic rules rewritten, behind -fsema2
+# PLAN-sema2: the C++ semantic rules
 
-Status (2026-12-24): sema2 compiles most C++20.  Of the 3,760 C++20 programs of
-`src/test/cxx/run` 3,759 compile with it and run correctly at `-O2`, and it
-built all of V8 (2,079 C++ files; `packages/` port `v8`, feature `sema2`).  Of
-clang's 1,017 C++20 test runs 950 agree with clang, 43 stop at something sema2
-refuses and 24 at a parse error; none is wrong.  It is not the default: what is
-missing for that is in [PLAN-sema2-migration.md](PLAN-sema2-migration.md),
-"Switching".  This document is the design; how it was built, step by step, is in
-the git history of this file (steps S2-0 to S2-P, T1-T27, TS0-TS10).
+Status (2026-12-25): `sema2/` is vcc's C++ analysis and its lowering; the first
+one, which it replaced, is deleted ([PLAN-sema2-migration.md](PLAN-sema2-migration.md)
+says what went with it).  It built all of V8 (2,079 C++ files; `packages/` port
+`v8`).  This document is the design; how it was built, step by step, is in the
+git history of this file (steps S2-0 to S2-P, T1-T27, TS0-TS10).
 
-## Why
+It was written from nothing, one rule at a time, because the first analysis
+had one class that owned practically everything (145k lines).  What sema2
+shares with the rest of the front end is what comes before analysis: the
+parser's syntax tree read through the grammar views (`syntax.h`,
+`syntax-views.inc`) and the token stream.  Output parameters, sentinel
+indexes, positional child access, manual state restoration and raw table
+indexing stay out.
 
-`SemanticAnalysis` owns practically everything: 145k lines of analysis,
-13.5k in `sema.h`, 31 files outside sema that name it.  We know what we
-want instead; this plan writes it from nothing, one rule at a time.
-
-## The rule: no dependency on the old analysis
-
-sema2 (`src/frontend/cplusplus/sema2/`) includes nothing of `sema/` or
-`sema.h` and calls none of it: not its storage, its tables, its result
-codes or its helpers.  What it shares with the rest of the front end is
-what comes before analysis: the parser's syntax tree read through the
-grammar views (`syntax.h`, `syntax-views.inc`) and the token stream.  The
-hazards of the old code (output parameters, `VTRY`, sentinel indexes,
-positional child access, manual state restoration, raw table indexing) do
-not come across.
-
-The old analysis's rules do come across (since 2026-12-21): its rule
-code, the logic real programs and clang's tests have proven (an ABI
-rule's corner, clang's behaviour where the standard leaves room, a case
-that once miscompiled), may be copied into sema2 when it is rewritten
-onto sema2's existing APIs (`Context`, `Type`, `LookupResult`, the views
-and the rest) and follows STYLE-sema.md, with its tests.  Porting is
-preferred to deriving a rule anew.  Calling the old code, including its
-headers or holding its types is not allowed.
-
-With `-fsema2` the driver (`driver/compile.cpp`) runs sema2 in place of the
-old analysis, right after the parse.  There is no fallback: what sema2 has
-no rule for yet is an error naming its subclause ("-fsema2 does not analyse
-X yet [label]").  Without the flag nothing changes.
+What sema2 has no rule for yet is an error naming its subclause ("vcc does
+not analyse X yet [label]").
 
 ## Scope: C++20, measured on clang's tests
 
-sema2 follows C++20 (n4861).  `-fsema2` takes `-std=c++20` and later; an
-older edition is an error.  What a later edition adds is a rule asked for by
+sema2 follows C++20 (n4861).  An older `-std=` is analysed by the same rules,
+except where `diff/language-features.inc` says that an edition lacks or still
+has a feature.  What a later edition adds is a rule asked for by
 its row of `diff/language-features.inc` (`context.has(LanguageFeature::X)`),
 so C++20 refuses it as clang does; today: `auto(x)`, explicit object
 parameters and `operator[]` of any number of arguments (C++23), what libc++
@@ -52,8 +30,8 @@ parameter of a lambda with captures or of a conversion function, and
 [basic.scope.scope]'s rule that `f(int)` and `f(this A &, int)` are one
 function declared twice.
 
-sema2's measure is `vtest sema2`: the C++20 runs (1,017 on 2026-12-24) (last `-std=` is c++20, gnu++20 or c++2a, as `cxx-sema --by-std` counts them) of cxx-sema's
-tests (clang/test/CXX, SemaCXX, SemaTemplate, src/test/cxx/sema), judged
+sema2's measure is `vtest sema2`: the C++20 runs (1,017 on 2026-12-24) (last `-std=` is c++20, gnu++20 or c++2a) of
+clang's tests and ours (clang/test/CXX, SemaCXX, SemaTemplate, src/test/cxx/sema), judged
 against clang's recorded error lines (`src/test/cxx/sema/clang-oracle.tsv`,
 no clang runs): agree, not yet (a refusal), not parsed (the parser's or
 preprocessor's errors stop sema2), wrong and crash (always failures).
@@ -98,8 +76,7 @@ the check.  The model's handles are defined in
 
 ## How it grows (very slowly)
 
-(So it did until 2026-12-22; `PLAN-sema2-migration.md` "How a package is
-done" is the way since.)
+(So it did until 2026-12-22; whole features since.)
 
 - One piece at a time: the smallest program that needs one more rule.  The
   piece adds exactly the model, context and storage that rule needs, named
@@ -225,7 +202,7 @@ there.  Measured: `ExpressionRecord` 40 -> 28 bytes, `StatementRecord`
 `LookupResult` (`model/lookup.h`): the declarations of the name in the one
 scope where lookup stopped ([basic.lookup]/1), a range in declaration
 order, with `empty()` and `first()`.  It is answered by a name index
-(`storage/name-index.h`): one hash table for the translation unit, keyed
+(`Storage::names`): one hash table for the translation unit, keyed
 by scope and name, giving the first declaration of the name there; the
 others follow through `same_name` in their records.  A lookup is a probe
 per enclosing scope, not a walk of each scope's members (vtest
@@ -397,7 +374,7 @@ old analysis.
 
 ## Measurements
 
-`-fcxx-sema2-statistics` prints, after analysis, the representation's sizes
+`-fcxx-analysis-statistics` prints, after analysis, the representation's sizes
 (`context/statistics.cpp`), each table's records, room, record size and
 persistent growths (derived from its room: a table doubles from 16
 records; realloc may grow one in place), the scratch stack's room and
@@ -417,7 +394,7 @@ the scratch, each call made two `Expression` arrays and one `Function`
 array (2,000 and 1,000 for 1,000 calls), and each declaration one more.
 
 The separate `vtest sema2-model -k depth` workload uses `-O0 -S` to
-exercise lowering. With `-fcxx-sema2-statistics` the compiler also reports
+exercise lowering. With `-fcxx-analysis-statistics` the compiler also reports
 `constant-visits` after lowering, outside the analysis interval. The test
 adds N ones to a parameter, once with the parameter at the left of the
 tree and once at the right. It bounds visits by twice the combined node
@@ -444,7 +421,7 @@ instructions, records and bytes per N do not grow.
 
 Reproduce: `cmake --build --preset vcc && build/linux/src/vtest
 sema2-model [-k WORKLOAD]`; one file: `v++ -std=c++20 -fsyntax-only
--fsema2 -fcxx-sema2-statistics F.cpp`.  The generated sources stay in
+-fcxx-analysis-statistics F.cpp`.  The generated sources stay in
 `build/vtest-sema2-model/`.
 
 ### Skia (2026-12-23)

@@ -1,4 +1,5 @@
 /* vcc code generator: object backend: records -> machine code */
+#include "common/format.h"
 #include "common/indexed-table.h"
 #include <array>
 #include "common/literal.h"
@@ -679,18 +680,6 @@ static void a64_commit_words_add(CodegenCommitContext *context, uint32_t frag,
     }
 }
 
-static inline int a64_hex_digit_value(char ch)
-{
-    if (ch >= '0' && ch <= '9') {
-        return ch - '0';
-    }
-    if (ch >= 'a' && ch <= 'f') {
-        return ch - 'a' + 10;
-    }
-    return -1;
-    /* vtext_hex_digits_append: lower case */
-}
-
 /* per label of a function with inline asm (valid if ser == rctx.ser) */
 enum {
     A64CommitLabelNamed = 1,
@@ -981,12 +970,14 @@ VPRIV int a64_function_commit(CodegenCommitContext *context,
             uint32_t fid = 0, l = 0;
             const char *d = q += 4;
 
-            for (int v = 0; q < qe && (v = a64_hex_digit_value(*q)) >= 0; q++)
+            for (int v = 0; q < qe && (v = common::hex_digit_value(*q)) >= 0;
+                 q++)
                 fid = fid * 16 + static_cast<uint32_t>(v);
             if (q == d || q >= qe || *q != '_' || fid != h->function_id)
                 continue;
             d = ++q;
-            for (int v = 0; q < qe && (v = a64_hex_digit_value(*q)) >= 0; q++)
+            for (int v = 0; q < qe && (v = common::hex_digit_value(*q)) >= 0;
+                 q++)
                 l = l * 16 + static_cast<uint32_t>(v);
             if (q > d && l < h->label_count) {
                 CodegenCommitLabel *label = a64_commit_label_state(context, l);

@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <string_view>
 #include <unistd.h>
+#include "common/hash-table.h"
 #include "common/attributes.h"
 #include "common/cmdlib.h"
 #include "frontend/cplusplus/compile.h"
@@ -379,10 +380,10 @@ bool handle_embed_dir(Job *job, const char *, const char *v)
 
 bool handle_imacros(Job *job, const char *, const char *v)
 {
-    driver::buffer_append_string(&job->include_macros_text,
+    common::buffer_string_append(&job->include_macros_text,
                                  "#__include_macros \"");
-    driver::buffer_append_string(&job->include_macros_text, v);
-    driver::buffer_append_string(&job->include_macros_text, "\"\n##\n");
+    common::buffer_string_append(&job->include_macros_text, v);
+    common::buffer_string_append(&job->include_macros_text, "\"\n##\n");
     return true;
 }
 
@@ -394,9 +395,9 @@ bool handle_include(Job *job, const char *, const char *v)
         job->include_later[static_cast<size_t>(job->include_file_count - 1)] =
             v;
     job->include_file_count++;
-    driver::buffer_append_string(&job->include_text, "#include \"");
-    driver::buffer_append_string(&job->include_text, v);
-    driver::buffer_append_string(&job->include_text, "\"\n");
+    common::buffer_string_append(&job->include_text, "#include \"");
+    common::buffer_string_append(&job->include_text, v);
+    common::buffer_string_append(&job->include_text, "\"\n");
     return true;
 }
 
@@ -410,15 +411,15 @@ bool handle_define(Job *job, const char *, const char *v)
 {
     if (!strncmp(v, "__KERNEL__", 10) && (!v[10] || v[10] == '='))
         job->vcc_kernel = 1;
-    driver::buffer_append_define(&job->command_line_defines, v);
+    driver::define_append(&job->command_line_defines, v);
     return true;
 }
 
 bool handle_undef(Job *job, const char *, const char *v)
 {
-    driver::buffer_append_string(&job->command_line_defines, "#undef ");
-    driver::buffer_append_string(&job->command_line_defines, v);
-    driver::buffer_append_string(&job->command_line_defines, "\n");
+    common::buffer_string_append(&job->command_line_defines, "#undef ");
+    common::buffer_string_append(&job->command_line_defines, v);
+    common::buffer_string_append(&job->command_line_defines, "\n");
     return true;
 }
 
@@ -440,7 +441,7 @@ bool handle_crate_type(Job *job, const char *a, const char *val)
 
 bool handle_configuration(Job *job, const char *a, const char *val)
 {
-    driver::buffer_append(&job->rust_configuration, val, strlen(val) + 1);
+    common::buffer_append(&job->rust_configuration, val, strlen(val) + 1);
     return true;
 }
 
@@ -454,8 +455,8 @@ bool handle_extern(Job *job, const char *a, const char *val)
     else if (option.starts_with("--extern-cfg"))
         kind = rust::ExternalOption::Condition;
     const char first = static_cast<char>(kind);
-    driver::buffer_append(&job->rust_externals, &first, 1);
-    driver::buffer_append(&job->rust_externals, val, strlen(val) + 1);
+    common::buffer_append(&job->rust_externals, &first, 1);
+    common::buffer_append(&job->rust_externals, val, strlen(val) + 1);
     return true;
 }
 
@@ -1524,12 +1525,6 @@ constexpr auto option_defs = std::to_array<OptionDef>({
     opt_help(OptionGroup::Developer, "-fcxx-dump=", "WHAT",
              "Dump C++ front-end phase output (-fcxx-dump=help lists them).",
              true),
-    opt_help(OptionGroup::Developer, "-fcxx-prefix=", "FILE",
-             "Stop C++ analysis after prefix header FILE.", true),
-    opt_help(OptionGroup::Developer, "-f[no-]sema2", nullptr,
-             "Select the C++ analysis: sema2 (default from C++20) or the old "
-             "one.",
-             true),
     opt_help(OptionGroup::Developer, "-f[no-]vir-verify", nullptr,
              "Verify VIR invariants after passes.", true),
     opt_help(OptionGroup::Developer, "-f[no-]vir-dump", nullptr,
@@ -1544,48 +1539,40 @@ constexpr auto option_defs = std::to_array<OptionDef>({
              "Insert probe NOPs after allocator edits matching MASK.", true),
 });
 
-/* -------------------------------------------------------------------------
- * O(1) hash table for exact-match Flag / Separate options
- * ------------------------------------------------------------------------- */
+/* the exact-match Flag and Separate options, by spelling */
 
-constexpr size_t ExactTableSize = 512; /* power of 2, > 3x exact options */
-
-constexpr uint32_t fnv1a(const char *s)
+constexpr size_t spelling_length(const char *s)
 {
-    uint32_t h = 2166136261u;
-    for (; *s; s++)
-        h = (h ^ static_cast<unsigned char>(*s)) * 16777619u;
-    return h;
+    size_t n = 0;
+    while (s[n])
+        n++;
+    return n;
 }
 
-struct ExactIndex {
-    std::array<const OptionDef *, ExactTableSize> slots{};
-
-    constexpr ExactIndex()
-    {
-        for (const auto &opt : option_defs) {
-            if (opt.arg != ArgKind::Flag && opt.arg != ArgKind::Separate)
-                continue;
-            uint32_t idx = fnv1a(opt.spelling) & (ExactTableSize - 1);
-            while (slots[idx])
-                idx = (idx + 1) & (ExactTableSize - 1);
-            slots[idx] = &opt;
-        }
+constexpr common::FixedHashIndex<512> make_exact_index()
+{
+    common::FixedHashIndex<512> index;
+    for (uint32_t i = 0; i < option_defs.size(); i++) {
+        const OptionDef &opt = option_defs[i];
+        if (opt.arg == ArgKind::Flag || opt.arg == ArgKind::Separate)
+            index.insert(common::hash_spelling(opt.spelling,
+                                               spelling_length(opt.spelling)),
+                         i);
     }
+    return index;
+}
 
-    const OptionDef *find(const char *arg) const
-    {
-        uint32_t idx = fnv1a(arg) & (ExactTableSize - 1);
-        while (slots[idx]) {
-            if (!strcmp(slots[idx]->spelling, arg))
-                return slots[idx];
-            idx = (idx + 1) & (ExactTableSize - 1);
-        }
+constexpr auto exact_index = make_exact_index();
+
+const OptionDef *exact_option_find(const char *arg)
+{
+    uint32_t at = exact_index.find(
+        common::hash_spelling(arg, strlen(arg)),
+        [&](uint32_t i) { return !strcmp(option_defs[i].spelling, arg); });
+    if (at == common::no_index)
         return nullptr;
-    }
-};
-
-constexpr ExactIndex exact_table{};
+    return &option_defs[at];
+}
 
 /* Apply a matched OptionDef to job.  Returns false on error (job->status set). */
 bool apply_option(Job *job, const OptionDef &opt, const char *arg,
@@ -1731,8 +1718,6 @@ bool is_cxx_argument(const char *a)
         "--pedantic",
         "-pedantic-errors",
         "--pedantic-errors",
-        "-fsema2",
-        "-fno-sema2",
         "-fms-extensions",
         "-fms-compatibility",
         "-faligned-new",
@@ -2060,8 +2045,7 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
                            sizeof(*job->cxx_arguments)));
             job->cxx_arguments[job->cxx_argument_count++] = a;
             /* the front end's own developer options: nothing here */
-            if (!strncmp(a, "-fcxx-", 6) || !strcmp(a, "-fsema2") ||
-                !strcmp(a, "-fno-sema2"))
+            if (!strncmp(a, "-fcxx-", 6))
                 continue;
             /* (the C++ front end reads it; a C file takes it and clang
                checks its value all the same) */
@@ -2079,7 +2063,7 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
         }
 
         /* 1. O(1) exact-match table lookup (Flag & Separate). */
-        if (const OptionDef *opt = exact_table.find(a)) {
+        if (const OptionDef *opt = exact_option_find(a)) {
             const char *val = nullptr;
             if (opt->arg == ArgKind::Separate) {
                 if (i + 1 >= argc) {

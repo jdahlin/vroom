@@ -28,22 +28,13 @@ static std::atomic<uint64_t> replay_coverage_tokens, replay_coverage_hits,
 
 CC_PRIVATE void replay_coverage_boundary(cc::Context *c)
 {
-    if (c->ndrb == c->cdrb) {
-        if (c->cdrb) {
-            c->cdrb = c->cdrb * 2;
-        } else {
-            c->cdrb = 4096;
-        }
-        c->drb = static_cast<uint64_t *>(
-            realloc(c->drb, c->cdrb * sizeof(uint64_t)));
-    }
     if (c->ntk == 1)
-        c->drb[c->ndrb++] = pp::token_count(c->p) - 1;
+        c->drb.push_back(pp::token_count(c->p) - 1);
 }
 
 static bool replay_coverage_has_boundary(const cc::Context *c, uint64_t x)
 {
-    uint32_t lo = 0, hi = c->ndrb; /* (ascending) */
+    uint32_t lo = 0, hi = c->drb.size(); /* (ascending) */
 
     while (lo < hi) {
         uint32_t m = (lo + hi) / 2;
@@ -53,7 +44,7 @@ static bool replay_coverage_has_boundary(const cc::Context *c, uint64_t x)
         else
             hi = m;
     }
-    return lo < c->ndrb && c->drb[lo] == x;
+    return lo < c->drb.size() && c->drb[lo] == x;
 }
 
 CC_PRIVATE void replay_coverage_finish(cc::Context *c)
@@ -85,8 +76,7 @@ CC_PRIVATE void replay_coverage_finish(cc::Context *c)
     std::atomic_fetch_add(&cc::replay_coverage_start_bad, sb);
     std::atomic_fetch_add(&cc::replay_coverage_declarations,
                           pp::skipped_token_count(c->p));
-    free(c->drb);
-    c->drb = nullptr;
+    c->drb.release();
 }
 
 void replay_coverage_statistics(char *buf, size_t n)

@@ -40,64 +40,24 @@ VPRIV uint32_t label_temporary_define(as::Context *a)
     return y;
 }
 
-VPRIV as::NumericLabel *numeric_label_find(as::Context *a, uint32_t num)
-{
-    if (a->numeric_label_count * 2 >= a->numeric_label_mask) {
-        uint32_t nm = a->numeric_label_mask * 2 + 1;
-        auto *t = static_cast<as::NumericLabel *>(as::region_alloc(
-            &a->definitions, sizeof(as::NumericLabel) * (nm + 1)));
-        memset(t, 0, sizeof *t * (nm + 1));
-        for (uint32_t i = 0; i <= a->numeric_label_mask; i++) {
-            if (!a->numeric_labels[i].current && !a->numeric_labels[i].forward)
-                continue;
-            uint32_t j = (a->numeric_labels[i].number * 2654435761u) & nm;
-            while (t[j].current || t[j].forward)
-                j = (j + 1) & nm;
-            t[j] = a->numeric_labels[i];
-        }
-        a->numeric_labels = t;
-        a->numeric_label_mask = nm;
-    }
-    uint32_t j = (num * 2654435761u) & a->numeric_label_mask;
-    while (a->numeric_labels[j].current || a->numeric_labels[j].forward) {
-        if (a->numeric_labels[j].number == num)
-            return &a->numeric_labels[j];
-        j = (j + 1) & a->numeric_label_mask;
-    }
-    a->numeric_labels[j].number = num;
-    a->numeric_label_count++;
-    return &a->numeric_labels[j];
-}
-
 VPRIV as::Variable *variable_slot_find(as::Context *a, uint32_t y, int create)
 {
-    if (create && a->variable_count * 2 >= a->variable_mask) {
-        uint32_t nm = a->variable_mask * 2 + 1;
-        auto *t = static_cast<as::Variable *>(
-            as::region_alloc(&a->definitions, sizeof(as::Variable) * (nm + 1)));
-        memset(t, 0, sizeof *t * (nm + 1));
-        for (uint32_t i = 0; i <= a->variable_mask; i++) {
-            if (!a->variables[i].symbol)
-                continue;
-            uint32_t j = (a->variables[i].symbol * 2654435761u) & nm;
-            while (t[j].symbol)
-                j = (j + 1) & nm;
-            t[j] = a->variables[i];
-        }
-        a->variables = t;
-        a->variable_mask = nm;
+    uint32_t hash = common::hash_u64(y);
+    auto same = [&](uint32_t i) { return a->variables[i].symbol == y; };
+
+    if (!create) {
+        uint32_t at = a->variable_index.find(hash, same);
+        if (at == common::no_index)
+            return nullptr;
+        return &a->variables[at];
     }
-    uint32_t j = (y * 2654435761u) & a->variable_mask;
-    while (a->variables[j].symbol) {
-        if (a->variables[j].symbol == y)
-            return &a->variables[j];
-        j = (j + 1) & a->variable_mask;
-    }
-    if (!create)
-        return nullptr;
-    a->variables[j].symbol = y;
-    a->variable_count++;
-    return &a->variables[j];
+    auto [at, added] =
+        a->variable_index.try_emplace(hash, a->variables.size(), same);
+    if (!added)
+        return &a->variables[at];
+    as::Variable *added_variable = &a->variables.emplace_back();
+    added_variable->symbol = y;
+    return added_variable;
 }
 
 /* ---------------------------------------------------------------- symbols directives */
@@ -212,7 +172,7 @@ VPRIV int directive_size(as::Context *a, const char *p, const char *e)
 /* x86: the register sym was made an alias of, or NULL */
 VPRIV const char *register_alias_find(as::Context *a, uint32_t y)
 {
-    for (uint32_t i = a->register_alias_count; i-- > 0;)
+    for (uint32_t i = a->register_aliases.size(); i-- > 0;)
         if (a->register_aliases[i].sym == y) {
             if (a->register_aliases[i].reg[0]) {
                 return a->register_aliases[i].reg;
@@ -254,30 +214,15 @@ VPRIV int directive_symver(as::Context *a, const char *p, const char *e)
     obj::elf_reg(a->object, yo);
     uint32_t yv = as::symbol_intern(a, v.text, v.length);
     obj::elf_reg(a->object, yv);
-    if (a->symver_count == a->symver_capacity) {
-        uint32_t nc;
-        if (a->symver_capacity) {
-            nc = a->symver_capacity * 2;
-        } else {
-            nc = 16;
-        }
-        void *t = as::region_alloc(&a->definitions, sizeof *a->symvers * nc);
-        if (a->symver_count)
-            memcpy(t, a->symvers, sizeof *a->symvers * a->symver_count);
-        a->symvers = static_cast<decltype(a->symvers)>(t);
-        a->symver_capacity = nc;
-    }
-    a->symvers[a->symver_count].orig = yo;
-    a->symvers[a->symver_count].ver = yv;
-    a->symvers[a->symver_count].rm = static_cast<uint32_t>(rm);
-    a->symver_count++;
+    a->symvers.push_back(
+        {.orig = yo, .ver = yv, .rm = static_cast<uint32_t>(rm)});
     return 0;
 }
 
 VPRIV void symver_finish(as::Context *a)
 {
     obj::ElfObj *o = a->object;
-    for (const auto &symver : common::vspan(a->symvers, a->symver_count)) {
+    for (const auto &symver : a->symvers) {
         uint32_t yo = symver.orig, yv = symver.ver;
         obj::ElfSym *s = obj::elf_symp(o, yo), *t = obj::elf_symp(o, yv);
         if (symver.rm == 2) { /* .weakref yo -> yv */
@@ -318,8 +263,8 @@ VPRIV void symver_finish(as::Context *a)
             !memcmp(at, "@@@", 3)) {
             /* name@@@v: @@ when defined here, @ otherwise */
             auto k = static_cast<size_t>(at - t->name);
-            char *n =
-                static_cast<char *>(as::region_alloc(&a->definitions, t->len));
+            char *n = static_cast<char *>(
+                common::region_push(&a->definitions, t->len, 8));
             memcpy(n, t->name, k + 1);
             if (def) {
                 memcpy(n + k + 1, at + 2, t->len - k - 2);

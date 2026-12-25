@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [expr.prim.lambda.capture]/7, [temp.inst]: decltype names a variable around a generic lambda, which captures nothing
 struct A{}; struct B{};
 template<class F> int ap(F f) { return f(A{}); }

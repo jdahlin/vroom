@@ -326,65 +326,35 @@ static inline RecordRegisterMask writes(const A64Record *i, unsigned ro)
 
 /* scratch, per thread: grows to the largest function */
 static thread_local struct {
-    RecordRegisterMask *la; /* per record: live after it */
-    RecordRegisterMask *rr,
-        *ww; /* per record: registers read, written (OP_ALL: rr GPRS), kept up to date by the rewrites */
-    uint16_t *ro;      /* per record: roles() */
-    uint32_t *blk;     /* per record: its block */
-    uint32_t *bs, *be; /* per block: first and last record */
-    int32_t *s0, *s1;  /* per block: successors (-1 none) */
-    RecordRegisterMask *in, *out, *use, *def;
-    uint32_t *
+    common::vector<RecordRegisterMask> la; /* per record: live after it */
+    common::vector<RecordRegisterMask> rr,
+        ww; /* per record: registers read, written (OP_ALL: rr GPRS), kept up to date by the rewrites */
+    common::vector<uint16_t> ro;     /* per record: roles() */
+    common::vector<uint32_t> blk;    /* per record: its block */
+    common::vector<uint32_t> bs, be; /* per block: first and last record */
+    common::vector<int32_t> s0, s1;  /* per block: successors (-1 none) */
+    common::vector<RecordRegisterMask> in, out, use, def;
+    common::vector<uint32_t>
         lpos; /* per label: its block + 1 (UINT32_MAX: jumped to, not placed) */
-    uint32_t cap, lcap;
 } opt_scratch;
 
 static void grow(uint32_t n, uint32_t nl)
 {
-    if (n > opt_scratch.cap) {
-        uint32_t c = n * 2;
-
-        opt_scratch.la = static_cast<RecordRegisterMask *>(
-            realloc(opt_scratch.la, c * sizeof(RecordRegisterMask)));
-        opt_scratch.rr = static_cast<RecordRegisterMask *>(
-            realloc(opt_scratch.rr, c * sizeof(RecordRegisterMask)));
-        opt_scratch.ww = static_cast<RecordRegisterMask *>(
-            realloc(opt_scratch.ww, c * sizeof(RecordRegisterMask)));
-        opt_scratch.blk = static_cast<uint32_t *>(
-            realloc(opt_scratch.blk, c * sizeof(uint32_t)));
-        opt_scratch.bs = static_cast<uint32_t *>(
-            realloc(opt_scratch.bs, c * sizeof(uint32_t)));
-        opt_scratch.be = static_cast<uint32_t *>(
-            realloc(opt_scratch.be, c * sizeof(uint32_t)));
-        opt_scratch.s0 = static_cast<int32_t *>(
-            realloc(opt_scratch.s0, c * sizeof(int32_t)));
-        opt_scratch.s1 = static_cast<int32_t *>(
-            realloc(opt_scratch.s1, c * sizeof(int32_t)));
-        opt_scratch.in = static_cast<RecordRegisterMask *>(
-            realloc(opt_scratch.in, c * sizeof(RecordRegisterMask)));
-        opt_scratch.out = static_cast<RecordRegisterMask *>(
-            realloc(opt_scratch.out, c * sizeof(RecordRegisterMask)));
-        opt_scratch.use = static_cast<RecordRegisterMask *>(
-            realloc(opt_scratch.use, c * sizeof(RecordRegisterMask)));
-        opt_scratch.def = static_cast<RecordRegisterMask *>(
-            realloc(opt_scratch.def, c * sizeof(RecordRegisterMask)));
-        opt_scratch.ro = static_cast<uint16_t *>(
-            realloc(opt_scratch.ro, c * sizeof(uint16_t)));
-        if (!opt_scratch.ro || !opt_scratch.la || !opt_scratch.rr ||
-            !opt_scratch.ww || !opt_scratch.blk || !opt_scratch.bs ||
-            !opt_scratch.be || !opt_scratch.s0 || !opt_scratch.s1 ||
-            !opt_scratch.in || !opt_scratch.out || !opt_scratch.use ||
-            !opt_scratch.def)
-            common::out_of_memory();
-        opt_scratch.cap = c;
-    }
-    if (nl > opt_scratch.lcap) {
-        opt_scratch.lpos = static_cast<uint32_t *>(realloc(
-            opt_scratch.lpos, static_cast<size_t>(nl) * 2 * sizeof(uint32_t)));
-        if (!opt_scratch.lpos)
-            common::out_of_memory();
-        opt_scratch.lcap = nl * 2;
-    }
+    /* (their contents are the function's: nothing is kept) */
+    opt_scratch.la.resize_for_overwrite(n);
+    opt_scratch.rr.resize_for_overwrite(n);
+    opt_scratch.ww.resize_for_overwrite(n);
+    opt_scratch.ro.resize_for_overwrite(n);
+    opt_scratch.blk.resize_for_overwrite(n);
+    opt_scratch.bs.resize_for_overwrite(n);
+    opt_scratch.be.resize_for_overwrite(n);
+    opt_scratch.s0.resize_for_overwrite(n);
+    opt_scratch.s1.resize_for_overwrite(n);
+    opt_scratch.in.resize_for_overwrite(n);
+    opt_scratch.out.resize_for_overwrite(n);
+    opt_scratch.use.resize_for_overwrite(n);
+    opt_scratch.def.resize_for_overwrite(n);
+    opt_scratch.lpos.assign(nl, 0);
 }
 
 /* live-after for every record; false if the control flow is not known */
@@ -395,16 +365,15 @@ static bool liveness(CodegenContext *e)
     bool changed = false;
 
     grow(n + 1, e->label_count + 1);
-    memset(opt_scratch.lpos, 0,
-           static_cast<size_t>(e->label_count) * sizeof(uint32_t));
     /*
 	 * Each record's roles and registers; labels something jumps to (+ asm,
 	 * label addresses), as the others (scopes, inlining) split nothing.
 	 */
     {
-        RecordRegisterMask *rr = opt_scratch.rr, *ww = opt_scratch.ww;
-        uint16_t *rop = opt_scratch.ro;
-        uint32_t *lpos = opt_scratch.lpos;
+        RecordRegisterMask *rr = opt_scratch.rr.data(),
+                           *ww = opt_scratch.ww.data();
+        uint16_t *rop = opt_scratch.ro.data();
+        uint32_t *lpos = opt_scratch.lpos.data();
 
         for (uint32_t k = 0; k < n; k++) {
             const A64Record *i = &in[k];
@@ -458,7 +427,8 @@ static bool liveness(CodegenContext *e)
         }
         {
             RecordRegisterMask use = 0, def = 0;
-            const RecordRegisterMask *rr = opt_scratch.rr, *ww = opt_scratch.ww;
+            const RecordRegisterMask *rr = opt_scratch.rr.data(),
+                                     *ww = opt_scratch.ww.data();
 
             for (uint32_t j = opt_scratch.be[b] + 1; j-- > opt_scratch.bs[b];) {
                 use = (use & ~ww[j]) | rr[j];
@@ -497,8 +467,9 @@ static bool liveness(CodegenContext *e)
         }
     } while (changed);
     for (uint32_t b = 0; b < nb; b++) {
-        RecordRegisterMask l = opt_scratch.out[b], *la = opt_scratch.la;
-        const RecordRegisterMask *rr = opt_scratch.rr, *ww = opt_scratch.ww;
+        RecordRegisterMask l = opt_scratch.out[b], *la = opt_scratch.la.data();
+        const RecordRegisterMask *rr = opt_scratch.rr.data(),
+                                 *ww = opt_scratch.ww.data();
 
         for (uint32_t j = opt_scratch.be[b] + 1; j-- > opt_scratch.bs[b];) {
             la[j] = l;
@@ -615,21 +586,9 @@ static bool backward(CodegenContext *e, uint32_t k)
  */
 static thread_local struct {
     RecordSlotCells cells;
-    int32_t *rc; /* per record: its cell, or -1 */
-    uint32_t caprc;
+    common::vector<int32_t> rc; /* per record: its cell, or -1 */
     RecordSlotValues values;
 } sl;
-
-static void *grow_to(void *p, uint32_t *cap, uint32_t n, size_t sz)
-{
-    if (n <= *cap)
-        return p;
-    *cap = n * 2;
-    p = realloc(p, static_cast<size_t>(*cap) * sz);
-    if (!p)
-        common::out_of_memory();
-    return p;
-}
 
 /* the load at i, its value taken from register r instead (the slot holds r's low bits) */
 static void load_from_reg(A64Record *i, int r)
@@ -698,8 +657,7 @@ static void slots(CodegenContext *e)
     if (!record_slot_finish(cells))
         return;
     ncell = cells->count;
-    sl.rc =
-        static_cast<int32_t *>(grow_to(sl.rc, &sl.caprc, n, sizeof(int32_t)));
+    sl.rc.resize_for_overwrite(n);
     for (uint32_t k = 0; k < n; k++) {
         const A64Record *i = &in[k];
         uint32_t id = 0, cell = 0;
@@ -826,11 +784,10 @@ struct Xf {
 #define XS(f) ((f)->z + 32)
 
 static thread_local struct {
-    Xf *in; /* per block */
-    uint8_t *
+    common::vector<Xf> in; /* per block */
+    common::vector<uint8_t>
         vis; /* per block: 0 in not set, 1 set, 2 changed since the block was gone through */
-    uint8_t *red; /* per record: a redundant extension */
-    uint32_t cap, capr;
+    common::vector<uint8_t> red; /* per record: a redundant extension */
 } xf;
 
 static inline unsigned xz(const Xf *f, int r)
@@ -1183,15 +1140,9 @@ static void exts(CodegenContext *e)
     }
     if (!nc)
         return; /* no extension to find redundant */
-    if (nb > xf.cap) {
-        xf.cap = nb * 2;
-        xf.in = static_cast<Xf *>(realloc(xf.in, xf.cap * sizeof(Xf)));
-        xf.vis = static_cast<uint8_t *>(realloc(xf.vis, xf.cap));
-        if (!xf.in || !xf.vis)
-            common::out_of_memory();
-    }
-    xf.red = static_cast<uint8_t *>(grow_to(xf.red, &xf.capr, n, 1));
-    memset(xf.red, 0, n);
+    xf.in.resize_for_overwrite(nb);
+    xf.vis.resize_for_overwrite(nb);
+    xf.red.assign(n, 0);
     for (uint32_t b = 0; b < nb; b++) {
         const A64Record *l = &e->records[opt_scratch.bs[b]];
 
@@ -1219,7 +1170,7 @@ static void exts(CodegenContext *e)
                 continue;
             xf.vis[b] = 1;
             f = xf.in[b];
-            xblock(e, b, &f, xf.red);
+            xblock(e, b, &f, xf.red.data());
             for (int q = 0; q < 2; q++) {
                 int32_t sb = 0;
                 if (q) {
@@ -2408,24 +2359,14 @@ static inline bool sets_flags(unsigned op)
 #define MIXED (UINT32_MAX - 1)
 static void flags(CodegenContext *e)
 {
-    static thread_local uint32_t *ls,
-        *lp; /* per label: the compare branches bring (NOCMP, MIXED); its record */
-    static thread_local uint32_t cap;
+    static thread_local common::vector<uint32_t> ls,
+        lp; /* per label: the compare branches bring (NOCMP, MIXED); its record */
     A64Record *in = e->records;
     uint32_t c = NOCMP, nl = e->label_count;
     bool fall = true; /* the previous record falls through */
 
-    if (nl > cap) {
-        cap = nl + nl / 2 + 64;
-        free(ls);
-        ls = static_cast<uint32_t *>(
-            malloc(2 * static_cast<size_t>(cap) * sizeof *ls));
-        if (!ls)
-            common::out_of_memory();
-        lp = ls + cap;
-    }
-    for (uint32_t l = 0; l < nl; l++)
-        ls[l] = NOCMP, lp[l] = UINT32_MAX;
+    ls.assign(nl, NOCMP);
+    lp.assign(nl, UINT32_MAX);
     for (uint32_t k = 0; k < e->record_count; k++)
         if (in[k].opcode == A64OpLabel)
             lp[in[k].label] = k;
@@ -2538,12 +2479,12 @@ static void copies(CodegenContext *e)
         .stride = sizeof(A64Record),
         .op_offset = offsetof(A64Record, opcode),
         .deleted_op = DELETED,
-        .flags = opt_scratch.ro,
-        .flags_stride = sizeof(*opt_scratch.ro),
+        .flags = opt_scratch.ro.data(),
+        .flags_stride = sizeof(uint16_t),
         .opaque_mask = OpAll,
-        .read = opt_scratch.rr,
-        .live = opt_scratch.la,
-        .write = opt_scratch.ww,
+        .read = opt_scratch.rr.data(),
+        .live = opt_scratch.la.data(),
+        .write = opt_scratch.ww.data(),
         .rewrite = a64_copy_rewrite,
         .ctx = e,
     };
@@ -2698,12 +2639,12 @@ VPRIV void opt_function(CodegenContext *e)
     uint32_t dj = 0;
 
     for (uint32_t k = 0; k < e->record_count; k++) {
-        if (e->debug_row_count)
+        if (!e->debug_rows.empty())
             codegen_debug_rows_remap(e, &dj, k, n);
         if (in[k].opcode != DELETED)
             in[n++] = in[k];
     }
-    if (e->debug_row_count)
+    if (!e->debug_rows.empty())
         codegen_debug_rows_remap(e, &dj, UINT32_MAX, n);
     e->record_count = n;
 }

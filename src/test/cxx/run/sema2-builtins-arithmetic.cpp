@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [impl.clang] __builtin_popcountg, __builtin_mul_overflow of mixed
    widths and signedness (the product in infinite precision), labs, llabs,
    fabs and fabsf.  The exit status is the number of wrong values */

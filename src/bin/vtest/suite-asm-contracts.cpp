@@ -52,17 +52,18 @@ bool is_arm(const char *target)
 char *assemble(const Contracts *c, const char *target, int level,
                const char *source, char **why)
 {
-    Array<char *> args;
-    args.add() = text_format("--target=%s", target);
-    args.add() = text_format("-O%d", level);
-    args.add() = text_dup("-ffreestanding");
-    args.add() = text_dup("-fno-stack-protector");
-    args.add() = text_dup("-S");
-    args.add() = text_dup(source);
-    args.add() = text_dup("-o");
-    args.add() = text_dup("-");
+    common::vector<char *> args;
+    args.push_back(text_format("--target=%s", target));
+    args.push_back(text_format("-O%d", level));
+    args.push_back(text_dup("-ffreestanding"));
+    args.push_back(text_dup("-fno-stack-protector"));
+    args.push_back(text_dup("-S"));
+    args.push_back(text_dup(source));
+    args.push_back(text_dup("-o"));
+    args.push_back(text_dup("-"));
     char *diagnostics = nullptr, *assembly = nullptr;
-    if (compile_capture(c->root, args.v, args.n, &diagnostics, &assembly)) {
+    if (compile_capture(c->root, args.data(), static_cast<int>(args.size()),
+                        &diagnostics, &assembly)) {
         *why = text_format("does not compile:\n%.800s", diagnostics);
         return nullptr;
     }
@@ -306,25 +307,25 @@ struct Access {
 };
 
 struct Decoder {
-    Array<Reg> regs;
-    Array<Access> accesses;
+    common::vector<Reg> regs;
+    common::vector<Access> accesses;
     bool arm = false;
 
     Val get(const char *name)
     {
-        for (int i = 0; i < regs.n; i++)
+        for (int i = 0; i < std::ssize(regs); i++)
             if (!strcmp(regs[i].name.data(), name))
                 return regs[i].value;
         return {};
     }
     void set(const char *name, Val v)
     {
-        for (int i = 0; i < regs.n; i++)
+        for (int i = 0; i < std::ssize(regs); i++)
             if (!strcmp(regs[i].name.data(), name)) {
                 regs[i].value = v;
                 return;
             }
-        Reg &r = regs.add();
+        Reg &r = regs.emplace_back();
         snprintf(r.name.data(), r.name.size(), "%s", name);
         r.value = v;
     }
@@ -509,7 +510,7 @@ void access_note(Decoder *d, bool store, Val location, Val value)
 {
     if (location.kind != 2)
         return;
-    Access &a = d->accesses.add();
+    Access &a = d->accesses.emplace_back();
     a.store = store;
     a.where = location.where;
     a.offset = location.n;
@@ -523,7 +524,7 @@ bool word_char(char c)
 }
 
 /* fields of an operand list: x86 split on every comma; arm on commas with no `]` before the next `[` */
-void split_fields(bool arm, const char *operands, Array<char *> *out)
+void split_fields(bool arm, const char *operands, common::vector<char *> *out)
 {
     size_t length = strlen(operands);
     size_t start = 0;
@@ -544,7 +545,7 @@ void split_fields(bool arm, const char *operands, Array<char *> *out)
         }
         if (!cut)
             continue;
-        out->add() = stripped(operands + start, i - start);
+        out->push_back(stripped(operands + start, i - start));
         start = i + 1;
         if (arm)
             while (start < length &&
@@ -595,11 +596,11 @@ void decode(Decoder *d, const char *text)
             op[q - p] = 0;
             while (*q == ' ' || *q == '\t')
                 q++;
-            Array<char *> fields;
+            common::vector<char *> fields;
             split_fields(false, q, &fields);
             if (!strcmp(op, "pushq"))
                 d->set("rsp", add_values(d->get("rsp"), integer(-8)));
-            if (fields.n == 2) {
+            if (std::ssize(fields) == 2) {
                 const char *src = fields[0], *dst = fields[1];
                 if (!strcmp(op, "movl")) {
                     access_note(d, false, address_of(d, src), {});
@@ -659,11 +660,11 @@ void decode(Decoder *d, const char *text)
             while (*q == ' ' || *q == '\t')
                 q++;
             const char *operands = q;
-            Array<char *> fields;
+            common::vector<char *> fields;
             split_fields(true, operands, &fields);
             bool memory_op = !strcmp(op, "str") || !strcmp(op, "stur") ||
                              !strcmp(op, "ldr") || !strcmp(op, "ldur");
-            if (memory_op && fields.n == 2) {
+            if (memory_op && std::ssize(fields) == 2) {
                 const char *r = fields[0];
                 bool load = op[0] == 'l';
                 if (r[0] == 'w')
@@ -673,22 +674,22 @@ void decode(Decoder *d, const char *text)
                     d->set(reg_key(true, r).data(), {});
             } else if ((!strcmp(op, "mov") || !strcmp(op, "add") ||
                         !strcmp(op, "sub")) &&
-                       fields.n >= 2) {
+                       std::ssize(fields) >= 2) {
                 auto dst = reg_key(true, fields[0]);
                 if (!strcmp(op, "mov"))
                     d->set(dst.data(), value_of(d, fields[1]));
-                else if (fields.n == 3) {
+                else if (std::ssize(fields) == 3) {
                     Val amount = value_of(d, fields[2]);
                     if (!strcmp(op, "sub") && amount.kind == 1)
                         amount.n = -amount.n;
                     d->set(dst.data(),
                            add_values(value_of(d, fields[1]), amount));
                 }
-            } else if (!strcmp(op, "stp") && fields.n &&
+            } else if (!strcmp(op, "stp") && !fields.empty() &&
                        !strcmp(fields[0], "x29") &&
                        strstr(operands, "[sp, #-16]!")) {
                 d->set("sp", add_values(d->get("sp"), integer(-16)));
-            } else if (fields.n &&
+            } else if (!fields.empty() &&
                        (fields[0][0] == 'x' || fields[0][0] == 'w') &&
                        fields[0][1] >= '0' && fields[0][1] <= '9') {
                 bool all = true;
@@ -706,7 +707,7 @@ void decode(Decoder *d, const char *text)
 int count_of(Decoder &d, bool store, int where, long long offset)
 {
     int n = 0;
-    for (int i = 0; i < d.accesses.n; i++)
+    for (int i = 0; i < std::ssize(d.accesses); i++)
         if (d.accesses[i].store == store && d.accesses[i].where == where &&
             d.accesses[i].offset == offset)
             n++;
@@ -724,7 +725,7 @@ char *check_observable(const char *text, bool arm)
     decode(&v, volatile_body);
     int candidates = 0;
     long long second = 0;
-    for (int i = 0; i < v.accesses.n; i++)
+    for (int i = 0; i < std::ssize(v.accesses); i++)
         if (v.accesses[i].store && v.accesses[i].where == 0 &&
             v.accesses[i].value.kind == 1 && v.accesses[i].value.n == 43) {
             candidates++;
@@ -747,7 +748,7 @@ char *check_observable(const char *text, bool arm)
     a.arm = arm;
     decode(&a, atomic_body);
     bool kept = false;
-    for (int i = 0; i < a.accesses.n; i++) {
+    for (int i = 0; i < std::ssize(a.accesses); i++) {
         if (a.accesses[i].where != 0)
             continue;
         long long off = a.accesses[i].offset;

@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2 T6: arrays the standard forbids, on clang's lines */
 int x;
 int a[];                       /* [basic.def]/5: incomplete */

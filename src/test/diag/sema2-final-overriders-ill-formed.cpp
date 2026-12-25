@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 /* [class.virtual]/2: "in a derived class, if a virtual member function of a
    base class subobject has more than one final overrider, the program is
    ill-formed." */

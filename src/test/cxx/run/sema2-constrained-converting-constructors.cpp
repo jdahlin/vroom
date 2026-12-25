@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.func.order]/6.4, [over.match.copy]: converting constructor templates
    that differ in their constraints alone are ordered by them */
 template <class R> concept Lvalue = __is_lvalue_reference(R);

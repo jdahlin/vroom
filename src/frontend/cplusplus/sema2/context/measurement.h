@@ -1,5 +1,5 @@
 /*
- * measurement.h: -fcxx-sema2-statistics's interval (doc/PLAN-sema2.md,
+ * measurement.h: -fcxx-analysis-statistics's interval (doc/PLAN-sema2.md,
  * "Measurements"): the seconds and instructions of analysis, from the first
  * declaration to the last, before any statistics are written and before
  * lowering.  Without the option nothing is sampled.

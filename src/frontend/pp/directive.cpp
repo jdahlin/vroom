@@ -166,10 +166,9 @@ VPRIV const char *define_parse(const lex::Token *vt, uint32_t b, uint32_t e,
                                void *mc, uint32_t *eoff)
 {
     /* (C++ asks for 256, [implimits]; clang has no limit) */
-    std::array<uint32_t, 256> few;
-    uint32_t *params = few.data();
-    uint32_t room = few.size();
-    uint32_t np = 0;
+    common::Owned<common::vector<
+        uint32_t, common::InlineAllocator<256 * sizeof(uint32_t)>>>
+        params;
     uint32_t i = b + 1;
     uint32_t *pidx = nullptr;
     bool va = false;
@@ -188,20 +187,12 @@ VPRIV const char *define_parse(const lex::Token *vt, uint32_t b, uint32_t e,
             for (;;) {
                 if (i >= e)
                     return "invalid macro parameter list";
-                if (np == room) {
-                    auto *more = static_cast<uint32_t *>(
-                        mem(mc, 2 * sizeof(uint32_t) * room));
-
-                    memcpy(more, params, sizeof(uint32_t) * room);
-                    params = more;
-                    room *= 2;
-                }
                 if (vt[i].kind == lex::LexTokenEllipsis) {
-                    params[np++] = cc::KwVaArgs;
+                    params.push_back(cc::KwVaArgs);
                     va = true;
                     i++;
                 } else if (vt[i].kind == lex::LexTokenIdentifier) {
-                    params[np++] = vt[i++].id;
+                    params.push_back(vt[i++].id);
                     if (i < e && vt[i].kind == lex::LexTokenEllipsis) {
                         va = true; /* GNU named variadic */
                         i++;
@@ -223,7 +214,7 @@ VPRIV const char *define_parse(const lex::Token *vt, uint32_t b, uint32_t e,
         m->parameter_list = vt + b + 1;
         m->parameter_list_count = i - b - 1;
     }
-    m->parameter_count = np;
+    m->parameter_count = params.size();
     if (va)
         m->flags |= pp::PpMacroFlagVariadic;
     for (uint32_t j = i; j < e; j++) {
@@ -240,14 +231,14 @@ VPRIV const char *define_parse(const lex::Token *vt, uint32_t b, uint32_t e,
         (m->body[0].kind == lex::LexTokenHashHash ||
          m->body[m->body_count - 1].kind == lex::LexTokenHashHash))
         return "'##' cannot appear at either end of a macro expansion";
-    if (np) {
+    if (!params.empty()) {
         pidx = static_cast<uint32_t *>(
             mem(mc, sizeof(uint32_t) * (m->body_count + 1)));
         for (uint32_t j = 0; j < m->body_count; j++) {
             pidx[j] = 0;
             if (m->body[j].kind != lex::LexTokenIdentifier)
                 continue;
-            for (uint32_t k = 0; k < np; k++)
+            for (uint32_t k = 0; k < params.size(); k++)
                 if (params[k] == m->body[j].id) {
                     pidx[j] = k + 1;
                     break;
@@ -271,7 +262,7 @@ VPRIV const char *define_parse(const lex::Token *vt, uint32_t b, uint32_t e,
 
 VPRIV void *memory_permanent_allocate(void *a, size_t n)
 {
-    return common::arena_alloc(static_cast<common::Arena *>(a), n);
+    return common::region_alloc(static_cast<common::Region *>(a), n);
 }
 VPRIV void *memory_shared_allocate(void *a, size_t n)
 {
@@ -605,7 +596,7 @@ static void line_directive_run(pp::Context *p, pp::PpContext *c, uint32_t b,
         const char *s = pp::token_spell(&f, tmp, &l);
 
         w = static_cast<char *>(
-            common::arena_alloc(&p->permanent_region, l + 1));
+            common::region_alloc(&p->permanent_region, l + 1));
         m->name = w;
         for (size_t i = 1; i + 1 < l; i++) {
             if (s[i] == '\\' && i + 2 < l)
@@ -730,7 +721,7 @@ VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
                  static_cast<bool>(
                      pp::macro_table_get(p, c->lexed_tokens[b + 1].id)));
 
-            if (p->unused_macro_count) [[unlikely]]
+            if (!p->unused_macros.empty()) [[unlikely]]
                 pp::unused_macro_end(p, c->lexed_tokens[b + 1].id);
             pp::macro_define_record(p, c->lexed_tokens[b + 1].id, nullptr);
             if (shown)
@@ -887,7 +878,7 @@ pass:
             size_t n = 0,
                    cap = static_cast<size_t>(l->off + l->len - f->off) + 2;
             char *s = static_cast<char *>(
-                common::arena_alloc(&p->temporary_region, cap + 16));
+                common::region_alloc(&p->temporary_region, cap + 16));
             const char *q = c->source + l->off + l->len;
 
             for (uint32_t i = b; i < e; i++) {

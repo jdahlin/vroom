@@ -8,8 +8,13 @@ the applicable test suites. MSVC on the Windows VM is the reference for ABI
 and behavior; clang's MSVC target is a second oracle. The product must not
 require clang or LLVM at runtime.
 
-This extends the MinGW target in [PLAN-win64.md](PLAN-win64.md).  Objects, executables and a self-hosted `v++` have
-been made with the default analysis; `-fsema2` has no Microsoft mangling yet.  In CI only the header check runs: the
+**State (2026-12-25): no C++ code is made for Windows.**  Microsoft's names, vtables, RTTI and exceptions were written
+on the first C++ analysis, which is deleted; with it objects, executables and a self-hosted `v++` were made (last at
+commit `289b103f21`, with their tests and `cxx-mangle-msvc.ps1`).  `v++ -fsyntax-only` works for the target, with Microsoft's
+class layout (`sema2/context/microsoft-layout.cpp`), and C compiles as before.  What sema2 needs is in TODO.md, R24-167.
+The stages below record what was done then.
+
+This extends the MinGW target in [PLAN-win64.md](PLAN-win64.md).  In CI only the header check runs: the
 cross, run and judge jobs of `msvc.yml` are `if: false`.  `windows.yml` tests something else, vcc built by MSVC
 ([PLAN-msvc-host.md](PLAN-msvc-host.md)).  Scripts named below that are not in `src/scripts/` are in the git history.
 

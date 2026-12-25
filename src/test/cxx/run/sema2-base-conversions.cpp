@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [conv.ptr]/3 and [dcl.init.ref]/5: a pointer to a derived class
    converted to one to its base (adjusted by the base's offset, null kept
    null), a reference to a base bound to the base class subobject, and

@@ -1,6 +1,6 @@
 /* [temp.explicit], [temp.expl.spec]/21: explicit instantiations and
    specializations that are ill-formed */
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 template <class T> struct Twice {};
 template struct Twice<int>;
 template struct Twice<int>;

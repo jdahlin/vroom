@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2 recovery inside expressions (doc/PLAN-sema2-recovery.md, SR5): the
    operands, arguments and initializer-clauses that do not depend on a
    failed one are analysed too */

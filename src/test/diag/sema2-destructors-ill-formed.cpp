@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [class.dtor]/1: a destructor takes no parameters; [class.copy.ctor]: a
    declared move constructor alone does not copy an lvalue */
 

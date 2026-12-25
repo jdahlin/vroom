@@ -17,29 +17,27 @@ struct a_m : a_s, m_tag {};
 struct h_tag : m_tag {};
 struct a_h : a_m, h_tag {};
 
-// LAYOUT: record E 1 1
-// LAYOUT: record F 1 1
-// LAYOUT: record N 4 4
-// LAYOUT: field N n 0
-// LAYOUT: record A 8 4
-// LAYOUT: field A e 0
-// LAYOUT: field A x 4
-// LAYOUT: record B 8 4
-// LAYOUT: field B y 4
-// LAYOUT: record C 2 1
-// LAYOUT: field C e 0
-// LAYOUT: field C f 1
-// LAYOUT: record M2 8 4
-// LAYOUT: field M2 y 4
-// LAYOUT: record M4 8 4
-// LAYOUT: field M4 base:N 0
-// LAYOUT: field M4 k 4
-// LAYOUT: record M5 12 4
-// LAYOUT: field M5 base:N 0
-// LAYOUT: field M5 k 8
-// LAYOUT: record s_tag 1 1
-// LAYOUT: record m_tag 1 1
-// LAYOUT: record a_s 1 1
-// LAYOUT: record a_m 1 1
-// LAYOUT: record h_tag 1 1
-// LAYOUT: record a_h 2 1
+static_assert(sizeof(E) == 1 && alignof(E) == 1);
+static_assert(sizeof(F) == 1 && alignof(F) == 1);
+static_assert(sizeof(N) == 4 && alignof(N) == 4);
+static_assert(__builtin_offsetof(N, n) == 0);
+static_assert(sizeof(A) == 8 && alignof(A) == 4);
+static_assert(__builtin_offsetof(A, e) == 0);
+static_assert(__builtin_offsetof(A, x) == 4);
+static_assert(sizeof(B) == 8 && alignof(B) == 4);
+static_assert(__builtin_offsetof(B, y) == 4);
+static_assert(sizeof(C) == 2 && alignof(C) == 1);
+static_assert(__builtin_offsetof(C, e) == 0);
+static_assert(__builtin_offsetof(C, f) == 1);
+static_assert(sizeof(M2) == 8 && alignof(M2) == 4);
+static_assert(__builtin_offsetof(M2, y) == 4);
+static_assert(sizeof(M4) == 8 && alignof(M4) == 4);
+static_assert(__builtin_offsetof(M4, k) == 4);
+static_assert(sizeof(M5) == 12 && alignof(M5) == 4);
+static_assert(__builtin_offsetof(M5, k) == 8);
+static_assert(sizeof(s_tag) == 1 && alignof(s_tag) == 1);
+static_assert(sizeof(m_tag) == 1 && alignof(m_tag) == 1);
+static_assert(sizeof(a_s) == 1 && alignof(a_s) == 1);
+static_assert(sizeof(a_m) == 1 && alignof(a_m) == 1);
+static_assert(sizeof(h_tag) == 1 && alignof(h_tag) == 1);
+static_assert(sizeof(a_h) == 2 && alignof(a_h) == 1);

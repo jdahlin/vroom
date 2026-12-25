@@ -30,8 +30,8 @@ What is open is in [TODO.md](../TODO.md); the source tree is described in [src/R
 
 - [PLAN-cxx-spec.md](PLAN-cxx-spec.md): C++ front end: conventions
 - [PLAN-cxx-parse.md](PLAN-cxx-parse.md): The C++ parser
-- [PLAN-sema2.md](PLAN-sema2.md): The C++ semantic rules rewritten, behind -fsema2
-- [PLAN-sema2-migration.md](PLAN-sema2-migration.md): The old analysis's behaviour ported to sema2 in bulk
+- [PLAN-sema2.md](PLAN-sema2.md): The C++ semantic rules (`sema2/`): the design
+- [PLAN-sema2-migration.md](PLAN-sema2-migration.md): How the first analysis was replaced by sema2, and what was lost
 - [PLAN-sema2-constexpr.md](PLAN-sema2-constexpr.md): Sema2 constant evaluation: [expr.const]
 - [PLAN-sema2-declarations.md](PLAN-sema2-declarations.md): Split DeclarationRules by ownership
 - [PLAN-sema2-recovery.md](PLAN-sema2-recovery.md): Sema2 semantic recovery and poison propagation

@@ -321,18 +321,18 @@ VPRIV const uint8_t *x64_flow_table();
 /* Prepared for shared copy/liveness passes; also exercised by contract tests. */
 VPRIV VUNUSED RecordEffects x64_record_effects(const CodegenContext *e,
                                                const Record *i);
-VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s);
+VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s);
 /* a raw record's shift field: its text is the user's inline asm */
 enum { X64RawUser = 1 };
 /* a loop's head at 16 bytes, as clang: where a short loop falls across fetch lines decides its speed */
 inline constexpr char x64_loop_alignment[] =
     "\t.p2align\t4\n"; // NOLINT(modernize-avoid-c-arrays): text
-VPRIV void x64_vex_rewrite(common::Tbuf *b, size_t from);
+VPRIV void x64_vex_rewrite(common::Buffer *b, size_t from);
 VPRIV bool x64_vex_three_operands(const char *text);
 /* fp.c: long double loaded to st(0), st(0) stored and popped */
 
-VPRIV void x64_label_name_append(common::Tbuf *b, uint32_t s, uint32_t l);
-VPRIV void x64_register_name_append(common::Tbuf *b, int r, int sz);
+VPRIV void x64_label_name_append(common::Buffer *b, uint32_t s, uint32_t l);
+VPRIV void x64_register_name_append(common::Buffer *b, int r, int sz);
 VPRIV bool codegen_symbol_needs_got(
     cc::Context *c, uint32_t ref); /* arch/a64/codegen/value.cpp (shared) */
 VPRIV int x64_memory_base_register(CodegenContext *e, const CodegenLvalue *l,
@@ -424,7 +424,7 @@ VPRIV const char *x64_x86_stencil_name(unsigned row);
 /* builtins that are clang's code (simd.cpp): an operand in the block, the
    code as text, the checks */
 VPRIV bool x64_x86_stencil_operand(CodegenContext *e, uint32_t n, unsigned i);
-VPRIV void x64_x86_stencil_append(CodegenContext *e, common::Tbuf *rb,
+VPRIV void x64_x86_stencil_append(CodegenContext *e, common::Buffer *rb,
                                   uint32_t n);
 VPRIV void x64_x86_stencil_check(CodegenContext *e, uint32_t n);
 VPRIV bool x64_vector_operation_exists(CodegenContext *e, int op,
@@ -439,7 +439,7 @@ VPRIV int x64w_argreg(int i);
 /* eh.cpp: C++ exceptions' landing pads and table */
 VPRIV uint32_t x64_eh_call_site_new(WalkState *state);
 VPRIV bool x64_eh_wanted(CodegenContext *e);
-VPRIV void x64_lsda_append(CodegenContext *e, common::Tbuf *b, uint32_t s);
+VPRIV void x64_lsda_append(CodegenContext *e, common::Buffer *b, uint32_t s);
 
 /* the registers' names by size (print.cpp and the VIR lowering print them) */
 inline constexpr const char *const x64_register_names_64[] = {
@@ -484,7 +484,7 @@ struct X64AsmOperand {
 
 /* asm statement a's template with operands op (nplus "+" outputs) into rb: labels[k]
    is label k's, serial the statement's number (%=) */
-VPRIV void x64_asm_template_append(CodegenContext *e, common::Tbuf *rb,
+VPRIV void x64_asm_template_append(CodegenContext *e, common::Buffer *rb,
                                    const AstAsmStatement *a, uint32_t loc,
                                    const X64AsmOperand *op, uint32_t nplus,
                                    const uint32_t *labels, uint32_t serial);
@@ -493,7 +493,7 @@ VPRIV bool x64_asm_immediate_check(int ch, I128 v);
 /* the register a clobber or register variable names, -1 none */
 VPRIV int x64_asm_register_lookup(const char *s);
 /* a flag output's value in register r: set<condition>, then zero-extended */
-VPRIV void x64_asm_flag_output_append(common::Tbuf *rb, const char *condition,
+VPRIV void x64_asm_flag_output_append(common::Buffer *rb, const char *condition,
                                       int r);
 /* the lowering functions of x86-64 that VIR's lowering (arch/x64/vir/) calls */
 VPRIV CodegenLvalue x64_fr(int64_t off); /* frame slot off */

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.param]/10: a parameter whose type is a function or an array in the instantiation alone is a pointer
 struct Pr { int v; };
 struct T { int v = 3; };

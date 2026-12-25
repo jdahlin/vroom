@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [impl.clang]: the names __builtin_cpu_supports and __builtin_cpu_is
    take: an unknown feature is a warning, an unknown CPU an error, in a
    template that is never used too */

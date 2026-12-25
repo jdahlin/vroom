@@ -27,17 +27,22 @@ constexpr std::array<const char *, 2> type_suffixes = {".cpp", ".h"};
 constexpr std::array<const char *, 5> protocol = {
     "difference_type", "iterator_concept", "value_type", "native_handle_type",
     "type_"};
+/* the standard library's, which a type of common/ that stands in for one of its has (doc/STYLE.md) */
+constexpr std::array<const char *, 13> standard = {
+    "vector",      "unordered_map", "unordered_set",  "hash",
+    "equal_to",    "iterator",      "const_iterator", "key_type",
+    "mapped_type", "size_type",     "allocator_type", "hasher",
+    "key_equal"};
 
 struct ProtocolOf {
     const char *path;
     const char *name;
 };
 /* port/thread.h names `type` and `decay` after the traits; `using type =` is a trait's; ssize_t is POSIX's */
-constexpr std::array<ProtocolOf, 4> protocol_of = {{
+constexpr std::array<ProtocolOf, 3> protocol_of = {{
     {.path = "src/include/host-windows/host/posix.h", .name = "ssize_t"},
     {.path = "src/include/port/thread.h", .name = "type"},
     {.path = "src/include/port/thread.h", .name = "decay"},
-    {.path = "src/include/frontend/cplusplus/sema.h", .name = "type"},
 }};
 
 bool camel(const char *name, size_t length)
@@ -74,7 +79,7 @@ bool name_less(const Name &a, const Name &b)
 }
 
 struct Names {
-    Array<Name> list;
+    common::vector<Name> list;
     const char *file = nullptr;
     void note(const char *name, size_t length)
     {
@@ -83,10 +88,15 @@ struct Names {
         for (const char *p : protocol)
             if (word_is(name, length, p))
                 return;
+        if (starts_with(file, "src/include/common/") ||
+            ends_with(file, "/hash-table.h"))
+            for (const char *p : standard)
+                if (word_is(name, length, p))
+                    return;
         for (const ProtocolOf &p : protocol_of)
             if (!strcmp(p.path, file) && word_is(name, length, p.name))
                 return;
-        Name &n = list.add();
+        Name &n = list.emplace_back();
         n.file = vtest_suite::text_dup(file);
         n.name = static_cast<char *>(malloc(length + 1));
         memcpy(n.name, name, length);
@@ -274,13 +284,13 @@ int run_type_names(Context &c)
                 .skips = skipped.data(),
                 .skip_count = skipped.size()};
     Names found;
-    bool only_some = c.files.n > 0 && !c.bless;
-    for (int i = 0; i < c.tree.n; i++) {
+    bool only_some = !c.files.empty() && !c.bless;
+    for (int i = 0; i < std::ssize(c.tree); i++) {
         const SourceFile &f = c.tree[i];
         if (!selected(s, f.path))
             continue;
         bool wanted = !only_some;
-        for (int k = 0; k < c.files.n && !wanted; k++) {
+        for (int k = 0; k < std::ssize(c.files) && !wanted; k++) {
             char *relative = nullptr;
             relative_path(c, c.files[k], &relative);
             wanted = !strcmp(relative, f.path);
@@ -289,12 +299,12 @@ int run_type_names(Context &c)
         if (wanted)
             names_of(f, &found);
     }
-    std::sort(found.list.v, found.list.v + found.list.n, name_less);
+    std::sort(found.list.begin(), found.list.end(), name_less);
     int distinct = 0;
-    for (int i = 0; i < found.list.n; i++)
+    for (int i = 0; i < std::ssize(found.list); i++)
         if (i == 0 || compare_names(found.list[i - 1], found.list[i]))
             found.list[distinct++] = found.list[i];
-    found.list.n = distinct;
+    found.list.resize(static_cast<size_t>(distinct));
     if (c.bless) {
         char *path = c.path("src/scripts/type-names.baseline");
         FILE *f = fopen(path, "w");
@@ -307,14 +317,14 @@ int run_type_names(Context &c)
         c.print("type-names: %d names listed", distinct);
         return 0;
     }
-    Array<char *> known;
+    common::vector<char *> known;
     baseline_read(c, "type-names", &known);
     int fresh = 0;
     for (int i = 0; i < distinct; i++) {
         char *key = vtest_suite::text_format("%s %s", found.list[i].file,
                                              found.list[i].name);
         bool listed = false;
-        for (int k = 0; k < known.n && !listed; k++)
+        for (int k = 0; k < std::ssize(known) && !listed; k++)
             listed = !strcmp(known[k], key);
         free(key);
         if (listed)
@@ -496,22 +506,22 @@ bool path_less(const SourceFile *a, const SourceFile *b)
 
 int run_nullptr(Context &c)
 {
-    Array<const SourceFile *> files;
+    common::vector<const SourceFile *> files;
     Selection s{.prefix = "src/",
                 .suffixes = nullptr_suffixes.data(),
                 .suffix_count = nullptr_suffixes.size(),
                 .skips = nullptr_allowed.data(),
                 .skip_count = nullptr_allowed.size()};
-    for (int i = 0; i < c.tree.n; i++) {
+    for (int i = 0; i < std::ssize(c.tree); i++) {
         const SourceFile &f = c.tree[i];
         if (selected(s, f.path) &&
             (starts_with(f.path, "src/frontend/cplusplus/") ||
              starts_with(f.path, "src/include/frontend/cplusplus/")))
-            files.add() = &f;
+            files.push_back(&f);
     }
-    std::sort(files.v, files.v + files.n, path_less);
+    std::sort(files.begin(), files.end(), path_less);
     int found = 0;
-    for (int i = 0; i < files.n; i++) {
+    for (int i = 0; i < std::ssize(files); i++) {
         const SourceFile &f = *files[i];
         LineState state;
         char *code = static_cast<char *>(malloc(f.size + 1));

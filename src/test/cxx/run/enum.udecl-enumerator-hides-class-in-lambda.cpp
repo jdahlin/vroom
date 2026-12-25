@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [enum.udecl]/1: a using-enum-declaration's enumerators hide the classes of the
 // same names around, in a generic lambda's template arguments too
 extern "C" int printf(const char *, ...);

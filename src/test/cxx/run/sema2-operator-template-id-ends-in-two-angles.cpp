@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.names]/3: the first of >> ends the template-argument-list of an operator-function-id too */
 template <class T> struct A {
     T v;

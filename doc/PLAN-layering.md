@@ -63,8 +63,8 @@ two differ.
 
 | Module | Files | Uses, besides facts, common and port |
 |---|---|---|
-| `facts` | `arch/a64/reloc.h`, `include/arch/x64/`, `coff-format.h` | nothing at all |
-| `common` | `common/`, `host/attributes.h`, `int128.h`, `overflow.h` | (facts only) |
+| `facts` | `arch/a64/reloc.h`, `include/arch/x64/` | nothing at all |
+| `common` | `common/`, `coff-format.h`, `host/attributes.h`, `int128.h`, `overflow.h` | (facts only) |
 | `port` | `port/`, the rest of `include/host-*` | (facts and common) |
 | `vir` | `vir/` | |
 | `lex` | `frontend/lex/` | |

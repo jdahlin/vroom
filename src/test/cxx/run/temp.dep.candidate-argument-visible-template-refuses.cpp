@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.dep.candidate]: get<T>(c) depends on T also where the only get visible takes no type; the friend is found by the
 // instantiation
 struct A { int a = 1; };

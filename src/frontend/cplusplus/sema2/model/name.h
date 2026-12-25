@@ -12,6 +12,7 @@
 
 #include <stdint.h>
 
+#include "common/hash.h"
 #include "frontend/cplusplus/cplusplus.h"
 #include "frontend/cplusplus/optional.h"
 
@@ -133,9 +134,19 @@ class Name
         return identifier;
     }
 
+    /* what a hash takes of it */
+    constexpr uint32_t hashed() const
+    {
+        return identifier;
+    }
+    /* its bit in a scope's set of the names it may have */
+    constexpr uint32_t bit() const
+    {
+        return uint32_t{1} << (common::hash_u64(identifier) >> 27);
+    }
+
   private:
     friend class SourceReader;
-    template <typename Declared> friend class RegionNames;
     template <typename T> friend class cplusplus::Optional;
     Name() = default;
     static constexpr uint32_t constructor_bit = 0x80000000U;

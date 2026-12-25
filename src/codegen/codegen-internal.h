@@ -72,6 +72,7 @@
 #include "obj/obj.h"
 #include "port/job-regions.h"
 #include "common/text-buffer.h"
+#include "common/vector.h"
 
 #include "identifier-equal.h"
 
@@ -475,10 +476,9 @@ struct CodegenUnit {
     std::atomic<uint64_t> record_pass_counts[CODEGEN_RECORD_PASS_MAX][4];
     bool
         object_text; /* VCC_OBJ_TEXT: objects through the printer and as_run (checks the object backend) */
-    port::Mutex debug_mutex; /* -g: the file table */
-    char **debug_files;      /* .file N (1-based) names */
-    uint32_t debug_file_count, debug_file_capacity;
-    port::Mutex diagnostic_mutex; /* diagnostics */
+    port::Mutex debug_mutex;            /* -g: the file table */
+    common::vector<char *> debug_files; /* .file N (1-based) names */
+    port::Mutex diagnostic_mutex;       /* diagnostics */
     CodegenDebugFrame *
         *debug_frames; /* per function symbol; NULL: not described */
     codegen::DebugInlineTree *
@@ -633,30 +633,27 @@ struct CodegenContext {
         current_location; /* innermost statement being generated (diagnostics) */
     uint32_t reuse_from,
         reuse_to; /* temporary substitution within one pure expression */
-    CodegenDebugRow *debug_rows; /* -g: a row at record k */
-    uint32_t debug_row_count, debug_row_capacity;
-    CodegenDebugLocal *debug_locals; /* -g -O0: the function's so far */
-    uint32_t debug_local_count, debug_local_capacity;
+    common::vector<CodegenDebugRow> debug_rows; /* -g: a row at record k */
+    common::vector<CodegenDebugLocal>
+        debug_locals; /* -g -O0: the function's so far */
     /* -g -O1 and up: the lowering's runs as ranges (offsets before the frame's delta) */
-    codegen::DebugRange *debug_ranges;
-    uint32_t debug_range_count, debug_range_capacity;
+    common::vector<codegen::DebugRange> debug_ranges;
     /* the target's: record k emits no bytes (a label), so marks on both sides of it are one
        address (codegen_debug_frame_store joins ranges across it); NULL: none is */
     bool (*debug_record_is_empty)(const CodegenContext *e, uint32_t k);
-    CodegenDebugScope *debug_scopes; /* [debug_scope_count + 1] */
-    uint32_t debug_scope_count, debug_scope_capacity, debug_scope_current;
-    CodegenDebugPosition *debug_positions;
-    uint32_t debug_position_count, debug_position_capacity;
-    codegen::DebugInline *debug_inlines; /* -g: [debug_inline_count + 1] */
-    uint32_t debug_inline_count, debug_inline_capacity, debug_inline_current;
-    codegen::DebugInlineLocation *debug_inline_locations;
-    uint32_t debug_inline_location_count, debug_inline_location_capacity;
+    common::vector<CodegenDebugScope> debug_scopes; /* scope k at k - 1 */
+    uint32_t debug_scope_current;
+    common::vector<CodegenDebugPosition> debug_positions;
+    common::vector<codegen::DebugInline>
+        debug_inlines; /* -g: call k at k - 1 */
+    uint32_t debug_inline_current;
+    common::vector<codegen::DebugInlineLocation> debug_inline_locations;
     const char
         *debug_last_file_name; /* the last file looked up, and its number */
     uint32_t debug_last_file_name_length, debug_last_file_number;
-    common::Tbuf raw;  /* inline asm text */
-    common::Tbuf out;  /* this thread's output text */
-    common::Tbuf data; /* scratch: data object bytes */
+    common::Buffer raw;  /* inline asm text */
+    common::Buffer out;  /* this thread's output text */
+    common::Buffer data; /* scratch: data object bytes */
     CodegenDataRelocation
         *relocations; /* sub: ref subtracted (0: none); sz 4 or 8 (0: 8) */
     uint32_t relocation_count;
@@ -719,11 +716,10 @@ struct CodegenContext {
                              attribute, this thread referenced first */
     uint32_t weak_reference_count;
     uint32_t case_count;
-    uint32_t *jump_table_labels, jump_table_label_count,
-        jump_table_label_capacity; /* jump tables of the function: case labels, table after table */
-    CodegenJumpTable
-        *jump_tables; /* table label, first entry in jtl, entries */
-    uint32_t jump_table_count, jump_table_capacity;
+    common::vector<uint32_t>
+        jump_table_labels; /* jump tables of the function: case labels, table after table */
+    common::vector<CodegenJumpTable>
+        jump_tables;     /* table label, first entry in jtl, entries */
     uint32_t *round_log; /* this round's item logs: (RL_*, value) pairs */
     size_t round_log_count,
         round_log_item_start; /* ... and where the current item's starts */
@@ -938,8 +934,8 @@ struct CodegenCommitContext {
         *pending; /* ... branches waiting for their label */
     struct {
         uint32_t function, label, symbol;
-    } x64_labels[256];        /* recent .LBB lookups in this TU */
-    common::Tbuf name_buffer; /* name scratch */
+    } x64_labels[256];          /* recent .LBB lookups in this TU */
+    common::Buffer name_buffer; /* name scratch */
 };
 
 /* a pending fixup on word k of an instruction */
@@ -1005,6 +1001,9 @@ static inline void codegen_lvalue_advance(CodegenLvalue *l, uint64_t bytes)
             static_cast<uint32_t>(std::min<uint64_t>(l->align, bytes & -bytes));
 }
 
+/* of one function; one with more is refused */
+#define CODEGEN_RECORD_CAPACITY (1u << 24)
+#define CODEGEN_LABEL_CAPACITY (1u << 22)
 #define CODEGEN_LOG_CAPACITY ((size_t)1 << 28)
 
 /* ---------------- calls ---------------- */
@@ -1225,7 +1224,7 @@ VPRIV bool record_copy_forward(const RecordCopyScan *s, uint32_t k,
 /* logical-immediate.c */
 extern const char a64_condition_names[][8];
 VPRIV bool a64_logical_immediate_is_encodable(uint64_t v, int x);
-static inline void a64_register_name_append(common::Tbuf *b, int r, int x);
+static inline void a64_register_name_append(common::Buffer *b, int r, int x);
 /* tu.c */
 VPRIV VFORMAT(3, 4) void codegen_diagnostic_report(CodegenContext *e,
                                                    uint32_t loc,
@@ -1374,10 +1373,10 @@ namespace codegen
 VPRIV uint32_t codegen_eh_vir_action_record(
     CodegenContext *e, CodegenEhLsda *l, const struct vir::Function *f,
     uint32_t b); /* the action of a VIR landing pad's clauses */
-VPRIV void codegen_lsda_header_append(common::Tbuf *b, const CodegenEhLsda *l,
+VPRIV void codegen_lsda_header_append(common::Buffer *b, const CodegenEhLsda *l,
                                       uint32_t id); /* up to the call sites */
 VPRIV void
-codegen_lsda_tables_append(common::Tbuf *b, cc::Context *c,
+codegen_lsda_tables_append(common::Buffer *b, cc::Context *c,
                            const CodegenEhLsda *l,
                            uint32_t id); /* after them: actions, types */
 
@@ -1406,21 +1405,22 @@ static inline int codegen_memory_function_kind(CodegenContext *e, uint32_t s,
 /* -g: ".Lfunc_begin<s>" (x86-64) or ".Lfb<s>", a local label at function s's
  * first byte: the debug information's addresses relocate against it, not against
  * the function's symbol, which a weak or COMDAT definition may take elsewhere */
-VPRIV void function_begin_append(const cc::Context *c, common::Tbuf *b,
+VPRIV void function_begin_append(const cc::Context *c, common::Buffer *b,
                                  uint32_t s);
-VPRIV void codegen_symbol_name_append(cc::Context *c, common::Tbuf *b,
+VPRIV void codegen_symbol_name_append(cc::Context *c, common::Buffer *b,
                                       uint32_t s, const char *prefix = "");
 VPRIV bool codegen_symbol_name_is_quoted(cc::Context *c, uint32_t s);
-VPRIV void codegen_reference_name_append(cc::Context *c, common::Tbuf *b,
+VPRIV void codegen_reference_name_append(cc::Context *c, common::Buffer *b,
                                          uint32_t r);
-VPRIV void codegen_reference_offset_append(cc::Context *c, common::Tbuf *b,
+VPRIV void codegen_reference_offset_append(cc::Context *c, common::Buffer *b,
                                            uint32_t r, int64_t off);
 /* darwin.c */
-VPRIV void a64_darwin_text_translate(common::Tbuf *o, const char *t, size_t tn);
+VPRIV void a64_darwin_text_translate(common::Buffer *o, const char *t,
+                                     size_t tn);
 /* print.c */
-VPRIV void a64_print_label(common::Tbuf *b, uint32_t fid, uint32_t l);
-VPRIV void a64_record_print(cc::Context *c, common::Tbuf *b, const A64Record *i,
-                            uint32_t fid, const char *raw);
+VPRIV void a64_print_label(common::Buffer *b, uint32_t fid, uint32_t l);
+VPRIV void a64_record_print(cc::Context *c, common::Buffer *b,
+                            const A64Record *i, uint32_t fid, const char *raw);
 /* obj.c */
 static inline bool codegen_context_is_direct(const CodegenContext *e);
 VPRIV size_t codegen_item_open(CodegenContext *e, uint32_t kind);
@@ -1562,7 +1562,7 @@ VPRIV void codegen_expression_known_bits(CodegenContext *e, uint32_t n,
 /* arch/a64/codegen/eh.cpp: exceptions in the direct emitter */
 VPRIV void a64_eh_call_end(CodegenContext *e, uint32_t site);
 VPRIV bool a64_eh_wanted(const CodegenContext *e);
-VPRIV void a64_lsda_append(CodegenContext *e, common::Tbuf *b, uint32_t s);
+VPRIV void a64_lsda_append(CodegenContext *e, common::Buffer *b, uint32_t s);
 VPRIV uint32_t
 a64_eh_pad_node(CodegenContext *e, uint32_t label,
                 uint32_t action); /* VIR: the node of a landing pad's label */
@@ -1591,7 +1591,7 @@ VPRIV uint32_t codegen_debug_statement_enter(CodegenContext *e, uint32_t n,
 VPRIV void codegen_debug_statement_leave(CodegenContext *e, uint32_t scope);
 /* line row `row` of function as .loc, with its label where blocks need one;
    and after the whole function: the rows each block spans */
-VPRIV void codegen_debug_row_append(CodegenContext *e, common::Tbuf *b,
+VPRIV void codegen_debug_row_append(CodegenContext *e, common::Buffer *b,
                                     uint32_t function, uint32_t row);
 VPRIV void codegen_debug_scopes_store(CodegenContext *e, uint32_t function);
 /* -g: entering an inlined call of function at call_location; returns the
@@ -1623,10 +1623,10 @@ VPRIV void debug_local_constant(CodegenContext *e, uint32_t s, int64_t value,
 VPRIV void debug_range_add(CodegenContext *e, const codegen::DebugRange &r);
 /* debug-unit.cpp: -g's compile unit, after the code */
 VPRIV void codegen_debug_compile_unit_append(
-    cc::Context *c, common::Tbuf *tail, const CodegenChunk *chunks,
+    cc::Context *c, common::Buffer *tail, const CodegenChunk *chunks,
     uint32_t chunk_count, CodegenDebugFrame *const *frames,
     codegen::DebugInlineTree *const *inlines);
-VPRIV void codegen_string_quote_append(common::Tbuf *b, const char *s);
+VPRIV void codegen_string_quote_append(common::Buffer *b, const char *s);
 VPRIV bool codegen_debug_location_get(CodegenContext *e, uint32_t loc,
                                       uint32_t *file, uint32_t *line,
                                       uint32_t *col);
@@ -1642,7 +1642,7 @@ VPRIV void debug_mark_add(CodegenContext *e, uint32_t record_index,
 VPRIV bool debug_row_is_printed(const CodegenContext *e, uint32_t r);
 /* the rows at record k from *row on (k UINT32_MAX: all that are left), as the printer
    writes them before that record */
-VPRIV void debug_rows_append(CodegenContext *e, common::Tbuf *b,
+VPRIV void debug_rows_append(CodegenContext *e, common::Buffer *b,
                              uint32_t function, uint32_t *row, uint32_t k);
 /* record k was deleted and the later ones moved down by one: the rows after it follow */
 VPRIV void debug_rows_record_delete(CodegenContext *e, uint32_t k);
@@ -1667,16 +1667,16 @@ struct A64AsmOperand {
     cc::AstQualifiedType type;
     uint32_t name;
 };
-VPRIV void a64_asm_template_append(CodegenContext *e, common::Tbuf *rb,
+VPRIV void a64_asm_template_append(CodegenContext *e, common::Buffer *rb,
                                    const AstAsmStatement *a, uint32_t loc,
                                    const A64AsmOperand *op,
                                    const uint32_t *labels);
 /* func.c */
 VPRIV void codegen_chunk_add(CodegenContext *e, uint64_t key, size_t start);
-VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Tbuf *b,
+VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
                                         uint32_t s, bool fn, const char *defsec,
                                         uint32_t align);
-VPRIV void codegen_constructor_entry_append(cc::Context *c, common::Tbuf *b,
+VPRIV void codegen_constructor_entry_append(cc::Context *c, common::Buffer *b,
                                             uint32_t s, bool fini);
 /* data.c */
 VPRIV void codegen_data_object_emit(CodegenContext *e, uint32_t s);

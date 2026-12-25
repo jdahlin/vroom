@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++17 -fsema2 */
+/* cxx-run-flags: -std=c++17 */
 // [stmt.ranged]/1.2: begin-expr and end-expr are range.begin() and range.end(),
 // of a static member too
 struct Sentinel {

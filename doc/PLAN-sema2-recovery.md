@@ -119,7 +119,7 @@ the translation unit.
 those in the test's own file, not in the headers it includes.
 
 Both suites find refusals by reading the diagnostic text
-("-fsema2 does not analyse ... yet [subclause]").
+("vcc does not analyse ... yet [subclause]").
 
 `vtest sema2-programs` records the first refused subclause for a program.
 

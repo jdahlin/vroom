@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++17 -fsema2 */
+/* cxx-run-flags: -std=c++17 */
 // [temp.inst]/2: the return type of a constructor template's implicit guide
 // (Tuple<>, its class's pack deduced empty) is named, not instantiated: the
 // declared guide is chosen, and Tuple<>'s base is an undefined class

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.friend]/1: a friend template-id with a pack expansion among its
 // arguments, whose pack has none, one or more elements
 extern "C" int printf(const char *, ...);

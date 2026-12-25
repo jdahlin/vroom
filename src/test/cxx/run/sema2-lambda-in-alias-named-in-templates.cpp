@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.alias]/2, [expr.prim.lambda.closure]: lambda-expressions of alias
    templates: named with known arguments in a template, through another alias
    or a member alias template, three templates deep, with a static local, a
