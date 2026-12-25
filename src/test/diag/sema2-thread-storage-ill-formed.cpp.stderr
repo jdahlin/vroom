@@ -1,24 +1,68 @@
 sema2-thread-storage-ill-formed.cpp:5:14: warning: duplicate 'thread_local' declaration specifier [-Wduplicate-decl-specifier]
+    5 | thread_local thread_local int a;
+      |              ^
 sema2-thread-storage-ill-formed.cpp:6:10: error: cannot combine with previous '__thread' declaration specifier [dcl.stc]
+    6 | __thread thread_local int b;
+      |          ^
 sema2-thread-storage-ill-formed.cpp:9:18: error: initializer for thread-local variable must be a constant expression [ext:gnu_thread_local]
+    8 | int f();
+      |     - declared here
+    9 | __thread int d = f();
+      |                  ^ non-constexpr function 'f' cannot be used in a constant expression
 sema2-thread-storage-ill-formed.cpp:9:18: note: non-constexpr function 'f' cannot be used in a constant expression
 sema2-thread-storage-ill-formed.cpp:8:5: note: declared here
 sema2-thread-storage-ill-formed.cpp:22:12: error: type of thread-local variable has non-trivial destruction [ext:gnu_thread_local]
+   22 | __thread D e;
+      |            ^
 sema2-thread-storage-ill-formed.cpp:24:12: error: initializer for thread-local variable must be a constant expression [ext:gnu_thread_local]
+   20 |     N();
+      |     - declared here
+  ...
+   24 | __thread N h;
+      |            ^ non-constexpr constructor 'N' cannot be used in a constant expression
 sema2-thread-storage-ill-formed.cpp:24:12: note: non-constexpr constructor 'N' cannot be used in a constant expression
 sema2-thread-storage-ill-formed.cpp:20:5: note: declared here
 sema2-thread-storage-ill-formed.cpp:27:5: error: '__thread' variables must have global storage [ext:gnu_thread_local]
+   27 |     __thread int l;
+      |     ^
 sema2-thread-storage-ill-formed.cpp:28:5: error: '_Thread_local' variables must have global storage [ext:gnu_thread_local]
+   28 |     _Thread_local int m;
+      |     ^
 sema2-thread-storage-ill-formed.cpp:29:29: error: initializer for thread-local variable must be a constant expression [ext:gnu_thread_local]
+   29 |     static __thread int n = f();
+      |                             ^ non-constexpr function 'f' cannot be used in a constant expression
 sema2-thread-storage-ill-formed.cpp:29:29: note: non-constexpr function 'f' cannot be used in a constant expression
 sema2-thread-storage-ill-formed.cpp:8:5: note: declared here
+    8 | int f();
+      |     ^
 sema2-thread-storage-ill-formed.cpp:32:18: error: thread-local declaration of 'o' with dynamic initialization follows declaration with static initialization [ext:gnu_thread_local]
+   32 | thread_local int o = 1;
+      |                  ^
 sema2-thread-storage-ill-formed.cpp:34:18: error: thread-local declaration of 'p' with dynamic initialization follows declaration with static initialization [ext:gnu_thread_local]
+   34 | thread_local int p = f();
+      |                  ^
 sema2-thread-storage-ill-formed.cpp:36:14: error: thread-local declaration of 'q' with static initialization follows declaration with dynamic initialization [ext:gnu_thread_local]
+   36 | __thread int q = 1;
+      |              ^
 sema2-thread-storage-ill-formed.cpp:38:5: error: 'thread_local' is only allowed on variable declarations [dcl.stc]
+   38 |     thread_local int m;
+      |     ^
 sema2-thread-storage-ill-formed.cpp:39:5: error: '__thread' is only allowed on variable declarations [dcl.stc]
+   39 |     __thread int n;
+      |     ^
 sema2-thread-storage-ill-formed.cpp:40:5: error: 'thread_local' is only allowed on variable declarations [dcl.stc]
+   40 |     thread_local void g();
+      |     ^
 sema2-thread-storage-ill-formed.cpp:45:8: error: non-thread-local declaration of 'y' follows thread-local declaration [dcl.stc]
+   45 | int S::y;
+      |        ^
 sema2-thread-storage-ill-formed.cpp:46:20: error: 'thread_local' is only allowed on variable declarations [dcl.stc]
+   46 | template <class T> thread_local void tf();
+      |                    ^
 sema2-thread-storage-ill-formed.cpp:47:1: error: '__thread' is only allowed on variable declarations [dcl.stc]
+   47 | __thread void fn();
+      | ^
 sema2-thread-storage-ill-formed.cpp:48:10: error: 'thread_local' is only allowed on variable declarations [dcl.stc]
+   48 | void prm(thread_local int x);
+      |          ^
+1 warning and 17 errors generated.

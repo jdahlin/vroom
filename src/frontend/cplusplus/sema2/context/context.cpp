@@ -408,8 +408,8 @@ void Context::restrict_entry(ScopeEntry entry)
     storage.scopes[current.index()].entry = entry;
 }
 
-Context::Context(TokenStream &tokens, int errfd)
-    : Diagnostics(tokens, errfd),
+Context::Context(TokenStream &tokens, DiagnosticSink &sink)
+    : Diagnostics(tokens, sink),
       current(storage, region(none_value, ScopeKind::Namespace)),
       global(current)
 {
@@ -661,6 +661,26 @@ FunctionParameters Context::parameters_start() const
     return {.first = storage.parameters.next(), .count = 0, .variadic = false};
 }
 
+Type Context::written_parameter(Location where)
+{
+    for (const WrittenParameter &written : written_parameters)
+        if (written.where == where)
+            return bound_type(written.type);
+    VBUG("a parameter written by an alias template that was not kept");
+}
+
+Optional<Context::WrittenByAlias> Context::written_by_alias(Type type) const
+{
+    if (!type.is_dependent())
+        return none_value;
+    if (!type.as_array())
+        type = type.unqualified();
+    for (const WrittenByAlias &kept : types_by_alias)
+        if (kept.written == type.stored())
+            return kept;
+    return none_value;
+}
+
 void Context::add_parameter(FunctionParameters &list, Parameter parameter)
 {
     /* (a list is one run: when another was made after its last parameter,
@@ -680,6 +700,7 @@ void Context::add_parameter(FunctionParameters &list, Parameter parameter)
                            .has_default = parameter.has_default,
                            .object_size = parameter.object_size,
                            .alias_alignment = parameter.alias_alignment,
+                           .written_by_alias = parameter.written_by_alias,
                            .explicit_object = parameter.explicit_object};
     if (parameter.default_argument)
         record.default_argument = parameter.default_argument->index();
@@ -717,6 +738,11 @@ void Context::restore_default_arguments(uint32_t from)
         record.has_default = hidden.has_default;
         record.default_argument = hidden.value;
     }
+}
+
+void Context::set_declarator_scope(Function function, Scope region)
+{
+    get_record(function).parameters.scope = region.index();
 }
 
 void Context::set_default_argument(Function function, uint32_t i,
@@ -1420,7 +1446,10 @@ Template Context::declare_hidden_template(
 
 void Context::enclose_members(Class c, Scope around)
 {
-    storage.scopes[c.members().index()].enclosing = around.index();
+    Storage::ScopeRecord &members = storage.scopes[c.members().index()];
+    members.enclosing = around.index();
+    /* (its member templates' parameters are below those around it) */
+    members.template_levels = around.template_levels();
 }
 
 Scope Context::template_parameter_scope(
@@ -1523,6 +1552,17 @@ void Context::instantiated_from(Declaration made, Declaration pattern)
     else if (made.as_enumerator())
         storage.enumerators[detail.enumerator_record()].instantiated_from =
             pattern.index();
+}
+
+void Context::instantiated_from_none(Declaration made)
+{
+    const DeclarationDetail &detail = storage.declarations[made.index()].detail;
+    if (made.as_function())
+        storage.functions[detail.function_record()].instantiated_from =
+            none_value;
+    else
+        storage.templates[detail.template_record()].instantiated_from =
+            none_value;
 }
 
 Type Context::unqualified(Type type)
@@ -2240,9 +2280,10 @@ void Context::define_class(Class defined)
 
 bool Context::in_definition_of(Class c) const
 {
-    for (Optional<Scope> at = current; at; at = at->enclosing())
-        if (auto owner = at->owner(); owner && *owner == Declaration(c))
-            return true;
+    for (Optional<Scope> from : {Optional<Scope>(current), concept_asked})
+        for (Optional<Scope> at = from; at; at = at->enclosing())
+            if (auto owner = at->owner(); owner && *owner == Declaration(c))
+                return true;
     return false;
 }
 

@@ -1,29 +1,22 @@
-cxx_overload_candidate_notes2.cpp:10:3: error: overload resolution fails when there is no viable function for 'f', and the invocation is ill-formed ([over.match])
+cxx_overload_candidate_notes2.cpp:10:3: error: no matching function for call to 'f' [over.match.viable]
    10 |   f(a);
       |   ^
-cxx_overload_candidate_notes2.cpp:2:1: note: candidate not viable: no conversion from 'A' to 'int' for argument 1
+cxx_overload_candidate_notes2.cpp:2:6: note: candidate function not viable: no known conversion from 'A' to 'int' for 1st argument
     2 | void f(int, int = 0);
-      | ^
-cxx_overload_candidate_notes2.cpp:3:1: note: candidate not viable: no conversion from 'A' to 'double *' for argument 1
+      |      ^
+cxx_overload_candidate_notes2.cpp:3:6: note: candidate function not viable: no known conversion from 'A' to 'double *' for 1st argument
     3 | void f(double *, int = 0);
-      | ^
-cxx_overload_candidate_notes2.cpp:11:3: error: overload resolution fails when there is no viable function for 'g', and the invocation is ill-formed ([over.match])
+      |      ^
+cxx_overload_candidate_notes2.cpp:11:3: error: no matching function for call to 'g' [over.match.viable]
    11 |   g((void (*)())0);
       |   ^
-cxx_overload_candidate_notes2.cpp:4:1: note: candidate not viable: no conversion from 'void (*)()' to 'void (*)() noexcept' for argument 1
+cxx_overload_candidate_notes2.cpp:4:6: note: candidate function not viable: no known conversion from 'void (*)()' to 'void (*)() noexcept' for 1st argument
     4 | void g(void (*)() noexcept);
-      | ^
-cxx_overload_candidate_notes2.cpp:5:1: note: candidate not viable: no conversion from 'void (*)()' to 'int *' for argument 1
+      |      ^
+cxx_overload_candidate_notes2.cpp:5:6: note: candidate function not viable: no known conversion from 'void (*)()' to 'int *' for 1st argument
     5 | void g(int *);
-      | ^
-cxx_overload_candidate_notes2.cpp:12:3: error: overload resolution fails when there is no viable function for 'h', and the invocation is ill-formed ([over.match])
-    7 | void h(char *);
-      | - candidate not viable: no conversion from '_Complex double' to 'char *' for argument 1
-  ...
+      |      ^
+cxx_overload_candidate_notes2.cpp:12:5: error: implicit conversion from '_Complex double' to 'int' is not permitted in C++ [ext:gnu_complex]
    12 |   h(z);
-      |   ^
-cxx_overload_candidate_notes2.cpp:6:1: note: candidate not viable: no conversion from '_Complex double' to 'int' for argument 1
-    6 | void h(int);
-      | ^
-cxx_overload_candidate_notes2.cpp:7:1: note: candidate not viable: no conversion from '_Complex double' to 'char *' for argument 1
+      |     ^
 3 errors generated.

@@ -93,6 +93,8 @@ void collect_cxx_prefix(const Host &h, const Options &o, Collected *out)
             for (int k = 0; k < common.n; k++)
                 flags.add() = common[k];
             flags.add() = text_dup("-O1");
+            /* (the analysis that has prefixes, on both sides) */
+            flags.add() = text_dup("-fno-sema2");
             for (int k = 0; k < own.n; k++)
                 flags.add() = own[k];
             pair_add(test, flags, path, prefix, 0);

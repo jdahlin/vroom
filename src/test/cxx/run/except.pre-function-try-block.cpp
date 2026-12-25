@@ -4,9 +4,6 @@
    members are constructed and destroyed once ([except.handle]/11: the
    parameters are in scope in the handlers) */
 //% flags -fexceptions
-/* cxx-run-symbols-differ: nothing in the try blocks can throw: vcc emits no
-   landing pad or LSDA for them, clang -O0 does (GCC_except_table,
-   DW.ref.__gxx_personality_v0, __clang_call_terminate) */
 static int live, made;
 struct M {
     int v;

@@ -324,6 +324,11 @@ TemplateRules::call_candidate(Template of,
     if (!specified_arguments(of, specified, deduced))
         return Optional<Function>();
     depth = of.depth();
+    class_parameters = 0;
+    if (auto from = of.guide_of())
+        if (auto owner = from->scope().owner(); owner && owner->as_class())
+            if (auto class_template = owner->as_class()->class_template())
+                class_parameters = class_template->parameter_count();
     uint32_t i = 0;
     uint32_t left = parameters.size();
     for (Parameter parameter : parameters) {
@@ -974,9 +979,10 @@ bool TemplateRules::deduce_from_argument(Type parameter, Expression argument,
            the argument is an lvalue, the type 'lvalue reference to A' is
            used in place of A for type deduction" */
         Type referred = reference->referred();
-        bool forwarding = !reference->is_lvalue() &&
-                          referred.as_template_parameter() &&
-                          referred.qualifiers() == CvQualifiers{};
+        bool forwarding =
+            !reference->is_lvalue() && referred.as_template_parameter() &&
+            referred.as_template_parameter()->index >= class_parameters &&
+            referred.qualifiers() == CvQualifiers{};
         if (forwarding && argument.category() == ValueCategory::Lvalue)
             a = context.reference_to(a, true);
         p = referred;

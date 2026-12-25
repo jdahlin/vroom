@@ -319,7 +319,9 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(
        dependent" */
     if (type.is_dependent())
         return dependent;
+    Optional<Expression> arrow_object;
     if (arrow) {
+        arrow_object = object;
         /* (clang: "member reference type 'S' is not a pointer; did you
            mean to use '.'?", of a class; of another type,
            "... is not a structure or union") */
@@ -400,7 +402,7 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(
                                       "'{}' is not a member of class '{}'",
                                       name, type.unqualified());
         if (Checked checked = InitializationRules(context).base_conversion(
-                op, *class_, *naming);
+                op, *class_, *naming, false);
             !checked)
             return checked.failure();
         if (object.category() == ValueCategory::Prvalue)
@@ -455,12 +457,21 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(
         return context.ill_formed(member, "expr.ref",
                                   "no member named '{}' in '{}'", name,
                                   type.unqualified());
+    /* (of functions, once one is chosen: a static member converts no
+       object, member_function_call) */
+    if (through && !found.first()->as_function() &&
+        !found.first()->as_template())
+        if (Checked checked =
+                AccessRules(context).base_accessible(op, *through, *naming);
+            !checked)
+            return checked.failure();
     return MemberLookup{.object = object,
                         .member = written,
                         .place = member,
                         .name = name,
                         .found = found,
                         .arrow = arrow,
+                        .arrow_object = arrow_object,
                         .through = through};
 }
 
@@ -543,7 +554,7 @@ ExpressionRules::member_template_set(const MemberLookup &member)
     Analysed<Expression> set = Failed{Failure::Diagnosed};
     if (member.specified) {
         set = overload_set(*member.specified, member.found, member.specified,
-                           none_value);
+                           none_value, {.levels = WrittenQualifier::Unnamed});
     } else {
         ScratchFrame<Declaration> candidates(context.scratch);
         for (Declaration d : member.found)

@@ -51,6 +51,7 @@ What is open is in [TODO.md](../TODO.md); the source tree is described in [src/R
 - [PLAN-vir-inline.md](PLAN-vir-inline.md): Inlining on VIR
 - [PLAN-vir-incremental-canon.md](PLAN-vir-incremental-canon.md): Incremental canon on VIR
 - [PLAN-vir-typed-build.md](PLAN-vir-typed-build.md): VIR built through typed interfaces: what is left
+- [PLAN-vir-alive2.md](PLAN-vir-alive2.md): VIR's passes proved with Alive2 (`virprove`, steps A0-A5)
 - [PLAN-vir-eh.md](PLAN-vir-eh.md): Exceptions in VIR and the back ends
 - [PLAN-x86-vir.md](PLAN-x86-vir.md): X86 intrinsics through VIR: what is left
 - [CODEGEN-miscompiles.md](CODEGEN-miscompiles.md): Miscompiles: what went wrong, and what structure would have prevented it

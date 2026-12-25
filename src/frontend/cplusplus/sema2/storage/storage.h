@@ -190,6 +190,7 @@ struct ParameterRecord {
     Optional<ExpressionIndex> default_argument;
     uint8_t object_size = 0;
     uint32_t alias_alignment = 0;
+    bool written_by_alias = false;
     bool explicit_object = false;
 };
 
@@ -264,16 +265,25 @@ struct ClosureRecord {
     CaptureDefault capture_default = CaptureDefault::None;
     Optional<DeclarationIndex> context;
     uint32_t default_argument_of = 0;
+    /* (one of a member template's instance that is numbered in this
+       translation unit alone) */
+    bool unit_local = false;
     Optional<ClosureIndex> previous, pattern;
     /* [temp.variadic]/7: one made of `pattern` for an element of the packs
        of an expansion around it: which */
     Optional<uint32_t> element;
-    /* ... and of these arguments of the template of depth `depth` it is
-       in, when `context` does not say them (Closure::arguments()) */
-    Optional<SpecializationIndex> arguments;
+    /* ... and of these arguments of the templates it is in, when `context`
+       does not say them (Closure::first_level()) */
+    Optional<ClosureLevelIndex> levels;
+    /* ... which of the templates' levels it is still a pattern of, a bit
+       each (Closure::pattern_levels()) */
+    Optional<uint32_t> pattern_levels;
+};
+/* the arguments of the template of depth `depth` around a closure type */
+struct ClosureLevelRecord {
+    SpecializationIndex arguments;
     uint16_t depth = 0;
-    /* the first closure type of its context (none: this one) */
-    Optional<ClosureIndex> first_in_context;
+    Optional<ClosureLevelIndex> next;
 };
 struct CaptureRecord {
     Optional<DeclarationIndex> entity;
@@ -478,12 +488,12 @@ struct Storage {
             Optional<DeclarationIndex> only;
         };
         /* OverloadSet: the functions and templates; the template-id's
-           explicit arguments, a written specialization's type */
+           explicit arguments, a written specialization's */
         struct Overloads {
             Run<DeclarationIndex> candidates;
-            StoredType arguments;
-            bool has_arguments;
+            Optional<SpecializationIndex> arguments;
             bool address;
+            WrittenQualifier written;
         };
         /* Property: the object and the subscripts, and the property */
         struct PropertyUse {
@@ -505,9 +515,15 @@ struct Storage {
             /* its nested-name-specifier as written (a DependentScopeName's:
                what comes before the dependent type) */
             WrittenQualifier written;
-            /* DependentScopeName: the typedef-name that alone names the
-               qualifier, else Name(0) */
-            Name alias{0};
+            /* DependentScopeName: the alias that names the qualifier
+               (WrittenAlias), a name, or a template-id with so many names
+               written after it */
+            static constexpr uint8_t NoTemplateId = 0xff;
+            uint8_t alias_members = NoTemplateId;
+            union {
+                Name alias{0};
+                SpecializationIndex alias_id;
+            };
             /* Expression::only_function */
             Optional<DeclarationIndex> only;
         };
@@ -517,7 +533,9 @@ struct Storage {
             /* its local parameters, in order (named ones are variables
                of `scope` too) */
             ParameterIndex parameters;
-            uint32_t parameter_count;
+            uint32_t parameter_count : 31;
+            /* written in a parameter-declaration-clause or after it */
+            uint32_t in_signature : 1;
             ScopeIndex scope;
         };
         /* Requirement: what one requires */
@@ -1176,6 +1194,8 @@ struct Storage {
         bool inline_ : 1 = false;
         /* a member first declared inline after its class's definition */
         bool inline_out_of_class : 1 = false;
+        /* a member declared again after its class's definition */
+        bool declared_outside : 1 = false;
         bool static_member : 1 = false;
         /* [dcl.fct.spec]/3: a constructor declared explicit */
         bool explicit_ : 1 = false;
@@ -1357,6 +1377,7 @@ struct Storage {
     Table<ClosureIndex, ClosureRecord> closures;
     Table<CaptureIndex, CaptureRecord> captures;
     Table<ClosurePackIndex, ClosurePackRecord> closure_packs;
+    Table<ClosureLevelIndex, ClosureLevelRecord> closure_levels;
     Table<UsingDirectiveIndex, UsingDirectiveRecord> using_directives;
     /* what a lookup found in more than one namespace, each one's
        declarations (LookupResult) */
@@ -1402,6 +1423,20 @@ struct Storage {
     IndexMap<DeclarationIndex> local_instances;
     /* Class::selected_default_constructor */
     IndexMap<DeclarationIndex> selected_default_constructors;
+    /* a default argument with lambda-expressions (the pattern's), of a
+       function it was instantiated for: [temp.inst] once, so that each call
+       has the same closure types */
+    IndexMap<ExpressionIndex> closure_arguments;
+    /* [impl.clang]: the expression a concept-id's argument for a non-type
+       parameter was written as, by the concept-id and the parameter: its
+       symbol says Li1E of 1, whatever the parameter's type */
+    struct ArgumentPosition {
+        uint32_t number;
+    };
+    IndexMap<ExpressionIndex> written_values;
+    /* ... by the template-id's arguments, as first written: a constrained
+       placeholder type keeps those alone */
+    IndexMap<ExpressionIndex> first_written_values;
     /* [ext:clang_vla] the bounds a variable's declarator wrote, and those
        of a definition's parameters (by their scope), evaluated where the
        declaration or the function is */

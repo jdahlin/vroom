@@ -113,9 +113,8 @@ struct Qualifier {
     Optional<Type> dependent;
     /* the names written before the dependent type */
     WrittenQualifier written;
-    /* the typedef-name of a dependent type that alone names it, else
-       Name(0) */
-    Name alias{0};
+    /* the alias the dependent type's innermost name is */
+    WrittenAlias alias;
 };
 /* [expr.prim.id.dtor], [basic.lookup.qual]/6: what `I::~J` names of a
    scalar: the type `I`, and the region it was looked up in, where `J` is

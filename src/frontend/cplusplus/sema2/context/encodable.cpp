@@ -113,6 +113,18 @@ static bool encodable_operands(const Context &context, Expression e)
     return all;
 }
 
+/* a <closure-type-name>'s <lambda-sig>: the parameter types (a constraint's
+   and a default argument's are the template head's) */
+static bool encodable_closure(const Context &context, Closure closure)
+{
+    if (!Context::closure_numbered(closure))
+        return true;
+    bool all = true;
+    for (Parameter parameter : closure.call_function()->parameters())
+        all = all && encodable(context, parameter.type);
+    return all;
+}
+
 /* a DependentName's <base-unresolved-name>: an identifier, an operator's
    or a conversion function's name, its template arguments */
 static bool encodable_dependent_name(const Context &context, Type named)
@@ -195,6 +207,9 @@ bool encodable(const Context &context, Expression e)
        own are not in scope before its body yet) */
     case ExpressionKind::Name:
         return true;
+    /* (one of no numbered context by the unit's number for it) */
+    case ExpressionKind::Lambda:
+        return encodable_closure(context, *e.lambda_type().closure());
     case ExpressionKind::Conversion:
     case ExpressionKind::LvalueToRvalue:
     case ExpressionKind::Materialize:
@@ -237,6 +252,11 @@ bool encodable(const Context &context, Expression e)
                    encodable_operands(context, e);
         return encodable_name(e.called().name()) &&
                encodable_operands(context, e);
+    case ExpressionKind::OverloadSet:
+        return e.overload_arguments() &&
+               e.written_qualifier().levels != WrittenQualifier::Unnamed &&
+               encodable_name(e.overload(0).name()) &&
+               encodable_arguments(context, *e.overload_arguments());
     case ExpressionKind::VariableTemplateId:
         return e.written_qualifier().levels != WrittenQualifier::Unnamed &&
                encodable_arguments(context, e.written_variable());
@@ -252,8 +272,11 @@ bool encodable(const Context &context, Expression e)
     case ExpressionKind::DependentScopeName:
         if (e.only_function())
             return true;
+        if (auto alias = e.scoped_alias().template_id;
+            alias && !encodable_arguments(context, *alias))
+            return false;
         return (e.written_qualifier().levels != WrittenQualifier::Unnamed ||
-                !(e.scoped_alias() == Name(0)) ||
+                e.scoped_alias() ||
                 starts_with_decltype(e.scoped_qualifier())) &&
                encodable(context, e.scoped_qualifier()) &&
                encodable_dependent_name(context, e.dependent_named());

@@ -1,7 +1,23 @@
 sema2-nested-list-ill-formed.cpp:9:16: warning: braces around scalar initializer [-Wbraced-scalar-init]
+    9 | Converting two{{1}};
+      |                ^
 sema2-nested-list-ill-formed.cpp:10:12: error: no matching constructor for initialization of 'Converting' [over.match.viable]
+    6 |     Converting(int);
+      |     - candidate constructor not viable: no known conversion from 'void' to 'int' for 1st argument
+    7 |     Converting(const Converting &);
+      |     - candidate constructor not viable: no known conversion from 'void' to 'const Converting &' for 1st argument
+  ...
+   10 | Converting three{{{1}}};
+      |            ^
 sema2-nested-list-ill-formed.cpp:6:5: note: candidate constructor not viable: no known conversion from 'void' to 'int' for 1st argument
 sema2-nested-list-ill-formed.cpp:7:5: note: candidate constructor not viable: no known conversion from 'void' to 'const Converting &' for 1st argument
 sema2-nested-list-ill-formed.cpp:16:9: error: no matching constructor for initialization of 'Default' [over.match.viable]
+   16 | Default empty{{}};
+      |         ^
 sema2-nested-list-ill-formed.cpp:21:13: error: no matching constructor for initialization of 'Polymorphic' [over.match.viable]
+   21 | Polymorphic implicit{{}};
+      |             ^
 sema2-nested-list-ill-formed.cpp:27:6: error: no matching constructor for initialization of 'Pair' [over.match.viable]
+   27 | Pair nested{{1, 2}};
+      |      ^
+1 warning and 4 errors generated.

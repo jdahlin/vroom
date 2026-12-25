@@ -1,4 +1,13 @@
 sema2-nullptr-cast-ill-formed.cpp:3:12: error: static_cast from 'std::nullptr_t' to 'double' is not allowed [expr.static.cast]
+    3 | double s = static_cast<double>(nullptr);
+      |            ^
 sema2-nullptr-cast-ill-formed.cpp:4:12: error: C-style cast from 'std::nullptr_t' to 'double' is not allowed [expr.cast]
+    4 | double c = (double)nullptr;
+      |            ^
 sema2-nullptr-cast-ill-formed.cpp:5:12: error: reinterpret_cast from 'std::nullptr_t' to 'double' is not allowed [expr.reinterpret.cast]
+    5 | double r = reinterpret_cast<double>(nullptr);
+      |            ^
 sema2-nullptr-cast-ill-formed.cpp:6:11: error: functional-style cast from 'std::nullptr_t' to 'float' is not allowed [expr.cast]
+    6 | float f = float(nullptr);
+      |           ^
+4 errors generated.

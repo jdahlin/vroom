@@ -1,4 +1,4 @@
-cxx-defaulted-three-way-nonconstexpr-subobject.cpp:22:5: error: an explicitly-defaulted function that is not constexpr-compatible shall not be declared constexpr ([dcl.fct.def.default])
+cxx-defaulted-three-way-nonconstexpr-subobject.cpp:22:36: error: defaulted definition of three-way comparison operator cannot be declared constexpr because it invokes a non-constexpr comparison function [dcl.fct.def.default]
    22 |     constexpr std::strong_ordering operator<=>(const C &) const = default;
-      |     ^
+      |                                    ^
 1 error generated.

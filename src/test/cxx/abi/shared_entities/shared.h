@@ -6,6 +6,11 @@
 #ifndef SHARED_H
 #define SHARED_H
 
+namespace std
+{
+class type_info;
+}
+
 int next();
 
 inline auto record()
@@ -86,31 +91,14 @@ struct OfUnit {
 
 } // namespace
 
-/* a class both units share, whose members name a type each has of its own
-   ([impl.clang]: such a member is the unit's) */
-struct Members {
-    static OfUnit object;
-    static inline Iterator<OfUnit> inline_object{};
-    Iterator<OfUnit> made() { return {}; }
-    virtual int called(OfUnit *of) { return of->value; }
-    int kept(OfUnit)
-    {
-        static int calls = UNIT;
-        return ++calls;
-    }
-    int outside(OfUnit *of);
-    auto closure(OfUnit) { return [] { return UNIT; }; }
-};
-OfUnit Members::object;
-int Members::outside(OfUnit *of) { return of->value + 1; }
-static int members_of_unit()
+/* the type information of an enumeration local to a function each unit has of
+   its own */
+static auto kind()
 {
-    OfUnit of;
-    Members m;
-    return Members::object.value + Members::inline_object.of.value +
-           m.made().of.value + m.called(&of) + m.kept(of) + m.outside(&of) +
-           m.closure(of)();
+    enum Kind { First };
+    return First;
 }
+inline const void *address_of(const std::type_info &type) { return &type; }
 
 namespace
 {
@@ -157,6 +145,18 @@ int read_in_callee();
 int counted_in_callee();
 int closures_in_callee();
 int shared_closure_in_callee();
-int members_in_callee();
+const void *kind_in_callee();
 
+
+/* a closure in the default argument of a lambda-expression's parameter: the
+   inline function's, so one n */
+inline int argument_closure()
+{
+    auto l = [](int x = [] {
+        static int n;
+        return ++n;
+    }()) { return x; };
+    return l();
+}
+int argument_closure_in_callee();
 #endif

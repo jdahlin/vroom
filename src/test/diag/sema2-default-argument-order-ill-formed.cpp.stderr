@@ -1,6 +1,19 @@
 sema2-default-argument-order-ill-formed.cpp:3:34: error: missing default argument on parameter [dcl.fct.default]
+    3 | struct M { void f(int a = 1, int b); M(int a = 1, int b); static void s(int = 1, int); };
+      |                                  ^
 sema2-default-argument-order-ill-formed.cpp:3:55: error: missing default argument on parameter [dcl.fct.default]
+    3 | struct M { void f(int a = 1, int b); M(int a = 1, int b); static void s(int = 1, int); };
+      |                                                       ^
 sema2-default-argument-order-ill-formed.cpp:3:85: error: missing default argument on parameter [dcl.fct.default]
+    3 | struct M { void f(int a = 1, int b); M(int a = 1, int b); static void s(int = 1, int); };
+      |                                                                                     ^
 sema2-default-argument-order-ill-formed.cpp:4:53: error: missing default argument on parameter [dcl.fct.default]
+    4 | template <class T> struct P { void f(int a = 1, int b); };
+      |                                                     ^
 sema2-default-argument-order-ill-formed.cpp:5:37: error: parameter pack cannot have a default argument [dcl.fct.default]
+    5 | template <class... T> void f(T... t = 1);
+      |                                     ^
 sema2-default-argument-order-ill-formed.cpp:6:48: error: parameter pack cannot have a default argument [dcl.fct.default]
+    6 | template <class... T> struct S { void f(T... t = 1); };
+      |                                                ^
+6 errors generated.

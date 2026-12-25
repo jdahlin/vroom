@@ -1,0 +1,254 @@
+cxx_redeclarations_and_access.cpp:10:21: warning: extra qualification on member 'f' [-Wextra-qualification]
+   10 | template <> void N::f<long>(long) {} template <> struct N::C<long> {}; template <> int N::v<long> = 1;
+      |                     ^
+cxx_redeclarations_and_access.cpp:10:60: warning: extra qualification on member 'C' [-Wextra-qualification]
+   10 | template <> void N::f<long>(long) {} template <> struct N::C<long> {}; template <> int N::v<long> = 1;
+      |                                                            ^
+cxx_redeclarations_and_access.cpp:10:91: warning: extra qualification on member 'v' [-Wextra-qualification]
+   10 | template <> void N::f<long>(long) {} template <> struct N::C<long> {}; template <> int N::v<long> = 1;
+      |                                                                                           ^
+cxx_redeclarations_and_access.cpp:11:23: warning: extra qualification on member 'E' [-Wextra-qualification]
+   11 | enum E : int; enum N::E : int {}; struct X { static int s; void m(); }; int N::X::s = 0; void N::X::m() {}
+      |                       ^
+cxx_redeclarations_and_access.cpp:12:42: warning: extra qualification on member 'g' [-Wextra-qualification]
+   12 | inline namespace I { void g(); } void N::g() {} extern int k; int ::probe_q::N::k = 1; }
+      |                                          ^
+cxx_redeclarations_and_access.cpp:12:81: warning: extra qualification on member 'k' [-Wextra-qualification]
+   12 | inline namespace I { void g(); } void N::g() {} extern int k; int ::probe_q::N::k = 1; }
+      |                                                                                 ^
+cxx_redeclarations_and_access.cpp:13:27: warning: extra qualification on member 'h' [-Wextra-qualification]
+   13 | void h(); void ::probe_q::h() {} struct Y; struct ::probe_q::Y {}; void i(int, int = 1) ;
+      |                           ^
+cxx_redeclarations_and_access.cpp:13:62: warning: extra qualification on member 'Y' [-Wextra-qualification]
+   13 | void h(); void ::probe_q::h() {} struct Y; struct ::probe_q::Y {}; void i(int, int = 1) ;
+      |                                                              ^
+cxx_redeclarations_and_access.cpp:14:24: error: friend declaration specifying a default argument must be the only declaration [dcl.fct.default]
+   13 | void h(); void ::probe_q::h() {} struct Y; struct ::probe_q::Y {}; void i(int, int = 1) ;
+      |                                                                         - previous declaration is here
+   14 | struct F { friend void i(int = 0, int); friend void j(int = 1) {} }; void i(int, int);
+      |                        ^
+cxx_redeclarations_and_access.cpp:13:73: note: previous declaration is here
+cxx_redeclarations_and_access.cpp:21:5: warning: 'probe_n::b' is missing exception specification '__attribute__((nothrow))' [-Wmissing-exception-spec]
+   20 | int b() __attribute__((nothrow));
+      |     - previous declaration is here
+   21 | int b();
+      |     ^
+cxx_redeclarations_and_access.cpp:20:5: note: previous declaration is here
+cxx_redeclarations_and_access.cpp:23:5: error: exception specification in declaration does not match previous declaration [except.spec]
+   22 | int c();
+      |     - previous declaration is here
+   23 | int c() __attribute__((nothrow));
+      |     ^
+cxx_redeclarations_and_access.cpp:22:5: note: previous declaration is here
+cxx_redeclarations_and_access.cpp:25:30: error: exception specification in declaration does not match previous declaration [except.spec]
+   24 | int d();
+      |     - previous declaration is here
+   25 | __attribute__((nothrow)) int d();
+      |                              ^
+cxx_redeclarations_and_access.cpp:24:5: note: previous declaration is here
+cxx_redeclarations_and_access.cpp:32:53: error: declaration conflicts with target of using declaration already in scope [namespace.udecl]
+   29 | namespace X { struct A; enum E : int; void f(); struct B{}; template<class T> struct TT; template <class T> void ft(T); }
+      |                                                                                      - target of using declaration
+  ...
+   32 | namespace Z { using X::TT; template<class T> struct TT {}; }
+      |                        -                            ^
+      |                        |
+      |                        using declaration
+cxx_redeclarations_and_access.cpp:29:86: note: target of using declaration
+cxx_redeclarations_and_access.cpp:32:24: note: using declaration
+cxx_redeclarations_and_access.cpp:33:80: error: declaration conflicts with target of using declaration already in scope [namespace.udecl]
+   33 | struct Ba { struct In {}; enum En {}; }; struct De : Ba { using Ba::In; struct In {}; using Ba::En; enum En {}; };
+      |                    -                                                -          ^
+      |                    |                                                |
+      |                    |                                                using declaration
+      |                    |
+      |                    target of using declaration
+cxx_redeclarations_and_access.cpp:33:20: note: target of using declaration
+cxx_redeclarations_and_access.cpp:33:69: note: using declaration
+cxx_redeclarations_and_access.cpp:33:106: error: declaration conflicts with target of using declaration already in scope [namespace.udecl]
+   33 | struct Ba { struct In {}; enum En {}; }; struct De : Ba { using Ba::In; struct In {}; using Ba::En; enum En {}; };
+      |                                -                                                                -        ^
+      |                                |                                                                |
+      |                                |                                                                using declaration
+      |                                |
+      |                                target of using declaration
+cxx_redeclarations_and_access.cpp:33:32: note: target of using declaration
+cxx_redeclarations_and_access.cpp:33:97: note: using declaration
+cxx_redeclarations_and_access.cpp:34:51: error: cannot combine with previous 'consteval' declaration specifier [dcl.spec]
+   34 | struct Bb { constexpr constexpr Bb() {} consteval constexpr int f(); };
+      |                                                   ^
+cxx_redeclarations_and_access.cpp:35:11: error: cannot combine with previous 'consteval' declaration specifier [dcl.spec]
+   35 | consteval constexpr int g() { return 1; }
+      |           ^
+cxx_redeclarations_and_access.cpp:39:13: error: variable has incomplete type 'void' [basic.def]
+   39 | extern void v; struct I; extern I i; extern void va[]; static void s; void f() { extern void w; void x; }
+      |             ^
+cxx_redeclarations_and_access.cpp:39:52: error: an array of void [dcl.array]
+   39 | extern void v; struct I; extern I i; extern void va[]; static void s; void f() { extern void w; void x; }
+      |                                                    ^
+cxx_redeclarations_and_access.cpp:39:68: error: variable has incomplete type 'void' [basic.def]
+   39 | extern void v; struct I; extern I i; extern void va[]; static void s; void f() { extern void w; void x; }
+      |                                                                    ^
+cxx_redeclarations_and_access.cpp:39:94: error: variable has incomplete type 'void' [basic.def]
+   39 | extern void v; struct I; extern I i; extern void va[]; static void s; void f() { extern void w; void x; }
+      |                                                                                              ^
+cxx_redeclarations_and_access.cpp:39:102: error: variable has incomplete type 'void' [basic.def]
+   39 | extern void v; struct I; extern I i; extern void va[]; static void s; void f() { extern void w; void x; }
+      |                                                                                                      ^
+cxx_redeclarations_and_access.cpp:40:24: error: variable has incomplete type 'void' [basic.def]
+   40 | struct S { static void m; static const void n; void q; };
+      |                        ^
+cxx_redeclarations_and_access.cpp:40:45: error: variable has incomplete type 'const void' [basic.def]
+   40 | struct S { static void m; static const void n; void q; };
+      |                                             ^
+cxx_redeclarations_and_access.cpp:40:53: error: field has incomplete type 'void' [class.mem]
+   40 | struct S { static void m; static const void n; void q; };
+      |                                                     ^
+cxx_redeclarations_and_access.cpp:41:43: error: variable has incomplete type 'void' [basic.def]
+   41 | template <class T> struct U { static void m; static T t; }; U<void> uv; 
+      |                                           ^
+cxx_redeclarations_and_access.cpp:41:55: error: variable has incomplete type 'void' [basic.def]
+   41 | template <class T> struct U { static void m; static T t; }; U<void> uv; 
+      |                                                       ^             - in instantiation of template class 'probe_v::U<void>' requested here
+cxx_redeclarations_and_access.cpp:41:69: note: in instantiation of template class 'probe_v::U<void>' requested here
+cxx_redeclarations_and_access.cpp:42:32: error: variable has incomplete type 'void' [basic.def]
+   42 | template <class T> extern void vt;
+      |                                ^
+cxx_redeclarations_and_access.cpp:51:18: error: 'Seg' is a private member of 'probe_a::Mid' [class.access]
+   47 | struct Mid : Base { using Base::Seg; };
+      |                                 - member is declared here
+   48 | struct Derived : private Mid {};
+      |                  - constrained by private inheritance here
+  ...
+   51 | int a = Derived::Seg::k;
+      |                  ^
+cxx_redeclarations_and_access.cpp:48:18: note: constrained by private inheritance here
+cxx_redeclarations_and_access.cpp:47:33: note: member is declared here
+cxx_redeclarations_and_access.cpp:52:10: error: 'Seg' is a private member of 'probe_a::Mid' [class.access]
+   47 | struct Mid : Base { using Base::Seg; };
+      |                                 - member is declared here
+   48 | struct Derived : private Mid {};
+      |                  - constrained by private inheritance here
+  ...
+   52 | Derived::Seg b;
+      |          ^
+cxx_redeclarations_and_access.cpp:48:18: note: constrained by private inheritance here
+cxx_redeclarations_and_access.cpp:47:33: note: member is declared here
+cxx_redeclarations_and_access.cpp:53:13: error: 'Seg' is a private member of 'probe_a::Pub' [class.access]
+   49 | struct Pub { struct Seg { static constexpr int k = 1; }; };
+      |                     - member is declared here
+   50 | struct D2 : private Pub {};
+      |             - constrained by private inheritance here
+  ...
+   53 | int c = D2::Seg::k;
+      |             ^
+cxx_redeclarations_and_access.cpp:50:13: note: constrained by private inheritance here
+cxx_redeclarations_and_access.cpp:49:21: note: member is declared here
+cxx_redeclarations_and_access.cpp:54:5: error: 'Seg' is a private member of 'probe_a::Pub' [class.access]
+   49 | struct Pub { struct Seg { static constexpr int k = 1; }; };
+      |                     - member is declared here
+   50 | struct D2 : private Pub {};
+      |             - constrained by private inheritance here
+  ...
+   54 | D2::Seg d;
+      |     ^
+cxx_redeclarations_and_access.cpp:50:13: note: constrained by private inheritance here
+cxx_redeclarations_and_access.cpp:49:21: note: member is declared here
+cxx_redeclarations_and_access.cpp:59:12: error: 'Seg' is a private member of 'probe_a3::P' [class.access]
+   58 | class P { struct Seg { static constexpr int k = 1; }; struct T { using U = int; }; };
+      |                  - implicitly declared private here
+   59 | int c = P::Seg::k;
+      |            ^
+cxx_redeclarations_and_access.cpp:58:18: note: implicitly declared private here
+cxx_redeclarations_and_access.cpp:60:4: error: 'T' is a private member of 'probe_a3::P' [class.access]
+   58 | class P { struct Seg { static constexpr int k = 1; }; struct T { using U = int; }; };
+      |                                                              - implicitly declared private here
+   59 | int c = P::Seg::k;
+   60 | P::T::U u;
+      |    ^
+cxx_redeclarations_and_access.cpp:58:62: note: implicitly declared private here
+cxx_redeclarations_and_access.cpp:61:19: error: 'Seg' is a private member of 'probe_a3::P' [class.access]
+   58 | class P { struct Seg { static constexpr int k = 1; }; struct T { using U = int; }; };
+      |                  - implicitly declared private here
+  ...
+   61 | int d = sizeof(P::Seg);
+      |                   ^
+cxx_redeclarations_and_access.cpp:58:18: note: implicitly declared private here
+cxx_redeclarations_and_access.cpp:65:5: error: 'Seg' is a private member of 'probe_a3::Pub' [class.access]
+   62 | struct Pub { struct Seg { static constexpr int k = 1; }; };
+      |                     - member is declared here
+   63 | struct D2 : private Pub {};
+      |             - constrained by private inheritance here
+   64 | struct D4 : D2 {};
+   65 | D2::Seg s;
+      |     ^
+cxx_redeclarations_and_access.cpp:63:13: note: constrained by private inheritance here
+cxx_redeclarations_and_access.cpp:62:21: note: member is declared here
+cxx_redeclarations_and_access.cpp:66:13: error: 'Seg' is a private member of 'probe_a3::Pub' [class.access]
+   62 | struct Pub { struct Seg { static constexpr int k = 1; }; };
+      |                     - member is declared here
+   63 | struct D2 : private Pub {};
+      |             - constrained by private inheritance here
+  ...
+   66 | int e = D2::Seg::k;
+      |             ^
+cxx_redeclarations_and_access.cpp:63:13: note: constrained by private inheritance here
+cxx_redeclarations_and_access.cpp:62:21: note: member is declared here
+cxx_redeclarations_and_access.cpp:67:13: error: 'Seg' is a private member of 'probe_a3::Pub' [class.access]
+   62 | struct Pub { struct Seg { static constexpr int k = 1; }; };
+      |                     - member is declared here
+   63 | struct D2 : private Pub {};
+      |             - constrained by private inheritance here
+  ...
+   67 | int f = D4::Seg::k;
+      |             ^
+cxx_redeclarations_and_access.cpp:63:13: note: constrained by private inheritance here
+cxx_redeclarations_and_access.cpp:62:21: note: member is declared here
+cxx_redeclarations_and_access.cpp:76:15: error: 'A' is a private member of 'probe_a2::X' [class.access]
+   72 | class X { template <class T> using A = T; using B = E; template <class T> struct C { using T2 = E; }; };
+      |                                    - implicitly declared private here
+  ...
+   76 | using enum X::A<E>;
+      |               ^
+cxx_redeclarations_and_access.cpp:72:36: note: implicitly declared private here
+cxx_redeclarations_and_access.cpp:77:4: error: 'A' is a private member of 'probe_a2::X' [class.access]
+   72 | class X { template <class T> using A = T; using B = E; template <class T> struct C { using T2 = E; }; };
+      |                                    - implicitly declared private here
+  ...
+   77 | X::A<E> a;
+      |    ^
+cxx_redeclarations_and_access.cpp:72:36: note: implicitly declared private here
+cxx_redeclarations_and_access.cpp:78:4: error: 'B' is a private member of 'probe_a2::X' [class.access]
+   78 | X::B b;
+      |    ^
+cxx_redeclarations_and_access.cpp:72:49: note: implicitly declared private here
+   72 | class X { template <class T> using A = T; using B = E; template <class T> struct C { using T2 = E; }; };
+      |                                                 ^
+cxx_redeclarations_and_access.cpp:79:15: error: 'B' is a private member of 'probe_a2::X' [class.access]
+   79 | using enum X::B;
+      |               ^
+cxx_redeclarations_and_access.cpp:72:49: note: implicitly declared private here
+   72 | class X { template <class T> using A = T; using B = E; template <class T> struct C { using T2 = E; }; };
+      |                                                 ^
+cxx_redeclarations_and_access.cpp:80:4: error: 'C' is a private member of 'probe_a2::X' [class.access]
+   80 | X::C<int> c;
+      |    ^
+cxx_redeclarations_and_access.cpp:72:82: note: implicitly declared private here
+   72 | class X { template <class T> using A = T; using B = E; template <class T> struct C { using T2 = E; }; };
+      |                                                                                  ^
+cxx_redeclarations_and_access.cpp:81:15: error: 'C' is a private member of 'probe_a2::X' [class.access]
+   81 | using enum X::C<int>::T2;
+      |               ^
+cxx_redeclarations_and_access.cpp:72:82: note: implicitly declared private here
+   72 | class X { template <class T> using A = T; using B = E; template <class T> struct C { using T2 = E; }; };
+      |                                                                                  ^
+cxx_redeclarations_and_access.cpp:82:5: error: 'P' is a private member of 'probe_a2::B0' [class.access]
+   82 | D3::P<E> e;
+      |     ^
+cxx_redeclarations_and_access.cpp:75:12: note: constrained by private inheritance here
+   75 | class D3 : B0 { };
+      |            ^
+cxx_redeclarations_and_access.cpp:73:49: note: member is declared here
+   73 | struct B0 { protected: template <class T> using P = T; };
+      |                                                 ^
+9 warnings and 36 errors generated.

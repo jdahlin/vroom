@@ -3,9 +3,6 @@
    open the normal block, which must follow the invoke
    (Stockfish's ThreadPool::get_best_thread) */
 //% flags -fexceptions
-/* cxx-run-symbols-differ: vcc names its LSDA and personality reference with
-   local labels (.Lvcclsda, .Lvcc_personality), clang -O0 with symbols
-   (GCC_except_table, DW.ref.__gxx_personality_v0) */
 struct Pair {
     long a, b;
 };

@@ -1,11 +1,34 @@
 sema2-template-keyword-of-current-instantiation.cpp:10:28: error: use 'template' keyword to treat 'get' as a dependent template name [temp.names]
+   10 |     int a() { return this->get<int>(1); }
+      |                            ^
 sema2-template-keyword-of-current-instantiation.cpp:11:30: error: use 'template' keyword to treat 'get' as a dependent template name [temp.names]
+   11 |     int b() { return (*this).get<int>(1); }
+      |                              ^
 sema2-template-keyword-of-current-instantiation.cpp:12:28: error: use 'template' keyword to treat 'get' as a dependent template name [temp.names]
+   12 |     int c(D &d) { return d.get<int>(1); }
+      |                            ^
 sema2-template-keyword-of-current-instantiation.cpp:13:65: error: use 'template' keyword to treat 'get' as a dependent template name [temp.names]
+   13 |     template <class U> int d(U &u) { return static_cast<D &>(u).get<int>(1); }
+      |                                                                 ^
 sema2-template-keyword-of-current-instantiation.cpp:15:32: error: use 'template' keyword to treat 'get' as a dependent template name [temp.names]
+   15 |     int e(Later &l) { return l.get<int>(1); }
+      |                                ^
 sema2-template-keyword-of-current-instantiation.cpp:16:69: error: use 'template' keyword to treat 'get' as a dependent template name [temp.names]
+   16 |     template <class U> int f(U &u) { return static_cast<Later &>(u).get<int>(1); }
+      |                                                                     ^
 sema2-template-keyword-of-current-instantiation.cpp:19:69: error: 'get' does not name a template but is followed by template arguments [temp.names]
+   19 | template <class T> int g(T &t) { return reinterpret_cast<Data &>(t).get<int>(1); }
+      |                                                                     ^
 sema2-template-keyword-of-current-instantiation.cpp:20:72: error: no member named 'get' in 'Nothing' [expr.ref]
+   20 | template <class T> int h(T &t) { return reinterpret_cast<Nothing &>(t).get<int>(1); }
+      |                                                                        ^
 sema2-template-keyword-of-current-instantiation.cpp:23:64: error: member access into incomplete type 'Fwd' [expr.ref]
+   23 | template <class T> int fw(T &t) { return static_cast<Fwd &>(t).get<int>(1); }
+      |                                                                ^
 sema2-template-keyword-of-current-instantiation.cpp:24:144: error: use 'template' keyword to treat 'get' as a dependent template name [temp.names]
+   24 | template <class T> struct Outer { struct In { template <class U> int get(int); }; template <class U> int m(U &u) { return static_cast<In &>(u).get<int>(1); } };
+      |                                                                                                                                                ^
 sema2-template-keyword-of-current-instantiation.cpp:27:77: error: 'only' does not name a template but is followed by template arguments [temp.names]
+   27 | template <class X> int functions(X &x) { return static_cast<Functions &>(x).only<int>(); }
+      |                                                                             ^
+11 errors generated.

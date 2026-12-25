@@ -111,7 +111,7 @@ vcc_objects(command_lines_test_main SOURCES test/driver/command-lines-test.cpp)
 vcc_tool(command-lines-test HOST_LIBS OBJECTS command_lines_test_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
 # sema2-model-test: sema2's storage checks that only a failing program reaches
-vcc_objects(sema2_model_test_main SOURCES test/cxx/sema2-model-test.cpp)
+vcc_objects(sema2_model_test_main SOURCES test/cxx/sema2-model-test.cpp FLAGS -fno-rtti)
 vcc_tool(sema2-model-test HOST_LIBS OBJECTS sema2_model_test_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
 # task-test: the unit test of port/task.cpp

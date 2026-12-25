@@ -1,4 +1,10 @@
-cxx_elaborated_ambiguous_base_member.cpp:6:26: error: a name whose member name lookup finds different declarations in base class subobjects that do not hide each other is ambiguous, and the program is ill-formed ([class.member.lookup])
+cxx_elaborated_ambiguous_base_member.cpp:6:26: error: member 'a' found in multiple base classes of different types [class.member.lookup]
+    4 | struct A { int a; struct a {}; };
+      |                - member found by ambiguous name lookup
+    5 | struct B { int a; struct a {}; };
+      |                - member found by ambiguous name lookup
     6 | struct E : A, B { struct a b; };
       |                          ^
+cxx_elaborated_ambiguous_base_member.cpp:4:16: note: member found by ambiguous name lookup
+cxx_elaborated_ambiguous_base_member.cpp:5:16: note: member found by ambiguous name lookup
 1 error generated.

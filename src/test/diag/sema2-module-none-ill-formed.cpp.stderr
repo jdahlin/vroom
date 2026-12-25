@@ -1,3 +1,10 @@
 sema2-module-none-ill-formed.cpp:3:1: error: export declaration can only be used within a module interface [module.interface]
+    3 | export int a;
+      | ^
 sema2-module-none-ill-formed.cpp:4:1: error: export declaration can only be used within a module interface [module.interface]
+    4 | export { int b; }
+      | ^
 sema2-module-none-ill-formed.cpp:5:15: error: export declaration can only be used within a module interface [module.interface]
+    5 | namespace N { export int c; }
+      |               ^
+3 errors generated.

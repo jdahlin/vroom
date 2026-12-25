@@ -1,0 +1,5 @@
+cxx-valid-code-wrong-with-debug-info.cpp:3:18: error: use of an undeclared identifier ([basic.lookup.unqual])
+    3 | int f() { return undeclared; }
+      |                  ^
+1 error generated.
+vcc: note: -g selects vcc's previous C++ analysis; -fsema2 selects the one used without -g, whose debug information has functions and lines but no variables or types yet

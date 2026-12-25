@@ -84,5 +84,6 @@ _ZZN1D3lamEvENKUlvE_clEv weak comdat
 _ZZN1D3lamEvENUlvE_C2ERKS0_ weak comdat
 _ZZN1D3lamEvENUlvE_D2Ev weak comdat
 _ZZN1D3sumEvENKUlvE_clEv weak comdat
+__clang_call_terminate weak comdat hidden
 alive global
 main global

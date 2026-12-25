@@ -5,9 +5,11 @@
  */
 #pragma once
 
+#include "bit-field-units.h"
 #include "../context/context.h"
 #include "vtable-layout.h"
 #include "../context/evaluation/evaluator.h"
+#include "../model/index-set.h"
 #include "back-end.h"
 #include "visibility.h"
 
@@ -394,8 +396,14 @@ class Lowering
     void initialize_members(Class c, codegen::gen::Value at,
                             Optional<Function> constructor,
                             codegen::gen::FunctionBuilder &b);
+    bool initialized_without_effects(Variable v);
+    /* those not made unless used, whose warnings were given */
+    IndexSet<DeclarationIndex> warned_static_storage;
     bool constant_object(Variable v);
     bool destroyed_at_exit(Variable v);
+    /* [impl.clang] -Wglobal-constructors, -Wexit-time-destructors: `v` is
+       initialized (`dynamic`) or destroyed by code */
+    void warn_static_storage(Variable v, bool dynamic);
     /* (constants.cpp) */
     /* (wide.cpp: the values held as 16-byte objects) */
     WideKind wide_kind(Type type) const;
@@ -606,6 +614,7 @@ class Lowering
                                    codegen::gen::FunctionBuilder &b);
     static uint32_t alignment_in(DataMember member, uint32_t wanted);
     uint32_t alignment_of(Expression e, uint32_t wanted) const;
+    uint32_t access_alignment(Expression e, codegen::gen::Scalar scalar) const;
     uint32_t pointee_alignment(Expression e, uint32_t wanted) const;
     void aligned_object(DataMember member);
     codegen::gen::Value address(Expression e, codegen::gen::FunctionBuilder &b);
@@ -793,6 +802,11 @@ class Lowering
     void store_packed_bit_field(DataMember field, codegen::gen::Value at,
                                 codegen::gen::Value value, bool is_volatile,
                                 codegen::gen::FunctionBuilder &b);
+    BitFieldUnit bit_field_unit(DataMember field);
+    codegen::gen::Place bit_field_place(DataMember field,
+                                        codegen::gen::Value unit,
+                                        bool is_volatile,
+                                        codegen::gen::FunctionBuilder &b);
     codegen::gen::Value bit_field_value(DataMember field,
                                         codegen::gen::Value unit,
                                         bool is_volatile,
@@ -973,6 +987,8 @@ class Lowering
        local variable's slot in the function being lowered */
     Table<DeclarationIndex, Optional<Symbol>> symbols;
     Table<DeclarationIndex, Optional<codegen::gen::Value>> locals;
+    /* ... a bit-field's unit, once its class is divided (none: no bytes) */
+    Table<DeclarationIndex, BitFieldUnit> bit_field_units;
     /* ... the locals that have one, which the next function forgets */
     OwnedArray<DeclarationIndex> placed_locals;
     void place_local(Declaration v, codegen::gen::Value at);
@@ -1429,6 +1445,7 @@ class Lowering
     /* the next call may throw (or not): where it unwinds to */
     void before_call(bool may_throw, codegen::gen::FunctionBuilder &b);
     Optional<codegen::gen::Label> unwind_pad(codegen::gen::FunctionBuilder &b);
+    bool handler_around(uint32_t node) const;
     uint32_t unwind_node(uint32_t depth, codegen::gen::FunctionBuilder &b);
     void landing_pad(uint32_t node, codegen::gen::FunctionBuilder &b);
     void unwind_block(uint32_t node, codegen::gen::FunctionBuilder &b);

@@ -410,19 +410,19 @@ NodeIndex Parser::using_enum_declaration()
     const uint32_t name = tokens.identifier(position);
     const size_t name_mark = begin_node();
     const TokenIndex name_first = position;
+    NameKind kind = NameKind::NotDeclared;
+    ScopeIndex region = 0;
+    bool dependent = false;
+    if (!qualifier)
+        kind = names.lookup_unqualified(name, region, dependent);
+    else if (known)
+        kind =
+            lookup_qualified_or_specialization(scope, name, region, dependent);
     add_token();
     if (at(PreprocessingOpOrPunc::Less)) {
         /* [ext:clang_later_edition_features] a simple-template-id of an
            alias template (see above); a name the parser cannot look up is a
            later step's */
-        NameKind kind = NameKind::NotDeclared;
-        ScopeIndex region = 0;
-        bool dependent = false;
-        if (!qualifier)
-            kind = names.lookup_unqualified(name, region, dependent);
-        else if (known)
-            kind = lookup_qualified_or_specialization(scope, name, region,
-                                                      dependent);
         if (!is_template_kind(kind))
             return beyond_this_step();
         template_id_rest(name_mark, name_first, SyntaxKind::SimpleTemplateId);
@@ -433,6 +433,11 @@ NodeIndex Parser::using_enum_declaration()
                 specifier_first);
     if (!accept(PreprocessingOpOrPunc::Semicolon))
         return expected("';' after the using-enum-declaration", "enum.udecl");
+    /* [enum.udecl]/2: "A using-enum-declaration introduces the enumerator
+       names of the named enumeration as if by a using-declaration for each
+       enumerator." */
+    if (region && names.kind_of(region) == ScopeKind::Enumeration)
+        names.use_namespace(region);
     return finish_node(SyntaxKind::UsingEnumDeclaration, mark, first);
 }
 

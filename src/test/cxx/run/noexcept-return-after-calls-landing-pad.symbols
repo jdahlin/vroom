@@ -12,5 +12,6 @@ _ZTS4Base weak comdat
 _ZTS4Impl weak comdat
 _ZTV4Base weak comdat
 _ZTV4Impl weak comdat
+__clang_call_terminate weak comdat hidden
 destroyed global
 main global

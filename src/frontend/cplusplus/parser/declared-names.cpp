@@ -472,7 +472,8 @@ ScopeIndex DeclaredNames::snapshot(ScopeIndex region)
         /* the members of an anonymous union or struct of the region
            (add_base, decl-specifier.cpp): the first pass's rollback
            empties that region, so the copy has a copy of it too */
-        if (scopes[other.region].kind == ScopeKind::Class &&
+        if ((scopes[other.region].kind == ScopeKind::Class ||
+             scopes[other.region].kind == ScopeKind::Enumeration) &&
             scopes[other.region].enclosing == region)
             other.region = snapshot(other.region);
         scopes[result].searched_with.append(other);
@@ -569,10 +570,11 @@ NameKind DeclaredNames::lookup_unqualified(uint32_t name,
         answers[(name * 31 + current_scope.index()) % answer_count];
     if (answer.name != name || answer.from != current_scope.index() ||
         answer.journal != journal.size() || answer.epoch != epoch ||
-        answer.flags != flags) {
+        answer.flags != flags || answer.granting != befriended.after) {
         Optional<const Declaration &> d;
         bool concrete = false;
         bool parameters_searched = false;
+        ScopeIndex granting = befriended.after;
         for (ScopeIndex s = current_scope;; s = scopes[s].enclosing) {
             /* [temp.local]/8: in the definition of a member of a class
                template outside the class, the template's parameters are found
@@ -597,12 +599,21 @@ NameKind DeclaredNames::lookup_unqualified(uint32_t name,
                 d = find(s, name, 0, concrete);
             if (d || s == global_namespace)
                 break;
+            /* (once: the granting class may be a member of the other) */
+            if (granting && s == befriended.member_of) {
+                s = granting;
+                granting = 0;
+                d = find(s, name, 0, concrete);
+                if (d)
+                    break;
+            }
         }
         answer = {.name = name,
                   .from = current_scope.index(),
                   .journal = journal.size(),
                   .epoch = epoch,
-                  .flags = flags};
+                  .flags = flags,
+                  .granting = befriended.after};
         if (d) {
             answer.found = d->kind;
             answer.scope = d->scope;

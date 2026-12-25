@@ -44,6 +44,9 @@ int main()
     result("closures in an unnamed namespace", here, closures_in_callee());
     here = applied(SharedClosure::shared);
     result("closure of a shared static member", here, shared_closure_in_callee());
-    result("members", members_of_unit(), members_in_callee());
+    here = argument_closure();
+    result("closure of a default argument", here, argument_closure_in_callee());
+    printf("type information the same: %d\n",
+           address_of(typeid(decltype(kind()) *)) == kind_in_callee());
     return 0;
 }

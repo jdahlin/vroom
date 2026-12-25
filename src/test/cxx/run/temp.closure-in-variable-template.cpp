@@ -19,6 +19,8 @@ struct Plain {
 };
 template <class T> struct Templated {
     static inline auto closure = [](T n) { return n + 7; };
+};
+template <class T> struct Initialized {
     static inline int value = [](T n) { return n + next(); }(20);
 };
 
@@ -34,6 +36,6 @@ int main()
     printf("%d %d\n", Plain::constant(0), Plain::second(0));
     printf("%d %ld\n", Templated<int>::closure(0), Templated<long>::closure(1));
     printf("%d %d %d %d\n", first(0), second(0), third(), within());
-    printf("%d\n", called<int> + Templated<int>::value);
+    printf("%d\n", called<int> + Initialized<int>::value);
     return 0;
 }

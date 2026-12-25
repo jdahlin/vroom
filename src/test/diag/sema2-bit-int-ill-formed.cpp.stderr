@@ -1,4 +1,13 @@
 sema2-bit-int-ill-formed.cpp:4:9: error: signed _BitInt must have a bit size of at least 2 [ext:clang_bit_int]
+    4 | _BitInt(1) none;
+      |         ^
 sema2-bit-int-ill-formed.cpp:5:18: error: unsigned _BitInt must have a bit size of at least 1 [ext:clang_bit_int]
+    5 | unsigned _BitInt(0) nothing;
+      |                  ^
 sema2-bit-int-ill-formed.cpp:6:9: error: signed _BitInt of bit sizes greater than 128 not supported [ext:clang_bit_int]
+    6 | _BitInt(9000000) wide;
+      |         ^
 sema2-bit-int-ill-formed.cpp:10:12: error: argument to atomic builtin of type '_BitInt' is not supported [expr.call]
+   10 |     return __atomic_load_n(p, 0);
+      |            ^
+4 errors generated.

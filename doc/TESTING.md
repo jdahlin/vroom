@@ -62,8 +62,6 @@ A case passes when its result matches what is checked in next to it:
 - run suites (`vcc`, `gcc`, `tcc`, `cxx-run`, `abi`, `eh`, ...): `NAME.expect`
   (exit status and stdout); `cxx-run` at `-O0` also `NAME.symbols`, the
   object's defined symbols as clang `-O0` makes them.
-- `NAME.clang.symbols`: clang's symbols where `NAME.symbols` (the old
-  analysis's object) are not the same; `sema2-run` is held to these.
 - arm64 differences: `NAME.aarch64.expect`, `.aarch64.symbols`, `skip-aarch64.tsv`.
 - `diag`: `NAME.stderr` snapshots (text, JSON, SARIF).
 - shape suites (`asm-shape`, `vir-shape`, `vir-vectorize`): `CHECK`-style lines

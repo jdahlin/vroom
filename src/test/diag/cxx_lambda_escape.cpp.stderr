@@ -4,22 +4,22 @@ cxx_lambda_escape.cpp:15:56: warning: a lambda that captures by reference escape
 cxx_lambda_escape.cpp:17:46: warning: a lambda that captures by reference escapes its scope: new [-Wlambda-escape]
    17 | template <class F> void heap(F f, void *p) { new (p) F(f); }          // escapes: new
       |                                              ^
-cxx_lambda_escape.cpp:18:20: warning: a lambda that captures by reference escapes its scope: return [-Wlambda-escape]
+cxx_lambda_escape.cpp:18:25: warning: a lambda that captures by reference escapes its scope: return [-Wlambda-escape]
    18 | template <class F> auto back(F f) { return f; }                       // escapes: return
-      |                    ^
-cxx_lambda_escape.cpp:7:33: warning: a lambda that captures by reference escapes its scope: field [-Wlambda-escape]
+      |                         ^
+cxx_lambda_escape.cpp:7:35: warning: a lambda that captures by reference escapes its scope: field [-Wlambda-escape]
     7 | template <class F> struct Box { F f; };                // escapes: field
-      |                                 ^
-cxx_lambda_escape.cpp:8:33: warning: a lambda that captures by reference escapes its scope: field [-Wlambda-escape]
-    8 | template <class F> struct Ref { F &f; };               // escapes: field
-      |                                 ^
-cxx_lambda_escape.cpp:9:35: warning: a lambda that captures by reference escapes its scope: field [-Wlambda-escape]
-    9 | template <class F> struct Outer { F f; };              // escapes: field
       |                                   ^
-cxx_lambda_escape.cpp:10:33: warning: a lambda that captures by reference escapes its scope: field [-Wlambda-escape]
-   10 | template <class F> struct Set { F f; };                // escapes: field
-      |                                 ^
-cxx_lambda_escape.cpp:16:37: warning: a lambda that captures by reference escapes its scope: static [-Wlambda-escape]
-   16 | template <class F> void stat(F f) { static F s = f; s(); }            // escapes: static
+cxx_lambda_escape.cpp:8:36: warning: a lambda that captures by reference escapes its scope: field [-Wlambda-escape]
+    8 | template <class F> struct Ref { F &f; };               // escapes: field
+      |                                    ^
+cxx_lambda_escape.cpp:9:37: warning: a lambda that captures by reference escapes its scope: field [-Wlambda-escape]
+    9 | template <class F> struct Outer { F f; };              // escapes: field
       |                                     ^
+cxx_lambda_escape.cpp:10:35: warning: a lambda that captures by reference escapes its scope: field [-Wlambda-escape]
+   10 | template <class F> struct Set { F f; };                // escapes: field
+      |                                   ^
+cxx_lambda_escape.cpp:16:46: warning: a lambda that captures by reference escapes its scope: static [-Wlambda-escape]
+   16 | template <class F> void stat(F f) { static F s = f; s(); }            // escapes: static
+      |                                              ^
 8 warnings generated.

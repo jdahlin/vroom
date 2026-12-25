@@ -1,4 +1,4 @@
-cxx-ptrauth-with-other-attribute.cpp:3:26: error: invalid authentication key ([ext.clang])
+cxx-ptrauth-with-other-attribute.cpp:3:26: error: invalid authentication key 'bogus_key' [ext:clang_ptrauth_vtable_pointer]
     3 |                          bogus_key, no_address_discrimination,
       |                          ^
 1 error generated.

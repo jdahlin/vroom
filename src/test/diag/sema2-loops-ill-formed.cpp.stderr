@@ -1,12 +1,38 @@
 sema2-loops-ill-formed.cpp:6:5: error: 'break' statement not in loop or switch statement [stmt.break]
+    6 |     break;
+      |     ^
 sema2-loops-ill-formed.cpp:12:9: error: 'continue' statement not in loop statement [stmt.cont]
+   12 |         continue;
+      |         ^
 sema2-loops-ill-formed.cpp:23:5: error: multiple default labels in one switch [stmt.switch]
+   22 |     default:
+      |     - previous case defined here
+   23 |     default:
+      |     ^
 sema2-loops-ill-formed.cpp:22:5: note: previous case defined here
 sema2-loops-ill-formed.cpp:20:10: error: duplicate case value '1' [stmt.switch]
+   18 |     case 1:
+      |          - previous case defined here
+   19 |     case 2:
+   20 |     case 1:
+      |          ^
 sema2-loops-ill-formed.cpp:18:10: note: previous case defined here
 sema2-loops-ill-formed.cpp:31:10: error: duplicate case value '-1' [stmt.switch]
+   30 |     case -1:
+      |          - previous case defined here
+   31 |     case 3 - 4:
+      |          ^
 sema2-loops-ill-formed.cpp:30:10: note: previous case defined here
 sema2-loops-ill-formed.cpp:37:5: error: statement requires expression of integer type ('double' invalid) [stmt.switch]
+   37 |     switch (d) {
+      |     ^
 sema2-loops-ill-formed.cpp:43:6: error: cannot assign to variable 'k' with const-qualified type 'const int' [expr.ass]
+   42 |     const int k = 0;
+      |               - variable 'k' declared const here
+   43 |     k++;
+      |      ^
 sema2-loops-ill-formed.cpp:42:15: note: variable 'k' declared const here
 sema2-loops-ill-formed.cpp:47:5: error: 'case' statement not in switch statement [stmt.label]
+   47 |     case 3:
+      |     ^
+8 errors generated.

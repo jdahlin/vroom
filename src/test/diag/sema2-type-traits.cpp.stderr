@@ -1,44 +1,121 @@
 sema2-type-traits.cpp:13:15: error: static assertion failed due to requirement '__is_same(int, long)' [dcl.pre]
+   13 | static_assert(__is_same(int, long));
+      |               ^
 sema2-type-traits.cpp:14:15: error: static assertion failed due to requirement '__is_same(int, long)' [dcl.pre]
+   14 | static_assert(__is_same(I, long));
+      |               ^
 sema2-type-traits.cpp:15:15: error: static assertion failed due to requirement '__is_same(const int *, int[3])' [dcl.pre]
+   15 | static_assert(__is_same(const   int  *,int[3]));
+      |               ^
 sema2-type-traits.cpp:16:15: error: incomplete type 'Incomplete' used in type trait expression [ext:clang_type_traits]
+   16 | static_assert(__is_trivial(Incomplete));
+      |               ^
 sema2-type-traits.cpp:5:8: note: forward declaration of 'Incomplete'
+    5 | struct Incomplete;
+      |        ^
 sema2-type-traits.cpp:17:15: error: incomplete type 'Incomplete' used in type trait expression [ext:clang_type_traits]
+   17 | static_assert(__is_trivial(Incomplete[2]));
+      |               ^
 sema2-type-traits.cpp:5:8: note: forward declaration of 'Incomplete'
+    5 | struct Incomplete;
+      |        ^
 sema2-type-traits.cpp:19:15: error: incomplete type 'Incomplete' used in type trait expression [ext:clang_type_traits]
+   19 | static_assert(__is_aggregate(Incomplete));
+      |               ^
 sema2-type-traits.cpp:5:8: note: forward declaration of 'Incomplete'
+    5 | struct Incomplete;
+      |        ^
 sema2-type-traits.cpp:20:15: error: incomplete type 'Incomplete' used in type trait expression [ext:clang_type_traits]
+   20 | static_assert(__is_pod(Incomplete[]));
+      |               ^
 sema2-type-traits.cpp:5:8: note: forward declaration of 'Incomplete'
+    5 | struct Incomplete;
+      |        ^
 sema2-type-traits.cpp:21:15: error: type trait requires 1 argument; have 2 arguments [ext:clang_type_traits]
+   21 | static_assert(__is_void(int, int));
+      |               ^
 sema2-type-traits.cpp:22:15: error: type trait requires 2 arguments; have 1 argument [ext:clang_type_traits]
+   22 | static_assert(__is_same(int));
+      |               ^
 sema2-type-traits.cpp:23:15: error: static assertion failed due to requirement '__is_void(int)' [dcl.pre]
+   23 | static_assert(__is_void(int));
+      |               ^
 sema2-type-traits.cpp:24:15: error: static assertion failed due to requirement '__is_void(int) == 1' [dcl.pre]
+   24 | static_assert(__is_void(int) == 1);
+      |               ^              - expression evaluates to 'false == 1'
 sema2-type-traits.cpp:24:30: note: expression evaluates to 'false == 1'
 sema2-type-traits.cpp:25:15: error: static assertion failed due to requirement '!__is_integral(int)' [dcl.pre]
+   25 | static_assert(!__is_integral(int));
+      |               ^
 sema2-type-traits.cpp:26:15: error: static assertion failed due to requirement '__array_rank(int[2]) == 3' [dcl.pre]
+   26 | static_assert(__array_rank(int[2]) == 3);
+      |               ^                    - expression evaluates to '1 == 3'
 sema2-type-traits.cpp:26:36: note: expression evaluates to '1 == 3'
 sema2-type-traits.cpp:27:15: error: static assertion failed due to requirement 'B == true' [dcl.pre]
+   27 | static_assert(B == true);
+      |               ^
 sema2-type-traits.cpp:28:15: error: static assertion failed due to requirement 'B == 1' [dcl.pre]
+   28 | static_assert(B == 1);
+      |               ^ - expression evaluates to 'false == 1'
 sema2-type-traits.cpp:28:17: note: expression evaluates to 'false == 1'
 sema2-type-traits.cpp:29:15: error: static assertion failed due to requirement 'N == true' [dcl.pre]
+   29 | static_assert(N == true);
+      |               ^ - expression evaluates to '2 == true'
 sema2-type-traits.cpp:29:17: note: expression evaluates to '2 == true'
 sema2-type-traits.cpp:30:15: error: static assertion failed due to requirement '(N > 3) == 1' [dcl.pre]
+   30 | static_assert((N > 3) == 1);
+      |               ^
 sema2-type-traits.cpp:31:15: error: static assertion failed due to requirement '(N) == 3' [dcl.pre]
+   31 | static_assert((N) == 3);
+      |               ^   - expression evaluates to '2 == 3'
 sema2-type-traits.cpp:31:19: note: expression evaluates to '2 == 3'
 sema2-type-traits.cpp:32:15: error: static assertion failed due to requirement '((N + 1)) * 2 == 3' [dcl.pre]
+   32 | static_assert(((N + 1)) * 2 == 3);
+      |               ^             - expression evaluates to '6 == 3'
 sema2-type-traits.cpp:32:29: note: expression evaluates to '6 == 3'
 sema2-type-traits.cpp:33:17: error: static assertion failed due to requirement 'N == 3' [dcl.pre]
+   33 | static_assert(((N == 3)));
+      |                 ^ - expression evaluates to '2 == 3'
 sema2-type-traits.cpp:33:19: note: expression evaluates to '2 == 3'
 sema2-type-traits.cpp:34:15: error: static assertion failed due to requirement '((N)) == 3' [dcl.pre]
+   34 | static_assert(((N)) == 3);
+      |               ^     - expression evaluates to '2 == 3'
 sema2-type-traits.cpp:34:21: note: expression evaluates to '2 == 3'
 sema2-type-traits.cpp:35:15: error: static assertion failed [dcl.pre]
+   35 | static_assert((false));
+      |               ^
 sema2-type-traits.cpp:40:25: error: incomplete type 'Later' used in type trait expression [ext:clang_type_traits]
+   39 | struct Later;
+      |        - forward declaration of 'Later'
+   40 | bool trivial_elements = __is_trivial(Later[2]);
+      |                         ^
 sema2-type-traits.cpp:39:8: note: forward declaration of 'Later'
 sema2-type-traits.cpp:41:30: error: incomplete type 'Later[2]' used in type trait expression [ext:clang_type_traits]
+   39 | struct Later;
+      |        - forward declaration of 'Later'
+   40 | bool trivial_elements = __is_trivial(Later[2]);
+   41 | bool destructible_elements = __is_destructible(Later[2]);
+      |                              ^
 sema2-type-traits.cpp:39:8: note: forward declaration of 'Later'
 sema2-type-traits.cpp:42:21: error: incomplete type 'const Later' used in type trait expression [ext:clang_type_traits]
+   39 | struct Later;
+      |        - forward declaration of 'Later'
+  ...
+   42 | bool empty_itself = __is_empty(const Later);
+      |                     ^
 sema2-type-traits.cpp:39:8: note: forward declaration of 'Later'
 sema2-type-traits.cpp:43:29: error: incomplete type 'const Later[2][3]' used in type trait expression [ext:clang_type_traits]
+   39 | struct Later;
+      |        - forward declaration of 'Later'
+  ...
+   43 | bool destructible_written = __is_destructible(const Later[2][3]);
+      |                             ^
 sema2-type-traits.cpp:39:8: note: forward declaration of 'Later'
 sema2-type-traits.cpp:44:21: error: incomplete type 'Later' used in type trait expression [ext:clang_type_traits]
+   39 | struct Later;
+      |        - forward declaration of 'Later'
+  ...
+   44 | bool pod_elements = __is_pod(const Later[2][3]);
+      |                     ^
 sema2-type-traits.cpp:39:8: note: forward declaration of 'Later'
+27 errors generated.

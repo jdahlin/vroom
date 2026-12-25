@@ -69,6 +69,11 @@ bool BackEnd::zeroes_variables() const
     return cc::ast_builder_options(&unit)->autozero != 0;
 }
 
+bool BackEnd::aligns_accesses() const
+{
+    return cc::ast_builder_options(&unit)->strict_align != 0;
+}
+
 BackEnd::ExceptionSymbols BackEnd::exception_symbols()
 {
     cc::ast_builder_exceptions_ready(&unit, true);
@@ -435,6 +440,12 @@ BackEnd::generic_stencil(const char *name,
 void BackEnd::keep(Symbol object)
 {
     cc::ast_builder_symbol_keep(&unit, object.reference());
+}
+
+void BackEnd::keep_with(Symbol object, Symbol function)
+{
+    cc::ast_builder_symbol_with_function(&unit, object.reference(),
+                                         function.reference());
 }
 
 void BackEnd::selectany(Symbol symbol)

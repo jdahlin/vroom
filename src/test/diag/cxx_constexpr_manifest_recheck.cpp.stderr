@@ -1,4 +1,8 @@
-cxx_constexpr_manifest_recheck.cpp:6:1: error: the expression is not a constant expression: initializer of variable is not a constant expression ([expr.const])
+cxx_constexpr_manifest_recheck.cpp:6:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+    5 | const int k = __builtin_is_constant_evaluated() ? runtime() : 42;
+      |           - declared here
     6 | static_assert(k == 42, "");
-      | ^
+      |               ^ initializer of 'k' is not a constant expression
+cxx_constexpr_manifest_recheck.cpp:6:15: note: initializer of 'k' is not a constant expression
+cxx_constexpr_manifest_recheck.cpp:5:11: note: declared here
 1 error generated.

@@ -107,6 +107,8 @@ bool LocalNames::local_closure(Closure closure)
     if (!Context::closure_numbered(closure))
         return true;
     Declaration in = *closure.context();
+    if (in.as_class())
+        return entity(in);
     if (in.has_internal_linkage())
         return true;
     if (auto function = in.as_function())

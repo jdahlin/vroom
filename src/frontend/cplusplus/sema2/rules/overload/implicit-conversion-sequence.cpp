@@ -431,7 +431,9 @@ ConversionSequenceRules::implicit_object(Expression object, Function function,
    indistinguishable conversion sequences." */
 int ConversionSequenceRules::compare(const Sequence &a, const Sequence &b)
 {
-    if (a.static_object || b.static_object)
+    /* ([impl.clang]: but better than a surrogate call function's
+       user-defined conversion of the object) */
+    if ((a.static_object || b.static_object) && a.form == b.form)
         return 0;
     int fa = form_order(a.form);
     int fb = form_order(b.form);
