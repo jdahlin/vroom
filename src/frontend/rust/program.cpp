@@ -341,8 +341,11 @@ Type *Program::constant_type(Name name, const Environment &in)
 /* Self, or a generic parameter in scope; null: s names an item, if anything */
 Type *Program::type_of_segment(const PathSegment &s, const Environment &in)
 {
-    if (unit.is_named(s.name, "Self"))
+    if (unit.is_named(s.name, "Self")) {
+        if (!in.self && in.adt)
+            return types.adt(in.adt, in.arguments);
         return in.self;
+    }
     /* (a function's generic hides its impl's) */
     for (uint32_t i = 0; i < in.inner.count; i++)
         if (in.inner[i].name == s.name)
@@ -436,6 +439,21 @@ Type *Program::convert(const TypeSyntax &syntax, const Environment &in)
     return t;
 }
 
+/* reference.types.trait-object.syntax-edition2021: until then a trait's path
+   may be the type `dyn` makes of it; null: it names no trait */
+Type *Program::bare_object(const TypeSyntax &syntax, const Environment &in)
+{
+    const Path &path = *syntax.path;
+    if (path.of || path.as_trait || !path.scope ||
+        path.scope->edition >= 2021 || !unit.trait_of_path(path))
+        return nullptr;
+    TypeSyntax object;
+    object.kind = TypeSyntax::Kind::Object;
+    object.at = syntax.at;
+    object.bounds = unit.pool.list(&syntax.path, 1);
+    return converted_object(object, in);
+}
+
 Type *Program::converted(const TypeSyntax &syntax, const Environment &in)
 {
     switch (syntax.kind) {
@@ -453,6 +471,8 @@ Type *Program::converted(const TypeSyntax &syntax, const Environment &in)
             return t;
         /* (an associated type of a type not found yet) */
         const PathSegment &last = path.last();
+        if (Type *object = bare_object(syntax, in))
+            return object;
         Type *of = nullptr;
         if (!path.as_trait && (path.segments.count > 1 || path.of))
             of = type_of_path(path, path.segments.count - 1, in);

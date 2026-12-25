@@ -119,7 +119,8 @@ Name Parser::identifier()
 
 bool Parser::at_word(const char *word) const
 {
-    return at(TokenKind::Identifier) && unit.is_named(current.name, word);
+    return at(TokenKind::Identifier) && !current.is_raw &&
+           unit.is_named(current.name, word);
 }
 
 /* ---- types ---- */
@@ -213,7 +214,8 @@ TypeSyntax *Parser::type()
             t->element = type();
     } else if (at(TokenKind::Impl)) {
         t = implemented_type(t);
-    } else if (at(TokenKind::Dyn)) {
+    } else if (at(TokenKind::Dyn) || (scope->edition < 2018 && at_word("dyn") &&
+                                      ahead(1).kind == TokenKind::Identifier)) {
         advance();
         t->kind = TypeSyntax::Kind::Object;
         bounds(t->bounds, t->may_be_unsized);
@@ -246,6 +248,11 @@ TypeSyntax *Parser::named_type(Name name, Location at)
    a type that only the function's body knows */
 TypeSyntax *Parser::implemented_type(TypeSyntax *t)
 {
+    if (matching) {
+        advance();
+        bounds(t->bounds, t->may_be_unsized);
+        return t;
+    }
     if (!impl_of) {
         unsupported("`impl Trait` here");
         return t;
@@ -289,6 +296,11 @@ void Parser::function_arguments(PathSegment &s)
     tuple->at = returned->at = current.at;
     tuple->kind = returned->kind = TypeSyntax::Kind::Tuple;
     expect(TokenKind::LeftParenthesis);
+    s.names_result = at(TokenKind::DotDot);
+    if (take(TokenKind::DotDot)) {
+        expect(TokenKind::RightParenthesis);
+        return;
+    }
     OwnedArray<TypeSyntax *> parameters;
     while (!at(TokenKind::RightParenthesis) && !at(TokenKind::End)) {
         parameters.append(type());
@@ -310,8 +322,18 @@ void Parser::function_arguments(PathSegment &s)
    (reference.items.generics.const.argument) */
 TypeSyntax *Parser::generic_argument()
 {
-    if (!at_pattern_literal() && !at(TokenKind::LeftBrace))
-        return type();
+    if (!at_pattern_literal() && !at(TokenKind::LeftBrace)) {
+        TypeSyntax *made = type();
+        /* (`A + Send`, before 2021) */
+        if (made->kind == TypeSyntax::Kind::Path && at(TokenKind::Plus) &&
+            scope->edition < 2021) {
+            advance();
+            made->kind = TypeSyntax::Kind::Object;
+            made->bounds = unit.pool.list(&made->path, 1);
+            bounds(made->bounds, made->may_be_unsized);
+        }
+        return made;
+    }
     auto *t = unit.pool.make<TypeSyntax>();
     t->kind = TypeSyntax::Kind::Constant;
     t->at = current.at;
@@ -368,6 +390,11 @@ bool Parser::at_associated(TokenKind after) const
             return false;
         n++;
     }
+    /* f(..): A (return_type_notation) */
+    if (after == TokenKind::Colon &&
+        ahead(1).kind == TokenKind::LeftParenthesis &&
+        ahead(2).kind == TokenKind::DotDot)
+        n = 4;
     return ahead(n).kind == after;
 }
 
@@ -377,6 +404,15 @@ void Parser::associated_bounds(PathSegment &s)
 {
     if (!of_associated) {
         unsupported("a bound on an associated type here");
+        return;
+    }
+    if (ahead(1).kind == TokenKind::LeftParenthesis) {
+        /* Iterator<next(..): A> */
+        while (!take(TokenKind::Colon))
+            advance();
+        List<Path *> of_result;
+        bool unused = false;
+        bounds(of_result, unused);
         return;
     }
     auto *named = unit.pool.make<TypeSyntax>();
@@ -534,12 +570,29 @@ bool Parser::at_pattern_literal() const
     return begins_literal(current);
 }
 
+static bool begins_path(const Token &t)
+{
+    switch (t.kind) {
+    case TokenKind::Identifier:
+    case TokenKind::PathSeparator:
+    case TokenKind::Less:
+    case TokenKind::ShiftLeft:
+    case TokenKind::Crate:
+    case TokenKind::DollarCrate:
+    case TokenKind::SelfValue:
+    case TokenKind::SelfType:
+    case TokenKind::Super:
+        return true;
+    default:
+        return false;
+    }
+}
+
 /* `..9`, `..MAX`, and not the `..` that stands for other fields */
 bool Parser::at_range_to() const
 {
     const Token &next = ahead(1);
-    return at(TokenKind::DotDot) &&
-           (begins_literal(next) || next.kind == TokenKind::Identifier);
+    return at(TokenKind::DotDot) && (begins_literal(next) || begins_path(next));
 }
 
 /* a literal or a range from one */
@@ -562,7 +615,7 @@ void Parser::range_end(Pattern *p)
         p->kind = Pattern::Kind::Range;
         p->excludes_last = at(TokenKind::DotDot);
         advance();
-        if (at_pattern_literal() || at(TokenKind::Identifier))
+        if (at_pattern_literal() || begins_path(current))
             p->last = unary();
     }
 }
@@ -619,6 +672,12 @@ void Parser::field_patterns(Pattern *p, TokenKind end)
             }
         } else {
             f.pattern = pattern();
+            /* (p if a) */
+            if (take(TokenKind::If)) {
+                if (!matching)
+                    unsupported("a guard inside a pattern");
+                condition();
+            }
         }
         f.is_rest = f.pattern->is_rest;
         if (f.is_rest && p->has_rest)
@@ -731,7 +790,8 @@ Pattern *Parser::pattern_alternative()
         advance();
         p = pattern();
         expect(TokenKind::CloseGroup);
-    } else if (at_word("_")) {
+    } else if (at_word("_") ||
+               (matching && at(TokenKind::DotDot) && !at_range_to())) {
         advance();
     } else if (at_word("box") && !is_after_name(1)) {
         advance();

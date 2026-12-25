@@ -46,28 +46,34 @@ bool Parser::at_coroutine_block() const
            (after == TokenKind::Move && ahead(2).kind == TokenKind::LeftBrace);
 }
 
+/* reference.expressions.closure.async: a call of it makes one that has what
+   the call gives.  e: the coroutine */
+Expression *Parser::coroutine_closure(Expression *e)
+{
+    Expression *around = closure();
+    if (around->coroutine != Coroutine::None &&
+        around->coroutine != Coroutine::Yielding)
+        unsupported("a coroutine closure of this kind");
+    around->coroutine = Coroutine::None;
+    /* (what it uses of the closure's it borrows from that) */
+    e->has_parameters_of = true;
+    e->left = around->left;
+    /* (its result is the value the coroutine ends with) */
+    e->annotation = around->annotation;
+    around->annotation = nullptr;
+    around->left = e;
+    e->ends_temporaries = true;
+    return around;
+}
+
 /* async { }, async move |a| { }, gen { } */
 Expression *Parser::coroutine_expression()
 {
     Expression *e = make(Expression::Kind::Closure, current.at);
     e->coroutine = coroutine_word();
     if (at(TokenKind::Or) || at(TokenKind::OrOr) ||
-        (at(TokenKind::Move) && ahead(1).kind != TokenKind::LeftBrace)) {
-        /* reference.expressions.closure.async: a call of it makes one that has
-           what the call gives */
-        Expression *around = closure();
-        if (around->coroutine != Coroutine::None)
-            unsupported("a coroutine closure of this kind");
-        /* (what it uses of the closure's it borrows from that) */
-        e->has_parameters_of = true;
-        e->left = around->left;
-        /* (its result is the value the coroutine ends with) */
-        e->annotation = around->annotation;
-        around->annotation = nullptr;
-        around->left = e;
-        e->ends_temporaries = true;
-        return around;
-    }
+        (at(TokenKind::Move) && ahead(1).kind != TokenKind::LeftBrace))
+        return coroutine_closure(e);
     const bool had_yield = has_yield;
     e->is_move = take(TokenKind::Move);
     e->left = block_expression();

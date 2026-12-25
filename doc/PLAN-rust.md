@@ -276,7 +276,16 @@ with 1.97's library: about 3310 of 3781 pass (3213 with coroutines, and the
 tests of `rust-call`, contracts and vectors run by themselves since); 52 need a
 procedural macro, and 106 are for other targets or for LLVM.  Of the 120 about coroutines and `async`, 98 pass.
 
-Refused with an error at the construct: `${count(x)}`,
+Of the 4398 that are only to compile (`check-pass`, `build-pass`) and need
+nothing we lack by design, 3109 passed before the forms below; the gaps with
+most tests are associated types with parameters, inherent associated types and
+`#![no_core]`.
+
+Macros have `$$`, `${count(x)}` and the other expressions of RFC 3086, rules
+that are attributes and derives (`parse-attribute-macros.cpp`), and comments
+that document as `#[doc]`.  Fragments are matched by their edition's rules.
+
+Refused with an error at the construct:
 `const { }` in a pattern, and in a
 closure a pattern or a struct's `..base` that takes a part of a captured place
 and leaves another that has a destructor.

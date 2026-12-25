@@ -100,15 +100,20 @@ Expression *Parser::field_offset(Expression *call, TokenKind end)
     offset->of = type();
     expect(TokenKind::Comma);
     OwnedArray<Expression *> parts;
-    do {
+    bool goes_on = true;
+    while (goes_on && !failed) {
         Expression *part = make(Expression::Kind::Field, current.at);
         parts.append(part);
+        goes_on = false;
         if (at(TokenKind::Integer)) {
             part->value = current.value;
             advance();
         } else if (at(TokenKind::Float)) {
             /* 0.1: lexed as a number */
-            for (const char c : unit.text_at(current)) {
+            const std::string_view digits = unit.text_at(current);
+            /* (`0. 1`) */
+            goes_on = digits.ends_with('.');
+            for (const char c : digits.substr(0, digits.size() - goes_on)) {
                 if (c == '.') {
                     part = make(Expression::Kind::Field, current.at);
                     parts.append(part);
@@ -124,7 +129,8 @@ Expression *Parser::field_offset(Expression *call, TokenKind end)
         } else {
             part->name = identifier();
         }
-    } while (take(TokenKind::Dot));
+        goes_on = take(TokenKind::Dot) || goes_on;
+    }
     take(TokenKind::Comma);
     expect(end);
     offset->parts = unit.pool.list(parts);
@@ -274,6 +280,14 @@ Expression *Parser::token_macro(Name macro, TokenKind end, Expression *call)
     }
     if (unit.is_named(macro, "offset_of"))
         return field_offset(call, end);
+    if (unit.is_named(macro, "iter") && unit.has_newer_library) {
+        /* a closure whose call makes a gen { } */
+        call->kind = Expression::Kind::Closure;
+        call->coroutine = Coroutine::Gen;
+        Expression *made = coroutine_closure(call);
+        expect(end);
+        return made;
+    }
     if (unit.is_named(macro, "env") || unit.is_named(macro, "option_env"))
         return environment(call, end, unit.is_named(macro, "option_env"));
     if (unit.is_named(macro, "module_path")) {
@@ -381,6 +395,10 @@ Expression *Parser::built_in_macro(Path *name)
     if (!may_be_built_in(unit, *name)) {
         unknown_macro(*name);
         stop();
+        return call;
+    }
+    if (traces(*name)) {
+        skip_tree();
         return call;
     }
     const bool is_text = unit.is_named(macro, "include_str");

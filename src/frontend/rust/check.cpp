@@ -511,7 +511,7 @@ void Checker::check_generics(const Generics &of)
 void Checker::check_fields(Adt &a)
 {
     check_generics(a.generics);
-    Environment in{.module = a.module};
+    Environment in{.adt = &a, .module = a.module};
     program.open_generics(a.generics, in);
     in.self = types.adt(&a, in.arguments);
     for (const Variant &v : a.variants)

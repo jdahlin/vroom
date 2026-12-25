@@ -176,7 +176,7 @@ bool Program::is_dispatched(const Function &f)
     if (!f.constant && f.has_self && is_wrapped(f) &&
         f.parameters[0].type->kind == TypeSyntax::Kind::Reference)
         return false;
-    return !f.constant && f.has_self && f.generics.empty() &&
+    return !f.constant && !f.is_final && f.has_self && f.generics.empty() &&
            (!takes_value(f) || f.trait->marker == Marker::Callable) &&
            !asks_size(f.generics, unit.intern("Self"));
 }
@@ -195,7 +195,8 @@ void Program::require_dispatched(const Trait &of, Location at)
             require_dispatched(*t, at);
     }
     for (const Function *f : of.functions) {
-        if (f->constant || asks_size(f->generics, unit.intern("Self")) ||
+        if (f->constant || f->is_final ||
+            asks_size(f->generics, unit.intern("Self")) ||
             of.marker == Marker::Callable)
             continue;
         bool names = names_self(unit, f->result);

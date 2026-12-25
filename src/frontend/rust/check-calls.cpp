@@ -575,6 +575,7 @@ Type *Checker::call_async(Expression *e, uint32_t count, Type *t)
 Type *Checker::call_through(Expression *e, uint32_t count, Type *t)
 {
     uint32_t peeled = count;
+    const Type *before = t;
     while (t->is(Type::Kind::Adt)) {
         TraitRef callable = program.open_ref(*program.call_trait, t);
         OwnedArray<Type *> taken;
@@ -604,6 +605,16 @@ Type *Checker::call_through(Expression *e, uint32_t count, Type *t)
         if (!dereference(e->left, peeled, t))
             return nullptr;
         t = peel(t, peeled);
+    }
+    if (t != before && t->is(Type::Kind::Function)) {
+        if (t->convention.is_unsafe)
+            require_unsafe(e->at, "call to unsafe function");
+        if (peeled) {
+            adjust(e->left, Adjustment::Read, t);
+            e->left->adjusted_count = peeled;
+        }
+        check_arguments(e, t->arguments, 0, t->convention.is_variadic);
+        return t->element;
     }
     TraitRef callable = program.open_ref(*program.call_trait, t);
     const Bound *by = nullptr;
@@ -660,6 +671,10 @@ bool Checker::is_called_unit(const Expression &callee)
     if (callee.variant->shape != Variant::Shape::Unit ||
         !t->is(Type::Kind::Adt) || !program.call_trait)
         return false;
+    /* (or one that dereferences to a function) */
+    Type *through = nullptr;
+    if (dereferenced(t, false, through))
+        return true;
     return program.satisfies(program.open_ref(*program.call_trait, t), false) !=
            Match::None;
 }

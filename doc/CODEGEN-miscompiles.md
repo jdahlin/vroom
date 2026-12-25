@@ -62,6 +62,17 @@ Template:
 
 ## Entries
 
+### 2026-12-25 Rust: a `let`'s variable is not dropped if a temporary's destructor panics
+- **Symptom**: a destructor does not run, for a program that catches the panic; every level and target.
+- **Reduced**: `let (_x, _) = (Loud(1), Loud(2));` where dropping `Loud(2)` panics: `_x` leaked.
+- **Root cause**: the variables were given to the block after the statement's temporaries were dropped,
+  so the way out of a panic in between knew neither owner.
+- **Why nothing caught it**: the tests of unwinding panic in a call, not in the drop at a `let`'s end.
+  rustc's `drop/dynamic-drop.rs` does.
+- **Fix and test**: `FunctionLowering::lower_let`.  `rust/run/small-syntax.rs`, which fails without the fix.
+- **Class**: a new one: a value has no owner for a while.
+- **Structure**: a value's old owner gives it up in the call that names the new one.
+
 ### 2026-12-25 Rust: `==` of two wide raw pointers calls itself
 - **Symptom**: the stack overflows.  Rust only, found by a program with regex and Rust 1.97's library; every
   level and target.

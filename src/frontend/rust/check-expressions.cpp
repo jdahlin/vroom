@@ -611,13 +611,19 @@ Type *Checker::operator_result(Expression *e, const Trait &t)
     return used_type(e->left);
 }
 
+/* a temporary's field, which may be assigned to too */
+static bool is_part_of_value(const Expression &e)
+{
+    return e.kind == Expression::Kind::Field;
+}
+
 Type *Checker::check_compound(Expression *e)
 {
     Type *left = check(e->left, nullptr);
-    if (!is_place(e->left))
+    if (!is_place(e->left) && !is_part_of_value(*e->left))
         unit.error(e->at, "E0067",
                    "invalid left-hand side of a compound assignment");
-    else
+    else if (is_place(e->left))
         require_mutable(e->left, e->left->at);
     if (!has_operators(*settled(left))) {
         operator_result(e, *program.assigning[static_cast<size_t>(e->op)]);
@@ -1333,7 +1339,14 @@ Type *Checker::check_kind(Expression *e, Type *expected)
         e->field = 0;
         e->left->is_assigned = true;
         check(e->left, nullptr);
-        if (!is_place(e->left)) {
+        if (e->left->variant &&
+            e->left->variant->shape == Variant::Shape::Unit) {
+            /* `S = e`: a pattern that takes nothing */
+            demand(e->right, e->left->type);
+            e->field = 1;
+            return types.unit_type;
+        }
+        if (!is_place(e->left) && !is_part_of_value(*e->left)) {
             unit.error(e->at, "E0070", "invalid left-hand side of assignment");
         } else if (e->left->local && e->left->local->is_late) {
             /* (`let x; x = 1;`: whether it has a value is not looked at) */
@@ -1342,7 +1355,7 @@ Type *Checker::check_kind(Expression *e, Type *expected)
             unit.error(e->left->at, "E0384",
                        "cannot assign twice to immutable variable `%.*s`",
                        unit.length_of(local.name), unit.text_of(local.name));
-        } else {
+        } else if (is_place(e->left)) {
             require_mutable(e->left, e->left->at);
         }
         demand(e->right, e->left->type);

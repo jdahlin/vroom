@@ -226,6 +226,7 @@ static bool ends_range(TokenKind kind, bool no_struct)
     case TokenKind::Comma:
     case TokenKind::Semicolon:
     case TokenKind::FatArrow:
+    case TokenKind::CloseGroup:
     case TokenKind::End:
         return true;
     case TokenKind::LeftBrace:
@@ -245,6 +246,14 @@ Expression *Parser::binary(uint32_t least)
     Expression *left = nullptr;
     if (!at(TokenKind::DotDot) && !at(TokenKind::DotDotEqual))
         left = unary();
+    left = operators(left, least);
+    depth--;
+    return left;
+}
+
+/* what goes on with left, by operators that bind as tightly as least */
+Expression *Parser::operators(Expression *left, uint32_t least)
+{
     for (;;) {
         Location where = current.at;
         if ((at(TokenKind::DotDot) || at(TokenKind::DotDotEqual)) &&
@@ -290,7 +299,6 @@ Expression *Parser::binary(uint32_t least)
             next->precedence == precedence::Compare)
             fail("parentheses around a comparison");
     }
-    depth--;
     return left;
 }
 
@@ -571,7 +579,9 @@ Expression *Parser::try_block()
 Expression *Parser::path_expression()
 {
     if (scope->edition > 2015 && at_word("try") &&
-        ahead(1).kind == TokenKind::LeftBrace)
+        (ahead(1).kind == TokenKind::LeftBrace ||
+         (ahead(1).kind == TokenKind::OpenGroup &&
+          ahead(1).fragment == Fragment::Block)))
         return try_block();
     if (at_word("become")) {
         /* (a call whose frame takes the place of this one's) */
@@ -787,8 +797,10 @@ Expression *Parser::match_expression(Expression *of)
         matching = matching || given.is_left_out;
         Arm arm;
         arm.pattern = pattern();
-        if (take(TokenKind::If))
-            arm.guard = condition();
+        if (take(TokenKind::If)) {
+            arm.guard = expression();
+            arm.guard->ends_temporaries = true;
+        }
         expect(TokenKind::FatArrow);
         bool is_complete = false;
         arm.body = statement_expression(is_complete);
@@ -855,6 +867,12 @@ Expression *Parser::closure()
     is_coroutine_next = has_yield = false;
     e->is_move = take(TokenKind::Move);
     OwnedArray<Parameter> parameters;
+    /* (`move(a)` is one to a macro only) */
+    if (e->is_move && matching && at(TokenKind::LeftParenthesis)) {
+        skip_tree();
+        depth--;
+        return e;
+    }
     if (!take(TokenKind::OrOr)) {
         expect(TokenKind::Or);
         while (!at(TokenKind::Or) && !at(TokenKind::End)) {
@@ -950,11 +968,10 @@ Expression *Parser::primary()
     case TokenKind::Unsafe:
         return block_expression();
     case TokenKind::Const: {
-        /* (core's: one that a constant may call) */
+        /* (one that a constant may call) */
         const TokenKind after = ahead(1).kind;
-        if (scope->in_core &&
-            (after == TokenKind::Move || after == TokenKind::Or ||
-             after == TokenKind::OrOr)) {
+        if (after == TokenKind::Move || after == TokenKind::Or ||
+            after == TokenKind::OrOr) {
             advance();
             return closure();
         }
@@ -1139,6 +1156,15 @@ void Parser::statement(OwnedArray<Statement> &out, Expression *&tail)
             out.resize(before);
         return;
     }
+    if (given.macro.macro && !given.is_left_out && !matching) {
+        Stream outside;
+        if (!enter_attribute(given, given.macro, outside))
+            return;
+        while (!at(TokenKind::End))
+            statement(out, tail);
+        leave(outside);
+        return;
+    }
     if (at_item()) {
         if (!scope->number)
             scope->number = ++unit.blocks_numbered;
@@ -1151,6 +1177,15 @@ void Parser::statement(OwnedArray<Statement> &out, Expression *&tail)
             out.append(s);
         if (given.is_left_out)
             last_is_tail(out, tail);
+        for (const AttributeMacro &by : given.derived_by) {
+            Stream outside;
+            if (given.is_left_out || matching ||
+                !enter_attribute(given, by, outside))
+                return;
+            while (!at(TokenKind::End))
+                statement(out, tail);
+            leave(outside);
+        }
         return;
     }
     bool was_matching = matching;
@@ -1215,7 +1250,9 @@ Expression *Parser::statement_expression(bool &is_complete)
         if (at(TokenKind::Dot) || at(TokenKind::Question))
             made = postfix(made);
         is_complete = is_block_like(*made);
-        return made;
+        if (is_complete)
+            return made;
+        return operators(made, precedence::Assign);
     }
     return expression();
 }

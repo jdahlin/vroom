@@ -264,6 +264,13 @@ Type *Checker::check_if(Expression *e, Type *expected, bool demanded)
 Type *Checker::check_match(Expression *e, Type *expected, bool demanded)
 {
     Type *matched = check(e->left, nullptr);
+    /* (`match return { 1 => a }`: a value of any type) */
+    if (!e->arms.empty() &&
+        TypeTable::known(e->left->type)->is(Type::Kind::Never) &&
+        e->left->adjustment == Adjustment::None && !is_place(e->left)) {
+        matched = types.unknown();
+        adjust(e->left, Adjustment::Diverges, matched);
+    }
     bool before = ended, ends = true;
     Join j;
     j.is_demanded = demanded;

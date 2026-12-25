@@ -17,6 +17,16 @@
 namespace rust
 {
 
+/* #[name(arguments)] or #[derive(name)] of a macro */
+struct AttributeMacro {
+    const MacroRules *macro = nullptr;
+    MacroRule::Use use = MacroRule::Use::Attribute;
+    Location at;
+    List<Token> arguments;
+    /* the attribute's tokens, which it is not given */
+    uint32_t from = 0, to = 0;
+};
+
 struct Attributes {
     bool is_default = false;   /* #[default] */
     bool is_intrinsic = false; /* #[rustc_intrinsic]: core's */
@@ -68,6 +78,12 @@ struct Attributes {
     /* allow(overflowing_literals) */
     bool allows_overflow = false;
     uint32_t immediate_bits = 8;
+    /* the macro of the first attribute that is one, and those that #[derive]
+       names (parse-attribute-macros.cpp) */
+    AttributeMacro macro;
+    List<AttributeMacro> derived_by;
+    /* what they are given: the tokens from the item's first attribute on */
+    uint32_t begins = 0;
     /* #[target_feature] is there */
     bool names_features = false;
     Location features_at;
@@ -199,6 +215,8 @@ class Parser
     void derive_list(Attributes &given);
     void inner_attributes(Attributes &given);
     bool configuration();
+    bool is_version_since(std::string_view wanted) const;
+    bool target_configuration();
     void skip_attribute_arguments();
     void item(const Attributes &given);
     void known_item(const Attributes &given);
@@ -216,6 +234,13 @@ class Parser
     void find_macro_crates();
     Function *function(bool in_block);
     void make_intrinsic(Function &f);
+    std::string_view attribute_text();
+    struct ExternalItems {
+        Convention convention;
+        bool intrinsics = false, instructions = false;
+    };
+    void external_items(const ExternalItems &of);
+    bool at_named_parameter() const;
     void function_parameters(Function *f);
     void self_parameter(OwnedArray<Parameter> &out);
     void structure(Visibility visible, const Attributes &given, bool is_union);
@@ -252,6 +277,9 @@ class Parser
                    OwnedArray<Predicate> &predicates);
     void associated_bounds(PathSegment &s);
     void constant_bound();
+    bool goes_on_with_bounds();
+    bool restricts_impls() const;
+    void make_async(Path &p);
     void bounds(List<Path *> &out, bool &may_be_unsized);
     void where_clause(Generics &of);
     void higher_ranked();
@@ -286,6 +314,7 @@ class Parser
     /* no `Name { }`: a condition's, a scrutinee's */
     Expression *expression_before_block();
     Expression *binary(uint32_t least);
+    Expression *operators(Expression *left, uint32_t least);
     Expression *unary();
     Expression *postfix(Expression *e);
     Expression *primary();
@@ -347,6 +376,7 @@ class Parser
     void skip_tree();
     void macro_definition(const Attributes &given);
     MacroRule macro_rule(bool has_arrow);
+    void rule_side(MacroNodes &out);
     void item_macro(Visibility visible);
     void macro_expression_of_variables(MacroNodes &out,
                                        const MacroNode &dollar);
@@ -364,9 +394,19 @@ class Parser
     Stream here() const;
     void go_back(const Stream &to);
     bool expand(const MacroRules &called, const Path &name, Stream &outside);
+    bool expand_rules(const MacroRules &m, MacroRule::Use use, uint32_t end,
+                      Location call, OwnedArray<Token> &made);
+
+    /* ---- macros as attributes (parse-attribute-macros.cpp) ---- */
+    const MacroRules *attribute_macro(MacroRule::Use use);
+    bool item_attribute(Attributes &given);
+    bool enter_attribute(const Attributes &given, const AttributeMacro &by,
+                         Stream &outside);
+    void attributed_item();
     void leave(const Stream &outside);
     const MacroRules *called_macro(const Path &name);
     bool is_selection(const Path &name) const;
+    bool traces(const Path &name) const;
     bool is_inclusion(const Path &name) const;
     bool included_file(uint32_t &file, bool is_raw);
     bool enter_file(const Path &name, Stream &outside);
@@ -426,6 +466,8 @@ class Parser
        there is */
     void defined_by(const Attributes &given, Function *f, Constant *c);
     Function *impl_of = nullptr;
+    bool is_async_bound = false;
+    bool is_of_trait = false; /* the function that is read */
     OwnedArray<TypeSyntax *> *opaques = nullptr;
     /* what stands before the `fn` that is next */
     Coroutine coroutine_next = Coroutine::None;
@@ -436,6 +478,7 @@ class Parser
     bool at_coroutine_block() const;
     bool at_word_token(uint32_t n, const char *word) const;
     Expression *coroutine_expression();
+    Expression *coroutine_closure(Expression *e);
     Expression *yield_expression();
     Expression *for_await(Expression *loop, const Token &label);
     void contract_clause(bool ensures);

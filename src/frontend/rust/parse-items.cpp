@@ -214,8 +214,8 @@ static Intrinsic intrinsic_named(const Unit &unit, Name name)
 
 /* what is said of code that this compiler does the same without */
 static constexpr auto hints = std::to_array<const char *>(
-    {"inline", "cold", "crate_name", "crate_type", "allow", "warn", "deny",
-     "forbid", "expect", "must_use", "doc", "rustfmt", "clippy", "deprecated",
+    {"inline", "cold", "crate_name", "allow", "warn", "deny", "forbid",
+     "expect", "must_use", "doc", "rustfmt", "clippy", "deprecated",
      "non_exhaustive", "should_panic", "ignore", "automatically_derived",
      "no_std", "feature",
      /* (a library that is not a part of C's is named by -l) */
@@ -238,6 +238,16 @@ static constexpr auto own_hints =
                                  "rustc_const_unstable",
                                  "rustc_dummy",
                                  "rustc_error",
+                                 "rustc_no_implicit_bounds",
+                                 "rustc_coinductive",
+                                 "rustc_do_not_const_check",
+                                 "rustc_default_body_unstable",
+                                 "rustc_diagnostic_item",
+                                 "prelude_import",
+                                 "pattern_complexity_limit",
+                                 "sanitize",
+                                 "pin_v2",
+                                 "cfg_eval",
                                  "rustc_macro_transparency",
                                  "rustc_insignificant_dtor",
                                  "rustc_on_unimplemented",
@@ -335,7 +345,20 @@ void Parser::skip_library_path()
 void Parser::derive_list(Attributes &given)
 {
     expect(TokenKind::LeftParenthesis);
-    while (at(TokenKind::Identifier) || at(TokenKind::PathSeparator)) {
+    while (at(TokenKind::Identifier) || at(TokenKind::PathSeparator) ||
+           at(TokenKind::Crate) || at(TokenKind::SelfValue) ||
+           at(TokenKind::Super)) {
+        if (const MacroRules *m = attribute_macro(MacroRule::Use::Derive)) {
+            OwnedArray<AttributeMacro> named;
+            for (const AttributeMacro &before : given.derived_by)
+                named.append(before);
+            named.append(
+                {.macro = m, .use = MacroRule::Use::Derive, .at = current.at});
+            given.derived_by = unit.pool.list(named);
+            if (!take(TokenKind::Comma))
+                break;
+            continue;
+        }
         skip_library_path();
         const DeriveRow *found = nullptr;
         for (const DeriveRow &row : derives)
@@ -488,9 +511,27 @@ List<uint8_t> Parser::test_text(const char *name)
     return text;
 }
 
+/* the "text" of name = "text", which a macro may have written */
+std::string_view Parser::attribute_text()
+{
+    if (at(TokenKind::String)) {
+        const std::string_view text = Unit::string_of(current);
+        advance();
+        return text;
+    }
+    const Expression *made = expression();
+    if (!failed && made->kind != Expression::Kind::String)
+        fail("a string");
+    return {
+        static_cast<const char *>(static_cast<const void *>(made->text.items)),
+        made->text.count};
+}
+
 /* one attribute, without its #[ ] */
 void Parser::attribute(Attributes &given)
 {
+    if (unit.has_attribute_macros && item_attribute(given))
+        return;
     /* #[unsafe(no_mangle)] */
     bool wrapped = take(TokenKind::Unsafe);
     if (wrapped)
@@ -498,7 +539,7 @@ void Parser::attribute(Attributes &given)
     Location where = current.at;
     skip_library_path();
     Name name = identifier();
-    if (unit.is_named(name, "derive") ||
+    if (unit.is_named(name, "derive") || unit.is_named(name, "derive_const") ||
         (scope->in_core && unit.is_named(name, "derive_const"))) {
         derive_list(given);
     } else if (scope->in_core &&
@@ -532,12 +573,11 @@ void Parser::attribute(Attributes &given)
     } else if (unit.is_named(name, "link_name") ||
                unit.is_named(name, "export_name")) {
         expect(TokenKind::Equal);
-        std::string_view symbol = Unit::string_of(current);
+        std::string_view symbol = attribute_text();
         /* (LLVM's mark of a name that gets no underscore) */
         if (symbol.starts_with('\1'))
             symbol.remove_prefix(1);
         given.link_name = unit.intern(symbol);
-        expect(TokenKind::String);
     } else if (unit.is_named(name, "linkage")) {
         linkage(given);
     } else if (unit.is_named(name, "link_section")) {
@@ -586,6 +626,12 @@ void Parser::attribute(Attributes &given)
             skip_tree();
         }
         expect(TokenKind::RightParenthesis);
+    } else if (unit.is_named(name, "crate_type")) {
+        expect(TokenKind::Equal);
+        /* (any kind of library is one) */
+        if (scope == unit.root && Unit::string_of(current) != "bin")
+            unit.is_library = true;
+        expect(TokenKind::String);
     } else if (unit.is_named(name, "no_main")) {
         unit.no_main = unit.no_main || scope == unit.root;
     } else if (unit.is_named(name, "macro_export")) {
@@ -708,11 +754,22 @@ Attributes Parser::attributes()
 {
     Attributes given;
     clauses = {};
+    given.begins = position;
     while (at(TokenKind::Hash)) {
+        const uint32_t from = position;
         advance();
         expect(TokenKind::LeftBracket);
         attribute(given);
         expect(TokenKind::RightBracket);
+        if (given.macro.macro && !given.macro.to) {
+            given.macro.from = from;
+            given.macro.to = position;
+        }
+        for (AttributeMacro &by : given.derived_by)
+            if (!by.to) {
+                by.from = from;
+                by.to = position;
+            }
     }
     refuse_unknown(given);
     given.is_test = given.is_test && !given.is_left_out;
@@ -874,6 +931,49 @@ static bool library_has(const Unit &unit, const Module &scope, Name name,
                              unit.is_named(name, "libc_union"));
 }
 
+/* whether the Rust that is read is that or a later one: "1.50" */
+bool Parser::is_version_since(std::string_view wanted) const
+{
+    constexpr uint32_t ten = 10, minor = 97, older_minor = 49;
+    std::array<uint32_t, 3> own{1, older_minor, 0}, given{};
+    if (unit.has_newer_library || !unit.standard)
+        own[1] = minor;
+    size_t part = 0;
+    for (const char c : wanted)
+        if (c == '.' && part + 1 < given.size())
+            part++;
+        else if (c >= '0' && c <= '9')
+            given[part] = given[part] * ten + static_cast<uint32_t>(c - '0');
+    return own >= given;
+}
+
+/* target(os = "linux", env = "gnu"), behind its parenthesis: all of them,
+   each a target_... */
+bool Parser::target_configuration()
+{
+    bool all_hold = true;
+    while (at(TokenKind::Identifier) && !failed) {
+        OwnedArray<char> name;
+        for (const char c : std::string_view("target_"))
+            name.append(c);
+        for (const char c : std::string_view(
+                 unit.text_of(current.name),
+                 static_cast<size_t>(unit.length_of(current.name))))
+            name.append(c);
+        advance();
+        expect(TokenKind::Equal);
+        const List<char> kept = unit.pool.list(name);
+        all_hold = target_has(unit, unit.intern(kept.items, kept.count),
+                              Unit::string_of(current), scope->in_core) &&
+                   all_hold;
+        expect(TokenKind::String);
+        if (!take(TokenKind::Comma))
+            break;
+    }
+    expect(TokenKind::RightParenthesis);
+    return all_hold;
+}
+
 /* reference.cfg.predicate */
 bool Parser::configuration()
 {
@@ -929,13 +1029,21 @@ bool Parser::configuration()
             return library_has(unit, *scope, name, {});
         return is_given(*scope->root(), name, {}, false);
     }
+    advance();
+    if (unit.is_named(name, "version")) {
+        const bool holds = is_version_since(Unit::string_of(current));
+        expect(TokenKind::String);
+        expect(TokenKind::RightParenthesis);
+        return holds;
+    }
+    if (unit.is_named(name, "target"))
+        return target_configuration();
     depth++;
     if (is_too_deep()) {
         unsupported("a condition nested this deep");
         depth--;
         return false;
     }
-    advance();
     bool all_hold = true, one_holds = false;
     while (!at(TokenKind::RightParenthesis) && !at(TokenKind::End)) {
         bool holds = configuration();
@@ -1029,6 +1137,8 @@ Module *Parser::ancestor()
         Module *inner = scope->nearest();
         while (inner && (inner->parent != m || inner->name != name))
             inner = inner->parent;
+        if (!inner && matching)
+            continue;
         if (!inner) {
             unit.error(where, "E0742",
                        "visibilities can only be restricted to ancestor "
@@ -1053,7 +1163,11 @@ Visibility Parser::visibility()
          (!is_simple || ahead(2).kind != TokenKind::RightParenthesis)))
         return {};
     advance();
-    take(TokenKind::In);
+    if (take(TokenKind::In) && matching) {
+        path(true);
+        expect(TokenKind::RightParenthesis);
+        return {};
+    }
     Visibility v{.in = ancestor()};
     expect(TokenKind::RightParenthesis);
     return v;
@@ -1079,7 +1193,8 @@ void Parser::captured_generics()
 {
     advance();
     expect(TokenKind::Less);
-    while (!at(TokenKind::Greater) && !at(TokenKind::End)) {
+    while (!at(TokenKind::Greater) && !at(TokenKind::ShiftRight) &&
+           !at(TokenKind::End)) {
         if (!take(TokenKind::Lifetime) && !take(TokenKind::SelfType))
             identifier();
         if (!take(TokenKind::Comma))
@@ -1100,6 +1215,33 @@ void Parser::constant_bound()
         return;
     }
     take(TokenKind::Const);
+    /* `async Fn()`: AsyncFn() */
+    if (take(TokenKind::Async))
+        is_async_bound = true;
+}
+
+/* Fn, FnMut or FnOnce as the trait of async closures */
+void Parser::make_async(Path &p)
+{
+    PathSegment &last = p.segments[p.segments.count - 1];
+    OwnedArray<char> name;
+    for (const char c : std::string_view("Async"))
+        name.append(c);
+    for (const char c :
+         std::string_view(unit.text_of(last.name),
+                          static_cast<size_t>(unit.length_of(last.name))))
+        name.append(c);
+    const List<char> kept = unit.pool.list(name);
+    last.name = unit.intern(kept.items, kept.count);
+}
+
+/* past the + between two bounds: `A += ()` has one too */
+bool Parser::goes_on_with_bounds()
+{
+    if (!at(TokenKind::PlusEqual))
+        return take(TokenKind::Plus);
+    split(TokenKind::Equal);
+    return true;
 }
 
 /* A + B + 'a, after the colon */
@@ -1108,34 +1250,52 @@ void Parser::bounds(List<Path *> &out, bool &may_be_unsized)
     OwnedArray<Path *> found;
     for (Path *p : out)
         found.append(p);
-    do {
-        if (take(TokenKind::Lifetime))
+    bool goes_on = true;
+    while (goes_on) {
+        if (take(TokenKind::Lifetime)) {
+            if (!goes_on_with_bounds())
+                break;
             continue;
+        }
         if (take(TokenKind::Question)) { /* ?Sized */
             path(false);
             may_be_unsized = true;
+            if (!goes_on_with_bounds())
+                break;
             continue;
         }
         if (at(TokenKind::LeftBrace) || at(TokenKind::Comma) ||
-            at(TokenKind::Equal) || at(TokenKind::Greater))
+            at(TokenKind::Equal) || at(TokenKind::Greater) ||
+            at(TokenKind::Semicolon))
             break;
         if (at(TokenKind::Use)) {
             captured_generics();
+            if (!goes_on_with_bounds())
+                break;
             continue;
         }
         bool is_wrapped = take(TokenKind::LeftParenthesis);
         higher_ranked();
         constant_bound();
+        /* (negative_bounds: what must not be there is not looked for) */
+        const bool is_negative = take(TokenKind::Not);
         Path *bound = path(false);
+        if (is_negative)
+            bound = nullptr;
+        if (is_async_bound && bound && !failed)
+            make_async(*bound);
+        is_async_bound = false;
         /* (what need not have a size known now, or none ever) */
-        if (!failed && (unit.is_named(bound->last().name, "PointeeSized") ||
-                        unit.is_named(bound->last().name, "MetaSized")))
+        if (!failed && bound &&
+            (unit.is_named(bound->last().name, "PointeeSized") ||
+             unit.is_named(bound->last().name, "MetaSized")))
             may_be_unsized = true;
-        else
+        else if (bound)
             found.append(bound);
         if (is_wrapped)
             expect(TokenKind::RightParenthesis);
-    } while (take(TokenKind::Plus));
+        goes_on = goes_on_with_bounds();
+    }
     out = unit.pool.list(found);
 }
 
@@ -1242,7 +1402,10 @@ void Parser::where_clause(Generics &of)
             p.type = type();
             expect(TokenKind::Colon);
             bounds_of(p.type, p.bounds, unused, predicates);
-            predicates.append(p);
+            /* (what a function of T's gives is known where it is called) */
+            if (p.type->kind != TypeSyntax::Kind::Path ||
+                !p.type->path->last().names_result)
+                predicates.append(p);
         }
         if (!take(TokenKind::Comma))
             break;
@@ -1285,6 +1448,21 @@ void Parser::self_parameter(OwnedArray<Parameter> &out)
     out.append(p);
 }
 
+/* reference.items.traits.params.edition2018: until then a trait's functions
+   may leave out the names */
+bool Parser::at_named_parameter() const
+{
+    if (unit.edition_at(current.at, *scope) >= 2018)
+        return true;
+    uint32_t n = 0;
+    while (ahead(n).kind == TokenKind::And ||
+           ahead(n).kind == TokenKind::AndAnd)
+        n++;
+    if (ahead(n).kind == TokenKind::Mut)
+        n++;
+    return ahead(n + 1).kind == TokenKind::Colon || opens(ahead(n).kind);
+}
+
 void Parser::function_parameters(Function *f)
 {
     OwnedArray<Parameter> parameters;
@@ -1310,8 +1488,13 @@ void Parser::function_parameters(Function *f)
         }
         const bool is_left_out = attributes().is_left_out;
         Parameter p;
-        p.pattern = pattern();
-        expect(TokenKind::Colon);
+        if (is_of_trait && !at_named_parameter()) {
+            p.pattern = unit.pool.make<Pattern>();
+            p.pattern->at = current.at;
+        } else {
+            p.pattern = pattern();
+            expect(TokenKind::Colon);
+        }
         p.type = type();
         if (!is_left_out)
             parameters.append(p);
@@ -1424,7 +1607,8 @@ void Parser::value_of(Constant *c)
 {
     const uint32_t from = position;
     bool calls = false;
-    while (!at(TokenKind::Semicolon) && !at(TokenKind::End)) {
+    while (!at(TokenKind::Semicolon) && !at(TokenKind::End) &&
+           (!c->is_block || position == from)) {
         const uint32_t before = position;
         skip_tree();
         for (uint32_t i = before; i + 1 < position; i++)
@@ -1504,20 +1688,25 @@ void Parser::make_intrinsic(Function &f)
 /* extern "C" { fn f(...); static X: T; } */
 void Parser::external_block()
 {
-    bool intrinsics = false, instructions = false;
-    Convention convention{.is_c = true};
+    ExternalItems of{.convention = {.is_c = true}};
     if (at(TokenKind::String)) {
         const std::string_view name = unit.string_of(current);
-        intrinsics =
+        of.intrinsics =
             scope->in_core && (name == "intrinsic" || name == "rust-intrinsic");
         /* (by their names, X86Operation) */
-        instructions = scope->in_core && name == "x86";
-        if (intrinsics || instructions)
+        of.instructions = scope->in_core && name == "x86";
+        if (of.intrinsics || of.instructions)
             advance();
         else
-            convention = calling_convention();
+            of.convention = calling_convention();
     }
     expect(TokenKind::LeftBrace);
+    external_items(of);
+    expect(TokenKind::RightBrace);
+}
+
+void Parser::external_items(const ExternalItems &of)
+{
     while (!at(TokenKind::RightBrace) && !at(TokenKind::End)) {
         const Attributes given = attributes();
         refuse_test(given);
@@ -1529,6 +1718,14 @@ void Parser::external_block()
             unit.error(given.features_at, nullptr,
                        "the `target_feature` attribute cannot be used on "
                        "foreign items");
+        if (at_macro_call()) {
+            ItemMacro call;
+            if (enter_item_macro(call)) {
+                external_items(of);
+                leave_item_macro(call);
+            }
+            continue;
+        }
         Visibility visible = visibility();
         /* (an extern type is only pointed to) */
         if (take(TokenKind::Type)) {
@@ -1564,20 +1761,19 @@ void Parser::external_block()
         if (f->body)
             unit.error(f->at, nullptr,
                        "a function in an `extern` block has no body");
-        if (instructions) {
+        if (of.instructions) {
             f->intrinsic = Intrinsic::Instruction;
-        } else if (intrinsics) {
+        } else if (of.intrinsics) {
             make_intrinsic(*f);
         } else {
-            f->is_c = convention.is_c;
-            f->is_unwinding = convention.is_unwinding;
+            f->is_c = of.convention.is_c;
+            f->is_unwinding = of.convention.is_unwinding;
             f->link_name = given.symbol_of(f->name);
             if (!f->link_name)
                 f->link_name = f->name;
         }
         unit.functions.append(f);
     }
-    expect(TokenKind::RightBrace);
 }
 
 /* ---- structs, enums ---- */
@@ -1814,6 +2010,9 @@ void Parser::use_tree(Visibility visible, bool is_global,
     Import made;
     made.at = current.at;
     bool is_done = false;
+    /* {::a, ::b} */
+    if (prefix.empty() && take(TokenKind::PathSeparator))
+        is_global = true;
     while (!is_done) {
         if (take(TokenKind::LeftBrace)) {
             while (!at(TokenKind::RightBrace) && !at(TokenKind::End)) {
@@ -2156,7 +2355,7 @@ void Parser::module(Visibility visible, const Attributes &given)
     while (own.is_left_out && !at(TokenKind::RightBrace) && !at(TokenKind::End))
         skip_tree();
     while (!at(TokenKind::RightBrace) && !at(TokenKind::End))
-        item(attributes());
+        attributed_item();
     expect(TokenKind::RightBrace);
     scope = m->parent;
     if (!given.keeps_macros)
@@ -2216,7 +2415,7 @@ void Parser::trait(Visibility visible, const Attributes &given)
         t->generics.predicates = unit.pool.list(predicates);
     }
     const bool is_alias = take(TokenKind::Equal);
-    if (is_alias) {
+    if (is_alias && !at(TokenKind::Where) && !at(TokenKind::Semicolon)) {
         OwnedArray<Predicate> predicates;
         for (const Predicate &p : t->generics.predicates)
             predicates.append(p);
@@ -2236,6 +2435,9 @@ void Parser::trait(Visibility visible, const Attributes &given)
             path->segments.count != 1 ||
             !unit.is_named(path->segments[0].name, "Self")) {
             others.append(p);
+            /* (an alias stands for its bounds, whatever they are on) */
+            if (is_alias)
+                others[others.size() - 1].is_implied = true;
             continue;
         }
         for (Path *super : p.bounds)
@@ -2250,6 +2452,8 @@ void Parser::trait(Visibility visible, const Attributes &given)
         return;
     }
     expect(TokenKind::LeftBrace);
+    Attributes inner;
+    inner_attributes(inner);
     Members members;
     trait_members(t, members);
     expect(TokenKind::RightBrace);
@@ -2324,8 +2528,14 @@ void Parser::trait_members(Trait *t, Members &out)
             continue;
         }
         Function qualified;
+        const bool is_final = at_word("final");
+        if (is_final)
+            advance();
         function_qualifiers(&qualified);
+        is_of_trait = true;
         Function *f = function(true);
+        is_of_trait = false;
+        f->is_final = is_final;
         f->is_unsafe = qualified.is_unsafe;
         f->is_constant = qualified.is_constant || are_constant;
         f->is_c = qualified.is_c;
@@ -2519,10 +2729,12 @@ bool Parser::at_item() const
                (at_word_token(1, "gen") && ahead(2).kind == TokenKind::Fn);
     case TokenKind::Unsafe:
         return after == TokenKind::Fn || after == TokenKind::Impl ||
-               after == TokenKind::Trait || after == TokenKind::Extern;
+               after == TokenKind::Trait || after == TokenKind::Extern ||
+               at_word_token(1, "auto");
     default:
         return at_union() || (at_word("gen") && after == TokenKind::Fn) ||
-               (at_word("macro_rules") && after == TokenKind::Not) ||
+               (at_word("macro_rules") && after == TokenKind::Not &&
+                ahead(2).kind == TokenKind::Identifier) ||
                ((at_word("macro") || at_word("auto") || at_word("default")) &&
                 (after == TokenKind::Identifier || after == TokenKind::Trait ||
                  after == TokenKind::Impl || after == TokenKind::Unsafe));
@@ -2585,6 +2797,16 @@ void Parser::item(const Attributes &given)
     end_item(start);
 }
 
+/* at `impl(`: whether that is before a trait, and not `impl (A, B) { }` */
+bool Parser::restricts_impls() const
+{
+    const TokenKind behind = tokens[closing(position + 1) + 1].kind;
+    return behind == TokenKind::Trait || behind == TokenKind::Unsafe ||
+           behind == TokenKind::Const || at_word_token(1, "auto") ||
+           (behind == TokenKind::Identifier &&
+            unit.is_named(tokens[closing(position + 1) + 1].name, "auto"));
+}
+
 void Parser::known_item(const Attributes &given)
 {
     if (at_word("macro_rules") && ahead(1).kind == TokenKind::Not) {
@@ -2596,13 +2818,28 @@ void Parser::known_item(const Attributes &given)
         if (is_for_later() || !enter_item_macro(call))
             return;
         while (!at(TokenKind::End))
-            item(attributes());
+            attributed_item();
         leave_item_macro(call);
         return;
     }
     const Location starts = current.at;
     Visibility visible = visibility();
     const TokenKind after = ahead(1).kind;
+    if (at(TokenKind::Const) && after == TokenKind::LeftBrace) {
+        /* const { }: `const _: () = { };` (const_block_items) */
+        auto *c = unit.pool.make<Constant>();
+        advance();
+        c->module = scope;
+        c->at = current.at;
+        c->is_block = true;
+        c->annotation = unit.pool.make<TypeSyntax>();
+        c->annotation->kind = TypeSyntax::Kind::Tuple;
+        c->annotation->at = current.at;
+        value_of(c);
+        c->name = unit.intern("_");
+        unit.constants.append(c);
+        return;
+    }
     const bool is_constant =
         at(TokenKind::Const) &&
         (after == TokenKind::Fn || after == TokenKind::Unsafe ||
@@ -2617,6 +2854,12 @@ void Parser::known_item(const Attributes &given)
          (after == TokenKind::Identifier && ahead(2).kind == TokenKind::Trait));
     if (are_constant)
         advance();
+    /* impl(crate) trait A: where it may be implemented (impl_restriction) */
+    if (at(TokenKind::Impl) && after == TokenKind::LeftParenthesis &&
+        restricts_impls()) {
+        advance();
+        skip_tree();
+    }
     if (at_word("macro")) {
         item_macro(visible);
         return;
@@ -2753,17 +2996,68 @@ void Parser::known_item(const Attributes &given)
     fail("an item");
 }
 
-static List<Token> tokens_of(Unit &unit, uint32_t source)
+static bool may_begin_bound(const Token &t)
+{
+    switch (t.kind) {
+    case TokenKind::Identifier:
+    case TokenKind::Lifetime:
+    case TokenKind::For:
+    case TokenKind::Question:
+    case TokenKind::LeftParenthesis:
+    case TokenKind::Crate:
+    case TokenKind::SelfValue:
+    case TokenKind::SelfType:
+    case TokenKind::Super:
+    case TokenKind::Dollar:
+    case TokenKind::LeftBracket: /* [const] A */
+    case TokenKind::Const:
+        return true;
+    default:
+        return false;
+    }
+}
+
+/* whether what follows t is a name */
+static bool names(const Token &t)
+{
+    switch (t.kind) {
+    case TokenKind::Fn:
+    case TokenKind::Struct:
+    case TokenKind::Enum:
+    case TokenKind::Mod:
+    case TokenKind::Trait:
+    case TokenKind::Type:
+    case TokenKind::Let:
+    case TokenKind::Dot:
+    case TokenKind::PathSeparator:
+        return true;
+    default:
+        return false;
+    }
+}
+
+List<Token> tokens_of(Unit &unit, uint32_t source, uint32_t edition)
 {
     OwnedArray<Token> made;
     tokenize(unit, unit.sources[source], made);
+    /* reference.keywords.strict.edition2018 */
+    if (edition < 2018)
+        for (Token &t : made)
+            if (t.kind == TokenKind::Async || t.kind == TokenKind::Await)
+                t.kind = TokenKind::Identifier;
+    /* reference.keywords.weak.dyn.edition2018: a word but before a bound */
+    for (uint32_t i = 0; edition < 2018 && i + 1 < made.size(); i++)
+        if (made[i].kind == TokenKind::Dyn &&
+            (!may_begin_bound(made[i + 1]) || (i && names(made[i - 1]))))
+            made[i].kind = TokenKind::Identifier;
     return unit.pool.list(made);
 }
 
 Parser::Parser(Unit &crate_unit, OwnedArray<UnreadBody> &function_bodies,
                uint32_t source_number, Module *into, const Parser *includer)
     : unit(crate_unit), bodies(function_bodies), source(source_number),
-      scope(into), outer(includer), tokens(tokens_of(crate_unit, source_number))
+      scope(into), outer(includer),
+      tokens(tokens_of(crate_unit, source_number, into->edition))
 {
     current = tokens[0];
     allows_overflow = into->root()->allows_overflow;
@@ -2793,7 +3087,7 @@ void Parser::file()
     if (!scope->parent && !scope->in_core)
         find_macro_crates();
     while (!at(TokenKind::End))
-        item(attributes());
+        attributed_item();
 }
 
 void Parser::function_body(Block &into, const Function *function,
@@ -2831,7 +3125,7 @@ void Parser::constant_value(Constant &of)
     }
     if (of.function)
         of.function->body->tail = of.value;
-    if (!at(TokenKind::Semicolon))
+    if (!of.is_block && !at(TokenKind::Semicolon))
         expect(TokenKind::Semicolon);
 }
 

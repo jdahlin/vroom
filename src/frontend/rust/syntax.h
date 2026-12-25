@@ -148,6 +148,7 @@ enum class TokenKind : uint8_t {
     Dollar,
     Question,
     At,
+    Tilde,
     Not,
     Equal,
     EqualEqual,
@@ -226,6 +227,9 @@ enum class Fragment : uint8_t;
 struct Token {
     TokenKind kind = TokenKind::End;
     Fragment fragment{}; /* a group's */
+    /* of the #[doc = "..."] that a comment is to a macro, at the comment */
+    bool is_comment = false;
+    bool is_raw = false; /* r#name */
     Location at;
     uint32_t length = 0;
     Name name;      /* an identifier's or lifetime's */
@@ -381,6 +385,7 @@ struct PathSegment {
     Name name;
     Location at;
     bool has_arguments = false;
+    bool names_result = false; /* T::f(..): what it gives */
     List<TypeSyntax *> arguments;
     List<TypeBinding> bindings;
 };
@@ -834,6 +839,7 @@ struct Function {
     bool is_c = false;          /* extern "C" */
     bool is_unwinding = false;  /* extern "C-unwind" */
     bool is_variadic = false;
+    bool is_final = false;     /* a trait's, which no impl has its own of */
     bool is_internal = false;  /* of the library: known by its name alone */
     bool never_panics = false; /* #[rustc_nounwind]: a panic ends the process */
     /* a panic goes from it to its caller */
@@ -952,6 +958,7 @@ enum class Evaluation : uint8_t { Done, NotConstant, Overflow };
 struct Constant {
     Name name;
     Location at;
+    bool is_block = false; /* const { } among items */
     bool is_static = false, is_mutable = false, is_external = false;
     /* an external one whose value is the address of what has its name */
     bool is_weak = false;

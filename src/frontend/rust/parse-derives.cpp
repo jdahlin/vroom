@@ -202,7 +202,7 @@ void Parser::written_items(const OwnedArray<uint8_t> &text, Location at)
     go_to(0);
     expansions++;
     while (!this->at(TokenKind::End))
-        item(attributes());
+        attributed_item();
     leave(outside);
 }
 

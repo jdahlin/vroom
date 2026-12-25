@@ -797,7 +797,9 @@ bool Program::match_impl(Impl &i, const TraitRef &wanted,
                          List<Type *> &arguments)
 {
     /* an impl of bounds on itself would be asked without end */
-    constexpr uint32_t deepest = 100, most = 1u << 16;
+    constexpr uint32_t usual = 100, deepest_ever = 400, most = 1u << 16;
+    const uint32_t deepest =
+        std::clamp(unit.root->recursion_limit, usual, deepest_ever);
     if (depth > deepest)
         matches_cut++;
     if (depth > deepest || has_overflowed || i.names_missing ||

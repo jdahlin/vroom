@@ -718,7 +718,7 @@ void Collector::report(Import &i)
     if (imports_macro(unit, i))
         return;
     /* (one that no module here defines) */
-    for (const char *name : {"offset_of", "requires", "ensures"})
+    for (const char *name : {"offset_of", "requires", "ensures", "iter"})
         if (unit.is_named(path.last().name, name) &&
             may_be_built_in(unit, path))
             return;

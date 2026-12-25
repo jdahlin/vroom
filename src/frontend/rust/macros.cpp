@@ -19,6 +19,7 @@ static constexpr auto fragment_rows = std::to_array<FragmentRow>({
     {.name = "block", .fragment = Fragment::Block},
     {.name = "expr", .fragment = Fragment::Expression},
     {.name = "expr_2021", .fragment = Fragment::Expression},
+    {.name = "guard", .fragment = Fragment::Guard},
     {.name = "ident", .fragment = Fragment::Identifier},
     {.name = "item", .fragment = Fragment::Item},
     {.name = "lifetime", .fragment = Fragment::Lifetime},
@@ -127,6 +128,39 @@ static bool has_space_between(const Token &a, const Token &b)
            a.kind != TokenKind::LeftBracket;
 }
 
+/* one of the #[doc = r"..."] that a comment is */
+static void append_comment_token(const Unit &unit, const Token &t,
+                                 OwnedArray<uint8_t> &out)
+{
+    std::string_view text = "doc";
+    if (t.kind != TokenKind::Identifier && t.kind != TokenKind::String)
+        text = token_spelling(t.kind);
+    if (t.kind != TokenKind::String) {
+        for (const char c : text)
+            out.append(static_cast<uint8_t>(c));
+        return;
+    }
+    text = Unit::string_of(t);
+    uint32_t hashes = 0;
+    for (size_t i = 0; i < text.size(); i++) {
+        if (text[i] != '"')
+            continue;
+        uint32_t behind = 1;
+        while (i + behind < text.size() && text[i + behind] == '#')
+            behind++;
+        hashes = std::max(hashes, behind);
+    }
+    out.append('r');
+    for (uint32_t i = 0; i < hashes; i++)
+        out.append('#');
+    out.append('"');
+    for (const char c : text)
+        out.append(static_cast<uint8_t>(c));
+    out.append('"');
+    for (uint32_t i = 0; i < hashes; i++)
+        out.append('#');
+}
+
 void append_text(const Unit &unit, const Token *tokens, uint32_t count,
                  OwnedArray<uint8_t> &out)
 {
@@ -141,10 +175,16 @@ void append_text(const Unit &unit, const Token *tokens, uint32_t count,
         bool ends_fragment =
             i && tokens[i - 1].kind == TokenKind::CloseGroup &&
             (t.kind == TokenKind::Comma || t.kind == TokenKind::Semicolon);
+        if (t.is_comment && before && before->is_comment)
+            is_joined =
+                t.kind != TokenKind::Equal && before->kind != TokenKind::Equal;
         if (!is_joined && !ends_fragment && has_space_between(*before, t))
             out.append(' ');
-        for (char c : unit.text_at(t))
-            out.append(static_cast<uint8_t>(c));
+        if (t.is_comment)
+            append_comment_token(unit, t, out);
+        else
+            for (char c : unit.text_at(t))
+                out.append(static_cast<uint8_t>(c));
         before = &t;
     }
 }
@@ -180,6 +220,8 @@ class Transcriber
     void append(const Token &t);
     void number(const MacroNode &n, uint32_t value);
     void join(const MacroNode &n, List<Match> values);
+    void enter_round(const MacroNode &n, uint32_t number, List<Match> values,
+                     List<Match> &inside);
     uint32_t context(uint32_t outside);
     Location written(Location at);
     List<Match> no_values();
@@ -192,8 +234,11 @@ class Transcriber
     /* the match's events in their order, and the next */
     OwnedArray<const MatchEvent *> events;
     uint32_t next = 0;
-    /* of the innermost repetition */
-    uint32_t round = 0, rounds = 0;
+    /* the repetitions around what is written, the innermost last */
+    struct Rounds {
+        uint32_t number = 0, count = 0;
+    };
+    OwnedArray<Rounds> around;
     /* this call's expansions: by the one that wrote the macro's token */
     OwnedArray<uint32_t> contexts;
     bool failed = false;
@@ -275,7 +320,49 @@ void Transcriber::append(const Token &t)
 static bool names_variable(const MacroNode &n)
 {
     return n.kind == MacroNode::Kind::Variable ||
-           n.kind == MacroNode::Kind::Ignored;
+           n.kind == MacroNode::Kind::Ignored ||
+           n.kind == MacroNode::Kind::TimesCount;
+}
+
+/* how many repetitions a variable's matches are in */
+static uint32_t depth_of(const Match &m)
+{
+    if (!m.repeats)
+        return 0;
+    uint32_t deepest = 0;
+    for (const Match &each : m.each)
+        deepest = std::max(deepest, depth_of(each));
+    return deepest + 1;
+}
+
+/* the matches that are `level` repetitions in */
+static uint32_t matches_at(const Match &m, uint32_t level)
+{
+    if (!level)
+        return 1;
+    uint32_t count = 0;
+    for (const Match &each : m.each)
+        count += matches_at(each, level - 1);
+    return count;
+}
+
+static uint32_t times_of(const Match &m, uint32_t from_innermost)
+{
+    const uint32_t depth = depth_of(m);
+    if (from_innermost >= depth)
+        return 0;
+    return matches_at(m, depth - from_innermost);
+}
+
+/* `inside` of a repetition's round: the variables n names there */
+void Transcriber::enter_round(const MacroNode &n, uint32_t number,
+                              List<Match> values, List<Match> &inside)
+{
+    if (names_variable(n) && values[n.variable].repeats)
+        inside[n.variable] = values[n.variable].each[number];
+    for (const MacroNode &part : n.parts)
+        if (n.kind == MacroNode::Kind::Joined)
+            enter_round(part, number, values, inside);
 }
 
 void Transcriber::repeat(const MacroNode &start, uint32_t from,
@@ -283,22 +370,28 @@ void Transcriber::repeat(const MacroNode &start, uint32_t from,
 {
     const MacroNode *first = nullptr;
     uint32_t times = 0;
-    for (uint32_t i = from + 1; i < start.other && !failed; i++) {
-        const MacroNode &n = rule.body[i];
-        if (!names_variable(n) || !values[n.variable].repeats)
+    OwnedArray<const MacroNode *> named;
+    for (uint32_t i = from + 1; i < start.other; i++) {
+        named.append(&rule.body[i]);
+        if (rule.body[i].kind == MacroNode::Kind::Joined)
+            for (const MacroNode &part : rule.body[i].parts)
+                named.append(&part);
+    }
+    for (const MacroNode *n : named) {
+        if (failed || !names_variable(*n) || !values[n->variable].repeats)
             continue;
-        uint32_t count = values[n.variable].each.count;
+        uint32_t count = values[n->variable].each.count;
         if (first && count != times) {
-            unit.error(written(n.at), nullptr,
+            unit.error(written(n->at), nullptr,
                        "meta-variable `%.*s` repeats %u times, but `%.*s` "
                        "repeats %u times",
                        unit.length_of(first->token.name),
                        unit.text_of(first->token.name), times,
-                       unit.length_of(n.token.name), unit.text_of(n.token.name),
-                       count);
+                       unit.length_of(n->token.name),
+                       unit.text_of(n->token.name), count);
             failed = true;
         }
-        first = &n;
+        first = n;
         times = count;
     }
     if (!first && !failed) {
@@ -307,24 +400,21 @@ void Transcriber::repeat(const MacroNode &start, uint32_t from,
                    "variables matched as repeating at this depth");
         failed = true;
     }
-    const uint32_t outer_round = round, outer_rounds = rounds;
-    rounds = times;
-    for (round = 0; round < times && !failed; round++) {
+    const uint32_t depth = around.size();
+    around.append({.count = times});
+    for (uint32_t round = 0; round < times && !failed; round++) {
+        around[depth].number = round;
         if (round && start.has_separator) {
             Token separator = start.token;
             separator.at = written(separator.at);
             append(separator);
         }
         List<Match> inside = unit.pool.list(values.items, values.count);
-        for (uint32_t i = from + 1; i < start.other; i++) {
-            const MacroNode &n = rule.body[i];
-            if (names_variable(n) && values[n.variable].repeats)
-                inside[n.variable] = values[n.variable].each[round];
-        }
+        for (uint32_t i = from + 1; i < start.other; i++)
+            enter_round(rule.body[i], round, values, inside);
         write(from + 1, start.other, inside);
     }
-    round = outer_round;
-    rounds = outer_rounds;
+    around.resize(depth);
 }
 
 /* a usize */
@@ -338,7 +428,7 @@ void Transcriber::number(const MacroNode &n, uint32_t value)
     append(t);
 }
 
-/* ${concat(a, $b)} */
+/* ${concat(a, $b, "c")} */
 void Transcriber::join(const MacroNode &n, List<Match> values)
 {
     OwnedArray<char> joined;
@@ -346,14 +436,25 @@ void Transcriber::join(const MacroNode &n, List<Match> values)
         List<Token> tokens = unit.pool.list(&part.token, 1);
         if (part.kind == MacroNode::Kind::Variable)
             tokens = values[part.variable].tokens;
-        for (const Token &t : tokens)
-            if (t.name)
-                for (int i = 0; i < unit.length_of(t.name); i++)
-                    joined.append(unit.text_of(t.name)[i]);
+        for (const Token &t : tokens) {
+            if (t.kind == TokenKind::OpenGroup ||
+                t.kind == TokenKind::CloseGroup)
+                continue;
+            std::string_view text = unit.text_at(t);
+            if (t.kind == TokenKind::String)
+                text = Unit::string_of(t);
+            else if (const Name word = word_of(unit, t))
+                text = {unit.text_of(word),
+                        static_cast<size_t>(unit.length_of(word))};
+            for (const char c : text)
+                joined.append(c);
+        }
     }
     Token t = n.token;
     t.kind = TokenKind::Identifier;
-    t.name = unit.intern(joined.data(), joined.size());
+    /* (a name is not copied) */
+    const List<char> kept = unit.pool.list(joined);
+    t.name = unit.intern(kept.items, kept.count);
     t.at = written(n.at);
     append(t);
 }
@@ -371,12 +472,22 @@ void Transcriber::write(uint32_t from, uint32_t to, List<Match> values)
             append(t);
         } else if (n.kind == MacroNode::Kind::Ignored) {
             continue;
-        } else if (n.kind == MacroNode::Kind::RoundNumber) {
-            number(n, round);
-        } else if (n.kind == MacroNode::Kind::RoundCount) {
-            number(n, rounds);
+        } else if (n.kind == MacroNode::Kind::RoundNumber ||
+                   n.kind == MacroNode::Kind::RoundCount) {
+            if (n.level >= around.size()) {
+                unit.error(written(n.at), nullptr,
+                           "this is in no more than %u repetitions",
+                           around.size());
+                failed = true;
+                return;
+            }
+            const Rounds &of = around[around.size() - 1 - n.level];
+            uint32_t value = of.count;
+            if (n.kind == MacroNode::Kind::RoundNumber)
+                value = of.number;
+            number(n, value);
         } else if (n.kind == MacroNode::Kind::TimesCount) {
-            number(n, values[n.variable].each.count);
+            number(n, times_of(values[n.variable], n.level));
         } else if (n.kind == MacroNode::Kind::Joined) {
             join(n, values);
         } else if (values[n.variable].repeats) {
@@ -498,6 +609,8 @@ const MacroRules *MacroSearch::imported_by(const Import &i, Name name,
         of = module_of(i, segments);
     else if (segments > 1)
         of = module_of(i, segments - 1);
+    else if (i.path->last().name != i.name)
+        of = i.in; /* use a as b; */
     if (!of || (i.all && of == i.in))
         return nullptr;
     if (!i.all)
@@ -588,9 +701,13 @@ const Module *MacroSearch::module(const Path &path, uint32_t segments)
     }
     for (; m && next < segments; next++) {
         const Name name = path.segments[next].name;
-        if (!unit.is_named(name, "super"))
+        const Module *outer = m;
+        if (!unit.is_named(name, "super")) {
             m = submodule(m, name);
-        else if (m->parent)
+            /* ($crate::core: what an `extern crate` would name) */
+            if (!m && outer == outer->root() && !outer->in_core)
+                m = crate_named(outer, name);
+        } else if (m->parent)
             m = m->parent->nearest();
         else
             m = nullptr;
@@ -615,6 +732,8 @@ const MacroRules *find_macro(const Unit &unit, const Path &path,
     const Name name = path.last().name;
     if (path.segments.count > 1 || path.is_global) {
         const Module *m = search.module(path, path.segments.count - 1);
+        if (path.segments.count == 1 && path.scope->edition == 2015)
+            m = path.scope->root();
         if (!m)
             return nullptr;
         if (m->root() != path.scope->root() && !m->in_core)

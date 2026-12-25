@@ -74,6 +74,10 @@ macro_rules! __panic_2015 {
     ($($arg:tt)+) => ($crate::__library::__panic($crate::format_args!($($arg)+), $crate::__library::__location()))
 }
 #[macro_export]
+macro_rules! __unreachable_2015 {
+    ($message:literal $(,)?) => ($crate::__library::__panic_text(concat!("internal error: entered unreachable code: ", $message), $crate::__library::__location()))
+}
+#[macro_export]
 macro_rules! unreachable {
     () => ($crate::__library::__panic_text("internal error: entered unreachable code", $crate::__library::__location()));
     ($($arg:tt)+) => ($crate::panic!("internal error: entered unreachable code: {}", $crate::format_args!($($arg)+)))
@@ -155,7 +159,7 @@ macro_rules! r#try {
 }
 #[macro_export]
 macro_rules! matches {
-    ($e:expr, $p:pat $(if $guard:expr)? $(,)?) => (match $e { $p $(if $guard)? => true, _ => false })
+    ($e:expr, $(|)? $($p:pat_param)|+ $(if $guard:expr)? $(,)?) => (match $e { $($p)|+ $(if $guard)? => true, _ => false })
 }
 )rust";
 

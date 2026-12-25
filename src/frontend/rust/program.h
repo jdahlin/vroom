@@ -21,6 +21,8 @@ struct Environment {
     Generics outer, inner;
     List<Type *> arguments;
     Type *self = nullptr;
+    /* ... or the type that has these generics, in its own bounds */
+    Adt *adt = nullptr;
     /* what declares Self::Name, in a trait or an impl of one */
     TraitRef trait;
     /* what private fields and methods may be named from */
@@ -441,6 +443,7 @@ class Program
                        AssociatedConstant &out);
     /* the unsized last field of the struct t, or null */
     Type *converted(const TypeSyntax &syntax, const Environment &in);
+    Type *bare_object(const TypeSyntax &syntax, const Environment &in);
     Type *converted_object(const TypeSyntax &syntax, const Environment &in);
     void require_dispatched(const Trait &of, Location at);
     Type *bound_by_super(const TraitRef &from, const ObjectType &which);

@@ -23,6 +23,7 @@ namespace rust
 enum class Fragment : uint8_t {
     Block,
     Expression,
+    Guard, /* if a && let b = c */
     Identifier,
     Item,
     Lifetime,
@@ -58,6 +59,7 @@ struct MacroNode {
     TokenKind operation = TokenKind::Star;
     bool has_separator = false;
     bool may_be_empty = false; /* a Repeat's round, of no token */
+    bool is_older = false;     /* a variable of an edition before 2024 */
     /* the token, the variable's name, the separator */
     Token token;
     Location at;
@@ -65,11 +67,18 @@ struct MacroNode {
     uint32_t variable = 0, variables = 0;
     /* a Repeat's RepeatEnd, and back */
     uint32_t other = 0;
+    /* ${index(1)}, ${len(1)}: of the repetition that many further out;
+       ${count($a, 1)}: not of the innermost.  0 too if there is none */
+    uint32_t level = 0;
     /* tokens and variables */
     List<MacroNode> parts;
 };
 
 struct MacroRule {
+    /* `(...) =>`, `attr(...) (...) =>`, whose matcher begins with the first
+       parentheses, or `derive() (...) =>` */
+    enum class Use : uint8_t { Call, Attribute, Derive };
+    Use use = Use::Call;
     List<MacroNode> matcher, body;
     uint32_t variables = 0;
 };
@@ -111,6 +120,9 @@ bool opens(TokenKind kind);
 bool closes(TokenKind kind);
 /* the crate of the macro that $crate is written in */
 Module *crate_of(const Unit &unit, Location at);
+
+/* parse-items.cpp: a source's tokens, by the keywords of the edition */
+List<Token> tokens_of(Unit &unit, uint32_t source, uint32_t edition);
 /* an identifier's or keyword's name, or none */
 Name word_of(Unit &unit, const Token &token);
 /* whether a matcher's token is the call's */

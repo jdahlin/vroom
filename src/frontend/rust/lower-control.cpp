@@ -25,8 +25,6 @@ void FunctionLowering::lower_let(const Statement &s, bool is_extended)
         !s.pattern->binds_reference) {
         Value slot = local_slot(s.pattern->local);
         store(t, slot, evaluate(s.value, slot));
-        if (ends)
-            end_scope(first);
     } else {
         /* a place's value is looked at where it is: `let ref x = y`; what
            the pattern takes it copies */
@@ -58,16 +56,18 @@ void FunctionLowering::lower_let(const Statement &s, bool is_extended)
             match_all(s.pattern, t, at.address);
             take(s.pattern, t, at.address, at.owned);
         }
-        if (ends)
-            end_scope(first);
     }
-    /* (those that live longer are the block's now) */
-    for (size_t i = first; i < scheduled.size() && ends; i++)
-        scheduled[i].is_extended = false;
+    /* (before the temporaries go, whose destructors may panic) */
     const size_t bound = scheduled.size();
     own_bindings(s.pattern);
-    for (size_t i = bound; i < scheduled.size() && !ends; i++)
+    for (size_t i = bound; i < scheduled.size(); i++)
         scheduled[i].is_extended = true;
+    if (!ends)
+        return;
+    end_scope(first);
+    /* (those that live longer are the block's now) */
+    for (size_t i = first; i < scheduled.size(); i++)
+        scheduled[i].is_extended = false;
 }
 
 Value FunctionLowering::evaluate_block(const Block *block, Value into)
