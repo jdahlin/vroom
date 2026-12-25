@@ -14,7 +14,7 @@ class PrebuiltFunctions;
 #include "common/asan.h"
 #include "common/intern.h"
 #include "common/vector.h"
-#include "frontend/c/keywords.h"
+#include "frontend/lex/keywords.h"
 
 /* ---------------- per-TU state ---------------- */
 

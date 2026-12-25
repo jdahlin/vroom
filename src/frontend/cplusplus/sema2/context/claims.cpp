@@ -73,6 +73,12 @@ bool write_unqualified(Type type, common::Buffer *out)
     FundamentalType which = type.fundamental_type();
     if (which == FundamentalType::None)
         return false;
+    if (is_bit_int(which)) {
+        if (bit_int_is_unsigned(which))
+            print(out, "unsigned ");
+        print(out, "_BitInt(", bit_int_width(which), ")");
+        return true;
+    }
     print(out, fundamental_type_name(which));
     return true;
 }

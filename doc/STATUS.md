@@ -70,6 +70,12 @@ What the first analysis did and this one does not is in
 contracts, reflection, and all C++ code for macOS and Windows (only
 `-fsyntax-only` works there).
 
+**Sizes.**  A translation unit's object data, its assembly text and the C front end's heap are
+each limited to 2 GB, and a function to the limits of [SPEC-vir.md](SPEC-vir.md), section 18;
+beyond, the compile ends with an error.  An interpreter loop of 20,000 cases and 500 live
+variables at `-O2` uses 60% of the nearest one (extra words); from 512 live variables across a
+branch it is the register allocator that refuses the function.
+
 ## Optimization
 
 `-O0` to `-O3` all go through VIR; [OPTIMIZATION.md](OPTIMIZATION.md) lists what runs at
@@ -114,7 +120,7 @@ confirmed.  First the ones that give a wrong result without a message:
 2. An object with 65,280 sections or more is wrong (R24-46).
 3. C++: a template can see private members that only its user may name (R24-108), and
    `#pragma STDC FENV_ACCESS ON` is ignored (R24-101).
-4. C++ has no code for Windows and macOS (R24-167); `v++` refuses it.
+4. C++ has no code for Windows (R24-167) and no exceptions on macOS (R24-173); `v++` refuses both.
 
 Then valid programs that are refused, slow paths, and dead code.
 

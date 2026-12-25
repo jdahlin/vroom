@@ -9,6 +9,7 @@
 #include "../class/access.h"
 #include "../declaration/declarations.h"
 #include "../initialization/initialization.h"
+#include "../template/template-arguments.h"
 #include "../template/templates.h"
 #include "../basic/usual-deallocation.h"
 #include "expressions.h"
@@ -81,7 +82,9 @@ Analysed<Optional<Type>> ExpressionRules::destroyed_by_class(Class c,
                 member = t;
     if (!member)
         return named;
-    auto type = DeclarationRules(context).template_id_type(id, *member);
+    DeclarationRules declarations(context);
+    auto type =
+        TemplateArgumentRules(declarations).template_id_type(id, *member);
     if (!type)
         return type.failure();
     return Optional<Type>(*type);
@@ -112,8 +115,9 @@ ExpressionRules::destroyed_by_template(Type destroyed, SyntaxElement name,
             return Optional<Type>(destroyed.unqualified());
         }
         if (!visible->first()->as_template() && in_class) {
-            auto type = DeclarationRules(context).template_id_type(
-                SimpleTemplateId(name), *of);
+            DeclarationRules declarations(context);
+            auto type = TemplateArgumentRules(declarations)
+                            .template_id_type(SimpleTemplateId(name), *of);
             if (!type)
                 return type.failure();
             return Optional<Type>(*type);
@@ -146,8 +150,9 @@ ExpressionRules::destroyed_later(syntax::DestructorName name)
         return visible.failure();
     if (!visible->empty())
         return Optional<Type>();
-    auto named = DeclarationRules(context).written_member_name(
-        Type::placeholder(), written);
+    DeclarationRules declarations(context);
+    auto named = TemplateArgumentRules(declarations)
+                     .written_member_name(Type::placeholder(), written);
     if (!named)
         return named.failure();
     return Optional<Type>(*named);
@@ -374,9 +379,10 @@ Analysed<Type> ExpressionRules::second_type_name(syntax::DestructorName name,
         if (!found)
             return found.failure();
         if (auto declared = found->first()) {
+            DeclarationRules declarations(context);
             if (auto of = declared->as_template(); of && template_id)
-                return DeclarationRules(context).template_id_type(
-                    SimpleTemplateId(name.type), *of);
+                return TemplateArgumentRules(declarations)
+                    .template_id_type(SimpleTemplateId(name.type), *of);
             if (auto alias = declared->as_type_alias(); alias && !template_id)
                 return *alias;
             if (auto e = declared->as_enumeration(); e && !template_id)

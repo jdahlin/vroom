@@ -8,7 +8,9 @@
 #include "common/hash.h"
 #include "source-location.h"
 #include "../basic/dependent-base-lookup.h"
+#include "../template/template-arguments.h"
 #include "../template/templates.h"
+#include "../class/conversion-functions.h"
 #include "../class/special-members.h"
 #include "../../context/specializations.h"
 #include "../basic/allocation-functions.h"
@@ -31,6 +33,8 @@
 #include "../overload/overload-resolution.h"
 #include "../overload/user-conversion.h"
 #include "../class/member-lookup.h"
+#include "../declaration/functions.h"
+#include "../declaration/using-declaration.h"
 
 namespace cplusplus::sema2
 {
@@ -406,7 +410,7 @@ bool ExpressionRules::waits_for_instantiation(
             /* (a block's declaration of a function of this type) */
             decides =
                 decides || (!of && f->scope().kind() == ScopeKind::Namespace &&
-                            DeclarationRules::has_dependent_type(*f));
+                            FunctionRules::has_dependent_type(*f));
             ranking.add(*f, arguments.size());
         } else if (d.as_base_using()) {
             /* ([namespace.udecl]/20: what a dependent base has of it) */
@@ -585,7 +589,8 @@ Analysed<Expression> ExpressionRules::implicit_conversion_call(
     const ScratchFrame<SyntaxElement> &written_arguments)
 {
     Location at = context.location(conversion);
-    auto to = DeclarationRules(context).conversion_type(conversion);
+    DeclarationRules declarations(context);
+    auto to = ConversionFunctionRules(declarations).conversion_type(conversion);
     if (!to)
         return to.failure();
     auto pointer = this_expression(at);
@@ -612,7 +617,7 @@ Analysed<Expression> ExpressionRules::implicit_conversion_call(
             qualified_by = Type::of_class(*naming);
     }
     Type named =
-        DeclarationRules(context).converting_qualifier(qualified_by, name, *to);
+        UsingRules(context).converting_qualifier(qualified_by, name, *to);
     /* [temp.dep.expr]/3: of a dependent type, chosen at instantiation */
     Optional<MemberLookup> member;
     if (!to->is_dependent() &&
@@ -728,8 +733,11 @@ Analysed<Expression> ExpressionRules::template_id_call(
     }
     Optional<Type> unfound;
     if (!first || !taken || (!dependent && refused)) {
-        auto written_name = DeclarationRules(context).written_member_name(
-            Type::placeholder(), syntax::unqualified_name(template_id));
+        DeclarationRules declarations(context);
+        auto written_name =
+            TemplateArgumentRules(declarations)
+                .written_member_name(Type::placeholder(),
+                                     syntax::unqualified_name(template_id));
         if (!written_name)
             return written_name.failure();
         dependent =
@@ -832,8 +840,11 @@ Analysed<Expression> ExpressionRules::member_call(const WrittenCall &call,
     if (member.naming)
         qualifier = Type::of_class(*member.naming);
     if (member.specified && context.scope().is_templated()) {
-        auto written_name = DeclarationRules(context).written_member_name(
-            qualifier, syntax::unqualified_name(*member.specified));
+        DeclarationRules declarations(context);
+        auto written_name =
+            TemplateArgumentRules(declarations)
+                .written_member_name(
+                    qualifier, syntax::unqualified_name(*member.specified));
         if (!written_name)
             return written_name.failure();
         named = *written_name;
@@ -1369,8 +1380,10 @@ bool ExpressionRules::misfits_at_instantiation(
     {
         Diagnostics::Trap trap(context);
         ScratchFrame<TemplateArgument> its(context.scratch);
-        Checked checked = DeclarationRules(context).template_arguments(
-            t, items, written, &its, true);
+        DeclarationRules declarations(context);
+        Checked checked =
+            TemplateArgumentRules(declarations)
+                .template_arguments(t, items, written, &its, true);
         if (checked || checked.failure().why == Failure::Unsupported)
             return false;
         trap.answered();
@@ -1422,14 +1435,16 @@ Checked ExpressionRules::explicit_arguments(
             ScratchFrame<TemplateArgument> its(context.scratch);
             DeclarationRules rules(context);
             if (overloads == 1 && !others) {
-                if (Checked checked = rules.template_arguments(
-                        *t, items, *specified, &its, true);
+                if (Checked checked =
+                        TemplateArgumentRules(rules).template_arguments(
+                            *t, items, *specified, &its, true);
                     !checked)
                     return checked.failure();
             } else {
                 Diagnostics::Trap trap(context);
                 Checked checked =
-                    rules.template_arguments(*t, items, *specified, &its, true);
+                    TemplateArgumentRules(rules).template_arguments(
+                        *t, items, *specified, &its, true);
                 if (!checked && checked.failure().why == Failure::Unsupported)
                     return checked.failure();
                 if (!checked) {
@@ -1474,8 +1489,10 @@ Analysed<Optional<Function>> ExpressionRules::argument_dependent_template(
             return Optional<Function>();
         ScratchFrame<TemplateArgument> read(context.scratch);
         Diagnostics::Trap trap(context);
-        if (Checked checked = DeclarationRules(context).template_arguments(
-                t, items, template_id, &read, true);
+        DeclarationRules declarations(context);
+        if (Checked checked =
+                TemplateArgumentRules(declarations)
+                    .template_arguments(t, items, template_id, &read, true);
             !checked) {
             if (checked.failure().why == Failure::Unsupported)
                 return checked.failure();
@@ -1492,7 +1509,9 @@ ExpressionRules::written_arguments_of(SyntaxElement list,
                                       Optional<Template> takes,
                                       OwnedArray<TemplateArgument> &kept)
 {
-    auto read = DeclarationRules(context).dependent_arguments(list, takes);
+    DeclarationRules declarations(context);
+    auto read =
+        TemplateArgumentRules(declarations).dependent_arguments(list, takes);
     if (!read)
         return read.failure();
     /* (copied: the specialization made of them appends to their table) */

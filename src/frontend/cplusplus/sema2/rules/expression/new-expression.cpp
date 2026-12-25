@@ -20,6 +20,8 @@
 #include "../../context/exception-specification.h"
 #include "expressions.h"
 #include "lambda-escape.h"
+#include "../declaration/placeholder-deduction.h"
+#include "../declaration/variables.h"
 
 namespace cplusplus::sema2
 {
@@ -155,7 +157,8 @@ Analysed<Type> DeclarationRules::new_deduced_type(SyntaxElement at,
                                                   Type declared,
                                                   Expression initial)
 {
-    auto deduced = deduced_type(at, declared, initial);
+    auto deduced =
+        PlaceholderRules(context).deduced_type(at, declared, initial);
     if (!deduced)
         return deduced.failure();
     return deduced->completed;
@@ -736,7 +739,7 @@ ExpressionRules::new_initializer(const NewParts &parts,
                 return bound.failure();
             whole = context.array_of(whole, *bound);
         }
-        if (Checked checked = DeclarationRules::const_initialized(
+        if (Checked checked = VariableRules::const_initialized(
                 context, place, whole, ConstexprKind::None);
             !checked)
             return checked.failure();

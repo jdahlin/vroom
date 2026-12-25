@@ -4,6 +4,7 @@
  * (virbuild_debug_locals_place); the frame's rewrite of the records fixes the register they are
  * offsets from.  debug-unit.cpp writes them.
  */
+#include "common/literal.h"
 #include "codegen-internal.h"
 #include "codegen/gen.h"
 #include <algorithm>

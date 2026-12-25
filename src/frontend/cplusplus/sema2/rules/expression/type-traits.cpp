@@ -24,6 +24,7 @@
 #include "../declaration/declarations.h"
 #include "../initialization/initialization.h"
 #include "../../context/restore.h"
+#include "../declaration/structured-binding.h"
 
 namespace cplusplus::sema2
 {
@@ -499,7 +500,7 @@ Analysed<Expression> ExpressionRules::trait_value(Location at,
             TypeTraitExpression(at, result, vector->lanes(), which, types);
     }
     if (which == TypeTraitKind::StructuredBindingSize) {
-        auto size = DeclarationRules(context).binding_size(at, types[0]);
+        auto size = StructuredBindingRules(context).binding_size(at, types[0]);
         if (!size)
             return size.failure();
         if (!*size)

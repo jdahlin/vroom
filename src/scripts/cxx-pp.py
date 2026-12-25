@@ -180,7 +180,7 @@ def lex_diagnostics(used_only=False):
     used = set()
     for path in glob.glob(os.path.join(FRONTEND, '**', '*.cpp'), recursive=True):
         used.update(re.findall(r'DiagnosticId::(\w+)', open(path).read()))
-    inc = open(os.path.join(FRONTEND, 'intro', 'diagnostic-messages.inc')).read()
+    inc = open(os.path.join(FRONTEND, '../../include/frontend/cplusplus/diagnostic-messages.inc')).read()
     out = []
     for m in re.finditer(r'^DIAGNOSTIC\((\w+), "\w+", (\w+), \w+, "[^"]*", "((?:[^"\\]|\\.)*)"\)$', inc, re.M):
         if m.group(2) == 'Note' or (used_only and m.group(1) not in used):

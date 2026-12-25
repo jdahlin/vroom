@@ -3,6 +3,7 @@
  */
 #include "../../context/restore.h"
 #include "expressions.h"
+#include "../template/template-arguments.h"
 #include "../template/templates.h"
 #include "../../context/expression-nodes.h"
 #include "../declaration/declarations.h"
@@ -71,8 +72,9 @@ Analysed<Expression> ExpressionRules::size_or_alignment(UnaryOperation written)
                 ParenthesizedOrThis(expression_written).parenthesized())
             in_parentheses = inner.expression();
     if (in_parentheses) {
-        auto named =
-            DeclarationRules(context).member_type_named(in_parentheses);
+        DeclarationRules declarations(context);
+        auto named = TemplateArgumentRules(declarations)
+                         .member_type_named(in_parentheses);
         if (!named)
             return named.failure();
         operand = *named;
@@ -166,7 +168,7 @@ uint32_t ExpressionRules::declared_alignment(Expression e, uint32_t natural)
             return natural;
         auto of = member.scope().owner()->as_class();
         ObjectLayout layout = ClassLayout::member_layout_of(
-            *of, member, {.size = 0, .alignment = natural});
+            context, *of, member, {.size = 0, .alignment = natural});
         return layout.alignment;
     }
     return natural;

@@ -24,12 +24,6 @@ namespace cplusplus::sema2
 
 /* (of the targets, Windows x64 is the same code generator as x86-64
    Linux's) */
-bool BackEnd::linux_target() const
-{
-    int target = cc::ast_builder_options(&unit)->target;
-    return target == pp::PpLinuxX8664 || target == pp::PpLinuxAarch64;
-}
-
 vir::Target BackEnd::target() const
 {
     switch (cc::ast_builder_options(&unit)->target) {
@@ -100,7 +94,26 @@ bool BackEnd::windows() const
 bool BackEnd::thread_runtime() const
 {
     int target = cc::ast_builder_options(&unit)->target;
-    return target != pp::PpWin64 && target != pp::PpDarwin;
+    return target != pp::PpWin64;
+}
+
+bool BackEnd::hides_thread_objects() const
+{
+    return cc::ast_builder_options(&unit)->target == pp::PpDarwin;
+}
+
+const char *BackEnd::thread_exit_function() const
+{
+    if (hides_thread_objects())
+        return "_tlv_atexit";
+    return "__cxa_thread_atexit";
+}
+
+void BackEnd::thread_wrapper(Symbol function)
+{
+    if (hides_thread_objects())
+        cc::ast_builder_symbol_preserve(&unit, function.reference(),
+                                        AstPreserveThread);
 }
 
 /* a defined symbol's storage and flags: global, or local to the object */
@@ -252,6 +265,24 @@ Symbol BackEnd::declared_function(const char *name, size_t length)
         cc::AstSymbolFlagGlobal | cc::AstSymbolFlagUsed, 0);
     cc::ast_builder_toplevel(&unit, s);
     return Symbol(s);
+}
+
+Symbol BackEnd::library_function(std::string_view name)
+{
+    /* [impl.clang]: macOS has exp10 by its reserved name alone */
+    if (target() == vir::Target::A64Darwin) {
+        if (name == "exp10")
+            name = "__exp10";
+        else if (name == "exp10f")
+            name = "__exp10f";
+    }
+    return declared_function(name.data(), name.size());
+}
+
+void BackEnd::assembler_name(Symbol symbol, std::string_view name)
+{
+    cc::ast_builder_symbol_assembler_name(&unit, symbol.reference(),
+                                          name.data(), name.size());
 }
 
 Symbol BackEnd::weak_function(const char *name, size_t length)

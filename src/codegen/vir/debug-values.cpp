@@ -35,9 +35,11 @@ VPRIV void debug_local_declared(CodegenContext *e, uint32_t local)
         return;
     VirbuildContext *context = e->vir_builder;
 
-    context->debug_memory_records.push_back(context->f.debug_value_count);
+    const uint32_t record = context->f.debug_value_count;
+    if (!vir::debug_value_add(&context->f, e->debug_locals[local].symbol, 0))
+        return;
+    context->debug_memory_records.push_back(record);
     context->debug_memory_records.push_back(local);
-    vir::debug_value_add(&context->f, e->debug_locals[local].symbol, 0);
 }
 
 VPRIV void debug_local_constant(CodegenContext *e, uint32_t s, int64_t value,
@@ -62,13 +64,13 @@ VPRIV void debug_local_constant(CodegenContext *e, uint32_t s, int64_t value,
         type = vir::Type::I32;
         bits = static_cast<uint32_t>(bits);
     }
-    vir::debug_value_add(f, e->debug_locals[before].symbol, 0);
-    if (!vir::is_failed())
-        f->debug_values[f->debug_value_count - 1].constant =
-            vir::Insn{.op = vir::Op::Iconst,
-                      .type = type,
-                      .b = static_cast<uint32_t>(bits),
-                      .c = static_cast<uint32_t>(bits >> 32)};
+    vir::DebugValue *record =
+        vir::debug_value_add(f, e->debug_locals[before].symbol, 0);
+    if (record)
+        record->constant = vir::Insn{.op = vir::Op::Iconst,
+                                     .type = type,
+                                     .b = static_cast<uint32_t>(bits),
+                                     .c = static_cast<uint32_t>(bits >> 32)};
 }
 
 /* the named locals left in frame slots: a `mem` record at the entry (their scope's blocks say
@@ -95,7 +97,7 @@ VPRIV void debug_locals_in_memory(CodegenContext *e)
             dropped++;
             continue;
         }
-        if (l.is_indirect)
+        if (l.is_indirect || f->debug_values_dropped)
             continue; /* (none: the slot holds its address) */
         if (l.slot_limit && l.slot_limit < limit)
             limit = l.slot_limit;

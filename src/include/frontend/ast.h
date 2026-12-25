@@ -77,6 +77,9 @@ enum {
     AstPreserveNothing,
     AstPreserveMost,
     AstPreserveAll,
+    /* [impl.clang] cxx_fast_tlscc on Apple's arm64: x1-x8, x10-x14 and
+       d0-d31, of a thread_local variable's wrapper */
+    AstPreserveThread,
 };
 using AstPreserve = uint8_t; /* an AST_PRESERVE_* (C has no enum base) */
 

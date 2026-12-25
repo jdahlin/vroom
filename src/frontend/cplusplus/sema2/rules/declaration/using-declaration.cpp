@@ -18,6 +18,7 @@
 #include "../basic/qualified-lookup.h"
 #include "../template/templates.h"
 #include "../../syntax/syntax.h"
+#include "using-declaration.h"
 
 namespace cplusplus::sema2
 {
@@ -31,7 +32,7 @@ void using_attribute_extension(Context &context, SyntaxElement written)
                                   "to appear here");
 }
 
-Checked DeclarationRules::using_declaration(UsingDeclaration written)
+Checked UsingRules::using_declaration(UsingDeclaration written)
 {
     using_attribute_extension(context,
                               syntax::using_leading_attributes(written));
@@ -72,9 +73,8 @@ Checked DeclarationRules::using_declaration(UsingDeclaration written)
     return result;
 }
 
-Analysed<bool>
-DeclarationRules::using_if_exists(const syntax::ListedUsing &listed,
-                                  const AttributeEffects &leading)
+Analysed<bool> UsingRules::using_if_exists(const syntax::ListedUsing &listed,
+                                           const AttributeEffects &leading)
 {
     for (uint32_t i = 0; i < listed.attribute_count; i++)
         using_attribute_extension(context, listed.attributes[i]);
@@ -92,8 +92,8 @@ DeclarationRules::using_if_exists(const syntax::ListedUsing &listed,
     return effects.if_exists;
 }
 
-Checked DeclarationRules::using_declarator(UsingDeclarator written,
-                                           bool typename_, bool if_exists)
+Checked UsingRules::using_declarator(UsingDeclarator written, bool typename_,
+                                     bool if_exists)
 {
     SyntaxElement id = written.identifier();
     if (!id)
@@ -185,7 +185,9 @@ Checked DeclarationRules::using_declarator(UsingDeclarator written,
             context.note(target.where(), "target of using declaration");
             return failed;
         }
-        if (Checked exported = exported_target(id, target); !exported)
+        if (Checked exported =
+                DeclarationRules(context).exported_target(id, target);
+            !exported)
             return exported.failure();
         if (auto introduced = introduce(context.location(id), target);
             !introduced)
@@ -196,8 +198,8 @@ Checked DeclarationRules::using_declarator(UsingDeclarator written,
 
 /* a using_if_exists using-declarator that names nothing still declares its
    name, beside no other declaration of it */
-Analysed<Optional<Declaration>>
-DeclarationRules::unresolved_introduced(Location at, Name name)
+Analysed<Optional<Declaration>> UsingRules::unresolved_introduced(Location at,
+                                                                  Name name)
 {
     LookupResult here = context.declarations_here(name);
     if (auto earlier = here.first()) {
@@ -213,7 +215,7 @@ DeclarationRules::unresolved_introduced(Location at, Name name)
     return Optional<Declaration>(context.declare_unresolved_using(at, name));
 }
 
-Failed DeclarationRules::template_id_named(UsingDeclarator written)
+Failed UsingRules::template_id_named(UsingDeclarator written)
 {
     return context.ill_formed(written, "namespace.udecl",
                               "using declaration cannot refer to a template "
@@ -221,8 +223,8 @@ Failed DeclarationRules::template_id_named(UsingDeclarator written)
 }
 
 /* [namespace.udecl]/1: `target` introduced in the current scope */
-Analysed<Optional<Declaration>> DeclarationRules::introduce(Location id,
-                                                            Declaration target)
+Analysed<Optional<Declaration>> UsingRules::introduce(Location id,
+                                                      Declaration target)
 {
     LookupResult here = context.declarations_here(target.name());
     /* (a class or enumeration another name of the scope hides) */

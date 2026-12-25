@@ -26,10 +26,13 @@
 #include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
 #include "../class/access.h"
+#include "template-arguments.h"
 #include "templates.h"
 #include "../../context/unexpanded.h"
 #include "../../context/expression-nodes.h"
 #include "../../context/specializations.h"
+#include "../declaration/placeholder-deduction.h"
+#include "../class/conversion-functions.h"
 
 namespace cplusplus::sema2
 {
@@ -461,7 +464,7 @@ Analysed<bool> TemplateRules::defaulted(Template of,
 
 /* how many of `of`'s parameters `written`, after `first` others, leaves to
    their default arguments (0: not known, of an expansion) */
-uint16_t DeclarationRules::defaulted_arguments(
+uint16_t TemplateArgumentRules::defaulted_arguments(
     Template of, const ScratchFrame<SyntaxElement> &written, uint32_t first)
 {
     for (SyntaxElement argument : written)
@@ -475,7 +478,7 @@ uint16_t DeclarationRules::defaulted_arguments(
 }
 
 /* [temp.arg]: the arguments `written` for `of`'s parameters, in order */
-Checked DeclarationRules::template_arguments(
+Checked TemplateArgumentRules::template_arguments(
     Template of, const ScratchFrame<SyntaxElement> &written, SyntaxElement at,
     ScratchFrame<TemplateArgument> *out, bool leading, uint32_t first)
 {
@@ -624,7 +627,8 @@ Checked DeclarationRules::template_arguments(
     return done;
 }
 
-Checked DeclarationRules::after_template_keyword(SyntaxElement name)
+Checked TemplateArgumentRules::after_template_keyword(Context &context,
+                                                      SyntaxElement name)
 {
     if (syntax::follows_template_keyword(name))
         return done;
@@ -635,14 +639,15 @@ Checked DeclarationRules::after_template_keyword(SyntaxElement name)
 }
 
 Analysed<Type>
-DeclarationRules::written_member_name(Type qualifier,
-                                      syntax::UnqualifiedName written)
+TemplateArgumentRules::written_member_name(Type qualifier,
+                                           syntax::UnqualifiedName written)
 {
     SyntaxElement id = written.name;
     /* [class.conv.fct]/1: a conversion-function-id's name is its type,
        kept as the name's one argument */
     if (!id.is_token() && ConversionFunctionId::accepts(id.kind())) {
-        auto type = conversion_type(ConversionFunctionId(id));
+        auto type = ConversionFunctionRules(rules).conversion_type(
+            ConversionFunctionId(id));
         if (!type)
             return type.failure();
         std::array converted{TemplateArgument::of_type(*type)};
@@ -668,7 +673,8 @@ DeclarationRules::written_member_name(Type qualifier,
 }
 
 Analysed<SpecializationIndex>
-DeclarationRules::dependent_arguments(SyntaxElement list, Optional<Template> of)
+TemplateArgumentRules::dependent_arguments(SyntaxElement list,
+                                           Optional<Template> of)
 {
     ScratchFrame<SyntaxElement> written(context.scratch);
     template_argument_items(list, &written);
@@ -726,7 +732,7 @@ DeclarationRules::dependent_arguments(SyntaxElement list, Optional<Template> of)
 
 /* [ext:clang_later_edition_features] CWG2450: a braced-init-list initializes
    a non-type template-parameter of a type known here */
-Checked DeclarationRules::braced_template_argument(
+Checked TemplateArgumentRules::braced_template_argument(
     Optional<Template> of, uint32_t i, BracedInitList argument, bool unknown,
     ScratchFrame<TemplateArgument> &out)
 {
@@ -757,7 +763,7 @@ Checked DeclarationRules::braced_template_argument(
         auto list = initialization.braced_list(argument);
         if (!list)
             return list.failure();
-        auto found = deduced_type(
+        auto found = PlaceholderRules(context).deduced_type(
             where, of->parameter(i).name.value_or(Name(0)), to, *list);
         if (!found)
             return found.failure();
@@ -789,7 +795,7 @@ Checked DeclarationRules::braced_template_argument(
 }
 
 Analysed<Optional<Type>>
-DeclarationRules::member_type_named(SyntaxElement written)
+TemplateArgumentRules::member_type_named(SyntaxElement written)
 {
     auto named = names_member_type(context, written);
     if (!named)
@@ -798,8 +804,8 @@ DeclarationRules::member_type_named(SyntaxElement written)
         return Optional<Type>();
     auto [nested, identifier] =
         syntax::qualified_name(syntax::id_expression_in(written));
-    auto type = type_named_in(NestedNameSpecifier(nested), identifier,
-                              SimpleTemplateId(), {});
+    auto type = rules.type_named_in(NestedNameSpecifier(nested), identifier,
+                                    SimpleTemplateId(), {});
     if (!type)
         return type.failure();
     return Optional<Type>(*type);
@@ -807,11 +813,9 @@ DeclarationRules::member_type_named(SyntaxElement written)
 
 /* one template-argument, for `of`'s parameter `i` (`unknown`: for one not
    known yet, of no template perhaps), added to `out`, the ones before it */
-Checked DeclarationRules::template_argument(Optional<Template> of, uint32_t i,
-                                            SyntaxElement argument,
-                                            bool unknown,
-                                            ScratchFrame<TemplateArgument> &out,
-                                            Optional<TemplateParameterKind> as)
+Checked TemplateArgumentRules::template_argument(
+    Optional<Template> of, uint32_t i, SyntaxElement argument, bool unknown,
+    ScratchFrame<TemplateArgument> &out, Optional<TemplateParameterKind> as)
 {
     TemplateParameterKind form{};
     if (as) {
@@ -860,9 +864,9 @@ Checked DeclarationRules::template_argument(Optional<Template> of, uint32_t i,
         if (member)
             type = *member;
         else if (argument.is_token())
-            type = simple_type_specifier(argument);
+            type = rules.simple_type_specifier(argument);
         else
-            type = type_id(argument);
+            type = rules.type_id(argument);
         if (!type)
             return type.failure();
         if (type->is_variably_modified())
@@ -970,8 +974,8 @@ Optional<Template> injected_template(Declaration found)
    ([temp.spec]/4), instantiated ([temp.inst]/2: when it is required to be
    complete; here when named) */
 Analysed<Type>
-DeclarationRules::template_id_type(SimpleTemplateId written,
-                                   Optional<AliasAlignment &> alias)
+TemplateArgumentRules::template_id_type(SimpleTemplateId written,
+                                        Optional<AliasAlignment &> alias)
 {
     SimpleTemplateIdTemplateId id = written.template_id();
     SyntaxElement name = id.name();
@@ -1083,7 +1087,8 @@ bool TemplateRules::is_dependent(
 /* [ext:clang_builtin_templates]: a template-id of a builtin template, its
    arguments read by their written forms (__make_integer_seq's first is a
    template's name) */
-Analysed<Type> DeclarationRules::builtin_template_id(SimpleTemplateId written)
+Analysed<Type>
+TemplateArgumentRules::builtin_template_id(SimpleTemplateId written)
 {
     SimpleTemplateIdTemplateId id = written.template_id();
     SyntaxElement name = id.name();
@@ -1128,7 +1133,7 @@ Analysed<Type> DeclarationRules::builtin_template_id(SimpleTemplateId written)
         which, *builtin, given, context.location(written));
 }
 
-Analysed<Type> DeclarationRules::template_id_type(
+Analysed<Type> TemplateArgumentRules::template_id_type(
     SimpleTemplateId written, Template of, Optional<AliasAlignment &> alias,
     Optional<Optional<SpecializationIndex> &> written_as)
 {

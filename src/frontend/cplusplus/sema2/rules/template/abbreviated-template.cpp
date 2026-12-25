@@ -6,6 +6,10 @@
  * a template-head, with the constraints their type-constraints introduce.
  */
 #include "../basic/qualified-lookup.h"
+#include "constraint-expressions.h"
+#include "specializations.h"
+#include "template-declaration.h"
+#include "template-parameters.h"
 #include "templates.h"
 #include "../declaration/declarations.h"
 #include "../../syntax/lambda-expression.h"
@@ -16,7 +20,7 @@ namespace cplusplus::sema2
 
 /* the parameter-declarations of a clause that have a placeholder */
 struct PlaceholderList {
-    ScratchFrame<DeclarationRules::PlaceholderParameter> *found{};
+    ScratchFrame<PlaceholderParameter> *found{};
     /* the clause's last parameter has one */
     bool last = false;
     void append(syntax::ParameterDeclaration one)
@@ -29,7 +33,7 @@ struct PlaceholderList {
     }
 };
 
-void DeclarationRules::placeholder_parameters(
+void TemplateParameterRules::placeholder_parameters(
     SyntaxRef clause, ScratchFrame<PlaceholderParameter> *found)
 {
     PlaceholderList list{.found = found};
@@ -47,7 +51,7 @@ void DeclarationRules::placeholder_parameters(
 /* [dcl.fct]/18: "one invented type template-parameter for each occurrence
    of a placeholder-type-specifier in the parameter-declaration-clause, in
    order of appearance" (its scope: Context::template_parameter_scope) */
-Checked DeclarationRules::invented_parameters(
+Checked TemplateParameterRules::invented_parameters(
     const ScratchFrame<PlaceholderParameter> &placeholders,
     ScratchFrame<TemplateParameter> *parameters)
 {
@@ -70,14 +74,14 @@ Checked DeclarationRules::invented_parameters(
                             .default_argument = none_value});
     }
     if (parameters->size() > first)
-        invented = (*parameters)[first].position;
+        rules.invented = (*parameters)[first].position;
     return done;
 }
 
 /* [temp.constr.decl]/3: after the template-head's, "the
    constraint-expression introduced by each type-constraint in the
    parameter-declaration-clause of a function declaration" */
-Checked DeclarationRules::invented_constraints(
+Checked TemplateParameterRules::invented_constraints(
     const ScratchFrame<PlaceholderParameter> &placeholders,
     ScratchFrame<TemplateParameter> &parameters,
     TemplateConstraints &constraints)
@@ -93,8 +97,8 @@ Checked DeclarationRules::invented_constraints(
             PlaceholderTypeSpecifier(one.placeholder).type_constraint();
         if (!written)
             continue;
-        if (Checked checked =
-                parameter_constraint(written, at, parameters, constraints);
+        if (Checked checked = ConstraintRules(rules).parameter_constraint(
+                written, at, parameters, constraints);
             !checked) {
             failed.add(checked.failure());
             continue;
@@ -139,7 +143,7 @@ static void declarators_of(SyntaxElement declaration,
    `declaration`, a templated one or one without a template-head, declares
    ({}: without one) */
 Analysed<SyntaxElement>
-DeclarationRules::abbreviated_clause(SyntaxElement declaration)
+TemplateDeclarationRules::abbreviated_clause(SyntaxElement declaration)
 {
     if (!declaration.has(SyntaxFact::PlaceholderParameter))
         return SyntaxElement{};
@@ -152,7 +156,8 @@ DeclarationRules::abbreviated_clause(SyntaxElement declaration)
         if (!clause.has(SyntaxFact::PlaceholderParameter))
             continue;
         ScratchFrame<PlaceholderParameter> own(context.scratch);
-        placeholder_parameters(SyntaxRef(clause), &own);
+        TemplateParameterRules(rules).placeholder_parameters(SyntaxRef(clause),
+                                                             &own);
         if (own.empty())
             continue;
         if (declarators.size() > 1) {
@@ -194,7 +199,7 @@ static NestedNameSpecifier declared_qualifier(Context &context,
    template partial specialization shall not have C linkage": `declaration`,
    with the template-heads `heads`, is one there and no member of a class
    template ([dcl.link]/5: a class's members have C++ linkage) */
-Checked DeclarationRules::no_c_linkage(
+Checked TemplateDeclarationRules::no_c_linkage(
     syntax::TemplateDeclaration written, SyntaxElement declaration,
     const ScratchFrame<TemplateParameter> &parameters)
 {
@@ -213,7 +218,7 @@ Checked DeclarationRules::no_c_linkage(
                               "templates must have C++ linkage");
 }
 
-Analysed<bool> DeclarationRules::heads_of_classes(
+Analysed<bool> TemplateDeclarationRules::heads_of_classes(
     SyntaxElement declaration,
     const ScratchFrame<TemplateParameter> &parameters)
 {
@@ -222,8 +227,8 @@ Analysed<bool> DeclarationRules::heads_of_classes(
         return false;
     TemplateConstraints none;
     TemplateHeads own{
-        .outer = heads, .parameters = parameters, .constraints = none};
-    Restore<Optional<const TemplateHeads &>> written_heads(heads, own);
+        .outer = rules.heads, .parameters = parameters, .constraints = none};
+    Restore<Optional<const TemplateHeads &>> written_heads(rules.heads, own);
     EnteredScope in_parameters(context,
                                context.template_parameter_scope(parameters));
     Restore<Optional<Declaration>> member(context.nesting.member_defined,
@@ -232,14 +237,15 @@ Analysed<bool> DeclarationRules::heads_of_classes(
     if (!region)
         return region.failure();
     uint32_t written = 0;
-    for (auto head = heads; head; head = head->outer)
+    for (auto head = rules.heads; head; head = head->outer)
         written++;
     return written <= TemplateRules::heads_around(region->members());
 }
 
 /* [temp.mem]/1: a template-declaration of several template-heads, the first
    `outer`'s, that declares no member: reported */
-bool DeclarationRules::extraneous_head(syntax::TemplateDeclaration outer)
+bool TemplateDeclarationRules::extraneous_head(
+    syntax::TemplateDeclaration outer)
 {
     syntax::TemplateDeclaration written = outer;
     for (SyntaxElement inner = syntax::templated_declaration(written);
@@ -275,13 +281,13 @@ bool DeclarationRules::extraneous_head(syntax::TemplateDeclaration outer)
             syntax::names_class_qualified(*only))
             return false;
     }
-    Restore<SyntaxElement> first(first_member_head, outer);
+    Restore<SyntaxElement> first(rules.first_member_head, outer);
     (void)extraneous_member_head();
     return true;
 }
 
-DeclarationRules::AbbreviatedTemplate
-DeclarationRules::abbreviated_template(SyntaxElement declaration)
+TemplateDeclarationRules::AbbreviatedTemplate
+TemplateDeclarationRules::abbreviated_template(SyntaxElement declaration)
 {
     auto clause = abbreviated_clause(declaration);
     if (!clause)
@@ -296,19 +302,21 @@ DeclarationRules::abbreviated_template(SyntaxElement declaration)
         return {.declared = true, .body = none_value};
     }
     ScratchFrame<PlaceholderParameter> placeholders(context.scratch);
-    placeholder_parameters(SyntaxRef(*clause), &placeholders);
+    TemplateParameterRules(rules).placeholder_parameters(SyntaxRef(*clause),
+                                                         &placeholders);
     return {.declared = true,
             .body = abbreviated_template(declaration, placeholders)};
 }
 
-Optional<MemberFunctionBody> DeclarationRules::abbreviated_template(
+Optional<MemberFunctionBody> TemplateDeclarationRules::abbreviated_template(
     SyntaxElement declaration,
     const ScratchFrame<PlaceholderParameter> &placeholders)
 {
     Restore<bool> collecting(context.collecting_obligations, true);
     context.obligations.clear();
     ScratchFrame<TemplateParameter> parameters(context.scratch);
-    if (!invented_parameters(placeholders, &parameters))
+    if (!TemplateParameterRules(rules).invented_parameters(placeholders,
+                                                           &parameters))
         return none_value;
     EnteredScope in_parameters(context,
                                context.template_parameter_scope(parameters));
@@ -316,13 +324,14 @@ Optional<MemberFunctionBody> DeclarationRules::abbreviated_template(
     AbbreviatedHead invents{.placeholders = placeholders,
                             .parameters = parameters};
     Restore<Optional<const AbbreviatedHead &>> with_placeholders(
-        abbreviated_head, invents);
+        rules.abbreviated_head, invents);
     Optional<Declaration> owner = context.scope().enclosing()->owner();
     if (owner && owner->as_class())
         return templated_member(declaration, parameters, constraints);
-    TemplateHeads own{
-        .outer = heads, .parameters = parameters, .constraints = constraints};
-    Restore<Optional<const TemplateHeads &>> written_heads(heads, own);
+    TemplateHeads own{.outer = rules.heads,
+                      .parameters = parameters,
+                      .constraints = constraints};
+    Restore<Optional<const TemplateHeads &>> written_heads(rules.heads, own);
     templated_declaration(declaration, parameters, constraints);
     return none_value;
 }
@@ -331,8 +340,8 @@ Optional<MemberFunctionBody> DeclarationRules::abbreviated_template(
    a class template's specialization, a 'template<>' for each of those
    classes and none for its own */
 Checked
-DeclarationRules::abbreviated_specialization(ExplicitSpecialization written,
-                                             SyntaxElement declared)
+SpecializationRules::abbreviated_specialization(ExplicitSpecialization written,
+                                                SyntaxElement declared)
 {
     ScratchFrame<SyntaxElement> declarators(context.scratch);
     declarators_of(declared, &declarators);
@@ -349,16 +358,16 @@ DeclarationRules::abbreviated_specialization(ExplicitSpecialization written,
             needed++;
         around = c.scope().outside_template_parameters();
     }
-    if (specialization_heads > needed)
+    if (rules.specialization_heads > needed)
         return context.ill_formed(written, "temp.expl.spec",
                                   "extraneous template parameter list in "
                                   "template specialization");
     ScratchFrame<TemplateParameter> none(context.scratch);
     EnteredScope specialized(context, context.template_parameter_scope(
                                           none, static_cast<uint16_t>(needed)));
-    Restore<bool> member(specializing_member_template, true);
+    Restore<bool> member(rules.specializing_member_template, true);
     uint32_t errors = context.errors();
-    (void)abbreviated_template(declared);
+    (void)TemplateDeclarationRules(rules).abbreviated_template(declared);
     if (context.errors() != errors)
         return Failed{Failure::Diagnosed};
     return done;

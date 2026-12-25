@@ -109,7 +109,7 @@ class SourceReader
     {
         return tokens.files.behavior.template_depth;
     }
-    /* what the edition of -std= has (diff/language-features.inc) */
+    /* what the edition of -std= has (language-features.inc) */
     bool has(LanguageFeature feature) const
     {
         return tokens.files.behavior.has(feature);
@@ -326,6 +326,8 @@ class SourceReader
     /* [abi:class-types]: the classes are laid out as Microsoft's compiler
        does */
     bool microsoft_layout() const;
+    /* ImplementationDefinedBehavior::apple_layout */
+    bool apple_layout() const;
     /* [ext:microsoft_declspec]: -fms-extensions */
     bool microsoft_extensions() const;
     /* [impl.clang]: AAPCS64's unnamed and zero-width bit-fields align the

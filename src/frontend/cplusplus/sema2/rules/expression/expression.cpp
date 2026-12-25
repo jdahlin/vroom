@@ -22,10 +22,12 @@
 #include "../initialization/initialization.h"
 #include "../declaration/declarations.h"
 #include "../statement/statements.h"
+#include "../template/template-arguments.h"
 #include "../template/templates.h"
 #include "../overload/overloaded-address.h"
 #include "port/stack-guard.h"
 #include "../../context/specializations.h"
+#include "../declaration/placeholder-deduction.h"
 
 namespace cplusplus::sema2
 {
@@ -281,8 +283,10 @@ Analysed<Expression> ExpressionRules::variable_template_id(
         template_argument_items(list, &items);
     ScratchFrame<TemplateArgument> given(context.scratch);
     uint32_t values = context.written_values.size();
-    if (Checked checked = DeclarationRules(context).template_arguments(
-            *of, items, written, &given, false);
+    DeclarationRules declarations(context);
+    if (Checked checked =
+            TemplateArgumentRules(declarations)
+                .template_arguments(*of, items, written, &given, false);
         !checked)
         return checked.failure();
     bool dependent = false;
@@ -300,7 +304,7 @@ Analysed<Expression> ExpressionRules::variable_template_id(
                 written, bool_,
                 Specializations(context).written(
                     *of, given.span(),
-                    DeclarationRules::defaulted_arguments(*of, items)),
+                    TemplateArgumentRules::defaulted_arguments(*of, items)),
                 ValueCategory::Prvalue, qualifier);
             return context.keep_written_values(id, values);
         }
@@ -318,7 +322,7 @@ Analysed<Expression> ExpressionRules::variable_template_id(
             written, context.dependent_type(),
             Specializations(context).written(
                 *of, given.span(),
-                DeclarationRules::defaulted_arguments(*of, items)),
+                TemplateArgumentRules::defaulted_arguments(*of, items)),
             ValueCategory::Lvalue, qualifier);
     }
     auto variable = TemplateRules(context).variable_specialization(
@@ -649,7 +653,7 @@ Analysed<Expression> ExpressionRules::function_value(Location at,
                                                 function.name()),
                     WrittenQualifier()));
     if (Checked deduced =
-            DeclarationRules(context).return_deduced(at, function);
+            PlaceholderRules(context).return_deduced(at, function);
         !deduced)
         return deduced.failure();
     /* [temp.inst]/4: named where its definition is needed */
@@ -889,13 +893,13 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
        at instantiation */
     if (named->dependent) {
         if (parts.template_id)
-            if (Checked keyword =
-                    DeclarationRules(context).after_template_keyword(
-                        parts.name);
+            if (Checked keyword = TemplateArgumentRules::after_template_keyword(
+                    context, parts.name);
                 !keyword)
                 return keyword.failure();
-        auto member = DeclarationRules(context).written_member_name(
-            *named->dependent, parts);
+        DeclarationRules declarations(context);
+        auto member = TemplateArgumentRules(declarations)
+                          .written_member_name(*named->dependent, parts);
         if (!member)
             return member.failure();
         return new (context) DependentScopeNameNode(
@@ -905,8 +909,11 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
     if (ConversionFunctionId conversion =
             syntax::conversion_declarator_id(unqualified);
         conversion && named->region->kind() == QualifiedRegion::Kind::Class) {
-        auto member = DeclarationRules(context).written_member_name(
-            Type::of_class(*named->region->owner()->as_class()), parts);
+        DeclarationRules declarations(context);
+        auto member =
+            TemplateArgumentRules(declarations)
+                .written_member_name(
+                    Type::of_class(*named->region->owner()->as_class()), parts);
         if (!member)
             return member.failure();
         if (member->dependent_name_arguments()->argument_type(0).is_dependent())
@@ -939,8 +946,12 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
             return found.failure();
         /* [temp.dep.type]/6: a member of an unknown specialization */
         if (found->empty() && is_unknown_specialization(*named->region)) {
-            auto member = DeclarationRules(context).written_member_name(
-                Type::of_class(*named->region->owner()->as_class()), parts);
+            DeclarationRules declarations(context);
+            auto member =
+                TemplateArgumentRules(declarations)
+                    .written_member_name(
+                        Type::of_class(*named->region->owner()->as_class()),
+                        parts);
             if (!member)
                 return member.failure();
             return new (context) DependentScopeNameNode(

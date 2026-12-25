@@ -22,7 +22,7 @@ preprocessor (`src/frontend/pp/`); the state of the rest is in [STATUS.md](STATU
   extension), the comment says so and names the paper (P1949R7 for
   identifiers, P2290R3 for `\u{}`, P0330R8 for `z`).
 - **Extensions are named, gated and kept apart.**  Each one is a row of
-  `ext/extensions.inc` (`EXTENSION(name, vendor, reference)`, vendor `gnu`,
+  `extensions.inc` (`EXTENSION(name, vendor, reference)`, vendor `gnu`,
   `clang`, `microsoft` or `vcc`, and where that implementation documents
   it); code asks `behavior.has(extension::name)`, so each can be turned off.
   The code is in `ext/VENDOR/` where it can be (`ext/gnu/line-marker.cpp`,

@@ -61,6 +61,10 @@ vcc_test_properties(driver-preprocess-cxx-errors PROPERTIES LABELS fast PASS_REG
 vcc_add_test(NAME driver-preprocess-cxx-paste COMMAND ${OUT}/v++ -x c++ -std=c++20 -fno-operator-names -E -P ${SRC}/test/driver/preprocess-cxx-paste.cpp)
 vcc_test_properties(driver-preprocess-cxx-paste PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION
   "int x = 1'000\;\n\"foo bar-Bz\"\na ## b\nb\nint not_is_a_name\;\n$")
+# a claim names a _BitInt by its width, also below another type
+vcc_add_test(NAME driver-claims-bit-int COMMAND ${OUT}/v++ -x c++ -std=c++20 -fsyntax-only -fcxx-dump=declaration-claims ${SRC}/test/driver/claims-bit-int.cpp)
+vcc_test_properties(driver-claims-bit-int PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION
+  "x\t_BitInt\\(33\\)\t.*pointer_to<unsigned _BitInt\\(7\\)>")
 vcc_add_test(NAME driver-preprocess-c-trigraph COMMAND ${OUT}/v++ -E -P -xc -std=c17 ${SRC}/test/driver/preprocess-cxx-trigraph.c)
 vcc_test_properties(driver-preprocess-c-trigraph PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION "\\(#\\)")
 vcc_add_test(NAME driver-preprocess-cxx-paste-status COMMAND ${OUT}/v++ -x c++ -std=c++20 -fno-operator-names -E -P ${SRC}/test/driver/preprocess-cxx-paste.cpp)
@@ -300,7 +304,7 @@ if(vtest_dep)
     endif()
   endforeach()
   # the source checks (vtest check): one process each, no Python
-  foreach(check std-headers type-names conditional-operator arenas arrays buffers bytes hash-tables hashes cxx-nullptr cxx-layering cxx-spec-anchors host-portability)
+  foreach(check std-headers type-names conditional-operator arenas arrays buffers bytes hash-tables hashes cxx-nullptr cxx-record-writers layering cxx-spec-anchors host-portability)
     vcc_add_test(NAME check-${check} COMMAND ${OUT}/vtest --check ${check} --check WORKING_DIRECTORY "${SRC}/..")
     vcc_test_properties(check-${check} PROPERTIES LABELS "x86;check;fast" TIMEOUT 120)
   endforeach()

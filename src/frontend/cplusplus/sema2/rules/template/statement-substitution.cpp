@@ -10,6 +10,7 @@
 #include "../../context/expression-nodes.h"
 #include "../basic/qualified-lookup.h"
 #include "../class/access.h"
+#include "../declaration/cleanup-attribute.h"
 #include "../declaration/coroutine-definition.h"
 #include "../declaration/declarations.h"
 #include "../expression/expressions.h"
@@ -17,6 +18,11 @@
 #include "../overload/overloaded-address.h"
 #include "../statement/range-for.h"
 #include "../statement/statements.h"
+#include "../declaration/functions.h"
+#include "../declaration/placeholder-deduction.h"
+#include "../declaration/static-assert.h"
+#include "../declaration/structured-binding.h"
+#include "../declaration/variables.h"
 
 namespace cplusplus::sema2
 {
@@ -225,7 +231,7 @@ Analysed<Substitution::Deduced> Substitution::deduced(Variable pattern)
         value = OverloadedAddress(context).settled(*value);
     if (!value)
         return value.failure();
-    auto found = DeclarationRules(context).deduced_type(at, pattern.name(),
+    auto found = PlaceholderRules(context).deduced_type(at, pattern.name(),
                                                         **written, *value);
     if (!found)
         return found.failure();
@@ -596,7 +602,7 @@ Analysed<Statement> Substitution::statement(Statement pattern)
                 StaticAssertNode(at, *condition, pattern.assertion_written());
         Checked held = done;
         if (condition)
-            held = DeclarationRules(context).instantiated_assertion(
+            held = StaticAssertRules(context).instantiated_assertion(
                 pattern.assertion_written(), *condition, at);
         else
             held = condition.failure();
@@ -623,7 +629,7 @@ Analysed<Expression> Substitution::initializer(Expression pattern)
         if (held->is_value_dependent())
             kept = *held;
         else if (Checked holds =
-                     DeclarationRules(context).instantiated_assertion(
+                     StaticAssertRules(context).instantiated_assertion(
                          0, *held, pattern.where());
                  !holds)
             return holds.failure();
@@ -713,7 +719,7 @@ Analysed<Statement> Substitution::range_for(Statement pattern)
         if (following)
             bound.append(*binding);
     }
-    ScratchFrame<DeclarationRules::BoundName> names(context.scratch);
+    ScratchFrame<BoundName> names(context.scratch);
     for (Variable binding : bound)
         names.append({.name = binding.name(),
                       .where = binding.where(),
@@ -764,7 +770,7 @@ Checked Substitution::bind(Statement pattern, Variable e)
     auto initial = expression(*e.initializer());
     if (!initial)
         return initial.failure();
-    ScratchFrame<DeclarationRules::BoundName> names(context.scratch);
+    ScratchFrame<BoundName> names(context.scratch);
     bool after = false;
     for (Variable variable : pattern.variables()) {
         if (after && !variable.binding())
@@ -777,13 +783,13 @@ Checked Substitution::bind(Statement pattern, Variable e)
     }
     Scope block = context.scope();
     Optional<Declaration> before = block.last();
-    if (Checked bound =
-            DeclarationRules(context).bind(e.where(), **declared, *initial,
-                                           {.duration = e.storage_duration(),
-                                            .constexpr_ = false,
-                                            .internal = false,
-                                            .defined = true},
-                                           names);
+    if (Checked bound = StructuredBindingRules(context).bind(
+            e.where(), **declared, *initial,
+            {.duration = e.storage_duration(),
+             .constexpr_ = false,
+             .internal = false,
+             .defined = true},
+            names);
         !bound)
         return bound.failure();
     /* (the pattern's binding of each new one, by its name) */
@@ -897,8 +903,9 @@ Checked Substitution::block_function(Function pattern)
         return context.ill_formed(at, "temp.inst",
                                   "a function's type invalid with the "
                                   "template's arguments");
-    auto function = DeclarationRules(context).instantiated_block_function(
-        pattern, **returns, *made);
+    DeclarationRules declarations(context);
+    auto function = FunctionRules(declarations)
+                        .instantiated_block_function(pattern, **returns, *made);
     if (!function)
         return function.failure();
     bindings.append({.from = pattern, .to = *function});
@@ -943,17 +950,17 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
                     *this, variable, instance, found->type);
                 !aligned)
                 return aligned.failure();
-            if (Checked carried =
-                    DeclarationRules(context).cleanup_instantiated(variable,
-                                                                   instance);
+            if (Checked carried = CleanupRules(context).cleanup_instantiated(
+                    variable, instance);
                 !carried)
                 return carried.failure();
             if (Checked made = initialized(instance, found->initializer); !made)
                 return made.failure();
             if (Checked checked = destroyed(instance); !checked)
                 return checked.failure();
+            DeclarationRules declarations(context);
             if (Checked kept =
-                    DeclarationRules(context).deduced_alias(instance);
+                    VariableRules(declarations).deduced_alias(instance);
                 !kept)
                 return kept.failure();
             continue;
@@ -1004,8 +1011,8 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
                 instance, *declared, named);
             !kept)
             return kept.failure();
-        if (Checked carried = DeclarationRules(context).cleanup_instantiated(
-                variable, instance);
+        if (Checked carried =
+                CleanupRules(context).cleanup_instantiated(variable, instance);
             !carried)
             return carried.failure();
         if (Checked checked = destroyed(instance); !checked)

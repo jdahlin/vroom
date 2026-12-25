@@ -14,6 +14,7 @@
 #include "../template/templates.h"
 #include "best-choice.h"
 #include "overload-resolution.h"
+#include "../declaration/placeholder-deduction.h"
 
 namespace cplusplus::sema2
 {
@@ -125,7 +126,7 @@ Checked UserConversionRules::deduced_return(Location at, Function f)
         return done;
     if (Checked defined = TemplateRules(context).define(f); !defined)
         return defined;
-    return DeclarationRules(context).return_deduced(at, f);
+    return PlaceholderRules(context).return_deduced(at, f);
 }
 
 Analysed<Expression> UserConversionRules::result(Expression a, Function f)

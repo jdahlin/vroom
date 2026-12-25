@@ -15,6 +15,7 @@
 #include "../declaration/declarations.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
+#include "../declaration/placeholder-deduction.h"
 
 namespace cplusplus::sema2
 {
@@ -110,7 +111,7 @@ StatementRules::returned(Location at, Optional<Expression> value, bool checked)
                                           "initializer list");
             return new (context) ReturnNode(at, value);
         }
-        auto deduced = DeclarationRules(context).deduce_return(*f, at, value);
+        auto deduced = PlaceholderRules(context).deduce_return(*f, at, value);
         if (!deduced)
             return deduced.failure();
         returns = *deduced;

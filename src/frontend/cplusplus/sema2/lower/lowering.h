@@ -247,6 +247,8 @@ class Lowering
         };
         Type returns = Type::fundamental(FundamentalType::Void);
         bool member = false;
+        /* a constructor or destructor, but no deleting destructor */
+        bool structor = false;
         bool vtt = false;
         bool variadic = false;
         OwnedArray<Taken> parameters;
@@ -285,6 +287,9 @@ class Lowering
     static constexpr uint32_t object_group = 0, vtt_group = 1;
     static uint32_t piece_count(const Passed &p);
     void abi_signature(const CallShape &shape, AbiSignature &out) const;
+    /* Apple's arm64 ABI ("C++ ABI: Constructors and destructors ... return
+       this"): of every one but a deleting destructor */
+    bool structors_return_object() const;
     /* a definition's or thunk's incoming pieces, all groups', appended */
     static void incoming_pieces(const AbiSignature &abi,
                                 OwnedArray<codegen::gen::Value> &out,
@@ -933,8 +938,11 @@ class Lowering
     struct ThreadVariable {
         Variable of;
         Symbol object, wrapper;
-        /* what initializes it: none where nothing does */
+        /* what initializes it: none where nothing does, or another unit's
+           wrapper calls it */
         Optional<Symbol> initializer;
+        /* every use goes through the wrapper */
+        bool initialized = false;
         bool defined = false;
     };
     Optional<ThreadVariable> thread_variable(Variable v) const;
@@ -1045,6 +1053,9 @@ class Lowering
     Optional<Location> defined_after;
     /* [class.this]/1: of a member function, its object pointer */
     Optional<codegen::gen::Value> this_value;
+    /* the object this constructor or destructor returns, where the target's
+       do (structors_return_object) */
+    Optional<codegen::gen::Value> returned_object;
     /* [dcl.inline]/6: inline functions used and not lowered yet (each is
        emitted where it is used, after the unit's own functions) */
     OwnedArray<Function> inline_used;
@@ -1341,7 +1352,14 @@ class Lowering
        function ([abi:vague-vtable]); its deleting destructor (D0) */
     /* [abi:vague-vtable]: where a class's tables are defined; Unit: of a
        class no other unit can name */
-    enum class TableHome : uint8_t { Elsewhere, Here, Vague, Unit };
+    enum class TableHome : uint8_t {
+        Elsewhere,
+        Here,
+        Vague,
+        /* [temp.explicit]/2: an explicit instantiation's, as Vague but kept */
+        Instantiated,
+        Unit,
+    };
     struct ClassSymbols {
         Class of;
         Optional<Symbol> vtable, vtt, typeinfo, complete, deleting;
@@ -1438,6 +1456,8 @@ class Lowering
     [[nodiscard]] bool finish_body(Location at, vir::Function &built,
                                    codegen::gen::FunctionBuilder &b);
     /* ... of one that returns nothing, where its code ends */
+    /* [stmt.return]/2: a return without an operand */
+    void return_nothing(codegen::gen::FunctionBuilder &b);
     [[nodiscard]] bool finish_void_body(Location at, vir::Function &built,
                                         codegen::gen::FunctionBuilder &b);
     /* the VTT the constructor or destructor being lowered was given */
@@ -1564,13 +1584,15 @@ class Lowering
                                     uint64_t cookie, uint64_t least,
                                     codegen::gen::FunctionBuilder &b);
     uint64_t cookie_bytes(Type element) const;
-    /* where the count is, before the `elements` */
+    /* where the count is, in the `cookie` bytes before the `elements` */
     codegen::gen::Value cookie_count(codegen::gen::Value elements,
+                                     uint64_t cookie,
                                      codegen::gen::FunctionBuilder &b);
     void destroy_virtually(Class c, bool deleting, codegen::gen::Value at,
                            codegen::gen::FunctionBuilder &b);
-    void call_destructor(codegen::gen::Value callee, codegen::gen::Value at,
-                         bool may_throw, codegen::gen::FunctionBuilder &b);
+    void call_destructor(codegen::gen::Value callee, bool deleting,
+                         codegen::gen::Value at, bool may_throw,
+                         codegen::gen::FunctionBuilder &b);
     /* a call of `f`, no member function with an object, with the values
        given (an object of class type: its address) */
     codegen::gen::Value call_with(Function f,
@@ -1614,6 +1636,7 @@ class Lowering
     /* ... its object */
     Symbol define_type_info(const TypeInfoName &name, Optional<Type> type,
                             ObjectLinkage linkage, const ObjectData &data);
+    bool many_type_infos(Type type, ObjectLinkage linkage) const;
     void type_info_visibility(Symbol made, Optional<Type> type,
                               ObjectLinkage linkage);
     struct TypeInfoSymbol {

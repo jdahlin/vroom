@@ -20,6 +20,7 @@
 #include "../conversion/standard-conversions.h"
 #include "../declaration/declarations.h"
 #include "../initialization/initialization.h"
+#include "../declaration/placeholder-deduction.h"
 
 namespace cplusplus::sema2
 {
@@ -737,7 +738,7 @@ Analysed<Expression> ExpressionRules::decay_copy(Location at, Expression value,
                               static_cast<uint8_t>(form), values.span(),
                               context.dependent_type());
     }
-    auto deduced = DeclarationRules(context).deduced_type(
+    auto deduced = PlaceholderRules(context).deduced_type(
         at, none_value, Type::placeholder(), value);
     if (!deduced)
         return deduced.failure();

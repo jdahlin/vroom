@@ -54,6 +54,12 @@ const char *token_spell(const pp::Ptok *t, char *buf, size_t *len)
             i += l;
             continue;
         }
+        if ((t->flags & lex::LexTokenFlagRawString) && t->s[i] == '"') {
+            /* [lex.phases]/1.2: a raw string's splices are part of it */
+            memcpy(buf + n, t->s + i, t->len - i);
+            n += t->len - i;
+            break;
+        }
         buf[n++] = t->s[i++];
     }
     *len = n;

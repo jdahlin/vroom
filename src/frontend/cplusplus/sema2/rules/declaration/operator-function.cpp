@@ -3,6 +3,7 @@
  * function: where it may be declared and how many operands it has.
  */
 #include "declarations.h"
+#include "operator-function.h"
 
 namespace cplusplus::sema2
 {
@@ -72,7 +73,7 @@ static bool class_or_enumeration(Type type)
     return type.as_class() || type.as_enumeration() || type.is_dependent();
 }
 
-bool DeclarationRules::has_class_operand(ParameterList parameters)
+bool OperatorFunctionRules::has_class_operand(ParameterList parameters)
 {
     bool typed = false;
     for (Parameter parameter : parameters)
@@ -93,9 +94,9 @@ static bool literal_character(FundamentalType t)
    or function template"; /3: its parameter-declaration-clause one of the
    listed ones, none with a default argument.  A template's (/5, /6) has
    none */
-Checked DeclarationRules::literal_operator(Location id,
-                                           ParameterList parameters,
-                                           bool member)
+Checked OperatorFunctionRules::literal_operator(Location id,
+                                                ParameterList parameters,
+                                                bool member)
 {
     if (member)
         return context.ill_formed(id, "over.literal",
@@ -138,31 +139,12 @@ Checked DeclarationRules::literal_operator(Location id,
     return done;
 }
 
-/* [over.oper]/1: `name`, an operator-function-id at `id` whose declarator
-   declares no function ([over.literal], [class.conv.fct] too; clang's
-   words) */
-Failed DeclarationRules::names_no_function(SyntaxElement id, Name name,
-                                           Optional<Type> converted_to)
-{
-    if (declarator_of == DeclaratorOf::Typedef)
-        return context.ill_formed(id, "dcl.typedef",
-                                  "typedef name must be an identifier");
-    const char *what = "variable or data member";
-    if (declarator_of == DeclaratorOf::Parameter)
-        what = "parameter";
-    if (converted_to)
-        return context.ill_formed(id, "class.conv.fct",
-                                  "'operator {}' cannot be the name of a {}",
-                                  *converted_to, what);
-    return context.ill_formed(id, "over.oper",
-                              "'{}' cannot be the name of a {}", name, what);
-}
-
 /* [over.inc]/1: "If the function is a non-static member function with one
    parameter (which shall be of type int) or a non-member function with two
    parameters (the second shall be of type int)" */
-Checked DeclarationRules::postfix_parameter(Name name, ParameterList parameters,
-                                            bool member)
+Checked OperatorFunctionRules::postfix_parameter(Name name,
+                                                 ParameterList parameters,
+                                                 bool member)
 {
     bool increment = name.operator_token() == PreprocessingOpOrPunc::PlusPlus;
     if (!increment &&
@@ -195,9 +177,9 @@ Checked DeclarationRules::postfix_parameter(Name name, ParameterList parameters,
    enumeration, or a reference to an enumeration"; /10: "Operator
    functions cannot have more or fewer parameters than the number
    required for the corresponding operator"; the messages are clang's */
-Checked DeclarationRules::operator_function(Location id, Name name,
-                                            ParameterList parameters,
-                                            bool member, bool static_)
+Checked OperatorFunctionRules::operator_function(Location id, Name name,
+                                                 ParameterList parameters,
+                                                 bool member, bool static_)
 {
     if (name.is_literal_operator())
         return literal_operator(id, parameters, member);

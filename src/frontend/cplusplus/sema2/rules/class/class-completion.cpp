@@ -7,6 +7,7 @@
 #include "special-members.h"
 #include "../declaration/attributes.h"
 #include "../../context/overriders.h"
+#include "../expression/class-traits.h"
 #include "../expression/expressions.h"
 #include "../expression/literal-type.h"
 
@@ -458,6 +459,9 @@ void ClassCompletion::complete(Class defined)
     defined.record_properties(context, found);
     if (auto at = Declaration(defined).symbol_attributes().signs_vtable)
         (void)vtable_signed(context, *at, defined);
+    /* [impl.clang] Apple's "POD for the purpose of layout" is C++11's */
+    if (context.apple_layout() && is_pod(context, Type::of_class(defined)))
+        defined.keep_tail_padding(context);
 }
 
 } // namespace cplusplus::sema2

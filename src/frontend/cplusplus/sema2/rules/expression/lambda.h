@@ -88,7 +88,7 @@ class LambdaRules
                                                   Optional<LambdaBody &> outer);
 
   private:
-    using Placeholders = ScratchFrame<DeclarationRules::PlaceholderParameter>;
+    using Placeholders = ScratchFrame<PlaceholderParameter>;
     Analysed<DataMember> instantiated_capture(const Capture &capture,
                                               Expression value,
                                               const LambdaBody &lambda,

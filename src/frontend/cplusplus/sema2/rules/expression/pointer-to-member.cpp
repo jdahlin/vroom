@@ -6,6 +6,7 @@
  * pointer-to-member-conversions.cpp.
  */
 #include "../class/defaulted-comparison.h"
+#include "../class/conversion-functions.h"
 #include "../class/special-members.h"
 #include "../overload/enable-if.h"
 #include "../overload/user-conversion.h"
@@ -56,7 +57,9 @@ ExpressionRules::address_of_member(UnaryOperation written)
         return Optional<Expression>();
     Class c = *named->region->owner()->as_class();
     if (conversion) {
-        auto type = DeclarationRules(context).conversion_type(conversion);
+        DeclarationRules declarations(context);
+        auto type =
+            ConversionFunctionRules(declarations).conversion_type(conversion);
         if (!type)
             return type.failure();
         /* (known in the instantiation: qualified_id) */

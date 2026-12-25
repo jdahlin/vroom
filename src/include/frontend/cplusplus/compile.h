@@ -2,10 +2,9 @@
 #define VCC_FRONTEND_CPLUSPLUS_COMPILE_H
 /*
  * compile.h: one C++ translation unit compiled for the driver
- * (driver/job.cpp): preprocessed, parsed and
- * analysed by frontend/cplusplus, lowered to C's AST and compiled by C's
- * code generator.  The interface is C's, so that the driver needs no C++
- * type; only a C++-hosted build (VCC_LANG=c++) has the front end.
+ * (driver/job.cpp): preprocessed, parsed and analysed by
+ * frontend/cplusplus, lowered to VIR (sema2/lower/) and compiled by the
+ * code generator.
  */
 #include "frontend/cplusplus/c-front-end.h"
 

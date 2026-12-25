@@ -21,6 +21,7 @@ What is open is in [TODO.md](../TODO.md); the source tree is described in [src/R
 
 - [STYLE.md](STYLE.md): Style: files, names, comments
 - [STYLE-sema.md](STYLE-sema.md): Style for semantic analysis
+- [PLAN-layering.md](PLAN-layering.md): Modules in layers (steps LY0-LY7)
 - [PLAN-invariants.md](PLAN-invariants.md): Invariants in the structure, not in conventions
 - [PLAN-robustness.md](PLAN-robustness.md): A compiler that neither crashes nor miscompiles
 - [RESEARCH-std-freestanding.md](RESEARCH-std-freestanding.md): The C++ library in vcc's own sources

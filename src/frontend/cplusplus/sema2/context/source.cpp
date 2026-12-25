@@ -92,7 +92,7 @@ static const char *operator_spelling(PreprocessingOpOrPunc op)
     // NOLINTNEXTLINE(cppcoreguidelines-macro-usage): the lexer's table
 #define PREPROCESSING_OP_OR_PUNC(name, spelling, primary, clang_name)          \
     "operator" spelling,
-#include "../../lexer/operator-or-punctuator.inc"
+#include "frontend/cplusplus/operator-or-punctuator.inc"
 #undef PREPROCESSING_OP_OR_PUNC
     });
     if (op == PreprocessingOpOrPunc::Count)
@@ -723,6 +723,11 @@ VaListForm SourceReader::va_list_form() const
 bool SourceReader::microsoft_layout() const
 {
     return tokens.files.behavior.microsoft_abi;
+}
+
+bool SourceReader::apple_layout() const
+{
+    return tokens.files.behavior.apple_layout;
 }
 
 bool SourceReader::microsoft_extensions() const

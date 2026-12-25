@@ -14,13 +14,21 @@
  * instantiation is analysed in the template's own scope, not the
  * user's.
  */
+#include "template-declaration.h"
+#include "../declaration/operator-function.h"
 #include "../class/virtual-functions.h"
 #include "../basic/linkage.h"
+#include "../class/anonymous-unions.h"
+#include "../class/base-classes.h"
+#include "../class/bit-fields.h"
 #include "../class/class-completion.h"
 #include "../expression/source-location.h"
 #include "../basic/allocation-functions.h"
+#include "../class/classes.h"
+#include "../class/constructor-initializer.h"
 #include "../class/defaulted-comparison.h"
 #include "../class/abstract-classes.h"
+#include "../class/friends.h"
 #include "../class/local-class.h"
 #include "../class/access.h"
 #include "../declaration/attributes.h"
@@ -36,6 +44,12 @@
 #include "../initialization/initialization.h"
 #include "../statement/statements.h"
 #include "../expression/constant-expression.h"
+#include "../declaration/enumerators.h"
+#include "../declaration/function-definition.h"
+#include "../declaration/placeholder-deduction.h"
+#include "../declaration/static-assert.h"
+#include "../declaration/using-declaration.h"
+#include "../declaration/variables.h"
 
 #include <algorithm>
 
@@ -702,7 +716,7 @@ Checked TemplateRules::define(Enumeration used)
     ImmediateAccess immediate(context);
     DefinitionApart apart(context);
     EnteredScope members(context, of.members());
-    Checked made = DeclarationRules(context).instantiated_enumerators(
+    Checked made = EnumeratorRules(context).instantiated_enumerators(
         substitution, used, *from->as_enumeration());
     Instantiation state = Instantiation::Defined;
     if (!made && made.failure().why == Failure::Diagnosed)
@@ -1035,7 +1049,7 @@ TemplateRules::initialize_subobject(Substitution &substitution, Function used,
                 "constructor initializer '{}' does not name a class", *made);
         Class of_base = *made->as_class();
         Class whole = *used.object_class();
-        if (!DeclarationRules::initializable_class(whole, of_base))
+        if (!ConstructorInitializerRules::initializable_class(whole, of_base))
             return context.ill_formed(
                 target.where(), "class.base.init",
                 "type '{}' is not a direct or virtual base of '{}'", *made,
@@ -1048,8 +1062,8 @@ TemplateRules::initialize_subobject(Substitution &substitution, Function used,
     Location at = initializer.where();
     if (target.as_type_alias())
         at = target.where();
-    if (Checked once = DeclarationRules(context).initialized_once(
-            at, *subobject, initialized);
+    if (Checked once = ConstructorInitializerRules::initialized_once(
+            context, at, *subobject, initialized);
         !once)
         return once;
     Restore<Optional<Type>> constructed(substitution.subobject_type, base);
@@ -1188,9 +1202,9 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
     if (!body)
         return done;
     /* (the body is analysed all the same, for its own errors) */
-    (void)DeclarationRules::return_type_complete(context, used);
+    (void)FunctionDefinitionRules::return_type_complete(context, used);
     if (Checked checked =
-            DeclarationRules::signature_not_abstract(context, used);
+            FunctionDefinitionRules::signature_not_abstract(context, used);
         !checked)
         return checked;
     if (Checked room = may_nest(pattern.where()); !room)
@@ -1315,7 +1329,7 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
         !checked)
         return checked.failure();
     used.define(context, *made, named, parameter_scope);
-    return DeclarationRules(context).finish_return_deduction(used);
+    return PlaceholderRules(context).finish_return_deduction(used);
 }
 
 bool TemplateRules::enclose(Template of, Substitution &substitution)
@@ -1398,15 +1412,15 @@ Checked TemplateRules::local_enumeration(Substitution &substitution,
             "a local enumeration of a template named outside "
             "its function");
     EnteredScope in(context, block);
-    DeclarationRules declarations(context);
-    auto head = declarations.instantiated_head(substitution, pattern);
+    EnumeratorRules enumerators(context);
+    auto head = enumerators.instantiated_head(substitution, pattern);
     if (!head)
         return head.failure();
     Enumeration made = *head;
     substitution.rename(pattern, made);
     if (!pattern.is_defined())
         return done;
-    return declarations.instantiated_enumerators(substitution, made, pattern);
+    return enumerators.instantiated_enumerators(substitution, made, pattern);
 }
 
 Checked TemplateRules::defined_from(Substitution &substitution, Class pattern,
@@ -1939,7 +1953,7 @@ Checked TemplateRules::instantiate_friends(Substitution &substitution,
             for (const Context::FriendConstraints &one :
                  context.friend_constraints)
                 if (one.befriending == pattern && one.declared == *t)
-                    failed.add(DeclarationRules::constraints_differ(
+                    failed.add(TemplateDeclarationRules::constraints_differ(
                         context, *t, one.differ));
         auto function = friend_.as_function();
         bool declared_here =
@@ -2186,12 +2200,13 @@ TemplateRules::instantiate_bit_width(Substitution &substitution, Location at,
             substitution.expression(context.expression(*dependent));
         if (!substituted)
             return substituted.failure();
-        auto value = declarations.width_value(at, *substituted);
+        auto value = BitFieldRules(context).width_value(at, *substituted);
         if (!value)
             return value.failure();
         asked = *value;
     }
-    if (Checked checked = declarations.check_bit_field(at, name, type, asked);
+    if (Checked checked =
+            BitFieldRules(context).check_bit_field(at, name, type, asked);
         !checked)
         return checked.failure();
     /* (a member class's, of a template itself) */
@@ -2301,15 +2316,15 @@ Checked TemplateRules::instantiate_using_enums(Class pattern,
             (!before || SourceReader::precedes(written.at, *before)))
             own.append(written);
     for (const Context::MemberEnumeratorUsing &written : own) {
-        DeclarationRules::MemberAccessGiven access{
-            .access = written.access, .written = written.access_written};
+        MemberAccessGiven access{.access = written.access,
+                                 .written = written.access_written};
         Checked used = done;
         if (written.enumerator)
-            used = DeclarationRules(context).enumerator_used(
+            used = UsingRules(context).enumerator_used(
                 *context.declaration(*written.enumerator).as_enumerator(),
                 written.at, access);
         else
-            used = DeclarationRules(context).enumerators_used(
+            used = UsingRules(context).enumerators_used(
                 *context.declaration(*written.qualifier).as_enumeration(),
                 written.at, access);
         if (!used)
@@ -2492,8 +2507,8 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
     /* (the checks of a written base-clause, which a dependent base
        passed over) */
     for (const InstantiatedBase &base : bases) {
-        if (Checked may = DeclarationRules(context).direct_base(made, base.base,
-                                                                base.where);
+        if (Checked may = BaseClassRules(context).direct_base(made, base.base,
+                                                              base.where);
             !may) {
             failed_bases.add(may.failure());
             continue;
@@ -2532,8 +2547,7 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
             return selected;
     /* [class.mem]/7: complete at its closing brace */
     SpecialMemberRules(context).inherit_constructors(made);
-    if (Checked laid_out = DeclarationRules(context).close_layout(made);
-        !laid_out)
+    if (Checked laid_out = ClassRules::close_layout(context, made); !laid_out)
         return laid_out.failure();
     keep_default_initializers(made);
     uint32_t before = context.errors();
@@ -2947,7 +2961,7 @@ TemplateRules::instantiate_member_function(Substitution &substitution,
             !once)
             return once;
     if (member.name().is_operator())
-        (void)DeclarationRules(context).postfix_parameter(
+        (void)OperatorFunctionRules(context).postfix_parameter(
             member.name(), context.parameter_list(*parameters), true);
     /* ([impl.clang]: a constructor whose explicit-specifier is ill-formed
        is not declared) */
@@ -3153,8 +3167,7 @@ TemplateRules::instantiate_member_template(Substitution &substitution,
                                       "one signature",
                                       member.name());
     }
-    return DeclarationRules(context).hide_equivalent_templates(at,
-                                                               made_template);
+    return UsingRules(context).hide_equivalent_templates(at, made_template);
 }
 
 Checked TemplateRules::instantiate_property(Substitution &substitution,
@@ -3212,7 +3225,7 @@ Checked TemplateRules::instantiate_data_member(Substitution &substitution,
             not_abstract(context, at, *type, AbstractUse::DataMember);
         !checked)
         return checked;
-    if (Checked checked = DeclarationRules(context).no_reference_in_union(
+    if (Checked checked = AnonymousUnionRules(context).no_reference_in_union(
             made, at, member.name(), *type);
         !checked)
         return checked;
@@ -3229,11 +3242,11 @@ Checked TemplateRules::instantiate_data_member(Substitution &substitution,
         declared.mark_overlapping(context);
     if (pattern.anonymous_class()) {
         type->as_class()->become_anonymous(context, declared);
-        if (Checked bound = DeclarationRules(context).bind_anonymous(
+        if (Checked bound = AnonymousUnionRules(context).bind_anonymous(
                 *type->as_class(), "union");
             !bound)
             return bound;
-        DeclarationRules(context).names_accessed(
+        AnonymousUnionRules(context).names_accessed(
             *type->as_class(), member.member_access(), member.access_written());
     }
     if (Checked aligned =
@@ -3250,7 +3263,7 @@ Checked TemplateRules::instantiate_using(Substitution &substitution, Class made,
     BaseUsing using_ = *member.as_base_using();
     Location at = member.where();
     OwnedArray<Type> qualifiers;
-    /* (a conversion function's: DeclarationRules::converting_qualifier) */
+    /* (a conversion function's: UsingRules::converting_qualifier) */
     Type written = using_.qualifier;
     Type pattern = written;
     if (auto pack = written.as_pack_expansion())
@@ -3283,7 +3296,7 @@ Checked TemplateRules::instantiate_using(Substitution &substitution, Class made,
                                   "a using-declaration's class invalid "
                                   "with the template's arguments");
     for (Type qualifier : qualifiers)
-        if (Checked declared = DeclarationRules(context).instantiated_using(
+        if (Checked declared = UsingRules(context).instantiated_using(
                 made, member, qualifier, converts_to);
             !declared)
             return declared;
@@ -3305,8 +3318,8 @@ Checked TemplateRules::instantiate_static_assert(Substitution &substitution,
             at, {.condition = *condition, .written = assertion.written});
         return done;
     }
-    return DeclarationRules(context).instantiated_assertion(assertion.written,
-                                                            *condition, at);
+    return StaticAssertRules(context).instantiated_assertion(assertion.written,
+                                                             *condition, at);
 }
 
 /* [temp.inst]/3: a static data member's declaration; its in-class
@@ -3396,9 +3409,10 @@ Checked TemplateRules::initialize_static_member(
     /* [class.static.data]/4: "If a non-volatile non-inline const static
        data member is of integral or enumeration type, its declaration
        in the class definition can specify a brace-or-equal-initializer" */
+    DeclarationRules declarations(context);
     if (!declared.is_inline() && !pattern.is_defined())
         if (Checked allowed =
-                DeclarationRules(context).initialized_in_its_class(at, type);
+                VariableRules(declarations).initialized_in_its_class(at, type);
             !allowed)
             return allowed;
     Analysed<Expression> value(initializer);
@@ -3470,9 +3484,10 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
         return instantiate_member_template(substitution, made, member);
     if (member.as_base_using())
         return instantiate_using(substitution, made, member);
+    DeclarationRules declarations(context);
     if (member.as_dependent_friend())
-        return DeclarationRules(context).instantiated_friend(substitution, made,
-                                                             member);
+        return FriendRules(declarations)
+            .instantiated_friend(substitution, made, member);
     if (member.as_static_assert())
         return instantiate_static_assert(substitution, member);
     if (auto variable = member.as_variable())
@@ -3492,8 +3507,8 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
     /* ... a member enumeration's (an unscoped one's enumerators are
        members too, instantiated after it) */
     if (auto enumeration = member.as_enumeration())
-        return DeclarationRules(context).instantiated_enumeration(substitution,
-                                                                  *enumeration);
+        return EnumeratorRules(context).instantiated_enumeration(substitution,
+                                                                 *enumeration);
     /* (declared with its enumeration: an unscoped one's definition where
        it stands, at its first) */
     if (auto enumerator = member.as_enumerator()) {
@@ -3502,7 +3517,7 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
         if (!mapped || Declaration(*mapped).is_defined() ||
             !(*pattern.enumerators().begin() == *enumerator))
             return done;
-        return DeclarationRules(context).instantiated_enumerators(
+        return EnumeratorRules(context).instantiated_enumerators(
             substitution, *mapped->as_enumeration(), pattern);
     }
     return context.not_yet(at, "temp.inst",

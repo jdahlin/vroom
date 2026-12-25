@@ -15,6 +15,7 @@
  */
 #include "../declaration/declarations.h"
 #include "../../context/restore.h"
+#include "conversion-functions.h"
 
 namespace cplusplus::sema2
 {
@@ -22,10 +23,11 @@ namespace cplusplus::sema2
 /* [class.conv.fct]/1: the function "specifies a conversion from X to the
    type specified by the conversion-type-id.  Such functions are called
    conversion functions" */
-Analysed<Type> DeclarationRules::conversion_type(ConversionFunctionId written)
+Analysed<Type>
+ConversionFunctionRules::conversion_type(ConversionFunctionId written)
 {
-    Restore<DeclaratorOf> of(declarator_of, DeclaratorOf::Other);
-    Restore<bool> qualified(qualified_declarator, false);
+    Restore<DeclaratorOf> of(rules.declarator_of, DeclaratorOf::Other);
+    Restore<bool> qualified(rules.qualified_declarator, false);
     /* [impl.clang]: `operator T::R` takes T::R as a type wherever it is
        written */
     Restore<bool> implied(context.typename_implied, true);
@@ -33,19 +35,19 @@ Analysed<Type> DeclarationRules::conversion_type(ConversionFunctionId written)
     TypeSpecifierSeq specifiers =
         syntax::conversion_type_parts(written, &operators);
     DeclSpecifiers allowed{.placeholder_allowed = true};
-    if (Checked checked = defines_no_type(specifiers, "a type specifier");
+    if (Checked checked = rules.defines_no_type(specifiers, "a type specifier");
         !checked) {
         /* ([impl.clang]: a class defined there is declared all the same) */
         if (ClassSpecifier::accepts(syntax::type_definition(specifiers).kind()))
-            (void)decl_specifier_seq(specifiers, true, allowed);
+            (void)rules.decl_specifier_seq(specifiers, true, allowed);
         return checked.failure();
     }
-    auto type = decl_specifier_seq(specifiers, true, allowed);
+    auto type = rules.decl_specifier_seq(specifiers, true, allowed);
     if (!type)
         return type;
     bool composed = false;
     for (SyntaxElement op : operators) {
-        type = ptr_operator(syntax::PtrOperator(op), *type, composed);
+        type = rules.ptr_operator(syntax::PtrOperator(op), *type, composed);
         if (!type)
             return type;
         composed = true;
@@ -56,9 +58,8 @@ Analysed<Type> DeclarationRules::conversion_type(ConversionFunctionId written)
 /* /1: "A member function of a class X having no parameters with a name of
    the form conversion-function-id"; /3: "The conversion-type-id shall not
    represent a function type nor an array type."  clang's words */
-Analysed<Type>
-DeclarationRules::conversion_function(ConversionFunctionId written, Type type,
-                                      FunctionParameters parameters)
+Analysed<Type> ConversionFunctionRules::conversion_function(
+    ConversionFunctionId written, Type type, FunctionParameters parameters)
 {
     Scope around = context.scope().outside_template_parameters();
     auto owner = around.owner();
@@ -84,7 +85,7 @@ DeclarationRules::conversion_function(ConversionFunctionId written, Type type,
     /* /6: "A conversion function template shall not have a deduced return
        type ([dcl.spec.auto])." */
     if (type.has_placeholder() && context.scope().is_template_parameters() &&
-        !qualified_declarator)
+        !rules.qualified_declarator)
         return context.ill_formed(written, "class.conv.fct",
                                   "'auto' not allowed in declaration of "
                                   "conversion function template");
@@ -94,8 +95,8 @@ DeclarationRules::conversion_function(ConversionFunctionId written, Type type,
 /* /1: "A decl-specifier in the decl-specifier-seq of a conversion function
    (if any) shall be neither a defining-type-specifier nor static" */
 Checked
-DeclarationRules::conversion_specifiers(const DeclSpecifiers &specifiers,
-                                        SyntaxElement id)
+ConversionFunctionRules::conversion_specifiers(const DeclSpecifiers &specifiers,
+                                               SyntaxElement id)
 {
     if (specifiers.storage.kind == StorageClass::Static)
         return context.ill_formed(id, "class.conv.fct",

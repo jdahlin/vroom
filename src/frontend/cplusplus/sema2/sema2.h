@@ -18,29 +18,55 @@ struct Context;
 namespace cplusplus::sema2
 {
 
-/* [basic.link]/1: a translation unit's analysis, made once the parse is
-   complete; diagnostics go to the sink.  With statistics, the model's sizes
-   and records made follow on errfd (-fcxx-analysis-statistics).  The parser runs on its
-   own lookup (DeclaredNames) and sema2 stays idle while it parses: the
-   analysis is one traversal of the tree (doc/PLAN-sema2.md, "With the
-   parser") */
+/*
+ * The hand-off from the parser, in the order the driver calls it:
+ *
+ *     Parser parser(tokens, tree, names, diagnostics);
+ *     parser.translation_unit();
+ *     sema2::Analysis analysis(parser, sink, options);
+ *     analysis.translation_unit();        // the rules: what the program means
+ *     if (!analysis.errors())
+ *         analysis.lower(unit, path);     // the model as code
+ *
+ * The analysis reads what the parser made (its tree, its tokens, its
+ * keyword tables) and changes none of it; the parser asks the analysis
+ * nothing and runs on its own lookup (DeclaredNames).  Today the analysis
+ * is one traversal after the parse (doc/PLAN-sema2.md, "With the parser").
+ * What keeps the other order open, where the parser hands over declarations
+ * as it completes them: nothing of the tree is read before a step is
+ * called, each step reads the tree as it is then, and what belongs to the
+ * end of the translation unit is a step of its own.
+ */
 class Analysis
 {
   public:
-    Analysis(const SyntaxTree &tree, TokenStream &tokens, const Parser &parser,
-             DiagnosticConsumer &diagnostics, DiagnosticSink &sink, int errfd,
-             bool statistics);
+    struct Options {
+        /* -fcxx-analysis-statistics: the model's sizes and the records made,
+           on errfd after the analysis */
+        bool statistics = false;
+        int errfd = 2;
+    };
+    /* of what `parser` parses; diagnostics go to the sink as each is made,
+       with the severities the parser's diagnostics were given */
+    Analysis(const Parser &parser, DiagnosticSink &sink, Options options);
     ~Analysis();
     Analysis(const Analysis &) = delete;
     Analysis &operator=(const Analysis &) = delete;
-    /* the translation unit's declarations in order, then, with a back
-       end's unit and no error, lowering into it (lower/).  The number of
-       errors */
-    uint32_t finish(Optional<cc::Context &> unit, const char *main_path);
+
+    /* [basic.link]/1: the parsed translation unit's declarations in order,
+       then what waits for its end ([temp.point]/7's definitions, the uses
+       checked against it) */
+    void translation_unit();
+    /* a translation unit analysed without error, as code in the back end's
+       unit (lower/); what lowering has no rule for is an error too */
+    void lower(cc::Context &unit, const char *main_path);
+
+    /* the errors so far, the analysis's and the lowering's */
+    uint32_t errors() const;
     /* ... of which these are of code there is no rule for yet */
     uint32_t refusals() const;
 
-    /* after finish, with errors or not: the claims -fcxx-dump asks for
+    /* after translation_unit, with errors or not: the claims -fcxx-dump asks for
        (context/claims.cpp), each part's after a line `#cxx-dump NAME` */
     struct Claims {
         bool declarations = false;

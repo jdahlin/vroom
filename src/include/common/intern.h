@@ -9,7 +9,7 @@
  * interning copies nothing except for identifiers that contain splices.
  *
  * The first ids are the names a language registers with vintern_preset (for C:
- * frontend/c/keywords.h), in order, so the preprocessor and parser can switch
+ * frontend/lex/keywords.h), in order, so the preprocessor and parser can switch
  * on them.
  */
 #include <stddef.h>
