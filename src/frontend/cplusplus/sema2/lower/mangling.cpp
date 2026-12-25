@@ -1366,7 +1366,13 @@ void Mangler::entity_name(Declaration entity,
     }
     Template of = specialization->of();
     if (!substitution(of)) {
-        unqualified_name(entity);
+        /* (a dependent specialization's tags are its class's; a template
+           template-argument has none, [impl.clang]) */
+        Declaration tagged = entity;
+        if (entity.as_template())
+            tagged = of.pattern().value_or(entity);
+        unqualified_name_without_tags(entity);
+        abi_tags(tagged);
         candidates.append({.declaration = of.index()});
     }
     template_args(*specialization);

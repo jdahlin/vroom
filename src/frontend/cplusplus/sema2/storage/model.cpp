@@ -1479,12 +1479,8 @@ Optional<Name> Declaration::abi_tag() const
         made = c->specialization();
     else if (auto function = as_function())
         made = function->specialization();
-    /* (a dependent specialization is named by its template) */
-    Optional<Template> of = as_template();
     if (made)
-        of = made->of();
-    if (of)
-        if (auto pattern = of->pattern())
+        if (auto pattern = made->of().pattern())
             return pattern->symbol_attributes().abi_tag;
     return none_value;
 }

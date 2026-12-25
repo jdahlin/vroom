@@ -210,12 +210,13 @@ by its effect, whoever found it and however sure it is.
 - [ ] **R24-119 [P, reviewer] sema2 refuses a `static_cast` to a base's pointer to member that adds const to an array**:
   `static_cast<const int (B::*)[3]>(p)` of an `int (M::*p)[3]`; clang and GCC accept it ([expr.static.cast]/12; the
   `!as_array()` conditions of `member_pointer_cast`, `rules/expression/pointer-to-member.cpp`).
-- [ ] **R24-133 [P] sema2: what the previous analysis already does (#1587).**  Wrong code: a reference bound to a member of a
-  temporary by `W(g, 4).ref` or `W(g, 5).ar[1]` does not extend the temporary (`class.temporary-subobject-extends-whole`);
+- [ ] **R24-133 [P] sema2: what the previous analysis already does (#1587).**  Wrong code: a reference bound to an element of a
+  temporary's array, `W(g, 5).ar[1]`, does not extend the temporary (`class.temporary-subobject-extends-whole`);
   an inherited destroying `operator delete` gets the base's size, not the object's (`destroying-delete-inherited`).
   `__PRETTY_FUNCTION__` prints the enclosing template's parameters as written, clang what they are in the instantiation
-  (`generic-lambda-pretty-function`, `pretty-function-*`).  Atomics of 16 bytes call `__atomic_load_16`, not libatomic's
-  `__atomic_load` (`atomic-sixteen-bytes`).  Not analysed: `__builtin_bit_cast` of a pointer to member function
+  (`generic-lambda-pretty-function`, `pretty-function-*`).  With `-mcx16` atomics of 16 bytes call `__atomic_load_16`,
+  clang `__atomic_load` (`atomic-sixteen-bytes`; without the flag clang calls `__atomic_load_16`, the previous analysis
+  does not).  Not analysed: `__builtin_bit_cast` of a pointer to member function
   (`bit-cast-member-pointer`), `sizeof(Z::x)` of an alias the parser cannot look into (`sizeof-member-of-opaque-alias`).
   Nor on arm64 a class of a 32-byte vector by value (`asm-shape/a64-class-of-vectors`).
   Validated by: these tests without their `-fno-sema2`.
