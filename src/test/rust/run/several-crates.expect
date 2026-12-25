@@ -1,0 +1,10 @@
+vtest-expect exit=0
+loud loud own
+false true
+16
+Square { side: 3, made: 1 } 1 2 true
+49 true
+4 6
+7
+Some(9) None
+20

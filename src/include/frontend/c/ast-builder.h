@@ -351,6 +351,7 @@ inline void ast_builder_symbol_define(cc::Context *c, uint32_t s)
 }
 /* s is defined as another symbol is, with the same parameters and place (a
    constructor's complete object variant built from the base one's body) */
+bool ast_builder_symbol_is_defined(cc::Context *c, uint32_t s);
 void ast_builder_symbol_define_as(cc::Context *c, uint32_t s, uint32_t like);
 /* the next definition or declaration of file scope, in order */
 void ast_builder_toplevel(cc::Context *c, uint32_t s);

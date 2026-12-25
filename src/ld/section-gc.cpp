@@ -7,17 +7,23 @@ namespace ld
 {
 
 /* --gc-sections as lld's MarkLive: roots are the entry symbol, KEEP, SHF_GNU_RETAIN,
- * non-allocated sections, init/fini/preinit arrays, notes outside groups,
+ * init/fini/preinit arrays, notes outside groups,
  * .ctors/.dtors/.init/.fini/.jcr, and the exported definitions (-shared, --export-dynamic,
- * or named by a shared object);
+ * or named by a shared object or --dynamic-list);
  * relocations, SHF_LINK_ORDER and section groups propagate liveness; a
- * __start_X/__stop_X reference keeps nothing (lld's default -z start-stop-gc) */
+ * __start_X/__stop_X reference keeps nothing (lld's default -z start-stop-gc).
+ * Non-allocated sections outside groups are kept, and nothing for their sake: debug
+ * information names every function */
 VPRIV void sections_garbage_collect(ld::Context *ctx, const char *entry)
 {
     auto *live = static_cast<uint8_t *>(calloc(ctx->inputs.sections.n, 1));
     uint32_t *work = static_cast<uint32_t *>(
                  malloc(ctx->inputs.sections.n * sizeof(uint32_t))),
              nw = 0;
+    /* the undefined symbols that something kept refers to */
+    uint32_t symbol_count = std::atomic_load(&ctx->symbols.count);
+    auto *referenced = static_cast<uint8_t *>(
+        common::allocated(calloc(size_t{symbol_count} + 1, 1)));
 #define LD_SECTION_GARBAGE_MARK(x)                                             \
     do {                                                                       \
         uint32_t m_ = (x);                                                     \
@@ -46,8 +52,11 @@ VPRIV void sections_garbage_collect(ld::Context *ctx, const char *entry)
             for (uint32_t r = 0; rec && r < nrec; r++)
                 for (uint32_t k = rec[r].first_relocation;
                      k < rec[r].end_relocation; k++) {
-                    uint32_t t = ld::relocation_symbol_input_section(
-                        ctx, o, ctx->inputs.sections.v[i].rela[k].r_info >> 32);
+                    uint32_t y = ctx->inputs.sections.v[i].rela[k].r_info >> 32;
+                    if (y >= o->first_global_index)
+                        referenced[o->global_slots[y - o->first_global_index]] =
+                            1;
+                    uint32_t t = ld::relocation_symbol_input_section(ctx, o, y);
 
                     if (t == LD_NONE)
                         continue;
@@ -62,8 +71,12 @@ VPRIV void sections_garbage_collect(ld::Context *ctx, const char *entry)
         }
         const char *n = is->name;
         uint32_t d = ld::input_section_description_match(ctx, n);
-        bool root = !(is->flags & ld::ShfAlloc) ||
-                    (is->flags & 0x200000) /* SHF_GNU_RETAIN */ ||
+        if (!(is->flags & (ld::ShfAlloc | 0x200000 | 0x80)) &&
+            !is->next_group_member) {
+            live[i] = 1;
+            continue;
+        }
+        bool root = (is->flags & 0x200000) /* SHF_GNU_RETAIN */ ||
                     is->type == ld::ShtInitArray ||
                     is->type == ld::ShtFiniArray ||
                     is->type == ld::ShtPreinitArray ||
@@ -84,13 +97,13 @@ VPRIV void sections_garbage_collect(ld::Context *ctx, const char *entry)
     /* lld's isExported: every default or protected definition under -shared or
        --export-dynamic (-rdynamic: V8's PartitionAlloc calloc and memalign, which
        nothing in the executable calls but glibc's own calls reach), and in an
-       executable one that a shared object's undefined symbol names */
+       executable one that a shared object's undefined symbol names; none that
+       the version script makes local */
     bool export_all = ctx->options.shared || ctx->options.export_dynamic;
     for (uint32_t g = 0;
          export_all && g < std::atomic_load(&ctx->symbols.count); g++)
         if (ctx->symbols.globals[g].state == ld::LdSymbolStateObject &&
-            (ctx->symbols.globals[g].visibility == ld::StvDefault ||
-             ctx->symbols.globals[g].visibility == ld::StvProtected))
+            !ld::global_symbol_is_local(ctx, g))
             LD_SECTION_GARBAGE_MARK(ctx->symbols.globals[g].input_section);
     for (uint32_t d = 0; !export_all && d < ctx->dso.dsos.n; d++) {
         const ld::Dso *so = ctx->dso.dsos.v[d];
@@ -103,11 +116,17 @@ VPRIV void sections_garbage_collect(ld::Context *ctx, const char *entry)
 
             if (g != LD_NONE &&
                 ctx->symbols.globals[g].state == ld::LdSymbolStateObject &&
-                (ctx->symbols.globals[g].visibility == ld::StvDefault ||
-                 ctx->symbols.globals[g].visibility == ld::StvProtected))
+                !ld::global_symbol_is_local(ctx, g))
                 LD_SECTION_GARBAGE_MARK(ctx->symbols.globals[g].input_section);
         }
     }
+    auto *listed = static_cast<uint8_t *>(
+        common::allocated(calloc(size_t{symbol_count} + 1, 1)));
+    ld::dynamic_list_match(ctx, listed);
+    for (uint32_t g = 0; g < symbol_count; g++)
+        if (listed[g] && !ld::global_symbol_is_local(ctx, g))
+            LD_SECTION_GARBAGE_MARK(ctx->symbols.globals[g].input_section);
+    free(listed);
     for (bool again = true; again;) {
         while (nw) {
             ld::InputSection *is = &ctx->inputs.sections.v[work[--nw]];
@@ -119,9 +138,9 @@ VPRIV void sections_garbage_collect(ld::Context *ctx, const char *entry)
                 if (!y)
                     continue;
                 if (y >= o->first_global_index) {
-                    ld::GlobalSymbol *gs =
-                        &ctx->symbols.globals
-                             [o->global_slots[y - o->first_global_index]];
+                    uint32_t g = o->global_slots[y - o->first_global_index];
+                    ld::GlobalSymbol *gs = &ctx->symbols.globals[g];
+                    referenced[g] = 1;
 
                     if (gs->state == ld::LdSymbolStateObject)
                         LD_SECTION_GARBAGE_MARK(gs->input_section);
@@ -163,7 +182,15 @@ VPRIV void sections_garbage_collect(ld::Context *ctx, const char *entry)
                     is->name); /* lld: stdout */
         is->kind = ld::LdSectionKindNone;
     }
+    for (uint32_t g = 0; g < symbol_count; g++) {
+        ld::GlobalSymbol *s = &ctx->symbols.globals[g];
+        s->reference_dropped =
+            !referenced[g] && s->state == ld::LdSymbolStateUndefined &&
+            ld::global_symbol_is_referenced(ctx, g) &&
+            (ld::key_load(&s->first_occurrence) >> 32) < ctx->inputs.objects.n;
+    }
 #undef LD_SECTION_GARBAGE_MARK
+    free(referenced);
     free(live);
     free(work);
 }

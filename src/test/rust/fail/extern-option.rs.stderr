@@ -1,0 +1,5 @@
+error: invalid `--extern` argument: `a-b=crates/keeper.rs` (expected `NAME=FILE.rs`, a crate's root file)
+error: invalid `--extern` argument: `keeper=libkeeper.rlib` (expected `NAME=FILE.rs`, a crate's root file)
+error: invalid `--extern` argument: `keeper=crates/keeper.rs` (the crate is given twice)
+error: invalid `--extern` argument: `keeper=2016` (expected `NAME=EDITION`)
+error: invalid `--extern` argument: `other=open` (no `--extern` before it names the crate)
