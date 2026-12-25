@@ -1,6 +1,7 @@
 /* rust-run-target: x86_64 */
 /* rust-run-with: crates/vectors.c */
-/* extern "C" has a __m128i, and a struct of one, in a vector register */
+/* extern "C" has a __m128i, and a struct of one, in a vector register
+   (rustc needs #![feature(simd_ffi)] for the declarations) */
 use std::arch::x86_64::*;
 
 #[derive(Clone, Copy)]

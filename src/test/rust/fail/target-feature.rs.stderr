@@ -1,12 +1,12 @@
 target-feature.rs:14:5: error: call to function with `#[target_feature]` is unsafe and requires unsafe block [E0133]
    14 |     wide();
       |     ^
-target-feature.rs:23:5: error: call to function with `#[target_feature]` is unsafe and requires unsafe block [E0133]
-   23 |     wide();
-      |     ^
-target-feature.rs:24:7: error: call to function with `#[target_feature]` is unsafe and requires unsafe block [E0133]
-   24 |     S.method();
-      |       ^
 target-feature.rs:25:5: error: call to function with `#[target_feature]` is unsafe and requires unsafe block [E0133]
-   25 |     S::method(&S);
+   25 |     wide();
+      |     ^
+target-feature.rs:26:7: error: call to function with `#[target_feature]` is unsafe and requires unsafe block [E0133]
+   26 |     S.method();
+      |       ^
+target-feature.rs:27:5: error: call to function with `#[target_feature]` is unsafe and requires unsafe block [E0133]
+   27 |     S::method(&S);
       |     ^

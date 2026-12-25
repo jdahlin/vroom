@@ -80,7 +80,6 @@ Form CrateLowering::form_of(Type *t)
 
 /* ---- signatures ---- */
 
-/* the scalars in t, for the target's passing rules */
 /* core::arch's __m128i and __m256i */
 bool CrateLowering::is_vector(const Type *t)
 {
@@ -99,6 +98,7 @@ bool CrateLowering::is_wide_vector(Type *t)
     return fields.size() == 1 && fields[0].vector == wide;
 }
 
+/* the scalars in t, for the target's passing rules */
 void CrateLowering::scalar_fields(Type *t, uint64_t at, OwnedArray<Field> &out)
 {
     const Layout &layout = program.layout_of(t);

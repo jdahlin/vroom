@@ -26,6 +26,20 @@ struct Narrow { a: u8, v: __m128i, b: [__m128i; 2] }
 #[repr(C, packed)]
 struct Wide { a: u8, v: __m256i, h: Narrow }
 
+struct One(__m128i);
+impl Drop for One {
+    fn drop(&mut self) {
+        print!("{} ", &raw const self.0 as usize % 16);
+        narrow("drop", unsafe { _mm_add_epi8(self.0, self.0) });
+    }
+}
+#[repr(C, packed)]
+struct Held { a: u8, one: One }
+#[inline(never)]
+fn assign(p: &mut Held, v: __m128i) {
+    p.one = One(v);
+}
+
 #[inline(never)]
 unsafe fn sums(p: &[Narrow; 2]) -> __m128i {
     _mm_add_epi8(_mm_add_epi8(p[0].v, p[1].v), _mm_xor_si128(p[0].b[1], p[1].b[0]))
@@ -102,10 +116,13 @@ fn main() {
         _mm_prefetch::<_MM_HINT_T0>(bytes.as_ptr());
         let p = [Narrow { a: 1, v: low, b: [low, high] }, Narrow { a: 2, v: high, b: [high, low] }];
         narrow("packed", sums(&p));
-        println!("{}", is_x86_feature_detected!("lzcnt",) as u8 & is_x86_feature_detected!("f16c") as u8 & is_x86_feature_detected!("sha") as u8 & 0);
+        assign(&mut Held { a: 1, one: One(low) }, high);
         if is_x86_feature_detected!("avx2",) {
             all_wide(low, high);
             with_avx(low);
+            // (every CPU with avx2 has these; sha is only asked for)
+            println!("{} {}", is_x86_feature_detected!("lzcnt",), is_x86_feature_detected!("f16c"));
+            let _ = is_x86_feature_detected!("sha");
         }
     }
 }

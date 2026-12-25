@@ -86,7 +86,6 @@ static bool parse_file(Unit &unit, const CompileOptions &options,
     return true;
 }
 
-/* what the modules of core or alloc that are there have in later versions */
 /* the methods called name of the types' own that the module has */
 static void leave_out(Unit &unit, const Module *of, const char *name)
 {
@@ -101,6 +100,7 @@ static void leave_out(Unit &unit, const Module *of, const char *name)
     }
 }
 
+/* what the modules of core or alloc that are there have in later versions */
 static void read_newer(Unit &unit, const Sources &sources, Module *crate)
 {
     for (const NewerSource &newer : newer_sources(crate == unit.alloc)) {

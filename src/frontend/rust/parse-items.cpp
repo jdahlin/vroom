@@ -1066,6 +1066,10 @@ void Parser::external_block()
             skip_item();
             continue;
         }
+        if (given.names_features)
+            unit.error(given.features_at, nullptr,
+                       "the `target_feature` attribute cannot be used on "
+                       "foreign items");
         Visibility visible = visibility();
         /* (an extern type is only pointed to) */
         if (scope->in_core && take(TokenKind::Type)) {

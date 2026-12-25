@@ -486,10 +486,12 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
        derive on a generic packed type does not ask for `T: Copy` (E0507).
      - `impl Copy` for a generic type is not checked for its fields (E0204) or a
        destructor (E0184).
-     - A packed type that has a `repr(align)` one in it is accepted; rustc 1.97
-       says E0588.
+     - A packed type that has a `repr(align)` one in it is accepted, as by
+       rustc 1.101; 1.97 says E0588.
      - A constant that an instruction does not have (E0080) is an error in a
        function that is never called too.
+     - If `retain`'s predicate panics, the vector is left empty; this can be seen
+       only once panics unwind.
      - `core::panic::UnwindSafe` and `std::panic::UnwindSafe` are two traits.
   5. `async`: VIR has nothing for coroutines yet.
 

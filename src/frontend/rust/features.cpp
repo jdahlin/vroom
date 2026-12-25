@@ -13,7 +13,7 @@ struct FeatureRow {
     /* C's name of it, where that is another */
     std::string_view in_c;
     /* the rows above that this one is on top of */
-    std::string_view on, and_on;
+    std::string_view on, and_on, and_on_too;
 };
 
 /* reference.attributes.codegen.target_feature.x86 */
@@ -30,7 +30,7 @@ static constexpr auto x86_features = std::to_array<FeatureRow>({
     {.name = "avx2", .on = "avx"},
     {.name = "f16c", .on = "avx"},
     {.name = "fma", .on = "avx"},
-    {.name = "avx512f", .on = "avx2", .and_on = "fma"},
+    {.name = "avx512f", .on = "avx2", .and_on = "fma", .and_on_too = "f16c"},
     {.name = "avx512bw", .on = "avx512f"},
     {.name = "avx512cd", .on = "avx512f"},
     {.name = "avx512dq", .on = "avx512f"},
@@ -86,7 +86,8 @@ static Features found_in(const std::array<FeatureRow, N> &rows,
         bool is_in = rows[i].name == name;
         for (size_t k = i + 1; k < N; k++)
             if ((found >> k & 1) &&
-                (rows[k].on == rows[i].name || rows[k].and_on == rows[i].name))
+                (rows[k].on == rows[i].name || rows[k].and_on == rows[i].name ||
+                 rows[k].and_on_too == rows[i].name))
                 is_in = true;
         if (is_in)
             found |= Features{1} << i;

@@ -432,8 +432,9 @@ void Checker::check_derives(Adt &a)
     if (a.derives & derive::Copy)
         may_be_copy(a.at, t);
     /* (type-layout.repr.alignment.packed: a derived function copies a field to
-       refer to it) */
-    if (a.representation.packed && (a.derives & ~derive::Default))
+       refer to it; Eq's reads none) */
+    if (a.representation.packed &&
+        (a.derives & ~(derive::Default | derive::Eq)))
         for (const Variant &v : a.variants)
             for (uint32_t i = 0; i < v.fields.count; i++)
                 if (Type *of = program.field_type(t, v, i);

@@ -17,6 +17,8 @@ fn nearly() {
 #[target_feature(enable = "avx512f")]
 fn enough() {
     wide();
+    fused();
+    halves();
 }
 
 fn main() {
@@ -25,3 +27,7 @@ fn main() {
     S::method(&S);
     unsafe { wide() }
 }
+#[target_feature(enable = "fma")]
+fn fused() {}
+#[target_feature(enable = "f16c")]
+fn halves() {}

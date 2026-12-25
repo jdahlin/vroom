@@ -10,3 +10,6 @@ target-feature-place.rs:7:21: error: the `target_feature` attribute cannot be us
 target-feature-place.rs:10:17: error: the `target_feature` attribute can only be used on functions
    10 | #[target_feature(enable = "avx2")]
       |                 ^
+target-feature-place.rs:13:21: error: the `target_feature` attribute cannot be used on foreign items
+   13 |     #[target_feature(enable = "avx2")]
+      |                     ^

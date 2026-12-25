@@ -67,7 +67,7 @@ Template:
   level and target.  With a field of 16 bytes' alignment it can fault.
 - **Reduced**: `#[repr(C, packed)] struct P { a: u8, x: L }`, `v[0].x = L(2);`, where `L(u64)` has a
   destructor that prints its address; also the rest of `p.i` after `p.i.x` is moved out.
-- **Root cause**: the copy to an aligned slot was made for a field whose own type is packed.  An
+- **Root cause**: the copy to an aligned slot was made for a field directly in a packed type.  An
   assignment did not ask at all, and a field of a field, or an element, asked only the nearest type.
 - **Why nothing caught it**: the test (`rust/run/packed.rs`) let whole values go out of scope, and x86-64
   allows the access.
