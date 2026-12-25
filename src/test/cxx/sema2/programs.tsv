@@ -536,6 +536,7 @@ class.derived-qualified-argument-base	compiles
 class.derived.base-naming-derived-class	compiles
 class.derived.template-base-pack	compiles
 class.dtor-deleted-virtual-deleted-delete	compiles
+class.dtor-final-called-directly	compiles
 class.dtor-only-destroyed-class-declared-elsewhere	compiles
 class.dtor-prospective-constrained	compiles
 class.dtor-prospective-declared-after-constrained	compiles

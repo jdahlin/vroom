@@ -1462,7 +1462,8 @@ Template:
 - **Root cause**: every unqualified call of a virtual function went through the table.  clang calls the function directly, at -O0 too,
   where it or the object's class is final, or the object is named as a variable or member or is a prvalue.
 - **Why nothing caught it**: the difference shows only in an object outside its lifetime, which the standard leaves undefined.
-- **Fix and test**: `is_known_overrider` in `lower/lowering.cpp`; the test above.
+- **Fix and test**: `is_known_overrider` in `lower/lowering.cpp`; the test above.  The review found the destructor of a final class
+  left out, in a destructor call and in `delete`: `dispatches_destructor`, `cxx/run/class.dtor-final-called-directly.cpp`.
 - **Class**: an extension's behaviour programs rely on.
 
 ### 2026-12-25 A store through an address computed as an integer is not seen (vectorizer)

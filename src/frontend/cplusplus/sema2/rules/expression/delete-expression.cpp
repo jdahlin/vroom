@@ -167,7 +167,7 @@ Analysed<Expression> ExpressionRules::delete_value(Location at, bool global,
                 at, *c, AccessRules::Destroyed::Deleted);
             !checked)
             return checked.failure();
-        form.virtual_ = !array && virtual_destructor(*c);
+        form.virtual_ = !array && dispatches_destructor(*c);
     }
     /* [expr.delete]/10: the destroying function is given the operand
        converted to its parameter's type, whose access is checked */
