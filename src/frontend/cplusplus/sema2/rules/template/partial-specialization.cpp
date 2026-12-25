@@ -449,6 +449,13 @@ static Checked parameters_deducible(
     for (uint32_t i = 0; i < parameters.size(); i++)
         used.append(false);
     deducible(context, specialized, depth, used);
+    /* [temp.deduct.type]/13: from the type of an argument deduced for a
+       parameter declared auto (*P)(U), U too */
+    for (uint32_t i = 0; i < parameters.size(); i++)
+        if (used[i] && parameters[i].kind == TemplateParameterKind::NonType &&
+            context.bound_type(parameters[i].type).has_placeholder())
+            deducible(context, context.bound_type(parameters[i].type), depth,
+                      used);
     bool dependent = false;
     for (TemplateArgument argument :
          context.specialization(*specialized.as_dependent_specialization())
@@ -654,6 +661,31 @@ Type TemplateRules::ordered_type(Expression named) const
     return declared;
 }
 
+/* [temp.deduct.type]/13: "the template parameters in the type of P are deduced
+   from the type of the value": of a parameter declared auto (*P)(U), whose
+   type the expression naming it has not, U */
+bool TemplateRules::deduce_through_placeholders(Template partial,
+                                                ScratchFrame<Deduced> &found)
+{
+    for (uint32_t i = 0; i < partial.parameter_count(); i++) {
+        TemplateParameter parameter = partial.parameter(i);
+        if (parameter.kind != TemplateParameterKind::NonType ||
+            parameter.pack || !found[i].found)
+            continue;
+        Type declared = context.bound_type(parameter.type);
+        if (!declared.has_placeholder() || !declared.is_dependent() ||
+            declared.as_deduced_class())
+            continue;
+        TemplateArgument value = found[i].argument;
+        Type given = context.bound_type(value.type);
+        if (value.kind == TemplateArgumentKind::Expression)
+            given = ordered_type(context.expression(*value.dependent));
+        if (!deduce_type(declared, given, found))
+            return false;
+    }
+    return true;
+}
+
 /*
  * [temp.class.spec.match]/2: "A partial specialization matches a given
  * actual template argument list if the template arguments of the partial
@@ -695,7 +727,8 @@ TemplateRules::partial_matches(Template of, Template partial,
             flatten(context.elements(a), given);
     }
     Restore<bool> partials(matching_partial, true);
-    if (!deduce_list(arguments_of(ps), arguments_of(given), found))
+    if (!deduce_list(arguments_of(ps), arguments_of(given), found) ||
+        !deduce_through_placeholders(partial, found))
         return false;
     /* [temp.class.spec.match]/3: a parameter left undeduced matches
        nothing (ill-formed when no list could deduce it: not checked) */
@@ -719,10 +752,17 @@ TemplateRules::partial_matches(Template of, Template partial,
             Type declared_type = context.bound_type(parameter.type);
             Type given_type =
                 ordered_type(context.expression(*found[i].argument.dependent));
-            if (!(declared_type.as_deduced_class() &&
-                  stands_for_class(declared_type.unqualified(),
-                                   given_type.unqualified())) &&
-                !placeholder_part(context, declared_type, given_type))
+            bool stands = declared_type.as_deduced_class() &&
+                          stands_for_class(declared_type.unqualified(),
+                                           given_type.unqualified());
+            auto u = placeholder_part(context, declared_type, given_type);
+            if (!stands && !u)
+                return false;
+            /* (what is around the placeholder is the other's: `auto (*)(int)`
+               is not deduced from `auto (*)(U)`) */
+            if (!stands && !declared_type.is_dependent() &&
+                !(with_placeholder(context, partial.where(), declared_type, *u)
+                      .unqualified() == given_type.unqualified()))
                 return false;
         }
         if (found[i].argument.kind == TemplateArgumentKind::Value &&

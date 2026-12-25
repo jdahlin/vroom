@@ -2496,6 +2496,7 @@ sema2-array-captures	compiles
 sema2-array-new-bounds	compiles
 sema2-arrow-to-dependent-class	compiles
 sema2-assignment	compiles
+sema2-atomic-class-list	compiles
 sema2-atomic-expected-kept	compiles
 sema2-atomic-known-alignment	compiles
 sema2-attributes	compiles
@@ -2617,6 +2618,7 @@ sema2-constructor-template	compiles
 sema2-constructors	compiles
 sema2-conversion-choice	compiles
 sema2-conversion-class-results	compiles
+sema2-conversion-function-ranking	compiles
 sema2-conversion-functions	compiles
 sema2-conversion-operands	compiles
 sema2-conversion-to-type-of-a-dependent-base	compiles
@@ -2920,6 +2922,7 @@ sema2-partial-specialization-inline-namespace	compiles
 sema2-partial-specialization	compiles
 sema2-passed-by-target-rules	compiles
 sema2-placeholder-parameter-declarators	compiles
+sema2-placeholder-partial-specialization	compiles
 sema2-pointer-arithmetic	compiles
 sema2-pointers-to-members-held	compiles
 sema2-pointers-to-virtual-members	compiles
@@ -2975,6 +2978,7 @@ sema2-statement-forms	compiles
 sema2-static-assert-waits-for-instantiation	compiles
 sema2-static-cast-reference-conversion	compiles
 sema2-static-local-main	compiles
+sema2-static-member-definitions	compiles
 sema2-static-member-initialized-in-parentheses	compiles
 sema2-static-member-odr-use	compiles
 sema2-static-member-type-access	compiles
@@ -3040,6 +3044,7 @@ sema2-void-function	compiles
 sema2-void-t-function	compiles
 sema2-void-t	compiles
 sema2-void-value-initialization	compiles
+sema2-weak-import	compiles
 sema2-wide-assigned-once	compiles
 sema2-x86-header-signature	compiles
 sema2-x86-vector-builtins	compiles

@@ -1,0 +1,39 @@
+_ZN5case11X1kE global
+_ZN5case11XcvMNS_1BEiEv weak comdat
+_ZN5case11gEMNS_1CEi global
+_ZN5case13runEv global
+_ZN5case21X1kE global
+_ZN5case21XcvPNS_1BEEv weak comdat
+_ZN5case21gEPNS_1AE global
+_ZN5case23runEv global
+_ZN5case31X1kE global
+_ZN5case31XcvRNS_1BEEv weak comdat
+_ZN5case31gERKNS_1AE global
+_ZN5case33runEv global
+_ZN5case41AC2ERKS0_ weak comdat
+_ZN5case41AC2Ev weak comdat
+_ZN5case41BC2Ev weak comdat
+_ZN5case41CC2Ev weak comdat
+_ZN5case41X1kE global
+_ZN5case41XC2Ev weak comdat
+_ZN5case41XcvRNS_1BEEv weak comdat
+_ZN5case41gENS_1AE global
+_ZN5case43runEv global
+_ZN5case51AC2ERKS0_ weak comdat
+_ZN5case51AC2Ev weak comdat
+_ZN5case51BC2ERKS0_ weak comdat
+_ZN5case51BC2Ev weak comdat
+_ZN5case51CC2Ev weak comdat
+_ZN5case51X1kE global
+_ZN5case51XC2Ev weak comdat
+_ZN5case51XcvNS_1BEEv weak comdat
+_ZN5case51gENS_1AE global
+_ZN5case53runEv global
+_ZN5case61XcvlEv weak comdat
+_ZN5case61gEl global
+_ZN5case63runEv global
+_ZN5case71AC2EPKc weak comdat
+_ZN5case73runEv global
+_ZN5case81AC2EPKc weak comdat
+_ZN5case83runEv global
+main global

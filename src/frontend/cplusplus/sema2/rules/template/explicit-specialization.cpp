@@ -890,6 +890,8 @@ DeclarationRules::specialized_static_member(const DeclaratorMeaning &meaning,
                                   "explicit specialization of '{}' after "
                                   "instantiation",
                                   Declaration(*member));
+    if (member->explicitly() != Explicitly::Specialized)
+        context.forget_definition(*member);
     context.declare_inline(*member, static_cast<bool>(specifiers.inline_));
     /* (its array bound is its own, not what the template's definition
        gave the member) */

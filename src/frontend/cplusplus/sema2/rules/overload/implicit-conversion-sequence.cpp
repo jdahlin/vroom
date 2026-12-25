@@ -475,6 +475,36 @@ int ConversionSequenceRules::compare(const Sequence &a, const Sequence &b)
     return compare_standard(a, b);
 }
 
+/* [over.ics.rank]/4.3: "conversion of A* to void* is better than conversion of
+   B* to void*"; /4.4: "conversion of B* to A* is better than conversion of C*
+   to A*", "binding of an expression of type B to a reference to type A is
+   better than binding an expression of type C to a reference to type A",
+   "conversion of B::* to C::* is better than conversion of A::* to C::*",
+   "conversion of B to A is better than conversion of C to A" (B derived from
+   A, C from B): of the results of two conversion functions, to one type */
+int ConversionSequenceRules::compare_sources(const Sequence &a,
+                                             const Sequence &b)
+{
+    ConversionKind kind = a.conversion.operation;
+    if (!a.source || !b.source || kind != b.conversion.operation)
+        return 0;
+    Type x = *a.source;
+    Type y = *b.source;
+    auto mx = x.as_member_pointer();
+    auto my = y.as_member_pointer();
+    if (kind == ConversionKind::MemberOfBase && mx && my)
+        return prefer(derived_to_base(mx->class_type(), my->class_type()),
+                      derived_to_base(my->class_type(), mx->class_type()));
+    if (kind != ConversionKind::DerivedToBase &&
+        kind != ConversionKind::PointerToVoid)
+        return 0;
+    if (x.as_pointer() && y.as_pointer()) {
+        x = x.as_pointer()->pointee();
+        y = y.as_pointer()->pointee();
+    }
+    return prefer(derived_to_base(y, x), derived_to_base(x, y));
+}
+
 /*
  * [over.ics.rank]/3.2: "Standard conversion sequence S1 is a better
  * conversion sequence than standard conversion sequence S2 if ..." and /4:
@@ -601,6 +631,8 @@ int ConversionSequenceRules::compare_standard(const Sequence &a,
     if (kb == ConversionKind::DerivedToBase &&
         ka == ConversionKind::PointerToVoid && tb.as_pointer())
         return 1;
+    if (int c = compare_sources(a, b))
+        return c;
     /* /4.4: "binding of an expression of type C to a reference to type B is
        better than binding an expression of type C to a reference to type A",
        "conversion of C to B is better than conversion of C to A" (B derived
@@ -625,11 +657,6 @@ int ConversionSequenceRules::compare_standard(const Sequence &a,
         kb == ConversionKind::MemberOfBase && ma && mb)
         return prefer(derived_to_base(mb->class_type(), ma->class_type()),
                       derived_to_base(ma->class_type(), mb->class_type()));
-    /* /4.5: likewise the binding of a reference to B or A to an
-       expression of type C, and the conversion of C to B or A */
-    if (ka == ConversionKind::DerivedToBase &&
-        kb == ConversionKind::DerivedToBase && ta.as_class() && tb.as_class())
-        return prefer(derived_to_base(ta, tb), derived_to_base(tb, ta));
     return 0;
 }
 

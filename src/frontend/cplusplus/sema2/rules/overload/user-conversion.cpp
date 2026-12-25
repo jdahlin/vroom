@@ -211,7 +211,9 @@ Checked UserConversionRules::functions(Expression a, Type to, Yields yields,
             conversion != ConversionKind::Identity &&
             conversion != ConversionKind::Qualification)
             continue;
-        candidates.append({.function = *f, .first = first, .second = *second});
+        ConversionSequence after = *second;
+        after.source = result.type();
+        candidates.append({.function = *f, .first = first, .second = after});
     }
     return done;
 }

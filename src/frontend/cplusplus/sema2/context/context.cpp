@@ -1338,6 +1338,13 @@ void Context::define_variable(Variable variable, Location at, bool inline_)
     storage.declarations[variable.index()].defined = true;
 }
 
+void Context::forget_definition(Variable variable)
+{
+    Storage::DeclarationRecord &d = storage.declarations[variable.index()];
+    d.defined = false;
+    storage.variables[d.detail.variable_record()].initializer = none_value;
+}
+
 void Context::define_outside(Variable variable, bool initialized)
 {
     auto &record = storage.variables[storage.declarations[variable.index()]

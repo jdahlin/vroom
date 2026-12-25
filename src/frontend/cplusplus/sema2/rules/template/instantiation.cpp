@@ -723,10 +723,8 @@ Checked TemplateRules::instantiate_definition(Variable used, Variable pattern)
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Variable, .place = at});
     if (!initializer) {
-        Optional<Class> c = type.as_class();
-        if (!c)
-            return done;
-        auto made = initialization.default_initialize(SyntaxElement(), at, *c);
+        auto made =
+            initialization.default_initialize(SyntaxElement(), at, type);
         if (!made)
             return made.failure();
         if (*made)
@@ -739,13 +737,8 @@ Checked TemplateRules::instantiate_definition(Variable used, Variable pattern)
         return value.failure();
     context.closures_written_in(closures, used, 0);
     Expression initial = *value;
-    /* [dcl.array]/7, [dcl.init.aggr]/9: an array of unknown bound has the
-       bound its initializer gives it */
-    if (auto array = type.as_array();
-        array && !array->has_bound() && initial.type().as_array()) {
-        type = context.qualified(initial.type(), type.qualifiers());
-        context.complete_variable_type(used, type);
-    }
+    bound_given(used, initial);
+    type = used.type();
     if (!(initial.type() == type)) {
         auto converted = initialization.copy_initialize(type, initial);
         if (!converted)

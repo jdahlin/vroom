@@ -1553,6 +1553,9 @@ bool TemplateRules::deduce_function_type(FunctionType function, Type argument,
 bool TemplateRules::deduce_type(Type parameter, Type argument,
                                 ScratchFrame<Deduced> &deduced)
 {
+    /* (what a placeholder stands for is matched when all are deduced) */
+    if (!parameter.as_array() && parameter.unqualified().is_placeholder())
+        return true;
     /* [temp.deduct.partial]: in partial ordering a P that is not
        dependent matches its A alone */
     if (!parameter.is_dependent())

@@ -1106,6 +1106,7 @@ class DeclarationRules
                             initial);
     }
     /* [dcl.stc]: a redeclaration of a variable */
+    bool differ_in_bound(Type earlier, Type later);
     Analysed<Variable> variable_redeclaration(SyntaxElement id,
                                               Variable earlier, Type type,
                                               bool static_, bool defines,

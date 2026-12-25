@@ -2103,7 +2103,7 @@ void Lowering::symbol_attributes(Declaration entity, Symbol made)
     if (asked == SymbolAttributes())
         return;
     size_t length = 0;
-    if (asked.weak)
+    if (asked.weak || (asked.weak_import && !entity.is_defined()))
         back_end.weak(made);
     if (asked.selectany && entity.is_defined())
         back_end.selectany(made);

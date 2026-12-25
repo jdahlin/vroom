@@ -780,6 +780,7 @@ class TemplateRules
        now those of the current scope */
     void bind_parameters(Substitution &substitution, ParameterList definition,
                          Scope pattern, const OwnedArray<uint32_t> &counts);
+    void bound_given(Variable made, Expression initial);
     Checked initialize_instance(Variable made, Variable pattern,
                                 Substitution &substitution, Location at);
     Checked define_specialization(Variable used);
@@ -826,6 +827,8 @@ class TemplateRules
     /* [temp.class.order]: `a` more specialized than `b` */
     Analysed<bool> more_specialized(Template a, Template b);
     Type ordered_type(Expression named) const;
+    bool deduce_through_placeholders(Template partial,
+                                     ScratchFrame<Deduced> &found);
     bool ends_beyond(Specialization a, Specialization b);
     /* [temp.class.spec.mfunc]/2: `of`'s partial specializations, added
        to `found` */

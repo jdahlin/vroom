@@ -1062,6 +1062,9 @@ class Context : public Diagnostics
     /* [dcl.array]/7 ([basic.link]/11): a later declaration's array bound
        completes the variable's type, an array of unknown bound before */
     void complete_variable_type(Variable variable, Type completed);
+    /* [temp.expl.spec]/7: a static data member that an explicit
+       specialization declares has nothing of the template's definition */
+    void forget_definition(Variable variable);
     /* [dcl.constinit]/1: by a declaration after its first */
     void declared_constinit(Variable variable);
     /* [namespace.def]: a new namespace, a member of the current scope, and
