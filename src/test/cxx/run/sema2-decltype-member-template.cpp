@@ -48,4 +48,8 @@ int main()
     using V = decltype(b);
     printf("%d %d\n", V::value<three && three> one,
            b.value<three && three> three);
+    /* (m < a) || (b > -c), whatever A's value is */
+    printf("%d %d %d\n", V::value<three || one> - three,
+           V::value<one && one> - three, V::value<one || one> !three);
+    printf("%d %d\n", T::small<const int &> + one, T::value<(1 || 0)> - 5);
 }

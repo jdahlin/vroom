@@ -117,6 +117,54 @@ bool Parser::ends_expression_at(unsigned ahead)
            at(PreprocessingOpOrPunc::Semicolon, ahead);
 }
 
+/* Whether the tokens from the '<' at the current one, after a name that may
+   be a template's or a data member's, are better read as comparisons.  What
+   follows the '>' can begin an operand of it, and an operator that binds
+   weaker than '<' ([expr.rel]) divides the group: m<a || b> -c is
+   (m < a) || (b > -c).  Undivided, m<a> -c is the chain (m < a) > -c, which
+   no one writes and clang refuses. */
+bool Parser::angle_group_compares()
+{
+    unsigned end = angle_group_end(0);
+    if (!end || type_argument_follows())
+        return false;
+    if (at(PreprocessingOpOrPunc::Exclamation, end) ||
+        at(PreprocessingOpOrPunc::Tilde, end))
+        return true;
+    if (!at(PreprocessingOpOrPunc::Plus, end) &&
+        !at(PreprocessingOpOrPunc::Minus, end) &&
+        !at(PreprocessingOpOrPunc::Star, end) &&
+        !at(PreprocessingOpOrPunc::Ampersand, end) &&
+        !at(PreprocessingOpOrPunc::PlusPlus, end) &&
+        !at(PreprocessingOpOrPunc::MinusMinus, end) &&
+        !at(PreprocessingOpOrPunc::LeftBracket, end))
+        return false;
+    for (unsigned i = 1; i + 1 < end; i++) {
+        unsigned nested = group_end(i);
+        if (at(PreprocessingOpOrPunc::Less, i) && !less_than_operator(i))
+            nested = angle_group_end(i);
+        if (nested > i) {
+            i = nested - 1;
+            continue;
+        }
+        /* (the declarator of a type: const T &> or T &&,) */
+        bool declarator = i + 2 == end ||
+                          at(PreprocessingOpOrPunc::Comma, i + 1) ||
+                          at(PreprocessingOpOrPunc::Ellipsis, i + 1);
+        if (at(PreprocessingOpOrPunc::Comma, i) ||
+            at(PreprocessingOpOrPunc::BarBar, i) ||
+            at(PreprocessingOpOrPunc::EqualEqual, i) ||
+            at(PreprocessingOpOrPunc::ExclamationEqual, i) ||
+            at(PreprocessingOpOrPunc::Bar, i) ||
+            at(PreprocessingOpOrPunc::Caret, i) ||
+            at(PreprocessingOpOrPunc::Question, i) ||
+            (!declarator && (at(PreprocessingOpOrPunc::AmpersandAmpersand, i) ||
+                             at(PreprocessingOpOrPunc::Ampersand, i))))
+            return true;
+    }
+    return false;
+}
+
 /* whether token a, of the template-id a specialization was defined with, and
    token b, of one written here, are the same: the parameters of the
    template-heads around each by their positions ([temp.over.link]/6) */
@@ -616,7 +664,8 @@ NodeIndex Parser::id_expression(bool member)
                    decltype(x)::v<int> && y) */
                 bool maybe_var =
                     (member || (qualifier && !known)) &&
-                    names.declared_as_member_variable_template(name);
+                    names.declared_as_member_variable_template(name) &&
+                    (member || !angle_group_compares());
                 /* [temp.names]/3: a member function template named without
                    a call (g.f<3>, as an argument or an initializer) is
                    followed by a token that ends the expression, which no

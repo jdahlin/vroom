@@ -268,9 +268,10 @@ by its effect, whoever found it and however sure it is.
   objects times suspension points (800 objects: 4.2 MB, clang 1.4 MB).  `(co_yield a, ...)`, a fold expression over a
   yield, is refused by the parser.  `alloca` in a coroutine is refused with a message about variable length arrays.
   Each with a run test.
-- [ ] **R24-177 [R] Parser: `T::m<` where `T` is a decltype's alias (review of #1682).**  The parser does not know `T`'s
-  members, so it decides by the tokens.  `T::m<c || c>(d)` with a data member `m` is taken for a template-id and refused;
-  so is `T::m<c || c> -d` (and `b.m<c || c> -d`) when another class declares a variable template `m`.  Clang compares.
+- [ ] **R24-177 [R] Parser: `T::m<` where `T` is a decltype's alias, and `b.m<` (review of #1682).**  The parser does not
+  know the class, so it decides by the tokens, and refuses valid code in three forms: `T::m<c || c>(d)` with a data
+  member `m`; `T::v<c || c> - d` and `T::v<1, 2> + d` with a variable template `v`, read as comparisons; and
+  `b.m<c || c> - d` with a data member `m` where another class declares a variable template `m`.
 - [ ] **R24-149 [R] sema2: from the review of #1648.**  `__builtin_clear_padding` leaves the padding of `_BitInt(9)`, `_BitInt(65)`,
   `_Complex long double` and a three-lane vector's fourth lane.  In a generic lambda, `decltype` of a structured binding of the
   template around it is refused.  An assignment through a base of a union's inactive member is no constant expression
