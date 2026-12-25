@@ -7,14 +7,16 @@ its output.  Nothing was built or run.
 
 **How it was done.**  Twelve read-only reviewers, one per module, each wrote
 notes as it went; the high-severity findings were then checked against the
-code by the author of this report.  Seven reviewers finished.  Five were
-stopped from the user's side after a few minutes and were not restarted:
-the Rust front end, the C front end with the preprocessor and lexer, the
-driver and tools, the assembler/linkers/object writers, and `common/` +
-`port/` with the cross-module view.  For those five this report has only
-what their partial notes held (a handful of findings each, listed and
-marked *partial*); they are **not reviewed**.  See "Per module" at the end
-for what was read in full, sampled, or not read.
+code by the author of this report.  It was done in two passes.  In the
+first, seven reviewers finished and five were stopped from the user's side
+after a few minutes.  The user then asked for those five again: the Rust
+front end, the C front end with the preprocessor and lexer, the driver and
+tools, the assembler/linkers/object writers, and `common/` + `port/` with
+the cross-module view.  All five finished.  Their findings are in the
+"Second pass" block at the end of each stream, numbered on from the first
+pass; where they settle or correct a first-pass item, that item says so.
+See "Per module" at the end for what was read in full, sampled, or not
+read: no module was read completely.
 
 **Conventions.**  Paths are relative to `src/` unless they start with
 `doc/` or name a top-level file.  Each finding has a severity (high, medium,
@@ -79,8 +81,7 @@ What is weak is one level up:
    the six open "Switching" rows close, `-g` first.
 4. **The include/token/directory caches are never revalidated** in a
    long-lived process: the epoch they compare against is never advanced
-   (O1, *partial module*).  Either advance it per build step or delete the
-   epoch and stat.
+   (O1).  Either advance it per build step or delete the epoch and stat.
 5. **sema2: hidden declarations are found by walking the scope's whole
    hidden list**, which also holds every specialization (P1).  Quadratic
    class instantiation in `std`.  Chain per name.
@@ -94,10 +95,31 @@ What is weak is one level up:
 9. **VIR: the pass table's rerun rows** (A4).  Replace "previous changed"
    flags by dirty facts per row before adding more passes; this also
    bounds the cost of whole-function canon (KNOWN).
-10. **A job that fails leaves state behind** (O2-O4): sema2's model leaks
-    in `v++ --batch`, `task_parallel_for` leaves its loop record linked
-    (*partial*), the PE linker keeps `-m` from the previous link
-    (*partial*).  One cleanup list on the job, run after the jump.
+10. **A job that fails leaves state behind** (O2, O4, O18-O21): there is
+    no cleanup list behind the one failure path.  A failure on a helper
+    thread of `task_parallel_for` exits the whole process, and on the
+    caller's thread it leaves the loop record linked on a dead stack; the
+    driver leaks region sets and an output descriptor; sema2 leaks its
+    model; the ELF linker its symbol tables; the PE linker keeps `-m`.
+    One `job_at_exit(fn, arg)` list in `common/fail.h`, run after the
+    jump, replaces three private mechanisms.
+
+The second pass adds four of the same weight:
+
+11. **Every translation unit adds immortal memory to the 16 GB shared
+    preprocessor region** (M12), an estimated 100 to 200 KB each; when it
+    is full every later job in the process fails.  Intern the predefine
+    text by content.
+12. **About 60 private hash tables, 75 hash functions and 95 hand-written
+    growth loops** outside `common/` (D17).  One integer-keyed map and set
+    in `include/common/` covers about 40 of the 60 tables; the typed
+    containers already exist, in the C++ front end's include directory.
+13. **The tree holds what the house rules forbid** (A21): about 2,700
+    lines of known-failure lists, skip tables and baselines, read by
+    `vtest`; and two ways for a run to pass on failure (B11, B12).
+14. **Three linkers share an entry point and little else** (D18, A22):
+    the PE linker keeps one link in about 70 file-scope variables and
+    calls `exit` on out of memory, inside processes that link in-process.
 
 Then, as housekeeping with a large effect on every later review: rewrite
 `AGENTS.md`'s Layout section from the tree (A2).
@@ -263,8 +285,7 @@ same fact; sema2 has its own.  The first dies with sema1.
   probe, load test and grow loop (`sema2/storage/type-interner.h:40`,
   `storage/name-index.h:22`, `model/index-map.h:20`, `model/index-set.h:18`,
   `storage/specialization-keys.cpp:66`).  Two can be `IndexMap` instances.
-  (The cross-module count of private hash tables was the stopped
-  reviewer's job and is not known.)
+  (The cross-module count is in D17.)
 - **D13.** VIR: four analyses of "which bits are known"
   (`vir/known-bits.cpp`, `vir/facts.cpp:90` and `:136`,
   `arch/x64/vir/folds.cpp` near 850); the x86-64 lowering asks the two
@@ -281,6 +302,79 @@ same fact; sema2 has its own.  The first dies with sema1.
 - **D16.** `frontend/cplusplus/driver/compile.cpp` holds three copies of
   the unit set-up and two pipelines in one function (`:601-657` sema2,
   `:658-710` sema1).
+
+### Second pass
+
+**D17. About 60 private open-addressing hash tables in 49 files; `common/`
+has no integer-keyed map.**  high, CONFIRMED (the reviewer's count by grep
+and reading the hits; the author did not recount).  `common/string-index.h`
+(string to index) has four user files.  Private tables: sema1 7 files,
+sema2 6, `ld/` 9, `vir/` 5, the preprocessor 5, the C front end about 9
+tables in 4 files, `codegen/` 3, and more.  With them go about 75
+hand-written hash functions (the same mixing constants and FNV, `* 31`,
+`* 33`, `* 131`: preprocessor 12, sema1 12, VIR 12, ...), about 95 raw
+`realloc` growth sites outside `common/` and vtest (codegen 30 in 13
+files, arm64 17 in one file, C 13, VIR 11, `ld/` 7, Mach-O 7) and five
+private growth macros beside `vector.h`.  They differ in load factor and
+growth, and some do not check `realloc`'s result
+(`frontend/c/replay.cpp:47-65`, `ld/eh-frame.cpp:75`,
+`platform/darwin/macho-linker.cpp:659,670`, `ld/objcopy.cpp:1555,1976`).
+The one missing facility that removes most: sema2's `IndexMap` and
+`IndexSet` (`frontend/cplusplus/sema2/model/index-map.h:20`,
+`index-set.h:18`) moved to `include/common/`, which covers about 40 of
+the 60.  See A23 for why they are not there.
+
+**D18. Three linkers, three of everything that is format-independent.**
+high, CONFIRMED.  The ELF linker (`ld/`), the Mach-O linker
+(`platform/darwin/macho-linker.cpp`) and the PE linker
+(`platform/win/pe-*.cpp`) each have their own arena (`ld/region.cpp:77`;
+`platform/win/pe-linker.cpp:79-123`), symbol hash table, input mapping
+list, diagnostics and option parsing.  The PE linker also parses archives
+itself (`platform/win/pe-input.cpp:1132-1309`) beside
+`common/archive-reader.cpp`, which the other two use, and holds the only
+archive writer in the tree.  Fix, smallest first: the PE linker on
+`common/archive-reader` and on `ld/`'s region and diagnostics.
+
+Medium, CONFIRMED unless marked:
+- **D19.** Command-line knowledge is written in at least nine places: the
+  table (`driver/cmdline.cpp:888-1475`, about 300 rows),
+  `driver/link-request.cpp:13-151` (two lists of options that take a
+  value, 118 names), `driver/pch.cpp:164-196`, `driver/target-x64.cpp:
+  22-159` (which overwrites table rows), the two link drivers, and four
+  scanners in vbuild.  Two bugs come from the hand-kept lists (B8, B9).
+  The Linux link line is built twice (`driver/link-linux.cpp:113-497`,
+  `bin/vbuild/link.cpp:157-336`) and vbuild has its own response-file
+  reader beside `common/response-files.cpp`.
+- **D20.** Five byte or text buffer types and seven bump allocators
+  across the tree; `port::file_write_all` (`include/port/file.h:163`) has
+  no caller while six private write-all loops exist with three different
+  behaviours (`driver/output.cpp:39`, `include/common/buffer.h:125`,
+  `ld/output-file-write.cpp:104`, ...); LEB128, byte loads and stores,
+  align-up and hex digits are written again beside `leb128.h`, `bytes.h`
+  and `format.h` (`as/as-internal.h:485,493`, `platform/win/coff.cpp:635`,
+  `platform/linux/elf.cpp:122,263,372-380`).
+- **D21.** Linkers: `ld/objcopy.cpp:250-445` carries its own tail-merging
+  string table beside `common/string-table.h`; the ADRP immediate patch is
+  written eight times (`arch/a64/ld/relocation-apply.cpp:212,229,264,272,
+  311,323` and two more); arm64 has two encoders (the assembler's and
+  `arch/a64/codegen/obj.cpp`) where x86-64 has one (SUSPECTED extent).
+- **D22.** C front end: `Sym` (104 bytes) and `UnitSymbol` (about 80) are
+  the same record twice, and a C++ unit pays for both
+  (`include/frontend/c/cc.h:322,362`, copied field by field in
+  `frontend/c/ast-builder.cpp:40-72`); the four-step file conversion chain
+  is written in `frontend/pp/include.cpp:109-123` and
+  `frontend/pp/translation-unit.cpp:141-152`.
+- **D23.** vtest: three case models bridged into each other (`Collected`,
+  `CheckCases`, `Collector`); the in-process program runner written twice
+  (`bin/vtest/vtest.cpp:715-782`, `bin/vtest/macho-run.cpp:60-108`);
+  every test registered twice (`src/tests.cmake`, 109 entries;
+  `src/ci-tests.cmake`, 123).
+- **D24.** Rust: 128-bit arithmetic on two words written again
+  (`frontend/rust/lower-wide.cpp:38-200`) beside sema2's and the walker's
+  (D3; SUSPECTED identical, bodies not compared); the "which variant, load
+  tag, per-variant fields" walk four times (`lower-calls.cpp:509-712`).
+  What it shares is right: `FunctionBuilder`, `PassingRules`, the C AST
+  builder, `common::integer_operate`.
 
 ---
 
@@ -308,8 +402,9 @@ flips inside one build tree; until then, say so in `doc/STATUS.md`.
 file every session is told to obey.  Absent from the tree: `src/server/`
 (vccd), `src/utils/` (fixdep, ar, shell), `frontend/cplusplus/lower/`,
 `codegen/vir/preir.h` and the `lower-*.cpp`/`to-vir.cpp` pre-IR cut,
-`doc/REVIEW-*.md`, `doc/quality/`, most `doc/RESEARCH-*.md`, and (per the
-reviewers and `doc/TESTING.md`) most `bench/*.py` harnesses, replaced by
+`doc/REVIEW-*.md`, `doc/quality/`, most `doc/RESEARCH-*.md`, and the
+top-level `bench/` and `ci/` directories entirely: every command in its
+"Build and test" section names a harness that is gone, replaced by
 `vtest`.  Not mentioned at all: `frontend/cplusplus/sema2/`, `emit/`,
 `vir-build/`, `frontend/rust/`, `bin/vbuild` compiling in-process,
 `bin/vtest`, `bin/virprove`.  It still says "Windows x64 is paused" against
@@ -468,13 +563,18 @@ x86-64 unit.  Types named for arm64 serve both
 (`A64AsmOperandX87 /* VIR, x86-64 */`, `codegen-internal.h:1644-1663`).
 Fix: split it as x86-64 already did; reserve only the target's buffers.
 
-**A13. `vbuild` is written against the allocating C++ library.**
-SUSPECTED as a violation (its reviewer was stopped; a grep by the author
-counts about 500 uses of `std::vector`, `std::string`, `std::map` and
-`std::thread` across `bin/vbuild/*.cpp`).  Settle: whether
-`vtest`'s `check-std-headers` exempts `bin/vbuild` on purpose, and if so
-where that is written down.  It matters because `vbuild` now hosts
-compiles in-process.
+**A13. `vbuild` is written against the allocating C++ library, by an
+explicit exemption, and now hosts the compiler.**  CONFIRMED (second
+pass).  `bin/vtest/check-std-headers.cpp:26-30` exempts `src/bin/vbuild/`
+and `src/bin/virprove/` ("the host-only tools that link clang or Alive2,
+and vbuild"; no reason is given for vbuild).  About 500 uses of
+`std::vector`, `std::string`, `std::map`, `std::thread`.  It runs
+`driver::job_run` on worker threads in its own process
+(`bin/vbuild/prefix.cpp:546,621,634`; `doc/PLAN-build.md:25` says fork)
+and `ld::ld_main` (`bin/vbuild/link.cpp:315`), on `std::thread` and
+`port::thread_start`, outside the task pool's CPU budget.  No CI job or
+test builds it (`cmake/vbuild-vccrt.cmake:4` is `EXCLUDE_FROM_ALL`).  No
+banned header is included outside the exempt directories.
 
 ### Low
 
@@ -520,6 +620,105 @@ compiles in-process.
   abi or VIR: project names appear in comments only; what is recognised by
   spelling is clang's own special-casing of library names, each marked.
 
+### Second pass
+
+**A21. Known-failure lists, skip tables and baselines are in the tree**,
+against the house rule (none).  high, CONFIRMED by listing.  Lines, file,
+reader:
+
+| Lines | File | What |
+|---:|---|---|
+| 1,459 | `scripts/cxx-lint-baseline.json` | clang-tidy counts per check and file (pre-commit) |
+| 615 | `test/gcc-dg/skip.tsv` | 578 `drop`, 36 `xfail` |
+| 170 | `test/cxx/sema/clang-failures.txt` | known failures |
+| 111 | `test/cxx/sema/known-differences.txt` | exception rows |
+| 87 | `test/gcc-torture/skip.tsv` | 86 `drop` |
+| 57 | `test/cxx/parse/known-differences.txt` | exception rows, read by a script only |
+| 39 | `test/tcc-tests2/skip.tsv` | 38 `drop` |
+| 38 | `test/cxx/lex/known-differences.txt` | exception rows, read by a script only |
+| 27 | `test/inline/skip.tsv` | 25 `drop`, 1 `xfail` |
+| 25 | `test/builtins/consistency-failures.txt` | known failures |
+| 19 | `scripts/cxx-mangle.passing` | no reader: dead |
+| 18 + 13 | `test/gcc-dg/skip-aarch64.tsv`, `xfail-aarch64.tsv` | per-target rows |
+
+plus `xfail` markers in about 74 test sources and three empty baselines
+that can be deleted today.  Related: the "no `?:`" lint covers only
+`frontend/cplusplus/` (`bin/vtest/check-conditional-operator.cpp:18-19`)
+though the rule is tree-wide; `vlink-msvc-cmdline` still runs `clang` and
+`llvm-ar` from the CI list (`ci-tests.cmake:61`,
+`bin/vtest/suite-vlink-msvc-cmdline.cpp:548,609`), outside
+`doc/PLAN-no-clang-in-tests.md`'s table.
+
+**A22. The PE linker is one link's worth of globals.**  high, CONFIRMED.
+About 70 mutable file-scope variables (`platform/win/pe-linker.cpp:61-83`,
+`pe-options.cpp:24-34`, and the other `pe-*.cpp`), cleared by five
+hand-written reset functions (`pe-linker.cpp:256`).  The reviewer checked
+every variable against the resets: `pe_machine_name` is missed (O4) and
+`pe_msvc_lib_env` is dropped without being freed.  It calls `exit(1)` on
+out of memory (`pe-linker.cpp:85-89`, nine callers), as does the Mach-O
+linker (`platform/darwin/macho-linker.cpp:227,238,1023`), inside vbuild
+and vtest, which link in-process.  `ld/objcopy.cpp:58` and `nm` keep their
+run in globals too, and the lock that makes that safe is in a caller
+(`bin/vtest/snapshot.cpp:149`).  Fix: a `PeLink` struct as `ld/` has
+`struct ld_context`; `exit` replaced by the job's failure path.
+
+**A23. Two container libraries, and the shared one is the older, untyped
+one.**  high, CONFIRMED.  `include/common/` holds the C-style macros and
+structs (`VVECTOR`, `Buffer`, `StringIndex`); the typed, bounds-checked
+containers (`OwnedArray`, `StableArray`, the enum array, typed indices)
+live in `include/frontend/cplusplus/`, and the Rust front end already
+includes them from there (`frontend/rust/syntax.h:18,28`), which also
+counts its allocations in the C++ front end's statistics.  This is why
+D17's copies exist: modules outside the C++ front end have no typed
+container to reach for.  Fix: move `owned.h`, `stable-array.h` and
+sema2's `IndexMap`/`IndexSet` to `include/common/`.
+
+Medium, CONFIRMED unless marked:
+- **A24. vccd is gone and nothing replaced it.**  `git log -- src/server`
+  and `-- src/utils` end at "Remove vccd"; there is no top-level `ci/` or
+  `bench/` (16 of 20 sampled harnesses that `AGENTS.md` lists do not
+  exist), and no archiver in the tree (`var`, `ar.cpp`).  Remnants:
+  `Environment::cxx_boundary` and `cxx_probe` have no writer;
+  `common/fail.cpp:33` writes every fatal error twice ("the server's log
+  too"); `lex::File::fixdep` (`include/frontend/lex/lex.h:128`) has no
+  reader or writer; `bin/vbuild/server.cpp` is a 33-line one-job entry,
+  not a server.  The long-lived multi-unit processes today are
+  `v++ --batch`, `vtest` and `vbuild --shared-prefix`.
+- **A25. The kernel is hard-coded into the driver.**
+  `driver/cmdline.cpp:406-411`: the spelling `-D__KERNEL__` sets
+  `vcc_kernel`, which changes code generation
+  (`codegen/walk/expression.cpp:3677`: a call to an `error()`-attributed
+  function left after folding is dropped).  The one project-specific
+  behaviour switch found in the whole review.
+- **A26.** The declaration cache is the C front end's but lives in the
+  driver: `driver/declaration-cache.cpp` names 21 arrays and about 45
+  fields of `cc::Context`, and `frontend/c` calls back through
+  `include/driver/declaration-cache.h`: a cycle.
+- **A27. Rust: a body is checked per instance and the results live in the
+  one syntax tree.**  KNOWN as design (`doc/PLAN-rust.md:37-38`);
+  consequences CONFIRMED: `frontend/rust/check.cpp:59-74` rechecks up to
+  eight times when another instance overwrote the results, five places
+  build a second `Checker`, and the nodes also carry lowering state (O24).
+  Also: the lowering guesses facts the checker knows
+  (`lower-control.cpp:538-544` assumes Option is `{None, Some}` and Result
+  `{Ok, Err}` by position, `lower-arithmetic.cpp:338` method positions:
+  the one place that could be silently wrong rather than refused), and
+  core items are found by plain name instead of lang item
+  (`program.cpp:77-83,118-119`).
+- **A28.** A new C builtin is added in six to nine places, and the comment
+  that documents the route names files that no longer exist
+  (`include/frontend/c/ccint.h:349-547`,
+  `frontend/c/builtins-registry.cpp:35`; the id is a `uint8_t` with 180 of
+  255 used).  With D11 that is five tables across C and C++.
+- **A29.** 45 environment variables are read by `getenv` outside vtest
+  (preprocessor 10, C 10, port 7, codegen 7, driver 6);
+  `codegen/unit-emit.cpp:775-781` reads four per translation unit, among
+  them `VCC_NOOPT` (A11).  Dead API in the task pool: `task_spawn`,
+  `task_wait_idle` (`port/task.cpp:403,433`).  x86-64 links run the arm64
+  thunk scan (`ld/link-run.cpp:378-389`).
+- **A30.** C++ debug and exception data live in C's declaration-attribute
+  record, 208 bytes (`include/frontend/ast.h:69-130`).  Low.
+
 ### Largest files and functions
 
 | Lines | File |
@@ -557,9 +756,10 @@ compiles in-process.
 | 372 | `alloc_insn_assign` (`vir/register-allocation.cpp:2658`) |
 | 355 | `Substitution::statement` (`sema2/rules/template/statement-substitution.cpp:246`) |
 
-In sema1, 31 functions exceed 500 lines; all die with it.  The stopped
-modules (C front end, driver, linkers, Rust, vtest) are not in these
-tables.
+In sema1, 31 functions exceed 500 lines; all die with it.  The
+second-pass modules are not in these tables; their largest are
+`suite_main` (747 lines) and `run_refs` (773) in vtest, and the driver's
+option table.
 
 ---
 
@@ -568,8 +768,7 @@ tables.
 ### High
 
 **O1. The token cache, the directory cache and include answers are never
-revalidated in a long-lived process.**  CONFIRMED by the author (found by
-the stopped C/pp/lex reviewer; *partial module*).
+revalidated in a long-lived process.**  CONFIRMED by the author.
 `frontend/lex/lex.cpp:2140` defines `cache_epoch = 1`; it is only ever
 loaded (`:2142`).  Readers compare an entry's epoch with it
 (`lex.cpp:2569`, `frontend/pp/dircache.cpp:130`,
@@ -595,24 +794,19 @@ All of sema2's memory is `malloc` freed by destructors
 (`include/frontend/cplusplus/owned.h:44-66`), owned by `Analysis::State`
 (`frontend/cplusplus/sema2/sema2.cpp:21`); sema2 raises `VBUG` on every
 checked subscript and `Optional` read.  A jump skips all of it.  `vbuild`
-spawns or forks its compiles (`bin/vbuild/build.cpp:710-752`), so the leak
-is confined to in-process batches (`v++ --batch`) and to any future
-server.  TODO.md:621 records the same shape for the preprocessor only.
-Fix: the job registers its `Analysis` with a cleanup list run after the
-jump, or the front end allocates from the job region the driver resets.
+spawns most commands (`bin/vbuild/build.cpp:710-752`), but the second pass
+found that its shared-prefix members compile on threads of the vbuild
+process (`bin/vbuild/prefix.cpp:621,634`) and that `vtest` runs thousands
+of jobs in-process; so the leak applies to `v++ --batch`, `vtest` and
+`vbuild --shared-prefix`.  TODO.md:621 records the same shape for the
+preprocessor only.  Fix: O19's cleanup list, or the front end allocates
+from the job region the driver resets.
 
-**O3. `task_parallel_for` keeps its loop record on the caller's stack and
-links it into the global list.**  SUSPECTED (*partial module*, not
-rechecked).  `port/task.cpp:308-399`: an item that `job_fail`s on the
-caller's thread jumps past the function; the record stays linked, helpers
-still run on it, the CPU budget is not given back.  Related:
-`port/reserve.cpp:232` calls `job_fail` (formatted output, then
-`longjmp`) from the SIGSEGV handler, at any touch of a reservation and so
-also under any mutex (`common/intern.cpp:211` writes under `table_lock`).
-Settle: read `task.cpp` and the callers that can fail inside an item.
+**O3.** Settled by the second pass and raised to high: see O18 and O20.
 
-**O4. The PE linker keeps `-m` from the previous link.**  CONFIRMED by
-grep (*partial module*).  `platform/win/pe-options.cpp:34,931-939` set the
+**O4. The PE linker keeps `-m` from the previous link.**  CONFIRMED
+(second pass: it is the only variable of about 70 that the resets miss;
+see A22).  `platform/win/pe-options.cpp:34,931-939` set the
 file-scope `pe_machine_name`; neither `pe_state_reset`
 (`platform/win/pe-linker.cpp:256`) nor `pe_input_reset` clears it, so
 every later PE link in the same process fails at
@@ -725,12 +919,89 @@ any later sharing of an analysed prefix between units.
   `malloc`ed scratch is lost when a callee takes the `longjmp` path
   (`arch/x64/vir/switch.cpp:38`, `arch/x64/codegen/print.cpp:1012`).  Fix:
   function scratch from the job region.
-- **O16.** `common/intern.cpp`: the identifier table is process-wide and
-  never reset; after 6.29 M identifiers every later job fails.
-  SUSPECTED (*partial module*).
-- **O17.** Rust: per-instance check results live in the one syntax tree;
-  `frontend/rust/check.cpp:59-74` rechecks up to eight times when another
-  instance overwrote them.  SUSPECTED (*partial module*).
+- **O16.** `common/intern.cpp:35,272`: the identifier table is
+  process-wide, never reset and bounded: 6,291,456 identifiers and
+  256 MiB of copied spellings, and entries point into source mappings
+  that must therefore stay.  CONFIRMED (second pass); whether a real
+  build reaches the limit is SUSPECTED.  Not in TODO.md.
+- **O17.** Rust: see A27 and O24 (second pass).
+
+### Second pass
+
+**O18. A `job_fail` inside `task_parallel_for` either exits the process
+or leaves the loop record live on a dead stack.**  high, CONFIRMED (the
+author read `port/task.cpp:308-330`, `codegen/unit-emit.cpp:862-870`,
+`common/fail.cpp:30-40` and `driver/job.cpp:1228,1257`).  Settles O3.
+`common::job_jb` is thread-local and set in one place, on the job's
+thread.  Code generation runs all per-function work through
+`task_parallel_for`; on a helper thread `job_jb` is null, so any `VBUG`,
+`VCHECK` or out-of-memory there is `exit()` of the whole process, which in
+`vbuild` and `vtest` is every other job too.  On the caller's own slot the
+jump leaves `task_parallel_for` while its stack `TaskLoop`
+(`task.cpp:311`) is still linked into the global list and helpers still
+run on it; the budget slot is never returned.  Fix: the loop catches a
+failure per item (its own `setjmp` per helper, the first failure recorded
+and re-raised on the caller after the join).
+
+**O19. There is no cleanup list behind the one failure path.**  high,
+CONFIRMED.  `job_fail` is a bare `longjmp`; `driver/job.cpp:1247-1262`
+then closes the preprocessor and the job's own buffers.  Lost besides:
+code generation's job-region sets (`codegen/unit-emit.cpp:498,686,855,
+1242`); the C++ boundary's delta job and its four 16 MB regions
+(`driver/job.cpp:374-446,507-528`); the output descriptor whenever
+`direct_output` is set, which is what vtest and vbuild pass
+(`job.cpp:691-719,1251`); a failed C job's 120 KB `cc::Context` and side
+arrays (`frontend/c/translation-unit.cpp:384-387,434`); sema2's model
+(O2); the ELF linker's four global symbol mappings on every early
+`return 1` (`ld/link-run.cpp:90` against `:529`), and three `calloc`
+arrays per object on every link, failed or not (`link-run.cpp:193-202`).
+Fix: `job_at_exit(fn, arg)` in `common/fail.h`, run by the driver after
+the jump; it replaces three private mechanisms.
+
+Medium, CONFIRMED unless marked:
+- **O20. `job_fail` is reached with process-wide mutexes held.**  The
+  SIGSEGV handler calls it (`port/reserve.cpp:232`: formatted output, then
+  `longjmp`) at any first touch of a reservation, so also inside
+  `common/intern.cpp:176,211` under `table_lock`, `port/task.cpp:416`,
+  `ld/region.cpp:42`, `codegen/prepass.cpp:710`.  The mutex stays locked
+  for every later job.
+- **O21. Two live jobs on one thread share `static thread_local`
+  storage.**  SUSPECTED.  A C++ job with a prefix or PCH runs a second
+  `Job` on the same thread, over `driver/searchpath.cpp:117,148-149`,
+  `driver/cmdline.cpp:334` and `driver/pch.cpp:856`; the job's directory
+  list holds pointers into buffers the next job frees.  Settle: whether
+  the preprocessor's cross-job include caches keep those pointers.
+- **O22. C front end failure paths across `longjmp`.**  `recovery_jump`
+  (`frontend/c/recovery.cpp:9-14`) jumps through `c->bail`, which for the
+  C++ and Rust builder contexts is zeroed and not armed until
+  `ast_builder_emit`; `constant_eval_path`
+  (`frontend/c/constant-eval.cpp:302`) is a thread-local list of stack
+  frames that no jump unwinds; parser state is saved and restored by hand
+  around builtin bodies with two fields left out
+  (`frontend/c/builtin-body.cpp:187-232`).
+- **O23. Process-wide preprocessor tables are fixed-size, never evict, and
+  turn the cache off silently when full.**  The header-cache key table has
+  65,536 slots and no load cap (`frontend/pp/header-cache-key.cpp:
+  117-167`); when the signature table (`:24-58`) is full the header cache
+  is switched off without a message; file conversions are not memoized
+  (`frontend/pp/include.cpp:109-123`), so a converted header is a new
+  immortal file per lookup that no file-keyed cache matches.
+- **O24. Rust: one syntax tree, several checkers and a lowering writing
+  and reading it re-entrantly** (A27).  The `is_being_made` guard in
+  `run_checked` comes after the tree is already rewritten
+  (`frontend/rust/lower-statics.cpp:458-476`) and `hidden_type`
+  (`check.cpp:803`) has none; a crash from this is SUSPECTED, not shown.
+  `Program` state is saved and restored by hand in three different ways
+  (`evaluate.cpp:403-429`); `Program::lowering` dangles after lowering
+  (`lower.h:50`, `compile.cpp:95`).  Good news: no global or thread-local
+  state, and nothing is optimised or register-allocated inside a
+  `vir::ContextScope`, which removes the worry in O9 for today's code.
+- **O25. Thread-locals as per-job storage, counted.**  157 declarations:
+  VIR 38, driver 31, codegen 13, arm64 13, preprocessor 11, C 6, port 5,
+  common 5; sema2 and Rust none.  About 280 mutable file-scope statics by
+  pattern, `platform/win` the largest with 57.  Scratch job regions keep
+  their peak resident memory for the life of the process outside vtest
+  (`include/port/job-regions.h:158-169`).
 
 ---
 
@@ -847,10 +1118,7 @@ multiplier.
   function and variable declared**, used or not
   (`frontend/cplusplus/emit/definitions.cpp:1649-1721`); n = declarations
   of every included header.  CONFIRMED mechanism.  Dies with sema1.
-- **P15. Rust: trait resolution has no cache**
-  (`frontend/rust/traits.cpp:741 find_impl`, `:658 match_impl`): every
-  query walks every impl of the trait and converts the impl's self type
-  from syntax again.  SUSPECTED (*partial module*, not rechecked).
+- **P15.** Rust trait resolution: see P21 (second pass, confirmed, high).
 - **P16. sema2 is not yet faster than sema1.**  KNOWN
   (`doc/PLAN-sema2-migration.md`: Skia 1,209 G instructions against
   1,103 G; TODO R24-129: `<chrono>` 3.71 G against 2.03 G).  P1 and P5 to
@@ -884,6 +1152,49 @@ multiplier.
   (`arch/a64/vir/returns-and-jumps.cpp:16-35`).  The instruction-selection
   files were not read, so redundant moves, addressing modes and x86-64
   peepholes are not judged.
+
+### Second pass
+
+**P21. Rust: nothing in trait resolution is memoised.**  high, CONFIRMED.
+`find_impl` (`frontend/rust/traits.cpp:741-779`) walks every impl of the
+trait; `match_impl` (`:658`) converts the self type from syntax again,
+resolves the trait path again and checks every bound again.
+`implementation_of` (`program.cpp:630`) runs it before the symbol cache at
+every trait-method call (`lower.cpp:179`); `signature_of` (`program.cpp:
+596`) reconverts from syntax on more than 30 call paths; `find_method`
+(`check-calls.cpp:500`) makes up to ten passes over every function of
+that name.  n = impls of a trait x calls.  Invisible with today's
+2,000-line stand-in for `core`; with the real one, which is also lexed
+and parsed again for every crate (`compile.cpp:49-51`), it will dominate.
+Fix: a table keyed by (trait, self type) holding the chosen impl.
+
+**P22. The PE and Mach-O linkers are entirely single-threaded**, against
+the project's goal.  high, CONFIRMED (no use of the task pool in
+`platform/win/pe-*.cpp` or `platform/darwin/macho-linker.cpp`).
+
+Medium, CONFIRMED unless marked:
+- **P23.** ELF linker: every member of every lazy archive is fully
+  validated and copied, sequentially, on the main thread
+  (`ld/lazy-archive.cpp:64-107`); Mach-O archive resolution is a triple
+  loop with `strcmp` (`platform/darwin/macho-linker.cpp:1147-1173`);
+  x86-64 links walk every code relocation twice for arm64 thunks
+  (`ld/link-run.cpp:378-389`).
+- **P24.** vbuild: each dirtiness check copies the edge's dependency
+  vector, about 1,500 strings for a V8 unit, and hashes each path again
+  (`bin/vbuild/build.cpp:955,964`); the whole log is rewritten after every
+  build (`:1245`, `:460-483`) and loaded twice when the manifest
+  regenerates (`bin/vbuild/main.cpp:612-631`).
+- **P25.** Preprocessor and C front end: `__has_builtin` is a linear
+  `strcmp` scan of the builtin table
+  (`frontend/c/builtins-registry.cpp:1736-1751`); location to line walks
+  every line mark (`frontend/pp/source-map.cpp:52-55`; n up to 65,536 for
+  preprocessed input); the include-guard check walks every file entry
+  under `-E`, `-H` or `-Wunused-macros` (`frontend/pp/include.cpp:
+  579-594`); signature interning is a linear scan under a global mutex
+  per search directory per unit (`frontend/pp/header-cache-key.cpp:29-58`).
+- **P26.** Every C++ front-end allocation increments one process-wide
+  atomic for a statistic (`include/frontend/cplusplus/owned.h:44-66`):
+  a shared cache line between all compiling threads.  Cost not measured.
 
 ---
 
@@ -973,10 +1284,7 @@ regions.
   through a 513-line `step` and `calloc`s a value array per call
   (`vir/interpret.cpp:2232-2300`), and runs user recursion for the Rust
   front end.
-- **M8. Rust records and scratch.**  SUSPECTED (*partial module*): the
-  unit's `Pool` is also the checker's scratch memory, so it grows with
-  queries made and is freed only when the crate is done; `Token` 80
-  bytes, `Expression` about 350, `Type` about 184, `Pattern` about 176.
+- **M8.** Rust records and scratch: see M14 (second pass, confirmed).
 
 ### Low
 
@@ -1001,6 +1309,44 @@ regions.
   in every context and `memset` per function
   (`arch/a64/vir/function.cpp:552`), `A64VirContext` about 14.6 KiB on the
   stack.
+
+### Second pass
+
+**M12. Every translation unit adds immortal memory to the 16 GB shared
+preprocessor region.**  high, CONFIRMED mechanism (author read
+`frontend/pp/translation-unit.cpp:115-122`, `frontend/pp/macro.cpp:
+322-336`, `frontend/pp/file.cpp:36-44`); the size is the reviewer's
+estimate.  `shared_allocate` is a process-wide bump pointer with no free.
+Per unit it receives a copy of the `<built-in>` text (predefines, `-D`,
+`-include`) with no lookup by content, a new skeleton for it
+(`file.cpp:140-201`), and for C++ every predefined and main-file macro
+(`macro.cpp:327`: `shared = site || p->options->cxx`).  Roughly 100 to
+200 KB per unit; at 16 GB every later job fails with "preprocessor memory
+full".  That is on the order of 100,000 units in one process: far for a
+batch, reachable for anything long-lived, and resident memory grows all
+the way.  Fix: intern the predefine text by hash and keep its file and
+skeleton with it.
+
+Medium, CONFIRMED unless marked:
+- **M13. Reservations outside VIR.**  24 GB of address space per
+  concurrent C unit in 22 regions (`frontend/c/translation-unit.cpp:
+  68-112`); about 11 GB per assembler thread (`obj/obj.cpp:12-58`,
+  `as/as.cpp:1093-1103`); the header cache's default budget is 8 GB with
+  no eviction, only "stop storing" (`frontend/pp/next-token.cpp:15-23`);
+  the ELF linker's global table is sized by references, four arrays wide,
+  about 5 GB for a V8-size link (`ld/input-load.cpp:139-161`).
+- **M14. Rust: the unit's `Pool` is the scratch memory of every query.**
+  A `Type` of about 190 bytes is allocated per inference variable per
+  `match_impl` attempt, plus argument lists and locals per check, freed
+  only when the crate ends (`frontend/rust/syntax.h:70-109`).  Records:
+  `Token` 80 bytes, `Expression` about 370 to 384, `Type` about 190,
+  `Pattern` about 176.  Supersedes M8.
+- **M15. vbuild's log holds every dependency path once per output**:
+  V8-size is about 3.3 M strings, an estimated 400 MB of heap and a
+  260 MB log file (`bin/vbuild/build.cpp:1038`).
+- **M16. C records.**  `Sym` 104 bytes, `Attrs` 208, `cc::Context` about
+  120 KB.  `p->files` is reserved for 2^20 entries and appended without a
+  bound check (`frontend/pp/include.cpp:528,536,655`).
 
 ---
 
@@ -1066,8 +1412,55 @@ Low, each SUSPECTED and settled by the question in its notes:
   parser (A19).
 - `include/port/tree.h:54`: `tree_remove` builds the child path with an
   unchecked `snprintf` into 4096 bytes; `include/host-posix/host/file.h:
-  328`: `file_write_chunks` finishes a partial `writev` with one write
-  whose short result is not checked (*partial module*, not rechecked).
+  328`: `file_write_chunks`, now B6.
+
+### Second pass
+
+Medium, each CONFIRMED by reading unless marked; none was run.
+- **B6. `file_write_chunks` reports success after a short write.**
+  `include/host-posix/host/file.h:303-333`: after a partial `writev` the
+  rest of the cut chunk is written with one bare `write`, and only a
+  negative result is an error.  Its caller is the code generator's object
+  output, so a short write is a truncated object with exit status 0.
+- **B7. Mach-O links can be sent to the ELF linker.**
+  `ld/macho-probe.cpp:13-18` skips one value after `-o`, `-T`, `-arch`,
+  `-L` and `-syslibroot` only; `-platform_version` takes three, so its
+  first value is taken for the first input file (author read it).
+- **B8. `-MT` or `-MQ` as the last word crashes the driver.**
+  `driver/cmdline.cpp:1987-1996` calls a handler-stored separate option
+  with a null value; `handle_dep_target` (`:332-350`) dereferences it.
+- **B9. A vcc PCH replays `-isystem DIR`, `-I DIR`, `-D X`, `--sysroot
+  DIR` without the value** (`driver/pch.cpp:164-196`, `:801-802`).
+- **B10. A wide-character merge section without a final terminator is
+  read past its end** (`ld/string-merge.cpp:55-63`: the search for the
+  zero element has no bound; author read it).  Mach-O archive members
+  past 256 are dropped without a message
+  (`platform/darwin/macho-linker.cpp:1193-1195`).  The assembler recurses
+  without bound on `{vex}`, `rep` and `lock` prefixes (`as/as.cpp:981`,
+  `arch/x64/as/asm.cpp:1306,1321`).
+- **B11. vtest: `check.h` promises that UNSUPPORTED fails the run, and
+  the code passes it.**  `bin/vtest/check.h:24` against
+  `bin/vtest/check.cpp:332-336,388`: a run in which every case is
+  unsupported exits 0.
+- **B12. vtest: an `xfail` without a stage covers crashes and timeouts**
+  (`bin/vtest/suite.cpp:60-65`), so an expected wrong output that turns
+  into a compiler crash or a hang stays XFAIL.
+- **B13. The 32-bit source location space overflows silently.**
+  `frontend/pp/include.cpp:530,548,661` advance `next_location_base` by
+  each entered file's size with no check; reach SUSPECTED (a unit that
+  enters more than 4 GB of text, counting re-entries).
+- **B14. vbuild** (SUSPECTED both): any `*-gcc`, `*-g++` or `*-cc`
+  command is replaced by vbuild's host compiler with no target derived
+  from the name (`bin/vbuild/build.cpp:200-213`); the link depfile lists
+  `-Wl,-rpath,DIR` operands as dependencies (`bin/vbuild/link.cpp:
+  177-213`).
+
+Low: Rust reports a `transmute` size mismatch at the intrinsic's
+declaration and "array too big" at location 0
+(`frontend/rust/lower-calls.cpp:387`, `layout.cpp:196`);
+`translation_unit_run` does not check its `malloc`
+(`frontend/c/translation-unit.cpp:434`); `tree_remove` is used only by
+vtest; Mach-O load commands are read before their size is checked.
 
 ---
 
@@ -1141,37 +1534,62 @@ and both printers and encoders, the walker bodies, `prepass.cpp`,
 `data-objects.cpp`, the debug-info and EH-table writers.  So address
 folding, debug-info hooks and generated-code quality are **not judged**.
 
-**Not reviewed** (reviewers stopped after a few minutes; the findings
-above marked *partial* are all there is):
-- **Rust front end** (`frontend/rust/`, 26k lines).  About 14k lines were
-  read (the headers, lexer, parser, types, names, traits, checker) before
-  the stop, without findings written beyond P15, M8 and O17.  Lowering,
-  evaluation, statics and monomorphization were not read.
-- **C front end, preprocessor, lexer, diagnostics** (79k lines).  Read:
-  the lexer's token cache, `pp-internal.h`, the include and directory
-  caches.  One finding, O1.  The C parser and sema were not opened.
-- **Driver and tools** (`driver/`, `bin/`, the build files; 80k lines
-  with vtest).  `driver/` and most of `bin/vbuild` were read in full
-  before the stop, but no finding had been written down.  What replaced
-  vccd, job-to-job state in the driver, `vtest`'s structure and any
-  known-failure lists in it are open questions.
-- **Assembler, object writers, linkers, runtime** (`as/`, `obj/`, `ld/`,
-  `platform/`, the per-CPU parts, `runtime/`; about 60k lines).  The
-  internal headers and about twenty `ld/` files were read.  One finding,
-  O4.  The duplication between the three linkers and three object writers,
-  unchecked sizes read from input files, and the two encoders per CPU are
-  not assessed.
-- **`common/`, `port/`, host shims and the cross-module view** (12k lines
-  plus greps).  Most of the headers and `task.cpp`, `reserve.cpp`,
-  `fault.cpp`, `intern.cpp` were read; findings O3, O16 and two small
-  bugs.  The cross-module half (private re-implementations of what
-  `common/` offers, counts of thread-locals and globals per module,
-  failure paths outside `fail.h`, library headers outside the allowlist)
-  was not started.  This is the largest gap for the DUPLICATION stream.
+**Second pass.**  The five modules below were reviewed after the first
+commit of this report.
 
-Also not covered by anyone: `src/diag/`, `src/headers/`, `src/tools/`,
-`src/scripts/`, `src/test/`, `ci/`, `bench/`, `packages/`.
+**Rust front end** (`frontend/rust/`, 26k lines; the checker, traits,
+program, names, lowering, evaluation, statics read in large part; the
+lexer, the parser files, the macro files, `check-closures.cpp`,
+`exhaustive.cpp` and `prelude.cpp` by grep only).  Clean on the house
+rules: no global or thread-local state, no `?:`, no allocating
+containers, layering clean but for the C++ front end's container header
+(A23).  It refuses rather than guesses, with one exception (A27).  The
+findings are about scale: nothing is cached (P21), the pool is scratch
+(M14), and results live in the one tree (A27, O24).  None of it shows
+with today's small `core`.
+
+**C front end, preprocessor, lexer** (79k lines; the internal headers,
+the lexer's cache half, the include, file, translation-unit and
+header-cache-key files read; the C semantic files, macro expansion
+bodies, most of the header cache, the lexer's SIMD half and all of
+`diag/` by grep only).  The preprocessor's process-wide state is the
+subject: memory that is never reclaimed (M12), caches that are never
+revalidated (O1) or evicted (O23).  Constant folding does go through
+`common/`.  The C parser and sema were not read as code.
+
+**Driver and tools** (`driver/` and `bin/vbuild` read in full; of
+vtest's 64k lines only `check.*`, `fixture.*`, `collect.cpp` and
+`collector.cpp`, the rest sampled or unread; virtest, virprove, viralloc
+by size only; the build files read, test lists by grep).  The driver's
+job boundary is not clean on failure (O19, O21) and its option knowledge
+is spread out (D19).  vbuild is a separate kind of program (A13) that
+nothing builds or tests.  vtest carries the exception lists the rules
+forbid (A21).
+
+**Assembler, object writers, linkers, runtime** (about 60k lines; the
+internal headers, `ld/`'s input, resolution, merge, GC and run files,
+the PE linker's core and the Mach-O linker's input side read; the linker
+script evaluator, eh-frame, dynamic sections, relocation scan and apply,
+most of `as/`, the encoders, the COFF and Mach-O writers and nearly all
+of `runtime/` not).  The ELF linker is in good order (`ld_context`,
+checked input, a thin wrapper on the task pool).  The PE and Mach-O
+linkers are older in style: globals, private everything, single-threaded
+(D18, A22, P22).  Input validation was sampled, not audited.
+
+**`common/`, `port/`, host shims, and the cross-module view** (the core
+headers, `task.cpp`, `reserve.cpp`, `fault.cpp`, `intern.cpp`, `fail.cpp`
+read; softfloat, bigint, constant arithmetic, the digests, the archive
+reader, most of host-posix and nearly all of host-windows not).  The
+layer itself is small and sound; what is missing is around it: a typed
+container and map to share (A23, D17) and a cleanup list behind the
+failure path (O18 to O20).  Counts in D17 and O25 are by pattern and miss
+anonymous-namespace variables.
+
+Also not covered by anyone: `src/diag/` bodies, `src/headers/`,
+`src/tools/`, `src/scripts/` and `packages/` beyond a listing,
+`src/test/`.
 
 The reviewers' working notes (file:line detail for every item, and the
 low-severity items left out here) are in `build/review/` of the worktree
-this was written in; that directory is git-ignored.
+this was written in (files 01 to 07 and 13 to 17); that directory is
+git-ignored.
