@@ -299,6 +299,68 @@ Niche Program::niche_among(const List<FieldLayout> &fields)
     return best;
 }
 
+/* the values of a's tag, from the least to the greatest: as signed numbers
+   where those of an unsigned #[repr] are fewer so */
+Niche Program::tag_values(const Adt &a)
+{
+    int64_t least = a.variants[0].value, greatest = least;
+    for (const Variant &v : a.variants) {
+        least = std::min(least, v.value);
+        greatest = std::max(greatest, v.value);
+    }
+    Niche tag{.scalar = unsigned_scalar(a.tag)};
+    tag.first = static_cast<uint64_t>(least) & tag.mask();
+    tag.last = static_cast<uint64_t>(greatest) & tag.mask();
+    if (!a.representation.number || tag.scalar != a.tag)
+        return tag;
+    constexpr uint32_t bits_per_byte = 8, all_bits = 64;
+    const uint32_t unused =
+        all_bits - bits_per_byte * codegen::gen::scalar_size(tag.scalar);
+    least = INT64_MAX;
+    greatest = INT64_MIN;
+    for (const Variant &v : a.variants) {
+        const int64_t value =
+            static_cast<int64_t>(static_cast<uint64_t>(v.value) << unused) >>
+            unused;
+        least = std::min(least, value);
+        greatest = std::max(greatest, value);
+    }
+    Niche wrapped = tag;
+    wrapped.first = static_cast<uint64_t>(least) & tag.mask();
+    wrapped.last = static_cast<uint64_t>(greatest) & tag.mask();
+    if (wrapped.count() >= tag.count())
+        return wrapped;
+    return tag;
+}
+
+/* the first of `count` values that n never is, for an enum around it: one is
+   the closest to 0, several are behind the last unless 0 would be among the
+   values used */
+static uint64_t first_unused(const Niche &n, uint32_t count)
+{
+    const uint64_t mask = n.mask();
+    const uint64_t before = (n.first - count) & mask;
+    const uint64_t behind = (n.last + 1) & mask;
+    if (count == 1) {
+        const uint64_t down = std::min(before, (0 - before) & mask);
+        const uint64_t up = std::min(behind, (0 - behind) & mask);
+        if (up < down || (n.first == 0 && n.last == 1))
+            return behind;
+        return before;
+    }
+    if (n.first > n.last)
+        return behind;
+    if (n.first <= mask - n.last) {
+        if (count <= n.first)
+            return before;
+        return behind;
+    }
+    const uint64_t end = (n.last + count) & mask;
+    if (end && end <= n.last)
+        return before;
+    return behind;
+}
+
 /* what layout, a t's, leaves for an enum around it */
 Niche Program::niche_of(Type *t, const Layout &layout)
 {
@@ -352,15 +414,7 @@ Niche Program::niche_of(Type *t, const Layout &layout)
                 layout.value_of(layout.first_empty + layout.empty_count - 1);
         return left;
     }
-    int64_t least = a.variants[0].value, greatest = least;
-    for (const Variant &v : a.variants) {
-        least = std::min(least, v.value);
-        greatest = std::max(greatest, v.value);
-    }
-    Niche tag{.scalar = unsigned_scalar(a.tag)};
-    tag.first = static_cast<uint64_t>(least) & tag.mask();
-    tag.last = static_cast<uint64_t>(greatest) & tag.mask();
-    return tag;
+    return tag_values(a);
 }
 
 /* no value of t can be made: one of its parts is `!` or an enum without
@@ -472,11 +526,7 @@ bool Program::fill_niche(Type *t, Layout &made,
             field.offset += behind;
     }
     made.size = largest.size;
-    /* (0 is the one it takes, of what is never 0) */
-    made.first_value = made.tag.last + 1;
-    if (made.empty_count <= made.tag.first)
-        made.first_value = made.tag.first - made.empty_count;
-    made.first_value &= made.tag.mask();
+    made.first_value = first_unused(made.tag, made.empty_count);
     made.is_tagless = true;
     return true;
 }

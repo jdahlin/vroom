@@ -787,29 +787,31 @@ bool CrateLowering::run()
     for (const Impl *i : unit.impls)
         for (const Function *f : i->functions)
             if (!i->module->in_core)
-                checker.check_generics(f->generics);
+                checker.check_generics(f->generics, *f->module);
     for (const Function *f : unit.functions)
         if (!f->module->in_core)
-            checker.check_generics(f->generics);
+            checker.check_generics(f->generics, *f->module);
     for (Constant *c : unit.constants)
-        if (!c->module->in_core) {
+        if (!c->module->in_core && !c->function) {
             program.layout_of(program.constant_type(*c));
             checker.check_constant(*c);
         }
     for (const Impl *i : unit.impls)
         for (Constant *c : i->constants)
-            if (!i->module->in_core && i->generics.empty()) {
+            if (!i->module->in_core && i->generics.empty() &&
+                c->function->generics.empty()) {
                 program.layout_of(program.constant_type(*c));
                 checker.check_constant(*c);
             }
     if (unit.errors)
         return false;
     for (Constant *c : unit.constants)
-        if (!c->module->in_core)
+        if (!c->module->in_core && !c->function)
             evaluate(*c);
     for (const Impl *i : unit.impls)
         for (Constant *c : i->constants)
-            if (!i->module->in_core && i->generics.empty())
+            if (!i->module->in_core && i->generics.empty() &&
+                c->function->generics.empty())
                 evaluate(*c);
     if (unit.errors)
         return false;

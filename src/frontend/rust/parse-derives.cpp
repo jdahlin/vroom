@@ -59,6 +59,15 @@ class ImplText
     }
 
     void begin(std::string_view trait, List<Token> generics);
+    void add(List<Token> tokens)
+    {
+        append_text(unit, tokens.items, tokens.count, out);
+        add(" ");
+    }
+    void add_self(Name replaced);
+    void add_from(List<Token> generics);
+    void add_coercion(std::string_view trait, Name pointee,
+                      List<Token> generics);
     void add_default(const Variant &v);
     void add_hash();
 
@@ -70,6 +79,64 @@ class ImplText
     const Unit &unit;
     const Adt &adt;
 };
+
+/* A<T>, with __S for the parameter replaced */
+void ImplText::add_self(Name replaced)
+{
+    add_raw(adt.name);
+    if (adt.generics.empty())
+        return;
+    add("<");
+    for (const Generic &g : adt.generics) {
+        if (g.name == replaced)
+            add("__S");
+        else
+            add_raw(g.name);
+        add(",");
+    }
+    add(">");
+}
+
+/* of the one field, whose type is F: impl<T> From<F> for A<T> */
+void ImplText::add_from(List<Token> generics)
+{
+    const Variant &v = adt.variants[0];
+    add("impl ");
+    add(generics);
+    add("::core::convert::From<");
+    add(v.fields[0].written);
+    add("> for ");
+    add_self({});
+    add("{ fn from(value: ");
+    add(v.fields[0].written);
+    if (v.shape == Variant::Shape::Tuple) {
+        add(") -> Self { Self(value) } }");
+        return;
+    }
+    add(") -> Self { Self {");
+    add_field("", v, 0, ": value } } }");
+}
+
+/* impl<T, __S: ?Sized> trait<A<__S>> for A<T> where T: Unsize<__S> { } */
+void ImplText::add_coercion(std::string_view trait, Name pointee,
+                            List<Token> generics)
+{
+    /* (up to the > and a comma before it) */
+    uint32_t count = generics.count - 1;
+    if (generics[count - 1].kind == TokenKind::Comma)
+        count--;
+    add("impl ");
+    add(List<Token>{.items = generics.items, .count = count});
+    add(", __S: ?Sized> ");
+    add(trait);
+    add("<");
+    add_self(pointee);
+    add("> for ");
+    add_self({});
+    add(" where ");
+    add_raw(pointee);
+    add(": ::core::marker::Unsize<__S> { }");
+}
 
 /* impl<T> trait for A<T> where T: trait { */
 void ImplText::begin(std::string_view trait, List<Token> generics)
@@ -230,6 +297,41 @@ void Parser::written_derives(const Adt &a, uint32_t derived,
         text.begin("::core::hash::Hash", generics_written);
         text.add_hash();
         written_items(text.out, a.at);
+    }
+    if (derived & derive::ConstParamTy) {
+        ImplText text(unit, a);
+        text.begin("::core::marker::ConstParamTy_", generics_written);
+        text.add("}");
+        written_items(text.out, a.at);
+    }
+    if (derived & derive::From) {
+        if (a.is_enum || a.is_union || a.variants[0].fields.count != 1) {
+            unit.error(a.at, nullptr,
+                       "`#[derive(From)]` can only be used on structs with "
+                       "exactly one field");
+            return;
+        }
+        ImplText text(unit, a);
+        text.add_from(generics_written);
+        written_items(text.out, a.at);
+    }
+    if (derived & derive::CoercePointee) {
+        const Generic *pointee = nullptr;
+        for (const Generic &g : a.generics)
+            if (!g.constant && (!pointee || g.is_pointee))
+                pointee = &g;
+        if (!pointee || a.is_enum) {
+            unit.error(a.at, nullptr,
+                       "`CoercePointee` can only be derived on `struct`s that "
+                       "are generic over at least one type");
+            return;
+        }
+        for (const char *trait :
+             {"::core::ops::CoerceUnsized", "::core::ops::DispatchFromDyn"}) {
+            ImplText text(unit, a);
+            text.add_coercion(trait, pointee->name, generics_written);
+            written_items(text.out, a.at);
+        }
     }
 }
 

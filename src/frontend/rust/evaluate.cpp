@@ -467,40 +467,49 @@ Pattern *CrateLowering::elements_in(Type *t, uint64_t count, uint64_t at,
     return made;
 }
 
-/* what a reference to a value that is not changed leads to */
-Pattern *CrateLowering::referred_in(Type *t, uint64_t at,
-                                    const cc::RawData &data, Location where)
+bool CrateLowering::lead(Type *to, uint64_t at, const cc::RawData &data,
+                         Referred &out)
 {
     constexpr uint32_t pointer_size = 8;
-    Type *to = t->element;
     if (to->is(Type::Kind::Object))
-        return nullptr;
-    uint64_t count = 0;
+        return false;
     const bool is_text = to->is(Type::Kind::Str);
     if (is_text || to->is(Type::Kind::Slice))
-        count = static_cast<uint64_t>(
+        out.count = static_cast<uint64_t>(
             number_of(data.bytes + at + pointer_size, pointer_size));
-    cc::RawData led_to{};
-    uint64_t start = 0;
     /* (one to what has no bytes has no symbol) */
     for (uint32_t i = 0; i < data.relocation_count; i++) {
         const cc::RawRelocation &r = data.relocations[i];
         if (r.offset != at)
             continue;
-        if (!object.data(r.reference, led_to))
-            return nullptr;
-        start = static_cast<uint64_t>(r.addend);
+        if (!object.data(r.reference, out.data))
+            return false;
+        out.start = static_cast<uint64_t>(r.addend);
     }
+    uint64_t size = out.count;
+    if (to->is(Type::Kind::Slice))
+        size *= program.layout_of(to->element).size;
+    else if (!is_text)
+        size = program.layout_of(to).size;
+    return !size || out.start + size <= out.data.size;
+}
+
+/* what a reference to a value that is not changed leads to */
+Pattern *CrateLowering::referred_in(Type *t, uint64_t at,
+                                    const cc::RawData &data, Location where)
+{
+    Type *to = t->element;
+    Referred led;
+    if (!lead(to, at, data, led))
+        return nullptr;
     Unit &unit = program.unit;
     auto *made = unit.pool.make<Pattern>();
     made->at = where;
     made->type = t;
-    if (is_text) {
+    if (to->is(Type::Kind::Str)) {
         OwnedArray<uint8_t> text;
-        if (count && start + count > led_to.size)
-            return nullptr;
-        for (uint64_t i = 0; i < count; i++)
-            text.append(led_to.bytes[start + i]);
+        for (uint64_t i = 0; i < led.count; i++)
+            text.append(led.data.bytes[led.start + i]);
         made->kind = Pattern::Kind::Literal;
         made->first = unit.pool.make<Expression>();
         made->first->kind = Expression::Kind::String;
@@ -509,21 +518,73 @@ Pattern *CrateLowering::referred_in(Type *t, uint64_t at,
         made->first->text = unit.pool.list(text);
         return made;
     }
-    uint64_t size = count;
-    if (to->is(Type::Kind::Slice))
-        size *= program.layout_of(to->element).size;
-    else
-        size = program.layout_of(to).size;
-    if (size && start + size > led_to.size)
-        return nullptr;
     made->kind = Pattern::Kind::Reference;
     if (to->is(Type::Kind::Slice))
-        made->element = elements_in(to, count, start, led_to, where);
+        made->element = elements_in(to, led.count, led.start, led.data, where);
     else
-        made->element = pattern_in(to, start, led_to, where);
+        made->element = pattern_in(to, led.start, led.data, where);
     if (!made->element)
         return nullptr;
     return made;
+}
+
+Type *CrateLowering::part_in(Type *t, uint64_t at, const cc::RawData &data)
+{
+    const Layout &layout = program.layout_of(t);
+    if (is_number(*t))
+        return program.types.constant(
+            t, integer_wrapped(number_of(data.bytes + at, layout.size), *t));
+    OwnedArray<Type *> parts;
+    uint64_t number = 0;
+    const cc::RawData *in = &data;
+    Referred led;
+    Type *element = t->element;
+    if (t->is(Type::Kind::Reference)) {
+        if (!lead(element, at, data, led))
+            return nullptr;
+        in = &led.data;
+        at = led.start;
+        number = led.count;
+        if (element->is(Type::Kind::Str)) {
+            element = program.types.u8;
+        } else if (element->is(Type::Kind::Slice)) {
+            element = element->element;
+        } else {
+            Type *one = part_in(element, at, *in);
+            if (!one)
+                return nullptr;
+            return program.types.constant_of_parts(t, 1,
+                                                   {.items = &one, .count = 1});
+        }
+    } else if (t->is(Type::Kind::Array)) {
+        number = t->length;
+    } else if (t->is(Type::Kind::Tuple) ||
+               (t->is(Type::Kind::Adt) && !t->adt->is_union)) {
+        if (t->is(Type::Kind::Adt) && t->adt->is_enum && layout.size)
+            number = variant_in(t, at, data);
+        if (number >= layout.variants.count)
+            return nullptr;
+        for (const FieldLayout &f :
+             layout.variants[static_cast<uint32_t>(number)]) {
+            Type *part = part_in(f.type, at + f.offset, data);
+            if (!part)
+                return nullptr;
+            parts.append(part);
+        }
+        return program.types.constant_of_parts(
+            t, number, {.items = parts.data(), .count = parts.size()});
+    } else {
+        return nullptr;
+    }
+    const uint64_t stride = program.layout_of(element).size;
+    for (uint64_t i = 0; i < number; i++) {
+        Type *part = part_in(element, at + i * stride, *in);
+        if (!part)
+            return nullptr;
+        parts.append(part);
+    }
+    return program.types.constant_of_parts(
+        t, number, {.items = parts.data(), .count = parts.size()});
 }
 
 /* (reference.patterns.const.structural-equality): its `==` is derived, so it
@@ -663,7 +724,8 @@ class Program::Suspended
   public:
     explicit Suspended(Program &of)
         : program(of), scope(of.scope), projections(std::move(of.projections)),
-          depth(of.depth), uses_parameter(of.uses_parameter)
+          open_constants(std::move(of.open_constants)), depth(of.depth),
+          uses_parameter(of.uses_parameter)
     {
         program.scope = nullptr;
         program.depth = 0;
@@ -672,6 +734,7 @@ class Program::Suspended
     {
         program.scope = scope;
         program.projections = std::move(projections);
+        program.open_constants = std::move(open_constants);
         program.depth = depth;
         program.uses_parameter = uses_parameter;
     }
@@ -682,11 +745,12 @@ class Program::Suspended
     Program &program;
     GenericScope *scope;
     OwnedArray<Projection> projections;
+    OwnedArray<OpenConstant> open_constants;
     uint32_t depth;
     bool uses_parameter;
 };
 
-static bool is_scalar(const Type &t)
+bool is_number(const Type &t)
 {
     return t.is(Type::Kind::Integer) || t.is(Type::Kind::Bool) ||
            t.is(Type::Kind::Character);
@@ -705,7 +769,7 @@ Evaluation Program::evaluate_constant(Constant &c, Bits &bits)
     if (!c.is_evaluated) {
         c.is_evaluating = true;
         Evaluation done = evaluate(*c.value, type, environment_of(c), c.bits);
-        if (done == Evaluation::NotConstant && is_scalar(*type) && lowering) {
+        if (done == Evaluation::NotConstant && is_number(*type) && lowering) {
             const Suspended suspended(*this);
             done = Evaluation::Done;
             if (lowering->ready(c))
@@ -743,7 +807,7 @@ Pattern *Program::constant_pattern(Constant *c, Type *definition, Type *t,
 
 Evaluation Program::evaluate_call(Type *definition, Type *type, Bits &bits)
 {
-    if (!is_scalar(*type) || !lowering)
+    if (!is_number(*type) || !lowering)
         return Evaluation::NotConstant;
     const Suspended suspended(*this);
     return lowering->run_scalar(nullptr, definition, type, bits);
@@ -751,7 +815,7 @@ Evaluation Program::evaluate_call(Type *definition, Type *type, Bits &bits)
 
 Evaluation Program::run_associated(Type *own, Type *type, Bits &bits)
 {
-    if (!is_scalar(*type) || !lowering)
+    if (!is_number(*type) || !lowering)
         return Evaluation::NotConstant;
     const Suspended suspended(*this);
     bits = integer_wrapped(
@@ -759,12 +823,54 @@ Evaluation Program::run_associated(Type *own, Type *type, Bits &bits)
     return Evaluation::Done;
 }
 
+Type *Program::constant_of_parts(Expression &e, Type *of, const Environment &in)
+{
+    if (!lowering) {
+        unit.unsupported(e.at, "this expression as a type's constant");
+        return nullptr;
+    }
+    const uint32_t errors = unit.errors;
+    Type *made = nullptr;
+    bool is_generic = false;
+    {
+        const Suspended suspended(*this);
+        uses_parameter = false;
+        auto *c = unit.pool.make<Constant>();
+        c->name = unit.intern("{constant}");
+        c->at = e.at;
+        c->module = in.module;
+        c->value = &e;
+        c->type = of;
+        Checker other(*this);
+        const bool is_good = other.check_value(*c, in);
+        is_generic = uses_parameter;
+        /* (what of's parameters are may be known by e only) */
+        of = types.resolve(of, true);
+        if (is_good && !is_generic && !of->has_unknown) {
+            const Symbol symbol = lowering->evaluated(e, of);
+            cc::RawData data{};
+            if (unit.errors == errors &&
+                (!layout_of(of).size ||
+                 (symbol && lowering->object.data(symbol, data))))
+                made = lowering->part_in(of, 0, data);
+            if (made && !made->value_symbol)
+                made->value_symbol = symbol;
+        }
+    }
+    if (is_generic && unit.errors == errors)
+        unit.error(e.at, nullptr,
+                   "generic parameters may not be used in const operations");
+    else if (!made && unit.errors == errors)
+        unit.unsupported(e.at, "this expression as a type's constant");
+    return made;
+}
+
 Evaluation Program::evaluate_whole(Expression &e, Type *type,
                                    const Environment &in, Bits &bits)
 {
     const Evaluation done = evaluate(e, type, in, bits);
     if (done != Evaluation::NotConstant || uses_parameter ||
-        !is_scalar(*type) || !lowering)
+        !is_number(*type) || !lowering)
         return done;
     const Suspended suspended(*this);
     auto *c = unit.pool.make<Constant>();

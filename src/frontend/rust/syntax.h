@@ -293,6 +293,10 @@ struct Module {
     uint32_t edition = 2024;
     bool has_deref_patterns = false; /* a root's */
     bool has_fn_traits = false;
+    /* its types' constants may name generic parameters (generic_const_exprs) */
+    bool has_generic_constants = false;
+    /* const parameters may be of a struct, `&str` and so on */
+    bool has_structural_constants = false;
     /* a crate with #![feature(specialization)]: any of its impls may have more
        special ones */
     bool may_specialize = false;
@@ -436,6 +440,9 @@ struct Generic {
     TypeSyntax *constant = nullptr; /* a const parameter's type */
     bool may_be_unsized = false;    /* ?Sized */
     bool is_implicit = false;       /* a parameter's `impl A` */
+    bool is_pointee = false;        /* #[pointee], for CoercePointee */
+    /* `constant` names other parameters (generic_const_parameter_types) */
+    bool is_dependent = false;
 };
 
 /* where Vec<T>: A + B; a parameter's own are in its Generic */
@@ -767,6 +774,10 @@ struct Expression {
     bool may_overflow = false;
     bool is_negated = false;
     bool is_known = false;
+    /* a const parameter of a type that is no number: its value, a Constant */
+    Type *known = nullptr;
+    /* a type's constant: how it is written */
+    List<Token> written;
 
     /* all of its value is used: a Box<A> moves as it becomes a Box<dyn B> */
     bool is_whole() const
@@ -902,6 +913,7 @@ struct FieldSyntax {
     Location at;
     Visibility visibility; /* a variant's: public */
     TypeSyntax *type = nullptr;
+    List<Token> written; /* the type */
 };
 
 struct Variant {
@@ -923,9 +935,11 @@ namespace derive
 {
 inline constexpr uint32_t Debug = 1, Clone = 2, Copy = 4, PartialEq = 8,
                           Eq = 16, PartialOrd = 32, Ord = 64, Default = 128,
-                          Hash = 256;
+                          Hash = 256, ConstParamTy = 512, CoercePointee = 1024,
+                          From = 2048;
 /* those that are written as an impl (parse-derives.cpp) */
-inline constexpr uint32_t written = Default | Hash;
+inline constexpr uint32_t written =
+    Default | Hash | ConstParamTy | CoercePointee | From;
 } // namespace derive
 
 /* #[repr(...)] (reference.type-layout.repr); every struct is laid out as C's */
@@ -971,7 +985,8 @@ enum class Evaluation : uint8_t { Done, NotConstant, Overflow };
 struct Constant {
     Name name;
     Location at;
-    bool is_block = false; /* const { } among items */
+    bool is_block = false;   /* const { } among items */
+    bool is_of_type = false; /* `type const` */
     bool is_static = false, is_mutable = false, is_external = false;
     /* an external one whose value is the address of what has its name */
     bool is_weak = false;

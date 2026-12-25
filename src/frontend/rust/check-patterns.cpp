@@ -64,6 +64,8 @@ const char *Checker::shadowed(const Pattern &p) const
 /* whether path is one to an associated constant, not to a variant */
 bool Checker::names_associated(const Path &path)
 {
+    if (program.generic_constant(path, environment))
+        return true;
     if (path.segments.count < 2 && !path.of)
         return false;
     if (!path.of) {

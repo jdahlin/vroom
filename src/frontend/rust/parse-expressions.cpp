@@ -686,7 +686,7 @@ Expression *Parser::array()
         if (may_repeat && take(TokenKind::Semicolon)) {
             e->kind = Expression::Kind::Repeat;
             e->left = items[0];
-            e->right = expression();
+            e->right = constant_argument(false);
             break;
         }
         if (!take(TokenKind::Comma))

@@ -168,7 +168,7 @@ TypeSyntax *Parser::type()
         t->element = type();
         if (take(TokenKind::Semicolon)) {
             t->kind = TypeSyntax::Kind::Array;
-            t->length = expression();
+            t->length = constant_argument(false);
         }
         expect(TokenKind::RightBracket);
     } else if (take(TokenKind::LeftParenthesis)) {
@@ -325,11 +325,25 @@ void Parser::function_arguments(PathSegment &s)
     s.bindings = unit.pool.list(&binding, 1);
 }
 
+/* a type's constant, with its tokens */
+Expression *Parser::constant_argument(bool is_operand)
+{
+    const uint32_t from = position;
+    Expression *e = nullptr;
+    if (is_operand)
+        e = unary();
+    else
+        e = expression();
+    e->written = {.items = tokens.items + from, .count = position - from};
+    return e;
+}
+
 /* a type, or a const parameter's value: a literal or a block
    (reference.items.generics.const.argument) */
 TypeSyntax *Parser::generic_argument()
 {
-    if (!at_pattern_literal() && !at(TokenKind::LeftBrace)) {
+    if (!at_pattern_literal() && !at(TokenKind::LeftBrace) &&
+        !at(TokenKind::Const)) {
         TypeSyntax *made = type();
         /* (`A + Send`, before 2021) */
         if (made->kind == TypeSyntax::Kind::Path && at(TokenKind::Plus) &&
@@ -344,7 +358,7 @@ TypeSyntax *Parser::generic_argument()
     auto *t = unit.pool.make<TypeSyntax>();
     t->kind = TypeSyntax::Kind::Constant;
     t->at = current.at;
-    t->length = unary();
+    t->length = constant_argument(true);
     return t;
 }
 

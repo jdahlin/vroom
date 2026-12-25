@@ -34,8 +34,8 @@ bool Program::parts_satisfy(Type *t, const Trait &trait, uint32_t derive)
     }
     bool all_do = true;
     for (Type *argument : t->arguments)
-        all_do =
-            all_do && (argument->is_constant() || satisfies(argument, trait));
+        all_do = all_do && (TypeTable::known(argument)->is_constant() ||
+                            satisfies(argument, trait));
     return all_do;
 }
 
@@ -937,6 +937,23 @@ static bool may_be_for(const TypeSyntax &written, const Type &t)
     }
 }
 
+bool Program::match_header(Impl &i, const TraitRef &wanted, Environment &in)
+{
+    in.self = self_of(i, in);
+    bool matches = types.unify(in.self, wanted.self());
+    if (!matches || wanted.arguments.count < 2)
+        return matches;
+    in.trait = {.trait = i.trait, .arguments = i.trait_arguments};
+    if (i.trait_arguments.empty())
+        in.trait = convert_trait(*i.trait_path, in.self, in, false);
+    if (i.generics.empty())
+        i.trait_arguments = in.trait.arguments;
+    for (uint32_t n = 1; n < wanted.arguments.count; n++)
+        matches =
+            matches && types.unify(in.trait.arguments[n], wanted.arguments[n]);
+    return matches;
+}
+
 bool Program::match_impl(Impl &i, const TraitRef &wanted,
                          List<Type *> &arguments)
 {
@@ -969,18 +986,13 @@ bool Program::match_impl(Impl &i, const TraitRef &wanted,
     size_t mark = types.mark(), projected = projections.size();
     const bool missed = names_missing;
     names_missing = false;
-    in.self = self_of(i, in);
-    bool matches = types.unify(in.self, wanted.self());
-    if (matches && wanted.arguments.count > 1) {
-        in.trait = {.trait = i.trait, .arguments = i.trait_arguments};
-        if (i.trait_arguments.empty())
-            in.trait = convert_trait(*i.trait_path, in.self, in, false);
-        if (i.generics.empty())
-            i.trait_arguments = in.trait.arguments;
-        for (uint32_t n = 1; n < wanted.arguments.count; n++)
-            matches = matches &&
-                      types.unify(in.trait.arguments[n], wanted.arguments[n]);
-    }
+    const bool were_open = has_open_constants;
+    has_open_constants = false;
+    bool matches = match_header(i, wanted, in);
+    /* (T is found behind `{ T + 1 }`) */
+    if (matches && has_open_constants)
+        matches = match_header(i, wanted, in);
+    has_open_constants = has_open_constants || were_open;
     Unmet missing;
     matches = matches && !fails(i.generics, 0, in, missing) && !names_missing;
     i.names_missing = names_missing;
@@ -1013,8 +1025,11 @@ bool Program::overlaps(Impl &a, Impl &b)
     size_t mark = types.mark();
     List<Type *> arguments;
     Unmet missing;
+    has_open_constants = false;
     bool does = match_impl(b, in.trait, arguments) &&
                 !fails(a.generics, 0, in, missing);
+    /* (`{ N + 1 }` of any N: not known to be the same) */
+    does = does && !has_open_constants;
     types.undo(mark);
     return does;
 }
@@ -1521,9 +1536,52 @@ Match Program::satisfies(const TraitRef &wanted, bool commits)
         return match_if(t->is(Type::Kind::Adt) &&
                         parts_satisfy(t, *debug_trait, derive::Debug));
     case Marker::None:
+        if (&trait == structural_trait && t->is(Type::Kind::Adt) &&
+            (t->adt->derives & derive::PartialEq))
+            return Match::One;
         return find_impl(wanted, commits, found);
     }
     return Match::None;
+}
+
+/* the trait that has the constant `name`: from, or a supertrait */
+TraitRef Program::constant_owner(const TraitRef &from, Name name,
+                                 Constant *&out)
+{
+    for (Constant *c : from.trait->constants)
+        if (c->name == name) {
+            out = c;
+            return from;
+        }
+    TraitRef found;
+    for (const Path *super : from.trait->supertraits)
+        if (!found)
+            found = constant_owner(super_ref(from, *super), name, out);
+    return found;
+}
+
+/* T: A<C = 1> */
+bool Program::constant_is(const TraitRef &of, const Constant &c,
+                          const TypeBinding &binding, const Environment &in)
+{
+    const Type *self = types.resolve(of.self(), false);
+    if (is_for_any || self->has_unknown || self->has_parameter)
+        return true;
+    const PathSegment s{.name = binding.name,
+                        .at = binding.at,
+                        .has_arguments = !binding.arguments.empty(),
+                        .arguments = binding.arguments};
+    Type *definition = constant_definition(c.function, of.arguments, s, in);
+    Type *type = types.erase(signature_of(definition).result);
+    Type *wanted = constant_from(*binding.type, type, in);
+    for (Type *argument : definition->arguments)
+        if (types.resolve(argument, false)->has_unknown)
+            return true;
+    Bits bits = 0;
+    if (!is_number(*type) ||
+        evaluate_associated(definition, bits) != Evaluation::Done)
+        return true;
+    return types.unify(types.constant(type, bits), wanted);
 }
 
 bool Program::bound_holds(const Path &bound, Type *of, const Environment &in,
@@ -1536,6 +1594,13 @@ bool Program::bound_holds(const Path &bound, Type *of, const Environment &in,
     if (satisfies(wanted, true) == Match::None)
         return false;
     for (const TypeBinding &binding : bound.last().bindings) {
+        Constant *c = nullptr;
+        const TraitRef holder = constant_owner(wanted, binding.name, c);
+        if (holder) {
+            if (!constant_is(holder, *c, binding, in))
+                return false;
+            continue;
+        }
         Type *got = associated_type(wanted, associated(wanted, binding, in));
         if (!got) {
             unit.error(binding.at, "E0220", "associated type `%.*s` not found",

@@ -119,7 +119,7 @@ class Checker
     void check_impl(Impl &i);
     void check_derives(Adt &a);
     void check_union(Adt &a);
-    void check_generics(const Generics &of);
+    void check_generics(const Generics &of, const Module &in);
     void check_fields(Adt &a);
     bool may_be_in_union(Type *t) const;
 
@@ -185,6 +185,7 @@ class Checker
     Type *check_cast(Expression *e, Type *wanted);
     void coerce_cast(Expression *value, Type *to);
     bool settle_casts();
+    void settle_constants();
     bool has_field(const Type &t, const Expression &e) const;
     Type *check_field(Expression *e);
     Type *check_index(Expression *e);

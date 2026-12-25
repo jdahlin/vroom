@@ -354,6 +354,8 @@ Value FunctionLowering::evaluate_path(Expression *e, Value into)
     Type *t = e->type;
     if (e->is_known)
         return evaluate_number(e);
+    if (e->known)
+        return constant_at(e->known->value_symbol, t, into);
     if (e->constant && e->callee)
         return evaluate_associated(e, into);
     if (e->variant) {

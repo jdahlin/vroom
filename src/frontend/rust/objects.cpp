@@ -185,8 +185,9 @@ void Program::require_dispatched(const Trait &of, Location at)
 {
     const char *why = nullptr;
     const Function *which = nullptr;
-    if (!of.constants.empty())
-        why = "it has associated constants";
+    for (const Constant *c : of.constants)
+        if (!c->is_of_type)
+            why = "it has associated constants";
     for (const Path *super : of.supertraits) {
         const Trait *t = unit.trait_of_path(*super);
         if (t && t->marker == Marker::Sized)

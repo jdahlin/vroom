@@ -33,6 +33,7 @@ class Mangler
     }
     void base_62(uint32_t number);
     void constant(const Type &t);
+    void parts(const Type &t);
     void identifier(const char *text, uint32_t length);
     void crate(const Module &root);
     void module(const Module &m);
@@ -273,16 +274,71 @@ void Mangler::type(Type *t)
 /* its type, then n for a negative one, and its value */
 void Mangler::constant(const Type &t)
 {
-    uint64_t value = t.length;
-    type(t.element);
-    if (t.element->is_signed && static_cast<int64_t>(value) < 0) {
-        out.append('n');
-        value = uint64_t{0} - value;
+    if (!is_number(*t.element)) {
+        parts(t);
+        return;
     }
-    std::array<char, 32> digits{};
-    snprintf(digits.data(), digits.size(), "%llx_",
-             static_cast<unsigned long long>(value));
+    Bits value = integer_wrapped(TypeTable::bits_of(t), *t.element);
+    type(t.element);
+    if (t.element->is_signed && static_cast<__int128>(value) < 0) {
+        out.append('n');
+        value = Bits{0} - value;
+    }
+    std::array<char, 40> digits{};
+    const auto low = static_cast<unsigned long long>(value);
+    const auto high = static_cast<unsigned long long>(value >> 64);
+    if (high)
+        snprintf(digits.data(), digits.size(), "%llx%016llx_", high, low);
+    else
+        snprintf(digits.data(), digits.size(), "%llx_", low);
     write(digits.data());
+}
+
+/* a constant that is no number */
+void Mangler::parts(const Type &t)
+{
+    const Type &of = *t.element;
+    if (of.is(Type::Kind::Reference))
+        out.append('R');
+    if (of.is(Type::Kind::Reference) && of.element->is(Type::Kind::Str)) {
+        out.append('e');
+        for (const Type *byte : t.arguments) {
+            std::array<char, 4> digits{};
+            snprintf(digits.data(), digits.size(), "%02x",
+                     static_cast<unsigned>(byte->length));
+            write(digits.data());
+        }
+        out.append('_');
+        return;
+    }
+    if (of.is(Type::Kind::Reference) && !of.element->is(Type::Kind::Slice)) {
+        constant(*t.arguments[0]);
+        return;
+    }
+    const Variant *v = nullptr;
+    if (of.is(Type::Kind::Tuple)) {
+        out.append('T');
+    } else if (of.is(Type::Kind::Adt)) {
+        v = &of.adt->variants[static_cast<uint32_t>(t.length)];
+        out.append('V');
+        type(t.element);
+        identifier(unit.text_of(v->name),
+                   static_cast<uint32_t>(unit.length_of(v->name)));
+        if (v->shape == Variant::Shape::Named)
+            out.append('S');
+        else
+            out.append('T');
+    } else {
+        out.append('A');
+    }
+    for (uint32_t i = 0; i < t.arguments.count; i++) {
+        if (v && v->shape == Variant::Shape::Named)
+            identifier(
+                unit.text_of(v->fields[i].name),
+                static_cast<uint32_t>(unit.length_of(v->fields[i].name)));
+        constant(*t.arguments[i]);
+    }
+    out.append('E');
 }
 
 void Mangler::trait(const TraitRef &t)

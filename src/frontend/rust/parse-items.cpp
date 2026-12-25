@@ -328,6 +328,9 @@ static constexpr auto derives = std::to_array<DeriveRow>({
     {.name = "Ord", .flag = derive::Ord},
     {.name = "Default", .flag = derive::Default},
     {.name = "Hash", .flag = derive::Hash},
+    {.name = "ConstParamTy", .flag = derive::ConstParamTy},
+    {.name = "CoercePointee", .flag = derive::CoercePointee},
+    {.name = "From", .flag = derive::From},
 });
 
 /* the ::core::fmt:: of a trait or attribute's path, up to its last name */
@@ -604,6 +607,8 @@ void Parser::attribute(Attributes &given)
         skip_attribute_arguments();
     } else if (unit.is_named(name, "marker")) {
         given.may_overlap = true;
+    } else if (unit.is_named(name, "pointee")) {
+        given.is_pointee = true;
     } else if (unit.is_named(name, "default")) {
         given.is_default = true;
     } else if (unit.is_named(name, "rustc_builtin_macro") && !scope->in_core) {
@@ -625,6 +630,17 @@ void Parser::attribute(Attributes &given)
         while (!at(TokenKind::End) && !closes(current.kind)) {
             if (at_word("deref_patterns"))
                 scope->root()->has_deref_patterns = true;
+            for (const char *feature :
+                 {"adt_const_params", "min_adt_const_params",
+                  "unsized_const_params"})
+                if (at_word(feature))
+                    scope->root()->has_structural_constants = true;
+            for (const char *feature :
+                 {"generic_const_exprs", "generic_const_args",
+                  "min_generic_const_args", "generic_const_items",
+                  "generic_const_parameter_types"})
+                if (at_word(feature))
+                    scope->root()->has_generic_constants = true;
             if (at_word("fn_traits"))
                 scope->root()->has_fn_traits = true;
             if (at_word("specialization") || at_word("min_specialization"))
@@ -1337,7 +1353,7 @@ Generics Parser::generics()
     if (!take(TokenKind::Less))
         return {};
     while (!at(TokenKind::Greater) && !at(TokenKind::End)) {
-        attributes();
+        const bool is_pointee = attributes().is_pointee;
         if (take(TokenKind::Lifetime)) {
             if (take(TokenKind::Colon)) {
                 while (take(TokenKind::Lifetime))
@@ -1349,13 +1365,20 @@ Generics Parser::generics()
             g.at = current.at;
             g.name = identifier();
             expect(TokenKind::Colon);
+            const uint32_t from = position;
             g.constant = type();
+            for (uint32_t n = from; n < position; n++)
+                for (const Generic &other : found)
+                    g.is_dependent = g.is_dependent ||
+                                     (tokens[n].kind == TokenKind::Identifier &&
+                                      tokens[n].name == other.name);
             if (take(TokenKind::Equal))
                 g.standard = generic_argument();
             found.append(g);
         } else {
             Generic g;
             g.at = current.at;
+            g.is_pointee = is_pointee;
             g.name = identifier();
             if (take(TokenKind::Colon))
                 bounds_of(named_type(g.name, g.at), g.bounds, g.may_be_unsized,
@@ -1856,7 +1879,9 @@ void Parser::variant_fields(Variant &v)
             if (f.name && !is_left_out && other.name == f.name)
                 unit.error(f.at, "E0124", "field `%.*s` is already declared",
                            unit.length_of(f.name), unit.text_of(f.name));
+        const uint32_t from = position;
         f.type = type();
+        f.written = {.items = tokens.items + from, .count = position - from};
         if (!is_left_out)
             fields.append(f);
         if (!take(TokenKind::Comma))
@@ -1974,11 +1999,27 @@ void Parser::constant(Visibility visible, const Attributes &given)
     c->placement = given.placement;
     if (given.is_allocator)
         unit.allocator = c;
+    Generics own;
+    if (!c->is_static)
+        own = generics();
     expect(TokenKind::Colon);
     c->annotation = type();
+    where_clause(own);
     expect(TokenKind::Equal);
+    const Location starts = current.at;
     value_of(c);
+    if (!c->is_static)
+        where_clause(own);
     expect(TokenKind::Semicolon);
+    /* (generic_const_items: as an associated one, a function's) */
+    if (own.count) {
+        auto *f = unit.pool.make<Function>();
+        f->generics = own;
+        f->visibility = visible;
+        f->at = c->at;
+        f->name = c->name;
+        give_value(f, c, starts, true);
+    }
     unit.constants.append(c);
     defined_by(given, nullptr, c);
 }
@@ -2418,6 +2459,23 @@ void Parser::module(Visibility visible, const Attributes &given)
 
 /* ---- traits, impls ---- */
 
+/* f is the function of c's value */
+void Parser::give_value(Function *f, Constant *c, Location starts,
+                        bool has_value)
+{
+    f->module = c->module;
+    f->result = c->annotation;
+    f->constant = c;
+    c->function = f;
+    if (!has_value)
+        return;
+    /* (c's may be read later) */
+    f->body = unit.pool.make<Block>();
+    f->body->at = starts;
+    f->body->scope = c->module;
+    f->body->tail = c->value;
+}
+
 /* const N: T = value;, after `const`, for the impl or trait that f has: f is
    the function of its value */
 Constant *Parser::associated_constant(Function *f)
@@ -2427,18 +2485,16 @@ Constant *Parser::associated_constant(Function *f)
     c->visibility = f->visibility;
     c->at = f->at = current.at;
     c->name = f->name = identifier();
+    f->generics = generics();
     expect(TokenKind::Colon);
-    c->annotation = f->result = type();
-    c->function = f;
-    f->constant = c;
-    if (take(TokenKind::Equal)) {
-        f->body = unit.pool.make<Block>();
-        f->body->at = current.at;
-        f->body->scope = scope;
+    c->annotation = type();
+    where_clause(f->generics);
+    const bool has_value = take(TokenKind::Equal);
+    const Location starts = current.at;
+    if (has_value)
         value_of(c);
-        f->body->tail = c->value;
-        where_clause(f->generics);
-    } else if (f->impl) {
+    give_value(f, c, starts, has_value);
+    if (!has_value && f->impl) {
         unit.error(c->at, nullptr,
                    "associated constant in `impl` without body");
     }
@@ -2591,8 +2647,11 @@ void Parser::trait_members(Trait *t, Members &out)
             end_item(start);
             continue;
         }
-        if (at(TokenKind::Type) && ahead(1).kind == TokenKind::Const)
-            advance(); /* type const N: usize; */
+        /* type const N: usize; */
+        const bool is_of_type =
+            at(TokenKind::Type) && ahead(1).kind == TokenKind::Const;
+        if (is_of_type)
+            advance();
         if (take(TokenKind::Type)) {
             Alias *a = associated_alias(true);
             if (!end_item(start))
@@ -2604,6 +2663,7 @@ void Parser::trait_members(Trait *t, Members &out)
             auto *f = unit.pool.make<Function>();
             f->trait = t;
             Constant *c = associated_constant(f);
+            c->is_of_type = is_of_type;
             if (!end_item(start))
                 out.constants.append(c);
             continue;
@@ -2659,13 +2719,21 @@ void Parser::implementation(bool is_partial)
     are_constant = are_constant || at(TokenKind::Const);
     constant_bound();
     i->self_type = type();
+    bool is_any = false;
     if (take(TokenKind::For)) {
         if (i->self_type->kind != TypeSyntax::Kind::Path)
             unit.error(i->at, "E0404", "expected a trait before `for`");
         else
             i->trait_path = i->self_type->path;
+        is_any = scope->in_core && at_word("pattern_type");
         i->self_type = type();
     }
+    /* (of `pattern_type!(T is !null)`, which is T here: not of every T) */
+    bool is_left_out = is_negative;
+    for (const Generic &g : i->generics)
+        is_left_out = is_left_out ||
+                      (is_any && i->self_type->kind == TypeSyntax::Kind::Path &&
+                       i->self_type->path->segments[0].name == g.name);
     where_clause(i->generics);
     expect(TokenKind::LeftBrace);
     Attributes own;
@@ -2676,9 +2744,9 @@ void Parser::implementation(bool is_partial)
     i->functions = unit.pool.list(members.functions);
     i->types = unit.pool.list(members.types);
     i->constants = unit.pool.list(members.constants);
-    if (!is_negative)
+    if (!is_left_out)
         unit.impls.append(i);
-    if (!is_negative && !i->trait_path && !i->types.empty())
+    if (!is_left_out && !i->trait_path && !i->types.empty())
         unit.typed_impls.append(i);
 }
 
@@ -2725,8 +2793,11 @@ void Parser::implementation_members(Impl *i, Members &out)
         /* (a trait's: as visible as it) */
         if (i->trait_path)
             visible = {};
-        if (at(TokenKind::Type) && ahead(1).kind == TokenKind::Const)
-            advance(); /* type const N: usize; */
+        /* type const N: usize; */
+        const bool is_of_type =
+            at(TokenKind::Type) && ahead(1).kind == TokenKind::Const;
+        if (is_of_type)
+            advance();
         if (take(TokenKind::Type)) {
             Alias *a = associated_alias(false);
             if (end_item(start))
@@ -2745,6 +2816,7 @@ void Parser::implementation_members(Impl *i, Members &out)
             f->impl = i;
             f->visibility = visible;
             Constant *c = associated_constant(f);
+            c->is_of_type = is_of_type;
             if (end_item(start))
                 continue;
             require_new(unit, out.constants, *c);

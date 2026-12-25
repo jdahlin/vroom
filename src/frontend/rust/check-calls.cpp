@@ -61,7 +61,10 @@ Type *Checker::instance_of(Function *f, List<Type *> outer,
     for (uint32_t i = 0; i < f->generics.count; i++) {
         if (i < s.arguments.count)
             arguments.append(program.convert_argument(
-                *s.arguments[i], f->generics[i], environment));
+                *s.arguments[i], f->generics[i], environment,
+                program.constant_kind(
+                    f->generics[i], f->generics,
+                    {.items = arguments.data() + outer.count, .count = i})));
         else
             arguments.append(types.unknown());
     }
@@ -282,8 +285,9 @@ Type *Checker::check_trait_item(Expression *e, const TraitRef &from)
             return instance_of(f, from.arguments, last);
     for (const Constant *c : from.trait->constants)
         if (c->name == last.name)
-            return use_constant(e,
-                                types.definition(c->function, from.arguments));
+            return use_constant(
+                e, program.constant_definition(c->function, from.arguments,
+                                               last, environment));
     unit.error(last.at, "E0576", "cannot find `%.*s` in trait `%.*s`",
                unit.length_of(last.name), unit.text_of(last.name),
                unit.length_of(from.trait->name),
@@ -402,9 +406,23 @@ Type *Checker::check_path(Expression *e, Type *expected)
     }
     if (Type *known = program.constant_parameter(path, environment)) {
         known = types.erase(known);
-        VCHECK(known->is(Type::Kind::Constant));
-        e->is_known = true;
-        e->value = integer_wrapped(known->length, *known->element);
+        if (!known->is(Type::Kind::Constant)) {
+            /* (a type's constant where it is generic: refused there) */
+            program.uses_parameter = true;
+            return program.constant_type(path.segments[0].name, environment);
+        }
+        if (known->arguments.empty() && known->element->is(Type::Kind::Adt) &&
+            known->element->adt->is_enum) {
+            e->variant = &known->element->adt
+                              ->variants[static_cast<uint32_t>(known->length)];
+            return known->element;
+        }
+        e->is_known = is_number(*known->element);
+        if (e->is_known)
+            e->value =
+                integer_wrapped(TypeTable::bits_of(*known), *known->element);
+        else
+            e->known = known;
         return known->element;
     }
     Resolved r;
@@ -418,6 +436,9 @@ Type *Checker::check_path(Expression *e, Type *expected)
         return instance_of(r.found->function, {}, s);
     if (is_item && r.found->constant) {
         Constant *c = r.found->constant;
+        if (c->function)
+            return use_constant(e, program.constant_definition(c->function, {},
+                                                               s, environment));
         e->constant = c;
         if (c->is_static && (c->is_mutable || c->is_external) &&
             e != raw_operand)

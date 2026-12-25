@@ -32,6 +32,7 @@ void Checker::enter(const Environment &in)
     locals.resize(0);
     open_instances.resize(0);
     program.projections.resize(0);
+    program.open_constants.resize(0);
     contradictions.resize(0);
     irrefutable.resize(0);
     closures.resize(0);
@@ -490,17 +491,44 @@ bool Checker::may_be_in_union(Type *t) const
     return program.is_lang(*t, "manually_drop") || program.is_copy(t);
 }
 
+/* whether a const parameter may be of it: a number, or with the features
+   adt_const_params and unsized_const_params what has numbers in it */
+static bool may_be_constant(const Type &t)
+{
+    switch (t.kind) {
+    case Type::Kind::Tuple: {
+        bool may_be = true;
+        for (const Type *part : t.arguments)
+            may_be = may_be && may_be_constant(*part);
+        return may_be;
+    }
+    case Type::Kind::Array:
+    case Type::Kind::Slice:
+        return may_be_constant(*t.element);
+    case Type::Kind::Reference:
+        return !t.is_mutable && may_be_constant(*t.element);
+    case Type::Kind::Adt:
+        return !t.adt->is_union;
+    case Type::Kind::Str:
+    case Type::Kind::Unknown:
+    case Type::Kind::Parameter:
+    case Type::Kind::Opaque:
+        return true;
+    default:
+        return is_number(t);
+    }
+}
+
 /* what may be the type of a const parameter (reference.items.generics.const) */
-void Checker::check_generics(const Generics &of)
+void Checker::check_generics(const Generics &of, const Module &in)
 {
     for (const Generic &g : of) {
         if (!g.constant)
             continue;
-        const Type *t = program.convert(*g.constant, {});
-        if (t->is_wide())
-            unit.unsupported(g.constant->at, "a const parameter of 128 bits");
-        else if (!t->is(Type::Kind::Integer) && !t->is(Type::Kind::Bool) &&
-                 !t->is(Type::Kind::Character) && !t->is(Type::Kind::Unknown))
+        const Type *t = program.constant_kind(g);
+        if (!may_be_constant(*t) ||
+            (!is_number(*t) && !t->is(Type::Kind::Unknown) &&
+             !in.root()->has_structural_constants))
             unit.error(g.constant->at, nullptr,
                        "this type is forbidden as the type of a const generic "
                        "parameter");
@@ -510,7 +538,7 @@ void Checker::check_generics(const Generics &of)
 /* the types of a struct's fields, whatever it is made of */
 void Checker::check_fields(Adt &a)
 {
-    check_generics(a.generics);
+    check_generics(a.generics, *a.module);
     Environment in{.adt = &a, .module = a.module};
     program.open_generics(a.generics, in);
     in.self = types.adt(&a, in.arguments);
@@ -587,7 +615,7 @@ void Checker::check_union(Adt &a)
 
 void Checker::check_impl(Impl &i)
 {
-    check_generics(i.generics);
+    check_generics(i.generics, *i.module);
     check_parameters_used(i);
     if (!i.trait)
         return;
@@ -1278,7 +1306,25 @@ bool Checker::settle_once()
                 {.expected = p.result, .found = found, .at = reached});
     }
     program.projections.resize(kept);
+    settle_constants();
     return types.found_older(before, serial);
+}
+
+/* the types' constants whose parameters are known by now */
+void Checker::settle_constants()
+{
+    OwnedArray<OpenConstant> open = std::move(program.open_constants);
+    program.open_constants = {};
+    for (const OpenConstant &c : open) {
+        if (program.is_generic(*c.e, c.in, true)) {
+            program.open_constants.append(c);
+            continue;
+        }
+        Type *found = program.constant_of(*c.e, c.of, c.in);
+        if (!types.unify(c.result, found))
+            contradictions.append(
+                {.expected = c.result, .found = found, .at = reached});
+    }
 }
 
 /* what h's bounds are written in */
@@ -1311,7 +1357,7 @@ void Checker::settle()
     /* (impls that make a type of the one they are asked for would go on) */
     constexpr uint32_t most_rounds = 100;
     bool goes_on = !open_instances.empty() || !program.projections.empty() ||
-                   !hidden.empty();
+                   !program.open_constants.empty() || !hidden.empty();
     for (uint32_t i = 0; goes_on && i < most_rounds; i++)
         goes_on = settle_once();
 }
@@ -1443,7 +1489,8 @@ bool Checker::finish(uint32_t errors_before)
     settle();
     settle_casts();
     settle_results();
-    if (!open_instances.empty() || !program.projections.empty()) {
+    if (!open_instances.empty() || !program.projections.empty() ||
+        !program.open_constants.empty()) {
         /* (a number that nothing decides may decide others) */
         for (Expression *e : expressions)
             types.resolve(e->type, true);
@@ -1480,15 +1527,18 @@ bool Checker::finish(uint32_t errors_before)
         if (p->callee)
             p->callee = types.resolve(p->callee, true);
     }
+    /* (a constant of generic parameters is not known where they are not) */
+    const bool may_be_open =
+        program.is_for_any && environment.module->root()->has_generic_constants;
     for (Local *local : locals) {
         local->type = types.resolve(local->type, true);
-        if (local->type->has_unknown) {
+        if (local->type->has_unknown && !may_be_open) {
             unit.error(local->at, "E0282", "type annotations needed for `%.*s`",
                        unit.length_of(local->name), unit.text_of(local->name));
             return false;
         }
     }
-    if (open) {
+    if (open && !may_be_open) {
         unit.error(open->at, "E0282", "type annotations needed");
         return false;
     }

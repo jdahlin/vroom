@@ -99,6 +99,15 @@ class CrateLowering
     void not_structural(Type *t, Location where);
     Pattern *elements_in(Type *t, uint64_t count, uint64_t at,
                          const cc::RawData &data, Location where);
+    /* what the reference at `at` of data leads to: `count` elements of a slice
+       or bytes of a str, from `start` on */
+    struct Referred {
+        cc::RawData data{};
+        uint64_t start = 0, count = 0;
+    };
+    bool lead(Type *to, uint64_t at, const cc::RawData &data, Referred &out);
+    /* the t at `at` of data as a type's constant; null: it cannot be one */
+    Type *part_in(Type *t, uint64_t at, const cc::RawData &data);
     Pattern *referred_in(Type *t, uint64_t at, const cc::RawData &data,
                          Location where);
     bool is_promotable(Expression &e);

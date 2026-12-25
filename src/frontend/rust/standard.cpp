@@ -262,7 +262,7 @@ pub use core::is_x86_feature_detected;
 pub use core::is_aarch64_feature_detected;
 pub use core::{any, array, async_iter, cell, char, clone, cmp, convert, default, future, hint, i8, i16, i32,
     i64, i128, intrinsics, isize, iter, marker, mem, ops, option, pin, ptr, range, result, u8, u16, u32, u64,
-    u128, usize, primitive, unsafe_binder};
+    u128, usize, primitive, unsafe_binder, from};
 pub use core::{assert_eq, assert_ne, assert_matches, debug_assert, debug_assert_eq, debug_assert_ne,
     debug_assert_matches, matches, todo, unimplemented, unreachable, write, writeln};
 )rust";

@@ -2154,6 +2154,7 @@ pub mod ub_checks;
 pub mod borrow;
 pub mod clone;
 pub mod cmp;
+pub mod from { pub use crate::convert::From; }
 pub mod convert;
 pub mod default;
 pub mod error;

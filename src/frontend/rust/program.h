@@ -67,6 +67,8 @@ struct GenericScope {
     uint32_t known_subjects = 0;
     bool is_converting = false;
     Type *projected = nullptr; /* TypeParameter::next */
+    /* its parameters may be anything (open_generics) */
+    bool is_for_any = false;
 };
 
 /* a bound, and what named it: T: A, where trait A: B<Item = u8> */
@@ -105,6 +107,14 @@ struct Projection {
     Type *result = nullptr;
 };
 
+/* the value of e, a type's constant that is of a parameter not known yet */
+struct OpenConstant {
+    Expression *e = nullptr;
+    Type *of = nullptr;
+    Environment in;
+    Type *result = nullptr;
+};
+
 /* an associated type that `dyn` names; two supertraits may each have one of
    the same name */
 struct ObjectType {
@@ -131,6 +141,8 @@ struct AssociatedConstant {
 };
 
 /* bits as type keeps them: extended from its width by its signedness */
+/* whether a value of it is known as a number: an integer, a bool or a char */
+bool is_number(const Type &t);
 Bits integer_wrapped(Bits bits, const Type &type);
 /* the float that bits are, width of them */
 bool is_nan(Bits bits, uint32_t width);
@@ -182,6 +194,8 @@ class Program
     const Definitions &library_item(const char *name) const;
     /* core's item by its #[lang] or #[rustc_diagnostic_item], or null */
     Trait *lang_trait(const char *name) const;
+    /* StructuralPartialEq: what derives PartialEq has it */
+    const Trait *structural_trait = nullptr;
     Function *lang_function(const char *name) const;
     Type *metadata_of(Type *t);
     /* the library's trait of the name, or null */
@@ -389,13 +403,35 @@ class Program
         return constant_of(e, types.usize, in);
     }
     /* e as a const parameter's argument, whose type is `of` */
-    Type *constant_of(Expression &e, Type *of, const Environment &in);
+    Type *constant_of(Expression &e, Type *of, const Environment &asked);
+    /* whether what was evaluated names a parameter that is not known */
+    bool uses_parameter = false;
+    bool is_generic(const Expression &e, const Environment &in,
+                    bool open) const;
+    Type *constant_definition(Function *f, List<Type *> outer,
+                              const PathSegment &s, const Environment &in);
+    Type *generic_constant(const Path &path, const Environment &in);
+    Type *constant_from(const TypeSyntax &syntax, Type *of,
+                        const Environment &in);
+    TraitRef constant_owner(const TraitRef &from, Name name, Constant *&out);
+    bool constant_is(const TraitRef &of, const Constant &c,
+                     const TypeBinding &binding, const Environment &in);
+    bool match_header(Impl &i, const TraitRef &wanted, Environment &in);
+    /* a type's constant was of a parameter that is not known yet */
+    bool has_open_constants = false;
+    /* a const parameter's type; unknown where that is of other parameters */
+    Type *constant_kind(const Generic &g);
+    /* ... of those `before` it among `of`; null: it is of none */
+    Type *constant_kind(const Generic &g, const List<Generic> &of,
+                        const List<Type *> &before);
+    /* ... where that is no number; null: it is refused */
+    Type *constant_of_parts(Expression &e, Type *of, const Environment &in);
     Type *constant_type(Name name, const Environment &in);
     /* what stands for the const parameter that path names, or null */
     Type *constant_parameter(const Path &path, const Environment &in);
     /* syntax as the argument for g */
     Type *convert_argument(const TypeSyntax &syntax, const Generic &g,
-                           const Environment &in);
+                           const Environment &in, Type *kind = nullptr);
     Type *constant_type(Constant &c);
     /* u8::MAX: the number a type calls name, its bits or its value */
     bool known_number(Type *of, Name name, Type *&type, Bits &bits,
@@ -458,13 +494,15 @@ class Program
 
     /* not resolved yet */
     OwnedArray<Projection> projections;
+    OwnedArray<OpenConstant> open_constants;
     /* `result`, if from is known enough by now: One; null: no such type */
     void take_arguments(const Projection &p);
     Match project(const TraitRef &from, const Associated &named, Type *&result);
 
   private:
     /* one more trait's constant that may be meant; two are an error */
-    void add_candidate(const Constant &c, const TraitRef &from, Location at,
+    void add_candidate(const Constant &c, const TraitRef &from,
+                       const PathSegment &s, const Environment &in,
                        AssociatedConstant &out);
     /* the unsized last field of the struct t, or null */
     Type *converted(const TypeSyntax &syntax, const Environment &in);
@@ -528,6 +566,7 @@ class Program
     void order_fields(const OwnedArray<FieldLayout> &fields, FieldOrder order,
                       OwnedArray<uint32_t> &out);
     bool is_uninhabited(Type *t, uint32_t level);
+    static Niche tag_values(const Adt &a);
     bool is_single(Type *t, uint32_t &present);
     static bool may_lose_size(const Adt &a);
     Type *stated_type(const Expression &e, const Environment &in);
@@ -541,7 +580,7 @@ class Program
     /* the impl being matched names a type that is not there */
     bool names_missing = false;
     /* evaluate() met a const parameter */
-    bool uses_parameter = false;
+
     uint32_t matching = 0, matches_made = 0; /* match_impl's */
     /* how often it gave up, being too deep */
     uint32_t matches_cut = 0;

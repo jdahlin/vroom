@@ -297,6 +297,8 @@ bool CrateLowering::write_static_value(Expression &e, Type *t, uint64_t at,
             write_tag(out, at, t, *e.variant);
             return true;
         }
+        if (e.known)
+            return copy_constant(e.known->value_symbol, out, at);
         if (e.is_known && t->is(Type::Kind::Float)) {
             bits = std::bit_cast<uint64_t>(e.floating);
             if (t->bits == 32)

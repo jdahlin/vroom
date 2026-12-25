@@ -38,6 +38,7 @@ struct Attributes {
         return name;
     }
     uint32_t derives = 0;
+    bool is_pointee = false; /* #[pointee] */
     bool keeps_name = false;
     Name link_name;       /* what #[link_name] or #[export_name] says */
     bool is_weak = false; /* #[linkage = "extern_weak"] */
@@ -266,6 +267,7 @@ class Parser
     void implementation_members(Impl *i, Members &out);
     void trait_members(Trait *t, Members &out);
     Constant *associated_constant(Function *f);
+    void give_value(Function *f, Constant *c, Location starts, bool has_value);
     void function_qualifiers(Function *f);
     Convention calling_convention();
     void external_block();
@@ -296,6 +298,7 @@ class Parser
     Path *path(bool in_expression);
     PathSegment segment(bool in_expression);
     TypeSyntax *generic_argument();
+    Expression *constant_argument(bool is_operand);
     void generic_arguments(PathSegment &s);
     void function_arguments(PathSegment &s);
     Pattern *pattern();

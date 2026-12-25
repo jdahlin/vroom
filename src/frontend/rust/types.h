@@ -227,10 +227,13 @@ struct Type {
                        function: Self, the trait's, then its own) */
         Parameter,
         Closure,
-        Opaque,   /* a function's `impl A`, the length-th, for its arguments */
-        Object,   /* dyn A<B, C = D>: trait's arguments but Self, then its
+        Opaque, /* a function's `impl A`, the length-th, for its arguments */
+        Object, /* dyn A<B, C = D>: trait's arguments but Self, then its
                      types (Program::object_types) */
-        Constant, /* a const parameter's value: length, of type element */
+        /* a const parameter's value, of type element: length, a variant's
+           number or how many elements there are, and the parts of it
+           (Constants too) as arguments */
+        Constant,
         Unknown,
     };
     enum class Unknown : uint8_t { Any, Integer, Float };
@@ -370,6 +373,10 @@ class TypeTable
         return array(element, constant(usize, length));
     }
     Type *constant(Type *of, Bits value);
+    /* ... one that has parts */
+    Type *constant_of_parts(Type *of, uint64_t number, List<Type *> parts);
+    /* the number a constant is */
+    static Bits bits_of(const Type &constant);
     Type *slice(Type *element);
     Type *reference(Type *element, bool is_mutable);
     Type *pointer(Type *element, bool is_mutable);
@@ -429,6 +436,7 @@ class TypeTable
     bool contains(Type *t, const Type *variable);
     void write(OwnedArray<char> &out, const char *text);
     void write_list(List<Type *> list, OwnedArray<char> &out);
+    void spell_parts(const Type &constant, OwnedArray<char> &out);
     List<Type *> without_defaults(const Type &t);
     void write_lifetimes(uint32_t count, OwnedArray<char> &out);
     void write_function(const Function &f, OwnedArray<char> &out);

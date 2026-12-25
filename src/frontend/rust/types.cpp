@@ -237,8 +237,31 @@ Type *TypeTable::array(Type *element, Type *length)
                  .arguments = {.items = &length, .count = 1}});
 }
 
+Type *TypeTable::constant_of_parts(Type *of, uint64_t number,
+                                   List<Type *> parts)
+{
+    return make({.kind = Type::Kind::Constant,
+                 .length = number,
+                 .element = of,
+                 .arguments = parts});
+}
+
+Bits TypeTable::bits_of(const Type &constant)
+{
+    Bits value = constant.length;
+    if (constant.element->is_wide())
+        value |= Bits{constant.arguments[0]->length} << 64;
+    return value;
+}
+
 Type *TypeTable::constant(Type *of, Bits value)
 {
+    if (of->is_wide()) {
+        /* (its high half is a part of it) */
+        Type *high = constant(usize, value >> 64);
+        return constant_of_parts(of, static_cast<uint64_t>(value),
+                                 {.items = &high, .count = 1});
+    }
     return make({.kind = Type::Kind::Constant,
                  .length = static_cast<uint64_t>(value),
                  .element = of});
@@ -532,6 +555,56 @@ void TypeTable::write_list(List<Type *> list, OwnedArray<char> &out)
     }
 }
 
+/* a constant that is no number, as an expression */
+void TypeTable::spell_parts(const Type &constant, OwnedArray<char> &out)
+{
+    const Type &of = *constant.element;
+    const char *after = "]";
+    if (of.is(Type::Kind::Reference) && of.element->is(Type::Kind::Str)) {
+        out.append('"');
+        for (const Type *byte : constant.arguments)
+            out.append(static_cast<char>(byte->length));
+        out.append('"');
+        return;
+    }
+    if (of.is(Type::Kind::Reference))
+        out.append('&');
+    if (of.is(Type::Kind::Adt)) {
+        const Variant &v =
+            of.adt->variants[static_cast<uint32_t>(constant.length)];
+        write(out, of.adt->name);
+        if (of.adt->is_enum) {
+            write(out, "::");
+            write(out, v.name);
+        }
+        if (v.shape == Variant::Shape::Unit)
+            return;
+        if (v.shape == Variant::Shape::Named) {
+            write(out, " { ");
+            for (uint32_t i = 0; i < constant.arguments.count; i++) {
+                if (i)
+                    write(out, ", ");
+                write(out, v.fields[i].name);
+                write(out, ": ");
+                spell(constant.arguments[i], out);
+            }
+            write(out, " }");
+            return;
+        }
+    }
+    if (of.is(Type::Kind::Adt) || of.is(Type::Kind::Tuple)) {
+        out.append('(');
+        after = ")";
+    } else if (!of.is(Type::Kind::Reference) ||
+               of.element->is(Type::Kind::Slice)) {
+        out.append('[');
+    } else {
+        after = "";
+    }
+    write_list(constant.arguments, out);
+    write(out, after);
+}
+
 /* '_, '_: which they are is not known */
 void TypeTable::write_lifetimes(uint32_t count, OwnedArray<char> &out)
 {
@@ -711,6 +784,10 @@ void TypeTable::spell(Type *t, OwnedArray<char> &out)
     }
     case Type::Kind::Constant: {
         std::array<char, 32> value{};
+        if (!is_number(*t->element)) {
+            spell_parts(*t, out);
+            return;
+        }
         if (t->element->is(Type::Kind::Bool)) {
             if (t->length)
                 write(out, "true");

@@ -192,7 +192,7 @@ bool Checker::coerce(Expression *e, Type *to)
     to = TypeTable::known(to);
     /* (what an associated type is, or refers to, says whether e is
        dereferenced first) */
-    if (!program.projections.empty()) {
+    if (!program.projections.empty() || !program.open_constants.empty()) {
         from = settled(from);
         if (from->is(Type::Kind::Reference))
             settled(from->element);
@@ -1196,6 +1196,7 @@ Type *Checker::check(Expression *e, Type *expected)
     e->constant = nullptr;
     e->variant = nullptr;
     e->is_known = false;
+    e->known = nullptr;
     e->is_reborrowed = false;
     if (depth > deepest_nesting || port::stack_guard_low()) {
         unit.unsupported(e->at, "an expression nested this deep");

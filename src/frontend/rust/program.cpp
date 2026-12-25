@@ -201,6 +201,7 @@ Program::Program(Unit &crate_unit) : unit(crate_unit), types(crate_unit, *this)
     async_calls = {lang_trait("async_fn"), lang_trait("async_fn_mut"),
                    lang_trait("async_fn_once")};
     equal_trait = lang_trait("eq");
+    structural_trait = lang_trait("structural_peq");
     compare_trait = lang_trait("partial_ord");
     clone_trait = lang_trait("clone");
     debug_trait = lang_trait("debug_trait");
@@ -263,7 +264,11 @@ List<Type *> Program::arguments_of(const PathSegment &s,
 {
     OwnedArray<Type *> arguments;
     for (uint32_t i = 0; i < s.arguments.count && i < of.count; i++)
-        arguments.append(convert_argument(*s.arguments[i], of[i], in));
+        arguments.append(
+            convert_argument(*s.arguments[i], of[i], in,
+                             constant_kind(of[i], of,
+                                           {.items = arguments.data(),
+                                            .count = arguments.size()})));
     bool left_out = !s.has_arguments && in.allows_unknown;
     /* struct S<T = i32> */
     for (uint32_t i = arguments.size(); i < of.count && !left_out; i++) {
@@ -296,8 +301,34 @@ Type *Program::constant_parameter(const Path &path, const Environment &in)
     return t;
 }
 
+Type *Program::constant_kind(const Generic &g)
+{
+    if (g.is_dependent)
+        return types.unknown();
+    return convert(*g.constant, {});
+}
+
+/* one of `of`, where those before it are `before` */
+Type *Program::constant_kind(const Generic &g, const List<Generic> &of,
+                             const List<Type *> &before)
+{
+    if (!g.constant || !g.is_dependent)
+        return nullptr;
+    OwnedArray<Type *> arguments;
+    for (uint32_t i = 0; i < of.count; i++) {
+        if (i < before.count)
+            arguments.append(before[i]);
+        else
+            arguments.append(types.unknown());
+    }
+    Environment in;
+    static_cast<List<Generic> &>(in.inner) = of;
+    in.arguments = {.items = arguments.data(), .count = arguments.size()};
+    return convert(*g.constant, in);
+}
+
 Type *Program::convert_argument(const TypeSyntax &syntax, const Generic &g,
-                                const Environment &in)
+                                const Environment &in, Type *kind)
 {
     if (!g.constant) {
         if (syntax.kind != TypeSyntax::Kind::Constant)
@@ -306,7 +337,15 @@ Type *Program::convert_argument(const TypeSyntax &syntax, const Generic &g,
                    "constant provided when a type was expected");
         return types.unknown();
     }
-    Type *of = convert(*g.constant, {});
+    if (!kind)
+        kind = constant_kind(g);
+    return constant_from(syntax, kind, in);
+}
+
+/* the constant of the type `of` that syntax says */
+Type *Program::constant_from(const TypeSyntax &syntax, Type *of,
+                             const Environment &in)
+{
     if (syntax.kind == TypeSyntax::Kind::Constant)
         return constant_of(*syntax.length, of, in);
     if (syntax.kind == TypeSyntax::Kind::Inferred)
@@ -316,7 +355,9 @@ Type *Program::convert_argument(const TypeSyntax &syntax, const Generic &g,
         named.kind = Expression::Kind::Path;
         named.at = syntax.at;
         named.path = syntax.path;
-        if (constant_parameter(*syntax.path, in) ||
+        const bool may_be_any =
+            in.module && in.module->root()->has_generic_constants;
+        if (may_be_any || constant_parameter(*syntax.path, in) ||
             constant_of_path(*syntax.path))
             return constant_of(named, of, in);
     }
@@ -333,7 +374,7 @@ Type *Program::constant_type(Name name, const Environment &in)
             if (g.name == name) {
                 if (!g.constant)
                     return nullptr;
-                return convert(*g.constant, {});
+                return constant_kind(g);
             }
     return nullptr;
 }
@@ -460,7 +501,15 @@ Type *Program::converted(const TypeSyntax &syntax, const Environment &in)
     case TypeSyntax::Kind::Path: {
         const Path &path = *syntax.path;
         Type *t = type_of_path(path, path.segments.count, in);
-        if (t && constant_parameter(path, in)) {
+        /* (`struct N;` beside `const N: usize`) */
+        const bool is_constant = t && constant_parameter(path, in);
+        if (is_constant) {
+            Environment items = in;
+            static_cast<List<Generic> &>(items.inner) = {};
+            static_cast<List<Generic> &>(items.outer) = {};
+            t = type_of_path(path, path.segments.count, items);
+        }
+        if (is_constant && !t) {
             unit.error(syntax.at, "E0573",
                        "expected type, found const parameter `%.*s`",
                        unit.length_of(path.last().name),
@@ -599,14 +648,14 @@ Type *Program::parameter_for(const Generic &g, Type *argument)
                        .may_be_unsized = g.may_be_unsized,
                        .bounds = g.bounds};
     if (g.constant)
-        made.constant = convert(*g.constant, {});
+        made.constant = constant_kind(g);
     return types.parameter(made);
 }
 
 Type *Program::some_argument(const Generic &g)
 {
     if (g.constant)
-        return types.constant(convert(*g.constant, {}), 0);
+        return types.constant(constant_kind(g), 0);
     return types.unit_type;
 }
 
@@ -618,6 +667,7 @@ void Program::open_generics(const Generics &of, Environment &in)
     in.outer = of;
     in.arguments = unit.pool.list(arguments);
     open_scope(in);
+    scope->is_for_any = true;
     for (Type *argument : in.arguments)
         argument->parameter->bounds_in = &scope->in;
 }
