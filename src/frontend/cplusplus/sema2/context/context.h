@@ -293,12 +293,13 @@ class Context : public Diagnostics
     {
         return Type::atomic_of(storage, value);
     }
-    /* [ext:gnu_vector_size], [ext:clang_ext_vector_type]: `lanes` of
-       `element` */
+    /* [ext:clang_matrix_type]: `columns` of `column`, an array */
     Type matrix_of(Type column, uint32_t columns)
     {
         return Type::matrix_of(storage, column, columns);
     }
+    /* [ext:gnu_vector_size], [ext:clang_ext_vector_type]: `lanes` of
+       `element` */
     Type vector_of(Type element, uint32_t lanes, bool extended)
     {
         return Type::vector_of(storage, element.unqualified(), lanes, extended);
@@ -1421,8 +1422,8 @@ class Context : public Diagnostics
                               Optional<Name> get, Optional<Name> put);
     DataMember declare_data_member(Location at, Name name, Type type,
                                    bool mutable_);
-    /* [class.bit]/1: the data member is a bit-field of `width` bits */
-    void make_bit_field(DataMember member, uint32_t width);
+    /* [class.bit]/1: the data member is a bit-field of `declared` bits */
+    void make_bit_field(DataMember member, uint32_t declared);
     /* /2: an unnamed bit-field of `of`, declared after the members it has;
        `like` also says which members of a template's pattern came first */
     void declare_unnamed_bit_field(Class of, const UnnamedBitField &field);
