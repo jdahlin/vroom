@@ -76,6 +76,8 @@ Template:
 - **Fix and test**: the commit that adds this entry; the test's `Base` and `Member` pass an address without it.
 - **Class**: a default that is a valid answer.
 - **Structure**: a class with `trivial_abi` whose passing is not settled has no answer, which lowering refuses; done here.
+  An answer that can be missing was itself read wrongly: `catch (T)` without a name took "no answer" for trivial and made
+  no copy (seen in review, not landed).  It asked how `T` is passed where the question was whether to copy it.
 
 ### 2026-12-25 `#pragma pack(K)`: a macro as an operand is no operand
 - **Symptom**: a struct between `#pragma pack(push, K)` or `_Pragma("pack(K)")`, `K` a macro, had its natural layout; C and

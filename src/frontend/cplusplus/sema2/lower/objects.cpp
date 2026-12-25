@@ -115,10 +115,14 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
     /* [abi:calls], SysV's: "If a C++ object is non-trivial for the purpose
        of calls", class MEMORY (a subobject of a class that trivial_abi was
        dropped from, settle_trivial_abi) */
-    if (back_end.target() == vir::Target::X8664linux &&
-        class_->is_nontrivial_for_calls().value_or(false)) {
-        out.append({.offset = base, .memory = true});
-        return true;
+    if (back_end.target() == vir::Target::X8664linux) {
+        auto nontrivial = class_->is_nontrivial_for_calls();
+        if (!nontrivial)
+            return false;
+        if (*nontrivial) {
+            out.append({.offset = base, .memory = true});
+            return true;
+        }
     }
     for (BaseClass b : class_->bases())
         if (!fields_of(Type::of_class(b.base), base + b.offset, out))

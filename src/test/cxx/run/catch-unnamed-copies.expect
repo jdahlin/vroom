@@ -1,0 +1,7 @@
+vtest-expect exit=0
+unsettled: 1 copies, 2 destroyed
+5
+settled: 2 copies, 2 destroyed
+plain: 2 copies, 2 destroyed
+only copies: 2 copies, 0 destroyed
+holds: 2 copies, 0 destroyed
