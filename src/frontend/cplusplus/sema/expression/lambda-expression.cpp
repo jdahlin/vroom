@@ -155,7 +155,13 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
                     "a variable template's initializer");
         }
     }
-    if ((!function_state.active && !in_variable_template &&
+    /* (a static data member's initializer in a class being defined in
+       another class: the scope around the class is that class's) */
+    bool in_member_class =
+        !function_state.active && defining_class &&
+        !is_namespace(declared_or_none(expression_context())) &&
+        entity_table[defining_class.value()].enclosing == expression_context();
+    if ((!function_state.active && !in_variable_template && !in_member_class &&
          !is_namespace(declared_or_none(expression_context())) && !in_default &&
          !in_member_default) ||
         (substituting && !function_state.active && !in_member_default &&
@@ -193,12 +199,6 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
                 n, "expr.prim.lambda",
                 "an unhandled part in a lambda-expression");
     }
-    if (declarator && !first_element(declarator.elements())
-                           .is(PreprocessingOpOrPunc::LeftParenthesis))
-        /* P1102R2: its specifiers and trailing-return-type are read after
-           the ')' of the parameters */
-        return not_supported_because(n, "expr.prim.lambda",
-                                     "a lambda-declarator without parentheses");
     SyntaxElement body = n.compound_statement();
     if (!n.lambda_introducer() || !body)
         return not_supported_because(
@@ -678,9 +678,10 @@ SemanticAnalysis::lambda_call_type(SyntaxRef n, SyntaxRef d, LambdaContext &l,
     QualifiedType returns = placeholder_type(false);
     type = returns;
     if (d) {
-        bool closed = false;
         OwnedArray<SyntaxElement> declared;
         listed_elements(d, declared);
+        /* (P1102R2: a declarator may leave out the parentheses) */
+        bool closed = !declared[0].is(PreprocessingOpOrPunc::LeftParenthesis);
         for (uint32_t i = 0; i < d.size() && r == AnalysisResult::WellFormed;
              i++) {
             SyntaxElement part = declared[i];
@@ -805,8 +806,12 @@ SemanticAnalysis::lambda_call_type(SyntaxRef n, SyntaxRef d, LambdaContext &l,
         }
         type = returns;
         in_member_declarator = false;
-        if (r == AnalysisResult::WellFormed)
+        if (r == AnalysisResult::WellFormed) {
+            Optional<LambdaContext &> outer = declarator_lambda;
+            declarator_lambda = l;
             r = function(d, type);
+            declarator_lambda = outer;
+        }
     } else {
         type = QualifiedType::make(
             type_table.function(returns, {}, false, false), cv_none);
@@ -981,13 +986,7 @@ AnalysisResult SemanticAnalysis::generic_lambda(SyntaxRef n, SyntaxRef list,
     });
     /* [dcl.fct.default]/4: the trailing parameters with a default
        argument */
-    uint32_t defaults = 0;
-    for (const ParameterMeaning &x : call_parameters) {
-        if (!x.default_argument)
-            defaults = 0;
-        else
-            defaults++;
-    }
+    const uint32_t defaults = trailing_default_arguments(call_parameters);
     /* (as lambda_default_arguments: the mangled name of such a lambda in a
        specialization is not clang's yet) */
     /* (a lambda in one may capture what a default argument may not

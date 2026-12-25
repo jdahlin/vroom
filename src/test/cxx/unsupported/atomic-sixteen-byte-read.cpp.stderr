@@ -1,0 +1,5 @@
+atomic-sixteen-byte-read.cpp:3:1: error: the rules of [ext.clang] are not implemented yet: an implicit read of a 16-byte atomic object: unsigned __int128 read ( ) { return wide ; }
+    3 | unsigned __int128 read() { return wide; }
+      | ^ refused by vcc's frontend/cplusplus/sema/expression/standard-conversions.cpp:N (operand_value)
+atomic-sixteen-byte-read.cpp:3:1: note: refused by vcc's frontend/cplusplus/sema/expression/standard-conversions.cpp:N (operand_value)
+1 error generated.

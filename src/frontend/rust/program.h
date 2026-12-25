@@ -321,6 +321,8 @@ class Program
     bool has_destructor(Type *t);
     bool is_lang(const Type &t, const char *name) const;
     bool needs_drop(Type *t);
+    /* whether that of every value does something, so far as the type tells */
+    bool always_drops(Type *t);
     bool is_box(const Type &t) const
     {
         return box && t.adt == box;

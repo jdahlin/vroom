@@ -328,10 +328,11 @@ uint32_t SemanticAnalysis::equivalent_partial_specializations(uint32_t added)
             class_at_least_as_specialized(added, k + 1, unknown, one);
         bool backward =
             class_at_least_as_specialized(k + 1, added, unknown, other);
-        /* [ext:clang_trailing_pack_ordering] an ignored expansion on one
-           side only orders the two */
-        if (forward && backward && !unknown &&
-            one.ignored_expansion == other.ignored_expansion) {
+        /* [ext:clang_trailing_pack_ordering] an expansion ignored on one side
+           orders the two, one on each (S<L<A...>, D> and S<L<>, D, B...>)
+           leaves them unordered: neither is a redeclaration */
+        if (forward && backward && !unknown && !one.ignored_expansion &&
+            !other.ignored_expansion) {
             function_templates[a.primary].unusable = true;
             equivalent = k + 1;
         }

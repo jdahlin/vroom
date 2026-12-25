@@ -99,6 +99,10 @@ AnalysisResult SemanticAnalysis::operand_value(SyntaxRef at,
     if (m.category == ValueCategory::Prvalue &&
         record.kind != Type::Kind::Array)
         return AnalysisResult::WellFormed;
+    /* [ext:clang_atomic] libatomic reads one of 16 bytes: the builtins alone */
+    if (record.kind == Type::Kind::Atomic && size_of_type(m.type) > 8)
+        return not_supported_because(
+            at, "ext.clang", "an implicit read of a 16-byte atomic object");
     /* [basic.def.odr]/5: a glvalue conditional's operands are potential
        results of it: the lvalue-to-rvalue conversion applied to it reads
        each operand, and one that names a constant variable is not

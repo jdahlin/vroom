@@ -30,7 +30,7 @@ hobby project in the spirit of gccrs, not part of any release gate.
   a closure captures places, not whole variables, so its size and the order of
   destructors may differ, and `[a, b].into_iter()` gives values, not
   references.  The rest shows as an error, or as one that is missing: `$p:pat`
-  matches `a | b`, `TryFrom`, `TryInto` and `FromIterator` are in scope,
+  matches `a | b`, `$e:expr` matches `const { }`, `TryFrom`, `TryInto` and `FromIterator` are in scope,
   `panic!("{}")` is a format string, `async` is no name, trait objects need
   `dyn`, a trait's parameters need names.  The library's own crates are always
   of theirs, 2018, and `libc` of 2015, under the same rules.
@@ -262,9 +262,11 @@ Found by a review of the first version, not fixed yet:
   the code and the compile time of a function are quadratic in its variables
   with destructors, each followed by an exit: 800 take 1.3 s and 600 MB at
   `-O0`.
-- `&S(1, [1, 2, 3])` where `&S<[u32]>` is expected is E0308; the array has to
-  be a value of its own type first.  Derives on such a struct, and patterns
-  that take it apart, are not supported.
+- Derives on a struct whose last field has no size, and patterns that take it
+  apart, are not supported.
+- A destructor that a constant would run is refused (E0493) only where it is
+  certain to: not in a generic `const fn` that nothing calls, nor of a value
+  that is an enum or that some path moves, all or a part of.
 - A pattern of several alternatives that takes a value with a destructor
   cannot have a guard in every form that Rust allows.
 - `[x; 0]` does not evaluate `x` in a static.  `&(1i32 << 40)` is an error under

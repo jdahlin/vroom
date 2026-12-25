@@ -352,17 +352,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
                  "temp.fct", attributes));
     /* [dcl.fct.default]/4: the trailing parameters with a default
        argument */
-    uint32_t defaults = 0;
-    for (const ParameterMeaning &p : function_parameters) {
-        /* [temp.arg.explicit]/4: a function parameter pack takes no
-           argument; it does not end the defaults before it */
-        if (type_table[p.type.unqualified()].kind == Type::Kind::PackExpansion)
-            continue;
-        if (!p.default_argument)
-            defaults = 0;
-        else
-            defaults++;
-    }
+    const uint32_t defaults = trailing_default_arguments(function_parameters);
     /* [temp.variadic]/7: "A pack whose name appears within the pattern of
        a pack expansion is expanded by that pack expansion"; a pack named
        outside one is ill-formed (/7), which the template's own declarator
@@ -649,6 +639,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
                    which its body uses, are bound to the same arguments */
                 bind_renamed_parameters(f, first);
                 record.first_parameter = first;
+                set_template_of_parameters(earlier, first, f.parameter_count);
                 entity_table[f.entity].type = type;
             }
             entity_table[f.entity].defined = true;

@@ -75,6 +75,19 @@ bool CrateLowering::copy_constant(Symbol constant, StaticData &out, uint64_t at)
     return true;
 }
 
+/* a constant's value is evaluated, whatever it is in */
+bool CrateLowering::write_evaluated(Expression &value, Type *t, uint64_t at,
+                                    StaticData &out)
+{
+    const bool is_run = out.is_run, may_fail = out.may_fail;
+    out.is_run = true;
+    out.may_fail = false;
+    bool is_written = write_static(value, t, at, out);
+    out.is_run = is_run;
+    out.may_fail = may_fail;
+    return is_written;
+}
+
 /* e names a constant, or not one with a value */
 bool CrateLowering::write_constant(Expression &e, Type *t, uint64_t at,
                                    StaticData &out)
@@ -91,13 +104,7 @@ bool CrateLowering::write_constant(Expression &e, Type *t, uint64_t at,
     }
     if (!c || c->is_static || !open(*c))
         return false;
-    /* (a constant is evaluated, whatever it is in) */
-    const bool is_run = out.is_run, may_fail = out.may_fail;
-    out.is_run = true;
-    out.may_fail = false;
-    bool is_written = write_static(*c->value, t, at, out);
-    out.is_run = is_run;
-    out.may_fail = may_fail;
+    bool is_written = write_evaluated(*c->value, t, at, out);
     c->is_lowering = false;
     return is_written;
 }
@@ -279,6 +286,8 @@ bool CrateLowering::write_static_value(Expression &e, Type *t, uint64_t at,
             return true;
         }
         return write_constant(e, t, at, out);
+    case Expression::Kind::Constant:
+        return write_evaluated(*e.left, t, at, out);
     case Expression::Kind::Call:
         if (!e.variant)
             return false;
@@ -346,6 +355,7 @@ static bool is_promotable(const Expression &e)
     case Expression::Kind::Character:
     case Expression::Kind::String:
     case Expression::Kind::ByteString:
+    case Expression::Kind::Constant:
         return true;
     case Expression::Kind::Path:
         return !e.local && !(e.constant && e.constant->is_static);
@@ -410,25 +420,30 @@ Symbol CrateLowering::promoted(Expression &e, Type *t, bool is_run)
     return constant_data(data, layout.align);
 }
 
+/* e's value as a t, which must be known now; 0 as constant_symbol() */
+Symbol CrateLowering::evaluated(Expression &e, Type *t)
+{
+    const Layout &layout = program.layout_of(t);
+    StaticData data;
+    data.is_run = true;
+    resize_to_zeros(data, layout.size);
+    const uint32_t errors = program.unit.errors;
+    if (!write_static(e, t, 0, data) && program.unit.errors == errors)
+        program.unit.unsupported(e.at, "this expression as a constant's value");
+    if (!layout.size)
+        return 0;
+    return constant_data(data, layout.align);
+}
+
 /* the value of c, whose uses are copies of it; 0: it has no bytes, or it is
    none, which is reported */
 Symbol CrateLowering::constant_symbol(Constant &c)
 {
     if (c.is_written || !open(c))
         return c.symbol;
-    const Layout &layout = program.layout_of(c.type);
-    StaticData data;
-    data.is_run = true;
-    resize_to_zeros(data, layout.size);
-    const uint32_t errors = program.unit.errors;
-    if (!write_static(*c.value, c.type, 0, data) &&
-        program.unit.errors == errors)
-        program.unit.unsupported(c.value->at,
-                                 "this expression as a constant's value");
+    c.symbol = evaluated(*c.value, c.type);
     c.is_lowering = false;
     c.is_written = true;
-    if (layout.size)
-        c.symbol = constant_data(data, layout.align);
     return c.symbol;
 }
 

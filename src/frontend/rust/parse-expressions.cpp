@@ -191,6 +191,7 @@ static bool is_block_like(const Expression &e)
     case Expression::Kind::Loop:
     case Expression::Kind::For:
     case Expression::Kind::Match:
+    case Expression::Kind::Constant:
         return true;
     default:
         return false;
@@ -272,11 +273,16 @@ Expression *Parser::binary(uint32_t least)
         made->op = row->op;
         advance();
         made->left = left;
+        const uint32_t before = constant_blocks;
         /* (an assignment is right associative) */
         if (row->precedence == precedence::Assign)
             made->right = binary(precedence::Assign);
         else
             made->right = binary(row->precedence + 1);
+        if (row->kind == Expression::Kind::LogicalAnd ||
+            row->kind == Expression::Kind::LogicalOr)
+            made->left->ends_temporaries = made->right->ends_temporaries = true;
+        made->has_constant_block = constant_blocks != before;
         left = made;
         /* reference.expressions.precedence: a < b < c needs parentheses */
         const BinaryRow *next = binary_row(current.kind);
@@ -551,7 +557,9 @@ Expression *Parser::array()
    (unary parses it; the checker refuses it anywhere else) */
 Expression *Parser::condition()
 {
-    return expression_before_block();
+    Expression *e = expression_before_block();
+    e->ends_temporaries = true;
+    return e;
 }
 
 /* `if let p = v { a } else { b }` as `match v { p => a, _ => b }`: until 2024
@@ -582,6 +590,7 @@ Expression *Parser::if_expression()
     depth++;
     advance();
     e->left = condition();
+    const uint32_t before = constant_blocks;
     e->third = block_expression();
     if (take(TokenKind::Else)) {
         if (at(TokenKind::If))
@@ -589,6 +598,7 @@ Expression *Parser::if_expression()
         else
             e->right = block_expression();
     }
+    e->has_constant_block = constant_blocks != before;
     depth--;
     if (scope->edition < 2024 && e->left &&
         e->left->kind == Expression::Kind::Let)
@@ -729,6 +739,7 @@ Expression *Parser::closure()
     } else {
         e->left = binary(precedence::Assign);
     }
+    e->left->ends_temporaries = true;
     depth--;
     return e;
 }
@@ -794,6 +805,13 @@ Expression *Parser::primary()
     case TokenKind::LeftBrace:
     case TokenKind::Unsafe:
         return block_expression();
+    case TokenKind::Const: {
+        Expression *constant = make(Expression::Kind::Constant, current.at);
+        advance();
+        constant_blocks++;
+        constant->left = block_expression();
+        return constant;
+    }
     case TokenKind::If:
         return if_expression();
     case TokenKind::Match:
@@ -904,6 +922,8 @@ Block *Parser::block()
     while (!at(TokenKind::RightBrace) && !at(TokenKind::End))
         statement(statements, b->tail);
     expect(TokenKind::RightBrace);
+    if (b->tail && scope->edition >= 2024)
+        b->tail->ends_temporaries = true;
     no_struct = saved;
     scope = scope->parent;
     textual = outside;
@@ -987,6 +1007,7 @@ static bool starts_with_block(TokenKind first)
     case TokenKind::For:
     case TokenKind::Match:
     case TokenKind::Lifetime:
+    case TokenKind::Const:
         return true;
     default:
         return false;

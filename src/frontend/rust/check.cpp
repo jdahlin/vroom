@@ -605,7 +605,7 @@ void Checker::finish_call(Expression *e)
     if (e->kind == Expression::Kind::MethodCall)
         check_bounds(e->at, e->callee);
     /* (which of core's are not const, its version says) */
-    if (is_constant && !f.is_constant && !f.module->in_core &&
+    if (e->is_in_constant && !f.is_constant && !f.module->in_core &&
         !environment.module->in_core)
         unit.error(e->at, "E0015",
                    "cannot call non-const function `%.*s` in a constant",
@@ -787,7 +787,8 @@ void Checker::finish_expression(Expression *e)
     case Expression::Kind::Repeat:
         if ((e->type->length > 1 ||
              !e->type->arguments[0]->is(Type::Kind::Constant)) &&
-            !program.is_copy(e->type->element) && !e->left->constant) {
+            !program.is_copy(e->type->element) && !e->left->constant &&
+            e->left->kind != Expression::Kind::Constant) {
             Spelled spelled(types, e->type->element);
             unit.error(e->left->at, "E0277",
                        "the trait bound `%s: Copy` is not satisfied",

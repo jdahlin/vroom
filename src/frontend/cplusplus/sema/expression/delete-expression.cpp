@@ -205,32 +205,40 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
         bool in_class = false;
         VTRY_SET(r, allocation_functions(n, AllocationFunction::Delete, c, set,
                                          in_class));
-        bool sized_destroying = false;
+        /* by a parameter of type std::align_val_t, then by one of type
+           std::size_t */
+        std::array<std::array<Optional<sema::Function>, 2>, 2> found;
+        QualifiedType alignment;
+        const bool have_alignment = align_val_type(alignment);
         for (sema::Function f : set) {
             const sema::FunctionType ft = signature(f);
-            if (!in_class || ft.parameter_count() < 2 ||
-                !destroying_delete_tag(signature(f).parameters()[1]))
+            uint32_t parameters = ft.parameter_count();
+            if (!in_class || parameters < 2 ||
+                !destroying_delete_tag(ft.parameters()[1]))
                 continue;
-            if (ft.parameter_count() == 2)
-                destroying = f;
-            else
-                sized_destroying = true;
+            const bool with_alignment =
+                have_alignment && ft.parameters()[parameters - 1] == alignment;
+            if (with_alignment)
+                parameters--;
+            const bool with_size =
+                parameters == 3 &&
+                ft.parameters()[2].unqualified() ==
+                    type_table.fundamental(size_fundamental_type());
+            if (parameters == 2 || with_size)
+                found[static_cast<size_t>(with_alignment)]
+                     [static_cast<size_t>(with_size)] = f;
         }
-        /* (/10's choice among destroying ones by size and alignment is
-           not followed: the one without them is taken, so a sized one is
-           refused only when it is all there is) */
-        if (sized_destroying && !destroying)
-            return not_supported_because(
-                n, "expr.delete",
-                "a destroying operator delete with a size or alignment "
-                "parameter");
-        if (destroying &&
-            entity_table[destroying.value()].enclosing != c->scope())
-            /* a base class's: the first argument's conversion to the
-               base and its access are not followed */
-            return not_supported_because(
-                n, "expr.delete",
-                "a destroying operator delete inherited from a base class");
+        /* /10.3: "If the type has new-extended alignment, a function with a
+           parameter of type std::align_val_t is preferred; otherwise a
+           function without such a parameter is preferred. ... If no preferred
+           function is found, all non-preferred functions are considered."
+           /10.4: "If the deallocation functions have class scope, the one
+           without a parameter of type std::size_t is selected." */
+        for (const bool with_alignment : {over_aligned, !over_aligned})
+            for (Optional<sema::Function> f :
+                 found[static_cast<size_t>(with_alignment)])
+                if (!destroying)
+                    destroying = f;
         if (destroying && entity_table[*c].details().destructor &&
             entity_table[entity_table[*c].details().destructor].virtual_)
         /* the deleting destructor calls it (virtual-function.cpp), as the
@@ -241,6 +249,7 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
         }
     }
     if (destroying) {
+        VTRY(allowed, member_access_allowed(at, destroying.value(), c));
         ExpressionMeaning tag;
         tag.type = signature(destroying.value()).parameters()[1];
         tag.category = ValueCategory::Prvalue;
@@ -249,6 +258,23 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
         OwnedArray<ExpressionMeaning> arguments;
         arguments.append(deleted);
         arguments.append(tag);
+        /* /11: the size and the alignment of the deleted object are the
+           arguments of the others */
+        const uint32_t parameter_count =
+            signature(destroying.value()).parameter_count();
+        for (uint32_t k = 2; k < parameter_count; k++) {
+            ExpressionMeaning extra;
+            extra.type = signature(destroying.value()).parameters()[k];
+            extra.category = ValueCategory::Prvalue;
+            extra.evaluation = Constness::Constant;
+            extra.value = size;
+            if (type_table[extra.type.unqualified()].kind ==
+                Type::Kind::Enumeration)
+                extra.value = alignment_of_type(object_type);
+            extra.node =
+                expression_node(SemanticNode::Kind::Constant, extra, at, 0);
+            arguments.append(extra);
+        }
         ExpressionMeaning call;
         VTRY_SET(r, call_function(n, at, destroying.value(), arguments, call));
         m = ExpressionMeaning();

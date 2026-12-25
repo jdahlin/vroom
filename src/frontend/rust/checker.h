@@ -44,6 +44,7 @@ struct OpenLoop {
     Expression *loop = nullptr;
     Join *join = nullptr;
     OpenLoop *outer = nullptr;
+    bool is_in_condition = false; /* a while's */
 };
 
 /* what a function moves values with destructors out of (check-closures.cpp) */
@@ -178,6 +179,7 @@ class Checker
     Type *check_range(Expression *e, Type *expected);
     Type *check_tuple(Expression *e, Type *expected);
     Type *check_array(Expression *e, Type *expected);
+    Type *check_constant_block(Expression *e, Type *expected);
     Type *check_struct(Expression *e, Type *expected);
     Type *check_try(Expression *e);
     void convert_error(Expression *e, Type *error, Type *to);
@@ -280,6 +282,8 @@ class Checker
     const Constant *checked_constant = nullptr;
     /* it is evaluated at compile time: it calls only const functions */
     bool is_constant = false;
+    /* how many of `scope` a `const { }` is inside, and may not use */
+    size_t outside_constant = 0;
     /* the closure whose body is being checked, or null */
     Type *closure = nullptr;
     OwnedArray<Type *> closures;

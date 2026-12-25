@@ -516,8 +516,8 @@ VPRIV uint32_t dyn_scan_reloc(ld::Context *ctx, const ld::Object *o,
                                            std::memory_order_relaxed);
             return 0;
         case RX8664Gottpoff:
-            return 0; /* a GOT slot with R_X86_64_TPOFF64 */
         case RX8664Tlsgd:
+            return 0; /* a GOT slot with R_X86_64_TPOFF64 */
         case RX8664Tlsld:
         case RX8664Dtpoff32:
         case RX8664Dtpoff64:

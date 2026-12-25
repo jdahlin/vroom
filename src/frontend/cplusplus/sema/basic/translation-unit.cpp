@@ -161,8 +161,9 @@ bool SemanticAnalysis::unit_local(sema::Declared e) const
         unit_local_memo.append(0);
     if (unit_local_memo[i])
         return unit_local_memo[i] == 2;
-    bool local = unit_local_uncached(e);
+    /* (no, while the question is asked: a type may lead back to e) */
     unit_local_memo[i] = 1;
+    bool local = unit_local_uncached(e);
     if (local)
         unit_local_memo[i] = 2;
     unit_local_touched.append(e);
@@ -205,6 +206,26 @@ uint8_t SemanticAnalysis::default_argument_closure_context(
                 if (specifier.keyword() == StandardKeyword::Inline)
                     return 1;
     return 2;
+}
+
+/* [impl.clang] a member function or static data member whose type, as it is
+   written, names a type of this translation unit is the unit's own, as a
+   namespace's is (declare_new_entity).  (A deduced return type is not
+   written: [dcl.spec.auto]/3.) */
+bool SemanticAnalysis::member_type_unit_local(const Entity &x) const
+{
+    if (x.kind != Entity::Kind::Function &&
+        (x.kind != Entity::Kind::Variable || x.nonstatic_member))
+        return false;
+    if (x.enclosing.is_global() ||
+        declared_of(x.enclosing).entity().kind != Entity::Kind::ClassType)
+        return false;
+    if (!x.placeholder_return)
+        return type_without_external_linkage(x.type, true, true);
+    bool local = false;
+    for (QualifiedType parameter : type_table.parameters(x.type.unqualified()))
+        local = local || type_without_external_linkage(parameter, true, true);
+    return local;
 }
 
 bool SemanticAnalysis::unit_local_uncached(sema::Declared e) const
@@ -252,6 +273,13 @@ bool SemanticAnalysis::unit_local_uncached(sema::Declared e) const
             if (argument_unit_local(argument))
                 return true;
     }
+    /* (last: a closure in a variable's initializer may be the variable's
+       type, and asks about the variable again; what else there is to say
+       of the variable is known by then) */
+    for (Optional<sema::Declared> k = e; k;
+         k = declared_or_none(k.value().entity().enclosing))
+        if (member_type_unit_local(k.value().entity()))
+            return true;
     return false;
 }
 

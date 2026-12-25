@@ -283,6 +283,40 @@ uint64_t SemanticAnalysis::alignment_of_type(QualifiedType t) const
     }
 }
 
+/* whether the operand e of sizeof or alignof, ( qualified-id ), names a type:
+   the parser takes the name of a member of a type it cannot look into for an
+   expression's (parenthesized_type_id).  A dependent one needs typename
+   ([temp.res]/3) */
+bool SemanticAnalysis::parenthesized_type_name(SyntaxElement e,
+                                               QualifiedType &type)
+{
+    if (instantiation_depth || !e.is(SyntaxKind::PrimaryExpression) ||
+        e.size() != 3 ||
+        !first_element(e.elements(1)).is(SyntaxKind::QualifiedId))
+        return false;
+    const QualifiedId id{SyntaxRef(first_element(e.elements(1)))};
+    if (id.size() != 2 || !id.nested_name_specifier() || !id.identifier())
+        return false;
+    const Analysed<NominatedScope> scope =
+        nested_name_specifier(id.nested_name_specifier());
+    if (scope.result() != AnalysisResult::WellFormed)
+        return false;
+    const TokenIndex t = id.identifier().token();
+    const LookupResult found =
+        lookup_qualified(scope_at(scope.value().entity), tokens.identifier(t),
+                         LookupFilter::Any);
+    if (found.ambiguous || found.unknown || !found.entity)
+        return false;
+    const Entity &x = entity_table[found.entity.value()];
+    if (x.kind != Entity::Kind::TypedefName &&
+        x.kind != Entity::Kind::ClassType &&
+        x.kind != Entity::Kind::Enumeration)
+        return false;
+    type = x.type;
+    used(t, found.entity);
+    return true;
+}
+
 /*
  * [expr.sizeof]/1: "The sizeof operator yields the number of bytes occupied
  * by a non-potentially-overlapping object of the type of its operand.  The
@@ -302,6 +336,9 @@ AnalysisResult SemanticAnalysis::size_of(SyntaxRef n, bool alignment,
         variable_type_id = true;
         VTRY(r, type_id(first_element(n.elements(2)), typedef_alignment)
                     .into(operand));
+    } else if (n.size() == 2 &&
+               parenthesized_type_name(first_element(n.elements(1)), operand)) {
+        /* the type-id the parser could not tell from an expression */
     } else if (n.size() == 2) {
         /* [expr.sizeof]/3: "The lvalue-to-rvalue, array-to-pointer, and
            function-to-pointer standard conversions are not applied to the

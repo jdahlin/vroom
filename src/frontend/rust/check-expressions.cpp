@@ -909,6 +909,27 @@ Type *Checker::check_array(Expression *e, Type *expected)
     return types.array(joined(j), e->items.count);
 }
 
+/* const { }: no code of the function's, whose variables it may not use
+   (reference.expressions.block.const) */
+Type *Checker::check_constant_block(Expression *e, Type *expected)
+{
+    Type *outer_result = result;
+    OpenLoop *outer_loops = loops;
+    const size_t was_outside = outside_constant;
+    const bool was_constant = is_constant, was_ended = ended;
+    result = nullptr;
+    loops = nullptr;
+    outside_constant = scope.size();
+    is_constant = true;
+    Type *t = check(e->left, expected);
+    result = outer_result;
+    loops = outer_loops;
+    outside_constant = was_outside;
+    is_constant = was_constant;
+    ended = was_ended;
+    return t;
+}
+
 Type *Checker::check_struct(Expression *e, Type *expected)
 {
     Type *t = nullptr;
@@ -934,6 +955,7 @@ Type *Checker::check_struct(Expression *e, Type *expected)
     given.resize(v.fields.count);
     for (bool &g : given)
         g = false;
+    bool has_unknown = false;
     for (const FieldValue &f : e->fields) {
         uint32_t at = 0;
         while (at < v.fields.count && v.fields[at].name != f.name)
@@ -943,6 +965,7 @@ Type *Checker::check_struct(Expression *e, Type *expected)
                        unit.length_of(v.name), unit.text_of(v.name),
                        unit.length_of(f.name), unit.text_of(f.name));
             check(f.value, nullptr);
+            has_unknown = true;
             continue;
         }
         if (given[at])
@@ -957,6 +980,8 @@ Type *Checker::check_struct(Expression *e, Type *expected)
         demand(e->left, t);
         return t;
     }
+    if (has_unknown)
+        return t;
     for (uint32_t i = 0; i < v.fields.count && !v.adt->is_union; i++)
         if (!given[i]) {
             unit.error(e->at, "E0063",
@@ -1083,6 +1108,7 @@ Type *Checker::check(Expression *e, Type *expected)
         return e->type;
     }
     expressions.append(e);
+    e->is_in_constant = is_constant;
     reached = e->at;
     depth++;
     e->type = check_kind(e, expected);
@@ -1273,6 +1299,8 @@ Type *Checker::check_kind(Expression *e, Type *expected)
         return check_try(e);
     case Expression::Kind::Closure:
         return check_closure(e, expected);
+    case Expression::Kind::Constant:
+        return check_constant_block(e, expected);
     }
     return types.unknown();
 }

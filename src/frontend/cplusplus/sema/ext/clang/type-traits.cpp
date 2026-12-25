@@ -1190,6 +1190,23 @@ SemanticAnalysis::builtin_template_arguments(SyntaxRef id,
     return AnalysisResult::WellFormed;
 }
 
+/* the pack expansion [temp.variadic]/5 of the type-id pattern a, whose pack
+   is a parameter of the template itself; no type for one with no rules */
+QualifiedType SemanticAnalysis::expansion_of_own_pack(SyntaxRef a)
+{
+    const size_t unsupported_before = unsupported.size();
+    QualifiedType pattern;
+    AnalysisResult r = AnalysisResult::WellFormed;
+    {
+        ExpansionScope scope(*this, true, 0, true);
+        r = type_id(a).into(pattern);
+    }
+    unsupported.resize(unsupported_before);
+    if (r != AnalysisResult::WellFormed)
+        return {};
+    return QualifiedType::make(type_table.pack_expansion_of(pattern), cv_none);
+}
+
 /* the types of the template-arguments written[from ...), a pack
    expansion's once per element; dependent when one is, or when it expands
    a template's own pack not bound to elements */
@@ -1222,6 +1239,7 @@ AnalysisResult SemanticAnalysis::builtin_template_types(
                template-id */
             if (!expansion_count(first, end, times)) {
                 dependent = true;
+                types.append(expansion_of_own_pack(a));
                 continue;
             }
         }
@@ -1386,6 +1404,37 @@ bool SemanticAnalysis::is_builtin_type_pack_element(uint32_t name) const
            tokens.files.identifiers.intern(spelled, sizeof spelled - 1) + 1;
 }
 
+/* element `element` of the builtin template-id `whole`'s arguments for the
+   mangler: a value written as the name of a non-type template parameter
+   (its position), or of one an alias template bound to a value-dependent
+   argument; false for any other */
+bool SemanticAnalysis::builtin_template_value(SyntaxRef whole, SyntaxElement n,
+                                              uint32_t element,
+                                              WrittenBinding &part) const
+{
+    while (n.is_node() && n.size() == 1)
+        n = first_element(n.elements());
+    if (!n.is_identifier())
+        return false;
+    const LookupResult named =
+        lookup_unqualified(tokens.identifier(n.token()), LookupFilter::Any);
+    Optional<sema::Declared> value = named.entity;
+    if (!value && !named.ambiguous)
+        value = named.unknown_entity;
+    if (!value)
+        return false;
+    part = WrittenBinding();
+    part.cast = whole.index().index();
+    part.element = element;
+    const Entity::Kind kind = entity_table[value.value()].kind;
+    if (kind == Entity::Kind::DependentValue)
+        part.specialization = index_of(value);
+    else
+        part.pack_position =
+            static_cast<uint32_t>(entity_table[value.value()].value) + 1;
+    return kind == Entity::Kind::DependentValue || kind == Entity::Kind::None;
+}
+
 AnalysisResult
 SemanticAnalysis::builtin_type_pack_element(SyntaxRef id, TypeIndex &type,
                                             Optional<Qualifiers &> cv)
@@ -1409,8 +1458,24 @@ SemanticAnalysis::builtin_type_pack_element(SyntaxRef id, TypeIndex &type,
     if (!n.is_token())
         end = n.end_token();
     if (dependent || names_dependent_entity(first, end)) {
-        /* [temp.dep.type]/9: a template-id of dependent arguments */
-        type = dependent_written_type(id);
+        /* [temp.dep.type]/9: a template-id of dependent arguments.  For
+           the mangler the index (element 0) and the types (from 1) */
+        OwnedArray<WrittenBinding> parts;
+        WrittenBinding part;
+        bool known = builtin_template_value(id, n, 0, part);
+        for (QualifiedType t : types)
+            known = known && t.unqualified();
+        if (known) {
+            parts.append(part);
+            for (QualifiedType t : types) {
+                part = WrittenBinding();
+                part.cast = id.index().index();
+                part.element = parts.size();
+                part.type = t;
+                parts.append(part);
+            }
+        }
+        type = dependent_written_type(id, false, parts);
         return AnalysisResult::WellFormed;
     }
     ExpressionMeaning m;
@@ -1507,24 +1572,13 @@ AnalysisResult SemanticAnalysis::builtin_make_integer_seq(SyntaxRef id,
            the mangler, when only the length depends and it is a non-type
            template parameter's name: the template (element 0), the
            element type (1) and the parameter's position (2) */
-        Optional<sema::Declared> length;
-        if (end == first_token(n) + 1 &&
-            tokens[first_token(n)].kind == TokenKind::Identifier) {
-            LookupResult named = lookup_unqualified(
-                tokens.identifier(first_token(n)), LookupFilter::Any);
-            length = named.entity;
-            if (!length && !named.ambiguous)
-                length = named.unknown_entity;
-        }
         OwnedArray<WrittenBinding> parts;
+        WrittenBinding length;
         if (!function_templates[t].is_parameter &&
-            !depends_on_template_parameter(element) && length &&
-            (entity_table[length.value()].kind == Entity::Kind::None ||
-             entity_table[length.value()].kind ==
-                 Entity::Kind::DependentValue)) {
+            !depends_on_template_parameter(element) &&
+            builtin_template_value(id, n, 2, length)) {
             WrittenBinding part;
-            SyntaxRef whole = id;
-            part.cast = whole.index().index();
+            part.cast = id.index().index();
             part.element = 0;
             part.specialization = function_templates[t].entity;
             parts.append(part);
@@ -1532,16 +1586,7 @@ AnalysisResult SemanticAnalysis::builtin_make_integer_seq(SyntaxRef id,
             part.element = 1;
             part.type = element;
             parts.append(part);
-            part.type = QualifiedType();
-            part.element = 2;
-            if (entity_table[length.value()].kind ==
-                Entity::Kind::DependentValue)
-                part.specialization = index_of(length);
-            else
-                part.pack_position =
-                    static_cast<uint32_t>(entity_table[length.value()].value) +
-                    1;
-            parts.append(part);
+            parts.append(length);
         }
         type = dependent_written_type(id, false, parts);
         return AnalysisResult::WellFormed;

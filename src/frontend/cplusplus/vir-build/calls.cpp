@@ -84,6 +84,7 @@ Value Emitter::call_symbol(Value callee, QualifiedType function_type,
                 if (!argument_of(node(items[i]).type, false, x) ||
                     !x.aggregate || x.indirect)
                     return refused("a variadic argument that is not a scalar");
+                x.passing = ::codegen::gen::PassingRules::unnamed(x.passing);
                 if (!class_argument(x, items[i], arguments))
                     return {};
                 signature.parameter(x.passing, true);
@@ -359,56 +360,62 @@ void Emitter::temporary_made(QualifiedType t, Value object)
 
 SemanticIndex Emitter::bound_temporary(SemanticIndex index) const
 {
-    bool through_base = false;
-    for (;;) {
-        const SemanticNode &root = node(index);
-        /* [expr.ref]/6.2: a member of a class prvalue, or of such one */
-        if (root.kind == SemanticNode::Kind::Member &&
-            (node(root.as<SemanticNode::Kind::Member>().object()).category ==
-                 ValueCategory::Prvalue ||
-             node(root.as<SemanticNode::Kind::Member>().object()).kind ==
-                 SemanticNode::Kind::Member)) {
-            index = root.as<SemanticNode::Kind::Member>().object();
+    SemanticIndex whole = index;
+    while (node(whole).category != ValueCategory::Prvalue) {
+        const SemanticNode &root = node(whole);
+        /* [class.temporary]/6.3: a member that is no reference */
+        if (root.kind == SemanticNode::Kind::Member) {
+            auto member = root.as<SemanticNode::Kind::Member>();
+            QualifiedType referee;
+            if (referee_of(a.entity_table[root.declared_b()].type, referee))
+                return index;
+            whole = member.object();
+            continue;
+        }
+        /* /6.2: an element of an array */
+        if (root.kind == SemanticNode::Kind::Subscript) {
+            SemanticIndex array =
+                root.as<SemanticNode::Kind::Subscript>().base();
+            while (node(array).kind == SemanticNode::Kind::Conversion)
+                array =
+                    node(array).as<SemanticNode::Kind::Conversion>().operand();
+            if (record(node(array).type).kind != Type::Kind::Array)
+                return index;
+            whole = array;
+            continue;
+        }
+        if (root.kind == SemanticNode::Kind::Conversion) {
+            whole = root.as<SemanticNode::Kind::Conversion>().operand();
             continue;
         }
         if (root.kind != SemanticNode::Kind::Indirection)
             return index;
-        const SemanticNode &operand =
-            node(root.as<SemanticNode::Kind::Indirection>().operand());
-        /* a base class subobject, *(Base *)&temporary */
-        if (operand.kind == SemanticNode::Kind::Conversion &&
-            operand.conversion() == ConversionKind::DerivedToBase &&
-            node(operand.as<SemanticNode::Kind::Conversion>().operand()).kind ==
-                SemanticNode::Kind::Address) {
-            index = node(operand.as<SemanticNode::Kind::Conversion>().operand())
-                        .as<SemanticNode::Kind::Address>()
-                        .operand();
-            through_base = true;
+        /* /6.6: a cast to a reference, *(T *)&temporary, a base class
+           subobject too */
+        SemanticIndex pointer =
+            root.as<SemanticNode::Kind::Indirection>().operand();
+        if (in_memory(node(pointer).type)) {
+            whole = pointer;
             continue;
         }
-        /* [class.temporary]/6.6: a cast to a reference, *&prvalue */
-        if (operand.kind == SemanticNode::Kind::Address &&
-            operand.as<SemanticNode::Kind::Address>().operand()) {
-            if (node(operand.as<SemanticNode::Kind::Address>().operand())
-                    .category == ValueCategory::Prvalue)
-                return operand.as<SemanticNode::Kind::Address>().operand();
-            if (node(operand.as<SemanticNode::Kind::Address>().operand())
-                    .kind == SemanticNode::Kind::Indirection) {
-                index = operand.as<SemanticNode::Kind::Address>().operand();
-                continue;
-            }
-        }
-        if (operand.category == ValueCategory::Prvalue &&
-            (through_base || in_memory(operand.type)) &&
-            record(operand.type).kind == Type::Kind::ClassType)
-            return root.as<SemanticNode::Kind::Indirection>().operand();
-        return index;
+        while (pointer && node(pointer).kind == SemanticNode::Kind::Conversion)
+            pointer =
+                node(pointer).as<SemanticNode::Kind::Conversion>().operand();
+        if (!pointer || node(pointer).kind != SemanticNode::Kind::Address ||
+            !node(pointer).as<SemanticNode::Kind::Address>().operand())
+            return index;
+        whole = node(pointer).as<SemanticNode::Kind::Address>().operand();
     }
+    return whole;
 }
 
 bool Emitter::materialize(SemanticIndex index, Address &x)
 {
     const SemanticNode &n = node(index);
+    if (take_static(index)) {
+        x = {.at = static_bound(index), .align = align_of(n.type)};
+        return static_cast<bool>(x.at);
+    }
     bool extended = take_extended(index);
     if (!extended && !can_destroy_temporary(n.type))
         return refuse("a temporary with a destructor");
@@ -847,6 +854,15 @@ bool Emitter::initialize_member_function(const Address &x, SemanticIndex init)
             b->store(adj,
                      b->binary(::codegen::gen::Binary::Add, b->load(adj),
                                b->integer(vir::Type::I64, by), false, false));
+            return true;
+        }
+        case ConversionKind::BitCast: {
+            /* [bit.cast]/1: the bytes of the operand */
+            Address from;
+            if (!object_bytes(n.as<SemanticNode::Kind::Conversion>().operand(),
+                              from))
+                return false;
+            b->copy(x.at, x.align, from.at, from.align, a.size_of_type(n.type));
             return true;
         }
         case ConversionKind::LvalueToRvalue: {

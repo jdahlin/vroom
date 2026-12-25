@@ -585,7 +585,8 @@ struct Expression {
         Break,
         Continue,
         Try,
-        Closure, /* |parameters| -> annotation { left } */
+        Closure,  /* |parameters| -> annotation { left } */
+        Constant, /* const { left } */
     };
     Kind kind = Kind::Tuple;
     Operator op = Operator::Add;
@@ -596,6 +597,11 @@ struct Expression {
     bool is_move = false;          /* a closure's */
     bool is_raw = false;           /* a Borrow that is &raw */
     bool is_labeled_block = false; /* a Loop that is one */
+    /* its temporaries end with it, not with a statement around it */
+    bool ends_temporaries = false;
+    /* a const { } in what an `if`, && or || may not come to, whose value is
+       made all the same */
+    bool has_constant_block = false;
     Location at, name_at;
     Expression *left = nullptr, *right = nullptr, *third = nullptr;
     List<Expression *> items;
@@ -628,6 +634,7 @@ struct Expression {
     std::array<Type *, 2> helpers{};
     /* a dereference that is not written: of a receiver, for a field */
     bool is_implicit = false;
+    bool is_in_constant = false;
     /* the place that `=` gives a value */
     bool is_assigned = false;
     /* a field's index, and the references read through to reach it (a

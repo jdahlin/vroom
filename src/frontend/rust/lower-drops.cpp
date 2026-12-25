@@ -61,6 +61,7 @@ Owned *FunctionLowering::owned_local(Local *local, bool make)
     local->owned = unit.pool.make<Owned>();
     local->owned->type = local->type;
     local->owned->local = local;
+    local->owned->at = local->at;
     return local->owned;
 }
 
@@ -371,15 +372,17 @@ Owned *FunctionLowering::own(Type *t, Value address)
 }
 
 /* an operand, until the expression it is of has all of them */
-void FunctionLowering::hold(Type *t, Value v)
+void FunctionLowering::hold(const Expression &of, Type *t, Value v)
 {
     if (b.is_terminated() || !program.needs_drop(t) || program.unsized_tail(t))
         return;
-    own(t, spill(t, v));
+    own(t, spill(t, v))->at = of.at;
     Scheduled &operand = scheduled[scheduled.size() - 1];
     operand.is_operand = true;
-    /* (one goes before the temporaries around it) */
-    operand.scope = ++scope_count;
+    /* (one goes before the temporaries around `of`, among those that are
+       its own) */
+    if (!of.ends_temporaries)
+        operand.scope = ++scope_count;
 }
 
 /* ... which it has now: those since `first` are its own */
@@ -424,6 +427,7 @@ void FunctionLowering::bind_owned(Pattern *p, Type *t, Value address)
     if (p->kind != Pattern::Kind::Binding || p->binds_reference)
         from = own(t, address);
     if (from) {
+        from->at = p->at;
         plan_pattern(from, p);
         set_flags(*from, true);
     }
@@ -557,10 +561,28 @@ bool FunctionLowering::extends(const Pattern *p)
 
 /* ---- destructors ---- */
 
+/* a t is dropped.  (That of an enum, and of what may have been moved, may be
+   none: it is not looked for) */
+void FunctionLowering::refuse_drop(Type *t, Location at)
+{
+    if (!is_in_constant || b.is_terminated() || !program.always_drops(t))
+        return;
+    for (const uint32_t refused : crate.refused_drops)
+        if (refused == at.at)
+            return;
+    crate.refused_drops.append(at.at);
+    const Spelled spelled(types, t);
+    unit.error(at, "E0493",
+               "destructor of `%s` cannot be evaluated at compile-time",
+               spelled.c_str());
+}
+
 void FunctionLowering::drop_owned(const Owned &place)
 {
     if (b.is_terminated())
         return;
+    if (!place.flag.id && !place.gone.id && !place.first)
+        refuse_drop(place.type, place.at);
     Label gone = b.label();
     if (place.flag.id)
         test(load_scalar(Scalar::Bool, place.flag), gone);

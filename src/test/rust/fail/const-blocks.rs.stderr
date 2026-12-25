@@ -1,0 +1,18 @@
+const-blocks.rs:13:22: error: cannot call non-const function `made` in a constant [E0015]
+   13 |     let _c = const { made() };
+      |                      ^
+const-blocks.rs:15:15: error: the trait bound `D: Copy` is not satisfied [E0277]
+   15 |     let _e = [d; 2];
+      |               ^
+const-blocks.rs:20:23: error: attempt to use a non-constant value in a constant [E0435]
+   20 |     let _a = [const { n }; 2];
+      |                       ^
+const-blocks.rs:22:30: error: attempt to use a non-constant value in a constant [E0435]
+   22 |         let f = |x: i32| x + n;
+      |                              ^
+const-blocks.rs:26:17: error: `break` or `continue` outside of a loop [E0268]
+   26 |         const { break }
+      |                 ^
+const-blocks.rs:28:13: error: return statement outside of a function [E0572]
+   28 |     const { return };
+      |             ^

@@ -374,6 +374,10 @@ Type *Checker::check_path(Expression *e, Type *expected)
     Local *local = nullptr;
     if (segments == 1 && !path.of && !path.is_global)
         local = find_local(s.name, s.at.expansion);
+    for (size_t i = 0; local && i < outside_constant; i++)
+        if (scope[i] == local)
+            unit.error(e->at, "E0435",
+                       "attempt to use a non-constant value in a constant");
     if (local) {
         e->local = local;
         return local->type;

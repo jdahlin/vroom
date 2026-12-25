@@ -339,8 +339,7 @@ bool CEmitter::needs_thread_wrapper(sema::Declared e)
 {
     /* (Microsoft ABI) no _ZTH/_ZTW: a thread-local another translation unit
        defines is reached directly, through the TLS directory */
-    if (tokens.files.behavior.microsoft_abi &&
-        !analysis.entity_table[e].defined)
+    if (tokens.files.behavior.microsoft_abi && defined_elsewhere(e))
         return false;
     return constants.needs_thread_wrapper(e);
 }
@@ -368,8 +367,8 @@ uint32_t CEmitter::thread_symbol(sema::Declared e, const char *prefix,
     int storage = cc::AstStorageNone;
     uint32_t flags = cc::AstSymbolFlagGlobal;
     symbol_linkage(e, storage, flags);
-    const Entity &x = analysis.entity_table[e];
-    if (!x.defined) {
+    const bool elsewhere = defined_elsewhere(e);
+    if (elsewhere) {
         storage = cc::AstStorageExtern;
         flags = cc::AstSymbolFlagGlobal;
         if (prefix[3] == 'H')
@@ -379,7 +378,7 @@ uint32_t CEmitter::thread_symbol(sema::Declared e, const char *prefix,
         if (prefix[3] == 'W')
             storage = cc::AstStorageNone;
     }
-    if (prefix[3] == 'W' && x.defined && storage != cc::AstStorageStatic)
+    if (prefix[3] == 'W' && !elsewhere && storage != cc::AstStorageStatic)
         /* [impl.clang] weak_odr whatever the variable's binding: every
            translation unit that names it has a wrapper of its own */
         flags = cc::AstSymbolFlagGlobal | cc::AstSymbolFlagWeak |
@@ -422,11 +421,12 @@ size_t CEmitter::thread_entry(sema::Declared e, TokenIndex at)
         if (thread_variables[i].variable == e)
             return i;
     const Entity &x = analysis.entity_table[e];
+    const bool elsewhere = defined_elsewhere(e);
     uint32_t s = symbol(e, at);
     cc::AstQualifiedType t = type(x.type, at);
     cc::AstQualifiedType result = thread_result(e, t);
     cc::AstQualifiedType ft = cc::ast_builder_type_function(c, void_type);
-    bool initialized = !x.defined || needs_thread_wrapper(e);
+    bool initialized = elsewhere || needs_thread_wrapper(e);
     ThreadSymbols made;
     made.variable = analysis.variable_of(e);
     made.init = 0;
@@ -438,7 +438,7 @@ size_t CEmitter::thread_entry(sema::Declared e, TokenIndex at)
         return SIZE_MAX;
     cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagUsed);
     cc::ast_builder_symbol_visibility(c, made.wrapper, "hidden", 6);
-    if (!x.defined)
+    if (elsewhere)
         cc::ast_builder_symbol_flags_add(c, made.init,
                                          cc::AstSymbolFlagAddressTaken);
     else if (initialized)
@@ -449,9 +449,9 @@ size_t CEmitter::thread_entry(sema::Declared e, TokenIndex at)
             {.kind = codegen::Synthesis::Kind::ThreadWrapper,
              .target = made.init,
              .object = s,
-             .model = thread_model(x.defined || x.linkage_of_name ==
-                                                    Entity::Linkage::Internal),
-             .weak = !x.defined,
+             .model = thread_model(!elsewhere || x.linkage_of_name ==
+                                                     Entity::Linkage::Internal),
+             .weak = elsewhere,
              .reference = is_reference(x.type)}))
         return SIZE_MAX;
     thread_variables.append(made);

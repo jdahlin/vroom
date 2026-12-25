@@ -84,6 +84,10 @@ struct OfUnit {
     int value = UNIT;
 };
 
+} // namespace
+
+namespace
+{
 /* closures in the initializers of members and of an inline variable: their
    names hold the unnamed namespace, so each unit keeps its own */
 struct Closures {

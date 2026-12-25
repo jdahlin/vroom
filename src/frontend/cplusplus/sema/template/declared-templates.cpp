@@ -105,8 +105,15 @@ AnalysisResult SemanticAnalysis::template_declaration(TemplateDeclaration t)
                                   "expected the class name after '~' to "
                                   "name the enclosing class",
                                   "class.dtor");
-            if (out_of_class_member(f) || out_of_class_member_class_function(f))
+            if (out_of_class_member(f) ||
+                out_of_class_member_class_function(f)) {
+                /* [dcl.fct]/22: an abbreviated member template, whose
+                   template-head is only the class's: its own parameters
+                   are the definition's invented ones */
+                if (abbreviated_function(f))
+                    return member_definition_of_template(t, f, f);
                 return member_definition_of_template(t, f);
+            }
             /* [class.ctor]/1: a constructor's declarator-id outside its
                class is a qualified-id that names the constructor
                ([class.qual]/2: by the injected-class-name), not A<T>::A<T>
@@ -353,12 +360,15 @@ SemanticAnalysis::template_simple_declaration(TemplateDeclaration t,
        __attribute__((transparent_union)), which clang ignores in C++) */
     if (!only && s.size() == 2) {
         SyntaxElement seq = first_element(s.elements());
-        if (seq.is(SyntaxKind::DeclSpecifierSeq) && seq.size() == 2 &&
-            first_element(seq.elements()).is(SyntaxKind::ClassSpecifier) &&
-            first_element(seq.elements(1))
-                .is(SyntaxKind::GnuAttributeSpecifier) &&
-            class_head_attributes_without_effect(
-                first_element(seq.elements(1))))
+        bool without =
+            seq.is(SyntaxKind::DeclSpecifierSeq) && seq.size() >= 2 &&
+            first_element(seq.elements()).is(SyntaxKind::ClassSpecifier);
+        for (uint32_t k = 1; without && k < seq.size(); k++) {
+            SyntaxElement after = first_element(seq.elements(k));
+            without = after.is(SyntaxKind::GnuAttributeSpecifier) &&
+                      class_head_attributes_without_effect(after);
+        }
+        if (without)
             only = first_element(seq.elements());
     }
     if (only && only.is(SyntaxKind::ClassSpecifier)) {
@@ -539,12 +549,17 @@ SyntaxElement SemanticAnalysis::head_constraint(SyntaxRef n) const
 
 /* [dcl.decl]/4: a function template's trailing requires-clause, after the
    declarator of its declaration ([class.mem], [dcl.pre]) or of its
-   function-definition ([dcl.fct.def.general]/1), or none */
+   function-definition ([dcl.fct.def.general]/1), or none.  An abbreviated
+   function template ([dcl.fct]/18) is that declaration itself */
 SyntaxElement SemanticAnalysis::trailing_constraint(SyntaxRef n) const
 {
-    SyntaxElement d = last_element(n.elements());
-    if (n.size() != 2 || d.is_token())
-        return {};
+    SyntaxElement d = n;
+    if (!n.is(SyntaxKind::FunctionDefinition, SyntaxKind::SimpleDeclaration,
+              SyntaxKind::MemberDeclaration)) {
+        d = last_element(n.elements());
+        if (n.size() != 2 || d.is_token())
+            return {};
+    }
     if (!d.is(SyntaxKind::FunctionDefinition, SyntaxKind::SimpleDeclaration,
               SyntaxKind::MemberDeclaration))
         return {};
@@ -1126,12 +1141,20 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
     if (template_templates.empty())
         return AnalysisResult::WellFormed;
     index = function_templates.size();
-    for (size_t i = 0; i < parameters.size(); i++) {
-        Optional<sema::Declared> e = template_parameter_entities[first + i];
-        if (entity_table[e].kind != Entity::Kind::TemplateEntity)
-            entity_table[e].template_record = TemplateRef::at(index);
-    }
+    set_template_of_parameters(TemplateRef::at(index), first,
+                               parameters.size());
     return AnalysisResult::WellFormed;
+}
+
+/* the count template parameters from first on are template t's: those of a
+   new template, or of a later declaration whose parameters take the place
+   of the first's (template_parameter_scope gave them the next record) */
+void SemanticAnalysis::set_template_of_parameters(TemplateRef t, uint32_t first,
+                                                  uint32_t count)
+{
+    for (auto &parameter : template_parameter_entities.run(first, count))
+        if (entity_table[parameter].kind != Entity::Kind::TemplateEntity)
+            entity_table[parameter].template_record = t;
 }
 
 /* the usable function template (member: member function template) whose
@@ -1215,7 +1238,7 @@ SemanticAnalysis::member_templates_of(Optional<sema::Declared> e) const
 }
 
 void SemanticAnalysis::function_template_overloads(
-    Optional<sema::Declared> held, OwnedArray<TemplateRef> &out) const
+    Optional<sema::Declared> held, OwnedArray<TemplateRef> &out)
 {
     out.clear();
     if (!held)
@@ -1235,10 +1258,35 @@ void SemanticAnalysis::function_template_overloads(
     /* the templates the held entity, or one it shadows, holds */
     const RecordChains &chains = held_templates();
     for (Optional<sema::Declared> h = held; h;
-         h = declared_or_none(entity_table[h].details().using_shadow_of))
-        for (uint32_t i = chains.first(index_of(h)); i; i = chains.after(i))
-            if (usable(i))
+         h = declared_or_none(entity_table[h].details().using_shadow_of)) {
+        const size_t own = out.size();
+        for (uint32_t i = chains.first(index_of(h)); i; i = chains.after(i)) {
+            if (!usable(i))
+                continue;
+            /* [namespace.udecl]/14: a member function template of the class
+               hides a base's a using-declaration before it introduced with
+               the same name, parameter-type-list, qualifiers and
+               template-head */
+            const FunctionTemplate introduced =
+                function_templates[TemplateRef::from_number(i)];
+            bool hidden = false;
+            for (size_t k = 0; k < own; k++) {
+                const FunctionTemplate &f = function_templates[out[k]];
+                hidden =
+                    hidden ||
+                    (entity_table[f.entity].enclosing !=
+                         entity_table[introduced.entity].enclosing &&
+                     entity_table[f.entity].same_qualifiers(
+                         entity_table[introduced.entity]) &&
+                     equivalent_template(f, introduced.declaration,
+                                         introduced.first_parameter,
+                                         introduced.parameter_count,
+                                         entity_table[introduced.entity].type));
+            }
+            if (!hidden)
                 out.append(TemplateRef::from_number(i));
+        }
+    }
     /* and the namespace's of that name, over its inline namespaces */
     if (in_ns) {
         templates_by_identifier.update(function_templates,
@@ -2771,11 +2819,7 @@ SemanticAnalysis::new_template(uint32_t name, sema::Scope outer, SyntaxRef n,
        with it the parameters, go at the end */
     if (index != function_templates.size()) {
         index = function_templates.size();
-        for (auto &parameter : template_parameter_entities.run(first, count)) {
-            Optional<sema::Declared> e = parameter;
-            if (entity_table[e].kind != Entity::Kind::TemplateEntity)
-                entity_table[e].template_record = TemplateRef::at(index);
-        }
+        set_template_of_parameters(TemplateRef::at(index), first, count);
     }
     sema::Declared t = new_entity(Entity::Kind::TemplateEntity, name, outer);
     entity_table[t].template_record = TemplateRef::at(index);

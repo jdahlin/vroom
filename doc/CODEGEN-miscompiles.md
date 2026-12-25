@@ -322,9 +322,10 @@ Template:
 - **Fix and test**: the commit that adds this entry; in `src/test/cxx/run`,
   `class.local-in-class-functions.cpp` and `basic.link-visible-local-type.cpp` do not compile without
   it, and `temp.static-member-template-guard.cpp` has other symbols; `src/test/cxx/abi/shared_entities`,
-  two units, prints other lines or does not link.  What remains: a closure in a static data member's initializer
-  (TODO.md, R24-111), and in a variable template's under `-fsema2` (R24-109); members and type
-  information of a unit's own types (R24-113).
+  two units, prints other lines or does not link.  Afterwards: members and type information of a unit's
+  own types, `extern template`'s inline static members (`abi/extern_template`), and under `-fsema2` a
+  closure in a variable template's or static member's initializer, which was numbered in the function
+  that used it (`temp.closure-in-variable-template.cpp`: two closures got one name).
 - **Class**: new: the linkage of a name.
 - **Structure**: one function that answers linkage as clang does (internal, unique to the unit, visible
   without linkage, external), asked by the declaration, the emitter and the mangler.  A specialization's is
@@ -764,6 +765,37 @@ Template:
 - **Fix and test**: `rust/run/semantics.rs`, `panic-format.rs` and `panic-inclusive.rs` fail without the fixes.
 - **Class**: new: three rules of the language that were not known.
 - **Structure**: none known.
+### 2026-12-24 A class with a `<1 x double>` is passed in registers (sema2)
+- **Symptom**: none in a project; found while moving a test of what sema2 refuses.  x86-64
+  Linux, `-fsema2`, every level: the callee read the arguments after the class from the wrong
+  registers when clang or GCC compiled the other side.
+- **Reduced**: `typedef double D __attribute__((vector_size(8))); struct S { D d; long n; };
+  int h(S, int k) { return k; }` read `k` from `esi`; clang passes `S` in memory, `k` in `edi`.
+- **Root cause**: the shared rules refused such a field by its lane's type, but both front ends
+  describe every vector as lanes of 64-bit integers.  The first front end had a check of its own
+  before that; sema2 had none, so the rules' refusal could not be reached.
+- **Why nothing caught it**: the ABI tests are built with the default analysis, and no class in
+  them had this vector.
+- **Fix and test**: the commit that adds this entry; the field is of class MEMORY in both front
+  ends.  `cxx/abi/vector_unions` has the classes (refused before by the default analysis).
+- **Class**: B.
+- **Structure**: one description of a class's fields for the calling convention, made by the
+  shared part from what a front end says of each type.
+
+### 2026-12-24 A member's `vector_size` after its name is dropped
+- **Symptom**: SIMDe in WebKit did not compile where such a member was subscripted; where it was
+  not, the class had the scalar's size and layout.  Every target and level.
+- **Reduced**: `struct S { int v __attribute__((vector_size(16))); };` had `sizeof(S) == 4`.  The
+  same with `mode`.
+- **Root cause**: the attributes that give a declarator its type were applied to variables,
+  parameters and typedefs, each by its own code; the code for non-static data members read past
+  them.
+- **Why nothing caught it**: the tests put the attribute in a typedef, as the intrinsics' headers
+  do, and an attribute that a declaration ignores is not reported.
+- **Fix and test**: the commit "vector_size and mode of a member's declarator give it its type";
+  `cxx/run/member-vector-size.cpp` fails without it.
+- **Class**: B.
+- **Structure**: an attribute that changes a type is an error where it is not applied.
 
 ### 2026-12-24 A store behind a load is not seen in a loop
 - **Symptom**: none in a project; found by a review of the pass, before it reached main.

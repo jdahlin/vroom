@@ -1823,7 +1823,15 @@ AnalysisResult SemanticAnalysis::evaluate_constant(SyntaxRef at,
     evaluation_trace.unknown_line = 0;
     evaluation_failed_body = 0;
     whole_constant_expression = true;
+    static_member_read = {};
     Constness c = evaluate_value(node, v);
+    while (static_member_read) {
+        const sema::Declared member = static_member_read.value();
+        VTRY(defined, define_static_member(member));
+        static_member_read = {};
+        whole_constant_expression = true;
+        c = evaluate_value(node, v);
+    }
     whole_constant_expression = false;
     if (c == Constness::Unknown) {
         /* (the reason of a refused function the evaluation called is the
@@ -3261,6 +3269,8 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
             pin_objects(state);
             return Constness::Constant;
         }
+        if (e.initializer_deferred)
+            static_member_read = declared_or_none(entity_node.entity());
         /* a weak variable's address may be null (weak_address; a
            thread-local one's is compared like another's, but is no result:
            permitted_result), and [impl.clang] its initializer, which
@@ -4684,6 +4694,8 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
            own initialization (CWG2026: static const int e = e + 1) */
         if (x.entity_a() == index_of(initializing_variable) && !state.potential)
             return CONST_NOT_CONSTANT_NOTE(rule_note::read_outside_lifetime);
+        if (e.initializer_deferred)
+            static_member_read = e_handle;
         if (e.usable == Constness::Unknown)
             return CONST_UNKNOWN_HELD(e);
         /* [impl.clang] a fold reads a const integral variable's
@@ -6220,6 +6232,8 @@ Constness SemanticAnalysis::evaluate_binding(ConstantEvaluation &state,
         /* (a pointer to member too: llvm::invoke(&C::m, ...)'s FnT &&) */
         if (bk != Type::Kind::Pointer && bk != Type::Kind::PointerToMember &&
             !is_vector_kind(bk) &&
+            fundamental_of(semantics[bound].type) !=
+                FundamentalType::StdNullptrT &&
             evaluated_type(semantics[bound].type) == FundamentalType::None)
             return CONST_UNKNOWN;
         ConstantValue u;
@@ -8136,7 +8150,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                 fundamental_type_is_integral(from) &&
                 !enumeration->holds(integer_value(tokens.files.behavior, from,
                                                   kept_of(from, v))))
-                return CONST_NOT_CONSTANT;
+                return CONST_NOT_CONSTANT_RULE;
         }
         return evaluate_conversion(
             v, evaluated_type(semantics[conversion_node.operand()].type), to);
