@@ -5,7 +5,8 @@
 //   win64-macros        the six LLP64 macros
 //   win64-llp64         win64-llp64.cpp's scalar and pointer model holds, MinGW and MSVC
 //   coff-weak           weak definitions are weak externals, vague linkage COMDATs (coff-weak.c)
-//   no-code             C++ code for Windows and Apple targets is refused
+//   no-code             C++ code for Windows is refused
+//   macho-sections      a Mach-O object's sections lie in the file as they do in memory
 //   layout-ms/NAME, layout-ms-random/NAME   the Microsoft layout of each fixture's classes
 #include "check.h"
 #include "collector.h"
@@ -178,13 +179,54 @@ char *win64_macros_judge()
     return nullptr;
 }
 
-/* C++ code for a target whose names, exceptions or constructors lowering
+uint64_t little_endian(const char *at, int bytes)
+{
+    uint64_t value = 0;
+    for (int i = bytes - 1; i >= 0; i--)
+        value = value << 8 | static_cast<unsigned char>(at[i]);
+    return value;
+}
+
+/* mach-o/loader.h: the header's 32 bytes, then an object's one
+   LC_SEGMENT_64 (vmsize at 32, filesize at 48, nsects at 64) and its
+   section_64s of 80 bytes (addr at 32, size at 40, offset at 48).  ld and
+   llvm-objdump refuse a segment with more bytes than addresses */
+char *macho_sections_judge(int index)
+{
+    char *object = object_path(index);
+    Run r = vxx_run({"--target=arm64-apple-macos", "-O2", "-c", "-o", object},
+                    "src/test/cxx/target/macho-sections.cpp");
+    if (r.status)
+        return text_dup(r.err);
+    size_t length = 0;
+    char *bytes = file_text(object, &length);
+    unlink(object);
+    if (!bytes || length < 32 + 72 || little_endian(bytes + 32, 4) != 0x19)
+        return text_dup("no Mach-O object with a segment");
+    const char *segment = bytes + 32;
+    uint64_t sections = little_endian(segment + 64, 4);
+    if (sections < 2 || length < 32 + 72 + sections * 80)
+        return text_dup("under two sections");
+    if (little_endian(segment + 48, 8) > little_endian(segment + 32, 8))
+        return text_dup("the segment has more bytes than addresses");
+    const char *first = segment + 72;
+    for (uint64_t i = 1; i < sections; i++) {
+        const char *section = first + i * 80;
+        uint64_t offset = little_endian(section + 48, 4);
+        if (offset && offset - little_endian(first + 48, 4) !=
+                          little_endian(section + 32, 8))
+            return text_format("%.16s: at %llu in the file", section,
+                               static_cast<unsigned long long>(offset));
+    }
+    return nullptr;
+}
+
+/* C++ code for a target whose names, exceptions and layout lowering
    does not know is refused, not made with Linux's */
 char *no_code_judge()
 {
     for (const char *triple :
-         {"--target=x86_64-pc-windows-msvc", "--target=x86_64-w64-mingw32",
-          "--target=arm64-apple-macos"}) {
+         {"--target=x86_64-pc-windows-msvc", "--target=x86_64-w64-mingw32"}) {
         Run r = vxx_run({triple, "-x", "c++", "-S", "-o", "-"},
                         "src/test/cxx/target/win64-llp64.cpp");
         if (r.status != 1 || *r.out ||
@@ -206,7 +248,7 @@ char *asserted_judge(const char *triple, const char *source)
     return nullptr;
 }
 
-constexpr int fixed_cases = 6;
+constexpr int fixed_cases = 7;
 
 char *judge_target(void *, const Instance &instance)
 {
@@ -229,6 +271,8 @@ char *judge_target(void *, const Instance &instance)
         return coff_weak_judge();
     case 5:
         return no_code_judge();
+    case 6:
+        return macho_sections_judge(index);
     default:
         return asserted_judge(
             "--target=x86_64-pc-windows-msvc",
@@ -249,7 +293,7 @@ int run_target(const Host &h, const Options &o)
     Collector collector;
     for (const char *name :
          {"msvc-pointer-casts", "c-msvc-model", "win64-macros", "win64-llp64",
-          "coff-weak", "no-code"})
+          "coff-weak", "no-code", "macho-sections"})
         collector.test(name);
     const std::array<const char *, 1> suffixes = {".cpp"};
     for (const char *directory : {"layout-ms", "layout-ms-random"}) {

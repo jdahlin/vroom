@@ -69,8 +69,8 @@ compile_behavior(const CplusplusCompileOptions *o, const cc::Options *co)
     if (co->target == pp::PpDarwin) {
         b.wchar_t_is_signed = true;
         b.long_double_fraction_bits = 52;
-        b.array_cookie_has_element_size = true;
-        b.packs_non_pod_fields = true;
+        b.apple_layout = true;
+        b.va_list_is_pointer = true;
         b.blocks = true;
     } else if (co->target == pp::PpLinuxX8664) {
         b.x86_64 = true;
@@ -546,11 +546,10 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
                           "yet\n");
         return 1;
     }
-    /* analysed, not lowered: the lowering has neither Microsoft's names,
-       layout and exceptions nor Apple's array cookies and structors that
-       return `this` (doc/PLAN-sema2-migration.md, "Switching"), and an
-       object of another ABI would link and go wrong */
-    if (co->emit && (co->target == pp::PpDarwin || co->target == pp::PpWin64)) {
+    /* analysed, not lowered: the lowering has not Microsoft's names, layout
+       and exceptions (doc/PLAN-sema2-migration.md, "Switching"), and
+       an object of another ABI would link and go wrong */
+    if (co->emit && co->target == pp::PpWin64) {
         dprintf(o->errfd, "vcc: error: C++ code is not generated for this "
                           "target yet (-fsyntax-only analyses it)\n");
         return 1;

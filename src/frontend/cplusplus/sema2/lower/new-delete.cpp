@@ -425,17 +425,19 @@ void Lowering::destroy_virtually(Class c, bool deleting, Value at,
     uint32_t place =
         *c.virtual_destructor_slot() + static_cast<uint32_t>(deleting);
     Value entry = b.offset(b.load(pointer_at(at)), int64_t{8} * place);
-    call_destructor(b.load(pointer_at(entry)), at, destruction_throws(c), b);
+    call_destructor(b.load(pointer_at(entry)), deleting, at,
+                    destruction_throws(c), b);
 }
 
-void Lowering::call_destructor(Value callee, Value at, bool may_throw,
-                               FunctionBuilder &b)
+void Lowering::call_destructor(Value callee, bool deleting, Value at,
+                               bool may_throw, FunctionBuilder &b)
 {
     AbiSignature abi;
-    abi_signature({.member = true}, abi);
+    abi_signature({.member = true, .structor = !deleting}, abi);
     Value object = b.to_piece(at, Scalar::Ptr);
     before_call(may_throw, b);
-    (void)b.call(callee, abi.signature, &object, 1, Scalar::I32, false);
+    (void)b.call(callee, abi.signature, &object, 1, abi.result.scalar,
+                 abi.has_result);
     b.unwind_to({});
 }
 
@@ -560,10 +562,12 @@ void Lowering::destructor_body(const DestructorBody &body)
     Class c = body.of;
     begin_function(body.symbol, !destruction_throws(c));
     AbiSignature abi;
-    abi_signature({.member = true}, abi);
+    abi_signature({.member = true, .structor = !body.deleting}, abi);
     vir::Function built{};
     FunctionBuilder b = body_builder(built, abi.signature);
     Value object = b.parameter(object_group, Scalar::Ptr);
+    if (!body.deleting && structors_return_object())
+        returned_object = object;
     if (auto declared = c.destructor())
         lowered = *declared;
     instrument(body.symbol, b);

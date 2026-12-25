@@ -63,11 +63,12 @@ static bool is_copy_assignment(Function f, Class c)
  * aggregate of no base class, no virtual function, no private or
  * protected non-static data member, no user-declared constructor, copy
  * assignment or destructor ([impl.clang]: one user-provided), no default
- * member initializer (the members' part comes as they are placed)
+ * member initializer (the members' part comes as they are placed); Apple's
+ * is known once the class is complete (Class::keep_tail_padding)
  */
 ClassLayout::ClassLayout(Context &context, Class c)
     : context(context), c(c), union_(c.key() == ClassKey::Union),
-      pod(c.bases().empty() && !c.is_dynamic() &&
+      pod(!context.apple_layout() && c.bases().empty() && !c.is_dynamic() &&
           !c.has_default_member_initializer() &&
           (c.data_member_access() &
            ~static_cast<uint8_t>(MemberAccess::Public)) == 0)
@@ -388,8 +389,9 @@ uint32_t ClassLayout::limited(uint32_t wanted) const
 /* [dcl.align]/5, [ext:gnu_attributes]: a packed member's or class's
    members have the alignment 1; alignas and aligned make it stricter.
    [impl.clang]: a packed class does not pack a member of a class that is
-   no POD for layout and not packed itself */
-ObjectLayout ClassLayout::member_layout_of(Class of_class, DataMember member,
+   no POD for layout and not packed itself (Apple's does) */
+ObjectLayout ClassLayout::member_layout_of(const Context &context,
+                                           Class of_class, DataMember member,
                                            ObjectLayout natural)
 {
     ObjectLayout layout = natural;
@@ -401,8 +403,8 @@ ObjectLayout ClassLayout::member_layout_of(Class of_class, DataMember member,
     bool packed = asked.packed;
     if (of_class.symbol_attributes().packed) {
         auto of = member.type().as_class();
-        packed = packed || !of || of->is_pod_for_layout() ||
-                 of->symbol_attributes().packed;
+        packed = packed || !of || context.apple_layout() ||
+                 of->is_pod_for_layout() || of->symbol_attributes().packed;
     }
     if (packed)
         layout.alignment = 1;

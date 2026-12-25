@@ -114,7 +114,7 @@ confirmed.  First the ones that give a wrong result without a message:
 2. An object with 65,280 sections or more is wrong (R24-46).
 3. C++: a template can see private members that only its user may name (R24-108), and
    `#pragma STDC FENV_ACCESS ON` is ignored (R24-101).
-4. C++ has no code for Windows and macOS (R24-167); `v++` refuses it.
+4. C++ has no code for Windows (R24-167) and no exceptions on macOS (R24-173); `v++` refuses both.
 
 Then valid programs that are refused, slow paths, and dead code.
 

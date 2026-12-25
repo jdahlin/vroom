@@ -251,14 +251,24 @@ by its effect, whoever found it and however sure it is.
   (`struct D { int q; }; struct Y : D { int v; }; union U { int a; Y b; }; constexpr int f() { U u{1}; u.b.q = 6;
   return u.b.q; }`: `locate_assigned` does not go through the derived-to-base conversion).  An array or pointer is taken for a `bool` template argument,
   `noexcept` or `explicit`, which clang refuses.  Each with a run test.
-- [ ] **R24-167 C++ code for Windows and macOS.**  `v++` refuses to make any (`driver/compile.cpp`); the first analysis did,
-  and it is deleted.  Missing for Windows: Microsoft names, vtables with virtual bases (vbptr, vtordisp), RTTI, exceptions,
-  dynamic `thread_local`, the layout of a polymorphic class under `#pragma pack` and of virtual bases.  For macOS: array
-  cookies, constructors that return `this`, dynamic `thread_local`, `__builtin_arm_clz`.  *Validate:* the tests of `289b103f21`:
-  `src/test/cxx/{apple,mangle-ms,target}`, `asm-shape/a64-apple-sema2-packed-aggregates.cpp`,
+- [ ] **R24-167 C++ code for Windows.**  `v++` refuses to make any (`driver/compile.cpp`); the first analysis did,
+  and it is deleted.  Missing: Microsoft names, vtables with virtual bases (vbptr, vtordisp), RTTI, exceptions,
+  dynamic `thread_local`, the layout of a polymorphic class under `#pragma pack` and of virtual bases.  *Validate:* the
+  tests of `289b103f21`: `src/test/cxx/{mangle-ms,target}`,
   `asm-shape/x64-windows-long-double-libcalls.cpp`; the cross jobs of `msvc.yml`; in `src/tests.cmake` the
   `cxx-run-O*` rows on Windows, `cxx-run-windows-O*` (under Wine) and `windows-unwind-registers-O*` (a value a landing
   pad reads is in no register the unwinder loses: C makes no landing pad there, so nothing checks it now).
+- [ ] **R24-173 C++ exceptions on macOS.**  `throw` and `try` are refused for `arm64-apple-macos`, where `v++` starts with
+  `-fno-exceptions` and clang does not: the Mach-O writer has no compact unwind, `__eh_frame` or LSDA section, so nothing
+  unwinds past our functions and no object of theirs is destroyed on the way.  *Validate:* `src/test/eh` and `cxx/run/except.*` there.
+- [ ] **R24-174 Names that are not clang's**, found by comparing every program of `cxx/run` with clang's symbols, on Linux
+  too: a pack expansion's (`ps` missing: `...EEfpTscT_fp_E`, clang `...EpsfpTscT_fp_E`; `4ListIJDplEE` for
+  `makeIJciEE`), an inherited constructor template with constraints (`S1_`, clang `S0_`), a constrained placeholder's return
+  type (`Dk3Any...`).  *Validate:* `cxx-mangle-unit` cases of `mangle-unresolved-specialization-call`,
+  `over.match.best-inherited-constructor-templates`, `sema2-ordering-and-friends`, `sema2-pack-through-alias`.
+- [ ] **R24-175 arm64: a vector under 8 bytes as a parameter or result** (`typedef short v __attribute__((vector_size(4)))`) is
+  refused, on Linux and macOS: clang passes it in a general register (1 to 4 bytes, on Apple's stack 4) and returns
+  2 lanes of `char` in v0 widened.  *Validate:* `cxx/run/{sema2-vector-operators,vector-lane-operations*}` for arm64.
 - [ ] **R24-172 [P] MSVC exceptions in vcc's runtime** (`src/runtime/seh-handler.c`; C++ needs R24-167 first), found by CodeRabbit on
   #1316: (1) a reference catch binds to the copy the handler makes with the registered copy constructor, not to the thrown
   object (`HandlerType` adjectives say which it is); (2) the original allocation of a thrown object is not released after a vcc

@@ -314,10 +314,12 @@ void Lowering::implicit_member_body(const ImplicitMember &member)
     if (member.destructor)
         throws = destruction_throws(member.of);
     begin_function(member.symbol, !throws);
-    abi_signature({.member = true, .vtt = vtt}, abi);
+    abi_signature({.member = true, .structor = true, .vtt = vtt}, abi);
     vir::Function built{};
     FunctionBuilder b = body_builder(built, abi.signature);
     this_value = b.parameter(object_group, Scalar::Ptr);
+    if (structors_return_object())
+        returned_object = this_value;
     if (vtt)
         vtt_value = b.parameter(vtt_group, Scalar::Ptr);
     instrument(member.symbol, b);
@@ -352,6 +354,7 @@ void Lowering::begin_function(Symbol symbol, bool terminates)
     lowered = none_value;
     body_block = none_value;
     this_value = none_value;
+    returned_object = none_value;
     vtt_value = none_value;
     returned = {};
     result_object = none_value;
@@ -379,13 +382,21 @@ void Lowering::place_local(Declaration v, Value at)
     locals[v.index()] = at;
 }
 
+void Lowering::return_nothing(FunctionBuilder &b)
+{
+    if (returned_object)
+        b.return_scalar(*returned_object, Scalar::Ptr);
+    else
+        b.return_void();
+}
+
 bool Lowering::finish_void_body(Location at, vir::Function &built,
                                 FunctionBuilder &b)
 {
     if (failed)
         return false;
     if (!b.is_terminated())
-        b.return_void();
+        return_nothing(b);
     return finish_body(at, built, b);
 }
 
@@ -505,6 +516,7 @@ void Lowering::function(Function f, Optional<Symbol> as)
     bool member = of.has_value();
     CallShape shape{.returns = returns,
                     .member = member,
+                    .structor = structor,
                     .vtt = structor && takes_vtt(*of, complete),
                     .variadic = parameters.variadic()};
     shape.declare(parameters);
@@ -549,6 +561,8 @@ void Lowering::function(Function f, Optional<Symbol> as)
     incoming_pieces(abi, incoming, b);
     if (member)
         this_value = incoming[object_group];
+    if (structor && structors_return_object())
+        returned_object = this_value;
     if (shape.vtt)
         vtt_value = incoming[vtt_group];
     if (member)
@@ -612,7 +626,7 @@ void Lowering::function(Function f, Optional<Symbol> as)
            with no operand." */
         if (returns.is_void()) {
             leave(b);
-            b.return_void();
+            return_nothing(b);
         } else if (f.is_main()) {
             leave(b);
             b.return_value(
@@ -1054,14 +1068,14 @@ void Lowering::return_statement(Statement s, FunctionBuilder &b)
     auto operand = s.operand();
     if (!operand) {
         leave(b);
-        b.return_void();
+        return_nothing(b);
         return;
     }
     if (operand->type().is_void()) {
         discarded(*operand, b);
         leave(b);
         if (!failed)
-            b.return_void();
+            return_nothing(b);
         return;
     }
     /* [dcl.init]/17.6.1: an object of class type is made in the
@@ -1369,11 +1383,11 @@ void Lowering::call_constructor(Symbol constructor, Value at,
     if (vtt)
         arguments[count++] = b.to_piece(*base->vtt, Scalar::Ptr);
     AbiSignature abi;
-    abi_signature({.member = true, .vtt = vtt}, abi);
+    abi_signature({.member = true, .structor = true, .vtt = vtt}, abi);
     Value callee = b.symbol_address(constructor.reference());
     before_call(may_throw, b);
-    (void)b.call(callee, abi.signature, arguments.data(), count, Scalar::I32,
-                 false);
+    (void)b.call(callee, abi.signature, arguments.data(), count,
+                 abi.result.scalar, abi.has_result);
     b.unwind_to({});
 }
 
@@ -1914,6 +1928,7 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
         check_inlined_features(f, e.where());
         shape.returns = f.return_type();
         shape.variadic = f.parameters().variadic();
+        shape.structor = f.is_constructor() || f.name().is_destructor();
         shape.vtt = base && base->vtt;
         shape.declare(f.parameters());
     } else {
@@ -2225,6 +2240,11 @@ void Lowering::symbol_attributes(Declaration entity, Symbol made)
         give_visibility(made, visibilities.of_entity(entity, asked));
     if (asked == SymbolAttributes())
         return;
+    if (asked.asm_label) {
+        size_t length = 0;
+        const char *given = context.spelling(*asked.asm_label, &length);
+        back_end.assembler_name(made, {given, length});
+    }
     if (asked.weak || (asked.weak_import && !entity.is_defined()))
         back_end.weak(made);
     if (asked.selectany && entity.is_defined())
@@ -2288,7 +2308,7 @@ Symbol Lowering::function_symbol(Function f)
     if (auto builtin = f.builtin_descriptor();
         builtin && !f.symbol_attributes().asm_label) {
         const char *library = builtin->library;
-        Symbol made = back_end.declared_function(library, strlen(library));
+        Symbol made = back_end.library_function(library);
         symbols[f.index()] = made;
         return made;
     }
