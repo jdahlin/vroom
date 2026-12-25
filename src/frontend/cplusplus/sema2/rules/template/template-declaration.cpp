@@ -963,14 +963,15 @@ static Checked explicitly_instantiated_of(Context &context, Declaration member,
         return done;
     }
     published.explicitly(*f, Explicitly::Instantiated);
-    if (Checked defined = templates.define(*f); !defined) {
+    /* (a static_assert that fails leaves the member defined) */
+    uint32_t errors = context.errors();
+    Checked defined = templates.define(*f);
+    if (!defined || context.errors() != errors)
         context.note(context.location(at),
                      "in instantiation of member function '{}' "
                      "requested here",
                      member);
-        return defined.failure();
-    }
-    return done;
+    return defined;
 }
 
 /* [temp.explicit]/5: "A definition of a class template ... shall precede an

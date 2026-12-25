@@ -333,8 +333,8 @@ SemaCXX/coroutine-unreachable-warning.cpp	agree
 SemaCXX/coroutine-vla.cpp	agree
 SemaCXX/coroutine-win32x86.cpp	agree
 SemaCXX/coroutine_handle-address-return-type.cpp	agree
-SemaCXX/coroutines.cpp	not-yet	dcl.fct.def.coroutine
-SemaCXX/coroutines.cpp#2	not-yet	dcl.fct.def.coroutine
+SemaCXX/coroutines.cpp	agree
+SemaCXX/coroutines.cpp#2	agree
 SemaCXX/crash-GH10518.cpp	agree
 SemaCXX/crash-GH49103-2.cpp	agree
 SemaCXX/crash-GH67914.cpp	agree

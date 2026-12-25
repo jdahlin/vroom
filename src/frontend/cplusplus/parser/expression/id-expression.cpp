@@ -619,8 +619,11 @@ NodeIndex Parser::id_expression(bool member)
                    followed by a token that ends the expression, which no
                    comparison a < b > ... can be */
                 bool ends_expression = false;
-                if (member && !maybe_var &&
-                    names.declared_as_member_template(name)) {
+                /* (nor of a type the parser does not know, a decltype's:
+                   decltype(x)::m<3>) */
+                if ((member && !maybe_var &&
+                     names.declared_as_member_template(name)) ||
+                    (!member && !known)) {
                     unsigned after = angle_group_end(0);
                     ends_expression = after && ends_expression_at(after);
                 }

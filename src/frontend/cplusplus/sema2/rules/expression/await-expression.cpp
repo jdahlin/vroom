@@ -35,8 +35,9 @@ Checked CoroutineRules::suspension_context()
                                   "try block",
                                   keyword);
     if (context.scope().kind() != ScopeKind::Block)
-        return context.not_yet(at, "expr.await",
-                               "a suspension outside the function's blocks");
+        return context.ill_formed(at, "expr.await",
+                                  "'{}' cannot be used outside a function",
+                                  keyword);
     return done;
 }
 
@@ -63,15 +64,30 @@ CoroutineRules::member_call(Expression object, const char *name,
         return found.failure();
     if (found->found.empty())
         return Optional<Expression>();
-    for (Declaration d : found->found)
-        if (!d.as_function() && !d.as_template())
-            return context.not_yet(at, "dcl.fct.def.coroutine",
-                                   "a promise's or awaiter's member that is "
-                                   "no function");
+    ExpressionRules expressions(context);
     ScratchFrame<SyntaxElement> no_syntax(context.scratch);
-    auto called = ExpressionRules(context).member_function_call(
-        SyntaxElement(), at, member, object, found->found, arguments, no_syntax,
-        at);
+    /* ([over.call.object], a pointer to a function: a data member's value is
+       called) */
+    if (Declaration first = *found->found.first();
+        !first.as_function() && !first.as_template()) {
+        auto value = expressions.member_expression({.object = object,
+                                                    .member = {},
+                                                    .place = at,
+                                                    .specified = {},
+                                                    .name = member,
+                                                    .found = found->found});
+        if (!value)
+            return value.failure();
+        auto called = expressions.called_value(
+            {.callee = {}, .at = at, .parenthesis = at, .closing = at}, *value,
+            arguments, no_syntax);
+        if (!called)
+            return called.failure();
+        return Optional<Expression>(*called);
+    }
+    auto called = expressions.member_function_call(SyntaxElement(), at, member,
+                                                   object, found->found,
+                                                   arguments, no_syntax, at);
     if (!called)
         return called.failure();
     return Optional<Expression>(*called);
@@ -96,14 +112,44 @@ CoroutineRules::required_call(Expression object, const char *name,
                               context.name_of(name), object.type());
 }
 
+/* the function a call names, but for one through a pointer */
+static Optional<Function> called_function(Expression call)
+{
+    if (call.kind() == ExpressionKind::Call ||
+        call.kind() == ExpressionKind::MemberCall)
+        return call.called();
+    return none_value;
+}
+
+/* ([temp.dep.candidate]: one declared after the template that no
+   argument-dependent lookup finds is reported, [impl.clang]) */
+Analysed<Optional<Expression>> CoroutineRules::operator_co_await(Expression a)
+{
+    ExpressionRules expressions(context);
+    expressions.template_wrote = template_wrote;
+    auto chosen = expressions.overloaded_operator(
+        at, PreprocessingOpOrPunc::Count, a, none_value);
+    if (!chosen || *chosen || !template_wrote)
+        return chosen;
+    auto later = ExpressionRules(context).overloaded_operator(
+        at, PreprocessingOpOrPunc::Count, a, none_value);
+    if (!later)
+        return later.failure();
+    if (*later)
+        return context.ill_formed(
+            at, "temp.dep.candidate",
+            "call to function 'operator co_await' that is neither visible in "
+            "the template definition nor found by argument-dependent lookup");
+    return Optional<Expression>();
+}
+
 Analysed<Expression> CoroutineRules::awaited(Expression a)
 {
     ExpressionRules expressions(context);
     /* /3: "o is determined by enumerating the applicable operator co_await
        functions for an argument a ([over.match.oper]), and choosing the best
        one through overload resolution"; none viable: a */
-    auto chosen = expressions.overloaded_operator(
-        at, PreprocessingOpOrPunc::Count, a, none_value);
+    auto chosen = operator_co_await(a);
     if (!chosen)
         return chosen.failure();
     Expression o = chosen->value_or(a);
@@ -140,7 +186,10 @@ Analysed<Expression> CoroutineRules::awaited(Expression a)
     frame.append(new (context) DeclaredValue(
         at, context.pointer_to(Type::fundamental(FundamentalType::Void)),
         ValueCategory::Prvalue, {.kind = CoroutineValue::Kind::Frame}));
-    Class own = *context.coroutine.handle;
+    auto handle_class = handle_type();
+    if (!handle_class)
+        return handle_class.failure();
+    Class own = *handle_class;
     auto made =
         required_call(new (context) DeclaredValue(at, Type::of_class(own),
                                                   ValueCategory::Lvalue),
@@ -159,11 +208,21 @@ Analysed<Expression> CoroutineRules::awaited(Expression a)
     if (auto c = type.as_class())
         if (auto specialization = c->specialization())
             allowed = specialization->of() == own.specialization()->of();
-    if (!allowed || !suspend->is_prvalue())
-        return context.ill_formed(at, "expr.await",
-                                  "return type of 'await_suspend' is required "
-                                  "to be 'void' or 'bool' (have '{}')",
-                                  type);
+    if (!allowed || !suspend->is_prvalue()) {
+        Location where = at;
+        if (auto function = called_function(*suspend)) {
+            where = function->where();
+            type = function->return_type();
+        }
+        Failed failed = context.ill_formed(
+            where, "expr.await",
+            "return type of 'await_suspend' is required to be 'void' or "
+            "'bool' (have '{}')",
+            type);
+        context.note(at, "call to 'await_suspend' implicitly required by "
+                         "coroutine function here");
+        return failed;
+    }
     auto resume = required_call(e, "await_resume", none, "expr.await");
     if (!resume)
         return resume.failure();
@@ -193,26 +252,41 @@ Checked CoroutineRules::awaiting()
 
 Analysed<Expression> CoroutineRules::await(AwaitExpression expression)
 {
-    if (Checked started = awaiting(); !started)
-        return started.failure();
+    if (Checked checked = suspension_context(); !checked)
+        return checked.failure();
     auto operand = ExpressionRules(context).expression(
         syntax::awaited_operand(expression));
     if (!operand)
         return operand.failure();
-    if (context.coroutine.templated)
-        return suspend(CoroutineKeyword::Await, *operand);
-    return await_value(*operand);
+    /* ([impl.clang]: an operand in error makes no coroutine) */
+    if (Checked started = start(); !started)
+        return started.failure();
+    return resolved(CoroutineKeyword::Await, *operand);
 }
 
-Expression CoroutineRules::suspend(CoroutineKeyword which,
-                                   Optional<Expression> operand)
+/* [temp.dep.expr]: of the type it has where the promise type and the operand
+   are known, which later declarations use ([impl.clang]) */
+Analysed<Expression> CoroutineRules::suspend(CoroutineKeyword which,
+                                             Optional<Expression> operand)
 {
     ScratchFrame<Expression> operands(context.scratch);
     if (operand)
         operands.append(*operand);
-    return new (context) DependentOperationNode(at, DependentForm::Suspend,
-                                                static_cast<uint8_t>(which),
-                                                operands.span(), none_value);
+    Optional<Type> type;
+    if (context.coroutine.promise && which != CoroutineKeyword::Return &&
+        !operand->is_type_dependent()) {
+        Restore<bool> as_defined(context.coroutine.templated, false);
+        auto made = resolved(which, operand);
+        if (!made)
+            return made.failure();
+        type = made->type();
+        if (!made->is_prvalue())
+            type = context.reference_to(*type, made->category() ==
+                                                   ValueCategory::Lvalue);
+    }
+    return Expression(new (context) DependentOperationNode(
+        at, DependentForm::Suspend, static_cast<uint8_t>(which),
+        operands.span(), type));
 }
 
 Analysed<Expression> CoroutineRules::instantiated(CoroutineKeyword which,
@@ -224,7 +298,14 @@ Analysed<Expression> CoroutineRules::instantiated(CoroutineKeyword which,
         keyword = "co_return";
     if (Checked started = start(); !started)
         return started.failure();
-    /* (a generic lambda's body, substituted for the template around it) */
+    return resolved(which, operand);
+}
+
+Analysed<Expression> CoroutineRules::resolved(CoroutineKeyword which,
+                                              Optional<Expression> operand)
+{
+    /* (a generic lambda's body, substituted for the template around it,
+       too) */
     if (context.coroutine.templated)
         return suspend(which, operand);
     switch (which) {
@@ -262,15 +343,13 @@ Analysed<Expression> CoroutineRules::yield(YieldExpression expression)
     keyword = "co_yield";
     if (Checked checked = suspension_context(); !checked)
         return checked.failure();
-    if (Checked started = start(); !started)
-        return started.failure();
     auto value = InitializationRules(context).clause(
         syntax::yielded_operand(expression));
     if (!value)
         return value.failure();
-    if (context.coroutine.templated)
-        return suspend(CoroutineKeyword::Yield, *value);
-    return yield_value(*value);
+    if (Checked started = start(); !started)
+        return started.failure();
+    return resolved(CoroutineKeyword::Yield, *value);
 }
 
 Analysed<Expression> CoroutineRules::yield_value(Expression value)

@@ -38,12 +38,28 @@ Checked CoroutineRules::start()
     /* (/5 evaluates what the promise is asked, wherever the keyword is) */
     Restore<bool> discarded(context.nesting.discarded, false);
     Restore<uint32_t> unevaluated(context.within.unevaluated, 0);
-    Checked made = make(*context.enclosing_function());
+    coroutine.keyword = keyword;
+    coroutine.at = at;
+    Function function = *context.enclosing_function();
+    Checked made = make(function);
     if (!made) {
-        coroutine.promise = none_value;
         coroutine.failed = made.failure();
+        return made;
     }
-    return made;
+    /* ([impl.clang]: the body is analysed whatever these lack) */
+    if (!coroutine.templated)
+        if (Checked suspended = CoroutineRules(context, definition(function))
+                                    .suspend_points(function);
+            !suspended)
+            coroutine.failed = suspended.failure();
+    return done;
+}
+
+/* where the function is defined: an explicit specialization of a template
+   not where its template is */
+Location CoroutineRules::definition(Function function) const
+{
+    return context.coroutine.definition.value_or(function.where());
 }
 
 /* the functions that shall not be coroutines, with clang's words for each */
@@ -129,7 +145,7 @@ Analysed<Optional<Template>> CoroutineRules::library_template(const char *name)
    class type." */
 Analysed<Class> CoroutineRules::promise_type(Function function)
 {
-    Location where = function.where();
+    Location where = definition(function);
     auto traits = library_template("coroutine_traits");
     if (!traits)
         return traits.failure();
@@ -145,8 +161,11 @@ Analysed<Class> CoroutineRules::promise_type(Function function)
     parameter_values(function, &values);
     uint32_t object = values.size() - function.parameters().size();
     if (object > 0)
+        /* ([over.match.funcs]/4: an rvalue reference for one declared with
+           the && ref-qualifier) */
         arguments.append(TemplateArgument::of_type(
-            context.reference_to(values[0].type(), true)));
+            context.reference_to(values[0].type(), function.ref_qualifier() !=
+                                                       RefQualifier::Rvalue)));
     for (Parameter parameter : function.parameters())
         arguments.append(TemplateArgument::of_type(parameter.type));
     Template of = **traits;
@@ -212,15 +231,19 @@ Analysed<Class> CoroutineRules::promise_type(Function function)
 }
 
 /* [expr.await]/3: "h is an object of type std::coroutine_handle<P>" */
-Analysed<Class> CoroutineRules::handle_type(Class promise)
+Analysed<Class> CoroutineRules::handle_type()
 {
+    if (context.coroutine.handle)
+        return *context.coroutine.handle;
+    Class promise = *context.coroutine.promise;
     auto of = library_template("coroutine_handle");
     if (!of)
         return of.failure();
     if (!*of)
         return context.ill_formed(at, "expr.await",
-                                  "you need to include <coroutine> before "
-                                  "defining a coroutine");
+                                  "std::coroutine_handle type was not found; "
+                                  "include <coroutine> before defining a "
+                                  "coroutine");
     OwnedArray<TemplateArgument> arguments;
     arguments.append(TemplateArgument::of_type(Type::of_class(promise)));
     TemplateRules templates(context);
@@ -244,6 +267,7 @@ Analysed<Class> CoroutineRules::handle_type(Class promise)
         return context.ill_formed(at, "impl.clang",
                                   "std::coroutine_handle must have a member "
                                   "named 'from_address'");
+    context.coroutine.handle = *handle;
     return *handle;
 }
 
@@ -272,12 +296,13 @@ void CoroutineRules::parameter_values(Function function,
 Analysed<Expression> CoroutineRules::promise_constructed(Function function,
                                                          Class promise)
 {
-    Location where = function.where();
+    Location where = definition(function);
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Temporary,
                   .written = {},
                   .place = where});
     uint32_t number = 0;
+    Failures failed;
     for (Parameter parameter : function.parameters()) {
         context.coroutine_copies.append(none_value);
         CoroutineValue which{.kind = CoroutineValue::Kind::Parameter,
@@ -285,14 +310,20 @@ Analysed<Expression> CoroutineRules::promise_constructed(Function function,
         auto c = parameter.type.as_class();
         if (!c)
             continue;
+        /* ([dcl.fct.def.general]/2: an instantiation's too) */
+        if (Checked complete = TemplateRules(context).complete(*c); !complete)
+            return complete.failure();
         ScratchFrame<Expression> moved(context.scratch);
         moved.append(new (context) DeclaredValue(
             at, parameter.type.unqualified(), ValueCategory::Xvalue, which));
         auto copy = initialization.construct(SyntaxElement(), where, *c, moved);
-        if (!copy)
-            return copy.failure();
-        context.coroutine_copies[context.coroutine_copies.size() - 1] = *copy;
+        failed.add(copy);
+        if (copy)
+            context.coroutine_copies[context.coroutine_copies.size() - 1] =
+                *copy;
     }
+    if (failed)
+        return failed.failed();
     ScratchFrame<Expression> values(context.scratch);
     parameter_values(function, &values);
     Name constructor = Name::constructor_of(Declaration(promise).name());
@@ -329,7 +360,7 @@ Checked CoroutineRules::storage_function(Class promise, bool delete_,
 {
     Name name = Name::allocation(delete_, false);
     auto found = MemberLookupRules(context).lookup(
-        promise, name, context.enclosing_function()->where());
+        promise, name, definition(*context.enclosing_function()));
     if (!found)
         return found.failure();
     if (found->found.empty())
@@ -358,7 +389,7 @@ Checked CoroutineRules::storage_function(Class promise, bool delete_,
         *chosen = *best;
         return done;
     }
-    Location where = context.enclosing_function()->where();
+    Location where = definition(*context.enclosing_function());
     Type type = Type::of_class(promise);
     if (delete_)
         return context.ill_formed(where, "dcl.fct.def.coroutine",
@@ -450,15 +481,20 @@ Checked CoroutineRules::allocation(Class promise, Allocation *out)
     if (!on_failure->found.empty()) {
         ScratchFrame<Expression> none(context.scratch);
         OverloadResolution resolution(
-            context, function.where(),
+            context, definition(function),
             context.name_of("get_return_object_on_allocation_failure"), none);
         for (Declaration d : on_failure->found) {
             auto f = d.as_function();
-            if (!f || !f->is_static_member())
-                return context.not_yet(
+            if (!f || !f->is_static_member()) {
+                /* ([impl.clang]: /10 calls it unqualified) */
+                Failed failed = context.ill_formed(
                     d.where(), "dcl.fct.def.coroutine",
-                    "a get_return_object_on_allocation_failure that is no "
-                    "static member function");
+                    "'{}': 'get_return_object_on_allocation_failure()' must "
+                    "be a static member function",
+                    Type::of_class(promise));
+                note_keyword();
+                return failed;
+            }
             resolution.consider(*f);
         }
         {
@@ -477,7 +513,7 @@ Checked CoroutineRules::allocation(Class promise, Allocation *out)
             returned = InitializationRules(
                            context, {.kind = InitializedEntity::Kind::Return,
                                      .written = {},
-                                     .place = function.where()})
+                                     .place = definition(function)})
                            .copy_initialize(function.return_type(), *returned);
             if (!returned)
                 return returned.failure();
@@ -489,10 +525,7 @@ Checked CoroutineRules::allocation(Class promise, Allocation *out)
                 "'operator new' is required to have a non-throwing noexcept "
                 "specification when the promise type declares "
                 "'get_return_object_on_allocation_failure()'");
-            context.note(at,
-                         "function is a coroutine due to use of "
-                         "'{}' here",
-                         keyword);
+            note_keyword();
             return failed;
         }
         auto nothrow = library_declaration("nothrow");
@@ -500,13 +533,13 @@ Checked CoroutineRules::allocation(Class promise, Allocation *out)
             return nothrow.failure();
         if (!allocated && !*nothrow)
             return context.ill_formed(
-                function.where(), "dcl.fct.def.coroutine",
+                definition(function), "dcl.fct.def.coroutine",
                 "std::nothrow was not found; include <new> before defining a "
                 "coroutine which uses "
                 "get_return_object_on_allocation_failure()");
         if (!allocated && !nothrow_allocation_declared())
             return context.ill_formed(
-                function.where(), "dcl.fct.def.coroutine",
+                definition(function), "dcl.fct.def.coroutine",
                 "unable to find '::operator new(size_t, nothrow_t)' for "
                 "'{}'",
                 Declaration(function).name());
@@ -573,46 +606,112 @@ Checked CoroutineRules::final_suspend_throws(Function function,
     }
     if (!throws)
         return done;
-    return context.ill_formed(function.where(), "dcl.fct.def.coroutine",
+    return context.ill_formed(definition(function), "dcl.fct.def.coroutine",
                               "the expression 'co_await "
                               "__promise.final_suspend()' is required to be "
                               "non-throwing");
+}
+
+void CoroutineRules::note_keyword()
+{
+    context.note(*context.coroutine.at,
+                 "function is a coroutine due to use of '{}' here",
+                 context.coroutine.keyword);
+}
+
+/* ([impl.clang]: that of a templated function whose own type is not
+   dependent is known where the template is defined) */
+bool CoroutineRules::has_dependent_promise(Function function)
+{
+    if (auto of = function.object_class();
+        of &&
+        ExpressionRules::associates_current_instantiation(Type::of_class(*of)))
+        return true;
+    for (Parameter parameter : function.parameters())
+        if (parameter.type.is_dependent())
+            return true;
+    return function.return_type().is_dependent();
 }
 
 Checked CoroutineRules::make(Function function)
 {
     if (Checked checked = allowed(function); !checked)
         return checked;
-    /* [stmt.return.coroutine]/1 */
-    if (auto before = context.coroutine.returns) {
-        Failed failed = context.ill_formed(
-            *before, "stmt.return.coroutine",
-            "return statement not allowed in coroutine; did you mean "
-            "'co_return'?");
-        context.note(at, "function is a coroutine due to use of '{}' here",
-                     keyword);
-        return failed;
-    }
+    Context::Coroutine &coroutine = context.coroutine;
     /* [temp.res]/8 */
-    if (function.is_templated()) {
-        context.coroutine.templated = true;
-        return done;
+    bool templated = function.is_templated();
+    if (!templated || !has_dependent_promise(function)) {
+        auto promise = promise_type(function);
+        if (!promise)
+            return promise.failure();
+        if (!templated) {
+            coroutine.first_copy = context.coroutine_copies.size();
+            auto constructed = promise_constructed(function, *promise);
+            if (!constructed)
+                return constructed.failure();
+            coroutine.constructed = *constructed;
+        }
+        coroutine.promise = *promise;
     }
-    auto promise = promise_type(function);
-    if (!promise)
-        return promise.failure();
-    auto handle = handle_type(*promise);
-    if (!handle)
-        return handle.failure();
-    uint32_t first_copy = context.coroutine_copies.size();
-    auto constructed = promise_constructed(function, *promise);
-    if (!constructed)
-        return constructed.failure();
-    context.coroutine.promise = *promise;
-    context.coroutine.handle = *handle;
-    Allocation storage;
-    if (Checked allocated = allocation(*promise, &storage); !allocated)
-        return allocated;
+    coroutine.templated = templated;
+    return done;
+}
+
+/* /5: the initial and the final suspend point */
+Checked CoroutineRules::suspend_points(Function function)
+{
+    ScratchFrame<Expression> none(context.scratch);
+    for (bool last : std::array{false, true}) {
+        const char *point = "initial_suspend";
+        const char *which = "initial";
+        if (last) {
+            point = "final_suspend";
+            which = "final";
+        }
+        auto suspended = required_call(promise_object(), point, none,
+                                       "dcl.fct.def.coroutine");
+        if (!suspended)
+            return suspended.failure();
+        auto made = awaited(*suspended);
+        if (!made) {
+            context.note(at,
+                         "call to '{}' implicitly required by the {} suspend "
+                         "point",
+                         point, which);
+            note_keyword();
+            return made.failure();
+        }
+        if (last) {
+            context.coroutine.final = *made;
+            return final_suspend_throws(function, *made);
+        }
+        context.coroutine.initial = *made;
+    }
+    return done;
+}
+
+Checked CoroutineRules::parts(Function function)
+{
+    Context::Coroutine &coroutine = context.coroutine;
+    Class promise = *coroutine.promise;
+    ScratchFrame<Expression> none(context.scratch);
+    /* /5: promise.unhandled_exception() in its handler ([impl.clang]: its
+       error and return_void()'s are both reported) */
+    Failures failed;
+    Optional<Expression> unhandled;
+    if (context.exceptions()) {
+        auto handled =
+            member_call(promise_object(), "unhandled_exception", none);
+        failed.add(handled);
+        if (handled && !*handled)
+            failed.add(
+                context.ill_formed(at, "dcl.fct.def.coroutine",
+                                   "'{}' is required to declare the member "
+                                   "'unhandled_exception()'",
+                                   Type::of_class(promise)));
+        if (handled)
+            unhandled = *handled;
+    }
     /* /6: "The unqualified-ids return_void and return_value are looked up
        in the scope of the promise type.  If both are found, the program is
        ill-formed." */
@@ -620,28 +719,35 @@ Checked CoroutineRules::make(Function function)
     std::array<bool, 2> found{};
     uint32_t i = 0;
     for (const char *name : std::array{"return_void", "return_value"}) {
-        auto result = members.lookup(*promise, context.name_of(name), at);
+        auto result = members.lookup(promise, context.name_of(name), at);
         if (!result)
             return result.failure();
         found[i++] = !result->found.empty();
     }
     if (found[0] && found[1])
-        return context.ill_formed(function.where(), "dcl.fct.def.coroutine",
+        return context.ill_formed(at, "dcl.fct.def.coroutine",
                                   "the coroutine promise type '{}' declares "
                                   "both 'return_value' and 'return_void'",
-                                  Type::of_class(*promise));
+                                  Type::of_class(promise));
+    Optional<Expression> flows_off;
+    if (found[0]) {
+        auto called = member_call(promise_object(), "return_void", none);
+        failed.add(called);
+        if (called)
+            flows_off = *called;
+    }
+    if (failed)
+        return failed.failed();
     /* /7: "The expression promise.get_return_object() is used to initialize
        the glvalue result or prvalue result object of a call to a
        coroutine." */
-    ScratchFrame<Expression> none(context.scratch);
     auto object = required_call(promise_object(), "get_return_object", none,
                                 "dcl.fct.def.coroutine");
     if (!object)
         return object.failure();
-    InitializationRules initialization(context,
-                                       {.kind = InitializedEntity::Kind::Return,
-                                        .written = {},
-                                        .place = function.where()});
+    InitializationRules initialization(
+        context,
+        {.kind = InitializedEntity::Kind::Return, .written = {}, .place = at});
     Expression returned = *object;
     Optional<Statement> converted;
     if (Type returns = function.return_type(); !returns.is_void()) {
@@ -662,57 +768,21 @@ Checked CoroutineRules::make(Function function)
         else
             returned = *result;
     }
-    /* /5: the initial and the final suspend point */
-    Optional<Expression> initial, final;
-    for (const char *point : std::array{"initial_suspend", "final_suspend"}) {
-        auto suspended = required_call(promise_object(), point, none,
-                                       "dcl.fct.def.coroutine");
-        if (!suspended)
-            return suspended.failure();
-        auto made = awaited(*suspended);
-        if (!made)
-            return made.failure();
-        if (point[0] == 'f')
-            if (Checked checked = final_suspend_throws(function, *made);
-                !checked)
-                return checked;
-        if (!initial)
-            initial = *made;
-        final = *made;
-    }
-    /* /5: promise.unhandled_exception() in its handler */
-    Optional<Expression> unhandled;
-    if (context.exceptions()) {
-        auto handled =
-            member_call(promise_object(), "unhandled_exception", none);
-        if (!handled)
-            return handled.failure();
-        if (!*handled)
-            return context.ill_formed(function.where(), "dcl.fct.def.coroutine",
-                                      "'{}' is required to declare the member "
-                                      "'unhandled_exception()'",
-                                      Type::of_class(*promise));
-        unhandled = **handled;
-    }
-    Optional<Expression> flows_off;
-    if (found[0]) {
-        auto called = member_call(promise_object(), "return_void", none);
-        if (!called)
-            return called.failure();
-        flows_off = *called;
-    }
+    Allocation storage;
+    if (Checked allocated = allocation(promise, &storage); !allocated)
+        return allocated;
     context.coroutines.append({.of = function,
-                               .promise = *promise,
-                               .constructed = *constructed,
-                               .first_copy = first_copy,
+                               .promise = promise,
+                               .constructed = *coroutine.constructed,
+                               .first_copy = coroutine.first_copy,
                                .allocated = *storage.allocated,
                                .released = *storage.released,
                                .released_by = storage.released_by,
                                .not_allocated = storage.not_allocated,
                                .return_object = returned,
                                .converted = converted,
-                               .initial = *initial,
-                               .final = *final,
+                               .initial = *coroutine.initial,
+                               .final = *coroutine.final,
                                .unhandled_exception = unhandled,
                                .flows_off = flows_off});
     function.mark_coroutine(context);
@@ -748,24 +818,52 @@ Checked CoroutineRules::wrapper(Context &context, Function function)
         function.return_type());
 }
 
-/* [impl.clang]: neither the address of a label nor a variable length array
-   is supported in a coroutine */
-Checked CoroutineRules::finish(Context &context, Function function)
+/* [stmt.return.coroutine]/1: "A coroutine shall not enclose a return
+   statement ([stmt.return])."; [impl.clang]: neither the address of a label
+   nor a variable length array is supported in one */
+Checked CoroutineRules::finish(Context &context, Function function,
+                               bool analysed)
 {
-    if (!function.is_coroutine())
+    const Context::Coroutine &coroutine = context.coroutine;
+    if (!coroutine.promise && !coroutine.templated) {
+        if (coroutine.failed)
+            return *coroutine.failed;
+        if (!analysed)
+            return done;
         return wrapper(context, function);
-    Checked labels = done;
-    for (uint32_t i = context.coroutine.first_label_address;
+    }
+    CoroutineRules rules(context,
+                         coroutine.definition.value_or(function.where()));
+    Failures failed;
+    if (coroutine.returns) {
+        Failed enclosed = context.ill_formed(
+            *coroutine.returns, "stmt.return.coroutine",
+            "return statement not allowed in coroutine; did you mean "
+            "'co_return'?");
+        rules.note_keyword();
+        /* (a template is instantiated all the same, for the errors of its
+           specializations, [impl.clang]) */
+        if (!coroutine.templated)
+            failed.add(enclosed);
+    }
+    for (uint32_t i = coroutine.first_label_address;
          i < context.label_addresses.size(); i++)
-        labels = context.ill_formed(
+        failed.add(context.ill_formed(
             context.label_addresses[i], "ext:gnu_labels_as_values",
-            "the GNU address of label extension is not allowed in coroutines");
-    if (!labels)
-        return labels;
-    if (auto array = context.coroutine.variable_length)
-        return context.ill_formed(*array, "ext:clang_vla",
-                                  "variable length arrays in a coroutine are "
-                                  "not supported");
+            "the GNU address of label extension is not allowed in coroutines"));
+    if (auto array = coroutine.variable_length)
+        failed.add(context.ill_formed(*array, "ext:clang_vla",
+                                      "variable length arrays in a coroutine "
+                                      "are not supported"));
+    if (coroutine.failed)
+        failed.add(*coroutine.failed);
+    else if (!coroutine.templated) {
+        Restore<bool> discarded(context.nesting.discarded, false);
+        Restore<uint32_t> unevaluated(context.within.unevaluated, 0);
+        failed.add(rules.parts(function));
+    }
+    if (failed)
+        return failed.failed();
     return done;
 }
 
