@@ -483,6 +483,13 @@ class Evaluator
     void destroyed_later(ConstantAddress object, Type type);
     /* the temporaries made since `mark` end with their full-expression */
     bool end_full_expression(uint32_t mark, Expression at);
+    struct TemporaryRange {
+        uint32_t first, end;
+    };
+    /* ... those of `range` no reference extends */
+    bool end_temporaries(TemporaryRange range, Expression at);
+    /* the temporaries of the array the next variable copies */
+    Optional<TemporaryRange> copied_array;
     Flow leave(uint32_t mark, Flow flow);
 
     /* ---- allocation (allocation.cpp) ---- */

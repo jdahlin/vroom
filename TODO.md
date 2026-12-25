@@ -218,10 +218,11 @@ by its effect, whoever found it and however sure it is.
   does not).  Not analysed: `__builtin_bit_cast` of a pointer to member function
   (`bit-cast-member-pointer`), `sizeof(Z::x)` of an alias the parser cannot look into (`sizeof-member-of-opaque-alias`).
   Validated by: these tests without their `-fno-sema2`.
-- [ ] **R24-134 [P] sema2: two orders around a temporary's array (#1628).**  `auto [a, b] = W().m2[0];` copies the row, but
-  destroys the temporary at the end of the scope, clang at the end of the full-expression.  `f()[W().ar]`, `f()[p()]` and
-  `*(f() + p())` evaluate the pointer operand first, since pointer + integer is stored with the pointer left
-  ([expr.sub]/1: the first operand is sequenced before the second).  *Validate:* a `cxx/run` program that prints the order.
+- [ ] **R24-134 [P] sema2: order and lifetime around temporaries (#1628).**  `f()[W().ar]`, `f()[p()]` and `*(f() + p())`
+  evaluate the pointer operand first, since pointer + integer is stored with the pointer left ([expr.sub]/1: the first
+  operand is sequenced before the second).  Not extended, so the reference dangles ([class.temporary]/6.6, /6.8):
+  `auto &&b = static_cast<D &&>(static_cast<G &&>(D(6)));` and `const G &a = c ? (const G &)G(5) : z;`
+  (`extended_address` stops at an lvalue).  *Validate:* a `cxx/run` program that prints the order.
 - [ ] **R24-135 [R] sema2: accepted or worded otherwise than clang (reviews of #1587).**  `[x] noexcept([](int &) {}(x))`
   is accepted; `[*this] noexcept(...decltype((m))...)` and `[t]() noexcept(...decltype((t))...)` in a template are not const.
   `reference-member-default-used` has lost clang's note on the implicit constructor of `Derived`, and

@@ -1013,6 +1013,8 @@ class Lowering
     /* the operand, of the expression being lowered, whose temporary a
        reference extends */
     Optional<Expression> extending;
+    /* where the temporaries begin of the array the next variable copies */
+    Optional<uint32_t> copied_array;
     /* the common operand of `conditional`, if it has one, lowered for the
        condition and the second operand to use; the caller restores
        `common` */

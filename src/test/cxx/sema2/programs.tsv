@@ -965,6 +965,7 @@ dcl.spec.auto.postponed-hidden-friend	compiles
 dcl.spec.auto.redeclared-template	compiles
 dcl.spec.auto.undeduced-use-member	compiles
 dcl.stmt-labelled-declaration-c-lowering	compiles
+dcl.struct.bind-copied-array-temporary	compiles
 dcl.struct.bind-get-by-type-overloads	compiles
 dcl.struct.bind-returned-not-moved	compiles
 dcl.struct.bind-static-array-and-friend-declarator	compiles
@@ -1083,6 +1084,7 @@ designated-initializers	compiles
 destroying-delete-aligned	compiles
 destroying-delete-inherited	compiles
 destroying-delete-sized	compiles
+destroying-delete-virtual-base-object	compiles
 destroying-delete-virtual	compiles
 destroying-delete	compiles
 destructor-constexpr-empty	compiles

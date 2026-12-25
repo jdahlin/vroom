@@ -625,7 +625,12 @@ void Lowering::free_object(Class c, Value object, FunctionBuilder &b)
                            .size = word(layout.size, b),
                            .alignment = layout.alignment,
                            .usual = chosen->parameters};
-        if (!chosen->parameters.destroying) {
+        if (chosen->parameters.destroying) {
+            /* (a base's takes a pointer to the base) */
+            Class of = *function.member_of();
+            if (!(of == c))
+                freed.storage = base_address(object, c, of, b);
+        } else {
             guard_storage(freed);
             call_constructor(destructor_symbol(c, true), object, b,
                              destruction_throws(c));

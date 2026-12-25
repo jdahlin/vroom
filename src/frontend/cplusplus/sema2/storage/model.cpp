@@ -1680,6 +1680,11 @@ ThreadStorage Variable::thread_storage() const
     return record().thread_;
 }
 
+bool Variable::is_copied_array() const
+{
+    return record().copied_array;
+}
+
 bool Variable::is_constinit() const
 {
     return record().constinit_;
