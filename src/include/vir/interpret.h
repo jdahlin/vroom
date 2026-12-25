@@ -44,6 +44,8 @@ struct RunOptions {
        shows; a generated integer argument is 0, below 16, or an index above 255 */
     uint32_t small_word = 0;
     uint64_t steps = 1000000; /* instructions executed at most */
+    /* by block, how often the run was in it: added to (null: not counted) */
+    uint32_t *block_visits = nullptr;
     /* the argument pieces in order (group, piece), in place of generated ones */
     const uint64_t *args = nullptr;
     const uint64_t *args_hi =
