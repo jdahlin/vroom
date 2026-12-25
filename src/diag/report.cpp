@@ -169,6 +169,13 @@ void diag_summary_print(pp::Context *p)
             static_cast<size_t>(n < static_cast<int>(sizeof(b))
                                     ? n
                                     : static_cast<int>(sizeof(b)) - 1));
+    if (p->diagnostic_closing_note)
+        dprintf(fd, "vcc: note: %s\n", p->diagnostic_closing_note);
+}
+
+void diag_closing_note(pp::Context *p, const char *text)
+{
+    p->diagnostic_closing_note = text;
 }
 
 /* the macro id is defined now */

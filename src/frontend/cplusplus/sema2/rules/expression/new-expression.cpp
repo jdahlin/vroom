@@ -19,6 +19,7 @@
 #include "../template/templates.h"
 #include "../../context/exception-specification.h"
 #include "expressions.h"
+#include "lambda-escape.h"
 
 namespace cplusplus::sema2
 {
@@ -510,6 +511,7 @@ ExpressionRules::new_values(NewParts parts,
             form.counted = true;
         }
     Type allocated = parts.allocated;
+    LambdaEscapes(context).allocated(at, allocated);
     if (Checked checked = may_be_allocated(at, allocated); !checked)
         return checked.failure();
     Type object = allocated.element_type();

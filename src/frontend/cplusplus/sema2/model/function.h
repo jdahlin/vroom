@@ -55,6 +55,10 @@ struct Parameter {
        object the body declares, or of a pointer's pointee (0: the type's;
        the function type's parameter has that) */
     uint32_t alias_alignment = 0;
+    /* [impl.clang]: a function template's, a type that does not depend
+       named through an alias template with arguments that do
+       (Context::written_parameter) */
+    bool written_by_alias = false;
     /* P0847R7 (C++23's [dcl.fct]/6): `this T self`, the first of a member
        function's */
     bool explicit_object = false;
@@ -479,6 +483,7 @@ class Function : public Declaration
     /* a member function that is inline by a declaration after its class's
        definition alone ([dcl.inline]/5 allows it): not so at the class */
     bool is_inline_out_of_class() const;
+    bool is_declared_outside() const;
     /* [class.static.mfct]: a static member function, of no object */
     bool is_static_member() const;
     /* P0847R7 (C++23): its first parameter is its explicit object
@@ -516,6 +521,7 @@ class Function : public Declaration
     void mark_inline(Context &context);
     /* ... a member's, declared so outside its class */
     void mark_inline_out_of_class(Context &context);
+    void mark_declared_outside(Context &context);
     /* P2564R3: an immediate-escalating function found to be immediate */
     void mark_immediate(Context &context);
     /* [dcl.fct.spec]/3 */
@@ -598,6 +604,8 @@ class Function : public Declaration
     /* [temp.inst]/1: a friend definition made with `made`'s arguments */
     void mark_friend_of_instance(Context &context, Class made);
     Optional<Class> friend_of_instance() const;
+    /* ... or the class it is a member of */
+    Optional<Class> class_of_instance() const;
     /* [temp.friend]/9: ... of a friend template with a constraint that names
        a parameter of a template around it, its class's alone */
     void mark_friend_constraint_enclosing(Context &context);
@@ -644,6 +652,8 @@ class Function : public Declaration
            ill-formed: a subobject is of an _Atomic class */
         bool atomic_copy = false;
     };
+    /* the body its return type is deduced from was refused */
+    void refuse_deduction(Context &context);
     void settle_defaulted(Context &context, const Defaulted &found);
 
   private:

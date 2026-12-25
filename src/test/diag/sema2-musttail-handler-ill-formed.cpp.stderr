@@ -1,19 +1,48 @@
 sema2-musttail-handler-ill-formed.cpp:6:63: error: cannot perform a tail call from this return statement [ext:clang_musttail]
+    6 | int a() { try { return 0; } catch (...) { [[clang::musttail]] return g(); } }
+      |                                                               ^ jump exits catch block
 sema2-musttail-handler-ill-formed.cpp:6:63: note: jump exits catch block
 sema2-musttail-handler-ill-formed.cpp:7:37: error: cannot perform a tail call from this return statement [ext:clang_musttail]
+    7 | int b() { try { [[clang::musttail]] return g(); } catch (...) { return 1; } }
+      |                                     ^ jump exits try block
 sema2-musttail-handler-ill-formed.cpp:7:37: note: jump exits try block
 sema2-musttail-handler-ill-formed.cpp:8:36: error: cannot perform a tail call from this return statement [ext:clang_musttail]
+    8 | int c() { D d; [[clang::musttail]] return g(); }
+      |             -                      ^
+      |             |
+      |             jump exits scope of variable with non-trivial destructor
 sema2-musttail-handler-ill-formed.cpp:8:13: note: jump exits scope of variable with non-trivial destructor
 sema2-musttail-handler-ill-formed.cpp:9:61: error: cannot perform a tail call from this return statement [ext:clang_musttail]
+    9 | int d() try { return 0; } catch (...) { [[clang::musttail]] return g(); }
+      |                                                             ^ jump exits catch block
 sema2-musttail-handler-ill-formed.cpp:9:61: note: jump exits catch block
 sema2-musttail-handler-ill-formed.cpp:10:70: error: cannot perform a tail call from this return statement [ext:clang_musttail]
+   10 | int e() { try { return 0; } catch (...) { D d; { [[clang::musttail]] return g(); } } }
+      |                                             -                        ^ jump exits catch block
+      |                                             |
+      |                                             jump exits scope of variable with non-trivial destructor
 sema2-musttail-handler-ill-formed.cpp:10:45: note: jump exits scope of variable with non-trivial destructor
 sema2-musttail-handler-ill-formed.cpp:10:70: note: jump exits catch block
 sema2-musttail-handler-ill-formed.cpp:11:54: error: cannot perform a tail call from this return statement [ext:clang_musttail]
+   11 | int f(int n) { for (D d; n; n--) [[clang::musttail]] return g(); return 0; }
+      |                       -                              ^
+      |                       |
+      |                       jump exits scope of variable with non-trivial destructor
 sema2-musttail-handler-ill-formed.cpp:11:23: note: jump exits scope of variable with non-trivial destructor
 sema2-musttail-handler-ill-formed.cpp:12:48: error: cannot perform a tail call from this return statement [ext:clang_musttail]
+   12 | int h(int n) { if (D d; n) [[clang::musttail]] return g(); return 0; }
+      |                      -                         ^
+      |                      |
+      |                      jump exits scope of variable with non-trivial destructor
 sema2-musttail-handler-ill-formed.cpp:12:22: note: jump exits scope of variable with non-trivial destructor
 sema2-musttail-handler-ill-formed.cpp:13:82: error: cannot perform a tail call from this return statement [ext:clang_musttail]
+   13 | template <class T> int t() { try { return 0; } catch (...) { [[clang::musttail]] return g(); } }
+      |                                                                                  ^ jump exits catch block
 sema2-musttail-handler-ill-formed.cpp:13:82: note: jump exits catch block
 sema2-musttail-handler-ill-formed.cpp:15:39: error: cannot perform a tail call from this return statement [ext:clang_musttail]
+   15 | int v() { D d[0]; [[clang::musttail]] return g(); }
+      |             -                         ^
+      |             |
+      |             jump exits scope of variable with non-trivial destructor
 sema2-musttail-handler-ill-formed.cpp:15:13: note: jump exits scope of variable with non-trivial destructor
+9 errors generated.

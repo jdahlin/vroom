@@ -1,7 +1,23 @@
-cxx_using_conflicts_with_class.cpp:8:10: error: declarations of the same name in a declarative region shall all refer to the same entity, or all to functions ([basic.scope.declarative])
+cxx_using_conflicts_with_class.cpp:8:10: error: target of using declaration conflicts with declaration already in scope [namespace.udecl]
+    4 | namespace P { struct s; enum e {}; }
+      |                      - target of using declaration
+    5 | namespace Y {
+    6 | struct s;
+      |        - conflicting declaration
+    7 | enum e {};
     8 | using P::s;
       |          ^
-cxx_using_conflicts_with_class.cpp:9:10: error: declarations of the same name in a declarative region shall all refer to the same entity, or all to functions ([basic.scope.declarative])
+cxx_using_conflicts_with_class.cpp:4:22: note: target of using declaration
+cxx_using_conflicts_with_class.cpp:6:8: note: conflicting declaration
+cxx_using_conflicts_with_class.cpp:9:10: error: target of using declaration conflicts with declaration already in scope [namespace.udecl]
+    4 | namespace P { struct s; enum e {}; }
+      |                              - target of using declaration
+  ...
+    7 | enum e {};
+      |      - conflicting declaration
+    8 | using P::s;
     9 | using P::e;
       |          ^
+cxx_using_conflicts_with_class.cpp:4:30: note: target of using declaration
+cxx_using_conflicts_with_class.cpp:7:6: note: conflicting declaration
 2 errors generated.

@@ -1,0 +1,9 @@
+_Z1vIcE global
+_Z1vIlE global
+_ZN1RIiE1mE weak comdat
+_ZN1SIiE1mE global
+_ZTW1vIcE weak comdat hidden
+_ZTW1vIlE weak comdat hidden
+_ZTWN1RIiE1mE weak comdat hidden
+_ZTWN1SIiE1mE weak comdat hidden
+main global

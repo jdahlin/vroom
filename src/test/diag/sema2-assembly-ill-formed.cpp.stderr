@@ -1,21 +1,60 @@
 sema2-assembly-ill-formed.cpp:8:18: error: invalid output constraint 'r' in asm [ext:gnu_asm_statements]
+    8 |     asm("" : "r"(v));
+      |                  ^
 sema2-assembly-ill-formed.cpp:12:21: error: invalid lvalue in asm output [ext:gnu_asm_statements]
+   12 |     asm("" : "=r"(1 + v));
+      |                     ^
 sema2-assembly-ill-formed.cpp:16:19: error: invalid lvalue in asm output [ext:gnu_asm_statements]
+   16 |     asm("" : "=r"(k));
+      |                   ^
 sema2-assembly-ill-formed.cpp:20:21: error: reference to a bit-field in asm output with a memory constraint '=m' [ext:gnu_asm_statements]
+   20 |     asm("" : "=m"(b.f));
+      |                     ^
 sema2-assembly-ill-formed.cpp:24:21: error: invalid input constraint '=r' in asm [ext:gnu_asm_statements]
+   24 |     asm("" : : "=r"(v));
+      |                     ^
 sema2-assembly-ill-formed.cpp:28:22: error: invalid lvalue in asm input for constraint 'm' [ext:gnu_asm_statements]
+   28 |     asm("" : : "m"(v + 1));
+      |                      ^
 sema2-assembly-ill-formed.cpp:32:26: error: invalid type 'void' in asm input for constraint 'r' [ext:gnu_asm_statements]
+   32 |     asm("" : : "r"((void)v));
+      |                          ^
 sema2-assembly-ill-formed.cpp:36:36: error: duplicate use of asm operand name "a" [ext:gnu_asm_statements]
+   36 |     asm("" : [a] "=r"(v) : [a] "r"(v));
+      |                       -            ^
+      |                       |
+      |                       asm operand name "a" first referenced here
 sema2-assembly-ill-formed.cpp:36:23: note: asm operand name "a" first referenced here
 sema2-assembly-ill-formed.cpp:40:25: error: use of undeclared label 'nowhere' [stmt.goto]
+   40 |     asm goto("" : : : : nowhere);
+      |                         ^
 sema2-assembly-ill-formed.cpp:44:19: error: invalid lvalue in asm output [ext:gnu_asm_statements]
+   44 |     asm("" : "=r"(g));
+      |                   ^
 sema2-assembly-ill-formed.cpp:49:5: error: cannot jump from this asm goto statement to one of its possible targets [stmt.dcl]
+   49 |     asm goto("" : : : : past);
+      |     ^
+   50 |     Log l;
+      |         - jump bypasses variable with a non-trivial destructor
+   51 | past:;
+      | - possible target of asm goto statement
 sema2-assembly-ill-formed.cpp:51:1: note: possible target of asm goto statement
 sema2-assembly-ill-formed.cpp:50:9: note: jump bypasses variable with a non-trivial destructor
 sema2-assembly-ill-formed.cpp:53:51: error: invalid lvalue in asm output [ext:gnu_asm_statements]
+   53 | template <typename T> void t(T v) { asm("" : "=r"(v)); }
+      |                                                   ^
+   54 | template void t<const int>(const int);
+      |               - in instantiation of function template specialization 't' requested here
 sema2-assembly-ill-formed.cpp:54:15: note: in instantiation of function template specialization 't' requested here
 sema2-assembly-ill-formed.cpp:55:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   55 | constexpr int c() { asm(""); return 1; }
+      |               ^   - subexpression not valid in a constant expression
 sema2-assembly-ill-formed.cpp:55:19: note: subexpression not valid in a constant expression
 sema2-assembly-ill-formed.cpp:58:15: error: constexpr variable 'c1' must be initialized by a constant expression [dcl.constexpr]
+   58 | constexpr int c1 = c();
+      |               ^    - subexpression not valid in a constant expression
+      |                    |
+      |                    in call to 'c()'
 sema2-assembly-ill-formed.cpp:58:20: note: subexpression not valid in a constant expression
 sema2-assembly-ill-formed.cpp:58:20: note: in call to 'c()'
+14 errors generated.

@@ -110,6 +110,7 @@ endif()
 include(cmake/generated-builtins.cmake)
 include(cmake/modules.cmake)
 include(cmake/tools.cmake)
+include(cmake/virprove.cmake)
 include(cmake/runtime.cmake)
 
 set(vcc_all ${libvcc_dep} ${vccrt_msvc_dep} compile-commands ${vtest_dep} v++ vlink vasm virtest viralloc task-test process-test pp-cxx-token-test ambient-analysis-test command-lines-test sema2-model-test)

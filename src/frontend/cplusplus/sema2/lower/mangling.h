@@ -88,6 +88,7 @@ class Mangler
        written in a function (the innermost; none: `entity` is of no
        function's scope) */
     static Optional<Closure> local_closure(Declaration entity);
+    void closure_scope(Closure closure);
     void local_name(Closure closure, Declaration entity,
                     Optional<Specialization> dependent);
     void function_scope(Function function);
@@ -120,7 +121,8 @@ class Mangler
        written, those of a pack not J <template-arg>* E */
     /* (`count`: those written, the rest default arguments) */
     void written_args(Specialization written, uint32_t from = 0,
-                      uint32_t count = UINT32_MAX);
+                      uint32_t count = UINT32_MAX,
+                      Optional<Expression> id = none_value);
     /* a DependentName's <unqualified-name> and its <template-args> */
     void dependent_unqualified(const Type::DependentNameParts &parts);
     void template_arg(TemplateArgument argument, bool exact = false);
@@ -128,7 +130,7 @@ class Mangler
     void value_argument(Type of, ConstantValue held, bool exact);
     void scalar_value(Type of, ConstantValue held, bool exact);
     void object_value(Type of, Specialization values, uint32_t first);
-    void parameter_object_symbol(Variable object);
+    void parameter_object(Variable object);
     struct Referent {
         Type type;
         bool whole = true;
@@ -138,7 +140,8 @@ class Mangler
     void union_selectors(ConstantAddress address, Type type);
     /* a template template-argument's or -parameter's name */
     void template_name(Template of);
-    void template_parameter(TemplateParameterPosition position);
+    void template_parameter(TemplateParameterPosition position,
+                            bool names_template = false);
     void write_parameter(TemplateParameterPosition position);
     void non_type_parameter_type(const TemplateParameter &parameter);
     bool same_template_head(Closure a, Closure b) const;
@@ -163,7 +166,9 @@ class Mangler
     uint16_t signature_depth = 0;
     /* [impl.clang]: a type-constraint: <name> [<template-args>] */
     void concept_name(Expression constraint);
-    void concept_name(Specialization written);
+    /* (`id`: the concept-id it is written as) */
+    void concept_name(Specialization written,
+                      Optional<Expression> id = none_value);
     void expr_primary(Type of, ConstantValue held);
     void expr_primary(Type of, uint64_t value)
     {
@@ -178,9 +183,12 @@ class Mangler
     bool requirement_parameter(Variable variable);
     void function_parameter(Variable variable);
     void parameter_number(uint32_t level, uint32_t position, Type type);
-    void unresolved_scope(Type qualifier, WrittenQualifier before);
+    /* (`alias`: the alias its innermost type is written by) */
+    void unresolved_scope(Type qualifier, WrittenQualifier before,
+                          WrittenAlias alias = {});
     void written_scope(Scope region, WrittenQualifier written);
-    void qualifier_levels(Scope region, uint8_t levels);
+    void qualifier_levels(Scope region, uint8_t levels, bool injected = false);
+    bool is_signature_class(Scope region, WrittenQualifier written) const;
     void member_access(Expression object, Name name, bool arrow);
     bool init_capture(Expression member);
     void member_object(Expression object, bool arrow);
@@ -297,7 +305,11 @@ class Mangler
     void dependent_member(const Type::DependentNameParts &parts);
     bool template_prefix(Type named);
     /* whether two types of dependent expressions are one, written apart */
-    bool same_encoding(Type a, Type b);
+    struct Candidate;
+    bool same_encoding(const Candidate &earlier, Type b);
+    void written_by_alias(Type written, const Context::WrittenByAlias &kept);
+    /* a parameter's type kept as written (Context::written_parameter) */
+    bool in_written_parameter = false;
     void write_in_full(Type written, common::Buffer *to);
     /* [abi:mangling-compression]: an entity written before, as its
        <substitution>; false when it is not a candidate yet */
@@ -323,8 +335,12 @@ class Mangler
         StoredType type;
         /* (written in a constraint, where parameters have levels) */
         bool leveled = false;
-        /* a template template-parameter's name */
+        /* ... and the depth of the template whose signature it was in */
+        uint16_t signature_depth = 0;
+        /* a template-parameter, a template template-parameter if
+           `names_template`: never the same candidate as a type's */
         Optional<TemplateParameterPosition> parameter;
+        bool names_template = false;
         /* a dependent <template-prefix>, `type` its member's name */
         bool prefix = false;
     };

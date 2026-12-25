@@ -183,7 +183,8 @@ constexpr auto rules = std::to_array<AttributeRule>({
     hint("always_destroy"),
     /* (vcc has no pointer authentication and no pointer field protection: no
        pointer is signed) */
-    hint("ptrauth_vtable_pointer"),
+    rule("ptrauth_vtable_pointer", AttributeMeaning::VtableSigning, vendor,
+         anything, "", "dcl.attr.grammar"),
     hint("no_field_protection"),
     hint("restrict"),
     hint("noalias"),
@@ -1251,6 +1252,10 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
         if (taken)
             return effect(context, a, r, *effects);
         break;
+    case AttributeMeaning::VtableSigning:
+        if (effects && subject == AttributeSubject::Class)
+            effects->signs_vtable = a.name;
+        return vtable_signing(context, a);
     /* (Microsoft's calls destroy every parameter where they are defined) */
     case AttributeMeaning::TrivialAbi:
         if (effects && !context.is_windows())

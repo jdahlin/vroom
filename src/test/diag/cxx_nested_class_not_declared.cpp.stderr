@@ -1,7 +1,7 @@
-cxx_nested_class_not_declared.cpp:6:11: error: a nested class defined outside its class shall be declared in that class ([class.nest])
+cxx_nested_class_not_declared.cpp:6:11: error: no struct named 'X' in 'C' [basic.lookup.qual]
     6 | struct C::X {};
       |           ^
-cxx_nested_class_not_declared.cpp:7:11: error: a nested class defined outside its class shall be declared in that class ([class.nest])
+cxx_nested_class_not_declared.cpp:7:11: error: no class named 'V' is declared there [class.pre]
     7 | struct C::V {};
       |           ^
 2 errors generated.

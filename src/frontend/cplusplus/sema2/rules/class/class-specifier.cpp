@@ -402,7 +402,13 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written,
         return same.failure();
     defined->add_symbol_attributes(context, effects.symbol);
     defined->add_pragma_visibility(context, context.location(id));
-    return class_body(written, *defined);
+    auto body = class_body(written, *defined);
+    if (body && effects.signs_vtable)
+        if (Checked checked = vtable_signed(
+                context, context.location(effects.signs_vtable), *defined);
+            !checked)
+            return checked.failure();
+    return body;
 }
 
 /* [dcl.align]/6: "every defining declaration of that entity shall specify
@@ -507,6 +513,7 @@ DeclarationRules::member_class_definition(syntax::ClassSpecifier written,
         context.scope() == declared->scope())
         return context.ill_formed(id, "class.nest",
                                   "extra qualification on member '{}'", name);
+    qualified_in_own_namespace(id, declared->scope());
     if (!encloses && outer.owner())
         return context.ill_formed(
             id, "class.nest",
@@ -605,6 +612,8 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
                                              Class defined)
 {
     Restore<Optional<const TemplateHeads &>> outside(heads, none_value);
+    /* (a member template of a class that is a specialization is none) */
+    Restore<bool> members(specializing_member_template, false);
     if (auto key = class_key(syntax::class_key(written.class_head())))
         context.defined_with_key(defined, *key);
     /* (of a class's member, not a namespace's or a block's) */
@@ -1017,6 +1026,8 @@ static Analysed<Class> class_named(Context &context, SyntaxElement key_at,
     Name name = context.name(id);
     if (Checked checked = no_template_parameter(context, id); !checked)
         return checked.failure();
+    if (Checked own = type_after_using(context, id, name); !own)
+        return own.failure();
     auto previous = context.scope().find(name);
     /* [basic.scope.hiding]/2: another name of the scope hides the class's,
        declared before it or now */
@@ -1071,6 +1082,8 @@ static Analysed<Class> class_named(Context &context, SyntaxElement key_at,
     if (definition && earlier->is_defined())
         return context.ill_formed(id, "basic.def.odr",
                                   "redefinition of a class");
+    if (Checked same = AccessRules(context).redeclared(id, *earlier); !same)
+        return same.failure();
     /* [class.mem]/5: "A member shall not be declared twice in the
        member-specification, except that a nested class ... can be declared
        and then later defined" (clang: -Wredeclared-class-member) */
@@ -1418,6 +1431,8 @@ void DeclarationRules::member_specification(
             }
             continue;
         }
+        Restore<Optional<MemberAccess>> specified(context.specified_access,
+                                                  access);
         /* [ext:gnu_extension_keyword]: it silences warnings of extensions */
         while (GnuExtensionDeclaration::accepts(e.kind()))
             e = syntax::extended(e);
@@ -1857,6 +1872,18 @@ void DeclarationRules::member_declarator(SyntaxElement member,
                            "'{}' is not virtual and cannot be declared pure",
                            context.name(meaning->id));
         return;
+    }
+    /* [class.mem]/8: "an = immediately following the declarator is
+       interpreted as introducing a pure-specifier if the declarator-id has
+       function type": also one a typedef-name gives, which the parser does
+       not know */
+    SyntaxElement clause;
+    if (parts.initializer)
+        clause = syntax::equal_initializer_clause(parts.initializer);
+    if (meaning->function && clause && clause.is_token() &&
+        context.spells(clause, "0")) {
+        virtuals.pure = parts.initializer;
+        parts.initializer = {};
     }
     type = meaning->type;
     bool static_ = flags.storage.kind == StorageClass::Static;

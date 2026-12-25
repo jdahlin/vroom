@@ -107,7 +107,7 @@ Analysed<Expression> ExpressionRules::unconverted_operand(SyntaxElement written)
             auto found = NameLookup(context).unqualified(context.name(id), id);
             if (!found)
                 return found.failure();
-            return overload_set(e, *found, SyntaxElement(e), none_value);
+            return overload_set(e, *found, SyntaxElement(e), none_value, {});
         },
         [&](LambdaExpression e) -> Result {
             return LambdaRules(context).expression(e);
@@ -228,11 +228,13 @@ Analysed<Expression> ExpressionRules::variable_template_id(
     if (auto first = found.first())
         of = first->as_template();
     if (!of || of->templated() != DeclarationKind::Variable)
-        return overload_set(written, found, SyntaxElement(written), none_value);
+        return overload_set(written, found, SyntaxElement(written), none_value,
+                            qualifier);
     ScratchFrame<SyntaxElement> items(context.scratch);
     if (SyntaxElement list = written.template_id().arguments())
         template_argument_items(list, &items);
     ScratchFrame<TemplateArgument> given(context.scratch);
+    uint32_t values = context.written_values.size();
     if (Checked checked = DeclarationRules(context).template_arguments(
             *of, items, written, &given, false);
         !checked)
@@ -243,13 +245,16 @@ Analysed<Expression> ExpressionRules::variable_template_id(
     /* [temp.names]/8: a concept-id is a bool prvalue, its satisfaction */
     if (of->is_concept()) {
         Type bool_ = Type::fundamental(FundamentalType::Bool);
-        if (dependent || in_constraint)
-            return new (context) VariableTemplateIdNode(
+        if (dependent || in_constraint) {
+            Expression id = new (context) VariableTemplateIdNode(
                 written, bool_,
                 Specializations(context).written(
                     *of, given.span(),
                     DeclarationRules::defaulted_arguments(*of, items)),
                 ValueCategory::Prvalue, qualifier);
+            return context.keep_written_values(id, values);
+        }
+        context.written_values.resize(values);
         auto satisfied = TemplateRules(context).concept_satisfied(
             *of, given.span(), context.location(written));
         if (!satisfied)
@@ -504,7 +509,8 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
         declarations++;
     }
     if (declarations != 1 || !function)
-        return overload_set(identifier, found, none_value);
+        return overload_set(identifier, found, none_value, none_value,
+                            {.levels = WrittenQualifier::Unnamed});
     if (function->object_class())
         return non_static_named(identifier);
     return function_value(context.location(identifier), *function);
@@ -637,10 +643,9 @@ Failed ExpressionRules::unsatisfied(Location at, Function f)
    to a function, a pointer to function, or a pointer to member function
    for a specific function that is chosen from a set of selected functions
    determined based on the target type required in the context (if any)" */
-Analysed<Expression>
-ExpressionRules::overload_set(SyntaxElement at, LookupResult found,
-                              Optional<SyntaxElement> written,
-                              Optional<Location> address_of_member)
+Analysed<Expression> ExpressionRules::overload_set(
+    SyntaxElement at, LookupResult found, Optional<SyntaxElement> written,
+    Optional<Location> address_of_member, WrittenQualifier before)
 {
     ScratchFrame<SyntaxElement> items(context.scratch);
     if (written)
@@ -731,13 +736,14 @@ ExpressionRules::overload_set(SyntaxElement at, LookupResult found,
                     context.location(at), candidates.span(), none_value, false,
                     true));
             }
-            return overload_set(at, found, none_value, address_of_member);
+            return overload_set(at, found, none_value, address_of_member,
+                                before);
         }
         return context.not_yet(at, "temp.names", "a template-id");
     }
     Expression set = new (context) OverloadSetNode(
         address_of_member.value_or(context.location(at)), candidates.span(),
-        arguments, address_of_member.has_value(), dependent);
+        arguments, address_of_member.has_value(), dependent, before);
     if (dependent)
         return set;
     return OverloadedAddress(context).alone(set);
@@ -817,7 +823,8 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
             return found.failure();
         if (found->empty())
             return not_found_in(context, parts.name, *named->region, "member");
-        return overload_set(unqualified, *found, unqualified, none_value);
+        return overload_set(unqualified, *found, unqualified, none_value,
+                            named->written);
     }
     if (!identifier && !unqualified.is_token() &&
         unqualified.kind() == SyntaxKind::SimpleTemplateId) {
@@ -1019,12 +1026,9 @@ Analysed<Expression> ExpressionRules::unary_operation(UnaryOperation written)
         return operand.failure();
     /* [over.over]/1: "The overloaded function name can be preceded by the
        & operator." */
-    if (operand->kind() == ExpressionKind::OverloadSet) {
-        if (star)
-            return OverloadedAddress(context).without_target(*operand);
+    if (operand->kind() == ExpressionKind::OverloadSet && !star)
         return OverloadedAddress(context).with_address(
             context.location(written), *operand);
-    }
     DependentForm form = DependentForm::AddressOf;
     if (star)
         form = DependentForm::Indirection;
@@ -1039,6 +1043,13 @@ Analysed<Expression> ExpressionRules::address_or_indirection(Location at,
                                                              bool star,
                                                              Expression operand)
 {
+    /* ([over.over]/1: the operand of * has no target) */
+    if (operand.kind() == ExpressionKind::OverloadSet) {
+        auto named = OverloadedAddress(context).without_target(operand);
+        if (!named)
+            return named.failure();
+        operand = *named;
+    }
     /* [over.match.oper]/1: an operand of class type may find an
        operator function; /12: "If the operator is the operator ,, the
        unary operator &, or the operator ->, and there are no viable

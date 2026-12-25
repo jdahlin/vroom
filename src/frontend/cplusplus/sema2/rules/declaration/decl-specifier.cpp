@@ -106,6 +106,26 @@ static Failed misplaced_specifier(Context &context, SyntaxElement specifier)
     }
 }
 
+/* [dcl.spec]/2: "At most one of the constexpr, consteval, and constinit
+   keywords shall appear in a decl-specifier-seq." (clang's words; the first
+   one is kept) */
+static void constant_specifier(Context &context, SyntaxElement specifier,
+                               ConstexprKind kind, ConstexprSpecifier &kept)
+{
+    const char *previous = "constexpr";
+    if (kept.kind == ConstexprKind::Consteval)
+        previous = "consteval";
+    if (kept.kind == ConstexprKind::None)
+        kept = {.kind = kind, .at = specifier};
+    else if (kept.kind == kind)
+        duplicate_specifier(context, specifier, previous);
+    else
+        context.ill_formed(specifier, "dcl.spec",
+                           "cannot combine with previous '{}' declaration "
+                           "specifier",
+                           previous);
+}
+
 /* `specifier`, of the entities declared, noted in `specifiers`: each
    declaration's rule checks whether it may have it */
 static void declaration_specifier(Context &context, SyntaxElement specifier,
@@ -122,12 +142,12 @@ static void declaration_specifier(Context &context, SyntaxElement specifier,
         specifiers.typedef_ = true;
         return;
     case StandardKeyword::Constexpr:
-        specifiers.constexpr_ = {.kind = ConstexprKind::Constexpr,
-                                 .at = specifier};
+        constant_specifier(context, specifier, ConstexprKind::Constexpr,
+                           specifiers.constexpr_);
         return;
     case StandardKeyword::Consteval:
-        specifiers.constexpr_ = {.kind = ConstexprKind::Consteval,
-                                 .at = specifier};
+        constant_specifier(context, specifier, ConstexprKind::Consteval,
+                           specifiers.constexpr_);
         return;
     case StandardKeyword::Constinit:
         if (specifiers.constinit_)
@@ -981,6 +1001,11 @@ DeclarationRules::simple_type_specifier(SyntaxElement written,
         return type_name(written, alias);
     if (written.is_node() && SimpleTypeName::accepts(written.kind()))
         return qualified_type_name(SimpleTypeName(written), alias);
+    /* (a call's callee that analysis found to be a type's name) */
+    if (written.is_node() && QualifiedId::accepts(written.kind()))
+        if (QualifiedId id(written); id.identifier())
+            return type_named_in(id.nested_name_specifier(), id.identifier(),
+                                 SimpleTemplateId(), {}, alias);
     if (written.is_node() && DecltypeSpecifier::accepts(written.kind()))
         return decltype_specifier(DecltypeSpecifier(written));
     if (written.is(SyntaxKind::ClangAtomicTypeSpecifier))
@@ -1670,6 +1695,15 @@ static Checked storage_class_specifier(Context &context,
         return context.ill_formed(specifier, "dcl.stc",
                                   "a second storage-class-specifier");
     }
+    /* [dcl.link]/8: of "A declaration directly contained in a
+       linkage-specification": "Such a declaration shall not specify a
+       storage class."
+       ([impl.clang]: extern is one it may) */
+    if (specifier.is(StandardKeyword::Static) && context.linkage_directly() &&
+        context.scope().kind() == ScopeKind::Namespace)
+        return context.ill_formed(specifier, "dcl.link",
+                                  "cannot combine with previous 'extern' "
+                                  "declaration specifier");
     specifiers->storage.at = specifier;
     specifiers->storage.kind = StorageClass::Static;
     if (specifier.is(StandardKeyword::Extern))

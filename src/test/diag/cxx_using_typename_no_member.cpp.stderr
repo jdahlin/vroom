@@ -1,7 +1,7 @@
-cxx_using_typename_no_member.cpp:5:19: error: the name of a using-declarator shall be a member of the scope its nested-name-specifier nominates ([namespace.udecl])
+cxx_using_typename_no_member.cpp:5:19: error: no member named 'FFG' in namespace 'N' [namespace.udecl]
     5 | using typename N::FFG;
       |                   ^
-cxx_using_typename_no_member.cpp:7:54: error: the name of a using-declarator shall be a member of the scope its nested-name-specifier nominates ([namespace.udecl])
+cxx_using_typename_no_member.cpp:7:54: error: no member named 'AAB' in 'CCC' [namespace.udecl]
     7 | class DDD : public CCC { public: using typename CCC::AAB; };
       |                                                      ^
 2 errors generated.

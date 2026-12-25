@@ -1,3 +1,10 @@
 sema2-deduce-array-from-function-ill-formed.cpp:7:9: error: no matching function for call to 'f' [over.match.viable]
+    7 | int x = f(g);
+      |         ^
 sema2-deduce-array-from-function-ill-formed.cpp:8:9: error: no matching function for call to 'h' [over.match.viable]
+    8 | int y = h(g);
+      |         ^
 sema2-deduce-array-from-function-ill-formed.cpp:9:9: error: no matching function for call to 'k' [over.match.viable]
+    9 | int z = k(g);
+      |         ^
+3 errors generated.

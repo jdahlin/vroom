@@ -1,9 +1,28 @@
 sema2-member-pointer-cast-ill-formed.cpp:5:37: error: static_cast from 'const int B::*' to 'int B::*' is not allowed [expr.static.cast]
+    5 | int B::*a(const int B::*p) { return static_cast<int B::*>(p); }
+      |                                     ^
 sema2-member-pointer-cast-ill-formed.cpp:6:37: error: reinterpret_cast from 'const int B::*' to 'int B::*' casts away qualifiers [expr.reinterpret.cast]
+    6 | int B::*b(const int B::*p) { return reinterpret_cast<int B::*>(p); }
+      |                                     ^
 sema2-member-pointer-cast-ill-formed.cpp:7:37: error: static_cast from 'const int D::*' to 'int B::*' is not allowed [expr.static.cast]
+    7 | int B::*c(const int D::*p) { return static_cast<int B::*>(p); }
+      |                                     ^
 sema2-member-pointer-cast-ill-formed.cpp:8:37: error: const_cast from 'const int B::*' to 'int D::*' is not allowed [expr.const.cast]
+    8 | int D::*d(const int B::*p) { return const_cast<int D::*>(p); }
+      |                                     ^
 sema2-member-pointer-cast-ill-formed.cpp:9:38: error: const_cast from 'const int B::*' to 'long B::*' is not allowed [expr.const.cast]
+    9 | long B::*e(const int B::*p) { return const_cast<long B::*>(p); }
+      |                                      ^
 sema2-member-pointer-cast-ill-formed.cpp:11:36: error: const_cast to 'void (B::*)()', which is not a reference, pointer-to-object, or pointer-to-data-member [expr.const.cast]
+   11 | F f(void (B::*p)() const) { return const_cast<F>(p); }
+      |                                    ^
 sema2-member-pointer-cast-ill-formed.cpp:12:22: error: const_cast from 'std::nullptr_t' to 'int B::*' is not allowed [expr.const.cast]
+   12 | int B::*g() { return const_cast<int B::*>(nullptr); }
+      |                      ^
 sema2-member-pointer-cast-ill-formed.cpp:13:34: error: const_cast from 'const int B::*' to 'int *' is not allowed [expr.const.cast]
+   13 | int *h(const int B::*p) { return const_cast<int *>(p); }
+      |                                  ^
 sema2-member-pointer-cast-ill-formed.cpp:14:28: error: const_cast from 'int *' to 'int B::*' is not allowed [expr.const.cast]
+   14 | int B::*i(int *p) { return const_cast<int B::*>(p); }
+      |                            ^
+9 errors generated.

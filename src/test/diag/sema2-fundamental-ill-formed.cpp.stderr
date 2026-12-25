@@ -1,5 +1,16 @@
 sema2-fundamental-ill-formed.cpp:5:6: error: variable has incomplete type 'void' [basic.def]
+    5 | void f;                 /* [basic.def]/5 */
+      |      ^
 sema2-fundamental-ill-formed.cpp:7:10: error: field has incomplete type 'void' [class.mem]
+    7 |     void m;             /* [class.mem]/15 */
+      |          ^
 sema2-fundamental-ill-formed.cpp:11:5: error: a return statement with an operand in a function that returns void [stmt.return]
+   11 |     return 1;           /* [stmt.return]/2 */
+      |     ^
 sema2-fundamental-ill-formed.cpp:15:5: error: a return statement without an operand in a function that does not return void [stmt.return]
+   15 |     return;             /* [stmt.return]/2 */
+      |     ^
 sema2-fundamental-ill-formed.cpp:17:16: error: a non-type template parameter of type void [temp.param]
+   17 | template <void P> int t; /* [temp.param]/6 */
+      |                ^
+5 errors generated.

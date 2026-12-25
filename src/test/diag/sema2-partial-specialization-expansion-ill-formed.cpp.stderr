@@ -1,11 +1,34 @@
 sema2-partial-specialization-expansion-ill-formed.cpp:4:39: error: class template partial specialization contains a template parameter that cannot be deduced; this partial specialization will never be used [temp.class.spec.match]
+    4 | template <class T, class... U> struct Z<U..., T> {};
+      |                 -                     ^
+      |                 |
+      |                 non-deducible template parameter 'T'
 sema2-partial-specialization-expansion-ill-formed.cpp:4:17: note: non-deducible template parameter 'T'
 sema2-partial-specialization-expansion-ill-formed.cpp:7:39: error: class template partial specialization contains a template parameter that cannot be deduced; this partial specialization will never be used [temp.class.spec.match]
+    7 | template <class... T, class U> struct Y<X<T..., U>> {};
+      |                    -                  ^
+      |                    |
+      |                    non-deducible template parameter 'T'
 sema2-partial-specialization-expansion-ill-formed.cpp:7:20: note: non-deducible template parameter 'T'
 sema2-partial-specialization-expansion-ill-formed.cpp:10:39: error: class template partial specialization contains a template parameter that cannot be deduced; this partial specialization will never be used [temp.class.spec.match]
+   10 | template <class T, class... U> struct W<T, U..., T> {};
+      |                 -                     ^
+      |                 |
+      |                 non-deducible template parameter 'T'
 sema2-partial-specialization-expansion-ill-formed.cpp:10:17: note: non-deducible template parameter 'T'
 sema2-partial-specialization-expansion-ill-formed.cpp:11:27: error: partial specialization of 'W' does not use any of its template parameters [temp.class.spec.match]
+   11 | template <class T> struct W<int> {};
+      |                           ^
 sema2-partial-specialization-expansion-ill-formed.cpp:12:27: error: class template partial specialization contains a template parameter that cannot be deduced; this partial specialization will never be used [temp.class.spec.match]
+   12 | template <class T> struct W<typename T::x> {};
+      |                 -         ^
+      |                 |
+      |                 non-deducible template parameter 'T'
 sema2-partial-specialization-expansion-ill-formed.cpp:12:17: note: non-deducible template parameter 'T'
 sema2-partial-specialization-expansion-ill-formed.cpp:14:39: error: class template partial specialization contains a template parameter that cannot be deduced; this partial specialization will never be used [temp.class.spec.match]
+   14 | template <class... U, class T> struct Q<int(U..., T)> {};
+      |                    -                  ^
+      |                    |
+      |                    non-deducible template parameter 'U'
 sema2-partial-specialization-expansion-ill-formed.cpp:14:20: note: non-deducible template parameter 'U'
+6 errors generated.

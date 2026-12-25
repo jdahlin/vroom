@@ -82,6 +82,13 @@ class SourceReader
     /* what the -W options, -w, -Werror, -pedantic-errors and the pragmas
        before `at` make of a diagnostic */
     DiagnosticSeverity severity(const DiagnosticNature &d, Location at) const;
+    /* ... before the unit's first token */
+    DiagnosticSeverity severity(const DiagnosticNature &d) const
+    {
+        if (!severities)
+            return DiagnosticSeverity::Ignored;
+        return severities->severity_at_token(d, 0);
+    }
     bool in_system_header(Location at) const;
     /* [cfenv.syn], [impl.clang]: the rounding mode the pragmas leave at
        `at`; none seen: the default */
@@ -110,6 +117,11 @@ class SourceReader
     bool matrix_enabled() const
     {
         return tokens.files.behavior.enable_matrix;
+    }
+    /* [impl.clang]: not with -fno-aligned-new */
+    bool aligned_new() const
+    {
+        return tokens.files.behavior.aligned_new;
     }
     void severities_from(DiagnosticConsumer &consumer)
     {
@@ -148,8 +160,7 @@ class SourceReader
     SourcePosition position(Location at) const;
     SourcePosition position(SourceLocation at) const;
     /* where the #include of the place's file is (0: it was not included) */
-    SourceLocation included_from(Location at) const;
-    SourceLocation included_from(SourceLocation at) const;
+    SourceLocation source_location(Location at) const;
     /* [basic.pre]/4: the name an identifier is a use of */
     Name name(SyntaxElement identifier);
     /* ... the name spelled `spelled`: a declaration the compiler makes */

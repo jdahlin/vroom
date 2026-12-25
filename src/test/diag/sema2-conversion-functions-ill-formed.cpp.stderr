@@ -1,57 +1,170 @@
 sema2-conversion-functions-ill-formed.cpp:11:18: error: no member named 'operator int' in 'N' [expr.ref]
+   11 | void a1(N n) { n.operator int(); }
+      |                  ^
 sema2-conversion-functions-ill-formed.cpp:12:20: error: no viable conversion from 'E' to 'int' [dcl.init]
+   12 | void a2(E e) { int i = e; }
+      |                    ^
 sema2-conversion-functions-ill-formed.cpp:13:23: error: conversion from 'T' to 'double' is ambiguous [dcl.init]
+   13 | void a3(T t) { double q = t; }
+      |                       ^
 sema2-conversion-functions-ill-formed.cpp:14:21: error: non-const lvalue reference to type 'int' cannot bind to a value of unrelated type 'E' [dcl.init.ref]
+   14 | void a4(E e) { int &r = e; }
+      |                     ^
 sema2-conversion-functions-ill-formed.cpp:15:21: error: no viable conversion from 'E' to 'bool' [dcl.init]
+   15 | void a5(E e) { bool b = e; }
+      |                     ^
 sema2-conversion-functions-ill-formed.cpp:16:16: error: invalid argument type 'N' to unary expression [expr.unary.op]
+   16 | void a6(N n) { !n; }
+      |                ^
 sema2-conversion-functions-ill-formed.cpp:17:16: error: value of type 'N' is not contextually convertible to 'bool' [conv]
+   17 | void a7(N n) { n && n; }
+      |                ^
 sema2-conversion-functions-ill-formed.cpp:17:21: error: value of type 'N' is not contextually convertible to 'bool' [conv]
+   17 | void a7(N n) { n && n; }
+      |                     ^
 sema2-conversion-functions-ill-formed.cpp:17:18: error: invalid operands to binary expression ('N' and 'N') [expr.compound]
+   17 | void a7(N n) { n && n; }
+      |                  ^
 sema2-conversion-functions-ill-formed.cpp:18:23: error: value of type 'N' is not contextually convertible to 'bool' [conv]
+   18 | void a8(N n) { while (n) ; }
+      |                       ^
 sema2-conversion-functions-ill-formed.cpp:19:21: error: no viable conversion from 'E' to 'int *' [dcl.init]
+   19 | void a9(E e) { int *p = e; }
+      |                     ^
 sema2-conversion-functions-ill-formed.cpp:20:16: error: invalid argument type 'E' to unary expression [expr.unary.op]
+   20 | void b1(E e) { +e; }
+      |                ^
 sema2-conversion-functions-ill-formed.cpp:21:18: error: invalid operands to binary expression ('E' and 'int') [expr.compound]
+   21 | void b2(E e) { e + 1; }
+      |                  ^
 sema2-conversion-functions-ill-formed.cpp:22:18: error: use of overloaded operator '+' is ambiguous (with operand types 'T' and 'int') [over.match.best]
+   22 | void b3(T t) { t + 1; }
+      |                  ^
 sema2-conversion-functions-ill-formed.cpp:23:16: error: cannot increment value of type 'E' [expr.pre.incr]
+   23 | void b4(E e) { ++e; }
+      |                ^
 sema2-conversion-functions-ill-formed.cpp:24:16: error: indirection requires pointer operand ('E' invalid) [expr.unary.op]
+   24 | void b5(E e) { *e; }
+      |                ^
 sema2-conversion-functions-ill-formed.cpp:25:17: error: type 'E' does not provide a subscript operator [over.sub]
+   25 | void b6(E e) { e[1]; }
+      |                 ^
 sema2-conversion-functions-ill-formed.cpp:26:22: error: cannot convert 'N' to 'int' without a conversion operator [expr.static.cast]
+   26 | void b7(N n) { (void)static_cast<int>(n); }
+      |                      ^
 sema2-conversion-functions-ill-formed.cpp:27:22: error: cannot convert 'N' to 'int' without a conversion operator [expr.static.cast]
+   27 | void b8(N n) { (void)(int)n; }
+      |                      ^
 sema2-conversion-functions-ill-formed.cpp:28:22: error: reinterpret_cast from 'E' to 'int' is not allowed [expr.reinterpret.cast]
+   28 | void b9(E e) { (void)reinterpret_cast<int>(e); }
+      |                      ^
 sema2-conversion-functions-ill-formed.cpp:29:22: error: conversion function from 'Del' to 'int' invokes a deleted function [dcl.fct.def.delete]
+   29 | void c1(Del d) { int i = d; }
+      |                      ^
 sema2-conversion-functions-ill-formed.cpp:30:26: error: 'operator int' is a private member of 'Prv' [class.access]
+   30 | void c2(Prv d) { int i = d; }
+      |                          ^
 sema2-conversion-functions-ill-formed.cpp:7:70: note: declared private here
+    7 | struct Del { operator int() const = delete; }; struct Prv { private: operator int() const; }; class Pro { protected: operator int() const; };
+      |                                                                      ^
 sema2-conversion-functions-ill-formed.cpp:31:26: error: 'operator int' is a protected member of 'Pro' [class.access]
+   31 | void c3(Pro d) { int i = d; }
+      |                          ^
 sema2-conversion-functions-ill-formed.cpp:7:118: note: declared protected here
+    7 | struct Del { operator int() const = delete; }; struct Prv { private: operator int() const; }; class Pro { protected: operator int() const; };
+      |                                                                                                                      ^
 sema2-conversion-functions-ill-formed.cpp:32:27: error: no viable conversion from 'const NC' to 'int' [dcl.init]
+   32 | void c4(const NC n) { int i = n; }
+      |                           ^
 sema2-conversion-functions-ill-formed.cpp:33:22: error: non-const lvalue reference to type 'int' cannot bind to a value of unrelated type 'Rf' [dcl.init.ref]
+   33 | void c5(Rf r) { int &i = r; }
+      |                      ^
 sema2-conversion-functions-ill-formed.cpp:34:20: error: no viable conversion from 'ToK' to 'K' [dcl.init]
+   34 | void c6(ToK k) { K x = k; }
+      |                    ^
 sema2-conversion-functions-ill-formed.cpp:36:53: error: non-const lvalue reference to type 'K' cannot bind to a value of unrelated type 'K2' [dcl.init.ref]
+   36 | void c8(K2 k) { K x = k; K y(k); const K &z = k; K &w = k; }
+      |                                                     ^
 sema2-conversion-functions-ill-formed.cpp:37:20: error: conversion from 'A2' to 'A1' is ambiguous [dcl.init]
+   37 | void c9(A2 a) { A1 x = a; }
+      |                    ^
 sema2-conversion-functions-ill-formed.cpp:40:19: error: no viable conversion from 'EK' to 'K' [dcl.init]
+   40 | void d3(EK e) { K k = e; }
+      |                   ^
 sema2-conversion-functions-ill-formed.cpp:43:24: error: type 'double' cannot be narrowed to 'int' in initializer list [-Wc++11-narrowing]
+   43 | void d6(Dbl d) { int i{d}; }
+      |                        ^ insert an explicit cast to silence this issue
 sema2-conversion-functions-ill-formed.cpp:43:24: note: insert an explicit cast to silence this issue
 sema2-conversion-functions-ill-formed.cpp:44:28: error: invalid operands to binary expression ('int *' and 'double') [expr.compound]
+   44 | void d7(Dbl d) { int *p; p + d; }
+      |                            ^
 sema2-conversion-functions-ill-formed.cpp:45:20: error: invalid operands to binary expression ('Dbl' and 'int') [expr.compound]
+   45 | void d8(Dbl d) { d % 2; }
+      |                    ^
 sema2-conversion-functions-ill-formed.cpp:46:16: error: type 'T' does not provide a call operator [over.call.object]
+   46 | void d9(T t) { t(1); }
+      |                ^
 sema2-conversion-functions-ill-formed.cpp:47:23: error: value of type 'E' is not contextually convertible to 'bool' [conv]
+   47 | void e1(E e) { for (; e;) ; }
+      |                       ^
 sema2-conversion-functions-ill-formed.cpp:48:22: error: no viable conversion from returned value of type 'E' to function return type 'int' [dcl.init]
+   48 | int e3(E e) { return e; }
+      |                      ^
 sema2-conversion-functions-ill-formed.cpp:49:22: error: no viable conversion from returned value of type 'N' to function return type 'int' [dcl.init]
+   49 | int e4(N n) { return n; }
+      |                      ^
 sema2-conversion-functions-ill-formed.cpp:50:20: error: no viable conversion from 'N' to 'int' [dcl.init]
+   50 | void e5(N n) { int i{n}; }
+      |                    ^
 sema2-conversion-functions-ill-formed.cpp:51:27: error: no viable conversion from 'N' to 'int' [dcl.init]
+   51 | void e6(N n) { const int &r = n; }
+      |                           ^
 sema2-conversion-functions-ill-formed.cpp:52:22: error: no viable conversion from 'N' to 'int' [dcl.init]
+   52 | void e7(N n) { int &&r = n; }
+      |                      ^
 sema2-conversion-functions-ill-formed.cpp:53:20: error: no viable overloaded '+=' [over.match.oper]
+   53 | void e8(Dbl d) { d += 1; }
+      |                    ^
 sema2-conversion-functions-ill-formed.cpp:54:18: error: invalid argument type 'Dbl' to unary expression [expr.unary.op]
+   54 | void e9(Dbl d) { ~d; }
+      |                  ^
 sema2-conversion-functions-ill-formed.cpp:55:17: error: conversion function cannot have a return type [class.conv.fct]
+   55 | struct F1 { int operator int(); };
+      |                 ^
 sema2-conversion-functions-ill-formed.cpp:56:20: error: conversion function must be a non-static member function [class.conv.fct]
+   56 | struct F2 { static operator int(); };
+      |                    ^
 sema2-conversion-functions-ill-formed.cpp:57:13: error: conversion function cannot have any parameters [class.conv.fct]
+   57 | struct F3 { operator int(int); };
+      |             ^
 sema2-conversion-functions-ill-formed.cpp:58:31: error: conversion function cannot convert to an array type [class.conv.fct]
+   58 | struct F4 { typedef int A[3]; operator A(); };
+      |                               ^
 sema2-conversion-functions-ill-formed.cpp:59:30: error: conversion function cannot convert to a function type [class.conv.fct]
+   59 | struct F5 { typedef int A(); operator A(); };
+      |                              ^
 sema2-conversion-functions-ill-formed.cpp:61:29: error: conversion function cannot be redeclared [class.mem]
+   61 | struct F6 { operator int(); operator int(); };
+      |                             ^
 sema2-conversion-functions-ill-formed.cpp:63:32: error: 'auto' not allowed in declaration of conversion function template [class.conv.fct]
+   63 | struct F8 { template <class T> operator auto() const { return 1; } };
+      |                                ^
 sema2-conversion-functions-ill-formed.cpp:64:29: error: cannot specify any part of a return type in the declaration of a conversion function; put the complete type after 'operator' [class.conv.fct]
+   64 | struct F9 { operator auto() -> short; };
+      |                             ^
 sema2-conversion-functions-ill-formed.cpp:65:42: error: out-of-line definition of 'operator long' does not match any declaration in 'G1' [dcl.meaning]
+   65 | struct G1 { operator int() const; }; G1::operator long() const { return 1; }
+      |                                          ^
 sema2-conversion-functions-ill-formed.cpp:66:152: error: only virtual member functions can be marked 'override' [class.virtual]
+   66 | struct G2 { virtual operator int() const; virtual operator long() const = 0; }; struct G3 : G2 { operator int() const override; operator short() const override; };
+      |                                                                                                                                                        ^
 sema2-conversion-functions-ill-formed.cpp:67:20: error: friend declaration of 'operator int' does not match any declaration in 'N' [dcl.meaning]
+   67 | struct G4 { friend N::operator int(); };
+      |                    ^
 sema2-conversion-functions-ill-formed.cpp:69:13: error: conversion function cannot be variadic [class.conv.fct]
+   69 | struct G6 { operator int(...); };
+      |             ^
 sema2-conversion-functions-ill-formed.cpp:70:26: error: no member named 'operator int' in 'N' [expr.ref]
+   70 | struct G7 : N { using N::operator int; };
+      |                          ^
+54 errors generated.

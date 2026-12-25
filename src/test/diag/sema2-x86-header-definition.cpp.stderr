@@ -1,2 +1,7 @@
 sema2-x86-header-definition.cpp:3:17: error: definition of builtin function '_mm_pause' [ext:gnu_library_builtins]
+    3 | extern "C" void _mm_pause() {}
+      |                 ^
 sema2-x86-header-definition.cpp:5:10: error: definition of builtin function '_mm_getcsr' [ext:gnu_library_builtins]
+    5 | unsigned _mm_getcsr() { return 0; }
+      |          ^
+2 errors generated.

@@ -1,6 +1,19 @@
 sema2-structural-types-ill-formed.cpp:25:23: error: non-type template parameter has non-literal type 'NoConstexpr' [temp.param]
+   25 | template <NoConstexpr n> struct A {};
+      |                       ^
 sema2-structural-types-ill-formed.cpp:26:21: error: non-type template parameter has non-literal type 'Destroyed' [temp.param]
+   26 | template <Destroyed d> struct B {};
+      |                     ^
 sema2-structural-types-ill-formed.cpp:27:19: error: type 'Private' of non-type template parameter is not a structural type [temp.param]
+   27 | template <Private p> struct C {};
+      |                   ^
 sema2-structural-types-ill-formed.cpp:40:3: error: type 'Private' of non-type template parameter is not a structural type [temp.param]
+   40 | S<Private{}> c;
+      |   ^
 sema2-structural-types-ill-formed.cpp:46:7: error: type '(lambda at sema2-structural-types-ill-formed.cpp:44:29)' of non-type template parameter is not a structural type [temp.param]
+   46 |     S<copied> d;
+      |       ^
 sema2-structural-types-ill-formed.cpp:47:7: error: type '(lambda at sema2-structural-types-ill-formed.cpp:45:27)' of non-type template parameter is not a structural type [temp.param]
+   47 |     S<made> e;
+      |       ^
+6 errors generated.

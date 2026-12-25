@@ -1,7 +1,11 @@
-cxx_member_variable_template_undefined.cpp:9:1: error: explicit instantiation of an undefined variable template ([temp.explicit])
+cxx_member_variable_template_undefined.cpp:9:23: error: explicit instantiation of undefined variable template 'right_inst' [temp.explicit]
     9 | template const int C::right_inst<int>;
-      | ^
-cxx_member_variable_template_undefined.cpp:10:1: error: a static data member template with an in-class initializer is defined again with one ([class.static.data])
+      |                       ^
+cxx_member_variable_template_undefined.cpp:10:40: error: static data member 'twice' already has an initializer [class.static.data]
+    7 |     template <typename T> static const T twice = T(1);
+      |                                          - previous initialization is here
+  ...
    10 | template <typename T> const T C::twice = T(1);
-      | ^
+      |                                        ^
+cxx_member_variable_template_undefined.cpp:7:42: note: previous initialization is here
 2 errors generated.

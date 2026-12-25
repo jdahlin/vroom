@@ -1,16 +1,50 @@
-cxx_using_enum_access_through_base.cpp:13:35: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
+cxx_using_enum_access_through_base.cpp:13:35: error: 'a' is a private member of 'S' [class.access]
+    9 |   using enum E;
+      |              - member is declared here
+   10 | };
+   11 | struct P : private S {};
+      |            - constrained by private inheritance here
+   12 | struct Q : P {
    13 |   bool in_member() const { return a == b; }
       |                                   ^
-cxx_using_enum_access_through_base.cpp:13:40: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
+cxx_using_enum_access_through_base.cpp:11:12: note: constrained by private inheritance here
+cxx_using_enum_access_through_base.cpp:9:14: note: member is declared here
+cxx_using_enum_access_through_base.cpp:13:40: error: 'b' is a private member of 'S' [class.access]
+    9 |   using enum E;
+      |              - member is declared here
+   10 | };
+   11 | struct P : private S {};
+      |            - constrained by private inheritance here
+   12 | struct Q : P {
    13 |   bool in_member() const { return a == b; }
       |                                        ^
-cxx_using_enum_access_through_base.cpp:15:25: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
+cxx_using_enum_access_through_base.cpp:11:12: note: constrained by private inheritance here
+cxx_using_enum_access_through_base.cpp:9:14: note: member is declared here
+cxx_using_enum_access_through_base.cpp:15:25: error: 'a' is a private member of 'S' [class.access]
+   11 | struct P : private S {};
+      |            - constrained by private inheritance here
+  ...
    15 | bool through_class = P::a == b;
       |                         ^
-cxx_using_enum_access_through_base.cpp:16:37: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
+cxx_using_enum_access_through_base.cpp:11:12: note: constrained by private inheritance here
+cxx_using_enum_access_through_base.cpp:9:14: note: member is declared here
+    9 |   using enum E;
+      |              ^
+cxx_using_enum_access_through_base.cpp:16:37: error: 'a' is a private member of 'S' [class.access]
+   11 | struct P : private S {};
+      |            - constrained by private inheritance here
+  ...
    16 | bool through_object(P p) { return p.a == b; }
       |                                     ^
-cxx_using_enum_access_through_base.cpp:21:51: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
+cxx_using_enum_access_through_base.cpp:11:12: note: constrained by private inheritance here
+cxx_using_enum_access_through_base.cpp:9:14: note: member is declared here
+    9 |   using enum E;
+      |              ^
+cxx_using_enum_access_through_base.cpp:21:51: error: 'a' is a private member of 'Private' [class.access]
+   19 |   using enum E;
+      |              - declared private here
+   20 | };
    21 | bool through_object_private(Private p) { return p.a == b; }
       |                                                   ^
+cxx_using_enum_access_through_base.cpp:19:14: note: declared private here
 5 errors generated.

@@ -1,15 +1,46 @@
 sema2-overloaded-operators-ill-formed.cpp:7:9: error: overloaded 'operator/' must be a binary operator (has 3 parameters) [over.oper]
+    7 |     Vec operator/(Vec, Vec);
+      |         ^
 sema2-overloaded-operators-ill-formed.cpp:8:16: error: overloaded 'operator-' cannot be a static member function [over.oper]
+    8 |     static Vec operator-(Vec);
+      |                ^
 sema2-overloaded-operators-ill-formed.cpp:9:9: error: overloaded 'operator~' must be a unary operator (has 2 parameters) [over.oper]
+    9 |     Vec operator~(int);
+      |         ^
 sema2-overloaded-operators-ill-formed.cpp:12:5: error: overloaded 'operator%' must have at least one parameter of class or enumeration type [over.oper]
+   12 | int operator%(int, int);
+      |     ^
 sema2-overloaded-operators-ill-formed.cpp:13:5: error: overloaded 'operator=' must be a non-static member function [over.oper]
+   13 | Vec operator=(Vec &, int);
+      |     ^
 sema2-overloaded-operators-ill-formed.cpp:14:5: error: overloaded 'operator!' must be a unary operator (has 2 parameters) [over.oper]
+   14 | Vec operator!(Vec, Vec);
+      |     ^
 sema2-overloaded-operators-ill-formed.cpp:15:5: error: overloaded 'operator*' must be a unary or binary operator (has 3 parameters) [over.oper]
+   15 | Vec operator*(Vec, Vec, Vec);
+      |     ^
 sema2-overloaded-operators-ill-formed.cpp:20:38: error: invalid operands to binary expression ('Plain' and 'Plain') [expr.compound]
+   20 | int sum(Plain a, Plain b) { return a + b; }
+      |                                      ^
 sema2-overloaded-operators-ill-formed.cpp:21:30: error: invalid argument type 'Plain' to unary expression [expr.unary.op]
+   21 | int negate(Plain a) { return -a; }
+      |                              ^
 sema2-overloaded-operators-ill-formed.cpp:22:29: error: indirection requires pointer operand ('Plain' invalid) [expr.unary.op]
+   22 | int deref(Plain a) { return *a; }
+      |                             ^
 sema2-overloaded-operators-ill-formed.cpp:25:41: error: invalid operands to binary expression ('const Vec' and 'Vec') [over.match.oper]
+   25 | int add(const Vec a, Vec b) { return (a + b).x; }
+      |                                         ^
 sema2-overloaded-operators-ill-formed.cpp:10:9: note: candidate function not viable: 'this' argument has type 'const Vec', but method is not marked const
+   10 |     Vec operator+(const Vec &o);
+      |         ^
 sema2-overloaded-operators-ill-formed.cpp:32:32: error: use of overloaded operator '*' is ambiguous (with operand types 'Amount' and 'int') [over.match.best]
+   30 | int operator*(Amount, long);
+      |     - candidate function
+   31 | int operator*(Amount, unsigned);
+      |     - candidate function
+   32 | int scale(Amount a) { return a * 1; }
+      |                                ^
 sema2-overloaded-operators-ill-formed.cpp:30:5: note: candidate function
 sema2-overloaded-operators-ill-formed.cpp:31:5: note: candidate function
+12 errors generated.

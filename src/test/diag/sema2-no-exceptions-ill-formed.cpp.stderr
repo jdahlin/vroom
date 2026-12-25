@@ -1,15 +1,46 @@
 sema2-no-exceptions-ill-formed.cpp:8:24: error: cannot use 'throw' with exceptions disabled [except.pre]
+    8 | inline void unused() { throw 1; }
+      |                        ^
 sema2-no-exceptions-ill-formed.cpp:12:29: error: cannot use 'throw' with exceptions disabled [except.pre]
+   12 | constexpr bool a = noexcept(throw 1);
+      |                             ^
 sema2-no-exceptions-ill-formed.cpp:13:20: error: cannot use 'throw' with exceptions disabled [except.pre]
+   13 | using U = decltype(throw 3);
+      |                    ^
 sema2-no-exceptions-ill-formed.cpp:14:23: error: cannot use 'throw' with exceptions disabled [except.pre]
+   14 | static_assert(sizeof((throw 4, 1)));
+      |                       ^
 sema2-no-exceptions-ill-formed.cpp:15:33: error: cannot use 'throw' with exceptions disabled [except.pre]
+   15 | void d() { if constexpr (false) throw 5; }
+      |                                 ^
 sema2-no-exceptions-ill-formed.cpp:18:12: error: cannot use 'try' with exceptions disabled [except.pre]
+   18 | void f() { try { } catch (int) {} }
+      |            ^
 sema2-no-exceptions-ill-formed.cpp:19:12: error: cannot use 'throw' with exceptions disabled [except.pre]
+   19 | void g() { throw; }
+      |            ^
 sema2-no-exceptions-ill-formed.cpp:20:16: error: cannot use 'try' with exceptions disabled [except.pre]
+   20 | struct S { S() try : x(0) {} catch (...) {} int x; };
+      |                ^
 sema2-no-exceptions-ill-formed.cpp:21:26: error: cannot use 'throw' with exceptions disabled [except.pre]
+   21 | void h() { auto l = [] { throw 7; }; }
+      |                          ^
 sema2-no-exceptions-ill-formed.cpp:22:12: error: cannot use 'throw' with exceptions disabled [except.pre]
+   22 | void i() { MACRO_THROW; }
+      |            ^
 sema2-no-exceptions-ill-formed.cpp:24:21: error: cannot use 'throw' with exceptions disabled [except.pre]
+   24 | bool k = requires { throw 8; };
+      |                     ^
 sema2-no-exceptions-ill-formed.cpp:25:32: error: cannot use 'throw' with exceptions disabled [except.pre]
+   25 | template <class T> void u1() { throw 2; }
+      |                                ^
+   26 | template void u1<int>();
+      |               - in instantiation of function template specialization 'u1' requested here
 sema2-no-exceptions-ill-formed.cpp:26:15: note: in instantiation of function template specialization 'u1' requested here
 sema2-no-exceptions-ill-formed.cpp:27:32: error: cannot use 'try' with exceptions disabled [except.pre]
+   27 | template <class T> void u2() { try {} catch (...) {} }
+      |                                ^
+   28 | template void u2<int>();
+      |               - in instantiation of function template specialization 'u2' requested here
 sema2-no-exceptions-ill-formed.cpp:28:15: note: in instantiation of function template specialization 'u2' requested here
+13 errors generated.

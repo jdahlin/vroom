@@ -1,65 +1,162 @@
 sema2-is-within-lifetime.cpp:5:32: error: call to consteval function '__builtin_is_within_lifetime' is not a constant expression [expr.const]
+    5 | struct A { int a = 1; bool b = W(&a); constexpr A() {} };
+      |                                ^  - use of 'this' pointer is only allowed within the evaluation of a call to a 'constexpr' member function
 sema2-is-within-lifetime.cpp:5:35: note: use of 'this' pointer is only allowed within the evaluation of a call to a 'constexpr' member function
 sema2-is-within-lifetime.cpp:8:59: error: call to consteval function '__builtin_is_within_lifetime' is not a constant expression [expr.const]
+    8 | struct B { int a = 1; bool b = false; constexpr B() { b = W(&a); } };
+      |                                                           ^  - use of 'this' pointer is only allowed within the evaluation of a call to a 'constexpr' member function
 sema2-is-within-lifetime.cpp:8:62: note: use of 'this' pointer is only allowed within the evaluation of a call to a 'constexpr' member function
 sema2-is-within-lifetime.cpp:11:48: error: call to consteval function '__builtin_is_within_lifetime' is not a constant expression [expr.const]
+   11 | struct C { bool b = false; constexpr C() { b = W(this); } };
+      |                                                ^ - use of 'this' pointer is only allowed within the evaluation of a call to a 'constexpr' member function
 sema2-is-within-lifetime.cpp:11:50: note: use of 'this' pointer is only allowed within the evaluation of a call to a 'constexpr' member function
 sema2-is-within-lifetime.cpp:14:85: error: call to consteval function '__builtin_is_within_lifetime' is not a constant expression [expr.const]
+   14 | struct D { bool *p; int k = 0; constexpr D(bool *q) : p(q) {} constexpr ~D() { *p = W(&k); } };
+      |                                                                                     ^  - use of 'this' pointer is only allowed within the evaluation of a call to a 'constexpr' member function
 sema2-is-within-lifetime.cpp:14:88: note: use of 'this' pointer is only allowed within the evaluation of a call to a 'constexpr' member function
 sema2-is-within-lifetime.cpp:19:29: error: call to consteval function '__builtin_is_within_lifetime' is not a constant expression [expr.const]
+   19 | int nc; constexpr bool l1 = W(&nc);
+      |     -                       ^ read of non-const variable 'nc' is not allowed in a constant expression
+      |     |
+      |     declared here
 sema2-is-within-lifetime.cpp:19:29: note: read of non-const variable 'nc' is not allowed in a constant expression
 sema2-is-within-lifetime.cpp:19:5: note: declared here
 sema2-is-within-lifetime.cpp:19:24: error: constexpr variable 'l1' must be initialized by a constant expression [dcl.constexpr]
+   19 | int nc; constexpr bool l1 = W(&nc);
+      |     -                  ^    - read of non-const variable 'nc' is not allowed in a constant expression
+      |     |
+      |     declared here
 sema2-is-within-lifetime.cpp:19:29: note: read of non-const variable 'nc' is not allowed in a constant expression
 sema2-is-within-lifetime.cpp:19:5: note: declared here
 sema2-is-within-lifetime.cpp:20:42: error: call to consteval function '__builtin_is_within_lifetime' is not a constant expression [expr.const]
+   20 | extern const int ec; constexpr bool l2 = W(&ec);
+      |                  -                       ^ initializer of 'ec' is unknown
+      |                  |
+      |                  declared here
 sema2-is-within-lifetime.cpp:20:42: note: initializer of 'ec' is unknown
 sema2-is-within-lifetime.cpp:20:18: note: declared here
 sema2-is-within-lifetime.cpp:20:37: error: constexpr variable 'l2' must be initialized by a constant expression [dcl.constexpr]
+   20 | extern const int ec; constexpr bool l2 = W(&ec);
+      |                  -                  ^    - initializer of 'ec' is unknown
+      |                  |
+      |                  declared here
 sema2-is-within-lifetime.cpp:20:42: note: initializer of 'ec' is unknown
 sema2-is-within-lifetime.cpp:20:18: note: declared here
 sema2-is-within-lifetime.cpp:22:31: error: function pointer argument to '__builtin_is_within_lifetime' is not allowed [expr.call]
+   22 | int fn(); constexpr bool l4 = W(&fn);
+      |                               ^
 sema2-is-within-lifetime.cpp:24:21: error: call to consteval function '__builtin_is_within_lifetime' is not a constant expression [expr.const]
+   24 | constexpr bool l5 = W("abc"); constexpr bool l6 = m(&nc);
+      |                     ^ read of object whose value is not known
 sema2-is-within-lifetime.cpp:24:21: note: read of object whose value is not known
 sema2-is-within-lifetime.cpp:24:16: error: constexpr variable 'l5' must be initialized by a constant expression [dcl.constexpr]
+   24 | constexpr bool l5 = W("abc"); constexpr bool l6 = m(&nc);
+      |                ^    - read of object whose value is not known
 sema2-is-within-lifetime.cpp:24:21: note: read of object whose value is not known
 sema2-is-within-lifetime.cpp:24:51: error: call to consteval function 'm' is not a constant expression [expr.const]
+   19 | int nc; constexpr bool l1 = W(&nc);
+      |     - declared here
+  ...
+   23 | consteval bool m(const int *p) { return W(p); }
+      |                                         - read of non-const variable 'nc' is not allowed in a constant expression
+   24 | constexpr bool l5 = W("abc"); constexpr bool l6 = m(&nc);
+      |                                                   ^
 sema2-is-within-lifetime.cpp:23:41: note: read of non-const variable 'nc' is not allowed in a constant expression
 sema2-is-within-lifetime.cpp:19:5: note: declared here
 sema2-is-within-lifetime.cpp:24:46: error: constexpr variable 'l6' must be initialized by a constant expression [dcl.constexpr]
+   19 | int nc; constexpr bool l1 = W(&nc);
+      |     - declared here
+  ...
+   23 | consteval bool m(const int *p) { return W(p); }
+      |                                         - read of non-const variable 'nc' is not allowed in a constant expression
+   24 | constexpr bool l5 = W("abc"); constexpr bool l6 = m(&nc);
+      |                                              ^
 sema2-is-within-lifetime.cpp:23:41: note: read of non-const variable 'nc' is not allowed in a constant expression
 sema2-is-within-lifetime.cpp:19:5: note: declared here
 sema2-is-within-lifetime.cpp:27:20: error: call to consteval function 'rd' is not a constant expression [expr.const]
+   26 | consteval int rd() { S s{1, 2}; int *p = &s.x; using T = int; p->~T(); return s.x; }
+      |                        -                                                      - read of object outside its lifetime is not allowed in a constant expression
+      |                        |
+      |                        declared here
+   27 | constexpr int l7 = rd();
+      |                    ^ in call to 'rd()'
 sema2-is-within-lifetime.cpp:26:79: note: read of object outside its lifetime is not allowed in a constant expression
 sema2-is-within-lifetime.cpp:27:20: note: in call to 'rd()'
 sema2-is-within-lifetime.cpp:26:24: note: declared here
 sema2-is-within-lifetime.cpp:27:15: error: constexpr variable 'l7' must be initialized by a constant expression [dcl.constexpr]
+   26 | consteval int rd() { S s{1, 2}; int *p = &s.x; using T = int; p->~T(); return s.x; }
+      |                        -                                                      - read of object outside its lifetime is not allowed in a constant expression
+      |                        |
+      |                        declared here
+   27 | constexpr int l7 = rd();
+      |               ^    - in call to 'rd()'
 sema2-is-within-lifetime.cpp:26:79: note: read of object outside its lifetime is not allowed in a constant expression
 sema2-is-within-lifetime.cpp:27:20: note: in call to 'rd()'
 sema2-is-within-lifetime.cpp:26:24: note: declared here
 sema2-is-within-lifetime.cpp:29:63: error: no matching function for call to 'operator new' [over.match.viable]
+   29 | consteval bool ed() { E e; e.~E(); bool r = W(&e) || W(&e.e); new (&e) E; return r; }
+      |                                                               ^
 sema2-is-within-lifetime.cpp:17:29: note: candidate function not viable: requires 1 argument, but 2 were provided
+   17 | consteval bool k() { A *p = new A; bool r = p->b; delete p; return r; }
+      |                             ^
 sema2-is-within-lifetime.cpp:31:21: error: call to consteval function 'q' is not a constant expression [expr.const]
+   30 | consteval bool q() { S s{1, 2}; int *p = &s.x; using T = int; p->~T(); if (W(p)) throw 1; s.x = 4; if (W(p)) return true; return false; }
+      |                                                                                               - assignment to object outside its lifetime is not allowed in a constant expression
+   31 | constexpr bool l9 = q();
+      |                     ^ in call to 'q()'
 sema2-is-within-lifetime.cpp:30:95: note: assignment to object outside its lifetime is not allowed in a constant expression
 sema2-is-within-lifetime.cpp:31:21: note: in call to 'q()'
 sema2-is-within-lifetime.cpp:31:16: error: constexpr variable 'l9' must be initialized by a constant expression [dcl.constexpr]
+   30 | consteval bool q() { S s{1, 2}; int *p = &s.x; using T = int; p->~T(); if (W(p)) throw 1; s.x = 4; if (W(p)) return true; return false; }
+      |                                                                                               - assignment to object outside its lifetime is not allowed in a constant expression
+   31 | constexpr bool l9 = q();
+      |                ^    - in call to 'q()'
 sema2-is-within-lifetime.cpp:30:95: note: assignment to object outside its lifetime is not allowed in a constant expression
 sema2-is-within-lifetime.cpp:31:21: note: in call to 'q()'
 sema2-is-within-lifetime.cpp:32:26: error: call to consteval function '__builtin_is_within_lifetime' is not a constant expression [expr.const]
+   32 | bool rt(int *p) { return W(p); }
+      |              -           ^ - function parameter 'p' with unknown value cannot be used in a constant expression
+      |              |
+      |              declared here
 sema2-is-within-lifetime.cpp:32:28: note: function parameter 'p' with unknown value cannot be used in a constant expression
 sema2-is-within-lifetime.cpp:32:14: note: declared here
 sema2-is-within-lifetime.cpp:33:36: error: call to consteval function '__builtin_is_within_lifetime' is not a constant expression [expr.const]
+   33 | constexpr bool rc(int *p) { return W(p); }
+      |                        -           ^ - function parameter 'p' with unknown value cannot be used in a constant expression
+      |                        |
+      |                        declared here
 sema2-is-within-lifetime.cpp:33:38: note: function parameter 'p' with unknown value cannot be used in a constant expression
 sema2-is-within-lifetime.cpp:33:24: note: declared here
 sema2-is-within-lifetime.cpp:35:58: error: call to consteval function 'rt2' is not a constant expression [expr.const]
+   34 | template<class T> constexpr bool rt2(T *p) { return W(p); }
+      |                                                     - read of non-const variable 'nc' is not allowed in a constant expression
+   35 | constexpr int g8 = 1; static_assert(rt2(&g8)); bool g9 = rt2(&nc);
+      |                                                          ^
 sema2-is-within-lifetime.cpp:34:53: note: read of non-const variable 'nc' is not allowed in a constant expression
 sema2-is-within-lifetime.cpp:19:5: note: declared here
+   19 | int nc; constexpr bool l1 = W(&nc);
+      |     ^
 sema2-is-within-lifetime.cpp:36:12: error: builtin functions must be directly called [expr.prim.id]
+   36 | auto pf = &__builtin_is_within_lifetime;
+      |            ^
 sema2-is-within-lifetime.cpp:37:47: error: call to consteval function '__builtin_is_within_lifetime' is not a constant expression [expr.const]
+   37 | struct In; extern In in; constexpr bool l10 = W(&in);
+      |                      -                        ^ read of non-constexpr variable 'in' is not allowed in a constant expression
+      |                      |
+      |                      declared here
 sema2-is-within-lifetime.cpp:37:47: note: read of non-constexpr variable 'in' is not allowed in a constant expression
 sema2-is-within-lifetime.cpp:37:22: note: declared here
 sema2-is-within-lifetime.cpp:37:41: error: constexpr variable 'l10' must be initialized by a constant expression [dcl.constexpr]
+   37 | struct In; extern In in; constexpr bool l10 = W(&in);
+      |                      -                  ^     - read of non-constexpr variable 'in' is not allowed in a constant expression
+      |                      |
+      |                      declared here
 sema2-is-within-lifetime.cpp:37:47: note: read of non-constexpr variable 'in' is not allowed in a constant expression
 sema2-is-within-lifetime.cpp:37:22: note: declared here
 sema2-is-within-lifetime.cpp:56:13: error: constexpr variable 'r6' must be initialized by a constant expression [dcl.constexpr]
+   56 | constexpr R r6 = {}; 
+      |             ^
 sema2-is-within-lifetime.cpp:47:69: note: '__builtin_is_within_lifetime' cannot be called with a pointer to an object whose lifetime has not yet begun
+   47 | struct P { bool b = false; constexpr P(int *p) { if consteval { b = __builtin_is_within_lifetime(p); } } };
+      |                                                                     ^
+25 errors generated.

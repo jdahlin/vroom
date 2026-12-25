@@ -1,27 +1,80 @@
 sema2-coroutines.cpp:134:11: error: return type of 'await_suspend' is required to be 'void' or 'bool' (have 'int') [expr.await]
+  134 | task f(){ co_await B{};
+      |           ^
 sema2-coroutines.cpp:138:11: error: member reference base type 'int' is not a structure or union [expr.await]
+  138 | task f(){ co_await 3;
+      |           ^
 sema2-coroutines.cpp:142:32: error: 'co_await' cannot be used in a function with a deduced return type [dcl.spec.auto]
+  142 | void g(){ auto l = [](int x) { co_await suspend{};
+      |                                ^
 sema2-coroutines.cpp:147:45: error: 'co_return' cannot be used in a constexpr function [dcl.constexpr]
+  147 | void g(){ auto l = []() constexpr -> task { co_return;
+      |                                             ^
 sema2-coroutines.cpp:147:20: error: no return statement in constexpr function [dcl.constexpr]
+  147 | void g(){ auto l = []() constexpr -> task { co_return;
+      |                    ^
 sema2-coroutines.cpp:152:33: error: 'co_await' cannot be used in the handler of a try block [expr.await]
+  152 | task f(){ try { } catch (...) { co_await suspend{};
+      |                                 ^
 sema2-coroutines.cpp:156:24: error: 'co_await' cannot be used in an unevaluated context [expr.await]
+  156 | task f(){ (void)sizeof(co_await valued{});
+      |                        ^
 sema2-coroutines.cpp:161:9: error: 'co_await' cannot be used outside a function [expr.await]
+  161 | int x = co_await valued{};
+      |         ^
 sema2-coroutines.cpp:164:17: error: 'co_return' cannot be used in a constructor [class.ctor]
+  164 | struct S { S(){ co_return;
+      |                 ^
 sema2-coroutines.cpp:168:18: error: 'co_return' cannot be used in a destructor [class.dtor]
+  168 | struct S { ~S(){ co_return;
+      |                  ^
 sema2-coroutines.cpp:172:11: error: 'co_return' cannot be used in a function with a deduced return type [dcl.spec.auto]
+  172 | auto f(){ co_return;
+      |           ^
 sema2-coroutines.cpp:176:19: error: 'co_return' cannot be used in a varargs function [dcl.fct.def.coroutine]
+  176 | task f(int, ...){ co_return;
+      |                   ^
 sema2-coroutines.cpp:187:3: error: 'bad_nounhandled::T::promise_type' is required to declare the member 'unhandled_exception()' [dcl.fct.def.coroutine]
+  187 | T f(int){ co_return;
+      |   ^
 sema2-coroutines.cpp:200:3: error: no matching constructor for initialization of 'promise_type' [over.match.viable]
+  200 | T f(int){ co_return;
+      |   ^
 sema2-coroutines.cpp:192:23: note: candidate constructor not viable: requires 2 arguments, but 0 were provided
+  192 | struct promise_type { promise_type(int, char&);
+      |                       ^
 sema2-coroutines.cpp:205:29: error: 'operator new' is required to have a non-throwing noexcept specification when the promise type declares 'get_return_object_on_allocation_failure()' [dcl.fct.def.coroutine]
+  205 | struct promise_type { void *operator new(std::size_t);
+      |                             ^
 sema2-coroutines.cpp:214:11: note: function is a coroutine due to use of 'co_return' here
+  214 | T f(int){ co_return;
+      |           ^
 sema2-coroutines.cpp:228:3: error: 'operator new' provided by 'bad_opnewbad::T::promise_type' is not usable with the function signature of 'f' [dcl.fct.def.coroutine]
+  228 | T f(int){ co_return;
+      |   ^
 sema2-coroutines.cpp:233:1: error: call to implicitly-deleted copy constructor of 'M' [class.copy.ctor]
+  233 | co_return m;
+      | ^
 sema2-coroutines.cpp:16:17: note: copy constructor is implicitly deleted because 'M' has a user-declared move constructor
+   16 | struct M { M(); M(M&&); };
+      |                 ^
 sema2-coroutines.cpp:237:21: error: the GNU address of label extension is not allowed in coroutines [ext:gnu_labels_as_values]
+  237 | task f(){ void *p = &&l;
+      |                     ^
 sema2-coroutines.cpp:242:22: warning: variable length arrays in C++ are a Clang extension [-Wvla-cxx-extension]
+  242 | task f(int n){ int a[n];
+      |            -         ^ function parameter 'n' with unknown value cannot be used in a constant expression
+      |            |
+      |            declared here
 sema2-coroutines.cpp:242:22: note: function parameter 'n' with unknown value cannot be used in a constant expression
 sema2-coroutines.cpp:242:12: note: declared here
 sema2-coroutines.cpp:242:22: error: variable length arrays in a coroutine are not supported [ext:clang_vla]
+  242 | task f(int n){ int a[n];
+      |                      ^
 sema2-coroutines.cpp:247:18: error: return statement not allowed in coroutine; did you mean 'co_return'? [stmt.return.coroutine]
+  247 | task f(){ if (0) return task();
+      |                  ^
+  248 | co_return;
+      | - function is a coroutine due to use of 'co_return' here
 sema2-coroutines.cpp:248:1: note: function is a coroutine due to use of 'co_return' here
+1 warning and 20 errors generated.

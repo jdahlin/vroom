@@ -377,6 +377,7 @@ class Evaluator
     Optional<Type> root_type(ConstantAddress at) const;
     /* [ext:gnu_attributes]: it is of a weak function or variable, whose
        address may be null or another's */
+    bool unknown_reference(ConstantAddress address) const;
     bool of_weak(ConstantAddress address) const;
     /* ---- glvalues (object.cpp) ---- */
     /* the object or function a glvalue designates; `extend`: bound to a

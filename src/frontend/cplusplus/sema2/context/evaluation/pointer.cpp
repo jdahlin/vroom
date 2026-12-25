@@ -17,8 +17,12 @@ Optional<Type> Evaluator::root_type(ConstantAddress at) const
             return none_value;
         return context.bound_type(memory[*place].block.type);
     }
-    case Base::Variable:
-        return context.declaration(at.declaration()).as_variable()->type();
+    case Base::Variable: {
+        Type type = context.declaration(at.declaration()).as_variable()->type();
+        if (auto reference = type.as_reference())
+            return reference->referred();
+        return type;
+    }
     case Base::StringLiteral:
         return context.expression(at.string()).type();
     case Base::Temporary:
@@ -118,6 +122,16 @@ Evaluated Evaluator::pointer_difference(Expression at, Type pointer,
         static_cast<uint64_t>(bytes / static_cast<int64_t>(layout->size)));
 }
 
+/* the object a reference of unknown binding refers to (locate_name()) */
+bool Evaluator::unknown_reference(ConstantAddress address) const
+{
+    if (address.base() != Base::Variable)
+        return false;
+    Variable variable =
+        *context.declaration(address.declaration()).as_variable();
+    return static_cast<bool>(variable.type().as_reference());
+}
+
 /* [impl.clang] */
 bool Evaluator::of_weak(ConstantAddress address) const
 {
@@ -166,6 +180,9 @@ Evaluated Evaluator::pointer_comparison(Expression at, BinaryOperator op,
     if (of_weak(left) || of_weak(right))
         return stated(at, "comparison against address of weak declaration can "
                           "only be performed at runtime");
+    /* ([impl.clang]: one with the null pointer too) */
+    if (unknown_reference(left) || unknown_reference(right))
+        return stated(at, "comparison has unspecified value");
     bool different = op == BinaryOperator::NotEqual;
     if (left.is_null() || right.is_null())
         return value(static_cast<uint64_t>(different));

@@ -154,7 +154,11 @@ Value BuiltinCode::bits(BuiltinId id, BuiltinOperand of, Scalar to)
         break;
     /* the bits after the sign that are the same as it */
     case BuiltinId::Clrsb: {
-        Value value = b.convert(of.value, of.scalar, Scalar::I64);
+        /* (arm64's of an unsigned operand: its top bit is the sign as well) */
+        Scalar from = Scalar::I64;
+        if (width == 32)
+            from = Scalar::I32;
+        Value value = b.convert(of.value, from, Scalar::I64);
         Value sign = b.binary(Binary::Shr, value, word(63), true, false);
         Value folded = op(Binary::Xor, value, sign);
         made = op(Binary::Sub, leading(folded), word(1));

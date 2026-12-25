@@ -9,13 +9,6 @@
 namespace cplusplus::sema2
 {
 
-static ClosureIndex first_in_context(const Storage &storage, ClosureIndex at)
-{
-    if (auto first = storage.closures[at].first_in_context)
-        return *first;
-    return at;
-}
-
 /* [abi:closure-types]: "In the following contexts, however, the
    one-definition rule requires closure types in different translation units
    to "correspond"": the bodies of inline functions and of templates'
@@ -26,14 +19,15 @@ static ClosureIndex first_in_context(const Storage &storage, ClosureIndex at)
 bool Context::closure_numbered(Closure closure)
 {
     auto context = closure.context();
-    if (!context)
+    if (!context || closure.is_unit_local())
         return false;
     auto function = context->as_function();
     if (!function || (closure.default_argument_of() && function->member_of()))
         return true;
     return function->is_inline() ||
            function->constexpr_kind() != ConstexprKind::None ||
-           function->specialization() || function->instantiated_from();
+           function->specialization() || function->instantiated_from() ||
+           function->is_templated();
 }
 
 Class Context::declare_closure(Location at, Optional<Function> enclosing)
@@ -57,9 +51,6 @@ Class Context::declare_closure(Location at, Optional<Function> enclosing)
         /* (one list a function: a name counts the earlier ones in it) */
         record.context = enclosing->index();
         record.previous = get_record(*enclosing).last_closure;
-        if (record.previous)
-            record.first_in_context =
-                first_in_context(storage, *record.previous);
     }
     ClosureIndex index = storage.closures.append(record);
     if (enclosing)
@@ -100,11 +91,18 @@ void Context::closure_pattern(Closure closure, Closure pattern,
     storage.closures[closure.index()].pattern = pattern.index();
 }
 
-void Context::closure_arguments(Closure closure, uint16_t depth,
-                                SpecializationIndex arguments)
+void Context::closure_pattern_levels(Closure closure, uint32_t left)
 {
-    storage.closures[closure.index()].depth = depth;
-    storage.closures[closure.index()].arguments = arguments;
+    storage.closures[closure.index()].pattern_levels = left;
+}
+
+void Context::closure_level(Closure closure, uint16_t depth,
+                            SpecializationIndex arguments)
+{
+    Optional<ClosureLevelIndex> &first =
+        storage.closures[closure.index()].levels;
+    first = storage.closure_levels.append(
+        {.arguments = arguments, .depth = depth, .next = first});
 }
 
 void Context::add_capture(Closure closure, const Capture &capture)
@@ -153,15 +151,111 @@ void Context::capture_expands(CaptureIndex at)
     storage.captures[at].expansion = true;
 }
 
+Optional<Function> Context::closure_function() const
+{
+    /* (an instantiation asked for in a body, a class's or a variable's, is
+       in the scope of its template) */
+    if (!current.function())
+        return none_value;
+    auto function = enclosing_function();
+    Optional<DeclarationIndex> index;
+    if (function)
+        index = function->index();
+    if (within.instantiates_argument && index == within.argument_used_in)
+        return none_value;
+    return function;
+}
+
+Optional<Class> Context::closure_in(Class instance, Closure pattern) const
+{
+    for (const ClosureRecord &record : storage.closures)
+        if (record.pattern == pattern.index() &&
+            record.context == instance.index())
+            return Class(storage, record.type);
+    return none_value;
+}
+
+Expression Context::keep_written_values(Expression id, uint32_t first)
+{
+    for (uint32_t i = first; i < written_values.size(); i++) {
+        Storage::ArgumentPosition at{written_values[i].position};
+        storage.written_values.add(id.index(), at, written_values[i].value);
+        storage.first_written_values.add(id.written_variable(), at,
+                                         written_values[i].value);
+    }
+    written_values.resize(first);
+    return id;
+}
+
+Expression Context::copy_written_values(Expression made, Expression id)
+{
+    uint32_t count = specialization(id.written_variable()).argument_count();
+    for (uint32_t i = 0; i < count; i++)
+        if (auto value = written_value(id, i))
+            storage.written_values.add(
+                made.index(), Storage::ArgumentPosition{i}, value->index());
+    return made;
+}
+
+Optional<Expression> Context::written_value(Expression id,
+                                            uint32_t position) const
+{
+    if (auto kept = storage.written_values.find(
+            id.index(), Storage::ArgumentPosition{position}))
+        return Expression(storage, *kept);
+    return none_value;
+}
+
+Optional<Expression> Context::written_value(SpecializationIndex id,
+                                            uint32_t position) const
+{
+    if (auto kept = storage.first_written_values.find(
+            id, Storage::ArgumentPosition{position}))
+        return Expression(storage, *kept);
+    return none_value;
+}
+
+Optional<Expression> Context::closure_argument(Expression pattern,
+                                               Function of) const
+{
+    if (auto kept = storage.closure_arguments.find(pattern.index(), of.index()))
+        return Expression(storage, *kept);
+    return none_value;
+}
+
+void Context::keep_closure_argument(Expression pattern, Function of,
+                                    Expression value)
+{
+    storage.closure_arguments.add(pattern.index(), of.index(), value.index());
+}
+
 ClosureIndex Context::next_closure() const
 {
     return storage.closures.next();
 }
 
+/* [impl.clang]: the instantiation of a class template makes the closure types
+   of its member templates' default arguments once itself, before any use does:
+   the first use's come after as many as the pattern has */
+Optional<ClosureIndex> Context::last_closure_in(Class c) const
+{
+    Optional<ClosureIndex> last;
+    for (const ClosureRecord &record : storage.closures)
+        if (record.context == c.index())
+            last = Class(storage, record.type).closure()->index();
+    if (last)
+        return last;
+    if (auto pattern = c.instantiation_pattern())
+        return last_closure_in(*pattern);
+    return none_value;
+}
+
 void Context::closures_written_in(ClosureIndex first, Declaration entity,
-                                  uint32_t parameter)
+                                  uint32_t parameter, bool unit_local)
 {
     Optional<ClosureIndex> previous;
+    if (entity.as_class() && first.precedes(storage.closures.next()))
+        previous = last_closure_in(*entity.as_class());
     for (ClosureIndex at = first; at.precedes(storage.closures.next());
          at = storage.closures.following(at)) {
         ClosureRecord &record = storage.closures[at];
@@ -169,11 +263,57 @@ void Context::closures_written_in(ClosureIndex first, Declaration entity,
             continue;
         record.context = entity.index();
         record.default_argument_of = parameter;
+        record.unit_local = unit_local;
         record.previous = previous;
-        if (previous)
-            record.first_in_context = first_in_context(storage, *previous);
         previous = at;
     }
+}
+
+void Context::closures_as_their_patterns(ClosureIndex first)
+{
+    for (ClosureIndex at = first; at.precedes(storage.closures.next());
+         at = storage.closures.following(at)) {
+        ClosureRecord &record = storage.closures[at];
+        if (record.context || !record.pattern)
+            continue;
+        const ClosureRecord &pattern = storage.closures[*record.pattern];
+        record.context = pattern.context;
+        record.previous = pattern.previous;
+    }
+}
+
+/* [impl.clang]: a lambda-expression in a default argument of `outer`'s
+   parameters is of the function `outer` is in, and comes before `outer`
+   there, as one in an init-capture does: `first` is the first made after it */
+void Context::closures_before(ClosureIndex first, Closure outer)
+{
+    ClosureRecord &moved = storage.closures[outer.index()];
+    if (!moved.context)
+        return;
+    auto around = declaration(*moved.context).as_function();
+    if (!around)
+        return;
+    Optional<ClosureIndex> &last = get_record(*around).last_closure;
+    for (ClosureIndex at = first; at.precedes(storage.closures.next());
+         at = storage.closures.following(at)) {
+        ClosureRecord &record = storage.closures[at];
+        if (!record.context) {
+            record.context = moved.context;
+            record.previous = last;
+            last = at;
+        }
+    }
+    if (last == Optional<ClosureIndex>(outer.index()))
+        return;
+    for (ClosureIndex at = *last;; at = *storage.closures[at].previous) {
+        ClosureRecord &later = storage.closures[at];
+        if (later.previous == Optional<ClosureIndex>(outer.index())) {
+            later.previous = moved.previous;
+            break;
+        }
+    }
+    moved.previous = last;
+    last = outer.index();
 }
 
 ExpressionIndex Context::next_expression() const

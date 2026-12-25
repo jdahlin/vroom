@@ -1,21 +1,56 @@
 sema2-vla.cpp:5:16: warning: variable length arrays in C++ are a Clang extension [-Wvla-cxx-extension]
+    4 | int n = 3;
+      |     - declared here
+    5 | int file_scope[n];
+      |                ^ read of non-const variable 'n' is not allowed in a constant expression
 sema2-vla.cpp:5:16: note: read of non-const variable 'n' is not allowed in a constant expression
 sema2-vla.cpp:4:5: note: declared here
 sema2-vla.cpp:5:5: error: variable length array declaration not allowed at file scope [ext:clang_vla]
+    5 | int file_scope[n];
+      |     ^
 sema2-vla.cpp:8:11: warning: variable length arrays in C++ are a Clang extension [-Wvla-cxx-extension]
+    6 | int automatic(int m)
+      |                   - declared here
+    7 | {
+    8 |     int a[m];
+      |           ^ function parameter 'm' with unknown value cannot be used in a constant expression
 sema2-vla.cpp:8:11: note: function parameter 'm' with unknown value cannot be used in a constant expression
 sema2-vla.cpp:6:19: note: declared here
 sema2-vla.cpp:9:11: warning: variable length arrays in C++ are a Clang extension [-Wvla-cxx-extension]
+    6 | int automatic(int m)
+      |                   - declared here
+  ...
+    9 |     int c[m][2];
+      |           ^ function parameter 'm' with unknown value cannot be used in a constant expression
 sema2-vla.cpp:9:11: note: function parameter 'm' with unknown value cannot be used in a constant expression
 sema2-vla.cpp:6:19: note: declared here
 sema2-vla.cpp:14:18: warning: variable length arrays in C++ are a Clang extension [-Wvla-cxx-extension]
+   12 | int static_array(int m)
+      |                      - declared here
+   13 | {
+   14 |     static int s[m];
+      |                  ^ function parameter 'm' with unknown value cannot be used in a constant expression
 sema2-vla.cpp:14:18: note: function parameter 'm' with unknown value cannot be used in a constant expression
 sema2-vla.cpp:12:22: note: declared here
 sema2-vla.cpp:14:16: error: variable length array declaration cannot have 'static' storage duration [ext:clang_vla]
+   14 |     static int s[m];
+      |                ^
 sema2-vla.cpp:19:11: warning: variable length arrays in C++ are a Clang extension [-Wvla-cxx-extension]
+   17 | int initialized(int m)
+      |                     - declared here
+   18 | {
+   19 |     int b[m] = {};
+      |           ^ function parameter 'm' with unknown value cannot be used in a constant expression
 sema2-vla.cpp:19:11: note: function parameter 'm' with unknown value cannot be used in a constant expression
 sema2-vla.cpp:17:21: note: declared here
 sema2-vla.cpp:19:11: error: variable-sized object may not be initialized [ext:clang_vla]
+   19 |     int b[m] = {};
+      |           ^
 sema2-vla.cpp:24:11: warning: variable length arrays in C++ are a Clang extension [-Wvla-cxx-extension]
+   24 |     int g[n];
+      |           ^ read of non-const variable 'n' is not allowed in a constant expression
 sema2-vla.cpp:24:11: note: read of non-const variable 'n' is not allowed in a constant expression
 sema2-vla.cpp:4:5: note: declared here
+    4 | int n = 3;
+      |     ^
+6 warnings and 3 errors generated.

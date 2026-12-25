@@ -1,8 +1,25 @@
 sema2-access-names.cpp:17:15: error: 'T' is a private member of 'A' [class.access]
+   17 | int a1() { A::T x = 1; return x; }
+      |               ^
 sema2-access-names.cpp:8:11: note: implicitly declared private here
+    8 |     using T = int;
+      |           ^
 sema2-access-names.cpp:18:39: error: 'v' is a private member of 'A' [class.access]
+   18 | int a2() { return static_cast<int>(A::v); }
+      |                                       ^
 sema2-access-names.cpp:9:16: note: implicitly declared private here
+    9 |     using enum E;
+      |                ^
 sema2-access-names.cpp:19:39: error: 'N' is a private member of 'A' [class.access]
+   19 | int a3() { return static_cast<int>(A::N::w); }
+      |                                       ^
 sema2-access-names.cpp:10:16: note: implicitly declared private here
+   10 |     enum class N { w };
+      |                ^
 sema2-access-names.cpp:20:22: error: 'u' is a private member of 'A' [class.access]
+   20 | int a4() { return A::u; }
+      |                      ^
 sema2-access-names.cpp:11:12: note: implicitly declared private here
+   11 |     enum { u };
+      |            ^
+4 errors generated.

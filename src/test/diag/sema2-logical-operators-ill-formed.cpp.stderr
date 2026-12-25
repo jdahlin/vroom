@@ -1,6 +1,19 @@
 sema2-logical-operators-ill-formed.cpp:9:17: error: value of type 'void' is not contextually convertible to 'bool' [conv]
+    9 | bool a = s.x && f();
+      |                 ^
 sema2-logical-operators-ill-formed.cpp:9:14: error: invalid operands to binary expression ('int' and 'void') [expr.compound]
+    9 | bool a = s.x && f();
+      |              ^
 sema2-logical-operators-ill-formed.cpp:10:11: error: right operand to ? is void, but left operand is of type 'int' [expr.cond]
+   10 | int b = 1 ? s.x : f();
+      |           ^
 sema2-logical-operators-ill-formed.cpp:16:16: error: incompatible operand types ('Scoped' and 'int') [expr.cond]
+   16 |     auto x = b ? Scoped::a : 1;
+      |                ^
 sema2-logical-operators-ill-formed.cpp:20:16: error: incompatible operand types ('int' and 'Scoped') [expr.cond]
+   20 |     auto y = b ? 1 : Scoped::a;
+      |                ^
 sema2-logical-operators-ill-formed.cpp:24:16: error: incompatible operand types ('Scoped' and 'Other') [expr.cond]
+   24 |     auto z = b ? Scoped::a : Other::b;
+      |                ^
+6 errors generated.

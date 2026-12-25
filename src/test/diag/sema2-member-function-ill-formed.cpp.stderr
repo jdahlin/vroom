@@ -1,4 +1,13 @@
 sema2-member-function-ill-formed.cpp:5:9: error: a member declared twice [class.mem]
+    5 |     int f();          /* [class.mem]/5 */
+      |         ^
 sema2-member-function-ill-formed.cpp:7:10: error: a member declared twice [class.mem]
+    7 |     void x();         /* [class.mem]/5 */
+      |          ^
 sema2-member-function-ill-formed.cpp:10:9: error: a return statement with an operand in a function that returns void [stmt.return]
+   10 |         return 1;     /* [stmt.return]/2 */
+      |         ^
 sema2-member-function-ill-formed.cpp:14:9: error: a return statement without an operand in a function that does not return void [stmt.return]
+   14 |         return;       /* [stmt.return]/2 */
+      |         ^
+4 errors generated.

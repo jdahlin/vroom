@@ -58,7 +58,8 @@ Analysed<Expression> Substitution::overload_set(Expression pattern)
     }
     if (!written)
         return new (context) OverloadSetNode(at, candidates.span(), none_value,
-                                             pattern.overload_address(), false);
+                                             pattern.overload_address(), false,
+                                             pattern.written_qualifier());
     ScratchFrame<TemplateArgument> made(context.scratch);
     auto valid = substituted_written_arguments(*written, made);
     if (!valid)
@@ -70,11 +71,11 @@ Analysed<Expression> Substitution::overload_set(Expression pattern)
     bool dependent = false;
     for (TemplateArgument argument : made)
         dependent = dependent || context.awaits_instantiation(argument);
-    Expression set = new (context)
-        OverloadSetNode(at, candidates.span(),
-                        Specializations(context).written(
-                            context.specialization(*written).of(), made.span()),
-                        pattern.overload_address(), dependent);
+    Expression set = new (context) OverloadSetNode(
+        at, candidates.span(),
+        Specializations(context).written(context.specialization(*written).of(),
+                                         made.span()),
+        pattern.overload_address(), dependent, pattern.written_qualifier());
     if (dependent)
         return set;
     return OverloadedAddress(context).alone(set);
@@ -104,14 +105,18 @@ Analysed<Expression> Substitution::variable_template_id(Expression pattern)
     bool dependent = false;
     for (TemplateArgument argument : made)
         dependent = dependent || context.is_dependent(argument);
-    if (dependent)
-        return new (context) VariableTemplateIdNode(
+    if (dependent || (keep_concepts && of.is_concept())) {
+        Expression kept = new (context) VariableTemplateIdNode(
             at, pattern.type(),
             Specializations(context).written(
                 of, made.span(),
                 static_cast<uint16_t>(id.argument_count() -
                                       id.written_argument_count())),
             pattern.category(), pattern.written_qualifier());
+        if (of.is_concept())
+            return context.copy_written_values(kept, pattern);
+        return kept;
+    }
     if (of.is_concept()) {
         auto satisfied =
             TemplateRules(context).concept_satisfied(of, made.span(), at);
@@ -161,8 +166,11 @@ Analysed<Expression> Substitution::size_of(Expression pattern)
     Location at = pattern.where();
     /* [temp.dep.constexpr]/3: measured again, of the substituted type
        or operand */
-    if (pattern.counts_pack())
+    if (pattern.counts_pack()) {
+        if (keeps_pack_counts)
+            return pattern;
         return pack_count(pattern);
+    }
     /* (an operand of a value-dependent part is analysed again too: what it
        needs, each specialization's default member initializers among them,
        is needed then) */
@@ -432,6 +440,20 @@ Analysed<Expression> Substitution::type_identity(Expression pattern)
     return ExpressionRules(context).typeid_value(at, **identified, none_value);
 }
 
+/* the name of `variable` where `pattern` names what it is made from: const
+   where the pattern's is, a copy in a closure object
+   ([expr.prim.id.unqual]/2) */
+static Expression name_like(Context &context, Location at, Expression pattern,
+                            Variable variable)
+{
+    Type type = VariableName::referred(variable.type());
+    Type declared =
+        VariableName::referred(pattern.named().as_variable()->type());
+    if (pattern.type().is_const() && !declared.is_const())
+        type = context.qualified(type, CvQualifiers{.const_ = true});
+    return new (context) VariableName(at, variable, type);
+}
+
 /* the variable `pattern` names in the instantiation (none: its operands, of
    which it has none, say what it is) */
 Analysed<Optional<Expression>> Substitution::named(Expression pattern)
@@ -448,14 +470,14 @@ Analysed<Optional<Expression>> Substitution::named(Expression pattern)
                     TemplateRules(context).variable_named(*variable, at);
                 !defined)
                 return defined.failure();
-            return Optional<Expression>(new (context)
-                                            VariableName(at, *variable));
+            return Optional<Expression>(
+                name_like(context, at, pattern, *variable));
         }
     /* ([temp.inst]: ... of a generic lambda's body, whose call operator is
        instantiated apart from the body around it) */
     if (auto local = from.as_variable())
         if (auto made = enclosing_instance(*local))
-            return Optional<Expression>(new (context) VariableName(at, *made));
+            return Optional<Expression>(name_like(context, at, pattern, *made));
     /* (one the pattern failed to capture, which its instantiations report
        again as clang's do) */
     if (auto local = from.as_variable();
@@ -516,8 +538,8 @@ Analysed<Optional<Expression>> Substitution::named(Expression pattern)
                     TemplateRules(context).variable_named(*variable, at);
                 !defined)
                 return defined.failure();
-            return Optional<Expression>(new (context)
-                                            VariableName(at, *variable));
+            return Optional<Expression>(
+                name_like(context, at, pattern, *variable));
         }
     return Optional<Expression>();
 }
@@ -845,12 +867,8 @@ SubstitutedByKind Substitution::of_kind(Expression pattern)
         }
         break;
     /* [expr.prim.req]/6: its value, the requirements substituted */
-    case ExpressionKind::Requires: {
-        auto held = requirements(pattern);
-        if (!held)
-            return held.failure();
-        return context.satisfaction_value(at, *held);
-    }
+    case ExpressionKind::Requires:
+        return requires_expression(pattern);
     case ExpressionKind::Requirement:
         VBUG("a requirement substituted apart from its requires-expression");
     case ExpressionKind::LabelAddress:
@@ -954,6 +972,62 @@ SubstitutedByKind Substitution::of_kind(Expression pattern)
     return SubstitutedByKind::from_operands();
 }
 
+/* the place among the parameters of the function `call` calls of the one
+   whose default argument `argument` is (converted to its type, it is where
+   the default argument is written) */
+static Optional<uint32_t> default_argument_place(Expression call,
+                                                 Expression argument)
+{
+    if (call.kind() != ExpressionKind::Call &&
+        call.kind() != ExpressionKind::MemberCall &&
+        call.kind() != ExpressionKind::Construct)
+        return none_value;
+    const Function called = call.called();
+    uint32_t place = 0;
+    for (Parameter parameter : called.parameters()) {
+        if (parameter.default_argument &&
+            parameter.default_argument->where() == argument.where())
+            return place;
+        place++;
+    }
+    return none_value;
+}
+
+/* [dcl.fct.default]/9: the default argument `written` of a call in a template
+   is the one of the function that the instantiation calls: a
+   lambda-expression of it is one closure type, whoever calls (none: `written`
+   is no default argument, or the function is the same) */
+Analysed<Optional<Expression>>
+Substitution::default_argument(Expression call, Expression written)
+{
+    auto place = default_argument_place(call, written);
+    /* (std::source_location::current() is of the place of the call) */
+    if (!place || SourceLocationRules(context).names_place(written))
+        return Optional<Expression>();
+    if (Checked found = member_specialization(call.called()); !found)
+        return found.failure();
+    auto instance = instance_of(call.called());
+    if (!instance || !instance->as_function() ||
+        *instance == Declaration(call.called()))
+        return Optional<Expression>();
+    Function called = *instance->as_function();
+    auto made = ExpressionRules(context).default_argument_of(called, *place,
+                                                             call.where());
+    if (!made)
+        return made.failure();
+    InitializationRules initialization(
+        context, {.kind = InitializedEntity::Kind::Argument,
+                  .written = SyntaxElement(),
+                  .place = call.where()});
+    uint32_t at = 0;
+    for (Parameter parameter : called.parameters())
+        if (at++ == *place)
+            made = initialization.copy_initialize(parameter.type, *made);
+    if (!made)
+        return made.failure();
+    return Optional<Expression>(*made);
+}
+
 Analysed<Expression> Substitution::of_substituted_operands(Expression pattern)
 {
     ScratchFrame<Expression> substituted(context.scratch);
@@ -1007,8 +1081,13 @@ Analysed<Expression> Substitution::of_substituted_operands(Expression pattern)
             changed = true;
             continue;
         }
+        auto by_default = default_argument(pattern, child);
+        if (!by_default)
+            return by_default.failure();
         Analysed<Expression> made = Failed{Failure::Diagnosed};
-        if (places && substituted.empty())
+        if (*by_default)
+            made = **by_default;
+        else if (places && substituted.empty())
             made = place(child);
         else
             made = expression(child);

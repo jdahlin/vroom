@@ -1,1 +1,4 @@
 sema2-template-depth-signature-argument.cpp:5:36: error: recursive template instantiation exceeded maximum depth of 2 [temp.inst]
+    5 | template <typename T> S<T() + T()> operator+(T, T);
+      |                                    ^
+1 error generated.

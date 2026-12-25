@@ -1,6 +1,19 @@
 sema2-options-pedantic-errors.cpp:6:24: warning: implicit conversion from 'int' to 'unsigned char' changes value from 300 to 44 [-Wconstant-conversion]
+    6 | unsigned char narrow = 300;
+      |                        ^
 sema2-options-pedantic-errors.cpp:8:14: error: ISO C++11 does not allow conversion from string literal to 'char *' [-Werror,-Wwritable-strings]
+    8 | char *text = "abc";
+      |              ^
 sema2-options-pedantic-errors.cpp:15:26: warning: implicit conversion from 'int' to 'unsigned char' changes value from 302 to 46 [-Wconstant-conversion]
+   15 |     unsigned char loud = 302;
+      |                          ^
 sema2-options-pedantic-errors.cpp:18:7: error: equality comparison result unused [-Werror,-Wunused-comparison]
+   18 |     a == 2;
+      |       ^
 sema2-options-pedantic-errors.cpp:20:7: warning: equality comparison result unused [-Wunused-comparison]
+   20 |     a == 3;
+      |       ^
 sema2-options-pedantic-errors.cpp:22:11: warning: shift count >= width of type [-Wshift-count-overflow]
+   22 |     a = 1 << 40;
+      |           ^
+4 warnings and 2 errors generated.

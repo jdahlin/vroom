@@ -1,85 +1,262 @@
 sema2-qualified-destructors-and-friends.cpp:15:9: error: use of undeclared identifier 'y' [basic.lookup.unqual]
+   15 | int x = y;
+      |         ^
 sema2-qualified-destructors-and-friends.cpp:27:77: error: no matching constructor for initialization of 'M' [over.match.viable]
+   27 | template<class T> struct M { template<class S> M(S (T::*)() const); }; M<D> x(&D::func);
+      |                                                                             ^
 sema2-qualified-destructors-and-friends.cpp:36:12: error: no matching function for call to 'g' [over.match.viable]
+   36 | void k() { g(&D::func, &d); h(&D::m);
+      |            ^
 sema2-qualified-destructors-and-friends.cpp:36:29: error: no matching function for call to 'h' [over.match.viable]
+   36 | void k() { g(&D::func, &d); h(&D::m);
+      |                             ^
 sema2-qualified-destructors-and-friends.cpp:42:26: error: friend function 'f' is a private member of 'n6::A' [class.friend]
+   41 | class A { void f(); };
+      |                - implicitly declared private here
+   42 | class B { friend void A::f(); };
+      |                          ^
 sema2-qualified-destructors-and-friends.cpp:41:16: note: implicitly declared private here
 sema2-qualified-destructors-and-friends.cpp:47:21: error: friend function 'A' is a private member of 'n7::A' [class.friend]
+   46 | class A { template<class T> void f(); A(); ~A(); };
+      |                                       - implicitly declared private here
+   47 | class B { friend A::A();
+      |                     ^
 sema2-qualified-destructors-and-friends.cpp:46:39: note: implicitly declared private here
 sema2-qualified-destructors-and-friends.cpp:48:11: error: friend function '~A' is a private member of 'n7::A' [class.friend]
+   46 | class A { template<class T> void f(); A(); ~A(); };
+      |                                            - implicitly declared private here
+   47 | class B { friend A::A();
+   48 | friend A::~A();
+      |           ^
 sema2-qualified-destructors-and-friends.cpp:46:44: note: implicitly declared private here
 sema2-qualified-destructors-and-friends.cpp:49:34: error: friend function 'f' is a private member of 'n7::A' [class.friend]
+   46 | class A { template<class T> void f(); A(); ~A(); };
+      |                                  - implicitly declared private here
+  ...
+   49 | template<class T> friend void A::f(); };
+      |                                  ^
 sema2-qualified-destructors-and-friends.cpp:46:34: note: implicitly declared private here
 sema2-qualified-destructors-and-friends.cpp:55:34: error: cannot add a default template argument to the definition of a member of a class template [temp.param]
+   55 | template<class T> template<class U = void> struct S<T>::X {};
+      |                                  ^
 sema2-qualified-destructors-and-friends.cpp:56:34: error: cannot add a default template argument to the definition of a member of a class template [temp.param]
+   56 | template<class T> template<class U = void> void S<T>::h() {}
+      |                                  ^
 sema2-qualified-destructors-and-friends.cpp:71:20: error: template argument for template type parameter must be a type [temp.arg.type]
+   71 | void g(B b) { C::f<3>(b); }
+      |                    ^
 sema2-qualified-destructors-and-friends.cpp:90:40: error: ISO C++ requires the name after '::~' to be found in the same scope as the name before '::~' [-Werror,-Wdtor-name]
+   90 | void g(N::F f) { typedef N::F G; f.G::~E(); f.G::~F(); f.N::F::~E(); f.N::F::~G(); }
+      |                                        ^
 sema2-qualified-destructors-and-friends.cpp:90:51: error: undeclared identifier 'F' in destructor name [class.dtor]
+   90 | void g(N::F f) { typedef N::F G; f.G::~E(); f.G::~F(); f.N::F::~E(); f.N::F::~G(); }
+      |                                                   ^
 sema2-qualified-destructors-and-friends.cpp:90:65: error: ISO C++ requires the name after '::~' to be found in the same scope as the name before '::~' [-Werror,-Wdtor-name]
+   90 | void g(N::F f) { typedef N::F G; f.G::~E(); f.G::~F(); f.N::F::~E(); f.N::F::~G(); }
+      |                                                                 ^
 sema2-qualified-destructors-and-friends.cpp:90:79: error: qualified destructor name only found in lexical scope; omit the qualifier to find this type name by unqualified lookup [-Werror,-Wdtor-name]
+   90 | void g(N::F f) { typedef N::F G; f.G::~E(); f.G::~F(); f.N::F::~E(); f.N::F::~G(); }
+      |                               -                                               ^
+      |                               |
+      |                               type 'n13::N::E<int>' found by destructor name lookup
 sema2-qualified-destructors-and-friends.cpp:90:31: note: type 'n13::N::E<int>' found by destructor name lookup
 sema2-qualified-destructors-and-friends.cpp:96:32: error: exception specification in declaration does not match previous declaration [except.spec]
+   95 | constexpr X(); };
+      |           - previous declaration is here
+   96 | struct Y { friend constexpr X::X() noexcept;
+      |                                ^
 sema2-qualified-destructors-and-friends.cpp:95:11: note: previous declaration is here
 sema2-qualified-destructors-and-friends.cpp:101:12: error: extra qualification on member 'Y' [dcl.meaning]
+  101 | struct Y { Y::Y(); Y::~Y();
+      |            ^
 sema2-qualified-destructors-and-friends.cpp:101:20: error: extra qualification on member '~Y' [dcl.meaning]
+  101 | struct Y { Y::Y(); Y::~Y();
+      |                    ^
 sema2-qualified-destructors-and-friends.cpp:102:6: error: extra qualification on member 'f' [dcl.meaning]
+  102 | void Y::f();
+      |      ^
 sema2-qualified-destructors-and-friends.cpp:103:5: error: extra qualification on member 'x' [dcl.meaning]
+  103 | int Y::x; static int Y::s; Y::operator int(); };
+      |     ^
 sema2-qualified-destructors-and-friends.cpp:103:22: error: extra qualification on member 's' [dcl.meaning]
+  103 | int Y::x; static int Y::s; Y::operator int(); };
+      |                      ^
 sema2-qualified-destructors-and-friends.cpp:103:28: error: a class member cannot have a qualified name [dcl.meaning]
+  103 | int Y::x; static int Y::s; Y::operator int(); };
+      |                            ^
 sema2-qualified-destructors-and-friends.cpp:107:43: error: declaration of 'T' shadows template parameter [temp.local]
+  107 | template<class T> struct S { friend class T; };
+      |                -                          ^
+      |                |
+      |                template parameter is declared here
 sema2-qualified-destructors-and-friends.cpp:107:16: note: template parameter is declared here
 sema2-qualified-destructors-and-friends.cpp:111:36: error: declaration of 'T' shadows template parameter [temp.local]
+  111 | template<class T> struct S { class T; };
+      |                -                   ^
+      |                |
+      |                template parameter is declared here
 sema2-qualified-destructors-and-friends.cpp:111:16: note: template parameter is declared here
 sema2-qualified-destructors-and-friends.cpp:115:37: error: declaration of 'T' shadows template parameter [temp.local]
+  115 | template<class T> struct S { struct T {};
+      |                -                    ^
+      |                |
+      |                template parameter is declared here
 sema2-qualified-destructors-and-friends.cpp:115:16: note: template parameter is declared here
 sema2-qualified-destructors-and-friends.cpp:123:8: error: definition of type 'E' conflicts with typedef of the same name [dcl.typedef]
+  122 | typedef struct D E;
+      |                  - 'E' declared here
+  123 | struct E {};
+      |        ^
 sema2-qualified-destructors-and-friends.cpp:122:18: note: 'E' declared here
 sema2-qualified-destructors-and-friends.cpp:128:8: error: definition of type 'E' conflicts with typedef of the same name [dcl.typedef]
+  127 | typedef int E;
+      |             - 'E' declared here
+  128 | struct E {};
+      |        ^
 sema2-qualified-destructors-and-friends.cpp:127:13: note: 'E' declared here
 sema2-qualified-destructors-and-friends.cpp:129:6: error: definition of type 'E' conflicts with typedef of the same name [dcl.typedef]
+  127 | typedef int E;
+      |             - 'E' declared here
+  128 | struct E {};
+  129 | enum E { a };
+      |      ^
 sema2-qualified-destructors-and-friends.cpp:127:13: note: 'E' declared here
 sema2-qualified-destructors-and-friends.cpp:130:7: error: definition of type 'E' conflicts with typedef of the same name [dcl.typedef]
+  127 | typedef int E;
+      |             - 'E' declared here
+  ...
+  130 | class E;
+      |       ^
 sema2-qualified-destructors-and-friends.cpp:127:13: note: 'E' declared here
 sema2-qualified-destructors-and-friends.cpp:131:7: error: definition of type 'E' conflicts with typedef of the same name [dcl.typedef]
+  127 | typedef int E;
+      |             - 'E' declared here
+  ...
+  131 | union E {};
+      |       ^
 sema2-qualified-destructors-and-friends.cpp:127:13: note: 'E' declared here
 sema2-qualified-destructors-and-friends.cpp:135:24: error: a non-type template parameter cannot have type '_Atomic(float)' [temp.param]
+  135 | template<_Atomic float ci> struct A;
+      |                        ^
 sema2-qualified-destructors-and-friends.cpp:136:22: error: a non-type template parameter cannot have type '_Atomic(int)' [temp.param]
+  136 | template<_Atomic int ci> struct B;
+      |                      ^
 sema2-qualified-destructors-and-friends.cpp:138:10: error: type 'n21::X<_Atomic(float)>' of non-type template parameter is not a structural type [temp.param]
+  138 | template<X<_Atomic float>> struct C;
+      |          ^
 sema2-qualified-destructors-and-friends.cpp:151:91: error: a type invalid with the template's arguments [temp.inst]
+  151 | template<class U> void f(typename N::S<U>::Inner *p) { typedef typename N::S<U>::Inner T; p->N::S<U>::Inner::~T(); }
+      |                                                                                           ^
+  152 | template void f<int>(N::S<int>::Inner *);
+      |               - in instantiation of function template specialization 'n23::f' requested here
 sema2-qualified-destructors-and-friends.cpp:152:15: note: in instantiation of function template specialization 'n23::f' requested here
 sema2-qualified-destructors-and-friends.cpp:157:59: error: use of class template 'n24::E' requires template arguments [temp.names]
+  157 | void g(E<int> e) { e.E<int>::~E(); e.E<int>::~E<int>(); e.E::~E(); e.f(); }
+      |                                                           ^
 sema2-qualified-destructors-and-friends.cpp:164:45: error: ISO C++ requires the name after '::~' to be found in the same scope as the name before '::~' [-Werror,-Wdtor-name]
+  164 | void g(N::E<int> e, N::B b) { e.N::E<int>::~E(); b.N::B::~B(); b.N::B::~C(); b.N::C::~B(); b.N::C::~C(); }
+      |                                             ^
 sema2-qualified-destructors-and-friends.cpp:171:27: error: qualified destructor name only found in lexical scope; omit the qualifier to find this type name by unqualified lookup [-Werror,-Wdtor-name]
+  170 | typedef N::B Z;
+      |              - type 'n26::N::B' found by destructor name lookup
+  171 | void g(N::B b) { b.N::B::~Z(); }
+      |                           ^
 sema2-qualified-destructors-and-friends.cpp:170:14: note: type 'n26::N::B' found by destructor name lookup
 sema2-qualified-destructors-and-friends.cpp:178:24: error: ISO C++ requires the name after '::~' to be found in the same scope as the name before '::~' [-Werror,-Wdtor-name]
+  178 | void g(N::B b) { b.Z::~B(); }
+      |                        ^
 sema2-qualified-destructors-and-friends.cpp:185:24: error: undeclared identifier 'C' in destructor name [class.dtor]
+  185 | void g(N::B b) { b.Z::~C(); }
+      |                        ^
 sema2-qualified-destructors-and-friends.cpp:192:33: error: no member named 'Z' in the global namespace [basic.lookup.qual]
+  192 | void g(N::B b) { b.Z::~Z(); b.::Z::~Z(); }
+      |                                 ^
 sema2-qualified-destructors-and-friends.cpp:200:27: error: qualified destructor name only found in lexical scope; omit the qualifier to find this type name by unqualified lookup [-Werror,-Wdtor-name]
+  198 | typedef N::B Z;
+      |              - type 'n30::N::B' found by destructor name lookup
+  199 | using N::C;
+  200 | void g(N::B b) { b.N::C::~Z(); }
+      |                           ^
 sema2-qualified-destructors-and-friends.cpp:198:14: note: type 'n30::N::B' found by destructor name lookup
 sema2-qualified-destructors-and-friends.cpp:206:17: error: use of undeclared identifier 'B' [basic.lookup.qual]
+  206 | void g(D b) { b.B::~B(); b.N::B::~B(); }
+      |                 ^
 sema2-qualified-destructors-and-friends.cpp:213:21: error: no member named '~O' in 'n32::D' [class.dtor]
+  213 | void g(D b) { b.D::~O(); }
+      |                     ^
 sema2-qualified-destructors-and-friends.cpp:220:15: error: destructor type 'n33::O' in object destruction expression does not match the type 'n33::D' of the object being destroyed [class.dtor]
+  220 | void g(D b) { b.O::~O(); }
+      |               ^
 sema2-qualified-destructors-and-friends.cpp:227:21: error: no member named '~D' in 'n34::B' [class.dtor]
+  227 | void g(B b) { b.B::~D(); }
+      |                     ^
 sema2-qualified-destructors-and-friends.cpp:240:39: error: undeclared identifier 'T' in destructor name [class.dtor]
+  240 | template<class T> void g(T b) { b.B::~T(); }
+      |                                       ^
 sema2-qualified-destructors-and-friends.cpp:254:34: error: qualified destructor name only found in lexical scope; omit the qualifier to find this type name by unqualified lookup [-Werror,-Wdtor-name]
+  253 | typedef N::B Z;
+      |              - type 'n38::N::B' found by destructor name lookup
+  254 | struct D : Z { void f() { N::B::~Z(); } };
+      |                                  ^
 sema2-qualified-destructors-and-friends.cpp:253:14: note: type 'n38::N::B' found by destructor name lookup
 sema2-qualified-destructors-and-friends.cpp:259:34: error: template argument for template type parameter must be a type [temp.arg.type]
+  259 | void k(A a) { using A2 = A; A::f<3>(a); }
+      |                                  ^
 sema2-qualified-destructors-and-friends.cpp:266:30: error: no matching function for call to 'g' [over.match.viable]
+  266 | void k(C::B b) { using C::g; g<3>(b); }
+      |                              ^
 sema2-qualified-destructors-and-friends.cpp:279:17: error: extra qualification on member '~Y' [dcl.meaning]
+  279 | struct Y { Y(); Y::~Y(); };
+      |                 ^
 sema2-qualified-destructors-and-friends.cpp:283:12: error: extra qualification on member '~Y' [dcl.meaning]
+  283 | struct Y { Y::~Y(); };
+      |            ^
 sema2-qualified-destructors-and-friends.cpp:287:12: error: extra qualification on member 'Y' [dcl.meaning]
+  287 | struct Y { Y::Y(); Y::Y(int) {} };
+      |            ^
 sema2-qualified-destructors-and-friends.cpp:287:20: error: extra qualification on member 'Y' [dcl.meaning]
+  287 | struct Y { Y::Y(); Y::Y(int) {} };
+      |                    ^
 sema2-qualified-destructors-and-friends.cpp:291:12: error: extra qualification on member '~Y' [dcl.meaning]
+  291 | struct Y { Y::~Y() {} };
+      |            ^
 sema2-qualified-destructors-and-friends.cpp:295:12: error: a class member cannot have a qualified name [dcl.meaning]
+  295 | struct Y { Y::operator int(); };
+      |            ^
 sema2-qualified-destructors-and-friends.cpp:299:12: error: a class member cannot have a qualified name [dcl.meaning]
+  299 | struct Y { Y::operator int() { return 1; } };
+      |            ^
 sema2-qualified-destructors-and-friends.cpp:304:12: error: non-friend class member 'Z' cannot have a qualified name [dcl.meaning]
+  304 | struct Y { Z::Z(); };
+      |            ^
 sema2-qualified-destructors-and-friends.cpp:310:12: error: non-friend class member 'Z' cannot have a qualified name [dcl.meaning]
+  310 | struct Y { Z::Z(); };
+      |            ^
 sema2-qualified-destructors-and-friends.cpp:315:12: error: non-friend class member '~Z' cannot have a qualified name [dcl.meaning]
+  315 | struct Y { Z::~Z(); };
+      |            ^
 sema2-qualified-destructors-and-friends.cpp:322:17: error: non-friend class member 'f' cannot have a qualified name [dcl.meaning]
+  322 | struct Y { void Z::f(); };
+      |                 ^
 sema2-qualified-destructors-and-friends.cpp:328:16: error: non-friend class member 'x' cannot have a qualified name [dcl.meaning]
+  328 | struct Y { int Z::x; };
+      |                ^
 sema2-qualified-destructors-and-friends.cpp:334:17: error: non-friend class member 'f' cannot have a qualified name [dcl.meaning]
+  334 | struct Y { void Z::f() {} Z::~Z() {} };
+      |                 ^
 sema2-qualified-destructors-and-friends.cpp:334:27: error: non-friend class member '~Z' cannot have a qualified name [dcl.meaning]
+  334 | struct Y { void Z::f() {} Z::~Z() {} };
+      |                           ^
 sema2-qualified-destructors-and-friends.cpp:339:19: error: non-constexpr declaration of '~X' follows constexpr declaration [dcl.constexpr]
+  339 | struct Y { friend X::~X();
+      |                   ^
 sema2-qualified-destructors-and-friends.cpp:341:8: error: non-constexpr declaration of 'X' follows constexpr declaration [dcl.constexpr]
+  341 | friend X::X(); };
+      |        ^
 sema2-qualified-destructors-and-friends.cpp:346:19: error: non-constexpr declaration of '~X' follows constexpr declaration [dcl.constexpr]
+  346 | struct Y { friend X::~X() noexcept(false); };
+      |                   ^
 sema2-qualified-destructors-and-friends.cpp:352:23: error: expected the class name after '~' to name the enclosing class [class.dtor]
+  352 | struct Z { friend X::~Z(); };
+      |                       ^
+67 errors generated.

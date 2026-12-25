@@ -1,4 +1,11 @@
 sema2-constructor-guide-types.cpp:4:33: error: a type invalid with the template's arguments [temp.inst]
+    4 |     template <class> struct I { I(typename A::F) {} };
+      |                                 ^
 sema2-constructor-guide-types.cpp:6:16: error: no viable constructor or deduction guide for deduction of template arguments of 'I' [over.match.viable]
+    6 | S<int, int>::I i;
+      |                ^
 sema2-constructor-guide-types.cpp:9:52: error: call to consteval function 'Noisy' is not a constant expression [expr.const]
+    9 | struct Options { int x; Function function{[noisy = Noisy{x}] {}}; };
+      |                                                    ^     - use of 'this' pointer is only allowed within the evaluation of a call to a 'constexpr' member function
 sema2-constructor-guide-types.cpp:9:58: note: use of 'this' pointer is only allowed within the evaluation of a call to a 'constexpr' member function
+3 errors generated.
