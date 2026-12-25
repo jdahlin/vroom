@@ -66,7 +66,7 @@ void *HeapTableAllocator::allocate_zeroed(size_t bytes) const
 CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
                                       const cc::Options *o)
 {
-    memset(c, 0, sizeof(*c));
+    memset(static_cast<void *>(c), 0, sizeof(*c));
     c->ptr_lo = 1;
     c->p = p;
     c->ext_off = -1; /* (cc_extension_is_enabled: computed at its first use) */

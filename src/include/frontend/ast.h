@@ -191,47 +191,43 @@ struct AstTypeTable {
 
 /*
  * The fields, in this order (the measurement's): the per-node tables first.
- * A macro so that struct cc can hold them both as a named member (c->ast)
- * and as an anonymous one (c->syms) with one layout.
+ * cc::Context, the C front end's state, derives from it.
  */
-#define AST_FIELDS                                                                                \
-    pp::Context *p{}; /* diagnostics */                                                           \
-    const cc::Options *o{};                                                                       \
-    cc::AstTypeTable                                                                              \
-        types{}; /* the types, their parameter lists and the records */                           \
-    cc::Sym *syms{};                                                                              \
-    uint32_t nsym{};                                                                              \
-    cc::Node *nodes{};                                                                            \
-    uint32_t nnode{};                                                                             \
-    uint32_t *lists{};                                                                            \
-    uint32_t nlist{};                                                                             \
-    I128 *ipool{};                                                                                \
-    uint32_t nipool{};                                                                            \
-    double *                                                                                      \
-        fpool{}; /* a 16-byte long double: its double, then its binary128 bits in the next two */ \
-    uint32_t nfpool{};                                                                            \
-    Cstr *strs{};                                                                                 \
-    uint32_t nstr{};                                                                              \
-    cc::HeapIndex                                                                                 \
-        string_index; /* the literals of ast_builder_string_data by content */                    \
-    Label *labels{};                                                                              \
-    uint32_t nlabel{};                                                                            \
-    Attrs *attr{};                                                                                \
-    uint32_t nattr{};                                                                             \
-    AstAsmStatement *asms{};                                                                      \
-    uint32_t nasm{};                                                                              \
-    cc::AstQualifiedType t_size{}, t_ptrdiff{}, t_wchar{}, t_char16{},                            \
-        t_char32{}, t_valist{}; /* the TU's builtin types */                                      \
-    uint32_t ntoplevel{};                                                                         \
-    uint32_t *toplevel{}; /* file-scope syms in declaration order */                              \
-    uint32_t                                                                                      \
-        *tlasm{}; /* file-scope asm("...") statements (AST_NODE_ASM nodes) */                     \
-    uint32_t ntlasm{};                                                                            \
-    cc::UnitSymbol                                                                                \
-        *usyms{}; /* the unit symbol table (0: the unit's are c->syms) */                         \
-    uint32_t nusym{};
-
 struct Ast {
-    AST_FIELDS
+    pp::Context *p{}; /* diagnostics */
+    const cc::Options *o{};
+    cc::AstTypeTable
+        types{}; /* the types, their parameter lists and the records */
+    cc::Sym *syms{};
+    uint32_t nsym{};
+    cc::Node *nodes{};
+    uint32_t nnode{};
+    uint32_t *lists{};
+    uint32_t nlist{};
+    I128 *ipool{};
+    uint32_t nipool{};
+    double *
+        fpool{}; /* a 16-byte long double: its double, then its binary128 bits in the next two */
+    uint32_t nfpool{};
+    Cstr *strs{};
+    uint32_t nstr{};
+    cc::HeapIndex
+        string_index; /* the literals of ast_builder_string_data by content */
+    Label *labels{};
+    uint32_t nlabel{};
+    Attrs *attr{};
+    uint32_t nattr{};
+    AstAsmStatement *asms{};
+    uint32_t nasm{};
+    cc::AstQualifiedType t_size{}, t_ptrdiff{}, t_wchar{}, t_char16{},
+        t_char32{}, t_valist{}; /* the TU's builtin types */
+    uint32_t ntoplevel{};
+    uint32_t *toplevel{}; /* file-scope syms in declaration order */
+    uint32_t
+        *tlasm{}; /* file-scope asm("...") statements (AST_NODE_ASM nodes) */
+    uint32_t ntlasm{};
+    cc::UnitSymbol
+        *usyms{}; /* the unit symbol table (0: the unit's are c->syms) */
+    uint32_t nusym{};
 };
 #endif

@@ -1,10 +1,10 @@
 /* Unit test of common/hash-table.h: each table against a plain array over random operations, growth, clearing (which
  * keeps the memory and starts small again), the generations running out, entries that move themselves, and a table
  * several threads add to. */
-#include <pthread.h>
 #include <string.h>
 #include "check.h"
 #include "common/hash-table.h"
+#include "port/thread.h"
 
 static uint64_t rng = 12345;
 static uint64_t next(void) { rng = rng * 6364136223846793005ull + 1442695040888963407ull; return rng >> 33; }
@@ -223,11 +223,11 @@ static void *publish(void *seen)
 static void atomic_test(void)
 {
 	static uint64_t *seen[4][900];
-	pthread_t thread[4];
+	port::OwnedThread thread[4];
 
 	CHECK(!published(3, 1 << 10, false));
-	for (int i = 0; i < 4; i++) pthread_create(&thread[i], nullptr, publish, seen[i]);
-	for (int i = 0; i < 4; i++) pthread_join(thread[i], nullptr);
+	for (int i = 0; i < 4; i++) thread[i] = port::OwnedThread(publish, seen[i]);
+	for (int i = 0; i < 4; i++) thread[i].join();
 	for (uint64_t v = 0; v < 900; v++)
 		for (int i = 0; i < 4; i++) CHECK(*seen[i][v] == v && seen[i][v] == seen[0][v]);
 	for (uint64_t v = 900; v < 1024; v++) CHECK(published(v, 1 << 10, true));

@@ -37,7 +37,7 @@ void ast_builder_floating_environment(cc::Context *c)
 
 Ast *ast_builder_ast(cc::Context *c)
 {
-    return &c->ast;
+    return c;
 }
 
 /* the unit symbol table, built from the symbols the front end made: the

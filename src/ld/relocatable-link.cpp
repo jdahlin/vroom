@@ -540,7 +540,7 @@ VPRIV int relocatable_link(ld::Context *ctx)
     for (auto *object : ctx->inputs.objects)
         ld::object_unmap(object);
     ld::global_table_free(ctx);
-    memset(&ctx->relocatable.sections, 0, sizeof ctx->relocatable.sections);
+    ctx->relocatable.sections = {};
     if (rc || std::atomic_load(&ctx->diagnostics.error_count)) {
         return 1;
     }

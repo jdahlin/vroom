@@ -122,7 +122,7 @@ static void codegen_context_init(CodegenContext *e, CodegenUnit *unit,
 {
     cc::Context *c = unit->compile_context;
 
-    memset(e, 0, sizeof(*e));
+    memset(static_cast<void *>(e), 0, sizeof(*e));
     e->unit = unit;
     e->compile_context = c;
     e->record_capacity = 1u << 24;

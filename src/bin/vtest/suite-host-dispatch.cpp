@@ -136,7 +136,7 @@ char *compile_source(const Context *c, const char *mode, const char *source,
         add_system_includes(&a);
         a.push_back(text_dup("-x"));
         a.push_back(text_dup("c++"));
-        a.push_back(text_dup("-std=gnu++20"));
+        a.push_back(text_dup("-std=gnu++23"));
         a.push_back(text_dup("-fno-exceptions"));
     }
     a.push_back(text_dup(mode));
@@ -216,7 +216,7 @@ char *judge(void *, const Instance &instance)
         add_system_includes(&a);
         a.push_back(text_dup("-x"));
         a.push_back(text_dup("c++"));
-        a.push_back(text_dup("-std=gnu++20"));
+        a.push_back(text_dup("-std=gnu++23"));
         a.push_back(text_dup("-fno-exceptions"));
         a.push_back(text_dup("-S"));
         a.push_back(crc_source);

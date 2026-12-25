@@ -277,10 +277,9 @@ static void pe_def_file_read(const char *path)
             port::file_close(fd);
         return;
     }
-    char *text = static_cast<char *>(
-        pe_memory.allocate_zeroed(static_cast<size_t>(st.st_size) + 1));
-    ptrdiff_t got =
-        port::file_read_bytes(fd, text, static_cast<size_t>(st.st_size));
+    auto size = static_cast<size_t>(std::max<int64_t>(st.st_size, 0));
+    char *text = static_cast<char *>(pe_memory.allocate_zeroed(size + 1));
+    ptrdiff_t got = port::file_read_bytes(fd, text, size);
     port::file_close(fd);
     got = std::max<ptrdiff_t>(got, 0);
     text[got] = 0;

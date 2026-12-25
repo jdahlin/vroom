@@ -1291,7 +1291,7 @@ CC_PRIVATE void uninitialized_check(cc::Context *c, uint32_t body,
             c->p)) /* (a pragma may turn them on here: each warning asks at its location) */
         return; /* (-Wsometimes-uninitialized alone runs it too) */
     /* (only the head is cleared: the report arrays are written before they are read) */
-    memset(w, 0, offsetof(cc::UninitializedWalk, uloc));
+    memset(static_cast<void *>(w), 0, offsetof(cc::UninitializedWalk, uloc));
     w->c = c, w->fl.c = c;
     w->lab = static_cast<cc::UninitializedState *>(
         nl <= 16 ? small : calloc(nl, sizeof(cc::UninitializedState) + 1)),

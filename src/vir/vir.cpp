@@ -1098,7 +1098,7 @@ bool canon_dominated(vir::Function *f, const uint32_t *replaced,
 
 void unit_init(vir::Unit *u)
 {
-    memset(u, 0, sizeof(*u));
+    memset(static_cast<void *>(u), 0, sizeof(*u));
 }
 
 VPRIV const char *unit_string_copy(vir::Unit *u, const char *s, size_t n)

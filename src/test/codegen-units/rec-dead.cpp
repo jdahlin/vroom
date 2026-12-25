@@ -147,7 +147,7 @@ int test_main()
     assert(x.record_count==1 && gated[0].registers[0]==Rax);
     /* An explicit noreturn convention cannot use the ordinary exit seed. */
     std::array<Record, 2> nonreturn = {imm(R10),imm(Rax)};
-    std::array<Sym, 2> syms={{{.name=0},{.flags=AstSymbolFlagNoreturn}}}; Context c={.syms=syms.data()};
+    std::array<Sym, 2> syms={{{.name=0},{.flags=AstSymbolFlagNoreturn}}}; Context c={}; c.syms=syms.data();
     w.function_symbol=1; e.compile_context=&c; x.records=nonreturn.data(); x.record_count=2;
     x64_dead(&e);
     assert(x.record_count==2 && nonreturn[0].registers[0]==R10);

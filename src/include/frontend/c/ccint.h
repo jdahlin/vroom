@@ -105,16 +105,9 @@ namespace cc
 struct DeclaratorOperation;
 struct RecoveryPoint;
 struct TypeName;
-struct Context {
-    /* the AST code generation reads (frontend/ast.h), first: its per-node tables stay in reach of
-	   a scaled load and of ldp; c->syms and c->ast.syms are
-	   the same field */
-    union {
-        struct Ast ast;
-        struct {
-            AST_FIELDS
-        };
-    };
+/* the AST code generation reads (frontend/ast.h) is its base, so first: the
+   per-node tables stay in reach of a scaled load and of ldp */
+struct Context : Ast {
     struct TypeName *
         tyb; /* tyname/tyname_sugar: 8 buffers in rotation (allocated at the first) */
     unsigned tyk;
@@ -350,9 +343,7 @@ struct Context {
     /* ast-builder.cpp: the location its nodes get (0: none) */
     uint32_t builder_location;
 };
-static_assert(offsetof(struct cc::Context, ast) == 0,
-              "struct ast is struct cc's first member");
-static_assert(sizeof(Ast) < 504, "struct ast stays within ldp's reach");
+static_assert(sizeof(Ast) < 504, "Ast stays within ldp's reach");
 
 enum {
     CcBuiltinNone,
