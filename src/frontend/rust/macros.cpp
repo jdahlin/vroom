@@ -496,7 +496,16 @@ const MacroRules *find_macro(const Unit &unit, const Path &path,
         if (!m->is_block)
             break;
     }
-    return search.in_module(unit.core, name);
+    /* (std has a println! of its own, once its files are read) */
+    std::array<const Module *, 3> libraries = {unit.standard, unit.alloc,
+                                               unit.core};
+    if (path.scope->in_core)
+        libraries = {unit.core, unit.alloc, unit.standard};
+    for (const Module *m : libraries)
+        if (m)
+            if (const MacroRules *found = search.in_module(m, name))
+                return found;
+    return nullptr;
 }
 
 bool may_be_built_in(const Unit &unit, const Path &path)

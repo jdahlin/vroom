@@ -30,7 +30,9 @@
 #
 # rust-src is the source of Rust 1.49's library, of which the Rust front end
 # compiles core's files (doc/PLAN-rust.md): the pinned tarball, checked the
-# same way, as the sysroot work/rust-src/rust-src-$RUST_REL/rust-src.
+# same way, as the sysroot work/rust-src/rust-src-$RUST_REL/rust-src, with the
+# three crates that std uses (at the versions its Cargo.lock names) in vendor/
+# there.
 set -eu
 cd "$(dirname "$0")/../.."
 
@@ -41,6 +43,9 @@ MINGW_SHA256=919380403de87dca3c581c2053230cd298af5e891286628ba0613b7fed370926
 
 RUST_REL=1.49.0
 RUST_SHA256=474a0fd0c1da720eb9fa701c73ced702a7599eb265333a18c1b25feeb9566f8e
+RUST_CRATES='hashbrown 0.9.0 00d63df3d41950fb462ed38308eea019113ad1508da725bbedcd0fa5a85ef5f7
+libc 0.2.79 2448f6066e80e3bfc792e9c98bf705b4b0fc6e8ef5b43e5889aff0eaa9c58743
+cfg-if 0.1.10 4785bdd1c96b2a846b2bd7cc02e86b6b3dbf14e7e53446c4f54c92a361040822'
 
 if [ "$*" = rust-src ]; then
   w=work
@@ -48,20 +53,29 @@ if [ "$*" = rust-src ]; then
     [ -d "$(dirname "$c")/work" ] && w="$(dirname "$c")/work"
   fi
   d="$w/rust-src" n="rust-src-$RUST_REL"
-  if [ -f "$d/$n/rust-src/lib/rustlib/src/rust/library/core/src/lib.rs" ]; then
-    echo "rust-src $RUST_REL: $d/$n/rust-src (present)"
-    exit 0
-  fi
   mkdir -p "$d"
-  t="$d/$n.tar.gz"
-  if ! echo "$RUST_SHA256  $t" | sha256sum -c --status 2>/dev/null; then
-    curl -fsSL --retry 3 -o "$t.part" "https://static.rust-lang.org/dist/$n.tar.gz"
-    echo "$RUST_SHA256  $t.part" | sha256sum -c --status || { echo "rust-src: SHA-256 mismatch" >&2; rm -f "$t.part"; exit 1; }
-    mv "$t.part" "$t"
+  # $1 the archive's name, $2 its URL, $3 its SHA-256
+  fetch_rust() {
+    if [ ! -f "$d/$1" ] || ! echo "$3  $d/$1" | sha256sum -c --status 2>/dev/null; then
+      curl -fsSL --retry 3 -o "$d/$1.part" "$2"
+      echo "$3  $d/$1.part" | sha256sum -c --status || { echo "$1: SHA-256 mismatch" >&2; rm -f "$d/$1.part"; exit 1; }
+      mv "$d/$1.part" "$d/$1"
+    fi
+  }
+  if [ ! -f "$d/$n/rust-src/lib/rustlib/src/rust/library/core/src/lib.rs" ]; then
+    fetch_rust "$n.tar.gz" "https://static.rust-lang.org/dist/$n.tar.gz" "$RUST_SHA256"
+    rm -rf "$d/$n.tmp" && mkdir "$d/$n.tmp"
+    tar -xzf "$d/$n.tar.gz" -C "$d/$n.tmp"
+    mv "$d/$n.tmp/$n" "$d/$n" && rmdir "$d/$n.tmp"
   fi
-  rm -rf "$d/$n.tmp" && mkdir "$d/$n.tmp"
-  tar -xzf "$t" -C "$d/$n.tmp"
-  mv "$d/$n.tmp/$n" "$d/$n" && rmdir "$d/$n.tmp"
+  v="$d/$n/rust-src/lib/rustlib/src/rust/vendor"
+  mkdir -p "$v"
+  echo "$RUST_CRATES" | while read -r crate version sha; do
+    [ -d "$v/$crate" ] && continue
+    fetch_rust "$crate-$version.crate" "https://static.crates.io/crates/$crate/$crate-$version.crate" "$sha"
+    tar -xzf "$d/$crate-$version.crate" -C "$v"
+    mv "$v/$crate-$version" "$v/$crate"
+  done
   echo "rust-src $RUST_REL: $d/$n/rust-src"
   exit 0
 fi

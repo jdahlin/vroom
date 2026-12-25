@@ -1,0 +1,36 @@
+vtest-expect exit=0
+{"a": 3, "b": 2, "c": 1} Some(3)
+a=3 b=2 c=1 
+["a", "c"]
+{1, 2, 3} true
+[2, 3]
+Some(9) [3, 4]
+[0, 1]
+a_b ab
+6 2
+shared 6
+[1]
+[1, 2]
+Err(ParseIntError { kind: InvalidDigit })
+Some([1, 2])
+[2, 4, 6, 8] [1, 3, 5, 7, 9]
+[(2, 'a'), (4, 'b'), (6, 'c'), (8, 'd')]
+[1, 2, 3] [3, 2, 1]
+[[1, 2, 7], [3]] false
+Some(3)
+      ab|cd      |   ef   |"q\"\n"
+[
+    (
+        1,
+        "a",
+    ),
+]
+{"a": 1, "b": 2}
+Some('d') Some((3, 'l')) HÉLLO WÖRL
+é [195, 169] Ok("hi")
+h�
+[1, 1, 1] 3
+boxed
+["one", "two"]
+x/y
+ababab

@@ -1,0 +1,758 @@
+/*
+ * lower-drops.cpp: which values a function owns, and their destructors
+ * (reference.destructors).
+ *
+ * `scheduled` has what the code being made would drop if it left the function
+ * now, the last one first: variables, temporaries, and operands of an
+ * expression that is not finished.  A scope ends by dropping what was
+ * scheduled in it (end_scope); a jump drops the same without forgetting it.
+ *
+ * What moves out of a variable or a temporary, or out of a part of one, is
+ * known before it is scheduled (plan_moves).  Each such place has a flag in
+ * memory, set while the value is there; a place without one is always whole.
+ */
+#include "lower.h"
+
+namespace rust
+{
+
+/* ---- places that own a value ---- */
+
+Owned *find_part(const Owned &whole, Owned::Kind kind, uint32_t variant,
+                 uint32_t index)
+{
+    for (Owned *part = whole.first; part; part = part->next)
+        if (part->kind == kind && part->variant == variant &&
+            part->index == index)
+            return part;
+    return nullptr;
+}
+
+/* the part of whole, which something moves out of */
+Owned *FunctionLowering::make_part(Owned &whole, Owned::Kind kind,
+                                   uint32_t variant, uint32_t index)
+{
+    if (Owned *known = find_part(whole, kind, variant, index))
+        return known;
+    Type *t = whole.type->element;
+    if (kind == Owned::Kind::Content)
+        t = whole.type->arguments[0];
+    else if (!whole.type->is(Type::Kind::Array))
+        t = program.layout_of(whole.type).variants[variant][index].type;
+    auto *part = unit.pool.make<Owned>();
+    *part = {.kind = kind,
+             .type = t,
+             .variant = variant,
+             .index = index,
+             .parent = &whole,
+             .next = whole.first};
+    whole.first = part;
+    return part;
+}
+
+/* the variable's own value; make: it is one of the function made now */
+Owned *FunctionLowering::owned_local(Local *local, bool make)
+{
+    if (local->owned_of == self)
+        return local->owned;
+    if (!make || !program.needs_drop(local->type))
+        return nullptr;
+    local->owned_of = self;
+    local->owned = unit.pool.make<Owned>();
+    local->owned->type = local->type;
+    local->owned->local = local;
+    return local->owned;
+}
+
+bool is_temporary(const Owned &place)
+{
+    const Owned *whole = &place;
+    while (whole->parent)
+        whole = whole->parent;
+    return !whole->local;
+}
+
+/* the place e names, if it is a variable's or a part of one that can be moved
+   out of; make: it is, now.  A temporary's parts are made as they are asked
+   for */
+Owned *FunctionLowering::owned_place(const Expression *e, bool make)
+{
+    if (!e->is_whole())
+        return nullptr;
+    if (e->kind == Expression::Kind::Path && e->local)
+        return owned_local(e->local, make);
+    if (Local *held = held_place(*e, 0))
+        return owned_local(held, make);
+    const bool is_content = e->kind == Expression::Kind::Dereference &&
+                            !e->callee && !e->peeled &&
+                            program.is_box(*e->left->type);
+    if (!CrateLowering::is_place(*e)) {
+        for (size_t i = scheduled.size(); i-- > 0;)
+            if (scheduled[i].value && scheduled[i].value->temporary == e)
+                return scheduled[i].value;
+        return nullptr;
+    }
+    if (!is_content && (e->kind != Expression::Kind::Field || e->peeled))
+        return nullptr;
+    Owned *whole = owned_place(e->left, make);
+    if (!whole)
+        return nullptr;
+    Owned::Kind kind = Owned::Kind::Field;
+    uint32_t index = e->field;
+    if (is_content) {
+        kind = Owned::Kind::Content;
+        index = 0;
+    }
+    if (make || is_temporary(*whole))
+        return make_part(*whole, kind, 0, index);
+    return find_part(*whole, kind, 0, index);
+}
+
+/* the function owns what e names, so that it can move from there */
+bool FunctionLowering::can_move(const Expression &e) const
+{
+    if (!e.is_whole() || !CrateLowering::is_place(e))
+        return true;
+    if (e.kind == Expression::Kind::Path)
+        return e.local != nullptr;
+    if (e.kind == Expression::Kind::Dereference)
+        return !e.callee && !e.peeled && program.is_box(*e.left->type) &&
+               can_move(*e.left);
+    return e.kind == Expression::Kind::Field && !e.peeled && can_move(*e.left);
+}
+
+Value FunctionLowering::address_of(const Owned &place)
+{
+    if (place.local)
+        return local_slot(place.local);
+    if (!place.parent)
+        return place.address;
+    const Owned &whole = *place.parent;
+    const Value at = address_of(whole);
+    if (place.kind == Owned::Kind::Content)
+        return box_pointer(whole.type, at);
+    return b.offset(at, offset_in(whole.type, place.variant, place.index));
+}
+
+int64_t FunctionLowering::offset_in(Type *t, uint32_t variant, uint32_t index)
+{
+    if (t->is(Type::Kind::Array))
+        return static_cast<int64_t>(index * program.layout_of(t->element).size);
+    return static_cast<int64_t>(
+        program.layout_of(t).variants[variant][index].offset);
+}
+
+/* ---- what moves ---- */
+
+/* something moves out of the place.  A type's own destructor needs the whole
+   value (reference.destructors) */
+void FunctionLowering::plan_move(Owned *place, Location at)
+{
+    place->is_moved = true;
+    for (const Owned *whole = place->parent; whole; whole = whole->parent)
+        if (program.has_destructor(whole->type) &&
+            !program.is_box(*whole->type)) {
+            Spelled spelled(types, whole->type);
+            unit.error(at, "E0509",
+                       "cannot move out of type `%s`, which implements the "
+                       "`Drop` trait",
+                       spelled.c_str());
+            return;
+        }
+}
+
+/* p's variables by value move out of the place it is matched against */
+void FunctionLowering::plan_pattern(Owned *place, const Pattern *p)
+{
+    if (!place || p->peeled || !program.needs_drop(place->type))
+        return;
+    if (p->kind == Pattern::Kind::Binding) {
+        if (!p->binds_reference)
+            plan_move(place, p->at);
+        return;
+    }
+    for (const Pattern *alternative : p->alternatives)
+        plan_pattern(place, alternative);
+    if (p->kind == Pattern::Kind::Reference)
+        return;
+    uint32_t variant = 0;
+    if (p->variant)
+        variant = p->variant->index;
+    for (const FieldPattern &f : p->fields) {
+        if (!moves(f.pattern))
+            continue;
+        const uint32_t count = elements_of(*place->type, *p, f);
+        for (uint32_t i = 0; i < count; i++) {
+            Owned *part =
+                make_part(*place, Owned::Kind::Field, variant, f.position + i);
+            if (f.is_rest)
+                plan_move(part, p->at);
+            else
+                plan_pattern(part, f.pattern);
+        }
+    }
+}
+
+void FunctionLowering::plan_value(const Expression &e, Owned *place,
+                                  const Pattern *p)
+{
+    if (!can_move(e) && moves(p))
+        refuse_move(e.at);
+    if (!place || !is_temporary(*place) || b.is_terminated())
+        return;
+    plan_pattern(place, p);
+    set_flags(*place, true);
+}
+
+/* how many fields f stands for: a slice pattern's `rest @ ..` takes several */
+uint32_t FunctionLowering::elements_of(const Type &t, const Pattern &p,
+                                       const FieldPattern &f)
+{
+    if (!f.is_rest)
+        return 1;
+    /* (a flag each) */
+    constexpr uint64_t most = 1024;
+    if (t.length > most) {
+        unit.unsupported(f.at, "moving this many elements out of an array");
+        return 0;
+    }
+    return static_cast<uint32_t>(t.length) - (p.fields.count - 1);
+}
+
+/* whether p has a variable that takes a value with a destructor */
+bool FunctionLowering::moves(const Pattern *p)
+{
+    if (p->kind == Pattern::Kind::Binding && !p->binds_reference &&
+        program.needs_drop(p->local->type))
+        return true;
+    bool found = p->element && moves(p->element);
+    for (const FieldPattern &f : p->fields)
+        found = found || moves(f.pattern);
+    for (const Pattern *alternative : p->alternatives)
+        found = found || moves(alternative);
+    return found;
+}
+
+/* before the function is made: the variables, and parts of them, that
+   something in it moves out of */
+void FunctionLowering::plan_moves(Expression *e, const Block *block)
+{
+    MovedPlaces found;
+    find_moves(program, e, block, found);
+    for (const Expression *moved : found.moved) {
+        if (Owned *place = owned_place(moved, true))
+            plan_move(place, moved->at);
+    }
+    for (const MovedPlaces::Captured &c : found.captured)
+        if (Owned *place = owned_capture(*c.capture, true))
+            plan_move(place, c.at);
+    for (const Expression *base : found.bases)
+        for (uint32_t i = 0; i < base->variant->fields.count; i++) {
+            Type *t = program.layout_of(base->type).variants[0][i].type;
+            if (is_given(*base, i) || !program.needs_drop(t))
+                continue;
+            if (Owned *whole = owned_place(base->left, true))
+                plan_move(make_part(*whole, Owned::Kind::Field, 0, i),
+                          base->left->at);
+        }
+    for (const MovedPlaces::Matched &m : found.matched)
+        if (moves(m.pattern))
+            plan_pattern(owned_place(m.value, true), m.pattern);
+}
+
+/* the field of a struct expression is not its base's */
+bool FunctionLowering::is_given(const Expression &e, uint32_t field)
+{
+    bool found = false;
+    for (const FieldValue &f : e.fields)
+        found = found || f.name == e.variant->fields[field].name;
+    return found;
+}
+
+void FunctionLowering::refuse_move(Location at)
+{
+    if (!b.is_terminated())
+        unit.error(at, "E0507",
+                   "cannot move out of a place that does not own its value");
+}
+
+/* the place's value is gone: the code that is run after this does not drop
+   it.  Null: nothing would (it is in a ManuallyDrop) */
+void FunctionLowering::moved_from(const Owned *place)
+{
+    if (!place || b.is_terminated())
+        return;
+    if (!place->is_moved)
+        VBUG("a value moves that was not planned to");
+    if (place->flag.id)
+        store_scalar(Scalar::Bool, place->flag, b.integer(vir::Type::I32, 0));
+}
+
+/* the place has a value, or, with is_there false, has none yet */
+void FunctionLowering::set_flags(Owned &place, bool is_there)
+{
+    if (place.is_moved) {
+        if (!place.flag.id)
+            place.flag = b.slot(1, 1);
+        store_scalar(Scalar::Bool, place.flag,
+                     b.integer(vir::Type::I32, static_cast<int64_t>(is_there)));
+    }
+    for (Owned *part = place.first; part; part = part->next)
+        set_flags(*part, is_there);
+}
+
+/* what p's variables take is gone from the place, which p matched */
+void FunctionLowering::take(Pattern *p, Type *t, Value address,
+                            const Owned *place)
+{
+    if (b.is_terminated() || !moves(p))
+        return;
+    if (p->peeled || p->kind == Pattern::Kind::Reference) {
+        refuse_move(p->at);
+        return;
+    }
+    if (!place)
+        return;
+    if (p->kind == Pattern::Kind::Binding) {
+        moved_from(place);
+        return;
+    }
+    if (p->kind == Pattern::Kind::Or && p->tried != Pattern::every) {
+        take(p->alternatives[p->tried], t, address, place);
+        return;
+    }
+    if (p->kind == Pattern::Kind::Or) {
+        /* (which one it was is asked again) */
+        Label done = b.label();
+        for (uint32_t i = 0; i < p->alternatives.count; i++) {
+            Label next = b.label();
+            if (i + 1 < p->alternatives.count)
+                match_pattern(p->alternatives[i], t, address, next);
+            take(p->alternatives[i], t, address, place);
+            b.branch(done);
+            b.place(next);
+        }
+        b.trap();
+        b.place(done);
+        return;
+    }
+    uint32_t variant = 0;
+    if (p->variant)
+        variant = p->variant->index;
+    for (const FieldPattern &f : p->fields) {
+        if (!moves(f.pattern))
+            continue;
+        const uint32_t count = elements_of(*t, *p, f);
+        for (uint32_t i = 0; i < count; i++) {
+            const Owned *part =
+                find_part(*place, Owned::Kind::Field, variant, f.position + i);
+            if (f.is_rest)
+                moved_from(part);
+            else if (part)
+                take(f.pattern, part->type,
+                     b.offset(address, offset_in(t, variant, f.position + i)),
+                     part);
+        }
+    }
+}
+
+/* ---- what is scheduled ---- */
+
+/* the t at address is the code's own from here on */
+Owned *FunctionLowering::own(Type *t, Value address)
+{
+    if (!program.needs_drop(t))
+        return nullptr;
+    auto *made = unit.pool.make<Owned>();
+    made->type = t;
+    made->address = address;
+    schedule(made);
+    return made;
+}
+
+/* an operand, until the expression it is of has all of them */
+void FunctionLowering::hold(Type *t, Value v)
+{
+    if (b.is_terminated() || !program.needs_drop(t) || program.unsized_tail(t))
+        return;
+    own(t, spill(t, v));
+    Scheduled &operand = scheduled[scheduled.size() - 1];
+    operand.is_operand = true;
+    /* (one goes before the temporaries around it) */
+    operand.scope = ++scope_count;
+}
+
+/* ... which it has now: those since `first` are its own */
+void FunctionLowering::consume(size_t first)
+{
+    for (size_t i = first; i < scheduled.size(); i++)
+        if (scheduled[i].is_operand)
+            scheduled[i] = {};
+}
+
+void FunctionLowering::own_local(Local *local, bool is_there)
+{
+    Owned *place = owned_local(local, true);
+    if (!place)
+        return;
+    if (!is_there)
+        place->is_moved = true;
+    set_flags(*place, is_there);
+    schedule(place);
+}
+
+/* p's variables, once it has matched */
+void FunctionLowering::own_bindings(const Pattern *p)
+{
+    if (!moves(p))
+        return;
+    if (p->kind == Pattern::Kind::Binding) {
+        own_local(p->local, true);
+        return;
+    }
+    /* (each alternative has the same ones) */
+    if (p->kind == Pattern::Kind::Or)
+        own_bindings(p->alternatives[0]);
+    for (const FieldPattern &f : p->fields)
+        own_bindings(f.pattern);
+}
+
+/* p, which matches every t, is given the one at address */
+void FunctionLowering::bind_owned(Pattern *p, Type *t, Value address)
+{
+    Owned *from = nullptr;
+    if (p->kind != Pattern::Kind::Binding || p->binds_reference)
+        from = own(t, address);
+    if (from) {
+        plan_pattern(from, p);
+        set_flags(*from, true);
+    }
+    match_all(p, t, address);
+    if (from)
+        take(p, t, address, from);
+    own_bindings(p);
+}
+
+bool FunctionLowering::has_scheduled(size_t first) const
+{
+    for (size_t i = first; i < scheduled.size(); i++)
+        if (scheduled[i].value)
+            return true;
+    return false;
+}
+
+/* those from first to last are dropped, the innermost scope's first, and in
+   it the last one.  (The temporaries of a block's tail may be of a scope around
+   the block's) */
+void FunctionLowering::drop_scheduled(size_t first, size_t last)
+{
+    uint32_t dropped = UINT32_MAX;
+    bool is_left = first < last, is_in_order = true;
+    for (size_t i = first + 1; i < last; i++)
+        is_in_order =
+            is_in_order && scheduled[i - 1].scope <= scheduled[i].scope;
+    for (size_t i = last; is_in_order && i-- > first && !b.is_terminated();)
+        if (scheduled[i].value)
+            drop_owned(*scheduled[i].value);
+    is_left = is_left && !is_in_order;
+    while (is_left) {
+        uint32_t innermost = 0;
+        for (size_t i = first; i < last; i++)
+            if (scheduled[i].scope < dropped)
+                innermost = std::max(innermost, scheduled[i].scope);
+        is_left = false;
+        for (size_t i = last; i-- > first && !b.is_terminated();) {
+            is_left = is_left || scheduled[i].scope < innermost;
+            if (scheduled[i].value && scheduled[i].scope == innermost)
+                drop_owned(*scheduled[i].value);
+        }
+        dropped = innermost;
+    }
+}
+
+/* ... and forgotten, but for the temporaries that live as long as the variable
+   of the `let` around them */
+void FunctionLowering::end_scope(size_t first)
+{
+    size_t kept = first;
+    for (size_t i = scheduled.size(); i-- > first;)
+        if (scheduled[i].value && !scheduled[i].is_extended)
+            drop_scheduled(i, i + 1);
+    for (size_t i = first; i < scheduled.size(); i++)
+        if (scheduled[i].value && scheduled[i].is_extended)
+            scheduled[kept++] = scheduled[i];
+    scheduled.resize(kept);
+}
+
+/* a branch's: what is made in it does not outlive it */
+void FunctionLowering::end_branch(size_t first, Location at)
+{
+    end_scope(first);
+    if (scheduled.size() == first)
+        return;
+    unit.unsupported(at, "a branch's temporary with a destructor that lives "
+                         "longer than the branch");
+    scheduled.resize(first);
+}
+
+/* the temporaries in a `let`'s value that live as long as its variables
+   (reference.destructors.scope.lifetime-extension) */
+void FunctionLowering::extend(Expression *e)
+{
+    using Kind = Expression::Kind;
+    switch (e->kind) {
+    case Kind::Borrow: {
+        Expression *base = e->left;
+        while (base->kind == Kind::Field || base->kind == Kind::Index)
+            base = base->left;
+        base->is_extended = true;
+        extend(e->left);
+        return;
+    }
+    case Kind::Call:
+        if (!e->variant)
+            return;
+        [[fallthrough]];
+    case Kind::Tuple:
+    case Kind::Array:
+    case Kind::Struct:
+        for (Expression *item : e->items)
+            extend(item);
+        for (const FieldValue &f : e->fields)
+            extend(f.value);
+        return;
+    case Kind::Cast:
+        extend(e->left);
+        return;
+    case Kind::Block:
+        if (e->block->tail)
+            extend(e->block->tail);
+        return;
+    case Kind::If:
+        extend(e->third);
+        if (e->right)
+            extend(e->right);
+        return;
+    case Kind::Match:
+        for (const Arm &arm : e->arms)
+            extend(arm.body);
+        return;
+    default:
+        return;
+    }
+}
+
+/* p refers to what it is matched against: let ref x = f() */
+bool FunctionLowering::extends(const Pattern *p)
+{
+    bool found = p->kind == Pattern::Kind::Binding && p->by_reference;
+    if (p->element)
+        found = found || extends(p->element);
+    for (const FieldPattern &f : p->fields)
+        found = found || extends(f.pattern);
+    for (const Pattern *alternative : p->alternatives)
+        found = found || extends(alternative);
+    return found;
+}
+
+/* ---- destructors ---- */
+
+void FunctionLowering::drop_owned(const Owned &place)
+{
+    if (b.is_terminated())
+        return;
+    Label gone = b.label();
+    if (place.flag.id)
+        test(load_scalar(Scalar::Bool, place.flag), gone);
+    const Value address = address_of(place);
+    if (place.gone.id)
+        drop_elements(place.type->element, address,
+                      load_scalar(Scalar::U64, place.gone),
+                      size_constant(place.type->length));
+    else if (place.first)
+        drop_parts(place.type, address, &place);
+    else
+        drop_at(place.type, address);
+    b.branch(gone);
+    b.place(gone);
+}
+
+/* the destructor of the t at address runs, and those of its parts.  Of a type
+   without a size, address is where a reference to it is */
+void FunctionLowering::drop_at(Type *t, Value address)
+{
+    if (b.is_terminated() || !program.needs_drop(t))
+        return;
+    if (t->is(Type::Kind::Object)) {
+        Label none = b.label();
+        const Value drop = table_part(Scalar::Ptr, address, 0);
+        test(b.compare(Compare::Ne, drop, b.integer(vir::Type::Ptr, 0), false),
+             none);
+        call_drop(drop, types.unit_type, open_fat(address).address);
+        b.branch(none);
+        b.place(none);
+    } else if (t->is(Type::Kind::Slice)) {
+        const Reached all = open_fat(address);
+        drop_elements(t->element, all.address, size_constant(0), all.length);
+    } else if (t->is(Type::Kind::Array)) {
+        drop_elements(t->element, address, size_constant(0),
+                      size_constant(t->length));
+    } else {
+        call_drop(b.symbol_address(crate.drop_symbol(t)), t, address);
+    }
+}
+
+void FunctionLowering::call_drop(Value function, Type *of, Value address)
+{
+    Type *parameter = types.pointer(of, true);
+    call(function, {.items = &parameter, .count = 1}, types.unit_type, &address,
+         {}, nullptr);
+}
+
+/* the elements from `at` to `end` of those at address */
+void FunctionLowering::drop_elements(Type *element, Value address, Value at,
+                                     Value end)
+{
+    const Value counter = b.slot(8, 8);
+    store_scalar(Scalar::U64, counter, at);
+    Label again = b.label(), done = b.label();
+    b.place(again);
+    at = load_scalar(Scalar::U64, counter);
+    test(b.compare(Compare::Lt, at, end, false), done);
+    store_scalar(Scalar::U64, counter,
+                 combine(Binary::Add, at, size_constant(1)));
+    drop_at(element,
+            b.offset(address,
+                     combine(Binary::Mul, at,
+                             size_constant(program.layout_of(element).size))));
+    b.branch(again);
+    b.place(done);
+}
+
+/* the parts of the t at address, but for those that place says are gone */
+void FunctionLowering::drop_parts(Type *t, Value address, const Owned *place)
+{
+    if (program.is_box(*t)) {
+        drop_box(t, address, place);
+        return;
+    }
+    if (program.is_lang(*t, "manually_drop") ||
+        (t->is(Type::Kind::Adt) && t->adt->is_union))
+        return;
+    if (t->is(Type::Kind::Array)) {
+        /* (one that something was moved out of) */
+        for (uint32_t i = 0; i < t->length; i++)
+            drop_part(t, t->element, address, place, 0, i);
+        return;
+    }
+    const Layout &layout = program.layout_of(t);
+    Value tag;
+    if (t->is(Type::Kind::Adt) && t->adt->is_enum && layout.size &&
+        layout.variants.count > 1)
+        tag = load_tag(t, address);
+    Label end = b.label();
+    for (uint32_t n = 0; n < layout.variants.count; n++) {
+        const List<FieldLayout> &fields = layout.variants[n];
+        bool is_needed = false;
+        for (const FieldLayout &field : fields)
+            is_needed = is_needed || program.needs_drop(field.type);
+        if (!is_needed)
+            continue;
+        Label next = b.label();
+        if (tag.id)
+            test(b.compare(Compare::Eq, tag,
+                           b.integer(tag.type, t->adt->variants[n].value),
+                           false),
+                 next);
+        for (uint32_t i = 0; i < fields.count; i++)
+            drop_part(t, fields[i].type, address, place, n, i);
+        b.branch(end);
+        b.place(next);
+        if (!tag.id)
+            break;
+    }
+    b.branch(end);
+    b.place(end);
+}
+
+void FunctionLowering::drop_part(Type *whole, Type *t, Value address,
+                                 const Owned *place, uint32_t variant,
+                                 uint32_t index)
+{
+    if (!program.needs_drop(t))
+        return;
+    const Owned *part = nullptr;
+    if (place)
+        part = find_part(*place, Owned::Kind::Field, variant, index);
+    if (part) {
+        drop_owned(*part);
+        return;
+    }
+    if (program.unsized_tail(whole))
+        drop_at(t, reference_to(field_of(whole, open_fat(address), index), {}));
+    else
+        drop_at(t, b.offset(address, offset_in(whole, variant, index)));
+}
+
+/* a Box, whose destructor is the compiler's: what it has, then its memory */
+void FunctionLowering::drop_box(Type *t, Value address, const Owned *place)
+{
+    Type *content = t->arguments[0];
+    const Value pointer = box_pointer(t, address);
+    if (place)
+        drop_owned(*place->first);
+    else
+        drop_at(content, pointer);
+    free_box(t, address);
+}
+
+void FunctionLowering::free_box(Type *t, Value address)
+{
+    if (b.is_terminated())
+        return;
+    const List<FieldLayout> &fields = program.layout_of(t).variants[0];
+    OwnedArray<Value> arguments;
+    for (const FieldLayout &field : fields)
+        arguments.append(load(
+            field.type, b.offset(address, static_cast<int64_t>(field.offset))));
+    call_function(types.definition(program.box_free, t->arguments),
+                  arguments.data(), {});
+}
+
+/* the function that drops the `of` its parameter has the address of */
+void FunctionLowering::run_drop(Type *of)
+{
+    Type *parameter = types.pointer(of, true);
+    OwnedArray<Value> received;
+    receive({.parameters = unit.pool.list(&parameter, 1),
+             .result = types.unit_type},
+            received);
+    const Value address = load(parameter, received[0]);
+    if (program.has_destructor(of) && !program.is_box(*of))
+        call_function(program.method_named(*program.drop_trait, "drop", of),
+                      &address, {});
+    drop_parts(of, address, nullptr);
+    if (!b.is_terminated())
+        b.return_void();
+}
+
+/* that function, which is made later: a type may have itself as a part */
+Symbol CrateLowering::drop_symbol(Type *of)
+{
+    if (of->drop_symbol)
+        return of->drop_symbol;
+    of->drop_symbol = private_function(".Ldrop.%u");
+    pending_drops.append(of);
+    return of->drop_symbol;
+}
+
+void CrateLowering::make_drop(Type *of)
+{
+    Type *parameter = program.types.pointer(of, true);
+    lower_body(of, of->drop_symbol, Role::Drop,
+               {.parameters = program.unit.pool.list(&parameter, 1),
+                .result = program.types.unit_type},
+               {});
+}
+
+} // namespace rust

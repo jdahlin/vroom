@@ -11,9 +11,32 @@ namespace rust
 
 /* a definition, kept until its arguments are known: what its bounds say of
    them is used then */
+/* what a closure in t takes or returns is not known yet.  (That is no part of
+   its type: Map<I, {closure}>) */
+bool Checker::has_open_closure(Type *t)
+{
+    t = TypeTable::known(t);
+    if (t->is(Type::Kind::Closure)) {
+        bool is_open = types.resolve(t->closure->result, false)->has_unknown;
+        for (Type *parameter : t->closure->parameters)
+            is_open = is_open || types.resolve(parameter, false)->has_unknown;
+        return is_open;
+    }
+    bool found = t->element && has_open_closure(t->element);
+    for (Type *argument : t->arguments)
+        found = found || has_open_closure(argument);
+    return found;
+}
+
+bool Checker::is_open(Type *definition)
+{
+    return types.resolve(definition, false)->has_unknown ||
+           (!closures.empty() && has_open_closure(definition));
+}
+
 Type *Checker::instance(Type *definition)
 {
-    if (types.resolve(definition, false)->has_unknown)
+    if (is_open(definition))
         open_instances.append(definition);
     return definition;
 }
@@ -111,8 +134,10 @@ void Checker::make_constructor(Expression *e)
     e->left = call;
 }
 
-static SelfMode mode_of(const Function &f)
+static SelfMode mode_of(const Program &program, const Function &f)
 {
+    if (program.is_wrapped(f))
+        return SelfMode::Wrapped;
     const TypeSyntax &t = *f.parameters[0].type;
     if (t.kind != TypeSyntax::Kind::Reference)
         return SelfMode::Value;
@@ -142,7 +167,8 @@ Type *Checker::find_bounded(Type *parameter, const PathSegment &s,
     Function *chosen = nullptr;
     TraitRef from;
     for (Function *f = unit.entry(s.name).first_method; f; f = f->same_name) {
-        if (mode != SelfMode::Any && (!f->has_self || mode_of(*f) != mode))
+        if (mode != SelfMode::Any &&
+            (!f->has_self || mode_of(program, *f) != mode))
             continue;
         if (!f->trait)
             continue;
@@ -168,8 +194,11 @@ Type *Checker::find_own(Type *of, const PathSegment &s, SelfMode mode)
     if (of->is_bounded())
         if (Type *found = find_bounded(of, s, mode))
             return found;
+    Function *chosen = nullptr;
+    List<Type *> chosen_arguments;
     for (Function *f = unit.entry(s.name).first_method; f; f = f->same_name) {
-        if (mode != SelfMode::Any && (!f->has_self || mode_of(*f) != mode))
+        if (mode != SelfMode::Any &&
+            (!f->has_self || mode_of(program, *f) != mode))
             continue;
         List<Type *> arguments;
         if (f->impl && program.match_self(*f->impl, of, arguments)) {
@@ -177,9 +206,14 @@ Type *Checker::find_own(Type *of, const PathSegment &s, SelfMode mode)
                 private_method = f;
                 continue;
             }
-            return instance_of(f, arguments, s);
+            chosen = f;
+            chosen_arguments = arguments;
+            if (!may_have_twin(*f->impl))
+                break;
         }
     }
+    if (chosen)
+        return instance_of(chosen, chosen_arguments, s);
     return nullptr;
 }
 
@@ -192,7 +226,8 @@ Type *Checker::find_of_trait(Type *of, const PathSegment &s, SelfMode mode)
     TraitRef from;
     bool is_ambiguous = false;
     for (Function *f = unit.entry(s.name).first_method; f; f = f->same_name) {
-        if (mode != SelfMode::Any && (!f->has_self || mode_of(*f) != mode))
+        if (mode != SelfMode::Any &&
+            (!f->has_self || mode_of(program, *f) != mode))
             continue;
         /* (f.call(args) is not stable Rust) */
         if (!f->trait || f->trait->marker == Marker::Callable)
@@ -281,6 +316,17 @@ Type *Checker::check_associated(Expression *e, Type *expected)
             of_trait.segments.count = prefix;
             from = program.convert_trait(of_trait, self, environment, true);
         }
+        /* (Any::is::<T>(self) of core, which is of an edition where a trait's
+           name is also the type dyn Any) */
+        bool is_own = environment.module->in_core && trait->generics.empty();
+        for (const Function *f : trait->functions)
+            is_own = is_own && f->name != last.name;
+        for (const Constant *c : trait->constants)
+            is_own = is_own && c->name != last.name;
+        if (is_own)
+            if (Type *found =
+                    find_own(types.object(trait, {}), last, SelfMode::Any))
+                return found;
         return check_trait_item(e, from);
     }
     Type *written = of;
@@ -373,9 +419,41 @@ Type *Checker::check_path(Expression *e, Type *expected)
 
 /* ---- calls ---- */
 
+/* what the parameters are if the call's result is to be an `expected`, which it
+   need not be: Box::new(x) for a Box<dyn A> */
+List<Type *> Checker::expected_parameters(const SignatureTypes &signature,
+                                          Type *expected)
+{
+    if (!expected || TypeTable::known(expected)->is_open())
+        return {};
+    OwnedArray<Type *> found;
+    const size_t mark = types.mark();
+    if (types.unify(signature.result, expected))
+        for (Type *t : signature.parameters)
+            found.append(types.resolve(t, false));
+    types.undo(mark);
+    return unit.pool.list(found);
+}
+
+void Checker::check_argument(Expression *e, Type *parameter, Type *hint)
+{
+    if (!hint || TypeTable::known(hint)->is_open()) {
+        demand(e, parameter);
+    } else if (program.unsized_tail(TypeTable::known(hint))) {
+        check(e, hint);
+        if (!coerce(e, parameter))
+            mismatch(e->at, parameter, e->type);
+    } else {
+        demand(e, hint);
+        if (!types.unify(parameter, hint))
+            mismatch(e->at, parameter, hint);
+    }
+}
+
 /* e's arguments for a function's parameters from the first-th on */
 void Checker::check_arguments(Expression *e, List<Type *> parameters,
-                              uint32_t first, bool is_variadic)
+                              uint32_t first, bool is_variadic,
+                              List<Type *> hints)
 {
     uint32_t wanted = parameters.count - first;
     const char *code = "E0061";
@@ -390,6 +468,9 @@ void Checker::check_arguments(Expression *e, List<Type *> parameters,
     for (uint32_t i = 0; i < e->items.count; i++) {
         if (e->items[i]->kind == Expression::Kind::Closure)
             later.append(i);
+        else if (i < wanted && !hints.empty())
+            check_argument(e->items[i], parameters[first + i],
+                           hints[first + i]);
         else if (i < wanted)
             demand(e->items[i], parameters[first + i]);
         else
@@ -399,7 +480,10 @@ void Checker::check_arguments(Expression *e, List<Type *> parameters,
         return;
     settle();
     for (uint32_t i : later) {
-        if (i < wanted)
+        if (i < wanted && !hints.empty())
+            check_argument(e->items[i], parameters[first + i],
+                           hints[first + i]);
+        else if (i < wanted)
             demand(e->items[i], parameters[first + i]);
         else
             check(e->items[i], nullptr);
@@ -411,7 +495,8 @@ Type *Checker::check_variant_call(Expression *e, Type *expected)
 {
     const Variant &v = *e->left->variant;
     Type *of = e->left->type;
-    if (expected) {
+    /* (a struct that ends in a type without a size is made as another one) */
+    if (expected && !program.unsized_tail(TypeTable::known(expected))) {
         size_t mark = types.mark();
         if (!types.unify(of, expected))
             types.undo(mark);
@@ -428,8 +513,41 @@ Type *Checker::check_variant_call(Expression *e, Type *expected)
     return of;
 }
 
+/* f(a), where f, a t behind `count` references, is of a type with an impl of
+   the Fn traits, or dereferences to one: Box<dyn Fn()>, Rc<dyn Fn()> */
+Type *Checker::call_through(Expression *e, uint32_t count, Type *t)
+{
+    uint32_t peeled = count;
+    while (t->is(Type::Kind::Adt)) {
+        TraitRef callable = program.open_ref(*program.call_trait, t);
+        if (program.satisfies(callable, true) != Match::None) {
+            settle();
+            check_arguments(e,
+                            TypeTable::known(callable.arguments[1])->arguments,
+                            0, false);
+            if (peeled) {
+                adjust(e->left, Adjustment::Read, t);
+                e->left->adjusted_count = peeled;
+            }
+            return program.associated_type(callable, unit.intern("Output"));
+        }
+        if (!dereference(e->left, peeled, t))
+            return nullptr;
+        t = peel(t, peeled);
+    }
+    TraitRef callable = program.open_ref(*program.call_trait, t);
+    const Bound *by = nullptr;
+    if (!t->is_bounded() ||
+        program.match_bounds(callable, true, by) != Match::One)
+        return nullptr;
+    check_arguments(e, TypeTable::known(callable.arguments[1])->arguments, 0,
+                    false);
+    return program.associated_type(callable, unit.intern("Output"));
+}
+
 Type *Checker::check_call(Expression *e, Type *expected)
 {
+    without_implicit(e->left);
     Expression *callee = e->left;
     if (callee->kind == Expression::Kind::Path) {
         expressions.append(callee);
@@ -459,11 +577,14 @@ Type *Checker::check_call(Expression *e, Type *expected)
         if (t->function->is_unsafe)
             require_unsafe(e->at, "call to unsafe function");
         SignatureTypes signature = program.signature_of(t);
-        check_arguments(e, signature.parameters, 0, t->function->is_variadic);
+        check_arguments(e, signature.parameters, 0, t->function->is_variadic,
+                        expected_parameters(signature, expected));
         return signature.result;
     }
     if (t->is(Type::Kind::Function)) {
-        check_arguments(e, t->arguments, 0, false);
+        if (t->convention.is_unsafe)
+            require_unsafe(e->at, "call to unsafe function");
+        check_arguments(e, t->arguments, 0, t->convention.is_variadic);
         return t->element;
     }
     if (t->is(Type::Kind::Closure)) {
@@ -484,6 +605,8 @@ Type *Checker::check_call(Expression *e, Type *expected)
                         0, false);
         return program.associated_type(callable, unit.intern("Output"));
     }
+    if (Type *made = call_through(e, count, t))
+        return made;
     for (Expression *item : e->items)
         check(item, nullptr);
     if (!t->is_open()) {
@@ -497,6 +620,36 @@ Type *Checker::check_call(Expression *e, Type *expected)
 /* the method e calls on a receiver, looked for at each type the receiver
    dereferences to: as it is, borrowed, borrowed as mutable
    (reference.expressions.method.candidate-receivers) */
+/* ... that takes a t as `self: Box<Self>` or the like: Self is a t, or what one
+   dereferences to */
+Type *Checker::find_wrapped(Type *t, const PathSegment &s, bool of_trait)
+{
+    bool is_there = false;
+    for (const Function *f = unit.entry(s.name).first_method; f;
+         f = f->same_name)
+        is_there = is_there || (f->has_self && program.is_wrapped(*f));
+    if (!is_there)
+        return nullptr;
+    Type *self = t;
+    for (uint32_t i = 0; self && i < most_dereferences; i++) {
+        const size_t mark = types.mark();
+        Type *found = nullptr;
+        if (of_trait)
+            found = find_of_trait(self, s, SelfMode::Wrapped);
+        else
+            found = find_own(self, s, SelfMode::Wrapped);
+        if (found && types.unify(program.signature_of(found).parameters[0], t))
+            return found;
+        types.undo(mark);
+        Type *callee = nullptr;
+        if (self->is(Type::Kind::Reference))
+            self = TypeTable::known(self->element);
+        else
+            self = dereferenced(self, false, callee);
+    }
+    return nullptr;
+}
+
 Type *Checker::find_method(Expression *e, Type *receiver)
 {
     const PathSegment &s = *e->method;
@@ -516,6 +669,8 @@ Type *Checker::find_method(Expression *e, Type *receiver)
                 found = find_of_trait(t, s, SelfMode::Value);
             else
                 found = find_own(t, s, SelfMode::Value);
+            if (!found)
+                found = find_wrapped(t, s, of_trait);
             if (found)
                 return found;
             if (!is_reference)
@@ -535,12 +690,20 @@ Type *Checker::find_method(Expression *e, Type *receiver)
         e->borrows_mutable = false;
         if (Type *found = find_associated(t, s, SelfMode::Reference))
             return found;
+        for (bool of_trait : {false, true})
+            if (Type *found =
+                    find_wrapped(types.reference(t, false), s, of_trait))
+                return found;
         if (Type *found =
                 find_of_trait(types.reference(t, false), s, SelfMode::Value))
             return found;
         e->borrows_mutable = true;
         if (Type *found = find_associated(t, s, SelfMode::MutableReference))
             return found;
+        for (bool of_trait : {false, true})
+            if (Type *found =
+                    find_wrapped(types.reference(t, true), s, of_trait))
+                return found;
         if (Type *found =
                 find_of_trait(types.reference(t, true), s, SelfMode::Value))
             return found;
@@ -575,7 +738,7 @@ void Checker::no_method(const Expression *e, const char *type)
                    unit.length_of(e->name), unit.text_of(e->name), type);
 }
 
-Type *Checker::check_method_call(Expression *e)
+Type *Checker::check_method_call(Expression *e, Type *expected)
 {
     without_implicit(e->left);
     Type *written = check(e->left, nullptr);
@@ -583,6 +746,11 @@ Type *Checker::check_method_call(Expression *e)
     e->borrows = e->borrows_mutable = e->unsizes = false;
     uint32_t count = 0;
     Type *of = peel(written, count);
+    /* (a literal's type too, by what else has it) */
+    if (of->is(Type::Kind::Unknown)) {
+        settle();
+        of = peel(written, count = 0);
+    }
     Type *found = nullptr;
     bool is_open = of->is(Type::Kind::Unknown);
     out_of_scope = nullptr;
@@ -612,7 +780,7 @@ Type *Checker::check_method_call(Expression *e)
         require_unsafe(e->at, "call to unsafe method");
     if (!e->borrows && found->arguments.count &&
         TypeTable::known(found->arguments[0])->is(Type::Kind::Object) &&
-        mode_of(*found->function) == SelfMode::Value) {
+        mode_of(program, *found->function) == SelfMode::Value) {
         Spelled spelled(types, found->arguments[0]);
         unit.error(e->at, "E0161",
                    "cannot move a value of type `%s`, whose size is not known",
@@ -633,7 +801,8 @@ Type *Checker::check_method_call(Expression *e)
                        "reference");
     }
     SignatureTypes signature = program.signature_of(found);
-    check_arguments(e, signature.parameters, 1, false);
+    check_arguments(e, signature.parameters, 1, false,
+                    expected_parameters(signature, expected));
     return signature.result;
 }
 

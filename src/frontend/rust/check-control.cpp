@@ -15,11 +15,12 @@ Type *Checker::pointer_to(Type *callable)
     callable = TypeTable::known(callable);
     if (callable->is(Type::Kind::Closure))
         return types.function(callable->closure->parameters,
-                              callable->closure->result);
+                              callable->closure->result, {});
     if (!callable->is(Type::Kind::Definition))
         return nullptr;
     SignatureTypes signature = program.signature_of(callable);
-    return types.function(signature.parameters, signature.result);
+    return types.function(signature.parameters, signature.result,
+                          callable->function->convention());
 }
 
 /* e is one of j's: a value of j's type, or it does not end */
@@ -327,7 +328,6 @@ Type *Checker::check_for(Expression *e)
     return types.unit_type;
 }
 
-/* return, break, continue */
 /* whether a jump's label is the loop's, as find_local() says of variables */
 bool Checker::is_label(const Expression &jump, const Expression &loop) const
 {
@@ -346,6 +346,7 @@ bool Checker::is_label(const Expression &jump, const Expression &loop) const
     return expansion == loop.name_at.expansion;
 }
 
+/* return, break, continue */
 Type *Checker::check_jump(Expression *e)
 {
     if (e->kind == Expression::Kind::Return) {
@@ -376,6 +377,11 @@ Type *Checker::check_jump(Expression *e)
         return types.never;
     }
     e->loop = target->loop;
+    if (!e->name && e->loop->is_labeled_block)
+        unit.error(e->at, "E0695",
+                   "unlabeled `break` or `continue` inside of a labeled block");
+    else if (e->kind == Expression::Kind::Continue && e->loop->is_labeled_block)
+        unit.error(e->at, "E0696", "`continue` pointing to a labeled block");
     if (e->kind == Expression::Kind::Continue)
         return types.never;
     target->loop->broken = true;

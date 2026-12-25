@@ -108,6 +108,11 @@ Bits integer_wrapped(Bits bits, const Type &type);
 
 class CrateLowering;
 
+/* Box<dyn A> and Box<dyn A + Send> are one type here, and may have an impl
+   each.  The first of them is meant, which is the last in the lists: std
+   writes the second in terms of it */
+bool may_have_twin(const Impl &i);
+
 class Program
 {
   public:
@@ -129,6 +134,7 @@ class Program
     Type *associated_type(const TraitRef &from, Name name);
     /* the trait that s, Self or a bounded generic, takes ::name from; none: it
        may be any */
+    void ambiguous_type(const PathSegment &s, Name name);
     TraitRef trait_declaring(const PathSegment &s, Name name,
                              const Environment &in);
     /* the types given to the generics `of` at s, or unknown ones */
@@ -227,6 +233,10 @@ class Program
     Match find_impl(const TraitRef &wanted, bool commits, FoundImpl &out);
     /* a type may have the trait by both impls */
     bool overlaps(Impl &a, Impl &b);
+    bool is_same_header(Impl &a, Impl &b);
+    bool is_part_of(Impl &a, Impl &b);
+    void implied_bounds(Type *self, const Trait &wanted,
+                        OwnedArray<Bound *> &out);
     /* asking whether a type has a trait took more steps than are allowed:
        reported, and what is found from then on is not to be used */
     bool has_overflowed = false;
@@ -311,6 +321,21 @@ class Program
     bool has_destructor(Type *t);
     bool is_lang(const Type &t, const char *name) const;
     bool needs_drop(Type *t);
+    bool is_box(const Type &t) const
+    {
+        return box && t.adt == box;
+    }
+    /* core's Box, and what gives its memory back; null: alloc is not there */
+    Adt *box = nullptr;
+    Function *box_free = nullptr, *box_allocate = nullptr;
+    /* a pointer to a `from`, in a struct that can be made one to a `to` */
+    bool takes_value(const Function &f) const;
+    bool is_wrapped(const Function &f) const;
+    Type *unsized_tail(Type *t);
+    SignatureTypes callable_signature(Type *definition);
+    bool is_coercible(const Type &t) const;
+    Type *box_of(Type *content);
+    const Trait *coerce_trait = nullptr;
     /* whether a shared reference to a t may change it */
     bool has_cell(Type *t);
     bool parts_need_drop(Type *t);
@@ -342,7 +367,6 @@ class Program
     void add_candidate(const Constant &c, const TraitRef &from, Location at,
                        AssociatedConstant &out);
     /* the unsized last field of the struct t, or null */
-    const FieldSyntax *unsized_field(Type *t);
     Type *converted(const TypeSyntax &syntax, const Environment &in);
     Type *converted_object(const TypeSyntax &syntax, const Environment &in);
     void require_dispatched(const Trait &of, Location at);
@@ -377,8 +401,9 @@ class Program
                           bool uses_defaults);
     Layout *laid_out(Type *t);
     bool is_nullable(Type *t, Layout &made);
+    bool find_nonzero(Type *t, Layout &in);
     void place_fields(OwnedArray<FieldLayout> &fields, uint64_t from,
-                      Layout &in);
+                      Layout &in, uint32_t packed);
     Type *stated_type(const Expression &e, const Environment &in);
     Type *stated_by_kind(const Expression &e, const Environment &in);
     class Suspended;

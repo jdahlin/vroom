@@ -1,0 +1,12 @@
+vtest-expect exit=0
+P { x: 0, y: None, type: [] } T(0, false) U Green
+None
+c6d27478339132b5 4bf43d25556ce9c0 d1fba762150c532c
+Dot bd60acb658c79e45
+Circle(3) 788a457079956b8d
+Rect { w: 1, h: 2 } 70b5bb6988cbd1e3
+Named("n", Blue) ed01402437023108
+ef09e0f4895a251d 1d6b299344bab347 bd60acb658c79e45
+Some(10) None 2
+2
+{P { x: -1, y: None, type: [] }: 2, P { x: 0, y: None, type: [] }: 1}

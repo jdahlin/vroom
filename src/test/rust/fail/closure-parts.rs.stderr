@@ -1,0 +1,6 @@
+closure-parts.rs:7:37: error: a closure's pattern that leaves a part with a destructor is not supported yet
+    7 |     let f = move || { let (_a, _) = t; };
+      |                                     ^
+closure-parts.rs:9:31: error: a closure that leaves a part with a destructor in a struct's base is not supported yet
+    9 |     let g = || P { a: D(4), ..p };
+      |                               ^
