@@ -906,8 +906,9 @@ bool CEmitter::thread_access(sema::Declared e, codegen::ThreadAccess *out)
     if (!out->symbol)
         return false;
     const Entity &x = l->analysis.entity_table[e];
-    out->model = l->thread_model(x.defined || x.linkage_of_name ==
-                                                  Entity::Linkage::Internal);
+    out->model =
+        l->thread_model(!defined_elsewhere(e) ||
+                        x.linkage_of_name == Entity::Linkage::Internal);
     return true;
 }
 

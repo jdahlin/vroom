@@ -574,8 +574,13 @@ Analysed<Variable> TemplateRules::instantiate_variable(
     (void)enclose(of, substitution);
     Type type = pattern.type();
     Optional<Expression> converted;
+    /* [abi:closure-types]: those of its initializer are the variable's, not
+       the function's whose use instantiates it */
+    OutsideFunction outside(context);
+    ClosureIndex closures = context.next_closure();
     if (pattern.declared_type().has_placeholder() ||
         pattern.declared_type().as_deduced_class()) {
+        EnteredScope around(context, of.scope());
         auto found = substitution.deduced(pattern);
         if (!found)
             return found.failure();
@@ -618,6 +623,7 @@ Analysed<Variable> TemplateRules::instantiate_variable(
          .thread_ = pattern.thread_storage()});
     published.add(of, written, made);
     context.instantiated_from(made, pattern);
+    context.closures_written_in(closures, made, 0);
     /* (a template defined after this use: [temp.point]/7) */
     if (!made.is_defined()) {
         context.used_instantiations.append(
@@ -661,6 +667,7 @@ Checked TemplateRules::initialize_instance(Variable made, Variable pattern,
             return done;
         return default_initialized(made, at);
     }
+    OutsideFunction outside(context);
     ClosureIndex closures = context.next_closure();
     auto value = substitution.expression(*initializer);
     if (!value)

@@ -1,0 +1,44 @@
+_GLOBAL__sub_I_temp.closure_in_variable_template.cpp local
+_Z6calledIiE weak comdat
+_Z6nestedIiE weak comdat
+_Z6nestedIlE weak comdat
+_Z8variableIiE weak comdat
+_Z8variableIlE weak comdat
+_Z8variableIsE weak comdat
+_ZGV6calledIiE weak
+_ZGVN9TemplatedIiE5valueE weak
+_ZGVN9TemplatedIlE5valueE weak
+_ZL4nextv local
+_ZL5calls local
+_ZL7partialIPcE local
+_ZL7partialIPiE local
+_ZN5Plain6secondE weak comdat
+_ZN5Plain8constantE weak comdat
+_ZN9TemplatedIiE5valueE weak comdat
+_ZN9TemplatedIiE7closureE weak comdat
+_ZN9TemplatedIlE5valueE weak comdat
+_ZN9TemplatedIlE7closureE weak comdat
+_ZNK5Plain6secondMUliE_clEi weak comdat
+_ZNK5Plain8constantMUliE_clEi weak comdat
+_ZNK6calledIiEMUliE_clEi weak comdat
+_ZNK6nestedIiEMUliE_clEi weak comdat
+_ZNK6nestedIlEMUllE_clEl weak comdat
+_ZNK7partialIPcEMUlcE_clEc local
+_ZNK7partialIPiEMUliE_clEi local
+_ZNK8variableIiEMUliE_clEi weak comdat
+_ZNK8variableIlEMUllE_clEl weak comdat
+_ZNK8variableIsEMUlsE_clEs weak comdat
+_ZNK9TemplatedIiE5valueMUliE_clEi weak comdat
+_ZNK9TemplatedIiE7closureMUliE_clEi weak comdat
+_ZNK9TemplatedIlE5valueMUllE_clEl weak comdat
+_ZNK9TemplatedIlE7closureMUllE_clEl weak comdat
+_ZZ4mainENK3$_0clEi local
+_ZZ4mainENK3$_1clEi local
+_ZZ4mainENK3$_2clEv local
+_ZZ4mainENK3$_3clEv local
+_ZZNK6nestedIiEMUliE_clEiENKUlvE_clEv weak comdat
+_ZZNK6nestedIlEMUllE_clElENKUlvE_clEv weak comdat
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+__cxx_global_var_init.2 local
+main global

@@ -98,35 +98,19 @@ by its effect, whoever found it and however sure it is.
   `decltype(void(T::hidden))` with `v = 1`, and `C::hidden` private, `Sees<C>::v` is 1 inside a member or friend of `C` (0 with
   clang and GCC), and 1 from then on everywhere.  The arguments of a partial specialization are substituted with the access of
   the place that asked.  *Validate:* a `cxx/run` program whose value tells.
-- [ ] **R24-109 [R] sema2: a closure in a variable template's initializer is numbered as the unit's own**:
-  `template <class T> inline auto v = [](T x) { return x; };` gives a local `v<int>` and a closure called `$_0`, one object in
-  each unit; clang has the weak `_Z1vIiE` and `_ZNK1vIiEMUliE_clEi`.  The first analysis is right.
 - [ ] **R24-110 [R] Symbols that differ from clang's**, so that they do not link with its objects.  First analysis:
   `std::visit`'s return type has `EOSF_` where clang has `EOSG_` (libstdc++), and `decltype(t.n, A())` is `cl1AE` for
   `cv1A_E`.  `-fsema2`: `requires Sm<decltype(a)>` of a generic lambda is `SmIS1_E` for `SmIDtfp_EE`.  Both: `decltype(vz<T>)` in a signature is
   `DT2vzIS0_EE` for `Dt2vzIS0_EE`.  Reported by a reviewer,
   not reproduced: a member function of a local class in a non-template `auto` function has a tag that clang leaves out.
-- [ ] **R24-111 [R] sema2: a closure in the initializer of a constexpr or a class template's static member is each unit's own**:
-  `struct C { static constexpr auto k = [](int x) { return x + 1; }; };` and `template <class T> struct Q { static inline auto s =
-  [](T x) { return x; }; };` give local members and closures called `$_N`; clang has the weak `_ZN1C1kE`,
-  `_ZNK1C1kMUliE_clEi`, `_ZN1QIiE1sE`.  The first analysis is right.  *Validate:* `cxx/abi/shared_entities` with `-fsema2`.
 - [ ] **R24-125 [R] C++: an ABI tag of a variable is missing from the name of a closure in its initializer**:
   `[[gnu::abi_tag("t3")]] inline int iv = ret([] { return 1; });` names the closure `2ivM...`; clang has `2ivB2t3M...`.
   *Validate:* `cxx/mangle/closure-member-initializer.cpp`.
 - [ ] **R24-112 [R] C++, first analysis: refused or not emitted, clang accepts.**
   `struct S { template <class T> static inline D a; };` without an initializer is never emitted (link error);
   `template int s<int>;` of a variable template declared static is refused; so is a friend defined in its class with a
-  function-try-block.
-- [ ] **R24-113 [R] C++: more names that belong to one unit are shared or global.**  First analysis: a static data member, and a
-  member function defined outside its class, whose type holds a type of an unnamed namespace are global, an inline or
-  virtual one weak (clang: local), so two units can get one unit's function: `struct H { It<NC> f() { ... } };`.  The type
-  information of a pointer to an unnamed enumeration is weak (`typeid(&e)`); `-fsema2` has that for an enumeration local to a
-  function that is not inline.  *Validate:* `cxx/abi/shared_entities`.
-- [ ] **R24-114 [R] C++: `extern template struct W<T>;` does not hold for everything in `W`.**  The first analysis still emits
-  its static inline member, with the initialization.  In both, a use of a nested class's virtual table differs from clang's:
-  clang refers to `W<T>::N::v`, ours does not; a reviewer saw the table left undefined.
-- [ ] **R24-115 [P, reviewer] sema2: "invalid symbol redefinition"** of `_ZZ4mainENK3$_2clEi` in one program of two units at
-  `-O0`; not reduced, perhaps R24-109.
+  function-try-block; and a closure in the initializer of a static data member defined outside its class template, of a
+  static member variable template, or of a member class's constexpr static member (`-fsema2` has all three).
 - [ ] **R24-82 [R] `sdiv` of the minimum by -1 is the minimum in SPEC-vir.md, but x86-64's `idiv` traps.**  No C program shows
   it, since it is undefined there; a pass that trusts the specification would.  Guard it, or make it undefined.
 

@@ -15,6 +15,9 @@ namespace cplusplus::sema2
    defined in the same translation unit") a function, variable or
    specialization whose type or arguments name such a type */
 bool has_local_symbol(Declaration entity);
+
+/* whether `type` is, or is made of, a type of this translation unit alone */
+bool names_local_type(Type type);
 /* [impl.clang]: the N of $_N, of an unnamed class or enumeration or of a
    closure type unique to the translation unit, taken when first asked: its
    number among all the unit's, but that of one in a function, which is its

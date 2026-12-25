@@ -44,6 +44,9 @@ bool LocalNames::local_type(Type type)
                 return true;
         return local_type(function->return_type());
     }
+    if (auto member = type.as_member_pointer())
+        return local_type(member->class_type()) ||
+               local_type(member->member_type());
     if (auto class_ = type.as_class())
         return entity(*class_);
     if (auto enumeration = type.as_enumeration())
@@ -190,6 +193,12 @@ bool has_local_symbol(Declaration entity)
 {
     LocalNames names;
     return names.entity(entity);
+}
+
+bool names_local_type(Type type)
+{
+    LocalNames names;
+    return names.local_type(type);
 }
 
 uint32_t unit_local_number(const Context &context, Declaration entity)

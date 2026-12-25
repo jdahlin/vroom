@@ -15,3 +15,4 @@ friend: 10 20
 static of a friend: 11 21
 closures in an unnamed namespace: 101213 202223
 closure of a shared static member: 2 3
+members: 72 142

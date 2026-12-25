@@ -3202,6 +3202,7 @@ temp.class.spec.match-defaulted-enumerator-argument	compiles
 temp.class.spec.match-partial-declared-after-alias	compiles
 temp.class.spec.mfunc-explicit-member	compiles
 temp.class.spec.qualified-namespace	compiles
+temp.closure-in-variable-template	compiles
 temp.constr.mangled-alias-grows-entities	compiles
 temp.constr.order-abbreviated	compiles
 temp.deduct-abstract-parameter	compiles

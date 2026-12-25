@@ -12161,6 +12161,7 @@ class SemanticAnalysis
     default_argument_closure_context(Optional<sema::Function> function) const;
     bool unit_local(sema::Declared e) const;
     bool unit_local_uncached(sema::Declared e) const;
+    bool member_type_unit_local(const Entity &x) const;
     /* unit_local's answers within one outermost query of it,
        argument_unit_local or type_without_external_linkage (each class is
        asked again for every type its specializations' arguments are made

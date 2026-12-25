@@ -646,6 +646,7 @@ Checked TemplateRules::instantiate_definition(Variable used, Variable pattern)
         return room;
     Deeper deeper(context.instantiation_depth);
     DefinitionApart apart(context);
+    OutsideFunction outside(context);
     Substitution substitution(context, at);
     if (!in || !enclose(*in, substitution))
         return context.not_yet(at, "temp.inst",
@@ -690,9 +691,11 @@ Checked TemplateRules::instantiate_definition(Variable used, Variable pattern)
             context.initialize_variable(used, **made);
         return done;
     }
+    ClosureIndex closures = context.next_closure();
     auto value = substitution.expression(*initializer);
     if (!value)
         return value.failure();
+    context.closures_written_in(closures, used, 0);
     Expression initial = *value;
     /* [dcl.array]/7, [dcl.init.aggr]/9: an array of unknown bound has the
        bound its initializer gives it */
@@ -3083,6 +3086,10 @@ Checked TemplateRules::instantiate_static_member(Substitution &substitution,
     Optional<Type> type;
     AliasAlignment named;
     Optional<Expression> converted_initializer;
+    /* [abi:closure-types]: those of its initializer are the member's, not
+       the function's whose use instantiates the class */
+    OutsideFunction outside(context);
+    ClosureIndex closures = context.next_closure();
     if (pattern.declared_type().has_placeholder()) {
         auto deduced = substitution.deduced(pattern);
         if (!deduced)
@@ -3144,8 +3151,10 @@ Checked TemplateRules::instantiate_static_member(Substitution &substitution,
     Optional<Expression> initializer = pattern.initializer();
     if (!initializer || deferred || pattern.is_initialized_outside())
         return done;
-    return initialize_static_member(substitution, pattern, declared, *type,
-                                    converted_initializer);
+    Checked initialized = initialize_static_member(
+        substitution, pattern, declared, *type, converted_initializer);
+    context.closures_written_in(closures, declared, 0);
+    return initialized;
 }
 
 /* ... `converted_initializer`: where `type` was deduced from it */
