@@ -205,6 +205,7 @@ Reached FunctionLowering::reach(Expression *e)
     if (at.owned) {
         scheduled[scheduled.size() - 1].is_extended = is_extended;
         at.owned->temporary = e;
+        at.owned->at = e->at;
     }
     return at;
 }
@@ -214,9 +215,9 @@ Reached FunctionLowering::reach(Expression *e)
 Symbol FunctionLowering::shared_symbol(Expression *e)
 {
     if (CrateLowering::is_place(*e) || e->adjustment != Adjustment::None ||
-        program.has_cell(e->type))
+        !crate.is_shareable(*e))
         return 0;
-    const Symbol constant = constant_of(*e);
+    const Symbol constant = crate.symbol_named(*e);
     if (constant)
         return constant;
     return crate.promoted(*e, used_type(e));
@@ -299,19 +300,6 @@ Value FunctionLowering::constant_at(Symbol constant, Type *t, Value into)
         into = slot_of(t);
     store(t, into, v);
     return into;
-}
-
-Symbol FunctionLowering::constant_of(const Expression &e)
-{
-    if (e.kind != Expression::Kind::Path || e.adjustment != Adjustment::None ||
-        !e.constant || e.constant->is_static || program.needs_drop(e.type))
-        return 0;
-    if (!e.callee)
-        return crate.constant_symbol(*e.constant);
-    Type *own = program.implementation_of(e.callee);
-    if (!own)
-        return 0;
-    return crate.associated_symbol(own, e.type);
 }
 
 /* T::N: its bits, or what the function of its value returns */
@@ -440,7 +428,7 @@ Value FunctionLowering::evaluate_parts(Expression *e, Value into)
     for (uint32_t i = 0; i < e->items.count; i++) {
         Value at = b.offset(into, offset_in(t, variant, i));
         store(used_type(e->items[i]), at, evaluate(e->items[i], at));
-        hold(used_type(e->items[i]), at);
+        hold(*e, used_type(e->items[i]), at);
     }
     consume(first);
     return load(t, into);
@@ -461,7 +449,7 @@ Value FunctionLowering::evaluate_struct(Expression *e, Value into)
                 continue;
             Value at = b.offset(into, static_cast<int64_t>(fields[i].offset));
             store(used_type(f.value), at, evaluate(f.value, at));
-            hold(used_type(f.value), at);
+            hold(*e, used_type(f.value), at);
         }
     if (!e->left) {
         consume(first);
@@ -505,7 +493,8 @@ Value FunctionLowering::evaluate_repeat(Expression *e, Value into)
     Type *t = e->type, *element = t->element;
     uint64_t size = program.layout_of(t).size;
     Value v = evaluate(e->left);
-    if (!t->length && program.needs_drop(element) && !b.is_terminated())
+    if (!t->length && program.needs_drop(element) && !b.is_terminated() &&
+        !e->left->constant && e->left->kind != Expression::Kind::Constant)
         drop_at(element, spill(element, v));
     if (!size)
         return {};
@@ -574,7 +563,7 @@ Value FunctionLowering::evaluate_assign(Expression *e)
     Value v = evaluate(e->right);
     if (b.is_terminated())
         return {};
-    hold(t, v);
+    hold(*e, t, v);
     const Value address = reach(e->left).address;
     consume(first);
     if (!program.needs_drop(t)) {
@@ -582,10 +571,12 @@ Value FunctionLowering::evaluate_assign(Expression *e)
         return {};
     }
     Owned *place = owned_place(e->left);
-    if (place)
+    if (place) {
         drop_owned(*place);
-    else
+    } else {
+        refuse_drop(t, e->left->at);
         drop_at(t, address);
+    }
     store(t, address, v);
     if (place)
         set_flags(*place, true);
@@ -624,7 +615,7 @@ Value FunctionLowering::evaluate_binary(Expression *e, Value into)
         std::array<Value, 2> arguments;
         const size_t first = scheduled.size();
         arguments[0] = evaluate(e->left);
-        hold(t, arguments[0]);
+        hold(*e, t, arguments[0]);
         arguments[1] = evaluate(e->right);
         consume(first);
         return call_function(e->callee, arguments.data(), into);
@@ -831,6 +822,8 @@ Value FunctionLowering::evaluate_kind(Expression *e, Value into)
         return evaluate_struct(e, into);
     case Expression::Kind::Block:
         return evaluate_block(e->block, into);
+    case Expression::Kind::Constant:
+        return constant_at(crate.evaluated(*e->left, e->type), e->type, into);
     case Expression::Kind::If:
         return evaluate_if(e, into);
     case Expression::Kind::Let: /* (a condition's: condition()) */

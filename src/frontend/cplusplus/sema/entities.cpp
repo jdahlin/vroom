@@ -293,6 +293,7 @@ void SemanticAnalysis::share_from(const SemanticAnalysis &base)
     typeid_objects.clone_from(base.typeid_objects);
     parameter_objects.clone_from(base.parameter_objects);
     pass_object_size_seen = base.pass_object_size_seen;
+    noescape_parameters = base.noescape_parameters;
     friends.clone_from(base.friends);
     using_accesses.clone_from(base.using_accesses);
     using_conversions.clone_from(base.using_conversions);
@@ -410,6 +411,7 @@ void SemanticAnalysis::share_from(const SemanticAnalysis &base)
     virt_pure = base.virt_pure;
     declared_virtuals.clone_from(base.declared_virtuals);
     using_named_members.clone_from(base.using_named_members);
+    inaccessible_objects.clone_from(base.inaccessible_objects);
     lambdas.clone_from(base.lambdas);
     lambda_captures.clone_from(base.lambda_captures);
     declared_view_used = base.declared_view_used;
@@ -545,6 +547,7 @@ void SemanticAnalysis::share_from(const SemanticAnalysis &base)
     deleted_reference_at = base.deleted_reference_at;
     cxx03_ill_formed_defaults.clone_from(base.cxx03_ill_formed_defaults);
     cxx03_ill_formed_copies.clone_from(base.cxx03_ill_formed_copies);
+    temporary_references.clone_from(base.temporary_references);
     cxx03_ill_formed_assignments.clone_from(base.cxx03_ill_formed_assignments);
     undefined_explicit_instantiations.clone_from(
         base.undefined_explicit_instantiations);
@@ -589,6 +592,7 @@ void SemanticAnalysis::share_from(const SemanticAnalysis &base)
         base.explicitly_specialized_enumerations);
     deferred_member_enums.clone_from(base.deferred_member_enums);
     defining_deferred_enum = base.defining_deferred_enum;
+    deferred_static_initializers.clone_from(base.deferred_static_initializers);
     partial_arguments = base.partial_arguments;
     partial_arguments_taken = base.partial_arguments_taken;
     specialized_arguments = base.specialized_arguments;

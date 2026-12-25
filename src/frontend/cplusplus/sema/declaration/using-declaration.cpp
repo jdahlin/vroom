@@ -833,7 +833,9 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
             if (!prior)
                 entity_table.bind_using(scope_of(defining_class), name,
                                         held.value(), declaration_access);
-            if (entity_table[index_of(held)].access != declaration_access)
+            if (entity_table[index_of(held)].access != declaration_access ||
+                access_as_member_of(defining_class.value(), q.entity.to_class(),
+                                    Access::Public, 0) != Access::Public)
                 using_accesses.append({.member = held.value(),
                                        .c = defining_class.value(),
                                        .access = declaration_access});
@@ -1121,12 +1123,19 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         if (kind == Entity::Kind::None)
             return not_supported_because(n, "namespace.udecl",
                                          "a using of a held name");
+        const bool public_base =
+            q.entity.class_scope() &&
+            access_as_member_of(c, q.entity.to_class(), Access::Public, 0) ==
+                Access::Public;
         for (sema::Declared overload : overloads_of(e)) {
             if (!accessible(declared_of(overload), c))
                 return ill_formed_at_token(
                     t, "a using-declaration shall name an accessible member",
                     "namespace.udecl");
-            if (entity_table[overload].access != declaration_access)
+            /* (the member's access through a base that is not public is
+               another than its own) */
+            if (entity_table[overload].access != declaration_access ||
+                !public_base)
                 using_accesses.append(
                     {.member = overload, .c = c, .access = declaration_access});
         }

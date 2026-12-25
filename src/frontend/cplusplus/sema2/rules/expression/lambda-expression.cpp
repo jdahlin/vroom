@@ -436,7 +436,12 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
     Restore<Optional<LambdaBody &>> declarator_of(context.lambda_declarator,
                                                   context.lambda_declarator);
     if (declared) {
+        /* (its noexcept-specifier) */
+        lambda.in_specifiers = !specifiers.parameters;
+        if (lambda.in_specifiers)
+            context.lambda_declarator = lambda;
         auto clause = declarations.lambda_parameters(declared, list);
+        lambda.in_specifiers = false;
         if (!clause)
             return clause.failure();
         list = *clause;

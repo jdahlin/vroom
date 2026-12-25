@@ -78,3 +78,5 @@ undefined-nope1-o-nope2-o|err|nope1.o nope2.o
 undefined-long-o-e-f|err|long.o -e f
 version|ver|--version
 ifunc-with-script|err|-T ../rt/link.ld ifunc-x64.o
+static-shared-object|imgmsg|-static a.o x.o shared.so
+Bstatic-shared-object|imgmsg|a.o x.o -Bstatic shared.so -Bdynamic

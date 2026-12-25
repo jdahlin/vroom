@@ -1,0 +1,31 @@
+vtest-expect exit=0
+-3 -1 -7 tail
+-3 -7 -1 statement
+-3 -7 -1 let
+-3 -1 -7 inner
+-3 -7 -1 arm
+-7 -3 -1 cond
+-7 -3 -1 while
+-7 -3 -1 guard
+-7 -3 -1 right
+-7 -3 -1 right_or
+-7 -3 -1 left
+-7 -3 -1 left_or
+-7 -3 -1 chain
+-7 -3 -1 cond_right
+-3 -1 -7 cond_let
+-3 -1 -7 head
+-3 -7 -1 closure
+-7 -3 -1 closure_bare
+-3 -7 -1 return
+-3 -7 -1 block
+-3 -1 -7 unsafe
+-3 -7 -1 loop
+-3 -1 -7 -0 tuple
+-3 -1 -7 struct field
+-3 -1 -7 0
+-0 -7 -3 -1 -7 -0 -0 -0 array
+-3 -1 -7 method
+-3 -1 -7 paren
+-3 -1 -7 try
+-3 -1 -7 callee closure

@@ -230,15 +230,18 @@ Type *Checker::check_loop(Expression *e, Type *expected, bool demanded)
     Join j;
     OpenLoop open{.loop = e, .outer = loops};
     e->broken = false;
+    const bool was_ended = ended;
+    loops = &open;
     if (e->kind == Expression::Kind::While) {
+        open.is_in_condition = true;
         check_condition(e->left);
+        open.is_in_condition = false;
     } else {
         j.is_demanded = demanded;
         if (demanded)
             j.type = expected;
         open.join = &j;
     }
-    loops = &open;
     bool before = ended;
     Type *body = check_block(e->block, types.unit_type, true);
     if (!TypeTable::known(body)->is(Type::Kind::Never) &&
@@ -247,8 +250,12 @@ Type *Checker::check_loop(Expression *e, Type *expected, bool demanded)
     ended = before;
     loops = open.outer;
     scope.resize(outer);
-    if (e->kind == Expression::Kind::While)
+    if (e->kind == Expression::Kind::While) {
+        /* (while { break 'a } { } goes on behind it) */
+        if (e->broken)
+            ended = was_ended;
         return types.unit_type;
+    }
     if (!e->broken)
         return types.never;
     return joined(j);
@@ -363,6 +370,14 @@ Type *Checker::check_jump(Expression *e)
     OpenLoop *target = loops;
     while (e->name && target && !is_label(*e, *target->loop))
         target = target->outer;
+    if (!e->name && target && target->is_in_condition) {
+        unit.error(e->at, "E0590",
+                   "`break` or `continue` with no label in the condition of a "
+                   "`while` loop");
+        if (e->left)
+            check(e->left, nullptr);
+        return types.never;
+    }
     if (!target) {
         const char *code = "E0268";
         if (closure)

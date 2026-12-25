@@ -700,6 +700,8 @@ void CaptureWalk::value(Expression *e)
         for (const FieldValue &f : e->fields)
             value(f.value);
         return;
+    case Expression::Kind::Constant: /* (it has variables of its own) */
+        return;
     default:
         break;
     }

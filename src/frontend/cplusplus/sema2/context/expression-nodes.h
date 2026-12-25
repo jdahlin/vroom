@@ -1265,12 +1265,13 @@ struct NewNode : ExpressionNode {
 /* [expr.delete]/1: "Its result is of type void" */
 struct DeleteNode : ExpressionNode {
     template <class At>
-    DeleteNode(At at, Expression operand, DeleteForm form,
+    DeleteNode(At at, Expression operand, Type object, DeleteForm form,
                Optional<Function> deallocation)
         : ExpressionNode(at, Type::fundamental(FundamentalType::Void),
                          ValueCategory::Prvalue, ExpressionKind::Delete,
                          {.deallocating = {.operand = operand.index(),
                                            .deallocation = {},
+                                           .object = object.stored(),
                                            .form = form}})
     {
         if (deallocation)

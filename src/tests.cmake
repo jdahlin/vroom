@@ -100,6 +100,11 @@ vcc_add_test(NAME driver-cxx-stdin COMMAND sh -c "${OUT}/v++ -g -x c++ - -o ${OU
 vcc_add_test(NAME driver-cxx-stdin-run COMMAND ${OUT}/cxx-stdin)
 vcc_test_properties(driver-cxx-stdin PROPERTIES LABELS "x86;fast" FIXTURES_SETUP cxx-stdin)
 vcc_test_properties(driver-cxx-stdin-run PROPERTIES LABELS "x86;fast" FIXTURES_REQUIRED cxx-stdin)
+# (-isystem DIR as two arguments: the PCH once kept only the option, and its use found no header)
+vcc_add_test(NAME driver-pch-separate-value COMMAND ${OUT}/v++ -std=c++20 -x c++-header -isystem ${SRC}/test/driver/pch-system ${SRC}/test/driver/pch-separate-value.hh -o ${OUT}/pch-separate-value.pch)
+vcc_add_test(NAME driver-pch-separate-value-use COMMAND ${OUT}/v++ -std=c++20 -include-pch ${OUT}/pch-separate-value.pch -isystem ${SRC}/test/driver/pch-system -fsyntax-only ${SRC}/test/driver/pch-separate-value.cpp)
+vcc_test_properties(driver-pch-separate-value PROPERTIES LABELS "x86;fast" FIXTURES_SETUP pch-separate-value)
+vcc_test_properties(driver-pch-separate-value-use PROPERTIES LABELS "x86;fast" FIXTURES_REQUIRED pch-separate-value)
 # a named pipe keeps its name, so a quoted include is looked for beside it
 vcc_add_test(NAME driver-cxx-fifo COMMAND sh -c
   [=[rm -rf "$2" && mkdir -p "$2" && echo 'int beside;' > "$2/beside.h" && mkfifo "$2/main.cpp" || exit 1
@@ -128,10 +133,10 @@ endforeach()
 # the function does, and one whose `simplify` adds 2 for 1, which it must name
 vcc_add_test(NAME equiv-dump-right COMMAND ${OUT}/virtest --equiv-dump ${SRC}/test/vir-equiv/right.txt)
 vcc_test_properties(equiv-dump-right PROPERTIES LABELS "passes;vir;fast"
-  PASS_REGULAR_EXPRESSION "dead-stores: 1 functions, 1 changed, 1 equal, 0 failed")
+  PASS_REGULAR_EXPRESSION "dead-stores: 1 functions, 1 changed, 1 equal, 0 not compared, 0 failed")
 vcc_add_test(NAME equiv-dump-wrong COMMAND ${OUT}/virtest --equiv-dump ${SRC}/test/vir-equiv/wrong.txt)
 vcc_test_properties(equiv-dump-wrong PROPERTIES LABELS "passes;vir;fast"
-  PASS_REGULAR_EXPRESSION "@f: after simplify: differs.*simplify: 1 functions, 1 changed, 0 equal, 1 failed")
+  PASS_REGULAR_EXPRESSION "@f: after simplify: differs.*simplify: 1 functions, 1 changed, 0 equal, 0 not compared, 1 failed")
 # a dump that ends in the middle of a header is a failure
 vcc_add_test(NAME equiv-dump-cut COMMAND ${OUT}/virtest --equiv-dump ${SRC}/test/vir-equiv/cut.txt)
 vcc_test_properties(equiv-dump-cut PROPERTIES LABELS "passes;vir;fast"
@@ -146,6 +151,12 @@ vcc_test_properties(equiv-dump-lost-width PROPERTIES LABELS "passes;vir;fast"
 vcc_add_test(NAME equiv-dump-unwritten-unused COMMAND ${OUT}/virtest --equiv-dump ${SRC}/test/vir-equiv/unwritten-unused.txt)
 vcc_test_properties(equiv-dump-unwritten-unused PROPERTIES LABELS "passes;vir;fast"
   PASS_REGULAR_EXPRESSION "@f: after pair-loads: differs")
+# the simplifier's rules on small made-up functions (bin/virtest/rule-units.cpp): as many of each shape as it says are
+# rewritten, and do the same afterwards in the interpreter; virprove-rules below proves them
+if(NOT MSVC) # (the command is sh's)
+  vcc_add_test(NAME simplify-rules COMMAND sh -c [=["$1" --rules > /dev/null]=] sh ${OUT}/virtest)
+  vcc_test_properties(simplify-rules PROPERTIES LABELS "passes;vir;fast" TIMEOUT 300)
+endif()
 # vtest --tests itself on a made-up list (src/test/test-list/selftest.list): a pass, an exit status, an output
 # pattern across lines, a skip code, a failed fixture setup and the test that needs it, a timeout, WILL_FAIL and an
 # environment value with a semicolon
@@ -241,6 +252,12 @@ if(vtest_dep)
       vtest_suite(cxx-run-windows-O${level} "x86;vtest;windows" cxx-run -O ${level} --msvc-root "${vcc_msvc_root}" -d ${OUT}/vtest-out/cxx-run-windows-O${level})
       # (one at a time: they share one wineserver, which hung under several)
       vcc_test_properties(cxx-run-windows-O${level} PROPERTIES RESOURCE_LOCK wine)
+    endif()
+    # ... and by the previous C++ analysis, which still compiles the editions before C++20, -g and the
+    # Windows and Apple targets (doc/PLAN-sema2-migration.md): one level, until it is deleted; not -O0,
+    # whose symbol lists are sema2's
+    if(NOT MSVC AND level EQUAL 2)
+      vtest_suite(cxx-run-previous-O${level} "x86;vtest" cxx-run -O ${level} --vflags -fno-sema2 -d ${OUT}/vtest-out/cxx-run-previous-O${level})
     endif()
     if(NOT MSVC AND level EQUAL 0) # (Windows has no mincore; -O0 alone exercises every job region's release path)
       vcc_test_properties(cxx-run-O${level} PROPERTIES ENVIRONMENT "VCC_VMREG_CHECK=1")
@@ -467,5 +484,9 @@ if(VCC_ALIVE2)
   file(GLOB virprove_wrong CONFIGURE_DEPENDS "${SRC}/test/virprove/wrong/*.txt")
   file(GLOB virprove_right CONFIGURE_DEPENDS "${SRC}/test/virprove/right/*.txt")
   vcc_add_test(NAME virprove-wrong COMMAND ${OUT}/virprove --expect --limit 60 --timeout 60000 ${virprove_wrong})
+  vcc_add_test(NAME virprove-rules COMMAND sh -c
+    [=["$1/virtest" --rules > "$2" && "$1/virprove" -j 4 --limit 60 --timeout 50000 --at-most unknown=0 --at-most vacuous=176 --at-most assumed=42 --at-most unsupported=0 "$2"]=]
+    sh ${OUT} ${OUT}/virprove-rules.txt)
+  vcc_test_properties(virprove-rules PROPERTIES TIMEOUT 1800 PROCESSORS 4)
   vcc_add_test(NAME virprove-right COMMAND ${OUT}/virprove --expect --limit 60 --timeout 60000 ${virprove_right})
 endif()

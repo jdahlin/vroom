@@ -24,23 +24,14 @@ bool CEmitter::class_internal(sema::Class k) const
 bool CEmitter::typeinfo_internal(TypeIndex t) const
 {
     const struct Type &r = analysis.type_table[t];
-    switch (r.kind) {
-    case Type::Kind::ClassType:
+    if (r.kind == Type::Kind::ClassType)
         return class_internal(analysis.class_of(r.entity));
-    case Type::Kind::Enumeration: {
-        const Entity &x = analysis.entity_table[r.entity];
-        return x.linkage_of_name == Entity::Linkage::Internal ||
-               x.linkage_of_name == Entity::Linkage::None;
-    }
-    case Type::Kind::Pointer:
-    case Type::Kind::Array:
-        return typeinfo_internal(r.operand.unqualified());
-    case Type::Kind::PointerToMember:
-        return typeinfo_internal(r.operand.unqualified()) ||
-               (r.entity && class_internal(analysis.class_of(r.entity)));
-    default:
-        return false;
-    }
+    /* (a pointer to member's class with its type) */
+    if (r.kind == Type::Kind::PointerToMember && r.entity &&
+        class_internal(analysis.class_of(r.entity)))
+        return true;
+    return analysis.type_without_external_linkage(QualifiedType::make(t, {}),
+                                                  true, true);
 }
 
 /* the run-time library's virtual table of the type_info class

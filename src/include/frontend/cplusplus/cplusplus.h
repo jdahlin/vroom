@@ -162,7 +162,7 @@ struct ImplementationDefinedBehavior {
        mayInsertExtraPadding), which analysis does not lay out */
     bool address_field_padding = false;
     /* -fno-aligned-new: a type's alignment chooses no allocation or
-       deallocation function ([expr.new]/14); sema2 alone reads it */
+       deallocation function ([expr.new]/14) */
     bool aligned_new = true;
     /* [lex.phases]/1.1: trigraphs are part of the phase 1 mapping before C++17 */
     bool trigraphs = false;

@@ -1097,6 +1097,9 @@ struct DeclSpecifierFacts {
     bool declares_type = false;
     /* in: a type-id's type-specifier-seq, not a defining-type-specifier-seq */
     bool type_specifier_seq = false;
+    /* a new-type-id's: [impl.clang] ignored attributes may come before its
+       type's name too (new [[clang::annotate_type("x")]] C) */
+    bool leading_attributes = false;
     /* ... one in which a type definition is still parsed, for analysis to
        refuse (a conversion-type-id's, as clang) */
     bool definitions_parsed = false;
@@ -1611,6 +1614,7 @@ class Parser
     /* an attribute-specifier of attributes the parser passes over
        (declaration/attribute-specifier.cpp) */
     bool at_ignored_attribute_specifier();
+    bool at_ignored_attributes_before_name();
     bool at_ignored_gnu_attribute_specifier();
     bool at_annotation(unsigned ahead);
     bool at_annotation(unsigned ahead, std::string_view name);
@@ -1976,7 +1980,8 @@ class Parser
        ([dcl.ambig.res]/2); with cast, only when a cast-expression can
        follow.  True: the three are added.  False: nothing is, and the
        parse has failed if what the tokens are is a later step's to say. */
-    bool parenthesized_type_id(bool cast);
+    /* sized_operand: of sizeof or alignof */
+    bool parenthesized_type_id(bool cast, bool sized_operand = false);
     bool cast_expression_follows();
 
     /* ---- [expr.prim] to [expr.comma], [expr.const] */

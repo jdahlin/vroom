@@ -59,6 +59,68 @@ Template:
 
 ## Entries
 
+### 2026-12-25 Rust: what the ends of a `for` loop's range leave behind is dropped in the loop
+- **Symptom**: a double free, or a lock that is released after the first iteration, at every
+  level; with no iteration, a destructor that does not run.  Found by review.
+- **Reduced**:
+  ```
+  let s = String::from("abc");
+  for i in 0..s.to_uppercase().len() { println!("{i}"); }     // free(): double free
+  for _ in 0..made(0).0 {}                                    // made(0).1 is not dropped
+  ```
+- **Root cause**: `lower_for_range` opened the loop before it evaluated the two ends, so their
+  temporaries were above the mark from which the end of the body drops what the body made.
+- **Why nothing caught it**: the loops over iterators and arrays evaluate their head first, and
+  had the tests; the ends in the tests of ranges had no destructors.
+- **Fix and test**: the ends are evaluated, then the loop is opened.
+  `rust/run/for-range-temporaries.rs`, `rust/run/core-promotion-cells.rs` (its last part).
+- **Class**: a scope that begins too early.
+- **Structure**: `open_loop` takes its mark when it is called; what is evaluated once comes first.
+
+### 2026-12-25 Rust: a reference to a constant whose value is computed, or could have a cell
+- **Symptom**: a reference that a function returns is to its own frame, at every level.  And
+  `&&K` of a constant with a `Cell` was one cell in memory that cannot be written: `set` crashed.
+  The first was found by review, the second while it was fixed.
+- **Reduced**: with `struct D(u32)`, which has a destructor,
+  ```
+  const A: (Option<D>, u32) = { let x = (None, 5); x };
+  fn a() -> &'static (Option<D>, u32) { &A }                  // also &Self::Z, &O::Z.n
+  fn b() -> &'static (Option<Cell<u32>>, u32) { &(None, 4) }
+  ```
+- **Root cause**: whether a constant has something to drop was read off the expression of its
+  value, and an associated one had none to read; whether it has a cell was still asked of its
+  type, and of what a borrowed operand borrows not at all.
+- **Why nothing caught it**: the tests of the entry below had literals only, and no cells.
+- **Fix and test**: `CrateLowering::data_has` asks the bytes the constant was evaluated to, for
+  both, and `is_shareable` is the one question before a value becomes shared data.
+  `rust/run/promotion-constants.rs`, `rust/run/core-promotion-cells.rs`.
+- **Class**: the one of the entry below, whose fix covered one of the ways there.
+- **Structure**: a question about a constant's value is asked of the value.
+
+### 2026-12-25 Rust: a borrowed value of a constant with a destructor
+- **Symptom**: a destructor does not run, at every level; and a reference that a function
+  returns is to its own frame.  Found by the review of a pull request that had nothing to do
+  with it.
+- **Reduced**: with `struct D(u32)`, which has a destructor,
+  ```
+  const A: W = W { d: D(1), n: 2 };
+  println!("{}", A.n + 1);                       // the copy of A is not dropped
+  fn pair() -> &'static (Option<D>, u32) { &(None, 7) }     // reads 0 for 7
+  ```
+- **Root cause**: whether `&e` is a constant of the program was asked of the type of `e`.
+  In the first program that is `u32`, whatever is dropped behind it; in the second the type
+  could have a destructor and the value has none.
+- **Why nothing caught it**: the tests of promotion had no destructors, being older than
+  those, and the tests of destructors printed variables, not expressions of constants.
+- **Fix and test**: the pull request that adds this entry; `CrateLowering::value_has` asks
+  the value, and `is_promotable` asks it of every part that is borrowed or taken apart.
+  `rust/run/promotion-destructors.rs`; without the fix twelve lines of it are missing and one
+  is wrong.
+- **Class**: the one of the closures below: a rule that was right until a later step, here
+  destructors, made it false.
+- **Structure**: a value that needs no memory of its own is decided in one place, for its
+  parts too.
+
 ### 2026-12-24 Rust: a closure has more of a variable than it uses
 - **Symptom**: a string printed as nothing, read after it was freed, at every level; found
   by writing a program for each known gap of the front end.
@@ -324,9 +386,10 @@ Template:
 - **Fix and test**: the commit that adds this entry; in `src/test/cxx/run`,
   `class.local-in-class-functions.cpp` and `basic.link-visible-local-type.cpp` do not compile without
   it, and `temp.static-member-template-guard.cpp` has other symbols; `src/test/cxx/abi/shared_entities`,
-  two units, prints other lines or does not link.  What remains: a closure in a static data member's initializer
-  (TODO.md, R24-111), and in a variable template's under `-fsema2` (R24-109); members and type
-  information of a unit's own types (R24-113).
+  two units, prints other lines or does not link.  Afterwards: members and type information of a unit's
+  own types, `extern template`'s inline static members (`abi/extern_template`), and under `-fsema2` a
+  closure in a variable template's or static member's initializer, which was numbered in the function
+  that used it (`temp.closure-in-variable-template.cpp`: two closures got one name).
 - **Class**: new: the linkage of a name.
 - **Structure**: one function that answers linkage as clang does (internal, unique to the unit, visible
   without linkage, external), asked by the declaration, the emitter and the mangler.  A specialization's is
@@ -766,6 +829,37 @@ Template:
 - **Fix and test**: `rust/run/semantics.rs`, `panic-format.rs` and `panic-inclusive.rs` fail without the fixes.
 - **Class**: new: three rules of the language that were not known.
 - **Structure**: none known.
+### 2026-12-24 A class with a `<1 x double>` is passed in registers (sema2)
+- **Symptom**: none in a project; found while moving a test of what sema2 refuses.  x86-64
+  Linux, `-fsema2`, every level: the callee read the arguments after the class from the wrong
+  registers when clang or GCC compiled the other side.
+- **Reduced**: `typedef double D __attribute__((vector_size(8))); struct S { D d; long n; };
+  int h(S, int k) { return k; }` read `k` from `esi`; clang passes `S` in memory, `k` in `edi`.
+- **Root cause**: the shared rules refused such a field by its lane's type, but both front ends
+  describe every vector as lanes of 64-bit integers.  The first front end had a check of its own
+  before that; sema2 had none, so the rules' refusal could not be reached.
+- **Why nothing caught it**: the ABI tests are built with the default analysis, and no class in
+  them had this vector.
+- **Fix and test**: the commit that adds this entry; the field is of class MEMORY in both front
+  ends.  `cxx/abi/vector_unions` has the classes (refused before by the default analysis).
+- **Class**: B.
+- **Structure**: one description of a class's fields for the calling convention, made by the
+  shared part from what a front end says of each type.
+
+### 2026-12-24 A member's `vector_size` after its name is dropped
+- **Symptom**: SIMDe in WebKit did not compile where such a member was subscripted; where it was
+  not, the class had the scalar's size and layout.  Every target and level.
+- **Reduced**: `struct S { int v __attribute__((vector_size(16))); };` had `sizeof(S) == 4`.  The
+  same with `mode`.
+- **Root cause**: the attributes that give a declarator its type were applied to variables,
+  parameters and typedefs, each by its own code; the code for non-static data members read past
+  them.
+- **Why nothing caught it**: the tests put the attribute in a typedef, as the intrinsics' headers
+  do, and an attribute that a declaration ignores is not reported.
+- **Fix and test**: the commit "vector_size and mode of a member's declarator give it its type";
+  `cxx/run/member-vector-size.cpp` fails without it.
+- **Class**: B.
+- **Structure**: an attribute that changes a type is an error where it is not applied.
 
 ### 2026-12-24 A store behind a load is not seen in a loop
 - **Symptom**: none in a project; found by a review of the pass, before it reached main.

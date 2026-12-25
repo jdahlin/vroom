@@ -684,6 +684,11 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
         ScopedValue<Optional<sema::Scope>> access(access_class, head_access);
         VTRY_SET(
             r, template_head_parameters(n, parameters, true, true, true, true));
+        if (inner == definition) {
+            OwnedArray<SyntaxRef> invented;
+            abbreviated_parameters(definition, invented);
+            parameters.resize(parameters.size() - invented.size());
+        }
     }
     /* [temp.static]/1: a static data member's definition is a
        simple-declaration */
@@ -1574,10 +1579,13 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
             else if (function_name)
                 mf = home.value().scope().bound(
                     tokens.identifier(function_name));
+            /* ([temp.explicit]/11: nor is one whose constraints are not
+               satisfied instantiated with its class) */
             if (mf && entity_table[mf].kind == Entity::Kind::Function &&
                 !entity_table[mf].details().next_overload &&
-                entity_table[mf].details().explicitly_instantiated ==
-                    EntityDetails::InstantiationKind::Specialization)
+                (entity_table[mf].details().explicitly_instantiated ==
+                     EntityDetails::InstantiationKind::Specialization ||
+                 constraint_unsatisfied_now(function_of(mf.value()))))
                 return AnalysisResult::WellFormed;
         }
     }
@@ -2313,10 +2321,7 @@ AnalysisResult SemanticAnalysis::define_member_class_template_of(
         !same_constraints(d.declaration, inner))
         return member_definition_unsupported(declaration, recorded,
                                              refusals_before);
-    for (auto &parameter :
-         template_parameter_entities.run(first, d.parameter_count))
-        if (entity_table[parameter].kind != Entity::Kind::TemplateEntity)
-            entity_table[parameter].template_record = declared;
+    set_template_of_parameters(declared, first, d.parameter_count);
     FunctionTemplate &record = function_templates[declared];
     record.declaration = inner;
     record.definition = only;
@@ -2583,6 +2588,8 @@ AnalysisResult SemanticAnalysis::define_member_template_of(
         if (renamed) {
             record.declarator_first_parameter = f.first_parameter + 1;
             record.first_parameter = first;
+            set_template_of_parameters(entity_table[f.entity].template_record,
+                                       first, f.parameter_count);
             entity_table[f.entity].type = type;
             /* [temp.local]/1: specializations named before the definition
                (a call in a member function's body, analysed when the class

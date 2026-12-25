@@ -735,6 +735,7 @@ void FunctionLowering::receive(const SignatureTypes &signature,
 void FunctionLowering::run(const SignatureTypes &signature)
 {
     const Function &f = *instance->function;
+    is_in_constant = f.is_constant && !f.module->in_core;
     OwnedArray<Value> received;
     receive(signature, received);
     plan_moves(nullptr, f.body);
@@ -747,8 +748,10 @@ void FunctionLowering::run(const SignatureTypes &signature)
         return_value(v);
 }
 
-void FunctionLowering::run_constant(Expression *e, Type *called, Type *t)
+void FunctionLowering::run_constant(Expression *e, Type *called, Type *t,
+                                    bool may_fail)
 {
+    is_in_constant = !may_fail;
     Value into = b.from_piece(b.parameter(0, Scalar::Ptr), Scalar::Ptr);
     Value v;
     if (e) {
@@ -763,6 +766,7 @@ void FunctionLowering::run_constant(Expression *e, Type *called, Type *t)
     if (b.is_terminated())
         return;
     store(t, into, v);
+    end_scope(0);
     b.return_void();
 }
 

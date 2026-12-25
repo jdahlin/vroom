@@ -306,6 +306,7 @@ AnalysisResult SemanticAnalysis::tuple_size_of(SyntaxRef n, QualifiedType type,
         return AnalysisResult::WellFormed;
     }
     found = true;
+    VTRY(defined, define_static_member(v.value()));
     const Entity &x = entity_table[v];
     if (x.kind != Entity::Kind::Variable || x.nonstatic_member ||
         !is_integral(x.type) || x.usable != Constness::Constant)

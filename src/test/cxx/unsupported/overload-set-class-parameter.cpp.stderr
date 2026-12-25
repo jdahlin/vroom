@@ -1,5 +1,0 @@
-overload-set-class-parameter.cpp:6:1: error: the rules of [over.over] are not implemented yet: an overloaded function named without a call or a chosen target
-    6 | int main() { return take(g); }
-      | ^ refused by vcc's frontend/cplusplus/sema/expression/id-expression.cpp:N (named_entity)
-overload-set-class-parameter.cpp:6:1: note: refused by vcc's frontend/cplusplus/sema/expression/id-expression.cpp:N (named_entity)
-1 error generated.

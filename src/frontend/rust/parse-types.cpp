@@ -523,8 +523,13 @@ void Parser::field_patterns(Pattern *p, TokenKind end)
     const bool was_in_slice = in_slice_pattern;
     in_slice_pattern = end == TokenKind::RightBracket;
     while (!at(end) && !at(TokenKind::End)) {
+        const uint32_t from = position;
+        const bool is_left_out = named && attributes().is_left_out;
         FieldPattern f;
         f.at = current.at;
+        /* (`..` is no field) */
+        if (position != from && at(TokenKind::DotDot))
+            fail("an identifier");
         f.position = fields.size();
         if (at(TokenKind::DotDot) && p->has_rest)
             fail(token_spelling(end));
@@ -555,7 +560,8 @@ void Parser::field_patterns(Pattern *p, TokenKind end)
         if (f.is_rest && p->has_rest)
             fail(token_spelling(end));
         p->has_rest = p->has_rest || f.is_rest;
-        fields.append(f);
+        if (!is_left_out)
+            fields.append(f);
         if (f.is_rest)
             before_rest = fields.size();
         if (!take(TokenKind::Comma))

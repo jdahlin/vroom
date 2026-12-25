@@ -120,18 +120,15 @@ SemanticAnalysis::deduction_guide_candidate(TemplateDeclaration t,
         return r;
     if (index != function_templates.size()) {
         index = function_templates.size();
-        for (auto &parameter :
-             template_parameter_entities.run(first, parameters.size())) {
-            Optional<sema::Declared> e = parameter;
-            if (entity_table[e].kind != Entity::Kind::TemplateEntity)
-                entity_table[e].template_record = TemplateRef::at(index);
-        }
+        set_template_of_parameters(TemplateRef::at(index), first,
+                                   parameters.size());
     }
     FunctionTemplate record =
         new_template(tokens.identifier(guide_parts_of(n).name), outer, t, index,
                      first, parameters.size());
     record.declarator = n;
     record.guide_of = ct;
+    record.default_arguments = trailing_default_arguments(function_parameters);
     entity_table[record.entity].type = type;
     if (!is_namespace(declared_or_none(outer)))
         entity_table[record.entity].inline_ = true;
@@ -174,6 +171,8 @@ AnalysisResult SemanticAnalysis::plain_deduction_guide(DeductionGuide n)
                              n, index, first, 0);
             record.declarator = n;
             record.guide_of = ct;
+            record.default_arguments =
+                trailing_default_arguments(function_parameters);
             entity_table[record.entity].type = type;
             if (!is_namespace(declared_or_none(outer)))
                 entity_table[record.entity].inline_ = true;
@@ -224,11 +223,16 @@ void SemanticAnalysis::implicit_deduction_guides(TemplateRef ct)
     const FunctionTemplate c = rec;
     if (!c.definition || !c.definition.is(SyntaxKind::ClassSpecifier))
         return;
-    for (uint32_t i = 0; i < c.parameter_count; i++)
-        if (template_parameter_is_pack(c.first_parameter + i) ||
-            entity_table[template_parameters_of(c)[i]].kind ==
-                Entity::Kind::TemplateEntity)
+    /* (not of a template with a template template parameter or a pack of
+       values) */
+    for (uint32_t i = 0; i < c.parameter_count; i++) {
+        const Entity::Kind kind =
+            entity_table[template_parameters_of(c)[i]].kind;
+        if (kind == Entity::Kind::TemplateEntity ||
+            (template_parameter_is_pack(c.first_parameter + i) &&
+             kind != Entity::Kind::TypedefName))
             return;
+    }
     auto members = c.definition.class_specifier().member_specification();
     for (SyntaxElement mem : members.elements()) {
         size_t unsupported_before = unsupported.size();
@@ -367,6 +371,9 @@ AnalysisResult SemanticAnalysis::implicit_guide_member(TemplateRef ct,
         if (entity_table[pe].kind == Entity::Kind::TypedefName) {
             a.kind = TemplateArgument::KindT::Type;
             a.type = entity_table[pe].type;
+            if (template_parameter_is_pack(c.first_parameter + i))
+                a.type = QualifiedType::make(
+                    type_table.pack_expansion_of(a.type), cv_none);
         } else {
             a.kind = TemplateArgument::KindT::Value;
             a.type = entity_table[pe].type;
@@ -387,17 +394,14 @@ AnalysisResult SemanticAnalysis::implicit_guide_member(TemplateRef ct,
     VTRY(typed, function(ctor.parameters(), type));
     if (index != function_templates.size()) {
         index = function_templates.size();
-        for (auto &parameter :
-             template_parameter_entities.run(first, parameters.size())) {
-            Optional<sema::Declared> e = parameter;
-            if (entity_table[e].kind != Entity::Kind::TemplateEntity)
-                entity_table[e].template_record = TemplateRef::at(index);
-        }
+        set_template_of_parameters(TemplateRef::at(index), first,
+                                   parameters.size());
     }
     FunctionTemplate record = new_template(class_name, outer, c.declaration,
                                            index, first, parameters.size());
     record.declarator = ctor.parameters();
     record.guide_of = ct;
+    record.default_arguments = trailing_default_arguments(function_parameters);
     record.implicit_guide = true;
     record.explicit_guide = is_explicit;
     record.explicit_conditional = is_conditional;

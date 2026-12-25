@@ -67,6 +67,19 @@ class CrateLowering
     /* a promoted constant's memory (reference.destructors.scope.const-
        promotion), or 0: e is none.  is_run: any value is, by running it */
     Symbol promoted(Expression &e, Type *t, bool is_run = false);
+    /* what a value may have in it that keeps it from being a constant's data */
+    enum class Part : uint8_t {
+        Destructor, /* that would run */
+        Cell,       /* an UnsafeCell, which a shared reference may change */
+    };
+    bool type_has(Type *t, Part part);
+    bool type_is(Type *t, Part part);
+    bool data_has(Type *t, uint64_t at, const cc::RawData &data, Part part);
+    bool value_has(const Expression &e, Part part);
+    bool is_shareable(const Expression &e);
+    Symbol symbol_named(const Expression &e);
+    uint32_t variant_in(Type *t, uint64_t at, const cc::RawData &data);
+    bool is_promotable(const Expression &e);
     /* e names memory */
     static bool is_place(const Expression &e);
     /* the functions of `of` that the object's type calls, behind its
@@ -76,8 +89,14 @@ class CrateLowering
     Symbol callable_symbol(Type *definition);
     /* the function that drops a t at its parameter */
     Symbol drop_symbol(Type *of);
+    void refuse_destructor(Type *t, Location at);
+    /* the type that the function of that symbol drops, or null */
+    Type *dropped_by(Symbol symbol) const;
     /* where a constant's value is, a run's result */
     Symbol constant_symbol(Constant &c);
+    OwnedArray<Type *> drops;           /* by their symbols */
+    OwnedArray<uint32_t> refused_drops; /* where they are */
+    Symbol evaluated(Expression &e, Type *t);
     Symbol associated_symbol(Type *own, Type *t);
     Bits number_in(Symbol constant) const;
     /* a constant checked, for its value to be lowered */
@@ -125,6 +144,8 @@ class CrateLowering
     static void write_address(StaticData &out, uint64_t at, Symbol symbol);
     Symbol private_function(const char *format);
     void make_drop(Type *of);
+    bool write_evaluated(Expression &value, Type *t, uint64_t at,
+                         StaticData &out);
     bool write_constant(Expression &e, Type *t, uint64_t at, StaticData &out);
     bool write_static(Expression &e, Type *t, uint64_t at, StaticData &out);
     bool write_adjusted(Expression &e, Type *t, uint64_t at, StaticData &out);
@@ -182,6 +203,7 @@ struct Owned {
     Local *local = nullptr;
     /* ... or a temporary's: what it is the value of, if it is reached there */
     const Expression *temporary = nullptr;
+    Location at; /* where it is made */
     Value address;
     /* a Field's: an array's have no variant */
     uint32_t variant = 0, index = 0;
@@ -248,7 +270,8 @@ class FunctionLowering
     void run_callable(Type *definition, const SignatureTypes &signature);
     void run_drop(Type *of);
     /* writes e's value, or what `called` returns, to its parameter */
-    void run_constant(Expression *e, Type *called, Type *t);
+    void refuse_drop(Type *t, Location at);
+    void run_constant(Expression *e, Type *called, Type *t, bool may_fail);
 
   private:
     /* (a constant's value overflows at every level) */
@@ -305,8 +328,6 @@ class FunctionLowering
     Value box_pointer(Type *box, Value address);
     Value evaluate_box(Expression *e, Value into);
     Value evaluate_constant(Constant &c, Type *t, Value into);
-    /* where the constant is that e names, or 0 */
-    Symbol constant_of(const Expression &e);
     Value constant_at(Symbol constant, Type *t, Value into);
     Value evaluate_associated(Expression *e, Value into);
     Value evaluate_number(const Expression *e);
@@ -441,7 +462,7 @@ class FunctionLowering
     void set_flags(Owned &place, bool is_there);
     void take(Pattern *p, Type *t, Value address, const Owned *place);
     Owned *own(Type *t, Value address);
-    void hold(Type *t, Value v);
+    void hold(const Expression &of, Type *t, Value v);
     void consume(size_t first);
     void own_local(Local *local, bool is_there);
     void own_bindings(const Pattern *p);
@@ -488,7 +509,8 @@ class FunctionLowering
                       Value into);
     Value swap_bytes(Type *t, Value x);
     Value evaluate_call(Expression *e, Value into);
-    void evaluate_arguments(const List<Expression *> &items,
+    void evaluate_arguments(const Expression &of,
+                            const List<Expression *> &items,
                             OwnedArray<Value> &out);
     Value call_callable(Expression *e, Value into);
     /* a reference to a `from` as one to the slice or object `to` */
@@ -523,6 +545,9 @@ class FunctionLowering
     Symbol self;
     FunctionBuilder &b;
     bool checks_overflow;
+    /* it runs, or may run, as a constant is evaluated: no destructor does
+       then */
+    bool is_in_constant = false;
     /* the constant whose part a reference is made to, and its data */
     const Expression *shared_base = nullptr;
     Symbol shared_data = 0;

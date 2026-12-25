@@ -219,11 +219,21 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
        string_literals and chrono_literals operator""s, nominated by using
        namespace std) are one overload set */
     OwnedArray<sema::Function> set;
-    bool several =
-        !lookup_horizon && functions_of_several_namespaces(found, declared);
+    bool several = functions_of_several_namespaces(found, declared);
     if (several) {
         for (sema::Declared d : declared)
             overload_set(function_or_none(d), set);
+        /* ([basic.scope.pdecl]: not those declared after the body that is
+           analysed now) */
+        size_t kept = 0;
+        for (sema::Function f : set)
+            if (!lookup_horizon ||
+                !declared_past_horizon(f, entity_table[f].enclosing))
+                set[kept++] = f;
+        set.resize(kept);
+        several = !set.empty();
+    }
+    if (several) {
         /* [over.match.best]/3: two functions of the same parameters (of
            different namespaces) are equally good for every literal: the
            call is ambiguous */

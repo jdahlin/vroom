@@ -2469,8 +2469,18 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
     };
     OwnedArray<Suffix> suffixes;
     OwnedArray<SyntaxElement> written;
-    for (SyntaxElement part : d.elements())
+    for (SyntaxElement part : d.elements()) {
+        /* [ext:gnu_attributes] several __attribute__((...)) in a row: each
+           one's rules */
+        if (part.is(SyntaxKind::AttributeSpecifierSeq) &&
+            first_element(part.elements())
+                .is(SyntaxKind::GnuAttributeSpecifier)) {
+            for (SyntaxElement one : part.elements())
+                written.append(one);
+            continue;
+        }
         written.append(part);
+    }
     while (i < written.size()) {
         auto c = written[i];
         if (c.gnu_attribute_specifier()) {
@@ -2555,6 +2565,7 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
                 n, "dcl.decl", "an unexpected suffix in a declarator");
         }
     }
+    const uint32_t noescape_before = noescape_parameters;
     for (size_t k = suffixes.size(); k-- > 0;) {
         const Suffix &x = suffixes[k];
         AnalysisResult r{};
@@ -2574,6 +2585,15 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
            declarator's outermost type */
         m.reference_made = false;
     }
+    /* (a class instantiated on the way may have some of its own) */
+    if (noescape_parameters != noescape_before &&
+        names_noescape(n.first_token(), n.end_token()) &&
+        (!has_head ||
+         head.is(SyntaxKind::PtrDeclarator, SyntaxKind::NoptrDeclarator) ||
+         names_keyword(declaration.first_token(), n.first_token(),
+                       StandardKeyword::Typedef)))
+        return not_supported_because(
+            n, "dcl.fct", "a function type with a noescape parameter");
     /* (a parenthesized declarator without suffixes of its own leaves the
        member's exception specification to the function declarator inside
        the parentheses: (g() throw(U))) */

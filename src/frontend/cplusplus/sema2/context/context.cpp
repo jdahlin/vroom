@@ -1074,6 +1074,7 @@ VariableRecordIndex Context::variable_record(Type type,
                                      .constexpr_ = specifics.constexpr_,
                                      .inline_ = specifics.inline_,
                                      .constinit_ = specifics.constinit_,
+                                     .copied_array = specifics.copied_array,
                                      .thread_ = specifics.thread_,
                                      .duration = specifics.duration});
 }

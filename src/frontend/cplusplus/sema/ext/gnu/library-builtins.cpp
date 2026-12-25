@@ -893,9 +893,9 @@ SemanticAnalysis::atomic_builtin_result(SyntaxRef n, sema::Function called,
                               "ext.clang");
         if (atomic_object) {
             TypeIndex value = atomic_value_type(pointee);
-            /* a class value is only moved */
+            /* a class value is only moved, and an integer of 16 bytes */
             if (!value && !spelled_with(spelling, length, "fetch"))
-                value = atomic_class_value_type(pointee);
+                value = atomic_moved_value_type(pointee);
             if (!value)
                 return not_supported_because(n, "ext.clang",
                                              "an atomic builtin on an _Atomic "
@@ -952,17 +952,21 @@ SemanticAnalysis::atomic_builtin_result(SyntaxRef n, sema::Function called,
                     "16 bytes");
             f = FundamentalType::UnsignedLongInt;
         }
+        /* the operations that compute: an integer (a pointer for the
+           additive ones); __int128 is only moved, by libatomic */
+        bool computes = spelled_with(spelling, length, "fetch");
+        uint32_t widest = 64;
+        if (!computes && fundamental_type_is_integral(f) &&
+            !spelled_with(spelling, length, "__sync_"))
+            widest = 128;
         if (!pointer &&
             (f == FundamentalType::None || f == FundamentalType::Void ||
              f == FundamentalType::StdNullptrT ||
-             fundamental_type_width(tokens.files.behavior, f) > 64))
+             fundamental_type_width(tokens.files.behavior, f) > widest))
             return not_supported_builtin(
                 n, "ext.gnu", called,
                 "on an object that is not an integer, a pointer or a floating "
                 "type of at most 64 bits");
-        /* the operations that compute: an integer (a pointer for the
-           additive ones) */
-        bool computes = spelled_with(spelling, length, "fetch");
         bool selecting = spelled_with(spelling, length, "max") ||
                          spelled_with(spelling, length, "min") ||
                          spelled_with(spelling, length, "nand");

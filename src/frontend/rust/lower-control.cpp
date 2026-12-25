@@ -81,8 +81,10 @@ Value FunctionLowering::evaluate_block(const Block *block, Value into)
         const size_t first = scheduled.size();
         Type *t = used_type(s.value);
         const Value unused = evaluate(s.value);
-        if (program.needs_drop(t) && !b.is_terminated())
+        if (program.needs_drop(t) && !b.is_terminated()) {
+            refuse_drop(t, s.value->at);
             drop_at(t, spill(t, unused));
+        }
         end_scope(first);
     }
     Value made;
@@ -389,7 +391,10 @@ Value FunctionLowering::evaluate_loop(Expression *e, Value into)
     b.place(again);
     if (e->kind == Expression::Kind::While) {
         Label holds = b.label();
+        /* (it may leave the loop) */
+        loops = &target;
         condition(e->left, holds, target.end);
+        loops = target.outer;
         b.place(holds);
     }
     lower_body(target, e);
@@ -407,14 +412,15 @@ void FunctionLowering::lower_for_range(Expression *e)
 {
     const Expression &range = *e->left;
     Type *t = used_type(range.left);
-    LoopTarget target;
-    open_loop(target, e);
     Value counter = slot_of(t), limit, element = slot_of(t);
     store(t, counter, evaluate(range.left));
     if (range.right) {
         limit = slot_of(t);
         store(t, limit, evaluate(range.right));
     }
+    /* (the ends' temporaries are not the loop's: they are dropped once) */
+    LoopTarget target;
+    open_loop(target, e);
     Label again = b.label(), enters = b.label();
     /* (the last value of an inclusive one may be the type's: it is compared
        before the step) */

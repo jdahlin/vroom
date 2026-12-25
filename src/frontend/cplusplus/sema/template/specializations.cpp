@@ -2669,8 +2669,8 @@ AnalysisResult SemanticAnalysis::class_explicit_instantiation(
    (lowering walks `declared`, those that are defined).  Its member functions
    are those whose constraints are satisfied: one left for its use
    (constraint_pending) is decided here */
-void SemanticAnalysis::explicitly_instantiated_members(SyntaxRef n,
-                                                       sema::Class c)
+AnalysisResult SemanticAnalysis::explicitly_instantiated_members(SyntaxRef n,
+                                                                 sema::Class c)
 {
     const Entities &entities = entity_table;
     /* (a member is declared after its class) */
@@ -2688,9 +2688,11 @@ void SemanticAnalysis::explicitly_instantiated_members(SyntaxRef n,
         if (entities[e].gnu_flags.has(
                 GnuFlag::ExcludeFromExplicitInstantiation))
             continue;
+        VTRY(defined, define_static_member(e));
         mark_explicit_instantiation(e, false);
         declare_name(n, e, 0, entities[e].type, false, n);
     }
+    return AnalysisResult::WellFormed;
 }
 
 /* [temp.explicit]/10: an explicit instantiation definition of class c is one
@@ -2738,7 +2740,7 @@ SemanticAnalysis::explicitly_instantiated_member_classes(SyntaxRef n,
             continue;
         mark_explicit_instantiation(member, false);
         explicit_instantiation_record(member, n);
-        explicitly_instantiated_members(n, member);
+        VTRY(members, explicitly_instantiated_members(n, member));
         outer.append(member);
     }
     return AnalysisResult::WellFormed;
@@ -2924,7 +2926,7 @@ SemanticAnalysis::explicitly_instantiate_class(SyntaxRef n, sema::Class c,
     apply_instantiation_visibility(c, visibility);
     if (!extern_) {
         explicit_instantiation_record(c, n);
-        explicitly_instantiated_members(n, c);
+        VTRY(members, explicitly_instantiated_members(n, c));
         return explicitly_instantiated_member_classes(n, c);
     }
     return AnalysisResult::WellFormed;
@@ -3160,6 +3162,7 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
         if (m.operator_function)
             operator_id = operator_name(m.implemented);
         define_waiting_members(m.qualifier.to_class(), m.id, true, operator_id);
+        VTRY(defined, define_static_member(f));
     }
     if (variable) {
         /* an explicit instantiation declaration: the member is defined
@@ -3429,13 +3432,13 @@ SemanticAnalysis::explicitly_instantiated(sema::Declared f) const
                 EntityDetails::InstantiationKind::None ||
             x.enclosing.is_global() ||
             entity_table[x.enclosing].kind != Entity::Kind::ClassType ||
-            (x.inline_ && !x.inline_for_linkage) || x.instantiation)
+            x.instantiation)
             return x.details().explicitly_instantiated;
         /* [temp.explicit]/10: an explicit instantiation declaration of a
-           class names its static data members as well (an inline one is
-           still instantiated, /12): another unit defines them (libstdc++'s
-           extern template class numpunct<char>, whose id the library
-           defines) */
+           class names its static data members as well: another unit defines
+           them (libstdc++'s extern template class numpunct<char>, whose id
+           the library defines), [impl.clang] an inline one too: /12 lets
+           its initializer be instantiated, for its value */
         if (class_explicitly_instantiated(x) ==
             EntityDetails::InstantiationKind::Declaration)
             return EntityDetails::InstantiationKind::Declaration;

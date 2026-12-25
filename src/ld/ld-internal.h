@@ -73,6 +73,7 @@ struct InputArgument {
     const char *path;
     bool whole;
     bool as_needed;
+    bool static_only; /* named under -static or -Bstatic */
     const uint8_t *buf;
     size_t size;
 };

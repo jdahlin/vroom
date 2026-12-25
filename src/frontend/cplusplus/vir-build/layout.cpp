@@ -564,14 +564,38 @@ bool Emitter::fields_of(QualifiedType t, uint64_t base,
         out.append({.offset = base, .scalar = Scalar::F64, .vector = 16});
         return true;
     }
-    if (vector(t)) {
-        /* (SysV's one-lane 8-byte vectors and wider ones: not yet) */
+    /* (lanes no operation is built for travel as the vector they are in; of
+       __int128, clang's arm64 has rules of its own: not yet) */
+    bool wide_lanes = false;
+    if (is_vector_kind(k.kind)) {
+        const bool sysv = r.target == vir::Target::X8664linux;
+        const Wide lanes = wide_kind(k.operand);
+        const bool words = is_int128(lanes);
+        /* (no base type of AAPCS64's homogeneous aggregates, and SysV's
+           wider ones of __int128 whatever the registers) */
+        if (a.size_of_type(t) > 16 && (words || !sysv)) {
+            out.append({.offset = base, .memory = true});
+            return true;
+        }
+        if (words && !sysv)
+            return false;
+        wide_lanes = words || lanes == Wide::Half;
+    }
+    if (vector(t) || wide_lanes) {
         uint64_t size = a.size_of_type(t);
+        Scalar lane = Scalar::I64;
+        bool one_double = r.target == vir::Target::X8664linux && size == 8 &&
+                          scalar_of(k.operand, lane) && lane == Scalar::F64;
         bool wide_vector = r.target == vir::Target::X8664linux &&
                            (size == 32 || size == 64) && base == 0 &&
                            align_of(t) == size;
-        if (size != 16 && !wide_vector &&
-            (size != 8 || a.size_of_type(k.operand) == 8))
+        /* [impl.clang] SysV's <1 x double>, as GCC's, is of class MEMORY */
+        if (one_double) {
+            out.append({.offset = base, .memory = true});
+            return true;
+        }
+        /* (wider and narrower vectors: not yet) */
+        if (size != 16 && !wide_vector && size != 8)
             return false;
         out.append({.offset = base,
                     .scalar = Scalar::I64,
