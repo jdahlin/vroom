@@ -23,7 +23,7 @@ registers; D3 changes that and measures run time and compile time.
   struct, union, enum, function (`src/test/debug-info`, `vtest debug-info`).
   Left: a typedef name is kept only where a parameter or member is declared
   with it exactly (not a result's, not under a pointer, array or qualifier:
-  the AST's types are canonical); vectors, `_BitInt` and scalable types are
+  the AST's types are canonical); `_BitInt` and scalable types are
   `DW_TAG_unspecified_type`.  C++ functions have no types yet (D4).
 - **D3a, locals in memory at -O0** (done): VIR pins the slot of a named local
   or parameter.  x86-64, SQLite amalgamation, `-O0`, against D2: compiler
@@ -40,6 +40,16 @@ registers; D3 changes that and measures run time and compile time.
 - **D4a, C++ variables** (done): the C entries for C++ too: parameters,
   `this`, locals and globals at `-O0`; classes with members, base classes
   (`DW_TAG_inheritance`) and references.
+- **D4f, from sema2** (done, 2026-12-25): sema2's lowering tells the same
+  symbol table of C++ (`sema2/lower/debug-information.cpp`): line rows, lexical
+  blocks, parameters, `this`, locals, globals, classes, enumerations,
+  closures (members named by what they capture), `nodebug`.  Every variable
+  is in memory at `-O0`, with or without `-g` (the decision above).
+  Stockfish, x86-64, `-O0`: `.text` 748 kB -> 940 kB (clang++ 947 kB),
+  `bench 16 1 5` 10.4 G -> 12.5 G instructions (clang++ 11.9 G), compiling
+  +0.3 %; `-g` adds 2.6 % at `-O0` and 4.6 % at `-O2`, `.debug_info` at `-O0`
+  2.26 MB (clang++ 1.94 MB).  Left: a pointer to member is an integer or a
+  pair of words, `std::nullptr_t` a `void *`, `char16_t` its underlying type.
 - **D4b, C++ names** (done): namespaces as `DW_TAG_namespace` around
   functions, globals and classes; a class's name with its template arguments
   (types, integers and packs of them; other arguments are `?`) and the

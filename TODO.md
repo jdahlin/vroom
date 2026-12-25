@@ -1377,6 +1377,15 @@ without a word: `&x % 8192` is 4096 at run time.  link.exe is documented to
 refuse it (LNK1164) unless /ALIGN is as large; vlink is to refuse it too.
 Validate: `vtest vlink-msvc-cmdline`, a case with such an object.
 
+## Found writing sema2's debug information (2026-12-25)
+
+- [ ] **`-g` orders some equal stack slots differently at `-O2`.**  Three of Stockfish's objects (`engine`,
+  `syzygy/tbprobe`, `uci`) and `cxx/run`'s `vir-direct-always-inline-recursive` have two temporaries of one size in each
+  other's place; the instructions and the frame's size are the same.  *Validate:* `.text` of both with and without `-g`.
+- [ ] **A slot nothing uses keeps its place in the frame.**  `struct D { int f(); }; inline int D::f() { return 3; }
+  int main() { return D{}.f(); }` at `-O2` has `subq $24, %rsp`: `virbuild_pass_slots_drop_unused` runs only when
+  promotion changed the function.  *Validate:* `asm-shape`, no frame in `main`.
+
 ## C++ layout: Microsoft's vbptr/vtordisp layout for classes with virtual bases (2026-12-13, CodeRabbit on #1315)
 A class with virtual bases keeps the Itanium layout on x86_64-pc-windows-msvc
 (`class_definition_body`): vcc's own sources need it to compile, and the
