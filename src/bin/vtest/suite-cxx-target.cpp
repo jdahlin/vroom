@@ -257,7 +257,7 @@ char *msvc_refused_judge()
         "the dynamic initialization of an inline or templated variable",
         "a guarded static thread_local variable of an inline function",
         "cannot pass object of non-trivial type",
-        "of a type that is not trivially copyable"};
+        "of non-trivially-copyable type"};
     for (size_t i = 0; i < reasons.size(); i++) {
         char *which = text_format("-DREFUSED=%zu", i + 1);
         Run r = vxx_run({"--target=x86_64-pc-windows-msvc", "-x", "c++",
