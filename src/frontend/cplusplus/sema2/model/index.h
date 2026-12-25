@@ -151,13 +151,16 @@ template <typename Element> struct Run {
 template <typename A, typename B> struct IndexPair {
     A first;
     B second;
+    constexpr IndexPair() = default;
+    constexpr IndexPair(A a, B b) : first(a), second(b)
+    {
+    }
     friend constexpr bool operator==(IndexPair, IndexPair) = default;
     constexpr uint64_t hashed() const
     {
         return uint64_t{first.hashed()} << 32 | second.hashed();
     }
 };
-template <typename A, typename B> IndexPair(A, B) -> IndexPair<A, B>;
 
 } // namespace cplusplus::sema2
 

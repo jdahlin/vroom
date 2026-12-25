@@ -256,10 +256,10 @@ struct ObjcopyStringEntry {
     uint64_t offset;
 };
 struct ObjcopyStringTable {
-    ObjcopyStringEntry *entries;
-    uint32_t count, capacity;
+    ObjcopyStringEntry *entries{};
+    uint32_t count{}, capacity{};
     common::HashIndex index; /* of entries, by string */
-    uint64_t size;
+    uint64_t size{};
 };
 
 static void objcopy_string_table_reserve(ObjcopyStringTable *t, uint32_t n)
@@ -288,7 +288,7 @@ static uint32_t objcopy_string_table_add(ObjcopyStringTable *t, const char *s)
     if (!added)
         return at;
     if (t->count == t->capacity)
-        objcopy_string_table_reserve(t, t->capacity ? t->capacity * 2 : 256);
+        objcopy_string_table_reserve(t, std::max(t->capacity * 2, 256u));
     t->entries[t->count++] =
         VCC_LITERAL(ObjcopyStringEntry, .string = s, .length = len, .hash = h);
     return at;
@@ -296,7 +296,7 @@ static uint32_t objcopy_string_table_add(ObjcopyStringTable *t, const char *s)
 static uint64_t objcopy_string_table_find(const ObjcopyStringTable *t,
                                           const char *s)
 {
-    uint32_t len = static_cast<uint32_t>(strlen(s));
+    auto len = static_cast<uint32_t>(strlen(s));
     if (!len)
         return 0;
     uint32_t at = t->index.find(common::hash_string(s, len), [&](uint32_t i) {

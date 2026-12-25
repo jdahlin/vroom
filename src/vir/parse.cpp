@@ -58,7 +58,7 @@ struct ParseNameEntry {
 };
 struct ParseNames {
     common::ClearableHashIndex index; /* of entries, by name */
-    PV(vir::ParseNameEntry) entries;
+    PV(vir::ParseNameEntry) entries {};
 };
 
 /* the entry for a name; *isnew when it was created (id and st 0) */

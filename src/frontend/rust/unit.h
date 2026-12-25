@@ -262,7 +262,7 @@ class Unit
     OwnedArray<NameEntry> names;
     HashMap<common::StringKey, uint32_t> index; /* of names */
     struct NameInModule {
-        const Module *module;
+        const Module *module = nullptr;
         Name name;
         bool operator==(const NameInModule &) const = default;
         uint64_t hashed() const

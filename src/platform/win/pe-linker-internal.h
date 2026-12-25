@@ -189,17 +189,17 @@ struct PeFile {
 };
 
 struct PeArchive {
-    const char *path;
-    const uint8_t *data;
-    size_t size;
-    const char *longnames;
-    size_t longnames_size;
+    const char *path{};
+    const uint8_t *data{};
+    size_t size{};
+    const char *longnames{};
+    size_t longnames_size{};
     common::HashSet<uint32_t> seen; /* member offsets loaded */
     struct {
         const char *name;
         uint32_t offset;
-    } *symbols;
-    uint32_t nsymbols;
+    } *symbols{};
+    uint32_t nsymbols{};
 };
 
 /* ---------------- output ---------------- */

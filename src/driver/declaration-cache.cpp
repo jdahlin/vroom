@@ -75,7 +75,8 @@ struct SnapshotArray {
 
 struct Snapshot {
     cc::Context state; /* the scalar state; pointers into the heap as offsets */
-    std::array<driver::SnapshotArray, driver::DriverSnapshotArrayCount> arrays;
+    std::array<driver::SnapshotArray, driver::DriverSnapshotArrayCount>
+        arrays{};
 };
 
 struct SnapshotNode {

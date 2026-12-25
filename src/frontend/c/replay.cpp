@@ -761,63 +761,63 @@ static std::array<const char *const, cc::FnCount> fname = {
     "heap",           "budget",   "variants",     "no gain"};
 
 struct Drrec {
-    bool open;
-    uint64_t b;
-    const void *he;
-    unsigned ctr;
-    uint32_t base, span, pack;
-    uint32_t nsym_bi, nty_bi, ntag_bi;
-    uint32_t s0, t0, y0, n0, l0, i0, f0, r0, a0, st0, tl0, tla0, lb0, as0, lzf0,
-        lzt0, lzs0, pw0, ma0;
-    uint32_t lzseen; /* lazy bodies checked so far (own_fail, early) */
-    uint64_t ntot;   /* the region's tokens (pp) */
-    int npack0, errors0, pperr0;
-    uint32_t ndiag0;
-    uint32_t cplx0[cc::AstTypeKindCount];
-    uint32_t fail; /* F_* bits */
-    size_t heap0;  /* heap used at the start */
+    bool open{};
+    uint64_t b{};
+    const void *he{};
+    unsigned ctr{};
+    uint32_t base{}, span{}, pack{};
+    uint32_t nsym_bi{}, nty_bi{}, ntag_bi{};
+    uint32_t s0{}, t0{}, y0{}, n0{}, l0{}, i0{}, f0{}, r0{}, a0{}, st0{}, tl0{},
+        tla0{}, lb0{}, as0{}, lzf0{}, lzt0{}, lzs0{}, pw0{}, ma0{};
+    uint32_t lzseen{}; /* lazy bodies checked so far (own_fail, early) */
+    uint64_t ntot{};   /* the region's tokens (pp) */
+    int npack0{}, errors0{}, pperr0{};
+    uint32_t ndiag0{};
+    uint32_t cplx0[cc::AstTypeKindCount]{};
+    uint32_t fail{}; /* F_* bits */
+    size_t heap0{};  /* heap used at the start */
     /* reads */
     common::HashSet<uint64_t> names; /* (name space << 31 | identifier) */
-    VEC(Drread) rds;
+    VEC(Drread) rds {};
     /* W */
     common::HashMap<uint64_t, uint32_t> world; /* (world_key) -> position */
-    VEC(Wsym) ws;
-    VEC(Wtag) wt;
-    VEC(Wty) wy;
-    VEC(Wattr) wa;
-    VEC(Wstr) wst;
-    VEC(Wlist) wl;
-    VEC(cc::Field) wf;
-    VEC(cc::AstQualifiedType) wp;
-    VEC(char) wb;
-    VEC(uint32_t) wv;
-    VEC(uint64_t) work; /* (kind << 32 | position) */
+    VEC(Wsym) ws {};
+    VEC(Wtag) wt {};
+    VEC(Wty) wy {};
+    VEC(Wattr) wa {};
+    VEC(Wstr) wst {};
+    VEC(Wlist) wl {};
+    VEC(cc::Field) wf {};
+    VEC(cc::AstQualifiedType) wp {};
+    VEC(char) wb {};
+    VEC(uint32_t) wv {};
+    VEC(uint64_t) work {}; /* (kind << 32 | position) */
     /* the type log */
-    VEC(Drop) ops;
-    VEC(cc::AstQualifiedType) opar;
+    VEC(Drop) ops {};
+    VEC(cc::AstQualifiedType) opar {};
     /* the types the region interned, by content */
     common::ClearableHashIndex types, function_types;
     /* VCC_DRCHECK: the state at the start */
-    cc::Sym *ssym;
-    cc::Tag *stag;
-    cc::Ctype *sty;
-    Attrs *sattr;
-    uint32_t csym, ctag, cty, cattr;
+    cc::Sym *ssym{};
+    cc::Tag *stag{};
+    cc::Ctype *sty{};
+    Attrs *sattr{};
+    uint32_t csym{}, ctag{}, cty{}, cattr{};
     /* replay scratch */
-    uint32_t *slot[cc::WnCount], cslot[cc::WnCount];
-    uint32_t *stamp[3], cstamp[3], gen;
-    uint32_t *tymap, ctymap;
-    VEC(uint64_t) uw;
-    VEC(cc::AstQualifiedType) tpar;
+    uint32_t *slot[cc::WnCount]{}, cslot[cc::WnCount]{};
+    uint32_t *stamp[3]{}, cstamp[3]{}, gen{};
+    uint32_t *tymap{}, ctymap{};
+    VEC(uint64_t) uw {};
+    VEC(cc::AstQualifiedType) tpar {};
     /* per tag: the interned values (wtag.k) a successful validation compared it with, NULL: none or written
 	   since (tag_memo) */
-    const void **tk;
-    uint32_t ctk;
+    const void **tk{};
+    uint32_t ctk{};
     VEC(uint64_t)
-    tdone; /* this try's fully compared tags: (W position << 32 | CC_COMPLEX_BINARY index) */
+    tdone{}; /* this try's fully compared tags: (W position << 32 | CC_COMPLEX_BINARY index) */
     /* VCC_DR + VCC_DRCHECK: the region is parsed and compared with what this entry's replay would do */
-    const struct Drent *chk;
-    uint32_t chk_base;
+    const struct Drent *chk{};
+    uint32_t chk_base{};
 };
 
 /* stats */

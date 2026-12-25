@@ -564,10 +564,7 @@ VPRIV int directive_macro(as::Context *a, const char *p, const char *e)
                   : as::text_duplicate(a, body.text, body.length);
     m->invocation_count = 0;
     m->asm_template = VCC_LITERAL(as::Template, 0, 0);
-    if (!a->macros
-             .try_emplace(common::string_key(
-                              name.text, static_cast<uint32_t>(name.length)),
-                          m)
+    if (!a->macros.try_emplace(common::string_key(name.text, name.length), m)
              .second)
         return as::error_report(a, "macro '%.*s' is already defined",
                                 static_cast<int>(name.length), name.text);
@@ -577,8 +574,7 @@ VPRIV int directive_macro(as::Context *a, const char *p, const char *e)
 VPRIV int directive_purgem(as::Context *a, const char *p, const char *e)
 {
     as::Text n = as::text_first_word(p, e);
-    if (a->macros.erase(
-            common::string_key(n.text, static_cast<uint32_t>(n.length))))
+    if (a->macros.erase(common::string_key(n.text, n.length)))
         return 0;
     return as::error_report(a, "macro '%.*s' is not defined",
                             static_cast<int>(n.length), n.text);

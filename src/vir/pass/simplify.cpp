@@ -37,22 +37,23 @@ namespace
 {
 
 struct Arrays {
-    uint32_t *block_of, *forward, *next, *inserted_before, *use_counts,
-        *pointer_copies, *positions, *writers, *stack, *table_log,
-        *new_constants, *path_marks, *path_queue;
+    uint32_t *block_of{}, *forward{}, *next{}, *inserted_before{},
+        *use_counts{}, *pointer_copies{}, *positions{}, *writers{}, *stack{},
+        *table_log{}, *new_constants{}, *path_marks{}, *path_queue{};
     common::ClearableHashIndex value_table, constant_table;
-    ValueEntry *value_entries;
-    vir::Insn *original; /* the instructions as they came */
-    uint32_t *first, *end_generations, *end_slot_generations,
-        *dominator_first_child, *dominator_next_sibling, *block_end_positions,
-        *loop_innermost, *loop_start, *loop_end, *loop_parent; /* per block */
-    uint8_t *loop_is_merged, *reordered;                       /* per block */
-    uint8_t *escaped;                                          /* per slot */
-    uint8_t *slot_text_state;                                  /* per slot */
-    const char **slot_text;                                    /* per slot */
-    uint64_t *slot_text_size;                                  /* per slot */
+    ValueEntry *value_entries{};
+    vir::Insn *original{}; /* the instructions as they came */
+    uint32_t *first{}, *end_generations{}, *end_slot_generations{},
+        *dominator_first_child{}, *dominator_next_sibling{},
+        *block_end_positions{}, *loop_innermost{}, *loop_start{}, *loop_end{},
+        *loop_parent{};                      /* per block */
+    uint8_t *loop_is_merged{}, *reordered{}; /* per block */
+    uint8_t *escaped{};                      /* per slot */
+    uint8_t *slot_text_state{};              /* per slot */
+    const char **slot_text{};                /* per slot */
+    uint64_t *slot_text_size{};              /* per slot */
     bool
-        ready; /* every array reserved (a failed reservation ends the job half way) */
+        ready{}; /* every array reserved (a failed reservation ends the job half way) */
 };
 thread_local Arrays simplify_arrays;
 

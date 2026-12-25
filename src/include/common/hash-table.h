@@ -44,8 +44,10 @@
 #ifndef VCC_COMMON_HASH_TABLE_H
 #define VCC_COMMON_HASH_TABLE_H
 
+#include <algorithm>
 #include <array>
 #include <atomic>
+#include <bit>
 #include <limits>
 #include <stddef.h>
 #include <stdint.h>
@@ -80,7 +82,7 @@ template <typename Key> struct Hash {
     uint32_t operator()(const Key &key) const
     {
         if constexpr (std::is_pointer_v<Key>)
-            return common::hash_u64(reinterpret_cast<uintptr_t>(key));
+            return common::hash_u64(std::bit_cast<uintptr_t>(key));
         else if constexpr (requires { key.hashed(); })
             return common::hash_u64(key.hashed());
         else
@@ -158,8 +160,7 @@ template <typename Slot, typename Allocator> class ProbeTable
         used = 0;
         if (Slot::has_generation && generation != UINT32_MAX) {
             generation++;
-            if (slot_count > cleared_slots)
-                slot_count = cleared_slots;
+            slot_count = std::min(slot_count, cleared_slots);
             return;
         }
         generation = 1;
@@ -263,8 +264,7 @@ template <typename Slot, typename Allocator> class ProbeTable
     }
     [[gnu::noinline]] void rehash(uint64_t wanted)
     {
-        if (wanted < first_slots)
-            wanted = first_slots;
+        wanted = std::max<uint64_t>(wanted, first_slots);
         if (wanted > uint32_t{1} << 31)
             common::out_of_memory();
         if (wanted <= allocated) {
@@ -274,8 +274,8 @@ template <typename Slot, typename Allocator> class ProbeTable
         Slot *old = slots;
         uint32_t old_count = slot_count, old_generation = generation;
 
-        slots = static_cast<Slot *>(memory.allocate_zeroed(
-            static_cast<size_t>(wanted) * sizeof(Slot)));
+        slots = static_cast<Slot *>(
+            memory.allocate_zeroed(static_cast<size_t>(wanted) * sizeof(Slot)));
         slot_count = allocated = static_cast<uint32_t>(wanted);
         generation = 1;
         for (uint32_t i = 0; i < old_count; i++) {
@@ -498,9 +498,8 @@ class KeyedTable : public ProbeTable<Slot, Allocator>
 
 template <typename Key, typename Value, typename Hasher = Hash<Key>,
           typename Allocator = HeapAllocator>
-class HashMap
-    : public KeyedTable<MapSlot<Key, Value, Hasher>, Key, Hasher, Allocator>
-{
+struct HashMap
+    : public KeyedTable<MapSlot<Key, Value, Hasher>, Key, Hasher, Allocator> {
     using Slot = MapSlot<Key, Value, Hasher>;
     using Base = KeyedTable<Slot, Key, Hasher, Allocator>;
 
@@ -536,8 +535,8 @@ class HashMap
 
 template <typename Key, typename Hasher = Hash<Key>,
           typename Allocator = HeapAllocator>
-class HashSet : public KeyedTable<SetSlot<Key, Hasher>, Key, Hasher, Allocator>
-{
+struct HashSet
+    : public KeyedTable<SetSlot<Key, Hasher>, Key, Hasher, Allocator> {
     using Base = KeyedTable<SetSlot<Key, Hasher>, Key, Hasher, Allocator>;
 
   public:
@@ -650,10 +649,10 @@ class BasicHashIndex : public ProbeTable<Slot, Allocator>
     {
         Slot *slot = this->place(hash, matching(hash, same));
         if (slot->taken(this->generation))
-            return {slot->index(), false};
+            return {.index = slot->index(), .added = false};
         slot->set(hash, index, this->generation);
         this->used++;
-        return {index, true};
+        return {.index = index, .added = true};
     }
     /* `index` entered; the caller knows that no equal entry is */
     void insert(uint32_t hash, uint32_t index)
@@ -763,9 +762,7 @@ T *atomic_table_get(std::atomic<T *> *slots, uint32_t bits, uint64_t hash,
 
 /* ---- owners ---- */
 
-template <typename Table> class OwnedTable : public Table
-{
-  public:
+template <typename Table> struct OwnedTable : public Table {
     using Table::Table;
     OwnedTable() = default;
     ~OwnedTable()

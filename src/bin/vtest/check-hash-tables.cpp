@@ -181,9 +181,10 @@ int run_hash_tables(Context &c)
             print_line(c, f, places[k], lines.at(places[k]));
         found += places.n - allowed;
     }
-    c.print("hash-tables: %d written by hand%s", found,
-            found ? ": use common/hash-table.h (HashMap, HashSet, HashIndex)"
-                  : "");
+    const char *instead = "";
+    if (found)
+        instead = ": use common/hash-table.h (HashMap, HashSet, HashIndex)";
+    c.print("hash-tables: %d written by hand%s", found, instead);
     return verdict(found || outdated);
 }
 
