@@ -1075,6 +1075,7 @@ defaulted-assignment-pair	compiles
 defaulted-assignment-protected	compiles
 defaulted-assignment-virtual-base	compiles
 defaulted-comparison-out-of-class	compiles
+defaulted-comparison-outside-class-calls	compiles
 defaulted-copy-assign-template	compiles
 defaulted-deleted	compiles
 defaulted-equality-member	compiles
