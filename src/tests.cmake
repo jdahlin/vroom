@@ -475,7 +475,7 @@ foreach(source ${vir_compile_fail})
     foreach(dir ${CMAKE_CXX_STANDARD_INCLUDE_DIRECTORIES})
       list(APPEND system_includes /I${dir})
     endforeach()
-    set(compile ${CMAKE_CXX_COMPILER} /nologo ${cxx_dialect} /Zs /FIhost/posix.h ${system_includes}
+    set(compile ${CMAKE_CXX_COMPILER} /nologo ${cxx_dialect} /Zs ${msvc_host_flags} ${system_includes}
         -I${SRC}/include -I${SRC}/include/host-${host_layer} ${source})
     set(wrong /DWRONG)
   else()
