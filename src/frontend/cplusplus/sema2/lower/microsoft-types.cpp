@@ -56,7 +56,9 @@ void MicrosoftMangler::number(common::UInt128 magnitude, bool negative)
     for (; magnitude != 0; magnitude >>= 4)
         digits[digits.size() - ++count] =
             static_cast<char>('A' + static_cast<int>(magnitude & 15));
-    print(out, Text{.data = digits.end() - count, .length = count}, '@');
+    print(out,
+          Text{.data = digits.data() + digits.size() - count, .length = count},
+          '@');
 }
 
 void MicrosoftMangler::type(Type written, Qualified qualified)

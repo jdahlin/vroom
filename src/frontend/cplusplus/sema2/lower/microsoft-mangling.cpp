@@ -475,7 +475,8 @@ void MicrosoftMangler::plain_name(Declaration entity)
             unit >>= 4;
         } while (unit);
         print(made.get(), "?A0x",
-              Text{.data = digits.end() - count, .length = count});
+              Text{.data = digits.data() + digits.size() - count,
+                   .length = count});
         source_name({made.data(), made.size()});
         return;
     }
