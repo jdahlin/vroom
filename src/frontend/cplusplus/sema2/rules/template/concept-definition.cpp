@@ -357,15 +357,16 @@ Checked ConstraintRules::trailing_constraint(SyntaxElement written,
 {
     Restore<bool> observable(context.constraint_observable, true);
     Restore<bool> collecting(context.collecting_obligations, true);
-    if (auto head = rules.abbreviated_head) {
+    if (auto head = meaning.place.abbreviated) {
         /* (a type-constraint may name the parameters before it) */
-        rules.abbreviated_head = none_value;
+
         Scope region = context.scope();
         if (auto declared =
                 context.parameter_list(meaning.parameters).declarator_scope())
             region = *declared;
-        DeclaratorScope in(context, region,
-                           rules.declarator_object(meaning.parameters));
+        DeclaratorScope in(
+            context, region,
+            rules.declarator_object(meaning.parameters, meaning.place));
         if (Checked checked =
                 TemplateParameterRules(rules).invented_constraints(
                     head->placeholders, head->parameters, constraints);
@@ -389,8 +390,9 @@ Checked ConstraintRules::trailing_constraint(SyntaxElement written,
         if (auto declared =
                 context.parameter_list(meaning.parameters).declarator_scope())
             region = *declared;
-        DeclaratorScope in(context, region,
-                           rules.declarator_object(meaning.parameters));
+        DeclaratorScope in(
+            context, region,
+            rules.declarator_object(meaning.parameters, meaning.place));
         return clause_expression(syntax::requires_clause_expression(clause));
     }();
     /* ([impl.clang]: the function is declared without one in error) */

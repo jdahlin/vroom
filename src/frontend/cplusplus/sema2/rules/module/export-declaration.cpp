@@ -13,6 +13,7 @@
  * As P2615R1 amends [module.interface]/3, a defect report against C++20
  * that clang follows: an exported declaration need not declare a name.
  */
+#include "modules.h"
 #include "../declaration/declarations.h"
 #include "../../model/class.h"
 #include "../../model/enumeration.h"
@@ -37,7 +38,7 @@ static Name module_name(Context &context, Written written)
     return context.name_of(spelled.data());
 }
 
-void DeclarationRules::module_purview(ModuleDeclaration written)
+void ModuleRules::purview(ModuleDeclaration written)
 {
     (void)attributes(context, written.attribute_specifier_seq(),
                      AttributeSubject::Nothing);
@@ -51,25 +52,25 @@ void DeclarationRules::module_purview(ModuleDeclaration written)
        export-keyword nor a module-partition implicitly imports the primary
        module interface unit of the module" */
     if (part == ModuleUnitPart::Implementation)
-        module_not_found(written, *context.module_name());
+        not_found(written, *context.module_name());
 }
 
 /* [module.import]/7: an import makes the names a module interface exports
    visible.  vcc writes and reads no compiled module interfaces, so none is
    ever found: clang's fatal error, after which nothing is analysed */
-void DeclarationRules::module_not_found(SyntaxElement written, Name module)
+void ModuleRules::not_found(SyntaxElement written, Name module)
 {
     context.ill_formed(written, "module.import", "module '{}' not found",
                        module);
-    module_missing = true;
+    context.lose_module();
 }
 
-void DeclarationRules::module_import(ModuleImportDeclaration written)
+void ModuleRules::import_declaration(ModuleImportDeclaration written)
 {
-    module_not_found(written, module_name(context, written));
+    not_found(written, module_name(context, written));
 }
 
-void DeclarationRules::private_fragment(PrivateModuleFragment)
+void ModuleRules::private_fragment(PrivateModuleFragment)
 {
     if (auto module = context.module_name())
         context.enter_module(ModuleUnitPart::Private, *module);
@@ -97,7 +98,7 @@ static Checked may_export(Context &context, ExportDeclaration written)
     return done;
 }
 
-void DeclarationRules::export_declaration(ExportDeclaration written)
+void ModuleRules::export_declaration(ExportDeclaration written)
 {
     ExportedDeclarations exported(
         context, static_cast<bool>(may_export(context, written)));
@@ -105,11 +106,12 @@ void DeclarationRules::export_declaration(ExportDeclaration written)
     if (!body.contained)
         return;
     if (!body.braced) {
-        declaration(syntax::Declaration(body.contained));
+        DeclarationRules(context).declaration(
+            syntax::Declaration(body.contained));
         return;
     }
     for (syntax::Declaration d : DeclarationSeq(body.contained).declarations())
-        declaration(d);
+        DeclarationRules(context).declaration(d);
 }
 
 /* the name an exported declaration is told by: an anonymous union's object
@@ -127,7 +129,7 @@ static Name shown_name(Declaration declared)
 
 /* [module.interface]/3: "it shall not declare a name with internal linkage"
    (a member of an unnamed namespace is that namespace's error) */
-void DeclarationRules::exported_names(Optional<Declaration> last)
+void ModuleRules::exported_names(Optional<Declaration> last)
 {
     /* ([impl.clang]: nor of what a linkage-specification holds, though
        [module.interface]/9's note says so) */
@@ -145,7 +147,7 @@ void DeclarationRules::exported_names(Optional<Declaration> last)
    which all of the using-declarators ultimately refer (if any) shall have been
    introduced with a name having external linkage" (its note 1: not so of a
    typedef-name) */
-Checked DeclarationRules::exported_target(SyntaxElement id, Declaration target)
+Checked ModuleRules::exported_target(SyntaxElement id, Declaration target)
 {
     if (!context.exports() || target.as_type_alias())
         return done;

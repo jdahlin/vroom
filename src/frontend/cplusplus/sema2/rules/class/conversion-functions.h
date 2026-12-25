@@ -20,7 +20,8 @@ class ConversionFunctionRules
     Analysed<Type> conversion_type(ConversionFunctionId written);
     /* a declaration of the conversion function to `type`: that type */
     Analysed<Type> conversion_function(ConversionFunctionId written, Type type,
-                                       FunctionParameters parameters);
+                                       FunctionParameters parameters,
+                                       bool qualified);
     Checked conversion_specifiers(const DeclSpecifiers &specifiers,
                                   SyntaxElement id);
 

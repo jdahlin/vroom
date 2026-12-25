@@ -85,7 +85,8 @@ Checked DeclarationRules::unexpected_exceptions(Location at,
    context */
 Checked DeclarationRules::noexcept_specifier(SyntaxElement written,
                                              FunctionParameters &list,
-                                             bool declares)
+                                             bool declares,
+                                             DeclaratorPlace place)
 {
     list.noexcept_written = true;
     /* (noexcept alone; [diff.cpp17.except]/1: throw ( ), which clang still
@@ -98,22 +99,21 @@ Checked DeclarationRules::noexcept_specifier(SyntaxElement written,
     Scope region = *context.parameter_list(list).declarator_scope();
     Optional<Type> object;
     if (declares)
-        object = declarator_object(list);
-    if (declares && declarator_of != DeclaratorOf::Other &&
-        declarator_of != DeclaratorOf::Parameter &&
-        declarator_of != DeclaratorOf::Typedef && deferred_members) {
+        object = declarator_object(list, place);
+    if (declares && place.of != DeclaratorOf::Other &&
+        place.of != DeclaratorOf::Parameter &&
+        place.of != DeclaratorOf::Typedef && place.deferred) {
         list.exception = context.exception_specification({});
-        deferred_members->await({.specification = *list.exception,
-                                 .argument = argument,
-                                 .parameters = region,
-                                 .object = object,
-                                 .id = {},
-                                 .earlier = none_value,
-                                 .later = {}});
+        place.deferred->await({.specification = *list.exception,
+                               .argument = argument,
+                               .parameters = region,
+                               .object = object,
+                               .id = {},
+                               .earlier = none_value,
+                               .later = {}});
         return done;
     }
     DeclaratorScope in(context, region, object);
-    Restore<DeclaratorOf> of(declarator_of, DeclaratorOf::Other);
     /* [temp.deduct]/8: no part of the template's immediate context */
     Restore<bool> signature(context.collecting_obligations, false);
     /* (instantiated when needed, [temp.inst]/15: no check is kept) */

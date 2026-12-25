@@ -60,11 +60,11 @@ FunctionRules::function_declarator(const DeclaratorMeaning &meaning,
     if (!declared)
         return declared.failure();
     context.used_by.entity = *declared;
-    if (rules.qualified_declarator &&
+    if (meaning.place.qualified &&
         declared->where() == context.location(meaning.id))
         return rules.no_previous_declaration(meaning, true, false);
     /* [class.mfct]/1, but for an explicit specialization's declaration */
-    if (rules.qualified_declarator && !rules.specialization_heads &&
+    if (meaning.place.qualified && !meaning.place.template_id &&
         declared->scope().kind() == ScopeKind::Class)
         return context.ill_formed(meaning.id, "class.mfct",
                                   "out-of-line declaration of a member must "
@@ -336,7 +336,7 @@ Checked FunctionRules::redeclared_function(const WrittenFunction &written,
     }
     /* [over.load]/2.1: "Function declarations that differ only in the
        return type ... cannot be overloaded" */
-    if (!same_return && !rules.return_unknown)
+    if (!same_return && !written.specifiers.type_unknown)
         return context.ill_formed(id, "over.load",
                                   "functions that differ only in their "
                                   "return type cannot be overloaded");
@@ -407,7 +407,7 @@ Checked FunctionRules::revealed_friend(const WrittenFunction &written,
         return failed;
     }
     if (!(hidden.declared_return_type() == written.returns) &&
-        !rules.return_unknown)
+        !written.specifiers.type_unknown)
         return context.ill_formed(id, "over.load",
                                   "functions that differ only in their "
                                   "return type cannot be overloaded");
@@ -440,7 +440,7 @@ FunctionRules::first_declared_function(const WrittenFunction &written,
     SyntaxElement id = written.meaning.id;
     /* [dcl.meaning]/3: a qualified one that redeclares none is in error (the
        caller says so): no overload beside those there are */
-    if (rules.qualified_declarator &&
+    if (written.meaning.place.qualified &&
         context.declarations_here(written.name).first())
         return context.declare_hidden_function(
             context.scope(), context.location(id), written.name,
@@ -667,9 +667,8 @@ Checked FunctionRules::same_exception_specification(SyntaxElement id,
 {
     TemplateRules templates(context);
     /* (a friend's, which waits for the class it is in) */
-    if (later.exception_state() == ExceptionState::Unparsed &&
-        rules.deferred_members &&
-        rules.deferred_members->redeclares(id, earlier, later.declared()))
+    if (later.exception_state() == ExceptionState::Unparsed && deferred &&
+        deferred->redeclares(id, earlier, later.declared()))
         return done;
     if (Checked known = templates.exception_needed(earlier); !known)
         return known.failure();

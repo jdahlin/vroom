@@ -1766,6 +1766,16 @@ class Context : public Diagnostics
         named_module = module;
         attached = true;
     }
+    /* [module.import]/7: ... or it needs one that is not found: nothing after
+       it is analysed */
+    void lose_module()
+    {
+        module_lost = true;
+    }
+    bool lost_module() const
+    {
+        return module_lost;
+    }
     ModuleUnitPart module_part() const
     {
         return unit_part;
@@ -1811,6 +1821,13 @@ class Context : public Diagnostics
        argument named a type that depends on none (what the symbol of a
        template declared with it encodes, [impl.clang]) */
     bool alias_folded = false;
+    /* [impl.clang]: how often a decl-specifier-seq without a type, and a
+       type-name that names nothing, was reported: a declaration whose
+       specifiers did is analysed as of int */
+    struct UnnamedTypes {
+        uint32_t missing = 0;
+        uint32_t unknown = 0;
+    } unnamed_types;
     /* ... such a template-id is the type AliasNamed: a parameter's
        declaration is read again for its symbol */
     bool keeps_aliases = false;
@@ -2308,6 +2325,7 @@ class Context : public Diagnostics
     bool exporting = false;
     ModuleUnitPart unit_part = ModuleUnitPart::Global;
     Optional<Name> named_module;
+    bool module_lost = false;
 };
 
 /* [dcl.link]/2: while it lives, the declarations analysed have the

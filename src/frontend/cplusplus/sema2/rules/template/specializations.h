@@ -12,8 +12,9 @@ namespace cplusplus::sema2
 class SpecializationRules
 {
   public:
-    explicit SpecializationRules(DeclarationRules &rules)
-        : rules(rules), context(rules.context)
+    explicit SpecializationRules(DeclarationRules &rules,
+                                 const DeclarationPlace &place = {})
+        : rules(rules), context(rules.context), place(place)
     {
     }
     /* the parts of an explicit specialization's one declarator */
@@ -69,6 +70,8 @@ class SpecializationRules
     bool respecializes(Template earlier) const;
 
   private:
+    Checked specialized_declaration(ExplicitSpecialization written,
+                                    Optional<MemberFunctionBody> &body);
     bool dependent(Specialization made);
     Checked may_specialize(SyntaxElement at, Template of);
     Checked
@@ -113,6 +116,7 @@ class SpecializationRules
                                NamedSpecialization &named);
     DeclarationRules &rules;
     Context &context;
+    const DeclarationPlace place;
 };
 
 } // namespace cplusplus::sema2

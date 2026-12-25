@@ -99,8 +99,9 @@ void FriendRules::friend_class_template(
                                         constraints);
         return;
     }
-    if (rules.first_member_head) {
-        (void)TemplateDeclarationRules(rules).extraneous_member_head();
+    if (place.first_member_head) {
+        (void)TemplateDeclarationRules(rules, place)
+            .extraneous_member_head(place.first_member_head);
         return;
     }
     Optional<Template> found;
@@ -145,10 +146,10 @@ void FriendRules::befriend_class_template(
     /* (a friend declaration in a class template wrote its parameters below
        that template's) */
     ComparedDepths compared(context, found, parameters);
-    if (TemplateDeclarationRules(rules).same_template_head(found, parameters) !=
-        Equivalence::Same) {
-        (void)TemplateDeclarationRules(rules).other_template_head(id, found,
-                                                                  parameters);
+    if (TemplateDeclarationRules(rules, place)
+            .same_template_head(found, parameters) != Equivalence::Same) {
+        (void)TemplateDeclarationRules(rules, place)
+            .other_template_head(id, found, parameters);
         return;
     }
     Equivalence same =
@@ -161,8 +162,8 @@ void FriendRules::befriend_class_template(
     }
     if (same == Equivalence::Different) {
         Context::OtherConstraints differ =
-            TemplateDeclarationRules(rules).other_constraints(
-                id, found, parameters, constraints);
+            TemplateDeclarationRules(rules, place)
+                .other_constraints(id, found, parameters, constraints);
         if (!befriending.is_pattern()) {
             (void)TemplateDeclarationRules::constraints_differ(context, found,
                                                                differ);
@@ -232,8 +233,9 @@ void FriendRules::qualified_friend_class_template(
         }
         region = QualifiedRegion::of_class(*current);
     }
-    if (rules.first_member_head) {
-        (void)TemplateDeclarationRules(rules).extraneous_member_head();
+    if (place.first_member_head) {
+        (void)TemplateDeclarationRules(rules, place)
+            .extraneous_member_head(place.first_member_head);
         return;
     }
     SyntaxElement id = written.identifier();
@@ -351,9 +353,9 @@ void FriendRules::qualified_friend_template(
         auto t = d.as_template();
         if (!t || t->templated() != DeclarationKind::Function)
             continue;
-        Equivalence same =
-            TemplateDeclarationRules(rules).equivalent_function_template(
-                *t, meaning, parameters, constraints);
+        Equivalence same = TemplateDeclarationRules(rules, place)
+                               .equivalent_function_template(
+                                   *t, meaning, parameters, constraints);
         if (same == Equivalence::Unknown) {
             context.drop_parameters(meaning.parameters);
             context.not_yet(meaning.id, "temp.over.link",
@@ -432,8 +434,10 @@ Optional<MemberFunctionBody> FriendRules::friend_function_template(
              context.lookup_in(target, rules.declared_name(meaning)))
             if (auto t = d.as_template();
                 t && t->templated() == DeclarationKind::Function &&
-                TemplateDeclarationRules(rules).equivalent_function_template(
-                    *t, meaning, parameters, constraints) == Equivalence::Same)
+                TemplateDeclarationRules(rules, place)
+                        .equivalent_function_template(*t, meaning, parameters,
+                                                      constraints) ==
+                    Equivalence::Same)
                 matched = t;
         if (matched) {
             context.drop_parameters(meaning.parameters);
@@ -453,8 +457,10 @@ Optional<MemberFunctionBody> FriendRules::friend_function_template(
         context.collecting_obligations = false;
         context.set_obligations(*declared);
     } else {
-        auto named = TemplateDeclarationRules(rules).function_template_named(
-            meaning, parameters, constraints, definition, target);
+        auto named =
+            TemplateDeclarationRules(rules, place)
+                .function_template_named(meaning, parameters, constraints,
+                                         definition, target);
         if (!named) {
             context.drop_parameters(meaning.parameters);
             return none_value;
@@ -462,8 +468,10 @@ Optional<MemberFunctionBody> FriendRules::friend_function_template(
         declared = *named;
     }
     bool first = !declared->pattern();
-    Function pattern = TemplateDeclarationRules(rules).function_pattern(
-        *declared, meaning, specifiers.constexpr_.kind, definition);
+    Function pattern =
+        TemplateDeclarationRules(rules, place)
+            .function_pattern(*declared, meaning, specifiers.constexpr_.kind,
+                              definition);
     if (first)
         pattern.mark_befriended_pattern(context);
     /* [ext:gnu_attributes]: what the friend declaration asks of the

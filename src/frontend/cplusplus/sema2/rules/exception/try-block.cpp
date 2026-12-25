@@ -100,9 +100,17 @@ Analysed<Statement> StatementRules::guarded(Location at, Statement body,
     return new (context) TryNode(at, body, handlers);
 }
 
-Analysed<DeclarationRules::ExceptionDeclared>
-DeclarationRules::exception_declaration(syntax::ExceptionDeclaration written)
+/* /1: what an exception-declaration declares: its type as written, and its
+   name ({}: none) */
+struct ExceptionDeclared {
+    Type type;
+    SyntaxElement id;
+};
+
+static Analysed<ExceptionDeclared>
+exception_declaration(Context &context, syntax::ExceptionDeclaration written)
 {
+    DeclarationRules declarations(context);
     /* [except.pre]/1: "The optional attribute-specifier-seq in an
        exception-declaration appertains to the parameter of the catch
        clause" */
@@ -110,11 +118,11 @@ DeclarationRules::exception_declaration(syntax::ExceptionDeclaration written)
                                      AttributeSubject::Parameter);
         !checked)
         return checked.failure();
-    if (Checked checked =
-            defines_no_type(written.type_specifier_seq(), "a type specifier");
+    if (Checked checked = declarations.defines_no_type(
+            written.type_specifier_seq(), "a type specifier");
         !checked)
         return checked.failure();
-    auto type = decl_specifier_seq(written.type_specifier_seq());
+    auto type = declarations.decl_specifier_seq(written.type_specifier_seq());
     if (!type)
         return type.failure();
     ExceptionDeclared made{.type = *type, .id = written.identifier()};
@@ -123,13 +131,13 @@ DeclarationRules::exception_declaration(syntax::ExceptionDeclaration written)
             return context.not_yet(abstract,
                                    syntax_kind_subclause(abstract.kind()),
                                    syntax_kind_name(abstract.kind()));
-        auto formed = abstract_declarator(abstract, made.type);
+        auto formed = declarations.abstract_declarator(abstract, made.type);
         if (!formed)
             return formed.failure();
         made.type = *formed;
     } else if (SyntaxElement named = written.declarator()) {
-        Restore<DeclaratorOf> of(declarator_of, DeclaratorOf::Exception);
-        auto meaning = composed_declarator(named, made.type, false);
+        auto meaning = declarations.composed_declarator(
+            named, made.type, false, {.of = DeclaratorOf::Exception});
         if (!meaning)
             return meaning.failure();
         if (meaning->function) {
@@ -259,8 +267,7 @@ Analysed<Statement> StatementRules::handler(syntax::Handler written, bool last)
             return context.ill_formed(written, "except.handle",
                                       "catch-all handler must come last");
     } else {
-        auto declared =
-            DeclarationRules(context).exception_declaration(declaration);
+        auto declared = exception_declaration(context, declaration);
         if (!declared)
             return declared.failure();
         Location place = context.location(declaration);

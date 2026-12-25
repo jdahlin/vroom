@@ -359,8 +359,8 @@ VariableRules::deduced_class_variable(SyntaxElement id, Type declared,
 {
     /* /2: "the initialization performed is that of the object declared", and
        these declare none */
-    if (!initializer && (specifiers.storage.kind == StorageClass::Extern ||
-                         rules.static_member_declaration))
+    if (!initializer &&
+        (specifiers.storage.kind == StorageClass::Extern || place.in_class))
         return context.ill_formed(
             id, "dcl.type.class.deduct",
             "declaration of variable '{}' with deduced type '{}' requires an "
@@ -368,8 +368,7 @@ VariableRules::deduced_class_variable(SyntaxElement id, Type declared,
             context.name(id), declared);
     DeducedClass made{.replacement = declared, .initial = none_value};
     if (initializer) {
-        EnteredScope in_head(context,
-                             rules.member_head.value_or(context.scope()));
+        EnteredScope in_head(context, place.head.value_or(context.scope()));
         InitializationRules initialization(
             context,
             {.kind = InitializedEntity::Kind::Variable, .written = id});

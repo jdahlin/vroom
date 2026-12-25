@@ -1,0 +1,31 @@
+sema2-types-defined-in-a-result-type.cpp:5:8: error: 'X1' cannot be defined in the result type of a function [dcl.type]
+    5 | struct X1 {} (*a1)(int), f1();
+      |        ^
+sema2-types-defined-in-a-result-type.cpp:5:8: error: 'X1' cannot be defined in the result type of a function [dcl.type]
+    5 | struct X1 {} (*a1)(int), f1();
+      |        ^
+sema2-types-defined-in-a-result-type.cpp:6:6: error: 'E2' cannot be defined in the result type of a function [dcl.type]
+    6 | enum E2 { e2 } *(*a2)();
+      |      ^
+sema2-types-defined-in-a-result-type.cpp:7:16: error: 'X3' cannot be defined in the result type of a function [dcl.type]
+    7 | typedef struct X3 {} F3();
+      |                ^
+sema2-types-defined-in-a-result-type.cpp:8:19: error: 'S::X4' cannot be defined in the result type of a function [dcl.type]
+    8 | struct S { struct X4 {} f4(); struct X5 {} (*m)(int); };
+      |                   ^
+sema2-types-defined-in-a-result-type.cpp:8:38: error: 'S::X5' cannot be defined in the result type of a function [dcl.type]
+    8 | struct S { struct X4 {} f4(); struct X5 {} (*m)(int); };
+      |                                      ^
+sema2-types-defined-in-a-result-type.cpp:9:19: error: 'X6' cannot be defined in the result type of a function [dcl.type]
+    9 | void h() { struct X6 {} *q, f6(); }
+      |                   ^
+sema2-types-defined-in-a-result-type.cpp:12:27: error: 'auto' not allowed here [dcl.spec.auto]
+   12 | template <W<auto (*)() -> auto> P> struct Q2 {};
+      |                           ^
+sema2-types-defined-in-a-result-type.cpp:13:43: error: missing 'typename' prior to dependent type name 'type-parameter-0-0::type' [temp.res]
+   13 | template <class T> struct D { enum E : T::type; };
+      |                                           ^
+sema2-types-defined-in-a-result-type.cpp:14:11: error: 'auto' not allowed in type alias [dcl.spec.auto]
+   14 | using A = auto;
+      |           ^
+10 errors generated.

@@ -234,19 +234,21 @@ EnumerationRules::member_enumeration_definition(EnumSpecifier written)
     Name name = context.name(qualified.identifier());
     Restore<Optional<Declaration>> member(context.nesting.member_defined,
                                           context.nesting.member_defined);
-    auto region = TemplateDeclarationRules(rules).member_region(
-        qualified.nested_name_specifier());
+    auto region = TemplateDeclarationRules(rules, place)
+                      .member_region(qualified.nested_name_specifier());
     if (!region)
         return region.failure();
     Scope members = region->members();
-    uint32_t levels = 0;
-    for (auto outer = rules.heads; outer; outer = outer->outer)
-        levels++;
-    if (levels > TemplateRules::heads_around(members))
+    /* [temp.pre]/2: an enumeration is no template: each head is that of a
+       class template around it (clang's words) */
+    uint32_t heads = 0;
+    for (auto around = place.heads; around; around = around->outer)
+        heads++;
+    if (heads > TemplateRules::heads_around(members))
         return context.ill_formed(head.key, "temp.pre",
                                   "enumeration cannot be a template");
-    if (Checked counted = SpecializationRules(rules).template_headers(
-            members, false, head.name);
+    if (Checked counted = SpecializationRules(rules, place)
+                              .template_headers(members, false, head.name);
         !counted)
         return counted.failure();
     /* [namespace.def]/7: of the one namespace of the inline namespace set
@@ -289,7 +291,8 @@ EnumerationRules::member_enumeration_definition(EnumSpecifier written)
     Optional<Type> dependent;
     Analysed<FundamentalType> fixed = [&] {
         EnteredScope in_head(
-            context, TemplateDeclarationRules(rules).head_scope(members));
+            context,
+            TemplateDeclarationRules(rules, place).head_scope(members));
         return enum_base(head.base, head.scoped, dependent);
     }();
     if (!fixed)
@@ -304,7 +307,8 @@ EnumerationRules::member_enumeration_definition(EnumSpecifier written)
     {
         EnteredScope list(context, listed);
         EnumerationDefinition definition(
-            context, e, TemplateDeclarationRules(rules).head_scope(listed));
+            context, e,
+            TemplateDeclarationRules(rules, place).head_scope(listed));
         if (Checked declared = definition.declare_all(definitions); !declared)
             return declared.failure();
         definition.finish();
@@ -893,9 +897,10 @@ Analysed<FundamentalType> EnumerationRules::enum_base(SyntaxElement base,
             return FundamentalType::Int;
         return FundamentalType::None;
     }
-    Restore<bool> typed(rules.needs_typename, true);
+
     auto type =
-        rules.decl_specifier_seq(EnumBase(base).type_specifier_seq(), false);
+        rules.decl_specifier_seq(EnumBase(base).type_specifier_seq(), false,
+                                 none_value, {.needs_typename = true});
     /* ([impl.clang]: int in place of an ill-formed one, for the errors of
        the enumerators) */
     if (!type && !context.is_trapping() &&
