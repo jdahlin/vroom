@@ -87,6 +87,8 @@ struct ConstructedClass {
     Class class_;
     Location at;
     ObjectUse use = ObjectUse::MadeAndDestroyed;
+    /* (of a default argument: Context::mark_default_constructor_used) */
+    bool default_constructor = false;
 };
 
 /* [temp.mem]/1: the template-heads around a declaration, innermost first */
@@ -1395,6 +1397,8 @@ class Context : public Diagnostics
     /* [special]/1: `c`'s implicit copy and move members are declared from
        here on; false: they were */
     bool mark_copies_declared(Class c);
+    /* how its subobjects are passed is settled; false: known */
+    bool mark_subobject_calls_settled(Class c);
     void set_class_calls(Class c, ClassCalls calls);
     void set_copied(Class c, bool nontrivially, bool nontrivial_assignment);
     void set_plain(Class c, bool plain);
@@ -1417,6 +1421,12 @@ class Context : public Diagnostics
        defined here potentially destroys ([class.base.init]/12,
        [class.dtor]/13) */
     void mark_subobjects(Class c, ObjectUse use);
+    /* the default constructor of `c` is used: one that is implicit, or
+       defaulted on its first declaration, makes the subobjects of `c` here,
+       with their own default constructors, though `c` declares others */
+    void mark_default_constructor_used(Class c, Location at);
+    /* ... those of the subobjects of `c`, by its own implicit one */
+    void mark_subobjects_defaulted(Class c);
     uint32_t constructed_count() const;
     /* its default constructor is called for a subobject; false: known */
     bool mark_default_constructed(Class c);
@@ -1427,6 +1437,10 @@ class Context : public Diagnostics
     void set_selected_default_constructor(Class c, Function selected);
     void set_deallocation(Class c, const DestructorDeallocation &chosen);
     void mark_deallocation_missing(Class c);
+    /* [impl.clang], Microsoft's ABI: what frees an array of `c` that the
+       destructor in its virtual table destroys (none: nothing can) */
+    void set_array_deallocation(Class c, const DestructorDeallocation &chosen);
+    Optional<DestructorDeallocation> array_deallocation(Class c) const;
     ConstructedClass constructed(uint32_t i) const;
     /* [temp.param]/13: a redeclaration's default template-arguments merged
        into the template's; [basic.def]: a definition of it */
@@ -2332,6 +2346,7 @@ class Context : public Diagnostics
     Class declare_va_list_class(Location at, VaListForm form);
     /* (mutable: a cache of the order the lowering's symbols ask in) */
     mutable unordered_map<DeclarationIndex, uint32_t> unit_numbers;
+    unordered_map<DeclarationIndex, DestructorDeallocation> array_deallocations;
     mutable uint32_t unit_numbered = 0;
     unordered_map<DeclarationIndex, Name> declarator_named;
     /* ... how many a function has */

@@ -1062,6 +1062,9 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
                     return checked.failure();
                 context.initialize_variable(instance, *value);
             }
+        } else if (auto c = declared->element_type().as_class()) {
+            /* (chosen in the template, which made no object) */
+            context.mark_default_constructor_used(*c, variable.where());
         }
     }
     if (not_initialized) {

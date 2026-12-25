@@ -309,6 +309,10 @@ struct RawData {
     uint32_t size;
     const cc::RawRelocation *relocations;
     uint32_t relocation_count;
+    /* Windows: the reference (0: none) whose address is in the 8 bytes before
+       the symbol, which are no part of the object: what a virtual function
+       table of Microsoft's C++ ABI has there */
+    uint32_t before;
 };
 
 /* A function a front end defines and builds apart from the AST (as VIR),

@@ -95,7 +95,10 @@ static void sym_header_coff(CodegenContext *e, common::Buffer *b, uint32_t s,
             common::vtext_string_append(b, "\t.section\t");
             codegen_symbol_name_append(c, b, s, m[k].base);
             const char *selection = "one_only";
-            if (linkonce)
+            /* (as MSVC: one compiled without type information may be there) */
+            if (linkonce && y.raw && y.raw->before)
+                selection = "largest";
+            else if (linkonce)
                 selection = "discard";
             common::buffer_format_append(b, ",\"%s\",%s,", m[k].flags,
                                          selection);
@@ -379,6 +382,11 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
         common::vtext_string_append(b, ":\n");
         for (int k = 0; k < c->o->pfe_m; k++)
             common::vtext_string_append(b, "\tnop\n");
+    }
+    if (!fn && y.raw && y.raw->before) {
+        common::vtext_string_append(b, "\t.quad\t");
+        codegen_reference_name_append(c, b, y.raw->before);
+        common::vtext_char_append(b, '\n');
     }
     codegen_symbol_name_append(c, b, s);
     common::vtext_string_append(b, ":\n");

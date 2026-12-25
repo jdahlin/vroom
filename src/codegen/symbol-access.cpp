@@ -113,7 +113,9 @@ VPRIV int sym_win64_indirect(cc::Unit *c, uint32_t ref)
     if ((y.flags & cc::AstSymbolFlagWeak) &&
         !(y.flags & cc::AstSymbolFlagDefined))
         return Win64Refptr;
-    if (y.kind == cc::AstSymbolFunction ||
+    /* (MSVC's runtime has no pseudo-relocations: data of a DLL is declared
+       dllimport) */
+    if (c->o->microsoft_abi || y.kind == cc::AstSymbolFunction ||
         (y.flags & (cc::AstSymbolFlagDefined | cc::AstSymbolFlagTentative)))
         return 0;
     if (a && a->visibility) {

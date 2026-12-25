@@ -7,6 +7,7 @@
 //   coff-weak           weak definitions are weak externals, vague linkage COMDATs (coff-weak.c)
 //   no-code             C++ code for MinGW is refused
 //   msvc-refused        what Microsoft's ABI does in another way and is not made yet is an error (msvc-refused.cpp)
+//   msvc-one-symbol     ... and what is made defines each symbol once (msvc-one-symbol.cpp)
 //   macho-sections      a Mach-O object's sections lie in the file as they do in memory
 //   layout-ms/NAME, layout-ms-random/NAME   the Microsoft layout of each fixture's classes
 #include "check.h"
@@ -238,16 +239,27 @@ char *no_code_judge()
     return nullptr;
 }
 
+/* no symbol of msvc-one-symbol.cpp is defined twice, and none is reached
+   through a .refptr */
+char *msvc_one_symbol_judge()
+{
+    const char *source = "src/test/cxx/target/msvc-one-symbol.cpp";
+    for (const char *form : std::array<const char *, 2>{"-c", "-S"}) {
+        Run r = vxx_run({"--target=x86_64-pc-windows-msvc", "-x", "c++",
+                         "-std=c++20", "-O0", form, "-o", "-"},
+                        source);
+        if (r.status)
+            return text_format("%s: exit %d: %s", form, r.status, r.err);
+        if (strstr(r.out, ".refptr"))
+            return text_dup("extern data is read through a .refptr");
+    }
+    return nullptr;
+}
+
 /* each case of msvc-refused.cpp is one error, with its reason */
 char *msvc_refused_judge()
 {
-    const std::array<const char *, 22> reasons = {
-        "a virtual table of Microsoft's ABI",
-        "a virtual call by Microsoft's ABI",
-        "a virtual table of Microsoft's ABI",
-        "a virtual destructor of Microsoft's ABI",
-        "a dynamic_cast by Microsoft's ABI",
-        "a pointer to a virtual member function by Microsoft's ABI",
+    const std::array<const char *, 16> reasons = {
         "what an exception leaves to do in this function by Microsoft's ABI",
         "a throw-expression without exceptions enabled",
         "a thread_local variable that code may initialize on this target",
@@ -258,12 +270,12 @@ char *msvc_refused_judge()
         "a guarded static thread_local variable of an inline function",
         "cannot pass object of non-trivial type",
         "of non-trivially-copyable type",
-        "the destructor of an object with virtual bases by Microsoft's ABI",
         "parameters are not all scalars",
         "a pointer to member function of a class with virtual bases",
         "the place Microsoft's compiler gives this member",
         "a member that points to a member of a class",
-        "a member that points to a member of a class"};
+        "a member that points to a member of a class",
+        "overloads with one name by Microsoft's ABI"};
     for (size_t i = 0; i < reasons.size(); i++) {
         char *which = text_format("-DREFUSED=%zu", i + 1);
         Run r = vxx_run({"--target=x86_64-pc-windows-msvc", "-x", "c++",
@@ -289,7 +301,7 @@ char *asserted_judge(const char *triple, const char *source)
     return nullptr;
 }
 
-constexpr int fixed_cases = 8;
+constexpr int fixed_cases = 9;
 
 char *judge_target(void *, const Instance &instance)
 {
@@ -316,6 +328,8 @@ char *judge_target(void *, const Instance &instance)
         return macho_sections_judge(index);
     case 7:
         return msvc_refused_judge();
+    case 8:
+        return msvc_one_symbol_judge();
     default:
         return asserted_judge("--target=x86_64-pc-windows-msvc",
                               text_format("src/test/cxx/%s",
@@ -335,7 +349,8 @@ int run_target(const Host &h, const Options &o)
     Collector collector;
     for (const char *name :
          {"msvc-pointer-casts", "c-msvc-model", "win64-macros", "win64-llp64",
-          "coff-weak", "no-code", "macho-sections", "msvc-refused"})
+          "coff-weak", "no-code", "macho-sections", "msvc-refused",
+          "msvc-one-symbol"})
         collector.test(name);
     const std::array<const char *, 1> suffixes = {".cpp"};
     for (const char *directory : {"layout-ms", "layout-ms-random"}) {

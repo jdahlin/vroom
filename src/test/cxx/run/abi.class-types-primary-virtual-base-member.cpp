@@ -1,3 +1,4 @@
+/* cxx-run-requires: os!=windows */
 // [abi:class-types] I: the primary base is chosen among the base classes
 // only: a data member of class B (with A as its primary virtual base) does
 // not make A an indirect primary base of D, so A, the first virtual base,

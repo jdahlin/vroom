@@ -147,14 +147,15 @@ parameter's type is deduced, `M` and the type follow:
 | empty pack | `$S`; of types or templates `$$V`; between two packs `$$Z` |
 
 A class template is its class key and name, an alias template `$$Y` and its
-name. The address of a subobject, and a pointer to a virtual member function or
+name. A template parameter object is `??__N`, its value and `@`, also as the
+argument of a reference (`$1`). The address of a subobject, and a pointer to a virtual member function or
 to a member of a class with virtual bases, are refused. See
 `template-values.cpp`, `template-parameters.cpp` and `declarations.cpp`.
 
 ## [msvc.special] Special and operator names
 
 Constructors use `?0`, ordinary destructors `?1` after the initial `?`.
-Deleting destructors, vftables, RTTI, and thunks need separate productions.
+Deleting destructors, vftables, RTTI, and thunks: [msvc.table].
 The operator table below is checked by `operators.cpp` and
 `operators-more.cpp`; the harness requires a fixture for every implemented
 operator code.
@@ -176,3 +177,43 @@ operator code.
 The initial `?` of the full symbol precedes these codes. Unary and binary
 forms with the same operator token share the operator code; the function
 signature distinguishes them.
+
+## [msvc.table] Tables, thunks and type information
+
+`C` is a class's qualified name ([msvc.name], ending in `@`), `N` a number
+([msvc.template]); a negative field that is an unsigned 32-bit word is written
+as that word (`-4` is `PPPPPPPM@`).  Checked against cl.exe 19.52's objects on
+random hierarchies; `vftables.cpp`, `vtordisp-thunks.cpp` and
+`type-information.cpp`.
+
+| Symbol | What it names |
+|---|---|
+| `??_7` C `6B` path `@` | a virtual function table; its symbol is 8 bytes into the data, after the address of `??_R4` |
+| `??_8` C `7B` path `@` | a virtual base table |
+| `??_E` C ... | the destructor a virtual function table holds, `(this, unsigned flags)` |
+| `??_D` C ... | the destructor of a complete object with virtual bases |
+| `??_9` C `$B` N `A` convention | the function a pointer to a virtual member function holds: it calls entry N (bytes) of the table, whatever its type: two functions of C may have entry N, each of its own table |
+| `??_R0` type `@8` | a type's descriptor, the `std::type_info` object |
+| `??_R1` within, vbptr, entry, flags, C `8` | a base class descriptor: three words and a number |
+| `??_R2` C `8`, `??_R3` C `8` | the array of a hierarchy's base classes, and the hierarchy |
+| `??_R4` C `6B` path `@` | the complete object locator of the table with the same path |
+
+The path is the bases that tell the tables of one class apart, each a class
+name with back-references.
+
+A thunk has its function's name, with these in place of the access and `this`
+letters (private, protected, public):
+
+| Letters | Adjustment of `this` |
+|---|---|
+| `G`, `O`, `W` N | less N |
+| `$0`, `$2`, `$4` D N | less the vtordisp at D, then less N |
+| `$R0`, `$R2`, `$R4` P E D N | the same, then by entry E of the vbtable whose pointer is P bytes before, then N added |
+
+A thunk that adjusts the result (a covariant one) is public and has the type
+of the function it stands for.  cl leaves out the vtordisp in the table entry a
+covariant override adds, which gives a wrong `this` during construction
+(doc/UPSTREAM-BUGS.md, M2); v++, as clang, has it.  Two more differences have no
+effect: cl adjusts by a constant (`$4`) in some entries where v++ and clang go by
+the vbtable (`$R4`), and `??_R1`'s bits for private inheritance (1, 4, 8) are
+sometimes missing in cl's for a base that is ambiguous, to which no cast goes.

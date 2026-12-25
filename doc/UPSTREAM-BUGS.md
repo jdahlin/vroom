@@ -123,3 +123,24 @@ goes away.  No standalone reproducer yet; the instance is vcc's tree at
 `7bd2a8333f`, with `initialize` taking `written` by value.  Every `-fsema2`
 compile with an initializer crashes the MSVC-built `v++`; clang's and GCC's
 builds are correct.
+
+## M2. The table entry a covariant override adds passes a wrong `this` during construction
+
+Found 2026-12-25, cl 19.52.37032 for x64, at every level.  A covariant override of a virtual base's function gets an entry of
+its own after the inherited ones.  The inherited entry adjusts `this` by the vtordisp, the added one does not
+(`?self@M@@UEAAPEAU1@XZ`, not `?self@M@@$4PPPPPPPM@A@EAAPEAU1@XZ`), so a call through it while a more derived object is being
+made has a wrong `this`:
+
+```cpp
+extern "C" int printf(const char *, ...);
+struct A { virtual A *self() { return this; } int a = 1; };
+struct M : virtual A { M(); M *self() override { printf("%d", m); return this; } int m = 2; };
+struct Pad { long long pad[4] = {7, 7, 7, 7}; };
+struct Z : M, Pad {};
+void through(M *m) { printf(" %s\n", m->self() == m ? "same" : "wrong this"); }
+M::M() { through(this); }
+int main() { Z z; }
+```
+
+cl prints garbage and "wrong this", clang and v++ "2 same".  v++ keeps the adjusting entry: with a complete object both do the
+same, and either compiler's table works with the other's calls.
