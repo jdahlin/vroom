@@ -806,9 +806,10 @@ Value FunctionLowering::equal_parts(Type *t, Value x, Value y)
                            false),
                  next);
         for (const FieldLayout &field : fields) {
-            auto offset = static_cast<int64_t>(field.offset);
-            test(equals(field.type, load(field.type, b.offset(x, offset)),
-                        load(field.type, b.offset(y, offset))),
+            const Value a = aligned_field(t, field, x);
+            const Value other = aligned_field(t, field, y);
+            test(equals(field.type, load(field.type, a),
+                        load(field.type, other)),
                  differs);
         }
         b.branch(equal);
@@ -856,9 +857,8 @@ Value FunctionLowering::order_parts(const Trait &trait, Type *made, Type *t,
                            false),
                  next);
         for (const FieldLayout &field : fields) {
-            auto offset = static_cast<int64_t>(field.offset);
-            std::array<Value, 2> parts = {b.offset(x, offset),
-                                          b.offset(y, offset)};
+            std::array<Value, 2> parts = {aligned_field(t, field, x),
+                                          aligned_field(t, field, y)};
             store(made, found,
                   call_function(program.method_of(trait, 0, field.type),
                                 parts.data(), {}));
@@ -947,8 +947,7 @@ Value FunctionLowering::format_parts(Type *t, Value x, Value formatter,
         const uint32_t size = std::max(fields.count, 1u) * reference;
         const Value names = b.slot(size, word), values = b.slot(size, word);
         for (uint32_t i = 0; i < fields.count; i++) {
-            const Value from =
-                b.offset(x, static_cast<int64_t>(fields[i].offset));
+            const Value from = aligned_field(t, fields[i], x);
             unsize(from, fields[i].type, object,
                    b.offset(values, int64_t{i} * reference));
             if (!is_named)

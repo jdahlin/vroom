@@ -598,6 +598,13 @@ void FunctionLowering::drop_owned(const Owned &place)
                       size_constant(place.type->length));
     else if (place.first)
         drop_parts(place.type, address, &place);
+    else if (place.parent && place.kind == Owned::Kind::Field &&
+             program.layout_of(place.parent->type).packed)
+        drop_at(place.type,
+                aligned_field(place.parent->type,
+                              program.layout_of(place.parent->type)
+                                  .variants[place.variant][place.index],
+                              address_of(*place.parent)));
     else
         drop_at(place.type, address);
     b.branch(gone);
@@ -717,6 +724,10 @@ void FunctionLowering::drop_part(Type *whole, Type *t, Value address,
     }
     if (program.unsized_tail(whole))
         drop_at(t, reference_to(field_of(whole, open_fat(address), index), {}));
+    else if (program.layout_of(whole).packed)
+        drop_at(t, aligned_field(
+                       whole, program.layout_of(whole).variants[variant][index],
+                       address));
     else
         drop_at(t, b.offset(address, offset_in(whole, variant, index)));
 }

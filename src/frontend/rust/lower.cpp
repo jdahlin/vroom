@@ -546,6 +546,9 @@ void CrateLowering::lower_body(Type *of, Symbol symbol, Role role,
     vir::Function built{};
     FunctionBuilder b(&built, object.target(), symbol, signature,
                       object.is_windows());
+    /* (a body is lowered in the middle of another) */
+    const bool outer = program.meets_packed;
+    program.meets_packed = false;
     FunctionLowering lowering(*this, of, symbol, b);
     switch (role) {
     case Role::Function:
@@ -561,6 +564,7 @@ void CrateLowering::lower_body(Type *of, Symbol symbol, Role role,
         lowering.run_drop(of);
         break;
     }
+    program.meets_packed = outer;
     if (!b.finish()) {
         program.unit.unsupported(at, "a function this large");
         return;
@@ -590,18 +594,28 @@ Value FunctionLowering::slot_of(Type *t)
     return b.integer(vir::Type::Ptr, layout.align);
 }
 
+/* what an access may claim of an address whose type is aligned to `natural`.
+   A place in a packed type is found through that type's layout: before the
+   function has asked for one, every address is aligned */
+uint32_t FunctionLowering::alignment(uint32_t natural) const
+{
+    if (program.meets_packed)
+        return 1;
+    return natural;
+}
+
 Value FunctionLowering::load_scalar(Scalar s, Value address)
 {
     return b.load({.address = address,
                    .scalar = s,
-                   .align = codegen::gen::scalar_size(s)});
+                   .align = alignment(codegen::gen::scalar_size(s))});
 }
 
 void FunctionLowering::store_scalar(Scalar s, Value address, Value v)
 {
     b.store({.address = address,
              .scalar = s,
-             .align = codegen::gen::scalar_size(s)},
+             .align = alignment(codegen::gen::scalar_size(s))},
             v);
 }
 
@@ -629,9 +643,54 @@ void FunctionLowering::store(Type *t, Value address, Value v)
         return;
     case Form::Memory:
         if (v.id != address.id)
-            b.copy(address, layout.align, v, layout.align, layout.size);
+            b.copy(address, alignment(layout.align), v,
+                   alignment(layout.align), layout.size);
         return;
     }
+}
+
+/* where whole's field is, for what is given its address: a copy, if whole is
+   packed and has it where its type may not be */
+Value FunctionLowering::aligned_field(Type *whole, const FieldLayout &field,
+                                      Value address)
+{
+    address = b.offset(address, static_cast<int64_t>(field.offset));
+    const uint32_t packed = program.layout_of(whole).packed;
+    if (!packed || program.layout_of(field.type).align <= packed)
+        return address;
+    const Value copy = slot_of(field.type);
+    store(field.type, copy, load(field.type, address));
+    return copy;
+}
+
+/* e, a place, is borrowed (type-layout.repr.alignment.packed) */
+void FunctionLowering::require_aligned(const Expression &e)
+{
+    uint32_t packed = 0;
+    for (const Expression *at = &e;
+         at->adjustment == Adjustment::None && !held_place(*at, 0);
+         at = at->left) {
+        if (at->kind == Expression::Kind::Field) {
+            Type *whole = used_type(at->left);
+            for (uint32_t i = 0; i < at->peeled; i++)
+                whole = whole->element;
+            const uint32_t most = program.layout_of(whole).packed;
+            if (most && (!packed || most < packed))
+                packed = most;
+        } else if (at->kind != Expression::Kind::Index || at->callee) {
+            break;
+        }
+        if (at->peeled)
+            break;
+    }
+    if (!packed)
+        return;
+    Type *t = e.type;
+    if (t->is(Type::Kind::Slice))
+        t = t->element;
+    if (program.unsized_tail(t) || program.layout_of(t).align <= packed)
+        return;
+    unit.error(e.at, "E0793", "reference to field of packed struct is unaligned");
 }
 
 Value FunctionLowering::spill(Type *t, Value v)

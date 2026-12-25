@@ -289,6 +289,12 @@ bool sees(const Module *from, Visibility visibility);
    it has as modules */
 std::string_view prelude_source(bool has_core);
 std::string_view arch_source(bool is_arm); /* core::arch */
+/* more of a module of core or alloc: what later versions have in it */
+struct NewerSource {
+    const char *module;
+    std::string_view text;
+};
+List<const NewerSource> newer_sources(bool of_alloc);
 std::string_view standard_source(bool has_files);
 
 /* the keywords' names, the first interned: by TokenKind */

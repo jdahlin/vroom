@@ -270,7 +270,7 @@ void Parser::represent(Representation &r)
             return;
         }
     const bool is_align = unit.is_named(name, "align");
-    if (is_align || (scope->in_core && unit.is_named(name, "packed"))) {
+    if (is_align || unit.is_named(name, "packed")) {
         uint64_t bytes = 1;
         if (is_align || at(TokenKind::LeftParenthesis)) {
             expect(TokenKind::LeftParenthesis);
@@ -282,9 +282,13 @@ void Parser::represent(Representation &r)
             expect(TokenKind::RightParenthesis);
         }
         constexpr uint64_t most = 1u << 29;
+        const char *kind = "packed";
+        if (is_align)
+            kind = "align";
         if (!std::has_single_bit(bytes) || bytes > most)
             unit.error(where, "E0589",
-                       "invalid `repr(align)` attribute: not a power of two");
+                       "invalid `repr(%s)` attribute: not a power of two",
+                       kind);
         else if (is_align)
             r.align = std::max(r.align, static_cast<uint32_t>(bytes));
         else
@@ -1159,6 +1163,10 @@ void Parser::structure(Visibility visible, const Attributes &given,
     a->representation = given.representation;
     a->is_never_null = given.is_never_null;
     a->at = current.at;
+    if (a->representation.packed && a->representation.align > 1)
+        unit.error(a->at, "E0587",
+                   "type has conflicting packed and align representation "
+                   "hints");
     a->name = identifier();
     const uint32_t from = position;
     a->generics = generics();
@@ -1189,6 +1197,9 @@ void Parser::enumeration(Visibility visible, const Attributes &given)
     a->is_enum = true;
     a->representation = given.representation;
     a->at = current.at;
+    if (a->representation.packed)
+        unit.error(a->at, "E0517",
+                   "attribute should be applied to a struct or union");
     a->name = identifier();
     const uint32_t from = position;
     a->generics = generics();

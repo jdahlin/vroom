@@ -250,6 +250,21 @@ void Checker::check_impl_function(const Impl &i, Function *own,
                unit.length_of(i.trait->name), unit.text_of(i.trait->name));
 }
 
+/* what t is as to whose it is: &A, Box<A> and Pin<A> are A's
+   (reference.items.impl.trait.fundamental) */
+Type *Checker::inside_fundamental(Type *t) const
+{
+    for (;;) {
+        t = TypeTable::known(t);
+        if (t->is(Type::Kind::Reference))
+            t = t->element;
+        else if (program.is_box(*t) || program.is_lang(*t, "pin"))
+            t = t->arguments[0];
+        else
+            return t;
+    }
+}
+
 /* the trait or a type of the impl is the crate's own, before any type that
    may be anything (reference.items.impl.trait.orphan-rule), and no impl
    before it is for the same type */
@@ -267,12 +282,14 @@ void Checker::check_coherence(Impl &i)
         in.trait = program.convert_trait(*i.trait_path, in.self, in, false);
         bool is_own = false, is_open = false;
         for (Type *t : in.trait.arguments) {
-            t = TypeTable::known(t);
-            while (t->is(Type::Kind::Reference))
-                t = TypeTable::known(t->element);
+            t = inside_fundamental(t);
             is_open = is_open || (t->is(Type::Kind::Unknown) && !is_own);
-            is_own = is_own || (t->is(Type::Kind::Adt) && !is_open &&
-                                !t->adt->module->in_core);
+            const Module *home = nullptr;
+            if (t->is(Type::Kind::Adt))
+                home = t->adt->module;
+            else if (t->is(Type::Kind::Object))
+                home = t->trait->module;
+            is_own = is_own || (home && !is_open && !home->in_core);
         }
         if (is_open)
             unit.error(i.at, "E0210",

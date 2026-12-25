@@ -135,6 +135,35 @@ void FunctionLowering::match_slice(Pattern *p, Type *t, Value address, Label no)
     }
 }
 
+/* the references that p, of a packed type's field, binds */
+void FunctionLowering::require_aligned(const Pattern &p, Type *t,
+                                       uint32_t packed)
+{
+    if (p.peeled || p.kind == Pattern::Kind::Reference)
+        return;
+    if (p.kind == Pattern::Kind::Binding && p.binds_reference &&
+        !program.unsized_tail(t) && program.layout_of(t).align > packed)
+        unit.error(p.at, "E0793",
+                   "reference to field of packed struct is unaligned");
+    if (p.element)
+        require_aligned(*p.element, t, packed);
+    for (const Pattern *one : p.alternatives)
+        require_aligned(*one, t, packed);
+    for (const FieldPattern &f : p.fields) {
+        Type *part = t;
+        if (p.kind == Pattern::Kind::Slice) {
+            if (!f.is_rest)
+                part = t->element;
+        } else {
+            uint32_t variant = 0;
+            if (p.variant)
+                variant = p.variant->index;
+            part = program.layout_of(t).variants[variant][f.position].type;
+        }
+        require_aligned(*f.pattern, part, packed);
+    }
+}
+
 void FunctionLowering::match_pattern(Pattern *p, Type *t, Value address,
                                      Label no)
 {
@@ -200,10 +229,12 @@ void FunctionLowering::match_pattern(Pattern *p, Type *t, Value address,
                            false),
                  no);
         }
-        const List<FieldLayout> &fields =
-            program.layout_of(t).variants[v.index];
+        const Layout &layout = program.layout_of(t);
+        const List<FieldLayout> &fields = layout.variants[v.index];
         for (const FieldPattern &f : p->fields) {
             const FieldLayout &field = fields[f.position];
+            if (layout.packed)
+                require_aligned(*f.pattern, field.type, layout.packed);
             match_pattern(f.pattern, field.type,
                           b.offset(address, static_cast<int64_t>(field.offset)),
                           no);

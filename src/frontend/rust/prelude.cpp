@@ -2033,4 +2033,70 @@ std::string_view prelude_source(bool has_core)
     return {own_source.data(), own_source.size()};
 }
 
+/* what modules of the library have in versions after 1.49, whose files are
+   read: only what a crate was found to need */
+static constexpr auto core_newer = std::to_array<NewerSource>({
+    {.module = "ptr", .text = R"rust(
+/* 1.51 */
+#[macro_export]
+macro_rules! __addr_of { ($place:expr) => { &raw const $place }; }
+#[macro_export]
+macro_rules! __addr_of_mut { ($place:expr) => { &raw mut $place }; }
+pub use crate::{__addr_of as addr_of, __addr_of_mut as addr_of_mut};
+)rust"},
+    /* (every type is both, to this compiler; std has two of its own) */
+    {.module = "panic", .text = R"rust(
+/* 1.56: before it, in std alone */
+pub auto trait UnwindSafe {}
+pub auto trait RefUnwindSafe {}
+)rust"},
+    {.module = "char", .text = R"rust(
+/* 1.59 */
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub struct TryFromCharError(());
+impl crate::fmt::Display for TryFromCharError {
+    fn fmt(&self, f: &mut crate::fmt::Formatter<'_>) -> crate::fmt::Result {
+        crate::fmt::Display::fmt("unicode code point out of range", f)
+    }
+}
+impl crate::convert::TryFrom<char> for u8 {
+    type Error = TryFromCharError;
+    fn try_from(c: char) -> Result<u8, TryFromCharError> {
+        if c as u32 > 0xff {
+            return Err(TryFromCharError(()));
+        }
+        Ok(c as u32 as u8)
+    }
+}
+)rust"},
+});
+static constexpr auto alloc_newer = std::to_array<NewerSource>({
+    {.module = "vec", .text = R"rust(
+/* 1.61 */
+impl<T> Vec<T> {
+    pub fn retain_mut<F: FnMut(&mut T) -> bool>(&mut self, mut keep: F) {
+        let count = self.len();
+        let mut gone = 0;
+        for i in 0..count {
+            if !keep(&mut self[i]) {
+                gone += 1;
+            } else if gone > 0 {
+                self.swap(i - gone, i);
+            }
+        }
+        self.truncate(count - gone);
+    }
+}
+)rust"},
+});
+
+List<const NewerSource> newer_sources(bool of_alloc)
+{
+    if (of_alloc)
+        return {.items = alloc_newer.data(),
+                .count = static_cast<uint32_t>(alloc_newer.size())};
+    return {.items = core_newer.data(),
+            .count = static_cast<uint32_t>(core_newer.size())};
+}
+
 } // namespace rust

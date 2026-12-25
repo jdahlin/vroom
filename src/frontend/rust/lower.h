@@ -326,6 +326,7 @@ class FunctionLowering
     Symbol shared_symbol(Expression *e);
     Reached reach_shared(Expression *e, uint32_t peeled, Type *&t);
     Value borrow(Expression *e, bool is_mutable, Value into);
+    Value borrow_raw(Expression *e, bool is_mutable, Value into);
     Value evaluate_path(Expression *e, Value into);
     Value moved(Expression *e, Value into);
     Type *box_behind(const Expression &e);
@@ -460,6 +461,10 @@ class FunctionLowering
     bool moves(const Pattern *p);
     static bool is_given(const Expression &e, uint32_t field);
     bool can_move(const Expression &e) const;
+    void require_aligned(const Expression &e);
+    void require_aligned(const Pattern &p, Type *t, uint32_t packed);
+    Value aligned_field(Type *whole, const FieldLayout &field, Value address);
+    uint32_t alignment(uint32_t natural) const;
     void refuse_move(Location at);
     void moved_from(const Owned *place);
     void move_out(const Expression *e);

@@ -1,0 +1,9 @@
+packed-attributes.rs:2:8: error: type has conflicting packed and align representation hints [E0587]
+    2 | struct Both(u8);
+      |        ^
+packed-attributes.rs:3:8: error: invalid `repr(packed)` attribute: not a power of two [E0589]
+    3 | #[repr(packed(3))]
+      |        ^
+packed-attributes.rs:6:6: error: attribute should be applied to a struct or union [E0517]
+    6 | enum Neither { A }
+      |      ^
