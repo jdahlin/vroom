@@ -1,3 +1,4 @@
+/* cxx-run-flags: -std=c++20 -fsema2 */
 /* [class.mem]/6: each class of a nest has default arguments, exception
    specifications, default member initializers and bodies that wait for the
    outermost class's closing brace, and name what is declared after them */

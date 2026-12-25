@@ -602,6 +602,7 @@ class.temporary-subscript-extends-whole	compiles
 class.temporary-unevaluated-at-namespace-scope	compiles
 class.temporary.cast-to-reference-extended	compiles
 class.temporary.self-pointing-built-in-place	compiles
+class.union-nested-class-initializers	compiles
 class.virtual-functions-of-complete-variant-table	compiles
 class_template_requires	compiles
 class_template_type_constraint	compiles

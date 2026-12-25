@@ -61,10 +61,15 @@ Checked DeferredMembers::OfClass::one_variant(Context &context,
         const DeferredInitializer &deferred = of.waiting_initializers[i];
         if (deferred.locks)
             continue;
-        Declaration variant = deferred.member;
-        while (!(variant.scope().owner() == Optional<Declaration>(defined)))
-            variant = *variant.scope().owner()->as_class()->anonymous_object();
-        if (earlier && !(*earlier == variant))
+        /* (none: of a class nested in the union with a name, or without one
+           but with an object that has one; a variant of its own only) */
+        Optional<Declaration> variant = deferred.member;
+        while (variant &&
+               !(variant->scope().owner() == Optional<Declaration>(defined)))
+            variant = variant->scope().owner()->as_class()->anonymous_object();
+        if (!variant)
+            continue;
+        if (earlier && !(*earlier == *variant))
             return context.ill_formed(deferred.member.where(), "class.union",
                                       "initializing multiple members of "
                                       "union");
