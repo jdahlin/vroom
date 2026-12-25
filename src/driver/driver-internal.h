@@ -116,13 +116,15 @@ struct Job {
     const char *sysroot;               /* --sysroot= */
     int rust_edition;                  /* --edition=, or 0 */
     int rust_library;                  /* --crate-type=lib */
+    driver::Buffer rust_externals;     /* CompileOptions::externals */
     driver::Buffer rust_configuration; /* --cfg, each with its NUL */
     const char *
         resource_dir; /* -resource-dir=: Windows takes DIR/include in place of vcc's own headers */
     int no_builtin_includes; /* -nobuiltininc: Windows leaves out vcc's own headers (or DIR/include) */
     int verbose; /* -v: with no input, the version banner configure scripts read (cmdline.c) */
     int version; /* --version: the same banner on stdout, whatever else is given */
-    int linker_version; /* -Wl,--version: with no input, the linker's banner */
+    int linker_version; /* 1: -Wl,--version, 2: -Wl,--help: with no input, the
+                           linker's banner or options */
     const char *target_name; /* --target=T as given */
     int syntax_only_given; /* -fsyntax-only; syntax_only is also -S and others */
     bool target_without_code; /* ... and vcc generates no code for it */

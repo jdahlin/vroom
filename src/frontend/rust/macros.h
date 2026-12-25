@@ -71,6 +71,19 @@ struct MacroRules {
        (reference.macros-by-example.scope.textual) */
     const MacroRules *before = nullptr;
     List<MacroRule> rules;
+    bool is_exported = false;
+};
+
+/* #[macro_use] extern crate: the macros that the crate exports are known by
+   their names alone where nothing else has the name
+   (reference.names.preludes.macro_use) */
+struct MacroCrate {
+    Location at;
+    const Module *crate = nullptr;
+    /* #[macro_use(a, b)]: only these */
+    bool has_names = false;
+    List<Name> names;
+    const MacroCrate *before = nullptr;
 };
 
 /* what a match went through, the last first */
@@ -104,6 +117,9 @@ bool transcribe(Unit &unit, const MacroRules &macro, const MacroRule &rule,
    null (reference.macros-by-example.scope) */
 const MacroRules *find_macro(const Unit &unit, const Path &path,
                              const MacroRules *textual);
+/* the macro that `crate` lets others see under the name, or null */
+const MacroRules *exported_macro(const Unit &unit, const Module *crate,
+                                 Name name);
 /* whether a path may name one of the language's own */
 bool may_be_built_in(const Unit &unit, const Path &path);
 /* whether a `use` names a macro */

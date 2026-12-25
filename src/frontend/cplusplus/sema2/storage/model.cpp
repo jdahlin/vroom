@@ -1700,9 +1700,11 @@ bool is_object_value(Type type)
     return type.as_class() || type.as_vector() || type.as_complex();
 }
 
-Optional<SpecializationIndex> Variable::parameter_object() const
+Optional<Specialization> Variable::parameter_object() const
 {
-    return record().parameter_object;
+    if (auto values = record().parameter_object)
+        return Specialization(*home, *values);
+    return none_value;
 }
 
 ConstantState Variable::constant_state() const
