@@ -178,10 +178,8 @@ Symbol Lowering::type_info_object(Type type, const char *kind, uint32_t flags,
 {
     TypeInfoName name(context, type);
     /* [basic.link]/8: a type of this unit's own */
-    if (auto c = type.as_class())
-        internal = internal || has_local_symbol(*c);
     ObjectLinkage linkage = ObjectLinkage::Vague;
-    if (internal || name.unit_local())
+    if (internal || name.unit_local() || names_local_type(type))
         linkage = ObjectLinkage::Internal;
     return type_info_data(name, type, kind, flags, pointee, member_of, linkage);
 }

@@ -324,9 +324,10 @@ Template:
 - **Fix and test**: the commit that adds this entry; in `src/test/cxx/run`,
   `class.local-in-class-functions.cpp` and `basic.link-visible-local-type.cpp` do not compile without
   it, and `temp.static-member-template-guard.cpp` has other symbols; `src/test/cxx/abi/shared_entities`,
-  two units, prints other lines or does not link.  What remains: a closure in a static data member's initializer
-  (TODO.md, R24-111), and in a variable template's under `-fsema2` (R24-109); members and type
-  information of a unit's own types (R24-113).
+  two units, prints other lines or does not link.  Afterwards: members and type information of a unit's
+  own types, `extern template`'s inline static members (`abi/extern_template`), and under `-fsema2` a
+  closure in a variable template's or static member's initializer, which was numbered in the function
+  that used it (`temp.closure-in-variable-template.cpp`: two closures got one name).
 - **Class**: new: the linkage of a name.
 - **Structure**: one function that answers linkage as clang does (internal, unique to the unit, visible
   without linkage, external), asked by the declaration, the emitter and the mangler.  A specialization's is
