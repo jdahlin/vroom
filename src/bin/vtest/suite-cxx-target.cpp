@@ -312,9 +312,7 @@ char *msvc_initializers_judge()
 /* each case of msvc-refused.cpp is one error, with its reason */
 char *msvc_refused_judge()
 {
-    const std::array<const char *, 15> reasons = {
-        "what an exception leaves to do in this function by Microsoft's ABI",
-        "a throw-expression without exceptions enabled",
+    const std::array<const char *, 13> reasons = {
         "a function with this many initialized thread_local variables",
         "the address of a subobject in a Microsoft name",
         "a function type whose parameter is written as an array",

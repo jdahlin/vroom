@@ -1387,15 +1387,18 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
                layout->size);
         return none;
     }
-    case BuiltinId::Alloca:
+    case BuiltinId::Alloca: {
         /* [ext:clang_vla]: a variable length array's end gives the stack
            back, a later alloca's block with it */
         for (const LiveObject &object : live)
-            if (!object.of)
+            if (object.kind == LiveObject::Kind::Object && !object.of)
                 refuse(e.where(), "expr",
                        "lowering __builtin_alloca where a variable length "
                        "array is in scope");
-        return zeroed_allocation(values[0], b);
+        Value space = zeroed_allocation(values[0], b);
+        keep_stack(b);
+        return space;
+    }
     case BuiltinId::CoroutineResume:
     case BuiltinId::CoroutineDestroy:
     case BuiltinId::CoroutineDone:

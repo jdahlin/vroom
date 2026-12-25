@@ -180,6 +180,7 @@ void Lowering::translation_unit(const char *main_path)
     uint32_t next_constructor = 0;
     uint32_t next_thunk = 0;
     uint32_t next_destroyer = 0;
+    uint32_t next_closure = 0;
     uint32_t next_initializer = 0;
     uint32_t next_thread = 0;
     uint32_t next_local = 0;
@@ -202,6 +203,9 @@ void Lowering::translation_unit(const char *main_path)
         } else if (next_destroyer < array_destroyers.size()) {
             ArrayDestroyer destroyer = array_destroyers[next_destroyer++];
             array_destroyer(destroyer);
+        } else if (next_closure < copy_closures.size()) {
+            CopyClosure closure = copy_closures[next_closure++];
+            copy_closure(closure);
         } else if (terminating && !terminating_defined) {
             terminating_body();
         } else if (noop && !noop_defined) {
@@ -1541,10 +1545,26 @@ void Lowering::initialize_subobjects(Class c, Value at,
             this_value = outer;
             return;
         }
-    /* (Microsoft's: one constructor, told which it is) */
+    OwnedArray<Class> order;
+    if (complete || most_derived)
+        construction_order(c, order);
+    /* (Microsoft's: one constructor, told which it is, and so what an
+       exception destroys) */
     Optional<codegen::gen::Label> others;
+    Optional<Value> made_here;
+    OwnedArray<Value> places;
+    for (Class base : order)
+        places.append(
+            b.offset(at, static_cast<int64_t>(c.virtual_base(base)->offset)));
+    uint32_t first_virtual = live.size();
     if (most_derived) {
         complete = true;
+        if (guards_parts()) {
+            made_here = b.slot(1, 1);
+            b.store({.address = *made_here, .scalar = Scalar::Bool, .align = 1},
+                    b.compare(codegen::gen::Compare::Ne, *most_derived,
+                              b.integer(vir::Type::I32, 0), false));
+        }
         others = b.label();
         codegen::gen::Label whole = b.label();
         b.branch_if(b.compare(codegen::gen::Compare::Ne, *most_derived,
@@ -1554,18 +1574,19 @@ void Lowering::initialize_subobjects(Class c, Value at,
         store_base_tables(c, at, b);
     }
     if (complete && c.has_virtual_bases()) {
-        OwnedArray<Class> order;
-        construction_order(c, order);
-        for (Class base : order) {
-            uint64_t offset = c.virtual_base(base)->offset;
-            initialize_base(c, base, b.offset(at, static_cast<int64_t>(offset)),
-                            base_subobject(c, base, offset, b), constructor,
-                            false, b);
-        }
+        for (uint32_t i = 0; i < order.size(); i++)
+            initialize_base(c, order[i], places[i],
+                            base_subobject(c, order[i],
+                                           c.virtual_base(order[i])->offset, b),
+                            constructor, false, b);
     }
     if (others) {
         b.branch(*others);
         b.place(*others);
+        for (uint32_t i = first_virtual; i < live.size(); i++) {
+            live[i].flag = made_here;
+            live[i].node = 0;
+        }
     }
     for (BaseClass base : c.bases()) {
         if (base.virtual_)
@@ -2080,6 +2101,12 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
     for (Expression argument : e.arguments())
         if (position++ >= named_parameters)
             shape.parameters.append({.type = argument.type(), .unnamed = true});
+    /* [impl.clang]: Microsoft's _setjmp(buffer) is told its caller's frame
+       too, which longjmp unwinds to */
+    bool sets_jump = named && named->library_builtin() == BuiltinId::Setjmp &&
+                     named_parameters == 1;
+    if (sets_jump)
+        shape.parameters.append({.type = shape.parameters[0].type});
     abi_signature(shape, abi);
     if (abi.described != Described::Whole) {
         refuse(e.where(), "abi:calls", "lowering a call of this signature");
@@ -2152,6 +2179,8 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
         arguments.append(piece);
     if (hidden_last)
         arguments.append(hidden_argument(shape.hidden, base, b));
+    if (sets_jump)
+        arguments.append(b.to_piece(b.frame_address(0), Scalar::Ptr));
     hand_over(mark);
     /* [except.spec]/6.1: the function called, or the pointer's type */
     bool may_throw = true;

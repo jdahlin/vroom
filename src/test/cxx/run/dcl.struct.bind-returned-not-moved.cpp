@@ -1,5 +1,4 @@
 /* cxx-run-flags: -std=c++20 -fexceptions */
-/* cxx-run-requires: os!=windows */
 /* [class.copy.elision]/3: a structured binding is no variable of automatic storage duration but a name of
    part of an object, which may live on: returned and thrown it is copied, never moved from */
 struct Moved {

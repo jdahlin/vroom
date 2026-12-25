@@ -8,11 +8,11 @@ the applicable test suites. MSVC on the Windows VM is the reference for ABI
 and behavior; clang's MSVC target is a second oracle. The product must not
 require clang or LLVM at runtime.
 
-**State (2026-12-25): C++ on sema2 makes code for Windows, without exceptions.**  Microsoft's names
+**State (2026-12-26): C++ on sema2 makes code for Windows.**  Microsoft's names
 (`sema2/lower/microsoft-*.cpp`, SPEC-msvc-mangling.md), member functions' class results, constructors' and destructors'
 symbols and results, array cookies, class layout (SPEC-msvc-layout.md), virtual tables, thunks, type information, and the
-initialization and destruction of global, inline and `thread_local` variables ([msvc.initializer]) are made
-and tested; what needs a landing pad is refused (`src/test/cxx/target/msvc-refused.cpp`).  Those were written on the first
+initialization and destruction of global, inline and `thread_local` variables ([msvc.initializer]) and exceptions
+("Exceptions on the MSVC ABI" below) are made and tested; what is refused is in `src/test/cxx/target/msvc-refused.cpp`.  Those were written on the first
 C++ analysis, which is deleted; with it a self-hosted `v++` was made (last at commit `289b103f21`, with its tests).
 What is left is in TODO.md, R24-167.
 The stages below record what was done then.
@@ -182,90 +182,35 @@ Found while writing it (fixed in #1316, 158ed6b6a): at `8ae6c93c8` nothing that 
 sources of `src/print-sources.cmake`): libc++'s `__max_align_impl : _AlignedAsT<Args>...` has several empty bases with `alignas`, which the
 layout refused.
 
-## Exceptions on the MSVC ABI (steps EW0-EW6; decided 2026-12-14: cl.exe-compatible tables)
+## Exceptions on the MSVC ABI
 
-Decision: vcc emits what cl.exe emits, so that a throw crosses object files
-of both compilers and the MSVC STL's `std::exception` hierarchy works:
-`.xdata` with `UNW_FLAG_EHANDLER` and `__CxxFrameHandler3` (the version-3
-`FuncInfo`, magic `0x19930522`, uncompressed; vcruntime140 exports it, and
-`__CxxFrameHandler4`'s compressed format is not needed), `_CxxThrowException`
-with a `ThrowInfo`, and MS RTTI type descriptors (`??_R0`) for what is thrown
-or caught.  The 16 gaps behind it were `cxx/run`'s `try`/`throw` tests.  The VIR side
-(`invoke`, landing pads: `PLAN-vir-eh.md`) exists; this plan reuses it:
+A throw crosses object files of both compilers, in both directions, and the state of Microsoft's library
+(`std::current_exception`, `std::uncaught_exceptions`, `throw;` in a function a handler calls) is one.
 
-- EW0 (this text): the shape.  Cleanups and catch bodies become *funclets*,
-  separate functions the unwinder calls with `rdx` = the parent's establisher
-  frame (vcc's x64 frame is `rbp`-based and `.seh_setframe %rbp, 0`, so a
-  funclet sets `rbp = rdx` and reads the parent's slots at the same
-  offsets).  Anything a funclet uses from the parent must be in a frame slot,
-  not a register: a VIR pass (`eh-prepare`, as LLVM's WinEHPrepare) demotes
-  values live into a funclet to slots.  States come from `IPtoStateMap`
-  (code ranges, no state variable), `UnwindMap` (state -> parent state +
-  cleanup funclet), `TryBlockMap` and `HandlerType` (adjectives, type
-  descriptor, catch-object frame offset, catch funclet which returns the
-  address to continue at).
-- EW1: `throw e` : `ThrowInfo`, `CatchableTypeArray`, `CatchableType`s (copy
-  constructor, destructor), `??_R0` descriptors in COMDAT sections, the call
-  of `_CxxThrowException`.  Test: a throw by vcc caught by cl.exe-built code
-  (`vcc-msvc-throw.py`).  Status: done for integers, floating-point
-  types, enumerations and classes with or without a destructor and
-  non-virtual bases (a `CatchableType` per base), also with virtual
-  functions or a copy constructor of their own (`ThrowInfo`'s first catchable
-  names it; the handler copies the complete object by it) and object pointers
-  (`int *`, `const char *`, a pointer to a class without bases; a second
-  catchable makes `catch (void *)` take them, and a handler for a pointer type
-  is given the pointer) (`lower/ms-exceptions.cpp`, behind `-fexceptions` on
-  the MSVC target; the data uses a 4-byte image-relative relocation,
-  `RawRelocation::image_relative`).  Classes with virtual bases get a catchable
-  per virtual base at its constant offset in the thrown (most derived)
-  object; the layout of such a class is the Itanium one (not cl.exe's), so it
-  does not interoperate.  Pointers to functions and to classes with bases are
-  refused with a reason.  A
-  virtual call across vcc and cl.exe does not work (vcc's vftable is
-  Itanium-ordered), so the interop test calls none.
-- EW2: cleanups (`UnwindMap`, `IPtoStateMap`, the funclet, `.xdata` handler
-  data in `platform/win/unwind.cpp`) : destructors run while an exception
-  of cl.exe's passes through vcc frames.
-  Design finding (2026-12-14): the assembler already writes `.seh_handler` and
-  `.seh_handlerdata` (`as/coff-directives.cpp`, `platform/win/unwind.cpp`
-  `coff_seh_handler`), and VIR already has `invoke` and landing pads for
-  Itanium.  So EW2 can reuse those landing pads, as MinGW's GCC does
-  (`__gxx_personality_seh0`): the `.xdata` names a vcc handler in libvccrt with
-  the call-site table (LSDA) as its handler data; for an exception of cl.exe's
-  (code 0xE06D7363) in the unwind pass the handler finds the call site, and
-  runs the landing pad with `RtlUnwindEx`; the pad's resume continues the
-  unwind to the frame the catch chose (kept per thread).  That needs no
-  funclets, no `eh-prepare` pass and no FuncInfo tables for cleanups; the
-  `__CxxFrameHandler3` tables stay for EW3 (catch in vcc frames), where cl.exe's
-  throw must find vcc's handlers by type.
-  Status: done for cleanups (landing pads of the direct VIR lowering;
-  `__vccxx_handler` and `_Unwind_Resume` in `src/runtime/seh-handler.c` and
-  `seh-pad.S`: in the unwind pass the handler runs a cleanup pad through
-  `__vccxx_run_pad`, a function of its own on the stack below the unwinder's,
-  which returns to the handler, and the handler answers CONTINUE_SEARCH).  `vcc-msvc-throw.py`: a vcc
-  frame with two destructors between cl.exe's throw and its catch, at -O0..-O3.
-  A `noexcept` function terminates (the pad's abort runs), checked natively
-  (`f() noexcept { g(); }` called under a `catch (...)`).
-- EW3 design (2026-12-14), on EW2's handler: the catch pads of the direct
-  lowering keep their Itanium shape (`__cxa_begin_catch`, the type-index
-  chain).  In the search pass `__vccxx_handler` matches the thrown type
-  (`ExceptionInformation[2]` is the `ThrowInfo`; its `CatchableType`s hold the
-  descriptor, the base's offsets) against the call site's catch types, whose
-  LSDA entries name MS descriptors (`??_R0...`, image-relative) instead of
-  `_ZTI`; on a match it copies the object (the `CatchableType`'s size and copy
-  constructor) to the heap and `RtlUnwindEx`es to the pad with that copy in
-  `rax`; `__cxa_begin_catch` returns it, `__cxa_end_catch` frees it, a rethrow
-  is `_CxxThrowException(0, 0)` re-raising the saved record.  The throw side
-  needs `ThrowInfo` for classes with bases, destructors and copy constructors
-  (the 16 tests throw `Derived`, classes with destructors, ...).  Tests:
-  `except.throw-unwind`, `vir-direct-handlers` first.
-- EW3: `try`/`catch`, `catch (...)`, rethrow `throw;` in vcc frames, by the
-  handler above (no `TryBlockMap`).  Status: done (`except.*` tests natively,
-  `vcc-msvc-throw.py`).  `std::current_exception` helpers are open.
-- EW4: `noexcept` (terminate funclet), exception specifications, a destructor
-  that throws, `function-try-block`.
-- EW5: the 16 tests natively; `vtest cxx-run`'s EH tests as the Linux side.
-- EW6: cross-checks against cl.exe: the same tests built by cl.exe and by vcc
-  run in the VM with the outputs compared; the MS STL's `<exception>`.
+**Thrown** (`sema2/lower/microsoft-exceptions.cpp`): what cl emits, a call of `_CxxThrowException` with the object, which is in
+the frame that throws, and its `ThrowInfo` ([msvc.throw]).  cl's handlers copy and destroy the object by that.
+
+**Caught:** not cl's tables (`__CxxFrameHandler3`), whose handlers and cleanups are functions of their own, but the landing pads
+and call-site tables that Linux has too, read by our own handler `__vccxx_handler` (`runtime/seh-handler.c`; the
+entry of a pad is `seh-pad.S`).  A frame needs nothing else of the frames around it, whichever compiler made them.
+- The search pass compares the `ThrowInfo`'s types by name with the site's, `handler_type`: the descriptor and what a pointer
+  points to being const or volatile.  A match unwinds to the pad.
+- In the unwind pass a frame with cleanups has its pad run as a function, which `_Unwind_Resume` returns from.
+- The object is never copied to the heap, so the handler runs on top of the frames that were unwound, as cl's
+  does: its function's registers with the stack below them.  A try-block keeps the stack pointer in a slot (`keep_stack`), and
+  the end of the handler sets it back, after `__vccxx_end_catch` has destroyed the object.
+- `noexcept`: the pad calls `__vccxx_terminate`.  A coroutine's handler cannot suspend ([expr.await]/2); what is thrown by an
+  expression that awaits is refused.
+- An exception that is not a C++ one destroys nothing (`/EHsc`).  A call of an `extern "C"` function may throw, as clang's
+  (cl's `/EHs`).  `longjmp` runs the cleanups it passes and ends the handlers it leaves; C++ tells `_setjmp` its frame, C
+  does not (TODO.md R24-172).
+
+Checked by hand under Wine, at `-O0` to `-O2`: the programs of `cxx/run` that throw; three files, each by v++ or cl, in all 27
+mixes; the records of 30 types against cl's.  In the tree: `cxx/run` (on Linux; the Windows jobs of `msvc.yml` are off),
+`asm-shape/x64-msvc-exceptions.cpp`.
+
+Where the two differ: the exception a handler was entered for is destroyed, when the handler throws another, while
+`std::uncaught_exceptions()` is 1 (cl: 0); objects of a `noexcept` function are destroyed before it terminates, as clang's
+code does (cl: not).
 
 Not planned: SEH (`__try`/`__except`), `/EHa`, `__CxxFrameHandler4`.

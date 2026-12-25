@@ -473,10 +473,12 @@ FunctionRules::first_declared_function(const WrittenFunction &written,
         if (std::string_view(spelled, length) == "memcpy" &&
             context.builtin_memcpy() && is_memcpy(context, declared))
             declared.mark_library_builtin(context, BuiltinId::MemCpy);
-        /* [impl.clang]: what vadefs.h's va_start calls */
-        if (std::string_view(spelled, length) == "__va_start" &&
-            context.microsoft_layout())
+        /* [impl.clang]: what vadefs.h's va_start and setjmp.h's setjmp call */
+        std::string_view name(spelled, length);
+        if (name == "__va_start" && context.microsoft_layout())
             declared.mark_library_builtin(context, BuiltinId::VaStart);
+        if (name == "_setjmp" && context.microsoft_layout())
+            declared.mark_library_builtin(context, BuiltinId::Setjmp);
     }
     if (Checked merged = merge_default_arguments(context, declared,
                                                  written.meaning.parameters);

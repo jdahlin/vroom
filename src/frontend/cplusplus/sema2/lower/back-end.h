@@ -213,11 +213,8 @@ class BackEnd final : public codegen::gen::LaneTables
     /* -frtti (clang's default): type_info objects, which the virtual
        tables point to ([abi:rtti]) */
     bool rtti() const;
-    /* [except]: exceptions unwind through this unit's functions (the
-       Itanium C++ ABI's) */
+    /* [except]: exceptions unwind through this unit's functions */
     bool exceptions() const;
-    /* ... Microsoft's, which are not lowered */
-    bool microsoft_exceptions() const;
     /* -fno-exceptions: nothing throws into a try block of this unit */
     bool no_exceptions() const;
     /* -finstrument-functions, -ftrivial-auto-var-init=zero */

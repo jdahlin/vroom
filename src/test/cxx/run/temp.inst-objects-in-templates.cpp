@@ -1,5 +1,4 @@
 /* cxx-run-flags: -std=c++20 -fexceptions */
-/* cxx-run-requires: os!=windows */
 /* [temp.inst]/4, [class.dtor]/12: an instantiation needs the destructors and virtual functions of the
    classes its new-, delete-, throw-expressions, destructor calls and variables name, also when these
    depend on no template parameter: each class here is named in a template only */
