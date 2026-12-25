@@ -115,7 +115,7 @@ Analysed<Expression> ExpressionRules::delete_value(Location at, bool global,
             "'{}'",
             type);
     if (!pointee.is_void())
-        if (Checked made = TemplateRules(context).complete(pointee); !made)
+        if (Checked made = TemplateRules(context).complete(pointee, at); !made)
             return made.failure();
     bool complete = !pointee.is_void() && pointee.is_complete();
     Type object = pointee.element_type();

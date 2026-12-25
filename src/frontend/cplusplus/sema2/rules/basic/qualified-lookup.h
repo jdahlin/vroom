@@ -87,6 +87,11 @@ class QualifiedNameRules
     Analysed<LookupResult> lookup(QualifiedRegion region, Name name,
                                   Location at,
                                   LookupFor which = LookupFor::Any);
+    /* ... for a using-declarator, which may name what a using_if_exists one
+       did not find */
+    Analysed<LookupResult> introduced(QualifiedRegion region, Name name,
+                                      Location at,
+                                      LookupFor which = LookupFor::Any);
     Analysed<LookupResult> lookup(QualifiedRegion region, Name name,
                                   SyntaxElement at,
                                   LookupFor which = LookupFor::Any)
@@ -94,7 +99,14 @@ class QualifiedNameRules
         return lookup(region, name, context.location(at), which);
     }
 
+    /* [impl.clang]: the error in a qualified name of what the parse kept as
+       tokens of `written`, whose names it did not find or could not use;
+       done: the names are not what is wrong */
+    Checked kept_names(SyntaxElement written);
+
   private:
+    Checked kept_name(CheckedSpan<const SyntaxElement> names, bool global,
+                      bool qualifies);
     Context &context;
 };
 
@@ -104,6 +116,11 @@ class QualifiedNameRules
 Analysed<QualifiedRegion> nested_name_specifier(Context &context,
                                                 NestedNameSpecifier written,
                                                 bool declarator = false);
+
+/* [namespace.udecl]/20: the type that `found`, a using-declarator with
+   typename of a class template, names in the template (none: another
+   declaration) */
+Optional<Type> introduced_typename(Context &context, Declaration found);
 
 /* [temp.dep.type]/7.2: what a nested-name-specifier names: a region, or
    a dependent type ([temp.res]/5: its members are known at

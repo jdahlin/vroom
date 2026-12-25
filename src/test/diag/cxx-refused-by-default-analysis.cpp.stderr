@@ -1,7 +1,7 @@
-cxx-refused-by-default-analysis.cpp:3:32: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
-    3 | typedef float a __attribute__((matrix_type(2, 2)));
+cxx-refused-by-default-analysis.cpp:3:32: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+    3 | typedef float a __attribute__((objc_gc(2, 2)));
       |                                ^
-cxx-refused-by-default-analysis.cpp:4:32: error: vcc does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
-    4 | typedef float b __attribute__((matrix_type(3, 3)));
+cxx-refused-by-default-analysis.cpp:4:32: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+    4 | typedef float b __attribute__((objc_gc(3, 3)));
       |                                ^
 2 errors generated.

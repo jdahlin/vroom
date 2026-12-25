@@ -1,0 +1,106 @@
+sema2-operator-names-ill-formed.cpp:6:5: error: 'operator+' cannot be the name of a variable or data member [over.oper]
+    6 | int operator+; 
+      |     ^
+sema2-operator-names-ill-formed.cpp:7:7: error: 'operator-' cannot be the name of a variable or data member [over.oper]
+    7 | int (*operator-);
+      |       ^
+sema2-operator-names-ill-formed.cpp:8:5: error: 'operator*' cannot be the name of a variable or data member [over.oper]
+    8 | int operator*[2];
+      |     ^
+sema2-operator-names-ill-formed.cpp:9:5: error: 'operator++' cannot be the name of a variable or data member [over.oper]
+    9 | int operator++ = 3;
+      |     ^
+sema2-operator-names-ill-formed.cpp:10:12: error: 'operator int' cannot be the name of a variable or data member [class.conv.fct]
+   10 | struct P { operator int; int operator+; static int operator-; int operator+; operator int*; int (*operator ~); int operator[]; template<class T> int operator/; };
+      |            ^
+sema2-operator-names-ill-formed.cpp:10:30: error: 'operator+' cannot be the name of a variable or data member [over.oper]
+   10 | struct P { operator int; int operator+; static int operator-; int operator+; operator int*; int (*operator ~); int operator[]; template<class T> int operator/; };
+      |                              ^
+sema2-operator-names-ill-formed.cpp:10:52: error: 'operator-' cannot be the name of a variable or data member [over.oper]
+   10 | struct P { operator int; int operator+; static int operator-; int operator+; operator int*; int (*operator ~); int operator[]; template<class T> int operator/; };
+      |                                                    ^
+sema2-operator-names-ill-formed.cpp:10:67: error: 'operator+' cannot be the name of a variable or data member [over.oper]
+   10 | struct P { operator int; int operator+; static int operator-; int operator+; operator int*; int (*operator ~); int operator[]; template<class T> int operator/; };
+      |                                                                   ^
+sema2-operator-names-ill-formed.cpp:10:78: error: 'operator int *' cannot be the name of a variable or data member [class.conv.fct]
+   10 | struct P { operator int; int operator+; static int operator-; int operator+; operator int*; int (*operator ~); int operator[]; template<class T> int operator/; };
+      |                                                                              ^
+sema2-operator-names-ill-formed.cpp:10:99: error: 'operator~' cannot be the name of a variable or data member [over.oper]
+   10 | struct P { operator int; int operator+; static int operator-; int operator+; operator int*; int (*operator ~); int operator[]; template<class T> int operator/; };
+      |                                                                                                   ^
+sema2-operator-names-ill-formed.cpp:10:116: error: 'operator[]' cannot be the name of a variable or data member [over.oper]
+   10 | struct P { operator int; int operator+; static int operator-; int operator+; operator int*; int (*operator ~); int operator[]; template<class T> int operator/; };
+      |                                                                                                                    ^
+sema2-operator-names-ill-formed.cpp:10:150: error: 'operator/' cannot be the name of a variable or data member [over.oper]
+   10 | struct P { operator int; int operator+; static int operator-; int operator+; operator int*; int (*operator ~); int operator[]; template<class T> int operator/; };
+      |                                                                                                                                                      ^
+sema2-operator-names-ill-formed.cpp:11:23: error: 'operator<' cannot be the name of a variable or data member [over.oper]
+   11 | template<class T> int operator<;
+      |                       ^
+sema2-operator-names-ill-formed.cpp:12:23: error: parameter of overloaded post-increment operator must have type 'int' (not 'float') [over.inc]
+   12 | X operator++(X&, float);
+      |                       ^
+sema2-operator-names-ill-formed.cpp:13:19: error: parameter of overloaded post-increment operator must have type 'int' (not 'X') [over.inc]
+   13 | X operator++(X&, X);
+      |                   ^
+sema2-operator-names-ill-formed.cpp:15:21: error: parameter of overloaded post-decrement operator must have type 'int' (not 'int &') [over.inc]
+   15 | X operator--(X&, int&);
+      |                     ^
+sema2-operator-names-ill-formed.cpp:16:30: error: parameter of overloaded post-increment operator must have type 'int' (not 'float') [over.inc]
+   16 | struct Z { Z operator++(float); Z operator--(unsigned); template<class T> Z operator++(T); };
+      |                              ^
+sema2-operator-names-ill-formed.cpp:16:54: error: parameter of overloaded post-decrement operator must have type 'int' (not 'unsigned int') [over.inc]
+   16 | struct Z { Z operator++(float); Z operator--(unsigned); template<class T> Z operator++(T); };
+      |                                                      ^
+sema2-operator-names-ill-formed.cpp:17:12: error: 'operator+' cannot be the name of a parameter [over.oper]
+   17 | void f(int operator+);
+      |            ^
+sema2-operator-names-ill-formed.cpp:18:16: error: 'operator+' cannot be the name of a variable or data member [over.oper]
+   18 | void g() { int operator+; if (int operator- = 1) {} }
+      |                ^
+sema2-operator-names-ill-formed.cpp:18:35: error: 'operator-' cannot be the name of a variable or data member [over.oper]
+   18 | void g() { int operator+; if (int operator- = 1) {} }
+      |                                   ^
+sema2-operator-names-ill-formed.cpp:19:5: error: 'operator""_x' cannot be the name of a variable or data member [over.oper]
+   19 | int operator ""_x;
+      |     ^
+sema2-operator-names-ill-formed.cpp:20:16: error: 'operator%' cannot be the name of a variable or data member [over.oper]
+   20 | extern "C" int operator%;
+      |                ^
+sema2-operator-names-ill-formed.cpp:21:44: error: parameter of overloaded post-increment operator must have type 'int' (not 'float') [over.inc]
+   21 | template<class T> struct Q { Q operator++(T); };
+      |                                            ^
+   22 | Q<int> qi; Q<float> qf;
+      |                     - in instantiation of template class 'Q<float>' requested here
+sema2-operator-names-ill-formed.cpp:22:21: note: in instantiation of template class 'Q<float>' requested here
+sema2-operator-names-ill-formed.cpp:23:13: error: typedef name must be an identifier [dcl.typedef]
+   23 | typedef int operator+;
+      |             ^
+sema2-operator-names-ill-formed.cpp:25:5: error: cannot specify any part of a return type in the declaration of a conversion function; use a typedef to declare the conversion [class.conv.fct]
+   25 |     (&operator bool())();
+      |     ^
+sema2-operator-names-ill-formed.cpp:26:5: error: cannot specify any part of a return type in the declaration of a conversion function; put the complete type after 'operator' [class.conv.fct]
+   26 |     *operator int();
+      |     ^
+sema2-operator-names-ill-formed.cpp:27:26: error: cannot specify any part of a return type in the declaration of a conversion function; use an alias template to declare the conversion [class.conv.fct]
+   27 |     template<typename T> (&operator T())();
+      |                          ^
+sema2-operator-names-ill-formed.cpp:28:5: error: cannot specify any part of a return type in the declaration of a conversion function; put the complete type after 'operator' [class.conv.fct]
+   28 |     **operator char() const;
+      |     ^
+sema2-operator-names-ill-formed.cpp:29:5: error: cannot specify any part of a return type in the declaration of a conversion function; put the complete type after 'operator' [class.conv.fct]
+   29 |     *(operator long)();
+      |     ^
+sema2-operator-names-ill-formed.cpp:30:5: error: cannot specify any part of a return type in the declaration of a conversion function; put the complete type after 'operator' [class.conv.fct]
+   30 |     &operator short() { return 0; }
+      |     ^
+sema2-operator-names-ill-formed.cpp:31:5: error: cannot specify any part of a return type in the declaration of a conversion function; put the complete type after 'operator' [class.conv.fct]
+   31 |     *operator unsigned() const, *operator double();
+      |     ^
+sema2-operator-names-ill-formed.cpp:31:33: error: cannot specify any part of a return type in the declaration of a conversion function; put the complete type after 'operator' [class.conv.fct]
+   31 |     *operator unsigned() const, *operator double();
+      |                                 ^
+sema2-operator-names-ill-formed.cpp:32:5: error: cannot specify any part of a return type in the declaration of a conversion function; put the complete type after 'operator' [class.conv.fct]
+   32 |     *const operator float();
+      |     ^
+34 errors generated.

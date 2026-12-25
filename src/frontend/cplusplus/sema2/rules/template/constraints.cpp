@@ -23,6 +23,7 @@
 #include "../class/access.h"
 #include "templates.h"
 #include "constraint-order.h"
+#include "../class/access.h"
 #include "../overload/overloaded-address.h"
 #include "../expression/decltype-operand.h"
 #include "../expression/decltype-type.h"
@@ -569,6 +570,10 @@ Analysed<Satisfaction> Substitution::satisfied(Expression constraint)
             "substitution into constraint expression resulted in a "
             "non-constant expression");
         initialization.explain_not_constant(*value, type);
+        /* ([impl.clang]: the requires-expression around a nested-requirement
+           is false all the same) */
+        if (in_nested_requirement)
+            return Satisfaction::Unsatisfied;
         return failed;
     }
     if (!(**constant == ConstantValue{}))
@@ -804,6 +809,7 @@ Substitution::nested_requirement(Expression pattern,
 {
     Expression constraint = pattern.requirement_expression();
     Restore<bool> waiting(may_wait, true);
+    Restore<bool> nested(in_nested_requirement, true);
     auto held = satisfied(constraint);
     if (!held || !holds(*held) || !rebuilt)
         return held;
@@ -860,6 +866,8 @@ Analysed<Satisfaction>
 Substitution::requirement(Expression pattern,
                           Optional<RebuiltRequires &> rebuilt)
 {
+    if (!AccessRules(context).requirement_allowed(pattern))
+        return Satisfaction::Unsatisfied;
     switch (pattern.requirement_kind()) {
     /* [expr.prim.req.type]/1: "The enclosing requires-expression will
        evaluate to false if substitution of template arguments fails." */

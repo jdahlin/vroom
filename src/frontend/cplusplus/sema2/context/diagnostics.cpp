@@ -173,7 +173,16 @@ void Diagnostics::note(Location at, const char *message)
    declarator's * ("const", "const volatile") */
 static void append_qualifiers(DiagnosticText &out, CvQualifiers cv)
 {
-    out.append(cv_spelling(cv));
+    const char *words = cv_spelling(cv);
+    out.append(words);
+    if (!cv.space)
+        return;
+    if (*words)
+        out.append(" ");
+    std::array<char, 48> text{};
+    snprintf(text.data(), text.size(), "__attribute__((address_space(%d)))",
+             cv.space - 1);
+    out.append(text.data());
 }
 
 /* a fundamental type's spelling (std::nullptr_t's is the caller's) */
@@ -696,6 +705,13 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
         if (type.bit_int_expression_unsigned())
             out.append("unsigned ");
         out.append("_BitInt(<dependent>)");
+    } else if (auto column = type.matrix_column()) {
+        spell(d, out, column->as_array()->element(), DiagnosticText());
+        out.append(" __attribute__((matrix_type(");
+        out.append_integer(column->as_array()->bound(), false);
+        out.append(", ");
+        out.append_integer(type.matrix_columns(), false);
+        out.append(")))");
     } else if (auto vector = type.as_vector()) {
         /* clang: "__attribute__((__vector_size__(4 * sizeof(int)))) int",
            "int __attribute__((ext_vector_type(4)))" */

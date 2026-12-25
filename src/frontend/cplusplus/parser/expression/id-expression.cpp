@@ -332,6 +332,15 @@ NodeIndex Parser::nested_name_specifier(ScopeIndex *scope, bool *known,
                    template_keyword) {
             /* a member or base class the parser does not know */
             *known = false;
+        } else if (arguments) {
+            /* (of a function, variable or concept template, which the
+               lookup of a name before :: does not find: whatever the rest
+               is, analysis says that it is no class) */
+            *known = false;
+        } else if (!qualified && kind == NameKind::NotDeclared &&
+                   names_dependent_base_member(name)) {
+            *known = false;
+            qualifier_dependent = true;
         } else {
             /* [basic.lookup.qual]/1: "If the name found does not
                designate a namespace or a class, enumeration, or dependent
@@ -584,7 +593,7 @@ NodeIndex Parser::id_expression(bool member)
             } else if (known && !member && !qualifier &&
                        (names_template(kind, false, false) ||
                         (kind == NameKind::NotDeclared &&
-                         undeclared_for_certain(name) &&
+                         undeclared_before_less(name) &&
                          angle_group_follows_call_with_arguments()))) {
                 /* ([impl.clang] before C++20 a name that lookup found
                    nothing for is one only where a call with arguments

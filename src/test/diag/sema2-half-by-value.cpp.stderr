@@ -1,0 +1,26 @@
+sema2-half-by-value.cpp:4:8: error: function return value cannot have __fp16 type; did you forget * ? [ext:clang_float16]
+    4 | __fp16 value();
+      |        ^
+sema2-half-by-value.cpp:5:17: error: function return value cannot have __fp16 type; did you forget * ? [ext:clang_float16]
+    5 | auto trailing() -> __fp16;
+      |                 ^
+sema2-half-by-value.cpp:6:23: error: parameters cannot have __fp16 type; did you forget * ? [ext:clang_float16]
+    6 | void parameter(__fp16 x);
+      |                       ^
+sema2-half-by-value.cpp:10:12: error: function return value cannot have __fp16 type; did you forget * ? [ext:clang_float16]
+   10 |     __fp16 operator()();
+      |            ^
+sema2-half-by-value.cpp:11:22: error: parameters cannot have __fp16 type; did you forget * ? [ext:clang_float16]
+   11 |     void member(int, __fp16);
+      |                      ^
+sema2-half-by-value.cpp:14:25: error: non-constant-expression cannot be narrowed from type 'float' to '__fp16' in initializer list [-Wc++11-narrowing]
+   14 | __fp16 list = {narrowed + 1};
+      |                         ^ insert an explicit cast to silence this issue
+sema2-half-by-value.cpp:14:25: note: insert an explicit cast to silence this issue
+sema2-half-by-value.cpp:16:24: error: variable has incomplete type 'Is<__fp16>' [basic.def]
+   16 | Is<decltype(narrowed)> is_half;
+      |                        ^
+sema2-half-by-value.cpp:17:35: error: variable has incomplete type 'Is<float>' [basic.def]
+   17 | Is<decltype(narrowed + narrowed)> is_float;
+      |                                   ^
+8 errors generated.

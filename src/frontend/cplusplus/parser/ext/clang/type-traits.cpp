@@ -32,6 +32,8 @@
  * grammar.  With clang_type_trait_names the keyword is an identifier when
  * no '(' follows (parse/token-stream.cpp).
  */
+#include <string_view>
+
 #include "../../../cplusplus-internal.h"
 
 namespace cplusplus
@@ -50,6 +52,11 @@ NodeIndex Parser::clang_type_trait_expression()
        __is_rvalue_expr(int(C())) as a cast) */
     OwnedBuffer written;
     tokens.spelling(first, written.get());
+    /* [temp.res]/5: the arguments are types, but a dimension's number and
+       what __builtin_vectorelements asks of */
+    std::string_view name(written.data(), written.size());
+    bool takes_types =
+        name != "__array_extent" && name != "__builtin_vectorelements";
     if (written.size() == 16 &&
         (!memcmp(written.data(), "__is_lvalue_expr", 16) ||
          !memcmp(written.data(), "__is_rvalue_expr", 16))) {
@@ -61,6 +68,7 @@ NodeIndex Parser::clang_type_trait_expression()
             bool type = false;
             {
                 TentativeParse attempt(*this);
+                FlagSet only(type_id_only, takes_types);
                 type_id();
                 if (!failed() && (at(PreprocessingOpOrPunc::Comma) ||
                                   at(PreprocessingOpOrPunc::RightParenthesis) ||
@@ -92,6 +100,7 @@ NodeIndex Parser::clang_type_transformation()
     if (!accept(PreprocessingOpOrPunc::LeftParenthesis))
         return expected("'(' after the type transformation", "ext.clang");
     FlagSet greater(greater_is_operator, true);
+    FlagSet only(type_id_only, true);
     type_id();
     if (failed())
         return 0;

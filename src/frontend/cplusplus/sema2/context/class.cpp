@@ -110,8 +110,15 @@ void Context::set_copied(Class c, bool nontrivially, bool nontrivial_assignment)
 
 void Context::set_plain(Class c, bool plain)
 {
-    get_record(c).plain_known = true;
-    get_record(c).plain = plain;
+    get_record(c).copies = ClassCopies::Other;
+    if (plain)
+        get_record(c).copies = ClassCopies::Plain;
+}
+
+void Context::mark_trivially_copyable(Class c)
+{
+    if (get_record(c).copies == ClassCopies::Other)
+        get_record(c).copies = ClassCopies::Trivial;
 }
 
 void Context::set_default_constructible(Class c, bool constructible)
@@ -242,6 +249,18 @@ bool Context::mark_default_constructed(Class c)
     return !known;
 }
 
+bool Context::mark_virtual_bases_asked(Class c)
+{
+    bool known = get_record(c).virtual_bases_asked;
+    get_record(c).virtual_bases_asked = true;
+    return !known;
+}
+
+void Context::refuse_default_construction(Class c)
+{
+    get_record(c).default_construction_refused = true;
+}
+
 void Context::set_default_construction(Class c, Expression call)
 {
     get_record(c).default_construction = call.index();
@@ -330,6 +349,10 @@ void Class::record_layout(Context &context, const LaidOutClass &laid_out)
         static_cast<uint8_t>(std::countr_zero(laid_out.required_alignment));
     record.ends_with_empty = laid_out.ends_with_empty;
     record.leads_with_empty = laid_out.leads_with_empty;
+    record.leading_table_pointer = laid_out.leading_table_pointer;
+    if (has_virtual_bases())
+        context.storage.bases[record.first_virtual_base].base_table_pointer =
+            laid_out.base_table_pointer;
 }
 
 void Class::keep_tail_padding(Context &context)
@@ -386,6 +409,12 @@ void BaseClass::place(Context &context, uint64_t at) const
 {
     check_element(base.stored_in(context.storage));
     context.storage.bases[record].offset = at;
+}
+
+void BaseClass::displace_construction(Context &context) const
+{
+    check_element(base.stored_in(context.storage));
+    context.storage.bases[record].construction_displacement = true;
 }
 
 void DataMember::place(Context &context, uint64_t at)

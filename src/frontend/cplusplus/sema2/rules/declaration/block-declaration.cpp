@@ -98,6 +98,13 @@ Checked same_constexpr(Context &context, SyntaxElement id, Function earlier,
                        ConstexprKind written)
 {
     ConstexprKind before = earlier.constexpr_kind();
+    /* (a defaulted default constructor, by what it calls:
+       [dcl.fct.def.default]/3) */
+    if (auto of = earlier.object_class();
+        before == ConstexprKind::None && of && earlier.is_constructor() &&
+        earlier.is_defaulted() && earlier.parameters().empty() &&
+        of->is_defined() && of->has_constexpr_default_constructor())
+        before = ConstexprKind::Constexpr;
     if (before == written)
         return done;
     Failed failed = context.ill_formed(

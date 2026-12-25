@@ -1,0 +1,37 @@
+sema2-template-template-arguments-ill-formed.cpp:14:25: error: too many template arguments for class template 'Value' [temp.arg.template]
+   14 | using One = OfTwoValues<Value>;
+      |                         ^
+sema2-template-template-arguments-ill-formed.cpp:11:21: error: template argument for non-type template parameter must be an expression [temp.arg.template]
+   11 | template <template <class> class> struct OfType;
+      |                     ^
+sema2-template-template-arguments-ill-formed.cpp:12:21: error: template argument for template type parameter must be a type [temp.arg.template]
+   12 | template <template <int> class> struct OfValue;
+      |                     ^
+sema2-template-template-arguments-ill-formed.cpp:11:21: error: template argument for template template parameter must be a class template or type alias template [temp.arg.template]
+   11 | template <template <class> class> struct OfType;
+      |                     ^
+sema2-template-template-arguments-ill-formed.cpp:19:22: error: too few template arguments for class template 'Two' [temp.arg.template]
+   19 | using Extra = OfType<Two>;
+      |                      ^
+sema2-template-template-arguments-ill-formed.cpp:13:21: error: use of a template template parameter requires template arguments [temp.arg.template]
+   13 | template <template <template <class> class> class> struct OfTemplate;
+      |                     ^
+sema2-template-template-arguments-ill-formed.cpp:23:23: error: no matching function for call to 'function' [over.match]
+   23 | int called = function<Value>();
+      |                       ^
+sema2-template-template-arguments-ill-formed.cpp:26:25: error: cannot initialize a variable of type 'long *' with an rvalue of type 'int *' [dcl.init]
+   26 |     template <template <T *> class> struct Of;
+      |                         ^
+sema2-template-template-arguments-ill-formed.cpp:36:11: error: cannot initialize a variable of type 'int' with an rvalue of type 'int *' [dcl.init]
+   36 |     Value<Q> pointer;
+      |           ^
+sema2-template-template-arguments-ill-formed.cpp:37:7: error: cannot initialize a variable of type 'int *' with an rvalue of type 'int' [dcl.init]
+   37 |     P<N> value;
+      |       ^
+sema2-template-template-arguments-ill-formed.cpp:39:7: error: non-const lvalue reference to type 'int' cannot bind to a temporary of type 'int' [dcl.init.ref]
+   39 |     R<N> reference;
+      |       ^
+sema2-template-template-arguments-ill-formed.cpp:45:18: error: ellipsis in pack init-capture must appear before the name of the capture [expr.prim.lambda.capture]
+   45 |     return [t = t...] { return 0; }() + [... u = t] { return 0; }();
+      |                  ^
+12 errors generated.

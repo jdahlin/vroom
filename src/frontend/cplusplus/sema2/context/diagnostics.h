@@ -243,11 +243,23 @@ class Diagnostics : public SourceReader
     {
         return refusal_origin;
     }
+    /* ... of the report made last, an error or a refusal */
+    uint32_t last_report() const
+    {
+        return records.size();
+    }
     /* the report `origin` names (not 0) */
     const FailureRecord &failure_record(uint32_t origin) const
     {
         VCHECK(origin != 0 && origin <= records.size());
         return records[origin - 1];
+    }
+    /* what failed is ill-formed, or names what is: no refusal is its
+       origin */
+    bool stems_from_error(Failed failed) const
+    {
+        return failed.why == Failure::Diagnosed || failed.origin == 0 ||
+               failure_record(failed.origin).why == Failure::Diagnosed;
     }
     /* an error now is a Trap's */
     bool errors_trapped() const

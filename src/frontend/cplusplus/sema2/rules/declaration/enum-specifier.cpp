@@ -19,6 +19,7 @@
  * equivalent; an enumeration type declared with one of these is a scoped
  * enumeration, and its enumerators are scoped enumerators."
  */
+#include "../template/specializations.h"
 #include "../class/access.h"
 #include "../template/template-arguments.h"
 #include "../template/template-declaration.h"
@@ -172,6 +173,9 @@ class EnumerationDefinition
     unsigned positive_bits = 0, negative_bits = 0;
 };
 
+static constexpr const char *different_underlying =
+    "enumeration redeclared with different underlying type '{}' (was '{}')";
+
 Analysed<Type> EnumerationRules::enum_specifier(EnumSpecifier written)
 {
     syntax::EnumHeadParts head = syntax::enum_head_parts(written);
@@ -223,9 +227,7 @@ Analysed<Enumeration>
 EnumerationRules::member_enumeration_definition(EnumSpecifier written)
 {
     syntax::EnumHeadParts head = syntax::enum_head_parts(written);
-    /* ([impl.clang] takes one in an extern "C" block, and no member
-       template) */
-    if (!head.qualified || head.attributes || context.c_linkage())
+    if (!head.qualified || head.attributes)
         return context.not_yet(written, "temp.mem.enum",
                                "this template-declaration of an enumeration");
     EnumHeadName qualified(head.name);
@@ -243,8 +245,12 @@ EnumerationRules::member_enumeration_definition(EnumSpecifier written)
     for (auto around = place.heads; around; around = around->outer)
         heads++;
     if (heads > TemplateRules::heads_around(members))
-        return context.ill_formed(qualified.identifier(), "temp.pre",
+        return context.ill_formed(head.key, "temp.pre",
                                   "enumeration cannot be a template");
+    if (Checked counted = SpecializationRules(rules, place)
+                              .template_headers(members, false, head.name);
+        !counted)
+        return counted.failure();
     /* [namespace.def]/7: of the one namespace of the inline namespace set
        that declares it */
     if (region->kind() != QualifiedRegion::Kind::Class) {
@@ -291,13 +297,8 @@ EnumerationRules::member_enumeration_definition(EnumSpecifier written)
     }();
     if (!fixed)
         return fixed.failure();
-    if (e.is_scoped() != head.scoped ||
-        e.dependent_base().has_value() != dependent.has_value() ||
-        (!dependent && *fixed != e.underlying_type()))
-        return context.ill_formed(head.name, "dcl.enum",
-                                  "'{}' redeclared with another enum-key or "
-                                  "underlying type",
-                                  name);
+    if (Checked same = redeclares(head, *fixed, dependent, e, true); !same)
+        return same.failure();
     Scope listed = members;
     if (e.is_scoped())
         listed = e.members();
@@ -329,37 +330,92 @@ EnumerationRules::member_enumeration_definition(EnumSpecifier written)
     return e;
 }
 
-/* [temp.inst]/3: the enumeration and its enumerators, each initializer
-   substituted; a member of a class, in whose region the unscoped
-   enumerators are too */
-Checked EnumeratorRules::instantiated_enumeration(Substitution &substitution,
-                                                  Enumeration pattern)
+/* [temp.inst]/3: the enumeration that `pattern` declares with the template's
+   arguments, its enumerators apart */
+Analysed<Enumeration>
+EnumeratorRules::instantiated_head(Substitution &substitution,
+                                   Enumeration pattern)
 {
+    auto underlying = [&](Type base,
+                          Location where) -> Analysed<FundamentalType> {
+        auto substituted = substitution.type(base);
+        if (!substituted)
+            return substituted.failure();
+        if (!*substituted) {
+            Failed failed = context.ill_formed(pattern.where(), "temp.inst",
+                                               "an enum-base invalid with the "
+                                               "template's arguments");
+            if (context.is_trapping())
+                return failed;
+            /* ([impl.clang]: it goes on, for the errors of the rest) */
+            return FundamentalType::Int;
+        }
+        return underlying_of(context.unqualified(**substituted), where);
+    };
     FundamentalType fixed = FundamentalType::None;
     if (pattern.has_fixed_underlying_type())
         fixed = pattern.underlying_type();
     FundamentalType promotion = pattern.promotion_type();
     if (auto base = pattern.dependent_base()) {
-        auto substituted = substitution.type(*base);
-        if (!substituted)
-            return substituted.failure();
-        if (!*substituted)
-            return context.ill_formed(pattern.where(), "temp.inst",
-                                      "an enum-base invalid with the "
-                                      "template's arguments");
-        auto underlying =
-            underlying_of(context.unqualified(**substituted), pattern.where());
-        if (!underlying)
-            return underlying.failure();
-        fixed = *underlying;
+        auto found = underlying(*base, pattern.base_where());
+        if (!found)
+            return found.failure();
+        fixed = *found;
         promotion = ConversionRules(context).promoted(fixed);
+    }
+    /* [dcl.enum]/3: each declaration against the definition, as clang does,
+       or the first one */
+    Type first = Type::fundamental(fixed);
+    Enumeration::RedeclaredBase definition{.type = first,
+                                           .where = pattern.where()};
+    bool defined_later = false;
+    for (uint32_t i = 0; auto again = pattern.redeclared_base(i); i++) {
+        if (!again->defines)
+            continue;
+        definition = *again;
+        defined_later = true;
+        auto found = underlying(again->type, again->where);
+        if (!found)
+            return found.failure();
+        if (*found != fixed)
+            context.ill_formed(again->where, "dcl.enum", different_underlying,
+                               Type::fundamental(*found), first);
+        definition.type = Type::fundamental(*found);
+    }
+    for (uint32_t i = 0; auto again = pattern.redeclared_base(i); i++) {
+        if (again->defines)
+            continue;
+        auto found = underlying(again->type, again->where);
+        if (!found)
+            return found.failure();
+        Type other = Type::fundamental(*found);
+        if (other == definition.type)
+            continue;
+        if (defined_later)
+            context.ill_formed(definition.where, "dcl.enum",
+                               different_underlying, definition.type, other);
+        else
+            context.ill_formed(again->where, "dcl.enum", different_underlying,
+                               other, definition.type);
     }
     Enumeration made = context.declare_enumeration(
         pattern.where(), pattern.name(), pattern.is_scoped(), fixed, promotion);
+    context.instantiated_from(made, pattern);
+    return made;
+}
+
+/* ... of a member of a class, in whose region the unscoped enumerators are
+   too */
+Checked EnumeratorRules::instantiated_enumeration(Substitution &substitution,
+                                                  Enumeration pattern)
+{
+    auto head = instantiated_head(substitution, pattern);
+    if (!head)
+        return head.failure();
+    Enumeration made = *head;
     Declaration member = pattern;
     context.member_accessed(made, member.member_access(),
                             member.access_written());
-    context.instantiated_from(made, pattern);
     /* [temp.inst]/3: an unscoped member enumeration's definition with the
        class, a scoped one's where it is needed.  The definition may follow
        members that are declared first: it is made where its first
@@ -505,6 +561,7 @@ EnumerationDefinition::declare(Location id, Name name,
                                   "of symbol",
                                   name);
     }
+    redeclared_parameter(context, context.location(id), name);
     Enumerator declared = context.declare_enumerator(id, name, enumeration,
                                                      value.type, value.value);
     previous = value;
@@ -845,6 +902,11 @@ Analysed<FundamentalType> EnumerationRules::enum_base(SyntaxElement base,
     auto type =
         rules.decl_specifier_seq(EnumBase(base).type_specifier_seq(), false,
                                  none_value, {.needs_typename = true});
+    /* ([impl.clang]: int in place of an ill-formed one, for the errors of
+       the enumerators) */
+    if (!type && !context.is_trapping() &&
+        type.failure().why == Failure::Diagnosed)
+        return FundamentalType::Int;
     if (!type)
         return type.failure();
     if (Checked checked =
@@ -867,11 +929,15 @@ Analysed<FundamentalType> EnumerationRules::enum_base(SyntaxElement base,
 Analysed<FundamentalType> EnumeratorRules::underlying_of(Type named,
                                                          Location at)
 {
-    /* [ext:clang_atomic]: clang ignores the _Atomic of an enum-base */
+    /* [ext:clang_atomic]: clang ignores the _Atomic of an enum-base, with
+       its warning that is an error unless disabled */
     if (auto atomic = named.as_atomic()) {
-        context.warning(at, "underlying-atomic-qualifier-ignored",
-                        "'_Atomic' qualifier ignored; operations involving "
-                        "the enumeration type will be non-atomic");
+        if (Checked ignored = context.extension_error(
+                at, "underlying-atomic-qualifier-ignored",
+                "'_Atomic' qualifier ignored; operations involving the "
+                "enumeration type will be non-atomic");
+            !ignored && context.is_trapping())
+            return ignored.failure();
         named = atomic->value();
     }
     if (!named.is_integral())
@@ -886,6 +952,54 @@ Analysed<FundamentalType> EnumeratorRules::underlying_of(Type named,
     default:
         return named.fundamental_type();
     }
+}
+
+/* [dcl.enum]/3: whether `head`, with the underlying type `fixed` or
+   `dependent`, declares `earlier` again */
+Checked EnumerationRules::redeclares(const syntax::EnumHeadParts &head,
+                                     FundamentalType fixed,
+                                     Optional<Type> dependent,
+                                     Enumeration earlier, bool defining)
+{
+    /* [dcl.enum]/3: "A scoped enumeration shall not be later redeclared
+       as unscoped or with a different underlying type.  An unscoped
+       enumeration shall not be later redeclared as scoped and each
+       redeclaration shall include an enum-base specifying the same
+       underlying type as in the original declaration." */
+    if (earlier.is_scoped() != head.scoped) {
+        if (earlier.is_scoped())
+            return context.ill_formed(head.name, "dcl.enum",
+                                      "enumeration previously declared as "
+                                      "scoped");
+        return context.ill_formed(head.name, "dcl.enum",
+                                  "enumeration previously declared as "
+                                  "unscoped");
+    }
+    bool earlier_fixed = earlier.has_fixed_underlying_type();
+    if (earlier_fixed != (fixed != FundamentalType::None)) {
+        if (earlier_fixed)
+            return context.ill_formed(head.name, "dcl.enum",
+                                      "enumeration previously declared with "
+                                      "fixed underlying type");
+        return context.ill_formed(head.name, "dcl.enum",
+                                  "enumeration previously declared with "
+                                  "nonfixed underlying type");
+    }
+    /* (types that depend: compared in each instantiation) */
+    if (!dependent && !earlier.dependent_base() && earlier_fixed &&
+        earlier.underlying_type() != fixed)
+        return context.ill_formed(head.name, "dcl.enum", different_underlying,
+                                  Type::fundamental(fixed),
+                                  Type::fundamental(earlier.underlying_type()));
+    if (!earlier_fixed)
+        return done;
+    Type base = Type::fundamental(fixed);
+    if (dependent)
+        base = *dependent;
+    context.redeclared_with_base(earlier, {.type = base,
+                                           .where = context.location(head.name),
+                                           .defines = defining});
+    return done;
 }
 
 /* [dcl.enum]/3, /4: the enumeration an enum-head declares, new or one
@@ -933,6 +1047,7 @@ EnumerationRules::enumeration_head(const syntax::EnumHeadParts &head,
         return made;
     }
     Name name = context.name(head.name);
+    redeclared_parameter(context, context.location(head.name), name);
     if (Checked own = type_after_using(context, head.name, name); !own)
         return own.failure();
     auto previous = context.scope().find(name);
@@ -947,7 +1062,9 @@ EnumerationRules::enumeration_head(const syntax::EnumHeadParts &head,
         Enumeration made = context.declare_enumeration(where, name, head.scoped,
                                                        *fixed, promotion);
         if (dependent)
-            context.depend_on_base(made, *dependent);
+            context.depend_on_base(
+                made, *dependent,
+                context.location(EnumBase(head.base).type_specifier_seq()));
         if (effects.symbol.packed)
             made.add_symbol_attributes(context, {.packed = true});
         made.add_pragma_visibility(context, where);
@@ -984,37 +1101,9 @@ EnumerationRules::enumeration_head(const syntax::EnumHeadParts &head,
                                   "redefinition of '{}' as different kind "
                                   "of symbol",
                                   name);
-    /* [dcl.enum]/3: "A scoped enumeration shall not be later redeclared
-       as unscoped or with a different underlying type.  An unscoped
-       enumeration shall not be later redeclared as scoped and each
-       redeclaration shall include an enum-base specifying the same
-       underlying type as in the original declaration." */
-    if (earlier->is_scoped() != head.scoped) {
-        if (earlier->is_scoped())
-            return context.ill_formed(head.name, "dcl.enum",
-                                      "enumeration previously declared as "
-                                      "scoped");
-        return context.ill_formed(head.name, "dcl.enum",
-                                  "enumeration previously declared as "
-                                  "unscoped");
-    }
-    bool earlier_fixed = earlier->has_fixed_underlying_type();
-    if (earlier_fixed != (*fixed != FundamentalType::None)) {
-        if (earlier_fixed)
-            return context.ill_formed(head.name, "dcl.enum",
-                                      "enumeration previously declared with "
-                                      "fixed underlying type");
-        return context.ill_formed(head.name, "dcl.enum",
-                                  "enumeration previously declared with "
-                                  "nonfixed underlying type");
-    }
-    if (earlier_fixed && earlier->underlying_type() != *fixed)
-        return context.ill_formed(
-            head.name, "dcl.enum",
-            "enumeration redeclared with different underlying type '{}' (was "
-            "'{}')",
-            Type::fundamental(*fixed),
-            Type::fundamental(earlier->underlying_type()));
+    if (Checked same = redeclares(head, *fixed, dependent, *earlier, defining);
+        !same)
+        return same.failure();
     /* [basic.def.odr]/1: "No translation unit shall contain more than one
        definition of any ... enumeration type"; [class.mem]/5: a member
        declared twice */
@@ -1059,6 +1148,14 @@ Checked EnumerationRules::opaque_enum_declaration(OpaqueEnumDeclaration written)
             Failed failed =
                 context.ill_formed(head.name, "dcl.enum",
                                    "enumeration previously declared as scoped");
+            context.note(earlier->where(), "previous declaration is here");
+            return failed;
+        }
+        if (earlier && earlier->has_fixed_underlying_type()) {
+            Failed failed =
+                context.ill_formed(head.name, "dcl.enum",
+                                   "enumeration previously declared with "
+                                   "fixed underlying type");
             context.note(earlier->where(), "previous declaration is here");
             return failed;
         }

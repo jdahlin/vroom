@@ -34,6 +34,8 @@ class ArgumentDependentLookup
   private:
     /* [basic.lookup.argdep]/2: the namespaces associated with `type` */
     void associate(Type type);
+    void associate_member(Declaration member);
+    static Optional<Specialization> specialization_named(Expression argument);
     /* /2.2: a class, its direct and indirect base classes (each by its
        class scope among the namespaces: its hidden friends are searched,
        /4.3) and the class of which it is a member */

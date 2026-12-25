@@ -270,6 +270,10 @@ int64_t clang_cpp_attribute_value(const ImplementationDefinedBehavior &b,
 int64_t clang_declspec_attribute_value(const ImplementationDefinedBehavior &b,
                                        const char *name, size_t length)
 {
+    std::string_view asked(name, length);
+    /* (the table has Linux's answers: these are of Microsoft's ABI) */
+    if (b.microsoft_abi && (asked == "empty_bases" || asked == "novtable"))
+        return 1;
     return answer(b, CheckKind::DeclspecAttribute, name, length);
 }
 
@@ -303,6 +307,7 @@ static long long preprocessor_feature(const pp::Opts *o, const char *query,
         ImplementationDefinedBehavior::for_edition(
             edition, (o->cxx_dialect & pp::CxxDialectGnu) != 0);
     b.microsoft_extensions = (o->cxx_dialect & pp::CxxDialectMicrosoft) != 0;
+    b.microsoft_abi = o->ms_pragma != 0;
     if (o->cxx_dialect & (pp::CxxDialectChar8 | pp::CxxDialectNoChar8))
         b.char8_t_keyword = (o->cxx_dialect & pp::CxxDialectChar8) != 0;
     b.exceptions = !(o->cxx_dialect & pp::CxxDialectNoExceptions);

@@ -25,16 +25,22 @@ class LambdaRules
     }
     /* [expr.prim.lambda]/1 */
     Analysed<Expression> expression(LambdaExpression written);
+    /* [ext:clang_blocks] */
+    Analysed<Expression> block(ClangBlockLiteral written);
+    /* ... of the closure object `closure`, or a template's LambdaNode */
+    Expression block_of(Location at, Expression closure);
     /* [expr.prim.lambda.capture]/11: the name of `entity`, a variable or an
        enclosing closure's init-capture, in the body of a lambda-expression:
        the member that captures it, when it is an enclosing scope's */
     Analysed<Expression> named(Location at, Declaration entity);
     static bool const_copy(Declaration entity, LambdaBody &innermost);
+    static Optional<Variable> static_referent(Variable reference);
     /* [expr.prim.lambda.capture]/7.3: a call, in a generic lambda's body,
        of the functions `found` that one of its parameters leaves to the
        instantiation: a non-static member among them captures the object */
     Checked
     dependent_member_call(Location at, const LookupResult &found,
+                          Expression call,
                           const ScratchFrame<Expression> &arguments,
                           CheckedSpan<const TemplateArgument> given = {});
     /* `this` where analysis is (none: there is none) */
@@ -49,7 +55,7 @@ class LambdaRules
     /* [expr.prim.lambda.closure]/7: the conversion function to pointer to
        function of the closure type `of`, of a non-generic lambda without a
        lambda-capture, declared where conversion functions are looked for */
-    void declare_conversion(Class of);
+    Checked declare_conversion(Class of);
     /* ... of a generic lambda, the specialization that converts to `to` */
     Analysed<Optional<Function>> conversion_candidate(Location at, Class of,
                                                       Type to);
@@ -72,6 +78,10 @@ class LambdaRules
        template, in the instantiation `substitution` (closure-type.cpp) */
     Analysed<Expression> instantiated(Location at, Closure from,
                                       Substitution &substitution);
+    /* the uses in `lambda`'s body, its expressions from `body_start` on, of
+       variables usable in constant expressions */
+    Checked constant_names_captured(LambdaBody &lambda,
+                                    ExpressionIndex body_start);
     /* the body of `call`, instantiated, when it is a closure type's
        operator() */
     static Optional<LambdaBody> instantiated_body(Function call,
@@ -120,8 +130,14 @@ class LambdaRules
     Analysed<DataMember> add(Location at, Name name, Captured value,
                              CaptureKind kind, const LambdaBody &lambda);
     bool usable_in_constants(Variable variable, Location at);
-    Checked constant_names_captured(LambdaBody &lambda,
-                                    ExpressionIndex body_start);
+    static Optional<LambdaBody &> capture_ready(Declaration entity,
+                                                LambdaBody &lambda);
+    void left_to_instantiation(Location at, Declaration entity,
+                               LambdaBody &lambda);
+    static bool can_capture(Declaration entity, LambdaBody &lambda);
+    Checked instantiated_captures(Closure from, const LambdaBody &lambda,
+                                  Function made, Substitution &substitution,
+                                  bool dependent);
     Checked
     captures_not_shadowed(Closure closure, FunctionParameters list,
                           const ScratchFrame<TemplateParameter> &parameters);
@@ -133,8 +149,8 @@ class LambdaRules
     Checked static_lambda(const syntax::LambdaSpecifiers &specifiers,
                           bool captures);
     void implicit_packs(Closure closure, Function call, uint32_t written);
-    Checked body(LambdaExpression written, LambdaBody &lambda, Type returns,
-                 FunctionParameters parameters);
+    Checked body(syntax::CompoundStatement written, LambdaBody &lambda,
+                 Type returns, FunctionParameters parameters);
 
     Context &context;
 };

@@ -302,8 +302,12 @@ Checked VariableRules::constexpr_variable(SyntaxElement id, Type type,
                                   "a consteval variable");
     }
     /* [dcl.constexpr]/10: "Such an object shall have literal type and
-       shall be initialized" (every type of the model but void, refused
-       before, is a literal type) */
+       shall be initialized" */
+    if (constexpr_.kind == ConstexprKind::Constexpr)
+        if (Checked literal = InitializationRules(context).literal_type(
+                context.location(id), type);
+            !literal)
+            return literal;
     /* (an object of class type is initialized by its default constructor,
        [dcl.init]/7) */
     Type element = type.element_type();
@@ -552,6 +556,12 @@ VariableRules::ObjectDeclaration VariableRules::object_declaration(
 Checked VariableRules::object_specifiers(const ObjectDeclaration &object)
 {
     const DeclSpecifiers &specifiers = object.specifiers;
+    /* [dcl.constexpr]/1: "The constexpr specifier shall be applied only to
+       the definition of a variable or variable template" */
+    if (object.has_constexpr() && !object.defines)
+        return context.ill_formed(object.id, "dcl.constexpr",
+                                  "constexpr variable declaration must be a "
+                                  "definition");
     if (!object.block)
         return done;
     /* [dcl.inline]/4: "The inline specifier shall not appear on a block
@@ -608,6 +618,11 @@ Analysed<Type> VariableRules::variable_bound(const ObjectDeclaration &object,
             type = context.array_of(array->element(), folded);
         }
     }
+    if (object.block && !object.static_ && !object.extern_ &&
+        type.element_type().qualifiers().space)
+        return context.ill_formed(id, "ext:clang_address_space",
+                                  "automatic variable qualified with an "
+                                  "address space");
     /* (a name with linkage of such a type) */
     if ((!object.block || object.extern_) && type.is_variably_modified())
         return context.not_yet(id, "ext:clang_vla",
@@ -652,6 +667,13 @@ Checked VariableRules::object_type(const ObjectDeclaration &object, Type type)
        object shall not be an incomplete type" */
     /* (an array's bound may come from its initializer, [dcl.array]/7:
        the initialization decides) */
+    /* (clang constructs one by constructors declared for that space alone) */
+    if (auto c = type.element_type().as_class();
+        object.defines && c && type.element_type().qualifiers().space &&
+        !c->is_aggregate() && !type.is_instantiation_dependent())
+        return context.not_yet(id, "ext:clang_address_space",
+                               "an object of a class with constructors in an "
+                               "address space");
     bool bound_to_come = object.initializer &&
                          type.is_array_of_unknown_bound() &&
                          type.element_type().is_complete();
@@ -871,8 +893,12 @@ VariableRules::first_declared(const ObjectDeclaration &object, Type type)
          .inline_ = object.inline_,
          .constinit_ = static_cast<bool>(specifiers.constinit_),
          .thread_ = specifiers.thread_storage()});
-    if (shared)
+    if (shared) {
+        /* (reported: the variable is declared all the same) */
+        if (object.defines)
+            (void)LinkageRules(context).c_redefinition(object.id, made);
         LinkageRules(context).c_declared(made);
+    }
     return made;
 }
 
@@ -886,10 +912,17 @@ Checked VariableRules::constant_enough(InitializationRules &initialization,
             context.location(object.id), variable, value);
         !checked)
         return checked;
-    Location required = variable.where();
+    return initialization.check_constinit(constinit_place(object, variable),
+                                          variable, value);
+}
+
+/* where the declaration's constinit is */
+Location VariableRules::constinit_place(const ObjectDeclaration &object,
+                                        Variable variable)
+{
     if (object.specifiers.constinit_)
-        required = context.location(object.specifiers.constinit_);
-    return initialization.check_constinit(required, variable, value);
+        return context.location(object.specifiers.constinit_);
+    return variable.where();
 }
 
 /* [dcl.init]/12: "If no initializer is specified for an object, the
@@ -956,6 +989,12 @@ Checked VariableRules::initialized_variable(const ObjectDeclaration &object,
         /* (uses of an array left without a bound are no errors) */
         if (type.as_array() && !type.is_complete())
             context.declarator_refused(object.id);
+        if (value.diagnosed() && !type.as_reference() &&
+            initialization.refused_conversion())
+            context.refuse_constant(variable);
+        if (value.diagnosed())
+            initialization.check_omitted_elements(
+                variable, constinit_place(object, variable));
         return value.failure();
     }
     if (Checked checked =

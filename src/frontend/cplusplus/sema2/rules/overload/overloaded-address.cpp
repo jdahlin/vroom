@@ -77,10 +77,6 @@ Analysed<Expression> OverloadedAddress::named(Expression set, Function f)
     if (Checked defined = TemplateRules(context).use(f, set.where());
         !defined && defined.failure().why != Failure::Diagnosed)
         return defined.failure();
-    /* [expr.const]/13: an immediate function's address waits */
-    if (f.object_class() && f.constexpr_kind() == ConstexprKind::Consteval)
-        return context.not_yet(set.where(), "expr.const",
-                               "a pointer to a consteval member function");
     /* (what names it reads its type) */
     if (auto type = ExpressionRules(context).needed_type(set.where(), f); !type)
         return type.failure();
@@ -166,6 +162,16 @@ Analysed<Optional<Expression>> OverloadedAddress::chosen(Expression set,
         if (!worse)
             left.append(*f);
     }
+    /* /5 (a conversion function template's, chosen by the type named) */
+    OwnedArray<Function> ordinary;
+    for (Function f : left)
+        if (!f.specialization())
+            ordinary.append(f);
+    if (!ordinary.empty()) {
+        left.resize(0);
+        for (Function f : ordinary)
+            left.append(f);
+    }
     auto found =
         ConstraintOrder(context).most_constrained({left.data(), left.size()});
     if (!found && !left.empty())
@@ -191,12 +197,15 @@ Analysed<Optional<Expression>> OverloadedAddress::chosen(Expression set,
             *t, wanted, {specified.data(), specified.size()}, set.where());
         if (!made)
             return made.failure();
-        if (*made && EnableIfRules::has_conditions(**made))
-            return context.not_yet(set.where(), "over.over",
-                                   "the address of a specialization with "
-                                   "enable_if conditions");
         if (!*made)
             continue;
+        if (EnableIfRules::has_conditions(**made)) {
+            auto enabled = EnableIfRules(context).always_enabled(**made);
+            if (!enabled)
+                return enabled.failure();
+            if (!*enabled)
+                continue;
+        }
         auto type = ExpressionRules(context).needed_type(set.where(), **made);
         if (!type)
             return type.failure();
@@ -281,6 +290,8 @@ Analysed<Expression> OverloadedAddress::without_target(Expression set)
     if (single && single->kind() == ExpressionKind::OverloadSet)
         single = most_constrained(set);
     if (single && single->kind() == ExpressionKind::OverloadSet)
+        single = only_addressable(set);
+    if (single && single->kind() == ExpressionKind::OverloadSet)
         return unresolved(set);
     return single;
 }
@@ -300,7 +311,14 @@ Analysed<Expression> OverloadedAddress::only_addressable(Expression set)
             return satisfied.failure();
         if (!*satisfied)
             continue;
-        if (only || EnableIfRules::has_conditions(*f))
+        if (EnableIfRules::has_conditions(*f)) {
+            auto enabled = EnableIfRules(context).always_enabled(*f);
+            if (!enabled)
+                return enabled.failure();
+            if (!*enabled)
+                continue;
+        }
+        if (only)
             return set;
         only = *f;
     }

@@ -1,0 +1,93 @@
+sema2-lifetime-ended-twice.cpp:8:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+    7 | constexpr int f1() { A a; a.~A(); return 0; }
+      |                        - destroying object 'a' whose lifetime has already ended
+    8 | static_assert(f1() == 0);
+      |               ^ in call to 'f1()'
+sema2-lifetime-ended-twice.cpp:7:24: note: destroying object 'a' whose lifetime has already ended
+sema2-lifetime-ended-twice.cpp:8:15: note: in call to 'f1()'
+sema2-lifetime-ended-twice.cpp:10:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+    9 | constexpr int f2() { B a; a.~B(); return 0; }
+      |                        - destroying object 'a' whose lifetime has already ended
+   10 | static_assert(f2() == 0);
+      |               ^ in call to 'f2()'
+sema2-lifetime-ended-twice.cpp:9:24: note: destroying object 'a' whose lifetime has already ended
+sema2-lifetime-ended-twice.cpp:10:15: note: in call to 'f2()'
+sema2-lifetime-ended-twice.cpp:12:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   11 | constexpr int f3(A a) { a.~A(); return 0; }
+      |                    - destroying object 'a' whose lifetime has already ended
+   12 | static_assert(f3(A()) == 0);
+      |               ^
+sema2-lifetime-ended-twice.cpp:11:20: note: destroying object 'a' whose lifetime has already ended
+sema2-lifetime-ended-twice.cpp:13:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   13 | constexpr int f4() { int a[2] = {}; a[0].~I(); return 0; }
+      |               ^          - destroying object 'a' whose lifetime has already ended
+sema2-lifetime-ended-twice.cpp:13:26: note: destroying object 'a' whose lifetime has already ended
+sema2-lifetime-ended-twice.cpp:14:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   13 | constexpr int f4() { int a[2] = {}; a[0].~I(); return 0; }
+      |                          - destroying object 'a' whose lifetime has already ended
+   14 | static_assert(f4() == 0);
+      |               ^ in call to 'f4()'
+sema2-lifetime-ended-twice.cpp:13:26: note: destroying object 'a' whose lifetime has already ended
+sema2-lifetime-ended-twice.cpp:14:15: note: in call to 'f4()'
+sema2-lifetime-ended-twice.cpp:17:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   17 | constexpr int f6() { int n = 1; for (int i = 0; i < 2; i++) { int k = 1; k.~I(); } return 0; }
+      |               ^                                                   - destroying object 'k' whose lifetime has already ended
+sema2-lifetime-ended-twice.cpp:17:67: note: destroying object 'k' whose lifetime has already ended
+sema2-lifetime-ended-twice.cpp:18:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   17 | constexpr int f6() { int n = 1; for (int i = 0; i < 2; i++) { int k = 1; k.~I(); } return 0; }
+      |                                                                   - destroying object 'k' whose lifetime has already ended
+   18 | static_assert(f6() == 0);
+      |               ^ in call to 'f6()'
+sema2-lifetime-ended-twice.cpp:17:67: note: destroying object 'k' whose lifetime has already ended
+sema2-lifetime-ended-twice.cpp:18:15: note: in call to 'f6()'
+sema2-lifetime-ended-twice.cpp:20:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   19 | constexpr int f7() { int n = 1; n.~I(); n = 2; return n; }
+      |                                           - assignment to object outside its lifetime is not allowed in a constant expression
+   20 | static_assert(f7() == 2);
+      |               ^ in call to 'f7()'
+sema2-lifetime-ended-twice.cpp:19:43: note: assignment to object outside its lifetime is not allowed in a constant expression
+sema2-lifetime-ended-twice.cpp:20:15: note: in call to 'f7()'
+sema2-lifetime-ended-twice.cpp:24:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   23 | constexpr int f9() { int n = 1; int &r = n; r.~I(); n = 1; return 0; }
+      |                                                       - assignment to object outside its lifetime is not allowed in a constant expression
+   24 | static_assert(f9() == 0);
+      |               ^ in call to 'f9()'
+sema2-lifetime-ended-twice.cpp:23:55: note: assignment to object outside its lifetime is not allowed in a constant expression
+sema2-lifetime-ended-twice.cpp:24:15: note: in call to 'f9()'
+sema2-lifetime-ended-twice.cpp:26:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   25 | constexpr int f10() { struct { A x; } s; s.x.~A(); return 0; }
+      |                                       - destroying object 's' whose lifetime has already ended
+   26 | static_assert(f10() == 0);
+      |               ^ in call to 'f10()'
+sema2-lifetime-ended-twice.cpp:25:39: note: destroying object 's' whose lifetime has already ended
+sema2-lifetime-ended-twice.cpp:26:15: note: in call to 'f10()'
+sema2-lifetime-ended-twice.cpp:28:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   27 | constexpr int f11() { A a[2]; a[1].~A(); return 0; }
+      |                         - destroying object 'a' whose lifetime has already ended
+   28 | static_assert(f11() == 0);
+      |               ^ in call to 'f11()'
+sema2-lifetime-ended-twice.cpp:27:25: note: destroying object 'a' whose lifetime has already ended
+sema2-lifetime-ended-twice.cpp:28:15: note: in call to 'f11()'
+sema2-lifetime-ended-twice.cpp:29:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   29 | constexpr int f12() { int n = 1; n.~I(); if (true) return 3; }
+      |               ^           - destroying object 'n' whose lifetime has already ended
+sema2-lifetime-ended-twice.cpp:29:27: note: destroying object 'n' whose lifetime has already ended
+sema2-lifetime-ended-twice.cpp:30:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   29 | constexpr int f12() { int n = 1; n.~I(); if (true) return 3; }
+      |                           - destroying object 'n' whose lifetime has already ended
+   30 | static_assert(f12() == 3);
+      |               ^ in call to 'f12()'
+sema2-lifetime-ended-twice.cpp:29:27: note: destroying object 'n' whose lifetime has already ended
+sema2-lifetime-ended-twice.cpp:30:15: note: in call to 'f12()'
+sema2-lifetime-ended-twice.cpp:31:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   31 | constexpr int f13() { int n; n.~I(); return 0; }
+      |               ^           - destroying object 'n' whose lifetime has already ended
+sema2-lifetime-ended-twice.cpp:31:27: note: destroying object 'n' whose lifetime has already ended
+sema2-lifetime-ended-twice.cpp:32:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   31 | constexpr int f13() { int n; n.~I(); return 0; }
+      |                           - destroying object 'n' whose lifetime has already ended
+   32 | static_assert(f13() == 0);
+      |               ^ in call to 'f13()'
+sema2-lifetime-ended-twice.cpp:31:27: note: destroying object 'n' whose lifetime has already ended
+sema2-lifetime-ended-twice.cpp:32:15: note: in call to 'f13()'
+15 errors generated.

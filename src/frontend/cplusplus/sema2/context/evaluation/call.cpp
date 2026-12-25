@@ -84,7 +84,7 @@ Optional<Function> Evaluator::member_pointer_callee(Expression call,
         return none_value;
     }
     Function f = *context.member_of_value(pointer.value).as_function();
-    designated = related_object(access, designated.address(),
+    designated = related_object(access, designated.address(), pointer.value,
                                 *f.scope().owner()->as_class());
     if (!designated)
         return none_value;
@@ -157,6 +157,18 @@ Evaluated Evaluator::call(Expression e, ConstantAddress into)
         if (callee.address().base() != Base::Function)
             return unsupported(e, "a call through this pointer");
         f = context.declaration(callee.address().declaration()).as_function();
+        /* [expr.call]/6: "Calling a function through an expression whose
+           function type is not call-compatible with the type of the called
+           function's definition results in undefined behavior" */
+        auto through = e.callee().type().as_pointer();
+        auto called = context.type_of(*f).as_function_type();
+        auto as = Optional<FunctionType>();
+        if (through)
+            as = through->pointee().as_function_type();
+        if (as && called &&
+            !(context.pointer_to_throwing(*as) ==
+              context.pointer_to_throwing(*called)))
+            return violated(Violation::None, e);
     } else {
         f = e.called();
         if (f->builtin() != BuiltinId::None)
@@ -184,15 +196,8 @@ Evaluated Evaluator::call(Expression e, ConstantAddress into)
         if (!pointer)
             return pointer;
         object = pointer.address();
-        if (object.is_null())
-            return stated(e, "member call on dereferenced null pointer is not "
-                             "allowed in a constant expression");
-        if (object.is_past_end())
-            return stated(e, "member call on dereferenced one-past-the-end "
-                             "pointer is not allowed in a constant "
-                             "expression");
-        if (object.base() == Base::Object && !memory.find(object.number()))
-            return violated(Violation::OutsideLifetime, e);
+        if (!callable(e, object))
+            return {};
         if (f->is_virtual()) {
             named = f;
             f = dynamic_overrider(e, *f, object);
@@ -205,13 +210,56 @@ Evaluated Evaluator::call(Expression e, ConstantAddress into)
         return result;
     /* [class.virtual]/10: "the value returned ... is converted to the type
        returned by the overridden function" */
-    ReturnAdjustment adjusted = return_adjustment(*f, *named);
-    if (adjusted.repeated)
+    auto offset = constant_return_offset(*f, *named);
+    if (!offset)
         return unsupported(e, "a covariant return of a repeated base class");
-    if (!adjusted.needed)
+    if (!*offset)
         return result;
-    return value(result.address().moved(
-        static_cast<uint32_t>(adjusted.found.first_offset)));
+    return value(result.address().moved(static_cast<uint32_t>(*offset)));
+}
+
+/* [class.mfct.non-static]/2, [basic.life]/6: a non-static member function is
+   called for an object that is there */
+bool Evaluator::callable(Expression call, ConstantAddress object)
+{
+    if (object.is_null())
+        return static_cast<bool>(
+            stated(call, "member call on dereferenced null pointer is not "
+                         "allowed in a constant expression"));
+    if (object.is_past_end())
+        return static_cast<bool>(
+            stated(call, "member call on dereferenced one-past-the-end "
+                         "pointer is not allowed in a constant expression"));
+    if (object.base() == Base::Object && !memory.find(object.number()))
+        return static_cast<bool>(
+            outside_lifetime(object, call, ObjectAccess::MemberCall));
+    Expression named = call.object_pointer();
+    if (named.kind() == ExpressionKind::AddressOf &&
+        not_begun(named.operand(), object))
+        return static_cast<bool>(
+            outside_lifetime(object, call, ObjectAccess::MemberCall));
+    return named.kind() != ExpressionKind::AddressOf ||
+           in_active_member(named.operand(), object, ObjectAccess::MemberCall);
+}
+
+/* [class.base.init]/13.3: "non-static data members are initialized in the
+   order they were declared in the class definition": whether `glvalue`, at
+   `at`, is a member after the one whose initializer is evaluated */
+bool Evaluator::not_begun(Expression glvalue, ConstantAddress at) const
+{
+    if (!beginning || glvalue.kind() != ExpressionKind::Member)
+        return false;
+    auto member = glvalue.declaration()->as_data_member();
+    if (!member)
+        return false;
+    bool begun = true, later = false;
+    for (Declaration d : beginning->of.members()) {
+        later = later || (!begun && d.index() == member->index());
+        if (d.index() == beginning->member)
+            begun = false;
+    }
+    return later && at.same_place(beginning->object.moved(
+                        static_cast<uint32_t>(member->offset())));
 }
 
 /* [expr.call]/7: each parameter initialized with its argument, then each
@@ -293,11 +341,6 @@ Evaluated Evaluator::invoke(Expression call, Function f, ConstantAddress object,
             return {};
         return violated(Violation::NonConstexprCall, call, f);
     }
-    /* ([impl.clang]: clang takes the last declaration for the function's
-       only one, a FIXME of its own: has the call undefined) */
-    if (f.is_comparison_redeclared())
-        return unsupported(call, "the constant evaluation of a defaulted "
-                                 "comparison declared again");
     auto body = f.body();
     if (!body) {
         /* (a lambda's conversion function is defined when it is needed) */
@@ -413,6 +456,8 @@ Evaluated Evaluator::invoke(Expression call, Function f, ConstantAddress object,
         for (uint32_t i = memory.top(); i-- > first;) {
             if (memory[i].temporary)
                 continue;
+            if (!still_there(i))
+                return {};
             if (memory[i].destroyed) {
                 memory[i].destroyed = false;
                 if (!destroy(memory.address(i),

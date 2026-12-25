@@ -103,8 +103,8 @@ bool write_type(Type type, common::Buffer *out)
         print(out, "::vcc_claim::const_<");
     if (cv.volatile_)
         print(out, "::vcc_claim::volatile_<");
-    /* (the claims have no spelling of __unaligned) */
-    if (cv.unaligned_)
+    /* (the claims have no spelling of __unaligned and address_space) */
+    if (cv.unaligned_ || cv.space)
         return false;
     if (cv.restrict_)
         print(out, "::vcc_claim::restrict_<");
@@ -276,7 +276,7 @@ void Context::write_declaration_claims(common::Buffer *out)
             if (variable->is_defined() && array && !array->has_bound())
                 continue;
         } else if (auto function = d.as_function()) {
-            if (function->is_noreturn() ||
+            if (function->is_noreturn() || function->is_refused() ||
                 function->parameters().exception_state() !=
                     ExceptionState::Known)
                 continue;
@@ -357,8 +357,13 @@ void Context::write_layout_claims(common::Buffer *out)
         print(out, "\t", static_cast<unsigned long long>(c->size()), "\t",
               static_cast<unsigned long long>(c->data_size()), "\t",
               c->alignment(), "\n");
-        if (c->is_dynamic() && !c->primary_base())
+        bool own_pointer = c->is_dynamic();
+        if (microsoft_layout())
+            own_pointer = c->has_leading_table_pointer();
+        if (own_pointer && !c->primary_base())
             print(out, "vptr\t0\n");
+        if (microsoft_layout() && c->has_virtual_bases())
+            print(out, "vbptr\t", c->base_table_pointer(), "\n");
         /* the old rows' order: the non-virtual direct bases by offset,
            declaration order among equal ones; the members; the virtual
            bases as constructed */
@@ -385,7 +390,7 @@ void Context::write_layout_claims(common::Buffer *out)
                 print(out, "bits\t",
                       static_cast<unsigned long long>(field->offset() * 8 +
                                                       field->bit_shift()),
-                      "\t", unsigned{field->bit_width()}, "\t");
+                      "\t", unsigned{field->declared_bit_width()}, "\t");
             else
                 print(out, "field\t",
                       static_cast<unsigned long long>(field->offset()), "\t");
@@ -395,8 +400,13 @@ void Context::write_layout_claims(common::Buffer *out)
         write_unnamed_claims(*c, unnamed, none_value, out);
         OwnedArray<Class> constructed;
         construction_order(*c, constructed);
-        for (Class v : constructed)
-            write_base_claim(*this, *c->virtual_base(v), out);
+        for (Class v : constructed) {
+            BaseClass base = *c->virtual_base(v);
+            if (base.construction_displacement)
+                print(out, "vtordisp\t",
+                      static_cast<unsigned long long>(base.offset - 4), "\n");
+            write_base_claim(*this, base, out);
+        }
     }
 }
 

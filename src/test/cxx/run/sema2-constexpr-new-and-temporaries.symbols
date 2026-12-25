@@ -1,0 +1,25 @@
+_Z2d2ii weak comdat
+_Z2d3i weak comdat
+_Z2d4ii weak comdat
+_Z2dyIcET_ii weak comdat
+_Z2e1v weak comdat
+_Z2e2v weak comdat
+_Z2e3v weak comdat
+_Z3refI1AEOT_S2_ weak comdat
+_Z7objectsi global
+_ZL3ce1 local
+_ZL3ce2 local
+_ZL3ce3 local
+_ZN1AC2ER3Bufc weak comdat
+_ZN1AD2Ev weak comdat
+_ZN3BufC2Ev weak comdat
+_ZN3BufpLEc weak comdat
+_ZZ2e1vEN1BC2ER3Buf weak comdat
+_ZZ2e1vEN1BD2Ev weak comdat
+_ZZ2e2vEN1BC2ER3Buf weak comdat
+_ZZ2e2vEN1BD2Ev weak comdat
+_ZZ2e3vEN1BC2ER3Buf weak comdat
+_ZZ2e3vEN1BD2Ev weak comdat
+_ZZ2e3vEN1UC2ER3Buf weak comdat
+_ZZ2e3vEN1UD2Ev weak comdat
+main global

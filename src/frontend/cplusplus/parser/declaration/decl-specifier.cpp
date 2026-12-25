@@ -113,6 +113,10 @@ NameClass classify(Parser &p, unsigned ahead, unsigned *length,
        dependent type */
     uint32_t class_name = 0;
     bool class_known = false, dependent = false;
+    /* it names the specialization of a function, variable or concept
+       template, which has no members, or has the arguments of a function
+       ([temp.names]/2) */
+    bool no_class = false;
     for (;;) {
         bool template_keyword = false;
         if (qualified && p.at(StandardKeyword::Template, i)) {
@@ -260,6 +264,16 @@ NameClass classify(Parser &p, unsigned ahead, unsigned *length,
                    specialization, and so are its members */
                 class_name = name;
                 class_known = false;
+            } else if (kind == NameKind::NotDeclared && !arguments &&
+                       !qualified && p.names_dependent_base_member(name)) {
+                class_name = name;
+                class_known = false;
+                dependent = true;
+            } else if (arguments &&
+                       (is_template_kind(kind) || kind == NameKind::Function)) {
+                class_name = name;
+                class_known = false;
+                no_class = true;
             } else {
                 *length = after - ahead;
                 return NameClass::Unknown;
@@ -272,6 +286,12 @@ NameClass classify(Parser &p, unsigned ahead, unsigned *length,
         if (opaque) {
             if (member_type_template && arguments)
                 return NameClass::Type;
+            /* (an error whatever it is: a declaration's type where a
+               declarator-id follows it) */
+            if (no_class && p.at_identifier(after))
+                return NameClass::Type;
+            if (no_class)
+                return NameClass::NotAType;
             if (!dependent)
                 return NameClass::Unknown;
             return NameClass::Dependent;
@@ -547,6 +567,18 @@ bool Parser::at_decl_specifier(bool unknown_names)
     return c == NameClass::Type || (unknown_names && c == NameClass::Unknown);
 }
 
+/* whether the token at `ahead` can follow a declarator-id */
+bool Parser::ends_declarator_id(unsigned ahead)
+{
+    return at(PreprocessingOpOrPunc::Equal, ahead) ||
+           at(PreprocessingOpOrPunc::Semicolon, ahead) ||
+           at(PreprocessingOpOrPunc::Comma, ahead) ||
+           at(PreprocessingOpOrPunc::LeftParenthesis, ahead) ||
+           at(PreprocessingOpOrPunc::RightParenthesis, ahead) ||
+           at(PreprocessingOpOrPunc::LeftBracket, ahead) ||
+           at(PreprocessingOpOrPunc::Colon, ahead);
+}
+
 /*
  * decl-specifier-seq, or with type_specifiers_only a
  * defining-type-specifier-seq ([dcl.type]/1):
@@ -612,6 +644,13 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
             accept(ExtensionKeyword::Unaligned) ||
             accept(ExtensionKeyword::Nullability))
             continue;
+        /* [ext:clang_ptrauth_qualifier] */
+        if (at_ptrauth_qualifier()) {
+            clang_ptrauth_qualifier();
+            if (failed())
+                return 0;
+            continue;
+        }
         /* [ext:clang_c11_thread_local]
          *     storage-class-specifier:
          *         _Thread_local
@@ -799,7 +838,8 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
             facts.has_defining_type_specifier = true;
         } else if (at(ExtensionKeyword::Float128) ||
                    at(ExtensionKeyword::Float16) ||
-                   at(ExtensionKeyword::Bfloat16)) {
+                   at(ExtensionKeyword::Bfloat16) ||
+                   at(ExtensionKeyword::Fp16)) {
             /* [ext:gnu_float128], [ext:clang_float16] a simple-type-specifier */
             add_token();
             facts.has_defining_type_specifier = true;
@@ -929,6 +969,31 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                         "a type-specifier before a pointer to member's "
                         "nested-name-specifier",
                         "dcl.type", position);
+                /* (enum E : T { ... } with T undeclared: the analysis reports
+                   T, and goes on with the enumerators) */
+                if (facts.enum_base && !facts.has_defining_type_specifier &&
+                    length == 1 && at_identifier() &&
+                    (at(PreprocessingOpOrPunc::LeftBrace, 1) ||
+                     at(PreprocessingOpOrPunc::Semicolon, 1)) &&
+                    undeclared_for_certain(tokens.identifier(position), false,
+                                           true)) {
+                    add_token();
+                    facts.has_defining_type_specifier = true;
+                    facts.count++;
+                    continue;
+                }
+                /* [impl.clang]: with -fms-compatibility, a dependent base's,
+                   the analysis says */
+                if ((facts.implicit_typename || facts.only_type) &&
+                    facts.type_specifier_seq &&
+                    !facts.has_defining_type_specifier && length == 1 &&
+                    at_identifier() &&
+                    names_dependent_base_member(tokens.identifier(position))) {
+                    add_token();
+                    facts.has_defining_type_specifier = true;
+                    facts.count++;
+                    continue;
+                }
                 /* a name the parser cannot classify where a type could be:
                    T x; with T undeclared is ill-formed, but the parser
                    cannot tell it from a type a later step declares */
@@ -950,6 +1015,29 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                     /* [dcl.type.simple]/2: a type-name is a name lookup
                        finds declared as a type; one declared nowhere is
                        clang's "unknown type name" */
+                    /* [impl.clang]: `const n;` declares n, without a type
+                       (the analysis says so) */
+                    if (facts.count != 0 && length == 1 && at_identifier() &&
+                        !facts.type_specifier_seq && !type_specifiers_only &&
+                        ends_declarator_id(1) &&
+                        undeclared_for_certain(tokens.identifier(position),
+                                               false, true))
+                        break;
+                    /* (`T x`, `T *x`: the analysis reports T, and goes on
+                       with what follows) */
+                    if (length == 1 && at_identifier() &&
+                        !facts.type_specifier_seq && !type_specifiers_only &&
+                        (at_identifier(1) ||
+                         at(PreprocessingOpOrPunc::Star, 1) ||
+                         at(PreprocessingOpOrPunc::Ampersand, 1) ||
+                         at(PreprocessingOpOrPunc::AmpersandAmpersand, 1)) &&
+                        undeclared_for_certain(tokens.identifier(position),
+                                               false, true)) {
+                        add_token();
+                        facts.has_defining_type_specifier = true;
+                        facts.count++;
+                        continue;
+                    }
                     if ((length == 1 || at(PreprocessingOpOrPunc::Less, 1)) &&
                         at_identifier() &&
                         undeclared_for_certain(tokens.identifier(position),
@@ -1001,8 +1089,12 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                     "the placeholder auto, not C++03's storage-class-"
                     "specifier auto, outside a block or parameter",
                     "dcl.spec.auto", specifier);
-            if (has_auto)
-                return beyond_this_step();
+            if (has_auto) {
+                has_auto = false;
+                count = TypeSpecifierCount();
+                count.add(k, extension_keyword_of(tokens[specifier]));
+                continue;
+            }
             return violates("at most one defining-type-specifier, except "
                             "the combinations [dcl.type]/2 lists",
                             "dcl.type", specifier);

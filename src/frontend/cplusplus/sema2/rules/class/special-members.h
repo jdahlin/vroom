@@ -151,6 +151,7 @@ class SpecialMemberRules
        argument: it declares no constructor template, copy or move member
        or destructor, and its subobjects' classes are plain too */
     bool is_plain(Class c);
+    bool copies_bytes(Class c);
     /* [class.copy.ctor]/14, [class.copy.assign]/12: the implicit
        definition of `f`, a defaulted copy or move member that is used */
     Checked define_defaulted(Function f);

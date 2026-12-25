@@ -171,6 +171,8 @@ enum class ExpressionKind : uint8_t {
                      (vector_operator(), arguments()), a prvalue */
     LabelAddress,        /* [ext:gnu_labels_as_values]: && of the label(), a
                      prvalue of type void * */
+    BlockLiteral,        /* [ext:clang_blocks]: ^{ ... }, of the closure
+                     object operand(), a prvalue of block pointer type */
     /* [temp.dep.expr], [temp.dep.constexpr]: what a template's definition
        cannot decide, kept for its instantiation to make again
        ([temp.inst]) */
@@ -735,6 +737,8 @@ class Expression : public Handle<ExpressionIndex>
     /* [over.match.oper]/2, [expr.ass]/1: a call written as an assignment
        operator: its right operand is evaluated first */
     bool right_first() const;
+    /* an Assignment written as a call of the assignment operator */
+    bool is_assigning_call() const;
     /* where it was written */
     inline Location where() const;
     /* [expr.prim.literal]: an integer literal's value */
@@ -744,6 +748,13 @@ class Expression : public Handle<ExpressionIndex>
     ConstantValue constant() const;
     /* [expr.prim.paren]: how many parentheses it is written in */
     uint32_t parentheses() const;
+    /* [temp.deduct.type]/8: a non-type template parameter's name alone, `i`,
+       which its value is deduced from ([impl.clang]: `(i)` is not) */
+    bool is_parameter_alone() const
+    {
+        return kind() == ExpressionKind::TemplateParameterValue &&
+               parentheses() == 0;
+    }
     /* a TypeTrait's keyword (TypeTraitKeyword's spelling) and the types
        it asks about, one or two */
     TypeTraitKind trait() const;

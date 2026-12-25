@@ -23,4 +23,8 @@
 #define scratch_size vlex_scratch_size_ref
 #define token_spell vlex_spell_ref
 #define token_name vtok_name_ref
+#define universal_character_name vlex_universal_character_name_ref
+#define identifier_escape_length vlex_identifier_escape_length_ref
+#define file_identifier_characters vlex_identifier_characters_ref
+#define dialect_characters vlex_dialect_characters_ref
 #include "../../frontend/lex/lex.cpp"

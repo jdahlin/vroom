@@ -15,7 +15,7 @@ AGENTS.md asks, and checked in:
                                  clang's token name and its KEY* flags
   lexer/identifier.inc               XID_Start and XID_Continue as code point
                                  ranges (Unicode of this Python's unicodedata)
-  lexer/character-names.inc      Unicode's character names and name aliases
+  ../lex/character-names.inc     Unicode's character names and name aliases
                                  for \\N{...}: the names a rule makes
                                  (CJK UNIFIED IDEOGRAPH-4E00) as ranges, the
                                  others front-coded in blocks; Hangul
@@ -442,7 +442,7 @@ def main():
         'intro/diagnostic-groups.inc': groups,
         'lexer/keyword.inc': keywords(td),
         'lexer/identifier.inc': xid(),
-        'lexer/character-names.inc': names(),
+        '../lex/character-names.inc': names(),
         'preprocessor/predefined-macros.inc': predefined(),
         'ext/clang/feature-checks.inc': feature_checks(),
     }

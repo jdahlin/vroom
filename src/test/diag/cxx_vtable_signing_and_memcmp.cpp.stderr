@@ -34,32 +34,38 @@ cxx_vtable_signing_and_memcmp.cpp:19:53: error: 'clang::ptrauth_vtable_pointer' 
 cxx_vtable_signing_and_memcmp.cpp:20:93: error: cannot set vtable pointer authentication on monomorphic type 'C1' [ext:clang_ptrauth_vtable_pointer]
    20 | template <class T> struct V(process_independent, address_discrimination, type_discrimination) C1 { };
       |                                                                                             ^
+cxx_vtable_signing_and_memcmp.cpp:20:93: error: cannot set vtable pointer authentication on monomorphic type 'C1' [ext:clang_ptrauth_vtable_pointer]
+   20 | template <class T> struct V(process_independent, address_discrimination, type_discrimination) C1 { };
+      |                                                                                             ^
+   21 | C1<int> c1;
+      |         - in instantiation of template class 'C1<int>' requested here
+cxx_vtable_signing_and_memcmp.cpp:21:9: note: in instantiation of template class 'C1<int>' requested here
 cxx_vtable_signing_and_memcmp.cpp:28:15: error: static assertion expression is not an integral constant expression [dcl.pre]
    28 | static_assert(__builtin_memcmp(b, b, 8) == 0);
-      |               ^ only arrays of narrow character types can be read as bytes in a constant expression
-cxx_vtable_signing_and_memcmp.cpp:28:15: note: only arrays of narrow character types can be read as bytes in a constant expression
+      |               ^ constant evaluation of '__builtin_memcmp' between arrays of types 'const int' and 'const int' is not supported; only arrays of narrow character types can be compared
+cxx_vtable_signing_and_memcmp.cpp:28:15: note: constant evaluation of '__builtin_memcmp' between arrays of types 'const int' and 'const int' is not supported; only arrays of narrow character types can be compared
 cxx_vtable_signing_and_memcmp.cpp:29:15: error: static assertion expression is not an integral constant expression [dcl.pre]
    29 | static_assert(__builtin_memcmp(b, ub, 8) == 0);
-      |               ^ only arrays of narrow character types can be read as bytes in a constant expression
-cxx_vtable_signing_and_memcmp.cpp:29:15: note: only arrays of narrow character types can be read as bytes in a constant expression
+      |               ^ constant evaluation of '__builtin_memcmp' between arrays of types 'const int' and 'const unsigned int' is not supported; only arrays of narrow character types can be compared
+cxx_vtable_signing_and_memcmp.cpp:29:15: note: constant evaluation of '__builtin_memcmp' between arrays of types 'const int' and 'const unsigned int' is not supported; only arrays of narrow character types can be compared
 cxx_vtable_signing_and_memcmp.cpp:32:15: error: static assertion expression is not an integral constant expression [dcl.pre]
    32 | static_assert(__builtin_memcmp(ca, b, 2) != 0);
-      |               ^ only arrays of narrow character types can be read as bytes in a constant expression
-cxx_vtable_signing_and_memcmp.cpp:32:15: note: only arrays of narrow character types can be read as bytes in a constant expression
+      |               ^ constant evaluation of '__builtin_memcmp' between arrays of types 'const char' and 'const int' is not supported; only arrays of narrow character types can be compared
+cxx_vtable_signing_and_memcmp.cpp:32:15: note: constant evaluation of '__builtin_memcmp' between arrays of types 'const char' and 'const int' is not supported; only arrays of narrow character types can be compared
 cxx_vtable_signing_and_memcmp.cpp:33:15: error: static assertion expression is not an integral constant expression [dcl.pre]
    33 | static_assert(__builtin_memcmp(s, b, 2) == 0);
-      |               ^ only arrays of narrow character types can be read as bytes in a constant expression
-cxx_vtable_signing_and_memcmp.cpp:33:15: note: only arrays of narrow character types can be read as bytes in a constant expression
+      |               ^ constant evaluation of '__builtin_memcmp' between arrays of types 'const short' and 'const int' is not supported; only arrays of narrow character types can be compared
+cxx_vtable_signing_and_memcmp.cpp:33:15: note: constant evaluation of '__builtin_memcmp' between arrays of types 'const short' and 'const int' is not supported; only arrays of narrow character types can be compared
 cxx_vtable_signing_and_memcmp.cpp:35:15: error: static assertion expression is not an integral constant expression [dcl.pre]
    35 | static_assert(__builtin_bcmp(b, b, 8) == 0);
-      |               ^ only arrays of narrow character types can be read as bytes in a constant expression
-cxx_vtable_signing_and_memcmp.cpp:35:15: note: only arrays of narrow character types can be read as bytes in a constant expression
+      |               ^ constant evaluation of '__builtin_bcmp' between arrays of types 'const int' and 'const int' is not supported; only arrays of narrow character types can be compared
+cxx_vtable_signing_and_memcmp.cpp:35:15: note: constant evaluation of '__builtin_bcmp' between arrays of types 'const int' and 'const int' is not supported; only arrays of narrow character types can be compared
 cxx_vtable_signing_and_memcmp.cpp:36:15: error: static assertion expression is not an integral constant expression [dcl.pre]
    36 | static_assert(__builtin_bcmp(b, ub, 8) == 0);
-      |               ^ only arrays of narrow character types can be read as bytes in a constant expression
-cxx_vtable_signing_and_memcmp.cpp:36:15: note: only arrays of narrow character types can be read as bytes in a constant expression
+      |               ^ constant evaluation of '__builtin_bcmp' between arrays of types 'const int' and 'const unsigned int' is not supported; only arrays of narrow character types can be compared
+cxx_vtable_signing_and_memcmp.cpp:36:15: note: constant evaluation of '__builtin_bcmp' between arrays of types 'const int' and 'const unsigned int' is not supported; only arrays of narrow character types can be compared
 cxx_vtable_signing_and_memcmp.cpp:37:15: error: static assertion expression is not an integral constant expression [dcl.pre]
    37 | static_assert(__builtin_bcmp(ca, b, 1) == 0);
-      |               ^ only arrays of narrow character types can be read as bytes in a constant expression
-cxx_vtable_signing_and_memcmp.cpp:37:15: note: only arrays of narrow character types can be read as bytes in a constant expression
-19 errors generated.
+      |               ^ constant evaluation of '__builtin_bcmp' between arrays of types 'const char' and 'const int' is not supported; only arrays of narrow character types can be compared
+cxx_vtable_signing_and_memcmp.cpp:37:15: note: constant evaluation of '__builtin_bcmp' between arrays of types 'const char' and 'const int' is not supported; only arrays of narrow character types can be compared
+20 errors generated.

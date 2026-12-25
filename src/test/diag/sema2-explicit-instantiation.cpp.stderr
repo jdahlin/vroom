@@ -16,7 +16,7 @@ sema2-explicit-instantiation.cpp:20:10: error: explicit instantiation of 'N::S' 
 sema2-explicit-instantiation.cpp:23:10: error: explicit instantiation of 'N::S' not in its template's namespace [temp.explicit]
    23 | template struct S<char>;
       |          ^
-sema2-explicit-instantiation.cpp:27:10: error: an explicit instantiation with a storage class, inline, constexpr or consteval specifier [temp.explicit]
+sema2-explicit-instantiation.cpp:27:10: error: an explicit instantiation with a storage class, inline or consteval specifier [temp.explicit]
    27 | template inline void inlined(int);
       |          ^
 sema2-explicit-instantiation.cpp:34:22: error: explicit instantiation of '(anonymous namespace)::internal' not in its template's namespace [temp.explicit]

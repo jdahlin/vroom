@@ -61,7 +61,7 @@ ConstantValue value_at(const Context &context, const ConstantView &view,
         size = context.layout(type)->size;
     memcpy(&raw, view.bytes + offset, std::min(size, uint64_t{sizeof raw}));
     auto low = static_cast<uint64_t>(raw);
-    if (which == FundamentalType::Float16 || which == FundamentalType::Bfloat16)
+    if (is_half_format(which))
         return ConstantValue::of(
             context.half_kept(static_cast<uint16_t>(low), which));
     if (which == FundamentalType::Float)
@@ -285,14 +285,103 @@ bool find_subobject(const Context &context, Type root, uint32_t offset,
         .in(root, 0, offset);
 }
 
-/* an object of `type` has a value to read: no empty class or union, nor one
-   of only such members ([expr.const]/5.9: a copy of it reads nothing) */
-static bool holds_value(Type type)
+namespace
+{
+
+/* the base class or the member of a class a subobject is in */
+struct ClassPart {
+    Optional<Type> type;
+    uint32_t offset = 0;
+    Optional<DataMember> member;
+};
+
+/* whether the object of `type` at `offset` has `wanted` */
+bool holds(const Context &context, Type type, uint32_t offset,
+           Designated wanted)
+{
+    auto layout = context.layout(type);
+    if (!layout || wanted.offset < offset ||
+        wanted.offset - offset >= layout->size)
+        return false;
+    FoundSubobject found;
+    return find_subobject(context, type, wanted.offset - offset, wanted.type,
+                          none_value, found);
+}
+
+ClassPart part_with(const Context &context, Class c, Designated wanted)
+{
+    for (BaseClass base : c.bases()) {
+        Type type = Type::of_class(base.base);
+        auto offset = static_cast<uint32_t>(base.offset);
+        if (holds(context, type, offset, wanted))
+            return {.type = type, .offset = offset, .member = none_value};
+    }
+    for (Declaration d : c.members())
+        if (auto member = d.as_data_member()) {
+            auto offset = static_cast<uint32_t>(member->offset());
+            if (holds(context, member->type(), offset, wanted))
+                return {
+                    .type = member->type(), .offset = offset, .member = member};
+        }
+    return {};
+}
+
+} // namespace
+
+Divergence divergence(const Context &context, Type root, Designated a,
+                      Designated b)
+{
+    Type type = root;
+    while (true) {
+        for (Designated one : {a, b})
+            if (!one.offset && same_object_type(type, one.type))
+                return Divergence::None;
+        if (auto array = type.as_array()) {
+            type = array->element();
+            auto layout = context.layout(type);
+            if (!layout || !layout->size ||
+                a.offset / layout->size != b.offset / layout->size)
+                return Divergence::None;
+            a.offset %= static_cast<uint32_t>(layout->size);
+            b.offset %= static_cast<uint32_t>(layout->size);
+            continue;
+        }
+        auto c = type.as_class();
+        if (!c)
+            return Divergence::None;
+        ClassPart x = part_with(context, *c, a);
+        ClassPart y = part_with(context, *c, b);
+        if (!x.type || !y.type)
+            return Divergence::None;
+        if (x.member && y.member && !(*x.member == *y.member)) {
+            if (c->key() == ClassKey::Union ||
+                Declaration(*x.member).member_access() ==
+                    Declaration(*y.member).member_access())
+                return Divergence::None;
+            return Divergence::Access;
+        }
+        if (x.member.has_value() != y.member.has_value())
+            return Divergence::BaseAndMember;
+        if (!x.member &&
+            (x.offset != y.offset || !same_object_type(*x.type, *y.type)))
+            return Divergence::Bases;
+        type = *x.type;
+        a.offset -= x.offset;
+        b.offset -= y.offset;
+    }
+}
+
+/* an object of `type` has a value to read: no empty class or union, nor a
+   class of only such members ([expr.const]/5.9: a copy of it reads nothing;
+   [class.copy.ctor]/15: a union's copies its object representation) */
+bool holds_value(Type type)
 {
     type = type.element_type();
     auto c = type.as_class();
     if (!c || c->is_polymorphic())
         return true;
+    if (c->key() == ClassKey::Union)
+        return !c->is_empty();
     for (BaseClass base : c->bases())
         if (holds_value(Type::of_class(base.base)))
             return true;
@@ -317,7 +406,8 @@ bool has_mutable(Type type)
     for (Declaration d : c->members())
         if (auto member = d.as_data_member())
             found = found ||
-                    (member->is_mutable() && holds_value(member->type())) ||
+                    (member->is_mutable() && (c->key() == ClassKey::Union ||
+                                              holds_value(member->type()))) ||
                     has_mutable(member->type());
     return found;
 }
@@ -355,7 +445,8 @@ bool reads_mutable(const Context &context, Type root, uint32_t offset,
         if (!layout || offset < member->offset() ||
             offset >= member->offset() + layout->size)
             continue;
-        reads = (member->is_mutable() && holds_value(member->type())) ||
+        reads = (member->is_mutable() &&
+                 (c.key() == ClassKey::Union || holds_value(member->type()))) ||
                 reads_mutable(context, member->type(),
                               offset - static_cast<uint32_t>(member->offset()),
                               target);

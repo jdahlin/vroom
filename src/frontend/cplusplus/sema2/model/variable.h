@@ -54,6 +54,9 @@ enum class ConstantState : uint8_t {
     /* [temp.dep.constexpr]/2.6: "initialized with an expression that is
        value-dependent": its value is each instantiation's */
     Dependent,
+    /* [impl.clang]: its initializer, well-formed itself, was refused: what
+       reads the variable is not diagnosed */
+    Refused,
 };
 
 class Variable : public Declaration
@@ -99,6 +102,8 @@ class Variable : public Declaration
     /* [temp.static]/1: a static data member of a class template, defined
        outside it, and initialized there (what an instantiation of the class
        does not have: [temp.inst]/3) */
+    /* declared as an array of unknown bound, completed since */
+    bool is_completed_array() const;
     bool is_defined_outside() const;
     bool is_initialized_outside() const;
     /* [temp.inst]/3: the definition of a static data member of a class

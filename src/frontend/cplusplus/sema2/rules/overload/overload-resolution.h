@@ -103,6 +103,11 @@ class OverloadResolution
     {
         object = implied;
     }
+    /* ... no candidate is one */
+    void without_object()
+    {
+        objectless = true;
+    }
     /* [over.best.ics]/4: the constructors of `c` are called with the one
        element of an initializer list, itself an initializer list */
     void nested_list_for(Class c)
@@ -288,6 +293,9 @@ class OverloadResolution
        'float *' to 'int *' for 1st argument", of row `row` */
     [[gnu::cold, gnu::noinline]] void
     conversion_note(const Candidate &c, const Attempt &attempt, uint32_t row);
+    [[gnu::cold, gnu::noinline]] bool
+    address_space_note(const Candidate &c, Type parameter, Type from,
+                       ModelInteger ordinal, const char *suffix);
     /* [dcl.fct.def.delete]/2: the best viable function is deleted */
     [[gnu::cold, gnu::noinline]] Failed deleted_chosen(Function chosen,
                                                        const Attempt &attempt);
@@ -308,6 +316,7 @@ class OverloadResolution
     Optional<Class> listed;
     bool converts_by_user = true;
     Optional<Expression> object;
+    bool objectless = false;
     Optional<Location> closing;
     const ScratchFrame<SyntaxElement> *written_arguments = {};
     bool operator_form = false;

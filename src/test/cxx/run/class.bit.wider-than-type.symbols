@@ -1,0 +1,24 @@
+_Z3two3Twoi global
+_Z4zeroI1AET_v weak comdat
+_Z4zeroI1BET_v weak comdat
+_Z4zeroI1KET_v weak comdat
+_Z4zeroI1PET_v weak comdat
+_Z4zeroI1UET_v weak comdat
+_Z4zeroI2C1ET_v weak comdat
+_Z4zeroI2T1IiLi40EEET_v weak comdat
+_Z4zeroI2T1IsLi300EEET_v weak comdat
+_Z4zeroI2T2IiEET_v weak comdat
+_Z4zeroI2T2IlEET_v weak comdat
+_Z4zeroI3BigET_v weak comdat
+_Z5bytesI1AEvRKT_ weak comdat
+_Z5bytesI1BEvRKT_ weak comdat
+_Z5bytesI1KEvRKT_ weak comdat
+_Z5bytesI1PEvRKT_ weak comdat
+_Z5bytesI1UEvRKT_ weak comdat
+_Z5bytesI2C1EvRKT_ weak comdat
+_Z5bytesI2T1IiLi40EEEvRKT_ weak comdat
+_Z5bytesI2T1IsLi300EEEvRKT_ weak comdat
+_Z5bytesI2T2IiEEvRKT_ weak comdat
+_Z5bytesI2T2IlEEvRKT_ weak comdat
+_Z5bytesI3BigEvRKT_ weak comdat
+main global

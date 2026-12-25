@@ -60,8 +60,18 @@ const char *outcome_kind(bool passed, bool xfail, bool infrastructure)
 bool xfail_covers(const char *declared, const char *stage)
 {
     if (!declared)
-        return strcmp(stage, "lost") != 0;
+        return strcmp(stage, "lost") != 0 && strcmp(stage, "signal") != 0 &&
+               strcmp(stage, "timeout") != 0;
     return !strcmp(declared, stage);
+}
+
+const char *xfail_stage_named(const char *bug)
+{
+    if (strstr(bug, ", signal: "))
+        return "signal";
+    if (strstr(bug, ", timeout: "))
+        return "timeout";
+    return nullptr;
 }
 
 namespace

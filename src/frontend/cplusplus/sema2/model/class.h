@@ -19,6 +19,10 @@ namespace cplusplus::sema2
    returned: by its bytes or through memory; Unsettled: its copy and move
    members were not looked at; Unknown: no rule here says ([impl.clang]) */
 enum class ClassCalls : uint8_t { Unsettled, Trivial, Nontrivial, Unknown };
+/* the copies and assignments of a class: Plain are its bytes' and call nothing
+   the program declared; of the Other ones a class known to be trivially
+   copyable has Trivial ones ([class.prop]/1) */
+enum class ClassCopies : uint8_t { Unsettled, Plain, Other, Trivial };
 
 /* [class.pre]/1: class-key */
 enum class ClassKey : uint8_t {
@@ -57,6 +61,9 @@ struct LaidOutClass {
     uint32_t required_alignment = 1;
     bool ends_with_empty = false;
     bool leads_with_empty = false;
+    /* ... Class::has_leading_table_pointer, base_table_pointer */
+    bool leading_table_pointer = false;
+    uint32_t base_table_pointer = 0;
 };
 
 /* what the language says of a class once it is complete (ClassCompletion,
@@ -84,7 +91,7 @@ struct UnnamedBitField {
     DeclarationIndex before;
     /* [ext:gnu_attributes] aligned(N) and packed on it */
     uint32_t alignment = 0;
-    uint8_t width = 0;
+    uint32_t width = 0;
     bool packed = false;
     /* of a pattern's, a width that depends on a template parameter */
     Optional<ExpressionIndex> dependent_width;
@@ -204,6 +211,13 @@ class Class : public Declaration
     uint32_t required_alignment() const;
     bool ends_with_empty() const;
     bool leads_with_empty() const;
+    /* [abi:class-types], Microsoft's: it begins with a virtual function table
+       pointer, its own or its primary base's, which a class derived from it
+       shares */
+    bool has_leading_table_pointer() const;
+    /* ... the offset of the pointer to its virtual base table, its own or
+       that of the first non-virtual base with one (it has virtual bases) */
+    uint32_t base_table_pointer() const;
     Optional<UnnamedBitFieldIndex> first_unnamed_bit_field() const;
     UnnamedBitField
     next_unnamed_bit_field(Optional<UnnamedBitFieldIndex> &cursor) const;
@@ -308,6 +322,8 @@ class Class : public Declaration
        ([dcl.fct.default]); none: no use of it was, or it does what the
        implicit one does */
     Optional<Expression> default_construction() const;
+    /* whether it has none for an ill-formed default argument, reported */
+    bool default_construction_refused() const;
     /* [class.base.init]/9: ... of its base `base` by `constructor` of this
        class (none: the implicit default one), when the call's default
        arguments name the constructor's place */
@@ -331,6 +347,8 @@ class Class : public Declaration
     bool has_undestroyable_subobject() const;
     /* SpecialMemberRules::is_plain's answer, once asked */
     Optional<bool> is_plain() const;
+    /* SpecialMemberRules::is_trivially_copyable was asked, and it is */
+    bool is_trivially_copyable() const;
     /* ... and SpecialMemberRules::default_constructible's, of its implicit
        default constructor */
     Optional<bool> is_default_constructible() const;
@@ -504,11 +522,16 @@ struct BaseClass {
        virtual_bases(), not here) */
     bool virtual_ = false;
     uint64_t offset = 0;
+    /* [abi:class-types], Microsoft's: of a class's virtual base: the four
+       bytes before it (vtordisp) are how far it is from where its virtual
+       functions expect it, while the object is constructed or destroyed */
+    bool construction_displacement = false;
     /* (its record: for the context's placement alone) */
     BaseIndex record;
     /* [abi:class-types]: its offset in the derived class, placed there
        (context/class.cpp) */
     void place(Context &context, uint64_t at) const;
+    void displace_construction(Context &context) const;
 };
 
 /* the virtual bases of `c` in the order its complete object constructor
@@ -533,6 +556,8 @@ struct BaseUsing {
     bool constructors = false;
     /* the base was known: what it introduces is in the scope already */
     bool resolved = false;
+    /* [ext:clang_using_declarator_attributes] using_if_exists */
+    bool if_exists = false;
 };
 
 /* [temp.friend], [temp.inst]/3: a class template's friend declaration that
@@ -573,6 +598,9 @@ class DataMember : public Declaration
        of its type at offset() (little-endian: from the least significant
        bit) */
     uint8_t bit_width() const;
+    /* ... with "the extra bits" of one wider than its type, which are
+       padding bits ([class.bit]/1) */
+    uint32_t declared_bit_width() const;
     uint8_t bit_shift() const;
     /* [class.union.anon]/1: the anonymous union (or struct) it is the object
        of */

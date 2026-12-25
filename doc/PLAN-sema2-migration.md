@@ -27,12 +27,6 @@ sema2 also takes more time: 48 % more instructions than sema1 on Stockfish at
 ## Open in sema2
 
 - **Known missing in templates** (each refuses):
-  - `rules/class/class-specifier.cpp`: an explicit specialization written in
-    a class template.  It needs the specialization kept with the template and
-    looked for when the member template of a specialization is specialized.
-  - a constrained member function template specialized for one
-    specialization of its class: refused because clang rejects it, though
-    [temp.expl.spec] seems to allow it.
   - friends: `friend void A<T>::f();` with a head of its own
     (`dependent_member_friend`), a friend member of a dependent class, an
     access in a class template one of whose specializations is a friend
@@ -51,14 +45,13 @@ sema2 also takes more time: 48 % more instructions than sema1 on Stockfish at
   comparisons or conditionals is given, as sema1 gives none.
 - **Left in dependent names** (each refuses):
   - another feature: a friend member template of a dependent class
-    (friends); a local enumeration of dependent values (local entities); a
+    (friends); a
     pack expansion in a mem-initializer (variadics); a concept-id or a
     variable template-id invalid in a constraint (its parameter mapping), a
     constrained alias template and a dependent type-constraint
     (constraints); a constrained generic lambda in a template (lambdas).
   - of this feature, not done: the address of a conversion function beside
-    conversion function templates ([over.over]); a template named without
-    arguments in a class with dependent bases (-fms-compatibility); an
+    conversion function templates ([over.over]); an
     invalid requirement in a class template's member ([expr.prim.req]); a
     lambda default template argument naming a local class object; a member
     template beside a using-declaration's of the same parameters and another

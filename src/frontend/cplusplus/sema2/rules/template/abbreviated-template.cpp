@@ -145,7 +145,7 @@ Analysed<SyntaxElement>
 TemplateDeclarationRules::abbreviated_clause(SyntaxElement declaration)
 {
     if (!declaration.has(SyntaxFact::PlaceholderParameter))
-        return SyntaxElement();
+        return SyntaxElement{};
     ScratchFrame<SyntaxElement> declarators(context.scratch);
     declarators_of(declaration, &declarators);
     SyntaxElement found;
@@ -169,17 +169,60 @@ TemplateDeclarationRules::abbreviated_clause(SyntaxElement declaration)
     return found;
 }
 
+/* the nested-name-specifier of what `declaration` declares: its declarator,
+   or its class or enumeration (none: a name of the scope it is in) */
+static NestedNameSpecifier declared_qualifier(Context &context,
+                                              SyntaxElement declaration)
+{
+    ScratchFrame<SyntaxElement> declarators(context.scratch);
+    declarators_of(declaration, &declarators);
+    if (!declarators.empty()) {
+        QualifiedId id = syntax::qualified_declarator_id(declarators[0]);
+        if (!id)
+            return {};
+        return id.nested_name_specifier();
+    }
+    if (OpaqueEnumDeclaration::accepts(declaration.kind()))
+        return syntax::declared_type_qualifier(declaration);
+    if (!SimpleDeclaration::accepts(declaration.kind()))
+        return {};
+    for (SyntaxElement specifier : syntax::decl_specifiers(
+             SimpleDeclaration(declaration).decl_specifier_seq()))
+        if (specifier.is_node())
+            if (auto found = syntax::declared_type_qualifier(specifier))
+                return found;
+    return {};
+}
+
+/* [temp.pre]/6: "A template, a template explicit specialization, or a class
+   template partial specialization shall not have C linkage": `declaration`,
+   with the template-heads `heads`, is one there and no member of a class
+   template ([dcl.link]/5: a class's members have C++ linkage) */
+Checked TemplateDeclarationRules::no_c_linkage(
+    syntax::TemplateDeclaration written, SyntaxElement declaration,
+    const ScratchFrame<TemplateParameter> &parameters)
+{
+    Optional<Declaration> owner = context.scope().owner();
+    if (!context.c_linkage() || (owner && owner->as_class()) ||
+        written.concept_definition() || !declaration ||
+        syntax::TemplateDeclaration::accepts(declaration.kind()) ||
+        ExplicitSpecialization::accepts(declaration.kind()))
+        return done;
+    auto of_classes = heads_of_classes(declaration, parameters);
+    if (!of_classes)
+        return of_classes.failure();
+    if (*of_classes)
+        return done;
+    return context.ill_formed(written, "temp.pre",
+                              "templates must have C++ linkage");
+}
+
 Analysed<bool> TemplateDeclarationRules::heads_of_classes(
     SyntaxElement declaration,
     const ScratchFrame<TemplateParameter> &parameters)
 {
-    ScratchFrame<SyntaxElement> declarators(context.scratch);
-    declarators_of(declaration, &declarators);
-    if (declarators.empty())
-        return false;
-    SyntaxElement declarator = declarators[0];
-    QualifiedId id = syntax::qualified_declarator_id(declarator);
-    if (!id)
+    NestedNameSpecifier qualifier = declared_qualifier(context, declaration);
+    if (!qualifier)
         return false;
     TemplateConstraints none;
     TemplateHeads own{
@@ -189,7 +232,7 @@ Analysed<bool> TemplateDeclarationRules::heads_of_classes(
                                context.template_parameter_scope(parameters));
     Restore<Optional<Declaration>> member(context.nesting.member_defined,
                                           context.nesting.member_defined);
-    auto region = inside.member_region(id.nested_name_specifier());
+    auto region = inside.member_region(qualifier);
     if (!region)
         return region.failure();
     uint32_t written = 1;
@@ -254,6 +297,13 @@ TemplateDeclarationRules::abbreviated_template(SyntaxElement declaration)
         return {.declared = true, .body = none_value};
     if (!*clause)
         return {.declared = false, .body = none_value};
+    /* [temp.pre]/6 */
+    Optional<Declaration> owner = context.scope().owner();
+    if (context.c_linkage() && !(owner && owner->as_class())) {
+        context.ill_formed(declaration, "temp.pre",
+                           "templates must have C++ linkage");
+        return {.declared = true, .body = none_value};
+    }
     ScratchFrame<PlaceholderParameter> placeholders(context.scratch);
     TemplateParameterRules(rules).placeholder_parameters(SyntaxRef(*clause),
                                                          &placeholders);
@@ -312,7 +362,7 @@ SpecializationRules::abbreviated_specialization(ExplicitSpecialization written,
             break;
         if (c.specialization())
             needed++;
-        around = c.scope();
+        around = c.scope().outside_template_parameters();
     }
     if (place.specialization_heads > needed)
         return context.ill_formed(written, "temp.expl.spec",

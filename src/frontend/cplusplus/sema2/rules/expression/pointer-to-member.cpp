@@ -9,6 +9,7 @@
 #include "../class/conversion-functions.h"
 #include "../class/special-members.h"
 #include "../overload/enable-if.h"
+#include "../overload/user-conversion.h"
 #include "expressions.h"
 #include "constant-expression.h"
 #include "../basic/qualified-lookup.h"
@@ -55,32 +56,20 @@ ExpressionRules::address_of_member(UnaryOperation written)
         named->region->kind() != QualifiedRegion::Kind::Class)
         return Optional<Expression>();
     Class c = *named->region->owner()->as_class();
-    Analysed<LookupResult> found = LookupResult();
     if (conversion) {
         DeclarationRules declarations(context);
         auto type =
             ConversionFunctionRules(declarations).conversion_type(conversion);
         if (!type)
             return type.failure();
-        found = conversion_lookup(context.location(identifier), c, *type);
-        /* [over.over]: beside a template that converts to it too, the
-           target chooses */
-        if (has_conversion_template(c)) {
-            ScratchFrame<Declaration> candidates(context.scratch);
-            for (Declaration d : *found)
-                candidates.append(d);
-            for (Declaration d :
-                 context.lookup_in(c.members(), Name::conversion_function()))
-                if (d.as_template())
-                    candidates.append(d);
-            return Optional<Expression>(new (context) OverloadSetNode(
-                context.location(written), candidates.span(), none_value, true,
-                false));
-        }
-    } else {
-        found = QualifiedNameRules(context).lookup(
-            *named->region, context.name(identifier), identifier);
+        /* (known in the instantiation: qualified_id) */
+        if (type->is_dependent())
+            return Optional<Expression>();
+        return conversion_address(context.location(written),
+                                  context.location(identifier), c, *type);
     }
+    auto found = QualifiedNameRules(context).lookup(
+        *named->region, context.name(identifier), identifier);
     if (!found)
         return found.failure();
     Location at = context.location(written);
@@ -100,13 +89,41 @@ ExpressionRules::address_of_member(UnaryOperation written)
     return Optional<Expression>(*set);
 }
 
-bool ExpressionRules::has_conversion_template(Class c)
+/* &C::operator T; [over.over]: beside a template that converts to T too, the
+   target chooses */
+Analysed<Optional<Expression>>
+ExpressionRules::conversion_address(Location at, Location name, Class c,
+                                    Type type)
 {
-    bool found = false;
-    for (Declaration d :
-         context.lookup_in(c.members(), Name::conversion_function()))
-        found = found || d.as_template();
-    return found;
+    auto found = conversion_lookup(name, c, type);
+    if (!found)
+        return found.failure();
+    Optional<Declaration> first = found->first();
+    if (!first || Function(*first->as_function()).specialization())
+        return member_address(at, name, *found, c);
+    OwnedArray<Declaration> visible;
+    if (Checked known = UserConversionRules(context, true).visible(c, visible);
+        !known)
+        return known.failure();
+    OwnedArray<Declaration> set;
+    set.append(*first);
+    for (Declaration d : visible) {
+        auto of = d.as_template();
+        if (!of || type.has_placeholder())
+            continue;
+        auto made = TemplateRules(context).conversion_candidate(*of, type);
+        if (!made)
+            return made.failure();
+        if (*made && (*made)->declared_return_type() == type)
+            set.append(Declaration(**made));
+    }
+    if (set.size() == 1)
+        return member_address(at, name, *found, c);
+    ScratchFrame<Declaration> candidates(context.scratch);
+    for (Declaration d : set)
+        candidates.append(d);
+    return Optional<Expression>(new (context) OverloadSetNode(
+        at, candidates.span(), none_value, true, false));
 }
 
 /* &C::m of what the lookup `found` in C; none when it is no non-static
@@ -175,10 +192,6 @@ ExpressionRules::member_address(Location at, Location name,
     if (Checked checked = EnableIfRules(context).addressable(at, *function);
         !checked)
         return checked.failure();
-    /* [expr.const]/13: an immediate function's address waits */
-    if (function->constexpr_kind() == ConstexprKind::Consteval)
-        return context.not_yet(at, "expr.const",
-                               "a pointer to a consteval member function");
     if (Checked known = templates.exception_needed(*function); !known)
         return known.failure();
     if (!exception_state_usable(function->parameters().exception_state()))
@@ -205,8 +218,10 @@ Expression ExpressionRules::pointer_to(Location at, Declaration member)
         (void)SpecialMemberRules(context).define_addressed(
             *member.as_function());
     }
-    return new (context) MemberAddress(
+    Expression made = new (context) MemberAddress(
         at, member, context.member_pointer_to(Type::of_class(c), *type));
+    ConstantExpressionRules(context).addressed(made);
+    return made;
 }
 
 Analysed<Expression>

@@ -51,6 +51,8 @@ struct Parameter {
        once analysed (a member's: when its class is complete), converted
        where a call uses it (/5) */
     bool has_default = false;
+    /* (a syntax error, reported, is all there is after its =) */
+    bool default_refused = false;
     Optional<Expression> default_argument;
     /* [ext:gnu_attributes]: the object size of its argument is
        passed after it (0: none) */
@@ -137,6 +139,11 @@ struct EnableIf {
     Optional<ScopeIndex> parameters;
     /* a template's, substituted when a call needs it */
     bool dependent = false;
+    /* a diagnose_if's that names a parameter or `this`: judged at a call
+       alone, not wherever the function is named */
+    bool of_call = false;
+    /* ... one in a class that is not complete yet */
+    bool unparsed = false;
     Optional<EnableIfIndex> next;
 };
 
@@ -424,9 +431,10 @@ class Function : public Declaration
     /* whether it was defined, by a body that failed */
     bool has_failed_body() const;
     /* [dcl.constexpr]/3, [impl.clang]: ... since it defines a variable of
-       non-literal type: the function is not constexpr after all, and what
-       needs it to be is not diagnosed again */
-    bool has_non_literal_variable() const;
+       non-literal type, or has no return statement that returns a value: the
+       function is not constexpr after all, and what needs it to be is not
+       diagnosed again */
+    bool has_diagnosed_body() const;
     /* its declaration says virtual, or override */
     bool is_virtual_written() const;
     bool is_override_written() const;
@@ -435,8 +443,6 @@ class Function : public Declaration
     bool is_ill_formed_comparison() const;
     /* ... whose errors are reported: it stays undefined */
     bool is_comparison_reported() const;
-    /* a defaulted friend comparison declared again after its class */
-    bool is_comparison_redeclared() const;
     Optional<Name> deleted_message() const;
     /* [special]/1: implicitly declared, as defaulted */
     bool is_implicit() const;
@@ -451,7 +457,10 @@ class Function : public Declaration
        move member "defined as deleted", ignored; its analysis refused */
     bool is_trivial() const;
     bool is_ignored() const;
+    /* (... or an operator function reported ill-formed: a use of it is no
+       error of its own) */
     bool is_refused() const;
+    void mark_refused(Context &context);
     bool copies_atomic_class() const;
     /* [basic.start.main]/1: the function is the program's main function */
     bool is_main() const;
@@ -586,10 +595,9 @@ class Function : public Declaration
     void mark_deleted(Context &context, Optional<Name> message = none_value);
     void mark_defaulted_later(Context &context);
     void body_failed(Context &context);
-    void mark_non_literal_variable(Context &context);
+    void mark_diagnosed_body(Context &context);
     void mark_virtual_written(Context &context, bool virtual_, bool override_);
     void mark_comparison_reported(Context &context);
-    void mark_comparison_redeclared(Context &context);
     void mark_ill_formed_comparison(Context &context, bool ill_formed);
     /* [class.ctor]: a constructor of `of` */
     void mark_constructor_of(Context &context, Class of, bool eligible = true);

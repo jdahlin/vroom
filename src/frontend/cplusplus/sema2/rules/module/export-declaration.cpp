@@ -110,8 +110,8 @@ void ModuleRules::export_declaration(ExportDeclaration written)
             syntax::Declaration(body.contained));
         return;
     }
-    for (SyntaxElement d : syntax::declaration_seq_items(body.contained))
-        DeclarationRules(context).declaration(syntax::Declaration(d));
+    for (syntax::Declaration d : DeclarationSeq(body.contained).declarations())
+        DeclarationRules(context).declaration(d);
 }
 
 /* the name an exported declaration is told by: an anonymous union's object

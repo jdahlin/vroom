@@ -155,12 +155,16 @@ NodeIndex Parser::postfix_expression()
            explicit type conversion: __float128(x) */
         bool extension_type =
             (at(ExtensionKeyword::Float128) || at(ExtensionKeyword::Float16) ||
-             at(ExtensionKeyword::Bfloat16) || at(ExtensionKeyword::Int128) ||
-             at(ExtensionKeyword::Int64)) &&
+             at(ExtensionKeyword::Bfloat16) || at(ExtensionKeyword::Fp16) ||
+             at(ExtensionKeyword::Int128) || at(ExtensionKeyword::Int64)) &&
             (at(PreprocessingOpOrPunc::LeftParenthesis, 1) ||
              at(PreprocessingOpOrPunc::LeftBrace, 1));
         if (is_simple_type_keyword(k) || extension_type) {
             add_token();
+            type = true;
+        } else if (pack_index_follows() && initializer_after_pack_index()) {
+            /* [ext:clang_pack_indexing] a simple-type-specifier */
+            clang_pack_index(SyntaxKind::ClangPackIndexSpecifier);
             type = true;
         } else if (at_identifier() || at(PreprocessingOpOrPunc::ColonColon)) {
             unsigned length = 0;
@@ -237,7 +241,9 @@ NodeIndex Parser::postfix_expression_suffixes(size_t mark, TokenIndex first,
             } else if (at(PreprocessingOpOrPunc::LeftBrace)) {
                 if (!list_initialization_missing())
                     braced_init_list();
-            } else {
+            } else if (!at(PreprocessingOpOrPunc::RightBracket)) {
+                /* (analysis reports the subscript of nothing, with the operand's
+                   own errors) */
                 expression();
             }
             if (failed())

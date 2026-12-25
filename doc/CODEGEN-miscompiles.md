@@ -90,6 +90,58 @@ Template:
 - **Class**: two walks over the same structure that disagree on who goes on.
 - **Structure**: one walk follows the constructors that are used; done for defaulted ones.
 
+### 2026-12-25 memcpy between whole arrays copies their first element alone in a constant expression (sema2)
+- **Symptom**: `__builtin_memcpy(&b, &a, sizeof a)` of `int a[4]` gave `b` the values 1, 2, 0, 0 for 1, 2, 3, 4 in a constant; the
+  same function called at run time was right.  Every level and target.  Found by clang's `SemaCXX/constexpr-string.cpp`.
+- **Reduced**: `constexpr int f() { int a[4] = {1, 2, 3, 4}, b[4] = {}; __builtin_memcpy(&b, &a, sizeof a); return b[3]; }`,
+  `constexpr int c = f();`.
+- **Root cause**: the evaluator copied one object of the type pointed to at a time, as a class or as a scalar; an array was taken for a
+  scalar, and one load of 64 bits was all that moved.
+- **Why nothing caught it**: the tests copied through pointers to elements, never through a pointer to the array.
+- **Fix and test**: `Evaluator::copied_bytes` copies the innermost elements.  `cxx/run/sema2-constant-memory-copies.cpp`, whose first
+  number was 1200 without the fix.
+- **Class**: a type asked about where the type inside it was meant.
+- **Structure**: a load of a type without a representation is an internal error, not a copy of the bits.
+
+### 2026-12-25 A constant object's _Atomic member reads as unsigned, or as another format (sema2)
+- **Symptom**: a constant made from an `_Atomic(int)` member of value -1 was 4294967295 where a wider type was asked for, and an
+  `_Atomic(float)` one was no number near its own; every level and target.  Read at run time they were right.  Found by clang's
+  `SemaCXX/constant-expression-cxx11.cpp` (PR16056).
+- **Reduced**: `struct T { _Atomic(int) v; constexpr T(int x) : v(x) {} }; constexpr T t{-1}; constexpr long r = t.v;`.
+- **Root cause**: the evaluator's loads and stores asked `Type::representation()` of the `_Atomic` type itself, which has none, and took
+  that for "the bits as they are".  A whole `_Atomic` variable is read by another way, which asked the type inside.
+- **Why nothing caught it**: the tests of `_Atomic` in constants had variables, and values that are not negative.
+- **Fix and test**: `load_bytes` and `store` take the type inside.  `cxx/run/sema2-constexpr-atomic-members.cpp`, whose static assertion
+  fails without the fix.
+- **Class**: a type asked about where the type inside it was meant.
+- **Structure**: a load of a type without a representation is an internal error, not a copy of the bits.
+
+### 2026-12-25 A new array given a string literal is zeros in a constant expression (sema2)
+- **Symptom**: a constant made through `new char[5]{"fox"}` was 0 at every level and target; the same function called at run time was
+  right.  Found by clang's `SemaCXX/constant-expression-cxx2a.cpp`, whose static assertions of it failed.
+- **Reduced**: `constexpr char f(int i) { char *p = new char[5]{"fox"}; char r = p[i]; delete[] p; return r; }`,
+  `constexpr char c = f(1);`.
+- **Root cause**: evaluation gave each clause of the list to one element.  A string literal initializes as many as it has characters:
+  lowering knew it, the evaluator did not, and the store of an array into a `char` said nothing.
+- **Why nothing caught it**: the tests of `new` with a string ran the program; none asked for a constant.
+- **Fix and test**: `Evaluator::allocate` advances by the bytes a clause initializes.  `cxx/run/sema2-constexpr-new-and-temporaries.cpp`,
+  which prints zeros without the fix.
+- **Class**: two readers of one tree that disagree on its form.
+- **Structure**: evaluation and lowering ask one function which elements a clause of a new-initializer is for.
+
+### 2026-12-25 A mem-initializer's temporaries live until the constructor returns in a constant expression (sema2)
+- **Symptom**: a constant object whose constructor's mem-initializers make temporaries with destructors had their effects in the wrong
+  order; run-time code was right.
+- **Reduced**: `struct B { A &&d; A e; constexpr B(Log &l) : d(ref(A(l, 'd'))), e(l, 'e') {} };`, with `A` logging its construction and
+  its destruction: `ded` for `dde`.
+- **Root cause**: only a statement's end destroyed temporaries in the evaluator; [class.base.init]/7 makes each mem-initializer a
+  full-expression of its own.
+- **Why nothing caught it**: as above; the order is seen only through a temporary's destructor.
+- **Fix and test**: `default_members` and `initialize_members` end the full-expression.  The same test, which prints `acdedb` for
+  `acddeb` without the fix.
+- **Class**: a rule of the language that evaluation and lowering each implement.
+- **Structure**: the ends of full-expressions are in the tree, not found by each reader.
+
 ### 2026-12-25 C++: a base's constructor gets the address of its `trivial_abi` default argument
 - **Symptom**: a crash far from the cause: `headless_shell` read an `aura::Window` at the address of the caller's temporary.
   Every level and target, only where the constructor is defined in another unit.

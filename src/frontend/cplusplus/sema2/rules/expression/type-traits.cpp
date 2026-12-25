@@ -88,6 +88,13 @@ static Optional<Class> required_class(TypeTraitKind trait, Type t)
 {
     WithoutExtents w = without_extents(t);
     auto c = w.element.unqualified().as_class();
+    /* [meta.unary.prop] is_empty, is_polymorphic, is_abstract: "If T is a
+       non-union class type, T shall be a complete type." */
+    bool of_no_union = trait == TypeTraitKind::IsEmpty ||
+                       trait == TypeTraitKind::IsPolymorphic ||
+                       trait == TypeTraitKind::IsAbstract;
+    if (of_no_union && c && c->key() == ClassKey::Union)
+        return none_value;
     switch (trait_row(trait).completeness) {
     case Completeness::None:
         return none_value;
@@ -123,6 +130,17 @@ static bool within_incomplete_class(Type t)
         within = *around;
     }
     return within != *c && !within.is_pattern() && !within.is_defined();
+}
+
+/* [impl.clang]: the traits that take no variable length array */
+static bool refuses_variable_arrays(TypeTraitKind trait)
+{
+    return trait == TypeTraitKind::IsBoundedArray ||
+           trait == TypeTraitKind::IsUnboundedArray ||
+           trait == TypeTraitKind::IsLayoutCompatible ||
+           trait == TypeTraitKind::IsPointerInterconvertibleBaseOf ||
+           trait == TypeTraitKind::IsImplicitLifetime ||
+           trait == TypeTraitKind::IsVirtualBaseOf;
 }
 
 /* the answer of a trait of one type */
@@ -273,7 +291,8 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
        data members" and "no virtual, private, or protected direct base
        classes" (and no virtual function: not in the model) */
     case TypeTraitKind::IsAggregate:
-        if (u.as_array() || u.as_vector())
+        /* (and [impl.clang] a vector and a complex type) */
+        if (u.as_array() || u.as_vector() || u.as_complex())
             return true;
         if (auto k = u.as_class())
             return k->is_aggregate();
@@ -363,46 +382,37 @@ ExpressionRules::type_trait(ClangTypeTraitExpression written)
     /* (not on the scratch stack: analysing the trait grows it) */
     OwnedArray<Type> types;
     DeclarationRules declarations(context);
-    /* each type is analysed whatever another's was */
-    Failures failures;
     for (uint32_t i = 0; i < arguments; i++) {
         if (argument[i].is(PreprocessingOpOrPunc::Ellipsis))
             continue;
         SyntaxElement id = syntax::trait_argument_type_id(argument[i]);
         if (!id && trait == TypeTraitKind::VectorElements) {
             auto operand = operand_type(argument[i]);
-            failures.add(operand);
-            if (operand)
-                types.append(*operand);
+            if (!operand)
+                return operand.failure();
+            types.append(*operand);
             continue;
         }
-        if (!id) {
-            failures.add(context.ill_formed(
-                argument[i], "ext:clang_type_traits", "expected a type"));
-            continue;
-        }
+        if (!id)
+            return context.ill_formed(argument[i], "ext:clang_type_traits",
+                                      "expected a type");
         /* (an unevaluated operand: its bounds are not evaluated) */
         BoundsCollector bounds(context);
-        auto type = declarations.type_id(id);
-        failures.add(type);
+        auto type = declarations.only_type_id(id);
         if (!type)
-            continue;
+            return type.failure();
         (void)bounds.take(context.location(id));
         if (auto array = type->as_array();
             array && array->is_variable() &&
-            trait == TypeTraitKind::StructuredBindingSize) {
-            failures.add(context.ill_formed(
-                id, "dcl.struct.bind", "type '{}' cannot be bound", *type));
-            continue;
-        }
+            trait == TypeTraitKind::StructuredBindingSize)
+            return context.ill_formed(id, "dcl.struct.bind",
+                                      "type '{}' cannot be bound", *type);
         if (auto array = type->as_array();
-            array && array->is_variable() &&
-            trait != TypeTraitKind::IsCppTriviallyRelocatable) {
-            failures.add(
-                context.not_yet(id, "ext:clang_vla",
-                                "a type trait of a variable length array"));
-            continue;
-        }
+            array && array->is_variable() && refuses_variable_arrays(*trait))
+            return context.ill_formed(id, "ext:clang_vla",
+                                      "variable length arrays are not "
+                                      "supported in '{}'",
+                                      shape.name);
         bool expanded = i + 1 < arguments &&
                         argument[i + 1].is(PreprocessingOpOrPunc::Ellipsis);
         if (expanded)
@@ -410,8 +420,6 @@ ExpressionRules::type_trait(ClangTypeTraitExpression written)
         else
             types.append(*type);
     }
-    if (failures)
-        return failures.failed();
     return trait_value(context.location(keyword), *trait,
                        {types.data(), types.size()});
 }
@@ -520,6 +528,8 @@ Analysed<Expression> ExpressionRules::trait_value(Location at,
             Type named = types[0];
             if (shape.completeness == Completeness::Element)
                 named = c;
+            /* [impl.clang]: also in a template argument deduction */
+            Diagnostics::Reported outside_immediate_context(context);
             Failed failed = context.ill_formed(
                 at, "ext:clang_type_traits",
                 "incomplete type '{}' used in type trait expression", named);
@@ -582,7 +592,7 @@ Analysed<Expression> ExpressionRules::array_extent(
     if (!id || syntax::trait_argument_type_id(argument[1]))
         return context.not_yet(written, "ext:clang_type_traits",
                                "this form of __array_extent");
-    auto type = DeclarationRules(context).type_id(id);
+    auto type = DeclarationRules(context).only_type_id(id);
     if (!type)
         return type.failure();
     auto operand = expression(argument[1]);

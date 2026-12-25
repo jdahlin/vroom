@@ -16,7 +16,8 @@
  *   crash      v++ ended by a signal: always a failure
  *
  * A line of src/test/cxx/sema/known-differences.txt (a mistake of clang 23's, with the reason) may
- * differ.  src/test/cxx/sema2/clang-cxx20.tsv is the expectation: a run that agreed there must agree now, and
+ * differ, and one the test marks "0+ {{}}" need not have an error: whatever is said there passes it (a
+ * test that the front end does not crash).  src/test/cxx/sema2/clang-cxx20.tsv is the expectation: a run that agreed there must agree now, and
  * a run that agrees now and did not there asks for `vtest sema2 --bless` in the commit that made
  * the fix.  The summary counts the outcomes and the subclauses most refused: what to write next.
  */
@@ -108,6 +109,26 @@ bool differs(const Run &r, int line)
     return suite.differences && strstr(suite.differences, entry);
 }
 
+/* the test takes any answer on the line: its directive is "0+ {{}}", none
+   or more diagnostics of any text */
+bool any_answer(const Run &r, int line)
+{
+    char *text = file_text(r.path, nullptr);
+    const char *at = text;
+    for (int i = 1; at && i < line; i++) {
+        at = strchr(at, '\n');
+        if (at)
+            at++;
+    }
+    bool any = false;
+    if (at) {
+        const char *directive = strstr(at, " 0+ {{}}");
+        any = directive && directive < at + strcspn(at, "\n");
+    }
+    free(text);
+    return any;
+}
+
 /* [N,N,...] -> numbers */
 void numbers_read(const char *field, common::vector<int> *out)
 {
@@ -152,7 +173,7 @@ char *cxx20(const char *options)
 }
 
 /* the -D, -U, -I, -isystem, -Wno-, -Werror=,
-   -fblocks, -fms- and -pedantic-errors options of a RUN line's options (-I and -isystem with
+   -fblocks, -fenable-matrix, -fms- and -pedantic-errors options of a RUN line's options (-I and -isystem with
    their directory as the next word) */
 char *defines_of(const char *options)
 {
@@ -184,6 +205,7 @@ char *defines_of(const char *options)
                  (n > 5 && !memcmp(p, "-Wno-", 5)) ||
                  (n > 8 && !memcmp(p, "-Werror=", 8)) ||
                  (n == 8 && !memcmp(p, "-fblocks", 8)) ||
+                 (n == 15 && !memcmp(p, "-fenable-matrix", 15)) ||
                  (n > 5 && !memcmp(p, "-fms-", 5));
         if (include || joined)
             out = text_format("%s %.*s", out, static_cast<int>(n), p);
@@ -284,7 +306,7 @@ void run_one(Run &r)
         return;
     }
     /* [.../]NAME:LINE:COL: error: MESSAGE, NAME the test's file; an error
-       elsewhere counts as line 0, which clang never has.  A note "in
+       elsewhere counts as line 0, as clang's in the record.  A note "in
        instantiation of ... requested here" is an error line too: the
        oracle's err= lists an instantiation's point with its error (inst=),
        of notes one after another the last one's, the outermost */
@@ -305,6 +327,7 @@ void run_one(Run &r)
         if (next)
             *next = 0;
         char *error = strstr(line, ": error: ");
+        bool of_warning = false;
         if (char *warning = strstr(line, ": warning: ")) {
             warned = line;
             warned_length = static_cast<size_t>(warning - line);
@@ -315,8 +338,12 @@ void run_one(Run &r)
                 !memcmp(warned, line, warned_length);
         if (!error)
             if (char *note = strstr(line, ": note: in instantiation of "))
-                if (!next || !next_line_instantiation(next + 1))
+                if (!next || !next_line_instantiation(next + 1)) {
                     error = note;
+                    /* (clang prints it with the instantiation's first
+                       diagnostic, which may be the warning) */
+                    of_warning = after_warning;
+                }
         /* (an implicit constructor's exception specification too) */
         if (!error)
             error = strstr(line, ": note: in evaluation of exception ");
@@ -369,6 +396,8 @@ void run_one(Run &r)
                line perhaps: neither goes on to be compared) */
             if (r.fatal && (!number || number > r.fatal))
                 judged = false;
+            if (of_warning && !contains(r.errors, number))
+                judged = false;
             if (!in_copy && judged && !contains(lines, number))
                 lines.push_back(number);
         }
@@ -386,7 +415,7 @@ void run_one(Run &r)
     for (int i = 0; i < std::ssize(r.errors); i++) {
         bool ours = contains(lines, r.errors[i]);
         /* (clang's own mistake, which sema2 need not make) */
-        if (!ours && differs(r, r.errors[i]))
+        if (!ours && (differs(r, r.errors[i]) || any_answer(r, r.errors[i])))
             counted++;
         else
             same = same && ours;

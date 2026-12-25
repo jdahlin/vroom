@@ -1,0 +1,19 @@
+sema2-folded-width.cpp:5:20: warning: expression is not an integral constant expression; folding it to a constant is a GNU extension [-Wgnu-folding-constant]
+    5 | struct T { int n : reinterpret_cast<const A*>(&a)->n; };
+      |                    ^ reinterpret_cast is not allowed in a constant expression
+sema2-folded-width.cpp:5:20: note: reinterpret_cast is not allowed in a constant expression
+sema2-folded-width.cpp:6:20: warning: expression is not an integral constant expression; folding it to a constant is a GNU extension [-Wgnu-folding-constant]
+    6 | struct U { int m : (long)(A*)6; };
+      |                    ^ cast that performs the conversions of a reinterpret_cast is not allowed in a constant expression
+sema2-folded-width.cpp:6:20: note: cast that performs the conversions of a reinterpret_cast is not allowed in a constant expression
+sema2-folded-width.cpp:7:20: warning: expression is not an integral constant expression; folding it to a constant is a GNU extension [-Wgnu-folding-constant]
+    7 | struct W { int n : *new int(4); };
+      |                    ^- allocation performed here was not deallocated
+sema2-folded-width.cpp:7:21: note: allocation performed here was not deallocated
+sema2-folded-width.cpp:9:20: error: expression is not an integral constant expression [expr.const]
+    9 | struct X { int n : g; };
+      |                    ^
+sema2-folded-width.cpp:10:20: error: expression is not an integral constant expression [expr.const]
+   10 | struct Y { int n : (long)&g; };
+      |                    ^
+3 warnings and 2 errors generated.

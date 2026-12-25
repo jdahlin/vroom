@@ -1,0 +1,31 @@
+sema2-defaulted-not-special.cpp:3:40: error: only special member functions and comparison operators may be defaulted [dcl.fct.def.default]
+    3 | struct Z { virtual int constexpr f() = default; Z operator+(Z) = default; operator int() = default; int g() const = default; template <class T> void h() = default; };
+      |                                        ^
+sema2-defaulted-not-special.cpp:3:66: error: only special member functions and comparison operators may be defaulted [dcl.fct.def.default]
+    3 | struct Z { virtual int constexpr f() = default; Z operator+(Z) = default; operator int() = default; int g() const = default; template <class T> void h() = default; };
+      |                                                                  ^
+sema2-defaulted-not-special.cpp:3:92: error: only special member functions and comparison operators may be defaulted [dcl.fct.def.default]
+    3 | struct Z { virtual int constexpr f() = default; Z operator+(Z) = default; operator int() = default; int g() const = default; template <class T> void h() = default; };
+      |                                                                                            ^
+sema2-defaulted-not-special.cpp:3:117: error: only special member functions and comparison operators may be defaulted [dcl.fct.def.default]
+    3 | struct Z { virtual int constexpr f() = default; Z operator+(Z) = default; operator int() = default; int g() const = default; template <class T> void h() = default; };
+      |                                                                                                                     ^
+sema2-defaulted-not-special.cpp:3:156: error: only special member functions and comparison operators may be defaulted [dcl.fct.def.default]
+    3 | struct Z { virtual int constexpr f() = default; Z operator+(Z) = default; operator int() = default; int g() const = default; template <class T> void h() = default; };
+      |                                                                                                                                                            ^
+sema2-defaulted-not-special.cpp:4:12: error: only special member functions and comparison operators may be defaulted [dcl.fct.def.default]
+    4 | void f() = default;
+      |            ^
+sema2-defaulted-not-special.cpp:5:25: error: only special member functions and comparison operators may be defaulted [dcl.fct.def.default]
+    5 | int operator+(Z, int) = default;
+      |                         ^
+sema2-defaulted-not-special.cpp:6:27: error: only special member functions and comparison operators may be defaulted [dcl.fct.def.default]
+    6 | static int s() noexcept = default;
+      |                           ^
+sema2-defaulted-not-special.cpp:7:44: error: only special member functions and comparison operators may be defaulted [dcl.fct.def.default]
+    7 | namespace N { struct Y { friend void k() = default; Y(int) = default; }; }
+      |                                            ^
+sema2-defaulted-not-special.cpp:7:62: error: only special member functions and comparison operators may be defaulted [dcl.fct.def.default]
+    7 | namespace N { struct Y { friend void k() = default; Y(int) = default; }; }
+      |                                                              ^
+10 errors generated.

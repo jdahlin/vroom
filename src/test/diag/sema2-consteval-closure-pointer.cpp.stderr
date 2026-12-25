@@ -1,0 +1,10 @@
+sema2-consteval-closure-pointer.cpp:4:11: error: cannot take address of immediate call operator of '(lambda at sema2-consteval-closure-pointer.cpp:4:11)' outside of an immediate invocation [expr.prim.id]
+    4 | auto l1 = []() consteval { return 1; };
+      |           ^
+sema2-consteval-closure-pointer.cpp:6:15: error: cannot take address of immediate call operator of '(lambda at sema2-consteval-closure-pointer.cpp:6:15)' outside of an immediate invocation [expr.prim.id]
+    6 | int (*p2)() = []() consteval { return 2; };
+      |               ^
+sema2-consteval-closure-pointer.cpp:9:19: error: cannot take address of immediate call operator of '(lambda at sema2-consteval-closure-pointer.cpp:9:19)' outside of an immediate invocation [expr.prim.id]
+    9 | int fine = called([]() consteval { return 4; });
+      |                   ^
+3 errors generated.

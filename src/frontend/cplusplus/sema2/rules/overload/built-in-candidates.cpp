@@ -144,7 +144,7 @@ void BuiltInCandidates::add_types(Expression value, Operand &types)
         add_once(types.vectors, type);
     /* [impl.clang]: _Float16 and __bf16 are no candidate's types; an operand
        of one takes the promoted types */
-    if (is_half(type.fundamental_type()))
+    if (is_half_format(type.fundamental_type()))
         types.any_arithmetic = true;
     else if (type.is_floating_point())
         add_once(types.arithmetic, type);
@@ -244,6 +244,11 @@ void BuiltInCandidates::unary(const Operand &operand)
         for (Type t : operand.arithmetic)
             if (!tilde || !t.is_floating_point())
                 add(t, none);
+    /* ([impl.clang]: a vector type for each of these three) */
+    if (tilde || op == PreprocessingOpOrPunc::Plus ||
+        op == PreprocessingOpOrPunc::Minus)
+        for (Type t : operand.vectors)
+            add(t, none);
 }
 
 /* the operands' pointer types, each also with the more qualified pointees
@@ -355,6 +360,10 @@ void BuiltInCandidates::conditional(const Operand &l, const Operand &r)
 {
     for (Type first : l.arithmetic)
         for (Type second : r.arithmetic)
+            add(first, second);
+    /* ([impl.clang]: and every pair of vector types) */
+    for (Type first : l.vectors)
+        for (Type second : r.vectors)
             add(first, second);
     ScratchFrame<Type> types(context.scratch);
     pointer_types(l, r, types);

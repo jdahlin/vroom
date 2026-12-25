@@ -20,11 +20,13 @@
  * alternatives themselves)
  */
 #include "declarations.h"
+#include "../expression/constant-expression.h"
 #include "enumerations.h"
 #include "function-definition.h"
 #include "../module/modules.h"
 #include "static-assert.h"
 #include "symbol-pragmas.h"
+#include "../basic/qualified-lookup.h"
 #include "../template/specializations.h"
 #include "../template/template-declaration.h"
 #include "../template/unexpanded-packs.h"
@@ -66,6 +68,8 @@ void DeclarationRules::declaration(syntax::Declaration written)
     PackNames own(context);
     SymbolPragmaRules(context).before(written);
     analyse_declaration(written);
+    (void)ConstantExpressionRules(context).check_invocations(
+        context.enclosing_function());
     if (holds)
         return;
     /* (an ill-formed one that declared nothing: its name is not reported
@@ -88,6 +92,8 @@ void DeclarationRules::analyse_declaration(syntax::Declaration written)
         [&](syntax::Declaration d) {
             /* (the parser reported it) */
             if (d.kind() == SyntaxKind::Erroneous)
+                return;
+            if (!QualifiedNameRules(context).kept_names(d))
                 return;
             context.not_yet(d, "dcl.pre",
                             "a declaration the parser kept as "
@@ -202,8 +208,8 @@ void DeclarationRules::linkage_specification(LinkageSpecification written)
         declaration(syntax::Declaration(body.contained));
         return;
     }
-    for (SyntaxElement d : syntax::declaration_seq_items(body.contained))
-        declaration(syntax::Declaration(d));
+    for (syntax::Declaration d : DeclarationSeq(body.contained).declarations())
+        declaration(d);
 }
 
 } // namespace cplusplus::sema2

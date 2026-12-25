@@ -9,6 +9,7 @@
  * The pointer is ([impl.clang]) to a static member function __invoke of the
  * closure type, which calls the operator on an object of its own.
  */
+#include "constant-expression.h"
 #include "lambda.h"
 #include "../../context/expression-nodes.h"
 #include "../initialization/initialization.h"
@@ -56,6 +57,8 @@ Analysed<Function> LambdaRules::invoker(Closure closure, Function call)
         context.declare_function(at, name, call.return_type(), list, false,
                                  ConstexprKind::Constexpr, false);
     context.closure_invoker(made, call);
+    if (call.constexpr_kind() == ConstexprKind::Consteval)
+        made.mark_immediate(context);
     made.mark_static_member(context);
     made.mark_inline(context);
     Restore<bool> instantiating(context.instantiating, true);
@@ -143,16 +146,26 @@ Function LambdaRules::conversion(Class of, Function call)
 
 /* (a template's own closure type is converted where it is instantiated, any
    other in a template too) */
-void LambdaRules::declare_conversion(Class of)
+Checked LambdaRules::declare_conversion(Class of)
 {
     Closure closure = *of.closure();
     if (closure.has_lambda_capture() || Declaration(of).is_pattern() ||
         !closure.call_operator())
-        return;
+        return done;
     /* (P0847R7: none of an explicit object parameter's) */
-    if (auto call = closure.call_operator()->as_function();
-        call && !call->has_explicit_object())
-        (void)conversion(of, *call);
+    auto call = closure.call_operator()->as_function();
+    if (!call || call->has_explicit_object())
+        return done;
+    /* (/7: "whose constraints (if any) are satisfied") */
+    if (call->trailing_requires_clause()) {
+        auto satisfied = TemplateRules(context).satisfies(*call, call->where());
+        if (!satisfied)
+            return satisfied.failure();
+        if (!*satisfied)
+            return done;
+    }
+    (void)conversion(of, *call);
+    return done;
 }
 
 /* /7: "For a generic lambda with no lambda-capture, the closure type has a
@@ -198,6 +211,14 @@ Checked LambdaRules::define_conversion(Function made)
     if (auto specialization = made.specialization())
         call = specialization->declaration().as_function();
     Location at = call->where();
+    /* [expr.prim.id]/4: the conversion's body names an immediate function,
+       outside what is one */
+    if (call->constexpr_kind() == ConstexprKind::Consteval &&
+        !ConstantExpressionRules(context).in_immediate_context())
+        context.ill_formed(at, "expr.prim.id",
+                           "cannot take address of immediate call operator of "
+                           "'{}' outside of an immediate invocation",
+                           Type::of_class(closure.type()));
     /* (a static lambda's operator() needs no invoker) */
     Analysed<Function> function = *call;
     if (!call->is_static_member()) {

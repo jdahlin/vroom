@@ -23,60 +23,6 @@ namespace cplusplus
 {
 
 /*
- * [dcl.fct.def.default]/1: "A function that is explicitly defaulted shall
- * (1.1) be a special member function or a comparison operator function
- * ([over.binary]), and (1.2) not have default arguments."  What the
- * declarator-id alone shows: a special member function is a constructor
- * (the class's name, [class.ctor]/1), a destructor (~), a copy or move
- * assignment operator (operator=); a comparison operator function is
- * operator==, !=, <, >, <=, >= or <=> (C++20's P0515R3 and P0905R1; in an
- * earlier edition a later edition's).  Any other identifier, operator or
- * conversion function cannot be defaulted.  Whether a constructor or
- * operator= is a special member function depends on its parameters'
- * types: a semantic rule.
- */
-void Parser::defaultable_declarator(const DeclaratorFacts &declarator,
-                                    bool member)
-{
-    if (!declarator.has_id || declarator.qualified_id)
-        return;
-    TokenIndex at_id = declarator.id_first;
-    if (declarator.name) {
-        if (member && declarator.name == member_class_name)
-            return;
-        violates("only a special member function or a comparison operator "
-                 "function is explicitly defaulted",
-                 "dcl.fct.def.default", at_id);
-        return;
-    }
-    if (keyword_of(tokens[at_id]) != StandardKeyword::Operator)
-        return; /* ~ class-name: a destructor */
-    static const auto comparisons = std::to_array<const PreprocessingOpOrPunc>(
-        {PreprocessingOpOrPunc::EqualEqual,
-         PreprocessingOpOrPunc::ExclamationEqual, PreprocessingOpOrPunc::Less,
-         PreprocessingOpOrPunc::Greater, PreprocessingOpOrPunc::LessEqual,
-         PreprocessingOpOrPunc::GreaterEqual,
-         PreprocessingOpOrPunc::Spaceship});
-    const Token &op = tokens[at_id + 1];
-    if (is_operator(op, PreprocessingOpOrPunc::Equal) ||
-        /* (++ and --: analysis's to reject, keeping the function) */
-        is_operator(op, PreprocessingOpOrPunc::PlusPlus) ||
-        is_operator(op, PreprocessingOpOrPunc::MinusMinus))
-        return;
-    for (PreprocessingOpOrPunc c : comparisons) {
-        if (!is_operator(op, c))
-            continue;
-        if (!tokens.files.behavior.has(
-                LanguageFeature::ThreeWayComparisonOperator))
-            beyond_this_step();
-        return;
-    }
-    violates("only a special member function or a comparison operator "
-             "function is explicitly defaulted",
-             "dcl.fct.def.default", at_id);
-}
-
-/*
  * [dcl.fct.def.general]/1's function-body, and before C++26
  * [ext:clang_deleted_function_message]:
  *
@@ -173,11 +119,6 @@ NodeIndex Parser::function_body(const DeclaratorFacts &declarator, bool member)
         if (function_try)
             return finish_node(SyntaxKind::FunctionTryBlock, mark, first);
     } else {
-        if (at(StandardKeyword::Default, 1)) {
-            defaultable_declarator(declarator, member);
-            if (failed())
-                return 0;
-        }
         add_token(); /* = */
         bool deleted = at(StandardKeyword::Delete);
         add_token(); /* default or delete */

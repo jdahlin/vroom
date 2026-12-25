@@ -1,0 +1,20 @@
+sema2-parenthesized-parameters-ill-formed.cpp:7:25: error: class template partial specialization contains a template parameter that cannot be deduced; this partial specialization will never be used [temp.class.spec.match]
+    7 | template <int N> struct P<S<(N)>> {};
+      |               -         ^
+      |               |
+      |               non-deducible template parameter 'N'
+sema2-parenthesized-parameters-ill-formed.cpp:7:15: note: non-deducible template parameter 'N'
+sema2-parenthesized-parameters-ill-formed.cpp:10:10: error: no matching function for call to 's' [over.match.viable]
+   10 | int e1 = s(three), e2 = a(array);
+      |          ^
+sema2-parenthesized-parameters-ill-formed.cpp:10:25: error: no matching function for call to 'a' [over.match.viable]
+   10 | int e1 = s(three), e2 = a(array);
+      |                         ^
+sema2-parenthesized-parameters-ill-formed.cpp:13:23: error: a data member's type invalid with the template's arguments [temp.inst]
+   13 |     typename T::error e;
+      |                       ^
+  ...
+   17 |     delete p;
+      |     - in instantiation of template class 'D<double>' requested here
+sema2-parenthesized-parameters-ill-formed.cpp:17:5: note: in instantiation of template class 'D<double>' requested here
+4 errors generated.

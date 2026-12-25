@@ -1,4 +1,21 @@
 sema2-template-depth-default-argument.cpp:5:27: error: recursive template instantiation exceeded maximum depth of 4 [temp.inst]
     5 | template <typename T> int f(T t, int = f(T()));
-      |                           ^
+      |                           ^            - in instantiation of default function argument expression for 'f' required here
+      |                                        |
+      |                                        in instantiation of default function argument expression for 'f' required here
+      |                                        |
+      |                                        in instantiation of default function argument expression for 'f' required here
+      |                                        |
+      |                                        in instantiation of default function argument expression for 'f' required here
+      |                                        |
+      |                                        in instantiation of default function argument expression for 'f' required here
+    6 | struct X {};
+    7 | int q = f(X());
+      |         - in instantiation of default function argument expression for 'f' required here
+sema2-template-depth-default-argument.cpp:5:40: note: in instantiation of default function argument expression for 'f' required here
+sema2-template-depth-default-argument.cpp:5:40: note: in instantiation of default function argument expression for 'f' required here
+sema2-template-depth-default-argument.cpp:5:40: note: in instantiation of default function argument expression for 'f' required here
+sema2-template-depth-default-argument.cpp:5:40: note: in instantiation of default function argument expression for 'f' required here
+sema2-template-depth-default-argument.cpp:5:40: note: in instantiation of default function argument expression for 'f' required here
+sema2-template-depth-default-argument.cpp:7:9: note: in instantiation of default function argument expression for 'f' required here
 1 error generated.

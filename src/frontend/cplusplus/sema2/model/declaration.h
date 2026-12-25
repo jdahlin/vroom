@@ -126,6 +126,19 @@ enum class ThreadModel : uint8_t {
     LocalExec,
 };
 
+/* [cpp.pragma] #pragma vtordisp(N): which virtual bases of a class have a
+   displacement for the time it is constructed (BaseClass::
+   construction_displacement): none that it adds, those whose virtual functions
+   it overrides, or all.  Without one it is the second, as Default, which
+   replaces an earlier declaration's, or Unsaid */
+enum class ConstructionDisplacement : uint8_t {
+    Unsaid,
+    Default,
+    Overridden,
+    Never,
+    Always,
+};
+
 /* [ext:gnu_attributes]: what an attribute without a value asks of the code
    generator, or of the calls of a function: bits of
    SymbolAttributes::requests */
@@ -260,17 +273,27 @@ struct SymbolAttributes {
     /* [temp.dep.constexpr]: of a template pattern's bit-field: the width
        it asks, where that depends on a template parameter */
     Optional<ExpressionIndex> dependent_width;
+    /* [class.bit]/1: the width a bit-field asks, where that is more than its
+       type's (0: it is not) */
+    uint32_t declared_width = 0;
     /* packed: a class's or data member's, no padding before the member
        (or members) */
     bool packed = false;
     /* #pragma pack(N) where a class is defined: the most a member is
        aligned to in bytes (0: no limit) */
     uint8_t alignment_limit = 0;
+    ConstructionDisplacement displacement = ConstructionDisplacement::Unsaid;
+    /* [ext:microsoft_declspec] empty_bases: a class's bases of no bytes lie at
+       its start */
+    bool empty_bases = false;
     /* [dcl.attr.nouniqueaddr]: a non-static data member's */
     bool no_unique_address = false;
     /* [ext:gnu_attributes] trivial_abi: a class's, passed by its bytes
        whatever its copies and destructor do */
     bool trivial_abi = false;
+    /* [ext:clang_ptrauth_vtable_pointer]: where a class asks for its virtual
+       table pointers to be signed */
+    Optional<Location> signs_vtable;
     /* [impl.clang] coro_return_type: a class's, that a function returning it
        is a coroutine or has coro_wrapper */
     bool coroutine_return_type = false;
@@ -373,11 +396,18 @@ struct SymbolAttributes {
             dependent_alignment = other.dependent_alignment;
         if (other.dependent_width)
             dependent_width = other.dependent_width;
+        if (other.declared_width)
+            declared_width = other.declared_width;
         packed = packed || other.packed;
         if (other.alignment_limit)
             alignment_limit = other.alignment_limit;
+        if (other.displacement != ConstructionDisplacement::Unsaid)
+            displacement = other.displacement;
+        empty_bases = empty_bases || other.empty_bases;
         no_unique_address = no_unique_address || other.no_unique_address;
         trivial_abi = trivial_abi || other.trivial_abi;
+        if (other.signs_vtable)
+            signs_vtable = other.signs_vtable;
         coroutine_return_type =
             coroutine_return_type || other.coroutine_return_type;
         coroutine_wrapper = coroutine_wrapper || other.coroutine_wrapper;
@@ -394,7 +424,7 @@ struct SymbolAttributes {
         rest.type_visibility = SymbolVisibility::Unsaid;
         return rest;
     }
-    /* what it asks besides an alignment */
+    /* what it asks besides an alignment and a class's layout */
     SymbolAttributes without_alignment() const
     {
         SymbolAttributes rest = *this;
@@ -403,6 +433,8 @@ struct SymbolAttributes {
         rest.dependent_alignment = none_value;
         rest.packed = false;
         rest.alignment_limit = 0;
+        rest.displacement = ConstructionDisplacement::Unsaid;
+        rest.empty_bases = false;
         rest.alias_alignment = 0;
         rest.dependent_of_alias = false;
         return rest;
@@ -410,7 +442,8 @@ struct SymbolAttributes {
     bool asks_alignment() const
     {
         return alignment || dependent_alignment || packed || alignment_limit ||
-               alias_alignment;
+               alias_alignment || empty_bases ||
+               displacement != ConstructionDisplacement::Unsaid;
     }
     friend bool operator==(const SymbolAttributes &,
                            const SymbolAttributes &) = default;

@@ -415,8 +415,8 @@ static bool pragma_expands(const char **q, const char *e)
 {
     bool matched = false;
 
-    for (const char *name :
-         {"pack", "weak", "redefine_extname", "ms_struct", "align", "options"})
+    for (const char *name : {"pack", "weak", "redefine_extname", "ms_struct",
+                             "align", "options", "vtordisp"})
         matched = matched || pp::pragma_word_match(q, e, name);
     return matched;
 }

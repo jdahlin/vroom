@@ -22,6 +22,7 @@
 #include "../declaration/declarations.h"
 #include "../template/constraint-expressions.h"
 #include "../template/templates.h"
+#include "../template/unexpanded-packs.h"
 #include "../../context/expression-nodes.h"
 #include "../../syntax/syntax.h"
 
@@ -59,6 +60,26 @@ static bool in_signature(Scope at)
     while (region && region->kind() == ScopeKind::Block)
         region = region->enclosing();
     return region && region->kind() == ScopeKind::FunctionParameters;
+}
+
+/* [temp.variadic]/7: a requirement-parameter pack is expanded in the
+   requirement that names it: what is around the requires-expression, whose
+   scope is the current one, cannot */
+static Checked own_packs_expanded(Context &context, RequiresExpression written,
+                                  Expression requirement)
+{
+    if (!context.pack_named)
+        return done;
+    UnexpandedPacks named;
+    unexpanded_packs(context, requirement, named);
+    UnexpandedPacks own;
+    for (UnexpandedPack pack : named)
+        if (pack.variable && pack.variable->scope() == context.scope())
+            own.append(pack);
+    if (own.empty())
+        return done;
+    return unexpanded_in(context, own, context.location(written),
+                         "requirement");
 }
 
 /* [expr.prim.req]/2: "A requires-expression is a prvalue of type bool
@@ -100,7 +121,33 @@ ExpressionRules::requires_expression(RequiresExpression written)
          written.requirement_body().requirement_seq().requirements()) {
         /* (checked before the requirement that names them) */
         ImpliedChecks checks(context, context.obligations);
-        auto made = requirement(r);
+        uint32_t reported = context.errors() + context.refusals();
+        OwnedArray<Context::DeferredAccess> uses;
+        auto made = [&] {
+            Restore<Optional<OwnedArray<Context::DeferredAccess> &>> kept(
+                context.requirement_uses, uses);
+            return requirement(r);
+        }();
+        /* [impl.clang]: one of what did not parse, or that names an ill-formed
+           declaration, is not satisfied, once the template it is in is
+           instantiated (one ill-formed itself fails the whole, which is no
+           second error) */
+        bool in_error = false;
+        if (!made && context.scope().is_templated() && !context.is_trapping()) {
+            Failed failed = made.failure();
+            in_error = (context.after_syntax_errors &&
+                        context.errors() + context.refusals() == reported) ||
+                       (failed.why == Failure::Unsupported &&
+                        context.stems_from_error(failed));
+        }
+        if (in_error) {
+            Expression unknown = new (context) LiteralExpression(
+                context.location(r), Type::fundamental(FundamentalType::Bool),
+                0, LiteralCategory::Boolean);
+            made = new (context)
+                RequirementNode(r, RequirementKind::Nested, unknown);
+            dependent = true;
+        }
         dependent = !checks.empty() || dependent;
         checks.require(r, requirements);
         if (!made) {
@@ -109,8 +156,15 @@ ExpressionRules::requires_expression(RequiresExpression written)
             failures.add(made);
             continue;
         }
+        if (Checked checked = own_packs_expanded(context, written, *made);
+            !checked)
+            return checked.failure();
+        for (const Context::DeferredAccess &use : uses)
+            context.requirement_access.append(
+                {.requirement = made->index(), .use = use});
         requirements.append(*made);
-        dependent = dependent || dependent_requirement(context, *made);
+        dependent =
+            dependent || !uses.empty() || dependent_requirement(context, *made);
     }
     if (failures)
         return failures.failed();

@@ -1,0 +1,43 @@
+lex.name.extended-characters.cpp:16:22: error: 'NO SUCH NAME' is not a valid Unicode character name
+   16 | int no_name = same\N{NO SUCH NAME};
+      |                      ^
+lex.name.extended-characters.cpp:19:10: error: character '1' cannot be specified by a universal character name
+   19 | int digit\N{DIGIT ONE} = 10, control\N{NEXT LINE} = 11;
+      |          ^
+lex.name.extended-characters.cpp:19:37: error: universal character name refers to a control character
+   19 | int digit\N{DIGIT ONE} = 10, control\N{NEXT LINE} = 11;
+      |                                     ^
+lex.name.extended-characters.cpp:6:33: error: ')' closes nothing: there is no '(' before it
+    6 | int undeclared = opened\N{LOTUS});
+      |                                 ^
+lex.name.extended-characters.cpp:7:16: error: character <U+1FAB7> not allowed in an identifier
+    7 | int in_utf8 = b🪷;
+      |                ^
+lex.name.extended-characters.cpp:8:18: error: character <U+1FAB7> not allowed in an identifier
+    8 | int by_number = b\U0001FAB7;
+      |                  ^
+lex.name.extended-characters.cpp:9:5: error: character <U+1FAB7> not allowed at the start of an identifier
+    9 | int \N{LOTUS} = 1;
+      |     ^
+lex.name.extended-characters.cpp:10:13: error: character <U+20AC> not allowed in an identifier
+   10 | int currency\u20AC = 2;
+      |             ^
+lex.name.extended-characters.cpp:16:19: error: expected ';' after the declaration ([dcl.pre])
+   16 | int no_name = same\N{NO SUCH NAME};
+      |                   ^
+lex.name.extended-characters.cpp:18:5: warning: mathematical notation character <U+2202> in an identifier is a Clang extension [-Wmathematical-notation-identifier-extension]
+   18 | int ∂x₂ = 9;
+      |     ^
+lex.name.extended-characters.cpp:18:9: warning: mathematical notation character <U+2082> in an identifier is a Clang extension [-Wmathematical-notation-identifier-extension]
+   18 | int ∂x₂ = 9;
+      |       ^
+lex.name.extended-characters.cpp:19:10: error: expected ';' after the declaration ([dcl.pre])
+   19 | int digit\N{DIGIT ONE} = 10, control\N{NEXT LINE} = 11;
+      |          ^
+lex.name.extended-characters.cpp:7:15: error: use of undeclared identifier 'b🪷' [basic.lookup.unqual]
+    7 | int in_utf8 = b🪷;
+      |               ^
+lex.name.extended-characters.cpp:8:17: error: use of undeclared identifier 'b🪷' [basic.lookup.unqual]
+    8 | int by_number = b\U0001FAB7;
+      |                 ^
+2 warnings and 12 errors generated.

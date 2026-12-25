@@ -17,6 +17,7 @@
 #include "symbol-pragmas.h"
 #include "../class/access.h"
 #include "../../context/restore.h"
+#include "../expression/expressions.h"
 #include "../class/anonymous-unions.h"
 
 namespace cplusplus::sema2
@@ -41,16 +42,17 @@ Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
                               .thread_allowed = true,
                               .register_allowed = true,
                               .anonymous_allowed = true};
+    /* [dcl.pre]/9: a declarator without decl-specifiers, no function's */
+    if (list && !written.decl_specifier_seq())
+        return context.ill_formed(list, "dcl.type",
+                                  "a type specifier is required for all "
+                                  "declarations");
+    uint32_t unknown = context.unnamed_types.unknown;
     auto type = decl_specifier_seq(written.decl_specifier_seq(),
                                    static_cast<bool>(list), specifiers);
     access.collected();
-    /* (clang goes on with the first name declared, of an unknown type) */
-    if (!type && list && type.failure().why == Failure::Diagnosed) {
-        ScratchFrame<SyntaxElement> declarators(context.scratch);
-        syntax::init_declarators(list, &declarators);
-        if (!declarators.empty())
-            context.declarator_refused(declarators[0]);
-    }
+    if (!type && list && context.unnamed_types.unknown != unknown)
+        declarators_without_type(list, specifiers);
     if (!type)
         return type.failure();
     /* [dcl.pre]/2: "The attribute-specifier-seq appertains to each of
@@ -76,8 +78,9 @@ Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
                                   "'explicit' can only be specified inside "
                                   "the class definition");
     if (specifiers.typeless)
-        return context.not_yet(written, "dcl.type",
-                               "a declaration without a type-specifier");
+        return context.ill_formed(written, "dcl.type",
+                                  "a type specifier is required for all "
+                                  "declarations");
     if (specifiers.virtual_)
         return context.ill_formed(specifiers.virtual_, "dcl.fct.spec",
                                   "'virtual' can only appear on non-static "
@@ -137,6 +140,30 @@ Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
     if (result && !specifiers.typedef_)
         result = alone_in_group(specifiers, declarators);
     return result;
+}
+
+/* the declarators of `list`, whose decl-specifiers name an ill-formed type
+   that was reported (Context::unnamed_types): a typedef-name is declared,
+   another name is refused and its initializer analysed */
+void DeclarationRules::declarators_without_type(
+    SyntaxElement list, const DeclSpecifiers &specifiers)
+{
+    ScratchFrame<SyntaxElement> declarators(context.scratch);
+    syntax::init_declarators(list, &declarators);
+    for (SyntaxElement written : declarators) {
+        syntax::InitDeclaratorParts parts =
+            syntax::init_declarator_parts(written);
+        if (specifiers.typedef_) {
+            (void)typedef_name(written, Type::fundamental(FundamentalType::Int),
+                               specifiers);
+            continue;
+        }
+        context.declarator_refused(written);
+        if (SyntaxElement value =
+                syntax::equal_initializer_clause(parts.initializer);
+            value && !BracedInitList::accepts(value.kind()))
+            (void)ExpressionRules(context).expression(value);
+    }
 }
 
 /* [dcl.spec.auto]/7: "If the init-declarator-list contains more than one
@@ -262,7 +289,9 @@ DeclarationRules::alias_declaration(syntax::AliasDeclaration written,
     auto type = alias_type(written, {.alias = alias, .deferred = deferred});
     if (!type)
         return type.failure();
-    return declare_typedef_name(context, written.identifier(), *type, alias);
+    SyntaxElement id = written.identifier();
+    redeclared_parameter(context, context.location(id), context.name(id));
+    return declare_typedef_name(context, id, *type, alias);
 }
 
 /* [dcl.typedef]/2: the type an alias-declaration's defining-type-id
@@ -278,6 +307,7 @@ Analysed<Type> DeclarationRules::alias_type(syntax::AliasDeclaration written,
         !checked)
         return checked.failure();
     AttributeEffects::VectorSize vector = effects.take_vector();
+    AttributeEffects::AddressSpace space = effects.take_space();
     /* [ext:gnu_attributes] aligned: the typedef-name's (a template's alias
        takes none yet) */
     AliasAlignment own{.bytes = effects.symbol.alignment,
@@ -305,6 +335,8 @@ Analysed<Type> DeclarationRules::alias_type(syntax::AliasDeclaration written,
         !checked)
         return checked.failure();
     auto made = vector_type(context, vector, named.type);
+    if (made)
+        made = in_address_space(context, space, *made);
     if (!made || !place.alias)
         return made;
     AliasAlignment &alias = *place.alias;

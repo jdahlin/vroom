@@ -26,6 +26,8 @@ FUNDAMENTAL_TYPE(Float16, "_Float16")
 /* [ext:clang_float16] clang's __bf16, brain floating point: a type that
    no arithmetic is analysed for */
 FUNDAMENTAL_TYPE(Bfloat16, "__bf16")
+/* [ext:clang_float16] ACLE's __fp16: _Float16's format, which promotes to float */
+FUNDAMENTAL_TYPE(Fp16, "__fp16")
 /* an extended integer type ([basic.fundamental]/5): C23's _BitInt(N),
    clang's extension in C++; N is in the token */
 FUNDAMENTAL_TYPE(BitPreciseInt, "_BitInt")

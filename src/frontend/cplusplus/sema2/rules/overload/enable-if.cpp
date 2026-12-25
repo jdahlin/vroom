@@ -5,7 +5,9 @@
 #include "../../context/evaluation/evaluator.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
+#include "../expression/source-location.h"
 #include "../template/templates.h"
+#include "../template/unexpanded-packs.h"
 
 namespace cplusplus::sema2
 {
@@ -18,7 +20,9 @@ static bool is_never_constant(const EvaluationResult &result)
         return false;
     if (result.variable)
         return result.variable->scope().kind() != ScopeKind::FunctionParameters;
-    return result.violation == Violation::NonConstexprCall;
+    /* ([impl.clang]: the destruction of its temporaries, only a call's) */
+    return result.violation == Violation::NonConstexprCall &&
+           !(result.function && result.function->name().is_destructor());
 }
 
 Analysed<EnableIf> EnableIfRules::condition(SyntaxElement arguments,
@@ -32,6 +36,12 @@ Analysed<EnableIf> EnableIfRules::condition(SyntaxElement arguments,
         attribute = "diagnose_if";
         expected = 3;
     }
+    for (SyntaxElement item : items)
+        if (item.is(PreprocessingOpOrPunc::Ellipsis))
+            return context.ill_formed(item, "temp.variadic",
+                                      "attribute '{}' does not support "
+                                      "argument pack expansion",
+                                      attribute);
     /* [ext:clang_diagnose_if]: a fourth argument names the warning's
        group (libc++'s "nonnull") */
     uint32_t most = expected;
@@ -75,6 +85,9 @@ Analysed<EnableIf> EnableIfRules::condition(SyntaxElement arguments,
     auto written = expressions.expression(items[0]);
     if (!written)
         return written.failure();
+    if (Checked checked = expanded(context, *written, at, "expression");
+        !checked)
+        return checked.failure();
     auto value = expressions.contextually_converted(at, *written);
     if (!value)
         return value.failure();
@@ -103,20 +116,37 @@ Analysed<EnableIf> EnableIfRules::condition(SyntaxElement arguments,
     return made;
 }
 
+/* whether `e` names a parameter of the scope `parameters`, or `this` */
+static bool names_argument(Expression e, Scope parameters)
+{
+    if (e.kind() == ExpressionKind::This)
+        return true;
+    if (e.kind() == ExpressionKind::Name)
+        return e.named().scope() == parameters;
+    bool names = false;
+    for (Expression operand : e.operands())
+        names = names || names_argument(operand, parameters);
+    return names;
+}
+
 /* a condition written in `parameters`'s scope when it sees them */
 Analysed<EnableIf> EnableIfRules::parsed(SyntaxElement arguments,
                                          bool sees_parameters,
                                          Optional<Scope> parameters,
-                                         bool diagnosing)
+                                         bool diagnosing, Optional<Type> object)
 {
     if (!sees_parameters)
         return condition(arguments, diagnosing);
-    DeclaratorScope in(context, *parameters, none_value);
+    DeclaratorScope in(context, *parameters, object);
+    if (!object)
+        context.in_member_declarator = false;
     auto found = condition(arguments, diagnosing);
     if (!found)
         return found;
     EnableIf made = *found;
     made.parameters = parameters->index();
+    made.of_call =
+        names_argument(context.expression(made.condition), *parameters);
     return made;
 }
 
@@ -133,9 +163,6 @@ Checked EnableIfRules::declared(const AttributeEffects &effects,
     if (effects.condition_count > AttributeEffects::most_conditions)
         return context.not_yet(effects.at, "ext:gnu_attributes",
                                "this many enable_if attributes");
-    if (effects.diagnose_count > AttributeEffects::most_diagnoses)
-        return context.not_yet(effects.at, "ext:clang_diagnose_if",
-                               "this many diagnose_if attributes");
     TemplateRules templates(context);
     std::array<EnableIf, AttributeEffects::most_conditions> made{};
     Optional<Scope> parameters =
@@ -177,22 +204,76 @@ Checked EnableIfRules::declared(const AttributeEffects &effects,
         next = context.enable_if(made[i], first);
     }
     meaning.parameters.conditions = next;
-    /* [ext:clang_diagnose_if]: no overload differs by them */
-    std::array<EnableIf, AttributeEffects::most_diagnoses> diagnoses{};
+    return diagnoses(effects, meaning.parameters);
+}
+
+/* the class a declarator in the current scope is a member's of */
+static Optional<Class> declaring_class(Context &context)
+{
+    Scope around = context.scope().outside_template_parameters();
+    if (context.friend_declarator || !around.owner())
+        return none_value;
+    return around.owner()->as_class();
+}
+
+Checked EnableIfRules::diagnoses(const AttributeEffects &effects,
+                                 FunctionParameters &list)
+{
+    if (effects.diagnose_count > AttributeEffects::most_diagnoses)
+        return context.not_yet(effects.at, "ext:clang_diagnose_if",
+                               "this many diagnose_if attributes");
+    Optional<Scope> parameters =
+        context.parameter_list(list).declarator_scope();
+    auto member_of = declaring_class(context);
+    Optional<Type> object;
+    if (member_of)
+        object = Type::of_class(*member_of).qualified(list.object_cv);
+    bool waits = member_of && !member_of->is_closure() && parameters &&
+                 context.pending_diagnoses;
+    /* (no overload differs by them) */
+    std::array<EnableIf, AttributeEffects::most_diagnoses> made{};
     Optional<EnableIfIndex> diagnosed;
     for (uint32_t i = 0; i < effects.diagnose_count; i++) {
+        if (waits) {
+            made[i].unparsed = true;
+            continue;
+        }
         auto found = parsed(effects.diagnoses[i], static_cast<bool>(parameters),
-                            parameters, true);
-        if (!found)
+                            parameters, true, object);
+        /* (one in error says nothing of a call: a recovery point) */
+        if (!found && (!found.diagnosed() || context.is_trapping()))
             return found.failure();
-        diagnoses[i] = *found;
+        made[i].unparsed = !found;
+        if (found)
+            made[i] = *found;
     }
     for (uint32_t i = effects.diagnose_count; i-- > 0;) {
-        diagnoses[i].next = diagnosed;
-        diagnosed = context.enable_if(diagnoses[i], false);
+        made[i].next = diagnosed;
+        diagnosed = context.enable_if(made[i], false);
+        if (waits)
+            context.pending_diagnoses->append(
+                {.condition = *diagnosed,
+                 .arguments = effects.diagnoses[i],
+                 .parameters = *parameters,
+                 .object = *object});
     }
-    meaning.parameters.diagnoses = diagnosed;
+    list.diagnoses = diagnosed;
     return done;
+}
+
+void EnableIfRules::deferred_diagnoses(
+    const OwnedArray<Context::DeferredDiagnosis> &deferred)
+{
+    for (const Context::DeferredDiagnosis &pending : deferred) {
+        auto found = parsed(pending.arguments, true, pending.parameters, true,
+                            pending.object);
+        /* (one in error stays unparsed, and says nothing of a call) */
+        if (!found)
+            continue;
+        EnableIf made = *found;
+        made.next = context.enable_if(pending.condition).next;
+        context.replace_enable_if(pending.condition, made);
+    }
 }
 
 Checked EnableIfRules::instantiated(Function f)
@@ -204,12 +285,9 @@ Checked EnableIfRules::instantiated(Function f)
     for (auto at = f.declared_parameters().diagnoses; at;
          at = context.enable_if(*at).next)
         dependent = dependent || context.enable_if(*at).dependent;
-    if (!dependent)
+    /* (a function local to a template keeps them dependent) */
+    if (!dependent || (!f.specialization() && !f.instantiated_from()))
         return done;
-    if (!f.specialization() && !f.instantiated_from())
-        return context.not_yet(f.where(), "ext:gnu_attributes",
-                               "a call that asks a template's enable_if "
-                               "condition");
     return TemplateRules(context).instantiate_conditions(f);
 }
 
@@ -219,10 +297,20 @@ EnableIfRules::first_false(Function f,
 {
     if (Checked known = instantiated(f); !known)
         return known.failure();
+    return first_unmet(f, arguments);
+}
+
+Analysed<Optional<EnableIf>>
+EnableIfRules::first_unmet(Function f,
+                           CheckedSpan<const Optional<Expression>> arguments)
+{
     ParameterList parameters = f.parameters();
     for (auto at = f.declared_parameters().conditions; at;
          at = context.enable_if(*at).next) {
         EnableIf asked = context.enable_if(*at);
+        /* ([impl.clang]: a value-dependent one is not satisfied) */
+        if (asked.dependent)
+            return Optional<EnableIf>(asked);
         Optional<Scope> scope;
         if (asked.parameters)
             scope = context.scope_at(*asked.parameters);
@@ -274,13 +362,18 @@ EnableIfRules::unsatisfied(Location at, Function f,
                 ExpressionRules(context).default_argument_of(f, i, f.where());
             if (!by_default)
                 return by_default.failure();
-            argument = *by_default;
+            auto placed = SourceLocationRules(context).used_at(
+                *by_default, context.within.callee_start.value_or(at));
+            if (!placed)
+                return placed.failure();
+            argument = *placed;
         }
         i++;
-        if (argument->is_type_dependent() || argument->is_value_dependent())
-            return context.not_yet(argument->where(), "ext:gnu_attributes",
-                                   "an enable_if condition of a dependent "
-                                   "argument");
+        /* ([impl.clang]: of a value not known, in the template already) */
+        if (argument->is_type_dependent() || argument->is_value_dependent()) {
+            given.append(none_value);
+            continue;
+        }
         auto value = converted(at, parameter.type, *argument);
         if (!value)
             return value.failure();
@@ -290,16 +383,21 @@ EnableIfRules::unsatisfied(Location at, Function f,
                 context.enable_if(*f.declared_parameters().conditions));
         given.append(*value);
     }
-    return first_false(f, {given.data(), given.size()});
+    uint32_t errors = context.errors();
+    Checked known = instantiated(f);
+    if (context.errors() != errors)
+        TemplateRules(context).note_requested(f, at);
+    if (!known)
+        return known.failure();
+    return first_unmet(f, {given.data(), given.size()});
 }
 
 Checked EnableIfRules::diagnose(Location at, Function f,
-                                const ScratchFrame<Expression> &arguments)
+                                const ScratchFrame<Expression> &arguments,
+                                Optional<Expression> object)
 {
     if (!f.declared_parameters().diagnoses)
         return done;
-    if (Checked known = instantiated(f); !known)
-        return known;
     OwnedArray<Optional<Expression>> given;
     uint32_t parameters = f.parameters().size();
     for (uint32_t i = 0; i < arguments.size() && i < parameters; i++) {
@@ -309,18 +407,39 @@ Checked EnableIfRules::diagnose(Location at, Function f,
             return done;
         given.append(argument);
     }
+    if (object && (object->is_type_dependent() || object->is_value_dependent()))
+        return done;
+    return judged(at, f, {given.data(), given.size()}, object, true);
+}
+
+Checked EnableIfRules::diagnose_named(Location at, Function f)
+{
+    if (!f.declared_parameters().diagnoses)
+        return done;
+    return judged(at, f, {}, none_value, false);
+}
+
+/* the conditions of `f`, of a call or of its name alone */
+Checked EnableIfRules::judged(Location at, Function f,
+                              CheckedSpan<const Optional<Expression>> arguments,
+                              Optional<Expression> object, bool called)
+{
+    if (Checked known = instantiated(f); !known)
+        return known;
     ParameterList list = f.parameters();
     Deeper unevaluated(context.within.unevaluated);
     for (auto next = f.declared_parameters().diagnoses; next;
          next = context.enable_if(*next).next) {
         EnableIf asked = context.enable_if(*next);
+        if (asked.unparsed || asked.dependent || (asked.of_call && !called))
+            continue;
         Optional<Scope> scope;
         if (asked.parameters)
             scope = context.scope_at(*asked.parameters);
         Expression e = context.expression(asked.condition);
         EvaluationResult result =
             Evaluator(context, EvaluationPurpose::Language)
-                .diagnosed(e, scope, list, {given.data(), given.size()});
+                .diagnosed(e, scope, list, arguments, object);
         if (result.status == EvaluationStatus::Unsupported)
             return context.not_yet(result.unsupported_at.value_or(e.where()),
                                    result.subclause, result.what);
@@ -328,9 +447,13 @@ Checked EnableIfRules::diagnose(Location at, Function f,
         if (result.status == EvaluationStatus::NotConstant ||
             result.value == ConstantValue{})
             continue;
-        if (asked.severity == EnableIf::error)
-            return context.ill_formed(at, "ext:clang_diagnose_if", "{}",
-                                      *asked.message);
+        if (asked.severity == EnableIf::error) {
+            Failed failed = context.ill_formed(at, "ext:clang_diagnose_if",
+                                               "{}", *asked.message);
+            context.note(e.where(),
+                         "from 'diagnose_if' attribute on '{}':", f.name());
+            return failed;
+        }
         context.warning(at, "user-defined-warnings", "{}", *asked.message);
     }
     return done;
@@ -348,6 +471,8 @@ Checked EnableIfRules::addressable(Location at, Function f)
 {
     if (Checked usable = available(context, at, f); !usable)
         return usable;
+    if (Checked quiet = diagnose_named(at, f); !quiet)
+        return quiet;
     /* [ext:gnu_attributes] (clang's words) */
     if (uint32_t sized = f.first_sized_parameter()) {
         Failed failed = context.ill_formed(

@@ -227,8 +227,7 @@ Optional<bool> qualification_convertible(Type from, Type to)
         CvQualifiers cv1 = from.qualifiers();
         CvQualifiers cv2 = to.qualifiers();
         /* [ext:gnu_restrict]: __restrict converts as the others do */
-        if ((cv1.const_ && !cv2.const_) || (cv1.volatile_ && !cv2.volatile_) ||
-            (cv1.restrict_ && !cv2.restrict_))
+        if (!cv1.within(cv2) || (cv1.restrict_ && !cv2.restrict_))
             return false;
         bool added = cv1.const_ != cv2.const_ ||
                      cv1.volatile_ != cv2.volatile_ ||
@@ -241,12 +240,6 @@ Optional<bool> qualification_convertible(Type from, Type to)
     if (from.as_array() || to.as_array())
         return from == to;
     return from.unqualified() == to.unqualified();
-}
-
-bool is_half(FundamentalType type)
-{
-    return type == FundamentalType::Float16 ||
-           type == FundamentalType::Bfloat16;
 }
 
 /* the standard conversions of a prvalue of enumeration type, or to one:
@@ -373,10 +366,11 @@ ConversionRules::arithmetic_kind(Expression value, Type destination)
        (std::nullptr_t's only by direct-initialization, which is not
        analysed yet) */
     FundamentalType from = source.fundamental_type();
-    /* [ext:clang_float16]: no conversion between _Float16 and __bf16 (the
-       usual arithmetic conversions make one) */
+    /* [ext:clang_float16]: no conversion between a __bf16 and a _Float16 or
+       __fp16 (the usual arithmetic conversions make one) */
     if (source.is_floating_point() && destination.is_floating_point() &&
-        is_half(from) && is_half(to) && from != to)
+        is_half_format(from) && is_half_format(to) && from != to &&
+        (from == FundamentalType::Bfloat16 || to == FundamentalType::Bfloat16))
         return Optional<ConversionKind>();
     if (to == FundamentalType::Bool &&
         (source.is_integral() || source.is_floating_point() ||
@@ -389,8 +383,10 @@ ConversionRules::arithmetic_kind(Expression value, Type destination)
         if (from == to)
             return Optional<ConversionKind>(ConversionKind::Identity);
         /* [conv.fpprom]/1: "A prvalue of type float can be converted to a
-           prvalue of type double.  The value is unchanged." */
-        if (from == FundamentalType::Float && to == FundamentalType::Double)
+           prvalue of type double.  The value is unchanged."; [ext:clang_float16]
+           of __fp16 to float */
+        if ((from == FundamentalType::Float && to == FundamentalType::Double) ||
+            (from == FundamentalType::Fp16 && to == FundamentalType::Float))
             return Optional<ConversionKind>(ConversionKind::FloatingPromotion);
         /* [conv.double]/1: "A prvalue of floating-point type can be
            converted to a prvalue of another floating-point type." */
@@ -497,9 +493,7 @@ ConversionRules::classify_pointer(Expression value, Type source,
            to cv void"", then [conv.qual] may add cv-qualifiers */
         CvQualifiers cv1 = from_pointee.qualifiers();
         CvQualifiers cv2 = to_pointee.qualifiers();
-        bool within =
-            (!cv1.const_ || cv2.const_) && (!cv1.volatile_ || cv2.volatile_);
-        if (!within)
+        if (!cv1.within(cv2))
             return Optional<StandardConversion>();
         kind = ConversionKind::PointerToVoid;
         classified.qualification_after = !(cv1 == cv2);
@@ -515,9 +509,7 @@ ConversionRules::classify_pointer(Expression value, Type source,
         Class base = *to_pointee.as_class();
         CvQualifiers cv1 = from_pointee.qualifiers();
         CvQualifiers cv2 = to_pointee.qualifiers();
-        bool within =
-            (!cv1.const_ || cv2.const_) && (!cv1.volatile_ || cv2.volatile_);
-        if (!within || !derived.derives_from(base))
+        if (!cv1.within(cv2) || !derived.derives_from(base))
             return Optional<StandardConversion>();
         kind = ConversionKind::DerivedToBase;
         classified.qualification_after = !(cv1 == cv2);
@@ -785,6 +777,15 @@ Optional<StandardConversion> ConversionRules::vector_sequence(Type from,
     return classified;
 }
 
+Expression ConversionRules::promote_half(Expression prvalue)
+{
+    if (prvalue.type().fundamental_type() != FundamentalType::Fp16)
+        return prvalue;
+    return new (context)
+        ConversionExpression(prvalue, Type::fundamental(FundamentalType::Float),
+                             ConversionKind::FloatingPromotion);
+}
+
 Analysed<Expression> ConversionRules::promote(Expression prvalue)
 {
     prvalue = promote_enumeration(prvalue);
@@ -793,8 +794,9 @@ Analysed<Expression> ConversionRules::promote(Expression prvalue)
        is subject to the floating-point promotion ([conv.fpprom]), the
        value of the argument is converted to the promoted type before the
        call" (float alone is: another floating-point type is passed as it
-       is) */
-    if (source.fundamental_type() == FundamentalType::Float)
+       is; [ext:clang_float16]: an __fp16 as a double) */
+    if (source.fundamental_type() == FundamentalType::Float ||
+        source.fundamental_type() == FundamentalType::Fp16)
         return new (context) ConversionExpression(
             prvalue, Type::fundamental(FundamentalType::Double),
             ConversionKind::FloatingPromotion);

@@ -143,7 +143,8 @@ Optional<Expression> InitializationRules::same_class_object(Class c,
         return argument.argument(0);
     if (of_class(argument.type(), c) &&
         (argument.is_prvalue() || (SpecialMemberRules(context).is_plain(c) &&
-                                   !argument.type().is_volatile())))
+                                   !argument.type().is_volatile() &&
+                                   !argument.type().qualifiers().space)))
         return argument;
     return none_value;
 }
@@ -378,6 +379,29 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
                             list_arguments);
 }
 
+/* [dcl.fct.default]/5: the parameters after the first `given` of a
+   constructor chosen but not accessible initialized from their default
+   arguments, whose own errors are reported too ([impl.clang]) */
+void InitializationRules::initialize_defaults(Location at, Class c,
+                                              Function constructor,
+                                              uint32_t given)
+{
+    InitializationRules initialization(
+        context, {.kind = InitializedEntity::Kind::ConstructorArgument,
+                  .written = {},
+                  .place = at,
+                  .constructed = c});
+    for (auto [i, parameter] :
+         std::views::zip(std::views::iota(0u), constructor.parameters())) {
+        if (i < given)
+            continue;
+        auto value =
+            ExpressionRules(context).default_argument_of(constructor, i, at);
+        if (value)
+            (void)initialization.copy_initialize(parameter.type, *value);
+    }
+}
+
 Analysed<Expression> InitializationRules::constructor_call(
     SyntaxElement written, Location at, Class c, Function constructor,
     const ScratchFrame<Expression> &arguments,
@@ -390,8 +414,10 @@ Analysed<Expression> InitializationRules::constructor_call(
         (entity.kind != InitializedEntity::Kind::Base ||
          constructor.member_access() != MemberAccess::Protected))
         if (Checked checked = AccessRules(context).accessible(at, constructor);
-            !checked)
+            !checked) {
+            initialize_defaults(at, c, constructor, arguments.size());
             return checked.failure();
+        }
     /* [class.copy.ctor]/11, /14: a trivial copy or move constructor (the
        default constructor's is handled above) copies the object's bytes */
     if (constructor.is_defaulted() && constructor.is_trivial() &&
@@ -521,7 +547,7 @@ Checked InitializationRules::use_constructor(Function constructor, Location at)
         TemplateRules(context).define_later(constructor, at);
         return done;
     }
-    return TemplateRules(context).define(constructor);
+    return TemplateRules(context).define_at(constructor, at);
 }
 
 /* [except.spec]/8: the implicit default constructor's exception specification
@@ -618,8 +644,15 @@ Checked InitializationRules::define_default_constructor(Class c, Location at)
     InitializationRules initialization(context,
                                        {.kind = InitializedEntity::Kind::Base});
     initialization.access_checked = true;
+    uint32_t errors = context.errors();
     auto call = initialization.constructor_call(
         SyntaxElement(), at, c, *constructor, none, unranked, false);
+    /* (a default argument reported where it is written: the constructor of
+       the class around is what it was, one that is not constant) */
+    if (call.diagnosed() && context.errors() == errors) {
+        context.refuse_default_construction(c);
+        return done;
+    }
     if (!call)
         return call.failure();
     context.set_default_construction(c, *call);

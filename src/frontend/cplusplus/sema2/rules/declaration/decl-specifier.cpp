@@ -14,6 +14,7 @@
  *         inline
  */
 #include "type-transformation.h"
+#include "../basic/dependent-base-lookup.h"
 #include "declarations.h"
 #include "../initialization/initialization.h"
 #include "../conversion/standard-conversions.h"
@@ -21,6 +22,7 @@
 #include "../../context/expression-nodes.h"
 #include "../template/template-arguments.h"
 #include "../template/templates.h"
+#include "../../context/specializations.h"
 #include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
 #include "../class/access.h"
@@ -42,7 +44,7 @@ static bool complex_part(FundamentalType part)
 {
     Type type = Type::fundamental(part);
     if (part == FundamentalType::Bool || part == FundamentalType::Bfloat16 ||
-        part == FundamentalType::Int128 ||
+        part == FundamentalType::Fp16 || part == FundamentalType::Int128 ||
         part == FundamentalType::UnsignedInt128 || is_bit_int(part))
         return false;
     return type.is_integral() || type.is_floating_point();
@@ -177,6 +179,14 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
                         .place = place,
                         .nullability = Nullability(context),
                         .befriends = specifiers && specifiers->friend_};
+    if (specifiers) {
+        AttributeEffects leading;
+        if (Checked checked = type_making_attributes(
+                context, specifiers->attributes, leading);
+            !checked)
+            return checked.failure();
+        take_made_type(leading, seq);
+    }
     /* [class.friend]/3: a friend's elaborated-type-specifier names a class
        (friend before or after it) */
     for (SyntaxElement specifier : syntax::decl_specifiers(written))
@@ -197,6 +207,8 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
     }
     if (place.alias)
         *place.alias = seq.alias;
+    if (specifiers && seq.vector.columns && !specifiers->typedef_)
+        return matrix_of_no_typedef(context, seq.vector.at);
     auto type = specified_type(seq);
     if (!type)
         return type;
@@ -204,12 +216,18 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
         return qualified.failure();
 
     auto made = vector_type(context, seq.vector, *type);
+    if (made)
+        made = in_address_space(context, seq.space, *made);
     /* (a vector made of the type is another one) */
     if (made && !(*made == *type) && place.alias)
         *place.alias = {};
-    if (!made || !seq.atomic)
-        return made;
-    return atomic_qualified(seq.atomic, *made);
+    if (made && seq.atomic)
+        made = atomic_qualified(seq.atomic, *made);
+    if (made && seq.ptrauth)
+        for (SyntaxElement specifier : syntax::decl_specifiers(written))
+            if (specifier.is(SyntaxKind::ClangPtrauthQualifier))
+                ptrauth_qualifier(specifier, *made);
+    return made;
 }
 
 /* [dcl.spec]/1: one decl-specifier, or an attribute among them */
@@ -254,6 +272,11 @@ Checked DeclarationRules::decl_specifier(SyntaxElement specifier,
         seq.bit_int = specifier;
         return done;
     }
+    /* (of the type the others name: analysed after them) */
+    if (specifier.is(SyntaxKind::ClangPtrauthQualifier)) {
+        seq.ptrauth = specifier;
+        return done;
+    }
     if (SimpleTypeName::accepts(specifier.kind()))
         return type_name_specifier(specifier, seq);
     auto named = named_type_specifier(specifier, seq);
@@ -261,6 +284,17 @@ Checked DeclarationRules::decl_specifier(SyntaxElement specifier,
         return named.failure();
     seq.named = *named;
     return done;
+}
+
+/* the attributes of `effects` that make another type of the one the
+   specifiers name */
+void DeclarationRules::take_made_type(AttributeEffects &effects,
+                                      SpecifiersSoFar &seq)
+{
+    if (effects.vector.at)
+        seq.vector = effects.take_vector();
+    if (effects.space.at)
+        seq.space = effects.take_space();
 }
 
 /* [dcl.spec]/1: "The optional attribute-specifier-seq in a
@@ -273,14 +307,14 @@ Checked DeclarationRules::type_attributes(SyntaxElement specifier,
         return attributes(context, specifier, AttributeSubject::Type);
     AttributeEffects on_type;
     Optional<AttributeEffects &> effects;
-    if (has_vector_size(context, specifier))
+    if (makes_type(context, specifier))
         effects = on_type;
     if (Checked checked =
             attributes(context, specifier, AttributeSubject::Type, effects);
         !checked)
         return checked;
     if (effects)
-        seq.vector = on_type.take_vector();
+        take_made_type(on_type, seq);
     return no_effects(context, on_type);
 }
 
@@ -307,14 +341,14 @@ Checked DeclarationRules::gnu_attributes(SyntaxElement specifier,
         effects = seq.specifiers->effects;
     else if (seq.place.parameter)
         effects = seq.place.parameter;
-    else if (has_vector_size(context, specifier))
+    else if (makes_type(context, specifier))
         effects = on_type;
     if (Checked checked =
             attributes(context, specifier, AttributeSubject::Declared, effects);
         !checked)
         return checked;
-    if (effects && effects->vector.at)
-        seq.vector = effects->take_vector();
+    if (effects)
+        take_made_type(*effects, seq);
     if (effects && effects->thread)
         if (Checked checked =
                 thread_specifier(effects->take_thread(), seq.specifiers);
@@ -350,7 +384,7 @@ Checked DeclarationRules::type_name_specifier(SyntaxElement specifier,
                    !seq.specifiers->typedef_ && !seq.specifiers->friend_;
     Analysed<Type> found = Failed();
     if (specifier.is_token())
-        found = type_name(specifier, seq.alias, deduces);
+        found = type_name(specifier, seq.alias, deduces, true);
     else
         found = qualified_type_name(SimpleTypeName(specifier), seq.alias,
                                     deduces, seq.place.needs_typename);
@@ -600,6 +634,15 @@ Checked DeclarationRules::specifiers_combine(SyntaxRef written,
 Analysed<Type> DeclarationRules::specified_type(SpecifiersSoFar &seq)
 {
     Optional<DeclSpecifiers &> specifiers = seq.specifiers;
+    if (specifiers && specifiers->placeholder.is(StandardKeyword::Auto) &&
+        !seq.restrict_ && (seq.named || seq.keywords.type())) {
+        context.extension_warning(
+            context.location(specifiers->placeholder), "auto-storage-class",
+            "'auto' storage class specifier is not permitted in C++11, and "
+            "will not be supported in future releases");
+        specifiers->auto_storage = specifiers->placeholder;
+        specifiers->placeholder = {};
+    }
     bool placeholder = specifiers && specifiers->placeholder;
     /* [dcl.ref]/1: "Cv-qualified references are ill-formed except when
        the cv-qualifiers are introduced through the use of a typedef-name
@@ -661,9 +704,15 @@ Analysed<Type> DeclarationRules::specified_type(SpecifiersSoFar &seq)
         specifiers->only_qualifiers = true;
         return Type::fundamental(FundamentalType::Void);
     }
+    if (!type && seq.keywords.none())
+        context.unnamed_types.missing++;
+    if (!type && seq.keywords.none())
+        return context.ill_formed(seq.written, "dcl.type",
+                                  "a type specifier is required for all "
+                                  "declarations");
     if (!type)
-        return context.not_yet(seq.written, "dcl.spec.auto",
-                               "a declaration without a type-specifier");
+        return context.not_yet(seq.written, "dcl.type",
+                               "this combination of type-specifiers");
     Type fundamental = Type::fundamental(*type);
     if (!seq.keywords.is_complex())
         return fundamental.qualified(seq.cv);
@@ -811,6 +860,12 @@ Analysed<Type> DeclarationRules::type_id(SyntaxElement written,
     if (alias)
         *alias = named.alias;
     return named.type;
+}
+
+Analysed<Type> DeclarationRules::only_type_id(SyntaxElement written)
+{
+    Restore<bool> implied(context.typename_implied, true);
+    return type_id(written);
 }
 
 Checked DeclarationRules::named_type(SyntaxElement specifiers,
@@ -1093,6 +1148,21 @@ static Optional<Type> predeclared_type(Context &context,
     return context.builtin_va_list(context.location(identifier));
 }
 
+/* [lex.name]/3, [impl.clang]: a reserved name clang declares a type of before
+   the program, which is not analysed: the vectors of Arm's scalable extension
+   and the others of a target */
+static bool is_type_of_clang(Context &context, SyntaxElement identifier)
+{
+    size_t length = 0;
+    const char *spelled = context.spelling(context.name(identifier), &length);
+    std::string_view name(spelled, length);
+    static constexpr auto begin = std::to_array<std::string_view>(
+        {"__SV", "__clang_sv", "__clang_arm_", "__rvv_", "__builtin_",
+         "__NSConstantString", "__mfp8", "__va_list_tag"});
+    return std::ranges::any_of(
+        begin, [&](std::string_view start) { return name.starts_with(start); });
+}
+
 /* [dcl.type.simple]/2: "A type-specifier of the form typename_opt
    nested-name-specifier_opt template-name is a placeholder for a deduced
    class type" */
@@ -1140,7 +1210,7 @@ Checked DeclarationRules::no_deduced_class(SyntaxElement at, Type specified,
    class-name, found by unqualified name lookup ([basic.lookup.unqual]/1) */
 Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier,
                                            Optional<AliasAlignment &> alias,
-                                           bool deduces)
+                                           bool deduces, bool required)
 {
     auto looked_up =
         NameLookup(context).unqualified(context.name(identifier), identifier);
@@ -1150,17 +1220,27 @@ Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier,
     if (!found)
         if (auto predeclared = predeclared_type(context, identifier))
             return *predeclared;
-    /* [lex.name]/3: a reserved name no declaration has is the
-       implementation's (clang's __builtin_va_list, __float128's kin) */
-    if (!found && context.is_reserved(context.name(identifier)))
+    if (!found && is_type_of_clang(context, identifier))
         return context.not_yet(identifier, "lex.name",
                                "a builtin type of the implementation");
     if (!found)
         if (auto predeclared = predeclared_type(context, identifier))
             return *predeclared;
-    if (!found)
+    /* [impl.clang]: with -fms-compatibility, a dependent base's */
+    if (!found) {
+        DependentBaseLookup bases(context);
+        auto member = bases.known_type(identifier);
+        if (!member && required)
+            member = bases.assumed_member(identifier);
+        if (member)
+            return *member;
+    }
+    if (!found) {
+        if (!context.is_trapping())
+            context.unnamed_types.unknown++;
         return context.ill_formed(identifier, "basic.lookup.unqual",
                                   "a type-name that names nothing declared");
+    }
     if (Checked checked =
             AccessRules(context).accessible_found(identifier, *looked_up);
         !checked)
@@ -1169,6 +1249,14 @@ Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier,
             AccessRules(context).injected_unambiguous(identifier, *looked_up);
         !one)
         return one.failure();
+    /* [class.pre]/2: the injected-class-name is the class's once its `{` is
+       seen: before it, in the base-clause, the name is the template's */
+    if (auto c = found->as_class(); c && !looked_up->is_injected() &&
+                                    context.instantiation_depth == 0 &&
+                                    found->scope().is_template_parameters() &&
+                                    !c->members().encloses(context.scope()))
+        if (auto of = Specializations(context).template_of(*c))
+            return template_as_type(identifier, *of, deduces);
     if (found->as_class())
         if (Checked usable =
                 available(context, context.location(identifier), *found);
@@ -1204,9 +1292,8 @@ Analysed<Type> DeclarationRules::found_type(SyntaxElement identifier,
     }
     /* [namespace.udecl]/20: "the name introduced by the using-declaration is
        treated as a typedef-name" */
-    if (auto using_ = found.as_base_using(); using_ && using_->typename_)
-        return context.dependent_name_type(using_->qualifier,
-                                           context.name(identifier));
+    if (auto introduced = introduced_typename(context, found))
+        return *introduced;
     if (auto of = found.as_template())
         return template_as_type(identifier, *of, deduces);
     /* [temp.param]/3: a type-parameter's identifier is a typedef-name of
@@ -1621,6 +1708,11 @@ bool SimpleTypeKeywords::add(ExtensionKeyword keyword)
         return true;
     case ExtensionKeyword::Bfloat16:
         alone = FundamentalType::Bfloat16;
+        alone_count++;
+        return true;
+    /* [ext:clang_float16] */
+    case ExtensionKeyword::Fp16:
+        alone = FundamentalType::Fp16;
         alone_count++;
         return true;
     /* [ext:gnu_float128] */

@@ -1,0 +1,65 @@
+sema2-type-trait-operands.cpp:6:11: warning: variable length arrays in C++ are a Clang extension [-Wvla-cxx-extension]
+    4 | void variable(int n)
+      |                   - declared here
+    5 | {
+    6 |     int a[n];
+      |           ^ function parameter 'n' with unknown value cannot be used in a constant expression
+sema2-type-trait-operands.cpp:6:11: note: function parameter 'n' with unknown value cannot be used in a constant expression
+sema2-type-trait-operands.cpp:4:19: note: declared here
+sema2-type-trait-operands.cpp:7:30: error: variable length arrays are not supported in '__is_bounded_array' [ext:clang_vla]
+    7 |     (void)__is_bounded_array(decltype(a));
+      |                              ^
+sema2-type-trait-operands.cpp:8:36: warning: variable length arrays in C++ are a Clang extension [-Wvla-cxx-extension]
+    4 | void variable(int n)
+      |                   - declared here
+  ...
+    8 |     (void)__is_unbounded_array(int[n]);
+      |                                    ^ function parameter 'n' with unknown value cannot be used in a constant expression
+sema2-type-trait-operands.cpp:8:36: note: function parameter 'n' with unknown value cannot be used in a constant expression
+sema2-type-trait-operands.cpp:4:19: note: declared here
+sema2-type-trait-operands.cpp:8:32: error: variable length arrays are not supported in '__is_unbounded_array' [ext:clang_vla]
+    8 |     (void)__is_unbounded_array(int[n]);
+      |                                ^
+sema2-type-trait-operands.cpp:9:46: warning: variable length arrays in C++ are a Clang extension [-Wvla-cxx-extension]
+    4 | void variable(int n)
+      |                   - declared here
+  ...
+    9 |     (void)__is_layout_compatible(int[2], int[n]);
+      |                                              ^ function parameter 'n' with unknown value cannot be used in a constant expression
+sema2-type-trait-operands.cpp:9:46: note: function parameter 'n' with unknown value cannot be used in a constant expression
+sema2-type-trait-operands.cpp:4:19: note: declared here
+sema2-type-trait-operands.cpp:9:42: error: variable length arrays are not supported in '__is_layout_compatible' [ext:clang_vla]
+    9 |     (void)__is_layout_compatible(int[2], int[n]);
+      |                                          ^
+sema2-type-trait-operands.cpp:11:10: error: incomplete type 'Later[2]' where a complete type is required [ext:clang_type_traits]
+   11 | bool a = __is_layout_compatible(Later[2], int);
+      |          ^
+sema2-type-trait-operands.cpp:3:8: note: forward declaration of 'Later'
+    3 | struct Later;
+      |        ^
+sema2-type-trait-operands.cpp:12:10: error: incomplete type 'Later[2]' used in type trait expression [ext:clang_type_traits]
+   12 | bool b = __is_constructible(Later[2]);
+      |          ^
+sema2-type-trait-operands.cpp:3:8: note: forward declaration of 'Later'
+    3 | struct Later;
+      |        ^
+sema2-type-trait-operands.cpp:16:14: error: incomplete type 'Later' used in type trait expression [ext:clang_type_traits]
+   16 | concept Of = __is_base_of(B, D);
+      |              ^
+   17 | struct Base;
+   18 | bool c = Of<Base, Later>;
+      |          - while checking the satisfaction of concept 'Of' requested here
+sema2-type-trait-operands.cpp:3:8: note: forward declaration of 'Later'
+    3 | struct Later;
+      |        ^
+sema2-type-trait-operands.cpp:18:10: note: while checking the satisfaction of concept 'Of' requested here
+sema2-type-trait-operands.cpp:21:11: error: 'make_signed' is only compatible with non-bool integers and enum types, but was given 'Truth' whose underlying type is 'bool' [meta.trans.sign]
+   21 | using D = __make_signed(Truth);
+      |           ^
+sema2-type-trait-operands.cpp:22:11: error: 'make_unsigned' is only compatible with non-_BitInt(1) integers and enum types, but was given 'unsigned _BitInt(1)' [meta.trans.sign]
+   22 | using E = __make_unsigned(unsigned _BitInt(1));
+      |           ^
+sema2-type-trait-operands.cpp:23:11: error: 'make_signed' is only compatible with non-bool integers and enum types, but was given 'const bool' [meta.trans.sign]
+   23 | using F = __make_signed(const bool);
+      |           ^
+3 warnings and 9 errors generated.

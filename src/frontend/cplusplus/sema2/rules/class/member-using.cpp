@@ -73,9 +73,11 @@ static Checked is_direct_base(Context &context, Location at, Class of,
 Checked UsingRules::member_using_declaration(UsingDeclaration written,
                                              MemberAccessGiven access)
 {
+    AttributeEffects leading;
+    leading.of_using_declarator = true;
     if (Checked checked =
             attributes(context, syntax::using_leading_attributes(written),
-                       AttributeSubject::Declared);
+                       AttributeSubject::Declared, leading);
         !checked)
         return checked;
     using_attribute_extension(context,
@@ -83,24 +85,23 @@ Checked UsingRules::member_using_declaration(UsingDeclaration written,
     ScratchFrame<syntax::ListedUsing> declarators(context.scratch);
     syntax::using_declarators(written, &declarators);
     Checked result = done;
-    for (syntax::ListedUsing d : declarators)
-        for (uint32_t i = 0; i < d.attribute_count; i++) {
-            using_attribute_extension(context, d.attributes[i]);
-            if (Checked read = attributes(context, d.attributes[i],
-                                          AttributeSubject::Declared);
-                !read)
-                return read;
+    for (syntax::ListedUsing d : declarators) {
+        auto if_exists = using_if_exists(d, leading);
+        if (!if_exists) {
+            result = if_exists.failure();
+            continue;
         }
-    for (syntax::ListedUsing d : declarators)
         if (Checked declared =
-                member_using_declarator(d.written, access, d.pack);
+                member_using_declarator(d.written, access, d.pack, *if_exists);
             !declared)
             result = declared;
+    }
     return result;
 }
 
 Checked UsingRules::member_using_declarator(UsingDeclarator written,
-                                            MemberAccessGiven access, bool pack)
+                                            MemberAccessGiven access, bool pack,
+                                            bool if_exists)
 {
     SyntaxElement id = written.identifier();
     if (!id)
@@ -207,9 +208,15 @@ Checked UsingRules::member_using_declarator(UsingDeclarator written,
                                       "redeclaration of using declaration");
     BaseUsing kept{.qualifier = Type::of_class(of),
                    .typename_ = typename_,
-                   .constructors = constructors};
-    if (named->dependent) {
+                   .constructors = constructors,
+                   .if_exists = if_exists};
+    if (named->dependent)
         kept.constructors = inherits_constructors(context, nested, name, base);
+    if (kept.constructors && if_exists)
+        return context.ill_formed(at, "namespace.udecl",
+                                  "'using_if_exists' attribute cannot be "
+                                  "applied to an inheriting constructor");
+    if (named->dependent) {
         kept.qualifier = *named->dependent;
         if (conversion)
             kept.qualifier =
@@ -257,8 +264,8 @@ Checked UsingRules::member_using_declarator(UsingDeclarator written,
                                       "redeclaration of using declaration");
     /* (of a dependent type, introduced at instantiation alone) */
     if (!conversion || !converts_to->is_dependent())
-        if (Checked introduced = introduce_members(at, *base, name, typename_,
-                                                   access, converts_to);
+        if (Checked introduced = introduce_members(
+                at, *base, name, typename_, access, converts_to, if_exists);
             !introduced)
             return introduced;
     /* (an enumerator's is made again from its own record) */
@@ -270,7 +277,7 @@ Checked UsingRules::member_using_declarator(UsingDeclarator written,
 
 bool UsingRules::names_enumerator(Class base, Name name, Location at)
 {
-    auto found = MemberLookupRules(context).lookup(base, name, at);
+    auto found = MemberLookupRules(context).introduced(base, name, at);
     if (!found)
         return false;
     auto first = found->found.first();
@@ -368,7 +375,7 @@ Checked UsingRules::instantiated_using(Class made, Declaration member,
         return checked;
     if (!using_.constructors)
         return introduce_members(at, base, member.name(), using_.typename_,
-                                 access, converts_to);
+                                 access, converts_to, using_.if_exists);
     if (Checked checked = is_direct_base(context, at, made, base); !checked)
         return checked;
     using_.qualifier = Type::of_class(base);
@@ -381,7 +388,7 @@ Checked UsingRules::instantiated_using(Class made, Declaration member,
 
 Checked UsingRules::introduce_members(Location at, Class base, Name name,
                                       bool typename_, MemberAccessGiven access,
-                                      Optional<Type> conversion)
+                                      Optional<Type> conversion, bool if_exists)
 {
     LookupResult found;
     Optional<Declaration> hidden_type;
@@ -392,7 +399,7 @@ Checked UsingRules::introduce_members(Location at, Class base, Name name,
             return one.failure();
         found = *one;
     } else {
-        auto looked_up = MemberLookupRules(context).lookup(base, name, at);
+        auto looked_up = MemberLookupRules(context).introduced(base, name, at);
         if (!looked_up)
             return looked_up.failure();
         found = looked_up->found;
@@ -400,6 +407,15 @@ Checked UsingRules::introduce_members(Location at, Class base, Name name,
            its name hides is introduced with it */
         if (looked_up->in && !found.is_injected())
             hidden_type = looked_up->in->members().class_or_enumeration(name);
+    }
+    if (found.empty() && if_exists) {
+        auto unresolved = unresolved_introduced(at, name);
+        if (!unresolved)
+            return unresolved.failure();
+        if (*unresolved)
+            context.member_accessed(**unresolved, access.access,
+                                    access.written);
+        return done;
     }
     if (found.empty())
         return context.ill_formed(at, "namespace.udecl",
@@ -409,7 +425,8 @@ Checked UsingRules::introduce_members(Location at, Class base, Name name,
         if (auto dependent = target.as_base_using()) {
             /* (a base in the template that introduces it itself) */
             BaseUsing kept{.qualifier = Type::of_class(base),
-                           .typename_ = dependent->typename_};
+                           .typename_ = dependent->typename_,
+                           .if_exists = dependent->if_exists};
             context.member_accessed(context.declare_base_using(at, name, kept),
                                     access.access, access.written);
             return done;

@@ -1,0 +1,67 @@
+sema2-microsoft-dependent-base-lookup.cpp:15:5: warning: use of member 'Known' found via unqualified lookup into dependent bases of class templates is a Microsoft extension [-Wmicrosoft-template]
+   15 |     Known member;
+      |     ^
+sema2-microsoft-dependent-base-lookup.cpp:16:14: warning: use of undeclared identifier 'variable'; unqualified lookup into dependent bases of class template 'Derived' is a Microsoft extension [-Wmicrosoft-template]
+   16 |     T copy = variable;
+      |              ^
+sema2-microsoft-dependent-base-lookup.cpp:37:20: error: use of undeclared identifier 'variable' [basic.lookup.unqual]
+   37 |             return variable; /* Inner has no dependent base */
+      |                    ^
+sema2-microsoft-dependent-base-lookup.cpp:29:9: warning: use of undeclared identifier 'absent'; unqualified lookup into dependent bases of class template 'Derived' is a Microsoft extension [-Wmicrosoft-template]
+   29 |         absent = 1;
+      |         ^
+sema2-microsoft-dependent-base-lookup.cpp:30:9: warning: use of undeclared identifier 'Absent'; unqualified lookup into dependent bases of class template 'Derived' is a Microsoft extension [-Wmicrosoft-template]
+   30 |         Absent::call();
+      |         ^
+sema2-microsoft-dependent-base-lookup.cpp:31:9: warning: use of undeclared identifier 'Absent'; unqualified lookup into dependent bases of class template 'Derived' is a Microsoft extension [-Wmicrosoft-template]
+   31 |         Absent *pointer = new Absent;
+      |         ^
+sema2-microsoft-dependent-base-lookup.cpp:31:31: warning: use of undeclared identifier 'Absent'; unqualified lookup into dependent bases of class template 'Derived' is a Microsoft extension [-Wmicrosoft-template]
+   31 |         Absent *pointer = new Absent;
+      |                               ^
+sema2-microsoft-dependent-base-lookup.cpp:42:5: error: a type-name that names nothing declared [basic.lookup.unqual]
+   42 |     Unknown unknown; /* outside a function only a known type is found */
+      |     ^
+sema2-microsoft-dependent-base-lookup.cpp:19:9: warning: use of member 'taken' found via unqualified lookup into dependent bases of class templates is a Microsoft extension [-Wmicrosoft-template]
+   19 |         taken(a);
+      |         ^
+sema2-microsoft-dependent-base-lookup.cpp:9:10: note: must qualify identifier to find this declaration in dependent base class
+    9 |     void taken(T);
+      |          ^
+sema2-microsoft-dependent-base-lookup.cpp:20:9: warning: use of member 'taken' found via unqualified lookup into dependent bases of class templates is a Microsoft extension [-Wmicrosoft-template]
+   20 |         taken(1);
+      |         ^
+sema2-microsoft-dependent-base-lookup.cpp:9:10: note: must qualify identifier to find this declaration in dependent base class
+    9 |     void taken(T);
+      |          ^
+sema2-microsoft-dependent-base-lookup.cpp:24:9: warning: use of member 'of_class' found via unqualified lookup into dependent bases of class templates is a Microsoft extension [-Wmicrosoft-template]
+   24 |         of_class();
+      |         ^
+sema2-microsoft-dependent-base-lookup.cpp:11:17: note: must qualify identifier to find this declaration in dependent base class
+   11 |     static void of_class();
+      |                 ^
+sema2-microsoft-dependent-base-lookup.cpp:25:9: warning: use of member 'of_object' found via unqualified lookup into dependent bases of class templates is a Microsoft extension [-Wmicrosoft-template]
+   25 |         of_object();
+      |         ^
+sema2-microsoft-dependent-base-lookup.cpp:10:10: note: must qualify identifier to find this declaration in dependent base class
+   10 |     void of_object();
+      |          ^
+sema2-microsoft-dependent-base-lookup.cpp:25:9: error: call to non-static member function without an object argument [class.mfct.non-static]
+   25 |         of_object();
+      |         ^
+sema2-microsoft-dependent-base-lookup.cpp:44:10: note: in instantiation of member function 'Derived::no_object' requested here
+   44 | template struct Derived<int>;
+      |          ^
+sema2-microsoft-dependent-base-lookup.cpp:29:9: error: no member named 'absent' in 'Derived<int>' [expr.ref]
+   29 |         absent = 1;
+      |         ^
+sema2-microsoft-dependent-base-lookup.cpp:30:17: error: a type invalid with the template's arguments [temp.inst]
+   30 |         Absent::call();
+      |                 ^
+sema2-microsoft-dependent-base-lookup.cpp:31:17: error: a type invalid with the template's arguments [temp.inst]
+   31 |         Absent *pointer = new Absent;
+      |                 ^
+sema2-microsoft-dependent-base-lookup.cpp:44:10: note: in instantiation of member function 'Derived::missing' requested here
+   44 | template struct Derived<int>;
+      |          ^
+10 warnings and 6 errors generated.

@@ -1,0 +1,86 @@
+sema2-template-names-ill-formed.cpp:6:36: error: use of class template 'B' requires template arguments [dcl.type.class.deduct]
+    6 | template <typename T> struct B : A<B> { };
+      |                                    ^
+sema2-template-names-ill-formed.cpp:23:12: error: 'explicit' is invalid in friend declarations [class.friend]
+   23 |     friend explicit A<int>::A();
+      |            ^
+sema2-template-names-ill-formed.cpp:29:11: error: a type-name that names nothing declared [basic.lookup.unqual]
+   29 | template <Unknown *P, int I> struct Unknowing { Missing *x; int y; };
+      |           ^
+sema2-template-names-ill-formed.cpp:29:49: error: a type-name that names nothing declared [basic.lookup.unqual]
+   29 | template <Unknown *P, int I> struct Unknowing { Missing *x; int y; };
+      |                                                 ^
+sema2-template-names-ill-formed.cpp:32:11: error: a type-name that names nothing declared [basic.lookup.unqual]
+   32 | constexpr Absent absent = 0;
+      |           ^
+sema2-template-names-ill-formed.cpp:34:11: error: no viable constructor or deduction guide for deduction of template arguments of 'Defaulted' [over.match.viable]
+   34 | Defaulted deduced{5};
+      |           ^
+sema2-template-names-ill-formed.cpp:39:10: error: declaration of 'U' shadows template parameter [temp.local]
+   38 | template <typename U> struct Members {
+      |                    - template parameter is declared here
+   39 |     int *U;
+      |          ^
+sema2-template-names-ill-formed.cpp:38:20: note: template parameter is declared here
+sema2-template-names-ill-formed.cpp:40:39: error: a member declared twice [class.mem]
+   40 |     struct Nested { static int U; int U : 3; };
+      |                                       ^
+sema2-template-names-ill-formed.cpp:43:44: error: declaration of 'U' shadows template parameter [temp.local]
+   43 | template <typename U> struct Types { using U = int; enum { U }; };
+      |                    -                       ^
+      |                    |
+      |                    template parameter is declared here
+sema2-template-names-ill-formed.cpp:43:20: note: template parameter is declared here
+sema2-template-names-ill-formed.cpp:43:60: error: redefinition of 'U' as different kind of symbol [basic.scope.declarative]
+   43 | template <typename U> struct Types { using U = int; enum { U }; };
+      |                                                            ^
+sema2-template-names-ill-formed.cpp:44:50: error: declaration of 'U' shadows template parameter [temp.local]
+   44 | template <typename U> struct Enumerations { enum U { e }; };
+      |                    -                             ^
+      |                    |
+      |                    template parameter is declared here
+sema2-template-names-ill-formed.cpp:44:20: note: template parameter is declared here
+sema2-template-names-ill-formed.cpp:45:71: error: declaration of 'U' shadows template parameter [temp.local]
+   45 | template <typename U> struct Templates { template <typename V> struct U; };
+      |                    -                                                  ^
+      |                    |
+      |                    template parameter is declared here
+sema2-template-names-ill-formed.cpp:45:20: note: template parameter is declared here
+sema2-template-names-ill-formed.cpp:46:47: error: declaration of 'U' shadows template parameter [temp.local]
+   46 | template <typename U> void block(void (*)(int U))
+      |                    -                          ^
+      |                    |
+      |                    template parameter is declared here
+sema2-template-names-ill-formed.cpp:46:20: note: template parameter is declared here
+sema2-template-names-ill-formed.cpp:48:9: error: declaration of 'U' shadows template parameter [temp.local]
+   46 | template <typename U> void block(void (*)(int U))
+      |                    - template parameter is declared here
+   47 | {
+   48 |     int U;
+      |         ^
+sema2-template-names-ill-formed.cpp:46:20: note: template parameter is declared here
+sema2-template-names-ill-formed.cpp:52:65: error: declaration of 'U' shadows template parameter [temp.local]
+   52 | template <typename U> void bound() { int two[2] = {1, 2}; auto [U, x] = two; }
+      |                    -                                            ^
+      |                    |
+      |                    template parameter is declared here
+sema2-template-names-ill-formed.cpp:52:20: note: template parameter is declared here
+sema2-template-names-ill-formed.cpp:53:70: error: declaration of 'U' shadows template parameter [temp.local]
+   53 | template <template <class> class U> void of_template() { typedef int U; }
+      |                                  -                                   ^
+      |                                  |
+      |                                  template parameter is declared here
+sema2-template-names-ill-formed.cpp:53:34: note: template parameter is declared here
+sema2-template-names-ill-formed.cpp:55:62: error: declaration of 'U' shadows template parameter [temp.local]
+   55 | template <typename U> void Outside::f() { struct Local { int U; }; }
+      |                    -                                         ^
+      |                    |
+      |                    template parameter is declared here
+sema2-template-names-ill-formed.cpp:55:20: note: template parameter is declared here
+sema2-template-names-ill-formed.cpp:56:55: error: declaration of 'U' shadows template parameter [temp.local]
+   56 | template <typename U> concept Requires = requires(int U) { 1; };
+      |                    -                                  ^
+      |                    |
+      |                    template parameter is declared here
+sema2-template-names-ill-formed.cpp:56:20: note: template parameter is declared here
+18 errors generated.

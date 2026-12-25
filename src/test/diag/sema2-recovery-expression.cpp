@@ -3,7 +3,7 @@
    operands, arguments and initializer-clauses that do not depend on a
    failed one are analysed too */
 
-#define REFUSED ({ typedef float M __attribute__((matrix_type(2, 2))); 1; })
+#define REFUSED ({ typedef float M __attribute__((objc_gc(2, 2))); 1; })
 
 int f(int, int, int);
 
@@ -47,7 +47,7 @@ void lists()
 /* the operand of a cast to a type a refused declaration would have named */
 void casts()
 {
-    typedef float A __attribute__((matrix_type(2, 2)));
+    typedef float A __attribute__((objc_gc(2, 2)));
     (A)REFUSED;
     static_cast<A>(REFUSED);
     A{REFUSED};
@@ -103,7 +103,7 @@ void rules(S *s, int S::*m)
         REFUSED;
         REFUSED;
     };
-    typedef float A __attribute__((matrix_type(2, 2)));
+    typedef float A __attribute__((objc_gc(2, 2)));
     __builtin_va_arg(REFUSED, A);
     __builtin_bit_cast(A, REFUSED);
 }
