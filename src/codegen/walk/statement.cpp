@@ -667,49 +667,6 @@ static void walk_declaration_emit_t(CodegenContext *e, const cc::Node *x)
         }
     }
     e->walk_state->constant_p_generations[s] = 0;
-    if (x->b && !(y->flags & cc::AstSymbolFlagAddressTaken) &&
-        !(e->unit->symbol_flags[s] &
-          (CodegenSymbolWritten | CodegenSymbolConstantWritten)) &&
-        codegen_type_is_vector(c, y->ty)) {
-        uint32_t vec_init = x->b;
-        while (vec_init && (N(vec_init)->op == cc::AstNodeCast ||
-                            N(vec_init)->op == cc::AstNodeCompoundLiteral))
-            vec_init = N(vec_init)->a;
-        if (vec_init && N(vec_init)->op == cc::AstNodeInitializer &&
-            N(vec_init)->c > 0) {
-            const cc::Node *in = N(vec_init);
-            const uint32_t *items = &c->lists[in->b];
-            uint64_t covered = 0;
-            bool ok = true;
-            if (in->aux == 1) {
-                for (uint32_t ti = 0; ti < in->c; ti++) {
-                    uint32_t lo = items[ti * 3], hi = items[ti * 3 + 1],
-                             val = items[ti * 3 + 2];
-                    cc::Value v;
-                    if (!cc::eval(c, val, &v) || v.kind != cc::CcValueInteger ||
-                        v.i != -1) {
-                        ok = false;
-                        break;
-                    }
-                    covered += static_cast<uint64_t>(hi - lo + 1);
-                }
-            } else {
-                for (uint32_t ti = 0; ti < in->c; ti++) {
-                    cc::Value v;
-                    if (!cc::eval(c, items[ti], &v) ||
-                        v.kind != cc::CcValueInteger || v.i != -1) {
-                        ok = false;
-                        break;
-                    }
-                    covered++;
-                }
-            }
-            uint64_t elem_size = codegen_type_size(c, T(c, y->ty)->base);
-            if (ok && elem_size &&
-                covered * elem_size >= codegen_type_size(c, y->ty))
-                e->walk_state->last_all_ones_vector_sym = s;
-        }
-    }
     if (e->unit->options->opt && x->b &&
         !(e->unit->symbol_flags[s] &
           (CodegenSymbolWritten | CodegenSymbolConstantWritten |
@@ -2637,12 +2594,12 @@ static void walk_function_emit_t(CodegenContext *e, uint32_t s)
     e->is_reachable = true;
     e->has_calls = false;
     e->current_location = y->loc;
-    Target::op_begin(e, s);
     if (VSETJMP(e->bail_jump)) {
         if (pa != pabuf.data())
             free(pa);
         return; /* efatal: the function is not emitted, the error counted */
     }
+    Target::op_begin(e, s);
     if (!pa)
         codegen_fatal_report(e, y->loc, "out of memory");
     if (e->unit->options->sprot) {

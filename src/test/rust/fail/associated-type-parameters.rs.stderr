@@ -1,0 +1,3 @@
+associated-type-parameters.rs:2:13: error: an associated type with type parameters is not supported yet
+    2 |     type Of<T>;
+      |             ^

@@ -314,9 +314,12 @@ inline bool file_write_chunks(int fd, const FileChunk *chunks, int n)
                       .iov_len = chunks[static_cast<size_t>(i) + j].length};
         auto w = writev(fd, vec.data(), m);
 
+        if (w < 0 && errno == EINTR)
+            continue;
         if (w < 0)
             return false;
-        /* partial writes: finish the rest one by one */
+        /* partial writes: finish the rest one by one, each of them in as
+           many writes as it takes */
         auto done = static_cast<size_t>(w);
 
         for (int j = 0; j < m; j++) {
@@ -326,10 +329,20 @@ inline bool file_write_chunks(int fd, const FileChunk *chunks, int n)
                 done -= l;
                 continue;
             }
-            if (file_write_bytes(
+            while (done < l) {
+                intptr_t more = file_write_bytes(
                     fd, static_cast<const char *>(chunks[i + j].data) + done,
-                    l - done) < 0)
-                return false;
+                    l - done);
+
+                if (more < 0 && errno == EINTR)
+                    continue;
+                if (more <= 0) {
+                    if (more == 0)
+                        errno = EIO;
+                    return false;
+                }
+                done += static_cast<size_t>(more);
+            }
             done = 0;
         }
         i += m;

@@ -236,6 +236,7 @@ static bool x64_vir_high_vectors_fit(vir::Function *f)
         case vir::Op::Vhalf:
         case vir::Op::Vbitsel:
         case vir::Op::X86Gather:
+        case vir::Op::X86GatherMask:
         case vir::Op::X86:
         case vir::Op::Param:
         case vir::Op::Call:
@@ -724,14 +725,6 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
     x64_vir_context.spill = context->lowering_spills.data();
     context->lowering_labels.resize_for_overwrite(f->block_count + 1);
     x64_vir_context.label = context->lowering_labels.data();
-    e->vir_try = true;
-    e->vir_failure_reason = nullptr;
-    if (VSETJMP(e->bail_jump)) {
-        *why = e->vir_failure_reason ? e->vir_failure_reason
-                                     : VIRBUILD_FAILURE(x64_lowering_failed);
-        e->vir_try = false;
-        return false;
-    }
     e->is_reachable = true;
     x64_begin(e, sym);
     e->x64_context->stack_pointer_frame = spframe;
@@ -912,7 +905,6 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
             x->records[--x->record_count];
     }
     x64_finish(e, sym, x64_vir_result_registers(f));
-    e->vir_try = false;
     *why = nullptr;
     return true;
 }

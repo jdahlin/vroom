@@ -1,0 +1,7 @@
+cxx-template-argument-list-closed-by-assignment-token.cpp:9:18: error: expected '(' or a braced-init-list after the simple-type-specifier ([expr.type.conv])
+    9 |     return vm<int>>=5;
+      |                  ^
+cxx-template-argument-list-closed-by-assignment-token.cpp:11:24: error: expected '(' or a braced-init-list after the simple-type-specifier ([expr.type.conv])
+   11 | template <class = L<int>>=3> struct Q;
+      |                        ^
+2 errors generated.

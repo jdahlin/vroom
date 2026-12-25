@@ -427,7 +427,7 @@ class FunctionBuilder
     void stencil(uint32_t record, Value block);
     /* ... of asm goto (8.6), which ends the block: targets[0] the
        fallthrough, then a label per label of the template, each reached from
-       here alone */
+       here alone (place_alone) */
     void inline_assembly_goto(uint32_t statement, const uint32_t *words,
                               uint32_t count, const Label *targets,
                               uint32_t target_count);
@@ -451,8 +451,10 @@ class FunctionBuilder
     Words shift_words(bool left, bool is_signed, Words x, Value count);
     /* ... of three operands (vir::Op::X86Dot), flag naming which */
     Value x86_dot(vir::Type t, uint32_t flag, Value a, Value b, Value c);
-    /* a lane loaded from base plus each lane of indices (vir::Op::X86Gather) */
-    Value x86_gather(vir::Type t, Value indices, Value base, uint32_t code);
+    /* a lane loaded from base plus each lane of indices (vir::Op::X86Gather); with a mask, the
+       lanes it leaves out are source's */
+    Value x86_gather(vir::Type t, uint32_t flags, Value indices, Value base,
+                     Value source = {}, Value mask = {});
     /* v is a constant of the function (an address of a slot or symbol, a
        number): a landing pad may read it where it stands */
     bool is_constant(Value v) const;
@@ -507,6 +509,8 @@ class FunctionBuilder
     /* control: a label placed falls through from the open block */
     Label label();
     void place(Label l);
+    /* ... whose block no label placed next shares: it has one predecessor */
+    void place_alone(Label l);
     void branch(Label to);
     void branch_if(Value condition, Label if_true, Label if_false);
     /* a VIR switch on selector (an i32 or i64) by the arms, which are

@@ -226,6 +226,12 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("simplify", 8)}, /* vir/pass/simplify.cpp */
+    /* a number behind `n == 5` is 5: behind the simplifier, which folded the 5, and in front of
+       unroll-branches-again, whose loops then have a known count (vir/pass/tested-values.cpp) */
+    {.name = "tested-values",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("tested-values", 13)},
     /* a loop with branches whose counter the simplifier cleaned (a char, extended each round)
        is unrolled now (vir/pass/unroll-branches.cpp), and what it folds goes */
     {.name = "unroll-branches-again",
@@ -423,6 +429,23 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
      .vir = vir::pass_find("thread-branches", 15)},
+    /* behind a threaded branch a path knows whether a slot's value is there: a store to the slot
+       that no path reads goes (vir/pass/unread-stores.cpp), and with one width left the slot is
+       a value (an empty std::optional's byte) */
+    {.name = "unread-stores",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
+     .vir = vir::pass_find("unread-stores", 13)},
+    {.name = "slot-halves-unread",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged |
+              VirbuildPassFlagWithPrevious,
+     .vir = vir::pass_find("slot-halves", 11)},
+    {.name = "promote-unread",
+     .run = virbuild_pass_slots_drop_unused,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged |
+              VirbuildPassFlagWithPrevious,
+     .vir = vir::pass_find("promote", 7)},
     /* a merged or threaded condition can leave constants for the simplifier (xor $1 of a
        known flag, a branch on a constant) */
     {.name = "simplify-merged",
@@ -511,6 +534,25 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("vector-scalars", 14)},
+    /* a float compare and the select of its operands: one minss or maxss (x86-64); behind the
+       vectorizer and if-conversion, which know the select, and in front of float-pairs, as an x
+       and a y are often the smaller and the larger of some */
+    {.name = "float-extremes",
+     .run = nullptr,
+     .flags = VirbuildPassFlagTargetX64,
+     .vir = vir::pass_find("float-extremes", 14)},
+    /* two floats that a loop carries and computes alike are two lanes (vir/pass/loop-pairs.cpp);
+       float-pairs then loads and stores them as one around it */
+    {.name = "loop-pairs",
+     .run = nullptr,
+     .flags = VirbuildPassFlagTargetX64,
+     .vir = vir::pass_find("loop-pairs", 10)},
+    /* two floats computed alike and stored side by side are two lanes (vir/pass/float-pairs.cpp);
+       pair-stores then stores two such pairs at once */
+    {.name = "float-pairs",
+     .run = nullptr,
+     .flags = VirbuildPassFlagTargetX64,
+     .vir = vir::pass_find("float-pairs", 11)},
     /* constants, or one value, stored side by side are stored at once (vir/pass/merge-stores.cpp) */
     {.name = "merge-stores",
      .run = nullptr,
@@ -686,6 +728,12 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = vir::pass_find("loop-carried-loads", 18),
      .option = &cc::Optimizations::
                    hoist_loop_loads}, /* vir/pass/loop-carried-loads.cpp */
+    /* a counter that is left for its loop's test alone: behind the passes that unroll loops and make
+       pointers of indices */
+    {.name = "count-down",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("count-down", 10)}, /* vir/pass/count-down.cpp */
     /* -O1, x86-64, again (-O0 runs no simplifier): what the simplifier shared (a scaled index two accesses read)
        is computed at each access, so each folds into its addressing mode */
     {.name = "address-sink-late",
@@ -704,13 +752,27 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = vir::pass_find("increment-sink", 14),
      .option =
          &cc::Optimizations::sink_increments}, /* vir/pass/increment-sink.cpp */
-    /* a float compare and the select of its operands: one minss or maxss (x86-64); behind the
-       vectorizer and if-conversion, which know the select */
-    {.name = "float-extremes",
+    /* (the levels without float-pairs) */
+    {.name = "float-extremes-below",
      .run = nullptr,
-     .flags = VirbuildPassFlagEveryLevel | VirbuildPassFlagTargetX64,
+     .flags = VirbuildPassFlagEveryLevel | VirbuildPassFlagBelowO2 |
+              VirbuildPassFlagTargetX64,
      .vir = vir::pass_find("float-extremes",
                            14)}, /* vir/pass/float-extremes.cpp */
+    /* two chained compares of the smaller and larger of floats that are side by side in memory: one
+       of two lanes (vir/pass/pair-compares.cpp); behind float-extremes, in front of load-sink,
+       which takes the scalar loads into their readers */
+    {.name = "pair-compares",
+     .run = nullptr,
+     .flags = VirbuildPassFlagTargetX64,
+     .vir = vir::pass_find("pair-compares", 13)},
+    /* a value that only one way out of a branch reads: made there.  Behind the passes that turn
+       branches into choices, which want short ways, those that move values up,
+       and pair-compares, which looks for both ways' values in front of the branch */
+    {.name = "branch-sink",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("branch-sink", 11)}, /* vir/pass/branch-sink.cpp */
     /* a load next to its one reader, which reads the memory itself: after the passes that move or
        share addresses and loads */
     {.name = "load-sink",

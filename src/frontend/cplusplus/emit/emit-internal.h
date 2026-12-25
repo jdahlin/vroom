@@ -85,21 +85,27 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     const char *main_path;
     /* -frtti: classes' type_info objects are made */
     bool rtti;
-    /* [basic.start.dynamic]: the calls of the functions initializing the
-       variables of namespace scope dynamically, in the order of their
-       definitions ([basic.start.term]/1: or registering the destruction
-       of a constant-initialized one) */
-    OwnedArray<uint32_t> initializers;
-    /* ... those of constexpr variables, which run before them: a template's
-       static members first (static-storage.cpp) */
-    OwnedArray<uint32_t> constant_member_initializers, constant_initializers;
-    /* ... and those of variables with an init_priority, which run in
-       their own functions, by priority ([ext:gnu_attributes]) */
-    struct PrioritizedInitializer {
+    /* [basic.start.dynamic]: the functions initializing the variables of
+       namespace scope dynamically ([basic.start.term]/1: or registering
+       the destruction of a constant-initialized one) */
+    struct DynamicInitializer {
+        /* constexpr variables' run before the others, a template's static
+           members' first (static-storage.cpp) */
+        enum class Phase : uint8_t { ConstexprMember, Constexpr, Dynamic };
+        Phase phase;
+        /* [ext:gnu_attributes] init_priority, 0 without: those run in their
+           own functions, by priority */
         uint32_t priority;
+        /* the variable's place in the unit: a member of an instantiated
+           class is defined once used, and runs where it is declared */
+        uint32_t place;
         uint32_t call;
     };
-    OwnedArray<PrioritizedInitializer> prioritized_initializers;
+    OwnedArray<DynamicInitializer> initializers;
+    /* ... that of the variable being defined, and by entity those of the
+       ones that wait for a use */
+    uint32_t variable_place = 0;
+    OwnedArray<uint32_t, EntityIndex> waiting_places;
     bool global_initializer(sema::Declared e, bool only_destroy);
     bool dynamic_initialization();
     /* [basic.stc.thread]: a thread_local variable of namespace
@@ -579,9 +585,10 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
        structor variants made once called */
     /* [basic.def.odr]/11: the inline functions the analysis did not find
        needed wait in the worklist, lowered at the end only if a lowered
-       definition uses them (lower_waiting_functions) */
+       definition uses them (lower_waiting), as the static data members of
+       implicitly instantiated classes do ([temp.inst]/4) */
     bool lowering_waiting = false;
-    bool lower_waiting_functions();
+    bool lower_waiting();
     bool variable_definition(sema::Declared e);
     bool initialization_unneeded(EntityIndex e, SemanticIndex init);
     bool initializer_pure(SemanticIndex i);

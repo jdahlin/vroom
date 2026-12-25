@@ -1,0 +1,20 @@
+; FORMAT: diff
+-; PASSES: canon,simplify
+-; CHANGES: no
+-; EQUIV: @f 0 ; @f -1 ; @f 81985529216486895 ; @f 305419896
+-; a field of 40 bits: its mask is no immediate, and would need a register
+vir 1
+target x86_64-linux
+-sig %s = (int) -> int
+-func @f %s {
++sig %s0 = (int) -> int
++
++func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = shl v0, 24
+-  v9:i64 = lshr v1, 24
+-  ret v9
++  v2:i64 = lshr v1, 24
++  ret v2
+}

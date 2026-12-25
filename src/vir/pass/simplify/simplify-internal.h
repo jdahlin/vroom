@@ -58,6 +58,8 @@ struct State {
     bool
         constants_only; /* fold-constants (-O0, -O1): only an instruction whose operands are all
                             constants is rewritten, nothing numbered or forwarded */
+    bool
+        compares_shared; /* a compare seen so far is read by more than the branch behind it */
     uint32_t
         value_count; /* f->insn_count at the start: the pass's own values come after */
 

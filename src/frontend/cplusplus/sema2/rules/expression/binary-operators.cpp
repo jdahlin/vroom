@@ -150,7 +150,7 @@ Analysed<Expression>
 ExpressionRules::binary_operation(Analysed<Expression> left,
                                   BinaryOperands parts)
 {
-    auto op = binary_operator(parts.op);
+    auto op = binary_operator_of(syntax_operator(parts.kind, parts.op));
     if (!op)
         return context.not_yet(parts.op, "expr.compound", "this operator");
     auto right = operand_of_target(parts.right);

@@ -156,9 +156,8 @@ uint32_t CrateLowering::variant_in(Type *t, uint64_t at,
                                    const cc::RawData &data)
 {
     const Layout &layout = program.layout_of(t);
-    for (uint32_t i = 0; i < data.relocation_count; i++)
-        if (layout.is_tagless &&
-            data.relocations[i].offset == at + layout.niche_offset)
+    for (uint32_t i = 0; layout.is_tagless && i < data.relocation_count; i++)
+        if (data.relocations[i].offset == at + layout.niche_offset)
             return layout.pointer_variant;
     return variant_of(*t, layout, at, data.bytes);
 }

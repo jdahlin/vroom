@@ -23,6 +23,7 @@
 
 #include "common/literal.h"
 #include "common/vector.h"
+#include "vir/loops.h"
 #include "vir/vir.h"
 
 namespace vir
@@ -108,23 +109,6 @@ struct TargetRegisters {
     const uint8_t *
         operand_fixes; /* per opcode: nonzero if fixed() can say anything about it (NULL: call it always) */
 };
-
-/* ---- 15.5: the loop forest, as ranges of the block array ---- */
-struct Loop {
-    uint32_t head, end; /* blocks [head, end] */
-    uint32_t parent;    /* enclosing loop, VIR_BLOCK_NONE at the top */
-    uint32_t depth;     /* 1 for an outermost loop */
-};
-struct Loops {
-    vir::Loop *
-        loops; /* in order of head (an enclosing loop before the loops inside it) */
-    uint32_t count;
-    uint32_t *
-        inner; /* per block: its innermost loop, VIR_BLOCK_NONE outside loops */
-};
-/* every edge to the same or an earlier block makes the range target..source; partially
- * overlapping ranges are merged (irreducible regions become one loop); vir_cfg_build first */
-bool loops_build(vir::Function *f, vir::Loops *lp);
 
 /* ---- 15.2: the output ---- */
 enum {

@@ -121,6 +121,9 @@ struct Deduced {
     /* [temp.arg.explicit]/7: specified, not deduced: an argument is
        converted to its parameter's type ([temp.deduct.call]/4) */
     bool explicit_ = false;
+    /* the type of an array's bound, std::size_t ([temp.deduct.type]/13):
+       any other type deduced for it is the one */
+    bool of_bound = false;
 };
 
 class TemplateRules;
@@ -203,6 +206,9 @@ class TemplateRules
     explicit TemplateRules(Context &context) : context(context)
     {
     }
+    /* whether an instantiated class's friend declaration defines `function` */
+    static bool defined_by_friend(Function function);
+    static uint32_t heads_around(Scope members);
     /* where the call is, for a note */
     Optional<Location> called_at;
     /* [temp.deduct.call]: the specialization of the function template
@@ -609,6 +615,10 @@ class TemplateRules
     matched_argument(Template of, uint32_t i, TemplateArgument argument,
                      CheckedSpan<const TemplateArgument> earlier, Location at,
                      Optional<uint32_t> element = none_value);
+    /* a non-type argument converted to a parameter's `type` (none: it is no
+       converted constant expression of it) */
+    Substituted<TemplateArgument> converted_argument(TemplateArgument argument,
+                                                     Type type, Location at);
     /* [temp.arg.explicit]/3: a template-id's arguments `made`, read before
        their template was known, converted to `of`'s first parameters
        (false: they are none of its) */
@@ -780,6 +790,7 @@ class TemplateRules
        now those of the current scope */
     void bind_parameters(Substitution &substitution, ParameterList definition,
                          Scope pattern, const OwnedArray<uint32_t> &counts);
+    void bound_given(Variable made, Expression initial);
     Checked initialize_instance(Variable made, Variable pattern,
                                 Substitution &substitution, Location at);
     Checked define_specialization(Variable used);
@@ -826,6 +837,12 @@ class TemplateRules
     /* [temp.class.order]: `a` more specialized than `b` */
     Analysed<bool> more_specialized(Template a, Template b);
     Type ordered_type(Expression named) const;
+    Analysed<bool>
+    values_of_declared_types(Template partial, Substitution &substitution,
+                             const ScratchFrame<Deduced> &found,
+                             OwnedArray<TemplateArgument> &deduced);
+    bool deduce_through_placeholders(Template partial,
+                                     ScratchFrame<Deduced> &found);
     bool ends_beyond(Specialization a, Specialization b);
     /* [temp.class.spec.mfunc]/2: `of`'s partial specializations, added
        to `found` */

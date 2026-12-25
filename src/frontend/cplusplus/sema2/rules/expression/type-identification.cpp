@@ -72,11 +72,7 @@ Analysed<Expression> ExpressionRules::typeid_value(Location at, Type type,
         return new (context) TypeIdentity(at, result, type, operand, false);
     /* /4, /5: the referenced type, cv-unqualified */
     type = type.without_reference();
-    if (!type.as_array())
-        type = type.unqualified();
-    else if (type.is_const() || type.is_volatile())
-        return context.not_yet(at, "expr.typeid",
-                               "an array of a cv-qualified type");
+    type = context.unqualified(type);
     if (Checked made = TemplateRules(context).complete(type); !made)
         return made.failure();
     auto c = type.as_class();

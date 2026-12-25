@@ -3874,6 +3874,12 @@ class SemanticAnalysis
     {
         return explicitly_specialized_class(declared_or_none(c));
     }
+    /* ... the variable, one of a variable template */
+    bool is_explicit_specialization(sema::Variable v) const
+    {
+        const InstantiationRef record = entity_table[v].instantiation;
+        return record && instantiations[record].explicit_specialization;
+    }
     /* [temp.explicit]/1: e explicitly instantiated, a declaration (extern)
        or a definition */
     void mark_explicit_instantiation(sema::Declared e, bool extern_);
@@ -7151,11 +7157,12 @@ class SemanticAnalysis
        when odr-used, so what its synthesized body uses is needed only
        once it is: while it is analysed (needs_deferred_by), the functions
        its body would need are kept here, and instantiate_pending passes
-       each on when its member is needed */
+       each on when its member is needed.  Likewise what the initializer of
+       an instantiated static data member uses ([temp.inst]/4) */
     struct DeferredNeed {
         EntityIndex by = 0, needed = 0;
     };
-    Optional<sema::Function> needs_deferred_by;
+    Optional<sema::FunctionOrVariable> needs_deferred_by;
     /* [class.base.init]/11: default member initializers that bind a
        reference member to a temporary, an error once the defaulted
        constructor that uses them is needed */

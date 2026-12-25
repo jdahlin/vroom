@@ -384,10 +384,12 @@ enum { A64NopCfiRemember = 0xc1, A64NopCfiEpilogue, A64NopCfiRestore };
 static void a64_tail_expand(CodegenContext *e, const int *cs, int ncs,
                             int32_t csave, bool leaf, bool cfi)
 {
-    uint32_t m = 0, add = static_cast<uint32_t>(ncs + 1) / 2 + 7;
+    const int vector_pairs = a64_frame_shape.vector_save_bytes / 32;
+    uint32_t m = 0,
+             add = static_cast<uint32_t>((ncs + 1) / 2 + vector_pairs) + 7;
     /* a return (cond 4) gets its own epilogue up to this many instructions, ret included */
     bool dup =
-        (ncs + 1) / 2 +
+        (ncs + 1) / 2 + vector_pairs +
             (leaf ? 0
              : a64_frame_shape.is_stack_pointer_leaf || a64_frame_shape.no_move
                  ? 1
@@ -409,7 +411,8 @@ static void a64_tail_expand(CodegenContext *e, const int *cs, int ncs,
 
     for (uint32_t k = e->record_count; k-- > 0;) {
         A64Record t = e->records[k];
-        std::array<A64Record, 20> seq;
+        /* (ten x registers and x9-x15, preserve_all's vector pairs, the seven others) */
+        std::array<A64Record, 9 + A64PreservedVectorPairs + 7> seq;
         uint32_t q = 0;
 
         if (t.opcode != A64OpTail || t.condition < 2) {
@@ -450,6 +453,10 @@ static void a64_tail_expand(CodegenContext *e, const int *cs, int ncs,
         if (cfi)
             seq[q++] = VCC_LITERAL(A64Record, .opcode = A64OpNop,
                                    .condition = A64NopCfiRemember);
+        for (int p = 0; p < vector_pairs; p++)
+            seq[q++] = VCC_LITERAL(A64Record, .opcode = A64OpWord,
+                                   .immediate =
+                                       a64_preserved_pair_word(true, p, csave));
         for (int j = 0; j + 1 < ncs; j += 2)
             seq[q++] = VCC_LITERAL(
                 A64Record, .opcode = A64OpLdp, .size = 1, .rd = (uint8_t)cs[j],

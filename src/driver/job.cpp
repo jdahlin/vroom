@@ -382,6 +382,7 @@ static void cxx_delta_release(driver::CxxBoundary *b)
         common::buffer_release(&j->command_line_defines);
         common::buffer_release(&j->include_text);
         common::buffer_release(&j->include_macros_text);
+        common::buffer_release(&j->rust_configuration);
         free(j);
     }
     free(b->defines);
@@ -544,6 +545,10 @@ static int job_compile_rust(const driver::Job *job, pp::Context *p,
     o.sysroot = job->sysroot;
     o.is_msvc = job->target_msvc;
     o.errfd = job->errfd;
+    o.is_library = job->rust_library;
+    if (job->rust_configuration.n)
+        o.configuration = {job->rust_configuration.p,
+                           job->rust_configuration.n};
     if (job->rust_edition)
         o.edition = static_cast<uint32_t>(job->rust_edition);
     int failed = rust::compile(o, p, &co);
@@ -629,6 +634,7 @@ static cc::Options job_build_cc_options(const driver::Job *job,
         .no_seh =
             job->no_seh && !(driver::exceptions(job) && job->target_win64),
         .dbg_name = job->main_file,
+        .fail_walk = job->fail_walk,
         .tlsmodel = job->tls_model,
         .pic = job->target_win64 ? 0
                : job->pic        ? 2
@@ -1169,6 +1175,7 @@ static void job_cleanup(driver::Job *job)
     common::buffer_release(&job->command_line_defines);
     common::buffer_release(&job->include_text);
     common::buffer_release(&job->include_macros_text);
+    common::buffer_release(&job->rust_configuration);
     driver::object_state_release();
 }
 
@@ -1200,7 +1207,9 @@ static VNOINLINE int job_run_one(int argc, char **argv,
         /* pp_open lexes the main file: a full identifier table ends the job. */
         static thread_local jmp_buf jo;
         const void *saved_cxx_binding = cplusplus_analysis_binding_save();
+        const int held = port::mutexes_held();
         if (setjmp(jo)) {
+            port::mutexes_release(held);
             common::job_jb = nullptr;
             cplusplus_analysis_binding_restore(saved_cxx_binding);
             job->status = common::job_failure_status();
@@ -1226,7 +1235,9 @@ static VNOINLINE int job_run_one(int argc, char **argv,
     jmp_buf jb;
     pp::fatal_jump_set(p, &jb);
     const void *saved_cxx_binding = cplusplus_analysis_binding_save();
+    const int held = port::mutexes_held();
     if (setjmp(jb)) {
+        port::mutexes_release(held);
         common::job_jb = nullptr;
         cplusplus_analysis_binding_restore(saved_cxx_binding);
         job->status = common::job_failure_status();

@@ -362,6 +362,9 @@ constexpr auto rules = std::to_array<AttributeRule>({
     rule("weak", AttributeMeaning::Weak, vendor,
          function | subject_bit(AttributeSubject::Variable),
          "variables, functions, and classes", "ext:gnu_attributes", true),
+    rule("weak_import", AttributeMeaning::WeakImport, vendor,
+         function | subject_bit(AttributeSubject::Variable),
+         "variables and functions", "ext:gnu_attributes", true),
     rule("used", AttributeMeaning::Used, vendor,
          function | subject_bit(AttributeSubject::Variable),
          "variables with non-local storage, functions, and Objective-C methods",
@@ -833,6 +836,9 @@ Checked effect(Context &context, const syntax::SyntaxAttribute &a,
     case AttributeMeaning::Weak:
         effects.symbol.weak = true;
         return done;
+    case AttributeMeaning::WeakImport:
+        effects.symbol.weak_import = true;
+        return done;
     case AttributeMeaning::Used:
         effects.symbol.used = true;
         return done;
@@ -1272,6 +1278,7 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
             return effect(context, a, r, *effects);
         break;
     case AttributeMeaning::Weak:
+    case AttributeMeaning::WeakImport:
     case AttributeMeaning::Used:
     case AttributeMeaning::Request:
     case AttributeMeaning::TlsModel:

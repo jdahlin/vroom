@@ -42,13 +42,17 @@ void Program::place_fields(OwnedArray<FieldLayout> &fields, uint64_t from,
     in.size = std::max(in.size, at);
 }
 
+Environment Program::environment_of_adt(Type *adt)
+{
+    return {.inner = adt->adt->generics,
+            .arguments = adt->arguments,
+            .self = adt,
+            .module = adt->adt->module};
+}
+
 Type *Program::field_type(Type *adt, const Variant &v, uint32_t i)
 {
-    Environment in{.inner = adt->adt->generics,
-                   .arguments = adt->arguments,
-                   .self = adt,
-                   .module = adt->adt->module};
-    return convert(*v.fields[i].type, in);
+    return convert(*v.fields[i].type, environment_of_adt(adt));
 }
 
 bool Program::is_plain_enum(const Type &t)

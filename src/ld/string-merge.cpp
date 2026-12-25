@@ -30,13 +30,17 @@ static void merge_pieces_split(void *arg, size_t i)
                 }
                 q = static_cast<uint64_t>(z - d + 1);
             } else {
-                while (q + es <= n) {
-                    bool zero = true;
+                bool zero = false;
+                while (!zero && q + es <= n) {
+                    zero = true;
                     for (uint64_t k = 0; k < es; k++)
                         zero &= d[q + k] == 0;
                     q += es;
-                    if (zero)
-                        break;
+                }
+                if (!zero) {
+                    ld::error_report(ctx, "%s: string is not null terminated",
+                                     is->name);
+                    return;
                 }
             }
             cnt++;

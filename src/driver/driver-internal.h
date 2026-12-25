@@ -58,7 +58,7 @@ struct Job {
     const char *embed_directories[64]; /* --embed-dir */
     const char *cpath_value,
         *c_include_path_value; /* CPATH, C_INCLUDE_PATH of the job's environment */
-    const char *compare_file, *output_file, *main_file, *depfile,
+    const char *compare_file, *fail_walk, *output_file, *main_file, *depfile,
         *dependency_target;
     /* the output's temporary while the compile writes it (job_compile):
        removed by job_run when the job is left through its jump buffer */
@@ -99,8 +99,10 @@ struct Job {
     int target_win64; /* x86_64-w64-mingw32 (PLAN-win64.md): LLP64, MinGW-w64 headers; target_x64 is set too */
     int target_msvc;  /* Microsoft x64 ABI; target_win64 is set too */
     int ms_bitfields; /* -mms-bitfields / -mno-ms-bitfields; -1: the target's default (on for Windows) */
-    const char *sysroot; /* --sysroot= */
-    int rust_edition;    /* --edition=, or 0 */
+    const char *sysroot;               /* --sysroot= */
+    int rust_edition;                  /* --edition=, or 0 */
+    int rust_library;                  /* --crate-type=lib */
+    common::Buffer rust_configuration; /* --cfg, each with its NUL */
     const char *
         resource_dir; /* -resource-dir=: Windows takes DIR/include in place of vcc's own headers */
     int no_builtin_includes; /* -nobuiltininc: Windows leaves out vcc's own headers (or DIR/include) */

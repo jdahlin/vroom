@@ -1,0 +1,23 @@
+_GLOBAL__sub_I_sema2_atomic_class_list.cpp local
+_ZN5case11gE global
+_ZN5case13runEv global
+_ZN5case21gE global
+_ZN5case21yE global
+_ZN5case23runEv global
+_ZN5case31gE global
+_ZN5case31xE global
+_ZN5case33runEv global
+_ZN5case41sE global
+_ZN5case41tE global
+_ZN5case43runEv global
+_ZN5case51SC2Ev weak comdat
+_ZN5case51sE global
+_ZN5case53runEv global
+_ZN5case61fEv global
+_ZN5case63runEv global
+_ZN5case71ZINS_1XEEC2Ev weak comdat
+_ZN5case73runEv global
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+__cxx_global_var_init.2 local
+main global

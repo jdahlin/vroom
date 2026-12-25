@@ -129,6 +129,32 @@ foreach(target x86_64 aarch64)
     sh ${OUT}/v++ ${SRC}/test/driver/allocation-check.c ${object} ${target}-linux-gnu)
   vcc_test_properties(allocation-check-failure-${target} PROPERTIES LABELS "checks;fast")
 endforeach()
+# a Mach-O link in the order clang writes it, -platform_version's three values before the first input, and an archive
+# whose 300th member is the one wanted
+if(NOT MSVC) # (the command is sh's)
+  vcc_add_test(NAME vlink-macho-order-and-members COMMAND sh -c
+    [=[rm -rf "$3" && mkdir -p "$3/m" && cd "$3" || exit 1
+       echo 'int wanted(void); int main(void) { return wanted(); }' > main.c
+       echo 'int wanted(void) { return 0; }' > wanted.c
+       echo 'static int other;' > other.c
+       for f in main wanted other; do "$1" --target=arm64-apple-macos -c $f.c -o $f.o || exit 1; done
+       i=100; while [ $i -lt 400 ]; do cp other.o m/$i.o; i=$((i + 1)); done; cp wanted.o m/last.o
+       "$4" rc members.a m/*.o || exit 1
+       mkdir -p usr/lib && printf '%s\n' '--- !tapi-tbd' 'tbd-version: 4' 'targets: [ arm64e-macos ]' \
+         "install-name: '/usr/lib/libSystem.B.dylib'" 'exports:' '  - targets: [ arm64e-macos ]' \
+         '    symbols: [ _exit, dyld_stub_binder ]' '...' > usr/lib/libSystem.B.tbd
+       cp "$2" vlink || exit 1 # (away from the host's libvcc.a, which it would link)
+       SDKROOT=$PWD ./vlink -arch arm64 -platform_version macos 14.0.0 14.0.0 -o out main.o members.a -lSystem]=]
+    sh ${OUT}/v++ ${OUT}/vlink ${OUT}/macho-order ${CMAKE_AR})
+  vcc_test_properties(vlink-macho-order-and-members PROPERTIES LABELS "x86;fast")
+endif()
+# a refusal at the start of arm64's lowering, before it has made anything, is an error with its reason
+if(NOT MSVC) # (the command is sh's)
+  vcc_add_test(NAME lowering-refusal COMMAND sh -c
+    [=[rm -f "$3"; VCC_TEST_EXCEPTIONS_LOWERING=1 "$1" --target=aarch64-linux-gnu -c "$2" -o "$3" 2> "$3.err"; test $? = 1 && test ! -e "$3" && grep -q "cannot compile function '_Z6caught.*an invoke or landing pad the lowering does not take" "$3.err"]=]
+    sh ${OUT}/v++ ${SRC}/test/driver/lowering-refusal.cpp ${OUT}/lowering-refusal.o)
+  vcc_test_properties(lowering-refusal PROPERTIES LABELS "checks;fast")
+endif()
 # virtest --equiv-dump on the dumps of two made-up pipelines (src/test/vir-equiv): one that drops a slot and keeps what
 # the function does, and one whose `simplify` adds 2 for 1, which it must name
 vcc_add_test(NAME equiv-dump-right COMMAND ${OUT}/virtest --equiv-dump ${SRC}/test/vir-equiv/right.txt)

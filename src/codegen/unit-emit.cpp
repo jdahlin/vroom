@@ -274,7 +274,7 @@ static void codegen_work_item_run(CodegenContext *e, uint32_t it)
     }
 }
 
-static void *codegen_worker_run(void *arg)
+static void codegen_items_run(void *arg)
 {
     auto *e = static_cast<CodegenContext *>(arg);
     CodegenUnit *unit = e->unit;
@@ -283,9 +283,10 @@ static void *codegen_worker_run(void *arg)
     for (;;) {
         uint32_t it = 0;
 
-        while (unit->queue_head == unit->queue_tail && unit->busy_count > 0)
+        while (!unit->failed && unit->queue_head == unit->queue_tail &&
+               unit->busy_count > 0)
             port::cond_wait(&unit->queue_condition, &unit->queue_mutex);
-        if (unit->queue_head == unit->queue_tail)
+        if (unit->failed || unit->queue_head == unit->queue_tail)
             break;
         it = unit->queue[unit->queue_head++];
         unit->busy_count++;
@@ -298,13 +299,29 @@ static void *codegen_worker_run(void *arg)
     }
     port::cond_broadcast(&unit->queue_condition);
     port::mutex_unlock(&unit->queue_mutex);
-    return nullptr;
+}
+
+/* One slot's part of the unit's work.  When it fails, the slots that wait for
+   it (it is still counted busy, a function it was walking stays at 1) are told
+   before the failure goes on to the loop. */
+static void codegen_slot_run(CodegenUnit *unit, common::JobPart *part,
+                             void *arg)
+{
+    if (common::job_try(part, arg))
+        return;
+    port::mutex_lock(&unit->queue_mutex);
+    std::atomic_store(&unit->failed, true);
+    port::cond_broadcast(&unit->queue_condition);
+    port::mutex_unlock(&unit->queue_mutex);
+    common::job_leave();
 }
 
 /* one slot of the drain loop (vtask_parallel_for item) */
 static void codegen_drain_slot_run(void *arg, size_t i)
 {
-    codegen_worker_run(&(static_cast<CodegenContext *>(arg))[i]);
+    CodegenContext *e = &(static_cast<CodegenContext *>(arg))[i];
+
+    codegen_slot_run(e->unit, codegen_items_run, e);
 }
 
 /* the functions whose size decides whether they are inlined, measured by the
@@ -314,15 +331,30 @@ struct CodegenMeasures {
     std::atomic<uint32_t> next;
 };
 
-static void codegen_measure_slot_run(void *arg, size_t i)
+struct CodegenMeasureSlot {
+    CodegenMeasures *measures;
+    CodegenContext *context;
+};
+
+static void codegen_measures_run(void *arg)
 {
-    auto *measures = static_cast<CodegenMeasures *>(arg);
-    CodegenContext *e = &measures->contexts[i];
+    auto *slot = static_cast<CodegenMeasureSlot *>(arg);
+    CodegenMeasures *measures = slot->measures;
+    CodegenContext *e = slot->context;
     const uint32_t span = e->compile_context->prebuilt_functions->symbol_span();
 
     for (uint32_t s = 0;
          (s = measures->next.fetch_add(1, std::memory_order_relaxed)) < span;)
         codegen::virbuild_inline_cost_measure(e, s);
+}
+
+static void codegen_measure_slot_run(void *arg, size_t i)
+{
+    auto *measures = static_cast<CodegenMeasures *>(arg);
+    CodegenMeasureSlot slot = {.measures = measures,
+                               .context = &measures->contexts[i]};
+
+    codegen_slot_run(slot.context->unit, codegen_measures_run, &slot);
 }
 
 /* The functions in the order clang emits them: a function that is emitted only because something

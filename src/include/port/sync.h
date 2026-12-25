@@ -6,7 +6,14 @@
  * or Windows, chosen by the include path, no #ifdef); this header names them
  * once for the whole tree, as pthread names do.  Code that wants a thread with
  * a callable uses port/thread.h; jobs use the pool (port/task.h).
+ *
+ * A thread knows the mutexes it holds: a job that fails (common/fail.h) leaves
+ * by a jump, from anywhere (a first touch of reserved memory can fail), and
+ * where it lands gives back the ones taken since (mutexes_release).  What such
+ * a mutex guards may be half changed: the job's own state is thrown away with
+ * it, and process-wide state is changed in an order that is right at each step.
  */
+#include <array>
 #include <host/threads.h>
 
 namespace port
@@ -38,17 +45,66 @@ inline void mutex_destroy(Mutex *m)
 {
     host::mutex_destroy(&m->h);
 }
+
+/* the mutexes this thread holds, in the order taken; one past the array's end
+   is not known (nothing nests half as deep) */
+struct HeldMutexes {
+    int count;
+    std::array<Mutex *, 16> mutexes;
+};
+inline constinit thread_local HeldMutexes held_mutexes = {};
+
+inline void mutex_note_locked(Mutex *m)
+{
+    HeldMutexes &held = held_mutexes;
+
+    if (held.count < static_cast<int>(held.mutexes.size()))
+        held.mutexes[static_cast<size_t>(held.count++)] = m;
+}
+inline void mutex_note_unlocked(Mutex *m)
+{
+    HeldMutexes &held = held_mutexes;
+
+    for (int i = held.count; i-- > 0;) {
+        if (held.mutexes[static_cast<size_t>(i)] != m)
+            continue;
+        held.count--;
+        for (; i < held.count; i++)
+            held.mutexes[static_cast<size_t>(i)] =
+                held.mutexes[static_cast<size_t>(i) + 1];
+        return;
+    }
+}
+
 inline void mutex_lock(Mutex *m)
 {
     host::mutex_lock(&m->h);
+    mutex_note_locked(m);
 }
 inline bool mutex_trylock(Mutex *m)
 {
-    return host::mutex_trylock(&m->h);
+    if (!host::mutex_trylock(&m->h))
+        return false;
+    mutex_note_locked(m);
+    return true;
 }
 inline void mutex_unlock(Mutex *m)
 {
+    mutex_note_unlocked(m);
     host::mutex_unlock(&m->h);
+}
+
+/* how many mutexes this thread holds, and those it took since it held `count`
+   given back, the last one first */
+inline int mutexes_held()
+{
+    return held_mutexes.count;
+}
+inline void mutexes_release(int count)
+{
+    while (held_mutexes.count > count)
+        mutex_unlock(
+            held_mutexes.mutexes[static_cast<size_t>(held_mutexes.count - 1)]);
 }
 
 inline void cond_init(Cond *c)

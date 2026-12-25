@@ -1341,6 +1341,108 @@ bool value_below(const State *state, uint32_t v, uint32_t depth,
     }
 }
 
+/* q becomes op of value and the constant k; false: no room for the constant */
+static bool with_constant(State *state, uint32_t q, vir::Op op, uint32_t value,
+                          uint64_t k)
+{
+    vir::Insn &in = state->f->insns[q];
+    const uint32_t constant =
+        constant_integer(state, in.type, static_cast<int64_t>(k));
+
+    if (!constant)
+        return false;
+    use_count_increment(state, value), use_count_increment(state, constant);
+    use_count_decrement(state, in.a), use_count_decrement(state, in.b);
+    state->f->insns[q] =
+        vir::Insn{.op = op, .type = in.type, .a = value, .b = constant};
+    return true;
+}
+
+/* q, (x << up) >> down without a sign, is a bit-field read as the front end writes it: one shift
+   when x has no bits that the first loses, a mask when it only cuts them off */
+static bool field_read(State *state, uint32_t q, const vir::Insn &in,
+                       const vir::Insn &shifted, int64_t down, int64_t width,
+                       uint32_t *r)
+{
+    int64_t up = 0;
+
+    if (in.op != vir::Op::Lshr || shifted.op != vir::Op::Shl ||
+        shifted.type != in.type ||
+        !value_integer_constant(state, state->resolve(shifted.b), &up) ||
+        up <= 0 || down < up || down >= width)
+        return false;
+    const uint32_t x = state->resolve(shifted.a);
+    if (8 * static_cast<int64_t>(value_zero_extended_bytes(state, x)) + up <=
+        width) {
+        if (down == up) {
+            *r = x;
+            return false;
+        }
+        return with_constant(state, q, vir::Op::Lshr, x,
+                             static_cast<uint64_t>(down - up));
+    }
+    /* (a mask that is an immediate of either target) */
+    if (down != up || width - down > 31)
+        return false;
+    return with_constant(state, q, vir::Op::And, x,
+                         (uint64_t{1} << (width - down)) - 1);
+}
+
+/* q, `and` or `or` with k, of the other one with a constant: the inner one goes when it changes
+   only bits that q sets or clears itself (a bit-field's old value) */
+static bool field_overwritten(State *state, uint32_t q, const vir::Insn &in,
+                              uint64_t k)
+{
+    int64_t j = 0;
+
+    if (state->is_constant(in.a))
+        return false;
+    const vir::Insn inner = state->f->insns[in.a];
+    if (inner.type != in.type || !value_integer_constant(state, inner.b, &j))
+        return false;
+    uint64_t changed = 0;
+    if (in.op == vir::Op::Or && inner.op == vir::Op::And)
+        changed = ~static_cast<uint64_t>(j) & ~k;
+    else if (in.op == vir::Op::And && inner.op == vir::Op::Or)
+        changed = static_cast<uint64_t>(j) & k;
+    else
+        return false;
+    if (in.type == vir::Type::I32)
+        changed &= 0xffffffffu;
+    if (changed)
+        return false;
+    const uint32_t value = state->resolve(inner.a);
+    use_count_increment(state, value), use_count_decrement(state, in.a);
+    state->f->insns[q].a = value;
+    return true;
+}
+
+/* the mask k of q's operand, whose bytes above the low `bytes` are zero: a wide constant without
+   the bits it need not say, and all of 1, 2 or 4 bytes where only zeros that a shift brought in
+   were left out (what reads no more than those then does without it: demanded-bytes) */
+static bool mask_simplify(State *state, uint32_t q, const vir::Insn &in,
+                          uint64_t k, uint32_t bytes)
+{
+    const vir::Insn &from = state->f->insns[in.a];
+    int64_t up = 0;
+
+    if (from.op == vir::Op::Shl && from.type == in.type &&
+        value_integer_constant(state, state->resolve(from.b), &up) && up > 0 &&
+        up < 32) {
+        const uint64_t full = k | ((uint64_t{1} << up) - 1);
+        if (full != k && (full == 0xff || full == 0xffff ||
+                          (full == 0xffffffffu && in.type == vir::Type::I64)))
+            return with_constant(state, q, vir::Op::And, in.a, full);
+    }
+    if (in.type != vir::Type::I64 || bytes > 4 ||
+        static_cast<int64_t>(k) == static_cast<int32_t>(k))
+        return false;
+    const uint64_t held = k & ((uint64_t{1} << 8 * bytes) - 1);
+    if (held == k || held > 0x7fffffff)
+        return false;
+    return with_constant(state, q, vir::Op::And, in.a, held);
+}
+
 bool shift_simplify(State *state, uint32_t q, uint32_t *r)
 {
     vir::Function *f = state->f;
@@ -1391,6 +1493,10 @@ bool shift_simplify(State *state, uint32_t q, uint32_t *r)
         f->insns[q].flags = 0;
         return true;
     }
+    if (field_read(state, q, in, inner, k, width, r))
+        return true;
+    if (*r != q)
+        return false;
     if (inner.op != in.op || inner.type != in.type ||
         !value_integer_constant(state, state->resolve(inner.b), &j) || j < 0 ||
         k < 0 || j >= width || k >= width || j + k >= width)
@@ -1451,6 +1557,22 @@ bool ptradd_simplify(State *state, uint32_t q, uint32_t *r)
         return true;
     }
     return false;
+}
+
+/* how far two pointers are apart that are one and a constant each, or one and that one + i */
+void psub_simplify(State *state, uint32_t q, uint32_t *r)
+{
+    const vir::Function *f = state->f;
+    const vir::Insn &in = f->insns[q];
+    const vir::Insn &a = f->insns[in.a];
+    uint64_t x = 0, y = 0;
+
+    if (vir::alias::without_constants(f, in.a, &x) ==
+        vir::alias::without_constants(f, in.b, &y))
+        *r = constant_integer(state, vir::Type::I64,
+                              static_cast<int64_t>(x - y));
+    else if (a.op == vir::Op::Ptradd && a.a == in.b)
+        *r = a.b;
 }
 
 /* c1 + c2 overflows type t (i32 or i64), signed or unsigned */
@@ -2005,6 +2127,10 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
             rewritten = add_chain_simplify(state, q, in);
         else if (in.op == vir::Op::Or || in.op == vir::Op::Xor)
             rewritten = bitwise_chain_simplify(state, q, in);
+        if (!rewritten && *r == q && in.op == vir::Op::Or &&
+            value_integer_constant(state, in.b, &k))
+            rewritten =
+                field_overwritten(state, q, in, static_cast<uint64_t>(k));
         if (!rewritten && in.op == vir::Op::Xor && in.type == vir::Type::I32 &&
             value_integer_constant(state, in.b, &k) && k == 1)
             rewritten = compare_negate(state, q, in);
@@ -2064,10 +2190,16 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
         if (k > 0 && !(mask & (mask + 1)) && z < 8 &&
             mask >= (1ull << 8 * z) - 1)
             *r = in.a; /* the mask keeps every bit that can be set */
+        else
+            rewritten = field_overwritten(state, q, in, mask) ||
+                        mask_simplify(state, q, in, mask, z);
         break;
     }
     case vir::Op::Ptradd:
         rewritten = ptradd_simplify(state, q, r);
+        break;
+    case vir::Op::Psub:
+        psub_simplify(state, q, r);
         break;
     default:
         break;

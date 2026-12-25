@@ -83,7 +83,8 @@ and which of the `Fn` traits it has.  A capture is a place, as in the 2021
 edition: a variable, and the steps to a field or through a pointer.  It is laid
 out as a struct of the values or addresses captured, and its body is a function that takes that struct's
 address.  `impl Trait` as a result is a type that hides the one the function's
-body gives (`Program::hidden_type`); in a parameter it is a generic.
+body gives (`Program::hidden_type`), or for a trait's function the one that the
+impl's returns (`Program::implemented_result`); in a parameter it is a generic.
 
 `*x` of a type with `Deref` calls `deref`, or `deref_mut` where the place is
 written to or borrowed as mutable.  A receiver, a field's owner or an indexed
@@ -109,6 +110,10 @@ set of arguments, after those it names.
 A const generic argument is a type (`Type::Kind::Constant`), so it is unified,
 mangled and instantiated as the others are.  A 128-bit integer is VIR's pair
 of 64-bit halves, its division a call of compiler-rt's.
+
+`(a, b) = e` is read as `{ let (v0, v1) = e; a = v0; b = v1; }`
+(`parse-assignments.cpp`), as rustc does it, so nothing after the parser knows
+of it but that such a pattern looks through no reference (`Pattern::is_assigned`).
 
 A constructor that is not called (`map(Some)`) becomes the closure that calls
 it.
@@ -159,7 +164,8 @@ call by path a macro defined further down.
 Functions, structs, tuples, enums, arrays, slices, `str`, references, raw
 pointers, function pointers, statics and constants; `match` with
 exhaustiveness, `if let` chains, `let else`, `?`, labelled loops, `for` over
-iterators; generics, traits with default methods and associated types,
+iterators; destructuring assignment, `(x, y) = (y, x)`; generics, traits with
+default methods and associated types,
 operator and comparison traits with any right side, `derive` of `Debug`,
 `Clone`, `Copy`, `PartialEq`, `Eq`, `PartialOrd`, `Ord`;
 `println!` and the like with all their options (`{:e}` only with core's `fmt`),
@@ -171,13 +177,14 @@ auto traits, behind references and pointers; upcasting; closures as `dyn Fn`.
 Generic traits, with defaults for their arguments; `<T as Trait>::name` and
 `Trait::<A>::name`; associated constants, also in patterns and array lengths;
 bounds with `Output = T`, `?Sized`, `for<'a>`; `where` clauses on any type;
-supertraits with arguments; the `Fn` traits for functions and pointers to
+supertraits with arguments; associated types with lifetimes,
+`type I<'a> where Self: 'a`; the `Fn` traits for functions and pointers to
 them.
 
 Closures, with inferred captures and with `move`, as `Fn`, `FnMut` or `FnOnce`
 and as function pointers; constructors as functions; `impl Trait` as a
-parameter and a result; unions; overloaded `Deref` and `Index`; `?` with
-`From`; `for` with `IntoIterator`.
+parameter and a result, of a trait's functions too; unions; overloaded `Deref`
+and `Index`; `?` with `From`; `for` with `IntoIterator`.
 
 `const fn`, and constants, statics, array lengths and discriminants computed
 by calls, loops and references; const generics with defaults and blocks as
@@ -202,6 +209,11 @@ Modules, inline and in files (`#[path]` too); `use` with lists, globs, renames
 and re-exports; items and `use` in blocks; visibility of items, fields and
 methods; trait methods only where the trait is in scope; `cfg`, `cfg_attr`
 and `cfg!`.  `-MD` lists the modules' files.
+
+A library crate: `--crate-type=lib` asks for no `main`.  What is not generic is
+compiled, the rest is checked for any type.  `--cfg NAME` and
+`--cfg 'NAME="VALUE"'` are the conditions, as rustc has them; Cargo's feature
+`std` is `--cfg 'feature="std"'`.
 
 `macro_rules!`: all fragments, nested repetitions, macros that define macros,
 hygiene, `$crate`; calls as expressions, statements, items, members of traits
@@ -254,10 +266,21 @@ Found by a review of the first version, not fixed yet:
 - Auto traits: a bound on `Send` or `Sync` always holds, so sending an `Rc` to
   a thread is accepted, and impls for `Box<dyn A>` and `Box<dyn A + Send>`
   conflict.
+- An associated type with type parameters, `type Of<T>;`, is refused.
+- `dyn` of a trait whose associated type has a lifetime is accepted if the type
+  is given (E0038).  An `impl A` result of an impl may have more than the
+  trait's in a call through the impl's own type; here it has the trait's.
+- A function that returns its own `impl A`, `return f(n - 1)` in `f`, is
+  refused with E0308.  `-> impl Into<impl Display>` is accepted (E0666).
+- A `where` clause on an associated type is not checked where it is used
+  (E0277).
+- What an impl returns for its trait's `impl A` is found again each time a type
+  is erased; `Type::hidden` could keep it (`Program::implemented_result`).
 - A receiver such as `self: u32` is accepted (E0307).
 - A branch's temporary with a destructor that outlives the branch is refused:
-  `let w = if c { &make(1) } else { &make(2) };`.  So is destructuring
-  assignment, `(x, y) = (y, x)`.
+  `let w = if c { &make(1) } else { &make(2) };`.
+- An assignment to a unit struct, `U = U` or as a part of one that destructures,
+  `(U, a) = (U, 1)`, is refused with E0070.
 - Each `return`, `?` or `break` has its own copy of the destructors it runs, so
   the code and the compile time of a function are quadratic in its variables
   with destructors, each followed by an exit: 800 take 1.3 s and 600 MB at
@@ -295,14 +318,21 @@ Found by a review of the first version, not fixed yet:
 - An or-pattern inside an or-pattern gives a wrong E0408.
 - No tests for deep `else if` and `&&` chains (tried by hand).
 - `v++ -E x.rs` exits with 0 without doing anything.
-- An `f32` literal is rounded twice, through `f64`.
+- `cfg` on a closure's parameter, on one of a type `fn(..)` and on `&self` is
+  refused.  A parameter that `cfg` leaves out keeps the hidden generic of its
+  `impl A`.  `[#[cfg(any())] 1 + 2, 5]` leaves out the sum (rustc: an error).
+- A struct with generics that contains itself, `R<T>(T, Option<R<T>>)`, is
+  accepted if nothing uses it (E0072).
 - A generic function whose constants fail for one instance is reported for that
   one only.
 - A `break` or a match guard among the operands of an expression, and types
   nested in ways core does not use, have few tests with destructors.
 - `pub use t::T as _` is lost through a glob import; next to `use x::*`, a
   `pub use x::*` leaves the names private.
-- `cfg` on a parameter or an array's element is refused.
+- Valid code that returns a reference to its dead frame, silently: where a type
+  may have a destructor and the value has none, a part of a value that is
+  written out, `&((None::<D>, 4).0, 7)`, and a block, `&{ K }`.  They are not
+  promoted (`CrateLowering::value_has`, `is_promotable`).
 - A reference to a temporary that a function returns is accepted, and points to
   its dead frame, where rustc refuses it (E0515): `&(A.n + 1)` of an `A` with a
   destructor, `&f(1)`, `&if b { 1 } else { 2 }`, `&mut [1]`, `&(1 / 0)`.  A check
@@ -399,6 +429,28 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
   files, with the crates they need; atomics, threads and thread-locals;
   closures that capture places.  Move and borrow checking is a project of its
   own, and so is unwinding (VIR has what C++ needs for it, PLAN-vir-eh.md).
+
+- **R8** (next): crates from crates.io, each passing its own tests.  The first
+  goal is `regex` with the crates it needs (`memchr`, `aho-corasick`,
+  `regex-syntax`, `regex-automata`), the second `ripgrep`.  rustc is the far
+  end of the same road: it needs its own library, procedural macros and a
+  backend of its own on top of what these do.  30 crates were compiled alone,
+  without their tests, as libraries of the edition they name, with
+  `--cfg 'feature="std"'` and `"alloc"`: 18 have no error (adler2, arrayvec,
+  base64, bitflags, byteorder, either, equivalent, fastrand, fnv, heck, hex,
+  itoa, lexopt, percent-encoding, ryu, smallvec, strsim, textwrap).  Each of
+  the 18, with a small `main` added by hand, printed what it does with rustc,
+  at `-O0` and `-O2`; their own tests wait for step 3.  The steps:
+  1. `--extern NAME=lib.rs`: several crates from source in one compile, each
+     with its edition and its conditions (bstr, crc32fast, indexmap,
+     miniz_oxide and regex wait for this).
+  2. The library of a newer Rust than 1.49 (regex-syntax, semver and
+     unicode-width wait for this alone: `u8::try_from(char)`, `retain_mut`,
+     `NonZeroU64::leading_zeros`, `wrapping_add_signed`).
+  3. `#[test]` and its harness.
+  4. `#[target_feature]` and `core::arch` (hashbrown, memchr),
+     `repr(packed)` (aho-corasick).
+  5. `async`: VIR has nothing for coroutines yet.
 
 ## Tests
 

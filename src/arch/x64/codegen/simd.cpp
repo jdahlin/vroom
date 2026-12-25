@@ -1075,10 +1075,8 @@ VPRIV uint32_t x64_x86_operator_code(const char *mnemonic)
 /* op $count of one vector */
 static uint32_t x64_x86_by_count(const char *mnemonic, int count)
 {
-    uint32_t code = 0;
-
-    x64_x86_operator_find(mnemonic, &code);
-    return code | X64X86Shift | static_cast<uint32_t>(count) << 16;
+    return x64_x86_operator_code(mnemonic) | X64X86Shift |
+           static_cast<uint32_t>(count) << 16;
 }
 
 bool x64_operator_by_count(const char *mnemonic, uint32_t count, uint32_t *code)
@@ -1524,7 +1522,7 @@ static bool x64_mixed_code(cc::Context *c, CodegenContext *e, uint32_t n,
     *out = {};
     if (!strcmp(name, "ia32_undef256") || !strcmp(name, "ia32_undef512")) {
         out->kind = X86Operator::Kind::Zero;
-        return held(x->ty);
+        return true;
     }
     for (const X64MixedBuiltin &m : x64_mixed_builtins) {
         if (strcmp(name, m.name) != 0)
@@ -1568,20 +1566,25 @@ static bool x64_mixed_code(cc::Context *c, CodegenContext *e, uint32_t n,
     return false;
 }
 
-/* the gathers of every lane: a zmm one whose mask is all ones (a ymm one's
-   mask is a vector, which only the caller can know: e set) */
+/* the gathers: a zmm one whose mask is all ones, a ymm one by its mask, a vector */
 static bool x64_gather_code(cc::Context *c, CodegenContext *e, uint32_t n,
                             uint32_t fn, X86Operator *out)
 {
-    static constexpr auto gathers = std::to_array<std::array<const char *, 2>>({
-        {"ia32_gathersiv16si", "pgatherdd"},
-        {"ia32_gathersiv16sf", "gatherdps"},
-        {"ia32_gathersiv8di", "pgatherdq"},
-        {"ia32_gathersiv8df", "gatherdpd"},
-        {"ia32_gatherd_d256", "pgatherdd"},
-        {"ia32_gatherd_ps256", "gatherdps"},
-        {"ia32_gatherd_q256", "pgatherdq"},
-        {"ia32_gatherd_pd256", "gatherdpd"},
+    constexpr uint32_t qwords = vir::VirInsnFlagGatherQwords,
+                       floats = vir::VirInsnFlagGatherFloats;
+    struct Gather {
+        const char *builtin;
+        uint32_t flags;
+    };
+    static constexpr auto gathers = std::to_array<Gather>({
+        {.builtin = "ia32_gathersiv16si", .flags = 0},
+        {.builtin = "ia32_gathersiv16sf", .flags = floats},
+        {.builtin = "ia32_gathersiv8di", .flags = qwords},
+        {.builtin = "ia32_gathersiv8df", .flags = qwords | floats},
+        {.builtin = "ia32_gatherd_d256", .flags = 0},
+        {.builtin = "ia32_gatherd_ps256", .flags = floats},
+        {.builtin = "ia32_gatherd_q256", .flags = qwords},
+        {.builtin = "ia32_gatherd_pd256", .flags = qwords | floats},
     });
     const cc::Node *x = N(n);
     if (x->aux != cc::CcBuiltinX86Stencil || x->c != 6 ||
@@ -1590,31 +1593,34 @@ static bool x64_gather_code(cc::Context *c, CodegenContext *e, uint32_t n,
     const uint32_t *arg = &c->lists[x->b];
     const char *name =
         x64_stencil_name(static_cast<unsigned>(c->ipool[N(arg[5])->a]));
-    const char *mnemonic = nullptr;
-    for (const auto &[builtin, instruction] : gathers)
-        if (!strcmp(name, builtin))
-            mnemonic = instruction;
+    const Gather *found = nullptr;
+    for (const Gather &gather : gathers)
+        if (!strcmp(name, gather.builtin))
+            found = &gather;
     int64_t scale = 0, mask = 0;
-    if (!mnemonic || !x64_known_argument(c, e, arg[4], &scale) || scale < 1 ||
+    if (!found || !x64_known_argument(c, e, arg[4], &scale) || scale < 1 ||
         scale > 8 || !std::has_single_bit(static_cast<uint64_t>(scale)))
         return false;
-    if (codegen_type_size(c, x->ty) == 64) {
+    const X86Features features = cc::x86_features_get(c, fn);
+    const bool masked = codegen_type_size(c, x->ty) != 64;
+    if (masked) {
+        if (!x86_feature_has(features, X86_FEATURE_AVX2))
+            return false;
+    } else {
         /* (a dword index: a lane of the result for each of its lanes) */
         int64_t lanes = 0xffff;
         if (codegen_type_size(c, N(arg[2])->ty) == 32)
             lanes = 0xff;
-        if (!x86_feature_has(cc::x86_features_get(c, fn),
-                             X86_FEATURE_AVX512BW) ||
+        if (!x86_feature_has(features, X86_FEATURE_AVX512BW) ||
             !x64_known_argument(c, e, arg[3], &mask) || (mask & lanes) != lanes)
             return false;
-    } else if (!e) {
-        return false;
     }
     *out = {};
     out->kind = X86Operator::Kind::Gather;
-    if (!x64_x86_operator_find(mnemonic, &out->code))
-        return false;
-    out->code |= X64X86Immediate | static_cast<uint32_t>(scale) << 16;
+    out->code =
+        found->flags |
+        static_cast<uint32_t>(std::countr_zero(static_cast<uint64_t>(scale)));
+    out->masked = masked;
     return true;
 }
 
