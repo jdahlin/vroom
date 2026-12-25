@@ -1322,6 +1322,13 @@ class Context : public Diagnostics
     {
         storage.expressions[assignment.index()].operator_syntax = true;
     }
+    void mark_written_object(Expression made)
+    {
+        ExpressionKind kind = made.kind();
+        if (kind == ExpressionKind::Aggregate ||
+            kind == ExpressionKind::Dependent)
+            storage.expressions[made.index()].array_element = true;
+    }
     void mark_subscript(Expression subscript)
     {
         storage.expressions[subscript.index()].operator_syntax = true;

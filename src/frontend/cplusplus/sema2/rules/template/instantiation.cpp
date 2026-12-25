@@ -819,6 +819,10 @@ Checked TemplateRules::instantiate_definition(Variable used, Variable pattern)
         return done;
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Variable, .place = at});
+    /* (a constexpr member's was refused in the template, and reported:
+       [class.static.data]/3 asks for one) */
+    if (!initializer && used.is_constexpr())
+        return Failed{Failure::Diagnosed};
     if (!initializer) {
         auto made =
             initialization.default_initialize(SyntaxElement(), at, type);

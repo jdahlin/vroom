@@ -1,0 +1,76 @@
+sema2-written-object-temporaries.cpp:21:13: error: constexpr variable 'written' must be initialized by a constant expression [dcl.constexpr]
+   21 | constexpr C written = C{1};
+      |             ^          - reference to temporary is not a constant expression
+sema2-written-object-temporaries.cpp:21:24: note: reference to temporary is not a constant expression
+sema2-written-object-temporaries.cpp:22:13: error: constexpr variable 'parenthesized' must be initialized by a constant expression [dcl.constexpr]
+   22 | constexpr C parenthesized = (C{1});
+      |             ^                 - reference to temporary is not a constant expression
+sema2-written-object-temporaries.cpp:22:31: note: reference to temporary is not a constant expression
+sema2-written-object-temporaries.cpp:23:13: error: constexpr variable 'given' must be initialized by a constant expression [dcl.constexpr]
+   23 | constexpr C given(C{1});
+      |             ^      - reference to temporary is not a constant expression
+sema2-written-object-temporaries.cpp:23:20: note: reference to temporary is not a constant expression
+sema2-written-object-temporaries.cpp:24:13: error: constexpr variable 'cast' must be initialized by a constant expression [dcl.constexpr]
+   24 | constexpr C cast = static_cast<C>(C{1});
+      |             ^                      - reference to temporary is not a constant expression
+sema2-written-object-temporaries.cpp:24:36: note: reference to temporary is not a constant expression
+sema2-written-object-temporaries.cpp:25:13: error: constexpr variable 'comma' must be initialized by a constant expression [dcl.constexpr]
+   25 | constexpr C comma = (0, C{1});
+      |             ^        - reference to temporary is not a constant expression
+sema2-written-object-temporaries.cpp:25:22: note: reference to temporary is not a constant expression
+sema2-written-object-temporaries.cpp:26:13: error: constexpr variable 'element' must be initialized by a constant expression [dcl.constexpr]
+   26 | constexpr D element = {C{1}};
+      |             ^         - reference to temporary is not a constant expression
+sema2-written-object-temporaries.cpp:26:23: note: reference to temporary is not a constant expression
+sema2-written-object-temporaries.cpp:27:13: error: constexpr variable 'whole' must be initialized by a constant expression [dcl.constexpr]
+   27 | constexpr D whole = D{{1}};
+      |             ^        - reference to temporary is not a constant expression
+sema2-written-object-temporaries.cpp:27:22: note: reference to temporary is not a constant expression
+sema2-written-object-temporaries.cpp:28:13: error: constexpr variable 'array' must be initialized by a constant expression [dcl.constexpr]
+   28 | constexpr C array[1] = {C{1}};
+      |             ^          - reference to temporary is not a constant expression
+sema2-written-object-temporaries.cpp:28:24: note: reference to temporary is not a constant expression
+sema2-written-object-temporaries.cpp:29:16: error: constexpr variable 'deduced' must be initialized by a constant expression [dcl.constexpr]
+   29 | constexpr auto deduced = C{1};
+      |                ^          - reference to temporary is not a constant expression
+sema2-written-object-temporaries.cpp:29:27: note: reference to temporary is not a constant expression
+sema2-written-object-temporaries.cpp:30:13: error: constexpr variable 'written_default_member' must be initialized by a constant expression [dcl.constexpr]
+   30 | constexpr M written_default_member = M{};
+      |             ^                         - reference to temporary is not a constant expression
+sema2-written-object-temporaries.cpp:30:39: note: reference to temporary is not a constant expression
+sema2-written-object-temporaries.cpp:31:13: error: constexpr variable 'written_bound' must be initialized by a constant expression [dcl.constexpr]
+   31 | constexpr R written_bound = R{C{1}};
+      |             ^                - reference to temporary is not a constant expression
+sema2-written-object-temporaries.cpp:31:30: note: reference to temporary is not a constant expression
+sema2-written-object-temporaries.cpp:32:25: error: variable does not have a constant initializer [dcl.constinit]
+   32 | constinit C constant = C{1};
+      | -                       ^ reference to temporary is not a constant expression
+      | |
+      | required by 'constinit' specifier here
+sema2-written-object-temporaries.cpp:32:1: note: required by 'constinit' specifier here
+sema2-written-object-temporaries.cpp:32:25: note: reference to temporary is not a constant expression
+sema2-written-object-temporaries.cpp:33:35: error: constexpr variable 'l' must be initialized by a constant expression [dcl.constexpr]
+   33 | void local() { static constexpr C l = C{1}; }
+      |                                   ^    - reference to temporary is not a constant expression
+sema2-written-object-temporaries.cpp:33:40: note: reference to temporary is not a constant expression
+sema2-written-object-temporaries.cpp:38:24: error: constexpr variable 'of_no_parameter' must be initialized by a constant expression [dcl.constexpr]
+   38 |     static constexpr C of_no_parameter = C{1};
+      |                        ^                  - reference to temporary is not a constant expression
+sema2-written-object-temporaries.cpp:38:43: note: reference to temporary is not a constant expression
+sema2-written-object-temporaries.cpp:37:24: error: constexpr variable 'written' must be initialized by a constant expression [dcl.constexpr]
+   37 |     static constexpr T written = T{1};
+      |                        ^          - reference to temporary is not a constant expression
+sema2-written-object-temporaries.cpp:37:35: note: reference to temporary is not a constant expression
+sema2-written-object-temporaries.cpp:46:24: error: constexpr variable 'written' must be initialized by a constant expression [dcl.constexpr]
+   46 |     static constexpr T written = T{1};
+      |                        ^          - reference to temporary is not a constant expression
+   47 | }
+   48 | template void function<C>();
+      |               - in instantiation of function template specialization 'function' requested here
+sema2-written-object-temporaries.cpp:46:35: note: reference to temporary is not a constant expression
+sema2-written-object-temporaries.cpp:48:15: note: in instantiation of function template specialization 'function' requested here
+sema2-written-object-temporaries.cpp:51:22: error: constexpr variable 'through_reference' must be initialized by a constant expression [dcl.constexpr]
+   51 | constexpr const int &through_reference = C{1}.r;
+      |                      ^                        - read of object outside its lifetime is not allowed in a constant expression
+sema2-written-object-temporaries.cpp:51:47: note: read of object outside its lifetime is not allowed in a constant expression
+17 errors generated.

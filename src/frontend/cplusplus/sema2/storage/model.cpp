@@ -815,6 +815,14 @@ bool Expression::from_parentheses() const
     return home->expressions[slot].parenthesized_aggregate;
 }
 
+bool Expression::is_written_object() const
+{
+    const Storage::ExpressionRecord &record = home->expressions[slot];
+    return (record.kind == ExpressionKind::Aggregate ||
+            record.kind == ExpressionKind::Dependent) &&
+           record.array_element;
+}
+
 bool Expression::lists_two_pointers() const
 {
     if (argument_count() != 2 || argument(1).kind() != ExpressionKind::Literal)
