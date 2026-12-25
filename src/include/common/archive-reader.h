@@ -39,7 +39,7 @@ enum ArchiveMemberKind {
 
 enum ArchiveNameKind {
     VarchiveNameShort, /* in the header: up to the first '/', else without trailing spaces */
-    VarchiveNameLong, /* "/OFFSET" into "//", up to "/\n" */
+    VarchiveNameLong, /* "/OFFSET" into "//", up to "/\n" or a zero byte */
     VarchiveNameBsd,  /* "#1/LENGTH": the first LENGTH bytes of the data */
 };
 

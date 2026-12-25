@@ -43,3 +43,9 @@ void write(int fd, const char *p, size_t n)
     bool same = n == 1;
     port::file_write_bytes(fd, "\n", 1);
 }
+void write_file(port::File &file, const char *p, size_t n)
+{
+    ptrdiff_t w = file.write(p, n);
+    (void)!file.write(p, n);
+    bool same = w == 1;
+}

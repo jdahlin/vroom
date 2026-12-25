@@ -1,10 +1,10 @@
 /*
- * <elf.h> for macOS hosts, which have none: the 64-bit ELF structures and the constants vtest's
+ * <elf.h> for macOS and Windows hosts, which have none: the 64-bit ELF structures and the constants vtest's
  * suites read (System V gABI, "Object Files"; x86-64 psABI for the relocation types).  Only what
  * the tree uses; Linux hosts use the system's header.
  */
-#ifndef VCC_HOST_DARWIN_ELF_H
-#define VCC_HOST_DARWIN_ELF_H
+#ifndef VCC_HOST_ELF_ELF_H
+#define VCC_HOST_ELF_ELF_H
 #include <stdint.h>
 
 #define EI_NIDENT 16
@@ -56,6 +56,7 @@ typedef struct {
 
 #define ELF64_ST_BIND(i) ((i) >> 4)
 #define ELF64_ST_TYPE(i) ((i) & 0xf)
+#define ELF64_ST_VISIBILITY(o) ((o) & 3)
 #define ELF64_R_SYM(i) ((i) >> 32)
 #define ELF64_R_TYPE(i) ((i) & 0xffffffffu)
 

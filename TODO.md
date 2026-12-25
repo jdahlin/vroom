@@ -1237,19 +1237,14 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   `regress/`.
 - [ ] **PostgreSQL completeness**: TAP tests (`-Dtap_tests=enabled`) not
   run.  *Validate:* the `postgresql` port in `packages/ports` with them on.
-- [ ] **One set of data structures in `common/`** (restructure 2026-11-09).
-  Merged so far: `vreserve` (4 copies), `vregion` (as + object writer),
-  `vbuffer` (pp diagnostics + fixdep).  Still side by side in `src/common/` and `src/include/common/`: the
-  buffers `vbuffer`/`vbuffer`/`vbuffer`/`vbuffer`/`vbuffer` (they differ in OOM
-  behaviour: abort, sticky flag, bool) and `tbuf.h`; the arenas `vregion`
-  (offsets) and `varena` (pointers); the hashes `vhash_string`/`vhash_string`.
-  Still in their component, tied to its state: ppdriver's `buf` (first
-  16 MB from a per-job vjob_region), cc's `vec` (inline storage, frozen into
-  `c->lists`), ld's block arena (process-wide list, generations), as's
-  `.req` hash, objcopy's StrTab and the object writer's symbol table.  One
-  OOM policy for code in a long-lived process (fail the request, never abort) decides
-  the buffer.  *Validate:* outputs byte-identical (objects, `-S`, `-E`),
-  `vtest vcc`, `vtest vas-obj` (`vbench.py` is gone).
+- [ ] **What is left of the shared data structures** (`doc/REVIEW-repo-2026-12-25.md`: A23, M1).
+  The tree has one hash table, growable array, byte buffer and pair of arenas, and
+  `vtest --check` refuses others.  Left: the C++ front end's `OwnedArray` and `StableArray`
+  (`include/frontend/cplusplus/owned.h`, `stable-array.h`), which Rust includes from there
+  and `common/` should hold; VIR's per-thread arrays, whose pages stay resident after a very
+  large function; the C++ front end's `IdentifierTable`, a second one beside the
+  preprocessor's.  *Validate:* outputs byte-identical (objects, `-S`), the C++ and Rust
+  suites, and CPU and peak memory before and after.
 - [ ] **Target-OS code out of the generic files** (restructure 2026-11-09).
   `platform/` has whole files only (Mach-O writer, ELF writer); the
   target-Darwin branches (`DARWIN(c)` and `PP_DARWIN` tests, ~25) are still
