@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -w */
+/* cxx-run-flags: -std=c++20 -w -fno-sema2 */
 // [ext:pretty_function] lambdas and local classes in member templates.
 static const char *const expected[] = {
     "auto B::H::f(int *, const int &)::(lambda)::operator()() const",

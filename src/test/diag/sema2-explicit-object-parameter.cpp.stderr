@@ -1,4 +1,13 @@
 sema2-explicit-object-parameter.cpp:4:12: error: explicit object parameters are incompatible with C++ standards before C++2b [dcl.fct]
+    4 |     void f(this A &);
+      |            ^
 sema2-explicit-object-parameter.cpp:5:11: error: explicit object parameters are incompatible with C++ standards before C++2b [dcl.fct]
+    5 |     int g(this const A &, int) { return 0; }
+      |           ^
 sema2-explicit-object-parameter.cpp:6:31: error: explicit object parameters are incompatible with C++ standards before C++2b [dcl.fct]
+    6 |     template <class T> void t(this T &&);
+      |                               ^
 sema2-explicit-object-parameter.cpp:8:8: error: explicit object parameters are incompatible with C++ standards before C++2b [dcl.fct]
+    8 | void n(this int);
+      |        ^
+4 errors generated.

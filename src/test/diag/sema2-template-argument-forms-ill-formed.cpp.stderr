@@ -1,5 +1,16 @@
 sema2-template-argument-forms-ill-formed.cpp:9:14: error: template argument for template type parameter must be a type [temp.arg.type]
+    9 | int a = only<v<3>>(0);
+      |              ^
 sema2-template-argument-forms-ill-formed.cpp:10:14: error: template argument for template type parameter must be a type [temp.arg.type]
+   10 | int b = only<Small<int>>(0);
+      |              ^
 sema2-template-argument-forms-ill-formed.cpp:11:3: error: template argument for template type parameter must be a type [temp.arg.type]
+   11 | S<v<3>> c;
+      |   ^
 sema2-template-argument-forms-ill-formed.cpp:12:3: error: template argument for template type parameter must be a type [temp.arg.type]
+   12 | S<Small<int>> d;
+      |   ^
 sema2-template-argument-forms-ill-formed.cpp:13:3: error: template argument for template type parameter must be a type [temp.arg.type]
+   13 | S<fn<int>> e;
+      |   ^
+5 errors generated.

@@ -8929,6 +8929,7 @@ E	17:15-17:18	lvalue	int[2]
 E	18:15-18:22	lvalue	float
 E	18:17-18:21	lvalue	int *
 @	src/test/cxx/sema/gram/over.ics.rank-initializer-list.cpp	-std=c++20
+D	41:6	void ()
 E	20:15-20:23	prvalue	void
 E	24:18-24:19	-
 E	24:25-24:26	prvalue	int	1
@@ -9964,8 +9965,10 @@ E	20:27-20:28	lvalue	long *(int)
 E	20:34-20:46	prvalue	unsigned long	8
 E	25:9-25:22	prvalue	int
 E	26:9-26:26	prvalue	int
-E	40:30-40:36	prvalue	int
-E	40:34-40:35	prvalue	int	1
+E	40:30-40:44	prvalue	unsigned long	4
+E	40:36-40:44	prvalue	int
+E	40:37-40:43	prvalue	int
+E	40:41-40:42	prvalue	int	1
 @	src/test/cxx/sema/gram/temp.over.link-equivalent-structure.cpp	-std=c++20
 D	13:15	const int
 D	15:29	const int

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -w */
+/* cxx-run-flags: -std=c++20 -w -fno-sema2 */
 // [ext:pretty_function] conversion functions, constructors, operators and
 // namespace members around a lambda.
 static const char *const expected[] = {

@@ -1,2 +1,7 @@
 sema2-union-initializer.cpp:5:11: error: excess elements in union initializer [dcl.init.aggr]
+    5 | U u = {1, 2};
+      |           ^
 sema2-union-initializer.cpp:7:8: error: excess elements in union initializer [dcl.init.aggr]
+    7 | E e = {1};
+      |        ^
+2 errors generated.

@@ -1,1 +1,4 @@
 sema2-variadic-class.cpp:6:1: error: too few template arguments for template 'Head' [temp.arg]
+    6 | Head<> none;
+      | ^
+1 error generated.

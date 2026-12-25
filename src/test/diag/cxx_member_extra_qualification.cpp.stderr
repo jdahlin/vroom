@@ -1,4 +1,4 @@
-cxx_member_extra_qualification.cpp:4:8: error: a member declaration shall not be qualified by its own class ([dcl.meaning])
+cxx_member_extra_qualification.cpp:4:8: error: extra qualification on member 'foo2' [dcl.meaning]
     4 |   void CLASS::foo2();
       |        ^
 1 error generated.

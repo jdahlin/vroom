@@ -2,8 +2,6 @@
    new-expression's object frees it by the placement deallocation function,
    passed the same arguments, each evaluated once */
 //% flags -fexceptions
-/* cxx-run-symbols-differ: vcc names its LSDA and personality reference with
-   local labels, clang -O0 with symbols */
 extern "C" int printf(const char *, ...);
 
 /* (the run time's functions: the direct builder has no throw yet) */

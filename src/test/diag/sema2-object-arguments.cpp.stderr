@@ -1,11 +1,32 @@
 sema2-object-arguments.cpp:6:3: error: non-type template argument is not a constant expression [temp.arg.nontype]
+    6 | R<*(&n + 1)> a;
+      |   ^
 sema2-object-arguments.cpp:7:3: error: non-type template argument is not a constant expression [temp.arg.nontype]
+    7 | R<s.n[3]> b;
+      |   ^
 sema2-object-arguments.cpp:8:3: error: non-type template argument is not a constant expression [temp.arg.nontype]
+    8 | R<*(s.n + 3)> c;
+      |   ^
 sema2-object-arguments.cpp:9:3: error: non-type template argument is not a constant expression [temp.arg.nontype]
+    9 | R<*(&m + 1)> d;
+      |   ^
 sema2-object-arguments.cpp:13:3: error: pointer to type_info object is not allowed in a template argument [temp.arg.nontype]
+   13 | Y<&typeid(int)> pointer;
+      |   ^
 sema2-object-arguments.cpp:14:3: error: reference to type_info object is not allowed in a template argument [temp.arg.nontype]
+   14 | Y<typeid(int)> reference;
+      |   ^
 sema2-object-arguments.cpp:16:13: error: constexpr variable 'bits' must be initialized by a constant expression [dcl.constexpr]
+   16 | constexpr U bits = __builtin_bit_cast(U, 0);
+      |             ^      - constexpr bit_cast involving bit-field is not yet supported
 sema2-object-arguments.cpp:16:20: note: constexpr bit_cast involving bit-field is not yet supported
 sema2-object-arguments.cpp:19:36: error: satisfaction of constraint '__is_constructible(Movable, type-parameter-0-0)' depends on itself [temp.constr.atomic]
+   19 |     template <typename T> requires __is_constructible(Movable, T) explicit Movable(T) noexcept;
+      |                                    ^
 sema2-object-arguments.cpp:24:34: error: satisfaction of constraint '<dependent>' depends on itself [temp.constr.atomic]
+   24 | template <class T> concept Inf = requires(T &v) { { begin(v) }; };
+      |                                  ^
 sema2-object-arguments.cpp:27:17: error: no matching function for call to 'begin' [over.match.viable]
+   27 | void ranges() { begin(range); }
+      |                 ^
+10 errors generated.

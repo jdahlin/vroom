@@ -4,7 +4,6 @@
 claims SemaCXX/recovery-expr-type.cpp -std=gnu++17: the declaration at 19:7: `array` is no `int [1]`, clang `int[ss]`
 claims SemaCXX/recovery-expr-type.cpp -std=gnu++20: the declaration at 19:7: `array` is no `int [1]`, clang `int[ss]`
 lookup CXX/dcl.dcl/dcl.attr/dcl.attr.noreturn/p1.cpp -std=c++11: 50:3: `test_type` finds the function declared at 38:17, clang the one at 37:27
-lower SemaCXX/cxx98-compat.cpp -std=c++20 -Wc++98-compat -DCXX14COMPAT -DCXX17COMPAT: v++ -c defines ['__cxx_global_var_init.1', '__cxx_global_var_init.2'] clang -O0 does not, not ['__cxx_global_var_init.7', '__cxx_global_var_init.8']
 lower SemaCXX/warn-unused-filescoped.cpp -Wunused -Wunused-template -Wunused-member-function -Wno-unused-local-typedefs -Wno-c++11-extensions -Wno-c++14-extensions -std=c++98: v++ -c defines [] clang -O0 does not, not ['_ZN5test5L1rE']
 verdict CXX/basic/basic.lookup/basic.lookup.qual/class.qual/p2.cpp -std=c++11: ill-formed for us, accepted by clang: line 34 (1 declarations)
 verdict CXX/basic/basic.lookup/basic.lookup.qual/class.qual/p2.cpp -std=c++98: ill-formed for us, accepted by clang: line 34 (1 declarations)

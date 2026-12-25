@@ -51,26 +51,15 @@ static Analysed<Type> variable_length_array(Context &context,
                                             Expression prvalue, Type element,
                                             SyntaxElement declared);
 
-/* [dcl.meaning]/1: "When the declarator-id is qualified, the declaration
-   shall refer to a previously declared member of the class or namespace
-   to which the qualifier refers (or, in the case of a namespace, of an
-   element of the inline namespace set of that namespace ([namespace.def]))
-   or to a specialization thereof"; [namespace.memdef]/2: "Members of a
-   named namespace can also be defined outside that namespace by explicit
-   qualification ([namespace.qual]) of the name being defined, provided
-   that the entity being defined was already declared in the namespace and
-   the definition appears after the point of declaration in a namespace
-   that encloses the declaration's namespace."  [basic.scope.namespace]:
-   the names after the declarator-id are looked up from the namespace, so
-   the caller analyses the declaration in it.  (A member of a class, and
-   one declared in an inline namespace of the one named, wait.) */
-Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written,
-                                                       bool befriends)
+/* the name `written` declares: an identifier, a destructor's class-name, or
+   an operator-function-id or a conversion-function-id ({}: none);
+   `template_ids`: a template-id's too */
+static SyntaxElement declarator_name(QualifiedId written, bool template_ids)
 {
     SyntaxElement identifier = written.identifier();
     /* [temp.expl.spec]/15: a specialization's template-id */
     if (SyntaxElement id = syntax::template_declarator_id(written);
-        id && (befriends || reads_template_id()))
+        id && template_ids)
         identifier = syntax::unqualified_name(id).name;
     /* [class.dtor]/1: ~ class-name, the destructor's name */
     DestructorTypeId destructor = syntax::destructor_declarator_id(written);
@@ -88,9 +77,17 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written,
     if (ConversionFunctionId conversion =
             syntax::conversion_declarator_id(written))
         identifier = conversion;
+    return identifier;
+}
+
+/* the template-id `id` as the declarator-id of what is neither instantiated,
+   specialized nor befriended: a constructor's, or of a template no
+   specialization of which may be declared so (the errors) */
+Checked DeclarationRules::template_id_declared(QualifiedId written,
+                                               SyntaxElement id)
+{
     /* [class.ctor]/1: C::C<T> is no declarator-id of a constructor */
-    if (SyntaxElement id = syntax::template_declarator_id(written);
-        !identifier && id) {
+    {
         ScratchFrame<SyntaxElement> names(context.scratch);
         syntax::nested_name_components(written.nested_name_specifier(), &names);
         if (!names.empty() &&
@@ -106,52 +103,50 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written,
                                           "shall not be a template-id");
         }
     }
-    if (SyntaxElement id = syntax::template_declarator_id(written);
-        !identifier && id && context.in_template() &&
-        syntax::unqualified_name(id).name) {
-        SyntaxElement name = syntax::unqualified_name(id).name;
-        auto region = nested_name_specifier(
-            context, written.nested_name_specifier(), true);
-        if (!region)
-            return region.failure();
-        auto found = QualifiedNameRules(context).lookup(
-            *region, context.name(name), name);
-        Optional<Template> of;
-        if (found && found->first())
-            of = found->first()->as_template();
-        if (!of || of->templated() == DeclarationKind::Function)
-            return unspecialized(id, name);
-    }
-    if (!identifier)
-        return context.not_yet(written, "dcl.meaning",
-                               "a qualified declarator-id of another "
-                               "unqualified-id");
+    SyntaxElement name = syntax::unqualified_name(id).name;
+    if (!context.in_template() || !name)
+        return done;
     auto region =
         nested_name_specifier(context, written.nested_name_specifier(), true);
     if (!region)
         return region.failure();
-    /* (in a templated definition, the parameters' scope is around it) */
-    Scope here = context.scope().outside_template_parameters();
+    auto found =
+        QualifiedNameRules(context).lookup(*region, context.name(name), name);
+    Optional<Template> of;
+    if (found && found->first())
+        of = found->first()->as_template();
+    if (!of || of->templated() == DeclarationKind::Function)
+        return unspecialized(id, name);
+    return done;
+}
+
+/* the region `region` of `written`'s nested-name-specifier is a namespace, or
+   a class that is complete or being defined */
+Checked DeclarationRules::declarator_region(QualifiedId written,
+                                            SyntaxElement identifier,
+                                            const QualifiedRegion &region,
+                                            bool befriends)
+{
     /* [temp.inst]/2: a specialization's member named needs it complete */
-    if (region->kind() == QualifiedRegion::Kind::Class)
+    if (region.kind() == QualifiedRegion::Kind::Class)
         if (Checked made = TemplateRules(context).complete(
-                *region->members().owner()->as_class());
+                *region.members().owner()->as_class());
             !made)
-            return made.failure();
+            return made;
     /* [class.mfct]/2: "a member function definition that appears outside
        of the class definition shall appear in a namespace scope enclosing
        the class definition" (the loop below); [dcl.meaning]/1: the class
        is complete there, its members declared; [class.friend]/5: a
        friend may be a member of the class being defined */
-    if (region->kind() == QualifiedRegion::Kind::Class &&
-        !(befriends && region->members().encloses(context.scope())) &&
-        !region->members().owner()->as_class()->is_defined())
+    if (region.kind() == QualifiedRegion::Kind::Class &&
+        !(befriends && region.members().encloses(context.scope())) &&
+        !region.members().owner()->as_class()->is_defined())
         return context.ill_formed(written, "dcl.meaning",
                                   "incomplete type '{}' named in nested name "
                                   "specifier",
-                                  *region->members().owner());
-    if (region->kind() == QualifiedRegion::Kind::Enumeration) {
-        Declaration enumeration = *region->owner();
+                                  *region.members().owner());
+    if (region.kind() == QualifiedRegion::Kind::Enumeration) {
+        Declaration enumeration = *region.owner();
         if (!enumeration.as_enumeration()->is_defined())
             return context.ill_formed(written, "dcl.meaning",
                                       "incomplete type '{}' named in nested "
@@ -163,6 +158,73 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written,
                                   "or class template partial specialization",
                                   enumeration);
     }
+    return done;
+}
+
+/* `nominated`, whose member `name` the scope `here` declares, if `here`
+   encloses it ([namespace.memdef]/2) */
+Analysed<Scope> DeclarationRules::enclosed_by(Scope here, Scope nominated,
+                                              SyntaxElement identifier,
+                                              Name name)
+{
+    for (Optional<Scope> s = nominated; s; s = s->enclosing())
+        if (*s == here)
+            return nominated;
+    /* [dcl.meaning]/1: ::f in a namespace names the global scope, which
+       no namespace encloses (clang's words) */
+    if (!nominated.enclosing())
+        return context.ill_formed(identifier, "namespace.memdef",
+                                  "definition or redeclaration of '{}' cannot "
+                                  "name the global scope",
+                                  name);
+    /* clang: "cannot define or redeclare 'v' here because namespace 'M'
+       does not enclose namespace 'N'" (the global namespace encloses
+       every one) */
+    return context.ill_formed(identifier, "namespace.memdef",
+                              "cannot define or redeclare '{}' here because "
+                              "namespace '{}' does not enclose namespace '{}'",
+                              name, *here.owner(), *nominated.owner());
+}
+
+/* [dcl.meaning]/1: "When the declarator-id is qualified, the declaration
+   shall refer to a previously declared member of the class or namespace
+   to which the qualifier refers (or, in the case of a namespace, of an
+   element of the inline namespace set of that namespace ([namespace.def]))
+   or to a specialization thereof"; [namespace.memdef]/2: "Members of a
+   named namespace can also be defined outside that namespace by explicit
+   qualification ([namespace.qual]) of the name being defined, provided
+   that the entity being defined was already declared in the namespace and
+   the definition appears after the point of declaration in a namespace
+   that encloses the declaration's namespace."  [basic.scope.namespace]:
+   the names after the declarator-id are looked up from the namespace, so
+   the caller analyses the declaration in it.  (A member of a class, and
+   one declared in an inline namespace of the one named, wait.) */
+Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written,
+                                                       QualifiedOf declared)
+{
+    bool befriends = declared == QualifiedOf::Friend;
+    SyntaxElement identifier =
+        declarator_name(written, befriends || reads_template_id());
+    if (SyntaxElement id = syntax::template_declarator_id(written);
+        !identifier && id)
+        if (Checked named = template_id_declared(written, id); !named)
+            return named.failure();
+    if (!identifier)
+        return context.not_yet(written, "dcl.meaning",
+                               "a qualified declarator-id of another "
+                               "unqualified-id");
+    auto region =
+        nested_name_specifier(context, written.nested_name_specifier(), true);
+    if (!region)
+        return region.failure();
+    /* (in a templated definition, the parameters' scope is around it) */
+    Scope here = context.scope().outside_template_parameters();
+    if (Checked checked =
+            declarator_region(written, identifier, *region, befriends);
+        !checked)
+        return checked.failure();
+    if (declared == QualifiedOf::Declaration)
+        qualified_in_own_namespace(identifier, region->members());
     Scope nominated = region->members();
     /* [dcl.meaning]/1: a friend's may be a member of any class or
        namespace */
@@ -205,7 +267,7 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written,
                                "a qualified declarator-id outside namespace "
                                "scope");
     Name name = context.name(identifier);
-    if (destructor)
+    if (syntax::destructor_declarator_id(written))
         name = Name::destructor_of(name);
     auto found = QualifiedNameRules(context).lookup(*region, name, identifier);
     if (!found)
@@ -225,23 +287,7 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written,
         if (declaring.size() == 1)
             nominated = declaring[0];
     }
-    for (Optional<Scope> s = nominated; s; s = s->enclosing())
-        if (*s == here)
-            return nominated;
-    /* [dcl.meaning]/1: ::f in a namespace names the global scope, which
-       no namespace encloses (clang's words) */
-    if (!nominated.enclosing())
-        return context.ill_formed(identifier, "namespace.memdef",
-                                  "definition or redeclaration of '{}' cannot "
-                                  "name the global scope",
-                                  name);
-    /* clang: "cannot define or redeclare 'v' here because namespace 'M'
-       does not enclose namespace 'N'" (the global namespace encloses
-       every one) */
-    return context.ill_formed(identifier, "namespace.memdef",
-                              "cannot define or redeclare '{}' here because "
-                              "namespace '{}' does not enclose namespace '{}'",
-                              name, *here.owner(), *nominated.owner());
+    return enclosed_by(here, nominated, identifier, name);
 }
 
 /* clang: "no member named 'q' in namespace 'N'" for a variable, "out-of-line
@@ -1174,6 +1220,18 @@ SyntaxElement DeclarationRules::extra_qualification(QualifiedId written)
     return identifier;
 }
 
+/* [impl.clang]: a namespace's member declared in it with the namespace named
+   before it, in clang's words */
+void DeclarationRules::qualified_in_own_namespace(SyntaxElement name,
+                                                  Scope named)
+{
+    Scope here = context.scope().outside_template_parameters();
+    if (here.kind() == ScopeKind::Namespace && named == here)
+        context.warning(context.location(name), "extra-qualification",
+                        "extra qualification on member '{}'",
+                        context.name(name));
+}
+
 /* [dcl.meaning]/1: a member declared in its class by a qualified name (clang's
    words) */
 Failed DeclarationRules::qualified_member(QualifiedId written)
@@ -1387,6 +1445,13 @@ Analysed<DeclaratorMeaning> DeclarationRules::declared_function(
         id = conversion;
         specified = *type;
     }
+    /* [impl.clang]: S<T>(...) in the class template's definition declares a
+       constructor, as before C++20 ([class.ctor]/1 now has the
+       injected-class-name alone) */
+    if (id && !qualified_declarator && !reads_template_id() &&
+        SyntaxRef(whole).has(SyntaxFact::Constructor) &&
+        syntax::is_template_id(id))
+        id = syntax::unqualified_name(id).name;
     bool template_id = reads_template_id() && id && syntax::is_template_id(id);
     if (!id || (!id.is_identifier() && !syntax::destructor_declarator_id(id) &&
                 !syntax::operator_declarator_id(id) &&
@@ -2233,6 +2298,7 @@ Analysed<bool> DeclarationRules::parameter_declaration(
     DeclSpecifiers specifiers{.placeholder_allowed = true};
     Analysed<Type> type = Type::placeholder();
     specifiers.constrains = false;
+    bool folded_before = std::exchange(context.alias_folded, false);
     Restore<const char *> place(placeholder_place, "in function prototype");
     if (generic || syntax::has_trailing_return(written))
         type = decl_specifier_seq(written.decl_specifier_seq(), true,
@@ -2261,6 +2327,10 @@ Analysed<bool> DeclarationRules::parameter_declaration(
     if (p.parts.declarator)
         if (Checked checked = declared_parameter(p, specifiers); !checked)
             return checked.failure();
+    p.made.written_by_alias =
+        context.alias_folded && context.collecting_obligations &&
+        !context.keeps_aliases && !generic && !p.made.type.is_dependent();
+    context.alias_folded = context.alias_folded || folded_before;
     if (generic)
         if (Checked checked = invented_parameter(p, generic, adjoining);
             !checked)
@@ -2274,8 +2344,48 @@ Analysed<bool> DeclarationRules::parameter_declaration(
     if (p.parts.equal)
         if (Checked checked = parameter_default(p, list.count); !checked)
             return checked.failure();
+    if (p.made.written_by_alias)
+        p.made.written_by_alias = keep_aliases(written, p.made.where);
     context.add_parameter(list, p.made);
     return p.pack;
+}
+
+/* [impl.clang]: the parameter `written` read again, its alias templates'
+   specializations kept (Context::keeps_aliases), for the parameter declared
+   `where` */
+bool DeclarationRules::keep_aliases(syntax::ParameterDeclaration written,
+                                    Location where)
+{
+    Diagnostics::Trap trap(context);
+    Restore<bool> kept(context.keeps_aliases, true);
+    uint32_t obliged = context.obligations.size();
+    auto type = decl_specifier_seq(written.decl_specifier_seq(), true);
+    SyntaxElement around =
+        syntax::parameter_declaration_parts(written).declarator;
+    if (type && around) {
+        auto meaning = parameter_declarator(around, *type);
+        if (meaning)
+            type = meaning->type;
+        else
+            type = meaning.failure();
+    }
+    context.obligations.truncate(obliged);
+    if (!type)
+        return false;
+    Type kept_type = context.adjusted_parameter(*type);
+    if (!TemplateRules(context).record_aliases(kept_type, where))
+        return false;
+    /* (an alias of a type that is adjusted, [dcl.fct]/5: what the parameter
+       has is no longer the alias's) */
+    if (auto named = context.written_by_alias(kept_type)) {
+        Type plain = context.bound_type(named->plain);
+        if (plain.as_array() || plain.as_function_type() ||
+            plain.qualifiers().any())
+            return false;
+    }
+    context.written_parameters.append(
+        {.where = where, .type = kept_type.stored()});
+    return true;
 }
 
 /* [ext:clang_vla] clang's and GCC's variable length array in C++: the

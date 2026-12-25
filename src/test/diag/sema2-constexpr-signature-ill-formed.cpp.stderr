@@ -1,15 +1,40 @@
 sema2-constexpr-signature-ill-formed.cpp:4:24: error: constexpr function's 2nd parameter type 'N' is not a literal type [dcl.constexpr]
+    4 | constexpr void a(int, N) {}
+      |                        ^
 sema2-constexpr-signature-ill-formed.cpp:5:13: error: constexpr function's return type 'N' is not a literal type [dcl.constexpr]
+    5 | constexpr N b() { return 1; }
+      |             ^
 sema2-constexpr-signature-ill-formed.cpp:6:28: error: consteval function's 3rd parameter type 'N' is not a literal type [dcl.constexpr]
+    6 | consteval int c(N *, N &, N) { return 1; }
+      |                            ^
 sema2-constexpr-signature-ill-formed.cpp:8:25: error: constexpr constructor's 1st parameter type 'N' is not a literal type [dcl.constexpr]
+    8 | struct S { constexpr S(N) {} constexpr void m(N) const; constexpr S(int, N) = delete; };
+      |                         ^
 sema2-constexpr-signature-ill-formed.cpp:9:22: error: constexpr function's 1st parameter type 'N' is not a literal type [dcl.constexpr]
+    9 | constexpr void S::m(N) const {}
+      |                      ^
 sema2-constexpr-signature-ill-formed.cpp:17:14: error: constexpr function's 1st parameter type 'N' is not a literal type [dcl.constexpr]
+   17 | auto k = [](N) constexpr {};
+      |              ^
 sema2-constexpr-signature-ill-formed.cpp:21:31: error: constexpr constructor never produces a constant expression [dcl.constexpr]
+   20 | struct L { constexpr L() {} L(int) {} };
+      |                             - declared here
+   21 | struct M : L { L l; constexpr M(char) : L(0), l() {} constexpr M(double) : L(), l(0) {} constexpr M(int i) : L(i) {} };
+      |                               ^         - non-constexpr constructor 'L' cannot be used in a constant expression
 sema2-constexpr-signature-ill-formed.cpp:21:41: note: non-constexpr constructor 'L' cannot be used in a constant expression
 sema2-constexpr-signature-ill-formed.cpp:20:29: note: declared here
 sema2-constexpr-signature-ill-formed.cpp:21:64: error: constexpr constructor never produces a constant expression [dcl.constexpr]
+   20 | struct L { constexpr L() {} L(int) {} };
+      |                             - declared here
+   21 | struct M : L { L l; constexpr M(char) : L(0), l() {} constexpr M(double) : L(), l(0) {} constexpr M(int i) : L(i) {} };
+      |                                                                ^                - non-constexpr constructor 'L' cannot be used in a constant expression
 sema2-constexpr-signature-ill-formed.cpp:21:81: note: non-constexpr constructor 'L' cannot be used in a constant expression
 sema2-constexpr-signature-ill-formed.cpp:20:29: note: declared here
 sema2-constexpr-signature-ill-formed.cpp:21:99: error: constexpr constructor never produces a constant expression [dcl.constexpr]
+   20 | struct L { constexpr L() {} L(int) {} };
+      |                             - declared here
+   21 | struct M : L { L l; constexpr M(char) : L(0), l() {} constexpr M(double) : L(), l(0) {} constexpr M(int i) : L(i) {} };
+      |                                                                                                   ^          - non-constexpr constructor 'L' cannot be used in a constant expression
 sema2-constexpr-signature-ill-formed.cpp:21:110: note: non-constexpr constructor 'L' cannot be used in a constant expression
 sema2-constexpr-signature-ill-formed.cpp:20:29: note: declared here
+9 errors generated.

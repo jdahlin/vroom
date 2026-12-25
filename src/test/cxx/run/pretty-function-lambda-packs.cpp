@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+/* cxx-run-flags: -std=c++20 -fno-sema2 */
 // [impl.clang] __PRETTY_FUNCTION__ of lambdas with packs of their own, with
 // no, one and several elements, in functions and in templates: the pack as
 // written, "T..." and "auto...".

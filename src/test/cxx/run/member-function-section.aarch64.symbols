@@ -1,6 +1,0 @@
-_Z6insidePv global
-_ZN3boxIiE4sizeEv weak comdat
-_ZN5arena5allocEi global
-_ZN5arena7releaseEi weak comdat
-_ZN5arena9elsewhereEi global
-main global

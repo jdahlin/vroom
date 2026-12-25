@@ -1166,6 +1166,43 @@ VPRIV CodegenLvalue x64_vir_memory_operand(X64VirContext *context,
                        .register_number = (uint8_t)(reg));
 }
 
+/* address is in a slot whose last writes were of eight bytes each */
+static bool x64_vir_slot_has_words(const X64VirContext *context,
+                                   uint32_t address)
+{
+    const vir::Insn &at = context->function->insns[address];
+    return at.op == vir::Op::Slotaddr &&
+           (context->slots_of_words[at.a / 64 % 2] >> at.a % 64 & 1);
+}
+
+/* A load is served from the store buffer when one store wrote all of it, and waits for the cache
+ * otherwise, a dozen cycles.  So a copy of 16 bytes that were just written as two halves (an
+ * __int128, a pointer and a length) goes by halves too, and what it wrote is again such an object.
+ * Which slots are is noted in the order of the code, as the stores and copies are lowered. */
+static bool x64_vir_copies_words(const X64VirContext *context,
+                                 const vir::Insn &in)
+{
+    return in.op == vir::Op::Memcpy &&
+           x64_vir_constant_bits(&context->function->insns[in.c]) == 16 &&
+           x64_vir_slot_has_words(context, in.b);
+}
+
+VPRIV void x64_vir_words_note(X64VirContext *context, const vir::Insn &in)
+{
+    const vir::Insn &to = context->function->insns[in.a];
+
+    if (to.op != vir::Op::Slotaddr)
+        return;
+    const bool words =
+        (in.op == vir::Op::Store && VIR_INSN_FLAG_WIDTH_LOG2(in.flags) == 3) ||
+        x64_vir_copies_words(context, in);
+    uint64_t &noted = context->slots_of_words[to.a / 64 % 2];
+    const uint64_t bit = uint64_t{1} << to.a % 64;
+    noted &= ~bit;
+    if (words)
+        noted |= bit;
+}
+
 /* Small constant blocks do not need REP's fixed registers or their clobbers.
  * SSE2 handles complete 16-byte pieces; scalar tails never overread. */
 VPRIV void x64_vir_memory_block_lower(X64VirContext *context,
@@ -1176,7 +1213,8 @@ VPRIV void x64_vir_memory_block_lower(X64VirContext *context,
         x64_vir_constant_bits(&context->function->insns[i->c]));
     bool copy = i->op == vir::Op::Memcpy;
     /* (-mgeneral-regs-only, -mno-sse: 8-byte moves through a general register) */
-    bool vector = !x64_target_has_no_simd(e);
+    const bool words = x64_vir_copies_words(context, *i);
+    bool vector = !x64_target_has_no_simd(e) && !words;
     if (!copy) {
         if (n >= 16 && vector)
             x64_record_emit_three_registers(e, X64OpFxor, 16, Xmm0 + 14,

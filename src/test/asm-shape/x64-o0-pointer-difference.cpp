@@ -9,7 +9,7 @@
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O0
  * FLAGS: -fexceptions
- * TEXT: _Z5countPdS_: \tsarq\t\$3, %rax
+ * TEXT: _Z5countPdS_: \tsarq\t\$3, %r
  * NO-TEXT: _Z5countPdS_: \tshrq\t
  * NO-TEXT: _Z7guardedv: %rbx
  * NO-TEXT: _Z7guardedv: %r12

@@ -278,6 +278,96 @@ void LambdaRules::implicit_packs(Closure closure, Function call,
     }
 }
 
+/* the lambda-specifiers of `declared`, its exception specification and its
+   attributes, into `specifiers`, `lambda` and `effects` */
+Checked LambdaRules::declarator_specifiers(LambdaDeclarator declared,
+                                           LambdaBody &lambda,
+                                           syntax::LambdaSpecifiers &specifiers,
+                                           AttributeEffects &effects)
+{
+    Closure closure = *lambda.closure.closure();
+    lambda_specifiers(SyntaxRef(declared), &specifiers);
+    if (specifiers.constexpr_ || specifiers.consteval_) {
+        lambda.constexpr_ = true;
+        context.closure_written_constexpr(closure);
+    }
+    lambda.mutable_ = static_cast<bool>(specifiers.mutable_);
+    if (specifiers.throws) {
+        FunctionParameters unused;
+        DeclarationRules(context).dynamic_exceptions(specifiers.throws, unused);
+    }
+    if (specifiers.static_)
+        if (Checked checked =
+                static_lambda(specifiers, closure.has_lambda_capture());
+            !checked)
+            return checked;
+    if (Checked checked =
+            attributes(context, declared.attribute_specifier_seq(),
+                       AttributeSubject::Type);
+        !checked)
+        return checked;
+    ScratchFrame<SyntaxElement> gnu(context.scratch);
+    syntax::gnu_attribute_specifiers(SyntaxRef(declared), &gnu);
+    for (SyntaxElement e : gnu)
+        if (Checked checked =
+                attributes(context, e, AttributeSubject::Function, effects);
+            !checked)
+            return checked;
+    return done;
+}
+
+/* [expr.prim.lambda.closure]/4: the implicit object parameter of `list`, the
+   parameters of operator() (a static one's has no object) */
+Checked
+LambdaRules::object_parameter(LambdaExpression written, Closure closure,
+                              const syntax::LambdaSpecifiers &specifiers,
+                              FunctionParameters &list)
+{
+    /* P0847R7: `[](this auto self)` has its object as a parameter */
+    ParameterList of_call = context.parameter_list(list);
+    bool explicit_object =
+        !of_call.empty() && (*of_call.begin()).explicit_object;
+    if (explicit_object && closure.has_lambda_capture())
+        return context.not_yet(written, "expr.prim.lambda.closure",
+                               "a lambda with captures and an explicit object "
+                               "parameter");
+    if (explicit_object && (specifiers.mutable_ || specifiers.static_))
+        return context.ill_formed(written, "expr.prim.lambda.general",
+                                  "a lambda with an explicit object parameter "
+                                  "cannot be mutable or static");
+    list.object_cv = {.const_ = !specifiers.mutable_ && !specifiers.static_ &&
+                                !explicit_object};
+    return done;
+}
+
+/* the function call operator of the closure type of `lambda`, or the template
+   of a generic one's, declared: `lambda.call` */
+void LambdaRules::declare_operator(
+    LambdaBody &lambda, const ScratchFrame<TemplateParameter> &parameters,
+    Type returns, const FunctionParameters &list, ConstexprKind constant,
+    const TemplateConstraints &constraints)
+{
+    Closure closure = *lambda.closure.closure();
+    Name name = Name::operator_of(PreprocessingOpOrPunc::LeftParenthesis);
+    if (!parameters.empty()) {
+        Template operators = context.declare_template(
+            lambda.introducer, name, DeclarationKind::Function, parameters);
+        lambda.call = context.declare_hidden_function(
+            context.scope(), lambda.introducer, name, returns, list, constant);
+        operators.constrain(context, constraints);
+        context.redeclare_template(operators, parameters, true);
+        operators.set_pattern(context, *lambda.call);
+        context.closure_call_operator(closure, operators);
+    } else {
+        lambda.call = context.declare_function(lambda.introducer, name, returns,
+                                               list, false, constant, false);
+        /* (a templated function's, each instantiation's asked about) */
+        if (constraints.trailing)
+            (*lambda.call).constrain(context, *constraints.trailing);
+        context.closure_call_operator(closure, *lambda.call);
+    }
+}
+
 Analysed<Expression> LambdaRules::expression(LambdaExpression written)
 {
     Location at = context.location(written);
@@ -289,8 +379,9 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
         return checked.failure();
     Optional<LambdaBody &> outer = context.active_lambda();
     Class closure_class =
-        context.declare_closure(at, context.enclosing_function());
+        context.declare_closure(at, context.closure_function());
     Closure closure = *closure_class.closure();
+    ClosureIndex inner = context.next_closure();
     LambdaBody lambda{.closure = closure_class,
                       .call = none_value,
                       .outer = outer,
@@ -300,6 +391,7 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
     if (Checked checked = captures(written.lambda_introducer(), lambda);
         !checked)
         return checked.failure();
+    context.closures_before(inner, closure);
     Restore<Optional<Class>> around(context.lambda_closure, closure_class);
     uint32_t explicit_captures = 0;
     for (Optional<CaptureIndex> c = closure.first_capture(); c;
@@ -314,34 +406,11 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
     if (declared)
         declarations.placeholder_parameters(SyntaxRef(declared), &auto_);
     ScratchFrame<TemplateParameter> parameters(context.scratch);
-    if (declared) {
-        lambda_specifiers(SyntaxRef(declared), &specifiers);
-        if (specifiers.constexpr_ || specifiers.consteval_) {
-            lambda.constexpr_ = true;
-            context.closure_written_constexpr(closure);
-        }
-        if (specifiers.throws) {
-            FunctionParameters unused;
-            declarations.dynamic_exceptions(specifiers.throws, unused);
-        }
-        if (specifiers.static_)
-            if (Checked checked =
-                    static_lambda(specifiers, closure.has_lambda_capture());
-                !checked)
-                return checked.failure();
+    if (declared)
         if (Checked checked =
-                attributes(context, declared.attribute_specifier_seq(),
-                           AttributeSubject::Type);
+                declarator_specifiers(declared, lambda, specifiers, effects);
             !checked)
             return checked.failure();
-        ScratchFrame<SyntaxElement> gnu(context.scratch);
-        syntax::gnu_attribute_specifiers(SyntaxRef(declared), &gnu);
-        for (SyntaxElement e : gnu)
-            if (Checked checked =
-                    attributes(context, e, AttributeSubject::Function, effects);
-                !checked)
-                return checked.failure();
-    }
     /* [expr.prim.lambda.closure]/3: "a generic lambda ... is a member
        function template ... whose template-parameter-list consists of the
        specified template-parameter-list, if any, to which is appended one
@@ -364,18 +433,23 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
     Type returns = Type::placeholder();
     /* (a recovery point: the body is analysed all the same) */
     Checked trailing = done;
+    Restore<Optional<LambdaBody &>> declarator_of(context.lambda_declarator,
+                                                  context.lambda_declarator);
     if (declared) {
-        Restore<Optional<LambdaBody &>> head(context.const_lambda_head,
-                                             none_value);
-        if (!specifiers.parameters && !specifiers.mutable_)
-            context.const_lambda_head = lambda;
+        /* (its noexcept-specifier) */
+        lambda.in_specifiers = !specifiers.parameters;
+        if (lambda.in_specifiers)
+            context.lambda_declarator = lambda;
         auto clause = declarations.lambda_parameters(declared, list);
+        lambda.in_specifiers = false;
         if (!clause)
             return clause.failure();
         list = *clause;
+        context.closures_before(inner, closure);
         if (Checked checked = captures_not_shadowed(closure, list, parameters);
             !checked)
             return checked.failure();
+        context.lambda_declarator = lambda;
         if (declared.trailing_return_type()) {
             EnteredScope in(context,
                             *context.parameter_list(list).declarator_scope());
@@ -387,26 +461,15 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
                 trailing = type.failure();
         }
     }
-    /* [expr.prim.lambda.closure]/4 (a static one's has no object) */
-    /* P0847R7: `[](this auto self)` has its object as a parameter */
-    ParameterList of_call = context.parameter_list(list);
-    bool explicit_object =
-        !of_call.empty() && (*of_call.begin()).explicit_object;
-    if (explicit_object && closure.has_lambda_capture())
-        return context.not_yet(written, "expr.prim.lambda.closure",
-                               "a lambda with captures and an explicit object "
-                               "parameter");
-    if (explicit_object && (specifiers.mutable_ || specifiers.static_))
-        return context.ill_formed(written, "expr.prim.lambda.general",
-                                  "a lambda with an explicit object parameter "
-                                  "cannot be mutable or static");
-    list.object_cv = {.const_ = !specifiers.mutable_ && !specifiers.static_ &&
-                                !explicit_object};
+    if (Checked checked = object_parameter(written, closure, specifiers, list);
+        !checked)
+        return checked.failure();
     TemplateConstraints constraints;
     if (Checked checked = operator_constraints(written, lambda, auto_,
                                                parameters, list, constraints);
         !checked)
         return checked.failure();
+    context.lambda_declarator = none_value;
     /* /3: "The function call operator ... is a constexpr function if either
        the corresponding lambda-expression's parameter-declaration-clause is
        followed by constexpr or consteval, or it satisfies the requirements
@@ -414,24 +477,7 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
     ConstexprKind constant = ConstexprKind::Constexpr;
     if (specifiers.consteval_)
         constant = ConstexprKind::Consteval;
-    Name name = Name::operator_of(PreprocessingOpOrPunc::LeftParenthesis);
-    if (generic) {
-        Template operators = context.declare_template(
-            at, name, DeclarationKind::Function, parameters);
-        lambda.call = context.declare_hidden_function(context.scope(), at, name,
-                                                      returns, list, constant);
-        operators.constrain(context, constraints);
-        context.redeclare_template(operators, parameters, true);
-        operators.set_pattern(context, *lambda.call);
-        context.closure_call_operator(closure, operators);
-    } else {
-        lambda.call = context.declare_function(at, name, returns, list, false,
-                                               constant, false);
-        /* (a templated function's, each instantiation's asked about) */
-        if (constraints.trailing)
-            (*lambda.call).constrain(context, *constraints.trailing);
-        context.closure_call_operator(closure, *lambda.call);
-    }
+    declare_operator(lambda, parameters, returns, list, constant, constraints);
     Function call = *lambda.call;
     call.mark_inline(context);
     /* [ext:clang_pragma_attribute]: apply_to=function is a lambda's

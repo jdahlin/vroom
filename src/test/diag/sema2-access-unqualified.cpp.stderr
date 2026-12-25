@@ -1,4 +1,15 @@
 sema2-access-unqualified.cpp:7:17: error: 'priv' is a private member of 'Base' [class.access]
+    5 | class Base { int priv; };
+      |                  - implicitly declared private here
+    6 | class Test : public Base {
+    7 |   void test() { priv = 1; }
+      |                 ^
 sema2-access-unqualified.cpp:5:18: note: implicitly declared private here
 sema2-access-unqualified.cpp:10:25: error: 'priv' is a private member of 'Base' [class.access]
+    5 | class Base { int priv; };
+      |                  - implicitly declared private here
+  ...
+   10 |   void test() { int x = priv; }
+      |                         ^
 sema2-access-unqualified.cpp:5:18: note: implicitly declared private here
+2 errors generated.

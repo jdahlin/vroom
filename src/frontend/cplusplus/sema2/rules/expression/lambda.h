@@ -29,8 +29,7 @@ class LambdaRules
        enclosing closure's init-capture, in the body of a lambda-expression:
        the member that captures it, when it is an enclosing scope's */
     Analysed<Expression> named(Location at, Declaration entity);
-    static bool const_copy(Declaration entity, LambdaBody &innermost,
-                           bool head);
+    static bool const_copy(Declaration entity, LambdaBody &innermost);
     /* [expr.prim.lambda.capture]/7.3: a call, in a generic lambda's body,
        of the functions `found` that one of its parameters leaves to the
        instantiation: a non-static member among them captures the object */
@@ -86,6 +85,17 @@ class LambdaRules
                                               Substitution &substitution);
     Analysed<Function> invoker(Closure closure, Function call);
     Function conversion(Class of, Function call);
+    Checked declarator_specifiers(LambdaDeclarator declared, LambdaBody &lambda,
+                                  syntax::LambdaSpecifiers &specifiers,
+                                  AttributeEffects &effects);
+    Checked object_parameter(LambdaExpression written, Closure closure,
+                             const syntax::LambdaSpecifiers &specifiers,
+                             FunctionParameters &list);
+    void declare_operator(LambdaBody &lambda,
+                          const ScratchFrame<TemplateParameter> &parameters,
+                          Type returns, const FunctionParameters &list,
+                          ConstexprKind constant,
+                          const TemplateConstraints &constraints);
     Checked captures(LambdaIntroducer written, LambdaBody &lambda);
     Checked explicit_capture(const syntax::CaptureParts &parts,
                              LambdaBody &lambda);

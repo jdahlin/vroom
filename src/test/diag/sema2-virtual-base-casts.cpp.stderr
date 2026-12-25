@@ -1,16 +1,51 @@
 sema2-virtual-base-casts.cpp:14:5: error: cannot cast 'V' to 'D' via virtual base 'V' [expr.static.cast]
+   14 |     static_cast<D *>(v);
+      |     ^
 sema2-virtual-base-casts.cpp:15:5: error: cannot cast 'V' to 'E' via virtual base 'V' [expr.static.cast]
+   15 |     static_cast<E &>(r);
+      |     ^
 sema2-virtual-base-casts.cpp:16:5: error: cannot cast 'V' to 'D' via virtual base 'V' [expr.static.cast]
+   16 |     static_cast<D &&>(static_cast<V &&>(r));
+      |     ^
 sema2-virtual-base-casts.cpp:17:5: error: cannot cast 'V' to 'D' via virtual base 'V' [expr.static.cast]
+   17 |     (D *)v;
+      |     ^
 sema2-virtual-base-casts.cpp:18:5: error: cannot cast 'V' to 'E' via virtual base 'V' [expr.static.cast]
+   18 |     (const E &)r;
+      |     ^
 sema2-virtual-base-casts.cpp:20:11: error: cannot cast 'V' to 'D' via virtual base 'V' [expr.static.cast]
+   20 |     (void)Pointer(v);
+      |           ^
 sema2-virtual-base-casts.cpp:25:5: error: cannot cast 'Root' to 'D' via virtual base 'V' [expr.static.cast]
+   25 |     static_cast<D *>(root);
+      |     ^
 sema2-virtual-base-casts.cpp:26:5: error: cannot cast 'Root' to 'E' via virtual base 'V' [expr.static.cast]
+   26 |     (E *)root;
+      |     ^
 sema2-virtual-base-casts.cpp:27:5: error: cannot cast 'Shared' to 'Nested' via virtual base 'Shared' [expr.static.cast]
+   27 |     static_cast<Nested *>(shared);
+      |     ^
 sema2-virtual-base-casts.cpp:32:27: error: conversion from pointer to member of class 'V' to pointer to member of class 'D' via virtual base 'V' is not allowed [conv.mem]
+   32 |     static_cast<int D::*>(in_v);
+      |                           ^
 sema2-virtual-base-casts.cpp:33:5: error: conversion from pointer to member of class 'D' to pointer to member of class 'V' via virtual base 'V' is not allowed [conv.mem]
+   33 |     static_cast<int V::*>(in_d);
+      |     ^
 sema2-virtual-base-casts.cpp:34:5: error: conversion from pointer to member of class 'Root' to pointer to member of class 'E' via virtual base 'V' is not allowed [conv.mem]
+   34 |     (int E::*)in_root;
+      |     ^
 sema2-virtual-base-casts.cpp:67:33: error: cannot cast 'Private' to its private base class 'Base' [class.access.base]
+   62 | struct Private : private Base {};
+      |                  - declared private here
+  ...
+   67 |     static_cast<int Private::*>(base);
+      |                                 ^
 sema2-virtual-base-casts.cpp:62:18: note: declared private here
 sema2-virtual-base-casts.cpp:39:12: error: cannot cast 'V' to 'D' via virtual base 'V' [expr.static.cast]
+   39 |     return static_cast<To>(from);
+      |            ^
+  ...
+   43 |     return cast<D *>(v);
+      |            - in instantiation of function template specialization 'cast' requested here
 sema2-virtual-base-casts.cpp:43:12: note: in instantiation of function template specialization 'cast' requested here
+14 errors generated.

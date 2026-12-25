@@ -1,16 +1,32 @@
 vcc: note: -fsema2: analysed what parsed, after syntax errors
-sema2-type-definitions.cpp:6:16: error: 'J' cannot be defined in a condition [dcl.type]
-sema2-type-definitions.cpp:7:19: error: 'M' cannot be defined in a condition [dcl.type]
-sema2-type-definitions.cpp:8:18: error: 'N' cannot be defined in a condition [dcl.type]
-sema2-type-definitions.cpp:11:37: error: 'Conversion::O' cannot be defined in a type specifier [dcl.type]
-sema2-type-definitions.cpp:14:19: error: cannot catch pointer to incomplete type 'P' [except.handle]
-sema2-type-definitions.cpp:14:48: error: 'R' cannot be defined in a type specifier [dcl.type]
-sema2-type-definitions.cpp:19:27: error: functions that differ only in their return type cannot be overloaded [over.load]
-sema2-type-definitions.cpp:4:6: note: previous declaration is here
 sema2-type-definitions.cpp:16:43: error: expected '<' after template ([temp.pre])
    16 | template <class T> void h(T a) { template k<int>(a); }
       |                                           ^
 sema2-type-definitions.cpp:23:1: error: a type-name that lookup finds declared, not an undeclared name ([basic.lookup.unqual])
    23 | C *c;
       | ^
-2 errors generated.
+sema2-type-definitions.cpp:6:16: error: 'J' cannot be defined in a condition [dcl.type]
+    6 |     if (struct J {} *p = nullptr) {}
+      |                ^
+sema2-type-definitions.cpp:7:19: error: 'M' cannot be defined in a condition [dcl.type]
+    7 |     while (struct M {} *m = nullptr) {}
+      |                   ^
+sema2-type-definitions.cpp:8:18: error: 'N' cannot be defined in a condition [dcl.type]
+    8 |     switch (enum N { n } o = n) {}
+      |                  ^
+sema2-type-definitions.cpp:11:37: error: 'Conversion::O' cannot be defined in a type specifier [dcl.type]
+   11 | struct Conversion { operator struct O {}(); };
+      |                                     ^
+sema2-type-definitions.cpp:14:19: error: cannot catch pointer to incomplete type 'P' [except.handle]
+   14 |     try {} catch (struct P *) {} catch (struct R {} *) {}
+      |                   ^
+sema2-type-definitions.cpp:14:48: error: 'R' cannot be defined in a type specifier [dcl.type]
+   14 |     try {} catch (struct P *) {} catch (struct R {} *) {}
+      |                                                ^
+sema2-type-definitions.cpp:19:27: error: functions that differ only in their return type cannot be overloaded [over.load]
+   19 | class A { friend class B *f(); friend struct C; friend struct D *g(struct E *); };
+      |                           ^
+sema2-type-definitions.cpp:4:6: note: previous declaration is here
+    4 | void f()
+      |      ^
+9 errors generated.

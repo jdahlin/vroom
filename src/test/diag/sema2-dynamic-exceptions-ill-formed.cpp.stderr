@@ -1,3 +1,10 @@
 sema2-dynamic-exceptions-ill-formed.cpp:3:10: error: ISO C++17 does not allow dynamic exception specifications [diff.cpp14.except]
+    3 | void g() throw(int, char);
+      |          ^
 sema2-dynamic-exceptions-ill-formed.cpp:5:31: error: ISO C++17 does not allow dynamic exception specifications [diff.cpp14.except]
+    5 | template<class...T> void g3() throw(T...);
+      |                               ^
 sema2-dynamic-exceptions-ill-formed.cpp:6:21: error: ISO C++17 does not allow dynamic exception specifications [diff.cpp14.except]
+    6 | struct S { void m() throw(int); };
+      |                     ^
+3 errors generated.

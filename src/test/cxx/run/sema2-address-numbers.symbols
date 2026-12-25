@@ -1,4 +1,6 @@
 _Z5namesIiEiv weak comdat
 _Z5namesIlEiv weak comdat
+_ZZ5namesIiEivE6pretty weak comdat
+_ZZ5namesIlEivE6pretty weak comdat
 main global
 x global

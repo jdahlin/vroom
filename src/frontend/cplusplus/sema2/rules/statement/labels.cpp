@@ -279,7 +279,11 @@ void collect_bypassed(Scope s, Optional<DeclarationIndex> after,
             continue;
         if (auto v = d.as_variable())
             if (const char *what = bypassed(*v); *what)
-                out.append({.at = v->where(), .what = what});
+                out.append(
+                    {.at = v->where(),
+                     .what = what,
+                     .initialization = !v->symbol_attributes().cleanup &&
+                                       !v->type().is_variably_modified()});
     }
 }
 
@@ -374,6 +378,19 @@ Checked StatementRules::jump_allowed(const Context::PendingJump &jump, Label to)
         collect_destroyed(common, to.declared_before(), jump.before, obstacles);
     if (obstacles.empty())
         return done;
+    /* [ext:microsoft_goto]: Microsoft's modes allow one past an
+       initialization, into no block a jump may not enter */
+    bool allowed = context.microsoft_compatible() && !indirect;
+    for (Obstacle o : obstacles)
+        allowed = allowed && o.initialization;
+    if (allowed) {
+        context.extension_warning(jump.at, "microsoft-goto",
+                                  "jump from this goto statement to its label "
+                                  "is a Microsoft extension");
+        for (Obstacle o : obstacles)
+            context.note(o.at, "{}", o.what);
+        return done;
+    }
     const char *message = "cannot jump from this goto statement to its label";
     if (jump.assembly)
         message = "cannot jump from this asm goto statement to one of its "

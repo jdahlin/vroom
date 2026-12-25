@@ -1,0 +1,88 @@
+; FORMAT: diff
+-; PASSES: canon,unroll
+-; CHANGES: yes
+-; fourteen bytes of a small slot: more rounds than the vectorizer leaves, but promotion wants them
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> int
+-func @f %s {
++sig %s0 = (int, int) -> int
++
++func @f %s0 {
+  slot $0 size 16 align 16
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = param 1.0
+-  br b1(0, $0)
+-b1(v3:i64, v4:ptr):
+-  v5:i32 = icmp.ne v4, $0+14
+-  brif v5, b2, b3
+-b2:
+-  v6:i64 = load.1u v4
+-  v7:i64 = add v3, v6
+-  v12:ptr = ptradd v4, 1
+-  br b1(v7, v12)
+-b3:
+-  ret v3
++  v2:i32 = icmp.ne $0:ptr, $0+14:ptr
++  v3:i64 = load.1u $0
++  v4:i64 = add 0, v3
++  v5:ptr = ptradd $0, 1
++  v6:i32 = icmp.ne v5, $0+14
++  v7:i64 = load.1u v5
++  v8:i64 = add v4, v7
++  v9:ptr = ptradd v5, 1
++  v10:i32 = icmp.ne v9, $0+14
++  v11:i64 = load.1u v9
++  v12:i64 = add v8, v11
++  v13:ptr = ptradd v9, 1
++  v14:i32 = icmp.ne v13, $0+14
++  v15:i64 = load.1u v13
++  v16:i64 = add v12, v15
++  v17:ptr = ptradd v13, 1
++  v18:i32 = icmp.ne v17, $0+14
++  v19:i64 = load.1u v17
++  v20:i64 = add v16, v19
++  v21:ptr = ptradd v17, 1
++  v22:i32 = icmp.ne v21, $0+14
++  v23:i64 = load.1u v21
++  v24:i64 = add v20, v23
++  v25:ptr = ptradd v21, 1
++  v26:i32 = icmp.ne v25, $0+14
++  v27:i64 = load.1u v25
++  v28:i64 = add v24, v27
++  v29:ptr = ptradd v25, 1
++  v30:i32 = icmp.ne v29, $0+14
++  v31:i64 = load.1u v29
++  v32:i64 = add v28, v31
++  v33:ptr = ptradd v29, 1
++  v34:i32 = icmp.ne v33, $0+14
++  v35:i64 = load.1u v33
++  v36:i64 = add v32, v35
++  v37:ptr = ptradd v33, 1
++  v38:i32 = icmp.ne v37, $0+14
++  v39:i64 = load.1u v37
++  v40:i64 = add v36, v39
++  v41:ptr = ptradd v37, 1
++  v42:i32 = icmp.ne v41, $0+14
++  v43:i64 = load.1u v41
++  v44:i64 = add v40, v43
++  v45:ptr = ptradd v41, 1
++  v46:i32 = icmp.ne v45, $0+14
++  v47:i64 = load.1u v45
++  v48:i64 = add v44, v47
++  v49:ptr = ptradd v45, 1
++  v50:i32 = icmp.ne v49, $0+14
++  v51:i64 = load.1u v49
++  v52:i64 = add v48, v51
++  v53:ptr = ptradd v49, 1
++  v54:i32 = icmp.ne v53, $0+14
++  v55:i64 = load.1u v53
++  v56:i64 = add v52, v55
++  v57:ptr = ptradd v53, 1
++  v58:i32 = icmp.ne v57, $0+14
++  br b1
++b1:
++  ret v56
+}
++; pass unroll @f: changed, 56 instructions

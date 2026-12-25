@@ -1,5 +1,5 @@
-cxx-weakref-on-constructor.cpp:4:5: error: the rules of [ext.gnu] are not implemented yet: a symbol or layout attribute on a friend, a special member or a lambda: __attribute__ ( ( weakref ( "target" ) ) ) A ( ) ;
+cxx-weakref-on-constructor.cpp:4:20: error: vcc does not analyse the attribute 'weakref' yet [dcl.attr.grammar]
     4 |     __attribute__((weakref("target"))) A();
-      |     ^ refused by vcc's frontend/cplusplus/sema/ext/gnu/attribute.cpp:1729 (refuse_unapplied_attributes)
-cxx-weakref-on-constructor.cpp:4:5: note: refused by vcc's frontend/cplusplus/sema/ext/gnu/attribute.cpp:1729 (refuse_unapplied_attributes)
+      |                    ^
 1 error generated.
+vcc: note: -fno-sema2 selects vcc's previous C++ analysis, which may or may not take this code

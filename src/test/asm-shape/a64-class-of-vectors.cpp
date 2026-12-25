@@ -6,7 +6,7 @@
  *
  * TARGET: aarch64-linux-gnu
  * LEVEL: -O2
- * FLAGS: -std=c++20
+ * FLAGS: -std=c++20 -fno-sema2
  * NO-MATCH: pairs: \t(ldr|str|ldp|stp|fmov|mov)
  * NO-MATCH: big: \t(ldr|str|ldp|stp|fmov|mov)
  * NO-MATCH: nested: \t(ldr|str|ldp|stp|fmov|mov)

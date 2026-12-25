@@ -1056,6 +1056,23 @@ SemanticAnalysis::class_or_reference_to(QualifiedType t) const
     return class_or_none(record->entity);
 }
 
+/* [ext:gnu_attributes] a constructor's or destructor's: before the declaration
+   (libc++'s _LIBCPP_HIDE_FROM_ABI) and between the function-specifiers */
+AnalysisResult
+SemanticAnalysis::special_member_attributes(SyntaxElement declaration,
+                                            GnuAttributeSet &g)
+{
+    VTRY(r, leading_gnu_attribute_set(declaration, g));
+    const uint32_t lead = leading_gnu_attributes(declaration);
+    if (declaration.size() > lead && first_element(declaration.elements(lead))
+                                         .is(SyntaxKind::DeclSpecifierSeq))
+        for (SyntaxElement x :
+             first_element(declaration.elements(lead)).elements())
+            if (x.is(SyntaxKind::GnuAttributeSpecifier))
+                VTRY_SET(r, gnu_attribute_specifier(x, g));
+    return r;
+}
+
 /*
  * A constructor or destructor declared in the member-specification of c.
  * [class.ctor]/3: "A constructor shall not be a coroutine.  A constructor
@@ -1091,23 +1108,16 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
     in_member_declarator = false;
     if (r != AnalysisResult::WellFormed)
         return r;
-    /* [ext:gnu_attributes] before the declaration (libc++'s
-       _LIBCPP_HIDE_FROM_ABI) */
-    VTRY_SET(r, leading_gnu_attribute_set(declaration, m));
-    /* ... and between the function-specifiers */
-    uint32_t lead = leading_gnu_attributes(declaration);
+    VTRY_SET(r, special_member_attributes(declaration, m));
+    /* [dcl.constexpr]/2 */
     bool consteval_specified = false;
+    const uint32_t lead = leading_gnu_attributes(declaration);
     if (declaration.size() > lead && first_element(declaration.elements(lead))
-                                         .is(SyntaxKind::DeclSpecifierSeq)) {
+                                         .is(SyntaxKind::DeclSpecifierSeq))
         for (SyntaxElement x :
-             first_element(declaration.elements(lead)).elements()) {
+             first_element(declaration.elements(lead)).elements())
             if (x.is(StandardKeyword::Consteval))
                 consteval_specified = true;
-            if (x.is(SyntaxKind::GnuAttributeSpecifier)) {
-                VTRY_SET(r, gnu_attribute_specifier(x, m));
-            }
-        }
-    }
     /* [dcl.fct.default]: a member function's default arguments are a
        complete-class context ([class.mem]/6): analysed with the class
        complete (member_default_arguments) */
@@ -1326,8 +1336,8 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
     if (enable_ifs_deferred)
         own.enable_if = 0;
     set_gnu_attributes(e, own,
-                       gnu_function_symbol_flags | GnuFlag::EnableIf |
-                           GnuFlag::Unavailable);
+                       gnu_function_symbol_flags | gnu_inline_flags |
+                           GnuFlag::EnableIf | GnuFlag::Unavailable);
     x.explicit_ = explicit_specified;
     /* [class.mfct]/1: defined in its class, an inline member function;
        [dcl.constexpr]/1: "A function or static data member declared with
@@ -1449,6 +1459,8 @@ AnalysisResult SemanticAnalysis::defaulted_or_deleted_special_member(
             n, "dcl.fct.def.default",
             "a defaulted special member with a qualified or missing name, "
             "cv-qualifier, alignment or GNU attribute");
+    GnuAttributeSet attributes;
+    VTRY_SET(r, special_member_attributes(n, attributes));
     /* [class.ctor]/1, [class.dtor]/1: the injected-class-name */
     if (m.id)
         used(m.id, c);
@@ -1508,6 +1520,7 @@ AnalysisResult SemanticAnalysis::defaulted_or_deleted_special_member(
             made.exceptions =
                 resolved_exceptions(m.exceptions, type, m.gnu_flags);
         }
+        set_gnu_attributes(e, attributes, gnu_inline_flags);
         entity_table.add_declaration(e, n);
         if (!virtual_specified) {
             last_declared = e;
@@ -1575,6 +1588,7 @@ AnalysisResult SemanticAnalysis::defaulted_or_deleted_special_member(
         entity_table.set(entity_table[c],
                          &EntityDetails::defaulted_default_ctor_at,
                          n.first_token());
+    set_gnu_attributes(e, attributes, gnu_inline_flags);
     last_declared = e;
     return AnalysisResult::WellFormed;
 }

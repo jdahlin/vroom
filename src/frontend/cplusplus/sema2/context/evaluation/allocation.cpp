@@ -88,10 +88,11 @@ Evaluated Evaluator::allocate(Expression e)
     NewForm form = e.new_form();
     /* [expr.const]/5.17 */
     bool constructs =
-        form.reserved && frame.function && of_std(*frame.function);
+        form.reserved && (context.has(LanguageFeature::ConstexprPlacementNew) ||
+                          (frame.function && of_std(*frame.function)));
     if (form.reserved && !constructs)
         return stated(e, "this placement new expression is not supported in "
-                         "constant expressions");
+                         "constant expressions before C++2c");
     if (!form.replaceable && !constructs)
         return stated(e, "call to a class-specific 'operator new'");
     uint32_t mark = memory.top();

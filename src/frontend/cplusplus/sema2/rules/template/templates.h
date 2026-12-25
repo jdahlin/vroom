@@ -447,7 +447,9 @@ class TemplateRules
     /* [temp.inst]/2: a default argument `pattern` of `used`, a
        specialization's or a class specialization's member's, substituted
        where a call uses it */
+    /* (`place`: the parameter's from the last, 1 the last) */
     Analysed<Expression> function_default_argument(Function used,
+                                                   uint32_t place,
                                                    Expression pattern);
     /* [temp.dep.type]/9: whether `of` with `arguments` is a dependent type:
        one of them is, or it is "a nested class or enumeration that is a
@@ -541,6 +543,15 @@ class TemplateRules
     bool more_specialized(Template a, Template b, uint32_t count,
                           bool reversed = false);
 
+    /* [impl.clang]: the simple-template-id the defining-type-id of an alias
+       template is, for the specialization `named` (an AliasNamed type's):
+       its arguments that are expressions with the parameters replaced and
+       not evaluated (none: another type-id) */
+    Optional<Specialization> alias_as_written(Specialization named,
+                                              Location at);
+    /* ... each type `type` is made of that names one, recorded
+       (Context::types_by_alias); false: none does */
+    bool record_aliases(Type type, Location at);
     /* [temp.mem]/1: `of` a member template of a class template's
        specialization, or of its member class: the class's arguments, and
        those of the ones around it, added to `substitution` (false: of no
@@ -731,10 +742,11 @@ class TemplateRules
                                       Declaration member);
     Checked instantiate_static_member(Substitution &substitution,
                                       Variable pattern);
-    Checked
-    initialize_static_member(Substitution &substitution, Variable pattern,
-                             Variable declared, Type type,
-                             Optional<Expression> converted_initializer);
+    Checked initialize_static_member(Substitution &substitution,
+                                     Variable pattern, Variable declared,
+                                     Type type,
+                                     Optional<Expression> converted_initializer,
+                                     ClosureIndex closures);
     Checked instantiate_member_alias(Substitution &substitution,
                                      Declaration member);
     Checked returnable(Location at, Type returns);
@@ -788,9 +800,16 @@ class TemplateRules
     Context &context;
     /* the depth of the template whose arguments are deduced */
     uint16_t depth = 0;
+    /* [temp.deduct.call]/3: "A forwarding reference is an rvalue reference
+       to a cv-unqualified template parameter that does not represent a
+       template parameter of a class template (during class template argument
+       deduction)": how many of the first parameters are such */
+    uint32_t class_parameters = 0;
     /* [temp.deduct.partial]: deducing for partial ordering, where a P
        must match its A */
     bool ordering = false;
+    /* ... the partial specialization whose parameters A names */
+    Optional<Template> ordered;
     /* [ext:clang_trailing_pack_ordering]: ... which ignored a pack expansion
        of A that P has nothing for ([temp.deduct.type]/9): of two templates
        at least as specialized as each other, the one whose pack alone was
@@ -806,6 +825,7 @@ class TemplateRules
                                    OwnedArray<TemplateArgument> &deduced);
     /* [temp.class.order]: `a` more specialized than `b` */
     Analysed<bool> more_specialized(Template a, Template b);
+    Type ordered_type(Expression named) const;
     bool ends_beyond(Specialization a, Specialization b);
     /* [temp.class.spec.mfunc]/2: `of`'s partial specializations, added
        to `found` */
@@ -934,6 +954,7 @@ class Substitution
     /* [expr.prim.req]/6: whether the requirements of the
        requires-expression `pattern` hold with these arguments */
     Analysed<Satisfaction> requirements(Expression pattern);
+    Analysed<WrittenAlias> written_alias(WrittenAlias pattern);
     /* the explicit arguments of a dependent call or overload set,
        substituted and still as written: each template converts its own */
     Analysed<bool>
@@ -958,6 +979,9 @@ class Substitution
     /* [temp.dep.candidate]/1: of a body: the first declaration after the
        pattern's definition */
     Optional<DeclarationIndex> definition;
+    /* a sizeof... stays as the pattern writes it
+       (TemplateRules::alias_as_written) */
+    bool keeps_pack_counts = false;
     /* a pack expansion some of whose packs have no argument yet makes
        nothing, `mixed` set, instead of being refused */
     bool partial = false;
@@ -1046,6 +1070,52 @@ class Substitution
        the instance's specialization becomes current too */
     Checked member_specialization(Declaration named);
     void instantiates_closure(Closure closure);
+    Optional<Class> closure_of(Closure pattern) const;
+    /* whether an argument is made of another template's parameters */
+    bool gives_dependent() const;
+    /* the levels of `pattern_levels` that this substitution leaves, and
+       those its arguments name (none: what it makes is no pattern) */
+    uint32_t levels_left(uint32_t pattern_levels) const;
+    /* [dcl.fct.default]/5: the default arguments of `pattern`, those of
+       `made`, a pattern of its own */
+    Checked own_defaults(Function made, Function pattern);
+    /* the levels of templates around what this substitution makes, of which
+       its arguments name parameters: a generic lambda's own is after them */
+    uint16_t levels_around = 0;
+    /* [temp.alias]/2: the parameters of the generic lambda `generic`, made
+       again as a pattern among other templates, at the level after those */
+    Checked move_parameters(Template generic,
+                            OwnedArray<TemplateParameter> &moved);
+    /* ... whose instance `made` keeps them and its constraints, all it is
+       written with substituted: it is instantiated from no template */
+    Checked own_pattern(Template made, Template generic,
+                        const OwnedArray<TemplateParameter> &moved);
+    /* the enclosing levels as they were, once a lambda-expression is made */
+    class EnclosingLevels
+    {
+      public:
+        explicit EnclosingLevels(Substitution &substitution)
+            : substitution(substitution), around(substitution.levels_around),
+              count(substitution.outers.size())
+        {
+        }
+        ~EnclosingLevels()
+        {
+            substitution.levels_around = around;
+            substitution.outers.truncate(count);
+        }
+        EnclosingLevels(const EnclosingLevels &) = delete;
+        EnclosingLevels &operator=(const EnclosingLevels &) = delete;
+
+      private:
+        Substitution &substitution;
+        uint16_t around;
+        size_t count;
+    };
+    /* a concept-id of arguments that depend on nothing stays one, to be
+       compared with another declaration's ([temp.over.link]/6), and is not
+       replaced by whether it is satisfied */
+    bool keep_concepts = false;
     /* [temp.mem]/1: a member template of a class template's
        specialization: the class's parameters, of depth `outer_depth`,
        replaced by `outer_arguments` too */
@@ -1210,6 +1280,7 @@ class Substitution
                     const ScratchFrame<Expression> &operands);
     Analysed<Expression> callee(Expression pattern);
     Analysed<Expression> waiting_callee(Expression target);
+    Analysed<Expression> member_of_instance(Expression callee);
     bool waits(Type named) const;
     Failed invalid_arguments(Location at);
     Analysed<Expression> condition(Expression pattern);
@@ -1217,6 +1288,30 @@ class Substitution
        the stack) */
     [[gnu::noinline]] Analysed<Expression>
     variable_template_id(Expression pattern);
+    [[gnu::noinline]] Analysed<Expression>
+    requires_expression(Expression pattern);
+    /* a requires-expression some requirement of which these arguments leave
+       dependent, made again of the substituted parameters and requirements */
+    struct RebuiltRequires {
+        OwnedArray<Parameter> parameters;
+        OwnedArray<Expression> requirements;
+        Optional<Scope> scope;
+    };
+    Analysed<Satisfaction> requirements(Expression pattern,
+                                        Optional<RebuiltRequires &> rebuilt);
+    Analysed<Satisfaction> requirement(Expression pattern,
+                                       Optional<RebuiltRequires &> rebuilt);
+    Analysed<Satisfaction>
+    type_requirement(Expression pattern, Optional<RebuiltRequires &> rebuilt);
+    Analysed<Satisfaction>
+    nested_requirement(Expression pattern, Optional<RebuiltRequires &> rebuilt);
+    Expression renumbered_constraint(Expression constraint);
+    /* whether what is being checked still waits for arguments, and whether a
+       constraint may (else one that does cannot be decided) */
+    bool requirement_waits = false;
+    bool may_wait = false;
+    /* a requires-expression around this one is being rebuilt */
+    bool rebuilds_requires = false;
     [[gnu::noinline]] Analysed<Expression> type_trait(Expression pattern);
     [[gnu::noinline]] Analysed<Satisfaction>
     constrained_defaults(Expression constraint,
@@ -1309,7 +1404,6 @@ class Substitution
     Analysed<Optional<Expression>> scoped_member_address(Location at,
                                                          Expression named);
     Analysed<MemberLookup> dependent_member(Expression pattern);
-    Analysed<Satisfaction> requirement(Expression pattern);
     /* a substituted expression (none: invalid with these arguments, its
        error trapped, [temp.deduct]/8; of `operand_of`, which finishes
        within the trap) */

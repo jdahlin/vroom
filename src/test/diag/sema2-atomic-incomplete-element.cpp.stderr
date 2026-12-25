@@ -1,2 +1,7 @@
 sema2-atomic-incomplete-element.cpp:5:42: error: incomplete type 'S' where a complete type is required [expr.call]
+    5 | S *incomplete(_Atomic(S *) * p) { return __c11_atomic_fetch_add(p, 1, 5); }
+      |                                          ^
 sema2-atomic-incomplete-element.cpp:6:45: error: incomplete type 'void' where a complete type is required [expr.call]
+    6 | void *nothing(_Atomic(void *) * p) { return __c11_atomic_fetch_sub(p, 1, 5); }
+      |                                             ^
+2 errors generated.

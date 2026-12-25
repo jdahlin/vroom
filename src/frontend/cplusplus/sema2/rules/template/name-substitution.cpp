@@ -311,10 +311,13 @@ Analysed<Expression> Substitution::scoped_name(Expression pattern)
     auto member = scoped_member(pattern, at);
     if (!member)
         return member.failure();
-    if (member->waits)
-        return new (context) DependentScopeNameNode(at, member->named,
-                                                    pattern.written_qualifier(),
-                                                    pattern.scoped_alias());
+    if (member->waits) {
+        auto alias = written_alias(pattern.scoped_alias());
+        if (!alias)
+            return alias.failure();
+        return new (context) DependentScopeNameNode(
+            at, member->named, pattern.written_qualifier(), *alias);
+    }
     return scoped_value(*member, at);
 }
 

@@ -1,0 +1,22 @@
+; FORMAT: diff
+-; PASSES: canon,row-offsets
+-; CHANGES: no
+-; an address made once in front of a loop is an addition of 0
+vir 1
+target x86_64-linux
+extern @g
+-sig %s = (int, int) -> int
+-func @f %s {
++sig %s0 = (int, int) -> int
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = param 1.0
+  v2:ptr = ptradd @g, 0
+  v3:ptr = ptradd v2, v1
+-  v5:i64 = load.8u v3
+-  ret v5
++  v4:i64 = load.8u v3
++  ret v4
+}

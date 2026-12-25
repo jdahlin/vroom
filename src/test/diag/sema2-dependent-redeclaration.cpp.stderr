@@ -1,6 +1,19 @@
 sema2-dependent-redeclaration.cpp:16:11: error: redefinition of 'A' [class.mem]
+   16 |     using A = U;
+      |           ^
 sema2-dependent-redeclaration.cpp:23:9: error: use of undeclared identifier 'nothing' [basic.lookup.unqual]
+   23 |     if (nothing<int>)
+      |         ^
 sema2-dependent-redeclaration.cpp:29:14: error: cannot pass expression of type 'void' to variadic function [expr.call]
+   29 | int passes = variadic(nothing_yet());
+      |              ^
 sema2-dependent-redeclaration.cpp:47:19: error: array initializer must be an initializer list [dcl.init]
+   47 | const signed char refused[] = u8"text";
+      |                   ^
 sema2-dependent-redeclaration.cpp:7:5: error: typedef redefinition with different types ('long' vs 'int') [dcl.typedef]
+    7 |     using A = U;
+      |     ^
 sema2-dependent-redeclaration.cpp:13:13: note: in instantiation of function template specialization 'block' requested here
+   13 | int other = block<int, long>();
+      |             ^
+5 errors generated.

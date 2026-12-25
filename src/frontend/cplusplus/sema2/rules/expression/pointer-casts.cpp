@@ -50,6 +50,7 @@ const char *cast_spelling(WrittenCast kinds)
     case WrittenCast::Dynamic:
         return "dynamic_cast";
     case WrittenCast::Functional:
+    case WrittenCast::Braced:
         return "functional-style cast";
     case WrittenCast::Notation:
     case WrittenCast::Implicit:

@@ -1,43 +1,128 @@
 sema2-anonymous-members-ill-formed.cpp:4:44: error: invalid use of non-static data member 'a' [class.mfct.non-static]
+    4 | struct A { struct { int a; union { int b = a; }; }; };
+      |                                            ^
 sema2-anonymous-members-ill-formed.cpp:5:44: error: invalid use of non-static data member 'c' [class.mfct.non-static]
+    5 | struct B { union { int c; struct { int d = c; }; }; };
+      |                                            ^
 sema2-anonymous-members-ill-formed.cpp:6:42: error: no member named 'e' in 'C::(anonymous struct at sema2-anonymous-members-ill-formed.cpp:6:19)' [expr.ref]
+    6 | struct C { int e; struct { int f = this->e; int g = sizeof(e); }; };
+      |                                          ^
 sema2-anonymous-members-ill-formed.cpp:7:72: error: call to non-static member function without an object argument [class.mfct.non-static]
+    7 | struct D { static int s; void m(); int h; struct { int i = s; int j = (m(), 1); }; };
+      |                                                                        ^
 sema2-anonymous-members-ill-formed.cpp:8:38: error: invalid use of non-static data member 'e' [class.mfct.non-static]
+    8 | struct F { int e; struct { int *p = &e; int F::*q = &F::e; }; int t = p != nullptr; };
+      |                                      ^
 sema2-anonymous-members-ill-formed.cpp:11:17: error: cannot bind class type 'R' because it has an anonymous union member [dcl.struct.bind]
+   11 | void f() { auto [x, y] = R{}; }
+      |                 ^
 sema2-anonymous-members-ill-formed.cpp:13:19: error: 'a' is a private member of 'P' [class.access]
+   12 | class P { union { int a; float f; }; public: union { int b; }; protected: struct { int c; }; };
+      |                       - implicitly declared private here
+   13 | void f1(P &p) { p.a = 1; }
+      |                   ^
 sema2-anonymous-members-ill-formed.cpp:12:23: note: implicitly declared private here
 sema2-anonymous-members-ill-formed.cpp:14:28: error: 'c' is a protected member of 'P' [class.access]
+   12 | class P { union { int a; float f; }; public: union { int b; }; protected: struct { int c; }; };
+      |                                                                                        - declared protected here
+   13 | void f1(P &p) { p.a = 1; }
+   14 | void f2(P &p) { p.b = 1; p.c = 2; }
+      |                            ^
 sema2-anonymous-members-ill-formed.cpp:12:88: note: declared protected here
 sema2-anonymous-members-ill-formed.cpp:16:27: error: 'a' is a private member of 'P' [class.access]
+   12 | class P { union { int a; float f; }; public: union { int b; }; protected: struct { int c; }; };
+      |                       - implicitly declared private here
+  ...
+   16 | int P::*f4() { return &P::a; }
+      |                           ^
 sema2-anonymous-members-ill-formed.cpp:12:23: note: implicitly declared private here
 sema2-anonymous-members-ill-formed.cpp:19:21: error: cannot assign to variable 'q' with const-qualified type 'Q &' [expr.ass]
+   19 | void f6(Q &q) { q.k = 1; }
+      |            -        ^
+      |            |
+      |            variable 'q' declared const here
 sema2-anonymous-members-ill-formed.cpp:19:12: note: variable 'q' declared const here
 sema2-anonymous-members-ill-formed.cpp:20:27: error: cannot assign to variable 'q' with const-qualified type 'const Q &' [expr.ass]
+   20 | void f7(const Q &q) { q.z = 1; }
+      |                  -        ^
+      |                  |
+      |                  variable 'q' declared const here
 sema2-anonymous-members-ill-formed.cpp:20:18: note: variable 'q' declared const here
 sema2-anonymous-members-ill-formed.cpp:22:18: error: initializer partially overrides prior initialization of this subobject [dcl.init.aggr]
+   22 | Rr r1 = {.a = 1, .f = 2.0f};
+      |         -        ^
+      |         |
+      |         previous initialization is here
 sema2-anonymous-members-ill-formed.cpp:22:9: note: previous initialization is here
 sema2-anonymous-members-ill-formed.cpp:23:23: warning: ISO C++ requires field designators to be specified in declaration order; field 't' will be initialized after field 'Rr::(anonymous union at sema2-anonymous-members-ill-formed.cpp:21:13)' [-Wreorder-init-list]
+   23 | Rr r2 = {.t = 1, .a = 2};
+      |               -       ^
+      |               |
+      |               previous initialization for field 't' is here
 sema2-anonymous-members-ill-formed.cpp:23:15: note: previous initialization for field 't' is here
 sema2-anonymous-members-ill-formed.cpp:24:16: error: excess elements in struct initializer [dcl.init.aggr]
+   24 | Rr r4 = {1, 2, 3};
+      |                ^
 sema2-anonymous-members-ill-formed.cpp:26:116: error: member 'a' found in multiple base classes of different types [class.member.lookup]
+   26 | struct T1 { union { int a; }; }; struct T2 { union { int a; }; }; struct T3 : T1, T2 { }; int f9(T3 &t) { return t.a; }
+      |                         -                                -                                                         ^
+      |                         |                                |
+      |                         |                                member found by ambiguous name lookup
+      |                         |
+      |                         member found by ambiguous name lookup
 sema2-anonymous-members-ill-formed.cpp:26:25: note: member found by ambiguous name lookup
 sema2-anonymous-members-ill-formed.cpp:26:58: note: member found by ambiguous name lookup
 sema2-anonymous-members-ill-formed.cpp:27:22: error: use of undeclared identifier 'a' [basic.lookup.unqual]
+   27 | void f10() { int x = a; }
+      |                      ^
 sema2-anonymous-members-ill-formed.cpp:28:91: error: invalid use of non-static data member 'i' [class.mfct.non-static]
+   28 | struct N { union { int i; }; N() noexcept(noexcept(i)) : i(0) { } static int g() { return i; } };
+      |                                                                                           ^
 sema2-anonymous-members-ill-formed.cpp:29:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   29 | constexpr int bad() { Rr r{}; r.f = 1.0f; return r.a; } static_assert(bad() == 0);
+      |               ^                                  - read of member 'a' of union with active member 'f' is not allowed in a constant expression
 sema2-anonymous-members-ill-formed.cpp:29:50: note: read of member 'a' of union with active member 'f' is not allowed in a constant expression
 sema2-anonymous-members-ill-formed.cpp:29:71: error: static assertion expression is not an integral constant expression [dcl.pre]
+   29 | constexpr int bad() { Rr r{}; r.f = 1.0f; return r.a; } static_assert(bad() == 0);
+      |                                                  -                    ^ in call to 'bad()'
+      |                                                  |
+      |                                                  read of member 'a' of union with active member 'f' is not allowed in a constant expression
 sema2-anonymous-members-ill-formed.cpp:29:50: note: read of member 'a' of union with active member 'f' is not allowed in a constant expression
 sema2-anonymous-members-ill-formed.cpp:29:71: note: in call to 'bad()'
 sema2-anonymous-members-ill-formed.cpp:30:93: error: use of undeclared identifier 'nothere' [basic.lookup.unqual]
+   30 | template <class T> struct V { union { T a; int a2; }; T &g() { return a; } int h() { return nothere; } };
+      |                                                                                             ^
 sema2-anonymous-members-ill-formed.cpp:30:41: error: union member 'a' has reference type 'int &' [class.union]
+   30 | template <class T> struct V { union { T a; int a2; }; T &g() { return a; } int h() { return nothere; } };
+      |                                         ^
+   31 | V<int &> v1;
+      |          - in instantiation of template class 'V::(unnamed union at sema2-anonymous-members-ill-formed.cpp:30:31)' requested here
+      |          |
+      |          in instantiation of template class 'V<int &>' requested here
 sema2-anonymous-members-ill-formed.cpp:31:10: note: in instantiation of template class 'V::(unnamed union at sema2-anonymous-members-ill-formed.cpp:30:31)' requested here
 sema2-anonymous-members-ill-formed.cpp:31:10: note: in instantiation of template class 'V<int &>' requested here
 sema2-anonymous-members-ill-formed.cpp:32:95: error: no member named 'b' in 'W<int>' [expr.ref]
+   32 | template <class T> struct W { union { T a; int T_; }; }; W<int> w1; void f11() { w1.a = 1; w1.b = 2; }
+      |                                                                                               ^
 sema2-anonymous-members-ill-formed.cpp:33:39: error: member of anonymous union redeclares 'X' [class.union.anon]
+   33 | struct X { int m; union { int m2; int X; }; };
+      |                                       ^
 sema2-anonymous-members-ill-formed.cpp:34:42: error: member of anonymous union redeclares 'En' [class.union.anon]
+   34 | enum { En }; static union { int En2; int En; };
+      |        -                                 ^
+      |        |
+      |        previous declaration is here
 sema2-anonymous-members-ill-formed.cpp:34:8: note: previous declaration is here
 sema2-anonymous-members-ill-formed.cpp:35:36: error: initializing multiple members of union [class.union]
+   35 | struct BB { union { int i = 1; int j = 2; }; };
+      |                                    ^
 sema2-anonymous-members-ill-formed.cpp:36:52: error: initializing multiple members of union [class.union]
+   36 | struct CC { union { int i = 1; struct { int j; int k = 2; }; }; };
+      |                                                    ^
 sema2-anonymous-members-ill-formed.cpp:37:6: error: cannot bind class type 'Rr' because it has an anonymous union member [dcl.struct.bind]
+   37 | auto [s1, s2] = Rr{};
+      |      ^
 sema2-anonymous-members-ill-formed.cpp:40:35: error: union member 'r' has reference type 'int &' [class.union]
+   40 | void f14() { return; union { int &r; }; }
+      |                                   ^
+1 warning and 27 errors generated.

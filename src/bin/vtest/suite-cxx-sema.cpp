@@ -994,6 +994,32 @@ bool exception_handling_symbol(const char *s)
            !strncmp(s, "GCC_except_table", 16);
 }
 
+/* the functions that initialize variables before main, whose numbers count what clang made before them, and the
+   functions that call them.  [basic.start.static]/3 permits an implementation to initialize a variable of dynamic
+   initialization statically: one of fewer initializers than clang's is right, one of more is not */
+bool dynamic_initializer_symbol(const char *s)
+{
+    return !strncmp(s, "__cxx_global_var_init", 21) ||
+           !strncmp(s, "_GLOBAL__sub_I_", 15);
+}
+
+/* the names of `from` left when no more of `made` are dynamic initializers' than of `expected` */
+Array<char *> compared_names(const Array<char *> &from,
+                             const Array<char *> &made,
+                             const Array<char *> &expected)
+{
+    int more = 0;
+    for (int i = 0; i < made.n; i++)
+        more += dynamic_initializer_symbol(made.v[i]);
+    for (int i = 0; i < expected.n; i++)
+        more -= dynamic_initializer_symbol(expected.v[i]);
+    Array<char *> names;
+    for (int i = 0; i < from.n; i++)
+        if (more > 0 || !dynamic_initializer_symbol(from.v[i]))
+            names.add() = from.v[i];
+    return names;
+}
+
 bool in_list(const Array<char *> &names, const char *s)
 {
     for (int i = 0; i < names.n; i++)
@@ -1057,6 +1083,10 @@ void lowering_check(const SemaRun &r, int index, const char *dir,
             continue;
         expected.add() = text_dup(s);
     }
+    Array<char *> all_made = made;
+    Array<char *> all_expected = expected;
+    made = compared_names(all_made, all_made, all_expected);
+    expected = compared_names(all_expected, all_made, all_expected);
     /* a landing pad's symbols are no difference of what lowering does */
     Array<char *> without_handling;
     for (int i = 0; i < expected.n; i++)

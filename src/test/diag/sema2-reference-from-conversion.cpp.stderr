@@ -1,8 +1,25 @@
 sema2-reference-from-conversion.cpp:8:8: error: no viable conversion from 'Hex' to 'unsigned long' [dcl.init]
+    8 |  u64 &&a = h;
+      |        ^
 sema2-reference-from-conversion.cpp:10:22: error: no viable conversion from 'HV' to 'V' [dcl.init]
+   10 | void t1(HV hv) { V &&b = hv; }
+      |                      ^
 sema2-reference-from-conversion.cpp:11:24: error: no viable conversion from 'Hex' to 'int' [dcl.init]
+   11 | void t2(Hex h) { int &&c = h; }
+      |                        ^
 sema2-reference-from-conversion.cpp:12:26: error: no viable conversion from 'HW' to 'V' [dcl.init]
+   12 | void t3(HW w) { const V &d = w; }
+      |                          ^
 sema2-reference-from-conversion.cpp:14:26: error: no viable conversion from 'HX' to 'const V' [dcl.init]
+   14 | void t4(HX w) { const V &d = w; }
+      |                          ^
 sema2-reference-from-conversion.cpp:16:28: error: no viable conversion from 'HY' to 'const unsigned long' [dcl.init]
+   16 | void t5(HY w) { const u64 &d = w; }
+      |                            ^
 sema2-reference-from-conversion.cpp:17:23: error: no viable conversion from 'HY' to 'unsigned long' [dcl.init]
+   17 | void t6(HY w) { u64 &&d = w; }
+      |                       ^
 sema2-reference-from-conversion.cpp:18:26: error: no viable conversion from 'HV' to 'V' [dcl.init]
+   18 | void t7(HV hv) { V &&b = static_cast<V &&>(hv); }
+      |                          ^
+8 errors generated.

@@ -1,3 +1,4 @@
+/* cxx-run-flags: -std=c++20 -fno-sema2 */
 // [expr.sizeof]/1: sizeof(Z::x) and alignof(Z::x), where Z is an alias of a
 // type the parser cannot look into: x may be a type or a member.
 template <class T> struct S {

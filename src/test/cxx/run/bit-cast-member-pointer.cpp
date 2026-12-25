@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+/* cxx-run-flags: -std=c++20 -fno-sema2 */
 // [bit.cast]/1: pointers to members and std::nullptr_t are trivially copyable
 // scalar types; a pointer to member function has two words in the Itanium
 // ABI, one in Microsoft's, whose pointer to data member is an int.

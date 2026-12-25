@@ -1,33 +1,111 @@
 sema2-member-calls.cpp:14:29: error: 'this' argument to member function 'g' has type 'const S', but function is not marked const [over.match.funcs]
+    9 |     int g() { return 0; }
+      |         - 'g' declared here
+  ...
+   14 | int u1(const S &c) { return c.g(); }
+      |                             ^
 sema2-member-calls.cpp:9:9: note: 'g' declared here
 sema2-member-calls.cpp:15:25: error: call to member function 'f' is ambiguous [over.match.best]
+   15 | int u2(S &s) { return s.f(1.0); }
+      |                         ^
 sema2-member-calls.cpp:7:9: note: candidate function
+    7 |     int f(int);
+      |         ^
 sema2-member-calls.cpp:8:9: note: candidate function
+    8 |     int f(long);
+      |         ^
 sema2-member-calls.cpp:16:27: error: too few arguments to function call, expected 1, have 0 [over.match.viable]
+   16 | int u3(S &s) { return s.h(); }
+      |                           ^
 sema2-member-calls.cpp:10:9: note: 'h' declared here
+   10 |     int h(int) { return 0; }
+      |         ^
 sema2-member-calls.cpp:17:25: error: 'p' is a private member of 'S' [class.access]
+   12 |     int p() { return 1; }
+      |         - declared private here
+  ...
+   17 | int u4(S &s) { return s.p(); }
+      |                         ^
 sema2-member-calls.cpp:12:9: note: declared private here
 sema2-member-calls.cpp:18:25: error: no member named 'nope' in 'S' [expr.ref]
+   18 | int u5(S &s) { return s.nope(); }
+      |                         ^
 sema2-member-calls.cpp:19:20: error: invalid use of 'this' outside of a non-static member function [expr.prim.this]
+   19 | int bad() { return this->x; }
+      |                    ^
 sema2-member-calls.cpp:20:10: error: non-member function cannot have 'const' qualifier [dcl.fct]
+   20 | void q() const;
+      |          ^
 sema2-member-calls.cpp:24:17: error: no matching function for call to 'h1' [over.match.viable]
+   21 | int h1(int);
+      |     - candidate function not viable: requires 1 argument, but 2 were provided
+  ...
+   24 | int a1(){return h1(1,2);}
+      |                 ^
 sema2-member-calls.cpp:21:5: note: candidate function not viable: requires 1 argument, but 2 were provided
 sema2-member-calls.cpp:25:17: error: no matching function for call to 'v' [over.match.viable]
+   22 | int v(int, int, ...);
+      |     - candidate function not viable: requires at least 2 arguments, but 1 was provided
+  ...
+   25 | int b1(){return v(1);}
+      |                 ^
 sema2-member-calls.cpp:22:5: note: candidate function not viable: requires at least 2 arguments, but 1 was provided
 sema2-member-calls.cpp:26:27: error: too many arguments to function call, expected 1, have 2 [over.match.viable]
+   23 | struct T { int m(int); };
+      |                - 'm' declared here
+  ...
+   26 | int c1(T &s){return s.m(1,2);}
+      |                           ^
 sema2-member-calls.cpp:23:16: note: 'm' declared here
 sema2-member-calls.cpp:27:25: error: too few arguments to function call, expected 1, have 0 [over.match.viable]
+   23 | struct T { int m(int); };
+      |                - 'm' declared here
+  ...
+   27 | int d1(T &s){return s.m();}
+      |                         ^
 sema2-member-calls.cpp:23:16: note: 'm' declared here
 sema2-member-calls.cpp:31:17: error: no matching function for call to 'h2' [over.match.viable]
+   28 | int h2(int x);
+      |     - candidate function not viable: requires single argument 'x', but 2 arguments were provided
+  ...
+   31 | int a2(){return h2(1,2);}
+      |                 ^
 sema2-member-calls.cpp:28:5: note: candidate function not viable: requires single argument 'x', but 2 arguments were provided
 sema2-member-calls.cpp:32:17: error: no matching function for call to 'z' [over.match.viable]
+   29 | int z();
+      |     - candidate function not viable: requires 0 arguments, but 1 was provided
+  ...
+   32 | int b2(){return z(1);}
+      |                 ^
 sema2-member-calls.cpp:29:5: note: candidate function not viable: requires 0 arguments, but 1 was provided
 sema2-member-calls.cpp:33:17: error: no matching function for call to 't' [over.match.viable]
+   30 | int t(int, int);
+      |     - candidate function not viable: requires 2 arguments, but 1 was provided
+  ...
+   33 | int c2(){return t(1);}
+      |                 ^
 sema2-member-calls.cpp:30:5: note: candidate function not viable: requires 2 arguments, but 1 was provided
 sema2-member-calls.cpp:34:17: error: no matching function for call to 'h2' [over.match.viable]
+   34 | int d2(){return h2();}
+      |                 ^
 sema2-member-calls.cpp:28:5: note: candidate function not viable: requires single argument 'x', but no arguments were provided
+   28 | int h2(int x);
+      |     ^
 sema2-member-calls.cpp:38:17: error: call to 'f3' is ambiguous [over.match.best]
+   35 | int f3(int);
+      |     - candidate function
+   36 | int f3(long);
+      |     - candidate function
+   37 | int h3(int);
+   38 | int a3(){return f3(1.0);}
+      |                 ^
 sema2-member-calls.cpp:35:5: note: candidate function
 sema2-member-calls.cpp:36:5: note: candidate function
 sema2-member-calls.cpp:39:17: error: no matching function for call to 'h3' [over.match.viable]
+   37 | int h3(int);
+      |     - candidate function not viable: requires 1 argument, but 0 were provided
+   38 | int a3(){return f3(1.0);}
+   39 | int b3(){return h3();}
+      |                 ^
 sema2-member-calls.cpp:37:5: note: candidate function not viable: requires 1 argument, but 0 were provided
+17 errors generated.

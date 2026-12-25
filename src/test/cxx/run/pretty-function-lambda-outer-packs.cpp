@@ -1,3 +1,4 @@
+/* cxx-run-flags: -std=c++20 -fno-sema2 */
 /* [ext:clang_predefined_names] __PRETTY_FUNCTION__ of a lambda in a variadic
    template: a parameter that expands the template's pack (int (*)(A...),
    P<A...>) prints with its elements, a generic lambda's own as written.  Such

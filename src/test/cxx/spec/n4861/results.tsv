@@ -1,7 +1,7 @@
 # FILE:LINE (0: the example as a whole)	outcome; vtest cxx-spec --bless
 basic/basic.align.1.cpp:0	pass
 basic/basic.def.1.cpp:0	pass
-basic/basic.def.odr.2.cpp:10	refused
+basic/basic.def.odr.2.cpp:10	pass
 basic/basic.def.odr.2.cpp:12	pass
 basic/basic.def.odr.2.cpp:5	pass
 basic/basic.def.odr.2.cpp:7	pass
@@ -11,7 +11,7 @@ basic/basic.def.odr.6.cpp:0	pass
 basic/basic.indet.1.cpp:6	pass
 basic/basic.life.3.cpp:0	pass
 basic/basic.life.4.cpp:0	pass
-basic/basic.link.1.cpp:0	refused
+basic/basic.link.1.cpp:0	pass
 basic/basic.link.2.cpp:11	pass
 basic/basic.link.2.cpp:6	pass
 basic/basic.lookup.argdep.1.cpp:11	pass
@@ -38,7 +38,7 @@ basic/basic.lookup.elab.1.cpp:6	pass
 basic/basic.lookup.qual.1.cpp:10	pass
 basic/basic.lookup.qual.1.cpp:11	pass
 basic/basic.lookup.qual.2.cpp:10	pass
-basic/basic.lookup.unqual.4.cpp:0	refused
+basic/basic.lookup.unqual.4.cpp:0	pass
 basic/basic.lookup.unqual.5.cpp:0	pass
 basic/basic.scope.declarative.1.cpp:0	pass
 basic/basic.scope.namespace.1.cpp:18	pass
@@ -133,7 +133,7 @@ class/class.copy.ctor.3.cpp:8	pass
 class/class.copy.ctor.4.cpp:9	pass
 class/class.copy.ctor.5.cpp:0	pass
 class/class.copy.elision.1.cpp:28	pass
-class/class.copy.elision.1.cpp:29	refused
+class/class.copy.elision.1.cpp:29	pass
 class/class.copy.elision.1.cpp:32	pass
 class/class.copy.elision.2.cpp:16	pass
 class/class.copy.elision.2.cpp:17	pass
@@ -287,7 +287,7 @@ cpp/cpp.replace.1.cpp:0	pass
 cpp/cpp.replace.2.cpp:0	pass
 cpp/cpp.replace.3.cpp:0	pass
 cpp/cpp.subst.1.cpp:0	pass
-dcl/basic.namespace.1.cpp:0	wrong
+dcl/basic.namespace.1.cpp:0	pass
 dcl/dcl.array.1.cpp:0	pass
 dcl/dcl.array.2.cpp:0	pass
 dcl/dcl.array.3.cpp:10	pass
@@ -513,7 +513,7 @@ dcl/dcl.stc.2.cpp:10	pass
 dcl/dcl.stc.2.cpp:11	pass
 dcl/dcl.stc.3.cpp:5	pass
 dcl/dcl.stc.3.cpp:6	pass
-dcl/dcl.struct.bind.1.cpp:0	refused
+dcl/dcl.struct.bind.1.cpp:0	pass
 dcl/dcl.struct.bind.2.cpp:0	pass
 dcl/dcl.type.auto.deduct.1.cpp:12	pass
 dcl/dcl.type.auto.deduct.1.cpp:13	pass
@@ -533,7 +533,7 @@ dcl/dcl.type.decltype.2.cpp:24	pass
 dcl/dcl.type.elab.1.cpp:5	pass
 dcl/dcl.type.elab.1.cpp:7	pass
 dcl/dcl.typedef.1.cpp:0	pass
-dcl/dcl.typedef.2.cpp:7	refused
+dcl/dcl.typedef.2.cpp:7	pass
 dcl/dcl.typedef.3.cpp:0	pass
 dcl/dcl.typedef.4.cpp:5	pass
 dcl/dcl.typedef.4.cpp:6	pass
@@ -559,7 +559,7 @@ dcl/namespace.memdef.1.cpp:8	pass
 dcl/namespace.memdef.2.cpp:16	pass
 dcl/namespace.memdef.2.cpp:8	pass
 dcl/namespace.memdef.2.cpp:9	pass
-dcl/namespace.memdef.3.cpp:30	refused
+dcl/namespace.memdef.3.cpp:30	pass
 dcl/namespace.memdef.3.cpp:31	pass
 dcl/namespace.udecl.1.cpp:0	pass
 dcl/namespace.udecl.10.cpp:14	pass
@@ -703,7 +703,7 @@ expr/expr.prim.lambda.closure.2.cpp:11	pass
 expr/expr.prim.lambda.closure.2.cpp:5	pass
 expr/expr.prim.lambda.closure.7.cpp:11	pass
 expr/expr.prim.lambda.closure.7.cpp:7	pass
-expr/expr.prim.lambda.closure.8.cpp:0	refused
+expr/expr.prim.lambda.closure.8.cpp:0	pass
 expr/expr.prim.req.1.cpp:0	pass
 expr/expr.prim.req.2.cpp:5	pass
 expr/expr.prim.req.3.cpp:0	pass
@@ -770,10 +770,10 @@ lib/util.smartptr.shared.create.7.cpp:0	pass
 module/module.global.frag.1.cpp:0	pass
 module/module.interface.3.cpp:6	pass
 module/module.interface.4.cpp:7	pass
-module/module.interface.4.cpp:8	wrong
+module/module.interface.4.cpp:8	pass
 module/module.interface.6.cpp:14	wrong
 module/module.interface.6.cpp:6	wrong
-module/module.interface.6.cpp:8	wrong
+module/module.interface.6.cpp:8	pass
 over/over.ass.1.cpp:0	pass
 over/over.best.ics.1.cpp:11	pass
 over/over.best.ics.1.cpp:6	pass
@@ -822,7 +822,7 @@ over/over.load.8.cpp:7	pass
 over/over.match.best.3.cpp:14	pass
 over/over.match.best.4.cpp:0	pass
 over/over.match.best.5.cpp:0	pass
-over/over.match.best.6.cpp:0	refused
+over/over.match.best.6.cpp:0	pass
 over/over.match.class.deduct.1.cpp:10	pass
 over/over.match.class.deduct.1.cpp:13	pass
 over/over.match.class.deduct.1.cpp:14	pass
@@ -831,7 +831,7 @@ over/over.match.class.deduct.1.cpp:20	pass
 over/over.match.class.deduct.1.cpp:21	pass
 over/over.match.class.deduct.1.cpp:22	pass
 over/over.match.class.deduct.1.cpp:23	pass
-over/over.match.class.deduct.1.cpp:30	refused
+over/over.match.class.deduct.1.cpp:30	pass
 over/over.match.class.deduct.1.cpp:50	pass
 over/over.match.class.deduct.1.cpp:51	pass
 over/over.match.class.deduct.1.cpp:52	pass
@@ -840,7 +840,7 @@ over/over.match.class.deduct.1.cpp:55	pass
 over/over.match.class.deduct.1.cpp:63	pass
 over/over.match.class.deduct.1.cpp:76	pass
 over/over.match.class.deduct.1.cpp:77	pass
-over/over.match.class.deduct.1.cpp:78	refused
+over/over.match.class.deduct.1.cpp:78	pass
 over/over.match.funcs.1.cpp:13	pass
 over/over.match.funcs.2.cpp:0	pass
 over/over.match.oper.1.cpp:12	pass
@@ -873,20 +873,20 @@ temp/temp.arg.3.cpp:16	pass
 temp/temp.arg.6.cpp:8	pass
 temp/temp.arg.6.cpp:9	pass
 temp/temp.arg.7.cpp:0	pass
-temp/temp.arg.explicit.2.cpp:10	refused
+temp/temp.arg.explicit.2.cpp:10	pass
 temp/temp.arg.explicit.2.cpp:8	pass
 temp/temp.arg.explicit.3.cpp:10	pass
 temp/temp.arg.explicit.3.cpp:11	pass
 temp/temp.arg.explicit.4.cpp:0	pass
 temp/temp.arg.nontype.1.cpp:25	pass
 temp/temp.arg.nontype.1.cpp:26	pass
-temp/temp.arg.nontype.1.cpp:27	refused
+temp/temp.arg.nontype.1.cpp:27	pass
 temp/temp.arg.nontype.1.cpp:28	pass
 temp/temp.arg.nontype.2.cpp:12	pass
 temp/temp.arg.nontype.2.cpp:18	pass
 temp/temp.arg.nontype.2.cpp:8	pass
 temp/temp.arg.nontype.2.cpp:9	pass
-temp/temp.arg.nontype.3.cpp:14	refused
+temp/temp.arg.nontype.3.cpp:14	pass
 temp/temp.arg.nontype.3.cpp:6	pass
 temp/temp.arg.nontype.3.cpp:9	pass
 temp/temp.arg.template.1.cpp:0	pass
@@ -962,7 +962,7 @@ temp/temp.deduct.type.13.cpp:6	pass
 temp/temp.deduct.type.13.cpp:7	pass
 temp/temp.deduct.type.13.cpp:8	pass
 temp/temp.deduct.type.15.cpp:18	pass
-temp/temp.deduct.type.3.cpp:0	refused
+temp/temp.deduct.type.3.cpp:0	pass
 temp/temp.deduct.type.4.cpp:0	pass
 temp/temp.deduct.type.5.cpp:0	pass
 temp/temp.deduct.type.7.cpp:12	pass
@@ -1073,7 +1073,7 @@ temp/temp.param.5.cpp:7	pass
 temp/temp.param.5.cpp:8	pass
 temp/temp.param.8.cpp:5	pass
 temp/temp.res.1.cpp:19	pass
-temp/temp.res.1.cpp:21	refused
+temp/temp.res.1.cpp:21	pass
 temp/temp.res.5.cpp:6	pass
 temp/temp.res.7.cpp:0	pass
 temp/temp.res.8.cpp:10	pass

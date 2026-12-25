@@ -1,14 +1,41 @@
 sema2-immediate-function-named-late.cpp:9:27: error: cannot take address of consteval function 'one' outside of an immediate invocation [expr.prim.id]
+    9 | int argument(int p = call(one));
+      |                           ^
 sema2-immediate-function-named-late.cpp:12:8: error: call to immediate function 'Member::Member' is not a constant expression [expr.const]
+   12 | Member member;
+      |        ^ pointer to a consteval declaration is not a constant expression
 sema2-immediate-function-named-late.cpp:12:8: note: pointer to a consteval declaration is not a constant expression
 sema2-immediate-function-named-late.cpp:13:28: error: cannot take address of consteval function 'one' outside of an immediate invocation [expr.prim.id]
+   13 | struct Runs { int p = call(one); Runs() {} };
+      |                            ^
 sema2-immediate-function-named-late.cpp:15:45: error: cannot take address of consteval function 'one' outside of an immediate invocation [expr.prim.id]
+   15 | try { throw 1; } catch (...) { Pointer p = &one; return p(); }
+      |                                             ^
 sema2-immediate-function-named-late.cpp:17:19: error: cannot take address of consteval function 'one' outside of an immediate invocation [expr.prim.id]
+   17 | try { return call(one); } catch (...) { Pointer p = &one; return p(); }
+      |                   ^
 sema2-immediate-function-named-late.cpp:17:54: error: cannot take address of consteval function 'one' outside of an immediate invocation [expr.prim.id]
+   17 | try { return call(one); } catch (...) { Pointer p = &one; return p(); }
+      |                                                      ^
 sema2-immediate-function-named-late.cpp:19:52: error: cannot take address of consteval function 'one' outside of an immediate invocation [expr.prim.id]
+   19 | template <class T> int converts(T x) { return call(one) + x; }
+      |                                                    ^
 sema2-immediate-function-named-late.cpp:17:19: error: cannot take address of consteval function 'one' outside of an immediate invocation [expr.prim.id]
+   17 | try { return call(one); } catch (...) { Pointer p = &one; return p(); }
+      |                   ^
 sema2-immediate-function-named-late.cpp:17:54: error: cannot take address of consteval function 'one' outside of an immediate invocation [expr.prim.id]
+   17 | try { return call(one); } catch (...) { Pointer p = &one; return p(); }
+      |                                                      ^
+   18 | int instantiated = in_template(1);
+      |                    - in instantiation of function template specialization 'in_template' requested here
 sema2-immediate-function-named-late.cpp:18:20: note: in instantiation of function template specialization 'in_template' requested here
 sema2-immediate-function-named-late.cpp:19:52: error: cannot take address of consteval function 'one' outside of an immediate invocation [expr.prim.id]
+   19 | template <class T> int converts(T x) { return call(one) + x; }
+      |                                                    ^
+   20 | int converted = converts(1);
+      |                 - in instantiation of function template specialization 'converts' requested here
 sema2-immediate-function-named-late.cpp:20:17: note: in instantiation of function template specialization 'converts' requested here
 sema2-immediate-function-named-late.cpp:21:21: error: cannot take address of consteval function 'one' outside of an immediate invocation [expr.prim.id]
+   21 | int variable = call(one);
+      |                     ^
+11 errors generated.

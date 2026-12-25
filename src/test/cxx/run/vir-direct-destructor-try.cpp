@@ -2,8 +2,6 @@
 // destroy, as libc++'s ~basic_filebuf has it
 //% flags -fexceptions
 //% flags -fvir-cxx=only
-/* cxx-run-symbols-differ: vcc names its LSDA and personality reference
-   differently */
 extern "C" int printf(const char *, ...);
 
 __attribute__((noinline)) void may(int x)

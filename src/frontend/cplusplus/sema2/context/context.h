@@ -119,6 +119,10 @@ struct OperandState {
     bool constant_condition = false;
     /* [dcl.fct.default]: a default argument is being analysed */
     bool in_default_argument = false;
+    /* [dcl.fct.default]: the default argument of a template's function is
+       being instantiated, used in `argument_used_in` */
+    bool instantiates_argument = false;
+    Optional<DeclarationIndex> argument_used_in;
     /* [class.base.init]: a mem-initializer is being analysed */
     bool in_mem_initializer = false;
     /* [dcl.fct.default]/9: the function parameter scope whose default
@@ -155,7 +159,7 @@ class Context : public Diagnostics
        constant variables of class or array type (evaluation/memory.h) */
     ConstantMemory constants;
 
-    Context(TokenStream &tokens, int errfd);
+    Context(TokenStream &tokens, DiagnosticSink &sink);
 
     /* -fcxx-sema2-statistics: the model's sizes, the records made and
        analysis's interval, to fd (statistics.cpp) */
@@ -328,6 +332,11 @@ class Context : public Diagnostics
     {
         return {storage, index};
     }
+    /* every declaration of the unit, in order */
+    auto declaration_indexes() const
+    {
+        return storage.declarations.indexes();
+    }
     Label label(LabelIndex index) const
     {
         return {storage, index};
@@ -419,6 +428,9 @@ class Context : public Diagnostics
     /* [dcl.constexpr]/3: a goto or label of the constexpr function whose body
        is analysed was warned of, once a function */
     bool jumps_reported = false;
+    /* one of its return statements was refused: [impl.clang], its return
+       type is deduced without it */
+    bool return_refused = false;
     /* the case labels whose constant-expression was ill-formed, so far: a
        switch with one checks its other labels all the same, then fails */
     uint32_t ill_formed_cases = 0;
@@ -586,6 +598,12 @@ class Context : public Diagnostics
     /* ... one of the two compared was made by substitution, which keeps
        neither redundant parentheses nor where an array bound is evaluated */
     bool equivalent_to_substituted = false;
+    /* [class.access]: the access of the members a member-specification
+       declares now */
+    Optional<MemberAccess> specified_access;
+    /* [dcl.link]/6: the functions and variables with C language linkage
+       declared in a namespace other than the global one */
+    OwnedArray<DeclarationIndex> namespaced_c;
     /* [temp.friend]: the templates only friend declarations declared, which
        a declaration in their namespace finds (reveal) */
     OwnedArray<DeclarationIndex> friend_templates;
@@ -853,6 +871,8 @@ class Context : public Diagnostics
         Optional<ExpressionIndex> value;
     };
     OwnedArray<HiddenDefault> hidden_defaults;
+    /* the region of the parameters its exception specification names */
+    void set_declarator_scope(Function function, Scope region);
     void set_default_argument(Function function, uint32_t i,
                               Optional<Expression> value);
     /* the same, of parameters no function has yet */
@@ -880,6 +900,10 @@ class Context : public Diagnostics
     /* the current scope is in the class-specifier or a member's declarator
        of `c` */
     bool in_definition_of(Class c) const;
+    /* where the concept whose satisfaction is asked was named: it uses no
+       member as that place may ([class.access]/1), but a class being
+       defined there has the members declared so far ([impl.clang]) */
+    Optional<Scope> concept_asked;
     /* [basic.scope.param]/1: a new function parameter scope in the current
        one */
     Scope parameter_region();
@@ -1107,6 +1131,8 @@ class Context : public Diagnostics
     /* [temp.inst]/3: `made`, a member of a class template specialization,
        is instantiated from the template's member `pattern` */
     void instantiated_from(Declaration made, Declaration pattern);
+    /* ... `made` is a pattern itself, with all its own */
+    void instantiated_from_none(Declaration made);
     Specialization specialization(SpecializationIndex s) const
     {
         return {storage, s};
@@ -1555,6 +1581,39 @@ class Context : public Diagnostics
        argument named a type that depends on none (what the symbol of a
        template declared with it encodes, [impl.clang]) */
     bool alias_folded = false;
+    /* ... such a template-id is the type AliasNamed: a parameter's
+       declaration is read again for its symbol */
+    bool keeps_aliases = false;
+    /* the values among the arguments of the concept-ids being analysed, as
+       written; those from `first` on are `id`'s
+       (Storage::written_values) */
+    struct WrittenValue {
+        uint32_t position = 0;
+        ExpressionIndex value;
+    };
+    OwnedArray<WrittenValue> written_values;
+    Expression keep_written_values(Expression id, uint32_t first);
+    /* ... `made`, a copy of `id`, has its */
+    Expression copy_written_values(Expression made, Expression id);
+    Optional<Expression> written_value(Expression id, uint32_t position) const;
+    Optional<Expression> written_value(SpecializationIndex id,
+                                       uint32_t position) const;
+    /* ... of the parameters declared `where`, in that order */
+    struct WrittenParameter {
+        Location where;
+        StoredType type;
+    };
+    OwnedArray<WrittenParameter> written_parameters;
+    Type written_parameter(Location where);
+    /* ... each type in one that an AliasNamed is or is part of: the type it
+       is, and the simple-template-id a class is written as */
+    struct WrittenByAlias {
+        StoredType written;
+        StoredType plain;
+        Optional<SpecializationIndex> template_id;
+    };
+    OwnedArray<WrittenByAlias> types_by_alias;
+    Optional<WrittenByAlias> written_by_alias(Type type) const;
     /* [expr.prim.lambda]: the lambda-expression whose function call operator
        is being analysed (the innermost: `outer` the one it is in) */
     struct LambdaBody {
@@ -1572,6 +1631,13 @@ class Context : public Diagnostics
         bool in_template = false;
         /* declared constexpr: its operator() is so whatever its body */
         bool constexpr_ = false;
+        /* its lambda-declarator has mutable */
+        bool mutable_ = false;
+        /* the noexcept-specifier of a lambda-declarator without parameters is
+           being analysed: [impl.clang] what it captures by copy is const in
+           decltype((x)) alone (parenthesized_decltype), any other operand
+           names the variable */
+        bool in_specifiers = false;
         /* [expr.prim.lambda.capture]/7.3: the depth of the parameters of
            the outermost generic lambda it is, or is in (none: of none) */
         Optional<uint32_t> generic_depth;
@@ -1579,12 +1645,6 @@ class Context : public Diagnostics
         uint32_t constants = 0;
     };
     Optional<LambdaBody &> lambda_body;
-    /* [expr.prim.id.unqual]/2: the lambda-expression whose noexcept-specifier
-       without a parameter list is being read, which names what a closure
-       with const members captures by copy; [impl.clang] in decltype((x))
-       alone (parenthesized_decltype), any other operand names the variable */
-    Optional<LambdaBody &> const_lambda_head;
-    bool parenthesized_decltype = false;
     /* ... when the function being analysed is its operator() (not one
        instantiated within) */
     Optional<LambdaBody &> active_lambda() const
@@ -1594,6 +1654,11 @@ class Context : public Diagnostics
             return none_value;
         return lambda_body;
     }
+    /* [expr.prim.id.unqual]/2: the lambda-expression whose lambda-declarator
+       is being analysed, past its parameters: its captures are named there as
+       in the body */
+    Optional<LambdaBody &> lambda_declarator;
+    bool parenthesized_decltype = false;
     /* [temp.variadic]/5: the closure type of the innermost lambda-expression
        being analysed, past its captures */
     Optional<Class> lambda_closure;
@@ -1656,8 +1721,11 @@ class Context : public Diagnostics
     /* ... of the pattern's lambda-expression `pattern`, instantiated */
     void closure_pattern(Closure closure, Closure pattern,
                          Optional<uint32_t> element);
-    void closure_arguments(Closure closure, uint16_t depth,
-                           SpecializationIndex arguments);
+    /* ... with these arguments of a template around it, before those of
+       the levels it has */
+    void closure_pattern_levels(Closure closure, uint32_t left);
+    void closure_level(Closure closure, uint16_t depth,
+                       SpecializationIndex arguments);
     /* [expr.prim.lambda.capture]/10: its next capture */
     void add_capture(Closure closure, const Capture &capture);
     /* [expr.prim.lambda.capture]/17: the pack capture `at` is of every
@@ -1667,8 +1735,22 @@ class Context : public Diagnostics
        function, are written in the initializer of `entity`, or in the
        default argument of its parameter `parameter` places from the last */
     ClosureIndex next_closure() const;
+    Optional<ClosureIndex> last_closure_in(Class c) const;
     void closures_written_in(ClosureIndex first, Declaration entity,
-                             uint32_t parameter);
+                             uint32_t parameter, bool unit_local = false);
+    /* [impl.clang]: those from `first` on, of the type that is a member
+       template's default argument, have their patterns' names */
+    void closures_as_their_patterns(ClosureIndex first);
+    void closures_before(ClosureIndex first, Closure outer);
+    /* [abi:closure-types]: the function a closure type made here is in: none
+       in a default argument, which names it afterwards */
+    Optional<Function> closure_function() const;
+    /* the closure type of `instance`'s own that is made from `pattern` */
+    Optional<Class> closure_in(Class instance, Closure pattern) const;
+    Optional<Expression> closure_argument(Expression pattern,
+                                          Function of) const;
+    void keep_closure_argument(Expression pattern, Function of,
+                               Expression value);
     /* [abi:closure-types]: whether its name is by its place and signature
        (else it is unique to the translation unit) */
     static bool closure_numbered(Closure closure);
@@ -1797,6 +1879,7 @@ class Context : public Diagnostics
     friend class DeclaratorScope;
     friend class Template;
     friend class EnteredScope;
+    friend class ConceptScope;
     friend class LinkageSpecified;
     friend class ExportedDeclarations;
     Storage::DeclarationRecord &get_declaration(Declaration declaration)
@@ -1974,6 +2057,39 @@ class EnteredScope
     Restore<Scope> current;
 };
 
+/* [temp.constr.atomic]/3: while it lives, the satisfaction of a concept
+   declared in `region` is asked: of its own access, not of the class or
+   function that names it ([class.access]/1), for the answer is one for the
+   whole program; a class being defined there has the members declared so far
+   ([impl.clang]).  (No region: of arguments that are dependent, asked where
+   they are known) */
+class ConceptScope
+{
+  public:
+    ConceptScope(Context &context, Optional<Scope> region)
+        : asked(context.concept_asked), function(context.function_),
+          class_(context.within.initializer_class), used_by(context.used_by),
+          current(context.current)
+    {
+        if (!region)
+            return;
+        for (Optional<Scope> s = context.current; s; s = s->enclosing())
+            if (auto owner = s->owner(); owner && owner->as_class())
+                context.concept_asked = context.current;
+        context.current = *region;
+        context.function_ = none_value;
+        context.within.initializer_class = none_value;
+        context.used_by = {};
+    }
+
+  private:
+    Restore<Optional<Scope>> asked;
+    Restore<Optional<Function>> function;
+    Restore<Optional<Class>> class_;
+    Restore<Context::UsedBy> used_by;
+    Restore<Scope> current;
+};
+
 /* [temp.inst]: while it lives, analysis is of a definition made where the
    expression around it needs one: the definition is no part of that
    expression, nor of the defaulted comparison it is in (what the definition
@@ -2007,6 +2123,7 @@ class FunctionScope
         : returns(context.return_type), function_(context.function_),
           current(context.current), nesting(context.nesting, {}),
           jumps_reported(context.jumps_reported, false),
+          return_refused(context.return_refused, false),
           coroutine(context.coroutine,
                     {.first_label_address = context.label_addresses.size()}),
           jumps(context.first_jump, context.pending_jumps.size()),
@@ -2033,7 +2150,7 @@ class FunctionScope
     Restore<Scope> current;
     /* (a function's body is in no loop nor switch) */
     Restore<Context::Nesting> nesting;
-    Restore<bool> jumps_reported;
+    Restore<bool> jumps_reported, return_refused;
     Restore<Context::Coroutine> coroutine;
     Restore<uint32_t> jumps, labels;
     Context &entered;

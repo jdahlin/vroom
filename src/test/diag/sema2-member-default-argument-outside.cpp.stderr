@@ -1,1 +1,4 @@
 sema2-member-default-argument-outside.cpp:7:37: error: a default argument added outside the class template [dcl.fct.default]
+    7 | template <class T> void S<T>::f(int = 0)
+      |                                     ^
+1 error generated.

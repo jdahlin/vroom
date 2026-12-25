@@ -22,21 +22,11 @@ static bool same_unqualified(Type a, Type b)
     return a.unqualified() == b.unqualified();
 }
 
-/* [class.dtor]/14, [basic.lookup.classref]/3: "If the unqualified-id is
-   ~type-name, the type-name is looked up in the context of the entire
-   postfix-expression.  If the type T of the object expression is of a class
-   type C, the type-name is also looked up in the scope of class C" */
-Analysed<Optional<Expression>>
-ExpressionRules::destructor_call(PostfixOperationCall written,
-                                 PostfixOperationMemberAccess access)
+/* the object `access` names, that `->` points to */
+Analysed<ExpressionRules::DestroyedObject>
+ExpressionRules::destroyed_object(Location at,
+                                  PostfixOperationMemberAccess access)
 {
-    syntax::DestructorName name = syntax::destructor_name(access.member());
-    if (!name.type)
-        return Optional<Expression>();
-    Location at = context.location(SyntaxElement(written.node));
-    if (SyntaxElement(written.arguments()))
-        return context.ill_formed(written.arguments(), "class.dtor",
-                                  "a destructor takes no arguments");
     auto object = expression(access.object());
     if (!object)
         return object.failure();
@@ -61,121 +51,176 @@ ExpressionRules::destructor_call(PostfixOperationCall written,
                                            glvalue);
         }
     }
-    /* the type the name names: the object's own class by its name, or as
-       looked up in the expression's context */
+    return DestroyedObject{.operand = *object, .glvalue = glvalue};
+}
+
+/* the type `name` names in the class `c` of the destroyed object: the class
+   by its own name, a member typedef or a member template's specialization (T
+   of ~T<int>) */
+Analysed<Optional<Type>> ExpressionRules::destroyed_by_class(Class c,
+                                                             SyntaxElement name)
+{
     Optional<Type> named;
-    Optional<Class> c = glvalue.type().as_class();
-    if (c && name.type.is_identifier() &&
-        context.name(name.type) == Declaration(*c).name())
-        named = Type::of_class(*c);
-    if (c && !named && name.type.is_identifier())
-        for (Declaration d :
-             context.lookup_in(c->members(), context.name(name.type)))
+    if (name.is_identifier()) {
+        if (context.name(name) == Declaration(c).name())
+            return Optional<Type>(Type::of_class(c));
+        for (Declaration d : context.lookup_in(c.members(), context.name(name)))
             if (auto alias = d.as_type_alias())
                 named = *alias;
-    /* ... and a member template's, T of ~T<int> */
-    if (c && !named && !name.type.is_token() &&
-        SimpleTemplateId::accepts(name.type.kind())) {
-        SimpleTemplateId id(name.type);
-        SyntaxElement written_name = id.template_id().name();
-        Optional<Template> member;
-        if (written_name.is_identifier())
-            for (Declaration d :
-                 context.lookup_in(c->members(), context.name(written_name)))
-                if (auto t = d.as_template())
-                    member = t;
-        if (member) {
-            auto type = DeclarationRules(context).template_id_type(id, *member);
+        return named;
+    }
+    if (name.is_token() || !SimpleTemplateId::accepts(name.kind()))
+        return named;
+    SimpleTemplateId id(name);
+    SyntaxElement written_name = id.template_id().name();
+    Optional<Template> member;
+    if (written_name.is_identifier())
+        for (Declaration d :
+             context.lookup_in(c.members(), context.name(written_name)))
+            if (auto t = d.as_template())
+                member = t;
+    if (!member)
+        return named;
+    auto type = DeclarationRules(context).template_id_type(id, *member);
+    if (!type)
+        return type.failure();
+    return Optional<Type>(*type);
+}
+
+/* [basic.lookup.classref]/3: the name of a specialization's template is its
+   injected-class-name, found in the class wherever the call is; `in_class`:
+   the object's class is known */
+Analysed<Optional<Type>>
+ExpressionRules::destroyed_by_template(Type destroyed, SyntaxElement name,
+                                       bool in_class)
+{
+    Optional<Template> of;
+    if (auto class_ = destroyed.as_class(); class_ && class_->specialization())
+        of = class_->specialization()->of();
+    else if (auto specialized = destroyed.dependent_specialization())
+        of = specialized->of();
+    SyntaxElement template_name = name;
+    if (!name.is_token() && SimpleTemplateId::accepts(name.kind()))
+        template_name = SimpleTemplateId(name).template_id().name();
+    if (of && template_name.is_identifier() &&
+        context.name(template_name) == of->name()) {
+        auto visible = NameLookup(context).unqualified(
+            context.name(template_name), template_name);
+        if (!visible)
+            return visible.failure();
+        if (name.is_identifier() || visible->empty()) {
+            return Optional<Type>(destroyed.unqualified());
+        }
+        if (!visible->first()->as_template() && in_class) {
+            auto type = DeclarationRules(context).template_id_type(
+                SimpleTemplateId(name), *of);
             if (!type)
                 return type.failure();
-            named = *type;
+            return Optional<Type>(*type);
         }
     }
-    /* [basic.lookup.classref]/3: the name of a specialization's template is
-       its injected-class-name, found in the class wherever the call is */
+    return Optional<Type>();
+}
+
+/* the type a qualified destructor's name names (none: `I::~I`, looked up as
+   the unqualified name is) */
+Analysed<Optional<Type>> ExpressionRules::destroyed_by_qualified(
+    Location at, syntax::DestructorName name, Expression glvalue)
+{
+    /* (a pseudo-destructor's I::~I names the scalar type twice, of an
+       object that is one or is still dependent) */
+    ScratchFrame<SyntaxElement> levels(context.scratch);
+    (void)syntax::nested_name_components(name.qualifier, &levels);
+    SyntaxElement last = levels.back();
+    bool twice = levels.size() == 1 && last.is_identifier() &&
+                 name.type.is_identifier() &&
+                 context.name(last) == context.name(name.type);
+    bool scalar = glvalue.type().is_scalar();
+    if (twice && (scalar || glvalue.is_type_dependent()))
+        return Optional<Type>();
+    if (scalar) {
+        auto destroyed = scalar_qualified(at, name, glvalue.type());
+        if (!destroyed)
+            return destroyed.failure();
+        return Optional<Type>(*destroyed);
+    }
+    QualifyingScalar first;
+    auto written_qualifier = qualifier(context, name.qualifier, false, first);
+    if (!written_qualifier)
+        return written_qualifier.failure();
+    /* [temp.dep]: what both names mean is known at instantiation,
+       where the object's type says whether they named it */
+    if (first.named) {
+        auto destroyed = second_type_name(name, first);
+        if (!destroyed)
+            return destroyed.failure();
+        return Optional<Type>(*destroyed);
+    }
+    if (written_qualifier->dependent) {
+        Optional<Type> named = *written_qualifier->dependent;
+        /* [basic.lookup.qual]/6: another name is a member of what the
+           type's own is one of */
+        auto member = named->as_dependent_name();
+        if (member && last.is_identifier() && name.type.is_identifier() &&
+            context.name(last) == member->name &&
+            context.name(name.type) != member->name)
+            named = context.dependent_name_type(member->qualifier,
+                                                context.name(name.type));
+        return named;
+    }
+    auto qualified = destroyed_qualified(*written_qualifier, last,
+                                         first.searched, name.type);
+    if (!qualified)
+        return qualified.failure();
+    return Optional<Type>(*qualified);
+}
+
+/* [class.dtor]/14, [basic.lookup.classref]/3: "If the unqualified-id is
+   ~type-name, the type-name is looked up in the context of the entire
+   postfix-expression.  If the type T of the object expression is of a class
+   type C, the type-name is also looked up in the scope of class C" */
+Analysed<Optional<Expression>>
+ExpressionRules::destructor_call(PostfixOperationCall written,
+                                 PostfixOperationMemberAccess access)
+{
+    syntax::DestructorName name = syntax::destructor_name(access.member());
+    if (!name.type)
+        return Optional<Expression>();
+    Location at = context.location(SyntaxElement(written.node));
+    if (SyntaxElement(written.arguments()))
+        return context.ill_formed(written.arguments(), "class.dtor",
+                                  "a destructor takes no arguments");
+    auto object = destroyed_object(at, access);
+    if (!object)
+        return object.failure();
+    Expression glvalue = object->glvalue;
+    Optional<Type> named;
+    Optional<Class> c = glvalue.type().as_class();
+    if (c) {
+        auto member = destroyed_by_class(*c, name.type);
+        if (!member)
+            return member.failure();
+        named = *member;
+    }
     if (!named && !name.qualifier) {
         /* (of a dependent `->`, the operand's pointee) */
         Type destroyed = glvalue.type();
         if (access.op().is(PreprocessingOpOrPunc::Arrow) &&
             glvalue.is_type_dependent())
-            if (auto pointer = object->type().as_pointer())
+            if (auto pointer = object->operand.type().as_pointer())
                 destroyed = pointer->pointee();
-        Optional<Template> of;
-        if (auto class_ = destroyed.as_class();
-            class_ && class_->specialization())
-            of = class_->specialization()->of();
-        else if (auto specialized = destroyed.dependent_specialization())
-            of = specialized->of();
-        SyntaxElement template_name = name.type;
-        if (!name.type.is_token() &&
-            SimpleTemplateId::accepts(name.type.kind()))
-            template_name = SimpleTemplateId(name.type).template_id().name();
-        if (of && template_name.is_identifier() &&
-            context.name(template_name) == of->name()) {
-            auto visible = NameLookup(context).unqualified(
-                context.name(template_name), template_name);
-            if (!visible)
-                return visible.failure();
-            if (name.type.is_identifier() || visible->empty()) {
-                named = destroyed.unqualified();
-            } else if (!visible->first()->as_template() && c) {
-                auto type = DeclarationRules(context).template_id_type(
-                    SimpleTemplateId(name.type), *of);
-                if (!type)
-                    return type.failure();
-                named = *type;
-            }
-        }
+        auto injected =
+            destroyed_by_template(destroyed, name.type, c.has_value());
+        if (!injected)
+            return injected.failure();
+        named = *injected;
     }
-    /* (a pseudo-destructor's I::~I names the scalar type twice, of an
-       object that is one or is still dependent) */
-    bool twice = false;
-    SyntaxElement last;
     if (name.qualifier) {
-        ScratchFrame<SyntaxElement> levels(context.scratch);
-        (void)syntax::nested_name_components(name.qualifier, &levels);
-        last = levels.back();
-        twice = levels.size() == 1 && last.is_identifier() &&
-                name.type.is_identifier() &&
-                context.name(last) == context.name(name.type);
-    }
-    bool scalar = glvalue.type().is_scalar();
-    if (name.qualifier && scalar && !twice) {
-        auto destroyed = scalar_qualified(at, name, glvalue.type());
-        if (!destroyed)
-            return destroyed.failure();
-        named = *destroyed;
-    }
-    if (name.qualifier && !scalar && !(twice && glvalue.is_type_dependent())) {
-        QualifyingScalar first;
-        auto written_qualifier =
-            qualifier(context, name.qualifier, false, first);
-        if (!written_qualifier)
-            return written_qualifier.failure();
-        /* [temp.dep]: what both names mean is known at instantiation,
-           where the object's type says whether they named it */
-        if (first.named) {
-            auto destroyed = second_type_name(name, first);
-            if (!destroyed)
-                return destroyed.failure();
-            named = *destroyed;
-        } else if (written_qualifier->dependent) {
-            named = *written_qualifier->dependent;
-            /* [basic.lookup.qual]/6: another name is a member of what the
-               type's own is one of */
-            auto member = named->as_dependent_name();
-            if (member && last.is_identifier() && name.type.is_identifier() &&
-                context.name(last) == member->name &&
-                context.name(name.type) != member->name)
-                named = context.dependent_name_type(member->qualifier,
-                                                    context.name(name.type));
-        } else {
-            auto qualified = destroyed_qualified(*written_qualifier, last,
-                                                 first.searched, name.type);
-            if (!qualified)
-                return qualified.failure();
+        auto qualified = destroyed_by_qualified(at, name, glvalue);
+        if (!qualified)
+            return qualified.failure();
+        if (*qualified)
             named = *qualified;
-        }
     }
     /* [basic.lookup.classref]/3: a name not found here may be found in the
        class of a dependent object, at instantiation */

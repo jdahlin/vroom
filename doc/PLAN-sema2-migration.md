@@ -219,15 +219,20 @@ type, `clang::musttail`, `clang::code_align`, register variables.
     (`dcl.spec.auto.postponed-hidden-friend-multi`); a redeclaration whose
     return type is a dependent expression ([temp.over.link]); a signature
     with some dependent expressions ([abi:expressions], four programs).
-- **Wrong symbols** (compile, `sema2-run -O 0`, 25 programs): an
-  alias template written in a signature's expression or qualifier is
-  expanded (the model keeps no template-id of an alias there); a constrained
-  friend of a class template is written with other levels; closures of
-  default arguments and variable templates have other contexts; a lambda's
-  pack beside an outer one; the rest are no mangling (comdat, visibility,
-  functions and initializers clang folds or emits elsewhere).  Also, in no
-  test: a qualified-id of a static member template's call in a
-  requires-clause, and a consteval call that is folded there.
+- **Wrong symbols**: none left in `cxx/run` at `-O0` nor in `cxx/mangle`
+  (2026-12-24).  Differences from clang known, none in a test unless named:
+  - a lambda in the default argument of a member template's template
+    parameter is clang's `UlvE0_`, numbered in the class and weak; here
+    internal, `$_0` (clang's `SemaTemplate/GH176155.cpp`)
+  - `decltype(x)` of a lambda's parameter in its constrained return type;
+    `decltype(this)` in a const member template's trailing requires-clause
+  - through alias templates: a return type; an alias of an alias; a member
+    template whose alias arguments depend on its class's parameters alone;
+    `sizeof...` partly expanded (`sPDpT0_E`); `size_type{size_type()}`
+  - `$_N` is counted per pattern
+- **Lambdas, open**: a generic lambda in an alias template with a dependent
+  argument is rejected; a local class in an inline function that is no
+  template; a member alias template used from a template.
 - **Open dependencies**:
   - parser: `T::T z = x;` as a statement is kept as tokens (ill-formed).
   - codegen: an explicit instantiation's constructors and destructors are
@@ -431,8 +436,9 @@ Lookup ([temp.res]/9, [temp.dep.candidate], [temp.nondep])
 
 Mangling ([abi:mangle.name], unresolved-name)
 - [x] M1 dependent types with template-ids, decltype qualifiers
-- [ ] M3 alias templates in a signature's expressions, a substituted
-  qualifier's written levels (Wrong symbols above)
+- [x] M3 alias templates in a signature's expressions, a substituted
+  qualifier's written levels (what is left: Wrong symbols above)
+- [x] M4 a concept's arguments as written, not converted
 - [x] M2 dependent expressions: scoped names with arguments, member access,
   operators, conversions, destructors
 
@@ -638,15 +644,6 @@ default.
   vbptr and vtordisp (sema1 too, TODO.md); a bit-field in such a class is
   refused.
 
-- A call that is a constant expression is folded where clang keeps it at `-O0`
-  (`sema2-packed-bit-fields`): the function it calls is then not emitted.
-  ("Wrong symbols" above counts the programs; `vtest sema2-run -O 0` lists them.)
-
-- An alias template's template-id as a qualifier in a signature
-  (`requires(And<Ok<T>...>::value)`, libc++'s `tuple`): clang's symbol names
-  the alias (`sr3AndI...E`), vcc's what it stands for.  A typedef-name's is
-  kept (`Expression::scoped_alias`).
-
 - [temp.alias]/2, [temp.deduct]/8: a dependent use of a template that takes
   a constrained default is accepted where clang rejects it: with
   `B<T, U = A<T>>` and `A` constrained, `g<int>()` of a `g` that names
@@ -707,11 +704,29 @@ sema2 becomes the default when all of this holds; then sema1 (`sema/`, `emit/`,
 | Criterion | Today (2026-12-24) |
 |---|---|
 | **Debug information**: `-g` gives what the old path gives (PLAN-debuginfo.md) | a function and one line row; no locals, no types.  Not started |
-| **Editions**: C++11 to C++26 in sema2, or a written decision to keep some on sema1 | C++20 and later; an older edition, and a command without `-std=`, is an error.  **No decision** |
-| `vtest cxx-run` and `cxx-sema` give at least sema1's results with `-fsema2` | C++20 programs: all.  clang's tests: 950 of 1,017 |
-| `sema2-run` at `-O0` and `-O2` and `sema2-claims` pass in CI | not in CI; 25 symbol differences at `-O0` |
+| **Editions**: C++11 to C++26 in sema2 | C++20 and later.  Decided 2026-12-24: the older ones may be worse in sema2 at first and follow later |
+| `vtest cxx-run` and `cxx-sema` give at least sema1's results with `-fsema2` | `cxx-run` at every level: all.  `cxx-sema`: all but GH176155.cpp (Wrong symbols) |
+| `sema2-run` at `-O0` and `-O2` and `sema2-claims` pass in CI | `cxx-run` runs sema2 now that it is the default, no symbol differs; `sema2-claims` is not in CI |
 | The packages of `packages/` build and run | V8 does; the others not recorded |
 | Compile time and peak memory at most sema1's on Stockfish and OpenTTD | Skia's files: 1,209 G instructions against 1,103 G (2026-12-23) |
 | The Microsoft target: names, layout with virtual bases, exceptions | Itanium names and layout there |
 | `-fcxx-prefix=` (`vbuild`'s prefixes) works, or goes | refused |
 | Every inventory row judged, none in scope `missing` or `partial` without a reason | 2,418 of 3,925 not classified; judge them or drop this criterion |
+| `-fcxx-dump=` (the claims of `cxx-sema` and `sema2-claims`, `vref`) reads sema2 | the old analysis alone |
+| Apple targets: `__builtin_arm_clz`, array cookies, constructors that return `this`, dynamic `thread_local` | the old analysis alone |
+| Nothing outside `sema/` includes its headers | sema2 and the preprocessor do (syntax parts, `ext/clang/feature-checks.cpp`) |
+
+The default changes before all of this holds (decided 2026-12-24): C++20 is
+the default edition, and C++20 and later go to sema2 unless the command has
+`-g`, `-fcxx-prefix=` or `-fcxx-dump=` or a Windows or Apple target.
+`-fsema2` and `-fno-sema2` select the analysis, the last one wins.  The table
+is what stands between here and removing sema1.
+
+Tests that sema1 passes and sema2 does not, as the default: one,
+`cxx-sema`'s GH176155.cpp, which needs LLVM's test suite and so is not run in
+CI.  At the switch there were 28 in `cxx-run`, 7 in `cxx-mangle-unit`, 124 in
+`diag`, 36 in `cxx-spec` and 17 in `cxx-sema`.
+
+What sema1 fixed after sema2 was written has to be looked for in sema2 before
+sema1 goes: the pull requests 1587 (V8 and Skia's symbols) and 1594 (ABI tags
+in closure names, the depth of friend checks).

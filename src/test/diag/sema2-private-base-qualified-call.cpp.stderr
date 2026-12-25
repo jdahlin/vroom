@@ -1,0 +1,15 @@
+sema2-private-base-qualified-call.cpp:5:36: error: cannot cast 'P' to its private base class 'A' [class.access.base]
+    2 | struct B : private A {};
+      |            - constrained by private inheritance here
+  ...
+    5 |     int non_static() { return ::A::f((char *)0); }
+      |                                    ^
+sema2-private-base-qualified-call.cpp:2:12: note: constrained by private inheritance here
+sema2-private-base-qualified-call.cpp:6:30: error: cannot cast 'P' to its private base class 'A' [class.access.base]
+    2 | struct B : private A {};
+      |            - constrained by private inheritance here
+  ...
+    6 |     int data() { return ::A::d; }
+      |                              ^
+sema2-private-base-qualified-call.cpp:2:12: note: constrained by private inheritance here
+2 errors generated.

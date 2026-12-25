@@ -229,34 +229,12 @@ bool InitializationRules::is_initializer_list(Template of) const
     return false;
 }
 
-/* /3: "List-initialization of an object or reference of type T is defined
-   as follows" */
-Analysed<Expression> InitializationRules::list_initialize(Type destination,
-                                                          Expression list,
-                                                          bool copy)
+/* [temp.dep.expr]: a list-initialization made at instantiation; the current
+   instantiation's too where it cannot be made yet, incomplete or a default
+   member initializer of its still to be written */
+bool InitializationRules::list_awaits_instantiation(Type destination,
+                                                    Expression list)
 {
-    if (destination.as_deduced_class()) {
-        ClassDeduction::Form form = ClassDeduction::Form::List;
-        if (copy)
-            form = ClassDeduction::Form::CopyList;
-        auto deduced = ClassDeduction(context).deduced(
-            destination, entity_place(list), list, form);
-        if (!deduced)
-            return deduced.failure();
-        if (!deduced->as_deduced_class())
-            return list_initialize(*deduced, list, copy);
-    }
-    /* [impl.clang]: an _Atomic object takes no braced-init-list */
-    if (destination.as_atomic() && !destination.is_dependent())
-        return context.ill_formed(list.where(), "ext:clang_atomic",
-                                  "illegal initializer type '{}'",
-                                  destination.unqualified());
-    /* [temp.inst]/2: an object of the class is initialized */
-    if (Checked made = complete(destination); !made)
-        return made.failure();
-    /* [temp.dep.expr]: made at instantiation; the current instantiation's
-       too where it cannot be made yet, incomplete or a default member
-       initializer of its still to be written */
     auto later = destination.as_class();
     bool by_constructor = false;
     if (later && !destination.is_dependent() && destination.is_complete() &&
@@ -265,117 +243,80 @@ Analysed<Expression> InitializationRules::list_initialize(Type destination,
             by_constructor = by_constructor ||
                              ExpressionRules(context).converts_at_instantiation(
                                  clause.type(), destination);
-    if (destination.is_dependent() || by_constructor ||
-        list.is_type_dependent() ||
-        (later && Declaration(*later).is_pattern() &&
-         (!destination.is_complete() || awaits_initializer(*later)))) {
-        DependentForm form = DependentForm::Construct;
-        auto op = static_cast<uint8_t>(DependentConstruct::Braced);
-        if (entity.kind == InitializedEntity::Kind::Base)
-            op = static_cast<uint8_t>(DependentConstruct::BracedSubobject);
-        if (copy) {
-            form = DependentForm::Initialize;
-            op = static_cast<uint8_t>(entity.kind);
+    return destination.is_dependent() || by_constructor ||
+           list.is_type_dependent() ||
+           (later && Declaration(*later).is_pattern() &&
+            (!destination.is_complete() || awaits_initializer(*later)));
+}
+
+Expression InitializationRules::dependent_list(Type destination,
+                                               Expression list, bool copy)
+{
+    DependentForm form = DependentForm::Construct;
+    auto op = static_cast<uint8_t>(DependentConstruct::Braced);
+    if (entity.kind == InitializedEntity::Kind::Base)
+        op = static_cast<uint8_t>(DependentConstruct::BracedSubobject);
+    if (copy) {
+        form = DependentForm::Initialize;
+        op = static_cast<uint8_t>(entity.kind);
+    }
+    return ExpressionRules(context).made_dependent(
+        list.where(), form, op, CheckedSpan<const Expression>(&list, 1),
+        destination);
+}
+
+/* /3.2, /3.4: an object of the aggregate class `c`; `single`: the list's one
+   element, neither designated nor a list */
+Analysed<Expression> InitializationRules::aggregate_list_initialize(
+    Type destination, Class c, Expression list, Optional<Expression> single,
+    bool designated, bool copy)
+{
+    /* /3.2: "If T is an aggregate class and the initializer list has a
+       single element of type cv U, where U is T or a class derived
+       from T, the object is initialized from that element (by
+       copy-initialization for copy-list-initialization, or by
+       direct-initialization for direct-list-initialization)." */
+    if (single && (context.unqualified(single->type()) == Type::of_class(c) ||
+                   derived_to_base(single->type(), Type::of_class(c)))) {
+        /* (a volatile object's: constructors are considered, and clang
+           initializes the aggregate by parentheses from it) */
+        if (!copy && single->type().is_volatile()) {
+            ScratchFrame<Expression> one(context.scratch);
+            one.append(*single);
+            Restore<bool> directly(direct, true);
+            return construct(entity.written, list.where(), c, one);
         }
-        return ExpressionRules(context).made_dependent(
-            list.where(), form, op, CheckedSpan<const Expression>(&list, 1),
-            destination);
+        return copy_initialize(destination, *single);
     }
-    uint32_t count = list.argument_count();
-    auto c = destination.as_class();
-    if (c && !destination.is_complete())
-        return context.not_yet(list.where(), "dcl.init.list",
-                               "list-initialization of an incomplete class");
-    Optional<Expression> single;
-    bool designated = false;
-    for (Expression clause : list.arguments())
-        designated = designated || clause.kind() == ExpressionKind::Designated;
-    if (count == 1 && !designated &&
-        list.argument(0).kind() != ExpressionKind::BracedList)
-        single = list.argument(0);
-    if (destination.as_reference())
-        return reference_list_initialize(destination, list, single, copy);
-    if (c && c->is_aggregate()) {
-        /* /3.2: "If T is an aggregate class and the initializer list has a
-           single element of type cv U, where U is T or a class derived
-           from T, the object is initialized from that element (by
-           copy-initialization for copy-list-initialization, or by
-           direct-initialization for direct-list-initialization)." */
-        if (single &&
-            (context.unqualified(single->type()) == Type::of_class(*c) ||
-             derived_to_base(single->type(), Type::of_class(*c)))) {
-            /* (a volatile object's: constructors are considered, and clang
-               initializes the aggregate by parentheses from it) */
-            if (!copy && single->type().is_volatile()) {
-                ScratchFrame<Expression> one(context.scratch);
-                one.append(*single);
-                Restore<bool> directly(direct, true);
-                return construct(entity.written, list.where(), *c, one);
-            }
-            return copy_initialize(destination, *single);
-        }
-        /* (a library's initializer_list that is an aggregate: [impl.clang]
-           /3.6 all the same) */
-        if (auto element = initializer_list_element(destination);
-            element && !designated && count > 0)
-            return initializer_list_object(*c, *element, list);
-        /* /3.4: "Otherwise, if T is an aggregate, aggregate initialization
-           is performed ([dcl.init.aggr])." */
-        if (entity.kind == InitializedEntity::Kind::Temporary)
-            if (Checked checked = object_made(entity_place(list), *c); !checked)
-                return checked.failure();
-        /* ([class.dtor]/15: a parameter's destructor is potentially invoked,
-           and the call was resolved before the class was complete; of a
-           default argument, by the calls that use it) */
-        bool parameter =
-            entity.kind == InitializedEntity::Kind::Argument ||
-            entity.kind == InitializedEntity::Kind::ConstructorArgument;
-        if (parameter && !context.within.unevaluated)
-            context.mark_constructed(*c, entity_place(list));
-        ListCursor cursor{.list = list};
-        return aggregate_class(*c, cursor, false);
-    }
-    if (destination.as_array()) {
-        /* /3.3: "Otherwise, if T is a character array and the initializer
-           list has a single element that is an appropriately-typed string
-           literal ([dcl.init.string]), initialization is performed as
-           described in that section." */
-        if (single && initializes_from_string(destination, *single))
-            return string_initialize(destination, *single);
-        ListCursor cursor{.list = list};
-        return aggregate_array(destination, cursor, false);
-    }
-    /* /3.1: "If the braced-init-list contains a
-       designated-initializer-list, T shall be an aggregate class." */
-    if (designated)
-        return context.ill_formed(
-            list.argument(0).where(), "dcl.init.list",
-            "initialization of non-aggregate type '{}' with a designated "
-            "initializer list",
-            destination);
-    if (c) {
-        /* /3.5: "Otherwise, if the initializer list has no elements and T
-           is a class type with a default constructor, the object is
-           value-initialized."; /3.6: "Otherwise, if T is a specialization
-           of std::initializer_list<E>, the object is constructed as
-           described below." */
-        if (auto element = initializer_list_element(destination))
-            return initializer_list_object(*c, *element, list);
-        return class_list_initialize(*c, list, copy);
-    }
-    /* [ext:gnu_complex]: two elements are the real and imaginary parts */
-    if (destination.as_complex() && count == 2)
-        return complex_parts(destination, list);
-    if (destination.as_vector() && count > 0) {
-        ListCursor cursor{.list = list};
-        return vector_lanes(destination, cursor, false);
-    }
-    /* /3.11: "Otherwise, if the initializer list has no elements, the
-       object is value-initialized." */
-    if (count == 0)
-        return value_initialize(destination, list.where());
+    /* (a library's initializer_list that is an aggregate: [impl.clang]
+       /3.6 all the same) */
+    if (auto element = initializer_list_element(destination);
+        element && !designated && list.argument_count() > 0)
+        return initializer_list_object(c, *element, list);
+    /* /3.4: "Otherwise, if T is an aggregate, aggregate initialization
+       is performed ([dcl.init.aggr])." */
+    if (entity.kind == InitializedEntity::Kind::Temporary)
+        if (Checked checked = object_made(entity_place(list), c); !checked)
+            return checked.failure();
+    /* ([class.dtor]/15: a parameter's destructor is potentially invoked, and
+       the call was resolved before the class was complete; of a default
+       argument, by the calls that use it) */
+    bool parameter =
+        entity.kind == InitializedEntity::Kind::Argument ||
+        entity.kind == InitializedEntity::Kind::ConstructorArgument;
+    if (parameter && !context.within.unevaluated)
+        context.mark_constructed(c, entity_place(list));
+    ListCursor cursor{.list = list};
+    return aggregate_class(c, cursor, false);
+}
+
+/* /3.8, /3.9, /3.12: an object of no class, array, reference or vector type
+   from a list with elements; `single` as above */
+Analysed<Expression> InitializationRules::scalar_list_initialize(
+    Type destination, Expression list, Optional<Expression> single, bool copy)
+{
     /* /3.12: "Otherwise, the program is ill-formed." */
-    if (count != 1)
+    if (list.argument_count() != 1)
         return context.ill_formed(list.where(), "dcl.init.list",
                                   "excess elements in scalar initializer");
     /* [impl.clang]: `int i = {{1}}` is a warning, no conversion of an
@@ -417,6 +358,92 @@ Analysed<Expression> InitializationRules::list_initialize(Type destination,
        conversion function converts too) */
     Restore<bool> directly(direct, !copy);
     return list_element(destination, *single);
+}
+
+/* /3: "List-initialization of an object or reference of type T is defined
+   as follows" */
+Analysed<Expression> InitializationRules::list_initialize(Type destination,
+                                                          Expression list,
+                                                          bool copy)
+{
+    if (destination.as_deduced_class()) {
+        ClassDeduction::Form form = ClassDeduction::Form::List;
+        if (copy)
+            form = ClassDeduction::Form::CopyList;
+        auto deduced = ClassDeduction(context).deduced(
+            destination, entity_place(list), list, form);
+        if (!deduced)
+            return deduced.failure();
+        if (!deduced->as_deduced_class())
+            return list_initialize(*deduced, list, copy);
+    }
+    /* [impl.clang]: an _Atomic object takes no braced-init-list */
+    if (destination.as_atomic() && !destination.is_dependent())
+        return context.ill_formed(list.where(), "ext:clang_atomic",
+                                  "illegal initializer type '{}'",
+                                  destination.unqualified());
+    /* [temp.inst]/2: an object of the class is initialized */
+    if (Checked made = complete(destination); !made)
+        return made.failure();
+    if (list_awaits_instantiation(destination, list))
+        return dependent_list(destination, list, copy);
+    uint32_t count = list.argument_count();
+    auto c = destination.as_class();
+    if (c && !destination.is_complete())
+        return context.not_yet(list.where(), "dcl.init.list",
+                               "list-initialization of an incomplete class");
+    Optional<Expression> single;
+    bool designated = false;
+    for (Expression clause : list.arguments())
+        designated = designated || clause.kind() == ExpressionKind::Designated;
+    if (count == 1 && !designated &&
+        list.argument(0).kind() != ExpressionKind::BracedList)
+        single = list.argument(0);
+    if (destination.as_reference())
+        return reference_list_initialize(destination, list, single, copy);
+    if (c && c->is_aggregate())
+        return aggregate_list_initialize(destination, *c, list, single,
+                                         designated, copy);
+    if (destination.as_array()) {
+        /* /3.3: "Otherwise, if T is a character array and the initializer
+           list has a single element that is an appropriately-typed string
+           literal ([dcl.init.string]), initialization is performed as
+           described in that section." */
+        if (single && initializes_from_string(destination, *single))
+            return string_initialize(destination, *single);
+        ListCursor cursor{.list = list};
+        return aggregate_array(destination, cursor, false);
+    }
+    /* /3.1: "If the braced-init-list contains a
+       designated-initializer-list, T shall be an aggregate class." */
+    if (designated)
+        return context.ill_formed(
+            list.argument(0).where(), "dcl.init.list",
+            "initialization of non-aggregate type '{}' with a designated "
+            "initializer list",
+            destination);
+    if (c) {
+        /* /3.5: "Otherwise, if the initializer list has no elements and T
+           is a class type with a default constructor, the object is
+           value-initialized."; /3.6: "Otherwise, if T is a specialization
+           of std::initializer_list<E>, the object is constructed as
+           described below." */
+        if (auto element = initializer_list_element(destination))
+            return initializer_list_object(*c, *element, list);
+        return class_list_initialize(*c, list, copy);
+    }
+    /* [ext:gnu_complex]: two elements are the real and imaginary parts */
+    if (destination.as_complex() && count == 2)
+        return complex_parts(destination, list);
+    if (destination.as_vector() && count > 0) {
+        ListCursor cursor{.list = list};
+        return vector_lanes(destination, cursor, false);
+    }
+    /* /3.11: "Otherwise, if the initializer list has no elements, the
+       object is value-initialized." */
+    if (count == 0)
+        return value_initialize(destination, list.where());
+    return scalar_list_initialize(destination, list, single, copy);
 }
 
 /* /3.9 of a reference, and /3.10: "Otherwise, if T is a reference type, a
