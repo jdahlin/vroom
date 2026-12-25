@@ -312,30 +312,6 @@ static bool x64_vir_high_vectors_check(vir::Function *f, const vir::AllocOut *o)
     return ok;
 }
 
-/* a call's arguments past the register constraint's operands are all on
-   the stack (VIR_CONSTRAINT_FLAG_REST_MEMORY) */
-namespace
-{
-bool x64_vir_call_rest_on_stack(const vir::Function *f, const vir::Insn *in)
-{
-    X64Arguments arguments(f, in->b, vir::signature_is_ms(f->extra[in->b]));
-    uint32_t n = f->extra[in->c];
-    for (uint32_t k = 0; k < n; k++) {
-        X64Argument argument = arguments.next();
-        if (k < VIR_REGISTER_CONSTRAINT_MAX - 1)
-            continue;
-        if (argument.reg != vir::VirRegisterNone)
-            return false;
-        /* (a record copied to the stack: its address needs a register,
-           unless it is a slot's) */
-        if (argument.object_size &&
-            f->insns[f->extra[in->c + 1 + k]].op != vir::Op::Slotaddr)
-            return false;
-    }
-    return true;
-}
-} // namespace
-
 namespace
 {
 /* -g (PLAN-debuginfo D5d): a mark at the next record */
@@ -537,11 +513,6 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
             return false;
         }
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
-        if (vir::op_is_call(f->insns[i].op) &&
-            !x64_vir_call_rest_on_stack(f, &f->insns[i])) {
-            *why = VIRBUILD_FAILURE(x64_too_many_call_arguments);
-            return false;
-        }
         if ((f->insns[i].op == vir::Op::Call ||
              f->insns[i].op == vir::Op::Invoke) &&
             virbuild_call_returns_twice(e, &f->insns[f->insns[i].a])) {

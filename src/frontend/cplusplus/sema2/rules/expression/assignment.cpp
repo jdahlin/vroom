@@ -414,10 +414,8 @@ Analysed<Expression> ExpressionRules::trivial_assignment(Location at,
         *parameter.as_reference(), right);
     if (!bound)
         return bound.failure();
-    if (right.kind() == ExpressionKind::BracedList)
-        right = *bound;
     return new (context)
-        AssignmentExpression(at, left, right, *bound, none_value);
+        AssignmentExpression(at, left, *bound, *bound, none_value);
 }
 
 /* [expr.pre.incr]/1: "The operand of prefix ++ is modified by adding 1.

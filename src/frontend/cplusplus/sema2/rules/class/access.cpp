@@ -406,10 +406,10 @@ void AccessRules::declared_here(Declaration member, MemberAccess access)
 
 Checked AccessRules::redeclared(SyntaxElement at, Declaration earlier)
 {
-    /* (a friend declaration's class is the namespace's: it has no access) */
-    if (!context.specified_access ||
-        earlier.scope().kind() != ScopeKind::Class ||
-        !(earlier.scope() == context.scope().outside_template_parameters()) ||
+    /* (`class C *` in a class may declare a namespace's C) */
+    Scope here = context.scope().outside_template_parameters();
+    if (!context.specified_access || here.kind() != ScopeKind::Class ||
+        !(earlier.scope() == here) ||
         earlier.member_access() == *context.specified_access)
         return done;
     Failed failed = context.ill_formed(
@@ -793,8 +793,10 @@ bool AccessRules::subobject_member_usable(Class of, Declaration member,
 template <typename At>
 Checked AccessRules::destructor_access(At at, Class c, Destroyed what)
 {
-    if (!context.within.unevaluated &&
-        (what == Destroyed::Variable || what == Destroyed::Temporary))
+    if (!context.within.unevaluated && what == Destroyed::Deleted)
+        context.mark_constructed(c, context.location(at), ObjectUse::Destroyed);
+    else if (!context.within.unevaluated &&
+             (what == Destroyed::Variable || what == Destroyed::Temporary))
         context.mark_constructed(c, context.location(at));
     if (!c.has_restricted_destructor())
         return done;
@@ -823,6 +825,7 @@ Checked AccessRules::destructor_access(At at, Class c, Destroyed what)
     Failed failed{};
     switch (what) {
     case Destroyed::Variable:
+    case Destroyed::Deleted:
         failed = context.ill_formed(at, "class.dtor",
                                     "variable of type '{}' has {} destructor",
                                     Declaration(c), spelled_access);

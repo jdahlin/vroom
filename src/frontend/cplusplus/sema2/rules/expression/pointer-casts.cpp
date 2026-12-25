@@ -529,10 +529,9 @@ ExpressionRules::reference_conversion(Location at, ReferenceType to,
     if (!chosen->function && !chosen->ambiguous) {
         if (to.is_lvalue() && (!cv.const_ || cv.volatile_))
             return Optional<Expression>();
+        /* ([expr.cast]/4: a temporary, else a reinterpret_cast) */
         if (kinds != WrittenCast::Static)
-            return context.not_yet(at, "expr.static.cast",
-                                   "a cast to a reference to a converted "
-                                   "object's temporary");
+            return Optional<Expression>();
     }
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Temporary, .place = at});

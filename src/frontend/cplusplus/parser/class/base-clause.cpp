@@ -86,8 +86,12 @@ NodeIndex Parser::base_specifier(ScopeIndex derived)
         return violates("a class-name in a base-specifier shall not denote "
                         "the incompletely defined class it belongs to",
                         "class.derived", name_first);
+    /* [temp.dep.type]/4: "A dependent base class is a base class that is a
+       dependent type and is not the current instantiation." */
+    bool dependent =
+        !concrete && names.within_template() && !names.encloses_current(base);
     if (base)
-        names.add_base(derived, base, concrete);
+        names.add_base(derived, base, concrete, dependent);
     if (!base && !concrete)
         names.set_dependent_base(derived);
 
@@ -234,8 +238,7 @@ NodeIndex Parser::class_or_decltype(ScopeIndex *region)
                members: those of the one these arguments name */
             for (size_t i = specialization_regions.size(); i-- > 0;) {
                 const SpecializationRegion &r = specialization_regions[i];
-                if (r.primary == found &&
-                    same_template_id(r.first, id_first, r.end - r.first)) {
+                if (r.primary == found && same_template_id(r, id_first)) {
                     *region = r.region;
                     break;
                 }

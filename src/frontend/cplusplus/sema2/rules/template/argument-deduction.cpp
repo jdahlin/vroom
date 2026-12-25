@@ -473,6 +473,19 @@ bool TemplateRules::more_specialized_conversion(Template a, Template b)
            ConstraintOrder(context).more_constrained(a, b);
 }
 
+/* whether the value deduced for a non-type template parameter is of its type
+   `declared`, as far as that is known */
+bool TemplateRules::of_parameter_type(Type declared,
+                                      const TemplateArgument &value) const
+{
+    if (declared.is_dependent() || declared.is_placeholder() ||
+        declared.has_placeholder() || declared.as_deduced_class())
+        return true;
+    Type given = context.bound_type(value.type);
+    return declared.without_reference().unqualified() ==
+           given.without_reference().unqualified();
+}
+
 Analysed<Optional<Function>>
 TemplateRules::deduced_specialization(Template of,
                                       const ScratchFrame<Deduced> &deduced,
@@ -492,8 +505,20 @@ TemplateRules::deduced_specialization(Template of,
             return declared.failure();
         if (!*declared)
             return Optional<Function>();
+        bool matched_type = true;
+        if (d.found && !d.explicit_ && !parameter.pack &&
+            parameter.kind == TemplateParameterKind::NonType &&
+            d.argument.kind == TemplateArgumentKind::Value)
+            matched_type =
+                of_parameter_type(context.value_type(parameter), d.argument);
+        /* [temp.deduct.type]/17: "if the type of i differs from the type of
+           the corresponding template parameter ..., deduction fails": of a
+           member template, whose class's arguments the type names */
+        if (!matched_type && !d.bound_value)
+            return Optional<Function>();
         if (d.found && parameter.kind == TemplateParameterKind::NonType &&
-            !parameter.pack && context.value_type(parameter).is_dependent()) {
+            !parameter.pack &&
+            (!matched_type || context.value_type(parameter).is_dependent())) {
             /* [temp.deduct.type]/17: of the parameter's type, with the
                arguments before it */
             auto matched =
@@ -677,6 +702,15 @@ TemplateRules::obligations_hold(Template of,
     OwnedArray<bool> defaulted;
     for (Deduced d : deduced)
         defaulted.append(!d.found);
+    /* [expr.prim.this]/2: `this` in a member function's trailing return type */
+    Optional<Class> in;
+    if (auto owner = of.scope().owner())
+        in = owner->as_class();
+    Optional<Type> object;
+    if (auto pattern = of.pattern())
+        if (auto function = pattern->as_function())
+            object = object_of_declaration(in, *function);
+    DeclaratorScope declared_in(context, of.scope(), object);
     return obligations_of_use(
         of, arguments, of.where(),
         {.defaults = {defaulted.data(), defaulted.size()}});
@@ -1208,7 +1242,16 @@ bool TemplateRules::deduce_value(Expression parameter, TemplateArgument found,
             return false;
         value = context.value_argument(own, converted.value);
     }
-    return deduce_parameter(parameter.template_parameter(), value, deduced);
+    TemplateParameterPosition position = parameter.template_parameter();
+    bool first = !deduced[position.index].found;
+    if (!deduce_parameter(position, value, deduced))
+        return false;
+    if (array_bound && first) {
+        Deduced bound = deduced[position.index];
+        bound.bound_value = true;
+        deduced.set(position.index, bound);
+    }
+    return true;
 }
 
 /* [temp.deduct]/2: "the specified template argument values are

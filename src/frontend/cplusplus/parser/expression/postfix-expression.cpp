@@ -143,7 +143,7 @@ NodeIndex Parser::postfix_expression()
             type = true;
         } else if (at_identifier() || at(PreprocessingOpOrPunc::ColonColon)) {
             unsigned length = 0;
-            const NameClass c = classify_name(0, &length, false);
+            const NameClass c = classify_name(0, &length, false, true);
             no_type = c == NameClass::NotAType && length == 1;
             if (c == NameClass::Type &&
                 !at(PreprocessingOpOrPunc::ColonColon, length)) {
@@ -154,6 +154,13 @@ NodeIndex Parser::postfix_expression()
                     simple_type_specifier_with_name();
                     type = true;
                 }
+            } else if ((c == NameClass::Dependent || c == NameClass::Unknown) &&
+                       length > 1 &&
+                       at(PreprocessingOpOrPunc::LeftBrace, length)) {
+                /* (no { follows an id-expression: a member of a class whose
+                   members the parser does not know, A<int>::type::B{x}) */
+                simple_type_specifier_with_name();
+                type = true;
             }
         }
         break;

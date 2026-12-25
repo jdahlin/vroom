@@ -66,8 +66,8 @@ none is wrong.  An older `-std=` is accepted and mostly analysed by C++20's rule
 What the first analysis did and this one does not is in
 [PLAN-sema2-migration.md](PLAN-sema2-migration.md).
 
-**Missing:** importing a module or header unit and code for a module unit, code for
-coroutines, contracts, reflection, and all C++ code for macOS and Windows (only
+**Missing:** importing a module or header unit and code for a module unit,
+contracts, reflection, and all C++ code for macOS and Windows (only
 `-fsyntax-only` works there).
 
 ## Optimization

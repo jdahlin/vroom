@@ -222,6 +222,8 @@ void MicrosoftClassLayout::end_unit(const BitField &field)
 bool MicrosoftClassLayout::place_member(DataMember member, uint64_t shift)
 {
     SymbolAttributes asked = member.symbol_attributes();
+    /* [impl.clang]: a typedef-name's aligned is required as the member's */
+    asked.alignment = std::max(asked.alignment, asked.alias_alignment);
     if (member.bit_width()) {
         auto of = bit_field(member.type(), member.bit_width(), asked.alignment,
                             asked.packed);
@@ -278,15 +280,16 @@ void MicrosoftClassLayout::finalize(uint64_t shift)
         ends_with_empty = true;
         leads_with_empty = true;
     }
-    c.record_layout(context, {.size = total,
-                              .alignment = alignment,
-                              .data_size = total,
-                              .holds_empty = c.is_empty(),
-                              .nonvirtual_size = taken,
-                              .nonvirtual_alignment = alignment,
-                              .required_alignment = required,
-                              .ends_with_empty = ends_with_empty,
-                              .leads_with_empty = leads_with_empty});
+    c.record_layout(context,
+                    {.size = total,
+                     .alignment = alignment,
+                     .data_size = total,
+                     .largest_empty = static_cast<uint32_t>(c.is_empty()),
+                     .nonvirtual_size = taken,
+                     .nonvirtual_alignment = alignment,
+                     .required_alignment = required,
+                     .ends_with_empty = ends_with_empty,
+                     .leads_with_empty = leads_with_empty});
 }
 
 } // namespace cplusplus::sema2

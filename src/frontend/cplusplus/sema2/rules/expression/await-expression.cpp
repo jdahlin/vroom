@@ -43,7 +43,8 @@ Checked CoroutineRules::suspension_context()
 Expression CoroutineRules::promise_object()
 {
     return new (context) DeclaredValue(
-        at, Type::of_class(*context.coroutine.promise), ValueCategory::Lvalue);
+        at, Type::of_class(*context.coroutine.promise), ValueCategory::Lvalue,
+        {.kind = CoroutineValue::Kind::Promise});
 }
 
 /* ([basic.lookup.classref], [over.call.func]) */
@@ -116,7 +117,8 @@ Analysed<Expression> CoroutineRules::awaited(Expression a)
         o = new (context) Materialize(o);
     }
     Expression e =
-        new (context) DeclaredValue(at, o.type(), ValueCategory::Lvalue);
+        new (context) DeclaredValue(at, o.type(), ValueCategory::Lvalue,
+                                    {.kind = CoroutineValue::Kind::Awaiter});
     ScratchFrame<Expression> none(context.scratch);
     /* "await-ready is the expression e.await_ready(), contextually
        converted to bool." */
@@ -133,11 +135,20 @@ Analysed<Expression> CoroutineRules::awaited(Expression a)
                                   ready->type());
     /* "await-suspend is the expression e.await_suspend(h), which shall be a
        prvalue of type void, bool, or std::coroutine_handle<Z> for some type
-       Z." (h a value of its own: clang's is a prvalue) */
-    ScratchFrame<Expression> handle(context.scratch);
+       Z."; h is std::coroutine_handle<P>::from_address(the frame) */
+    ScratchFrame<Expression> frame(context.scratch);
+    frame.append(new (context) DeclaredValue(
+        at, context.pointer_to(Type::fundamental(FundamentalType::Void)),
+        ValueCategory::Prvalue, {.kind = CoroutineValue::Kind::Frame}));
     Class own = *context.coroutine.handle;
-    handle.append(new (context) DeclaredValue(at, Type::of_class(own),
-                                              ValueCategory::Xvalue));
+    auto made =
+        required_call(new (context) DeclaredValue(at, Type::of_class(own),
+                                                  ValueCategory::Lvalue),
+                      "from_address", frame, "expr.await");
+    if (!made)
+        return made.failure();
+    ScratchFrame<Expression> handle(context.scratch);
+    handle.append(*made);
     auto suspend = required_call(e, "await_suspend", handle, "expr.await");
     if (!suspend)
         return suspend.failure();
@@ -161,6 +172,15 @@ Analysed<Expression> CoroutineRules::awaited(Expression a)
     parts.append(**tested);
     parts.append(*suspend);
     parts.append(*resume);
+    /* /5.1: "coroutine_handle<Z>::resume" of the handle, as the jump to the
+       coroutine it names */
+    if (type.as_class()) {
+        auto address = member_call(*suspend, "address", none);
+        if (!address)
+            return address.failure();
+        if (*address)
+            parts.append(**address);
+    }
     return new (context) AwaitNode(at, parts);
 }
 

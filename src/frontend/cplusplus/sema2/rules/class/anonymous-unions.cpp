@@ -304,10 +304,15 @@ Checked DeclarationRules::one_variant_initializer(
     for (const DeferredInitializer &deferred : initializers) {
         if (deferred.locks)
             continue;
-        Declaration variant = deferred.member;
-        while (!(variant.scope().owner() == Optional<Declaration>(defined)))
-            variant = *variant.scope().owner()->as_class()->anonymous_object();
-        if (first && !(*first == variant))
+        /* (a member of an anonymous union or struct is a part of a variant
+           member; one of a nested class is none of the union's) */
+        Optional<Declaration> variant = deferred.member;
+        while (variant &&
+               !(variant->scope().owner() == Optional<Declaration>(defined)))
+            variant = variant->scope().owner()->as_class()->anonymous_object();
+        if (!variant)
+            continue;
+        if (first && !(*first == *variant))
             return context.ill_formed(deferred.member.where(), "class.union",
                                       "initializing multiple members of "
                                       "union");

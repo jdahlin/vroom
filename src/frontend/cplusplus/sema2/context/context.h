@@ -20,7 +20,9 @@
 #include "../model/variable.h"
 #include "../storage/storage.h"
 #include "analysed.h"
+#include "block-entities.h"
 #include "diagnostics.h"
+#include "list-conversions.h"
 #include "../storage/member-pointer-value.h"
 #include "measurement.h"
 #include "restore.h"
@@ -74,12 +76,16 @@ class EnumerationCompletion
     }
 };
 
+/* what is done here with an object of a class: a new-expression makes one, a
+   delete-expression or a destructor destroys one, a variable or a temporary
+   is both */
+enum class ObjectUse : uint8_t { Made, Destroyed, MadeAndDestroyed };
+
 /* a class the program makes objects of, and where first */
 struct ConstructedClass {
     Class class_;
     Location at;
-    /* (false: only by new-expressions so far) */
-    bool destroyed = true;
+    ObjectUse use = ObjectUse::MadeAndDestroyed;
 };
 
 /* [temp.mem]/1: the template-heads around a declaration, innermost first */
@@ -155,6 +161,8 @@ class Context : public Diagnostics
        allocates once it has grown to the deepest nesting met
        (-fcxx-analysis-statistics: its growths, apart from the tables') */
     Scratch scratch;
+    /* [over.ics.list]: what the ranking under way found of nested lists */
+    ListConversions list_conversions;
     /* [expr.const]: the objects of constant evaluation, and the values of
        constant variables of class or array type (evaluation/memory.h) */
     ConstantMemory constants;
@@ -450,6 +458,34 @@ class Context : public Diagnostics
         uint32_t first_label_address = 0;
     };
     Coroutine coroutine;
+    /* [dcl.fct.def.coroutine]/5: what the code of coroutine `of` evaluates
+       around its body */
+    struct CoroutineParts {
+        Function of;
+        /* the promise object, and what initializes it */
+        Class promise;
+        Expression constructed;
+        /* the parameters' copies' initializers (/13; none: not of class
+           type), coroutine_copies[first_copy ...] */
+        uint32_t first_copy = 0;
+        /* /9, /12 */
+        Expression allocated;
+        Function released;
+        UsualParameters released_by;
+        /* /10: `return get_return_object_on_allocation_failure();` */
+        Optional<Statement> not_allocated;
+        /* /7: get_return_object(), and when the result is of another type,
+           the return of that made from it */
+        Expression return_object;
+        Optional<Statement> converted;
+        Expression initial, final;
+        Optional<Expression> unhandled_exception;
+        /* [stmt.return.coroutine]/3: return_void(), at the body's end */
+        Optional<Expression> flows_off;
+    };
+    OwnedArray<CoroutineParts> coroutines;
+    OwnedArray<Optional<Expression>> coroutine_copies;
+    const CoroutineParts &coroutine_parts(Function of) const;
     /* [ext:clang_vla] the variably sized types written since a collector
        began: their bounds are evaluated where the types are written */
     struct WrittenBounds {
@@ -1200,11 +1236,22 @@ class Context : public Diagnostics
     void set_plain(Class c, bool plain);
     void set_default_constructible(Class c, bool constructible);
     void mark_initializers_name_place(Class c);
-    void mark_constructed(Class c, Location at, bool destroyed = true);
+    void mark_constructed(Class c, Location at,
+                          ObjectUse use = ObjectUse::MadeAndDestroyed);
+    /* [dcl.fct.default]/9: "A default argument is evaluated each time the
+       function is called with no argument for the corresponding parameter":
+       the objects `argument` makes, those from `first` of
+       argument_objects on, are used by each call that uses it alone */
+    void default_argument_objects(Expression argument, uint32_t first);
+    void default_argument_used(Expression argument);
+    uint32_t argument_object_count() const
+    {
+        return argument_objects.size();
+    }
     /* the subobjects of `c`, which a constructor or destructor of `c`
        defined here potentially destroys ([class.base.init]/12,
        [class.dtor]/13) */
-    void mark_subobjects(Class c);
+    void mark_subobjects(Class c, ObjectUse use);
     uint32_t constructed_count() const;
     /* its default constructor is called for a subobject; false: known */
     bool mark_default_constructed(Class c);
@@ -1219,11 +1266,9 @@ class Context : public Diagnostics
                             const ScratchFrame<TemplateParameter> &parameters,
                             bool definition);
     /* [impl.clang]: the number of an unnamed class, enumeration or closure
-       type among all those a symbol names, in the order they are asked for
-       ($_0, $_1, ...) */
+       type among all those a symbol names, or those of its function, one
+       of a function, in the order they are asked for ($_0, $_1, ...) */
     uint32_t unit_number(Declaration unnamed) const;
-    /* ... and among those of its function, one of them */
-    uint32_t unit_number_in_function(Declaration unnamed) const;
     /* [class.local], [dcl.enum]: a declaration of a class or enumeration of
        a block */
     struct BlockType {
@@ -1247,20 +1292,23 @@ class Context : public Diagnostics
     /* ... `local` is declared again */
     void declared_again(Class local)
     {
-        local_types.append({.type = local.index(),
+        local_types.append(Declaration(local).scope().function(),
+                           {.type = local.index(),
                             .again = true,
                             .redundant = local.is_defined()});
     }
     /* [temp.inst], [expr.prim.lambda.capture]/7: a variable of a pattern's
-       body that a lambda may name without capturing it, and the variable
+       body, which a lambda may name without capturing it, and the variable
        an instantiation's body has for it; the first of a function counts */
     void record_local_instance(Variable pattern, Variable instance);
     Optional<Variable> local_instance(Variable pattern,
                                       Function function) const;
-    /* ... all of them, in order */
-    CheckedSpan<const BlockType> block_types() const
+    /* [class.local], [dcl.enum]: the classes and enumerations declared in
+       the blocks of `function`, in order */
+    BlockEntities<BlockType>::Walk
+    block_types(Optional<Function> function) const
     {
-        return {local_types.data(), local_types.size()};
+        return local_types.of(function);
     }
     /* [abi:mangling-scope]: the number of the static variable `local` of a
        block among those of its name in its function */
@@ -1950,6 +1998,14 @@ class Context : public Diagnostics
     Table<Index<struct ExplicitTag>, DeclarationIndex> explicit_instantiations;
     bool visibility_asked = false;
     OwnedArray<ConstructedClass> constructed_classes;
+    /* ... those of default arguments, and each argument's run of them */
+    struct ObjectRun {
+        uint32_t first = 0;
+        uint32_t count = 0;
+    };
+    OwnedArray<ConstructedClass> argument_objects;
+    Table<Index<struct ObjectRunTag>, ObjectRun> argument_object_runs;
+    IndexMap<Index<struct ObjectRunTag>> objects_of_argument;
     Scope current;
     /* [basic.scope.namespace]/4: the first region made */
     Scope global;
@@ -1984,12 +2040,16 @@ class Context : public Diagnostics
     Optional<Namespace> implicit_std;
     Class declare_va_list_class(Location at, VaListForm form);
     /* (mutable: a cache of the order the lowering's symbols ask in) */
-    mutable OwnedArray<DeclarationIndex> unit_numbers, local_unit_numbers;
+    mutable IndexMap<uint32_t> unit_numbers;
+    mutable uint32_t unit_numbered = 0;
+    /* ... how many a function has */
+    mutable IndexMap<uint32_t> numbered_in;
+    mutable BlockEntities<DeclarationIndex> local_unit_numbers;
     /* [class.local], [dcl.enum]: the classes and enumerations of blocks */
-    OwnedArray<BlockType> local_types;
+    BlockEntities<BlockType> local_types;
     /* [stmt.dcl]/3: the static and thread variables of blocks, in the order
        of their declarations */
-    OwnedArray<DeclarationIndex> local_statics;
+    BlockEntities<DeclarationIndex> local_statics;
     uint32_t binaries = 0;
 
   public:

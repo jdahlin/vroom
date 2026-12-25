@@ -7,7 +7,7 @@
  *   batch     several files in one `v++ --batch -j 4`, some invalid: exit 1
  *   batch-ok  the same, all valid: exit 0
  * A signal, a timeout, vcc's internal-error status or a sanitizer report is a failure.  Cases compile in this process,
- * on the pool (a crash ends the run); --isolate runs each in a process of its own, as the batch, closed-stdout
+ * on the pool (a crash ends the run); --isolate runs each in a process of its own, as the batch, closed-stdout, budget
  * and address-space cases always are.
  */
 #include "check.h"
@@ -57,7 +57,7 @@ constexpr int internal_error_status = 70;
 int timeout_seconds = 60;
 bool isolate_all = false; /* --isolate */
 
-constexpr std::array<StressCase, 53> table = {{
+constexpr std::array<StressCase, 54> table = {{
     {.name = "paren-200k",
      .expect = Expect::Error,
      .args = "",
@@ -379,6 +379,14 @@ constexpr std::array<StressCase, 53> table = {{
      .address_space = 0,
      .main_file = "a.cpp"},
     {.name = "spill-slots-16k",
+     .expect = Expect::Ok,
+     .args = "--target=x86_64-linux-gnu -O0",
+     .pattern = nullptr,
+     .budget_seconds = 3,
+     .closed_stdout = false,
+     .address_space = 0,
+     .main_file = "a.c"},
+    {.name = "locals-120k",
      .expect = Expect::Ok,
      .args = "--target=x86_64-linux-gnu -O0",
      .pattern = nullptr,
@@ -727,6 +735,12 @@ void generate(const StressCase &c, const char *dir, const char *root)
         for (int i = 0; i < 16383; i++)
             t.addf(", int a%d", i);
         t.add(") { return a16382; }\n");
+    } else if (!strcmp(name, "locals-120k")) {
+        /* (each one's place in the frame once compared with all before it: 11 s, now 0.2 s) */
+        t.add("int f(int n) {\n");
+        for (int i = 0; i < 120000; i++)
+            t.addf("int a%d = n;\n", i);
+        t.add("return a119999; }\n");
     } else if (!strcmp(name, "errors-40k")) {
         t.add("int counter;\n");
         for (int i = 0; i < 40000; i++)
@@ -805,7 +819,8 @@ bool is_batch(const StressCase &c)
 struct RunResult {
     int status = 0; /* exit status; 128 + signal; -1 timeout */
     char *output = nullptr;
-    double seconds = 0;
+    /* its own, however busy the machine is */
+    double cpu_seconds = 0;
 };
 
 double now()
@@ -875,10 +890,15 @@ RunResult process_run(char **argv, const char *cwd,
     }
     close(pipe_fds[0]);
     int status = 0;
-    waitpid(pid, &status, 0);
+    rusage used = {};
+    wait4(pid, &status, 0, &used);
     text[length] = 0;
     result.output = text;
-    result.seconds = now() - started;
+    /* (the system's part too: page faults are the program's) */
+    result.cpu_seconds =
+        static_cast<double>(used.ru_utime.tv_sec + used.ru_stime.tv_sec) +
+        static_cast<double>(used.ru_utime.tv_usec + used.ru_stime.tv_usec) *
+            1e-6;
     if (timed_out) {
         result.status = -1;
     } else if (WIFEXITED(status)) {
@@ -1110,15 +1130,16 @@ char *judge_stress(void *, const Instance &instance)
         RunResult r = process_run(argv.data(), dir, nullptr, nullptr, false, 0);
         status = r.status;
         err = r.output;
-        seconds = r.seconds;
+        seconds = r.cpu_seconds;
     } else {
         Array<char *> argv;
         arguments_build(c, program, dir, &argv);
-        if (c.closed_stdout || c.address_space || isolate_all ||
-            !strcmp(c.name, "idents-7M") || !strcmp(c.args, "@INCLUDE_DIRS")) {
+        if (c.closed_stdout || c.address_space || c.budget_seconds ||
+            isolate_all || !strcmp(c.name, "idents-7M") ||
+            !strcmp(c.args, "@INCLUDE_DIRS")) {
             /* (a closed descriptor or an address-space limit belongs to a process of its own, as do
                idents-7M, which fills the identifier table every job shares, and 5000 arguments; VTEST_ISOLATE=1: every case does,
-               so a crash is one failed case, not the run) */
+               so a crash is one failed case, not the run; a budget is of the case's own CPU time) */
             argv.add() = nullptr;
             if (c.address_space == every_address_space) {
                 problem = every_limit_problem(c, vxx, argv.v, dir);
@@ -1127,13 +1148,11 @@ char *judge_stress(void *, const Instance &instance)
                                           c.closed_stdout, c.address_space);
                 status = r.status;
                 err = r.output;
-                seconds = r.seconds;
+                seconds = r.cpu_seconds;
             }
         } else {
             /* in this process, on the pool: a crash is a failure of the whole run */
-            double started = now();
             status = compile_capture(dir, argv.v + 1, argv.n - 1, &err);
-            seconds = now() - started;
         }
     }
     if (c.address_space != every_address_space)
@@ -1145,7 +1164,8 @@ char *judge_stress(void *, const Instance &instance)
     }
     if (!problem && c.budget_seconds && timeout_seconds == 60 &&
         seconds > c.budget_seconds)
-        problem = text_format("%.1f s, budget %d s", seconds, c.budget_seconds);
+        problem = text_format("%.1f s of CPU, budget %d s", seconds,
+                              c.budget_seconds);
     if (!port::tree_remove(dir))
         fprintf(stderr, "cannot remove %s\n", dir);
     return problem;

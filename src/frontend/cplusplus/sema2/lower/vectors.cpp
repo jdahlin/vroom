@@ -1497,6 +1497,23 @@ Optional<VectorLowering::Value> VectorLowering::elementwise(Expression e,
             e.vector_operator() < VectorOperator::Canonicalize)
             return math_call(e.vector_operator(), s, x, y);
         switch (e.vector_operator()) {
+        case VectorOperator::ReduceMinimum:
+        case VectorOperator::ReduceMaximum: {
+            /* the lane that is a number, when the other is none */
+            if (s != Scalar::F32 && s != Scalar::F64)
+                break;
+            Compare wins = Compare::Lt;
+            if (e.vector_operator() == VectorOperator::ReduceMaximum)
+                wins = Compare::Gt;
+            Value first = op(Binary::Or, b.compare(wins, x, y, true),
+                             b.compare(Compare::Ne, y, y, true));
+            vir::Type bits = vir::Type::I64;
+            if (s == Scalar::F32)
+                bits = vir::Type::I32;
+            return b.bitcast(
+                choose(first, b.bitcast(x, bits), b.bitcast(y, bits)),
+                codegen::gen::scalar_type(s));
+        }
         case VectorOperator::Absolute:
             return b.absolute(x);
         case VectorOperator::SquareRoot:
