@@ -431,17 +431,17 @@ VPRIV void embed_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
 
     port::once(&pp::embed_digits_once, pp::embed_digits_init);
     if (!p->options->c23) {
-        pp::DiagInfo di = {.what = "warning",
-                           .loc = nloc,
-                           .r = nullptr,
-                           .nr = 0,
-                           .fx = nullptr,
-                           .nfx = 0,
-                           .ms = nullptr,
-                           .mlen = 0};
+        diag::Info di = {.what = "warning",
+                         .loc = nloc,
+                         .r = nullptr,
+                         .nr = 0,
+                         .fx = nullptr,
+                         .nfx = 0,
+                         .ms = nullptr,
+                         .mlen = 0};
 
-        pp::diag_warning_report(p, "c23-extensions", true, nullptr, &di,
-                                "#embed is a C23 extension");
+        diag::warning_report(&p->diagnostics, "c23-extensions", true, nullptr,
+                             &di, "#embed is a C23 extension");
     }
     pp::context_directive_line_push(p, c, b, e);
     pp::token_raw_next(p, &t);
@@ -470,37 +470,37 @@ VPRIV void embed_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
         return;
     f = pp::embed_file_find(p, c, buf.data(), n, angled, &path);
     if (!f) {
-        pp::DiagInfo di = {.what = "fatal error",
-                           .loc = floc,
-                           .r = nullptr,
-                           .nr = 0,
-                           .fx = nullptr,
-                           .nfx = 0,
-                           .ms = nullptr,
-                           .mlen = 0}; /* (clang: no range for #embed) */
+        diag::Info di = {.what = "fatal error",
+                         .loc = floc,
+                         .r = nullptr,
+                         .nr = 0,
+                         .fx = nullptr,
+                         .nfx = 0,
+                         .ms = nullptr,
+                         .mlen = 0}; /* (clang: no range for #embed) */
 
-        pp::diag_report_extended(p, &di, "'%.*s' file not found",
-                                 static_cast<int>(n), buf.data());
-        if (p->fatal_jump && !p->options->fatal_continue)
-            longjmp(*p->fatal_jump, 1);
+        diag::report_extended(&p->diagnostics, &di, "'%.*s' file not found",
+                              static_cast<int>(n), buf.data());
+        if (p->diagnostics.fatal_jump && !p->options->fatal_continue)
+            longjmp(*p->diagnostics.fatal_jump, 1);
         return;
     }
     if (p->options->deps && !pp::embed_path_is_main(p, path))
         pp::dependency_add(p, path, false);
     if (!pp::embed_file_map(p, path, &raw_)) {
-        pp::DiagInfo di = {.what = "fatal error",
-                           .loc = floc,
-                           .r = nullptr,
-                           .nr = 0,
-                           .fx = nullptr,
-                           .nfx = 0,
-                           .ms = nullptr,
-                           .mlen = 0};
+        diag::Info di = {.what = "fatal error",
+                         .loc = floc,
+                         .r = nullptr,
+                         .nr = 0,
+                         .fx = nullptr,
+                         .nfx = 0,
+                         .ms = nullptr,
+                         .mlen = 0};
 
-        pp::diag_report_extended(p, &di, "cannot open file '%s': %s", path,
-                                 strerror(errno));
-        if (p->fatal_jump && !p->options->fatal_continue)
-            longjmp(*p->fatal_jump, 1);
+        diag::report_extended(&p->diagnostics, &di, "cannot open file '%s': %s",
+                              path, strerror(errno));
+        if (p->diagnostics.fatal_jump && !p->options->fatal_continue)
+            longjmp(*p->diagnostics.fatal_jump, 1);
         return;
     }
     pp::embed_range_compute(raw_.n, &m, &ob, &on);

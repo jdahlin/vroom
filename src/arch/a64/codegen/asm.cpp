@@ -18,8 +18,7 @@ namespace codegen
  */
 
 /* the register name's letter of a vector operand's load and store */
-static int a64_asm_vector_register_letter(cc::Context *c,
-                                          cc::AstQualifiedType t)
+static int a64_asm_vector_register_letter(cc::Unit *c, cc::AstQualifiedType t)
 {
     if (codegen_type_is_sve_predicate(c, t)) {
         return 'p';
@@ -42,7 +41,7 @@ VPRIV void a64_asm_template_append(CodegenContext *e, common::Buffer *rb,
                                    const A64AsmOperand *op,
                                    const uint32_t *labels)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const char *tp = c->strs[a->tmpl - 1].s;
     uint32_t nops = a->nout + a->nin;
     bool basic = nops == 0 && a->nclob == 0 && a->nlabel == 0;

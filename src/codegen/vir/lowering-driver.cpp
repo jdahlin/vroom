@@ -11,7 +11,7 @@ namespace codegen
 VPRIV bool virbuild_call_returns_twice(CodegenContext *e,
                                        const vir::Insn *callee)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     uint32_t s = 0;
 
     if (callee->op != vir::Op::Symaddr ||

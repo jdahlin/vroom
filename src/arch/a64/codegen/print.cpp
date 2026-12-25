@@ -291,8 +291,8 @@ static bool a64_print_text_is_register(const char *p, size_t n)
     return r < 32;
 }
 
-VPRIV void a64_record_print(cc::Context *c, common::Buffer *b,
-                            const A64Record *i, uint32_t fid, const char *raw)
+VPRIV void a64_record_print(cc::Unit *c, common::Buffer *b, const A64Record *i,
+                            uint32_t fid, const char *raw)
 {
     switch (i->opcode) {
     case A64OpLabel:

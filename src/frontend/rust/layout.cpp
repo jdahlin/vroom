@@ -244,15 +244,15 @@ Layout *Program::laid_out(Type *t)
     }
     case Type::Kind::Tuple:
         for (Type *element : t->arguments)
-            fields.append({.type = element});
+            fields.push_back({.type = element});
         place_fields(fields, 0, *made, 0);
-        variants.append(unit.pool.list(fields));
+        variants.push_back(unit.pool.list(fields));
         break;
     case Type::Kind::Closure:
         for (const Capture &c : t->closure->captures)
-            fields.append({.type = c.type});
+            fields.push_back({.type = c.type});
         place_fields(fields, 0, *made, 0);
-        variants.append(unit.pool.list(fields));
+        variants.push_back(unit.pool.list(fields));
         break;
     case Type::Kind::Adt: {
         uint64_t tag_size = 0;
@@ -276,9 +276,9 @@ Layout *Program::laid_out(Type *t)
             tag_size = valign_up(tag_size, made->align);
         }
         for (const Variant &v : t->adt->variants) {
-            fields.resize(0);
+            fields.clear();
             for (uint32_t i = 0; i < v.fields.count; i++)
-                fields.append({.type = field_type(t, v, i)});
+                fields.push_back({.type = field_type(t, v, i)});
             if (t->adt->is_union) {
                 for (FieldLayout &field : fields) {
                     if (has_infinite_type)
@@ -293,7 +293,7 @@ Layout *Program::laid_out(Type *t)
             } else {
                 place_fields(fields, tag_size, *made, made->packed);
             }
-            variants.append(unit.pool.list(fields));
+            variants.push_back(unit.pool.list(fields));
         }
         made->align = std::max(made->align, t->adt->representation.align);
         break;

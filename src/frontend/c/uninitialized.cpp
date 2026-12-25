@@ -49,7 +49,7 @@ struct UninitializedWalk {
     uint32_t self; /* the variable whose initializer is walked */
     bool selfhit;
     uint32_t selfloc;
-    pp::DiagSpan selfr;
+    diag::Span selfr;
     uint64_t done;
     uint64_t
         spend; /* -Wsometimes-uninitialized: an if left the variable initialized on one arm only */
@@ -70,7 +70,7 @@ struct UninitializedWalk {
         [64]; /* (7: the ifs breaking out of one do-while(0): dl, dlf, ndl) */
     uint32_t dl[64][8];
     uint8_t dlf[64][8], ndl[64];
-    std::array<pp::DiagSpan, 64>
+    std::array<diag::Span, 64>
         skr; /* ... a case: its value / default's range */
     /* the switch being walked: the case arm entered from it only, and what it leaves uninitialized */
     cc::UninitializedState *swbrk;
@@ -86,14 +86,14 @@ struct UninitializedWalk {
     cc::UninitializedState lp_head, lp_cx, lp_brk;
     /* the last loop walked: its head at the fixpoint, its exits */ /* ... at this branch depth: the use must post-dominate it */
     std::array<uint8_t, 64> kind; /* report: 1 definite, 2 sometimes */
-    std::array<pp::DiagSpan, 64> ur;
+    std::array<diag::Span, 64> ur;
     std::array<uint32_t, 16> sself;
     std::array<uint32_t, 16> sloc; /* self-initializations */
-    pp::DiagSpan sr[16];
+    diag::Span sr[16];
     /* AST_TYPE x = x (exactly): x stays uninitialized; a later read reports the initialization (clang) */
     uint64_t selfv;
     uint32_t xloc[64], xsym[64];
-    pp::DiagSpan xr[64];
+    diag::Span xr[64];
 };
 
 /* the condition can be a constant (cc_reach_condition_constant's cases): most are not, and cc_eval is not free */
@@ -218,7 +218,7 @@ static void uninitialized_switch_arm(cc::UninitializedWalk *w,
 }
 
 /* a case label's value, default's keyword: the warning's range */
-static pp::DiagSpan uninitialized_case_range(cc::Context *c, uint32_t n)
+static diag::Span uninitialized_case_range(cc::Context *c, uint32_t n)
 {
     uint32_t b = AST_NODE(n)->loc;
     size_t len = 0;
@@ -230,7 +230,7 @@ static pp::DiagSpan uninitialized_case_range(cc::Context *c, uint32_t n)
         t = pp::source_text(c->p, b, b + n2, &len);
 
     if (AST_NODE(n)->op == cc::AstNodeDefault || !t)
-        return VCC_LITERAL(pp::DiagSpan, b, b + 7);
+        return VCC_LITERAL(diag::Span, b, b + 7);
     if (len > 4 && !memcmp(t, "case", 4))
         i = 4;
     while (i < len && (t[i] == ' ' || t[i] == '\t'))
@@ -239,7 +239,7 @@ static pp::DiagSpan uninitialized_case_range(cc::Context *c, uint32_t n)
         ;
     while (e > i && (t[e - 1] == ' ' || t[e - 1] == '\t'))
         e--;
-    return VCC_LITERAL(pp::DiagSpan, b + (uint32_t)i, b + (uint32_t)e);
+    return VCC_LITERAL(diag::Span, b + (uint32_t)i, b + (uint32_t)e);
 }
 
 /* leaving a branch: pending ifs inside it do not dominate what follows */
@@ -1086,17 +1086,17 @@ static bool uninitialized_sometimes_report(cc::Context *c,
         {"uninitialized", "all", "most", nullptr});
     const cc::Sym *y = &c->syms[w->var[k]];
     const cc::Node *x = AST_NODE(w->sif[k]);
-    pp::DiagSpan cr = cc::node_range_bare(c, x->a), r[2];
+    diag::Span cr = cc::node_range_bare(c, x->a), r[2];
     int nr = 1;
     bool f = w->sfalse[k];
-    pp::DiagInfo d = {.what = "note",
-                      .loc = w->uloc[k],
-                      .r = &w->ur[k],
-                      .nr = 1,
-                      .fx = nullptr,
-                      .nfx = 0,
-                      .ms = nullptr,
-                      .mlen = 0};
+    diag::Info d = {.what = "note",
+                    .loc = w->uloc[k],
+                    .r = &w->ur[k],
+                    .nr = 1,
+                    .fx = nullptr,
+                    .nfx = 0,
+                    .ms = nullptr,
+                    .mlen = 0};
 
     static const auto op =
         std::to_array<const char *const>({"if", "&&", "||", "?:"});
@@ -1124,29 +1124,30 @@ static bool uninitialized_sometimes_report(cc::Context *c,
                 CC_IDENTIFIER(y->name), op[static_cast<size_t>(kd)],
                 f ? "false" : "true"))
             return false;
-        pp::diag_report_extended(c->p, &d, "uninitialized use occurs here");
+        diag::report_extended(pp::diagnostics(c->p), &d,
+                              "uninitialized use occurs here");
         if (kd != 3)
             r[0] =
-                VCC_LITERAL(pp::DiagSpan, cr.b, cc::node_range_bare(c, x->b).b);
+                VCC_LITERAL(diag::Span, cr.b, cc::node_range_bare(c, x->b).b);
         else if (f)
             r[0] =
-                VCC_LITERAL(pp::DiagSpan, cr.b, cc::node_range_bare(c, x->b).b),
-            r[1] = VCC_LITERAL(pp::DiagSpan, cc::node_range_bare(c, x->b).e,
+                VCC_LITERAL(diag::Span, cr.b, cc::node_range_bare(c, x->b).b),
+            r[1] = VCC_LITERAL(diag::Span, cc::node_range_bare(c, x->b).e,
                                cc::node_range_bare(c, x->c).e),
             nr = 2;
         else
             r[0] =
-                VCC_LITERAL(pp::DiagSpan, cr.b, cc::node_range_bare(c, x->c).b);
-        d = VCC_LITERAL(pp::DiagInfo, "note", r[0].b, r, nr, NULL, 0, NULL, 0);
+                VCC_LITERAL(diag::Span, cr.b, cc::node_range_bare(c, x->c).b);
+        d = VCC_LITERAL(diag::Info, "note", r[0].b, r, nr, NULL, 0, NULL, 0);
         const char *selected = nullptr;
         if (f) {
             selected = "true";
         } else {
             selected = "false";
         }
-        pp::diag_report_extended(
-            c->p, &d, "remove the '%s' if its condition is always %s",
-            op[static_cast<size_t>(kd)], selected);
+        diag::report_extended(pp::diagnostics(c->p), &d,
+                              "remove the '%s' if its condition is always %s",
+                              op[static_cast<size_t>(kd)], selected);
         return true;
     }
     if (kd == 6) {
@@ -1165,19 +1166,20 @@ static bool uninitialized_sometimes_report(cc::Context *c,
                 CC_IDENTIFIER(y->name),
                 x->op == cc::AstNodeWhile ? "while" : "for"))
             return false;
-        pp::diag_report_extended(c->p, &d, "uninitialized use occurs here");
+        diag::report_extended(pp::diagnostics(c->p), &d,
+                              "uninitialized use occurs here");
         {
-            pp::DiagFixit fx = {
+            diag::Fixit fx = {
                 .b = cr.b,
                 .e = cr.e,
                 .s = "1",
                 .app =
                     0}; /* (while: the condition becomes 1; for: it is removed) */
 
-            d = VCC_LITERAL(pp::DiagInfo, "note", cr.b, &cr, 1, &fx,
+            d = VCC_LITERAL(diag::Info, "note", cr.b, &cr, 1, &fx,
                             x->op == cc::AstNodeWhile, NULL, 0);
-            pp::diag_report_extended(
-                c->p, &d, "remove the condition if it is always true");
+            diag::report_extended(pp::diagnostics(c->p), &d,
+                                  "remove the condition if it is always true");
         }
         return true;
     }
@@ -1198,7 +1200,7 @@ static bool uninitialized_sometimes_report(cc::Context *c,
             }
         for (auto entry : common::vspan(ord.data(), n)) {
             uint32_t ln = w->swc[k][entry];
-            pp::DiagSpan kr = cc::uninitialized_case_range(c, ln);
+            diag::Span kr = cc::uninitialized_case_range(c, ln);
 
             if (!cc::report_warning(
                     c, "sometimes-uninitialized", true, g.data(), kr.b, &kr, 1,
@@ -1208,9 +1210,10 @@ static bool uninitialized_sometimes_report(cc::Context *c,
                     CC_IDENTIFIER(y->name),
                     AST_NODE(ln)->op == cc::AstNodeCase ? "case" : "default"))
                 continue;
-            d = VCC_LITERAL(pp::DiagInfo, "note", w->uloc[k], &w->ur[k], 1,
-                            NULL, 0, NULL, 0);
-            pp::diag_report_extended(c->p, &d, "uninitialized use occurs here");
+            d = VCC_LITERAL(diag::Info, "note", w->uloc[k], &w->ur[k], 1, NULL,
+                            0, NULL, 0);
+            diag::report_extended(pp::diagnostics(c->p), &d,
+                                  "uninitialized use occurs here");
             any = true;
         }
         return any;
@@ -1221,31 +1224,33 @@ static bool uninitialized_sometimes_report(cc::Context *c,
                             "'if' condition is %s",
                             CC_IDENTIFIER(y->name), f ? "false" : "true"))
         return false;
-    pp::diag_report_extended(c->p, &d, "uninitialized use occurs here");
+    diag::report_extended(pp::diagnostics(c->p), &d,
+                          "uninitialized use occurs here");
     if (f) {
-        r[0] = VCC_LITERAL(pp::DiagSpan, c->span[w->sif[k]].b, c->span[x->b].b);
+        r[0] = VCC_LITERAL(diag::Span, c->span[w->sif[k]].b, c->span[x->b].b);
         if (x->c) /* (after an expression statement: its ';') */
-            r[1] = VCC_LITERAL(pp::DiagSpan,
+            r[1] = VCC_LITERAL(diag::Span,
                                AST_NODE(x->b)->op == cc::AstNodeExpression
                                    ? c->span[x->b].e
                                    : cc::uninitialized_statement_end(c, x->b),
                                cc::uninitialized_statement_end(c, x->c)),
             nr = 2;
     } else
-        r[0] = VCC_LITERAL(pp::DiagSpan, c->span[w->sif[k]].b,
+        r[0] = VCC_LITERAL(diag::Span, c->span[w->sif[k]].b,
                            x->c ? c->span[x->c].b
                            : AST_NODE(x->b)->op == cc::AstNodeBlock
                                ? cc::uninitialized_statement_end(c, x->b)
                                : c->span[x->b].e); /* (no else: the whole if) */
-    d = VCC_LITERAL(pp::DiagInfo, "note", r[0].b, r, nr, NULL, 0, NULL, 0);
+    d = VCC_LITERAL(diag::Info, "note", r[0].b, r, nr, NULL, 0, NULL, 0);
     const char *selected_3 = nullptr;
     if (f) {
         selected_3 = "true";
     } else {
         selected_3 = "false";
     }
-    pp::diag_report_extended(
-        c->p, &d, "remove the 'if' if its condition is always %s", selected_3);
+    diag::report_extended(pp::diagnostics(c->p), &d,
+                          "remove the 'if' if its condition is always %s",
+                          selected_3);
     return true;
 }
 
@@ -1283,12 +1288,12 @@ CC_PRIVATE void uninitialized_check(cc::Context *c, uint32_t body,
     static const auto gs = std::to_array<const char *const>(
         {"uninitialized", "all", "most", nullptr});
 
-    if (!pp::diag_warning_state(c->p, "uninitialized", false,
-                                cc::warning_group_all) &&
-        !pp::diag_warning_state(c->p, "sometimes-uninitialized", false,
-                                gs.data()) &&
-        !pp::diag_pragma_active(
-            c->p)) /* (a pragma may turn them on here: each warning asks at its location) */
+    if (!diag::warning_state(pp::diagnostics(c->p), "uninitialized", false,
+                             cc::warning_group_all) &&
+        !diag::warning_state(pp::diagnostics(c->p), "sometimes-uninitialized",
+                             false, gs.data()) &&
+        !diag::pragma_active(pp::diagnostics(
+            c->p))) /* (a pragma may turn them on here: each warning asks at its location) */
         return; /* (-Wsometimes-uninitialized alone runs it too) */
     /* (only the head is cleared: the report arrays are written before they are read) */
     memset(static_cast<void *>(w), 0, offsetof(cc::UninitializedWalk, uloc));
@@ -1323,8 +1328,8 @@ CC_PRIVATE void uninitialized_check(cc::Context *c, uint32_t body,
     }
     for (uint32_t j = 0; j < w->nself; j++) {
         const cc::Sym *y = &c->syms[w->sself[j]];
-        pp::DiagSpan r[2] = {
-            {.b = y->loc, .e = pp::token_end_find(c->p, y->loc)}, w->sr[j]};
+        diag::Span r[2] = {{.b = y->loc, .e = pp::token_end_find(c->p, y->loc)},
+                           w->sr[j]};
 
         cc::report_warning(c, "uninitialized", false, cc::warning_group_all,
                            w->sloc[j], r, 2, nullptr, 0,
@@ -1346,7 +1351,7 @@ CC_PRIVATE void uninitialized_check(cc::Context *c, uint32_t body,
         const char *z = cc::uninitialized_zero_initializer_text(c, y->ty);
 
         if (w->kind[k] == 1 && (w->selfv >> k & 1) && w->xsym[k] == w->var[k]) {
-            pp::DiagSpan r[2] = {
+            diag::Span r[2] = {
                 {.b = y->loc, .e = pp::token_end_find(c->p, y->loc)}, w->xr[k]};
 
             cc::report_warning(c, "uninitialized", false, cc::warning_group_all,
@@ -1379,18 +1384,18 @@ CC_PRIVATE void uninitialized_check(cc::Context *c, uint32_t body,
                 selected = y->loc;
             }
             uint32_t e = pp::token_end_find(c->p, selected);
-            pp::DiagFixit fx = {.b = e, .e = e, .s = z, .app = 0};
-            pp::DiagInfo d = {.what = "note",
-                              .loc = e,
-                              .r = nullptr,
-                              .nr = 0,
-                              .fx = &fx,
-                              .nfx = 1,
-                              .ms = nullptr,
-                              .mlen = 0};
+            diag::Fixit fx = {.b = e, .e = e, .s = z, .app = 0};
+            diag::Info d = {.what = "note",
+                            .loc = e,
+                            .r = nullptr,
+                            .nr = 0,
+                            .fx = &fx,
+                            .nfx = 1,
+                            .ms = nullptr,
+                            .mlen = 0};
 
-            pp::diag_report_extended(
-                c->p, &d,
+            diag::report_extended(
+                pp::diagnostics(c->p), &d,
                 "initialize the variable '%.*s' to silence this warning",
                 CC_IDENTIFIER(y->name));
         } else

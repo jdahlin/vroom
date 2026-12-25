@@ -1294,10 +1294,11 @@ CC_PRIVATE bool bit_cast_vector_is_constant(cc::Context *c, uint32_t n)
     bool ok = cc::bit_cast_vector_constant_read(&state, c, n);
     return ok;
 }
-bool bit_cast_object_read(cc::Context *c, uint32_t n, uint64_t off,
+bool bit_cast_object_read(cc::Unit *unit, uint32_t n, uint64_t off,
                           unsigned len, unsigned char *data,
                           unsigned char *known)
 {
+    cc::Context *c = cc::context_of(unit);
     cc::BitCastState state;
     bool ok = cc::bit_cast_bytes_read(&state, c, n, off, len, data, known);
     return ok;

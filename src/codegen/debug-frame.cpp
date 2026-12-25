@@ -184,7 +184,7 @@ static void debug_prebuilt_statement(CodegenContext *e, uint32_t n,
 static void debug_prebuilt_operands(CodegenContext *e, const cc::Node *x,
                                     uint32_t function)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     auto visit = [&](uint32_t n) { debug_prebuilt_statement(e, n, function); };
 
     switch (x->op) {
@@ -240,7 +240,7 @@ static void debug_prebuilt_operands(CodegenContext *e, const cc::Node *x,
 static void debug_prebuilt_statement(CodegenContext *e, uint32_t n,
                                      uint32_t function)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
 
     if (!n)
         return;
@@ -329,7 +329,7 @@ static void debug_prebuilt_replay(CodegenContext *e, const uint32_t *events,
 
 VPRIV void debug_prebuilt_locals(CodegenContext *e, uint32_t function)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     SymbolInfo y = SymbolInfo::of(c, function, false);
 
     codegen_debug_function_begin(e);
@@ -437,7 +437,7 @@ VPRIV void codegen_debug_position_add(CodegenContext *e, uint32_t location)
 VPRIV uint32_t codegen_debug_statement_enter(CodegenContext *e, uint32_t n,
                                              uint32_t function)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     uint32_t outer = e->debug_scope_current;
 
     if (!e->unit->debug_frames || !n)

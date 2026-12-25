@@ -3,190 +3,188 @@
 #include "common/attributes.h"
 #include "port/path.h"
 #include "port/fd.h"
-#include "../frontend/pp/pp-internal.h"
-#include "common/buffer.h"
+#include "diag-internal.h"
 #include "port/cpu.h"
-#include <ctype.h>
-#include <errno.h>
 
-namespace pp
+namespace diag
 {
 
 VFORMAT(4, 5)
-VPRIV void diag_report(pp::Context *p, uint32_t loc, const char *what,
-                       const char *fmt, ...)
+void report_at(diag::Engine *engine, uint32_t loc, const char *what,
+               const char *fmt, ...)
 {
-    pp::diag_report_site_pc = port::return_address();
+    diag::report_site_pc = port::return_address();
     va_list ap;
 
     va_start(ap, fmt);
-    pp::diag_report_va(p, loc, what, fmt, ap);
+    diag::report_va(engine, loc, what, fmt, ap);
     va_end(ap);
 }
 
-void diag_report_extended(pp::Context *p, const pp::DiagInfo *d,
-                          const char *fmt, ...)
+void report_extended(diag::Engine *engine, const diag::Info *d, const char *fmt,
+                     ...)
 {
-    pp::diag_report_site_pc = port::return_address();
+    diag::report_site_pc = port::return_address();
     va_list ap;
 
     va_start(ap, fmt);
-    pp::diag_report_extended_va(p, d, fmt, ap);
+    diag::report_extended_va(engine, d, fmt, ap);
     va_end(ap);
 }
 
 /* ---------------- exported for the parser ---------------- */
 
-void diag_record_emit(pp::Context *p, pp::DiagRecord *d)
+void record_emit(diag::Engine *engine, diag::Record *d)
 {
     int fd;
-    if (p->options->errfd) {
-        fd = p->options->errfd;
+    if (engine->options->errfd) {
+        fd = engine->options->errfd;
     } else {
         fd = 2;
     }
-    pp::DiagRecord *top = d;
+    diag::Record *top = d;
     common::Buffer b = {.p = nullptr};
 
-    if (d->level == pp::DiagLevelNote && p->diagnostic_tail)
-        pp::diag_record_note_append(
-            top = p->diagnostic_tail,
-            d); /* a note reported after its diagnostic */
+    if (d->level == diag::LevelNote && engine->tail)
+        diag::record_note_append(top = engine->tail,
+                                 d); /* a note reported after its diagnostic */
     else {
-        if (p->diagnostic_tail)
-            p->diagnostic_tail->next = d;
+        if (engine->tail)
+            engine->tail->next = d;
         else
-            p->diagnostic_head = d;
-        p->diagnostic_tail = d;
+            engine->head = d;
+        engine->tail = d;
     }
-    pp::expansion_notes_adjust(p, top, d);
+    engine->source->expansion_notes_adjust(engine->source_context, top, d);
     if (top->dup)
         return; /* a note of a left-out warning */
-    if (p->options->diag_format == pp::DiagFormatJson) {
+    if (engine->options->diag_format == diag::FormatJson) {
         /* a record is written when it is complete: at the next one or at the end */
         if (d == top)
-            pp::diag_json_record_flush(p), p->diagnostic_pending_structured = d;
-    } else if (p->options->diag_format == pp::DiagFormatText &&
-               p->options->diag_style == pp::DiagStyleVcc) {
+            diag::json_record_flush(engine), engine->pending_structured = d;
+    } else if (engine->options->diag_format == diag::FormatText &&
+               engine->options->diag_style == diag::StyleVcc) {
         /* rendered when the next record starts (or at the end): its notes come first */
         if (d == top) {
-            pp::diag_vcc_flush(p);
-            p->diagnostic_pending_text = d;
+            diag::pending_text_flush(engine);
+            engine->pending_text = d;
         }
-    } else if (p->options->diag_format != pp::DiagFormatSarif) {
-        void (*selected)(pp::Context *, common::Buffer *, pp::DiagRecord *);
-        if (p->options->diag_style == pp::DiagStyleNarrated) {
-            selected = pp::diag_narrated_render;
+    } else if (engine->options->diag_format != diag::FormatSarif) {
+        void (*selected)(diag::Engine *, common::Buffer *, diag::Record *);
+        if (engine->options->diag_style == diag::StyleNarrated) {
+            selected = diag::narrated_render;
         } else {
-            selected = pp::diag_clang_render;
+            selected = diag::clang_render;
         }
-        void (*r)(pp::Context *, common::Buffer *, pp::DiagRecord *) = selected;
+        void (*r)(diag::Engine *, common::Buffer *, diag::Record *) = selected;
 
         if (!top->emitted)
-            r(p, &b, top), top->emitted = 1;
-        for (pp::DiagRecord *k = top->kids; k; k = k->next)
+            r(engine, &b, top), top->emitted = 1;
+        for (diag::Record *k = top->kids; k; k = k->next)
             if (!k->emitted)
-                r(p, &b, k), k->emitted = 1;
+                r(engine, &b, k), k->emitted = 1;
         (void)port::file_write_all(fd, b.p, b.n);
         free(b.p);
     }
-    if (d->level >= pp::DiagLevelError)
-        p->error_count++;
-    else if (d->level == pp::DiagLevelWarning)
-        p->warning_count++;
-    if (d->level == pp::DiagLevelFatal && !p->options->fatal_continue &&
-        !p->diagnostic_fatal_returns) {
-        pp::diag_finish(p);
-        if (p->fatal_jump)
-            longjmp(*p->fatal_jump, 1);
+    if (d->level >= diag::LevelError)
+        engine->error_count++;
+    else if (d->level == diag::LevelWarning)
+        engine->warning_count++;
+    if (d->level == diag::LevelFatal && !engine->options->fatal_continue &&
+        !engine->fatal_returns) {
+        diag::finish(engine);
+        if (engine->fatal_jump)
+            longjmp(*engine->fatal_jump, 1);
         exit(1);
     }
 }
 
-/* ---------------- the diag_info wrappers ---------------- */
+/* ---------------- the info wrappers ---------------- */
 
-void diag_report_extended_va(pp::Context *p, const pp::DiagInfo *di,
-                             const char *fmt, va_list ap)
+void report_extended_va(diag::Engine *engine, const diag::Info *di,
+                        const char *fmt, va_list ap)
 {
-    pp::DiagRecord *d = pp::diag_record_begin_va(
-        p, pp::diag_level_from_name(di->what), di->loc, fmt, ap);
+    diag::Record *d = diag::record_begin_va(
+        engine, diag::level_from_name(di->what), di->loc, fmt, ap);
 
     for (int i = 0; i < di->nr; i++)
-        pp::diag_record_label_add(p, d, di->r[i].b, di->r[i].e, nullptr);
+        diag::record_label_add(engine, d, di->r[i].b, di->r[i].e, nullptr);
     for (int i = 0; i < di->nfx; i++)
-        pp::diag_record_fixit_add(p, d, di->fx[i].b, di->fx[i].e, di->fx[i].s,
-                                  di->fx[i].app);
-    pp::diag_record_macro_set(d, di->ms, di->mlen);
-    pp::diag_record_emit(p, d);
+        diag::record_fixit_add(engine, d, di->fx[i].b, di->fx[i].e, di->fx[i].s,
+                               di->fx[i].app);
+    diag::record_macro_set(d, di->ms, di->mlen);
+    diag::record_emit(engine, d);
 }
 
-void diag_report_placeless_va(pp::Context *p, const char *fmt, va_list ap)
+void report_placeless_va(diag::Engine *engine, const char *fmt, va_list ap)
 {
-    pp::DiagRecord *d =
-        pp::diag_record_begin_va(p, pp::DiagLevelError, 0, fmt, ap);
+    diag::Record *d =
+        diag::record_begin_va(engine, diag::LevelError, 0, fmt, ap);
 
     d->no_snippet = 1;
-    pp::diag_record_emit(p, d);
+    diag::record_emit(engine, d);
 }
 
-void diag_report_va(pp::Context *p, uint32_t loc, const char *what,
-                    const char *fmt, va_list ap)
+void report_va(diag::Engine *engine, uint32_t loc, const char *what,
+               const char *fmt, va_list ap)
 {
-    pp::diag_record_emit(
-        p, pp::diag_record_begin_va(p, pp::diag_level_from_name(what), loc, fmt,
-                                    ap));
+    diag::record_emit(engine,
+                      diag::record_begin_va(engine, diag::level_from_name(what),
+                                            loc, fmt, ap));
 }
 
-void diag_summary_print(pp::Context *p)
+void summary_print(diag::Engine *engine)
 {
     int fd;
-    if (p->options->errfd) {
-        fd = p->options->errfd;
+    if (engine->options->errfd) {
+        fd = engine->options->errfd;
     } else {
         fd = 2;
     }
     std::array<char, 192> b;
     int n = 0;
 
-    pp::diag_finish(p);
-    if (p->options->diag_format == pp::DiagFormatJson ||
-        p->options->diag_format == pp::DiagFormatSarif)
+    diag::finish(engine);
+    if (engine->options->diag_format == diag::FormatJson ||
+        engine->options->diag_format == diag::FormatSarif)
         return; /* the records say it */
-    if (p->warning_count && p->error_count)
-        n = snprintf(b.data(), sizeof(b),
-                     "%d warning%s and %d error%s generated.\n",
-                     p->warning_count, p->warning_count > 1 ? "s" : "",
-                     p->error_count, p->error_count > 1 ? "s" : "");
-    else if (p->error_count)
+    if (engine->warning_count && engine->error_count)
+        n = snprintf(
+            b.data(), sizeof(b), "%d warning%s and %d error%s generated.\n",
+            engine->warning_count, engine->warning_count > 1 ? "s" : "",
+            engine->error_count, engine->error_count > 1 ? "s" : "");
+    else if (engine->error_count)
         n = snprintf(b.data(), sizeof(b), "%d error%s generated.\n",
-                     p->error_count, p->error_count > 1 ? "s" : "");
-    else if (p->warning_count)
+                     engine->error_count, engine->error_count > 1 ? "s" : "");
+    else if (engine->warning_count)
         n = snprintf(b.data(), sizeof(b), "%d warning%s generated.\n",
-                     p->warning_count, p->warning_count > 1 ? "s" : "");
+                     engine->warning_count,
+                     engine->warning_count > 1 ? "s" : "");
     if (n)
         (void)!port::file_write_bytes(
             fd, b.data(),
             static_cast<size_t>(n < static_cast<int>(sizeof(b))
                                     ? n
                                     : static_cast<int>(sizeof(b)) - 1));
-    if (p->diagnostic_closing_note)
-        dprintf(fd, "vcc: note: %s\n", p->diagnostic_closing_note);
+    if (engine->closing_note)
+        dprintf(fd, "vcc: note: %s\n", engine->closing_note);
 }
 
-void diag_closing_note(pp::Context *p, const char *text)
+void closing_note_set(diag::Engine *engine, const char *text)
 {
-    p->diagnostic_closing_note = text;
+    engine->closing_note = text;
 }
 
 /* the macro id is defined now */
 
-static void write_file(pp::Context *p, const char *f, const common::Buffer *b)
+static void write_file(diag::Engine *engine, const char *f,
+                       const common::Buffer *b)
 {
-    int fd = p->options->errfd ? p->options->errfd : 2, out;
+    int fd = engine->options->errfd ? engine->options->errfd : 2, out;
     std::array<char, 4096> path;
 
-    if (!port::path_is_absolute(f) && p->options->cwd)
-        snprintf(path.data(), sizeof(path), "%s/%s", p->options->cwd, f),
+    if (!port::path_is_absolute(f) && engine->options->cwd)
+        snprintf(path.data(), sizeof(path), "%s/%s", engine->options->cwd, f),
             f = path.data();
     bool written = (out = port::file_create(f, 0644)) >= 0 &&
                    port::file_write_all(out, b->p, b->n);
@@ -196,40 +194,40 @@ static void write_file(pp::Context *p, const char *f, const common::Buffer *b)
         port::file_close(out);
 }
 
-void diag_finish(pp::Context *p)
+void finish(diag::Engine *engine)
 {
     int fd;
-    if (p->options->errfd) {
-        fd = p->options->errfd;
+    if (engine->options->errfd) {
+        fd = engine->options->errfd;
     } else {
         fd = 2;
     }
 
-    if (p->diagnostic_finished)
+    if (engine->finished)
         return;
-    p->diagnostic_finished = true;
-    pp::diag_vcc_flush(p);
-    pp::diag_json_record_flush(p);
-    if (p->options->diag_patch || p->options->fix_apply) [[unlikely]]
-        pp::diag_fixit_output(p);
-    if (p->options->diag_format == pp::DiagFormatSarif ||
-        p->options->sarif_file) {
+    engine->finished = true;
+    diag::pending_text_flush(engine);
+    diag::json_record_flush(engine);
+    if (engine->options->diag_patch || engine->options->fix_apply) [[unlikely]]
+        diag::fixit_output(engine);
+    if (engine->options->diag_format == diag::FormatSarif ||
+        engine->options->sarif_file) {
         common::Buffer b = {.p = nullptr};
 
-        pp::diag_sarif_log_write(p, &b);
-        if (p->options->diag_format == pp::DiagFormatSarif)
+        diag::sarif_log_write(engine, &b);
+        if (engine->options->diag_format == diag::FormatSarif)
             (void)port::file_write_all(fd, b.p, b.n);
-        if (p->options->sarif_file)
-            write_file(p, p->options->sarif_file, &b);
+        if (engine->options->sarif_file)
+            write_file(engine, engine->options->sarif_file, &b);
         free(b.p);
     }
-    if (p->options->html_file != nullptr) [[unlikely]] {
+    if (engine->options->html_file != nullptr) [[unlikely]] {
         common::Buffer b = {.p = nullptr};
 
-        pp::diag_html_page_write(p, &b);
-        write_file(p, p->options->html_file, &b);
+        diag::html_page_write(engine, &b);
+        write_file(engine, engine->options->html_file, &b);
         free(b.p);
     }
 }
 
-} // namespace pp
+} // namespace diag

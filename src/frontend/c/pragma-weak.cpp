@@ -164,7 +164,7 @@ CC_PRIVATE void pragma_weak_parse(cc::Context *c, const char *s, const char *e,
         return;
     }
 #undef CC_PRAGMA_WEAK_LOCATION
-    driver::declaration_cache_kill(
+    cc::declaration_cache_kill(
         c); /* (the pending list is not in the declaration cache's snapshots) */
     if (renames) {
         k = cc::symbol_file_scope_find(c, name);
@@ -243,7 +243,7 @@ CC_PRIVATE void pragma_weak_declared(cc::Context *c, uint32_t s)
 /* the end of the TU: never declared, or an alias of nothing */
 CC_PRIVATE void pragma_weak_finish(cc::Context *c)
 {
-    int st = pp::diag_warning_state(c->p, "", true, nullptr);
+    int st = diag::warning_state(pp::diagnostics(c->p), "", true, nullptr);
 
     for (uint32_t i = 0; i < c->pweak.size(); i++) {
         const struct cc::Pweak *w = &c->pweak[i];

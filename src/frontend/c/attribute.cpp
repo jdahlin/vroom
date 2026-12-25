@@ -515,24 +515,25 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
                 cc::token_peek(c, 1)->kind == lex::LexTokenColonColon &&
                 srcbr && pp::location_spells(c->p, loc, "__clang__", 9)) {
                 /* [[__clang__::x]] as written (not through a macro): clang warns and takes it as clang:: */
-                pp::DiagSpan r = {.b = loc, .e = pp::token_end_find(c->p, loc)};
-                pp::DiagFixit fx = {
+                diag::Span r = {.b = loc, .e = pp::token_end_find(c->p, loc)};
+                diag::Fixit fx = {
                     .b = loc,
                     .e = pp::token_end_find(c->p, loc),
                     .s = "_Clang",
-                    .app = DIAG_APPLICABILITY_NAME}; /* (__clang__ itself) */
+                    .app = diag::ApplicabilityOfName}; /* (__clang__ itself) */
 
-                pp::DiagInfo d = {.what = "warning",
-                                  .loc = loc,
-                                  .r = &r,
-                                  .nr = 1,
-                                  .fx = &fx,
-                                  .nfx = 1,
-                                  .ms = "1",
-                                  .mlen = 1}; /* the note at the macro's body */
+                diag::Info d = {.what = "warning",
+                                .loc = loc,
+                                .r = &r,
+                                .nr = 1,
+                                .fx = &fx,
+                                .nfx = 1,
+                                .ms = "1",
+                                .mlen = 1}; /* the note at the macro's body */
 
-                pp::diag_warning_report(
-                    c->p, "ignored-attributes", true, nullptr, &d,
+                diag::warning_report(
+                    pp::diagnostics(c->p), "ignored-attributes", true, nullptr,
+                    &d,
                     "'__clang__' is a predefined macro name, not an attribute "
                     "scope specifier; did you mean '_Clang' instead?");
                 t->kind = lex::LexTokenIdentifier,
@@ -573,8 +574,8 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
                     if (cc::token_is(c, lex::LexTokenLeftParen))
                         end = cc::token_skip_balanced(c);
                     {
-                        pp::DiagSpan r = {.b = sloc,
-                                          .e = pp::token_end_find(c->p, end)};
+                        diag::Span r = {.b = sloc,
+                                        .e = pp::token_end_find(c->p, end)};
 
                         cc::report_warning(
                             c, "unknown-attributes", true, nullptr, sloc, &r, 1,
@@ -959,8 +960,8 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
                 /* x86-64: 32-bit conventions; Windows ignores all but pascal silently (clang) */
                 if (an == cc::CcAttributePascal || !CC_WIN64(c)) {
                     const common::Vident *nm = &common::intern_ents[tid];
-                    pp::DiagSpan r = {.b = loc,
-                                      .e = pp::token_end_find(c->p, loc)};
+                    diag::Span r = {.b = loc,
+                                    .e = pp::token_end_find(c->p, loc)};
 
                     cc::report_warning(c, "ignored-attributes", true, nullptr,
                                        loc, &r, 1, nullptr, 0,
@@ -1109,8 +1110,8 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
                     } else {
                         sp = "";
                     }
-                    pp::DiagSpan r = {.b = sloc,
-                                      .e = pp::token_end_find(c->p, end)};
+                    diag::Span r = {.b = sloc,
+                                    .e = pp::token_end_find(c->p, end)};
                     const char *fix =
                         cc::attribute_name_correction(c, scope, nm->s, nm->len);
                     const char *ns = nm->s;
@@ -1122,10 +1123,10 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
 
                     if (fix) {
                         std::array<char, 160> fb;
-                        pp::DiagFixit fx = {.b = sloc,
-                                            .e = pp::token_end_find(c->p, loc),
-                                            .s = fb.data(),
-                                            .app = 0};
+                        diag::Fixit fx = {.b = sloc,
+                                          .e = pp::token_end_find(c->p, loc),
+                                          .s = fb.data(),
+                                          .app = 0};
 
                         snprintf(fb.data(), sizeof(fb), "%s%s", sp, fix);
                         cc::report_warning(

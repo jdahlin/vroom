@@ -25,7 +25,7 @@
 
 namespace cc
 {
-struct Context;
+struct Unit;
 } // namespace cc
 
 namespace codegen::gen
@@ -450,7 +450,7 @@ class FunctionBuilder
     Value asm_result(Value statement, vir::Type t, uint32_t k);
     /* x86-64: an asm statement's memory operand at `address` takes no
        register (`names_r12`: the statement names that register) */
-    bool asm_address_is_direct(cc::Context *c, Value address,
+    bool asm_address_is_direct(cc::Unit *c, Value address,
                                bool names_r12) const;
     /* an x86 builtin's stencil asm (the back end's record of the call), the
        block of its result and operands at block */

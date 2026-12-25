@@ -12,7 +12,7 @@
 namespace codegen
 {
 
-static bool em_unused_int(cc::Context *c, cc::AstQualifiedType t)
+static bool em_unused_int(cc::Unit *c, cc::AstQualifiedType t)
 {
     return codegen_type_is_integer(c, t) && !codegen_type_is_bitint(c, t) &&
            !codegen_type_is_wide(c, t) && codegen_type_size(c, t) - 1 < 8 &&
@@ -22,7 +22,7 @@ static bool em_unused_int(cc::Context *c, cc::AstQualifiedType t)
 
 /* Deliberately excludes loads through addresses, division, shifts, FP and
  * builtins. An exhausted candidate-local budget retains evaluation. */
-static bool em_unused_pure(cc::Context *c, uint32_t n, unsigned *left)
+static bool em_unused_pure(cc::Unit *c, uint32_t n, unsigned *left)
 {
     const cc::Node *x = nullptr;
 
@@ -84,7 +84,7 @@ static bool em_unused_pure(cc::Context *c, uint32_t n, unsigned *left)
 
 VPRIV bool em_unused_local(CodegenContext *e, uint32_t s, uint32_t fn)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Sym *y = nullptr;
     const Attrs *a = nullptr;
 
@@ -112,7 +112,7 @@ VPRIV bool em_unused_local(CodegenContext *e, uint32_t s, uint32_t fn)
 VPRIV unsigned em_unused_init(CodegenContext *e, const cc::Node *decl,
                               uint32_t fn, unsigned budget)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
 
     if (!em_unused_local(e, decl->a, fn))
         return EmUnusedKeep;

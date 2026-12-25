@@ -197,8 +197,8 @@ void Checker::check_binding(Pattern *p, Type *type, Binding mode)
     p->local->is_mutable = p->is_mutable;
     p->local->type = type;
     p->local->closure = closure;
-    scope.append(p->local);
-    locals.append(p->local);
+    scope.push_back(p->local);
+    locals.push_back(p->local);
 }
 
 /* a | b: each binds the same variables */
@@ -263,8 +263,6 @@ void Checker::check_variant_pattern(Pattern *p, Type *type, Binding mode)
                    "union patterns should have exactly one field");
     OwnedArray<bool> given;
     given.resize(v.fields.count);
-    for (bool &g : given)
-        g = false;
     bool has_unknown = false;
     for (FieldPattern &f : p->fields) {
         if (is_union && f.pattern->kind != Pattern::Kind::Wildcard)
@@ -313,18 +311,18 @@ void Checker::check_variant_pattern(Pattern *p, Type *type, Binding mode)
     for (uint32_t i = 0; i < v.fields.count; i++) {
         if (given[i])
             continue;
-        names.append('`');
+        names.push_back('`');
         types.write(names, v.fields[i].name);
-        names.append('`');
+        names.push_back('`');
         const char *between = "";
         if (--missing == 1)
             between = " and ";
         else if (missing)
             between = ", ";
         for (; *between; between++)
-            names.append(*between);
+            names.push_back(*between);
     }
-    names.append('\0');
+    names.push_back('\0');
     unit.error(p->at, "E0027", "pattern does not mention %s %s", what,
                names.data());
 }
@@ -387,7 +385,7 @@ void Checker::check_slice_pattern(Pattern *p, Type *type, Binding mode)
    through the references of what it matches, and its variables borrow */
 void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
 {
-    patterns.append(p);
+    patterns.push_back(p);
     p->peeled = 0;
     p->local = nullptr;
     p->variant = nullptr;
@@ -487,7 +485,7 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
         if (type->is(Type::Kind::Unknown) && !p->has_rest) {
             OwnedArray<Type *> elements;
             for (uint32_t i = 0; i < p->fields.count; i++)
-                elements.append(types.unknown());
+                elements.push_back(types.unknown());
             static_cast<void>(
                 types.unify(type, types.tuple(unit.pool.list(elements))));
             type = TypeTable::known(type);

@@ -359,10 +359,10 @@ static uint32_t initializer_braced_scalar_parse(cc::Context *c,
                                                 bool st);
 
 /* a braced initializer skipped (excess elements): its range */
-static pp::DiagSpan initializer_braces_skip(cc::Context *c)
+static diag::Span initializer_braces_skip(cc::Context *c)
 {
     int depth = 0;
-    pp::DiagSpan r = {.b = cc::tok(c)->loc, .e = 0};
+    diag::Span r = {.b = cc::tok(c)->loc, .e = 0};
 
     do {
         r.e = cc::tok(c)->loc;
@@ -418,7 +418,7 @@ static void initializer_string_fit_check(cc::Context *c,
         AST_NODE(s)->op == cc::AstNodeString &&
         c->strs[AST_NODE(s)->a].esz == 1 &&
         c->strs[AST_NODE(s)->a].n - 1 > AST_TYPE(c, arr)->n) {
-        pp::DiagSpan r = cc::node_range(c, s);
+        diag::Span r = cc::node_range(c, s);
 
         cc::report_warning(c, "excess-initializers", true, nullptr, r.b, &r, 1,
                            nullptr, 0,
@@ -428,7 +428,7 @@ static void initializer_string_fit_check(cc::Context *c,
 
 /* clang's -Wexcess-initializers, once per list: at the first excess element */
 static void initializer_excess_warn(cc::Context *c, cc::AstQualifiedType ty,
-                                    bool *done, pp::DiagSpan r)
+                                    bool *done, diag::Span r)
 {
     const char *k = nullptr;
     if (cc::type_is_array(c, ty)) {

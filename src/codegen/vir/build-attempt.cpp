@@ -207,7 +207,7 @@ static bool virbuild_inline_declared(const SymbolInfo &y)
 
 /* s's cost is above what is inlined as the front end built it, but may be
    less once it is optimized */
-static bool virbuild_inline_unsure(const cc::Context *c, uint32_t s)
+static bool virbuild_inline_unsure(const cc::Unit *c, uint32_t s)
 {
     const uint32_t cost = c->prebuilt_functions->inline_cost(s);
     SymbolInfo y = SymbolInfo::of(c, s, false);
@@ -224,7 +224,7 @@ static bool virbuild_inline_unsure(const cc::Context *c, uint32_t s)
 static const vir::Function *virbuild_inline_callee(void *context, uint32_t s)
 {
     auto *e = static_cast<CodegenContext *>(context);
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     uint32_t caller = e->walk_state->function_symbol;
 
     if (s >= codegen_symbol_count(c) || s == caller)
@@ -319,7 +319,7 @@ static void virbuild_clause_references_note(CodegenContext *e,
    error (false): C++ is built straight to VIR */
 static bool virbuild_walk_allowed(CodegenContext *e, uint32_t s)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     if (!c->from_ast_builder)
         return true;
     if (virbuild_mode_get(e->unit->options) & VirbuildModeReport) {
@@ -336,7 +336,7 @@ static bool virbuild_walk_allowed(CodegenContext *e, uint32_t s)
    false: it built none */
 static bool virbuild_prebuilt_load(CodegenContext *e, uint32_t s)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     if (!c->prebuilt_functions)
         return false;
     VirbuildContext *context = virbuild_context_get(e);
@@ -383,7 +383,7 @@ static bool virbuild_prebuilt_load(CodegenContext *e, uint32_t s)
 /* the calls inlined in the function loaded; false: a limit was reached */
 static bool virbuild_prebuilt_inline(CodegenContext *e, uint32_t s)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     VirbuildContext *context = e->vir_builder;
     if ((e->unit->options->opt >= 1 && !e->vir_local_variable_max) ||
         c->prebuilt_functions->has_always_inline()) {
@@ -449,7 +449,7 @@ static uint32_t virbuild_optimized_cost(CodegenContext *e, uint32_t s)
 
 VPRIV void virbuild_inline_cost_measure(CodegenContext *e, uint32_t s)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     if (!c->prebuilt_functions->find(s) || !virbuild_inline_unsure(c, s))
         return;
     /* (once: a unit is emitted in several rounds, and a function stays as it is) */

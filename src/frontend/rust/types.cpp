@@ -305,7 +305,7 @@ Type *TypeTable::erase(Type *t)
         made.element = erase(t->element);
     OwnedArray<Type *> arguments;
     for (Type *argument : t->arguments)
-        arguments.append(erase(argument));
+        arguments.push_back(erase(argument));
     made.arguments = {.items = arguments.data(), .count = arguments.size()};
     if (t->is(Type::Kind::Opaque))
         return program.hidden_type(make(made));
@@ -324,7 +324,7 @@ Type *TypeTable::replaced(Type *t, const Type *from, Type *to)
         made.element = replaced(t->element, from, to);
     OwnedArray<Type *> arguments;
     for (Type *argument : t->arguments)
-        arguments.append(replaced(argument, from, to));
+        arguments.push_back(replaced(argument, from, to));
     made.arguments = {.items = arguments.data(), .count = arguments.size()};
     return make(made);
 }
@@ -348,7 +348,7 @@ Type *TypeTable::resolve(Type *t, bool defaults)
         made.element = resolve(t->element, defaults);
     OwnedArray<Type *> arguments;
     for (Type *argument : t->arguments)
-        arguments.append(resolve(argument, defaults));
+        arguments.push_back(resolve(argument, defaults));
     made.arguments = {.items = arguments.data(), .count = arguments.size()};
     return make(made);
 }
@@ -356,7 +356,7 @@ Type *TypeTable::resolve(Type *t, bool defaults)
 void TypeTable::bind(Type *variable, Type *to)
 {
     variable->found = to;
-    trail.append(variable);
+    trail.push_back(variable);
 }
 
 void TypeTable::undo(size_t to)
@@ -370,7 +370,7 @@ List<TypeTable::Found> TypeTable::found_since(size_t since)
 {
     OwnedArray<Found> found;
     for (size_t i = since; i < trail.size(); i++)
-        found.append({.variable = trail[i], .to = trail[i]->found});
+        found.push_back({.variable = trail[i], .to = trail[i]->found});
     return unit.pool.list(found);
 }
 
@@ -452,13 +452,13 @@ bool TypeTable::unify(Type *a, Type *b)
 void TypeTable::write(OwnedArray<char> &out, const char *text)
 {
     for (const char *c = text; *c; c++)
-        out.append(*c);
+        out.push_back(*c);
 }
 
 void TypeTable::write(OwnedArray<char> &out, Name name)
 {
     for (int i = 0; i < unit.length_of(name); i++)
-        out.append(unit.text_of(name)[i]);
+        out.push_back(unit.text_of(name)[i]);
 }
 
 void TypeTable::write_list(List<Type *> list, OwnedArray<char> &out)
@@ -474,19 +474,19 @@ void TypeTable::spell(const TraitRef &t, OwnedArray<char> &out)
 {
     OwnedArray<Type *> given;
     for (uint32_t i = 1; i < t.arguments.count; i++)
-        given.append(resolve(t.arguments[i], false));
+        given.push_back(resolve(t.arguments[i], false));
     /* (the default ones are not written) */
     while (!given.empty() && t.trait->generics[given.size() - 1].standard &&
            known(given[given.size() - 1]) == known(t.self()))
-        given.resize(given.size() - 1);
+        given.pop_back();
     spell(resolve(t.self(), false), out);
     write(out, ": ");
     write(out, t.trait->name);
     if (given.empty())
         return;
-    out.append('<');
+    out.push_back('<');
     write_list({.items = given.data(), .count = given.size()}, out);
-    out.append('>');
+    out.push_back('>');
 }
 
 void TypeTable::spell(Type *t, OwnedArray<char> &out)
@@ -518,18 +518,18 @@ void TypeTable::spell(Type *t, OwnedArray<char> &out)
             write(out, "f64");
         return;
     case Type::Kind::Tuple:
-        out.append('(');
+        out.push_back('(');
         write_list(t->arguments, out);
         if (t->arguments.count == 1)
-            out.append(',');
-        out.append(')');
+            out.push_back(',');
+        out.push_back(')');
         return;
     case Type::Kind::Array: {
-        out.append('[');
+        out.push_back('[');
         spell(t->element, out);
         write(out, "; ");
         spell(t->arguments[0], out);
-        out.append(']');
+        out.push_back(']');
         return;
     }
     case Type::Kind::Constant: {
@@ -554,12 +554,12 @@ void TypeTable::spell(Type *t, OwnedArray<char> &out)
         return;
     }
     case Type::Kind::Slice:
-        out.append('[');
+        out.push_back('[');
         spell(t->element, out);
-        out.append(']');
+        out.push_back(']');
         return;
     case Type::Kind::Reference:
-        out.append('&');
+        out.push_back('&');
         if (t->is_mutable)
             write(out, "mut ");
         spell(t->element, out);
@@ -581,11 +581,11 @@ void TypeTable::spell(Type *t, OwnedArray<char> &out)
             name = t->function->name;
         }
         for (int i = 0; i < unit.length_of(name); i++)
-            out.append(unit.text_of(name)[i]);
+            out.push_back(unit.text_of(name)[i]);
         if (!t->arguments.empty()) {
-            out.append('<');
+            out.push_back('<');
             write_list(t->arguments, out);
-            out.append('>');
+            out.push_back('>');
         }
         return;
     }
@@ -598,7 +598,7 @@ void TypeTable::spell(Type *t, OwnedArray<char> &out)
         write_list(t->arguments, out);
         if (t->convention.is_variadic)
             write(out, ", ...");
-        out.append(')');
+        out.push_back(')');
         if (!t->element->is_unit()) {
             write(out, " -> ");
             spell(t->element, out);
@@ -606,7 +606,7 @@ void TypeTable::spell(Type *t, OwnedArray<char> &out)
         return;
     case Type::Kind::Parameter:
         if (t->parameter->from) {
-            out.append('<');
+            out.push_back('<');
             spell(t->parameter->from.self(), out);
             write(out, " as ");
             write(out, t->parameter->from.trait->name);
@@ -634,7 +634,7 @@ void TypeTable::spell(Type *t, OwnedArray<char> &out)
             if (i)
                 write(out, ", ");
             else
-                out.append('<');
+                out.push_back('<');
             if (i >= given) {
                 write(out, names[i - given].name);
                 write(out, " = ");
@@ -642,7 +642,7 @@ void TypeTable::spell(Type *t, OwnedArray<char> &out)
             spell(t->arguments[i], out);
         }
         if (!t->arguments.empty())
-            out.append('>');
+            out.push_back('>');
         return;
     }
     case Type::Kind::Opaque: {

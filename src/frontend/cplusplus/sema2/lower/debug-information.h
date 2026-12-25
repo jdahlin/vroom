@@ -118,7 +118,7 @@ class DebugInformation
                  ObjectLayout layout);
 
     Context &context;
-    cc::Context &unit;
+    cc::Unit &unit;
     /* -g; -O0, where every variable keeps its place in the frame */
     bool enabled;
     bool keeps_variables;

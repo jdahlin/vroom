@@ -44,7 +44,7 @@ static void call_nonnull_check(cc::Context *c, uint32_t fs,
             cv.kind != cc::CcValueInteger || cv.i)
             continue;
         {
-            pp::DiagSpan r = cc::node_range(c, args[i]);
+            diag::Span r = cc::node_range(c, args[i]);
 
             if (cc::report_runtime_is_quiet(
                     c)) /* (clang: DiagRuntimeBehavior, at the body's end) */
@@ -103,7 +103,7 @@ CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
     ft = AST_NODE(fn)->ty;
     if (!cc::type_is_pointer(c, ft) ||
         !cc::type_is_function(c, AST_TYPE(c, ft)->base)) {
-        pp::DiagSpan r = cc::node_range(c, fn);
+        diag::Span r = cc::node_range(c, fn);
 
         cc::report(
             c, "error", loc, &r, 1, nullptr, 0,
@@ -145,7 +145,7 @@ CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
             } else {
                 p1 = 0;
             }
-            pp::DiagSpan cr = cc::node_range(c, callee);
+            diag::Span cr = cc::node_range(c, callee);
 
             if (p1 && !c->syms[p1].name)
                 p1 = 0;
@@ -162,7 +162,7 @@ CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
                         "have %u",
                         v, f->n, args.size());
             } else {
-                std::array<pp::DiagSpan, 2> r = {
+                std::array<diag::Span, 2> r = {
                     cr,
                     {.b = cc::node_range(c, args[f->n]).b,
                      .e = cc::node_range(c, args[args.size() - 1]).e}};
@@ -181,7 +181,7 @@ CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
             }
             if (fs) {
                 const cc::Sym *y = &c->syms[fs];
-                pp::DiagSpan pr = {.b = y->plb, .e = y->ple};
+                diag::Span pr = {.b = y->plb, .e = y->ple};
                 size_t len = 0;
                 const char *t = nullptr;
                 if (y->ple > y->plb) {
@@ -256,7 +256,7 @@ CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
             a = cc::node_rvalue(c, a);
             if (!(AST_NODE(a)->flags & cc::AstNodeFlagError) &&
                 !cc::type_complete(c, AST_NODE(a)->ty)) {
-                pp::DiagSpan r = cc::node_range(c, a);
+                diag::Span r = cc::node_range(c, a);
 
                 cc::report(c, "error", r.b, &r, 1, nullptr, 0,
                            "argument type '%s' is incomplete",

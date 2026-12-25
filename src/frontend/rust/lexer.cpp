@@ -7,6 +7,7 @@
 #include <errno.h>
 #include <stdlib.h>
 
+#include <algorithm>
 #include <array>
 
 #include "unit.h"
@@ -273,7 +274,7 @@ void Lexer::number(Token &made)
         at += 2;
     made.kind = TokenKind::Integer;
     bool too_large = false;
-    bytes.resize(0);
+    bytes.clear();
     for (; at < length; at++) {
         if (text[at] == '_')
             continue;
@@ -283,7 +284,7 @@ void Lexer::number(Token &made)
         if (made.value > (~Bits{0} - digit) / radix)
             too_large = true;
         made.value = made.value * radix + digit;
-        bytes.append(static_cast<uint8_t>(text[at]));
+        bytes.push_back(static_cast<uint8_t>(text[at]));
     }
     if (radix != 10 && bytes.empty())
         unit.error({.at = base + start}, "E0768",
@@ -295,10 +296,10 @@ void Lexer::number(Token &made)
         for (; at < length &&
                (text[at] == '.' || text[at] == '_' || is_digit(text[at]));
              at++) {
-            if (text[at] == '.' && bytes.contains('.'))
+            if (text[at] == '.' && std::ranges::contains(bytes, '.'))
                 break;
             if (text[at] != '_')
-                bytes.append(static_cast<uint8_t>(text[at]));
+                bytes.push_back(static_cast<uint8_t>(text[at]));
         }
     }
     bool exponent = at < length && (text[at] == 'e' || text[at] == 'E') &&
@@ -306,14 +307,14 @@ void Lexer::number(Token &made)
                      ((next() == '-' || next() == '+') && is_digit(next(2))));
     if (radix == 10 && exponent) {
         made.kind = TokenKind::Float;
-        bytes.append('e');
+        bytes.push_back('e');
         at++;
         for (; at < length && (is_digit(text[at]) || text[at] == '_' ||
                                ((text[at] == '-' || text[at] == '+') &&
                                 bytes[bytes.size() - 1] == 'e'));
              at++)
             if (text[at] != '_')
-                bytes.append(static_cast<uint8_t>(text[at]));
+                bytes.push_back(static_cast<uint8_t>(text[at]));
     }
     uint32_t suffix = at;
     while (at < length && is_name_part(text[at]))
@@ -325,7 +326,7 @@ void Lexer::number(Token &made)
     if (made.kind == TokenKind::Integer && float_suffix && radix == 10)
         made.kind = TokenKind::Float;
     if (made.kind == TokenKind::Float) {
-        bytes.append(0);
+        bytes.push_back(0);
         const char *digits =
             static_cast<const char *>(static_cast<void *>(bytes.data()));
         made.floating = strtod(digits, nullptr);
@@ -422,20 +423,20 @@ uint32_t Lexer::escape(bool of_bytes)
 void append_utf8(OwnedArray<uint8_t> &bytes, uint32_t c)
 {
     if (c < 0x80) {
-        bytes.append(static_cast<uint8_t>(c));
+        bytes.push_back(static_cast<uint8_t>(c));
         return;
     }
     if (c >= 0x10000) {
-        bytes.append(static_cast<uint8_t>(0xf0 | c >> 18));
-        bytes.append(static_cast<uint8_t>(0x80 | (c >> 12 & 63)));
-        bytes.append(static_cast<uint8_t>(0x80 | (c >> 6 & 63)));
+        bytes.push_back(static_cast<uint8_t>(0xf0 | c >> 18));
+        bytes.push_back(static_cast<uint8_t>(0x80 | (c >> 12 & 63)));
+        bytes.push_back(static_cast<uint8_t>(0x80 | (c >> 6 & 63)));
     } else if (c >= 0x800) {
-        bytes.append(static_cast<uint8_t>(0xe0 | c >> 12));
-        bytes.append(static_cast<uint8_t>(0x80 | (c >> 6 & 63)));
+        bytes.push_back(static_cast<uint8_t>(0xe0 | c >> 12));
+        bytes.push_back(static_cast<uint8_t>(0x80 | (c >> 6 & 63)));
     } else {
-        bytes.append(static_cast<uint8_t>(0xc0 | c >> 6));
+        bytes.push_back(static_cast<uint8_t>(0xc0 | c >> 6));
     }
-    bytes.append(static_cast<uint8_t>(0x80 | (c & 63)));
+    bytes.push_back(static_cast<uint8_t>(0x80 | (c & 63)));
 }
 
 /* 'a' or 'lifetime */
@@ -475,11 +476,11 @@ void Lexer::string(Token &made, TokenKind kind)
     Location start = here();
     bool of_bytes = kind == TokenKind::ByteString;
     made.kind = kind;
-    bytes.resize(0);
+    bytes.clear();
     at++;
     while (at < length && text[at] != '"') {
         if (text[at] != '\\') {
-            bytes.append(static_cast<uint8_t>(text[at++]));
+            bytes.push_back(static_cast<uint8_t>(text[at++]));
             continue;
         }
         /* a line's end after a backslash: the blanks after it too */
@@ -494,7 +495,7 @@ void Lexer::string(Token &made, TokenKind kind)
             of_bytes || (kind == TokenKind::CString && next() == 'x');
         uint32_t c = escape(one_byte);
         if (one_byte)
-            bytes.append(static_cast<uint8_t>(c));
+            bytes.push_back(static_cast<uint8_t>(c));
         else
             append_utf8(bytes, c);
     }
@@ -502,7 +503,7 @@ void Lexer::string(Token &made, TokenKind kind)
         unit.error(start, "E0765", "unterminated double quote string");
     at++;
     if (kind == TokenKind::CString)
-        bytes.append(0);
+        bytes.push_back(0);
     made.text = unit.pool.list(bytes);
 }
 
@@ -511,7 +512,7 @@ void Lexer::raw_string(Token &made, TokenKind kind)
 {
     Location start = here();
     made.kind = kind;
-    bytes.resize(0);
+    bytes.clear();
     uint32_t hashes = 0;
     for (; at < length && text[at] == '#'; at++)
         hashes++;
@@ -528,11 +529,11 @@ void Lexer::raw_string(Token &made, TokenKind kind)
         if (text[at] == '"' && closing == hashes) {
             at += 1 + hashes;
             if (kind == TokenKind::CString)
-                bytes.append(0);
+                bytes.push_back(0);
             made.text = unit.pool.list(bytes);
             return;
         }
-        bytes.append(static_cast<uint8_t>(text[at]));
+        bytes.push_back(static_cast<uint8_t>(text[at]));
     }
     unit.error(start, "E0748", "unterminated raw string");
 }
@@ -614,7 +615,7 @@ bool Lexer::check_delimiters()
         case TokenKind::LeftParenthesis:
         case TokenKind::LeftBrace:
         case TokenKind::LeftBracket:
-            open.append(t);
+            open.push_back(t);
             continue;
         case TokenKind::RightParenthesis:
             closed = TokenKind::LeftParenthesis;
@@ -639,7 +640,7 @@ bool Lexer::check_delimiters()
                        spelled);
             return false;
         }
-        open.resize(open.size() - 1);
+        open.pop_back();
     }
     if (open.empty())
         return true;
@@ -660,15 +661,15 @@ void Lexer::run()
         if (at >= length) {
             made.at = {.at = base + length};
             if (!check_delimiters())
-                out.resize(0);
-            out.append(made);
+                out.clear();
+            out.push_back(made);
             return;
         }
         uint32_t start = at;
         token(made);
         made.length = at - start;
         if (made.kind != TokenKind::Count)
-            out.append(made);
+            out.push_back(made);
     }
 }
 

@@ -199,7 +199,7 @@ VPRIV void x64_label_name_append(common::Buffer *b, uint32_t s, uint32_t l)
 static void x64_memory_operand_append(CodegenContext *e, common::Buffer *b,
                                       const Record *i)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     int base = i->registers[1];
     int64_t off = i->offset;
     if (base == X64RegisterFrame) {
@@ -424,7 +424,7 @@ static int64_t x64w_area(uint64_t saves)
 static void x64w_prologue(CodegenContext *e, common::Buffer *b, uint32_t s,
                           uint64_t saves, int64_t frame, uint32_t a)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     bool win = CODEGEN_IS_WIN64(c),
          seh = win && !c->o->no_seh; /* (seh: the unwind directives) */
     int64_t s_value = e->x64_context->wsave, off = 0;
@@ -572,7 +572,7 @@ static void x64w_tables(CodegenContext *e, common::Buffer *b, uint32_t s)
 static void x64w_indirect(CodegenContext *e, common::Buffer *b,
                           uint32_t reference)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     uint32_t s =
         codegen_symbol_canonical(c, CODEGEN_REFERENCE_INDEX(reference));
 
@@ -698,7 +698,7 @@ static void x64_tail_call_append(CodegenContext *e, common::Buffer *b,
                                  const Record *i, uint32_t s, int64_t frame,
                                  bool cfi, uint64_t wsaves)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
 
     if (cfi)
         common::vtext_string_append(b, "\t.cfi_remember_state\n");
@@ -925,7 +925,7 @@ static bool x64_frame_is_made_later(CodegenContext *e)
 
 VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     X64LoweringContext *context = e->x64_context;
     // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
     static constexpr auto alu =

@@ -5,48 +5,44 @@
 #include <array>
 #include "port/fd.h"
 #include "common/literal.h"
-#include "../frontend/pp/pp-internal.h"
-#include "common/buffer.h"
+#include "diag-internal.h"
 #include "common/vector.h"
-#include <ctype.h>
-#include <errno.h>
 
-namespace pp
+namespace diag
 {
 
 /* ---------------- fix-its applied: -fdiagnostics-generate-patch, --fix ---------------- */
 
-struct DiagFixitEdit {
+struct FixitEdit {
     const lex::File *f;
     uint32_t b, e, seq;
     const char *s;
 };
 
-using DiagFixitEditList = common::vector<DiagFixitEdit>;
+using FixitEditList = common::vector<FixitEdit>;
 
-static void diag_fixit_edit_add(const pp::Context *p, DiagFixitEditList *x,
-                                const pp::DiagRecord *d, bool machine)
+static void fixit_edit_add(const diag::Engine *engine, FixitEditList *x,
+                           const diag::Record *d, bool machine)
 {
     for (uint32_t i = 0; i < d->nfix; i++) {
-        const pp::DiagRecordFixit *k = &d->fix[i];
-        const pp::FileEntry *f;
+        const diag::RecordFixit *k = &d->fix[i];
+        diag::SourceFile f{};
 
-        if ((machine && k->app != pp::DiagApplicabilityMachine) ||
-            !pp::location_is_valid(p, k->b, &f) || f->is_system ||
-            k->e < k->b || k->e - f->location_base > f->lex_file->size ||
-            !f->lex_file->path)
+        if ((machine && k->app != diag::ApplicabilityMachine) ||
+            !diag::location_is_valid(engine, k->b, &f) || f.is_system ||
+            k->e < k->b || k->e - f.location_base > f.lex_file->size ||
+            !f.lex_file->path)
             continue;
-        x->push_back({.f = f->lex_file,
-                      .b = k->b - f->location_base,
-                      .e = k->e - f->location_base,
+        x->push_back({.f = f.lex_file,
+                      .b = k->b - f.location_base,
+                      .e = k->e - f.location_base,
                       .seq = x->size(),
                       .s = k->s});
     }
 }
 
 /* whether x sorts before y: by file, range, then the order of adding */
-static bool diag_fixit_edit_before(const DiagFixitEdit &x,
-                                   const DiagFixitEdit &y)
+static bool fixit_edit_before(const FixitEdit &x, const FixitEdit &y)
 {
     if (x.f != y.f)
         return x.f < y.f;
@@ -60,24 +56,24 @@ static bool diag_fixit_edit_before(const DiagFixitEdit &x,
 /* every record's fix-its (machine: only machine-applicable ones, notes' too; else a
    record's own, or when it has none its first note's, the safest first: D6), sorted by
    file and offset; an edit that overlaps one before it, or repeats it, is left out */
-static void diag_fixit_edits_collect(const pp::Context *p, DiagFixitEditList *x,
-                                     bool machine)
+static void fixit_edits_collect(const diag::Engine *engine, FixitEditList *x,
+                                bool machine)
 {
     uint32_t k = 0;
 
-    for (const pp::DiagRecord *d = p->diagnostic_head; d; d = d->next) {
-        diag_fixit_edit_add(p, x, d, machine);
-        for (const pp::DiagRecord *c = d->kids; c; c = c->next)
+    for (const diag::Record *d = engine->head; d; d = d->next) {
+        fixit_edit_add(engine, x, d, machine);
+        for (const diag::Record *c = d->kids; c; c = c->next)
             if (machine) {
-                diag_fixit_edit_add(p, x, c, true);
+                fixit_edit_add(engine, x, c, true);
             } else if (!d->nfix && c->nfix) {
-                diag_fixit_edit_add(p, x, c, false);
+                fixit_edit_add(engine, x, c, false);
                 break;
             }
     }
-    std::sort(x->begin(), x->end(), diag_fixit_edit_before);
+    std::sort(x->begin(), x->end(), fixit_edit_before);
     for (uint32_t i = 0; i < x->size(); i++) {
-        const DiagFixitEdit *a = &(*x)[i], *l = k ? &(*x)[k - 1] : nullptr;
+        const FixitEdit *a = &(*x)[i], *l = k ? &(*x)[k - 1] : nullptr;
 
         if (l && l->f == a->f &&
             (a->b < l->e || (a->b == l->b && a->e == l->e &&
@@ -90,7 +86,7 @@ static void diag_fixit_edits_collect(const pp::Context *p, DiagFixitEditList *x,
 
 /* src[lo, hi) with the edits v[0, n) (inside it) applied */
 static void fix_apply(common::Buffer *o, const char *src, uint32_t lo,
-                      uint32_t hi, const DiagFixitEdit *v, uint32_t n)
+                      uint32_t hi, const FixitEdit *v, uint32_t n)
 {
     uint32_t at = lo;
 
@@ -112,8 +108,8 @@ static uint32_t line_of(const char *s, uint32_t off) /* 1-based */
 }
 
 static uint32_t
-diag_fixit_line_offset(const char *s, uint32_t size,
-                       uint32_t line) /* offset of line (1-based), or size */
+fixit_line_offset(const char *s, uint32_t size,
+                  uint32_t line) /* offset of line (1-based), or size */
 {
     uint32_t i = 0;
 
@@ -123,8 +119,8 @@ diag_fixit_line_offset(const char *s, uint32_t size,
 }
 
 /* the text's lines, each prefixed by c ('-', '+', ' ') */
-static uint32_t diag_fixit_patch_lines_append(common::Buffer *b, char c,
-                                              const char *s, uint32_t n)
+static uint32_t fixit_patch_lines_append(common::Buffer *b, char c,
+                                         const char *s, uint32_t n)
 {
     uint32_t k = 0;
 
@@ -159,8 +155,8 @@ static uint32_t nlines(const char *s, uint32_t n)
 /* a unified diff of one file's edits v[0, n), 3 lines of context (GCC's -fdiagnostics-generate-patch):
    edits on the same or adjacent lines are one block of - and + lines, blocks less than 7 lines
    apart one hunk */
-static void diag_fixit_patch_format(common::Buffer *b, const lex::File *f,
-                                    const DiagFixitEdit *v, uint32_t n)
+static void fixit_patch_format(common::Buffer *b, const lex::File *f,
+                               const FixitEdit *v, uint32_t n)
 {
     const char *s = f->src;
     uint32_t total = nlines(s, f->size);
@@ -192,22 +188,22 @@ static void diag_fixit_patch_format(common::Buffer *b, const lex::File *f,
             } else {
                 line = c1;
             }
-            mb = diag_fixit_line_offset(
-                s, f->size, line); /* context since the last block */
-            me = diag_fixit_line_offset(s, f->size, l1);
-            no += k = diag_fixit_patch_lines_append(&h, ' ', s + mb, me - mb),
+            mb = fixit_line_offset(s, f->size,
+                                   line); /* context since the last block */
+            me = fixit_line_offset(s, f->size, l1);
+            no += k = fixit_patch_lines_append(&h, ' ', s + mb, me - mb),
                   nn += k;
-            mb = me, me = diag_fixit_line_offset(s, f->size, l2 + 1);
+            mb = me, me = fixit_line_offset(s, f->size, l2 + 1);
             fix_apply(&mid, s, mb, me, v + i, j - i);
-            no += diag_fixit_patch_lines_append(&h, '-', s + mb, me - mb);
+            no += fixit_patch_lines_append(&h, '-', s + mb, me - mb);
             const char *selected;
             if (mid.p) {
                 selected = mid.p;
             } else {
                 selected = "";
             }
-            nn += diag_fixit_patch_lines_append(&h, '+', selected,
-                                                static_cast<uint32_t>(mid.n));
+            nn += fixit_patch_lines_append(&h, '+', selected,
+                                           static_cast<uint32_t>(mid.n));
             free(mid.p);
             prev = l2, i = j;
             if (i >= n || line_of(s, v[i].b) > prev + 7)
@@ -219,10 +215,10 @@ static void diag_fixit_patch_format(common::Buffer *b, const lex::File *f,
             c2 = total;
         }
         {
-            uint32_t mb = diag_fixit_line_offset(s, f->size, prev + 1),
-                     me = diag_fixit_line_offset(s, f->size, c2 + 1), k;
+            uint32_t mb = fixit_line_offset(s, f->size, prev + 1),
+                     me = fixit_line_offset(s, f->size, c2 + 1), k;
 
-            no += k = diag_fixit_patch_lines_append(&h, ' ', s + mb, me - mb),
+            no += k = fixit_patch_lines_append(&h, ' ', s + mb, me - mb),
                   nn += k;
         }
         common::buffer_format_append(
@@ -235,8 +231,8 @@ static void diag_fixit_patch_format(common::Buffer *b, const lex::File *f,
 }
 
 /* --fix: each file's machine-applicable edits written back (a new file renamed over it) */
-static void diag_fixit_file_write(pp::Context *p, int fd, const lex::File *f,
-                                  const DiagFixitEdit *v, uint32_t n)
+static void fixit_file_write(diag::Engine *engine, int fd, const lex::File *f,
+                             const FixitEdit *v, uint32_t n)
 {
     std::array<char, 4096> path{};
     std::array<char, 4200> tmp{};
@@ -245,8 +241,8 @@ static void diag_fixit_file_write(pp::Context *p, int fd, const lex::File *f,
     port::FileStat st{};
     int out;
 
-    if (!port::path_is_absolute(fp) && p->options->cwd)
-        snprintf(path.data(), sizeof(path), "%s/%s", p->options->cwd, fp),
+    if (!port::path_is_absolute(fp) && engine->options->cwd)
+        snprintf(path.data(), sizeof(path), "%s/%s", engine->options->cwd, fp),
             fp = path.data();
     fix_apply(&o, f->src, 0, f->size, v, n);
     snprintf(tmp.data(), sizeof(tmp), "%s.vcc-fix.%d", fp, port::process_id());
@@ -274,31 +270,32 @@ static void diag_fixit_file_write(pp::Context *p, int fd, const lex::File *f,
     free(o.p);
 }
 
-VPRIV void diag_fixit_output(pp::Context *p)
+VPRIV void fixit_output(diag::Engine *engine)
 {
     int fd;
-    if (p->options->errfd) {
-        fd = p->options->errfd;
+    if (engine->options->errfd) {
+        fd = engine->options->errfd;
     } else {
         fd = 2;
     }
 
     for (int machine = 0; machine < 2; machine++) {
-        DiagFixitEditList x;
+        FixitEditList x;
         common::Buffer b = {.p = nullptr};
 
-        if (!(machine ? p->options->fix_apply : p->options->diag_patch))
+        if (!(machine ? engine->options->fix_apply
+                      : engine->options->diag_patch))
             continue;
-        diag_fixit_edits_collect(p, &x, machine);
+        fixit_edits_collect(engine, &x, machine);
         for (uint32_t i = 0; i < x.size();) {
             uint32_t j = i;
 
             while (j < x.size() && x[j].f == x[i].f)
                 j++;
             if (machine)
-                diag_fixit_file_write(p, fd, x[i].f, x.data() + i, j - i);
+                fixit_file_write(engine, fd, x[i].f, x.data() + i, j - i);
             else
-                diag_fixit_patch_format(&b, x[i].f, x.data() + i, j - i);
+                fixit_patch_format(&b, x[i].f, x.data() + i, j - i);
             i = j;
         }
         if (b.n)
@@ -307,4 +304,4 @@ VPRIV void diag_fixit_output(pp::Context *p)
     }
 }
 
-} // namespace pp
+} // namespace diag

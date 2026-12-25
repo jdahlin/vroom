@@ -264,7 +264,7 @@ static void header_cache_entry_apply(pp::Context *p,
         pp::FileEntry *d = &p->files[p->file_count++];
 
         d->location_base = p->next_location_base + h->record_base;
-        d->diagnostic_state = p->diagnostic_current;
+        d->diagnostic_state = p->diagnostics.pragma_state;
         d->lex_file = h->f;
         d->skeleton = h->fi;
         d->name = h->name;

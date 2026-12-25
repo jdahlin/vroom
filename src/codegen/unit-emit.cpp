@@ -47,12 +47,13 @@ VFORMAT(3, 4)
 VPRIV void codegen_diagnostic_report(CodegenContext *e, uint32_t loc,
                                      const char *fmt, ...)
 {
-    pp::diag_report_site_pc = port::return_address();
+    diag::report_site_pc = port::return_address();
     va_list ap;
 
     VLOCK(e->unit->diagnostic_mutex);
     va_start(ap, fmt);
-    pp::diag_report_va(e->compile_context->p, loc, "note", fmt, ap);
+    diag::report_va(pp::diagnostics(e->compile_context->p), loc, "note", fmt,
+                    ap);
     va_end(ap);
 }
 
@@ -60,7 +61,7 @@ VFORMAT(3, 4)
 VPRIV void codegen_error_report(CodegenContext *e, uint32_t loc,
                                 const char *fmt, ...)
 {
-    pp::diag_report_site_pc = port::return_address();
+    diag::report_site_pc = port::return_address();
     va_list ap;
 
     /* (the walk goes on, as clang's, to report the function's other errors;
@@ -68,7 +69,8 @@ VPRIV void codegen_error_report(CodegenContext *e, uint32_t loc,
     {
         VLOCK(e->unit->diagnostic_mutex);
         va_start(ap, fmt);
-        pp::diag_report_va(e->compile_context->p, loc, "error", fmt, ap);
+        diag::report_va(pp::diagnostics(e->compile_context->p), loc, "error",
+                        fmt, ap);
         va_end(ap);
     }
     e->unit->errors++;
@@ -78,7 +80,7 @@ VFORMAT(3, 4)
 VNORETURN VPRIV void codegen_fatal_report(CodegenContext *e, uint32_t loc,
                                           const char *fmt, ...)
 {
-    pp::diag_report_site_pc = port::return_address();
+    diag::report_site_pc = port::return_address();
     va_list ap;
 
     if (e->vir_try &&
@@ -87,7 +89,8 @@ VNORETURN VPRIV void codegen_fatal_report(CodegenContext *e, uint32_t loc,
     { /* (the lock is dropped before the longjmp: cleanups do not run on it) */
         VLOCK(e->unit->diagnostic_mutex);
         va_start(ap, fmt);
-        pp::diag_report_va(e->compile_context->p, loc, "error", fmt, ap);
+        diag::report_va(pp::diagnostics(e->compile_context->p), loc, "error",
+                        fmt, ap);
         va_end(ap);
     }
     e->unit->errors++;
@@ -121,7 +124,7 @@ static port::JobRegionPool codegen_context_pool = VJOB_REGION_POOL_INIT(17);
 static void codegen_context_init(CodegenContext *e, CodegenUnit *unit,
                                  port::JobRegion *r)
 {
-    cc::Context *c = unit->compile_context;
+    cc::Unit *c = unit->compile_context;
 
     memset(static_cast<void *>(e), 0, sizeof(*e));
     e->unit = unit;
@@ -189,7 +192,7 @@ static void codegen_context_init(CodegenContext *e, CodegenUnit *unit,
 static void ecx_free(CodegenContext *e, port::JobRegion *r)
 {
     em_switch_values_reset(e);
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
 
     /* written before read (put, newlabel, the case collection, ...): handed back as is */
     port::job_region_release(&r[0], VJOB_REGION_SCRATCH);
@@ -257,7 +260,7 @@ static bool codegen_round_chunk_reuse(CodegenContext *e, uint32_t s)
 
 static void codegen_work_item_run(CodegenContext *e, uint32_t it)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
 
     e->round_log_item_start = e->round_log_count;
     if (it & 0x80000000u) {
@@ -366,7 +369,7 @@ static void codegen_measure_slot_run(void *arg, size_t i)
  * neighbours in .text, as clang's: nlohmann/json's vector<char>::emplace_back and its libc++
  * helpers were spread over 90 KB at -O0, twice clang's instruction cache misses.  Only the
  * function chunks move, among the places they had: data, strings and every key stay. */
-static void function_chunks_order(CodegenUnit *unit, cc::Context *c)
+static void function_chunks_order(CodegenUnit *unit, cc::Unit *c)
 {
     uint32_t n = unit->chunk_count, symbols = codegen_symbol_count(c);
     auto is_function = [](const CodegenChunk &ch) {
@@ -447,7 +450,7 @@ static void function_chunks_order(CodegenUnit *unit, cc::Context *c)
     free(seen);
 }
 
-VPRIV bool codegen_symbol_is_root(cc::Context *c, uint32_t s)
+VPRIV bool codegen_symbol_is_root(cc::Unit *c, uint32_t s)
 {
     SymbolInfo y = SymbolInfo::of(c, s, false);
     const Attrs *a = y.attributes;
@@ -493,17 +496,17 @@ VPRIV bool codegen_symbol_is_root(cc::Context *c, uint32_t s)
 }
 
 VFORMAT(2, 3)
-static void codegen_assembler_error_report(cc::Context *c, const char *fmt, ...)
+static void codegen_assembler_error_report(cc::Unit *c, const char *fmt, ...)
 {
     va_list ap;
 
     va_start(ap, fmt);
-    pp::diag_report_placeless_va(c->p, fmt, ap);
+    diag::report_placeless_va(pp::diagnostics(c->p), fmt, ap);
     va_end(ap);
 }
 
 /* the object's machine and format: x86-64 COFF for Windows (PLAN-win64.md WIN5), else ELF */
-static void codegen_object_target_set(cc::Context *c, obj::ElfObj *obj)
+static void codegen_object_target_set(cc::Unit *c, obj::ElfObj *obj)
 {
     obj::elf_set_machine(obj,
                          CODEGEN_IS_X64(c) ? obj::EmX8664 : obj::EmAarch64);
@@ -514,7 +517,7 @@ static void codegen_object_target_set(cc::Context *c, obj::ElfObj *obj)
 /* the object backend: header text, chunks (items), tail text */
 static port::JobRegionPool codegen_commit_pool = VJOB_REGION_POOL_INIT(3);
 
-static int codegen_chunks_commit(cc::Context *c, const cc::Options *o,
+static int codegen_chunks_commit(cc::Unit *c, const cc::Options *o,
                                  const char *hp, size_t hn, const char *tp,
                                  size_t tn,
                                  common::VspanRange<const CodegenChunk> ch)
@@ -607,7 +610,7 @@ static void codegen_keep_free(CodegenKeep *keep)
     memset(keep, 0, sizeof(*keep));
 }
 
-static void codegen_keep_make(CodegenKeep *keep, cc::Context *c,
+static void codegen_keep_make(CodegenKeep *keep, cc::Unit *c,
                               const CodegenUnit *unit)
 {
     size_t nb = 0, nl = 0, ob = 0, ol = 0;
@@ -664,7 +667,7 @@ static port::JobRegionPool codegen_round_pool = VJOB_REGION_POOL_INIT(20);
  * in its own discard COMDAT as clang writes them (every TU that needs one has its copy; the linker
  * keeps one); the MinGW runtime's pseudo-relocations fix one up when NAME lives in a DLL.
  */
-static void win64_tail(cc::Context *c, common::Buffer *b,
+static void win64_tail(cc::Unit *c, common::Buffer *b,
                        std::atomic<uint8_t> *refptr, bool stack_guard)
 {
     for (uint32_t s = 0; refptr && s < codegen_symbol_count(c); s++)
@@ -702,7 +705,7 @@ static void win64_tail(cc::Context *c, common::Buffer *b,
                "\t.quad\t__stack_chk_guard\n");
 }
 
-static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
+static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
                                    bool write_out, uint8_t *mf, bool *again,
                                    bool last, const CodegenKeep *keep,
                                    CodegenKeep *next)
@@ -1257,8 +1260,8 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
  * VCC_EMIT_REPEAT=N: generate N times over the same AST (profiling), write once.
  * A round that marks functions for inlining (need_fold) is generated again.
  */
-int codegen_unit_emit(cc::Context *c, const cc::Options *o);
-int codegen_unit_emit(cc::Context *c, const cc::Options *o)
+int codegen_unit_emit(cc::Unit *c, const cc::Options *o);
+int codegen_unit_emit(cc::Unit *c, const cc::Options *o)
 {
     if (!codegen_target_supports_sve(c) || !codegen_target_supports_bitint(c))
         return 1;
@@ -1310,7 +1313,7 @@ int codegen_unit_emit(cc::Context *c, const cc::Options *o)
 } // namespace codegen
 
 /* the front end's entry (include/codegen/emit.h) */
-int codegen_unit_emit(cc::Context *c, const cc::Options *o)
+int codegen_unit_emit(cc::Unit *c, const cc::Options *o)
 {
     return codegen::codegen_unit_emit(c, o);
 }

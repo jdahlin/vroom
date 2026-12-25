@@ -175,7 +175,7 @@ TypeSyntax *Parser::type()
         OwnedArray<TypeSyntax *> elements;
         bool comma = true;
         while (comma && !at(TokenKind::RightParenthesis)) {
-            elements.append(type());
+            elements.push_back(type());
             comma = take(TokenKind::Comma);
         }
         expect(TokenKind::RightParenthesis);
@@ -202,7 +202,7 @@ TypeSyntax *Parser::type()
                 advance();
                 advance();
             }
-            parameters.append(type());
+            parameters.push_back(type());
             if (!take(TokenKind::Comma))
                 break;
         }
@@ -256,7 +256,7 @@ TypeSyntax *Parser::implemented_type(TypeSyntax *t)
         t->function = &f;
         t->number = opaques->size();
         /* (its bounds may name more of them) */
-        opaques->append(t);
+        opaques->push_back(t);
         bounds(t->bounds, t->may_be_unsized);
         return t;
     }
@@ -269,13 +269,13 @@ TypeSyntax *Parser::implemented_type(TypeSyntax *t)
     t = named_type(made.name, t->at);
     OwnedArray<Predicate> predicates;
     for (const Predicate &p : f.generics.predicates)
-        predicates.append(p);
+        predicates.push_back(p);
     bounds_of(t, made.bounds, made.may_be_unsized, predicates);
     f.generics.predicates = unit.pool.list(predicates);
     OwnedArray<Generic> all;
     for (const Generic &g : f.generics)
-        all.append(g);
-    all.append(made);
+        all.push_back(g);
+    all.push_back(made);
     static_cast<List<Generic> &>(f.generics) = unit.pool.list(all);
     return t;
 }
@@ -290,7 +290,7 @@ void Parser::function_arguments(PathSegment &s)
     expect(TokenKind::LeftParenthesis);
     OwnedArray<TypeSyntax *> parameters;
     while (!at(TokenKind::RightParenthesis) && !at(TokenKind::End)) {
-        parameters.append(type());
+        parameters.push_back(type());
         if (!take(TokenKind::Comma))
             break;
     }
@@ -336,12 +336,12 @@ void Parser::generic_arguments(PathSegment &s)
             advance();
             advance();
             binding.type = type();
-            bindings.append(binding);
+            bindings.push_back(binding);
         } else if (at(TokenKind::Identifier) &&
                    ahead(1).kind == TokenKind::Colon) {
             associated_bounds(s);
         } else if (!take(TokenKind::Lifetime)) {
-            arguments.append(generic_argument());
+            arguments.push_back(generic_argument());
         }
         if (!take(TokenKind::Comma))
             break;
@@ -381,7 +381,7 @@ void Parser::associated_bounds(PathSegment &s)
     OwnedArray<Predicate> &out = *of_associated;
     bool unused = false;
     bounds_of(named, p.bounds, unused, out);
-    out.append(p);
+    out.push_back(p);
 }
 
 PathSegment Parser::segment(bool in_expression)
@@ -450,7 +450,7 @@ Path *Parser::path(bool in_expression)
         p->is_global = take(TokenKind::PathSeparator);
     }
     do
-        segments.append(segment(in_expression));
+        segments.push_back(segment(in_expression));
     while (take(TokenKind::PathSeparator));
     p->segments = unit.pool.list(segments);
     return p;
@@ -466,9 +466,9 @@ Pattern *Parser::pattern()
     if (!at(TokenKind::Or))
         return first;
     OwnedArray<Pattern *> alternatives;
-    alternatives.append(first);
+    alternatives.push_back(first);
     while (take(TokenKind::Or))
-        alternatives.append(pattern_alternative());
+        alternatives.push_back(pattern_alternative());
     auto *p = unit.pool.make<Pattern>();
     p->kind = Pattern::Kind::Or;
     p->at = start;
@@ -568,7 +568,7 @@ void Parser::field_patterns(Pattern *p, TokenKind end)
             fail(token_spelling(end));
         p->has_rest = p->has_rest || f.is_rest;
         if (!is_left_out)
-            fields.append(f);
+            fields.push_back(f);
         if (f.is_rest)
             before_rest = fields.size();
         if (!take(TokenKind::Comma))
