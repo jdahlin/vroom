@@ -73,7 +73,7 @@ void pragma_handle(diag::Engine *engine, const char *q, const char *e,
     q += 3;
     for (n = 0; q + n < e && q[n] != '"'; n++)
         ;
-    if (n >= sizeof(engine->pragma_nodes->name) ||
+    if (n >= engine->pragma_nodes->name.size() ||
         (n > 3 && !memcmp(q, "no-", 3)))
         return;
     if (!engine->pragma_nodes) {
@@ -89,7 +89,7 @@ void pragma_handle(diag::Engine *engine, const char *q, const char *e,
     engine->pragma_nodes[engine->pragma_node_count].prev = engine->pragma_state;
     engine->pragma_nodes[engine->pragma_node_count].act =
         static_cast<uint8_t>(act);
-    memcpy(engine->pragma_nodes[engine->pragma_node_count].name, q, n);
+    memcpy(engine->pragma_nodes[engine->pragma_node_count].name.data(), q, n);
     engine->pragma_nodes[engine->pragma_node_count].name[n] = 0;
     engine->pragma_enabling_count += act != diag::PragmaIgnored;
     pragma_state_push(engine, engine->pragma_node_count++, loc);
@@ -120,7 +120,7 @@ void pragma_state_copy(diag::Engine *to, const diag::Engine *from)
     to->pragma_state = from->pragma_state;
     to->pragma_enabling_count = from->pragma_enabling_count;
     to->pragma_stack_depth = from->pragma_stack_depth;
-    memcpy(to->pragma_stack, from->pragma_stack, sizeof(to->pragma_stack));
+    to->pragma_stack = from->pragma_stack;
 }
 
 /* the state at loc: the last transition before it in its file, else the one its file was
@@ -154,7 +154,7 @@ static int pragma_level(const diag::Engine *engine, int st, const char *flag,
 {
     for (uint32_t s = pragma_state_at(engine, loc); s;
          s = engine->pragma_nodes[s].prev) {
-        const char *n = engine->pragma_nodes[s].name;
+        const char *n = engine->pragma_nodes[s].name.data();
         bool hit = !strcmp(n, flag) || !strcmp(n, "everything");
 
         for (int g = 0; !hit && groups && groups[g]; g++)

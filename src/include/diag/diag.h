@@ -7,6 +7,7 @@
  * macro it came from) the engine asks of a SourceMap, which the owner of the
  * locations fills in: the preprocessor, for the front ends.
  */
+#include <array>
 #include <setjmp.h>
 #include <stdarg.h>
 #include <stddef.h>
@@ -159,7 +160,7 @@ struct Record {
 struct PragmaNode {
     uint32_t prev;
     uint8_t act;
-    char name[59];
+    std::array<char, 59> name;
 };
 struct PragmaTransition {
     uint32_t loc, st;
@@ -177,7 +178,8 @@ struct Engine {
     PragmaNode *pragma_nodes;
     PragmaTransition *pragma_transitions;
     uint32_t pragma_node_count, pragma_transition_count, pragma_state,
-        pragma_stack_depth, pragma_stack[64];
+        pragma_stack_depth;
+    std::array<uint32_t, 64> pragma_stack;
     uint32_t
         pragma_enabling_count; /* "warning"/"error" nodes: only they turn a warning on */
     int color;                 /* diagnostics in colour */

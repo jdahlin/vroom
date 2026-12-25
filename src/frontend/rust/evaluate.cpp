@@ -89,11 +89,11 @@ bool run_finish(void *context, const vir::RunMemory &memory)
 void CrateLowering::make_now(Symbol symbol)
 {
     vir::ContextScope inner;
-    for (size_t i = 0; i < pending_drops.size(); i++) {
-        Type *found = pending_drops[i];
+    for (Type *&slot : pending_drops) {
+        Type *found = slot;
         if (found->drop_symbol != symbol)
             continue;
-        pending_drops[i] = pending_drops[pending_drops.size() - 1];
+        slot = pending_drops[pending_drops.size() - 1];
         pending_drops.pop_back();
         make_drop(found);
         return;
