@@ -88,9 +88,8 @@ Pattern *CoverageSearch::bytes_of(const Pattern &p)
         element->kind = Pattern::Kind::Literal;
         element->at = p.at;
         element->low = element->high = byte;
-        fields.append({.position = static_cast<uint32_t>(fields.size()),
-                       .at = p.at,
-                       .pattern = element});
+        fields.append(
+            {.position = fields.size(), .at = p.at, .pattern = element});
     }
     auto *made = unit.pool.make<Pattern>();
     made->kind = Pattern::Kind::Slice;
