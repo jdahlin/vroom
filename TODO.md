@@ -43,12 +43,21 @@ by its effect, whoever found it and however sure it is.
 - [ ] **R24-107 [R] x86-64: the address spaces 256 to 258 (`__seg_gs`, `__seg_fs`, `%ss`) and 270 to 272 are refused** in C, and
   the attribute in C++.  They were dropped in C, so an access went without its segment.  A Linux x86-64 kernel needs them.
 - [ ] **C: `#pragma pack`'s malformed operands are ignored without clang's warning** (`-Wignored-pragmas`, `-Wpragma-pack`);
-  the layouts are clang's.
+  the layouts are clang's, but for `(push, int, 1)`, `(push, a.b, 1)` and `('1')` in C23, which it ignores, and `(1wb)`,
+  which it applies.
 - [ ] **C: a `#pragma pack` inside a struct's body changes the outer struct**: 18 bytes, clang 32.
 - [ ] **C: `#pragma options align=packed` and `#pragma align` do nothing**, without a message (C++ refuses the class).
 - [ ] **`#pragma redefine_extname`, what is left**: a function of `namespace { extern "C" int foo(void); }`;
-  `int foo(void); int foo(void) __asm__("lab");` after the pragma; `sizeof(foo())` before it counts as a use of `foo`;
-  in C, so does a call in a static or inline function that nothing has emitted yet.
+  `int foo(void); int foo(void) __asm__("lab");` after the pragma.
+- [ ] **C++: `#pragma weak` and `#pragma redefine_extname` after a use of the name** change the symbol of the use too; clang's
+  reference keeps the name it was emitted with (`extern "C" int foo(void); int g(){return foo();}`, the pragma, a second
+  use: `U foo`), and what is weak and defined later is weak.  It needs the symbols that are emitted (known in lowering),
+  not the expressions analysed.  *Validate:* a `cxx/run` symbols test: no use are `sizeof`, `decltype`, `noexcept`,
+  `typeof`, an inline member, a local class, a lambda's body, `constexpr auto p = &foo;`, `static void *p = (void *)foo;`,
+  `if constexpr (false)`, `if (0)`, `0 ? foo() : 1`, what follows a return, `g<&foo>()`; uses are `template <> int g(int)`,
+  `int M::z = foo();`, an explicit instantiation, a default argument, a static that is used or has a constructor.
+- [ ] **C: the same pragmas take as a use** one in a static or inline function that nothing has emitted yet, in `sizeof`,
+  `typeof` and `if (0)`; clang does not.
 - [ ] **R24-103 [P] C++: names still exported under `#pragma GCC visibility push(hidden)`** that clang hides:
   a class first named by a friend declaration inside the region (`struct H { friend struct FS; };`, `FS` defined after it);
   a specialization outside it whose argument is hidden, `&hidden_var` or a class template (`tv<&hidden_var>()`,
