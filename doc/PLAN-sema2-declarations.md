@@ -1,8 +1,11 @@
 # PLAN-sema2-declarations: split DeclarationRules by ownership
 
-Status: D0 and D1 done
-(2026-12-22, "D0 results" and "D1 results" below); D2-D7 not started.  D1 brought
-`declarations.h` from 1,435 lines to 1,187; on 2026-12-24 it has 1,436 again.
+Status: D0 and D1 done (2026-12-22, "D0 results" and "D1 results" below).
+On 2026-12-25 D3's deferred work and D4's overriding rules moved out ("D3 and
+D4 so far"); the rest of both, and D2 and D5-D7, are not started.
+`declarations.h`: 1,435 lines before D1, 1,187 after it, 1,793 on 2026-12-25
+and 1,713 with these two steps: new rules still go into the class faster
+than the steps take them out.
 
 ## Problem
 
@@ -171,6 +174,23 @@ Left in the class:
 - The stateless methods other files call (the virtual-function and
   function-definition checks): they have no existing owner yet; D4 makes
   one for the former.
+
+## D3 and D4 so far
+
+- `DeferredMembers` (`rules/class/deferred-members.h`) owns what one class
+  definition defers: default arguments, exception specifications, default
+  member initializers and nested classes' bodies.  Four optional references
+  of `DeclarationRules` became one, to the definition under way.
+- `VirtualFunctionRules` (`rules/class/virtual-functions.h`) owns overriding.
+  It has only `Context &`; `DeclarationRules` had six methods for it.
+- `anonymous_body` is gone: what its one reader asked was decided by
+  whether the class is nested.
+- Objects and diagnostics of the 5,996 C++ tests are byte for byte as
+  before, at `-O0` and `-O2`.
+
+Left of D3: the attributes that belong to the class, and anonymous unions
+(open pull requests change them).  Left of D4: friends, abstractness,
+conversion functions and constructor initializers.
 
 ## D1 — Narrow the interface
 

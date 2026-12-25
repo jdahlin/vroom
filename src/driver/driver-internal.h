@@ -116,6 +116,7 @@ struct Job {
     const char *sysroot;               /* --sysroot= */
     int rust_edition;                  /* --edition=, or 0 */
     int rust_library;                  /* --crate-type=lib */
+    int rust_test;                     /* --test */
     driver::Buffer rust_externals;     /* CompileOptions::externals */
     driver::Buffer rust_configuration; /* --cfg, each with its NUL */
     const char *

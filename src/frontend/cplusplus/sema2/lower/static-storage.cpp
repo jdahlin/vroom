@@ -75,7 +75,7 @@ Value Lowering::static_temporary(Expression materialized, FunctionBuilder &b)
     return at;
 }
 
-static ObjectLinkage name_linkage(Variable v)
+static ObjectLinkage name_linkage(const Context &context, Variable v)
 {
     if (has_local_symbol(v))
         return ObjectLinkage::Internal;
@@ -86,10 +86,12 @@ static ObjectLinkage name_linkage(Variable v)
        template's static data member, in each unit that uses it) */
     /* [dcl.constexpr]/1: "A function or static data member declared with the
        constexpr or consteval specifier is implicitly an inline function or
-       variable" (since C++17; before, one its class alone defines is made
-       where it is used too) */
+       variable" (since C++17; before, one its class alone declares is made
+       where it is used too, and its definition outside is this unit's) */
     bool member = v.scope().owner() && v.scope().owner()->as_class() &&
-                  !v.is_initialized_outside();
+                  !v.is_initialized_outside() &&
+                  (context.has(LanguageFeature::InlineVariables) ||
+                   !v.is_defined_outside());
     if (v.is_inline() ||
         (v.explicitly() == Explicitly::No &&
          (v.specialization() || v.instantiated_from())) ||
@@ -101,8 +103,8 @@ static ObjectLinkage name_linkage(Variable v)
 ObjectLinkage Lowering::object_linkage(Variable v) const
 {
     if (v.is_thread_local())
-        return per_thread(name_linkage(v));
-    return name_linkage(v);
+        return per_thread(name_linkage(context, v));
+    return name_linkage(context, v);
 }
 
 /* [basic.start.term]/1: an object of static storage duration with a

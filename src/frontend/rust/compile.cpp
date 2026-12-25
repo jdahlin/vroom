@@ -187,6 +187,8 @@ static bool read_conditions(Unit &unit, std::string_view words)
     OwnedArray<Condition> found;
     while (!words.empty())
         read_condition(unit, next_text(words), found);
+    if (unit.is_test)
+        found.append({.name = unit.intern("test")});
     unit.root->conditions = unit.pool.list(found);
     return !unit.errors;
 }
@@ -346,6 +348,14 @@ static bool read_crates(Unit &unit, const CompileOptions &options)
             unit.library = m;
     }
     VCHECK(unit.std_prelude && unit.library);
+    if (unit.is_test) {
+        const std::string_view tests = testing_source();
+        parse_crate(
+            unit,
+            unit.add_source(file_of(unit, sources, "library/core/src/<test>"),
+                            tests.data(), tests.size()),
+            unit.library);
+    }
     unit.first_source = unit.sources.size();
     if (!read_externals(unit, options, externals))
         return false;
@@ -371,6 +381,7 @@ int compile(const CompileOptions &options, pp::Context *p,
     unit.target = code->target;
     unit.is_msvc = options.is_msvc;
     unit.is_library = options.is_library;
+    unit.is_test = options.is_test;
     unit.has_debug_assertions = !code->opt;
     unit.errfd = options.errfd;
     bool is_read = read_crates(unit, options);

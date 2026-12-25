@@ -196,6 +196,7 @@ class Unit
     /* #![no_main] */
     bool no_main = false;
     bool is_library = false;
+    bool is_test = false; /* --test */
 
     Name intern(const char *text, uint32_t length);
     Name intern(const char *text);
@@ -298,6 +299,7 @@ struct NewerSource {
 };
 List<const NewerSource> newer_sources(bool of_alloc);
 std::string_view standard_source(bool has_files);
+std::string_view testing_source(); /* what runs the tests of --test */
 
 /* the keywords' names, the first interned: by TokenKind */
 void intern_keywords(Unit &unit);

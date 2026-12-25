@@ -18,8 +18,8 @@ no clang needed when it runs.  Clang is the reference for behaviour.
 and links x86-64 Linux and MinGW-w64 programs itself.  V8, PostgreSQL, SQLite, FFmpeg,
 Stockfish and OpenTTD build with it.  Every function goes through one SSA form (VIR)
 with its own optimizer, vectorizer and register allocator.  The largest piece of
-unfinished work is the C++ semantic analysis: a second one, `sema2`, is to replace the
-first, and today both are in the tree.
+unfinished work is the C++ semantic analysis: a second one, `sema2`, replaced the
+first for C++20 on Linux (2026-12-24); the first still does the other editions and targets.
 
 ## Modules
 
@@ -61,7 +61,7 @@ and no pre-IR: older notes and commit messages that name them describe the past.
 same tag (C23), `_Decimal*`, nested functions, `_Float32/64/128`, blocks.
 
 **C++.**  Written for C++20, the default edition, and later.  Of clang's 1,017 C++20
-runs 950 agree with clang, 43 meet something not written yet and 24 are not parsed;
+runs 951 agree with clang, 41 meet something not written yet and 25 are not parsed;
 none is wrong.  An older `-std=` is accepted and mostly analysed by C++20's rules.
 What the first analysis did and this one does not is in
 [PLAN-sema2-migration.md](PLAN-sema2-migration.md).
@@ -114,7 +114,7 @@ confirmed.  First the ones that give a wrong result without a message:
 2. An object with 65,280 sections or more is wrong (R24-46).
 3. C++: a template can see private members that only its user may name (R24-108), and
    `#pragma STDC FENV_ACCESS ON` is ignored (R24-101).
-4. The MSVC target gives a name its mangler refuses an Itanium name (R24-36).
+4. C++ has no code for Windows and macOS (R24-167); `v++` refuses it.
 
 Then valid programs that are refused, slow paths, and dead code.
 

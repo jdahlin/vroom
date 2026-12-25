@@ -259,6 +259,12 @@ by its effect, whoever found it and however sure it is.
   `asm-shape/x64-windows-long-double-libcalls.cpp`; the cross jobs of `msvc.yml`; in `src/tests.cmake` the
   `cxx-run-O*` rows on Windows, `cxx-run-windows-O*` (under Wine) and `windows-unwind-registers-O*` (a value a landing
   pad reads is in no register the unwinder loses: C makes no landing pad there, so nothing checks it now).
+- [ ] **R24-172 [P] MSVC exceptions in vcc's runtime** (`src/runtime/seh-handler.c`; C++ needs R24-167 first), found by CodeRabbit on
+  #1316: (1) a reference catch binds to the copy the handler makes with the registered copy constructor, not to the thrown
+  object (`HandlerType` adjectives say which it is); (2) the original allocation of a thrown object is not released after a vcc
+  handler caught it; (3) a bare `throw;` rethrows the handler's copy while the new throw is dispatched; (4) a copy constructor
+  with defaulted parameters (`B(const B&, int = 71)`) is registered directly and needs a thunk that takes (to, from).
+  *Validate:* `cxx/run/except.*` on Windows and a test for each.
 - [ ] **R24-168 A shared header prefix for C++** (`-fcxx-prefix=`, `vbuild --shared-prefix`), on sema2: what made Skia's
   library build in 6 s (doc/PLAN-cxx-prefix.md).  What it stood on has no caller now: `pp::main_enter` and
   the frozen prefix in `frontend/pp/translation-unit.cpp`, `share_from` in the lexer and parser, `stable-array.h`'s

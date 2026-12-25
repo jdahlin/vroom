@@ -7,6 +7,7 @@
  *         attribute-specifier-seq decl-specifier-seq init-declarator-list ;
  *         attribute-specifier-seq_opt decl-specifier-seq ref-qualifier_opt [ identifier-list ] initializer ;
  */
+#include "../class/deferred-members.h"
 #include "../template/unexpanded-packs.h"
 #include "../basic/linkage.h"
 #include "x86-header-functions.h"
@@ -1442,14 +1443,9 @@ Checked DeclarationRules::same_exception_specification(SyntaxElement id,
     TemplateRules templates(context);
     /* (a friend's, which waits for the class it is in) */
     if (later.exception_state() == ExceptionState::Unparsed &&
-        pending_exceptions)
-        for (DeferredException &pending : *pending_exceptions)
-            if (pending.specification == *later.declared().exception) {
-                pending.id = id;
-                pending.earlier = earlier;
-                pending.later = later.declared();
-                return done;
-            }
+        deferred_members &&
+        deferred_members->redeclares(id, earlier, later.declared()))
+        return done;
     if (Checked known = templates.exception_needed(earlier); !known)
         return known.failure();
     ParameterList first = earlier.parameters();

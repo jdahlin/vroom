@@ -181,6 +181,10 @@ void FunctionLowering::match_pattern(Pattern *p, Type *t, Value address,
         address = load(t, address);
         t = t->element;
     }
+    if (p->known) {
+        match_pattern(p->known, t, address, no);
+        return;
+    }
     switch (p->kind) {
     case Pattern::Kind::Wildcard:
         return;
@@ -257,6 +261,8 @@ void FunctionLowering::match_pattern(Pattern *p, Type *t, Value address,
         test(equals(t, v, evaluate(p->first)), no);
         return;
     }
+    VCHECK(t->is(Type::Kind::Integer) || t->is(Type::Kind::Bool) ||
+           t->is(Type::Kind::Character));
     if (p->low == p->high) {
         test(compare_numbers(Compare::Eq, t, v, number(t, p->low)), no);
         return;

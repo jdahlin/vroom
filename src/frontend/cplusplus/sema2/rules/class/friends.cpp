@@ -3,6 +3,7 @@
  * classes and functions, and [namespace.memdef]/3's functions a friend
  * declaration first declares.
  */
+#include "deferred-members.h"
 #include "local-class.h"
 #include "../template/unexpanded-packs.h"
 #include "../basic/linkage.h"
@@ -859,7 +860,9 @@ DeclarationRules::friend_function(const DeclaratorMeaning &meaning,
         Function declared = context.declare_hidden_function(
             target, context.location(id), name, meaning.type,
             meaning.parameters, flags.constexpr_.kind);
-        bind_default_arguments(declared, meaning.parameters);
+        if (deferred_members)
+            deferred_members->declared(declared, meaning.parameters,
+                                       context.scope());
         declared.constrain(context, *meaning.trailing_requires_clause);
         context.befriend(befriending, declared);
         return declared;
@@ -892,7 +895,9 @@ DeclarationRules::friend_function(const DeclaratorMeaning &meaning,
         target, context.location(id), name, meaning.type, meaning.parameters,
         flags.constexpr_.kind);
     LinkageRules(context).declared(declared);
-    bind_default_arguments(declared, meaning.parameters);
+    if (deferred_members)
+        deferred_members->declared(declared, meaning.parameters,
+                                   context.scope());
     context.befriend(befriending, declared);
     return declared;
 }

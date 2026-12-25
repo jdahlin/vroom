@@ -42,6 +42,7 @@ class CoverageSearch
         return t;
     }
     static Pattern *looked_through(Pattern *p);
+    Pattern *bytes_of(const Pattern &p);
     void expand(Row row, OwnedArray<Row> &out);
     Row tail_after(Row row, const Pattern *head, uint32_t fields);
     bool misses_variant(const OwnedArray<Row> &rows, List<Type *> columns,
@@ -58,8 +59,10 @@ class CoverageSearch
 Pattern *CoverageSearch::looked_through(Pattern *p)
 {
     while (p) {
-        if (p->kind == Pattern::Kind::Reference ||
-            p->kind == Pattern::Kind::Binding)
+        if (p->known)
+            p = p->known;
+        else if (p->kind == Pattern::Kind::Reference ||
+                 p->kind == Pattern::Kind::Binding)
             p = p->element;
         else if (p->kind == Pattern::Kind::Wildcard)
             p = nullptr;
@@ -67,6 +70,32 @@ Pattern *CoverageSearch::looked_through(Pattern *p)
             break;
     }
     return p;
+}
+
+static bool is_bytes(const Pattern &p)
+{
+    return p.kind == Pattern::Kind::Literal && p.first &&
+           p.first->kind == Expression::Kind::ByteString;
+}
+
+/* b"ab" as [b'a', b'b'] */
+Pattern *CoverageSearch::bytes_of(const Pattern &p)
+{
+    Unit &unit = program.unit;
+    OwnedArray<FieldPattern> fields;
+    for (const uint8_t byte : p.first->text) {
+        auto *element = unit.pool.make<Pattern>();
+        element->kind = Pattern::Kind::Literal;
+        element->at = p.at;
+        element->low = element->high = byte;
+        fields.append(
+            {.position = fields.size(), .at = p.at, .pattern = element});
+    }
+    auto *made = unit.pool.make<Pattern>();
+    made->kind = Pattern::Kind::Slice;
+    made->at = p.at;
+    made->fields = unit.pool.list(fields);
+    return made;
 }
 
 /* row with its first pattern's alternatives each a row */
@@ -254,8 +283,15 @@ bool CoverageSearch::misses(const OwnedArray<Row> &unexpanded,
         return false;
     if (t->is(Type::Kind::Adt) && t->adt->is_enum && t->adt->variants.empty())
         return false;
-    if (!tells_apart)
+    /* (no list of b"..." alone has every slice) */
+    bool are_bytes = t->is(Type::Kind::Slice);
+    for (Row row : rows)
+        are_bytes = are_bytes && (!row[0] || is_bytes(*row[0]));
+    if (!tells_apart || are_bytes)
         return misses_rest(rows, columns);
+    for (Row row : rows)
+        if (row[0] && is_bytes(*row[0]))
+            row[0] = bytes_of(*row[0]);
     depth++;
     bool found = false;
     switch (t->kind) {
