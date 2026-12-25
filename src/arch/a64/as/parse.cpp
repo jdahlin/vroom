@@ -19,33 +19,24 @@ namespace as
 
 /* ---------------------------------------------------------------- instructions */
 
-VPRIV void alias_rehash(as::Context *a)
+VPRIV uint32_t alias_find(const as::Context *a, const char *s, size_t n)
 {
-    memset(a->alias_buckets, 0, sizeof a->alias_buckets);
-    for (uint32_t i = 0; i < a->alias_count; i++) {
-        uint32_t h =
-            as::alias_hash(a->aliases[i].name.text, a->aliases[i].name.length);
-        a->aliases[i].older = a->alias_buckets[h];
-        a->alias_buckets[h] = i + 1;
-    }
+    return a->alias_index.find(
+        common::hash_spelling_caseless(s, n), [&](uint32_t i) {
+            const as::Text &name = a->aliases[i].name;
+            return name.length == n && !strncasecmp(name.text, s, n);
+        });
 }
 
 static int reg_alias(as::Context *a, const char *s, size_t n, as::Text *out)
 {
-    if (!a->alias_count)
+    if (a->alias_index.empty())
         return 0;
-    for (uint32_t i = a->alias_buckets[as::alias_hash(s, n)]; i;
-         i = a->aliases[i - 1].older) {
-        const as::RegisterAlias *x = &a->aliases[i - 1];
-        if (x->name.length == n &&
-            as::char_to_lower(static_cast<unsigned char>(x->name.text[0])) ==
-                as::char_to_lower(static_cast<unsigned char>(s[0])) &&
-            !strncasecmp(x->name.text, s, n)) {
-            *out = x->register_name;
-            return 1;
-        }
-    }
-    return 0;
+    uint32_t i = as::alias_find(a, s, n);
+    if (i == common::no_index)
+        return 0;
+    *out = a->aliases[i].register_name;
+    return 1;
 }
 
 static int parse_regnum(const char *s, size_t n, int max)

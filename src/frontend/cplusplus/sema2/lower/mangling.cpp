@@ -14,6 +14,7 @@
 #include "../model/type-trait.h"
 
 #include "common/fail.h"
+#include "common/keep-extremum.h"
 #include "frontend/cplusplus/print.h"
 
 #include <array>

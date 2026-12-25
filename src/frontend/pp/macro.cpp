@@ -1,5 +1,6 @@
 /* vcc preprocessor: the macro table, #define, content-canonical macros */
 #include "common/attributes.h"
+#include "common/hash-table.h"
 #include "pp-internal.h"
 
 /* ---- content-canonical macros (definitions in the main file and <built-in>) ---- */
@@ -60,76 +61,67 @@ static bool macro_is_same(const pp::Macro *a, const pp::Macro *b)
 static const pp::Macro *macro_canonical_get(const pp::Macro *m)
 {
     uint32_t h = pp::macro_hash(m);
-    pp::Macro *c = nullptr;
 
-    for (uint32_t i = h >> (32 - PP_MACRO_CANONICAL_TABLE_BITS), k = 0; k < 64;
-         i = (i + 1) & ((1u << PP_MACRO_CANONICAL_TABLE_BITS) - 1), k++) {
-        const pp::Macro *e = std::atomic_load_explicit(
-            &pp::macro_canonical_table[i], std::memory_order_acquire);
-
-        if (!e) {
-            if (!c) {
-                /* a copy in shared memory: body tokens rebased on a copy of their text */
-                uint32_t lo;
-                if (m->body_count) {
-                    lo = m->body[0].off;
-                } else {
-                    lo = 0;
-                }
-                uint32_t hi;
-                if (m->body_count) {
-                    hi = m->body[m->body_count - 1].off +
-                         m->body[m->body_count - 1].len;
-                } else {
-                    hi = 0;
-                }
-                char *t =
-                    static_cast<char *>(pp::shared_allocate(hi - lo + 64));
-                auto *v = static_cast<lex::Token *>(
-                    m->body_count
-                        ? pp::shared_allocate(m->body_count *
-                                              sizeof(lex::Token))
-                        : VUNCONST(lex::Token *, pp::macro_empty_body));
-
-                memcpy(t, m->source + lo, hi - lo);
-                memset(t + (hi - lo), 0, 64);
-                for (uint32_t j = 0; j < m->body_count; j++) {
-                    v[j] = m->body[j];
-                    v[j].off -= lo;
-                }
-                c = static_cast<pp::Macro *>(pp::shared_allocate(sizeof(*c)));
-                *c = *m;
-                c->body = v;
-                c->source = t;
-                c->hash = h;
-                if (m->parameter_list_count) {
-                    /* -dM spells the parameters from these tokens: they live in the TU's buffer, which the
-                       next job reuses */
-                    auto *q = static_cast<lex::Token *>(pp::shared_allocate(
-                        m->parameter_list_count * sizeof(lex::Token)));
-
-                    memcpy(q, m->parameter_list,
-                           m->parameter_list_count * sizeof(lex::Token));
-                    c->parameter_list = q;
-                }
-                if (m->parameter_indices) {
-                    auto *x = static_cast<uint32_t *>(pp::shared_allocate(
-                        sizeof(uint32_t) * (m->body_count + 1)));
-
-                    memcpy(x, m->parameter_indices,
-                           sizeof(uint32_t) * m->body_count);
-                    c->parameter_indices = x;
-                }
+    /* (null: the table is crowded here, the per-TU one is kept) */
+    return common::atomic_table_get(
+        pp::macro_canonical_table, PP_MACRO_CANONICAL_TABLE_BITS,
+        uint64_t{h} << 32, 64,
+        [&](const pp::Macro *e) {
+            return e->hash == h && pp::macro_is_same(e, m);
+        },
+        [&] {
+            /* a copy in shared memory: body tokens rebased on a copy of their text */
+            uint32_t lo;
+            if (m->body_count) {
+                lo = m->body[0].off;
+            } else {
+                lo = 0;
             }
-            if (std::atomic_compare_exchange_strong_explicit(
-                    &pp::macro_canonical_table[i], &e, c,
-                    std::memory_order_acq_rel, std::memory_order_acquire))
-                return c;
-        }
-        if (e->hash == h && pp::macro_is_same(e, m))
-            return e;
-    }
-    return nullptr; /* table crowded here: keep the per-TU one */
+            uint32_t hi;
+            if (m->body_count) {
+                hi = m->body[m->body_count - 1].off +
+                     m->body[m->body_count - 1].len;
+            } else {
+                hi = 0;
+            }
+            char *t = static_cast<char *>(pp::shared_allocate(hi - lo + 64));
+            auto *v = static_cast<lex::Token *>(
+                m->body_count
+                    ? pp::shared_allocate(m->body_count * sizeof(lex::Token))
+                    : VUNCONST(lex::Token *, pp::macro_empty_body));
+
+            memcpy(t, m->source + lo, hi - lo);
+            memset(t + (hi - lo), 0, 64);
+            for (uint32_t j = 0; j < m->body_count; j++) {
+                v[j] = m->body[j];
+                v[j].off -= lo;
+            }
+            auto *c = static_cast<pp::Macro *>(
+                pp::shared_allocate(sizeof(pp::Macro)));
+            *c = *m;
+            c->body = v;
+            c->source = t;
+            c->hash = h;
+            if (m->parameter_list_count) {
+                /* -dM spells the parameters from these tokens: they live in the TU's buffer, which the
+               next job reuses */
+                auto *q = static_cast<lex::Token *>(pp::shared_allocate(
+                    m->parameter_list_count * sizeof(lex::Token)));
+
+                memcpy(q, m->parameter_list,
+                       m->parameter_list_count * sizeof(lex::Token));
+                c->parameter_list = q;
+            }
+            if (m->parameter_indices) {
+                auto *x = static_cast<uint32_t *>(pp::shared_allocate(
+                    sizeof(uint32_t) * (m->body_count + 1)));
+
+                memcpy(x, m->parameter_indices,
+                       sizeof(uint32_t) * m->body_count);
+                c->parameter_indices = x;
+            }
+            return c;
+        });
 }
 
 /* -Wvariadic-macros (-pedantic): "#define M(args...)"; out of line, pp_macro_define() is hot */

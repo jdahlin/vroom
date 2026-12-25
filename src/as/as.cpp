@@ -830,13 +830,14 @@ static VNOINLINE int directive_dispatch(as::Context *a, as::Text w,
             return as::directive_leb128(a, p, e, 0);
         if (AS_DIRECTIVE_IS("unreq")) {
             as::Text nm = as::text_first_word(p, e);
-            for (uint32_t i = a->alias_count; i-- > 0;)
-                if (a->aliases[i].name.length == nm.length &&
-                    !strncasecmp(a->aliases[i].name.text, nm.text, nm.length)) {
-                    a->aliases[i] = a->aliases[--a->alias_count];
-                    as::alias_rehash(a);
-                    return 0;
-                }
+            uint32_t i = as::alias_find(a, nm.text, nm.length);
+            if (i == common::no_index)
+                return 0;
+            uint32_t hash = common::hash_spelling_caseless(nm.text, nm.length);
+            if (a->aliases[i].older)
+                a->alias_index.replace(hash, i, a->aliases[i].older - 1);
+            else
+                a->alias_index.erase(hash, i);
             return 0;
         }
         break;
@@ -1055,14 +1056,20 @@ static int statement_assemble(as::Context *a, const char *p, const char *e)
             as::text_duplicate(a, w.text, w.length);
         a->aliases[a->alias_count].register_name =
             as::text_duplicate(a, reg.text, reg.length);
-        uint32_t h = as::alias_hash(w.text, w.length);
-        a->aliases[a->alias_count].older = a->alias_buckets[h];
-        a->alias_buckets[h] = a->alias_count + 1;
+        uint32_t hash = common::hash_spelling_caseless(w.text, w.length),
+                 hidden = as::alias_find(a, w.text, w.length);
+        if (hidden == common::no_index) {
+            a->aliases[a->alias_count].older = 0;
+            a->alias_index.insert(hash, a->alias_count);
+        } else {
+            a->aliases[a->alias_count].older = hidden + 1;
+            a->alias_index.replace(hash, hidden, a->alias_count);
+        }
         a->alias_count++;
         return 0;
     }
     as::Macro *m;
-    if (a->macro_count) {
+    if (!a->macros.empty()) {
         m = as::macro_find(a, w.text, w.length);
     } else {
         m = nullptr;
@@ -1150,7 +1157,6 @@ void as_begin(as::Context *a, obj::ElfObj *o, const char *name)
     a->alias_count = 0;
     a->alias_capacity = 0;
     a->aliases = nullptr;
-    memset(a->alias_buckets, 0, sizeof a->alias_buckets);
     a->file_name = name;
     a->ident_count = 0;
     a->end_seen = 0;
@@ -1199,15 +1205,12 @@ void as_begin(as::Context *a, obj::ElfObj *o, const char *name)
         a->gen_label_capacity = a->gen_name_count = a->gen_name_capacity = 0;
     memset(&a->dwarf_row_pending, 0, sizeof a->dwarf_row_pending);
     a->dwarf_row_pending.flags = 1;
-    a->macro_mask = 255;
-    a->macro_count = 0;
-    a->macro_table = static_cast<as::Macro **>(as::region_alloc(
-        &a->definitions, sizeof(as::Macro *) * (a->macro_mask + 1)));
-    memset(a->macro_table, 0, sizeof(as::Macro *) * (a->macro_mask + 1));
     a->literal_pool_count = 0;
     a->literal_pool_capacity = 0;
     a->literal_pools = nullptr;
     as::RegionAllocator definitions = {&a->definitions};
+    a->macros = decltype(a->macros)(definitions);
+    a->alias_index = decltype(a->alias_index)(definitions);
     a->variables = nullptr;
     a->variable_count = a->variable_capacity = 0;
     a->variable_index = decltype(a->variable_index)(definitions);

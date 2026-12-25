@@ -527,7 +527,7 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
             if (input.buf == dso->buf)
                 ld::region_unmap(dso->buf, dso->size);
     ld::global_table_free(ctx);
-    common::string_index_free(&ctx->dyn.xstr_index);
+    ctx->dyn.xstr_index.release();
     if (rc || std::atomic_load(&ctx->diagnostics.error_count)) {
         return 1;
     }

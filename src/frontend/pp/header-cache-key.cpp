@@ -1,6 +1,7 @@
 /* vcc preprocessor: header cache: option signatures, the key table and the #pragma once set */
 #include "port/sync.h"
 #include <array>
+#include "common/hash-table.h"
 #include "pp-internal.h"
 
 constexpr auto PP_HEADER_CACHE_KEY_TABLE_BITS = 16;
@@ -126,46 +127,34 @@ VPRIV pp::HeaderCacheKey *header_cache_key_get(uint32_t sig, const lex::File *f,
                  (static_cast<uint64_t>(sig) << 40 |
                   static_cast<uint64_t>(static_cast<uint32_t>(sdir)) << 16 |
                   static_cast<uint64_t>(sys) << 15 | nfile);
-    pp::HeaderCacheKey *mine = nullptr;
 
     h = (h ^ common::intern_hash(spath, sl)) * 0xff51afd7ed558ccdull;
     h ^= h >> 29;
-    for (uint32_t i = static_cast<uint32_t>(
-                      h >> (64 - PP_HEADER_CACHE_KEY_TABLE_BITS)),
-                  k = 0;
-         k < (1u << PP_HEADER_CACHE_KEY_TABLE_BITS);
-         i = (i + 1) & ((1u << PP_HEADER_CACHE_KEY_TABLE_BITS) - 1), k++) {
-        pp::HeaderCacheKey *e = std::atomic_load_explicit(
-            &pp::header_cache_key_table[i], std::memory_order_acquire);
-
-        if (!e) {
+    return common::atomic_table_get(
+        pp::header_cache_key_table, PP_HEADER_CACHE_KEY_TABLE_BITS, h,
+        1u << PP_HEADER_CACHE_KEY_TABLE_BITS,
+        [&](const pp::HeaderCacheKey *e) {
+            return e->hash == h && e->f == f && e->signature == sig &&
+                   e->search_directory == sdir && e->file_depth == nfile &&
+                   e->is_system == sys && !strcmp(e->spath, spath);
+        },
+        [&]() -> pp::HeaderCacheKey * {
             if (!make)
                 return nullptr;
-            if (!mine) {
-                char *sp = static_cast<char *>(pp::shared_allocate(sl + 1));
+            char *sp = static_cast<char *>(pp::shared_allocate(sl + 1));
 
-                memcpy(sp, spath, sl + 1);
-                mine = static_cast<pp::HeaderCacheKey *>(
-                    pp::shared_allocate(sizeof(*mine)));
-                mine->hash = h;
-                mine->f = f;
-                mine->spath = sp;
-                mine->signature = sig;
-                mine->file_depth = nfile;
-                mine->search_directory = sdir;
-                mine->is_system = sys;
-            }
-            if (std::atomic_compare_exchange_strong_explicit(
-                    &pp::header_cache_key_table[i], &e, mine,
-                    std::memory_order_acq_rel, std::memory_order_acquire))
-                return mine;
-        }
-        if (e->hash == h && e->f == f && e->signature == sig &&
-            e->search_directory == sdir && e->file_depth == nfile &&
-            e->is_system == sys && !strcmp(e->spath, spath))
-            return e;
-    }
-    return nullptr;
+            memcpy(sp, spath, sl + 1);
+            auto *mine = static_cast<pp::HeaderCacheKey *>(
+                pp::shared_allocate(sizeof(pp::HeaderCacheKey)));
+            mine->hash = h;
+            mine->f = f;
+            mine->spath = sp;
+            mine->signature = sig;
+            mine->file_depth = nfile;
+            mine->search_directory = sdir;
+            mine->is_system = sys;
+            return mine;
+        });
 }
 
 VPRIV int once_file_find(const pp::Context *p, const lex::File *f)

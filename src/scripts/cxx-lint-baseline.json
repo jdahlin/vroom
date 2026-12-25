@@ -1321,7 +1321,6 @@
   "src/codegen/codegen-internal.h": 1,
   "src/frontend/cplusplus/sema/expression/constant-evaluation.cpp": 6,
   "src/include/codegen/gen.h": 1,
-  "src/include/common/string-index.h": 1,
   "src/include/frontend/cplusplus/sema.h": 1
  },
  "readability-redundant-casting": {

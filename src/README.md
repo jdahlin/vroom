@@ -47,8 +47,8 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   `vjob_fail`, `vout_of_memory`, `VBUG`); regions (`region.h`), the byte
   buffer `vbuffer` (`buffer.h`) and the emitter's text buffer
   (`text-buffer.h`), growable arrays (`vector.h`), tail-merged string tables
-  (`string-table.h`: ELF, COFF and PE), `string-index.h` and the
-  string hash (`hash.h`), the identifier table (`intern.cpp`), `bytes.h`,
+  (`string-table.h`: ELF, COFF and PE), the hash tables
+  (`hash-table.h`, the only ones) and the hashes (`hash.h`), the identifier table (`intern.cpp`), `bytes.h`,
   `leb128.h`, `format.h`, the operations of constant folding
   (`constant-arithmetic.h`, over `softfloat.h`), the ar archive reader (`archive-reader.cpp`), digests (`digest-xxh3.cpp`, `digest-blake3.cpp`,
   `digest-sha256.cpp`), binary128 and x87 soft float (`softfloat.h`),

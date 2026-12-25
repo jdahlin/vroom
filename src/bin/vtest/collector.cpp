@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <stdint.h>
 #include <string.h>
+#include "common/hash-table.h"
 
 namespace vtest_suite
 {
@@ -32,35 +33,14 @@ bool matches(const Array<Binding> &have, const Array<Binding> &pattern)
 
 /* ids must be unique across the product and the rows of a test: replay addresses a case by its id
    (a hash set: the noop suite has 20000 values) */
-struct IdSet {
-    Array<char *> slots;
-    size_t mask = 0;
-};
-
-void id_set_make(IdSet *set, size_t expected)
-{
-    size_t size = 16;
-    while (size < 2 * expected)
-        size *= 2;
-    for (size_t i = 0; i < size; i++)
-        set->slots.add() = nullptr;
-    set->mask = size - 1;
-}
+using IdSet = common::OwnedTable<common::HashSet<common::StringKey>>;
 
 void id_claim(const char *test, IdSet *set, const char *id)
 {
-    uint64_t h = 1469598103934665603ULL;
-    for (const char *p = id; *p; p++)
-        h = (h ^ static_cast<unsigned char>(*p)) * 1099511628211ULL;
-    for (size_t i = h & set->mask;; i = (i + 1) & set->mask) {
-        char *&slot = set->slots[static_cast<int>(i)];
-        if (!slot) {
-            slot = text_dup(id);
-            return;
-        }
-        if (!strcmp(slot, id))
-            collection_error(test, text_format("two cases are named %s", id));
-    }
+    if (!set->insert(common::string_key(text_dup(id),
+                                        static_cast<uint32_t>(strlen(id))))
+             .second)
+        collection_error(test, text_format("two cases are named %s", id));
 }
 
 } // namespace
@@ -334,7 +314,7 @@ void Collector::expand(Array<Instance> *instances, Array<char *> *dropped)
         for (const Test::Axis &a : t->axes_)
             product *= static_cast<size_t>(a.values.n);
         size_t id_count = product + static_cast<size_t>(t->rows_.n);
-        id_set_make(&seen_ids, id_count);
+        seen_ids.reserve(static_cast<uint32_t>(id_count));
         /* a row binds every axis, each to a declared value */
         for (const Test::Row &r : t->rows_) {
             for (const Test::Axis &a : t->axes_) {

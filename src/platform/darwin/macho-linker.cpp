@@ -31,7 +31,7 @@
 #include "common/literal.h"
 #include "ld/ld.h"
 #include "common/digest.h"
-#include "common/string-index.h"
+#include "common/hash-table.h"
 
 #include <errno.h>
 #include "port/sync.h"
@@ -187,7 +187,7 @@ struct MachoContext {
         got_section; /* output sections, or MACHO_NONE */
     MachoGlobalSymbol *globals;
     uint32_t global_count, global_capacity;
-    common::StringIndex global_index; /* name -> id */
+    common::HashMap<common::StringKey, uint32_t> global_ids; /* by name */
     MachoFixup *fixups;
     uint32_t fixup_count, fixup_capacity;
     uint32_t *imports; /* global ids */
@@ -305,23 +305,18 @@ static uint32_t macho_output_section_get(MachoContext *ctx, const char *seg,
 
 /* globals */
 
-/* a global's name, for the name table */
-static const char *macho_global_name(const void *globals, uint32_t id,
-                                     uint32_t *length)
+static common::StringKey macho_name_key(const char *name)
 {
-    const char *s = (static_cast<const MachoGlobalSymbol *>(globals))[id].name;
-    *length = static_cast<uint32_t>(strlen(s));
-    return s;
+    return common::string_key(name, static_cast<uint32_t>(strlen(name)));
 }
+
 /* the id of the global called name; a new one when add, else MACHO_NONE */
 static uint32_t macho_global_find_or_add(MachoContext *ctx, const char *name,
                                          bool add)
 {
-    uint32_t id = common::string_index_find(
-        &ctx->global_index, ctx->globals, macho_global_name, name,
-        static_cast<uint32_t>(strlen(name)));
-    if (id != VSTRING_INDEX_NONE)
-        return id;
+    common::StringKey key = macho_name_key(name);
+    if (auto known = ctx->global_ids.find(key); known != ctx->global_ids.end())
+        return known->second;
     if (!add)
         return MACHO_NONE;
     MACHO_VECTOR_GROW(ctx->globals, ctx->global_count, ctx->global_capacity);
@@ -330,8 +325,7 @@ static uint32_t macho_global_find_or_add(MachoContext *ctx, const char *name,
     g->name = name;
     g->object = g->symbol = g->import_index = g->got_slot = g->stub_slot =
         g->first_reference_object = MACHO_NONE;
-    common::string_index_add(&ctx->global_index, ctx->globals,
-                             macho_global_name, ctx->global_count);
+    ctx->global_ids.try_emplace(key, ctx->global_count);
     return ctx->global_count++;
 }
 
@@ -347,17 +341,8 @@ static const char *macho_sdk_root_find()
 }
 
 static char *macho_libsystem_text; /* libSystem.B.tbd, NUL-terminated */
-static common::StringIndex
-    macho_export_index; /* exported names, by their offset in the tbd text */
-
-/* an exported name: its offset in the tbd text, where it ends in a NUL */
-static const char *macho_export_name(const void *text, uint32_t offset,
-                                     uint32_t *length)
-{
-    const char *s = static_cast<const char *>(text) + offset;
-    *length = static_cast<uint32_t>(strlen(s));
-    return s;
-}
+/* the exported names, in that text */
+static common::HashSet<common::StringKey> macho_exports;
 static uint32_t macho_sdk_version; /* SDKSettings "Version", xxxx.yy.zz */
 
 static char *macho_file_read(MachoContext *ctx, const char *path, size_t *n)
@@ -502,16 +487,9 @@ static bool macho_libsystem_read(MachoContext *ctx)
             }
             char save = *e;
             *e = 0;
-            if (arm && e > b) {
-                auto at = static_cast<uint32_t>(b - macho_libsystem_text);
-                if (common::string_index_find(
-                        &macho_export_index, macho_libsystem_text,
-                        macho_export_name, b,
-                        static_cast<uint32_t>(e - b)) == VSTRING_INDEX_NONE)
-                    common::string_index_add(&macho_export_index,
-                                             macho_libsystem_text,
-                                             macho_export_name, at);
-            }
+            if (arm && e > b)
+                macho_exports.insert(
+                    common::string_key(b, static_cast<uint32_t>(e - b)));
             if (save == ']') {
                 break;
             }
@@ -542,9 +520,7 @@ static bool macho_libsystem_load(MachoContext *ctx)
 
 static bool macho_libsystem_is_exported(const char *name)
 {
-    return common::string_index_find(
-               &macho_export_index, macho_libsystem_text, macho_export_name,
-               name, static_cast<uint32_t>(strlen(name))) != VSTRING_INDEX_NONE;
+    return macho_exports.contains(macho_name_key(name));
 }
 
 /* ---------------- reading objects ---------------- */
@@ -1084,7 +1060,7 @@ static void macho_context_destroy(MachoContext *ctx)
     free(ctx->objects);
     free(ctx->output_sections);
     free(ctx->globals);
-    common::string_index_free(&ctx->global_index);
+    ctx->global_ids.release();
     free(ctx->fixups);
     free(ctx->imports);
     free(ctx->got_globals);

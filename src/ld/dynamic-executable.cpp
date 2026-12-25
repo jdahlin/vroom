@@ -12,27 +12,16 @@
 namespace ld
 {
 
-static const char *xstr_entry_name(const void *entries, uint32_t index,
-                                   uint32_t *length)
-{
-    const auto *ctx = static_cast<const struct ld::Context *>(entries);
-    const char *s = ctx->dyn.xstr.v + ctx->dyn.xstr_offsets.v[index];
-
-    *length = static_cast<uint32_t>(strlen(s));
-    return s;
-}
-
 /* a string's offset in .dynstr, each string once (as lld dedups) */
 VPRIV uint32_t xstr_add(ld::Context *ctx, const char *str)
 {
     auto n = static_cast<uint32_t>(strlen(str));
-    uint32_t hash = common::hash_string(str, n);
-    uint32_t found = common::string_index_find_hashed(
-        &ctx->dyn.xstr_index, ctx, xstr_entry_name, str, n, hash);
+    auto [o, added] = ctx->dyn.xstr_index.try_emplace(
+        common::hash_string(str, n), ctx->dyn.xstr.n,
+        [&](uint32_t at) { return !strcmp(ctx->dyn.xstr.v + at, str); });
 
-    if (found != VSTRING_INDEX_NONE)
-        return ctx->dyn.xstr_offsets.v[found];
-    uint32_t o = ctx->dyn.xstr.n;
+    if (!added)
+        return o;
 
     /* the name and its NUL appended at once (a push per byte was most of .dynstr's
        39 MB for V8's mksnapshot) */
@@ -50,9 +39,6 @@ VPRIV uint32_t xstr_add(ld::Context *ctx, const char *str)
     }
     memcpy(ctx->dyn.xstr.v + ctx->dyn.xstr.n, str, static_cast<size_t>(n) + 1);
     ctx->dyn.xstr.n += n + 1;
-    VVEC_PUSH(ctx->dyn.xstr_offsets, o, ld::region_alloc);
-    common::string_index_add_hashed(&ctx->dyn.xstr_index, ctx, xstr_entry_name,
-                                    ctx->dyn.xstr_offsets.n - 1, hash);
     return o;
 }
 
@@ -884,11 +870,9 @@ VPRIV void dyn_after_scan(ld::Context *ctx)
         dyn_symbols_sort(ctx, nund, nh);
     ctx->dyn.xsymndx = nund + 1;
     ctx->dyn.xstr.n = 0;
-    ctx->dyn.xstr_offsets.n = 0;
-    common::string_index_free(&ctx->dyn.xstr_index);
+    ctx->dyn.xstr_index.clear();
     /* every .dynsym name, the sonames and versions besides: sized once */
-    common::string_index_reserve(&ctx->dyn.xstr_index, ctx, xstr_entry_name,
-                                 n + ctx->dso.dsos.n + 64);
+    ctx->dyn.xstr_index.reserve(n + ctx->dso.dsos.n + 64);
     VVEC_PUSH(ctx->dyn.xstr, 0, ld::region_alloc);
     ctx->dyn.xname =
         static_cast<uint32_t *>(ld::region_alloc((n + 1) * sizeof(uint32_t)));

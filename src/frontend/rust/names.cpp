@@ -23,45 +23,14 @@ bool Unit::is_primitive(Name name) const
 
 /* ---- a module's names ---- */
 
-/* where the chain with m's entry for the name begins */
-Definitions **Unit::definitions_at(const Module *m, Name name) const
-{
-    constexpr uint64_t multiplier = 0x9e3779b97f4a7c15;
-    constexpr uint32_t high = 32;
-    uint64_t hash = (std::bit_cast<uintptr_t>(m) + name.id) * multiplier;
-    auto at =
-        static_cast<uint32_t>((hash >> high) & (definition_buckets.size() - 1));
-    return const_cast<Definitions **>(&definition_buckets[at]);
-}
-
 Definitions *Unit::definitions(const Module *m, Name name) const
 {
-    if (!name || definition_buckets.empty())
+    if (!name)
         return nullptr;
-    Definitions *d = *definitions_at(m, name);
-    while (d && (d->module != m || d->name != name))
-        d = d->next_of_hash;
-    return d;
-}
-
-void Unit::grow_definitions()
-{
-    constexpr uint32_t least = 1024;
-    OwnedArray<Definitions *> old;
-    for (Definitions *d : definition_buckets)
-        old.append(d);
-    definition_buckets.resize(0);
-    definition_buckets.resize(std::max(old.size() * 2, least));
-    for (Definitions *&d : definition_buckets)
-        d = nullptr;
-    for (Definitions *d : old)
-        while (d) {
-            Definitions *next = d->next_of_hash;
-            Definitions **bucket = definitions_at(d->module, d->name);
-            d->next_of_hash = *bucket;
-            *bucket = d;
-            d = next;
-        }
+    auto at = definitions_by_name.find({.module = m, .name = name});
+    if (at == definitions_by_name.end())
+        return nullptr;
+    return at->second;
 }
 
 Definitions *Unit::define(Module *m, Name name)
@@ -71,13 +40,8 @@ Definitions *Unit::define(Module *m, Name name)
     auto *d = pool.make<Definitions>();
     d->name = name;
     d->module = m;
-    if (name) {
-        if (definition_count++ >= definition_buckets.size())
-            grow_definitions();
-        Definitions **bucket = definitions_at(m, name);
-        d->next_of_hash = *bucket;
-        *bucket = d;
-    }
+    if (name)
+        definitions_by_name.try_emplace({.module = m, .name = name}, d);
     if (m->last)
         m->last->next_in_module = d;
     else

@@ -58,31 +58,16 @@ const char *Pool::text(const char *a, size_t a_length, const char *b,
     return made;
 }
 
-Unit::~Unit()
-{
-    common::string_index_free(&index);
-}
-
-static const char *entry_text(const void *entries, uint32_t i, uint32_t *length)
-{
-    const NameEntry &entry = static_cast<const NameEntry *>(entries)[i];
-    *length = entry.length;
-    return entry.text;
-}
-
 Name Unit::intern(const char *text, uint32_t length)
 {
     if (names.empty())
         names.append({.text = ""}); /* (Name 0: none) */
-    uint32_t found = common::string_index_find(&index, names.data(), entry_text,
-                                               text, length);
-    if (found != VSTRING_INDEX_NONE)
-        return {found};
-    auto made = names.size();
     /* (a name's text is a slice of a source text or a literal: it stays) */
-    names.append({.text = text, .length = length});
-    common::string_index_add(&index, names.data(), entry_text, made);
-    return {made};
+    auto [at, added] =
+        index.try_emplace(common::string_key(text, length), names.size());
+    if (added)
+        names.append({.text = text, .length = length});
+    return {at->second};
 }
 
 Name Unit::intern(const char *text)

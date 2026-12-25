@@ -1,5 +1,6 @@
 /* vcc preprocessor: header cache: the shared store of deduplicated chunks and blobs */
 #include "port/sync.h"
+#include "common/hash-table.h"
 #include "pp-internal.h"
 #include "port/crc32c.h"
 
@@ -70,36 +71,7 @@ header_cache_chunk_get(pp::Context *p, const void *a, uint32_t n, uint32_t esz)
     tab = std::atomic_load_explicit(&pp::header_cache_chunk_table,
                                     std::memory_order_relaxed);
 
-    for (uint32_t i = static_cast<uint32_t>(
-                      h >> (64 - PP_HEADER_CACHE_CHUNK_TABLE_BITS)),
-                  k = 0;
-         k < 64;
-         i = (i + 1) & ((1u << PP_HEADER_CACHE_CHUNK_TABLE_BITS) - 1), k++) {
-        const pp::HeaderCacheChunk *e =
-            std::atomic_load_explicit(&tab[i], std::memory_order_acquire);
-
-        if (!e) {
-            if (!mine) {
-                mine = static_cast<pp::HeaderCacheChunk *>(
-                    pp::header_cache_allocate(p, sizeof(pp::HeaderCacheChunk) +
-                                                     bytes + 16));
-                mine->h = h;
-                mine->n = n;
-                mine->element_size = esz;
-                memcpy((reinterpret_cast<char *>(mine + 1)), a, bytes);
-                memset((reinterpret_cast<char *>(mine + 1)) + bytes, 0, 16);
-            }
-            if (std::atomic_compare_exchange_strong_explicit(
-                    &tab[i], &e, mine, std::memory_order_acq_rel,
-                    std::memory_order_acquire))
-                return *cc = mine;
-        }
-        if (e->h == h && e->n == n && e->element_size == esz &&
-            !memcmp(pp::header_chunk_data(e), a, bytes))
-            return *cc =
-                       e; /* (a chunk of ours that lost a race stays unused) */
-    }
-    if (!mine) {
+    auto copy = [&] {
         mine = static_cast<pp::HeaderCacheChunk *>(pp::header_cache_allocate(
             p, sizeof(pp::HeaderCacheChunk) + bytes + 16));
         mine->h = h;
@@ -107,7 +79,20 @@ header_cache_chunk_get(pp::Context *p, const void *a, uint32_t n, uint32_t esz)
         mine->element_size = esz;
         memcpy((reinterpret_cast<char *>(mine + 1)), a, bytes);
         memset((reinterpret_cast<char *>(mine + 1)) + bytes, 0, 16);
-    }
+        return mine;
+    };
+    const pp::HeaderCacheChunk *shared = common::atomic_table_get(
+        tab, PP_HEADER_CACHE_CHUNK_TABLE_BITS, h, 64,
+        [&](const pp::HeaderCacheChunk *e) {
+            return e->h == h && e->n == n && e->element_size == esz &&
+                   !memcmp(pp::header_chunk_data(e), a, bytes);
+        },
+        copy);
+    /* (a chunk of ours that lost a race stays unused) */
+    if (shared)
+        return *cc = shared;
+    if (!mine)
+        copy();
     return mine; /* table crowded here: not shared */
 }
 

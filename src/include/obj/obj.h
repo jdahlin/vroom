@@ -136,7 +136,8 @@ struct ElfSec {
         linksym; /* ... and the symbol named (one section per symbol, as MC) */
     uint32_t
         unique; /* COFF ".section ..., unique, N": N + 1 (never found by name alone), 0 none */
-    uint32_t hnext; /* the next section of this one's bucket (shead), 0 none */
+    uint32_t
+        older; /* the section made before it with its name and group, 0 none */
 };
 
 struct ElfSym {
@@ -203,8 +204,9 @@ struct ElfObj {
     uint32_t nsec, nfrag, nsym, nfix, nreg;
     common::BasicHashIndex<common::IndexSlot, obj::ArenaAllocator>
         symbols_by_name;
-    /* (name, group) -> sections: shmask + 1 chains through ElfSec::hnext */
-    uint32_t *shead, shmask;
+    /* the newest section of each name and group; ElfSec::older has the rest */
+    common::BasicHashIndex<common::IndexSlot, obj::ArenaAllocator>
+        sections_by_name;
     void *fin; /* elf_finish() results for elf_emit() */
     struct ElfExpr *expr,
         **expr_tail; /* symbols defined as x op y, valued after layout */

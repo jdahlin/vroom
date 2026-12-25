@@ -19,11 +19,10 @@ namespace as
 
 VPRIV as::Macro *macro_find(as::Context *a, const char *s, size_t n)
 {
-    uint32_t h = common::hash_bytes(s, n) & a->macro_mask;
-    for (as::Macro *m = a->macro_table[h]; m; m = m->next)
-        if (m->name.length == n && !memcmp(m->name.text, s, n))
-            return m;
-    return nullptr;
+    auto m = a->macros.find(common::string_key(s, static_cast<uint32_t>(n)));
+    if (m == a->macros.end())
+        return nullptr;
+    return m->second;
 }
 
 /* first word of a statement */
@@ -565,45 +564,22 @@ VPRIV int directive_macro(as::Context *a, const char *p, const char *e)
                   : as::text_duplicate(a, body.text, body.length);
     m->invocation_count = 0;
     m->asm_template = VCC_LITERAL(as::Template, 0, 0);
-    if (a->macro_count * 2 >= a->macro_mask) {
-        uint32_t nm = a->macro_mask * 2 + 1;
-        auto **t = static_cast<as::Macro **>(
-            as::region_alloc(&a->definitions, sizeof(as::Macro *) * (nm + 1)));
-        memset(t, 0, sizeof *t * (nm + 1));
-        for (uint32_t i = 0; i <= a->macro_mask; i++)
-            for (as::Macro *x = a->macro_table[i], *nx; x; x = nx) {
-                nx = x->next;
-                uint32_t h =
-                    common::hash_bytes(x->name.text, x->name.length) & nm;
-                x->next = t[h];
-                t[h] = x;
-            }
-        a->macro_table = t;
-        a->macro_mask = nm;
-    }
-    uint32_t h = common::hash_bytes(name.text, name.length) & a->macro_mask;
-    for (as::Macro *x = a->macro_table[h]; x; x = x->next)
-        if (x->name.length == name.length &&
-            !memcmp(x->name.text, name.text, name.length))
-            return as::error_report(a, "macro '%.*s' is already defined",
-                                    static_cast<int>(name.length), name.text);
-    m->next = a->macro_table[h];
-    a->macro_table[h] = m;
-    a->macro_count++;
+    if (!a->macros
+             .try_emplace(common::string_key(
+                              name.text, static_cast<uint32_t>(name.length)),
+                          m)
+             .second)
+        return as::error_report(a, "macro '%.*s' is already defined",
+                                static_cast<int>(name.length), name.text);
     return 0;
 }
 
 VPRIV int directive_purgem(as::Context *a, const char *p, const char *e)
 {
     as::Text n = as::text_first_word(p, e);
-    uint32_t h = common::hash_bytes(n.text, n.length) & a->macro_mask;
-    for (as::Macro **pm = &a->macro_table[h]; *pm; pm = &(*pm)->next)
-        if ((*pm)->name.length == n.length &&
-            !memcmp((*pm)->name.text, n.text, n.length)) {
-            *pm = (*pm)->next;
-            a->macro_count--;
-            return 0;
-        }
+    if (a->macros.erase(
+            common::string_key(n.text, static_cast<uint32_t>(n.length))))
+        return 0;
     return as::error_report(a, "macro '%.*s' is not defined",
                             static_cast<int>(n.length), n.text);
 }

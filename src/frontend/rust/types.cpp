@@ -52,11 +52,6 @@ static constexpr auto integer_names = std::to_array<IntegerName>({
 TypeTable::TypeTable(Unit &crate_unit, Program &crate_program)
     : unit(crate_unit), program(crate_program)
 {
-    OwnedArray<Type *> none;
-    none.resize(bucket_count);
-    for (Type *&bucket : none)
-        bucket = nullptr;
-    buckets = unit.pool.list(none);
     boolean = make({.kind = Type::Kind::Bool});
     character = make({.kind = Type::Kind::Character});
     str = make({.kind = Type::Kind::Str});
@@ -85,8 +80,9 @@ static uint64_t address_of(const void *p)
     return std::bit_cast<uintptr_t>(p); /* hashed alone */
 }
 
-static uint64_t hash_of(const Type &t)
+uint64_t TypeTable::Interned::hashed() const
 {
+    const Type &t = *type;
     uint64_t hash =
         mixed(static_cast<uint64_t>(t.kind),
               t.bits + (uint64_t{t.is_signed} << 8) +
@@ -105,8 +101,9 @@ static uint64_t hash_of(const Type &t)
     return hash;
 }
 
-static bool is_same(const Type &a, const Type &b)
+bool TypeTable::Interned::operator==(const Interned &other) const
 {
+    const Type &a = *type, &b = *other.type;
     if (a.kind != b.kind || a.bits != b.bits || a.is_signed != b.is_signed ||
         a.is_size != b.is_size || a.is_mutable != b.is_mutable ||
         a.convention != b.convention || a.length != b.length ||
@@ -139,13 +136,9 @@ Type *TypeTable::make(const Type &given)
         has_parameter = has_parameter || argument->has_parameter;
         parts += argument->parts;
     }
-    Type **bucket = nullptr;
-    if (!has_unknown) {
-        bucket = &buckets[static_cast<uint32_t>(hash_of(from) % bucket_count)];
-        for (Type *t = *bucket; t; t = t->next_of_hash)
-            if (is_same(*t, from))
-                return t;
-    }
+    if (!has_unknown)
+        if (auto known = interned.find({&from}); known != interned.end())
+            return known->first.type;
     Type *made = unit.pool.make<Type>();
     *made = from;
     /* (the caller's list may be its own, short-lived one) */
@@ -153,7 +146,6 @@ Type *TypeTable::make(const Type &given)
         unit.pool.list(from.arguments.items, from.arguments.count);
     made->has_unknown = has_unknown;
     made->has_parameter = has_parameter;
-    made->next_of_hash = nullptr;
     made->layout = nullptr;
     made->symbol = 0;
     made->asked_by = nullptr;
@@ -161,10 +153,8 @@ Type *TypeTable::make(const Type &given)
     made->bounds_in = nullptr;
     made->parts =
         static_cast<uint32_t>(std::min<uint64_t>(parts, Type::most_parts));
-    if (bucket) {
-        made->next_of_hash = *bucket;
-        *bucket = made;
-    }
+    if (!has_unknown)
+        interned.insert({made});
     return made;
 }
 

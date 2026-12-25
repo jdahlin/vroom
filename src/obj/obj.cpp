@@ -91,10 +91,8 @@ void elf_reset(obj::ElfObj *o)
     o->symbols_by_name =
         decltype(o->symbols_by_name)(obj::ArenaAllocator{&o->arena});
     o->symbols_by_name.reserve(512);
-    o->shmask = 63;
-    o->shead =
-        static_cast<uint32_t *>(obj::rpush(&o->arena, (o->shmask + 1) * 4, 64));
-    memset(o->shead, 0, (o->shmask + 1) * 4);
+    o->sections_by_name =
+        decltype(o->sections_by_name)(obj::ArenaAllocator{&o->arena});
     o->has_err = 0;
     o->err[0] = 0;
     o->addrsig = nullptr;
@@ -344,34 +342,37 @@ static uint32_t newfrag(obj::ElfObj *o, uint32_t id, uint32_t sec, int32_t sub)
     return id;
 }
 
-static uint32_t &section_chain(const obj::ElfObj *o, const char *name,
-                               uint32_t len, uint32_t group)
+static uint32_t section_hash(const char *name, uint32_t len, uint32_t group)
 {
-    return o->shead[(common::hash_string(name, len) ^ group * 0x9e3779b1U) &
-                    o->shmask];
+    return common::hash_string(name, len) ^ group * 0x9e3779b1U;
 }
 
-static void section_enter(obj::ElfObj *o, uint32_t i)
+/* the newest section of this name and group, 0 none */
+static uint32_t section_newest(obj::ElfObj *o, const char *name, uint32_t len,
+                               uint32_t group)
 {
-    obj::ElfSec *s = obj::elf_sec(o, i);
-    uint32_t &head = section_chain(o, s->name, s->len, s->group);
-    s->hnext = head;
-    head = i;
+    uint32_t i = o->sections_by_name.find(
+        section_hash(name, len, group), [&](uint32_t held) {
+            const obj::ElfSec *s = obj::elf_sec(o, held);
+            return s->len == len && s->group == group &&
+                   !memcmp(s->name, name, len);
+        });
+    if (i == common::no_index)
+        return 0;
+    return i;
 }
 
-/* the new section i in its chain, the table doubled when it has one a chain */
+/* the new section i, found from now on */
 static void section_index_add(obj::ElfObj *o, uint32_t i)
 {
-    if (i <= o->shmask) {
-        section_enter(o, i);
-        return;
-    }
-    o->shmask = o->shmask * 2 + 1;
-    o->shead =
-        static_cast<uint32_t *>(obj::rpush(&o->arena, (o->shmask + 1) * 4, 64));
-    memset(o->shead, 0, (o->shmask + 1) * 4);
-    for (uint32_t k = 1; k <= i; k++)
-        section_enter(o, k);
+    obj::ElfSec *s = obj::elf_sec(o, i);
+    uint32_t hash = section_hash(s->name, s->len, s->group);
+
+    s->older = section_newest(o, s->name, s->len, s->group);
+    if (s->older)
+        o->sections_by_name.replace(hash, s->older, i);
+    else
+        o->sections_by_name.insert(hash, i);
 }
 
 /* the first section made with this name and group that wanted() takes, 0
@@ -381,13 +382,10 @@ static uint32_t section_first(obj::ElfObj *o, const char *name, uint32_t len,
                               uint32_t group, Wanted wanted)
 {
     uint32_t found = 0;
-    for (uint32_t i = section_chain(o, name, len, group); i;
-         i = obj::elf_sec(o, i)->hnext) {
-        const obj::ElfSec *s = obj::elf_sec(o, i);
-        if (s->len == len && s->group == group && wanted(*s) &&
-            !memcmp(s->name, name, len))
+    for (uint32_t i = section_newest(o, name, len, group); i;
+         i = obj::elf_sec(o, i)->older)
+        if (wanted(*obj::elf_sec(o, i)))
             found = i;
-    }
     return found;
 }
 

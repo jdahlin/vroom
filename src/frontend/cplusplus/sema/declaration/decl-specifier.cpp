@@ -20,6 +20,7 @@
  *         decl-specifier decl-specifier-seq
  */
 #include <array>
+#include "common/keep-extremum.h"
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 

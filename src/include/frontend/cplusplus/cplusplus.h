@@ -21,7 +21,6 @@
 #define VCC_FRONTEND_CPLUSPLUS_H
 
 #include "common/int128.h"
-#include "common/string-index.h"
 #include <stddef.h>
 #include <stdint.h>
 #include <array>
@@ -1394,28 +1393,6 @@ enum class DirectiveKind : uint8_t {
     Endif,
     Ident, /* GNU, as #sccs */
     Embed, /* C23, an extension in C++ */
-};
-
-/* what stat_file answered for a path, found or not: the same header is asked
-   about again for every include of it (85% of the probes of a large
-   translation unit repeat one), and on a network or virtio share each is a
-   round trip.  One translation unit's, as clang's file manager keeps. */
-struct StatMemoEntry {
-    uint32_t offset, length; /* the path in StatMemo::text */
-    int result;
-    port::FileStat stat;
-};
-struct StatMemo {
-    OwnedArray<StatMemoEntry> entries;
-    OwnedBuffer text;
-    common::StringIndex index{};
-    StatMemo() = default;
-    StatMemo(const StatMemo &) = delete;
-    StatMemo &operator=(const StatMemo &) = delete;
-    ~StatMemo()
-    {
-        common::string_index_free(&index);
-    }
 };
 
 /* What the C++ front end keeps beside the C preprocessor (frontend/pp/, which

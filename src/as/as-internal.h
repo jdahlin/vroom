@@ -70,7 +70,6 @@ struct Macro {
     uint32_t invocation_count;
     as::Template
         asm_template; /* compiled at the first instantiation (template.pieces == 0 before) */
-    as::Macro *next;
 };
 
 struct Frame {
@@ -106,9 +105,8 @@ struct NumericLabel {
 struct RegisterAlias {
     as::Text name;
     as::Text register_name;
-    uint32_t older;
-}; /* next: older entry in the bucket, index + 1 */
-inline constexpr auto AS_ALIAS_BUCKETS = 64;
+    uint32_t older; /* the alias of this name it hides, index + 1, or 0 */
+};
 
 using Value = obj::ElfVal;
 
@@ -190,16 +188,17 @@ struct Context {
     common::Region expansion_text;   /* expansion text stack */
     common::Region definitions;      /* macro definitions etc. (per run) */
     common::Region statement_buffer; /* current statement */
-    as::Macro **macro_table;
-    uint32_t macro_mask, macro_count;
+    common::HashMap<common::StringKey, as::Macro *,
+                    common::Hash<common::StringKey>, as::RegionAllocator>
+        macros;
     /* by its number */
     common::HashMap<uint32_t, as::NumericLabel, common::Hash<uint32_t>,
                     as::RegionAllocator>
         numeric_labels;
     as::RegisterAlias *aliases;
     uint32_t alias_count, alias_capacity;
-    uint32_t alias_buckets
-        [AS_ALIAS_BUCKETS]; /* .req buckets: newest entry, index + 1 */
+    common::BasicHashIndex<common::IndexSlot, as::RegionAllocator>
+        alias_index; /* the newest .req of each name, in any case */
     /* in the order they were first set, and by symbol */
     as::Variable *variables;
     uint32_t variable_count, variable_capacity;
@@ -400,22 +399,6 @@ static inline int text_equals_ignore_case(const char *p, size_t n,
     return 1;
 }
 
-/* .req names are case-insensitive; buckets chain entries newest first, so
- * the first match is the newest, as a scan from the end of a->aliases */
-static inline uint32_t alias_hash(const char *s, size_t n)
-{
-    if (!n)
-        return 0;
-    uint32_t h = static_cast<uint32_t>(n) * 0x9e3779b1u ^
-                 static_cast<uint32_t>(
-                     as::char_to_lower(static_cast<unsigned char>(s[0]))) *
-                     0x85ebca6bu ^
-                 static_cast<uint32_t>(
-                     as::char_to_lower(static_cast<unsigned char>(s[n - 1]))) *
-                     0xc2b2ae35u;
-    return (h ^ h >> 15) & (AS_ALIAS_BUCKETS - 1);
-}
-
 /* as.c */
 VPRIV as::Text text_duplicate(as::Context *a, const char *s, size_t n);
 VPRIV uint32_t line_current(as::Context *a);
@@ -462,7 +445,8 @@ static inline int names_have_at(const as::Context *a)
     return a->is_coff;
 }
 /* arch/<cpu>/as/parse.c */
-VPRIV void alias_rehash(as::Context *a);
+/* the newest .req of the name (hash: alias_hash's), or common::no_index */
+VPRIV uint32_t alias_find(const as::Context *a, const char *s, size_t n);
 VPRIV int a64_as_pools_flush(as::Context *a);
 VPRIV int a64_as_pools_ltorg(as::Context *a);
 VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,

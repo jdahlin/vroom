@@ -5,6 +5,7 @@
 #include "port/fd.h"
 #include "port/sync.h"
 #include <array>
+#include "common/hash-table.h"
 #include "pp-internal.h"
 #include "port/reserve.h"
 #include "common/fail.h"
@@ -409,39 +410,21 @@ void fatal_jump_set(pp::Context *p, jmp_buf *jb)
 size_t file_names(const pp::Context *p, const char **lex_token_kind_names,
                   size_t max, int nosys)
 {
-    uint32_t cap = 64, stk[1024], *tab;
+    common::OwnedTable<common::HashSet<common::StringKey>> met;
     size_t n = 0;
 
-    while (cap < 2 * p->file_count)
-        cap *= 2;
-    tab =
-        static_cast<uint32_t *>(cap <= 1024 ? stk : malloc(cap * sizeof(*tab)));
-    if (!tab)
-        common::out_of_memory();
-    memset(tab, 0, cap * sizeof(*tab));
     for (uint32_t i = 0; i < p->file_count; i++) {
         const char *s = p->files[i].spelled_path;
-        uint64_t h = 14695981039346656037ull;
-        size_t l = 0;
-        uint32_t k;
 
         /* (no spelled path: diag_source_add's, not a dependency) */
         if (!s || p->files[i].lex_file == &p->builtin_file ||
             (nosys && p->files[i].is_system))
             continue;
-        for (; s[l]; l++)
-            h = (h ^ static_cast<unsigned char>(s[l])) * 1099511628211ull;
-        for (k = static_cast<uint32_t>(h ^ (h >> 32)) & (cap - 1); tab[k];
-             k = (k + 1) & (cap - 1))
-            if (!strcmp(lex_token_kind_names[tab[k] - 1], s))
-                break;
-        if (!tab[k] && n < max) {
+        if (n < max &&
+            met.insert(common::string_key(s, static_cast<uint32_t>(strlen(s))))
+                .second)
             lex_token_kind_names[n++] = s;
-            tab[k] = static_cast<uint32_t>(n);
-        }
     }
-    if (tab != stk)
-        free(tab);
     return n;
 }
 

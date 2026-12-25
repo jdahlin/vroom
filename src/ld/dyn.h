@@ -28,9 +28,8 @@ struct DynamicExecutable {
     VVEC(uint32_t) plts, xdsyms; /* PLT order and .dynsym order */
     VVEC(ld::DynIfunc) ifuncs;   /* PLT entries after plts' (ifunc.cpp) */
     uint32_t xsymndx, xgh_nb, xgh_mw;
-    VVEC(char) xstr;             /* .dynstr bytes */
-    VVEC(uint32_t) xstr_offsets; /* the strings in it, for xstr_index */
-    common::StringIndex xstr_index;
+    VVEC(char) xstr;              /* .dynstr bytes */
+    common::HashIndex xstr_index; /* the strings' offsets in it, by content */
     uint32_t *xname, *xhash;
     uint16_t *xver;
     VVEC(ld::NeedVer) needvers;

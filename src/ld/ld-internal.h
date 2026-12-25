@@ -679,10 +679,6 @@ namespace ld
 {
 
 } // namespace ld
-#include "common/string-index.h"
-namespace ld
-{
-} // namespace ld
 #include "dyn.h"
 namespace ld
 {

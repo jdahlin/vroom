@@ -29,6 +29,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <host/posix.h>
+#include "common/hash-table.h"
 #include "spec-grammar.h"
 
 namespace vtest_check
@@ -200,75 +201,23 @@ char *base_of(const char *symbol)
 
 /* ---- a string-keyed index ---- */
 
-struct StrMap {
-    Array<char *> keys;
-    Array<int> values;
-    Array<int> table;
-    int mask = 0;
-    static uint32_t hash(const char *s)
-    {
-        uint32_t h = 2166136261u;
-        for (; *s; s++)
-            h = (h ^ static_cast<unsigned char>(*s)) * 16777619u;
-        return h;
-    }
-    void rebuild()
-    {
-        int cap = 1024;
-        while (cap < keys.n * 2 + 2)
-            cap *= 2;
-        table = Array<int>{};
-        for (int i = 0; i < cap; i++)
-            table.add() = -1;
-        mask = cap - 1;
-        for (int i = 0; i < keys.n; i++) {
-            auto h =
-                static_cast<int>(hash(keys[i]) & static_cast<uint32_t>(mask));
-            while (table[h] >= 0)
-                h = (h + 1) & mask;
-            table[h] = i;
-        }
-    }
-    int find(const char *key)
-    {
-        if (!table.n)
-            return -1;
-        auto h = static_cast<int>(hash(key) & static_cast<uint32_t>(mask));
-        while (table[h] >= 0) {
-            if (!strcmp(keys[table[h]], key))
-                return table[h];
-            h = (h + 1) & mask;
-        }
+using StrMap = common::OwnedTable<common::HashMap<common::StringKey, int>>;
+
+common::StringKey text_key(const char *text)
+{
+    return common::string_key(text, static_cast<uint32_t>(strlen(text)));
+}
+void put(StrMap &map, const char *key, int value)
+{
+    map.insert_or_assign(text_key(vtest_suite::text_dup(key)), value);
+}
+int get(const StrMap &map, const char *key) /* the value, or -1 */
+{
+    auto at = map.find(text_key(key));
+    if (at == map.end())
         return -1;
-    }
-    /* put KEY -> VALUE; the index of the entry */
-    int put(const char *key, int value)
-    {
-        int at = find(key);
-        if (at >= 0) {
-            values.v[at] = value;
-            return at;
-        }
-        keys.add() = vtest_suite::text_dup(key);
-        values.add() = value;
-        if (keys.n * 2 + 2 > table.n)
-            rebuild();
-        else {
-            auto h = static_cast<int>(hash(key) & static_cast<uint32_t>(mask));
-            while (table[h] >= 0)
-                h = (h + 1) & mask;
-            table[h] = keys.n - 1;
-        }
-        return keys.n - 1;
-    }
-    int get(const char *key) /* the value, or -1 */
-    {
-        int at = find(key);
-        if (at < 0)
-            return -1;
-        return values[at];
-    }
-};
+    return at->second;
+}
 
 /* ---- the grammar ---- */
 
@@ -283,7 +232,7 @@ struct Grammar {
 
     int gi(const char *nt)
     {
-        return g_index.get(nt);
+        return get(g_index, nt);
     }
     bool in_g(const char *nt)
     {
@@ -353,12 +302,12 @@ KSet member_kinds(const char *nt, Array<char *> &stack)
     KSet out;
     if (in_stack(stack, nt))
         return out;
-    int k = grammar.kind_of.get(nt);
+    int k = get(grammar.kind_of, nt);
     if (k >= 0)
         out.add(k);
     for (const TextPair &p : extra_members) {
         if (!strcmp(p.first, nt)) {
-            int e = grammar.kind_by_name.get(p.second);
+            int e = get(grammar.kind_by_name, p.second);
             if (e >= 0)
                 out.add(e);
         }
@@ -388,7 +337,7 @@ KSet kinds_of(const char *nt)
 
 bool transparent(const char *nt)
 {
-    return grammar.kind_of.get(nt) < 0 && kinds_of(nt).empty();
+    return get(grammar.kind_of, nt) < 0 && kinds_of(nt).empty();
 }
 
 /* the nonterminals of the alternatives that make nodes, as the tree has them */
@@ -404,7 +353,7 @@ void symbols_of(const Array<char *> &alternatives, Array<char *> &stack,
             char *b = base_of(words[k]);
             if (!grammar.in_g(b))
                 continue;
-            bool keep = grammar.kind_of.get(b) >= 0 || in_stack(stack, b);
+            bool keep = get(grammar.kind_of, b) >= 0 || in_stack(stack, b);
             if (!keep) {
                 KSet ks = kinds_of(b);
                 keep = !ks.empty() && !transparent(b);
@@ -816,7 +765,7 @@ const char *list_element_of_type(const char *t)
 
 const char *type_of_nt(const char *nt)
 {
-    int i = nt_type_index.get(nt);
+    int i = get(nt_type_index, nt);
     if (i < 0)
         return nullptr;
     return nt_type[i].value;
@@ -848,7 +797,7 @@ int run_syntax_views(Context &c)
         Nonterminal &n = grammar.g.add();
         n.name = p.name;
         n.alternatives = p.alternatives;
-        grammar.g_index.put(p.name, grammar.g.n - 1);
+        put(grammar.g_index, p.name, grammar.g.n - 1);
     }
     char *ext_text =
         read_text(c, "src/frontend/cplusplus/parser/ext/grammar.inc");
@@ -863,7 +812,7 @@ int run_syntax_views(Context &c)
         if (idx < 0) {
             Nonterminal &n = grammar.g.add();
             n.name = rows[i].nonterminal;
-            grammar.g_index.put(n.name, grammar.g.n - 1);
+            put(grammar.g_index, n.name, grammar.g.n - 1);
             idx = grammar.g.n - 1;
         }
         add_unique(&grammar.g.v[idx].alternatives,
@@ -897,8 +846,8 @@ int run_syntax_views(Context &c)
                 if (*p == '-')
                     *p = '_';
             k.name = name;
-            grammar.kind_of.put(nt, grammar.kinds.n - 1);
-            grammar.kind_by_name.put(name, grammar.kinds.n - 1);
+            put(grammar.kind_of, nt, grammar.kinds.n - 1);
+            put(grammar.kind_by_name, name, grammar.kinds.n - 1);
         }
     }
     int nkinds = grammar.kinds.n;
@@ -1006,7 +955,7 @@ int run_syntax_views(Context &c)
             return 1;
         }
         for (const TextPair &p : own_names) {
-            int k = grammar.kind_by_name.get(p.first);
+            int k = get(grammar.kind_by_name, p.first);
             if (k < 0 || kinds_of(grammar.kinds[k].nt).count() < 2) {
                 c.print("gen-syntax-views: OWN names %s, which is no sum",
                         p.first);
@@ -1032,14 +981,14 @@ int run_syntax_views(Context &c)
                 Binding &b = nt_type.add();
                 b.key = nt;
                 b.value = kind_type[only];
-                nt_type_index.put(nt, nt_type.n - 1);
+                put(nt_type_index, nt, nt_type.n - 1);
                 continue;
             }
             char *t = camel(snake(nt));
             Binding &b = nt_type.add();
             b.key = nt;
             b.value = t;
-            nt_type_index.put(nt, nt_type.n - 1);
+            put(nt_type_index, nt, nt_type.n - 1);
             int slot = -1;
             for (int s = 0; s < sums.n; s++)
                 if (!strcmp(sums[s].type, t))
@@ -1052,7 +1001,7 @@ int run_syntax_views(Context &c)
             sums.v[slot].kinds = kinds_sorted_by_name(ks);
             char *e = list_element(nt);
             if (e && grammar.in_g(e) && !kinds_of(e).empty() &&
-                grammar.kind_of.get(nt) >= 0 &&
+                get(grammar.kind_of, nt) >= 0 &&
                 !name_in(nt, not_lists.data(), not_lists.size())) {
                 int l = -1;
                 for (int m = 0; m < lists.n; m++)
@@ -1066,11 +1015,11 @@ int run_syntax_views(Context &c)
             }
         }
         for (int i = 0; i < nkinds; i++) {
-            if (nt_type_index.get(grammar.kinds[i].nt) < 0) {
+            if (get(nt_type_index, grammar.kinds[i].nt) < 0) {
                 Binding &b = nt_type.add();
                 b.key = grammar.kinds[i].nt;
                 b.value = kind_type[i];
-                nt_type_index.put(b.key, nt_type.n - 1);
+                put(nt_type_index, b.key, nt_type.n - 1);
             }
         }
     }
@@ -1202,7 +1151,7 @@ bool alternative_views_of(Context &c, Array<TypeViews> *out)
     std::sort(rows.v, rows.v + rows.n, view_row_less);
     for (int ri = 0; ri < rows.n; ri++) {
         ViewRow &row = rows.v[ri];
-        int k = grammar.kind_of.get(row.nt);
+        int k = get(grammar.kind_of, row.nt);
         if (k < 0 || !grammar.in_g(row.nt)) {
             c.print("gen-syntax-views: ALTERNATIVES names %s, which makes "
                     "no node",
@@ -1961,8 +1910,8 @@ int generate(Context &c)
         const char *nt = grammar.kinds[k].nt;
         KSet allowed;
         if (grammar.in_g(nt)) {
-            int u = grammar.kind_by_name.get("unparsed");
-            int e = grammar.kind_by_name.get("erroneous");
+            int u = get(grammar.kind_by_name, "unparsed");
+            int e = get(grammar.kind_by_name, "erroneous");
             if (u >= 0)
                 allowed.add(u);
             if (e >= 0)
@@ -1992,7 +1941,7 @@ int generate(Context &c)
     {
         KSet list_kinds;
         for (int i = 0; i < nt_type.n; i++) {
-            int k = grammar.kind_of.get(nt_type[i].key);
+            int k = get(grammar.kind_of, nt_type[i].key);
             if (k >= 0 && list_element_of_type(nt_type[i].value))
                 list_kinds.add(k);
         }

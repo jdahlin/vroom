@@ -15,6 +15,7 @@
 
 #include "codegen/gen.h"
 #include "common/int128.h"
+#include "frontend/cplusplus/hash-table.h"
 #include "frontend/cplusplus/owned.h"
 
 namespace rust
@@ -25,6 +26,8 @@ namespace rust
 using Bits = common::UInt128;
 using SignedBits = common::Int128;
 
+using cplusplus::HashMap;
+using cplusplus::HashSet;
 using cplusplus::OwnedArray;
 
 /* an interned identifier; 0: none */
