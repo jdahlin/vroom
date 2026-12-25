@@ -283,6 +283,8 @@ class InitializationRules
        a variable of type `declared`, found not to be a constant
        expression, is not one */
     void explain_not_constant(Expression prvalue, Type declared);
+    /* the error of a constexpr variable without a constant initializer */
+    Failed not_constant(Location at, Variable variable);
     /* whether the initializer `initialize` was given is well-formed, and its
        conversion is not */
     bool refused_conversion() const
@@ -320,6 +322,10 @@ class InitializationRules
     /* [support.initlist]: E of std::initializer_list<E> */
     Optional<Type> initializer_list_element(Type type) const;
     bool is_initializer_list(Template of) const;
+    /* Expression::is_written_object: `made` is of an expression T{...}.
+       Not a std::initializer_list's, whose array is not a temporary that a
+       member written there is bound to ([dcl.init.list]/6) */
+    void written_object(Expression made);
     /* [dcl.init]/7: an object of type `type`, a class's or an array's */
     Analysed<Optional<Expression>> default_initialize(SyntaxElement written,
                                                       Location at, Type type);
@@ -550,7 +556,6 @@ class InitializationRules
     bool conversion_refused = false;
     /* check_omitted_elements: those refused before */
     uint32_t refused_omissions = context.refused_omissions();
-    Failed not_constant(Location at, Variable variable);
     Failed not_constinit(Location at, Location specifier);
     /* `value` gives the flexible array member of type `member` elements */
     static bool fills_flexible(Type member, Expression value);

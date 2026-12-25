@@ -92,6 +92,17 @@ Template:
 - **Class**: an ABI rule of clang's that the psABI does not state.
 - **Structure**: two classifiers for one ABI, C's and C++'s.
 
+### 2026-12-25 The temporaries of `T({x})` live too long
+- **Symptom**: `H h({'a'});` and `H h = H({'a'});` of an aggregate with a reference member destroyed the temporary at the end of `h`'s scope,
+  not of the declaration; every level and target.
+- **Reduced**: `cxx/run/sema2-parenthesized-list-temporaries.cpp`; found by the review of PR 1685 (as a constant that clang refuses).
+- **Root cause**: the copy that the constructor's parameter stands for was left out, and `T({x})` was made as if it were `T{x}`; the lifetime
+  rules of the parameter ([class.temporary]/6.9) went with it.
+- **Why nothing caught it**: no test had a temporary with a destructor in such a list; GCC does the same.
+- **Fix and test**: the aggregate is marked as one of parentheses, which extends nothing.  The test's output differs without it.
+- **Class**: a step that is elided takes with it a rule that is not.
+- **Structure**: none known.
+
 ### 2026-12-25 C++: a virtual table without what its implicit virtual destructor destroys
 - **Symptom**: a link error, `undefined symbol` of the destructor of a class template's member (a `std::map` in the Vulkan
   validation layers), every level and target.

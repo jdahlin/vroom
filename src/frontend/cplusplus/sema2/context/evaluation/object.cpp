@@ -842,6 +842,10 @@ Evaluated Evaluator::temporary(Expression materialize, bool extend)
     uint32_t place = *memory.find(made.address().number());
     memory[place].temporary = true;
     memory[place].extended = extend;
+    memory[place].in_written_object = extended_in == ExtendedIn::WrittenObject;
+    Restore<ExtendedIn> within(extended_in);
+    if (extend)
+        extended_in = ExtendedIn::Temporary;
     if (!initialize(made.address(), init.type(), init, extend))
         return {};
     destroyed_later(made.address(), init.type());
@@ -903,11 +907,13 @@ Evaluated Evaluator::locate(Expression glvalue, bool extend)
         if (frame.object.is_null())
             if (auto entity = captured_by_reference(glvalue))
                 return locate(*entity, extend);
-        Evaluated object = locate(glvalue.object(), extend);
+        DataMember member = glvalue.accessed_member();
+        /* ([class.temporary]/6.4: of non-reference type) */
+        Evaluated object =
+            locate(glvalue.object(), extend && !member.type().as_reference());
         if (!object)
             return object;
         ConstantAddress at = object.address();
-        DataMember member = glvalue.accessed_member();
         /* [impl.clang] offsetof's idiom: a member of a number */
         if (numbers() && number_of(at) && !member.bit_width() &&
             !member.type().as_reference())
@@ -1670,6 +1676,13 @@ Evaluated Evaluator::constant_address(uint64_t bits, Expression at,
         if (!place)
             return violated(Violation::OutsideLifetime, at);
         if (!memory[*place].extended || per_thread)
+            return stated(at, temporary);
+        /* [impl.clang] (not [class.temporary]/6, CWG1697): nor is one that a
+           reference in the T{...} a variable is initialized by is bound to;
+           a variable that need not be constant is given it all the same, as
+           code gives the temporary the variable's lifetime */
+        if (memory[*place].in_written_object && own &&
+            (own->is_constexpr() || own->is_constinit()))
             return stated(at, temporary);
         Type type = context.bound_type(memory[*place].block.type);
         /* [impl.clang] ([expr.const]/2 has no such rule before CWG2828): a
