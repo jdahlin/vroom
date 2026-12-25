@@ -1,0 +1,16 @@
+sema2-attribute-priority.cpp:5:30: error: 'init_priority' attribute requires integer constant between 0 and 65535 inclusive [ext:gnu_attributes]
+    5 | __attribute__((init_priority(-1))) s a;
+      |                              ^
+sema2-attribute-priority.cpp:6:30: error: 'init_priority' attribute requires an integer constant [ext:gnu_attributes]
+    6 | __attribute__((init_priority(x))) s b;
+      |                              ^
+sema2-attribute-priority.cpp:7:30: error: 'init_priority' attribute requires integer constant between 0 and 65535 inclusive [ext:gnu_attributes]
+    7 | __attribute__((init_priority(70000))) s c;
+      |                              ^
+sema2-attribute-priority.cpp:8:28: error: 'constructor' attribute requires an integer constant [ext:gnu_attributes]
+    8 | __attribute__((constructor(x))) void d();
+      |                            ^
+sema2-attribute-priority.cpp:9:28: error: integer constant expression evaluates to value 4294967296 that cannot be represented in a 32-bit unsigned integer type [ext:gnu_attributes]
+    9 | __attribute__((constructor(4294967296))) void e();
+      |                            ^
+5 errors generated.

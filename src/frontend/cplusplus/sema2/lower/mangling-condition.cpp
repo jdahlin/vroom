@@ -68,6 +68,7 @@ bool Mangler::is_condition_primary(Expression e)
     e = as_written(e);
     switch (e.kind()) {
     case ExpressionKind::Literal:
+        return e.literal_category() != LiteralCategory::Initialized;
     case ExpressionKind::Enumerator:
     case ExpressionKind::SizeOf:
         return true;
@@ -100,6 +101,14 @@ void Mangler::condition(Expression converted)
             writer.write(itanium::Terminal::EEnd);
             return;
         }
+        /* T(): "::= cv <type> _ <expression>* E" */
+        if (e.literal_category() == LiteralCategory::Initialized) {
+            writer.write(itanium::Terminal::CvCast);
+            type(e.type());
+            writer.write(itanium::Terminal::Underscore);
+            writer.write(itanium::Terminal::EEnd);
+            return;
+        }
         if (!encodable(context, e))
             break;
         expr_primary(e.type(), e.value());
@@ -109,6 +118,17 @@ void Mangler::condition(Expression converted)
         return;
     /* [abi:expressions]: a cast, cv of the notations without a name */
     case ExpressionKind::Conversion: {
+        if (e.written_cast() == WrittenCast::Braced) {
+            writer.write(itanium::Terminal::TlBracedCast);
+            type(e.type());
+            /* (T{}: no <braced-expression>) */
+            Expression clause = as_written(e.operand());
+            if (clause.kind() != ExpressionKind::Literal ||
+                clause.literal_category() != LiteralCategory::Initialized)
+                condition(clause);
+            writer.write(itanium::Terminal::EEnd);
+            return;
+        }
         itanium::Terminal cast = itanium::Terminal::CvCast;
         if (e.written_cast() == WrittenCast::Static)
             cast = itanium::Terminal::ScStaticCast;
@@ -179,8 +199,14 @@ void Mangler::condition(Expression converted)
         condition(e.left());
         condition(e.right());
         return;
-    /* (of a sum it may be a subscript, written otherwise) */
     case ExpressionKind::Indirection:
+        if (e.is_subscript()) {
+            Expression sum = as_written(e.operand());
+            writer.write(itanium::OperatorName::IxSubscript);
+            condition(sum.left());
+            condition(sum.right());
+            return;
+        }
         if (as_written(e.operand()).kind() == ExpressionKind::Binary)
             break;
         writer.write(itanium::OperatorName::DeDereference);

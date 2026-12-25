@@ -306,6 +306,18 @@ VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv)
             path_append(ctx->options.dynamic_lists, v);
             continue;
         }
+        if ((v = LD_ARGUMENT_VALUE("--export-dynamic-symbol"))) {
+            path_append(ctx->options.dynamic_symbols, v);
+            continue;
+        }
+        if ((v = LD_ARGUMENT_VALUE("--export-dynamic-symbol-list"))) {
+            path_append(ctx->options.dynamic_lists, v);
+            continue;
+        }
+        if ((v = LD_ARGUMENT_VALUE("--sysroot"))) {
+            ctx->options.sysroot = v;
+            continue;
+        }
         if ((v = LD_ARGUMENT_VALUE("--version-script"))) {
             path_append(ctx->options.version_scripts, v);
             continue;

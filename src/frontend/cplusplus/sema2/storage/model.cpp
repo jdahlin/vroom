@@ -219,9 +219,20 @@ Optional<uint32_t> Expression::written_clauses() const
     const Storage::ExpressionRecord &record = home->expressions[slot];
     if ((record.kind != ExpressionKind::Construct &&
          record.kind != ExpressionKind::Aggregate) ||
-        record.payload.call.clauses == 0)
+        record.payload.call.written != WrittenCast::Braced)
         return none_value;
-    return record.payload.call.clauses - 1u;
+    return record.payload.call.clauses;
+}
+
+WrittenCast Expression::written_construction() const
+{
+    return home->expressions[slot].of(ExpressionKind::Construct).call.written;
+}
+
+bool Expression::written_of_one() const
+{
+    return home->expressions[slot].of(ExpressionKind::Construct).call.clauses ==
+           1;
 }
 
 Function Expression::called() const
@@ -3444,7 +3455,14 @@ bool Class::is_destroyed_elsewhere() const
 
 bool Class::is_constructed_elsewhere() const
 {
-    return has_constructors() && !default_constructor_is_implicit();
+    if (!has_constructors() || !default_constructor_is_implicit())
+        return has_constructors();
+    /* (one written `= default` makes its subobjects where it is used) */
+    bool written = false;
+    for (Declaration d : members())
+        if (auto f = d.as_function(); f && f->is_constructor())
+            written |= !f->is_defaulted() && !f->is_deleted();
+    return written;
 }
 
 bool Class::has_constexpr_destructor() const

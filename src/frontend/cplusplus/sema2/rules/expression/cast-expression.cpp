@@ -508,11 +508,14 @@ Analysed<Expression> ExpressionRules::class_cast(Location at, Type to, Class c,
     }
     ScratchFrame<Expression> arguments(context.scratch);
     arguments.append(operand);
-    return InitializationRules(context,
-                               {.kind = InitializedEntity::Kind::Temporary,
-                                .place = at,
-                                .cast = cast_spelling(kinds)})
-        .construct({}, at, c, arguments);
+    auto made = InitializationRules(context,
+                                    {.kind = InitializedEntity::Kind::Temporary,
+                                     .place = at,
+                                     .cast = cast_spelling(kinds)})
+                    .construct({}, at, c, arguments);
+    if (made)
+        context.constructed(*made, kinds, arguments.span());
+    return made;
 }
 
 /* [ext:clang_vla]: `made` after the bounds its type-id wrote */
@@ -666,19 +669,28 @@ Analysed<Expression> ExpressionRules::braced_type_conversion(SyntaxElement at,
                               static_cast<uint8_t>(DependentConstruct::Braced),
                               CheckedSpan<const Expression>(&given, 1), *to);
     }
-    bool scalar = to->is_arithmetic() || to->as_enumeration();
-    if (made && scalar && context.in_template() &&
-        made->kind() != ExpressionKind::Dependent) {
-        /* ([dcl.init.list]/3.8: the enumeration's is the value T(v)) */
-        if (to->as_enumeration() && count == 1 &&
-            clauses->operand(0).type().is_arithmetic() &&
-            made->kind() == ExpressionKind::Conversion)
-            return Expression(new (context) ConversionExpression(
-                made->operand(), *to, made->conversion(), WrittenCast::Braced));
-        return Expression(new (context) ConversionExpression(
-            *made, *to, ConversionKind::Identity, WrittenCast::Braced));
-    }
-    return made;
+    if (!made)
+        return made.failure();
+    return braced_as_written(*made, *to, *clauses);
+}
+
+/* T{e} of a scalar T where the expression is part of a symbol: kept around
+   what initializes it */
+Expression ExpressionRules::braced_as_written(Expression made, Type to,
+                                              Expression clauses)
+{
+    bool scalar = to.is_arithmetic() || to.as_enumeration();
+    if (!scalar || !(context.in_template() || context.nesting.condition) ||
+        made.kind() == ExpressionKind::Dependent)
+        return made;
+    /* ([dcl.init.list]/3.8: the enumeration's is the value T(v)) */
+    if (to.as_enumeration() && clauses.operand_count() == 1 &&
+        clauses.operand(0).type().is_arithmetic() &&
+        made.kind() == ExpressionKind::Conversion)
+        return {new (context) ConversionExpression(
+            made.operand(), to, made.conversion(), WrittenCast::Braced)};
+    return {new (context) ConversionExpression(
+        made, to, ConversionKind::Identity, WrittenCast::Braced)};
 }
 
 /* P0849R8 (C++23's [expr.type.conv]/1): auto(x) and auto{x}, of the type
@@ -856,9 +868,12 @@ Analysed<Expression> ExpressionRules::type_conversion(SyntaxElement at,
                       .written = at,
                       .destination = destination_of(at),
                       .cast = cast_spelling(WrittenCast::Functional)});
-        return initialization.of_type(
+        auto made = initialization.of_type(
             initialization.direct_initialize(*to, context.location(at), values),
             *to);
+        if (made)
+            context.constructed(*made, WrittenCast::Functional, values.span());
+        return made;
     }
     return explicit_conversion(at, *to, values[0], WrittenCast::Functional);
 }

@@ -295,6 +295,8 @@ Checked FriendRules::only_friend_declaration(SyntaxElement id, Function earlier,
 /* [dcl.meaning]/1, in clang's words (`context.scope()`: the region named) */
 Failed FriendRules::unmatched_friend(SyntaxElement id, Name name)
 {
+    if (Checked decided = decided_in_inline_set(context, id, name); !decided)
+        return decided.failure();
     DiagnosticText written;
     context.format(written, "{}", name);
     if (ConversionFunctionId conversion = syntax::conversion_declarator_id(id))

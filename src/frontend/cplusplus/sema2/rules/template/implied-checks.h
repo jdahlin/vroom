@@ -9,6 +9,7 @@
 #include "../../context/expression-nodes.h"
 #include "../../context/restore.h"
 #include "../../context/statement-nodes.h"
+#include "../../context/unexpanded.h"
 
 #include <array>
 
@@ -83,6 +84,47 @@ class ImpliedChecks
     Context &context;
     OwnedArray<Context::Obliged> &list;
     uint32_t mark;
+};
+
+/* what the patterns of a list oblige, each once for an element it is expanded
+   to ([temp.variadic]/5) */
+class ExpansionChecks
+{
+  public:
+    explicit ExpansionChecks(Context &context) : context(context)
+    {
+        begin();
+    }
+    ExpansionChecks(const ExpansionChecks &) = delete;
+
+    /* the next element of the list is analysed */
+    void begin()
+    {
+        obliged = context.obligations.size();
+        saved = context.saved_checks.size();
+    }
+
+    /* it is `pattern`, expanded at `at` */
+    template <class Pattern> void expanded(SyntaxElement at, Pattern pattern)
+    {
+        if (context.obligations.size() == obliged &&
+            context.saved_checks.size() == saved)
+            return;
+        UnexpandedPacks packs;
+        unexpanded_packs(context, pattern, packs);
+        each(at, context.obligations, obliged, packs);
+        each(at, context.saved_checks, saved, packs);
+    }
+
+  private:
+    void each(SyntaxElement at, OwnedArray<Context::Obliged> &list,
+              uint32_t first, const UnexpandedPacks &packs);
+    Optional<Type> repeated(SyntaxElement at, Type type,
+                            const UnexpandedPacks &packs);
+
+    Context &context;
+    uint32_t obliged = 0;
+    uint32_t saved = 0;
 };
 
 /* while an initializer, a default argument or a noexcept-specifier's operand
