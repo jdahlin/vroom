@@ -152,6 +152,23 @@ Known way_known(const vir::Function *f, uint32_t p, uint32_t m, Condition c)
     return known;
 }
 
+/* the ways in that take the copy can: copy_make gives a br or a brif its new target, and nothing
+   else (a switch, an invoke and an asm goto keep their targets in a list) */
+bool ways_can_move(const vir::Function *f, const Thread &way)
+{
+    const vir::Block &m = f->blocks[way.block];
+
+    for (uint32_t i = 0; i < way.ways; i++) {
+        const uint32_t p = f->extra[m.predecessor_first + i];
+        const vir::Op op = f->insns[vir::block_terminator(f, p)].op;
+
+        if (way.known[i] == way.copied && op != vir::Op::Br &&
+            op != vir::Op::Brif)
+            return false;
+    }
+    return true;
+}
+
 /* m may be made twice, and is no loop's header */
 bool block_is_copyable(const vir::Function *f, uint32_t m)
 {
@@ -277,7 +294,8 @@ bool thread_find(vir::Function *f, uint32_t m, Thread *way)
         way->copied = Known::False;
         std::swap(way->side, way->other);
     }
-    return block_is_copyable(f, m) && readers_find(f, way);
+    return ways_can_move(f, *way) && block_is_copyable(f, m) &&
+           readers_find(f, way);
 }
 
 /* the copy of m, and the ways in that take it */
