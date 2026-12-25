@@ -226,6 +226,12 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("simplify", 8)}, /* vir/pass/simplify.cpp */
+    /* a number behind `n == 5` is 5: behind the simplifier, which folded the 5, and in front of
+       unroll-branches-again, whose loops then have a known count (vir/pass/tested-values.cpp) */
+    {.name = "tested-values",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("tested-values", 13)},
     /* a loop with branches whose counter the simplifier cleaned (a char, extended each round)
        is unrolled now (vir/pass/unroll-branches.cpp), and what it folds goes */
     {.name = "unroll-branches-again",

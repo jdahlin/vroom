@@ -1571,6 +1571,22 @@ bool ptradd_simplify(State *state, uint32_t q, uint32_t *r)
     return false;
 }
 
+/* how far two pointers are apart that are one and a constant each, or one and that one + i */
+void psub_simplify(State *state, uint32_t q, uint32_t *r)
+{
+    const vir::Function *f = state->f;
+    const vir::Insn &in = f->insns[q];
+    const vir::Insn &a = f->insns[in.a];
+    uint64_t x = 0, y = 0;
+
+    if (vir::alias::without_constants(f, in.a, &x) ==
+        vir::alias::without_constants(f, in.b, &y))
+        *r = constant_integer(state, vir::Type::I64,
+                              static_cast<int64_t>(x - y));
+    else if (a.op == vir::Op::Ptradd && a.a == in.b)
+        *r = a.b;
+}
+
 /* c1 + c2 overflows type t (i32 or i64), signed or unsigned */
 bool constant_sum_overflows(vir::Type t, int64_t c1, int64_t c2, bool is_signed)
 {
@@ -2193,6 +2209,9 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
     }
     case vir::Op::Ptradd:
         rewritten = ptradd_simplify(state, q, r);
+        break;
+    case vir::Op::Psub:
+        psub_simplify(state, q, r);
         break;
     default:
         break;

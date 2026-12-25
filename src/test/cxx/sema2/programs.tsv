@@ -2347,6 +2347,7 @@ qualified-variable-concept-id	compiles
 range-for-adl-template	compiles
 range-for-few-rounds	compiles
 range-for	compiles
+ranges-of-known-length	compiles
 raw-string-digit-separator	compiles
 redeclaration-transformed-return	compiles
 ref-qualified-members	compiles

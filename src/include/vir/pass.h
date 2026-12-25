@@ -206,6 +206,9 @@ bool pair_compares_run(vir::Function *f, vir::PassContext *ctx);
    (vir/pass/cold-blocks.cpp) */
 bool cold_blocks_run(vir::Function *f, vir::PassContext *ctx);
 bool step_compare_run(vir::Function *f, vir::PassContext *ctx);
+/* a number that a branch found equal to a constant is that behind it
+   (vir/pass/tested-values.cpp) */
+bool tested_values_run(vir::Function *f, vir::PassContext *ctx);
 bool null_checks_run(vir::Function *f, vir::PassContext *ctx);
 bool load_sink_run(vir::Function *f, vir::PassContext *ctx);
 bool rotate_form_run(vir::Function *f, vir::PassContext *ctx);
