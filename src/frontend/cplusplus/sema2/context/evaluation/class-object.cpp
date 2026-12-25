@@ -448,8 +448,11 @@ bool Evaluator::default_members(ConstantAddress place, Class c,
     bool written = constructor && !constructor->initializers().empty();
     /* /6: a delegating constructor's target makes the whole object */
     if (written)
-        if (auto target = constructor->member_initializer(c))
-            return initialize(place, Type::of_class(c), *target);
+        if (auto target = constructor->member_initializer(c)) {
+            uint32_t temporaries = memory.top();
+            return initialize(place, Type::of_class(c), *target) &&
+                   end_full_expression(temporaries, *target);
+        }
     bool whole = true;
     for (BaseClass base : c.bases()) {
         ConstantAddress there = place.moved(static_cast<uint32_t>(base.offset));
@@ -457,9 +460,11 @@ bool Evaluator::default_members(ConstantAddress place, Class c,
         Optional<Expression> initializer;
         if (written)
             initializer = constructor->member_initializer(base.base);
+        uint32_t temporaries = memory.top();
         bool made = false;
         if (initializer)
-            made = initialize(there, type, *initializer);
+            made = initialize(there, type, *initializer) &&
+                   end_full_expression(temporaries, *initializer);
         else
             made = default_initialize(there, type, at);
         if (!made && !overlooked())
@@ -495,9 +500,14 @@ bool Evaluator::initialize_members(ConstantAddress place, Class c,
         Restore<ConstantAddress> constructed(frame.object);
         if (found->by_default)
             frame.object = place;
+        /* [class.base.init]/7: "The initialization performed by each
+           mem-initializer constitutes a full-expression" */
+        uint32_t temporaries = memory.top();
         bool made = false;
         if (found->initializer)
-            made = initialize_member(place, member, *found->initializer, false);
+            made =
+                initialize_member(place, member, *found->initializer, false) &&
+                end_full_expression(temporaries, *found->initializer);
         else if (found->anonymous)
             made =
                 initialize_members(there, *found->anonymous, constructor, at);
@@ -732,7 +742,7 @@ bool Evaluator::part_destroyed(uint32_t object, Type type,
     auto layout = context.layout(type);
     if (layout && memory.subobject_ended(object, offset,
                                          static_cast<uint32_t>(layout->size),
-                                         static_cast<bool>(c)))
+                                         class_index(type)))
         return true;
     if (!c || !may_need_destruction(type) || c->key() == ClassKey::Union)
         return false;

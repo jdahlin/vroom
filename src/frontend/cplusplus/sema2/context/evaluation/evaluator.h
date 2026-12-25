@@ -497,6 +497,13 @@ class Evaluator
        ended before */
     bool still_there(uint32_t place);
     bool part_destroyed(uint32_t object, Type type, uint32_t offset) const;
+    static Optional<DeclarationIndex> class_index(Type type)
+    {
+        if (auto c = type.as_class())
+            return c->index();
+        return none_value;
+    }
+    uint64_t listed_bytes(Expression list) const;
     void destroyed_later(ConstantAddress object, Type type);
     /* the temporaries made since `mark` end with their full-expression */
     bool end_full_expression(uint32_t mark, Expression at);

@@ -30,7 +30,8 @@ Evaluator::construction_place(Expression e, ConstantAddress at, Type type)
         /* [basic.life]: a whole object's lifetime begins again */
         Optional<StoredType> held = memory.type_ended(at.number());
         if (held && !at.offset() &&
-            context.bound_type(*held).unqualified() == type.unqualified())
+            context.unqualified(context.bound_type(*held)) ==
+                context.unqualified(type))
             memory.revive(at.number());
         place = memory.find(at.number());
         if (!place) {
@@ -44,14 +45,15 @@ Evaluator::construction_place(Expression e, ConstantAddress at, Type type)
             ConstantMemory::allocated(*place)) {
             ConstantMemory::Allocation &made = memory.allocation(*place);
             if (made.destroyed && !at.offset() &&
-                held.unqualified() == type.unqualified())
+                context.unqualified(held) == context.unqualified(type))
                 made.destroyed = false;
             /* an element of std::allocator's storage begins (within an
                element that has begun it is a subobject's) */
             Optional<uint32_t> element = memory.element_of(*place, at.offset());
             if (element && !memory.lifetime(*place, *element) &&
                 at.offset() % made.stride == 0 &&
-                held.as_array()->element().unqualified() == type.unqualified())
+                context.unqualified(held.as_array()->element()) ==
+                    context.unqualified(type))
                 memory.lifetime(*place, *element) = 1;
         }
     if (auto layout = context.layout(type); layout && place)
@@ -80,6 +82,31 @@ Evaluator::construction_place(Expression e, ConstantAddress at, Type type)
     }
     memset(in.mask + at.offset(), 0, context.layout(type)->size);
     return at;
+}
+
+/* whether `clause`, a string-literal, initializes several elements of an array
+   of `element`s */
+static bool initializes_elements(Expression clause, Type element)
+{
+    Expression from = clause;
+    if (clause.kind() == ExpressionKind::LvalueToRvalue)
+        from = clause.operand();
+    return clause.type().as_array() && !element.as_array() &&
+           from.kind() == ExpressionKind::StringLiteral;
+}
+
+/* [expr.new]/9.3: the bytes of the elements the clauses of `list` initialize */
+uint64_t Evaluator::listed_bytes(Expression list) const
+{
+    Type element = list.type().as_array()->element();
+    uint64_t bytes = 0;
+    for (uint32_t i = 0; i + 1 < list.argument_count(); i++) {
+        Type type = element;
+        if (initializes_elements(list.argument(i), element))
+            type = list.argument(i).type();
+        bytes += context.layout(type)->size;
+    }
+    return bytes;
 }
 
 /* [expr.new] */
@@ -130,10 +157,7 @@ Evaluated Evaluator::allocate(Expression e)
                                   "bound is too large");
         }
         count = given.value;
-        if (listed &&
-            count * (layout->size /
-                     context.layout(innermost_element(element))->size) <
-                initializer->argument_count() - 1) {
+        if (listed && count * layout->size < listed_bytes(*initializer)) {
             if (form.may_be_null)
                 return value(ConstantAddress{});
             return stated(*bound, "evaluated array bound is too small to hold "
@@ -171,22 +195,31 @@ Evaluated Evaluator::allocate(Expression e)
         return value(*made);
     }
     Type object = innermost_element(whole);
-    uint64_t each = context.layout(object)->size;
-    uint64_t objects = 1;
-    if (each)
-        objects = layout->size / each;
-    for (uint64_t i = 0; i < objects; i++) {
+    if (listed)
+        object = initializer->type().as_array()->element();
+    uint32_t clauses = 0;
+    if (listed)
+        clauses = initializer->argument_count() - 1;
+    uint32_t next = 0;
+    /* ([ext:gnu_zero_length_array]: an object may have no bytes) */
+    bool more = layout->size || !array;
+    for (uint64_t at = 0; more;) {
         if (++steps > step_limit)
             return out_of_steps();
         uint32_t temporaries = memory.top();
         Expression given = *initializer;
         if (listed)
-            given = initializer->argument(static_cast<uint32_t>(
-                std::min<uint64_t>(i, initializer->argument_count() - 1)));
-        if (!initialize(made->moved(static_cast<uint32_t>(i * each)), object,
-                        given) ||
+            given = initializer->argument(std::min(next++, clauses));
+        Type type = object;
+        /* [dcl.init.string]: several elements at once */
+        if (initializes_elements(given, object))
+            type = given.type();
+        uint64_t size = context.layout(type)->size;
+        if (!initialize(made->moved(static_cast<uint32_t>(at)), type, given) ||
             !end_full_expression(temporaries, e))
             return {};
+        at += size;
+        more = size && at < layout->size;
     }
     return value(*made);
 }
@@ -306,10 +339,10 @@ Evaluated Evaluator::cast_storage(Expression e)
         if (Optional<uint32_t> place = memory.find(at.number()))
             if (ConstantMemory::allocated(*place) &&
                 memory.allocation(*place).storage &&
-                context.bound_type(memory[*place].block.type)
+                context.unqualified(
+                    context.bound_type(memory[*place].block.type)
                         .as_array()
-                        ->element()
-                        .unqualified() == wanted.unqualified())
+                        ->element()) == context.unqualified(wanted))
                 return operand;
     return violated(Violation::CastFromVoid, e);
 }
@@ -354,7 +387,7 @@ Evaluated Evaluator::deallocate(Expression e)
     Type object = whole;
     if (auto array = whole.as_array(); array && allocation.array)
         object = array->element();
-    bool exact = object.unqualified() == pointee.unqualified();
+    bool exact = context.unqualified(object) == context.unqualified(pointee);
     /* [expr.delete]/3 */
     if (!exact) {
         auto c = pointee.as_class();
@@ -408,12 +441,11 @@ Evaluated Evaluator::end_lifetime(Expression e)
         memory.lifetime(place, *element) = 0;
     else
         memory.end_part(at.number(), at.offset(),
-                        static_cast<uint32_t>(layout->size),
-                        static_cast<bool>(type.as_class()));
+                        static_cast<uint32_t>(layout->size), class_index(type));
     /* (a whole object's, not a member's at its start) */
     Type held = context.bound_type(memory[place].block.type);
     if (!at.offset() && !held.as_array() &&
-        held.unqualified() == type.unqualified()) {
+        context.unqualified(held) == context.unqualified(type)) {
         memory[place].destroyed = false;
         /* (storage of its own stays, for a delete-expression to end) */
         if (ConstantMemory::allocated(place))

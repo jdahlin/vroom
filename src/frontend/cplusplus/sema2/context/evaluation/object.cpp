@@ -1105,6 +1105,14 @@ Evaluated Evaluator::locate_assigned(Expression glvalue)
             return locate(glvalue);
         auto c = glvalue.object().type().as_class();
         if (c && c->key() == ClassKey::Union) {
+            ConstantAddress there =
+                member_place(object.address(), glvalue.accessed_member());
+            Type type = glvalue.accessed_member().type();
+            if (auto layout = context.layout(type);
+                layout && there.base() == ConstantAddress::Base::Object)
+                memory.restart_part(there.number(), there.offset(),
+                                    static_cast<uint32_t>(layout->size),
+                                    class_index(type));
             if (!modifiable(glvalue, object.address()))
                 return {};
             activate(object.address(), *c, glvalue.accessed_member());

@@ -62,6 +62,32 @@ Template:
 
 ## Entries
 
+### 2026-12-25 A new array given a string literal is zeros in a constant expression (sema2)
+- **Symptom**: a constant made through `new char[5]{"fox"}` was 0 at every level and target; the same function called at run time was
+  right.  Found by clang's `SemaCXX/constant-expression-cxx2a.cpp`, whose static assertions of it failed.
+- **Reduced**: `constexpr char f(int i) { char *p = new char[5]{"fox"}; char r = p[i]; delete[] p; return r; }`,
+  `constexpr char c = f(1);`.
+- **Root cause**: evaluation gave each clause of the list to one element.  A string literal initializes as many as it has characters:
+  lowering knew it, the evaluator did not, and the store of an array into a `char` said nothing.
+- **Why nothing caught it**: the tests of `new` with a string ran the program; none asked for a constant.
+- **Fix and test**: `Evaluator::allocate` advances by the bytes a clause initializes.  `cxx/run/sema2-constexpr-new-and-temporaries.cpp`,
+  which prints zeros without the fix.
+- **Class**: two readers of one tree that disagree on its form.
+- **Structure**: evaluation and lowering ask one function which elements a clause of a new-initializer is for.
+
+### 2026-12-25 A mem-initializer's temporaries live until the constructor returns in a constant expression (sema2)
+- **Symptom**: a constant object whose constructor's mem-initializers make temporaries with destructors had their effects in the wrong
+  order; run-time code was right.
+- **Reduced**: `struct B { A &&d; A e; constexpr B(Log &l) : d(ref(A(l, 'd'))), e(l, 'e') {} };`, with `A` logging its construction and
+  its destruction: `ded` for `dde`.
+- **Root cause**: only a statement's end destroyed temporaries in the evaluator; [class.base.init]/7 makes each mem-initializer a
+  full-expression of its own.
+- **Why nothing caught it**: as above; the order is seen only through a temporary's destructor.
+- **Fix and test**: `default_members` and `initialize_members` end the full-expression.  The same test, which prints `acdedb` for
+  `acddeb` without the fix.
+- **Class**: a rule of the language that evaluation and lowering each implement.
+- **Structure**: the ends of full-expressions are in the tree, not found by each reader.
+
 ### 2026-12-25 Rust: a value in a packed type is dropped where it is not aligned
 - **Symptom**: a destructor runs with a `self` that is not aligned.  Rust only, found by a review; every
   level and target.  With a field of 16 bytes' alignment it can fault.

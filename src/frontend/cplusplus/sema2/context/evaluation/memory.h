@@ -79,7 +79,7 @@ class ConstantMemory
     /* [basic.life]: the subobject in `size` bytes of `object` from `offset`
        on is destroyed, or begins again */
     void end_part(uint32_t object, uint32_t offset, uint32_t size,
-                  bool of_class)
+                  Optional<DeclarationIndex> of_class)
     {
         ended_parts.append({.object = object,
                             .offset = offset,
@@ -95,10 +95,10 @@ class ConstantMemory
                 ended_parts[kept++] = part;
         ended_parts.resize(kept);
     }
-    /* whether a subobject of `size` bytes there, a class's or not, is
+    /* whether a subobject of `size` bytes there, of the class or of none, is
        destroyed */
     bool subobject_ended(uint32_t object, uint32_t offset, uint32_t size,
-                         bool of_class) const
+                         Optional<DeclarationIndex> of_class) const
     {
         bool ended = false;
         for (const EndedPart &part : ended_parts)
@@ -106,6 +106,23 @@ class ConstantMemory
                     (part.object == object && part.offset == offset &&
                      part.end == offset + size && part.of_class == of_class);
         return ended;
+    }
+    /* [class.union]/6: a variant member destroyed is made again, with what
+       is in it (the union it may fill is none of its parts) */
+    void restart_part(uint32_t object, uint32_t offset, uint32_t size,
+                      Optional<DeclarationIndex> of_class)
+    {
+        if (!subobject_ended(object, offset, size, of_class))
+            return;
+        uint32_t kept = 0;
+        for (EndedPart part : ended_parts) {
+            bool inside = part.object == object && part.offset >= offset &&
+                          part.end <= offset + size;
+            bool whole = part.offset == offset && part.end == offset + size;
+            if (!inside || (whole && part.of_class != of_class))
+                ended_parts[kept++] = part;
+        }
+        ended_parts.resize(kept);
     }
     bool any_part_ended() const
     {
@@ -340,7 +357,8 @@ class ConstantMemory
     }
     struct EndedPart {
         uint32_t object = 0, offset = 0, end = 0;
-        bool of_class = false;
+        /* (a union and its member may be the same bytes) */
+        Optional<DeclarationIndex> of_class;
     };
     OwnedArray<EndedPart> ended_parts;
     /* (in step: names apart, so that looking for one reads nothing else) */
