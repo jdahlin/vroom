@@ -1,7 +1,7 @@
-# Plan: modules in layers
+# Modules in layers
 
-A proposal (2026-12-25), nothing started.  Steps LY0-LY7; update a step's
-status in the last section when it changes.
+Steps LY0-LY8; LY0 is done.  Update a step's status in the last section when it
+changes.
 
 Goal: every module depends only on modules below it, a module's internals are
 used by that module alone, and a check in CI keeps it so.  This is worth having
@@ -10,7 +10,7 @@ module cannot import in a circle.
 
 ## What is there today
 
-Measured on 17dfb657 in two ways: the `#include "..."` lines of `src/`
+Measured on 17dfb657 (2026-12-25), before the check, in two ways: the `#include "..."` lines of `src/`
 (without `bin/`, `test/`, `tools/`, `runtime/`, `headers/`, `third_party/`), and
 the undefined and defined symbols of the 708 objects of the library modules
 (x86-64 Linux host).
@@ -20,7 +20,7 @@ By directory there are three include cycles:
 | Cycle | What it is |
 |---|---|
 | `codegen`, `driver`, `frontend/c`, `frontend/cplusplus`, `frontend/pp`, `frontend/` | real, held by 7 includes (below) |
-| `common`, `port`, `obj`, `arch` | mostly names: see "Not cycles" |
+| `common`, `port`, `obj`, `arch` | names, but for `common` and `port`: see "Not cycles" |
 | `ld`, `platform` | names only |
 
 and one that the includes hide: `diag/` includes `pp-internal.h` (14 files), and
@@ -38,9 +38,10 @@ directory.  No code changes.
   (namespace `ld`, declared in `ld/ld.h`); `coff-format.h` is constants that
   include nothing of ours.
 - `port` and `arch`: `x86native.h` needs only `x86features.h`, a table.
-- `common` and `port`: they do use each other (14 and 21 includes: `fail.h` and
-  `scoped-cleanup.h` one way, `fd.h`, `sync.h`, `memory.h` and `job-regions.h` the
-  other).  They are one layer, `base`, and every tool links both.
+
+`common` and `port` do use each other.  They stay two modules, `port` above
+`common`, and all I/O is in `port`: `common` does none.  What `common` takes from
+`port` today is LY8.
 
 ### The real cycle
 
@@ -56,47 +57,52 @@ no include cycle is left.  `diag` and `pp` remain (LY5).
 
 ## The layers
 
-A module may include modules of lower layers, as listed; never its own layer's
-others or a higher one's.
+A module uses only modules above it in this table, and of those only the ones
+listed.  The code of it is `src/bin/vtest/check-modules.cpp`, which decides when the
+two differ.
 
-| Layer | Module | Files | Uses |
-|---|---|---|---|
-| 0 | `facts` | `arch/*/reloc.h`, `x86features*`, `coff-format.h` | nothing |
-| 1 | `base` | `common/`, `port/`, `include/host-*` | facts |
-| 2 | `vir` | `vir/` | base |
-| 2 | `lex` | `frontend/lex/` | base |
-| 2 | `obj` | `obj/`, `arch/*/obj/`, the writers in `platform/` | facts, base |
-| 2 | `frontend-tables` | `include/frontend/*` but `ast.h`; `include/frontend/itanium/` | base |
-| 2 | `ld` | `ld/`, `arch/*/ld/`, `macho-linker.cpp`, `pe-*` | facts, base |
-| 3 | `a64-encoder` | `include/arch/a64/a64.h` and its tables | obj |
-| 3 | `pp` | `frontend/pp/`, `diag/` | lex, frontend-tables |
-| 4 | `as` | `as/`, `arch/*/as/`, `apple-dialect-translate.cpp` | a64-encoder, obj |
-| 4 | `c` | `frontend/c/`, `include/frontend/ast.h` | pp, lex, frontend-tables, facts |
-| 5 | `codegen` | `codegen/`, `arch/*/codegen/`, `arch/*/vir/` | c, as, a64-encoder, obj, vir, pp, frontend-tables |
-| 6 | `cplusplus` | `frontend/cplusplus/` | codegen, c, pp, lex, vir, frontend-tables |
-| 7 | `driver` | `driver/` | all but ld |
-| 8 | programs | `bin/` | all |
-
-`base` is open to every layer and left out of the column above layer 2.
+| Module | Files | Uses, besides facts, common and port |
+|---|---|---|
+| `facts` | `arch/a64/reloc.h`, `include/arch/x64/`, `coff-format.h` | nothing at all |
+| `common` | `common/`, `host/attributes.h`, `int128.h`, `overflow.h` | (facts only) |
+| `port` | `port/`, the rest of `include/host-*` | (facts and common) |
+| `vir` | `vir/` | |
+| `lex` | `frontend/lex/` | |
+| `obj` | `obj/`, `arch/*/obj/`, the writers in `platform/` | |
+| `frontend-tables` | `include/frontend/*` but `ast.h`; `include/frontend/itanium/` | |
+| `ld` | `ld/`, `arch/*/ld/`, `macho-linker.cpp`, `pe-*` | |
+| `a64-encoder` | `include/arch/a64/` but `reloc.h` | obj |
+| `pp` | `frontend/pp/`, `diag/` | lex, frontend-tables |
+| `as` | `as/`, `arch/*/as/`, `apple-dialect-translate.cpp` | obj, a64-encoder |
+| `c` | `frontend/c/`, `include/frontend/ast.h` | lex, frontend-tables, pp |
+| `codegen` | `codegen/`, `arch/*/codegen/`, `arch/*/vir/` | vir, obj, frontend-tables, a64-encoder, pp, as, c |
+| `cplusplus` | `frontend/cplusplus/` | vir, lex, obj, frontend-tables, pp, c, codegen |
+| `rust` | `frontend/rust/` | vir, lex, frontend-tables, pp, c, codegen |
+| `driver` | `driver/` | all above |
+| `programs` | `bin/` | all |
 
 `codegen` above `c` is how it is, not how it should stay: `codegen` reads C's AST.
-`PLAN-cxx-vir.md` replaces that with VIR; then `codegen` drops below both front
-ends.  This plan does not wait for it and does nothing it would undo.
+C's walker is to be rewritten onto `codegen/gen/`, as C++ and Rust are (`DECISIONS.md`,
+2026-12-08); then `codegen` drops below every front end.  This plan does not wait
+for it and does nothing it would undo.
 
 ## Steps
 
-Each is one PR.  LY1-LY3 are moves with identical objects except for names;
-LY4 is the one that changes structure.
+Each is one PR, and takes its lines out of the baseline.  LY1-LY3 are moves with
+identical objects except for names; LY4 is the one that changes structure.
 
-**LY0. The check.**  `vtest check layering`: the table above as data in
-`src/bin/vtest/check-layering.cpp`, beside `cxx-layering`, a file assigned by its
-longest matching path.  Two rules: an include may only go where the table
-allows; a header outside `include/` belongs to its module (`ccint.h` counts as
-internal).  Known violations go in `src/scripts/layering.baseline`, which may only
-shrink.  A file no row matches is an error.  It starts with 7 lines for the
-first rule and 8 for the second (`codegen` on `ccint.h` and on
-`arch/x64/as/operand.h`, `driver` on 5 `ppdata-*.inc`, `as` on `a64sysreg.inc`).
-*Done when* it runs in CI with a selftest and an upward include fails it.
+**LY0. The check.**  `vtest --check layering` (`src/bin/vtest/check-modules.cpp`), in
+CI, with three rules:
+- `above`: an include goes only where the table allows;
+- `internal`: a header outside `include/` belongs to its module, and so does
+  `ccint.h`;
+- `io`: `common` uses no stdio stream and no header of the system's I/O.
+  `<stdio.h>` itself is allowed, for `snprintf`.
+
+A file no row of the table matches is an error.  Known violations are in
+`src/scripts/layering.baseline`, which only shrinks: `--bless` takes out the lines
+that are fixed and adds none.  It sees includes, not calls: a prototype
+written where it does not belong hides an edge, as `pp.h` does for `diag/`.
 
 **LY1. The keywords** to `include/frontend/pp/keywords.h` and
 `frontend/pp/keywords.cpp`.  The ids stay in namespace `cc` in this step; renaming
@@ -108,7 +114,8 @@ them touches 22 files and can follow.
 
 **LY3. The declaration cache** to `frontend/c/`.  `sources.cmake` already takes it
 out of the driver's sources by hand, and that exception goes.  Outside C only
-`v++` uses it, for `declaration_cache_statistics_format`.
+`v++` uses it, for `declaration_cache_statistics_format`.  With it, `owned.h` from
+`include/frontend/cplusplus/`, which the Rust front end uses too, to `common/`.
 
 **LY4. C no longer calls code generation.**
 - `translation_unit_run` takes the generator as a function argument, passed by
@@ -123,30 +130,64 @@ out of the driver's sources by hand, and that exception goes.  Outside C only
 - `codegen_label_reference`: `ast_builder_label_*` only mark the label, and their
   C++ callers ask `codegen` for the reference.
 
-*Done when* the baseline's first rule is empty, objects over the C and C++ suites
+*Done when* no `above` line but `common`'s is left, objects over the C and C++ suites
 are byte-identical to before, and compile time is unchanged.
 
-**LY5. `diag` and `pp`** are one module until this step.  To split them,
-`diag/` needs a location interface (file, line, macro backtrace: the 8 `pp`
-functions it calls) in place of `pp-internal.h`, and its functions their own
-header and namespace (they are in `pp` today).  Worth doing only if diagnostics are to
-be used without the preprocessor; decide then.
+**LY5. `diag` below `pp`**, as decided (`DECISIONS.md`, "Diagnostics"; TODO.md,
+R24-64).  Until then they count as one module.  `diag/` needs a small source-map
+interface (file, line, macro backtrace: the 8 `pp` functions it calls) in place of
+`pp-internal.h`, and its functions their own header and namespace: they are in
+`pp` today, declared in `pp.h`.
 
 **LY6. `codegen` off `ccint.h`**, the C parser's own state.  It reads 52 distinct
 `c->` names, some of them the AST's.  The AST part is already apart
 (`struct Ast`, the first member); the rest is either moved there or passed in.
-Check against `PLAN-cxx-vir.md` first: what that deletes is not worth moving.
+The rewrite of C's walker (above) deletes most of these readers: do this only if
+that is far off.
 
-**LY7. `sema.h`**, 12436 lines, included by 142 files under `sema/`.  Split by
-clause, as `sema/` is.  An edit rebuilds every file that includes it, and it is also
-the module's precompiled header, so splitting alone saves no rebuild: the
-precompiled part must become the stable part (syntax, entities, types), with
-the clause headers outside it.  Measure first: which parts change most
-(`git log -L` or per-range blame), and the cold build, which the precompiled header
-took from 36 s to 24 s.
+**LY7. The modules inside `cplusplus`.**  Waits for pull requests 1656, which deletes the
+old analysis, and 1662, which works on `sema2/rules/`; then the table lists them in place of
+the one row, each using only those above it:
 
-Order: LY0 first, then LY1-LY3 in any order, then LY4.  LY5-LY7 are independent of
-each other.
+| Module | What it is | State (the owner's measure, as after 1656) |
+|---|---|---|
+| `lexer` | | 5,400 lines, almost clean |
+| `parser` | with `intro/`, `ext/`, `pragmas/` | 19,600, almost clean |
+| `sema2/syntax` | typed views of the syntax tree | 4,100, clean |
+| `sema2/model` | types, classes, declarations | 6,900, clean |
+| `sema2/storage` | the data behind the model | 8,400, clean |
+| `sema2/context` | lookup, constant evaluation | 28,700, clean |
+| `sema2/rules` | the language's rules | 103,100, clean from outside, too big inside |
+| `mangling` | in `lower` today | 5,000 |
+| `sema2/lower` | C++ to VIR | 26,100, clean |
+| `driver`, `dump` | | 2,300 |
+
+`vtest --check cxx-layering` holds sema2's part of this today.  The work, by value:
+1. Split `rules`: class, template and declaration rules call each other in a
+   circle.  Under way in 1662 and what follows it, not here.
+2. Move mangling out of `lower`.  It needs the model and the context, and the
+   vtable layout and linkage, which are `lower`'s: those two go below it.
+3. The two tables `lexer` and `parser` share, each in the other's directory.
+
+2 and 3 are one small pull request.  `model`, `storage` and `context` stay as they are.
+(This step was to split `sema.h`; that goes with the old analysis.)
+
+**LY8. `common` without `port`.**  15 includes and 3 uses of stdio, of three kinds:
+- I/O, which moves to `port/`: `response-files` (reads files), the file writer in
+  `buffer.h`, `cmdlib.h` (prints the option help), the message `fail.cpp` prints
+  and the descriptors `scoped-cleanup.h` closes;
+- locks: `fail.cpp`, `scoped-cleanup.h`, `intern.cpp`;
+- memory, CRC and the cycle counter: `text-buffer.h` and `intern`.
+
+The last two are not I/O and need a decision.  `intern.cpp` and `text-buffer.h` can
+move to `port/` whole, or the part of `port/` they need (`crc32c.h`, `memory.h`,
+`sync.h`) can go down.  `fail.cpp` is the hard one: everything calls it, it must
+print, and it releases the mutexes the job holds; a function `port/` installs at
+start-up is one way.  The identifier table and the text buffer are hot: measure
+before and after.
+
+Order: LY1-LY3 in any order, then LY4.  LY5-LY8 are
+independent of each other; LY7 waits for 1656 and 1662.
 
 ## C++20 modules afterwards
 
@@ -159,12 +200,18 @@ second rule gives most of that at the level of headers.  If they are tried,
 `vir` is the first candidate: it uses `base` alone and has its internal header
 apart already.
 
-## Decisions needed
+## Decisions
 
-1. `common` and `port` as one layer (proposed), or split so that `port` is below.
-2. LY4's function argument (proposed), or the split of `translation_unit_run`.
-3. LY5: whether diagnostics should stand alone.
+Made (2026-12-25): `common` and `port` are separate modules, `port` may use `common`,
+and all I/O is in `port`.
+
+Needed:
+1. LY4's function argument (proposed), or the split of `translation_unit_run`.
+2. LY8: where locks, memory reservation and CRC go.
 
 ## Status
 
-Nothing started.
+LY0 done 2026-12-25.  The baseline starts with 36 lines: 24 `above` (15 of them
+`common` on `port`, 4 `c` on `codegen`, 2 `rust` on `cplusplus`, and one each `pp` on
+`c`, `codegen` on `driver`, `c` on `driver`), 9 `internal` (`driver` on 5
+`ppdata-*.inc`, 3 on `ccint.h`, `codegen` on the assembler's `operand.h`) and 3 `io`.

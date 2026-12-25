@@ -58,6 +58,8 @@ compile server may come back on `vbuild`.
   code is in `port/`; host SIMD `#ifdef`s stay with their code.
 - A header another module includes is in `src/include/` at the module's path; one that
   only its own module uses stays beside its files.
+- A module uses only the modules below it, and all I/O is in `port/`, none in `common/`
+  (`vtest --check layering`; the table is in `doc/PLAN-layering.md`).
 - Every file compiles alone; each module's internal header is precompiled.
 - C++ parsing and analysis are separate: a parser file never includes `sema.h`
   (`vtest --check cxx-layering`).  sema2's directories include only the layers below
