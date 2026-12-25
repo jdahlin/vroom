@@ -1397,4 +1397,7 @@ Template:
   without the fix at `-O1`.
 - **Class**: new: provenance made narrower than the source's.
 - **Structure**: the value's type comes from the source's type, not from how the value was made (PLAN-cxx-vir.md: the walker goes).
-
+- **The review of the fix** found two ways past it: a symbol's address as the *index* of a pointer's sum
+  (`(char *)d + (unsigned long)a`), which the builder swapped into `ptradd @a, d`, and one that was in a register already
+  (`(u = (unsigned long)a) + d`).  Sums of integers now make both operands numbers, whatever they are, and a pointer's own sums
+  have a function of their own (`walk_pointer_offset_t`), where only the index is made one.
