@@ -211,6 +211,7 @@ mixes; the records of 30 types against cl's.  In the tree: `cxx/run` (on Linux; 
 
 Where the two differ: the exception a handler was entered for is destroyed, when the handler throws another, while
 `std::uncaught_exceptions()` is 1 (cl: 0); objects of a `noexcept` function are destroyed before it terminates, as clang's
-code does (cl: not).
+code does (cl: not); a handler's variable is copied after the frames are unwound (cl: before); when a constructor of
+`new N[3]` throws, the class's own `operator delete[]` is called, as [expr.new] says (cl: not).
 
 Not planned: SEH (`__try`/`__except`), `/EHa`, `__CxxFrameHandler4`.
