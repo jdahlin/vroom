@@ -3081,12 +3081,14 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             x64_record_emit_three_registers(e, X64OpMov, lane, d, a,
                                             X64RegisterNone);
         /* (read only by the insert into the upper 64 bits that follows, which keeps the
-           low ones: they are there) */
+           low ones: they are there.  Its lanes may be narrower than the splat's: one of 4
+           bytes leaves the upper 64 bits to the splat) */
         if (lane == 8 && context->uses[v] == 1 &&
             v + 1 < context->function->insn_count) {
             const vir::Insn &next = context->function->insns[v + 1];
 
-            if (next.op == vir::Op::Vinsert && next.a == v && next.c == 1)
+            if (next.op == vir::Op::Vinsert && next.a == v && next.c == 1 &&
+                x64_vir_type_size(vir::type_element(next.type)) == 8)
                 return;
         }
         if (i->type == vir::Type::I16x8) { /* the low word to all eight */

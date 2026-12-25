@@ -158,6 +158,7 @@ asm-clobber-list	compiles
 asm-constraint-alternatives	compiles
 asm-flag-output	compiles
 asm-goto-basic	compiles
+asm-goto-label-behind	compiles
 asm-goto-outputs-on-every-way	compiles
 asm-goto-store-in-front	compiles
 asm-labels	compiles

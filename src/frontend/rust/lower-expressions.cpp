@@ -268,6 +268,8 @@ Value FunctionLowering::evaluate_number(const Expression *e)
     if (!e->type->is(Type::Kind::Float))
         return number(e->type, e->value);
     double value = e->floating;
+    if (e->type->bits == 32)
+        value = double{e->single};
     if (e->kind == Expression::Kind::Integer)
         value = static_cast<double>(e->value); /* 1f64 */
     return b.floating(codegen::gen::scalar_type(scalar_of(*e->type)), value);

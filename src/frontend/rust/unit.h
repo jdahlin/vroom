@@ -29,6 +29,13 @@ struct SourceText {
     List<uint32_t> lines;
 };
 
+/* what --cfg says holds: name, or name = "value" */
+struct Condition {
+    Name name;
+    bool has_value = false;
+    List<uint8_t> value;
+};
+
 /* reference.names.namespaces */
 enum class Namespace : uint8_t { Type, Value };
 
@@ -185,6 +192,9 @@ class Unit
     uint32_t recursion_limit = 128; /* #![recursion_limit = "128"] */
     /* #![no_main] */
     bool no_main = false;
+    /* CompileOptions::configuration, of the crate and not of the library */
+    OwnedArray<Condition> configuration;
+    bool is_library = false;
 
     Name intern(const char *text, uint32_t length);
     Name intern(const char *text);

@@ -2144,6 +2144,11 @@ uint32_t vcache_epoch()
     return std::atomic_load_explicit(&cache_epoch, std::memory_order_acquire);
 }
 
+void cache_epoch_advance()
+{
+    std::atomic_fetch_add_explicit(&cache_epoch, 1, std::memory_order_acq_rel);
+}
+
 static bool entry_fresh(const lex::CacheEntry *e, int st)
 {
     port::FileStat s;

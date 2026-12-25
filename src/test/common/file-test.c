@@ -92,8 +92,8 @@ int main(void)
 	CHECK(!port::file_write_all(-1, "x", 1) && errno == EBADF);
 
 #ifndef _WIN32
-	/* a write to a pipe larger than its buffer, with signals interrupting it: all bytes arrive */
-	{
+	/* a write to a pipe larger than its buffer, with signals interrupting it: all bytes arrive, written as one range or as many */
+	for (int chunked = 0; chunked < 2; chunked++) {
 		int pfd[2];
 		struct sigaction sa = { .sa_handler = on_alarm };
 		pid_t child;
@@ -112,7 +112,7 @@ int main(void)
 				if (r <= 0)
 					break;
 				total += (size_t)r;
-				usleep(100);
+				usleep(1000); /* (slow enough that signals reach every write) */
 			}
 			_exit(total == want ? 0 : 1);
 		}
@@ -127,7 +127,16 @@ int main(void)
 				}
 				_exit(0);
 			}
-			CHECK(port::file_write_all(pfd[1], src, want));
+			if (chunked) {
+				/* (each larger than the pipe, so that a chunk is cut more than once) */
+				port::FileChunk chunks[4];
+
+				for (size_t i = 0; i < 4; i++)
+					chunks[i] = { .data = src + i * (want / 4), .length = want / 4 };
+				CHECK(port::file_write_chunks(pfd[1], chunks, 4));
+			} else {
+				CHECK(port::file_write_all(pfd[1], src, want));
+			}
 			if (!interrupted)
 				fprintf(stderr, "note: no signal interrupted the write\n");
 			waitpid(killer, NULL, 0);

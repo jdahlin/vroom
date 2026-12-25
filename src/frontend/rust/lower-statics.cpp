@@ -248,6 +248,8 @@ bool CrateLowering::write_static_value(Expression &e, Type *t, uint64_t at,
             number->kind != Expression::Kind::Float)
             return false;
         double value = number->floating;
+        if (t->bits == 32)
+            value = double{number->single};
         if (number != &e)
             value = -value;
         bits = std::bit_cast<uint64_t>(value);
@@ -281,7 +283,7 @@ bool CrateLowering::write_static_value(Expression &e, Type *t, uint64_t at,
         if (e.is_known && t->is(Type::Kind::Float)) {
             bits = std::bit_cast<uint64_t>(e.floating);
             if (t->bits == 32)
-                bits = std::bit_cast<uint32_t>(static_cast<float>(e.floating));
+                bits = std::bit_cast<uint32_t>(e.single);
             write_bytes(out, at, bits, size);
             return true;
         }

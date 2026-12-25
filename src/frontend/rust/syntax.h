@@ -231,6 +231,7 @@ struct Token {
     Name suffix;    /* a number's: u8, f32 */
     Bits value = 0; /* an integer's or character's */
     double floating = 0;
+    float single = 0;   /* the same as an f32: rounded once */
     List<uint8_t> text; /* a string's bytes */
 };
 
@@ -612,6 +613,7 @@ struct Expression {
     Name suffix; /* a literal's */
     Bits value = 0;
     double floating = 0;
+    float single = 0; /* the same as an f32: rounded once */
     List<uint8_t> text;
     Path *path = nullptr;
     PathSegment *method = nullptr;

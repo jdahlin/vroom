@@ -36,6 +36,7 @@ void Checker::enter(const Environment &in)
     irrefutable.resize(0);
     closures.resize(0);
     hidden.resize(0);
+    open_values.resize(0);
     closure = nullptr;
     loops = nullptr;
     in_alternative = false;
@@ -114,13 +115,9 @@ bool Checker::check_body(Type *of)
     checked_constant = f.constant;
     is_constant = f.constant || f.is_constant;
     SignatureTypes signature = program.signature_of(viewed);
-    result = signature.result;
-    for (uint32_t i = 0; i < f.opaques.count; i++) {
-        hidden.append({.syntax = f.opaques[i], .type = types.unknown()});
-        result = types.replaced(
-            result, types.opaque(of->function, viewed->arguments, i),
-            hidden[i].type);
-    }
+    result = program.opened_result(f, environment);
+    for (uint32_t i = 0; i < f.opaques.count; i++)
+        hidden.append({.syntax = f.opaques[i], .type = environment.opened[i]});
     if (f.result)
         require_size(f.result->at, result);
     in_unsafe = f.is_unsafe;
@@ -223,9 +220,24 @@ void Checker::check_impl_function(const Impl &i, Function *own,
         types.definition(declared, unit.pool.list(arguments)));
     if (unit.errors != errors)
         return;
+    /* (`-> impl A` of the trait: any type that has A) */
+    Environment in = program.environment_of(
+        types.definition(declared, unit.pool.list(arguments)));
+    b.result = program.opened_result(*declared, in);
     bool agrees = types.unify(a.result, b.result);
     for (uint32_t n = 0; n < a.parameters.count; n++)
         agrees = agrees && types.unify(a.parameters[n], b.parameters[n]);
+    Location at = own->at;
+    if (own->result)
+        at = own->result->at;
+    for (uint32_t n = 0; agrees && n < in.opened.count; n++)
+        for (const Path *bound : declared->opaques[n]->bounds) {
+            Unmet missing;
+            if (!program.bound_holds(*bound, in.opened[n], in, missing)) {
+                unsatisfied(at, missing);
+                return;
+            }
+        }
     if (agrees)
         return;
     const char *code = "E0053";
@@ -795,11 +807,14 @@ void Checker::finish_expression(Expression *e)
                        spelled.c_str());
         }
         return;
-    case Expression::Kind::For:
-        if (e->source == LoopSource::Range &&
-            !used_type(e->left->left)->is(Type::Kind::Integer))
+    case Expression::Kind::For: {
+        if (e->source != LoopSource::Range)
+            return;
+        const Type *t = used_type(e->left->left);
+        if (!t->is(Type::Kind::Integer) && !t->is(Type::Kind::Character))
             unit.unsupported(e->left->at, "a range of this type");
         return;
+    }
     case Expression::Kind::Match: {
         OwnedArray<Pattern *> arms;
         for (const Arm &arm : e->arms)
@@ -830,9 +845,51 @@ void Checker::finish_expression(Expression *e)
     }
 }
 
+/* what the impl's own function returns where its trait's says `impl A` */
+Type *Program::implemented_result(const Type &opaque, Type *of, Type *own)
+{
+    Environment in = environment_of(of);
+    Type *declared = opened_result(*of->function, in);
+    /* (what does not agree is found where the impl is checked) */
+    bool agrees = types.unify(signature_of(own).result, declared);
+    /* (impl Iterator<Item = impl A>: the bounds say what the second is) */
+    Unmet missing;
+    for (uint32_t i = 0; agrees && i < in.opened.count; i++)
+        for (const Path *bound : of->function->opaques[i]->bounds)
+            agrees = agrees && bound_holds(*bound, in.opened[i], in, missing);
+    Type *result = in.opened[static_cast<uint32_t>(opaque.length)];
+    if (!agrees || TypeTable::known(result)->is(Type::Kind::Unknown))
+        return undecided(*of->function);
+    return types.erase(result);
+}
+
+/* what stands for a result's `impl A` that is not found: an error, or caller
+   and callee could disagree about its layout; not where `()` is Self */
+Type *Program::undecided(const Function &f)
+{
+    if (!unit.errors && !is_for_any)
+        unit.unsupported(f.result->at, "the type of this `impl Trait`");
+    return types.unit_type;
+}
+
 Type *Program::hidden_type(Type *opaque)
 {
     Type *of = types.definition(opaque->function, opaque->arguments);
+    if (of->function->trait) {
+        /* (what asks is in the middle of a check of its own) */
+        GenericScope *asker = scope;
+        OwnedArray<Projection> open = std::move(projections);
+        scope = nullptr;
+        Type *own = implementation_of(of), *found = nullptr;
+        if (!own)
+            found = undecided(*of->function);
+        else if (own != of)
+            found = implemented_result(*opaque, of, own);
+        projections = std::move(open);
+        scope = asker;
+        if (found)
+            return found;
+    }
     if (of->hidden.empty() && of->is_revealing)
         unit.error(of->function->result->at, "E0720",
                    "cannot resolve opaque type");
@@ -870,7 +927,7 @@ Type *Program::hidden_type(Type *opaque)
         scope = asker;
     }
     if (of->hidden.empty())
-        return types.unit_type;
+        return undecided(*of->function);
     return of->hidden[static_cast<uint32_t>(opaque->length)];
 }
 
@@ -1121,6 +1178,8 @@ bool Checker::finish(uint32_t errors_before)
     erase_closures();
     reveal();
     erase();
+    if (program.is_for_any)
+        return unit.errors == errors_before;
     for (const Expression *e : expressions) {
         Type *t = e->type;
         while (t->is(Type::Kind::Reference) || t->is(Type::Kind::Pointer))

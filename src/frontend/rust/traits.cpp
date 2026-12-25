@@ -1050,6 +1050,10 @@ Match Program::satisfies(const TraitRef &wanted, bool commits)
     case Marker::OrderParts:
         return match_if(parts_satisfy(t, *order_trait, derive::Ord));
     case Marker::CloneParts:
+        /* (core has impls for the other types that are copied) */
+        if (unit.alloc &&
+            (t->is(Type::Kind::Function) || t->is(Type::Kind::Definition)))
+            return Match::One;
         return match_if(parts_satisfy(t, *clone_trait, derive::Clone));
     case Marker::DebugParts:
         /* (tuples and arrays have impls in the library) */

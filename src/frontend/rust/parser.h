@@ -159,7 +159,9 @@ class Parser
     void enumeration(Visibility visible, const Attributes &given);
     void variant_fields(Variant &v);
     void constant(Visibility visible, const Attributes &given);
+    /* without the `;`, or a where clause before it */
     Alias *alias(bool declared_only, Visibility visible);
+    Alias *associated_alias(bool declared_only);
     void use_declaration(Visibility visible);
     void use_tree(Visibility visible, bool is_global,
                   OwnedArray<PathSegment> &prefix);
@@ -188,6 +190,9 @@ class Parser
     void bounds(List<Path *> &out, bool &may_be_unsized);
     void where_clause(Generics &of);
     void higher_ranked();
+    void element(OwnedArray<Expression *> &items);
+    void cannot_remove(Location where);
+    void captured_generics();
 
     /* ---- types and patterns ---- */
     TypeSyntax *type();

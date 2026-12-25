@@ -9,10 +9,12 @@
  * own sources are compiled (src/scripts/fetch-testsuites.sh rust-src); a
  * program with `rust-run-needs: core` runs only then, and one with
  * `rust-run-needs: std` only if the crates that std uses are there as well.
- * `rust-run-edition: 2021` is passed as --edition.
+ * `rust-run-edition: 2021` is passed as --edition, and the words of
+ * `rust-run-flags: ...` as they are.
  *
  * rust-fail: src/test/rust/fail/NAME.rs is refused by -fsyntax-only with the
- * diagnostics of NAME.rs.stderr.
+ * diagnostics of NAME.rs.stderr, with the words of a comment
+ * `rust-fail-flags: ...`.
  *
  * rust-depfile: -MD of the run program that has modules in files of their own
  * writes src/test/rust/modules.d.
@@ -46,6 +48,7 @@ void collect_rust_run(const Host &h, const Options &o, Collected *out)
         const char *only = directive_text(source, "rust-run-level");
         const char *needs = directive_text(source, "rust-run-needs");
         const char *edition = directive_text(source, "rust-run-edition");
+        char *flags = directive_text(source, "rust-run-flags");
         const bool needs_std = needs && strstr(needs, "std");
         free(source);
         const char *sysroot = nullptr;
@@ -75,6 +78,11 @@ void collect_rust_run(const Host &h, const Options &o, Collected *out)
             argv.add() = text_dup(o.vflags.v[k]);
         if (edition)
             argv.add() = text_format("--edition=%s", edition);
+        char *rest = flags;
+        for (char *word = nullptr; (word = strsep(&rest, " \t"));)
+            if (*word)
+                argv.add() = text_dup(word);
+        free(flags);
         argv.add() = path;
         collector.test(stem)
             .source(path)
@@ -97,6 +105,15 @@ void collect_rust_fail(const Host &h, const Options &o, Collected *out)
             {.argv = {"v++", "-fsyntax-only"},
              .format = ProbeFormat::Refusal,
              .expectation = text_format("%s.stderr", path)});
+        size_t length = 0;
+        char *source = file_text(path, &length);
+        char *flags = directive_text(source, "rust-fail-flags");
+        char *rest = flags;
+        for (char *word = nullptr; (word = strsep(&rest, " \t"));)
+            if (*word)
+                test.probe_argument(word);
+        free(flags);
+        free(source);
         test.probe_argument(names[i]);
     }
     collector_cases("rust-fail", collector, h, o, out);
