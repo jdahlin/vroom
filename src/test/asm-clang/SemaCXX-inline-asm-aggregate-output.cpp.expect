@@ -1,4 +1,4 @@
 clang: reject
-vcc: refused
-verdict: refused
-refused: C++ code generation does not handle an asm register operand of this type yet
+vcc: reject
+verdict: agree
+error: vcc does not analyse an asm register operand of this type yet [ext:gnu_asm_statements]

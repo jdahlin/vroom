@@ -1,4 +1,6 @@
 clang: reject
-vcc: refused
-verdict: refused
-refused: the C++ front end does not handle a declaration the parser kept as tokens yet
+vcc: reject
+verdict: other-lines
+error: expected an ordinary string-literal, the assembler template ([ext.gnu])
+reference lines: 31 33 38 44 80 81 82 83 84 85 87 88 93 94 95 96 109 110 111 112 125 126 127
+our lines: 30 31 32 36 41 80 81 82 84 87 93 94 95 96 101 102 103 104 119 120 121

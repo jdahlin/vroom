@@ -1,4 +1,6 @@
 clang: reject
-vcc: refused
-verdict: refused
-refused: the C++ front end does not handle a declaration the parser kept as tokens yet
+vcc: reject
+verdict: other-lines
+error: GCC's attributes only before a declaration, a label, a loop, or an expression or null statement ([ext.gnu])
+reference lines: 13 30 125 128 134 137 140 152 155
+our lines: 16
