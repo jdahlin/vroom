@@ -138,7 +138,7 @@ int test_main()
     WalkState w={.frame_alignment=16}; X64LoweringContext x={.records=gated.data(),.record_count=2};
     CodegenContext e={.walk_state=&w,.x64_context=&x};
     x64_dead(&e);
-    assert(x.record_count==2 && !x64_dead_work.graph.storage && !x64_dead_work.live.in);
+    assert(x.record_count==2 && x64_dead_work.graph.storage.empty() && x64_dead_work.live.in.empty());
     e.discarded_scalar=true;
     x64_dead(&e);
     assert(x.record_count==1 && gated[0].registers[0]==Rax);

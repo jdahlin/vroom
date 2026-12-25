@@ -48,7 +48,7 @@ VPRIV void symbol_versions_assign(ld::Context *ctx)
     for (uint32_t i = 0; i < ctx->symbols.order.size(); i++) {
         ld::GlobalSymbol *s = &ctx->symbols.globals[ctx->symbols.order[i]];
         s->version = 1;
-        if (!ctx->script.version_nodes.size() ||
+        if (ctx->script.version_nodes.empty() ||
             s->state == ld::LdSymbolStateUndefined)
             continue;
         const char *n = ld::global_name(ctx, ctx->symbols.order[i]);

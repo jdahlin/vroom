@@ -1114,18 +1114,7 @@ VPRIV void *unit_alloc(vir::Unit *u, size_t n)
 
     if (!p)
         common::out_of_memory();
-    if (u->heap_size == u->heap_capacity) {
-        if (u->heap_capacity) {
-            u->heap_capacity = u->heap_capacity * 2;
-        } else {
-            u->heap_capacity = 64;
-        }
-        u->heap = static_cast<void **>(
-            realloc(u->heap, u->heap_capacity * sizeof(void *)));
-        if (!u->heap)
-            common::out_of_memory();
-    }
-    u->heap[u->heap_size++] = p;
+    u->heap.push_back(p);
     return p;
 }
 
@@ -1138,17 +1127,6 @@ VPRIV const char *unit_string_copy(vir::Unit *u, const char *s, size_t n)
     return p;
 }
 
-#define VIR_UNIT_GROW(arr, n, cap)                                             \
-    do {                                                                       \
-        if ((n) == (cap)) {                                                    \
-            (cap) = (cap) ? (cap) * 2 : 16;                                    \
-            (arr) =                                                            \
-                (decltype(arr))realloc((arr), (size_t)(cap) * sizeof(*(arr))); \
-            if (!(arr))                                                        \
-                common::out_of_memory();                                       \
-        }                                                                      \
-    } while (0)
-
 void *unit_allocate(vir::Unit *u, size_t n)
 {
     return vir::unit_alloc(u, n);
@@ -1156,8 +1134,7 @@ void *unit_allocate(vir::Unit *u, size_t n)
 
 void unit_free(vir::Unit *u)
 {
-    for (const auto &function :
-         common::vspan(u->functions, u->function_count)) {
+    for (const auto &function : u->functions) {
         free(function.insns);
         free(function.blocks);
         free(function.slot);
@@ -1165,59 +1142,43 @@ void unit_free(vir::Unit *u)
         free(function.locations);
         free(function.debug_values);
     }
-    for (auto *entry : common::vspan(u->heap, u->heap_size))
+    for (auto *entry : u->heap)
         free(entry);
-    free(u->heap);
-    free(u->symbols);
-    free(u->signatures);
-    free(u->signature_words);
-    free(u->asms);
-    free(u->item);
-    free(u->functions);
-    free(u->function_symbols);
-    memset(u, 0, sizeof(*u));
+    u->heap.release();
+    u->symbols.release();
+    u->signatures.release();
+    u->signature_words.release();
+    u->asms.release();
+    u->item.release();
+    u->functions.release();
+    u->function_symbols.release();
+    *u = {};
 }
 
 uint32_t unit_symbol_intern(vir::Unit *u, const char *name, size_t n)
 {
-    for (uint32_t i = 0; i < u->symbol_count; i++)
+    for (uint32_t i = 0; i < u->symbols.size(); i++)
         if (strlen(u->symbols[i].name) == n &&
             !memcmp(u->symbols[i].name, name, n))
             return i;
-    VIR_UNIT_GROW(u->symbols, u->symbol_count, u->symbol_capacity);
-    memset(&u->symbols[u->symbol_count], 0, sizeof(vir::UnitSymbol));
-    u->symbols[u->symbol_count].name = vir::unit_string_copy(u, name, n);
-    u->symbols[u->symbol_count].kind = vir::SymbolKind::Undeclared;
-    return u->symbol_count++;
+    vir::UnitSymbol &symbol = u->symbols.emplace_back();
+    symbol.name = vir::unit_string_copy(u, name, n);
+    symbol.kind = vir::SymbolKind::Undeclared;
+    return u->symbols.size() - 1;
 }
 
 uint32_t unit_signature_words_intern(vir::Unit *u, const uint32_t *w,
                                      uint32_t n)
 {
-    for (uint32_t i = 0; i < u->signature_count; i++)
+    for (uint32_t i = 0; i < u->signatures.size(); i++)
         if (u->signatures[i].count == n &&
             !memcmp(&u->signature_words[u->signatures[i].offset], w,
                     static_cast<size_t>(n) * 4))
             return i;
-    while (u->signature_word_count + n > u->signature_word_capacity) {
-        if (u->signature_word_capacity) {
-            u->signature_word_capacity = u->signature_word_capacity * 2;
-        } else {
-            u->signature_word_capacity = 64;
-        }
-        u->signature_words = static_cast<uint32_t *>(
-            realloc(u->signature_words,
-                    static_cast<size_t>(u->signature_word_capacity) * 4));
-        if (!u->signature_words)
-            common::out_of_memory();
-    }
-    VIR_UNIT_GROW(u->signatures, u->signature_count, u->signature_capacity);
-    memcpy(&u->signature_words[u->signature_word_count], w,
-           static_cast<size_t>(n) * 4);
-    u->signatures[u->signature_count].offset = u->signature_word_count;
-    u->signatures[u->signature_count].count = n;
-    u->signature_word_count += n;
-    return u->signature_count++;
+    u->signatures.push_back({.offset = u->signature_words.size(), .count = n});
+    if (n)
+        memcpy(u->signature_words.extend(n), w, size_t{n} * 4);
+    return u->signatures.size() - 1;
 }
 
 static void *array_duplicate(const void *p, size_t n)
@@ -1259,15 +1220,8 @@ static void function_copy(vir::Function *d, const vir::Function *f)
 
 void function_save(vir::Unit *u, const vir::Function *f, uint32_t sym)
 {
-    VIR_UNIT_GROW(u->functions, u->function_count, u->function_capacity);
-    u->function_symbols = static_cast<uint32_t *>(
-        realloc(u->function_symbols,
-                static_cast<size_t>(u->function_capacity) * sizeof(uint32_t)));
-    if (!u->function_symbols)
-        common::out_of_memory();
-    vir::function_copy(&u->functions[u->function_count], f);
-    u->function_symbols[u->function_count] = sym;
-    u->function_count++;
+    vir::function_copy(&u->functions.emplace_back(), f);
+    u->function_symbols.push_back(sym);
 }
 
 void function_store(vir::Unit *u, uint32_t i, const vir::Function *f)

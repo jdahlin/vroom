@@ -69,7 +69,7 @@ VPRIV bool virbuild_function_finish(CodegenContext *e)
     f->signature = context->function_signature;
     codegen::debug_locals_in_memory(e);
     context->current_block = VIRBUILD_BLOCK_NONE; /* (no more records) */
-    if (context->indirect_targets.size() &&
+    if (!context->indirect_targets.empty() &&
         context->indirect_dispatch != VIRBUILD_BLOCK_NONE) {
         uint32_t list =
             f->insns[f->blocks[context->indirect_dispatch].first +
@@ -100,7 +100,7 @@ VPRIV bool virbuild_function_finish(CodegenContext *e)
     }
     virbuild_empty_blocks_thread(e);
     /* the joins' predecessors, and what is reached where that matters */
-    bool check = unfilled || context->indirect_targets.size();
+    bool check = unfilled || !context->indirect_targets.empty();
 
     if (check) {
         if (!vir::dominators_build(f))
@@ -115,7 +115,7 @@ VPRIV bool virbuild_function_finish(CodegenContext *e)
 
             if (reached && (k.pad & VIRBUILD_BLOCK_UNFILLED))
                 virbuild_fail(e, VIRBUILD_FAILURE(block_without_terminator));
-            if (!reached && context->indirect_targets.size() &&
+            if (!reached && !context->indirect_targets.empty() &&
                 b == context->indirect_dispatch)
                 virbuild_fail(e, VIRBUILD_FAILURE(label_address));
         }

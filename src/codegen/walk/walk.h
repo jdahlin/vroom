@@ -106,52 +106,53 @@ struct WalkTemporarySlot {
 };
 
 struct WalkState {
-    int const_object_probe_depth; /* walk_const_object_read_t asking whether a read folds: nested once at most */
-    int64_t frame_offset; /* bytes of locals below the frame base so far */
-    uint32_t frame_alignment;
+    int const_object_probe_depth{}; /* walk_const_object_read_t asking whether a read folds: nested once at most */
+    int64_t frame_offset{}; /* bytes of locals below the frame base so far */
+    uint32_t frame_alignment{};
     /* Temporary slots: one handed out inside a statement is dead when the
 	   statement ends (statement expressions give their value outside the
 	   inner statements), so later statements reuse it.  tu: those of the
 	   statements being walked (a stack, marked per statement); tf: free. */
-    WalkTemporarySlot temporary_slots_in_use[WALK_TEMPORARY_SLOT_MAX],
-        temporary_slots_free[WALK_TEMPORARY_SLOT_MAX];
-    uint32_t temporary_slot_in_use_count, temporary_slot_free_count,
-        statement_depth;
+    WalkTemporarySlot temporary_slots_in_use[WALK_TEMPORARY_SLOT_MAX]{},
+        temporary_slots_free[WALK_TEMPORARY_SLOT_MAX]{};
+    uint32_t temporary_slot_in_use_count{}, temporary_slot_free_count{},
+        statement_depth{};
     /* the locals of the inline copies being walked: free (and unbound) when
 	   the copy ends; inlocal: inside a copy's parameters or body */
-    WalkLocalSlotEntry local_slots[WALK_TEMPORARY_SLOT_MAX];
-    uint32_t local_slot_count, inline_local_depth;
-    uint32_t label_count; /* local labels handed out in this function (1..) */
-    uint32_t generation;  /* bindings below are valid when their gen is this */
-    uint32_t *symbol_generations; /* per sym */
+    WalkLocalSlotEntry local_slots[WALK_TEMPORARY_SLOT_MAX]{};
+    uint32_t local_slot_count{}, inline_local_depth{};
+    uint32_t label_count{}; /* local labels handed out in this function (1..) */
+    uint32_t generation{}; /* bindings below are valid when their gen is this */
+    uint32_t *symbol_generations{}; /* per sym */
     /* per sym: its storage went back to the free list at its block's end
        when this is gen (a block walked twice frees it once) */
-    uint32_t *symbol_freed_generations;
-    int64_t *symbol_offsets;                   /* per sym: frame offset */
-    uint32_t *label_generations, *user_labels; /* per user label: local label */
+    uint32_t *symbol_freed_generations{};
+    int64_t *symbol_offsets{}; /* per sym: frame offset */
+    uint32_t *label_generations{},
+        *user_labels{}; /* per user label: local label */
     uint32_t *
-        case_labels; /* per node (AST_NODE_CASE/AST_NODE_DEFAULT): local label, valid when cgen == gen */
-    uint32_t *case_generations;
-    uint32_t *vla_generations,
-        *vla_instances; /* per-node VLA size slot, keyed by function and inline instance */
-    int64_t *vla_offsets;
+        case_labels{}; /* per node (AST_NODE_CASE/AST_NODE_DEFAULT): local label, valid when cgen == gen */
+    uint32_t *case_generations{};
+    uint32_t *vla_generations{},
+        *vla_instances{}; /* per-node VLA size slot, keyed by function and inline instance */
+    int64_t *vla_offsets{};
     uint32_t *
-        vla_zero_generations; /* per sym (a VLA): its saved sp was zeroed on entry when zgen == gen */
-    WalkLoop loop[WALK_LOOP_MAX];
-    int loop_count;
-    WalkCase *cases;
-    uint32_t case_count;
-    uint32_t return_label;
-    cc::AstQualifiedType return_type;
-    WalkArgument return_record; /* a record result: as the ABI returns it */
-    uint32_t function_symbol;
+        vla_zero_generations{}; /* per sym (a VLA): its saved sp was zeroed on entry when zgen == gen */
+    WalkLoop loop[WALK_LOOP_MAX]{};
+    int loop_count{};
+    WalkCase *cases{};
+    uint32_t case_count{};
+    uint32_t return_label{};
+    cc::AstQualifiedType return_type{};
+    WalkArgument return_record{}; /* a record result: as the ABI returns it */
+    uint32_t function_symbol{};
     common::vector<uint32_t>
         cleanups; /* variables with __attribute__((cleanup)) in scope, innermost last (no limit: a fold's temporaries) */
     uint32_t
-        eh_cleanup_limit; /* while cleanup k runs on the normal path: k (its calls are covered by those below) */
+        eh_cleanup_limit{}; /* while cleanup k runs on the normal path: k (its calls are covered by those below) */
     uint32_t vla
-        [WALK_CLEANUP_MAX]; /* active VLA restore points, lowered by explicit alloca */
-    int vla_count;
+        [WALK_CLEANUP_MAX]{}; /* active VLA restore points, lowered by explicit alloca */
+    int vla_count{};
     /* the cleanup scopes as a tree (wk_scan): node k (1..) is a cleanup variable and the one
 	   enclosing it; per sym its node, per user label the innermost node in scope there */
     struct CleanupNode {
@@ -167,50 +168,51 @@ struct WalkState {
     };
     common::vector<WalkEhSite>
         eh_sites; /* every call of a function with a table has one */
-    uint32_t eh_marks, eh_term;
+    uint32_t eh_marks{}, eh_term{};
     common::vector<uint32_t> eh_pad; /* per node (VIR: per block) */
-    uint8_t eh_fn, eh_in_pads;
+    uint8_t eh_fn{}, eh_in_pads{};
     common::vector<uint32_t>
         eh_action; /* VIR's lowering: per landing pad node (per block, as eh_pad), its call site action (eh_vir) */
-    uint8_t eh_vir;
+    uint8_t eh_vir{};
     CodegenEhLsda
-        eh_lsda; /* the catch types and actions (codegen/eh-table.cpp) */
+        eh_lsda{}; /* the catch types and actions (codegen/eh-table.cpp) */
     uint8_t *
-        eh_seen; /* the printer: per mark, written (passes after the walker may delete a call; calloc'ed) */
-    uint32_t *cleanup_symbol_nodes, *cleanup_symbol_generations,
-        *label_cleanup_nodes, *label_cleanup_generations;
+        eh_seen{}; /* the printer: per mark, written (passes after the walker may delete a call; calloc'ed) */
+    uint32_t *cleanup_symbol_nodes{}, *cleanup_symbol_generations{},
+        *label_cleanup_nodes{}, *label_cleanup_generations{};
     /* Constants for locals or parameters never written, bound per sym when kgen == gen. */
-    uint32_t *constant_generations;
-    uint32_t last_all_ones_vector_sym;
-    CodegenValue *constant_values;
+    uint32_t *constant_generations{};
+    uint32_t last_all_ones_vector_sym{};
+    CodegenValue *constant_values{};
     /* locals never written whose initializer was a constant only once generated (an inlined call's result,
        float a = move(1)): __builtin_constant_p's 1, as clang's optimizer folds it; kgen == gen */
-    uint32_t *constant_p_generations;
+    uint32_t *constant_p_generations{};
     /* inlining: the copy being generated (0: the function itself), labels per copy */
-    uint32_t instance, instance_count, *label_instances, *case_instances;
+    uint32_t instance{}, instance_count{}, *label_instances{},
+        *case_instances{};
     WalkInlineCall *
-        inline_call; /* the innermost inlined call, NULL in the function itself */
-    int depth;
+        inline_call{}; /* the innermost inlined call, NULL in the function itself */
+    int depth{};
     bool
-        condition_jumped; /* walk_condition_emit jumped whatever the condition (AST_NODE_IF: the branch it skips is dead) */
+        condition_jumped{}; /* walk_condition_emit jumped whatever the condition (AST_NODE_IF: the branch it skips is dead) */
     /* a[K] = constant for local arrays used only as a[CONST] (no CODEGEN_SYMBOL_ARRAY_ESCAPES): straight-line
 	   code only (a label drops them all), as arm64's ael */
-    WalkArrayElement array_elements[16];
-    int array_element_count;
+    WalkArrayElement array_elements[16]{};
+    int array_element_count{};
     /* a parameter of an inlined copy that is written later, bound to its constant argument
 	   until its first write or a label: only an asm "i" operand reads it (rip_rel_ptr) */
     struct {
         uint32_t symbol, generation, instance;
         CodegenValue value;
-    } parameter_constants[16];
-    int parameter_constant_count;
+    } parameter_constants[16]{};
+    int parameter_constant_count{};
     /* -fstack-protector*: the canary's slot (made first: above every local), and whether this
 	   function needs it (an array, an aggregate or an address-taken local; alloca) */
-    int32_t canary;
+    int32_t canary{};
     /* a switch on a constant: only its selected case's label is placed (swon, swsel) */
-    bool switch_is_constant;
-    uint32_t switch_selected_case;
-    bool stack_pointer_needed;
+    bool switch_is_constant{};
+    uint32_t switch_selected_case{};
+    bool stack_pointer_needed{};
 };
 
 /* Frame storage given back (a statement's temporaries, an inline copy's

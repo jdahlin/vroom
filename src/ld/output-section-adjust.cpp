@@ -43,8 +43,8 @@ VPRIV void output_sections_adjust(ld::Context *ctx)
         bool empty = true;
         for (uint32_t k = 0; k < os->commands.size() && empty; k++)
             if (os->commands[k].kind == ld::LdCommandInputSectionDescription &&
-                ctx->script.input_descriptions[os->commands[k].index]
-                    .sections.size())
+                !ctx->script.input_descriptions[os->commands[k].index]
+                     .sections.empty())
                 empty = false;
         bool discardable = empty && ld::output_section_is_discardable(os);
         if (os->has_input && !discardable)

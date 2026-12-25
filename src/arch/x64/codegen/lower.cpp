@@ -246,7 +246,8 @@ VPRIV void x64_dbgrow(CodegenContext *e, uint32_t loc)
 
     if (!codegen_debug_location_get(e, loc, &file, &line, &col))
         return;
-    if (e->debug_rows.size() && !e->debug_rows[e->debug_rows.size() - 1].mark &&
+    if (!e->debug_rows.empty() &&
+        !e->debug_rows[e->debug_rows.size() - 1].mark &&
         e->debug_rows[e->debug_rows.size() - 1].record_index >= nin)
         e->debug_rows.pop_back(); /* nothing emitted for the previous one */
     e->debug_rows.push_back(VCC_LITERAL(struct CodegenDebugRow, nin, file, line,
@@ -385,13 +386,14 @@ VPRIV void x64_finish(CodegenContext *e, uint32_t s, uint32_t result)
         e->x64_context->record_count = record_unreachable_remove(
             e->x64_context->records, e->x64_context->record_count,
             sizeof(Record), offsetof(Record, opcode), x64_flow_table(),
-            X64OpCount, e->debug_rows.size() ? x64_compact_remap : nullptr, &d);
+            X64OpCount, !e->debug_rows.empty() ? x64_compact_remap : nullptr,
+            &d);
     d.cursor = 0;
     x64_preserved_registers_save(e, s, result);
     /* (every level: clang's -O0 instruction selection emits no jump to the next block either) */
     e->x64_context->record_count = record_fallthrough_drop(
         e->x64_context->records, e->x64_context->record_count, &layout,
-        e->debug_rows.size() ? x64_compact_remap : nullptr, &d);
+        !e->debug_rows.empty() ? x64_compact_remap : nullptr, &d);
     if (e->unit->options->opt >= 1 && !e->unit->cleanups_disabled)
         x64_dead(e);
     x64_two_address_convert(e);

@@ -160,7 +160,7 @@ VPRIV void global_symbol_finish(void *arg, size_t i)
             s->binding = ld::StbGlobal;
         }
         const ld::DsoSym *ds = nullptr;
-        if (ctx->dso.dsos.size() && !ctx->options.relocatable) {
+        if (!ctx->dso.dsos.empty() && !ctx->options.relocatable) {
             ds = ld::dso_lookup(ctx, ld::global_name(ctx, g));
         } else {
             ds = nullptr;

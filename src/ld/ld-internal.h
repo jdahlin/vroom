@@ -235,12 +235,12 @@ struct MergeInput {
 };
 
 struct MergeSection {
-    uint32_t synthetic_section; /* the synthetic ISec */
-    uint32_t output_section;
-    uint64_t flags;
-    uint32_t entry_size, alignment;
+    uint32_t synthetic_section{}; /* the synthetic ISec */
+    uint32_t output_section{};
+    uint64_t flags{};
+    uint32_t entry_size{}, alignment{};
     ld::Vector<uint32_t> members; /* MergeIn ids in order */
-    uint64_t shard_offsets[32], shard_sizes[32];
+    uint64_t shard_offsets[32]{}, shard_sizes[32]{};
     /* piece lists per shard for writing: (mergein, piece) of unique pieces */
     ld::Vector<uint64_t> unique_pieces[32];
 };
@@ -356,17 +356,17 @@ struct Pattern {
 enum { LdSortNone, LdSortName, LdSortAlignment };
 
 struct InputSectionDescription {
-    uint32_t output_section;
-    ld::Pattern *patterns;
-    uint32_t pattern_count;
-    bool keep;
+    uint32_t output_section{};
+    ld::Pattern *patterns{};
+    uint32_t pattern_count{};
+    bool keep{};
     ld::Vector<uint32_t> sections; /* ISec ids, in final order */
     uint32_t
-        thunk_section; /* ISec of this ld_input_section_description's thunk section, or LD_NONE */
-    uint64_t thunk_offset; /* pass-0 isecLimit */
+        thunk_section{}; /* ISec of this ld_input_section_description's thunk section, or LD_NONE */
+    uint64_t thunk_offset{}; /* pass-0 isecLimit */
     struct A64LdCall
-        *calls; /* CALL26/JUMP26 relocations, built by thunk pass 0 */
-    uint32_t call_count;
+        *calls{}; /* CALL26/JUMP26 relocations, built by thunk pass 0 */
+    uint32_t call_count{};
 };
 
 enum {
@@ -390,22 +390,22 @@ struct Command {
 };
 
 struct OutputSection {
-    const char *name;
-    ld::Expression *address_expression, *align_expression,
-        *load_address_expression, *subalign_expression;
+    const char *name{};
+    ld::Expression *address_expression{}, *align_expression{},
+        *load_address_expression{}, *subalign_expression{};
     ld::Vector<ld::Command> commands;
-    bool not_allocated, noload, discard, used_in_expression, has_input, live,
-        type_set;
-    bool uses_symbols; /* expressionsUseSymbols */
-    uint32_t type, address_alignment, entry_size;
-    uint64_t flags;
-    uint64_t address, size, offset;
-    uint32_t section_header_index, name_offset;
-    int load_segment; /* index into the context's program_headers, -1 */
-    uint32_t link, info;
-    ld::Expression *fill;                /* =fill */
-    const char *program_header_names[4]; /* :phdr names */
-    uint8_t program_header_name_count;
+    bool not_allocated{}, noload{}, discard{}, used_in_expression{},
+        has_input{}, live{}, type_set{};
+    bool uses_symbols{}; /* expressionsUseSymbols */
+    uint32_t type{}, address_alignment{}, entry_size{};
+    uint64_t flags{};
+    uint64_t address{}, size{}, offset{};
+    uint32_t section_header_index{}, name_offset{};
+    int load_segment{}; /* index into the context's program_headers, -1 */
+    uint32_t link{}, info{};
+    ld::Expression *fill{};                /* =fill */
+    const char *program_header_names[4]{}; /* :phdr names */
+    uint8_t program_header_name_count{};
 };
 
 /* PHDRS */
@@ -418,13 +418,13 @@ struct ScriptSegment {
 
 /* VERSION: named nodes get version indices 2.. in order (1 is the file) */
 struct VersionNode {
-    const char *name; /* "" for an anonymous node */
+    const char *name{}; /* "" for an anonymous node */
     ld::Vector<const char *> globs;
 };
 
 /* names referenced by expressions, in parse order (lld referencedSymbols) */
 struct Provide {
-    uint32_t symbol;
+    uint32_t symbol{};
     ld::Vector<uint32_t> references;
 };
 
@@ -518,18 +518,18 @@ struct GlobalSymbolOutput {
 
 /* an output section of ld -r, grouped by name */
 struct RelocatableSection {
-    const char *name;
-    uint32_t hash;
-    uint32_t type, alignment, entry_size;
-    uint64_t flags, size, offset;
+    const char *name{};
+    uint32_t hash{};
+    uint32_t type{}, alignment{}, entry_size{};
+    uint64_t flags{}, size{}, offset{};
     ld::Vector<uint32_t> sections;
-    uint64_t rela_count, rela_offset;
-    uint32_t section_header_index, rela_section_header_index, name_offset,
-        rela_name_offset;
-    uint32_t section_symbol;
-    uint32_t group; /* a .group: its input SHT_GROUP ISec + 1 */
+    uint64_t rela_count{}, rela_offset{};
+    uint32_t section_header_index{}, rela_section_header_index{}, name_offset{},
+        rela_name_offset{};
+    uint32_t section_symbol{};
+    uint32_t group{}; /* a .group: its input SHT_GROUP ISec + 1 */
     bool
-        is_group_member; /* a group member: its own output section, SHF_GROUP */
+        is_group_member{}; /* a group member: its own output section, SHF_GROUP */
 };
 
 /* the relocation scan, thunks and the final addresses relocations read */

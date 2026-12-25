@@ -815,7 +815,7 @@ static void walk_declaration_emit_t(CodegenContext *e, const cc::Node *x)
                the innermost cleanup live here) */
             uint32_t parent = 0;
 
-            if (state->cleanups.size())
+            if (!state->cleanups.empty())
                 parent = state->cleanup_symbol_nodes
                              [state->cleanups[state->cleanups.size() - 1]];
             codegen::walk_cleanup_node_add_t<Target>(e, s, parent);
@@ -1391,7 +1391,7 @@ static void walk_goto_emit_t(CodegenContext *e, uint32_t label)
 {
     WalkState *state = e->walk_state;
 
-    if (state->cleanups.size()) {
+    if (!state->cleanups.empty()) {
         /* the cleanups of the scopes left: those not around the target label */
         uint32_t t = 0;
         if (state->label_cleanup_generations[label] == state->generation) {
@@ -1974,7 +1974,7 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
             CodegenValue v = walk_value_emit_t<Target>(e, x->a);
             int r = walk_value_to_register_t<Target>(e, &v);
 
-            if (state->cleanups.size()) {
+            if (!state->cleanups.empty()) {
                 /* the cleanups run after the value is taken: a copy, except of a local
 				   itself (clang returns it in place: the cleanups' changes are seen) */
                 if (!(N(x->a)->op == cc::AstNodeVariable &&
@@ -2013,7 +2013,7 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
         } else if (x->a && KIND(c, state->return_type) != cc::AstTypeVoid) {
             CodegenValue v = walk_value_emit_t<Target>(e, x->a);
 
-            if (state->cleanups.size()) {
+            if (!state->cleanups.empty()) {
                 /* the value parked while the cleanups run */
                 CodegenLvalue t = {.kind = CodegenLvalueFrame,
                                    .align = 8,
@@ -2489,7 +2489,7 @@ CodegenValue walk_call_inline_t(CodegenContext *e, uint32_t n, uint32_t s)
         /* the body's cleanup scopes and VLAs, under the caller's innermost cleanup */
         uint32_t top = 0;
 
-        if (state->cleanups.size()) {
+        if (!state->cleanups.empty()) {
             uint32_t cs = state->cleanups[state->cleanups.size() - 1];
 
             if (state->cleanup_symbol_generations[cs] == state->generation) {

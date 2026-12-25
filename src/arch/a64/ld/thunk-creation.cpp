@@ -104,7 +104,7 @@ VPRIV bool a64_ld_thunks_create(ld::Context *ctx, int pass)
             uint32_t di = command.index;
             ld::InputSectionDescription *d =
                 &ctx->script.input_descriptions[di];
-            if (pass == 0 && d->sections.size()) {
+            if (pass == 0 && !d->sections.empty()) {
                 ld::InputSection *last =
                     &ctx->inputs.sections[d->sections[d->sections.size() - 1]];
                 d->thunk_offset = last->offset + last->size;

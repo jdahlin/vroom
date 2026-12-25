@@ -38,7 +38,7 @@ VPRIV void stubs_collect(ld::Context *ctx)
         }
     }
     ld::script_assignments_for_each(ctx, ld::stub_target_mark); /* idempotent */
-    if (names.size()) /* (no stubs: names.data() is NULL) */
+    if (!names.empty()) /* (no stubs: names.data() is NULL) */
         std::sort(names.data(), names.data() + names.size(), ld::string_before);
     ctx->symbols.stub_names = names.data();
     ctx->symbols.stub_count = names.size();

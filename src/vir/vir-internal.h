@@ -34,28 +34,28 @@ namespace vir
 /* The thread's reservations (22.2), made once; nothing is cleared per function
  * (22.3). */
 struct Context {
-    vir::Insn *insns[2]; /* source and destination of a copying sweep */
-    int current;
-    vir::Block *blocks[2];
-    vir::Slot *slots;
-    uint32_t *extra_words, *scratch, *auxiliary;
-    vir::Location *locations[2];
-    int block_current, location_current;
-    std::array<vir::DebugValue *, 2> debug_values;
-    int debug_value_current;
+    vir::Insn *insns[2]{}; /* source and destination of a copying sweep */
+    int current{};
+    vir::Block *blocks[2]{};
+    vir::Slot *slots{};
+    uint32_t *extra_words{}, *scratch{}, *auxiliary{};
+    vir::Location *locations[2]{};
+    int block_current{}, location_current{};
+    std::array<vir::DebugValue *, 2> debug_values{};
+    int debug_value_current{};
     /* the editor's, when debug values exist (D5a): per value, its copy (VIR_BLOCK_NONE none); per
        debug value, 3 words: the old range of the block it was in when that block was restarted
        (start, end) and the block (all 0: not in a restarted block) */
-    uint32_t *debug_anchor, *debug_restart;
+    uint32_t *debug_anchor{}, *debug_restart{};
     /* join-blocks: per instruction, where the records before a br it removes go */
-    uint32_t *debug_joined;
+    uint32_t *debug_joined{};
     common::ClearableHashIndex constants; /* by content (constant_find) */
-    bool fail;
-    uint32_t cfg_mark,
-        cfg_end;      /* extra before the predecessor lists, and after */
-    uint32_t *bs[12]; /* per block scratch (dominators, canon) */
-    uint32_t *sc;     /* successor lists (CSR) built by vir_cfg_build's users */
-    vir::Context *inner; /* ContextScope's, kept for the next; or null */
+    bool fail{};
+    uint32_t cfg_mark{},
+        cfg_end{};      /* extra before the predecessor lists, and after */
+    uint32_t *bs[12]{}; /* per block scratch (dominators, canon) */
+    uint32_t *sc{}; /* successor lists (CSR) built by vir_cfg_build's users */
+    vir::Context *inner{}; /* ContextScope's, kept for the next; or null */
 };
 
 VPRIV uint32_t block_terminator(

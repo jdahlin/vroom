@@ -20,7 +20,7 @@ VPRIV void virbuild_debug_locals_place(CodegenContext *e,
 {
     const VirbuildContext *context = e->vir_builder;
 
-    if (!e->debug_locals.size() || e->unit->options->opt)
+    if (e->debug_locals.empty() || e->unit->options->opt)
         return; /* above -O0 no slot is pinned: the locals are D5's debug values */
     /* a function the front end built: its records name their slots */
     for (const auto &d :
@@ -140,9 +140,9 @@ void virbuild_slots_place(CodegenContext *e, vir::Function *f, int64_t *offsets,
 
         /* -O0's named locals stay where the source put them, with or without -g
          * (the debugger's view, and -g must not change the code) */
-        for (uint32_t k = 0; k < context->slots.size(); k++)
-            if (context->slots[k].is_pinned && context->slots[k].final_slot < n)
-                apart[context->slots[k].final_slot] = 1;
+        for (const auto &slot : context->slots)
+            if (slot.is_pinned && slot.final_slot < n)
+                apart[slot.final_slot] = 1;
         /* (a function the front end built has its pinned flags alone) */
         for (uint32_t k = 0; k < n; k++)
             if (f->slot[k].flags & vir::VirSlotFlagPinned)

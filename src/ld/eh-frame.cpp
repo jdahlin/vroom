@@ -202,8 +202,8 @@ VPRIV void eh_frame_merge(ld::Context *ctx)
             continue;
         /* CIE records: (section, record, its FDE pieces) */
         struct Cie {
-            uint32_t sec;
-            ld::EhFrameRecord rec;
+            uint32_t sec{};
+            ld::EhFrameRecord rec{};
             ld::Vector<uint32_t> fdes;
         } *cies = nullptr;
         uint32_t ncie = 0, capc = 0;
@@ -300,11 +300,10 @@ VPRIV void eh_frame_merge(ld::Context *ctx)
                                                            &cies[c].rec);
 
             out.push_back(cp);
-            for (uint32_t f = 0; f < cies[c].fdes.size(); f++) {
-                ctx->inputs.sections[cies[c].fdes[f]].eh_frame_cie_piece =
-                    cp + 1;
-                out.push_back(cies[c].fdes[f]);
-                ctx->layout.eh_frame_fdes.push_back(cies[c].fdes[f]);
+            for (unsigned int fde : cies[c].fdes) {
+                ctx->inputs.sections[fde].eh_frame_cie_piece = cp + 1;
+                out.push_back(fde);
+                ctx->layout.eh_frame_fdes.push_back(fde);
             }
         }
         {

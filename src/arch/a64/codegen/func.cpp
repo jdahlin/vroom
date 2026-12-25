@@ -207,7 +207,7 @@ static void a64_fallthrough_drop(CodegenContext *e)
     A64FallthroughDebug d = {.context = e, .cursor = 0};
 
     void (*remap)(void *, uint32_t, uint32_t) = nullptr;
-    if (e->debug_rows.size()) {
+    if (!e->debug_rows.empty()) {
         remap = a64_fallthrough_remap;
     } else {
         remap = nullptr;
@@ -236,7 +236,7 @@ static void a64_jump_tables_expand(CodegenContext *e, uint32_t fid)
     uint64_t total = e->record_count;
     bool raw = false;
 
-    if (!e->jump_tables.size())
+    if (e->jump_tables.empty())
         return;
     for (uint32_t k = 0; k < e->record_count; k++) {
         raw |= e->records[k].opcode == A64OpRaw;

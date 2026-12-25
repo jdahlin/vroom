@@ -378,7 +378,7 @@ template <class Target> int64_t walk_local_slot_t(CodegenContext *e, uint32_t s)
             /* (-g: a VLA's slot starts with its address) */
             bool vla = T(c, c->syms[s].ty)->flags & cc::AstTypeFlagVla;
             codegen_debug_local_add(e, s, state->symbol_offsets[s], false, vla);
-            if (e->debug_locals.size() &&
+            if (!e->debug_locals.empty() &&
                 e->debug_locals[e->debug_locals.size() - 1].symbol == s)
                 e->debug_locals[e->debug_locals.size() - 1].slot_limit =
                     codegen::virbuild_slot_count(e);
@@ -3554,7 +3554,7 @@ VNOINLINE static CodegenValue walk_call_emit_t(CodegenContext *e, uint32_t n)
         codegen_musttail_check(e, n, e->walk_state->function_symbol);
         if (e->walk_state->inline_call || e->walk_state->instance)
             codegen_musttail_refuse(e, "the function is inlined");
-        if (e->walk_state->cleanups.size())
+        if (!e->walk_state->cleanups.empty())
             codegen_musttail_refuse(e, "an object to destroy after the call");
     }
     if (KIND(c, f->base) != cc::AstTypeVoid)
@@ -3770,7 +3770,7 @@ VNOINLINE static CodegenValue walk_call_emit_t(CodegenContext *e, uint32_t n)
         e->musttail = musttail;
         e->sibling = false;
         if (!musttail && em_tail_site(e, n) && !e->walk_state->inline_call &&
-            !e->walk_state->instance && !e->walk_state->cleanups.size() &&
+            !e->walk_state->instance && e->walk_state->cleanups.empty() &&
             !e->walk_state->eh_fn)
             e->sibling =
                 !ref ||

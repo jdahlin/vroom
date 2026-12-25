@@ -54,7 +54,7 @@ VPRIV void eh_frame_header_write(ld::Context *ctx)
         t[n].fde = fva;
         n++;
     }
-    if (!ctx->layout.eh_frame_fdes.size() && ctx->inputs.sections.size())
+    if (ctx->layout.eh_frame_fdes.empty() && !ctx->inputs.sections.empty())
         for (uint32_t i = 0; i < ctx->inputs.sections.size(); i++)
             if (!strcmp(ctx->inputs.sections[i].name, ".eh_frame") &&
                 ctx->inputs.sections[i].kind == ld::LdSectionKindNormal &&

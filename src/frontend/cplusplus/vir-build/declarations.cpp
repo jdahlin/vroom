@@ -181,7 +181,7 @@ void Emitter::debug_event(uint32_t kind, uint32_t payload)
 {
     /* (an inlined body's are not the function's) */
     if (r.has_locations && !nodebug_inline && inlined.empty())
-        r.named_blocks.debug_events.push(kind << 28 | payload);
+        r.named_blocks.debug_events.push_back(kind << 28 | payload);
 }
 
 void Emitter::describe(const Local &l)

@@ -37,6 +37,7 @@
 #include "port/fd.h"
 #include "common/buffer.h"
 #include "common/span.h"
+#include "common/vector.h"
 
 namespace vir
 {
@@ -1162,31 +1163,19 @@ struct UnitAsm {
     const char **outputs, **inputs, **clobbers;
 };
 struct Unit {
-    uint32_t version;
-    vir::Target target;
-    vir::UnitSymbol *symbols;
-    uint32_t symbol_count, symbol_capacity;
-    vir::UnitSignature *signatures;
-    uint32_t signature_count, signature_capacity;
-    uint32_t *signature_words;
-    uint32_t signature_word_count, signature_word_capacity;
-    vir::UnitAsm *asms;
-    uint32_t asm_count, asm_capacity;
-    vir::Item *item;
-    uint32_t item_count, item_capacity;
-    vir::Function *functions;
-    uint32_t function_count,
-        function_capacity; /* saved copies; vir_function_load puts one into the thread's context */
-    uint32_t *function_symbols; /* per function: its unit symbol */
-    void **heap;
-    uint32_t heap_size,
-        heap_capacity; /* what the unit owns, freed by vir_unit_free */
-
-    /* the symbol_count elements at symbols */
-    auto symbols_range() const
-    {
-        return common::vspan(symbols, symbol_count);
-    }
+    uint32_t version{};
+    vir::Target target{};
+    common::vector<vir::UnitSymbol> symbols;
+    common::vector<vir::UnitSignature> signatures;
+    common::vector<uint32_t> signature_words;
+    common::vector<vir::UnitAsm> asms;
+    common::vector<vir::Item> item;
+    common::vector<vir::Function>
+        functions; /* saved copies; vir_function_load puts one into the thread's context */
+    common::vector<uint32_t>
+        function_symbols; /* per function: its unit symbol */
+    common::vector<void *>
+        heap; /* what the unit owns, freed by vir_unit_free */
 };
 void unit_init(vir::Unit *u);
 void unit_free(vir::Unit *u);

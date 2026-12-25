@@ -22,6 +22,7 @@
 #define VCC_VIR_ALLOC_H
 
 #include "common/literal.h"
+#include "common/vector.h"
 #include "vir/vir.h"
 
 namespace vir
@@ -266,8 +267,7 @@ struct DebugRun {
     vir::DebugLocation kind;
 };
 struct DebugLocations {
-    vir::DebugRun *runs; /* by block, then start */
-    uint32_t run_count;
+    common::vector<vir::DebugRun> runs; /* by block, then start */
 };
 void debug_locations_build(vir::Function *f, const vir::TargetRegisters *regs,
                            const vir::AllocOut *out, vir::DebugLocations *d);

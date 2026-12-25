@@ -16,9 +16,8 @@ struct EmFlowEdge {
 
 struct EmFlowGraph {
     uint32_t blocks, edges;
-    uint32_t *succ_off, *succ, *pred_off, *pred;
-    uint32_t *storage;
-    uint32_t capacity;
+    uint32_t *succ_off, *succ, *pred_off, *pred; /* in storage */
+    common::vector<uint32_t> storage;
     bool valid, has_pred;
 };
 
@@ -27,10 +26,9 @@ struct EmFlowTransfer {
 };
 
 struct EmFlowLive {
-    uint64_t *in, *out;
-    uint32_t *queue;
-    uint8_t *queued;
-    uint32_t capacity;
+    common::vector<uint64_t> in, out;
+    common::vector<uint32_t> queue;
+    common::vector<uint8_t> queued;
     uint64_t work;
     bool valid;
 };

@@ -75,7 +75,7 @@ VPRIV void x64_two_address_convert(CodegenContext *e)
     for (uint32_t k = 0; k < context->record_count; k++) {
         const Record *i = &context->records[k];
 
-        if (e->debug_rows.size())
+        if (!e->debug_rows.empty())
             codegen_debug_rows_remap(
                 e, &j, k, n); /* (-g rows: to the first record emitted for k) */
         if (copies && i->opcode == X64OpMov && x64_copy_forward_at(e, k))
@@ -131,7 +131,7 @@ VPRIV void x64_two_address_convert(CodegenContext *e)
         o[n].registers[1] = i->registers[0];
         o[n++].registers[2] = rhs;
     }
-    if (e->debug_rows.size())
+    if (!e->debug_rows.empty())
         codegen_debug_rows_remap(e, &j, UINT32_MAX, n);
     context->two_address_records = context->records;
     context->records = o;

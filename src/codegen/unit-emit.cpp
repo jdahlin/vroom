@@ -1265,7 +1265,7 @@ int codegen_unit_emit(cc::Context *c, const cc::Options *o)
         if (err || !again)
             break;
     }
-    codegen_keep_free(&keep[0]);
+    codegen_keep_free(keep.data());
     codegen_keep_free(&keep[1]);
     port::job_region_release(mfr, codegen_symbol_count(c) + 64);
     port::job_region_pool_give(&mfpool, mfr);

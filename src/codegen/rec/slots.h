@@ -21,14 +21,11 @@ struct RecordSlotAllocation {
     uint32_t multi_begin, multi_count;
 };
 struct RecordSlotCells {
-    RecordSlotAllocation *allocations;
-    uint32_t allocation_capacity, allocation_count;
-    RecordSlotRange *cells, *writes;
-    uint32_t cell_capacity, write_capacity, cell_count, write_count;
-    int64_t *write_ends;
-    uint32_t write_end_capacity;
-    uint8_t *flags;
-    uint32_t flag_capacity, count;
+    common::vector<RecordSlotAllocation> allocations;
+    common::vector<RecordSlotRange> cells, writes;
+    common::vector<int64_t> write_ends;
+    common::vector<uint8_t> flags;
+    uint32_t count;
     bool has_multi_range, valid;
 };
 /* Reusable caller-owned scratch: begin resets facts without freeing capacity.
@@ -63,8 +60,7 @@ struct RecordSlotValue {
     uint32_t generation, version, memory, position, last, value, loads;
 };
 struct RecordSlotValues {
-    RecordSlotValue *values;
-    uint32_t capacity, count;
+    common::vector<RecordSlotValue> values;
 };
 VPRIV bool record_slot_values_begin(RecordSlotValues *s, uint32_t cells);
 /* Only classified good cells may be queried. A load clears the pending store

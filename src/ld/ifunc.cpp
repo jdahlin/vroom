@@ -148,7 +148,7 @@ VPRIV uint64_t ifunc_plt_global(ld::Context *ctx, uint32_t g)
 {
     const ld::GlobalSymbol *s = &ctx->symbols.globals[g];
 
-    if (ctx->dyn.ifuncs.size() && ifunc_has_entry(ctx, s))
+    if (!ctx->dyn.ifuncs.empty() && ifunc_has_entry(ctx, s))
         return ifunc_plt_address(ctx, s->pltidx);
     return 0;
 }
@@ -156,7 +156,8 @@ VPRIV uint64_t ifunc_plt_global(ld::Context *ctx, uint32_t g)
 VPRIV uint64_t ifunc_plt_local(ld::Context *ctx, const ld::Object *o,
                                uint32_t symi)
 {
-    if (ctx->dyn.ifuncs.size() && o->local_ifunc_index && o->local_ifunc[symi])
+    if (!ctx->dyn.ifuncs.empty() && o->local_ifunc_index &&
+        o->local_ifunc[symi])
         return ifunc_plt_address(ctx, o->local_ifunc_index[symi]);
     return 0;
 }
@@ -168,7 +169,7 @@ VPRIV void ifunc_target_set(ld::Context *ctx, const ld::Object *o,
 {
     uint64_t plt = 0;
 
-    if (!alloc || !ctx->dyn.ifuncs.size())
+    if (!alloc || ctx->dyn.ifuncs.empty())
         return;
     if (symi < o->first_global_index) {
         plt = ld::ifunc_plt_local(ctx, o, symi);

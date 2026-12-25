@@ -134,7 +134,7 @@ VPRIV void codegen_debug_frame_store(CodegenContext *e, uint32_t function,
             l.offset += delta;
         f->locals[f->count++] = l;
     }
-    if (e->debug_ranges.size()) {
+    if (!e->debug_ranges.empty()) {
         f->ranges = static_cast<codegen::DebugRange *>(
             malloc(e->debug_ranges.size() * sizeof *f->ranges));
         if (!f->ranges)
@@ -479,8 +479,8 @@ VPRIV void codegen_debug_row_append(CodegenContext *e, common::Tbuf *b,
         end = " prologue_end";
     common::vtext_format_append(b, "\t.loc\t%u %u %u%s\n", r->file, r->line,
                                 r->column, end);
-    if ((e->unit->debug_frames && e->debug_scopes.size()) ||
-        (e->unit->debug_inline_trees && e->debug_inlines.size()))
+    if ((e->unit->debug_frames && !e->debug_scopes.empty()) ||
+        (e->unit->debug_inline_trees && !e->debug_inlines.empty()))
         common::vtext_format_append(b, ".Ldbg_r%u_%u:\n", function, row);
 }
 

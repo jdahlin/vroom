@@ -1128,7 +1128,7 @@ VPRIV CodegenValue virbuild_wide_helper_call(CodegenContext *e, int helper,
 {
     std::array<WalkArgument, 2> args;
     WalkArgument result;
-    virbuild_classify(e, operand_type, &args[0], false);
+    virbuild_classify(e, operand_type, args.data(), false);
     args[1] = args[0];
     virbuild_classify(e, result_type, &result, false);
     uint32_t rpc = 0, sig = virbuild_call_signature_make(

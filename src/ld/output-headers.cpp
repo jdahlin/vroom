@@ -78,14 +78,14 @@ VPRIV void headers_write(ld::Context *ctx)
             eh->e_entry = 0;
         }
     }
-    if (ctx->layout.program_headers.size()) {
+    if (!ctx->layout.program_headers.empty()) {
         eh->e_phoff = sizeof(ld::ElfFileHeader);
     } else {
         eh->e_phoff = 0;
     }
     eh->e_shoff = ctx->layout.section_header_offset;
     eh->e_ehsize = sizeof(ld::ElfFileHeader);
-    if (ctx->layout.program_headers.size()) {
+    if (!ctx->layout.program_headers.empty()) {
         eh->e_phentsize = static_cast<uint16_t>(sizeof(ld::ElfProgramHeader));
     } else {
         eh->e_phentsize = 0;
@@ -98,7 +98,7 @@ VPRIV void headers_write(ld::Context *ctx)
                                   .sections[ld::input_section_output_section(
                                       ctx, ctx->output.shstrtab_section)]
                                   .section_header_index);
-    if (ctx->layout.program_headers.size())
+    if (!ctx->layout.program_headers.empty())
         memcpy(ctx->output.image + sizeof(ld::ElfFileHeader),
                ctx->layout.program_headers.data(),
                ctx->layout.program_headers.size() *

@@ -567,7 +567,7 @@ bool Machine::in_literal(uint64_t addr) const
     if (!u_ || addr < SYMBOL_BASE)
         return false;
     uint64_t number = (addr - SYMBOL_BASE) >> 28;
-    for (uint32_t s = 0; s < u_->symbol_count; s++) {
+    for (uint32_t s = 0; s < u_->symbols.size(); s++) {
         uint32_t k = s;
         if (options_.symbol_numbers)
             k = options_.symbol_numbers[s];
@@ -606,7 +606,7 @@ uint64_t Machine::pool_add(uint32_t n)
 
 const char *Machine::symbol_name(uint32_t s)
 {
-    if (u_ && s < u_->symbol_count)
+    if (u_ && s < u_->symbols.size())
         return u_->symbols[s].name;
     return "?";
 }
@@ -1379,7 +1379,7 @@ bool Machine::call(const vir::Insn *in, uint32_t id)
         for (uint32_t k = 0; k < n; k++)
             if (in_literal(values_[args[k]].lo))
                 report_.literal = true;
-    for (uint32_t s = 0; !direct && u_ && s < u_->symbol_count; s++)
+    for (uint32_t s = 0; !direct && u_ && s < u_->symbols.size(); s++)
         if (symbol_address(s, 0) == values_[in->a].lo) {
             named = s;
             direct = true;
@@ -2417,9 +2417,9 @@ bool Machine::copy_out(uint64_t address, uint64_t size, uint8_t *bytes)
 bool Machine::has_large_object()
 {
     bool found = false;
-    for (uint32_t k = 0; k < objects_.size(); k++)
-        found = found || host_->size(host_->context, objects_[k].symbol) >=
-                             most_symbol_bytes;
+    for (auto &object : objects_)
+        found = found ||
+                host_->size(host_->context, object.symbol) >= most_symbol_bytes;
     return found;
 }
 

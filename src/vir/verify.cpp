@@ -57,7 +57,7 @@ static void verify_fail(vir::VerifyState *v, const char *rule, uint32_t blk,
 
 const char *function_name(const vir::Unit *u, const vir::Function *f)
 {
-    if (u && f->symbol < u->symbol_count) {
+    if (u && f->symbol < u->symbols.size()) {
         return u->symbols[f->symbol].name;
     }
     return "?";
@@ -812,7 +812,7 @@ static void verify_asm_check(vir::VerifyState *v, uint32_t b, uint32_t i,
 
     if (!v->unit)
         return;
-    if (in->a >= v->unit->asm_count) {
+    if (in->a >= v->unit->asms.size()) {
         vir::verify_fail(v, "A4", b, i, "asm template !%u does not exist",
                          in->a);
         return;
@@ -1611,7 +1611,7 @@ uint32_t verify(vir::Function *f, const vir::Unit *u, common::Buffer *out,
         case vir::Op::Symaddr:
             if (c->type != vir::Type::Ptr)
                 why = "symaddr has type ptr";
-            else if (u && c->a >= u->symbol_count)
+            else if (u && c->a >= u->symbols.size())
                 why = "the symbol does not exist";
             break;
         case vir::Op::Slotaddr:

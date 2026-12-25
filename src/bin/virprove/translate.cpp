@@ -960,9 +960,8 @@ Value *Translator::event(const vir::Insn &in, uint32_t v)
     if (is_atomic && in.op != vir::Op::Afence)
         assume_aligned(in.a, uint64_t{1} << VIR_INSN_FLAG_ALIGN_LOG2(in.flags));
     const std::array operands{in.a, in.b, in.c};
-    for (uint32_t k = 0; k < 3; k++) {
-        if (vir::operand_kind_is_value(
-                vir::opcode_info(in.op).operand_kinds[k]))
+    for (unsigned char operand_kind : vir::opcode_info(in.op).operand_kinds) {
+        if (vir::operand_kind_is_value(operand_kind))
             argument_add(use(operands[k]));
     }
     if (is_load)
@@ -2002,8 +2001,8 @@ void Interface::add(const vir::Function &f, const vir::Unit &u,
                     const std::vector<uint32_t> &slot_ids, bool is_source)
 {
     slots_add(f, slot_ids);
-    std::vector<bool> is_callee(u.symbol_count, false);
-    std::vector<bool> is_used(u.symbol_count, false);
+    std::vector<bool> is_callee(u.symbols.size(), false);
+    std::vector<bool> is_used(u.symbols.size(), false);
     for (uint32_t v = f.constant_count; v < f.insn_count; v++) {
         const vir::Insn &in = f.insns[v];
         vir::OperandIterator operands = {};
@@ -2111,7 +2110,7 @@ void Interface::add(const vir::Function &f, const vir::Unit &u,
     }
     const bool pointer_access = loads_pointer || stores_pointer;
     pointers_are_words = has_i2p || (pointer_access && word_access);
-    for (uint32_t s = 0; s < u.symbol_count; s++) {
+    for (uint32_t s = 0; s < u.symbols.size(); s++) {
         if (!is_used[s])
             continue;
         const std::string name = u.symbols[s].name;

@@ -213,7 +213,7 @@ VPRIV int output_section_rank(ld::Context *ctx, uint32_t oi)
     ld::OutputSection *os = &ctx->script.sections[oi];
     for (const auto &command : os->commands)
         if (command.kind == ld::LdCommandInputSectionDescription &&
-            ctx->script.input_descriptions[command.index].sections.size()) {
+            !ctx->script.input_descriptions[command.index].sections.empty()) {
             ld::InputSection *is =
                 &ctx->inputs
                      .sections[ctx->script.input_descriptions[command.index]

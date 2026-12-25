@@ -162,7 +162,7 @@ static void vl_target_after_blocks(void *ctx)
        so each name is a brk behind the blocks, apart from the others (as distinct addresses) */
     const VirbuildContext *context = l->context->vir_builder;
     if (context->indirect_dispatch == VIRBUILD_BLOCK_NONE)
-        for (uint32_t k = 0; k < context->indirect_targets.size(); k++) {
+        for (auto indirect_target : context->indirect_targets) {
             CodegenContext *e = l->context;
             uint32_t entry = a64_label_new(e);
 
@@ -170,9 +170,8 @@ static void vl_target_after_blocks(void *ctx)
             a64_label_define_forced(e, entry);
             A64Record *r = a64_record_emit(e, A64OpRaw);
             r->offset = static_cast<int32_t>(e->raw.n);
-            codegen_reference_name_append(
-                e->compile_context, &e->raw,
-                context->indirect_targets[k].reference);
+            codegen_reference_name_append(e->compile_context, &e->raw,
+                                          indirect_target.reference);
             common::vtext_char_append(&e->raw, ':');
             r->reference = static_cast<uint32_t>(e->raw.n) -
                            static_cast<uint32_t>(r->offset);

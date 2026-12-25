@@ -271,7 +271,7 @@ VPRIV int relocatable_link(ld::Context *ctx)
             r->is_group_member = true;
             is->flags |= ld::ShfGroup;
         }
-        if (!r->sections.size()) {
+        if (r->sections.empty()) {
             r->type = is->type;
             r->flags = is->flags;
             r->entry_size = is->entry_size;

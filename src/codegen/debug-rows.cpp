@@ -78,7 +78,8 @@ VPRIV void codegen_debug_row_add(CodegenContext *e, uint32_t loc)
     if (!e->is_reachable ||
         !codegen_debug_location_get(e, loc, &file, &line, &col))
         return;
-    if (e->debug_rows.size() && !e->debug_rows[e->debug_rows.size() - 1].mark &&
+    if (!e->debug_rows.empty() &&
+        !e->debug_rows[e->debug_rows.size() - 1].mark &&
         e->debug_rows[e->debug_rows.size() - 1].record_index >= e->record_count)
         e->debug_rows.pop_back(); /* nothing emitted for the previous one */
     e->debug_rows.push_back(VCC_LITERAL(struct CodegenDebugRow, e->record_count,

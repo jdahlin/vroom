@@ -1011,7 +1011,7 @@ VPRIV void dyn_after_scan(ld::Context *ctx)
         ld::drop_isec(ctx, ctx->dyn.plt_isec);
         ld::drop_isec(ctx, ctx->dyn.relaplt_isec);
     }
-    if (!ctx->dyn.needvers.size()) {
+    if (ctx->dyn.needvers.empty()) {
         ld::drop_isec(ctx, ctx->dyn.verneed_isec);
         /* (the indices of versions there are none of: ld.so crashes on them) */
         if (!ctx->dyn.shlib || !ctx->script.version_definition_count)
@@ -1107,7 +1107,7 @@ VPRIV void dyn_shdrs(ld::Context *ctx)
    FIRST on */
 static void x64_ifunc_plt_write(ld::Context *ctx, uint8_t *got, uint32_t first)
 {
-    if (!ctx->dyn.ifuncs.size())
+    if (ctx->dyn.ifuncs.empty())
         return;
     uint64_t got_address =
                  ld::input_section_address(ctx, ctx->dyn.gotplt_isec, 0),
@@ -1140,11 +1140,11 @@ VPRIV void dyn_write_gotplt(ld::Context *ctx)
     uint8_t *gp = ld::isec_out(ctx, ctx->dyn.gotplt_isec);
 
     if (!ctx->inputs.x86 && !ctx->dyn.dynexe) {
-        if (ctx->dyn.ifuncs.size())
+        if (!ctx->dyn.ifuncs.empty())
             ld::a64_dyn_plt_write(ctx);
         return;
     }
-    if (!ctx->dyn.dynexe && ctx->dyn.ifuncs.size()) {
+    if (!ctx->dyn.dynexe && !ctx->dyn.ifuncs.empty()) {
         x64_ifunc_plt_write(ctx, gp, 3);
         return;
     }
@@ -1259,7 +1259,7 @@ VPRIV void dyn_write(ld::Context *ctx)
         for (uint32_t i = 0; i < n; i++)
             memcpy(vs + 2 * (i + 1), &ctx->dyn.xver[i], 2);
     }
-    if (ctx->dyn.needvers.size()) {
+    if (!ctx->dyn.needvers.empty()) {
         uint8_t *vn = ld::isec_out(ctx, ctx->dyn.verneed_isec);
         uint32_t at = 0;
 
@@ -1383,8 +1383,8 @@ VPRIV void dyn_write(ld::Context *ctx)
         ld::u64_store(dy + 16 * at + 8, (uint64_t)(v));                        \
         at++;                                                                  \
     } while (0)
-    for (uint32_t k = 0; k < ctx->dyn.needed.size(); k++)
-        XDYN(1, ctx->dyn.needed[k]); /* DT_NEEDED */
+    for (auto needed : ctx->dyn.needed)
+        XDYN(1, needed); /* DT_NEEDED */
     if (ctx->options.rpath) {
         uint64_t tag = 29; /* DT_RUNPATH */
         if (ctx->options.old_dtags)
@@ -1438,7 +1438,7 @@ VPRIV void dyn_write(ld::Context *ctx)
     if (ld::input_section_is_live(ctx, ctx->output.versym_section))
         XDYN(0x6ffffff0, /* DT_VERSYM */ ld::input_section_address(
                  ctx, ctx->output.versym_section, 0));
-    if (ctx->dyn.needvers.size()) {
+    if (!ctx->dyn.needvers.empty()) {
         XDYN(0x6ffffffe, ld::input_section_address(ctx, ctx->dyn.verneed_isec,
                                                    0)); /* DT_VERNEED */
         XDYN(0x6fffffff, ctx->dyn.nverneed);            /* DT_VERNEEDNUM */

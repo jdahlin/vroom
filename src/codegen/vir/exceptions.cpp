@@ -26,7 +26,7 @@ VPRIV void virbuild_eh_function_begin(CodegenContext *e)
     VirbuildContext *context =
         virbuild_context_get(e); /* (made on a thread's first function) */
 
-    if (context->eh_used && context->eh_pad_blocks.size()) {
+    if (context->eh_used && !context->eh_pad_blocks.empty()) {
         context->eh_pad_blocks.assign(context->eh_pad_blocks.size(), 0);
         context->eh_node_slots.assign(context->eh_node_slots.size(), 0);
         context->eh_run_blocks.assign(context->eh_run_blocks.size(), 0);

@@ -79,25 +79,25 @@ struct DebugMember {
 };
 
 struct DebugWriter {
-    cc::Context *c;
-    common::Tbuf *b;
-    const char *word, *quad, *half;
-    std::array<DebugDie, DebugShapes> shapes;
-    uint32_t shape_count;
-    int version;
+    cc::Context *c{};
+    common::Tbuf *b{};
+    const char *word{}, *quad{}, *half{};
+    std::array<DebugDie, DebugShapes> shapes{};
+    uint32_t shape_count{};
+    int version{};
     common::vector<DebugType> types; /* label i + 1's */
-    uint32_t writing;                /* the queued type being written */
-    uint32_t *type_labels,
-        *typedef_labels;        /* by qualified type, by sym; 0: none yet */
-    uint32_t *reference_labels; /* by qualified type, two per: & and && */
+    uint32_t writing{};              /* the queued type being written */
+    uint32_t *type_labels{},
+        *typedef_labels{};        /* by qualified type, by sym; 0: none yet */
+    uint32_t *reference_labels{}; /* by qualified type, two per: & and && */
     common::vector<DebugMember>
-        members;          /* the member functions and static members defined
+        members;            /* the member functions and static members defined
                           here, declared in their classes */
-    DebugMember *statics; /* the static locals here, by their function */
-    uint32_t static_count;
-    const char *offset; /* a section offset's directive */
+    DebugMember *statics{}; /* the static locals here, by their function */
+    uint32_t static_count{};
+    const char *offset{}; /* a section offset's directive */
     /* the functions inlined here, whose abstract entries follow */
-    uint8_t *abstract_wanted; /* per symbol */
+    uint8_t *abstract_wanted{}; /* per symbol */
     common::vector<uint32_t> abstracts;
     /* the inlined calls of more than one range: their lists, in order */
     struct InlineList {
@@ -1469,7 +1469,7 @@ static void debug_loclists_write(const DebugWriter *w, common::Tbuf *b,
 {
     const char *flags = "\"\",@progbits";
 
-    if (!w->location_lists.size())
+    if (w->location_lists.empty())
         return;
     if (coff)
         flags = "\"dr\"";
@@ -1880,7 +1880,7 @@ VPRIV void codegen_debug_compile_unit_append(
     common::vtext_format_append(tail, "\t.section\t.debug_abbrev,%s\n",
                                 selected_8);
     debug_abbrev_section_write(&writer, tail);
-    if (ranges || writer.inline_lists.size()) {
+    if (ranges || !writer.inline_lists.empty()) {
         const char *name = ".debug_ranges", *flags = "\"\",@progbits";
 
         if (v >= 5)

@@ -25,7 +25,9 @@
 namespace common
 {
 
-struct HeapAllocator {
+class HeapAllocator
+{
+  public:
     static void *allocate(size_t bytes)
     {
         return checked(malloc(bytes));

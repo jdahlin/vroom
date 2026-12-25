@@ -14,28 +14,6 @@
 namespace codegen::gen
 {
 
-template <class T> Array<T>::~Array()
-{
-    free(items);
-}
-
-template <class T> void Array<T>::push(const T &x)
-{
-    if (count == capacity) {
-        uint32_t grown = 16;
-        if (capacity)
-            grown = capacity * 2;
-        auto *p = static_cast<T *>(realloc(items, sizeof(T) * grown));
-        if (!p)
-            common::out_of_memory();
-        items = p;
-        capacity = grown;
-    }
-    items[count++] = x;
-}
-
-template class Array<uint32_t>;
-
 /* ---- scalars ---- */
 
 uint32_t scalar_size(Scalar s)
@@ -105,40 +83,41 @@ static uint32_t log2_of(uint32_t n)
 
 /* ---- signatures (SPEC-vir.md 9) ---- */
 
-void Signature::group(Array<uint32_t> &out, Scalar s, uint32_t flags)
+void Signature::group(common::Owned<common::vector<uint32_t>> &out, Scalar s,
+                      uint32_t flags)
 {
     uint32_t piece = vir::VirClassInt;
     if (s == Scalar::F32)
         piece = vir::VirClassF32;
     else if (s == Scalar::F64)
         piece = vir::VirClassF64;
-    out.push(VIR_GROUP_WORD0(vir::VirGroupReg, 1, piece, 0, 0, 0, flags));
+    out.push_back(VIR_GROUP_WORD0(vir::VirGroupReg, 1, piece, 0, 0, 0, flags));
     /* (the size and alignment its stack slot takes when the registers run
        out: Apple's arm64 packs scalars by them) */
     uint32_t size = scalar_size(s);
-    out.push(VIR_GROUP_WORD1(size, log2_of(size)));
+    out.push_back(VIR_GROUP_WORD1(size, log2_of(size)));
 }
 
-void Signature::group(Array<uint32_t> &out, const Passing &p, bool result,
-                      uint32_t flags)
+void Signature::group(common::Owned<common::vector<uint32_t>> &out,
+                      const Passing &p, bool result, uint32_t flags)
 {
     switch (p.kind) {
     case Passing::Kind::Registers: {
         if (p.x87)
             flags |= vir::GROUP_X87;
-        out.push(VIR_GROUP_WORD0(vir::VirGroupReg, p.pieces, p.classes[0],
-                                 p.classes[1], p.classes[2], p.classes[3],
-                                 flags));
+        out.push_back(VIR_GROUP_WORD0(vir::VirGroupReg, p.pieces, p.classes[0],
+                                      p.classes[1], p.classes[2], p.classes[3],
+                                      flags));
         /* (no pieces: an empty group, which has no size) */
         if (!p.pieces) {
-            out.push(VIR_GROUP_WORD1(0, 0));
+            out.push_back(VIR_GROUP_WORD1(0, 0));
             return;
         }
         /* (a record on the stack takes whole words) */
         uint64_t size = (p.size + 7) & ~static_cast<uint64_t>(7);
         if (p.exact_size)
             size = p.size;
-        out.push(VIR_GROUP_WORD1(size, log2_of(p.align)));
+        out.push_back(VIR_GROUP_WORD1(size, log2_of(p.align)));
         return;
     }
     case Passing::Kind::Memory:
@@ -146,8 +125,8 @@ void Signature::group(Array<uint32_t> &out, const Passing &p, bool result,
         uint32_t kind = vir::VirGroupMem;
         if (result)
             kind = vir::VirGroupSret;
-        out.push(VIR_GROUP_WORD0(kind, 0, 0, 0, 0, 0, flags));
-        out.push(VIR_GROUP_WORD1(p.size, log2_of(p.align)));
+        out.push_back(VIR_GROUP_WORD0(kind, 0, 0, 0, 0, 0, flags));
+        out.push_back(VIR_GROUP_WORD1(p.size, log2_of(p.align)));
         return;
     }
     }
@@ -155,7 +134,7 @@ void Signature::group(Array<uint32_t> &out, const Passing &p, bool result,
 
 void Signature::result(Scalar s)
 {
-    Array<uint32_t> words;
+    common::Owned<common::vector<uint32_t>> words;
     group(words, s, 0);
     result_words = {words[0], words[1]};
     has_result = true;
@@ -163,7 +142,7 @@ void Signature::result(Scalar s)
 
 void Signature::result(const Passing &p)
 {
-    Array<uint32_t> words;
+    common::Owned<common::vector<uint32_t>> words;
     group(words, p, true);
     result_words = {words[0], words[1]};
     has_result = true;
@@ -190,18 +169,18 @@ void Signature::parameter(Scalar s, bool unnamed)
 const uint32_t *Signature::words(uint32_t *count)
 {
     built.clear();
-    built.push(VIR_SIGNATURE_HEADER(groups, is_variadic));
+    built.push_back(VIR_SIGNATURE_HEADER(groups, is_variadic));
     if (is_microsoft)
         built[0] |= vir::VIR_SIGNATURE_MS;
     if (has_result) {
-        built.push(result_words[0]);
-        built.push(result_words[1]);
+        built.push_back(result_words[0]);
+        built.push_back(result_words[1]);
     } else {
-        built.push(VIR_GROUP_WORD0(vir::VirGroupNone, 0, 0, 0, 0, 0, 0));
-        built.push(0);
+        built.push_back(VIR_GROUP_WORD0(vir::VirGroupNone, 0, 0, 0, 0, 0, 0));
+        built.push_back(0);
     }
-    for (uint32_t i = 0; i < argument_words.size(); i++)
-        built.push(argument_words[i]);
+    for (unsigned int argument_word : argument_words)
+        built.push_back(argument_word);
     *count = built.size();
     return built.data();
 }
@@ -647,7 +626,7 @@ void FunctionBuilder::open_block()
 
 void FunctionBuilder::terminate(Value branch)
 {
-    terminators.push(branch.id);
+    terminators.push_back(branch.id);
     terminated = true;
 }
 
@@ -1406,7 +1385,7 @@ Value FunctionBuilder::convert(Value a, Scalar from, Scalar to)
 
 Label FunctionBuilder::label()
 {
-    label_blocks.push(0);
+    label_blocks.push_back(0);
     return {label_blocks.size()};
 }
 
@@ -1544,9 +1523,9 @@ Value FunctionBuilder::call_instruction(vir::Type t, Value callee,
     const uint32_t *w = signature.words(&n);
     uint32_t sig = vir::extra_add(f, w, n);
     argument_words.clear();
-    argument_words.push(count);
+    argument_words.push_back(count);
     for (uint32_t i = 0; i < count; i++)
-        argument_words.push(arguments[i].id);
+        argument_words.push_back(arguments[i].id);
     if (!unwind.id) {
         uint32_t list =
             vir::extra_add(f, argument_words.data(), argument_words.size());
@@ -1558,8 +1537,8 @@ Value FunctionBuilder::call_instruction(vir::Type t, Value callee,
                                    vir::Extra{list});
     }
     Label normal = label();
-    argument_words.push(normal.id);
-    argument_words.push(unwind.id);
+    argument_words.push_back(normal.id);
+    argument_words.push_back(unwind.id);
     uint32_t list =
         vir::extra_add(f, argument_words.data(), argument_words.size());
     Value made =
@@ -1926,8 +1905,8 @@ void FunctionBuilder::call(Value callee, Signature &signature,
 
 void FunctionBuilder::named_label(Label l, uint32_t reference)
 {
-    named_labels.push(l.id);
-    named.references.push(reference);
+    named_labels.push_back(l.id);
+    named.references.push_back(reference);
 }
 
 void FunctionBuilder::indirect_branch(Value address)
@@ -1944,8 +1923,8 @@ void FunctionBuilder::indirect_branch(Value address)
 void FunctionBuilder::take_named_blocks(NamedBlocks &out)
 {
     out.references.clear();
-    for (uint32_t k = 0; k < named.references.size(); k++)
-        out.references.push(named.references[k]);
+    for (unsigned int reference : named.references)
+        out.references.push_back(reference);
     out.dispatches = dispatch.id != 0;
 }
 
@@ -1954,8 +1933,8 @@ bool FunctionBuilder::labels_resolve()
     /* every target placed and VIR within its limits before anything is
        rewritten, so a refusal leaves the function as built */
     for (int rewrite = 0; rewrite < 2; rewrite++) {
-        for (uint32_t k = 0; k < terminators.size(); k++) {
-            vir::Insn &in = f->insns[terminators[k]];
+        for (unsigned int terminator : terminators) {
+            vir::Insn &in = f->insns[terminator];
             std::array<uint32_t *, 2> targets = {&in.a, nullptr};
             if (in.op == vir::Op::Asmgoto) {
                 uint32_t *list = &f->extra[in.c];
@@ -2024,7 +2003,7 @@ bool FunctionBuilder::finish_fragment()
 bool FunctionBuilder::finish()
 {
     if (dispatch.id) {
-        if (!terminated || !named_labels.size())
+        if (!terminated || named_labels.empty())
             return false;
         place(dispatch);
         Value to = load(
@@ -2044,7 +2023,7 @@ bool FunctionBuilder::finish()
 
 /* ---- prebuilt functions ---- */
 
-/* (zeroed memory is an empty Array: no constructor runs) */
+/* (zeroed memory is an empty vector: no constructor runs) */
 PrebuiltFunctions *PrebuiltFunctions::create(vir::Target target)
 {
     auto *p =
@@ -2062,9 +2041,7 @@ void PrebuiltFunctions::destroy(PrebuiltFunctions *p)
     if (!p)
         return;
     vir::unit_free(&p->unit);
-    p->by_symbol.~Array();
-    p->labels.~Array();
-    p->stack_objects.~Array();
+    p->~PrebuiltFunctions();
     free(p);
 }
 
@@ -2110,32 +2087,31 @@ const uint32_t *PrebuiltFunctions::debug_events(uint32_t s,
 void PrebuiltFunctions::add(uint32_t s, const vir::Function *f,
                             const NamedBlocks &named)
 {
-    if (named.debug_events.size()) {
-        events.push(s);
-        events.push(named.debug_events.size());
-        for (uint32_t k = 0; k < named.debug_events.size(); k++)
-            events.push(named.debug_events[k]);
+    if (!named.debug_events.empty()) {
+        events.push_back(s);
+        events.push_back(named.debug_events.size());
+        for (unsigned int debug_event : named.debug_events)
+            events.push_back(debug_event);
     }
-    if (named.references.size()) {
-        labels.push(s);
-        labels.push(named.references.size());
-        labels.push(static_cast<uint32_t>(named.dispatches));
-        for (uint32_t k = 0; k < named.references.size(); k++)
-            labels.push(named.references[k]);
+    if (!named.references.empty()) {
+        labels.push_back(s);
+        labels.push_back(named.references.size());
+        labels.push_back(static_cast<uint32_t>(named.dispatches));
+        for (unsigned int reference : named.references)
+            labels.push_back(reference);
     }
     while (by_symbol.size() <= s)
-        by_symbol.push(0);
+        by_symbol.push_back(0);
     while (stack_objects.size() <= s)
-        stack_objects.push(0);
+        stack_objects.push_back(0);
     stack_objects[s] =
         static_cast<uint8_t>(static_cast<unsigned>(named.stack_object) |
                              static_cast<unsigned>(named.unprotected) << 1);
     vir::function_save(&unit, f, s);
-    by_symbol[s] = unit.function_count;
-    returns_twice.push(0);
-    optimized_costs.push(UINT32_MAX);
-    inline_costs.push(
-        vir::inline_cost(&unit.functions[unit.function_count - 1]));
+    by_symbol[s] = unit.functions.size();
+    returns_twice.push_back(0);
+    optimized_costs.push_back(UINT32_MAX);
+    inline_costs.push_back(vir::inline_cost(&unit.functions.back()));
 }
 
 bool PrebuiltFunctions::stack_object(uint32_t s) const

@@ -99,9 +99,9 @@ static bool virbuild_pass_slots_drop_unused(CodegenContext *e)
                 d.constant = vir::Insn{};
             }
         }
-    for (uint32_t s = 0; s < context->slots.size(); s++)
-        if (context->slots[s].final_slot != VIRBUILD_BLOCK_NONE)
-            context->slots[s].final_slot = to[context->slots[s].final_slot];
+    for (auto &slot : context->slots)
+        if (slot.final_slot != VIRBUILD_BLOCK_NONE)
+            slot.final_slot = to[slot.final_slot];
     /* the constant table hashes slotaddr's slot; the renumbering is one to one, so the
        constants stay distinct and the function canonical */
     vir::constants_rehash(f);
@@ -1068,32 +1068,17 @@ struct VirbuildPassTu {
 };
 
 static port::Mutex virbuild_pass_count_mutex = PORT_MUTEX_INIT;
-static VirbuildPassTu *virbuild_pass_count_units;
-static uint32_t vir_count_n, virbuild_pass_count_capacity;
+static common::vector<VirbuildPassTu> virbuild_pass_count_units;
 
-/* the TU's counters (made on first use); call with virbuild_pass_count_mutex held; NULL: out of memory */
+/* the TU's counters (made on first use); call with virbuild_pass_count_mutex held */
 static VirbuildPassTu *virbuild_pass_counts_find(CodegenUnit *unit)
 {
-    for (uint32_t i = 0; i < vir_count_n; i++)
-        if (virbuild_pass_count_units[i].unit == unit)
-            return &virbuild_pass_count_units[i];
-    if (vir_count_n == virbuild_pass_count_capacity) {
-        uint32_t nc = 0;
-        if (virbuild_pass_count_capacity) {
-            nc = 2 * virbuild_pass_count_capacity;
-        } else {
-            nc = 8;
-        }
-        auto *t = static_cast<VirbuildPassTu *>(
-            realloc(virbuild_pass_count_units, nc * sizeof(VirbuildPassTu)));
-
-        if (!t)
-            return nullptr;
-        virbuild_pass_count_units = t, virbuild_pass_count_capacity = nc;
-    }
-    virbuild_pass_count_units[vir_count_n] =
-        VCC_LITERAL(VirbuildPassTu, .unit = unit);
-    return &virbuild_pass_count_units[vir_count_n++];
+    for (VirbuildPassTu &counts : virbuild_pass_count_units)
+        if (counts.unit == unit)
+            return &counts;
+    virbuild_pass_count_units.push_back(
+        VCC_LITERAL(VirbuildPassTu, .unit = unit));
+    return &virbuild_pass_count_units.back();
 }
 
 static void virbuild_pass_count_add(CodegenUnit *unit, uint32_t row, bool ran,
@@ -1403,7 +1388,8 @@ VPRIV void virbuild_pass_stats_print(CodegenUnit *unit)
                         static_cast<unsigned long long>(c->checked));
             fputc('\n', stderr);
         }
-        *t = virbuild_pass_count_units[--vir_count_n];
+        *t = virbuild_pass_count_units.back();
+        virbuild_pass_count_units.pop_back();
     }
     port::mutex_unlock(&virbuild_pass_count_mutex);
 }

@@ -33,7 +33,7 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
     if (std::atomic_load(&ctx->diagnostics.error_count))
         return 1;
     for (auto *dso : ctx->dso.dsos)
-        if (ctx->inputs.objects.size() &&
+        if (!ctx->inputs.objects.empty() &&
             (dso->machine == 62) != ctx->inputs.x86) {
             const char *found = "AArch64", *expected = "x86-64";
             if (dso->machine == 62)
@@ -43,8 +43,8 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
                 dso->path, found, expected);
             return 1;
         }
-    if (!ctx->inputs.x86 && ctx->inputs.objects.size() && ctx->options.pie &&
-        !ctx->dso.dsos.size()) {
+    if (!ctx->inputs.x86 && !ctx->inputs.objects.empty() && ctx->options.pie &&
+        ctx->dso.dsos.empty()) {
         ld::error_report(
             ctx, "-pie without shared objects is supported for x86-64 only");
         return 1;
@@ -53,11 +53,11 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
     if (ctx->inputs.x86) {
         ctx->dyn.dynexe =
             !ctx->options.shared && !ctx->options.relocatable &&
-            (ctx->dso.dsos.size() ||
+            (!ctx->dso.dsos.empty() ||
              (ctx->options.pie && !ctx->options.static_libraries_only));
     } else {
         ctx->dyn.dynexe = !ctx->options.shared && !ctx->options.relocatable &&
-                          ctx->dso.dsos.size();
+                          !ctx->dso.dsos.empty();
     }
     ctx->dyn.shlib = ctx->inputs.x86 && ctx->options.shared &&
                      !ctx->options.script && !ctx->options.relocatable;
@@ -464,8 +464,8 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
             if (entry.kind == ld::LdCommandInputSectionDescription) {
                 ld::InputSectionDescription *d =
                     &ctx->script.input_descriptions[entry.index];
-                for (uint32_t s = 0; s < d->sections.size(); s++)
-                    ctx->output.write_jobs.push_back(d->sections[s]);
+                for (unsigned int section : d->sections)
+                    ctx->output.write_jobs.push_back(section);
             }
     }
     ld::final_addresses_compute(ctx);

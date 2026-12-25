@@ -140,8 +140,7 @@ VPRIV void debug_locations_build(CodegenContext *e, vir::Function *f,
     vir::debug_locations_build(f, regs, &context->allocation,
                                &context->debug_locations);
     context->debug_points.clear();
-    for (const auto &r : common::vspan(context->debug_locations.runs,
-                                       context->debug_locations.run_count)) {
+    for (const auto &r : context->debug_locations.runs) {
         context->debug_points.push_back(r.start);
         context->debug_points.push_back(r.end);
     }
@@ -159,7 +158,7 @@ VPRIV void debug_points_lower(CodegenContext *e, VirbuildLowering *d,
 {
     VirbuildContext *context = e->vir_builder;
 
-    if (!context->debug_points.size())
+    if (context->debug_points.empty())
         return;
     context->debug_point_done.assign(context->debug_points.size(), 0);
     d->mark = mark;
@@ -205,8 +204,7 @@ VPRIV void debug_ranges_make(CodegenContext *e, const vir::Function *f,
     const VirbuildContext *context = e->vir_builder;
 
     e->debug_ranges.clear();
-    for (const auto &r : common::vspan(context->debug_locations.runs,
-                                       context->debug_locations.run_count)) {
+    for (const auto &r : context->debug_locations.runs) {
         codegen::DebugRange q = {.symbol = r.variable,
                                  .start = debug_point_mark(context, r.start),
                                  .end = debug_point_mark(context, r.end),

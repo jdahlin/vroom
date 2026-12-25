@@ -100,14 +100,15 @@ Checks: >
 CheckOptions:
   readability-simplify-boolean-expr.SimplifyDeMorgan: false
   readability-identifier-naming.ClassCase: CamelCase
+  readability-identifier-naming.ClassIgnoredRegexp: '^(vector)$'
   readability-identifier-naming.StructCase: CamelCase
   # the standard library's names, of what stands in for it (doc/STYLE.md); vtest
   # --check type-names keeps them to common/ and hash-table.h
-  readability-identifier-naming.StructIgnoredRegexp: '^(unordered_map|unordered_set|hash|equal_to|iterator|const_iterator|key_type|mapped_type|value_type|size_type|allocator_type|hasher|key_equal)$'
+  readability-identifier-naming.StructIgnoredRegexp: '^(vector|unordered_map|unordered_set|hash|equal_to|iterator|const_iterator|key_type|mapped_type|value_type|size_type|allocator_type|hasher|key_equal)$'
   readability-identifier-naming.UnionCase: CamelCase
   readability-identifier-naming.EnumCase: CamelCase
   readability-identifier-naming.TypeAliasCase: CamelCase
-  readability-identifier-naming.TypeAliasIgnoredRegexp: '^(unordered_map|unordered_set|hash|equal_to|iterator|const_iterator|key_type|mapped_type|value_type|size_type|allocator_type|hasher|key_equal)$'
+  readability-identifier-naming.TypeAliasIgnoredRegexp: '^(vector|unordered_map|unordered_set|hash|equal_to|iterator|const_iterator|key_type|mapped_type|value_type|size_type|allocator_type|hasher|key_equal)$'
   readability-identifier-naming.TypedefCase: CamelCase
   readability-identifier-naming.EnumConstantCase: CamelCase
   readability-identifier-naming.TemplateParameterCase: CamelCase

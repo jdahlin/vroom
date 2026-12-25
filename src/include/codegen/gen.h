@@ -19,46 +19,12 @@
 #include <atomic>
 #include <stdint.h>
 
+#include "common/vector.h"
 #include "vir/build.h"
 #include "vir/vir.h"
 
 namespace codegen::gen
 {
-
-/* a growable array of trivially copyable elements, freed with its owner */
-template <class T> class Array
-{
-  public:
-    Array() = default;
-    Array(const Array &) = delete;
-    Array &operator=(const Array &) = delete;
-    ~Array();
-    void push(const T &x);
-    void clear()
-    {
-        count = 0;
-    }
-    uint32_t size() const
-    {
-        return count;
-    }
-    T &operator[](uint32_t i)
-    {
-        return items[i];
-    }
-    const T &operator[](uint32_t i) const
-    {
-        return items[i];
-    }
-    T *data()
-    {
-        return items;
-    }
-
-  private:
-    T *items = nullptr;
-    uint32_t count = 0, capacity = 0;
-};
 
 /* how a scalar is kept in memory and computed with */
 enum class Scalar : uint8_t {
@@ -116,7 +82,7 @@ struct SwitchArm {
    is taken: the code generator's reference to each, in the order of the
    computed gotos' targets; dispatches: the function has a goto * */
 struct NamedBlocks {
-    Array<uint32_t> references;
+    common::Owned<common::vector<uint32_t>> references;
     bool dispatches = false;
     /* an array or class object among the function's variables */
     bool stack_object = false;
@@ -126,7 +92,7 @@ struct NamedBlocks {
        (DebugEnter), left (DebugLeave), a variable declared (DebugLocal: its
        symbol), a statement at a location (DebugPosition), each as
        kind << 28 | payload */
-    Array<uint32_t> debug_events;
+    common::Owned<common::vector<uint32_t>> debug_events;
 };
 namespace DebugEvent
 {
@@ -280,10 +246,11 @@ class Signature
     const uint32_t *words(uint32_t *count);
 
   private:
-    static void group(Array<uint32_t> &out, Scalar s, uint32_t flags);
-    static void group(Array<uint32_t> &out, const Passing &p, bool result,
-                      uint32_t flags = 0);
-    Array<uint32_t> argument_words, built;
+    static void group(common::Owned<common::vector<uint32_t>> &out, Scalar s,
+                      uint32_t flags);
+    static void group(common::Owned<common::vector<uint32_t>> &out,
+                      const Passing &p, bool result, uint32_t flags = 0);
+    common::Owned<common::vector<uint32_t>> argument_words, built;
     std::array<uint32_t, 2> result_words = {};
     uint32_t groups = 0;
     bool has_result = false, is_variadic = false, is_microsoft = false;
@@ -717,14 +684,18 @@ class FunctionBuilder
                            const Value *arguments, uint32_t count);
 
     vir::Function *f;
-    Array<uint32_t> label_blocks; /* label id - 1 -> block + 1 (0: unplaced) */
+    common::Owned<common::vector<uint32_t>>
+        label_blocks; /* label id - 1 -> block + 1 (0: unplaced) */
     uint32_t unshared_block =
         0; /* block_count while that block takes no other label */
-    Array<uint32_t> terminators;    /* branch instructions to remap */
-    Array<uint32_t> argument_words; /* scratch for call and br extras */
+    common::Owned<common::vector<uint32_t>>
+        terminators; /* branch instructions to remap */
+    common::Owned<common::vector<uint32_t>>
+        argument_words; /* scratch for call and br extras */
     Label unwind;
     NamedBlocks named;
-    Array<uint32_t> named_labels; /* label ids, as named.references */
+    common::Owned<common::vector<uint32_t>>
+        named_labels; /* label ids, as named.references */
     /* every goto * goes through one block: SPEC-vir.md's ibr */
     Label dispatch;
     Value dispatch_address; /* the slot holding where to */
@@ -827,18 +798,23 @@ class PrebuiltFunctions
 
   private:
     vir::Unit unit{};
-    bool always_inline;              /* always_inline_note */
-    Array<uint8_t> stack_objects;    /* by symbol: 1 an object, 2
+    bool always_inline; /* always_inline_note */
+    common::Owned<common::vector<uint8_t>>
+        stack_objects; /* by symbol: 1 an object, 2
                                      no_stack_protector */
-    Array<uint32_t> by_symbol;       /* symbol -> function + 1 */
-    Array<uint32_t> inline_costs;    /* by function: vir::inline_cost */
-    Array<uint32_t> optimized_costs; /* by function: optimized_cost */
-    Array<uint8_t> returns_twice;    /* by function: returns_twice_state */
+    common::Owned<common::vector<uint32_t>>
+        by_symbol; /* symbol -> function + 1 */
+    common::Owned<common::vector<uint32_t>>
+        inline_costs; /* by function: vir::inline_cost */
+    common::Owned<common::vector<uint32_t>>
+        optimized_costs; /* by function: optimized_cost */
+    common::Owned<common::vector<uint8_t>>
+        returns_twice; /* by function: returns_twice_state */
     /* the functions that name labels: symbol, count, dispatches, then the
        references */
-    Array<uint32_t> labels;
+    common::Owned<common::vector<uint32_t>> labels;
     /* the debug events: symbol, count, then the events */
-    Array<uint32_t> events;
+    common::Owned<common::vector<uint32_t>> events;
     /* where s's entry starts in labels, plus 1; 0: none */
     uint32_t label_entry(uint32_t s) const;
 };

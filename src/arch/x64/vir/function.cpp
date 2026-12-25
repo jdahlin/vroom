@@ -898,8 +898,8 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
     /* labels whose address is taken with no goto * in the function: nothing jumps to them, so
        each name is a ud2 behind the blocks, apart from the others */
     if (context->indirect_dispatch == VIRBUILD_BLOCK_NONE)
-        for (uint32_t k = 0; k < context->indirect_targets.size(); k++) {
-            x64_named(e, context->indirect_targets[k].reference);
+        for (auto &indirect_target : context->indirect_targets) {
+            x64_named(e, indirect_target.reference);
             x64_record_emit(e, X64OpUd2);
         }
     if (!e->x64_context->returns_in_body)
