@@ -332,7 +332,17 @@ void Parser::attribute(Attributes &given)
         skip_attribute_arguments();
     } else if (unit.is_named(name, "macro_use")) {
         given.keeps_macros = true;
-        skip_attribute_arguments();
+        given.names_macros = take(TokenKind::LeftParenthesis);
+        if (given.names_macros) {
+            OwnedArray<Name> names;
+            while (at(TokenKind::Identifier)) {
+                names.append(identifier());
+                if (!take(TokenKind::Comma))
+                    break;
+            }
+            given.macros = unit.pool.list(names);
+            expect(TokenKind::RightParenthesis);
+        }
     } else if (unit.is_named(name, "test")) {
         given.is_left_out = true;
     } else if (unit.is_named(name, "cfg")) {
@@ -358,7 +368,7 @@ void Parser::attribute(Attributes &given)
         for (uint8_t digit : current.text)
             if (digit >= '0' && digit <= '9' && limit < most)
                 limit = limit * ten + (digit - '0');
-        unit.recursion_limit = limit;
+        scope->root()->recursion_limit = limit;
         expect(TokenKind::String);
     } else if (unit.is_named(name, "path")) {
         expect(TokenKind::Equal);
@@ -605,8 +615,13 @@ Module *Parser::ancestor()
 {
     Module *m = scope->nearest();
     Location where = current.at;
+    bool is_first = false; /* a name is next, with no :: before it */
     if (take(TokenKind::Crate)) {
         m = m->root();
+    } else if (scope->edition == 2015 && at(TokenKind::Identifier)) {
+        /* reference.visibility.scoped.edition2018: from the crate's root */
+        m = m->root();
+        is_first = true;
     } else if (!take(TokenKind::SelfValue)) {
         do {
             expect(TokenKind::Super);
@@ -616,7 +631,8 @@ Module *Parser::ancestor()
                  ahead(1).kind == TokenKind::Super &&
                  take(TokenKind::PathSeparator));
     }
-    while (take(TokenKind::PathSeparator)) {
+    while (is_first || take(TokenKind::PathSeparator)) {
+        is_first = false;
         Name name = identifier();
         Module *inner = scope->nearest();
         while (inner && (inner->parent != m || inner->name != name))
@@ -1284,6 +1300,12 @@ void Parser::use_tree(Visibility visible, bool is_global,
     if (prefix.size() == 1 && !made.all && !is_global)
         if (const MacroRules *m = find_macro(unit, *made.path, textual))
             unit.define(scope, made.name)->macro = m;
+    /* reference.items.use.path.edition2018: until then from the crate's root */
+    const Name first = prefix[0].name;
+    if (scope->edition == 2015 && !use_crate &&
+        !unit.is_named(first, "crate") && !unit.is_named(first, "self") &&
+        !unit.is_named(first, "super"))
+        made.path->is_global = true;
     prefix.resize(outside);
     depth--;
 }
@@ -1304,7 +1326,10 @@ void Parser::external_crate(Visibility visible, const Attributes &given)
     auto *i = unit.pool.make<Import>();
     PathSegment named{.name = current.name, .at = current.at};
     i->at = current.at;
-    i->name = identifier();
+    if (take(TokenKind::SelfValue))
+        named.name = unit.intern("self");
+    else
+        i->name = identifier();
     if (take(TokenKind::As)) {
         i->name = {};
         if (at_word("_"))
@@ -1315,27 +1340,106 @@ void Parser::external_crate(Visibility visible, const Attributes &given)
     i->path = unit.pool.make<Path>();
     i->path->at = named.at;
     i->path->scope = i->in = scope;
-    i->path->is_global = true;
+    i->path->is_global = i->path->is_crate = true;
     i->path->segments = unit.pool.list(&named, 1);
     i->visibility = visible;
     i->type_only = true;
     unit.imports.append(i);
     expect(TokenKind::Semicolon);
-    /* #[macro_use]: the macros it exports are known by their names alone */
     const Definitions *crate =
         unit.definitions(unit.externs_of(scope), named.name);
-    if (!given.keeps_macros || !crate || !crate->submodule ||
-        crate->submodule->in_core)
-        return;
-    for (const Definitions *d = crate->submodule->first; d;
-         d = d->next_in_module) {
-        if (!d->macro)
-            continue;
-        auto *known = unit.pool.make<MacroRules>();
-        *known = *d->macro;
-        known->before = textual;
-        textual = known;
+    Module *known = nullptr;
+    if (crate)
+        known = crate->submodule;
+    else if (unit.is_named(named.name, "self"))
+        known = scope->root();
+    if (known && !scope->parent && i->name) {
+        if (!scope->crates)
+            scope->crates = unit.pool.make<Module>();
+        unit.define(scope->crates, i->name)->submodule = known;
     }
+    if (given.keeps_macros)
+        macro_crate(given, named.name, named.at);
+}
+
+/* #[macro_use] extern crate name; */
+void Parser::macro_crate(const Attributes &given, Name name, Location where)
+{
+    const Definitions *crate = unit.definitions(unit.externs_of(scope), name);
+    if (!crate || !crate->submodule || crate->submodule->in_core)
+        return;
+    if (scope->parent) {
+        unit.error(where, "E0468",
+                   "an `extern crate` loading macros into the current crate "
+                   "must be at the crate root");
+        return;
+    }
+    /* (find_macro_crates was here) */
+    for (const MacroCrate *c = scope->macro_crates; c; c = c->before)
+        if (c->at.at == where.at && c->at.expansion == where.expansion)
+            return;
+    for (const Name wanted : given.macros)
+        if (!exported_macro(unit, crate->submodule, wanted))
+            unit.error(where, "E0469", "imported macro not found: `%.*s`",
+                       unit.length_of(wanted), unit.text_of(wanted));
+    auto *made = unit.pool.make<MacroCrate>();
+    made->at = where;
+    made->crate = crate->submodule;
+    made->has_names = given.names_macros;
+    made->names = given.macros;
+    made->before = scope->macro_crates;
+    scope->macro_crates = made;
+}
+
+/* the #[macro_use] extern crates of a crate's root file: what is before them
+   knows their macros too */
+void Parser::find_macro_crates()
+{
+    const uint32_t start = position;
+    uint32_t first = 0; /* the first of an item's attributes */
+    bool has_attributes = false, uses_macros = false;
+    while (!at(TokenKind::End) && !failed) {
+        if (at(TokenKind::Hash)) {
+            if (!has_attributes)
+                first = position;
+            has_attributes = true;
+            advance();
+            if (take(TokenKind::Not))
+                has_attributes = false;
+            const uint32_t end = closing(position);
+            for (uint32_t i = position; i < end; i++)
+                uses_macros =
+                    uses_macros || (has_attributes &&
+                                    tokens[i].kind == TokenKind::Identifier &&
+                                    unit.is_named(tokens[i].name, "macro_use"));
+            skip_tree();
+            continue;
+        }
+        if (at(TokenKind::Pub) ||
+            (has_attributes && at(TokenKind::LeftParenthesis))) {
+            skip_tree();
+            continue;
+        }
+        if (uses_macros && at(TokenKind::Extern) &&
+            ahead(1).kind == TokenKind::Crate) {
+            go_to(first);
+            const Attributes given = attributes();
+            visibility();
+            advance();
+            advance();
+            const Location where = current.at;
+            Name name;
+            if (!take(TokenKind::SelfValue))
+                name = identifier();
+            if (!given.is_left_out && given.keeps_macros)
+                macro_crate(given, name, where);
+        }
+        has_attributes = uses_macros = false;
+        if (!at(TokenKind::End))
+            skip_tree();
+    }
+    if (!failed)
+        go_to(start);
 }
 
 /* ---- modules ---- */
@@ -1956,6 +2060,8 @@ void Parser::file()
     /* #![cfg(...)] */
     if (given.is_left_out)
         return;
+    if (!scope->parent && !scope->in_core)
+        find_macro_crates();
     while (!at(TokenKind::End))
         item(attributes());
 }

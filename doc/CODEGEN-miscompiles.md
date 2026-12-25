@@ -62,6 +62,23 @@ Template:
 
 ## Entries
 
+### 2026-12-25 Rust: in the 2015 edition a name is looked up in the wrong order
+- **Symptom**: none in a project; Rust only, found by a review and by the test made for it.  Every
+  level and target.
+- **Reduced**: with `--edition=2015`, `use late::g;` in a module that has a `late` of its own took that
+  one, not the crate's root's; `drop(x)` in a module called the root's `fn drop`, not the prelude's; and
+  with `--extern a=a.rs`, `use a::f;` and `::a::f()` called the crate's `f` though the root has a `mod a`.
+- **Root cause**: until 2018 a `use` path begins at the crate's root, and other paths where they are
+  written.  Both went through one function, `Unit::look_up`, which tried the module, the crates, the
+  root and the prelude in turn, so each kind saw names that only the other has.
+- **Why nothing caught it**: the test of 2015 paths (`rust/run/crates/text.rs`) has each name in one place
+  only, where the order does not matter.
+- **Fix and test**: the parser marks a 2015 `use` as a path from the root (`Path::is_global`), and
+  `look_up` no longer asks the root.  `rust/run/names-of-2015.rs`, which fails without the fix.
+- **Class**: a new one: a name bound to the wrong item, before there is a type.
+- **Structure**: one entry for each rule of the reference's names chapter, with a test that has the name
+  in every place that the rule orders.
+
 ### 2026-12-25 Too few rounds of a loop that steps its counter as a byte on one way and an int on another
 - **Symptom**: a loop ends too early, `-O1` and up, x86-64 and arm64.  Found by review.
 - **Reduced**: with `s` all 0 but `s[2] = 'a'` this is 259 rounds, and was 3:
