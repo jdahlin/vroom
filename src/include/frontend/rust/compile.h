@@ -31,7 +31,7 @@ struct CompileOptions {
     const char *sysroot = nullptr;
     /* --edition, of the crate; the library's own have theirs */
     uint32_t edition = 2024;
-    /* --cfg: a line for each, `name` or `name="value"` */
+    /* --cfg: each `name` or `name="value"`, and a NUL */
     std::string_view configuration;
     /* --crate-type=lib: `main` is not looked for */
     bool is_library = false;

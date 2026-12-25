@@ -1,4 +1,4 @@
-/* rust-run-flags: --crate-type=lib --edition 2021 --cfg fast --cfg feature="std" --cfg=level="2" */
+/* rust-run-flags: --crate-type=lib --edition 2021 --cfg fast --cfg feature="std" --cfg=level="2" --cfg q="\u{61}\"b" */
 // a library needs no `main` of Rust's; this one has C's
 #[cfg(fast)]
 const FAST: &str = "fast";
@@ -18,6 +18,9 @@ pub fn features() -> u32 {
     }
     if cfg!(any(slow, fas, fast = "1")) {
         n += 1000;
+    }
+    if cfg!(q = "a\"b") {
+        n += 10000;
     }
     n
 }

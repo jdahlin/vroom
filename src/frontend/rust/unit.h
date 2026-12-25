@@ -29,6 +29,13 @@ struct SourceText {
     List<uint32_t> lines;
 };
 
+/* what --cfg says holds: name, or name = "value" */
+struct Condition {
+    Name name;
+    bool has_value = false;
+    List<uint8_t> value;
+};
+
 /* reference.names.namespaces */
 enum class Namespace : uint8_t { Type, Value };
 
@@ -186,7 +193,7 @@ class Unit
     /* #![no_main] */
     bool no_main = false;
     /* CompileOptions::configuration, of the crate and not of the library */
-    std::string_view configuration;
+    OwnedArray<Condition> configuration;
     bool is_library = false;
 
     Name intern(const char *text, uint32_t length);

@@ -13,7 +13,8 @@
  * `rust-run-flags: ...` as they are.
  *
  * rust-fail: src/test/rust/fail/NAME.rs is refused by -fsyntax-only with the
- * diagnostics of NAME.rs.stderr.
+ * diagnostics of NAME.rs.stderr, with the words of a comment
+ * `rust-fail-flags: ...`.
  *
  * rust-depfile: -MD of the run program that has modules in files of their own
  * writes src/test/rust/modules.d.
@@ -104,6 +105,15 @@ void collect_rust_fail(const Host &h, const Options &o, Collected *out)
             {.argv = {"v++", "-fsyntax-only"},
              .format = ProbeFormat::Refusal,
              .expectation = text_format("%s.stderr", path)});
+        size_t length = 0;
+        char *source = file_text(path, &length);
+        char *flags = directive_text(source, "rust-fail-flags");
+        char *rest = flags;
+        for (char *word = nullptr; (word = strsep(&rest, " \t"));)
+            if (*word)
+                test.probe_argument(word);
+        free(flags);
+        free(source);
         test.probe_argument(names[i]);
     }
     collector_cases("rust-fail", collector, h, o, out);

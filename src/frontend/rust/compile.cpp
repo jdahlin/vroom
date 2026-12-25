@@ -112,10 +112,43 @@ static bool read_library(Unit &unit, const CompileOptions &options,
     return true;
 }
 
+/* the words of --cfg, each read as Rust: an identifier, which = and a string
+   may follow */
+static bool read_conditions(Unit &unit, std::string_view words)
+{
+    while (!words.empty()) {
+        const size_t length = words.find('\0');
+        const uint32_t source = unit.add_source("--cfg", words.data(), length);
+        words.remove_prefix(length + 1);
+        OwnedArray<Token> tokens;
+        const SourceText text = unit.sources[source];
+        tokenize(unit, text, tokens);
+        /* (the last is End) */
+        const bool has_value = tokens.size() == 4;
+        if ((tokens.size() != 2 && !has_value) ||
+            tokens[0].kind != TokenKind::Identifier ||
+            (has_value && (tokens[1].kind != TokenKind::Equal ||
+                           tokens[2].kind != TokenKind::String))) {
+            unit.error({.at = text.base}, nullptr,
+                       "invalid `--cfg` argument: `%s` (expected `key` or "
+                       "`key=\"value\"`)",
+                       text.text);
+            continue;
+        }
+        Condition made{.name = tokens[0].name, .has_value = has_value};
+        if (has_value)
+            made.value = tokens[2].text;
+        unit.configuration.append(made);
+    }
+    return !unit.errors;
+}
+
 /* core and the crate as modules, parsed, and their names bound */
 static bool read_crates(Unit &unit, const CompileOptions &options)
 {
     intern_keywords(unit);
+    if (!read_conditions(unit, options.configuration))
+        return false;
     unit.core = library_crate(unit);
     unit.root = unit.pool.make<Module>();
     unit.root->edition = options.edition;
@@ -170,7 +203,6 @@ int compile(const CompileOptions &options, pp::Context *p,
     unit.directory = options.directory;
     unit.target = code->target;
     unit.is_msvc = options.is_msvc;
-    unit.configuration = options.configuration;
     unit.is_library = options.is_library;
     unit.has_debug_assertions = !code->opt;
     unit.errfd = options.errfd;

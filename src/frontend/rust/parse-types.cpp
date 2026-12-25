@@ -136,7 +136,11 @@ TypeSyntax *Parser::type()
     }
     inner_depth++;
     /* for<'a> fn(&'a T) */
+    const bool is_higher_ranked = at(TokenKind::For);
     higher_ranked();
+    if (is_higher_ranked && !at(TokenKind::Fn) && !at(TokenKind::Unsafe) &&
+        !at(TokenKind::Extern))
+        fail("fn");
     if (at(TokenKind::OpenGroup) && current.fragment == Fragment::Type) {
         advance();
         t = type();

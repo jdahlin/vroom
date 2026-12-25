@@ -318,7 +318,11 @@ Found by a review of the first version, not fixed yet:
 - An or-pattern inside an or-pattern gives a wrong E0408.
 - No tests for deep `else if` and `&&` chains (tried by hand).
 - `v++ -E x.rs` exits with 0 without doing anything.
-- An `f32` literal is rounded twice, through `f64`.
+- `cfg` on a closure's parameter, on one of a type `fn(..)` and on `&self` is
+  refused.  A parameter that `cfg` leaves out keeps the hidden generic of its
+  `impl A`.  `[#[cfg(any())] 1 + 2, 5]` leaves out the sum (rustc: an error).
+- A struct with generics that contains itself, `R<T>(T, Option<R<T>>)`, is
+  accepted if nothing uses it (E0072).
 - A generic function whose constants fail for one instance is reported for that
   one only.
 - A `break` or a match guard among the operands of an expression, and types

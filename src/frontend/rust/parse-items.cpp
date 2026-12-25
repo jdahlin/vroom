@@ -471,30 +471,17 @@ static bool target_has(const Unit &unit, Name name, std::string_view value)
     return false;
 }
 
-/* --cfg: the line `name="value"` or `name` */
+/* by --cfg */
 static bool is_given(const Unit &unit, Name name, std::string_view value,
                      bool has_value)
 {
-    const std::string_view wanted(unit.text_of(name),
-                                  static_cast<size_t>(unit.length_of(name)));
-    std::string_view rest = unit.configuration;
-    while (!rest.empty()) {
-        const size_t end = rest.find('\n');
-        std::string_view line = rest.substr(0, end);
-        rest.remove_prefix(line.size());
-        if (!rest.empty())
-            rest.remove_prefix(1);
-        if (!line.starts_with(wanted))
-            continue;
-        line.remove_prefix(wanted.size());
-        if (!has_value && line.empty())
-            return true;
-        if (has_value && line.size() == value.size() + 3 &&
-            line.starts_with("=\"") && line.ends_with('"') &&
-            line.substr(2, value.size()) == value)
-            return true;
-    }
-    return false;
+    bool found = false;
+    for (const Condition &c : unit.configuration)
+        found = found || (c.name == name && c.has_value == has_value &&
+                          c.value.count == value.size() &&
+                          (value.empty() ||
+                           !memcmp(c.value.items, value.data(), value.size())));
+    return found;
 }
 
 /* what the library's own files are read as: what a crate's Cargo.toml or

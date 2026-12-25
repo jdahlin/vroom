@@ -114,7 +114,7 @@ struct Job {
     const char *sysroot;               /* --sysroot= */
     int rust_edition;                  /* --edition=, or 0 */
     int rust_library;                  /* --crate-type=lib */
-    driver::Buffer rust_configuration; /* --cfg, a line for each */
+    driver::Buffer rust_configuration; /* --cfg, each with its NUL */
     const char *
         resource_dir; /* -resource-dir=: Windows takes DIR/include in place of vcc's own headers */
     int no_builtin_includes; /* -nobuiltininc: Windows leaves out vcc's own headers (or DIR/include) */

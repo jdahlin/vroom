@@ -631,10 +631,15 @@ Type *Checker::check_cast(Expression *e, Type *wanted)
        not p) */
     if (wanted)
         wanted = TypeTable::known(wanted);
-    /* p as _: what is wanted says it all */
-    if (wanted && to->is_open() && !wanted->is(Type::Kind::Never) &&
-        types.unify(to, wanted))
-        to = wanted;
+    /* e as _: what is wanted says it all, but nothing of e (-1 as _) */
+    if (to->is(Type::Kind::Unknown)) {
+        Type *from = TypeTable::known(check(e->left, nullptr));
+        if (wanted && !wanted->is(Type::Kind::Never) && types.unify(to, wanted))
+            to = wanted;
+        if (!from->is(Type::Kind::Unknown) && !from->is_number())
+            coerce_cast(e->left, to);
+        return to;
+    }
     if (wanted && to->is(Type::Kind::Pointer) &&
         (wanted->is(Type::Kind::Pointer) ||
          wanted->is(Type::Kind::Reference))) {
@@ -658,7 +663,8 @@ Type *Checker::check_cast(Expression *e, Type *wanted)
            value->kind == Expression::Kind::Not)
         value = value->left;
     if (value->kind == Expression::Kind::Call ||
-        value->kind == Expression::Kind::MethodCall)
+        value->kind == Expression::Kind::MethodCall ||
+        value->kind == Expression::Kind::Cast)
         expected = nullptr;
     Type *from = TypeTable::known(check(e->left, expected));
     /* (a number's type is not decided by what it is cast to) */

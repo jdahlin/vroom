@@ -811,9 +811,7 @@ void Checker::finish_expression(Expression *e)
         if (e->source != LoopSource::Range)
             return;
         const Type *t = used_type(e->left->left);
-        /* (char's last value has none after it) */
-        if (!t->is(Type::Kind::Integer) &&
-            (!t->is(Type::Kind::Character) || !e->left->right))
+        if (!t->is(Type::Kind::Integer) && !t->is(Type::Kind::Character))
             unit.unsupported(e->left->at, "a range of this type");
         return;
     }

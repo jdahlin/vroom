@@ -326,9 +326,10 @@ void Lexer::number(Token &made)
         made.kind = TokenKind::Float;
     if (made.kind == TokenKind::Float) {
         bytes.append(0);
-        made.floating =
-            strtod(static_cast<const char *>(static_cast<void *>(bytes.data())),
-                   nullptr);
+        const char *digits =
+            static_cast<const char *>(static_cast<void *>(bytes.data()));
+        made.floating = strtod(digits, nullptr);
+        made.single = strtof(digits, nullptr);
     } else if (too_large) {
         unit.error({.at = base + start}, nullptr,
                    "integer literal is too large");

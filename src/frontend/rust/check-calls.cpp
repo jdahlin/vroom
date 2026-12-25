@@ -346,6 +346,7 @@ Type *Checker::check_associated(Expression *e, Type *expected)
         e->is_known = true;
         e->value = constant.bits;
         e->floating = constant.floating;
+        e->single = static_cast<float>(constant.floating);
         return constant.type;
     }
     private_method = nullptr;

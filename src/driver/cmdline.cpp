@@ -437,8 +437,7 @@ bool handle_crate_type(Job *job, const char *a, const char *val)
 
 bool handle_configuration(Job *job, const char *a, const char *val)
 {
-    driver::buffer_append_string(&job->rust_configuration, val);
-    driver::buffer_append_string(&job->rust_configuration, "\n");
+    driver::buffer_append(&job->rust_configuration, val, strlen(val) + 1);
     return true;
 }
 

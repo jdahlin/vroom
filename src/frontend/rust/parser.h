@@ -191,6 +191,7 @@ class Parser
     void where_clause(Generics &of);
     void higher_ranked();
     void element(OwnedArray<Expression *> &items);
+    void cannot_remove(Location where);
     void captured_generics();
 
     /* ---- types and patterns ---- */
