@@ -190,6 +190,13 @@ Expression Context::append(const Storage::ExpressionRecord &record)
     return {storage, storage.expressions.append(record)};
 }
 
+void Context::give_back(Expression read)
+{
+    if (storage.expressions.following(read.index()) ==
+        storage.expressions.next())
+        storage.expressions.truncate(read.index());
+}
+
 Run<ExpressionIndex> Context::listed(CheckedSpan<const Expression> expressions)
 {
     Run<ExpressionIndex> run{.first = storage.expression_lists.next(),
