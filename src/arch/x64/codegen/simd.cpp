@@ -1075,10 +1075,8 @@ VPRIV uint32_t x64_x86_operator_code(const char *mnemonic)
 /* op $count of one vector */
 static uint32_t x64_x86_by_count(const char *mnemonic, int count)
 {
-    uint32_t code = 0;
-
-    x64_x86_operator_find(mnemonic, &code);
-    return code | X64X86Shift | static_cast<uint32_t>(count) << 16;
+    return x64_x86_operator_code(mnemonic) | X64X86Shift |
+           static_cast<uint32_t>(count) << 16;
 }
 
 bool x64_operator_by_count(const char *mnemonic, uint32_t count, uint32_t *code)

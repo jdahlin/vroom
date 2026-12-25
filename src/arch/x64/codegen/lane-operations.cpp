@@ -6,6 +6,7 @@
 
 #include "codegen/lane-operations.h"
 #include "codegen/x86-stencil.h"
+#include "common/fail.h"
 #include "vir/word-division.h"
 
 namespace codegen::gen
@@ -186,6 +187,16 @@ void LaneOperations::store_part(const LaneOperand &out, uint64_t at, Value v,
         return;
     }
     b.store_vector(address, v, align_at(out.align, at));
+}
+
+/* the code of a mnemonic written here: one the table lacks is a bug, not a
+   vector left as it was */
+static uint32_t operator_code(const char *mnemonic)
+{
+    uint32_t code = 0;
+    if (!x64_operator_named(mnemonic, -1, &code))
+        VBUG("x86 operator not in x64_x86_operators");
+    return code;
 }
 
 Value LaneOperations::pattern_lanes(uint64_t pattern, uint32_t bytes)
@@ -760,14 +771,11 @@ Value LaneOperations::run(const Steps &steps, Value v)
         case Step::Kind::Convert:
             v = b.x86(step.type, v, v, step.code);
             break;
-        case Step::Kind::Mask: {
-            uint32_t both = 0;
-            if (x64_operator_named("pand", -1, &both))
-                v = b.x86(step.type, v,
-                          pattern_lanes(step.bits, vir::type_size(step.type)),
-                          both);
+        case Step::Kind::Mask:
+            v = b.x86(step.type, v,
+                      pattern_lanes(step.bits, vir::type_size(step.type)),
+                      operator_code("pand"));
             break;
-        }
         case Step::Kind::PackFours: {
             /* (the pack works on each 128-bit half: its qwords 0 and 2) */
             uint32_t gather = 0, low = 0;
@@ -786,17 +794,14 @@ Value LaneOperations::run(const Steps &steps, Value v)
 
 Value LaneOperations::both(const char *mnemonic, Value x, Value y)
 {
-    uint32_t code = 0;
-    if (!x64_operator_named(mnemonic, -1, &code))
-        return x;
-    return b.x86(vir::Type::I64x2, x, y, code);
+    return b.x86(vir::Type::I64x2, x, y, operator_code(mnemonic));
 }
 
 Value LaneOperations::shifted(const char *mnemonic, Value v, uint32_t bits)
 {
     uint32_t code = 0;
     if (!x64_operator_by_count(mnemonic, bits, &code))
-        return v;
+        VBUG("x86 shift not in x64_x86_operators");
     return b.x86(vir::Type::I64x2, v, v, code);
 }
 
