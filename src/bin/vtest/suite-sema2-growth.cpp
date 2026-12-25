@@ -350,7 +350,16 @@ void nested_initializer_lists(FILE *f, int n)
     fputs(";\n", f);
 }
 
-constexpr std::array<Shape, 25> shapes = {{
+/* each parameter's name is unlike those before it */
+void parameters(FILE *f, int n)
+{
+    fputs("int f(int a", f);
+    for (int i = 0; i < n; i++)
+        fprintf(f, ", int a%d", i);
+    fprintf(f, ") { return a%d; }\n", n - 1);
+}
+
+constexpr std::array<Shape, 26> shapes = {{
     {.name = "nested-braces", .size = 5, .most = 8, .write = nested_braces},
     {.name = "throwing-construction",
      .size = 5,
@@ -429,6 +438,7 @@ constexpr std::array<Shape, 25> shapes = {{
      .size = 4,
      .most = 32,
      .write = nested_initializer_lists},
+    {.name = "parameters", .size = 8000, .most = 8, .write = parameters},
 }};
 
 /* what this thread has spent, in the counter's own unit */

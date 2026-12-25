@@ -1691,8 +1691,6 @@ DeclarationRules::parameter_clause(SyntaxRef written, FunctionParameters list)
     list.variadic = variadic;
     SyntaxElement adjoining = syntax::adjoining_ellipsis(written);
     uint32_t left = declarations.size();
-    /* [basic.scope.param]: the parameters' names, one region */
-    ScratchFrame<Name> names(context.scratch);
     /* (each is analysed, after a failure too: a later one naming a refused_one
        one finds it refused) */
     Failures refused_one;
@@ -1706,7 +1704,7 @@ DeclarationRules::parameter_clause(SyntaxRef written, FunctionParameters list)
             pack = static_cast<bool>(adjoining);
         /* [ext:clang_vla]: a parameter's bounds, evaluated on entry */
         BoundsCollector bounds(context);
-        auto declared = parameter_declaration(declaration, list, names, pack);
+        auto declared = parameter_declaration(declaration, list, pack);
         if (context.in_template()) {
             if (declared && bounds.any_variable()) {
                 refused_one.add(context.not_yet(
@@ -1750,7 +1748,7 @@ DeclarationRules::parameter_clause(SyntaxRef written, FunctionParameters list)
         if (!parameter.type.is_void())
             continue;
         /* (cv void is not that type) */
-        if (list.count == 1 && !variadic && names.empty() &&
+        if (list.count == 1 && !variadic && !parameter.name &&
             !parameter.type.qualifiers().any()) {
             void_alone = true;
             continue;
@@ -1782,7 +1780,7 @@ DeclarationRules::parameter_clause(SyntaxRef written, FunctionParameters list)
  *         attribute-specifier-seq_opt decl-specifier-seq abstract-declarator_opt
  *         attribute-specifier-seq_opt decl-specifier-seq abstract-declarator_opt = initializer-clause
  *
- * one parameter, added to `list`; its name, if it has one, to `names`
+ * one parameter, added to `list`; its name, if it has one, to the scope
  */
 /* [dcl.fct.default]/5: "The default argument has the semantic constraints
    of the initializer in a declaration of a variable of the parameter type":
@@ -2199,21 +2197,21 @@ Checked DeclarationRules::parameter_attributes(WrittenParameter &p)
 
 /* [basic.scope.param]/1, [basic.scope.pdecl]/1: in scope after its
    declarator, before its default argument */
-void DeclarationRules::name_parameter(WrittenParameter &p,
-                                      ScratchFrame<Name> &names)
+void DeclarationRules::name_parameter(WrittenParameter &p)
 {
     Name name = context.name(p.id);
     /* [basic.scope.declarative]/4: two parameters of one name are two
-       entities of one name in one region */
-    for (Name earlier : names)
-        if (earlier == name) {
+       entities of one name in one region (the clause's own scope, whose
+       variables are its parameters; a class may be declared there too) */
+    for (Declaration earlier : context.lookup_in(context.scope(), name))
+        if (earlier.as_variable()) {
             /* (the function is declared all the same, for the errors of
                its body) */
             (void)context.ill_formed(p.id, "basic.scope.declarative",
                                      "two parameters of one name");
             name = Name(0);
+            break;
         }
-    names.append(name);
     p.made.where = context.location(p.id);
     p.made.name = name;
     Variable declared =
@@ -2255,9 +2253,10 @@ Checked DeclarationRules::parameter_default(WrittenParameter &p,
     return done;
 }
 
-Analysed<bool> DeclarationRules::parameter_declaration(
-    syntax::ParameterDeclaration written, FunctionParameters &list,
-    ScratchFrame<Name> &names, bool adjoining)
+Analysed<bool>
+DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
+                                        FunctionParameters &list,
+                                        bool adjoining)
 {
     /* [dcl.fct]/3: "The optional attribute-specifier-seq in a
        parameter-declaration appertains to the parameter" */
@@ -2340,7 +2339,7 @@ Analysed<bool> DeclarationRules::parameter_declaration(
     if (Checked checked = parameter_attributes(p); !checked)
         return checked.failure();
     if (p.id)
-        name_parameter(p, names);
+        name_parameter(p);
     if (p.parts.equal)
         if (Checked checked = parameter_default(p, list.count); !checked)
             return checked.failure();

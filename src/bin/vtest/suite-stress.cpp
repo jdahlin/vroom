@@ -880,8 +880,11 @@ RunResult process_run(char **argv, const char *cwd,
     wait4(pid, &status, 0, &used);
     text[length] = 0;
     result.output = text;
-    result.cpu_seconds = static_cast<double>(used.ru_utime.tv_sec) +
-                         static_cast<double>(used.ru_utime.tv_usec) * 1e-6;
+    /* (the system's part too: page faults are the program's) */
+    result.cpu_seconds =
+        static_cast<double>(used.ru_utime.tv_sec + used.ru_stime.tv_sec) +
+        static_cast<double>(used.ru_utime.tv_usec + used.ru_stime.tv_usec) *
+            1e-6;
     if (timed_out) {
         result.status = -1;
     } else if (WIFEXITED(status)) {

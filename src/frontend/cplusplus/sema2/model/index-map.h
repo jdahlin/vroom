@@ -93,7 +93,8 @@ template <typename Value> class IndexMap
         if ((used + 1) * 4 > slots.size() * 3)
             grow();
         Slot &slot = slots[slot_of(key)];
-        if (slot.key && !replacing)
+        /* (a forgotten one has its key still, and no value) */
+        if (slot.value && !replacing)
             return;
         used += static_cast<uint32_t>(!slot.key);
         slot = {.key = key, .value = value};
