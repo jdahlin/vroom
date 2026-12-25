@@ -61,6 +61,16 @@ void Context::braced(Expression e, uint32_t clauses)
         r.payload.call.clauses = static_cast<uint8_t>(clauses + 1);
 }
 
+/* [diff.cpp14.dcl.dcl]/3: the exception specification is part of the type
+   since C++17 */
+FunctionQualifiers Context::type_qualifiers(ParameterList parameters) const
+{
+    FunctionQualifiers made = parameters.qualifiers();
+    if (!has(LanguageFeature::ExceptionSpecificationInType))
+        made.non_throwing = false;
+    return made;
+}
+
 Type Context::type_of(Function function)
 {
     ScratchFrame<Type> types(scratch);
@@ -68,7 +78,7 @@ Type Context::type_of(Function function)
     for (Parameter parameter : parameters)
         types.append(parameter.type.unqualified());
     return Type::function_of(storage, function.return_type(), types.span(),
-                             parameters.qualifiers());
+                             type_qualifiers(parameters));
 }
 
 void *Context::node_slot()
@@ -1149,6 +1159,14 @@ void BoundsCollector::refuse_dependent()
     written.resize(mark);
 }
 
+const Context::CoroutineParts &Context::coroutine_parts(Function of) const
+{
+    for (uint32_t i = coroutines.size(); i-- > 0;)
+        if (coroutines[i].of == of)
+            return coroutines[i];
+    VBUG("a coroutine without its parts");
+}
+
 void Context::set_written_bounds(Variable variable, Expression bounds)
 {
     storage.variable_bounds.append(
@@ -1235,10 +1253,11 @@ Type Context::function_type(Type returns, FunctionParameters list)
     for (Parameter parameter : parameter_list(list))
         types.append(parameter.type.unqualified());
     Optional<ExpressionIndex> condition;
-    if (parameter_list(list).exception_state() == ExceptionState::Dependent)
+    if (has(LanguageFeature::ExceptionSpecificationInType) &&
+        parameter_list(list).exception_state() == ExceptionState::Dependent)
         condition = parameter_list(list).dependent_exception().index();
     return Type::function_of(storage, returns, types.span(),
-                             parameter_list(list).qualifiers(), condition);
+                             type_qualifiers(parameter_list(list)), condition);
 }
 
 Optional<Type> Context::with_convention(Type type, CallingConvention convention)
@@ -1676,13 +1695,17 @@ void Context::redeclare_template(
     check_element(parameters.size() == t.count);
     /* (the two lists in step) */
     for (auto [stored, parameter] : std::views::zip(
-             storage.template_parameters.run(t.first, t.count), parameters))
+             storage.template_parameters.run(t.first, t.count), parameters)) {
+        /* (the definition's names are the ones clang prints) */
+        if (definition)
+            stored.name = parameter.name;
         if (parameter.default_argument) {
             stored.default_argument = parameter.default_argument;
             stored.default_type = parameter.default_type;
             stored.default_template = parameter.default_template;
             stored.default_value = parameter.default_value;
         }
+    }
     if (definition)
         d.defined = true;
 }

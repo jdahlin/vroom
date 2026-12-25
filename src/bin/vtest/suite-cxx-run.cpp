@@ -16,7 +16,6 @@
  */
 #include "collect.h"
 #include "collector.h"
-#include "cxx-programs.h"
 #include "directive.h"
 #include "host-cpu.h"
 #include <host/posix.h>
@@ -168,26 +167,6 @@ const char *cxx_library_find(const Host &h)
     return h.libstdcxx;
 }
 
-/* whether sema2 analyses a compile with `flags` (driver/job.cpp, uses_sema2) */
-bool flags_use_sema2(const Host &h, const Array<char *> &flags)
-{
-    bool edition = true;
-    /* (Windows and macOS targets are the old analysis' still) */
-    bool chosen = !strcmp(h.os, "linux");
-    const char *said = nullptr;
-    for (const char *f : flags) {
-        if (!strncmp(f, "-std=", 5)) {
-            const char *plus = strstr(f, "++");
-            edition = plus && plus[2] == '2';
-        } else if (!strcmp(f, "-fsema2") || !strcmp(f, "-fno-sema2")) {
-            said = f;
-        }
-    }
-    if (said)
-        return said[2] == 's';
-    return edition && chosen;
-}
-
 struct RunContext {
     const Host *h;
     const Options *o;
@@ -247,13 +226,8 @@ void run_declare(Test &test, const RunContext *ctx)
         test.compile(unit);
     }
     test.with_runtime().with_cxx_runtime();
-    char *xfail = directive_text(source, "cxx-run-xfail");
-    if (!xfail)
-        if (const char *bug = directive_xfail(*ctx->spec, h, o))
-            xfail = text_dup(bug);
-    /* (each marks a bug of the old analysis) */
-    if (flags_use_sema2(h, flags))
-        xfail = nullptr;
+    if (const char *bug = directive_xfail(*ctx->spec, h, o))
+        test.xfail(text_dup(bug));
     /* at -O0 the object defines the symbols NAME.symbols lists (above -O0 an inlined function may be gone) */
     /* (clang's symbols are ELF's: a Windows object is COFF, and its names are not those of the Itanium-named symbol files) */
     if (!strcmp(o.level, "-O0") && !strstr(h.native_triple, "windows-msvc")) {
@@ -270,8 +244,6 @@ void run_declare(Test &test, const RunContext *ctx)
     }
     test.directory(
         h.source_root); /* (-include paths in a test's flags are relative to it) */
-    if (xfail)
-        test.xfail(xfail);
 }
 
 void add_program(const Host &h, const Options &o, Collector &collector,
@@ -313,17 +285,6 @@ void add_program(const Host &h, const Options &o, Collector &collector,
         free(source);
         return;
     }
-    /* --vflags -fno-sema2: the previous analysis runs its own programs, not
-       those written for what only sema2 takes */
-    bool previous_analysis = false;
-    for (int k = 0; k < o.vflags.n; k++)
-        previous_analysis |= !strcmp(o.vflags.v[k], "-fno-sema2");
-    for (char *f : own)
-        if (previous_analysis && !strcmp(f, "-fsema2")) {
-            collector.drop(text_format("%s: a sema2 program", name));
-            free(source);
-            return;
-        }
     const char *cxx_library = nullptr;
     if (hosted) { /* exceptions: libstdc++'s run time (the unwinder, __cxa_throw), the system's loader */
         cxx_library = cxx_library_find(h);
@@ -415,8 +376,7 @@ void add_program(const Host &h, const Options &o, Collector &collector,
     }
 }
 
-void collect_programs(const char *suite, const Host &h, const Options &o,
-                      ProgramFilter filter, Collected *out)
+void collect_cxx_run(const Host &h, const Options &o, Collected *out)
 {
     char *dir = text_format("%s/src/test/cxx/run", h.source_root);
     char **names = nullptr;
@@ -446,29 +406,20 @@ void collect_programs(const char *suite, const Host &h, const Options &o,
             continue;
         char *stem = text_dup(names[i]);
         stem[strlen(stem) - 4] = 0;
-        if (filter && !filter(stem))
-            continue;
         char *path = text_format("%s/%s", dir, names[i]);
         add_program(h, o, collector, stem, path);
     }
     free(msvc_dir);
-    if (!filter || filter("generated-macro-parameters")) {
-        char *generated = generated_path(h, "generated-macro-parameters");
-        add_program(h, o, collector, "generated-macro-parameters", generated);
-    }
-    collector_cases(suite, collector, h, o, out);
+    add_program(h, o, collector, "generated-macro-parameters",
+                generated_path(h, "generated-macro-parameters"));
+    collector_cases("cxx-run", collector, h, o, out);
     free(dir);
-}
-
-void collect_cxx_run(const Host &h, const Options &o, Collected *out)
-{
-    collect_programs("cxx-run", h, o, nullptr, out);
 }
 
 Suite cxx_run_suite = {
     .name = "cxx-run",
     .covers = "src/codegen src/frontend/cplusplus "
-              "src/frontend/cplusplus/parser src/frontend/cplusplus/sema",
+              "src/frontend/cplusplus/parser src/frontend/cplusplus/sema2",
     .about = "the C++ front end's programs "
              "(src/test/cxx/run), built and run natively",
     .collect = collect_cxx_run,
@@ -657,8 +608,6 @@ void abi_declare(Test &test, const AbiContext *ctx)
     char *xfail = directive_text(caller_source, "vcc-xfail-x86");
     if (!xfail)
         xfail = directive_text(caller_source, "vcc-xfail");
-    if (xfail)
-        test.xfail(xfail);
 }
 
 /* src/test/cxx/abi/NAME (caller.cpp, callee.cpp, both by vcc) of the tests that say `abi-cxx-x86_64`: the
@@ -700,22 +649,16 @@ void collect_cxx_abi(const Host &h, const Options &o, Collected *out)
     collector_cases("cxx-abi", collector, h, o, out);
 }
 
-Suite cxx_abi_suite = {.name = "cxx-abi",
-                       .covers =
-                           "src/frontend/cplusplus src/frontend/cplusplus/sema",
-                       .about = "C++ calling-convention tests "
-                                "(src/test/cxx/abi), caller and callee by vcc",
-                       .collect = collect_cxx_abi,
-                       .native_c = true};
+Suite cxx_abi_suite = {
+    .name = "cxx-abi",
+    .covers = "src/frontend/cplusplus src/frontend/cplusplus/sema2",
+    .about = "C++ calling-convention tests "
+             "(src/test/cxx/abi), caller and callee by vcc",
+    .collect = collect_cxx_abi,
+    .native_c = true};
 SuiteRegistration cxx_abi_registration(&cxx_abi_suite);
 
 } // namespace
-
-void cxx_run_collect(const char *suite, const Host &h, const Options &o,
-                     ProgramFilter filter, Collected *out)
-{
-    collect_programs(suite, h, o, filter, out);
-}
 
 void cxx_runtime_add_to(const Host &h, Case *c)
 {

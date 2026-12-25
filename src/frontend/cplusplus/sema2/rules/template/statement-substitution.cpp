@@ -667,7 +667,7 @@ static bool has_placeholder(Type type)
         return has_placeholder(reference->referred());
     if (auto pointer = type.as_pointer())
         return has_placeholder(pointer->pointee());
-    return type.is_placeholder();
+    return type.is_placeholder() || type.as_deduced_class();
 }
 
 /* [stmt.ranged]: what the statement is equivalent to, of the range the

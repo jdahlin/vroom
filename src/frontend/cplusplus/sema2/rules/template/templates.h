@@ -121,6 +121,9 @@ struct Deduced {
     /* [temp.arg.explicit]/7: specified, not deduced: an argument is
        converted to its parameter's type ([temp.deduct.call]/4) */
     bool explicit_ = false;
+    /* [temp.deduct.type]/17: the value of an array's bound, of any
+       integral type */
+    bool bound_value = false;
     /* the type of an array's bound, std::size_t ([temp.deduct.type]/13):
        any other type deduced for it is the one */
     bool of_bound = false;
@@ -297,6 +300,8 @@ class TemplateRules
     static bool of_class_pattern(Function used);
     /* ... one of whose class or an enclosing one's parameters is a pack */
     bool of_class_with_packs(Function used);
+    /* `used`, a function to instantiate at the end of the unit */
+    void define_later(Function used, Location at);
     void use_compared(Function comparison, Location at);
     /* [class.mem]/10: the default member initializer of a specialization's
        member, used by an initialization: made now from the template's */
@@ -857,6 +862,7 @@ class TemplateRules
     /* [temp.deduct.partial]/3.2: the return type of the conversion function
        template `a` is at least as specialized as `b`'s */
     bool conversion_as_specialized(Template a, Template b);
+    bool of_parameter_type(Type declared, const TemplateArgument &value) const;
     Context &context;
     /* the depth of the template whose arguments are deduced */
     uint16_t depth = 0;

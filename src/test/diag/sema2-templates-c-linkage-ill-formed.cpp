@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [temp.pre]/6: no template and no specialization has C linkage; a member of
    a class template defined there has C++'s */
 template <class T> struct A {

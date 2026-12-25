@@ -1,0 +1,17 @@
+sema2-union-assignment-outside-lifetime.cpp:15:15: error: constexpr variable 'a' must be initialized by a constant expression [dcl.constexpr]
+   13 | constexpr int converted() { U b; b.x = 6; return b.x.v; }
+      |                                    - member call on member 'x' of union with active member 'i' is not allowed in a constant expression
+   14 | constexpr int member() { U b; b.x.v = 6; return b.x.v; }
+   15 | constexpr int a = converted();
+      |               ^   - in call to 'converted()'
+sema2-union-assignment-outside-lifetime.cpp:13:36: note: member call on member 'x' of union with active member 'i' is not allowed in a constant expression
+sema2-union-assignment-outside-lifetime.cpp:15:19: note: in call to 'converted()'
+sema2-union-assignment-outside-lifetime.cpp:16:15: error: constexpr variable 'b' must be initialized by a constant expression [dcl.constexpr]
+   14 | constexpr int member() { U b; b.x.v = 6; return b.x.v; }
+      |                                 - assignment to member 'x' of union with active member 'i' is not allowed in a constant expression
+   15 | constexpr int a = converted();
+   16 | constexpr int b = member();
+      |               ^   - in call to 'member()'
+sema2-union-assignment-outside-lifetime.cpp:14:33: note: assignment to member 'x' of union with active member 'i' is not allowed in a constant expression
+sema2-union-assignment-outside-lifetime.cpp:16:19: note: in call to 'member()'
+2 errors generated.

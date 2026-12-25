@@ -239,6 +239,12 @@ class Evaluator
               ParameterList parameters,
               CheckedSpan<const Optional<Expression>> arguments,
               Optional<Expression> object = none_value);
+    /* ... a diagnose_if's, not manifestly constant-evaluated ([impl.clang]) */
+    EvaluationResult
+    diagnosed(Expression condition, Optional<Scope> scope,
+              ParameterList parameters,
+              CheckedSpan<const Optional<Expression>> arguments,
+              Optional<Expression> object = none_value);
     /* [ext:gnu_attributes]: __builtin_object_size(pointer, kind)
        where the expression tells the object */
     EvaluationResult object_bytes(Expression pointer, uint64_t kind);
@@ -262,7 +268,7 @@ class Evaluator
     {
         return trace_values[i];
     }
-    /* the nodes asked for, of -fcxx-sema2-statistics */
+    /* the nodes asked for, of -fcxx-analysis-statistics */
     uint64_t visits() const
     {
         return visit_count;

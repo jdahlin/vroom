@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [ext:clang_address_space] address_space(N): no other space is converted
    to but by a C-style cast, and what may not have one */
 #define A(n) __attribute__((address_space(n)))

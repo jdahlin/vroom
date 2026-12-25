@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -w */
+/* cxx-run-flags: -std=c++20  -w */
 /* [abi:mangle.abi-tag]: a friend function template's abi_tag is its
    declaration's, which a later one repeats */
 typedef __SIZE_TYPE__ size_t;

@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [dcl.type.cv], [basic.type.qualifier]: const and volatile in a
    decl-specifier-seq qualify the type the other specifiers name.  No
    diagnostic. */

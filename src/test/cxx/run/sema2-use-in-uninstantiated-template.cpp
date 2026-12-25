@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -fexceptions */
+/* cxx-run-flags: -std=c++20  -fexceptions */
 /* cxx-run-requires: os!=windows */
 /* [temp.inst]/4: a definition no instantiation needs is not instantiated: a
    template's own body calls nothing, its instantiation uses what it names,

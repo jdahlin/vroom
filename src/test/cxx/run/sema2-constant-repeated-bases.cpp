@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [conv.mem]/2, [conv.ptr]/3: constant pointers to a member of a class that is
    a base class more than once, and to a virtual base class */
 extern "C" int printf(const char *, ...);

@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [ext:clang_using_declarator_attributes] it applies to using-declarators
    alone */
 #define UIE __attribute__((using_if_exists))

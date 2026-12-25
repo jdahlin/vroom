@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [class.friend] friend functions and classes: private members
    used by a friend function defined in its class, one declared there and
    defined in its namespace, a friend operator, a friend class declared

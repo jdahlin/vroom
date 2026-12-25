@@ -86,8 +86,12 @@ NodeIndex Parser::base_specifier(ScopeIndex derived)
         return violates("a class-name in a base-specifier shall not denote "
                         "the incompletely defined class it belongs to",
                         "class.derived", name_first);
+    /* [temp.dep.type]/4: "A dependent base class is a base class that is a
+       dependent type and is not the current instantiation." */
+    bool dependent =
+        !concrete && names.within_template() && !names.encloses_current(base);
     if (base)
-        names.add_base(derived, base, concrete);
+        names.add_base(derived, base, concrete, dependent);
     if (!base && !concrete)
         names.set_dependent_base(derived);
 
@@ -220,10 +224,9 @@ NodeIndex Parser::class_or_decltype(ScopeIndex *region)
         kind = names.lookup_unqualified(name, found);
     else if (known)
         kind = names.lookup_qualified(scope, name, found);
-    /* (a name no declaration has is sema2's to diagnose, [impl.clang]
+    /* (a name no declaration has is analysis's to diagnose, [impl.clang]
        "no template named": no comparison stands here) */
-    bool undeclared_template = tokens.files.behavior.sema2 &&
-                               kind == NameKind::NotDeclared && !qualifier &&
+    bool undeclared_template = kind == NameKind::NotDeclared && !qualifier &&
                                at(PreprocessingOpOrPunc::Less) &&
                                undeclared_for_certain(name, true);
     if (at(PreprocessingOpOrPunc::Less) &&
@@ -241,8 +244,7 @@ NodeIndex Parser::class_or_decltype(ScopeIndex *region)
                members: those of the one these arguments name */
             for (size_t i = specialization_regions.size(); i-- > 0;) {
                 const SpecializationRegion &r = specialization_regions[i];
-                if (r.primary == found &&
-                    same_template_id(r.first, id_first, r.end - r.first)) {
+                if (r.primary == found && same_template_id(r, id_first)) {
                     *region = r.region;
                     break;
                 }
@@ -277,10 +279,8 @@ NodeIndex Parser::class_or_decltype(ScopeIndex *region)
         undeclared_for_certain(name, true) &&
         (undeclared_template || !at(PreprocessingOpOrPunc::Less)))
         return NodeIndex{};
-    if (kind == NameKind::NotDeclared && (!qualifier || known) && !in_class) {
-        unknown_name = true;
+    if (kind == NameKind::NotDeclared && (!qualifier || known) && !in_class)
         return expected("a class-name", "class.derived");
-    }
     if ((kind == NameKind::TypeName || kind == NameKind::TemplateName) &&
         found && names.kind_of(found) == ScopeKind::Class)
         *region = found;

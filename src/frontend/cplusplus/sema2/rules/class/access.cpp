@@ -127,6 +127,25 @@ static bool befriends(const Context &context, Class n, Declaration d)
     return made && n.is_friend(made->of());
 }
 
+bool class_in_member_or_friend(Class from, Class n)
+{
+    for (Optional<Scope> s = from.members(); s; s = s->enclosing()) {
+        if (*s == n.members())
+            return true;
+        auto owner = s->owner();
+        if (!owner)
+            continue;
+        if (n.is_friend(*owner))
+            return true;
+        auto c = owner->as_class();
+        if (!c)
+            continue;
+        if (auto made = c->specialization(); made && n.is_friend(made->of()))
+            return true;
+    }
+    return false;
+}
+
 /* [class.access]/1: "A member of a class can be private; that is, its
    name can be used only by members and friends of the class in which it is
    declared."  Used by a member: from within the class's region (a member
@@ -387,8 +406,10 @@ void AccessRules::declared_here(Declaration member, MemberAccess access)
 
 Checked AccessRules::redeclared(SyntaxElement at, Declaration earlier)
 {
-    if (!context.specified_access ||
-        !(earlier.scope() == context.scope().outside_template_parameters()) ||
+    /* (`class C *` in a class may declare a namespace's C) */
+    Scope here = context.scope().outside_template_parameters();
+    if (!context.specified_access || here.kind() != ScopeKind::Class ||
+        !(earlier.scope() == here) ||
         earlier.member_access() == *context.specified_access)
         return done;
     Failed failed = context.ill_formed(
@@ -851,8 +872,10 @@ Checked AccessRules::virtual_bases_accessible(Class c)
 template <typename At>
 Checked AccessRules::destructor_access(At at, Class c, Destroyed what)
 {
-    if (!context.within.unevaluated &&
-        (what == Destroyed::Variable || what == Destroyed::Temporary))
+    if (!context.within.unevaluated && what == Destroyed::Deleted)
+        context.mark_constructed(c, context.location(at), ObjectUse::Destroyed);
+    else if (!context.within.unevaluated &&
+             (what == Destroyed::Variable || what == Destroyed::Temporary))
         context.mark_constructed(c, context.location(at));
     /* [class.dtor]/14: an implicitly-defined destructor calls those of the
        virtual base classes too */
@@ -886,6 +909,7 @@ Checked AccessRules::destructor_access(At at, Class c, Destroyed what)
     Failed failed{};
     switch (what) {
     case Destroyed::Variable:
+    case Destroyed::Deleted:
         failed = context.ill_formed(at, "class.dtor",
                                     "variable of type '{}' has {} destructor",
                                     Declaration(c), spelled_access);

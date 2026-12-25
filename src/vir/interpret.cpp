@@ -264,6 +264,8 @@ class Machine
     bool call_library(std::string_view name, const Value *a, uint32_t n,
                       uint32_t id);
     uint32_t return_pieces(const vir::Insn *in);
+    bool call_itself(const vir::Insn *in, uint32_t id);
+    void enter_activation();
     bool move_bytes(uint64_t to, uint64_t from, uint64_t n);
     void enter_frame();
     void run_blocks();
@@ -280,6 +282,8 @@ class Machine
     /* the slot of each number (slot_number's inverse); slot_count: none */
     uint32_t *slot_of_number_ = nullptr;
     uint32_t slot_number_count_ = 0;
+    /* the most activations of f_ at one time: each has slot_number_count_ numbers for its slots */
+    uint32_t activations_ = 1;
     Page **pages_ = nullptr; /* open addressing on the page number */
     uint32_t page_capacity_ = 0, page_count_ = 0;
     uint32_t block_ = 0, at_ = 0; /* the instruction being run, for reports */
@@ -320,9 +324,9 @@ class Machine
     uint32_t slot_at(uint64_t addr) const
     {
         uint64_t number = (addr - SLOT_BASE) >> 32;
-        if (number >= slot_number_count_)
+        if (number >= uint64_t{slot_number_count_} * activations_)
             return f_->slot_count;
-        return slot_of_number_[number];
+        return slot_of_number_[number % slot_number_count_];
     }
     uint64_t symbol_address(uint32_t s, uint64_t addend);
     Value constant(const vir::Insn *in);
@@ -681,8 +685,9 @@ Value Machine::constant(const vir::Insn *in)
             r.lo = slot_addresses_[in->a] + v;
             break;
         }
-        r.lo =
-            SLOT_BASE + (static_cast<uint64_t>(slot_number(in->a)) << 32) + v;
+        r.lo = SLOT_BASE + v +
+               ((slot_number(in->a) + uint64_t{depth_} * slot_number_count_)
+                << 32);
         break;
     case vir::Op::Labeladdr:
         r.lo = LABEL_BASE + in->a;
@@ -717,6 +722,8 @@ Value Machine::argument(const vir::Insn *in)
             return arguments_[0];
         return arguments_[index + static_cast<uint32_t>(has_result)];
     }
+    if (arguments_)
+        return arguments_[index];
     if (in->a == VIR_GROUP_RESULT) {
         r.lo = RESULT_BASE;
         return r;
@@ -1138,6 +1145,34 @@ Value math_result(const vir::MathFunction &m, Value x, Value y)
                 from_f64(math_value(m.operation, as_f64(x.lo), as_f64(y.lo)))};
 }
 
+/* the bits of a number of type t, those of one certain NaN for each */
+uint64_t nan_as_one(vir::Type t, uint64_t bits)
+{
+    if (t == vir::Type::F32 && isnan(as_f32(bits)))
+        return 0x7fc00000;
+    if (t == vir::Type::F64 && isnan(as_f64(bits)))
+        return 0x7ff8000000000000;
+    return bits;
+}
+
+/* the operations whose NaN has no sign and payload of its own (7.4.2); fmin and fmax return an operand */
+bool makes_nan(vir::Op op)
+{
+    switch (op) {
+    case vir::Op::Fadd:
+    case vir::Op::Fsub:
+    case vir::Op::Fmul:
+    case vir::Op::Fdiv:
+    case vir::Op::Fsqrt:
+    case vir::Op::Fma:
+    case vir::Op::Fext:
+    case vir::Op::Ftrunc:
+        return true;
+    default:
+        return false;
+    }
+}
+
 bool Machine::floating(const vir::Insn *in, Value a, Value b, Value c, Value *r)
 {
     if (in->type == vir::Type::F32)
@@ -1409,6 +1444,9 @@ bool Machine::call(const vir::Insn *in, uint32_t id)
         if (m && vir::math_call_fits(f_, *in, *m)) {
             values_[id] =
                 math_result(*m, values_[args[0]], values_[args[n - 1]]);
+            if (options_.one_nan &&
+                m->operation == vir::MathFunction::Operation::SquareRoot)
+                values_[id].lo = nan_as_one(m->type, values_[id].lo);
             return true;
         }
     }
@@ -1423,6 +1461,8 @@ bool Machine::call(const vir::Insn *in, uint32_t id)
             named = s;
             direct = true;
         }
+    if (options_.runs_itself && direct && named == f_->symbol)
+        return call_itself(in, id);
     if (!pure) {
         h = mix(h ^ ++calls_);
         log = log_;
@@ -2013,7 +2053,7 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
         return false;
     }
     case vir::Op::Ret: {
-        if (host_) {
+        if (host_ || depth_) {
             at_ = id; /* (return_pieces reads it) */
             *next_block = VIR_BLOCK_NONE;
             return false;
@@ -2043,6 +2083,15 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
     default:
         fail(vir::RunStatus::Unsupported, "%s", oi.name);
         return false;
+    }
+    if (options_.one_nan && makes_nan(in->op)) {
+        if (vir::type_is_vector(in->type))
+            for (uint32_t k = 0; k < lane_count(in->type); k++)
+                lane_set(&r, in->type, k,
+                         nan_as_one(vir::type_element(in->type),
+                                    lane_get(r, in->type, k)));
+        else
+            r.lo = nan_as_one(in->type, r.lo);
     }
     values_[id] = r;
     return true;
@@ -2119,6 +2168,18 @@ vir::RunReport Machine::run()
     std::fill_n(slot_of_number_, slot_number_count_, f_->slot_count);
     for (uint32_t s = 0; s < f_->slot_count; s++)
         slot_of_number_[slot_number(s)] = s;
+    enter_activation();
+    run_blocks();
+    free(values_);
+    values_ = nullptr;
+    if (report_.status == vir::RunStatus::Ok)
+        memory_log();
+    return report_;
+}
+
+/* f_'s values, its constants and parameters set */
+void Machine::enter_activation()
+{
     values_ =
         interpret_checked<Value>(calloc(f_->insn_count + 1, sizeof *values_));
     for (uint32_t i = 0; i < f_->constant_count; i++)
@@ -2140,10 +2201,73 @@ vir::RunReport Machine::run()
                     values_[i].lo &= (uint64_t{1} << passed) - 1;
             }
     }
+}
+
+/* f_ again, called by its instruction id */
+bool Machine::call_itself(const vir::Insn *in, uint32_t id)
+{
+    /* (the interpreter's own stack) */
+    constexpr uint32_t deepest = 200;
+    const uint32_t n = f_->extra[in->c];
+    const uint32_t *signature = f_->extra + in->b;
+    bool is_plain = in->type != vir::Type::Multi &&
+                    VIR_GROUP_KIND(signature[1]) != vir::VirGroupSret;
+    for (uint32_t k = 0; k < VIR_SIGNATURE_GROUP_COUNT(signature[0]); k++)
+        is_plain = is_plain &&
+                   VIR_GROUP_KIND(signature[3 + 2 * k]) == vir::VirGroupReg;
+    if (!is_plain) {
+        fail(vir::RunStatus::Unsupported,
+             "a call to itself with more than registers");
+        return false;
+    }
+    if (depth_ + 1 >= deepest) {
+        fail(vir::RunStatus::Timeout, "calls nested more than %u deep",
+             deepest);
+        return false;
+    }
+    Value *values = values_;
+    const Value *outer_arguments = arguments_;
+    const uint32_t block = block_, at = at_, pool_count = pool_count_,
+                   allocas = allocas_;
+    auto *arguments =
+        interpret_checked<Value>(calloc(size_t{n} + 1, sizeof(Value)));
+    for (uint32_t k = 0; k < n; k++)
+        arguments[k] = values_[f_->extra[in->c + 1 + k]];
+
+    arguments_ = arguments;
+    depth_++;
+    common::keep_max(activations_, depth_ + 1);
+    /* (its slots may hold what an earlier activation as deep wrote) */
+    for (uint32_t s = 0; s < f_->slot_count; s++)
+        for (uint64_t o = 0; o < f_->slot[s].size; o += PAGE)
+            if (Page *p = page(SLOT_BASE + o +
+                                   ((slot_number(s) +
+                                     uint64_t{depth_} * slot_number_count_)
+                                    << 32),
+                               false))
+                p->written = {};
+    enter_activation();
     run_blocks();
-    if (report_.status == vir::RunStatus::Ok)
-        memory_log();
-    return report_;
+    const vir::Insn &last = f_->insns[at_];
+    Value returned = {};
+    const bool is_returned = !stopped_ && last.op == vir::Op::Ret;
+    if (is_returned && f_->extra[last.c]) {
+        returned = values_[f_->extra[last.c + 1]];
+        if (last.flags & 3) /* (what the caller reads of it) */
+            returned.lo &= (uint64_t{1} << 8 * (last.flags & 3)) - 1;
+    }
+    free(values_);
+    free(arguments);
+    values_ = values;
+    arguments_ = outer_arguments;
+    depth_--;
+    block_ = block;
+    at_ = at;
+    pool_count_ = pool_count;
+    allocas_ = allocas;
+    if (in->type != vir::Type::Void)
+        values_[id] = returned;
+    return is_returned; /* (else a trap ended the run) */
 }
 
 /* f_'s blocks from its first, to where it returns or stops */

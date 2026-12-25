@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [class.virtual]/8, [expr.delete]/3, [expr.new], [expr.typeid],
    [class.copy.ctor]/14 in constant expressions */
 namespace std { using size_t = decltype(sizeof 0); enum class align_val_t : size_t {}; struct type_info {}; }

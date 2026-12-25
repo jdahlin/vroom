@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.dep.expr]/3, [dcl.spec.auto]/12: in a member of the current
    instantiation, a call of a member declared with a placeholder return type
    is type-dependent, its type known at instantiation: named calls, the

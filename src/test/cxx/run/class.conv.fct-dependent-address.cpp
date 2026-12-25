@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [class.conv.fct]/1, [temp.dep.expr]/3: &C::operator T of a dependent type
    T, looked up in the instantiation, in a base class too; [over.over]: a
    conversion function beside a template that converts to its type */

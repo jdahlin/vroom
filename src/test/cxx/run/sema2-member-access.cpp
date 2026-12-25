@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [expr.ref] class member access: E1.E2 and E1->E2 of non-static
    data members, read and written, nested, of a prvalue (an xvalue), of a
    union, as a whole object copied ([class.copy.assign]) */

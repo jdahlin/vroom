@@ -1,4 +1,3 @@
-vcc: note: -fsema2: analysed what parsed, after syntax errors
 sema2-recovery-unknown-type.cpp:34:25: error: expected ';' after the expression ([stmt.expr])
    34 | void last_statement() { missing11 }
       |                         ^

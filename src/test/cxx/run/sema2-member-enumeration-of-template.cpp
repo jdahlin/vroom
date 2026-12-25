@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.dep.type]/9.2: a member enumeration of a class template is of the current instantiation: a type of it alone (Payload<int, Tag>) and a call with its enumerators are each specialization's */
 template <class P, class L> struct Payload {
     P *p;

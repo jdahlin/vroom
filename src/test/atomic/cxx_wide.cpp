@@ -1,7 +1,7 @@
 /* [ext:clang_atomic] sema2's _Atomic objects of the sizes libatomic serves
    (3, 17 and 24 bytes, __int128, long double) and increments of narrow and
    wide ones by two threads.  Returns the number of the check that fails. */
-/* (declared here: -fsema2 does not analyse <pthread.h>'s unnamed bit-fields
+/* (declared here: does not analyse <pthread.h>'s unnamed bit-fields
    yet) */
 extern "C" int pthread_create(unsigned long *thread, const void *attributes,
                               void *(*start)(void *), void *argument);

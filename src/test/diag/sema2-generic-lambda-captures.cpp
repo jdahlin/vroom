@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [expr.prim.lambda.capture]/7, /8: what a generic lambda-expression's body
    names that its instantiation alone knows to be an odr-use, or a call on the
    object, and cannot capture */

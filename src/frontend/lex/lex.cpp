@@ -2094,6 +2094,63 @@ const lex::File *file_without_digraphs(const lex::File *f)
     return nf;
 }
 
+/* whether t is a name or number with a "$" in it */
+static bool dollar_divides(const char *src, const lex::Token &t)
+{
+    return !(t.flags & lex::LexTokenFlagSpliced) &&
+           (t.kind == lex::LexTokenIdentifier ||
+            t.kind == lex::LexTokenNumber) &&
+           memchr(src + t.off, '$', t.len) != nullptr;
+}
+
+const lex::File *file_dollars_split(const lex::File *f)
+{
+    uint32_t extra = 0;
+    for (uint32_t i = 0; i < f->ntok; i++)
+        if (lex::dollar_divides(f->src, f->tok[i]))
+            extra += f->tok[i].len;
+    if (!extra)
+        return f;
+    auto *split =
+        static_cast<lex::File *>(lex::region_allocate(sizeof(lex::File)));
+    auto *out = static_cast<lex::Token *>(
+        lex::region_allocate((f->ntok + extra + 1) * sizeof(lex::Token)));
+    uint32_t n = 0;
+    for (uint32_t i = 0; i <= f->ntok; i++) {
+        lex::Token t = f->tok[i];
+        if (!lex::dollar_divides(f->src, t)) {
+            out[n++] = t;
+            continue;
+        }
+        for (uint32_t end = t.off + t.len; t.off < end; t.off += t.len) {
+            const char *s = f->src + t.off;
+            t.len = 1;
+            t.id = 0;
+            t.kind = lex::LexTokenUnknown;
+            if (*s != '$') {
+                while (t.off + t.len < end && s[t.len] != '$')
+                    t.len++;
+                t.kind = lex::LexTokenNumber;
+                if (*s < '0' || *s > '9') {
+                    t.kind = lex::LexTokenIdentifier;
+                    t.id = common::intern_copy(s, t.len);
+                }
+            }
+            out[n++] = t;
+            t.flags &= static_cast<uint8_t>(
+                ~(lex::LexTokenFlagLineStart | lex::LexTokenFlagSpaceBefore));
+        }
+    }
+    *split = {.path = f->path,
+              .src = f->src,
+              .size = f->size,
+              .ntok = n - 1,
+              .tok = out,
+              .dev = f->dev,
+              .ino = f->ino};
+    return split;
+}
+
 static bool file_load(lex::File *f, const char *path, uint64_t sm[2])
 {
     const char *src = nullptr;

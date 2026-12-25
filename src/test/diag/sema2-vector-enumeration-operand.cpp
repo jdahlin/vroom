@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -Wno-unused-value */
+/* diag-vxx-flags: -std=c++20 -Wno-unused-value */
 /* [ext:gnu_vector_size]: an enumeration's value is no scalar operand of a
    vector operator, but a count of a shift.  The lines are clang's. */
 typedef int v4i __attribute__((vector_size(16)));

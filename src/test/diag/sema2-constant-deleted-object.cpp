@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [basic.life]: what is done with an object that has been deleted, or whose
    lifetime has ended */
 struct X { int n; constexpr void f() {} constexpr ~X() {} };

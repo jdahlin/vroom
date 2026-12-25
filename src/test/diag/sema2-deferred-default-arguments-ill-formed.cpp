@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [class.mem]/7, [basic.scope.pdecl]/1: the default arguments of a class and
    of those nested in it are analysed in the order they are written, where
    the parameters before and their own are declared and the later ones are

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [namespace.udecl]/20: the name a pack of typename using-declarators
    introduces is a typedef-name of the class instantiated;
    [ext:clang_using_declarator_attributes]: with using_if_exists a base

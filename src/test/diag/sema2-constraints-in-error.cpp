@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [temp.over.link]/6, [temp.variadic]/7, [expr.prim.lambda.closure]/7: what
    is ill-formed of constraints, and what is declared without them */
 template <class T> concept C = sizeof(T) > 0;

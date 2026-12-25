@@ -122,8 +122,7 @@ NodeIndex Parser::template_declaration(NodeIndex (Parser::*declaration)())
                                              names.declaring_scope());
     /* (after template <>, the explicit specialization of a class template's
        member template, [temp.expl.spec]/15) */
-    FlagSet not_explicit(explicit_declaration,
-                         tokens.files.behavior.sema2 && explicit_declaration);
+    FlagSet not_explicit(explicit_declaration, explicit_declaration);
     FlagSet not_instantiation(explicit_instantiation_, false);
     if (at(StandardKeyword::Concept))
         concept_definition();
@@ -290,8 +289,7 @@ NodeIndex Parser::constraint_logical_or_expression()
     auto primary = [&]() -> NodeIndex {
         TokenIndex at_first = position;
         unsigned length = 0;
-        if (tokens.files.behavior.sema2 && at_identifier() &&
-            at(PreprocessingOpOrPunc::Less, 1) &&
+        if (at_identifier() && at(PreprocessingOpOrPunc::Less, 1) &&
             undeclared_for_certain(tokens.identifier(position), true, true))
             undeclared_constraint = position;
         /* a dependent qualified name without typename names a value

@@ -183,6 +183,17 @@ static void a64_vir_register_rematerialize(A64VirContext *context, uint8_t dst,
         a64_vir_constant_materialize(context, v, a64_vir_general_register(dst));
 }
 
+VPRIV void a64_vir_register_load(A64VirContext *context, uint8_t dst,
+                                 uint32_t v, int t)
+{
+    if (a64_vir_value_is_constant(context->function, v))
+        a64_vir_register_rematerialize(context, dst, v, t);
+    else if (context->allocation->slot[v] != VIR_BLOCK_NONE)
+        a64_vir_register_reload(context, dst, context->allocation->slot[v], t);
+    else
+        a64_vir_fail(context, VIRBUILD_FAILURE(operand_without_location));
+}
+
 /* -fvir-probe=MASK (measuring): a nop after every allocator edit of the kinds in MASK, so
  * that instructions retired minus an unprobed run's is how often that kind executes.
  * Bits: 0 reload, 1 remat, 2 move, 3 store (edits before an instruction); 4 remat, 5 store,

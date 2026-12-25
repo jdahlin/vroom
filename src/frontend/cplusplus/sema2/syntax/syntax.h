@@ -1497,6 +1497,19 @@ struct ListedUsing {
     bool more = false;
 };
 
+/* each attribute-specifier of an attribute-specifier-seq, or the one alone */
+template <typename Out> void attribute_specifiers(SyntaxElement seq, Out *out)
+{
+    if (!seq)
+        return;
+    if (seq.is_token() || !seq.is(SyntaxKind::AttributeSpecifierSeq)) {
+        out->append(seq);
+        return;
+    }
+    for (SyntaxElement e : SyntaxRef(seq).elements())
+        out->append(e);
+}
+
 inline bool is_attribute_element(SyntaxElement e)
 {
     return !e.is_token() && (e.kind() == SyntaxKind::AttributeSpecifierSeq ||

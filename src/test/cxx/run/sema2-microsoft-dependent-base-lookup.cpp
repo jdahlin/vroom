@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -fms-compatibility */
+/* cxx-run-flags: -std=c++20 -fms-compatibility */
 /* [temp.dep]/3, [impl.clang]: with -fms-compatibility an unqualified name is
    looked up in dependent bases too: types, variables, functions, qualifiers */
 extern "C" int printf(const char *, ...);

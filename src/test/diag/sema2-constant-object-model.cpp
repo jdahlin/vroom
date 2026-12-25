@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [expr.const]/5: casts between classes, members before their lifetime,
    pointers past what they may reach, references of unknown binding */
 struct Base { int b; };

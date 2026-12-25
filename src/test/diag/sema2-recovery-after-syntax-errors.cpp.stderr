@@ -1,4 +1,3 @@
-vcc: note: -fsema2: analysed what parsed, after syntax errors
 sema2-recovery-after-syntax-errors.cpp:7:1: error: an elaborated-type-specifier alone only as class-key attribute-specifier-seq_opt identifier ; ([dcl.type.elab])
     7 | struct Y::I;
       | ^

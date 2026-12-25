@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [ext:gnu_compound_literals]: arrays of namespace scope, objects of static
    storage duration (seen refused before) */
 extern "C" int printf(const char *, ...);

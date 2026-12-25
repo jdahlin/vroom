@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++23 -fsema2 */
+/* cxx-run-flags: -std=c++23 */
 /* [class.copy.elision]/3 (P2266R3): the implicitly movable operand of a return statement is an xvalue,
    also to the deduction of the return type; a captured variable of an enclosing function
    and a structured binding are none */

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.deduct.call]/10: an argument that does not convert to a parameter of a non-dependent type ends deduction before the constraints, which here ask for the candidate itself with its operands reversed */
 template <class T> struct Value {
     T v;

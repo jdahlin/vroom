@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [ext:clang_type_traits], [meta.unary.prop]: what a trait makes of its
    operands: an unrelated context, incomplete classes, variable length
    arrays, bit-fields, restrict and _BitInt */

@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [namespace.udecl]/20, [temp.variadic]/5 a pack of typename
    using-declarators: one type, not two, not none */
 template <class... Ts> struct S2 : Ts... { using typename Ts::x...; x mem() { return x(1); } };

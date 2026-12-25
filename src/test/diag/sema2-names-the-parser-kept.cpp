@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [basic.lookup.qual], [basic.lookup.unqual]: names in declarations and
    statements that the parser could not finish without knowing them */
 namespace A { struct C { static int cx; int y; }; int ax; }

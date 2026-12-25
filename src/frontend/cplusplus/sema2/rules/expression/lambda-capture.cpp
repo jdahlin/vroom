@@ -232,10 +232,16 @@ Analysed<Expression> LambdaRules::captured(Location at, Declaration entity,
         return value.failure();
     bool copied = lambda.capture_default == CaptureDefault::Copy;
     Analysed<Captured> held = Failed{Failure::Diagnosed};
-    if (copied)
-        held = by_copy(at, declared_type(entity), *value, lambda.in_template);
-    else
-        held = by_reference(at, *value, lambda.in_template);
+    /* /15: initialized "when the lambda-expression is evaluated": where that
+       is, also from a generic lambda's body, which is a template's */
+    {
+        EnteredScope evaluated(context, closure.scope());
+        if (copied)
+            held =
+                by_copy(at, declared_type(entity), *value, lambda.in_template);
+        else
+            held = by_reference(at, *value, lambda.in_template);
+    }
     if (!held)
         return held.failure();
     auto member = add(at, Name(0), *held,

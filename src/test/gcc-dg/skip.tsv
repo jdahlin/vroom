@@ -80,10 +80,7 @@ counted-by-anonymous-2-char	drop	clang: clang compile: 'counted_by' argument can
 counted-by-anonymous-2-float	drop	clang: clang compile: 'counted_by' argument cannot refer to a union member
 counted-by-anonymous-2-struct	drop	clang: clang compile: 'counted_by' argument cannot refer to a union member
 counted-by-anonymous-2-union	drop	clang: clang compile: 'counted_by' argument cannot refer to a union member
-countof	xfail	vcc gap: vcc compile: call to undeclared function '_Countof'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]
-countof-stdcountof	xfail	vcc gap: vcc compile: use of undeclared identifier '_Countof'
 countof-vmt	drop	clang: clang compile: fields must have a constant size: 'variable length array in structure' extension will never be supported
-countof-zero	xfail	vcc gap: vcc compile: call to undeclared function '_Countof'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]
 cwsc1	drop	clang: clang execution -6: (no diagnostic)
 errno-2	drop	clang: clang link: undefined symbol: pow
 errno-3	drop	clang: clang link: undefined symbol: powf

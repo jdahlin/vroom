@@ -25,44 +25,6 @@ NodeIndex Parser::declaration_seq(bool until_closing_brace)
         return 0;
     return finish_node(SyntaxKind::DeclarationSeq, mark, first);
 }
-namespace
-{
-
-/*
- * Whether tokens [first, end) use grammar a later step of
- * doc/PLAN-cxx-parse.md writes: then a declaration that did not parse is
- * kept as an unparsed node, not reported.  These are templates, modules
- * and the extensions' keywords (P7-P9).
- */
-bool uses_later_grammar(Parser &p, TokenIndex first, TokenIndex end,
-                        bool statement)
-{
-    for (TokenIndex i = first; i < end; i++) {
-        const Token &t = p.tokens[i];
-        switch (p.keyword_of(t)) {
-        case StandardKeyword::Asm:
-        case StandardKeyword::Extension:
-            return true;
-        default:
-            break;
-        }
-        /* in a statement a '<' after a name that may be a template's sets
-           unknown_name */
-        if (!statement && is_operator(t, PreprocessingOpOrPunc::Less))
-            return true;
-        if (t.kind == TokenKind::Identifier && p.is_reserved(i))
-            return true;
-    }
-    return false;
-}
-} // namespace
-
-VPRIV bool statement_uses_later_grammar(Parser &p, TokenIndex first,
-                                        TokenIndex end)
-{
-    return uses_later_grammar(p, first, end, true);
-}
-
 /* -fcxx-debug-fallbacks: why the tokens from first stay as they are (a
    declaration or a statement), by the failure that stopped their parse */
 void Parser::report_fallback(TokenIndex first, const FailureState &failed_with)
@@ -148,13 +110,12 @@ NodeIndex Parser::recover_declaration(NodeIndex (Parser::*alternative)())
     struct RecoveryPoint {
         Parser &p;
         unsigned level;
-        bool block_scope, unknown_name, limit;
+        bool block_scope, limit;
         explicit RecoveryPoint(Parser &p)
             : p(p), level(p.recovery_level), block_scope(p.block_scope),
-              unknown_name(p.unknown_name), limit(p.nesting_limit_exceeded)
+              limit(p.nesting_limit_exceeded)
         {
             p.block_scope = false;
-            p.unknown_name = false;
             p.defined_concept = 0;
             p.nesting_limit_exceeded = false;
             p.declaration_speculations = 0;
@@ -164,7 +125,6 @@ NodeIndex Parser::recover_declaration(NodeIndex (Parser::*alternative)())
         {
             p.recovery_level = level;
             p.block_scope = block_scope;
-            p.unknown_name = unknown_name;
             p.nesting_limit_exceeded = limit;
         }
     } recovery(*this);
@@ -195,14 +155,13 @@ NodeIndex Parser::recover_declaration(NodeIndex (Parser::*alternative)())
         speculation_limit_exceeded = false;
         failed_with.subclause = "implimits";
         failed_with.id = DiagnosticId::ParseViolation;
-        unknown_name = false;
         nesting_limit_exceeded = false;
     }
     /* the tokens were not a declaration of the grammar written so far */
     report_fallback(first, failed_with);
     /* ([impl.clang]: the ';' ends the declaration too, whatever braces its
        tokens leave open) */
-    if (tokens.files.behavior.sema2 && !limit && failed_with.unclosed_list) {
+    if (!limit && failed_with.unclosed_list) {
         while (position <= failed_with.at)
             consume();
         diagnostics.issue(failed_with.id, tokens.location(failed_with.at))
@@ -213,21 +172,15 @@ NodeIndex Parser::recover_declaration(NodeIndex (Parser::*alternative)())
     }
     /* ([impl.clang]: what no declaration starts with is reported beside a
        bracket the rest of it leaves open) */
-    bool reported = tokens.files.behavior.sema2 && !limit &&
-                    !failed_with.beyond_step && failed_with.at == first &&
+    bool reported = !limit && !failed_with.beyond_step &&
+                    failed_with.at == first &&
                     !is_closing_bracket(tokens[first]);
     if (reported)
         diagnostics.issue(failed_with.id, tokens.location(first))
             << failed_with.expected << failed_with.subclause;
     size_t messages = diagnostics.messages.size();
     NodeIndex n = unparsed_declaration();
-    /* a declaration that named something the parser does not know may have
-       failed for what the name is (a type, a template): a later step's */
-    if (!limit && !failed_with.whatever_the_names &&
-        (failed_with.beyond_step ||
-         (!tokens.files.behavior.sema2 &&
-          (unknown_name ||
-           uses_later_grammar(*this, first, position, false))))) {
+    if (!limit && !failed_with.whatever_the_names && failed_with.beyond_step) {
         /* whatever grammar its tokens are, a declaration ends with ';' or
            with the '}' of its own braces: one that runs into the '}' of
            the region it is in is erroneous in every step (the splitter
@@ -443,8 +396,7 @@ NodeIndex Parser::simple_declaration_rest(size_t mark, TokenIndex first,
         return finish_node(SyntaxKind::SimpleDeclaration, mark, first);
     }
     if (structured_binding_follows() ||
-        (tokens.files.behavior.sema2 && specifiers.node &&
-         structured_binding_after_pointers())) {
+        (specifiers.node && structured_binding_after_pointers())) {
         /* attribute-specifier-seq_opt decl-specifier-seq ref-qualifier_opt
            [ identifier-list ] initializer ; */
         if (!specifiers.node) {

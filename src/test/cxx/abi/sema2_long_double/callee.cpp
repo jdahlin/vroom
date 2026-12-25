@@ -1,4 +1,4 @@
-/* abi-vflags: -std=c++20 -fsema2 */
+/* abi-vflags: -std=c++20 */
 #include "shared.h"
 
 long double ld(long double a, int i, long double b, double d)

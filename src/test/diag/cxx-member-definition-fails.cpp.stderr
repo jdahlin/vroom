@@ -1,4 +1,9 @@
-cxx-member-definition-fails.cpp:7:39: error: the name found before :: shall designate a namespace or a class, enumeration, or dependent type ([basic.lookup.qual])
+cxx-member-definition-fails.cpp:7:42: error: 'int' is not a class, namespace, or enumeration [basic.lookup.qual]
     7 | template<typename T> void A<T>::g() { T::error; }
-      |                                       ^
+      |                                          ^
+    8 | template<typename T> void A<T>::h() { T::error; }
+    9 | void use() { A<int>().g(); }
+      |                       - in instantiation of member function 'A::g' requested here
+cxx-member-definition-fails.cpp:9:23: note: in instantiation of member function 'A::g' requested here
 1 error generated.
+vcc: note: vcc's C++ analysis has the rules of C++20 and later only; an older -std= is analysed by C++20's

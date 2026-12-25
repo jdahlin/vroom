@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [over.oper], [over.literal], [class.conv.fct]: an operator's name names a
    function; [over.inc]: a postfix one's parameter is an int; a conversion
    function's type is all after `operator` */

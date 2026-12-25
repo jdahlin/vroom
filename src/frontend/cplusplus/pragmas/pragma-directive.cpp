@@ -27,21 +27,6 @@ uint32_t Preprocessor::identifier(const PreprocessingToken &t)
     return files.identifiers.intern_written(spelling.data(), spelling.size());
 }
 
-bool Preprocessor::hidden(SourceLocation location) const
-{
-    if (!files.c_preprocessor)
-        return false;
-    return pp::location_is_hidden(&*files.c_preprocessor,
-                                  files.c_location(location));
-}
-
-void Preprocessor::note_hidden_use(const char *what, size_t length)
-{
-    if (!first_hidden_use[0])
-        snprintf(first_hidden_use.data(), first_hidden_use.size(), "%.*s",
-                 static_cast<int>(length), what);
-}
-
 /* the contents of a character string literal ([cpp.line]/4), its escape
    sequences replaced; false if the token is none */
 bool Preprocessor::string_contents(const PreprocessingToken &t,

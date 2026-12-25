@@ -1,6 +1,5 @@
 /*
- * attribute-names.h: the attribute names both the parser and the analysis
- * of [dcl.attr] read: the standard attributes' table, name comparisons and
+ * attribute-names.h: the attribute names the parser of [dcl.attr] reads: the standard attributes' table, name comparisons and
  * the attributes the parser skips.  Internal linkage, as in the files that
  * include it.
  */
@@ -32,18 +31,7 @@ struct StandardAttribute {
     const char *token;
     StandardArguments arguments;
     const char *subclause;
-    /* what its subclause says it may appertain to (other: a parameter,
-       typedef-name, namespace, enumerator, label) */
-    AttributeSubjects subjects;
 };
-
-/* [dcl.attr.deprecated]/2, [dcl.attr.unused]/2: "a class, a typedef-name,
-   a variable, a non-static data member, a function, ..., an enumeration,
-   an enumerator" */
-constexpr AttributeSubjects declared_entities =
-    AttributeSubject::Class | AttributeSubject::Variable |
-    AttributeSubject::DataMember | AttributeSubject::Function |
-    AttributeSubject::Enumeration | AttributeSubject::Other;
 
 /*
  * "It shall appear at most once in each attribute-list", which each of
@@ -53,41 +41,31 @@ constexpr AttributeSubjects declared_entities =
 constexpr StandardAttribute standard_attributes[] = {
     {.token = "carries_dependency",
      .arguments = StandardArguments::None,
-     .subclause = "dcl.attr.depend",
-     .subjects = AttributeSubject::Function | AttributeSubject::Other},
+     .subclause = "dcl.attr.depend"},
     {.token = "deprecated",
      .arguments = StandardArguments::StringLiteral,
-     .subclause = "dcl.attr.deprecated",
-     .subjects = declared_entities},
+     .subclause = "dcl.attr.deprecated"},
     {.token = "fallthrough",
      .arguments = StandardArguments::None,
-     .subclause = "dcl.attr.fallthrough",
-     .subjects = AttributeSubject::Statement},
+     .subclause = "dcl.attr.fallthrough"},
     {.token = "likely",
      .arguments = StandardArguments::None,
-     .subclause = "dcl.attr.likelihood",
-     .subjects = AttributeSubject::Statement | AttributeSubject::Other},
+     .subclause = "dcl.attr.likelihood"},
     {.token = "unlikely",
      .arguments = StandardArguments::None,
-     .subclause = "dcl.attr.likelihood",
-     .subjects = AttributeSubject::Statement | AttributeSubject::Other},
+     .subclause = "dcl.attr.likelihood"},
     {.token = "maybe_unused",
      .arguments = StandardArguments::None,
-     .subclause = "dcl.attr.unused",
-     .subjects = declared_entities},
+     .subclause = "dcl.attr.unused"},
     {.token = "nodiscard",
      .arguments = StandardArguments::StringLiteral,
-     .subclause = "dcl.attr.nodiscard",
-     .subjects = AttributeSubject::Function | AttributeSubject::Class |
-                 AttributeSubject::Enumeration},
+     .subclause = "dcl.attr.nodiscard"},
     {.token = "noreturn",
      .arguments = StandardArguments::None,
-     .subclause = "dcl.attr.noreturn",
-     .subjects = AttributeSubject::Function},
+     .subclause = "dcl.attr.noreturn"},
     {.token = "no_unique_address",
      .arguments = StandardArguments::None,
-     .subclause = "dcl.attr.nouniqueaddr",
-     .subjects = AttributeSubject::DataMember},
+     .subclause = "dcl.attr.nouniqueaddr"},
 };
 
 Optional<const StandardAttribute &> find_standard_attribute(const char *s,

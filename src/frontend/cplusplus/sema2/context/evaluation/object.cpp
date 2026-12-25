@@ -1197,6 +1197,14 @@ ConstantAddress Evaluator::member_place(ConstantAddress object,
     return place;
 }
 
+/* whether a class has a trivial default constructor that is not deleted */
+static bool default_creates(Class c)
+{
+    auto constructor = c.default_constructor();
+    return c.has_trivial_default() &&
+           (!constructor || !constructor->is_deleted());
+}
+
 /* [class.union]/6: `member` of the union assigned through `at`, of which an
    object is made when it is not active */
 bool Evaluator::makes_active(ConstantAddress union_, Class c, DataMember member,
@@ -1210,7 +1218,7 @@ bool Evaluator::makes_active(ConstantAddress union_, Class c, DataMember member,
     /* "... has class type and a non-trivial or deleted default constructor":
        none is made */
     auto of = innermost_element(member.type()).as_class();
-    if (of && !of->has_trivial_default_constructor()) {
+    if (of && !default_creates(*of)) {
         (void)inactive(at, *view(union_), member_place(union_, member));
         failure.access = ObjectAccess::Assignment;
         return false;
@@ -1549,8 +1557,12 @@ Evaluated Evaluator::assign_class(Expression e, Class)
         object = locate(assigned);
     else
         object = locate_assigned(assigned);
-    if (!object)
+    if (!object) {
+        /* (clang's word for a class's assignment operator) */
+        if (failure.violation == Violation::InactiveMember)
+            failure.access = ObjectAccess::MemberCall;
         return object;
+    }
     if (e.is_assigning_call() &&
         !in_active_member(assigned, object.address(), ObjectAccess::MemberCall))
         return {};

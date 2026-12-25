@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [stmt.return]/2 void functions, returning with no operand or
    flowing off their end */
 void f()

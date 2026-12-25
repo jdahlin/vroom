@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [temp.arg.template]/4, [temp.arg.nontype]: arguments of types that depend,
    compared; [expr.prim.lambda.capture]/17: where an init-capture's ellipsis
    is */

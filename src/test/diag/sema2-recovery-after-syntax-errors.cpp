@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsyntax-only -fsema2 */
+/* diag-vxx-flags: -std=c++20 -fsyntax-only */
 /* one error each: what follows a declaration that did not parse is analysed, no refusal and no error at line 1 */
 extern "C" {
 struct Y {

@@ -3,6 +3,7 @@
  * classes and functions, and [namespace.memdef]/3's functions a friend
  * declaration first declares.
  */
+#include "deferred-members.h"
 #include "local-class.h"
 #include "../template/unexpanded-packs.h"
 #include "../basic/linkage.h"
@@ -524,8 +525,22 @@ Failed DeclarationRules::unmatched(SyntaxElement id,
     return unmatched_friend(id, declared_name(meaning, name));
 }
 
+/* whether the template-parameters of `a` and `b` are as many types, so that
+   the same arguments are converted alike for both */
+static bool same_types_taken(Template a, Template b)
+{
+    if (a.parameter_count() != b.parameter_count())
+        return false;
+    for (Template of : {a, b})
+        for (TemplateParameter p : of.parameters())
+            if (p.kind != TemplateParameterKind::Type || p.pack)
+                return false;
+    return true;
+}
+
 /* the explicit arguments of a friend's template-id in a class template,
-   converted for the parameters of the one function template of its name */
+   converted for the parameters of the function templates of its name (one,
+   or several that take the same) */
 Checked DeclarationRules::friend_arguments(const DeclaratorMeaning &meaning,
                                            Scope region, bool dependent_class,
                                            OwnedArray<TemplateArgument> &given)
@@ -537,7 +552,7 @@ Checked DeclarationRules::friend_arguments(const DeclaratorMeaning &meaning,
     if (items.empty())
         return done;
     Optional<Template> of;
-    uint32_t templates = 0;
+    bool same = true;
     if (!dependent_class) {
         EnteredScope in(context, region);
         auto found = NameLookup(context).unqualified(
@@ -547,11 +562,11 @@ Checked DeclarationRules::friend_arguments(const DeclaratorMeaning &meaning,
         for (Declaration d : *found)
             if (auto t = d.as_template();
                 t && t->templated() == DeclarationKind::Function) {
+                same = same && (!of || same_types_taken(*of, *t));
                 of = t;
-                templates++;
             }
     }
-    if (templates != 1)
+    if (!of || !same)
         return context.not_yet(meaning.id, "temp.friend",
                                "a friend template-id with arguments of more "
                                "than one template or of a dependent class");
@@ -560,13 +575,8 @@ Checked DeclarationRules::friend_arguments(const DeclaratorMeaning &meaning,
             specialized_arguments(*of, items, meaning.id, &arguments, true);
         !converted)
         return converted;
-    for (TemplateArgument argument : arguments) {
-        if (argument.expansion)
-            return context.not_yet(meaning.id, "temp.friend",
-                                   "a pack expansion in a friend's "
-                                   "template-id");
+    for (TemplateArgument argument : arguments)
         given.append(argument);
-    }
     return done;
 }
 
@@ -685,8 +695,8 @@ Analysed<Optional<Function>> DeclarationRules::befriend_named(
             if (region.kind() == ScopeKind::Class && of_region)
                 of_namespace = none_value;
         }
-        auto named =
-            named_specialization(meaning, none_value, of_namespace, given);
+        auto named = named_specialization(meaning, none_value, of_namespace,
+                                          given, befriending);
         if (!named)
             return named.failure();
         if (named->matches == 1)
@@ -756,15 +766,26 @@ Checked DeclarationRules::instantiated_friend(Substitution &substitution,
                                   "template's arguments");
     ScratchFrame<TemplateArgument> given(context.scratch);
     for (uint32_t i = 0; i < kept.arguments; i++) {
-        auto argument = substitution.substituted_argument(
-            member.friend_argument(i), ArgumentMatching::Matched);
-        if (!argument)
-            return argument.failure();
-        if (!*argument)
+        TemplateArgument written = member.friend_argument(i);
+        Analysed<bool> valid = true;
+        if (written.expansion) {
+            valid =
+                substitution.expand(written, given, ArgumentMatching::Matched);
+        } else {
+            auto argument = substitution.substituted_argument(
+                written, ArgumentMatching::Matched);
+            if (!argument)
+                return argument.failure();
+            valid = argument->has_value();
+            if (*argument)
+                given.append(**argument);
+        }
+        if (!valid)
+            return valid.failure();
+        if (!*valid)
             return context.ill_formed(at, "temp.inst",
                                       "a friend's template argument invalid "
                                       "with the template's arguments");
-        given.append(**argument);
     }
     SyntaxElement id = SyntaxElement(SyntaxRef(NodeIndex(kept.written)));
     if (kept.written_token)
@@ -855,7 +876,9 @@ DeclarationRules::friend_function(const DeclaratorMeaning &meaning,
         Function declared = context.declare_hidden_function(
             target, context.location(id), name, meaning.type,
             meaning.parameters, flags.constexpr_.kind);
-        bind_default_arguments(declared, meaning.parameters);
+        if (deferred_members)
+            deferred_members->declared(declared, meaning.parameters,
+                                       context.scope());
         declared.constrain(context, *meaning.trailing_requires_clause);
         context.befriend(befriending, declared);
         return declared;
@@ -888,7 +911,9 @@ DeclarationRules::friend_function(const DeclaratorMeaning &meaning,
         target, context.location(id), name, meaning.type, meaning.parameters,
         flags.constexpr_.kind);
     LinkageRules(context).declared(declared);
-    bind_default_arguments(declared, meaning.parameters);
+    if (deferred_members)
+        deferred_members->declared(declared, meaning.parameters,
+                                   context.scope());
     context.befriend(befriending, declared);
     return declared;
 }

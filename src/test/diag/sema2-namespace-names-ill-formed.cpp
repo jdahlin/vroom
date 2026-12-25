@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [basic.lookup.udir]/1: only namespace names, and [dcl.link]/6: a C
    variable defined in two namespaces */
 struct A {

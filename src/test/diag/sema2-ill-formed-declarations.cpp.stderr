@@ -1,4 +1,3 @@
-vcc: note: -fsema2: analysed what parsed, after syntax errors
 sema2-ill-formed-declarations.cpp:128:8: error: an enum-base in the opaque-enum-declaration of an unscoped enumeration ([dcl.enum])
   128 | enum E2;
       |        ^

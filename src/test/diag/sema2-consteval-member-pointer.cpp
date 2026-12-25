@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [expr.const]/13, [expr.prim.id]/4: a pointer to an immediate member function
    is formed in an immediate function context only, and is no result of a
    constant expression.  The lines are clang's. */

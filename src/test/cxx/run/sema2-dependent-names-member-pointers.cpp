@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* (not on Windows: sema2 lowers no pointer to member of the Microsoft ABI) */
 /* [temp.dep.expr], [temp.names]: the addresses of members named through a
    dependent qualifier */

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [class.bit]/1: a bit-field wider than its type: "the extra bits are
    padding bits" ([abi:class-types] 2.4: laid out as one of the largest
    integer type it holds), read, stored, copied, passed and folded */

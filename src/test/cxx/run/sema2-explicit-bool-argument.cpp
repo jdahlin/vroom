@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.arg.explicit], [temp.dep.candidate]: a member called with `<true>` and
 // dependent arguments, beside a member template of the same name that takes a
 // type: the call is made at instantiation (the standard library's

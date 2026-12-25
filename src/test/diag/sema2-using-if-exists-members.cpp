@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [ext:clang_using_declarator_attributes] using_if_exists in a class and
    its templates, and where the attribute may not be written */
 #define UIE __attribute__((using_if_exists))

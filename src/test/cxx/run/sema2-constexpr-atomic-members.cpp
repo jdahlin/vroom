@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [ext:clang_atomic]: a constant object's _Atomic members read as values of
    their types: sign, format and width */
 extern "C" int printf(const char *, ...);

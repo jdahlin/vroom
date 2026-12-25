@@ -1,4 +1,3 @@
-/* cxx-run-flags: -fsema2 */
 /* [expr.const]/13: a default argument of a consteval function is in an
    immediate function context; [expr.const]/11: constant destruction;
    [expr.new]/8: the bound of a new T[]{...} in a template;

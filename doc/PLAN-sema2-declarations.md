@@ -1,8 +1,11 @@
 # PLAN-sema2-declarations: split DeclarationRules by ownership
 
-Status: D0 and D1 done
-(2026-12-22, "D0 results" and "D1 results" below); D2-D7 not started.  D1 brought
-`declarations.h` from 1,435 lines to 1,187; on 2026-12-24 it has 1,436 again.
+Status: D0 and D1 done (2026-12-22, "D0 results" and "D1 results" below).
+On 2026-12-25 D3's deferred work and D4's overriding rules moved out ("D3 and
+D4 so far"); the rest of both, and D2 and D5-D7, are not started.
+`declarations.h`: 1,435 lines before D1, 1,187 after it, 1,793 on 2026-12-25
+and 1,713 with these two steps: new rules still go into the class faster
+than the steps take them out.
 
 ## Problem
 
@@ -130,7 +133,7 @@ initializers are per class today.
 | C++ compiles that include it | 82 of 1,122 (53 files outside its directory name it) |
 | rebuild after touching it, `-j 6`, CPUs 2-7, no ccache | 14.0 s wall, 72 s CPU |
 
-The front end, `-std=c++20 -fsema2 -fsyntax-only`, on the 20 largest
+The front end, `-std=c++20 -fsyntax-only`, on the 20 largest
 programs of `test/cxx/run` that sema2 compiles (112,508 tokens, 4,194
 declarations):
 
@@ -143,7 +146,7 @@ declarations):
 | deepest stack (drd) | 192,903 bytes |
 
 Region bytes are not reported for sema2 (`-fcxx-dump=stats` prints
-nothing with `-fsema2`); the resident set stands in for them.
+nothing); the resident set stands in for them.
 
 Suites: `cxx-layering`, `std-headers` and `sema2-model` pass; `sema2` 978
 passed; `sema2-programs` 3,376 passed (2,910 compile, 465 not yet, 1
@@ -171,6 +174,23 @@ Left in the class:
 - The stateless methods other files call (the virtual-function and
   function-definition checks): they have no existing owner yet; D4 makes
   one for the former.
+
+## D3 and D4 so far
+
+- `DeferredMembers` (`rules/class/deferred-members.h`) owns what one class
+  definition defers: default arguments, exception specifications, default
+  member initializers and nested classes' bodies.  Four optional references
+  of `DeclarationRules` became one, to the definition under way.
+- `VirtualFunctionRules` (`rules/class/virtual-functions.h`) owns overriding.
+  It has only `Context &`; `DeclarationRules` had six methods for it.
+- `anonymous_body` is gone: what its one reader asked was decided by
+  whether the class is nested.
+- Objects and diagnostics of the 5,996 C++ tests are byte for byte as
+  before, at `-O0` and `-O2`.
+
+Left of D3: the attributes that belong to the class, and anonymous unions
+(open pull requests change them).  Left of D4: friends, abstractness,
+conversion functions and constructor initializers.
 
 ## D1 — Narrow the interface
 

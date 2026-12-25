@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.variadic]: class templates of a template parameter pack: its
    arguments, an empty one, a pack forwarded as `T...`, an explicit
    specialization, and the members' names with the pack's arguments */

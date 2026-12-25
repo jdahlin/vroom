@@ -319,6 +319,25 @@ Substitution::of_operands(Expression pattern,
                 !complete)
                 return complete.failure();
     }
+    /* [over.match.class.deduct]/1: a call of a static member function of the
+       class that is deduced, chosen once the class is known */
+    if (outside_of && outside_of->named.is_dependent() &&
+        pattern.kind() == ExpressionKind::Call && named &&
+        within_outside(*named)) {
+        auto qualifier = type_outside(*named->scope().owner());
+        if (!qualifier)
+            return qualifier.failure();
+        if (!*qualifier)
+            return invalid_arguments(at);
+        ScratchFrame<Expression> operands(context.scratch);
+        operands.append(new (context) DependentScopeNameNode(
+            at, context.dependent_name_type(**qualifier, named->name()),
+            {.levels = 1}));
+        for (Expression argument : substituted)
+            operands.append(argument);
+        return ExpressionRules(context).made_dependent(
+            at, DependentForm::Call, 0, operands.span(), none_value);
+    }
     if (named) {
         if (Checked found = member_specialization(*named); !found)
             return found.failure();
@@ -521,6 +540,7 @@ Analysed<Optional<Expression>> Substitution::named(Expression pattern)
        constant expression reads) */
     if (auto local = from.as_variable();
         local && !local->type().is_dependent() &&
+        !ExpressionRules::associates_current_instantiation(local->type()) &&
         (context.within.unevaluated > 0 || context.constraint_depth > 0)) {
         bool same = local->storage_duration() == StorageDuration::Automatic &&
                     !local->is_potentially_constant();
@@ -649,10 +669,13 @@ void Substitution::mark_objects(Expression pattern, Expression made)
     /* (a new-expression destroys no object, and a constructor the class
        declares makes its subobjects where it is defined) */
     bool of_new = new_initializer && *new_initializer == pattern;
+    ObjectUse use = ObjectUse::MadeAndDestroyed;
+    if (of_new)
+        use = ObjectUse::Made;
     if (made.is_prvalue())
         if (auto c = made.type().as_class();
             c && !(of_new && c->is_constructed_elsewhere()))
-            context.mark_constructed(*c, at, !of_new);
+            context.mark_constructed(*c, at, use);
     switch (made.kind()) {
     case ExpressionKind::New: {
         /* [expr.new]/24: the destructor is potentially invoked for the
@@ -660,8 +683,10 @@ void Substitution::mark_objects(Expression pattern, Expression made)
         Type allocated = made.type().as_pointer()->pointee();
         bool array = made.new_form().counted || allocated.as_array();
         auto c = allocated.element_type().as_class();
+        if (!array)
+            use = ObjectUse::Made;
         if (c && (array || !c->is_constructed_elsewhere()))
-            context.mark_constructed(*c, at, array);
+            context.mark_constructed(*c, at, use);
         break;
     }
     case ExpressionKind::Delete: {
@@ -672,13 +697,13 @@ void Substitution::mark_objects(Expression pattern, Expression made)
         if (!pointer || (form.usual.destroying && !form.virtual_))
             break;
         if (auto c = pointer->pointee().element_type().as_class())
-            context.mark_constructed(*c, at);
+            context.mark_constructed(*c, at, ObjectUse::Destroyed);
         break;
     }
     case ExpressionKind::Destroy:
         if (auto c = made.destroyed_type().as_class();
             c && !c->is_pattern() && !c->is_destroyed_elsewhere())
-            context.mark_constructed(*c, at);
+            context.mark_constructed(*c, at, ObjectUse::Destroyed);
         break;
     default:
         break;

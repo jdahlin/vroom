@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [lex.name]/1: which characters an identifier has, written in UTF-8 or as
    universal-character-names, the named and the delimited ones too */
 #define take(a, b) 0

@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [expr.prim.req]/5: a requirement that names an ill-formed declaration is
    not satisfied once its template is instantiated, which is an error of its
    own where that matters; the use itself is no second error */

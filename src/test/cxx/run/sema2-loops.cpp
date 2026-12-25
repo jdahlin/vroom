@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [stmt.while], [stmt.do], [stmt.for], [stmt.break],
    [stmt.cont]: each loop's test before (after, of do) the body, the for's
    init-statement and expression, break and continue of the innermost

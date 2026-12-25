@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [ext:gnu_attributes] exclude_from_explicit_instantiation, sema2: functions,
    static data members, member classes, and attributes of definitions outside
    the class: ill-formed for int, instantiated by no use here. */

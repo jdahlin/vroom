@@ -785,13 +785,18 @@ void Checker::finish_cast(Expression *e)
         /* (what stands for a parameter is checked for each instance) */
         good = to.element->is(Type::Kind::Parameter) ||
                has_same_metadata(program, from, to);
-    /* (a reference's coercion to the pointer has been tried) */
+    /* (a reference's coercion to the pointer has been tried; one to an array is
+       also cast to its elements' pointer) */
     if (from.is(Type::Kind::Reference))
-        good = false;
+        good = to.is(Type::Kind::Pointer) &&
+               from.element->is(Type::Kind::Array) &&
+               from.element->element == to.element &&
+               (from.is_mutable || !to.is_mutable);
     if (good)
         return;
     Spelled source(types, used_type(e->left)), target(types, e->type);
-    if (to_integer && from.is(Type::Kind::Pointer))
+    if ((to_integer && from.is(Type::Kind::Pointer)) ||
+        (from.is(Type::Kind::Reference) && to.is(Type::Kind::Pointer)))
         unit.error(e->at, "E0606", "casting `%s` as `%s` is invalid",
                    source.c_str(), target.c_str());
     else if (to.is(Type::Kind::Character) && from_integer)
@@ -1097,9 +1102,12 @@ bool Checker::settle_casts()
 {
     if (open_casts.empty())
         return false;
-    /* (a coercion asks for settled types again) */
+    /* (the first first: b"a" as *const _ as *const i8.  A coercion asks for
+       settled types again) */
     while (!open_casts.empty()) {
-        const OpenCast cast = open_casts[open_casts.size() - 1];
+        const OpenCast cast = open_casts[0];
+        for (size_t i = 1; i < open_casts.size(); i++)
+            open_casts[i - 1] = open_casts[i];
         open_casts.resize(open_casts.size() - 1);
         coerce_cast(cast.value, cast.to);
     }

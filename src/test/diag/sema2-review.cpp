@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* PR #1516's review: an alias template's constraint, a redeclaration's
    requires-clause, two default member initializers of a union, noreturn
    after the first declaration, an enumeration's compound assignment, and
@@ -19,5 +19,5 @@ void f();
 [[noreturn]] void f();
 enum E { e };
 void g(E &v) { v |= e; }
-typedef int __attribute__((swift_error(2, 2))) v4;
-int h() { return swift_error; }
+typedef int __attribute__((objc_gc(2, 2))) v4;
+int h() { return objc_gc; }

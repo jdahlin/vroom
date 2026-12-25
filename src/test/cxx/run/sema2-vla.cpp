@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* cxx-run-units: sema2-vla-other.cpp */
 /* sema2: [ext:clang_vla] variable length arrays of locals: each bound
    evaluated where the array is declared, its bytes taken from the stack

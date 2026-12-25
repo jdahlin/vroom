@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* memcpy and memmove in constant expressions copy every element of an array
    whose address they are given, and the same as at run time */
 extern "C" int printf(const char *, ...);

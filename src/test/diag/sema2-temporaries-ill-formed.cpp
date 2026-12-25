@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [expr.type.conv]: T(expression-list) of a class: no constructor for the
    arguments, an incomplete class */
 

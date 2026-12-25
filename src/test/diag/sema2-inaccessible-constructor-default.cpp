@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [impl.clang] the default arguments of a constructor chosen are
    instantiated though it is not accessible: an error in one, outside the
    immediate context, is no substitution failure */

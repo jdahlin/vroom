@@ -300,6 +300,14 @@ Analysed<Expression> ExpressionRules::pointer_cast(Location at, Type to,
         ConversionExpression(at, value, result, conversion, kinds);
 }
 
+Failed ExpressionRules::loses_information(Location at, Type to)
+{
+    return context.ill_formed(at, "expr.reinterpret.cast",
+                              "cast from pointer to smaller type '{}' "
+                              "loses information",
+                              to);
+}
+
 /* [expr.reinterpret.cast]/4: "A pointer can be explicitly converted to any
    integral type large enough to hold all values of its type"; /5: "A value
    of integral type or enumeration type can be explicitly converted to a
@@ -314,12 +322,16 @@ Analysed<Expression> ExpressionRules::pointer_integer_cast(Location at, Type to,
     if (result.as_pointer())
         return new (context) ConversionExpression(
             at, value, result, ConversionKind::IntegralToPointer, kinds);
+    const bool loses =
+        context.layout(result)->size < context.pointer_layout().size;
+    /* ([impl.clang]: a warning with -fms-extensions) */
     if (result.representation() == FundamentalType::Bool ||
-        context.layout(result)->size < context.pointer_layout().size)
-        return context.ill_formed(at, "expr.reinterpret.cast",
-                                  "cast from pointer to smaller type '{}' "
-                                  "loses information",
-                                  to);
+        (loses && !context.microsoft_extensions()))
+        return loses_information(at, to);
+    if (loses)
+        context.warning(at, "pointer-to-int-cast",
+                        "cast to smaller integer type '{}' from '{}'", to,
+                        value.type());
     return new (context) ConversionExpression(
         at, value, result, ConversionKind::PointerToIntegral, kinds);
 }
@@ -523,10 +535,9 @@ ExpressionRules::reference_conversion(Location at, ReferenceType to,
     if (!chosen->function && !chosen->ambiguous) {
         if (to.is_lvalue() && (!cv.const_ || cv.volatile_))
             return Optional<Expression>();
+        /* ([expr.cast]/4: a temporary, else a reinterpret_cast) */
         if (kinds != WrittenCast::Static)
-            return context.not_yet(at, "expr.static.cast",
-                                   "a cast to a reference to a converted "
-                                   "object's temporary");
+            return Optional<Expression>();
     }
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Temporary, .place = at});

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* thread_local structured bindings, constrained non-generic lambdas, named
    literal operators, compound literal arrays, overflow into bool, and
    template arguments that designate members of unions */

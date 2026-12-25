@@ -7,7 +7,7 @@
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O0
- * FLAGS: -std=c++20 -fsema2
+ * FLAGS: -std=c++20
  * NO-TEXT: both: \tset
  * NO-TEXT: both: \tmovb\t
  * NO-TEXT: looped: \tset

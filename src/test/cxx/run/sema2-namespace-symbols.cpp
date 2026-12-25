@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [abi:mangle.name] the symbols of namespace members: nested names,
    an inline namespace spelled out, ::std as St, a variable of a namespace
    mangled ([abi:mangling-structure] exempts the global namespace's alone) */

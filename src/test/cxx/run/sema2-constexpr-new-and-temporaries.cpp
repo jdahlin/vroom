@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [expr.new]/22 with a string literal among the clauses, and
    [class.base.init]/7, a mem-initializer's temporaries, in constant
    expressions: each line has the constant and the same made at run time */

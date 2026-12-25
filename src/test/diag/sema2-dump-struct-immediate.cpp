@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [ext:clang_builtin_functions]: __builtin_dump_struct with an immediate
    printing function, whose calls are constant where the object is.  The lines
    are clang's. */

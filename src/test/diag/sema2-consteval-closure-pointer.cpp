@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [expr.prim.id]/4: the conversion of an immediate lambda to a pointer to
    function names an immediate function.  The lines are clang's. */
 auto l1 = []() consteval { return 1; };

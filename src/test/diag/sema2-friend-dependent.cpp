@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [temp.friend]: the friends a class template's arguments decide are those
    of each specialization, and no others; a specialization's
    hidden friend is found by argument-dependent lookup only */

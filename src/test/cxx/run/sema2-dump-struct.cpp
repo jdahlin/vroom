@@ -1,4 +1,3 @@
-/* cxx-run-flags: -fsema2 */
 /* [ext:clang_builtin_functions] __builtin_dump_struct: every format */
 #include <stdio.h>
 struct VB { int v; };

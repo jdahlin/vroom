@@ -55,6 +55,7 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
                DiagnosticConsumer &diagnostics)
     : tokens(tokens), tree(tree), names(names), diagnostics(diagnostics)
 {
+    names.dependent_bases_last = tokens.files.behavior.microsoft_compatibility;
     /* each entry of the lexer's keyword table as the standard's keyword it
        is, or an extension's */
     struct Named {
@@ -148,7 +149,7 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
                              1,
                          NameKind::TypeName);
     /* ... and of -fms-compatibility, as MSVC's */
-    if (behavior.sema2 && behavior.microsoft_compatibility)
+    if (behavior.microsoft_compatibility)
         names.declare_in(DeclaredNames::global_namespace,
                          tokens.files.identifiers.intern("size_t", 6) + 1,
                          NameKind::TypeName);
@@ -333,10 +334,21 @@ bool Parser::undeclared_for_certain(uint32_t name, bool in_template,
            NameKind::NotDeclared;
 }
 
+/* [temp.names]/2: whether unqualified lookup finds nothing for `name`, before
+   a <.  [temp.dep]/4: "In the definition of a class or class template, the
+   scope of a dependent base class ([temp.dep.type]) is not examined during
+   unqualified name lookup" */
+bool Parser::undeclared_before_less(uint32_t name)
+{
+    return undeclared_for_certain(name, true) ||
+           (names.within_class_template_member() &&
+            (!collecting_members || deferring) &&
+            undeclared_for_certain(name, true, true));
+}
+
 bool Parser::names_dependent_base_member(uint32_t name)
 {
-    return tokens.files.behavior.sema2 &&
-           tokens.files.behavior.microsoft_compatibility &&
+    return tokens.files.behavior.microsoft_compatibility &&
            names.within_class_template_member() &&
            undeclared_for_certain(name, true, true);
 }
@@ -672,8 +684,7 @@ NodeIndex Parser::unparsed_declaration()
                     break;
                 /* (a '}' that closes nothing is where the next declaration
                    starts, as in clang) */
-                if (tokens.files.behavior.sema2 &&
-                    closing == PreprocessingOpOrPunc::RightBrace)
+                if (closing == PreprocessingOpOrPunc::RightBrace)
                     break;
                 continue;
             }

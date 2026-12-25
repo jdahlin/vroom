@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.dep.type]/6: M::Set and M::at name members of a dependent base; an
    alias template or member template of M that uses them is substituted while
    they still do (Abseil's raw_hash_map) */

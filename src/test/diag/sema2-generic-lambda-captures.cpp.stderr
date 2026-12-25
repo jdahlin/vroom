@@ -40,18 +40,6 @@ sema2-generic-lambda-captures.cpp:40:9: note: in instantiation of function templ
 sema2-generic-lambda-captures.cpp:53:23: note: in instantiation of function template specialization 'Object::members' requested here
    53 | template void Object::members(int);
       |                       ^
-sema2-generic-lambda-captures.cpp:64:29: error: 'this' cannot be implicitly captured in this context [expr.prim.lambda.capture]
-   64 |     T called = [](auto a) { f(a); };
-      |                -            ^
-      |                |
-      |                lambda expression begins here
-      |                |
-      |                in instantiation of function template specialization 'Called::Called' requested here
-sema2-generic-lambda-captures.cpp:64:16: note: lambda expression begins here
-sema2-generic-lambda-captures.cpp:58:9: note: in instantiation of function template specialization 'Initialized::(lambda at sema2-generic-lambda-captures.cpp:64:16)::operator()' requested here
-   58 |         f(1);
-      |         ^
-sema2-generic-lambda-captures.cpp:64:16: note: in instantiation of function template specialization 'Called::Called' requested here
 sema2-generic-lambda-captures.cpp:75:18: error: call to non-static member function without an object argument [class.mfct.non-static]
    75 |     [](auto a) { Unrelated::f(a); }(1);
       |                  ^                 - in instantiation of function template specialization '(lambda at sema2-generic-lambda-captures.cpp:75:5)::operator()' requested here
@@ -66,4 +54,16 @@ sema2-generic-lambda-captures.cpp:15:5: note: in instantiation of function templ
 sema2-generic-lambda-captures.cpp:23:5: note: in instantiation of function template specialization 'in_template' requested here
    23 |     in_template(1);
       |     ^
+sema2-generic-lambda-captures.cpp:64:29: error: 'this' cannot be implicitly captured in this context [expr.prim.lambda.capture]
+   64 |     T called = [](auto a) { f(a); };
+      |                -            ^
+      |                |
+      |                lambda expression begins here
+      |                |
+      |                in instantiation of function template specialization 'Called::Called' requested here
+sema2-generic-lambda-captures.cpp:64:16: note: lambda expression begins here
+sema2-generic-lambda-captures.cpp:58:9: note: in instantiation of function template specialization 'Initialized::(lambda at sema2-generic-lambda-captures.cpp:64:16)::operator()' requested here
+   58 |         f(1);
+      |         ^
+sema2-generic-lambda-captures.cpp:64:16: note: in instantiation of function template specialization 'Called::Called' requested here
 7 errors generated.

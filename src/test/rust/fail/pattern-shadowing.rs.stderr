@@ -1,0 +1,24 @@
+pattern-shadowing.rs:18:17: error: bindings cannot shadow constants [E0530]
+   18 |     match 1u8 { A @ 1 => {} _ => {} }
+      |                 ^
+pattern-shadowing.rs:19:17: error: bindings cannot shadow statics [E0530]
+   19 |     match 1u8 { Z => {} _ => {} }
+      |                 ^
+pattern-shadowing.rs:20:17: error: bindings cannot shadow statics [E0530]
+   20 |     match 1u8 { Z @ 1 => {} _ => {} }
+      |                 ^
+pattern-shadowing.rs:21:18: error: bindings cannot shadow unit structs [E0530]
+   21 |     match Unit { Unit @ _ => {} }
+      |                  ^
+pattern-shadowing.rs:22:17: error: bindings cannot shadow unit variants [E0530]
+   22 |     match 1u8 { V @ 1 => {} W @ 2 => {} _ => {} }
+      |                 ^
+pattern-shadowing.rs:22:29: error: bindings cannot shadow tuple variants [E0530]
+   22 |     match 1u8 { V @ 1 => {} W @ 2 => {} _ => {} }
+      |                             ^
+pattern-shadowing.rs:23:9: error: bindings cannot shadow tuple structs [E0530]
+   23 |     let Tuple = 1;
+      |         ^
+pattern-shadowing.rs:24:9: error: bindings cannot shadow constants [E0530]
+   24 |     let mut A = 1;
+      |         ^

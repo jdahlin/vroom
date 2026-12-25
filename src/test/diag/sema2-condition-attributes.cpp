@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [ext:clang_diagnose_if], [ext:gnu_attributes]: conditions that name members,
    that a call decides on its object, or that no call changes */
 #define diagnose(...) __attribute__((diagnose_if(__VA_ARGS__, "error")))

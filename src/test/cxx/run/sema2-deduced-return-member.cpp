@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.dep.expr]/3: a member function of the current instantiation with a
    deduced return type is named dependently in its template: its address
    taken, called, and recursion after the first return */

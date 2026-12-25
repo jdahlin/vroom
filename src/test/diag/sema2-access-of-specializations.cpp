@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [temp.friend], [class.access]/6: one specialization of a template is a friend:
    what the template uses is each instance's to be allowed, in a requirement
    too, which is then not satisfied */

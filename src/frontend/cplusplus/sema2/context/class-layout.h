@@ -34,6 +34,12 @@ struct VtableSlots {
    those, or whose result needs an adjustment to be theirs */
 VtableSlots assign_vtable_slots(Context &context, Class defined);
 
+/* subobjects of an array's elements: `count` of them, `stride` apart */
+struct Repeated {
+    uint64_t count = 1;
+    uint64_t stride = 0;
+};
+
 class ClassLayout
 {
   public:
@@ -44,18 +50,23 @@ class ClassLayout
 
   private:
     /* [abi:class-types]: an empty class subobject and its offset in `c`:
-       no two of one type may share an offset */
+       no two of one type may share an offset; `count` of them `stride`
+       apart in an array's elements */
     struct EmptySubobject {
         Class type;
         uint64_t offset = 0;
+        uint64_t count = 1;
+        uint64_t stride = 0;
     };
     /* [abi:class-types] III: a virtual base class that is the primary
        base of a base class subobject (an indirect primary base) lies at
        the start of that subobject: `offset` within `c`'s non-virtual part
-       or, when given, within the virtual base `anchor` */
+       or, when given, within the virtual base `anchor`; `direct` is the
+       direct base class of `c` it comes with (none: `c`'s own) */
     struct IndirectPrimary {
         Class of;
         Optional<Class> anchor;
+        Optional<Class> direct;
         uint64_t offset = 0;
     };
     void place_vptr();
@@ -63,9 +74,10 @@ class ClassLayout
     /* a base class subobject, placed: `base` its record, direct or one of
        the class's virtual bases */
     bool place_base(BaseClass base);
+    bool place_sharing(BaseClass base);
     bool place_virtual_bases();
     void find_indirect_primaries(Class of, Optional<Class> anchor,
-                                 uint64_t offset);
+                                 Optional<Class> direct, uint64_t offset);
     /* the virtual base `v` is at `at`: so are the indirect primary bases
        in it */
     void place_with(Class v, uint64_t at);
@@ -109,8 +121,15 @@ class ClassLayout
                          uint64_t count, uint64_t stride, bool complete);
     /* (`complete`: a member's object, which has its virtual bases; not a
        base class subobject) */
+    /* `placed`, or one of its repetitions, is at `at` */
+    static bool is_at(const EmptySubobject &placed, uint64_t at);
     bool conflicts(Class type, uint64_t at, bool complete) const;
-    void record_empty(Class type, uint64_t at, bool complete);
+    /* ([impl.clang]: past the size of the largest empty subobject of `c`, only
+       those of an empty base or of a potentially-overlapping member,
+       `anywhere`) */
+    void record_empty(Class type, uint64_t at, bool complete, bool anywhere,
+                      Repeated repeated = {});
+    uint32_t largest_empty_subobject() const;
     uint64_t data_bytes() const
     {
         return (data_bits + 7) / 8;
@@ -140,7 +159,7 @@ class ClassLayout
     uint32_t nonvirtual_alignment = 1;
     OwnedArray<IndirectPrimary> primaries;
     OwnedArray<Class> visited, placed_bases;
-    /* the indirect primary bases placed with the virtual base being
+    /* the indirect primary bases placed with the base class being
        placed, at their offsets in it: [impl.clang] their empty subobjects
        count as its own */
     struct Shared {
@@ -149,16 +168,14 @@ class ClassLayout
     };
     OwnedArray<Shared> shared_primaries;
     bool pod;
-    /* (an array of more elements holding empty subobjects than this is
-       not laid out yet) */
-    static constexpr uint64_t element_limit = 1024;
-    /* (more empty subobjects of the bases than this: not laid out yet) */
+    /* (more empty subobjects than this, an array's counted as one: not laid
+       out yet) */
     static constexpr uint32_t empty_limit = 4096;
     bool too_many = false;
     /* the largest offset of an empty subobject recorded */
     uint64_t last = 0;
-    /* an empty class subobject placed in `c` */
-    bool holds = false;
+    /* the size of the largest empty class subobject of `c`, 0 of none */
+    uint32_t largest = 0;
     OwnedArray<EmptySubobject> empty;
 };
 

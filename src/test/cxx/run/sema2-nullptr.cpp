@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [lex.nullptr], [conv.ptr]/1: nullptr and objects of std::nullptr_t as
    null pointers, compared, converted and passed.  The exit status is the
    number of wrong values */

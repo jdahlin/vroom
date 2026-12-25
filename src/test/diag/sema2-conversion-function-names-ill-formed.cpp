@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [class.conv.fct], [over.over], [conv.ptr]/3: what is ill-formed of
    conversion functions and of the names of them */
 

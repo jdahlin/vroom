@@ -674,17 +674,14 @@ EnumerationDefinition::initialized(Expression analysed,
                                       analysed.type());
         prvalue = *found->value;
     }
-    if (!prvalue.is_prvalue())
+    if (!prvalue.is_prvalue() && !prvalue.type().as_array())
         prvalue = new (context) LvalueToRvalue{prvalue};
-    Type type = prvalue.type().unqualified();
+    Type type = context.unqualified(prvalue.type());
     /* [expr.const]/10: an integral constant expression is "of integral or
        unscoped enumeration type" (a converted constant expression of an
        integral type allows no other source but those either,
        [expr.const]/10's conversions) */
     if (!type.is_integral() && !type.is_unscoped_enumeration()) {
-        if (!type.is_floating_point() && !type.is_enumeration())
-            return context.not_yet(initializer, "dcl.enum",
-                                   "an enumerator initializer of this type");
         if (!fixed)
             return context.ill_formed(initializer, "expr.const",
                                       "integral constant expression must "

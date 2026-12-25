@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [dcl.constexpr]/10: a constexpr variable has a literal type */
 struct V { constexpr V() : v(1) {} volatile int v; }; 
 constexpr V v;

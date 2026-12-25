@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2 T12: pointer conversions that do not exist, on clang's lines */
 int *p = 0;
 const int *r = p;

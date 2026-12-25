@@ -61,9 +61,9 @@ Checked DeclarationRules::ctor_initializer(Function constructor,
                                   "an initializer for a delegating "
                                   "constructor must appear alone");
     SpecialMemberRules special(context);
-    /* (the constructor it delegates to initializes them all; a dependent
-       base is judged at instantiation) */
-    bool judged = !delegates && !of.dependent_base_count();
+    /* (the constructor it delegates to initializes them all; a template's
+       own is judged at instantiation, [impl.clang]) */
+    bool judged = !delegates && !of.is_pattern();
     Optional<UninitializedSubobject> missing;
     if (judged)
         missing = special.uninitialized_subobject(

@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 template <int N> constexpr int v = N;
 template <class T> constexpr int fn() { return 9; }
 template <class T> concept Small = sizeof(T) == 1;

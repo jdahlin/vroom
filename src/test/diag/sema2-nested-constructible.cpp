@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fsyntax-only */
 /* [class.mem]/6: a nested class's default member initializers are
    complete-class contexts of the class around it: until that is complete the
    implicit default constructor cannot be used */

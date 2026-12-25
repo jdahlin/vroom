@@ -71,8 +71,19 @@ Analysed<Statement> StatementRules::statement(syntax::Statement written)
         [&](ExpressionStatement s) -> Result {
             return expression_statement(s);
         },
-        [&](SelectionStatement s) -> Result { return selection_statement(s); },
-        [&](IterationStatement s) -> Result { return iteration_statement(s); },
+        /* ([basic.scope.block]/3: what its init-statement or condition
+           declares is in a scope of its own, not in the outermost block of
+           the statement it is controlled by) */
+        [&](SelectionStatement s) -> Result {
+            Restore<Optional<Scope>> apart(context.nesting.controlled,
+                                           none_value);
+            return selection_statement(s);
+        },
+        [&](IterationStatement s) -> Result {
+            Restore<Optional<Scope>> apart(context.nesting.controlled,
+                                           none_value);
+            return iteration_statement(s);
+        },
         [&](CoroutineReturnStatement s) -> Result {
             return CoroutineRules(context, s).returned(s);
         },

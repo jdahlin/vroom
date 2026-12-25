@@ -11,6 +11,7 @@
 #include "../lexer/simd-search.h"
 #include "common/span.h"
 #include "frontend/cplusplus/print.h"
+#include "frontend/cplusplus/syntax.h"
 
 namespace cplusplus
 {

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [dcl.fct.def.general]/8: __PRETTY_FUNCTION__ of constructors, destructors and
    conversion functions whose declarations have decl-specifiers
    ([class.ctor.general]/1: they name no return type), as clang writes it */

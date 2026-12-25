@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -Wno-unused-value */
+/* diag-vxx-flags: -std=c++20 -Wno-unused-value */
 /* [temp.dep.constexpr]: whether a scalar operand of a vector operator fits
    a lane is known at instantiation when its value is dependent.  The lines are
    clang's. */

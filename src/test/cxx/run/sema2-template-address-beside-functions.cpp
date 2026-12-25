@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.arg.explicit]/3, [expr.unary.op]/4: &T::template f<N> names the specialization, also where the class overloads f with functions */
 struct State {};
 struct Phi {};

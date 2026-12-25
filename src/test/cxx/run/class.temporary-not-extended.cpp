@@ -1,6 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
-// (-fsema2, also where the previous analysis is the default: that one refuses a
-// subscript here, or takes the dangling references for constants)
+/* cxx-run-flags: -std=c++20 */
 // [class.temporary]/6: what does not extend a temporary, beside what does: a
 // function's result (std::move, std::forward), a pointer's
 // element (the unary plus, *), the omitted operand of ?:, evaluated once.

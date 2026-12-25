@@ -1,4 +1,3 @@
-vcc: note: -fsema2: analysed what parsed, after syntax errors
 sema2-specialization-mismatches.cpp:31:1: error: a decl-specifier-seq in a declaration at namespace scope ([dcl.spec])
    31 | C<> f();
       | ^

@@ -13,6 +13,7 @@
  * is refused, as every name sema2 cannot look up yet).  Nothing is
  * instantiated yet.
  */
+#include "../class/deferred-members.h"
 #include "../declaration/attributes.h"
 #include "../basic/qualified-lookup.h"
 #include "../declaration/declarations.h"
@@ -1267,8 +1268,8 @@ static bool names(Context &context, SyntaxElement given, Name name)
 
 /* the scope parameter `i`'s default argument is in: [basic.scope.pdecl]/12:
    "The point of declaration for a template parameter is immediately after its
-   complete template-parameter", so a default that names its own parameter
-   names what is outside (template <class A = A<int>>) */
+   complete template-parameter", so a default that names its own parameter or
+   a later one names what is outside (template <class A = A<int>>) */
 static Scope default_argument_scope(Context &context, uint32_t i,
                                     SyntaxElement given,
                                     const ScratchFrame<TemplateParameter> &all)
@@ -2441,7 +2442,9 @@ Function DeclarationRules::function_pattern(Template declared,
     Function pattern = context.declare_hidden_function(
         context.scope(), context.location(meaning.id), declared_name(meaning),
         meaning.type, meaning.parameters, constexpr_kind);
-    bind_default_arguments(pattern, meaning.parameters);
+    if (deferred_members)
+        deferred_members->declared(pattern, meaning.parameters,
+                                   context.scope());
     declared.set_pattern(context, pattern);
     return pattern;
 }

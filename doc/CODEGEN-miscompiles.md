@@ -43,7 +43,7 @@ Template:
 |---|---|---|
 | Data without an initializer is an explicit state: a referenced static whose definition was never lowered is an internal error, never zeros | 2026-12-24 | open |
 | A function's body and what belongs to it (static locals, guards) are lowered as one unit, whether it is emitted, inlined or both | 2026-12-24 | open |
-| Random programs of the shape a pass edits, run in VIR's interpreter before and after it | 2026-12-24 (lost store, splat's lane, store behind a load) | slots: `vtest vir-slots`, with loops and late writes; other shapes open |
+| Random programs of the shape a pass edits, run in VIR's interpreter before and after it | 2026-12-24 (lost store, splat's lane, store behind a load) | slots: `vtest vir-slots`, with loops and late writes; branches, loops and vectors, every pass alone and in random orders: `vtest vir-random`, new functions every night, x86-64's and arm64's; calls and x86 operations open |
 | A pass asks what a block holds of a record that editing does not empty | 2026-12-24 (store behind a load) | open |
 | The interpreter runs the target's operations, so that `vir-equiv` covers the target's own rows | 2026-12-24 (masks of a blend) | open |
 | Whether a class's default-initialization calls a constructor is one question with one answer, asked by every form that makes an object | 2026-12-24 (new without an initializer) | sema2 has it (`InitializationRules::default_initialize`); the old analysis not |
@@ -57,6 +57,7 @@ Template:
 | Every record that can leave a block ends it, in the record's own description, so that no pass has to know which text jumps | 2026-12-24 (store in front of an asm goto) | open: the arm64 lowering marks the place with a label |
 | Which bytes of a value an instruction reads is one question, answered from the reader's own type, for every rule that leaves bytes unmade | 2026-12-25 (upper half of a splat) | open |
 | Each reason a pass has to refuse has a fixture that was seen to change without it | 2026-12-25 (byte and int latches) | open |
+| What is alive is one list; each way out (return, exception, a suspended coroutine's destruction) says what it skips, and recording an entry never depends on which ways out exist | 2026-12-25 (coroutine destroyed inside) | open |
 | A multi-result instruction's outputs are live from the instruction, in the liveness model | 2026-12-15 | see PLAN-invariants.md |
 | A checker that does not share the checked code's view | 2026-12-15 | see PLAN-invariants.md |
 
@@ -114,6 +115,46 @@ Template:
 - **Class**: a rule of the language that evaluation and lowering each implement.
 - **Structure**: the ends of full-expressions are in the tree, not found by each reader.
 
+### 2026-12-25 A coroutine destroyed inside an object being made leaks its parts
+- **Symptom**: `destroy()` of a coroutine suspended between two elements of an aggregate, an array, a braced list, a
+  lambda's captures or a `new T[2]{...}` did not call the destructors of the elements already made; sema2, at every
+  level and target, with and without exceptions.
+- **Reduced**: `Task f() { T a[2] = {T(1), T(co_await x)}; }`, destroyed at the `co_await`: `~T` never ran.
+- **Root cause**: the parts of an object not whole yet are recorded for unwinding only, and the destroy path skipped
+  such entries; without exceptions they were not recorded at all.  An exception was assumed to be the only way out of
+  the middle of an initialization.
+- **Why nothing caught it**: `cxx-run`'s coroutine tests were destroyed at a statement of their own, never inside an
+  initializer.  Found by the review of #1649.
+- **Fix and test**: `Lowering::guards_parts`, `destroy_live`'s `suspended`;
+  `cxx/run/dcl.fct.def.coroutine-destroyed-inside{,-exceptions}`, which expect clang's output.
+- **Class**: a new one: a way out of a region that the list of live objects does not know.
+- **Structure**: one list of what is alive, recorded whatever the ways out are; each way out names what it skips.
+
+### 2026-12-25 A virtual base on top of a member's empty base of the same type (sema2)
+- **Symptom**: found in review: two subobjects of one type at one address, and `sizeof(X)` 32 where clang and GCC have 64:
+  another layout than an object file of theirs has.
+- **Reduced**: `struct alignas(16) E {}; struct F : E {}; struct G : E, F {}; struct H : virtual G {}; struct X : H {
+  F m; };`
+- **Root cause**: a member's empty subobjects were recorded only when the class has overlapping members, on the
+  assumption that nothing else can be placed at a member's offset; a virtual base, placed after the members, can.
+- **Why nothing caught it**: no layout test had an empty virtual base and a member with the same empty class in it.
+- **Fix and test**: `ClassLayout` records them when the class has virtual bases too;
+  `cxx/run/empty-member-beside-virtual-base.cpp` fails without it.  81 random hierarchies have clang's layout.
+- **Class**: as the entry below, an empty subobject not recorded where it matters.
+- **Structure**: record every empty subobject always, and leave out by the ABI's rule in one place, not by who may ask.
+
+### 2026-12-25 An empty member one byte too far behind a base's virtual empty base (sema2)
+- **Symptom**: found in review: `offsetof(D, e)` was 9, clang's 8: another layout than an object file of clang's has.
+- **Reduced**: `struct E1 {}; struct A : virtual E1 { [[no_unique_address]] E1 m; }; struct B : virtual A {}; struct C {
+  [[no_unique_address]] B b; }; struct D : C { E1 e; };`
+- **Root cause**: every empty subobject of a component was recorded as taken.  clang records those of a component that is not
+  itself empty or potentially overlapping only below the size of the class's largest empty subobject.
+- **Why nothing caught it**: no layout test has an empty subobject past the first byte of a base and a member of its type after it.
+- **Fix and test**: `ClassLayout::record_empty`, `Class::largest_empty`.
+  `cxx/run/class.mem-empty-subobject-past-the-largest.cpp` fails without it.
+- **Class**: a layout rule of clang's that the ABI's text does not have.
+- **Structure**: none known; random class layouts compared with clang's by hand would have found it.
+
 ### 2026-12-25 Rust: a value in a packed type is dropped where it is not aligned
 - **Symptom**: a destructor runs with a `self` that is not aligned.  Rust only, found by a review; every
   level and target.  With a field of 16 bytes' alignment it can fault.
@@ -169,6 +210,25 @@ Template:
 - **Class**: a new one: a name bound to the wrong item, before there is a type.
 - **Structure**: one entry for each rule of the reference's names chapter, with a test that has the name
   in every place that the rule orders.
+
+### 2026-12-25 A loop that adds an int from memory to 16-bit elements adds its two halves in turn
+- **Symptom**: every second element is wrong, `-O2` and `-O3`, seen on x86-64; the pass is arm64's too.  Found
+  by random VIR functions run in the interpreter before and after each pass.
+- **Reduced**: with `*p` 0x12345 this adds 0x2345 and 1 in turn:
+  ```
+  void f(unsigned short *restrict a, const int *restrict p) { for (long i = 0; i < 16; i++) a[i] += *p; }
+  ```
+- **Root cause**: `vsplat` to `i16x8` takes the low half of an `i32`, as there is no 16-bit scalar.
+  `vector-scalars` loads a number into a vector register when only vectors of lanes of its size read
+  it, and asked for the size of `type_element`, which is that `i32`'s: it splat all 32 bits.
+- **Why nothing caught it**: the loops of the vectorizer's tests add constants or parameters, or keep a
+  loop for the rest that reads the number too, which stops the pass.  `vir-equiv` and `vir-slots` had
+  no such function.
+- **Fix and test**: `type_lane_size`.  `vcc/loop-vector-narrow-splat.c` fails without the fix at `-O2` and `-O3`, and
+  `vir/pass/vector-scalars/keep-never-splat-half.vir` does.
+- **Class**: A.
+- **Structure**: random programs of every type through every pass; `type_element` answers two questions (the type
+  of an operand, the size of a lane) that differ for this one type.
 
 ### 2026-12-25 Too few rounds of a loop that steps its counter as a byte on one way and an int on another
 - **Symptom**: a loop ends too early, `-O1` and up, x86-64 and arm64.  Found by review.
@@ -256,6 +316,18 @@ Template:
 - **Fix and test**: the declared type with every argument in it must be the value's.
   `cxx/run/sema2-partial-specialization-enclosing-type.cpp`: a program without the fix returns 2.
 - **Structure**: none.
+
+### 2026-12-25 One specialization for every `this + x` of a template (sema2)
+- **Symptom**: HarfBuzz does not assemble ("invalid symbol redefinition"): `operator+<gvar_GVAR<T, T0> const *>`, a template's own
+  parameters in the symbol, once per use; internal error where the operator's body uses the type.
+- **Reduced**: `template <int N> struct O { template <class B> friend int operator+(const B &, const O &) { return N; } };` and
+  `this + o` in a member of `template <class A> struct G { O<1> o; ... };`.
+- **Root cause**: an operator waited for the instantiation when an operand is an object of the class being defined, not when it is
+  a pointer to one, as `this` is; the overload was chosen for `G<A> *` itself.
+- **Why nothing caught it**: the tests' operators of the current instantiation take objects.
+- **Fix and test**: `ExpressionRules::dependent_operation` asks for any type naming the current instantiation where an operand's class
+  may overload.  `cxx/run/temp.dep-operator-of-this-pointer.cpp`.
+- **Class**: a pattern's expression used for the instance's own.
 
 ### 2026-12-25 `vm<int>>1` shifted (both C++ analyses)
 - **Symptom**: found in review: `vm<int>>1`, `vm` a variable template, was `vm<int> >> 1`; at every level and target, also in constant
@@ -1067,6 +1139,7 @@ Template:
 - **Fix and test**: `rust/run/semantics.rs`, `panic-format.rs` and `panic-inclusive.rs` fail without the fixes.
 - **Class**: new: three rules of the language that were not known.
 - **Structure**: none known.
+
 ### 2026-12-24 A class with a `<1 x double>` is passed in registers (sema2)
 - **Symptom**: none in a project; found while moving a test of what sema2 refuses.  x86-64
   Linux, `-fsema2`, every level: the callee read the arguments after the class from the wrong
@@ -1480,6 +1553,41 @@ Template:
   `Substitution::default_argument` takes the called instance's.  `cxx/run/sema2-lambda-default-in-template.cpp` counts and compares
   the symbols.
 - **Class**: a pattern's expression used for the instance's own.
+
+### 2026-12-25 A late argument's constant built in the register the callee is in (x86-64)
+- **Symptom**: found in review: a call through a pointer with 34 `int`s, `123.456` and `7.5f` jumps to the bits of `123.456`.
+- **Reduced**: `cxx/run/expr.call-late-register-arguments.cpp`, `full`: 69 other floating constants in the function, then the call.
+- **Root cause**: arguments past the allocator's 32 constrained operands are loaded after the callee moved to r11.  A constant the
+  function's pool has no room for is built in the lowering's temporary, which is r11 where the allocator has r10.
+- **Why nothing caught it**: the test of such calls had one constant, which is in the pool; the allocation check knows no register
+  that only the lowering uses.
+- **Fix and test**: rax is the temporary while they are loaded.  The checker now also reports such an operand in a register
+  (`vir-alloc/call-rest-in-memory.vir`).
+- **Class**: a scratch register of the lowering that holds a value.
+
+### 2026-12-25 Empty subobjects of a virtual base that shares its place (sema2)
+- **Symptom**: found in review: `sizeof` 8 where clang and GCC have 16, and two `E`s at one address; another class 32, not 24.
+- **Reduced**: `cxx/run/class.derived-empty-base-of-shared-virtual-base.cpp`.
+- **Root cause**: a virtual base that is the primary base of a non-virtual one comes with it, but its empty subobjects were known
+  only once the members were placed.  Separately, "an indirect primary base" was asked of each base's chain of primary bases, not
+  of every base class subobject.
+- **Why nothing caught it**: the layout suites had no `[[no_unique_address]]` member or empty base beside such a base.
+- **Fix and test**: `ClassLayout::place_sharing`, `holds_primary`.  300 random hierarchies of 60 classes each have clang's sizes and
+  offsets.
+- **Class**: ABI layout.
+- **Structure**: none known; random class layouts compared with clang's by hand found the second one.
+
+### 2026-12-25 A final function called through a destroyed object's table (sema2)
+- **Symptom**: WebKit's UI process jumps to address 0 when its first web process object is deleted.
+- **Reduced**: `cxx/run/class.virtual-known-overrider-called-directly.cpp`: a destroying `operator delete` of a final class runs the
+  destructor, then calls a function of the object, whose table is by then a base class's with a pure function in it.
+- **Root cause**: every unqualified call of a virtual function went through the table.  clang calls the function directly, at -O0 too,
+  where it or the object's class is final, or the object is named as a variable or member or is a prvalue.
+- **Why nothing caught it**: the difference shows only in an object outside its lifetime, which the standard leaves undefined.
+- **Fix and test**: `is_known_overrider` in `lower/lowering.cpp`; the test above.  The review found the destructor of a final class
+  left out, in a destructor call and in `delete`: `dispatches_destructor`, `cxx/run/class.dtor-final-called-directly.cpp`.
+- **Class**: an extension's behaviour programs rely on.
+
 ### 2026-12-25 A store through an address computed as an integer is not seen (vectorizer)
 - **Symptom**: found by reading SPEC-vir 6.7 against the passes: at `-O2` and `-O3` a load behind a vectorized loop's stores
   gave what was there before them.
@@ -1509,3 +1617,45 @@ Template:
   (`(char *)d + (unsigned long)a`), which the builder swapped into `ptradd @a, d`, and one that was in a register already
   (`(u = (unsigned long)a) + d`).  Sums of integers now make both operands numbers, whatever they are, and a pointer's own sums
   have a function of their own (`walk_pointer_offset_t`), where only the index is made one.
+
+### 2026-12-25 Lanes of zeros shifted right become the count (simplifier)
+- **Symptom**: `ashr (vsplat 0), 16` of `i32x4` was replaced by 16, a scalar, where a vector was meant: the store of it wrote 4 bytes
+  of 16 for 16 of 0.
+- **Reduced**: `vir/pass/simplify/change-zero-lanes-shifted.vir`, reduced from one of 60,000 random functions.
+- **Root cause**: `zero_lanes_simplify` gives the other operand of `zeros + x`, `zeros | x`, ...; `ashr` came to share their case.
+- **Why nothing caught it**: scalars fold before; no C program was found whose vectorized shift has an operand that is zeros only then.
+- **Fix and test**: zeros shifted are the zeros.  That test, and `vtest vir-random` now makes such shifts.
+- **Class**: a rule for commutative operations used for one that is not.
+
+### 2026-12-25 A type's constant as a pattern never matched (Rust)
+- **Symptom**: `match i { I::A => 1, _ => 0 }`, with `const A: I = I(1)` in an `impl I`, gave 0 for `I(1)`, at every level; silent.
+- **Reduced**: `in_tuple` of `test/rust/run/pattern-constants.rs`; found by unicode-width's own tests, 12 of which failed.
+- **Root cause**: a path to an associated constant is matched as a literal.  `Checker::finish_pattern` lets a literal that is no number
+  pass (a string or a float is compared as `==` does), and the lowering then compared the value, an address, with the number 0.  A
+  constant outside an `impl` was refused as not supported.
+- **Why nothing caught it**: the tests' associated constants were numbers.
+- **Fix and test**: `Program::constant_pattern` makes the pattern that the constant's data are, field by field
+  (`CrateLowering::pattern_in`); what has none is an error.  The test fails to compile without the fix; with only its associated
+  constants it printed wrong numbers.
+- **Class**: a case that the checker let through and the lowering took for another.
+- **Structure**: `match_pattern` checks that what it compares as a number is one, so that the next such case is an internal error.
+
+### 2026-12-25 A slice shorter than every pattern ends in an illegal instruction (Rust)
+- **Symptom**: `match x { b"ab" => 1, [_, ..] => 2 }` of a `&[u8]` was accepted, and `x` empty reached the trap behind the last arm.
+- **Reduced**: `test/rust/fail/pattern-coverage.rs`; found by a review of the pattern constants.
+- **Root cause**: `length_of` of `exhaustive.cpp` counts a slice pattern's fields, and a byte string has none: it counted as `[]`.
+- **Why nothing caught it**: no test had a byte string beside slice patterns.
+- **Fix and test**: the search takes `b"ab"` as `[b'a', b'b']` (`CoverageSearch::bytes_of`).  The match is an error (E0004), as with rustc;
+  `run/byte-string-patterns.rs` has those that do cover.
+- **Class**: two forms of one pattern, of which an analysis knew one.
+- **Structure**: `misses` meets only patterns that have been taken apart.
+
+### 2026-12-25 A const parameter as a pattern matches everything (Rust)
+- **Symptom**: in `fn f<const N: u8>(x: u8) -> u8 { match x { N => 1, _ => 0 } }`, `f::<1>(2)` gave 1; `A @ 1`, of a constant `A`, made a
+  variable `A`.  rustc refuses both (E0158, E0530).
+- **Reduced**: `test/rust/fail/pattern-shadowing.rs`; found by the same review.
+- **Root cause**: `Checker::check_pattern` asked only whether the name is a constant's or a unit variant's, and made a variable of any other.
+- **Why nothing caught it**: the tests had only programs that rustc accepts.
+- **Fix and test**: `Checker::shadowed` has what no variable may be called.  Each line of the test was accepted before.
+- **Class**: invalid code accepted with another meaning.
+- **Structure**: none asked for.

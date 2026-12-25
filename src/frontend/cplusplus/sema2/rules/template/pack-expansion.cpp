@@ -263,8 +263,11 @@ Checked Substitution::bind_declared_parameters(Declaration named)
 {
     auto variable = named.as_variable();
     if (!variable || named.scope().kind() != ScopeKind::FunctionParameters ||
-        !variable->type().is_dependent() || renamed(named) ||
-        variables_of(named))
+        renamed(named) || variables_of(named))
+        return done;
+    /* ([temp.dep.type]/1: of the current instantiation's type as well) */
+    if (!variable->type().is_dependent() &&
+        !ExpressionRules::associates_current_instantiation(variable->type()))
         return done;
     Restore<Optional<uint32_t>> outside(element, none_value);
     EnteredScope in(context, context.parameter_region());

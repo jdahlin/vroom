@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [dcl.constexpr]/2: no allocation function is consteval; [class.virtual]/18:
    a virtual function and what it overrides are both consteval or neither; and
    a consteval function whose body has no constant result.  The lines are

@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [expr.add]/5, [expr.rel]/4: pointers to subobjects of one object that are
    of no one array, or whose order is unspecified */
 struct Empty {}; struct Empty2 {};

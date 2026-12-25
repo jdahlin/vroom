@@ -264,6 +264,7 @@ class Checker
     Variant *variant_of_path(const Path &path, Namespace n, Type *&type);
     /* what a lone name is a pattern of, if not a new variable */
     bool names_value(Name name) const;
+    const char *shadowed(const Pattern &p) const;
     bool names_associated(const Path &path);
     /* reports a name that is not visible here */
     void require_visible(Location at, const char *code, const char *what,

@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fblocks */
+/* diag-vxx-flags: -std=c++20 -fblocks */
 /* [ext:clang_blocks]: a block literal is analysed as a lambda-expression that
    captures by copy, and converts to nothing but its own block pointer type */
 struct A { int v; void m(); int x; };

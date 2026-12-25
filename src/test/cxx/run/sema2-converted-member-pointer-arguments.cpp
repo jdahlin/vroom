@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* a template argument that points to a member of another class than its
    parameter says: "mc" and the offset between the two */
 struct Pad { long p; };

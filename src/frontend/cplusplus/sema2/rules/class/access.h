@@ -56,6 +56,11 @@ class ImmediateAccess
     Restore<bool> deferring;
 };
 
+/* [class.friend]/2, [temp.friend]/1, [class.access.nest]/1: the members of
+   `from` may use the private members of `n`: it is `n`, a friend class of it
+   or a specialization of a friend template, or a class nested in one */
+bool class_in_member_or_friend(Class from, Class n);
+
 class AccessRules
 {
   public:
@@ -128,7 +133,13 @@ class AccessRules
        of the invocation": of a variable, a member subobject or a base
        class subobject (whose protected destructor a derived class's may
        call, [class.protected]) of class `c`, at `at` */
-    enum class Destroyed : uint8_t { Variable, Temporary, Field, Base };
+    enum class Destroyed : uint8_t {
+        Variable,
+        Temporary,
+        Field,
+        Base,
+        Deleted, /* by a delete-expression */
+    };
     Checked destructor_accessible(SyntaxElement at, Class c, Destroyed what);
     Checked destructor_accessible(Location at, Class c, Destroyed what);
     /* CWG7: a destructor of `c` names the virtual base classes, those its

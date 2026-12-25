@@ -191,12 +191,8 @@ NodeIndex Parser::namespace_alias_definition()
                                       nominated);
     else
         kind = names.lookup_unqualified(tokens.identifier(position), nominated);
-    if (kind != NameKind::NamespaceName && tokens.files.behavior.sema2)
-        return expected("a namespace-name", "namespace.alias");
     if (kind != NameKind::NamespaceName)
-        /* [namespace.alias]/1: a namespace-name is required; a name the
-           parser does not know may be a later step's */
-        return beyond_this_step();
+        return expected("a namespace-name", "namespace.alias");
     add_token();
     if (qualifier)
         finish_node(SyntaxKind::QualifiedNamespaceSpecifier, specifier_mark,
@@ -247,10 +243,8 @@ NodeIndex Parser::using_directive()
     else
         kind = names.lookup_unqualified_nested(tokens.identifier(position),
                                                nominated);
-    if (kind != NameKind::NamespaceName && tokens.files.behavior.sema2)
-        return expected("a namespace-name", "namespace.udir");
     if (kind != NameKind::NamespaceName)
-        return beyond_this_step();
+        return expected("a namespace-name", "namespace.udir");
     add_token();
     if (!accept(PreprocessingOpOrPunc::Semicolon))
         return expected("';' after the using-directive", "namespace.udir");

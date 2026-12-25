@@ -1,4 +1,3 @@
-vcc: note: -fsema2: analysed what parsed, after syntax errors
 sema2-concept-without-definition.cpp:4:33: error: expected '=' after the concept-name ([temp.concept])
     4 | template <class T> concept Empty;
       |                                 ^

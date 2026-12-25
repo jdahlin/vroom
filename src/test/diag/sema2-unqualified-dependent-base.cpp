@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [temp.dep]/3: unqualified lookup does not examine a dependent base: a
    call that only it declares the function of is ill-formed, for that reason */
 void other(int *, int *);

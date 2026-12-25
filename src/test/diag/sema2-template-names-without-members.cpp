@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsyntax-only -fsema2 */
+/* diag-vxx-flags: -std=c++20 -fsyntax-only */
 /* a base or mem-initializer whose template is declared nowhere leaves the rest of the class analysed */
 struct A : Missing<int> {
     A() : Missing<int>() {}

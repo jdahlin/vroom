@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [basic.life], [class.union]/6: a variant member that is destroyed and made
    again, or whose union ends after it; valid, no output */
 struct V { int n; constexpr ~V() { n = 0; } }; union UV { V a; constexpr UV() : a() {} constexpr ~UV() {} };

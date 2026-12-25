@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [dcl.enum]/3: an enumeration redeclared otherwise, where the underlying
    types depend in each instantiation */
 enum Fixed : int;

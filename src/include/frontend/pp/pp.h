@@ -76,6 +76,7 @@ struct Opts {
         *cwd;  /* relative paths are relative to this (NULL: process cwd) */
     int errfd; /* diagnostics (0: stderr) */
     int asm_mode; /* assembler-with-cpp: unknown directives pass, # need not stringify */
+    int split_dollars; /* '$' is no identifier character (an assembler source without -fdollars-in-identifiers) */
     int no_operator_names; /* C++: -fno-operator-names, `and` is an identifier */
     /* a front end reads the tokens: a replayed header's lose which of them
        touch ([lex.pptoken]'s .* and <::) */
@@ -138,7 +139,6 @@ enum CxxDialect : unsigned {
     CxxDialectNoChar8 = 8, /* -fno-char8_t */
     CxxDialectNoExceptions = 16,
     CxxDialectNoRtti = 32,
-    CxxDialectSema2 = 64, /* -fsema2: what it has, not the old analysis */
 };
 
 /* digit separators (1'000): C23 and C++14 on (98 is C++98) */

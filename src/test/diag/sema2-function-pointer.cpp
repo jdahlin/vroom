@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2 T9: pointers to functions ([dcl.fct]/1 around another
    declarator); accepted, as clang does */
 int (*p)(int);

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -ftrivial-auto-var-init=zero */
+/* cxx-run-flags: -std=c++20  -ftrivial-auto-var-init=zero */
 /* sema2: automatic variables are zeros before their initialization: scalars,
    arrays, members a constructor leaves out, an object made in the caller's
    storage, one a switch jumps to, a variable length array and alloca's. */

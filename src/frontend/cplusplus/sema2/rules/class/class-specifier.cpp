@@ -16,6 +16,7 @@
 #include "../template/unexpanded-packs.h"
 #include "../basic/linkage.h"
 #include "class-completion.h"
+#include "deferred-members.h"
 #include "../template/implied-checks.h"
 #include "../expression/source-location.h"
 #include "abstract-classes.h"
@@ -33,6 +34,7 @@
 #include "../initialization/initialization.h"
 #include "../expression/expressions.h"
 #include "special-members.h"
+#include "virtual-functions.h"
 
 namespace cplusplus::sema2
 {
@@ -61,8 +63,6 @@ static Checked bit_field_effects(Context &context,
 static Analysed<Class> class_named(Context &context, SyntaxElement key_at,
                                    SyntaxElement id, ClassKey key,
                                    bool definition);
-static Checked default_member_initializer(Context &context,
-                                          const DeferredInitializer &deferred);
 /* [dcl.stc]/5, /8: a member's (false: refused or ill-formed) */
 static Checked member_storage(Context &context, StorageClassSpecifier storage,
                               bool function);
@@ -572,35 +572,6 @@ DeclarationRules::member_class_definition(syntax::ClassSpecifier written,
     return class_body(written, *declared);
 }
 
-/* (a recovery point: a body that fails is reported, and the next is
-   analysed; the class stays defined) */
-void DeclarationRules::member_body(const MemberFunctionBody &deferred,
-                                   Scope around)
-{
-    if (!parameters_complete(deferred.function))
-        return;
-    /* [temp.local]/6: a member template's pattern in its parameters'
-       region */
-    if (deferred.function.scope().is_template_parameters())
-        around = deferred.function.scope();
-    if (deferred.lexical)
-        around = *deferred.lexical;
-    EnteredScope in(context, around);
-    (void)function_body(deferred.body, deferred.function.return_type(),
-                        deferred.parameters, deferred.function);
-}
-
-/* (once the outermost class's exception specifications are known, of its
-   nested classes too; each a recovery point) */
-void DeclarationRules::overriders_no_laxer(Class of)
-{
-    for (Declaration member : of.members())
-        if (auto inner = member.as_class();
-            inner && inner->is_defined() && inner->scope() == of.members())
-            overriders_no_laxer(*inner);
-    (void)exceptions_no_laxer(context, of);
-}
-
 /* [dcl.fct.def.default]: of the class and its member classes, whose default
    member initializers are known by now; each a recovery point */
 static void constexpr_defaulted(Context &context, Class of)
@@ -622,10 +593,6 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
     Restore<bool> members(specializing_member_template, false);
     if (auto key = class_key(syntax::class_key(written.class_head())))
         context.defined_with_key(defined, *key);
-    /* (of a class's member, not a namespace's or a block's) */
-    bool anonymous = anonymous_body && context.scope().owner() &&
-                     context.scope().owner()->as_class();
-    Restore<bool> nested_specifiers(anonymous_body, false);
     ImmediateAccess immediate(context);
     syntax::ClassHead head = written.class_head();
     /* [class.pre]/5: "If a class is marked with the class-virt-specifier
@@ -648,37 +615,25 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
         }
     EnteredScope body(context, defined.members());
     ScratchFrame<MemberFunctionBody> bodies(context.scratch);
-    OwnedArray<DeferredInitializer> initializers;
-    OwnedArray<DeferredDefault> defaults;
-    OwnedArray<DeferredException> exceptions;
+    /* [class.mem]/6: the default arguments, exception specifications,
+       initializers and bodies of a nested class are complete-class contexts
+       of the enclosing class too: they wait for the outermost class */
+    DeferredMembers own;
     OwnedArray<Context::DeferredDiagnosis> diagnoses;
-    OwnedArray<MemberFunctionBody> nested_bodies;
-    /* [class.mem]/6: the default arguments and bodies of a nested class
-       are complete-class contexts of the enclosing class too: they wait for
-       the outermost class */
-    bool nested = static_cast<bool>(deferred_bodies);
+    bool nested = deferred_members.has_value();
+    Optional<DeferredMembers &> outermost = deferred_members;
+    Optional<OwnedArray<Context::DeferredDiagnosis> &> outer_diagnoses =
+        context.pending_diagnoses;
+    if (!nested) {
+        outermost = own;
+        outer_diagnoses = diagnoses;
+    }
+    DeferredMembers::OfClass initializers(*outermost);
     {
-        Optional<OwnedArray<DeferredDefault> &> outer_defaults = defaults;
-        Optional<OwnedArray<MemberFunctionBody> &> outer_bodies = nested_bodies;
-        Optional<OwnedArray<DeferredException> &> outer_exceptions = exceptions;
-        Optional<OwnedArray<Context::DeferredDiagnosis> &> outer_diagnoses =
-            diagnoses;
-        if (nested) {
-            outer_diagnoses = context.pending_diagnoses;
-            outer_exceptions = pending_exceptions;
-            outer_defaults = deferred_defaults;
-            outer_bodies = deferred_bodies;
-        }
-        Restore<Optional<OwnedArray<DeferredDefault> &>> pending(
-            deferred_defaults, *outer_defaults);
-        Restore<Optional<OwnedArray<DeferredException> &>> specified(
-            pending_exceptions, *outer_exceptions);
+        Restore<Optional<DeferredMembers &>> waiting(deferred_members,
+                                                     outermost);
         Restore<Optional<OwnedArray<Context::DeferredDiagnosis> &>> diagnosed(
             context.pending_diagnoses, outer_diagnoses);
-        Restore<Optional<OwnedArray<MemberFunctionBody> &>> later(
-            deferred_bodies, *outer_bodies);
-        Restore<Optional<OwnedArray<DeferredInitializer> &>> deferred(
-            deferred_initializers, initializers);
         if (written.member_specification())
             member_specification(written.member_specification(), &bodies);
     }
@@ -694,7 +649,7 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
     SpecialMemberRules(context).inherit_constructors(defined);
     ClassCompletion(context).complete(defined);
     AllocationRules(context).completed_class_deallocation(defined);
-    completed_overriders(context, defined);
+    VirtualFunctionRules(context).completed(defined);
     /* (a static data member of the class itself, declared before the class
        was complete; a recovery point) */
     for (Declaration d : defined.members())
@@ -708,44 +663,33 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
                           Type::of_class(defined));
         !aligned)
         return aligned.failure();
-    /* [class.mem]/6: a default member initializer is a complete-class
-       context, too (each a recovery point) */
     /* [class.union.anon]/4: at most one of a union's variant members has a
        default member initializer (clang's words) */
-    if (Checked one = one_variant_initializer(defined, initializers); !one)
+    if (Checked one = initializers.one_variant(context, defined); !one)
         return one.failure();
-    /* [class.mem]/6: a default member initializer is a complete-class context
-       of the enclosing class too */
-    if ((anonymous || nested) && deferred_initializers) {
-        for (DeferredInitializer deferred : initializers)
-            deferred_initializers->append(deferred);
-        initializers.clear();
-    }
+    initializers.keep();
     /* (before the initializers and bodies, whose calls use them) */
     if (!nested) {
-        deferred_default_arguments(defaults);
-        deferred_exceptions(exceptions);
+        own.default_arguments(*this);
+        own.exceptions(*this);
         EnableIfRules(context).deferred_diagnoses(diagnoses);
-        overriders_no_laxer(defined);
-    }
-    for (DeferredInitializer deferred : initializers)
-        (void)default_member_initializer(context, deferred);
-    if (!nested)
+        VirtualFunctionRules(context).nested_exceptions_no_laxer(defined);
+        own.initializers(context);
         constexpr_defaulted(context, defined);
+    }
     if (Checked compared = ComparisonRules(context, defined).define(defined);
         !compared)
         return compared.failure();
     if (nested) {
         for (MemberFunctionBody deferred : bodies)
-            deferred_bodies->append(deferred);
+            deferred_members->await(deferred);
         return defined;
     }
     /* [class.mem]/6: a function body is a complete-class context: analysed
        once the class is complete */
-    for (MemberFunctionBody deferred : nested_bodies)
-        member_body(deferred, deferred.function.scope());
+    own.nested_bodies(*this);
     for (MemberFunctionBody deferred : bodies)
-        member_body(deferred, context.scope());
+        DeferredMembers::analyse(*this, deferred, context.scope());
     return defined;
 }
 
@@ -1817,15 +1761,15 @@ void DeclarationRules::data_member_declarator(
         member_declared->mark_overlapping(context);
     /* (clang's thread-safety attributes: the locks are members too) */
     if (member_declared && meaning.effects.locks)
-        deferred_initializers->append({.member = *member_declared,
-                                       .initializer = {},
-                                       .locks = meaning.effects.locks});
+        deferred_members->await({.member = *member_declared,
+                                 .initializer = {},
+                                 .locks = meaning.effects.locks});
     /* [class.mem]/10: "A brace-or-equal-initializer shall appear only in
        the declaration of a data member" (it is its default member
        initializer), analysed once the class is complete */
     if (member_declared && parts.initializer) {
         context.await_member_initializer(*member_declared);
-        deferred_initializers->append(
+        deferred_members->await(
             {.member = *member_declared, .initializer = parts.initializer});
     }
 }
@@ -1861,7 +1805,8 @@ void DeclarationRules::member_declarator(SyntaxElement member,
                     requires_clause = with.requires_clause();
                 virtuals.pure = SyntaxElement(with.pure_specifier());
                 own_attributes = with.attribute_specifier_seq();
-                virt_specifiers(parts.virt_specifiers, virtuals);
+                VirtualFunctionRules(context).virt_specifiers(
+                    parts.virt_specifiers, virtuals);
             },
         });
     if (parts.bit_field && flags.placeholder) {
@@ -2242,62 +2187,10 @@ Checked DeclarationRules::bit_field(const syntax::MemberDeclaratorParts &parts,
     /* [class.mem]/10: a bit-field may have a default member initializer */
     if (parts.initializer) {
         context.await_member_initializer(*declared);
-        deferred_initializers->append(
+        deferred_members->await(
             {.member = *declared, .initializer = parts.initializer});
     }
     return done;
-}
-
-/* [class.mem]/10: "A default member initializer ... is used to initialize
-   the member in a constructor ... that does not have a mem-initializer
-   for the member": its initialization of the member's type, as a
-   variable's ([dcl.init]), `this` of the class */
-static Checked default_member_initializer(Context &context,
-                                          const DeferredInitializer &deferred)
-{
-    Class declaring = *deferred.member.scope().owner()->as_class();
-    /* (an anonymous union's are analysed in the class it is a member of) */
-    Class of = declaring;
-    while (auto holder = of.anonymous_object()) {
-        if (!holder->as_data_member())
-            break;
-        of = *holder->scope().owner()->as_class();
-    }
-    EnteredScope in(context, of.members());
-    if (deferred.locks) {
-        MemberInitializerScope scope(context, declaring);
-        return lock_names(context, deferred.locks);
-    }
-    if (deferred.member.type().is_array_of_unknown_bound())
-        return context.ill_formed(deferred.initializer, "dcl.array",
-                                  "array bound cannot be deduced from a "
-                                  "default member initializer");
-    MemberInitializerScope scope(context, declaring);
-    ClosureIndex closures = context.next_closure();
-    InitializationRules initialization(
-        context, {.kind = InitializedEntity::Kind::Variable,
-                  .written = deferred.initializer,
-                  .default_member = true});
-    InitializerChecks checks(context);
-    auto value =
-        initialization.initialize(deferred.member.type(), deferred.initializer);
-    if (!value) {
-        Instantiation state = Instantiation::Unsupported;
-        if (value.failure().why == Failure::Diagnosed)
-            state = Instantiation::Diagnosed;
-        Specializations(context).instantiation(deferred.member, state);
-        return value.failure();
-    }
-    if (Checked checked =
-            expanded(context, *value, value->where(), "initializer");
-        !checked)
-        return checked.failure();
-    if (of.local_type())
-        LocalClassRules(context).initializer(*value, deferred.member.type());
-    checks.keep(*value);
-    context.default_member_initializer(deferred.member, *value);
-    context.closures_written_in(closures, deferred.member, 0);
-    return SourceLocationRules(context).bind_initializer(deferred.member);
 }
 
 /* [class.mfct]/1: "A member function may be defined in its class
@@ -2443,7 +2336,8 @@ void DeclarationRules::member_function_definition(
     VirtualSpecifiers virtuals{
         .virtual_ = specifiers.virtual_, .override_ = {}, .final_ = {}};
     virtuals.deleted_body = written.function_body().deleted();
-    virt_specifiers(syntax::function_virt_specifiers(written), virtuals);
+    VirtualFunctionRules(context).virt_specifiers(
+        syntax::function_virt_specifiers(written), virtuals);
     auto declared = member_function(
         *meaning, meaning->type, specifiers.constexpr_,
         specifiers.storage.kind == StorageClass::Static, virtuals);
@@ -2637,7 +2531,9 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
     }
     if (meaning.conversion_return && returns.has_placeholder())
         declared.know_return_type(context, *meaning.conversion_return);
-    bind_default_arguments(declared, meaning.parameters);
+    if (deferred_members)
+        deferred_members->declared(declared, meaning.parameters,
+                                   context.scope());
     /* (reported: the member is declared all the same) */
     (void)defaults_to_the_end(context, parameters);
     if (static_)
@@ -2674,9 +2570,11 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
     }
     Checked overrides = done;
     if (static_)
-        overrides = static_overrides_none(context, declared, of);
+        overrides =
+            VirtualFunctionRules(context).static_overrides_none(declared, of);
     else if (!meaning.names_constructor)
-        overrides = virtual_function(id, declared, of, virtuals);
+        overrides =
+            VirtualFunctionRules(context).declared(id, declared, of, virtuals);
     if (!overrides)
         return overrides.failure();
     return declared;
@@ -2785,7 +2683,8 @@ void DeclarationRules::constructor_declaration(
             if (!attributes(context, with.attribute_specifier_seq(),
                             AttributeSubject::Function, own))
                 continue;
-            virt_specifiers(parts.virt_specifiers, virtuals);
+            VirtualFunctionRules(context).virt_specifiers(parts.virt_specifiers,
+                                                          virtuals);
             written_declarator = parts.declarator;
         }
         auto meaning = declarator(written_declarator,
@@ -2998,95 +2897,6 @@ Checked DeclarationRules::constexpr_nothing(const DeclSpecifiers &specifiers,
     return context.ill_formed(at, "dcl.constexpr",
                               "{} can only be used in {} declarations", written,
                               what);
-}
-
-void DeclarationRules::bind_default_arguments(Function declared,
-                                              const FunctionParameters &list)
-{
-    if (!deferred_defaults || !list.scope)
-        return;
-    uint32_t left = 0;
-    for (Parameter parameter : declared.parameters())
-        if (parameter.has_default && !parameter.default_argument)
-            left++;
-    /* (the last ones recorded, but for those of a lambda-expression or a
-       class in the parameters' types) */
-    for (uint32_t i = deferred_defaults->size(); left && i-- > 0;) {
-        DeferredDefault &pending = (*deferred_defaults)[i];
-        if (!(pending.list == *list.scope))
-            continue;
-        pending.function = declared;
-        pending.around = context.scope();
-        left--;
-    }
-}
-
-/* the class `scope`, a member's or a member template's parameters', is of
-   is defined (not one that was refused) */
-static bool in_defined_class(Scope scope)
-{
-    auto owner = scope.outside_template_parameters().owner();
-    if (!owner)
-        return true;
-    auto c = owner->as_class();
-    return !c || c->is_defined();
-}
-
-/* in the order they were written, those of nested classes and of friends
-   among them */
-void DeclarationRules::deferred_default_arguments(
-    const OwnedArray<DeferredDefault> &pending)
-{
-    for (uint32_t i = 0; i < pending.size();) {
-        if (pending[i].function && in_defined_class(*pending[i].around))
-            i = function_default_arguments(pending, i);
-        else
-            i++;
-    }
-}
-
-/* those of one function, from the `first` on: each analysed where the
-   parameters up to its own are declared ([basic.scope.pdecl]/1), the later
-   ones not yet; the first one of another function is returned */
-uint32_t DeclarationRules::function_default_arguments(
-    const OwnedArray<DeferredDefault> &pending, uint32_t first)
-{
-    Function function = *pending[first].function;
-    /* ([temp.local]/6: a member template's in its parameters' region) */
-    EnteredScope in_class(context, *pending[first].around);
-    EnteredScope in(context, context.parameter_region());
-    uint32_t next = first;
-    uint32_t at = 0;
-    for (Parameter parameter : function.parameters()) {
-        if (parameter.name)
-            (void)context.declare_variable(
-                parameter.where, *parameter.name, parameter.type,
-                {.duration = StorageDuration::Automatic,
-                 .constexpr_ = false,
-                 .internal = false,
-                 .defined = true,
-                 .inline_ = false});
-        uint32_t i = at++;
-        if (next == pending.size() || pending[next].parameter != i ||
-            !(pending[next].function == Optional<Function>(function)))
-            continue;
-        ClosureIndex closures = context.next_closure();
-        Restore<Optional<Context::DefaultArgumentOf>> analysed(
-            context.argument_of,
-            Context::DefaultArgumentOf{.function = function, .parameter = i});
-        Restore<bool> consteval_(immediate_arguments,
-                                 function.constexpr_kind() ==
-                                     ConstexprKind::Consteval);
-        /* (a recovery point) */
-        if (auto value =
-                default_argument(pending[next].initializer, parameter.type))
-            context.set_default_argument(function, i, *value);
-        context.closures_written_in(closures, function,
-                                    function.parameters().size() - i);
-        next++;
-    }
-    /* (a parameter met again: the rest is another run) */
-    return std::max(next, first + 1);
 }
 
 } // namespace cplusplus::sema2

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [bit.cast]: arrays, a null pointer of any bytes; the rotations of an
    object converted to an integer */
 namespace std

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [basic.lookup.qual] qualified names: N::x in expressions and
    calls ([namespace.qual], overloads among them), ::x, nested and inline
    namespaces, N::T as a type, and out-of-line definitions of namespace

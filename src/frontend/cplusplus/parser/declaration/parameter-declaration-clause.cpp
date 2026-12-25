@@ -67,9 +67,10 @@ bool Parser::parameters_follow(DeclaratorForm form)
         return false;
     if (at_attribute_specifier(1))
         return true; /* a parameter's attribute-specifier-seq */
-    /* [dcl.ptr]/1 ptr-operator: decltype ( ... ) :: * starts a pointer to
+    /* [dcl.mptr]/1: decltype ( ... ) :: * and U :: * start a pointer to
        member (a nested-name-specifier), not a decl-specifier-seq */
-    if (at(StandardKeyword::Decltype, 1) && at_ptr_operator_at(1))
+    if ((at(StandardKeyword::Decltype, 1) || at_identifier(1)) &&
+        at_ptr_operator_at(1))
         return false;
     /* a type-name, not a name the parser cannot classify: (a) with a
        undeclared is a parenthesized declarator-id (unless this is the
@@ -163,9 +164,8 @@ NodeIndex Parser::parameter_declaration_clause(Optional<bool &> placeholder)
     unsigned count = 0;
     bool ellipsis = false;
     for (;;) {
-        /* (sema2's analysis says that a later one is none) */
-        explicit_object_ok =
-            explicit_object && (count == 0 || tokens.files.behavior.sema2);
+        /* (the analysis says that a later one is none) */
+        explicit_object_ok = explicit_object;
         parameter_declaration(placeholder);
         if (failed())
             return 0;
@@ -266,7 +266,13 @@ NodeIndex Parser::parameter_declaration(Optional<bool &> placeholder)
             "trailing requires clause can only be used when declaring a "
             "function"))
         return 0;
-    if (facts.name && !facts.qualified_id)
+    /* [basic.scope.pdecl]/9: "The point of declaration for a template
+       parameter is immediately after its complete template-parameter."
+       (bool B = B<T>::value) */
+    const bool named = facts.name && !facts.qualified_id;
+    const bool of_template =
+        names.kind_of(names.current()) == ScopeKind::TemplateParameter;
+    if (named && !of_template)
         names.declare_in(names.current(), facts.name, NameKind::Other);
     if (accept(PreprocessingOpOrPunc::Equal)) {
         /* [temp.res]/5: not in a default argument */
@@ -294,6 +300,8 @@ NodeIndex Parser::parameter_declaration(Optional<bool &> placeholder)
         if (failed())
             return 0;
     }
+    if (named && of_template)
+        names.declare_in(names.current(), facts.name, NameKind::Other);
     return finish_node(SyntaxKind::ParameterDeclaration, mark, first);
 }
 

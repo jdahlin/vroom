@@ -462,7 +462,7 @@ ExpressionRules::overloaded_operator(Location at, PreprocessingOpOrPunc op,
     /* (/3.4: the rewritten candidates' functions, of another name for all
        but == and <=>) */
     Optional<PreprocessingOpOrPunc> rewritten;
-    if (right)
+    if (right && context.has(LanguageFeature::ThreeWayComparisonOperator))
         rewritten = rewritten_operator(primary);
     bool of_another_name = rewritten && *rewritten != primary;
     Name rewritten_name = Name::operator_of(rewritten.value_or(primary));

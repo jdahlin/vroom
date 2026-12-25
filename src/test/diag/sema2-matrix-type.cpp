@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fenable-matrix */
+/* diag-vxx-flags: -std=c++20 -fenable-matrix */
 /* [ext:clang_matrix_type]: the types matrix_type(R, C) makes, and what it is
    refused on. */
 typedef float __attribute__((matrix_type(2, 3))) Six;

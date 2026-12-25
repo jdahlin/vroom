@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [expr.const]/13: an immediate invocation inside another is part of its
    constant expression and need not be one itself; what is the object of a call
    is no argument of it (clang's reading).  The lines are clang's. */

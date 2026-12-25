@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: a defaulted constructor or assignment operator, chosen by
    overload resolution and allowed by access, does what the implicit one
    does ([dcl.fct.def.default]/5, [class.copy.assign]/12) */

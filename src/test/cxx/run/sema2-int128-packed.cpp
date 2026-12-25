@@ -1,5 +1,4 @@
 // std: c++20
-/* cxx-run-flags: -fsema2 */
 /* [ext:gnu_attributes] packed members of the types of two words */
 extern "C" int printf(const char*, ...);
 typedef __int128 I; typedef unsigned __int128 U;

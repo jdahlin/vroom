@@ -559,9 +559,10 @@ Analysed<Expression> ExpressionRules::destructor_values(Location at,
        defined later marks the class then) */
     if (!context.within.unevaluated && !of->is_pattern() &&
         !of->is_destroyed_elsewhere())
-        context.mark_constructed(*of, at);
-    return new (context) DestructorCall(at, object, Type::of_class(*of),
-                                        !qualified && virtual_destructor(*of));
+        context.mark_constructed(*of, at, ObjectUse::Destroyed);
+    return new (context)
+        DestructorCall(at, object, Type::of_class(*of),
+                       !qualified && dispatches_destructor(*of));
 }
 
 } // namespace cplusplus::sema2

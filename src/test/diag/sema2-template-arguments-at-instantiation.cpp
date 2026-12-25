@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsyntax-only -fsema2 */
+/* diag-vxx-flags: -std=c++20 -fsyntax-only */
 /* [temp.deduct]/2, [temp.res]/8: a dependent value for a type parameter fails the instantiation's
    deduction, not the definition */
 template <typename... Ts> constexpr bool True() { return true; }

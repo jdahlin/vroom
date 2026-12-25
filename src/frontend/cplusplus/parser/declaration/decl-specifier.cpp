@@ -64,7 +64,7 @@ static bool arguments_dependent(Parser &p, unsigned first, unsigned end)
 }
 
 NameClass classify(Parser &p, unsigned ahead, unsigned *length,
-                   bool template_ids)
+                   bool template_ids, bool in_expression)
 {
     unsigned i = ahead;
     ScopeIndex scope = p.names.current();
@@ -284,6 +284,13 @@ NameClass classify(Parser &p, unsigned ahead, unsigned *length,
            [temp.names]/5) */
         if (template_keyword)
             return NameClass::NotAType;
+        /* [temp.res]/6: "A qualified-id that refers to a member of an
+           unknown specialization, that is not prefixed by typename, and
+           that is not otherwise assumed to name a type (see above) denotes
+           a non-type", whatever the primary template has */
+        if (in_expression && class_name && dependent &&
+            kind == NameKind::TypeName)
+            return NameClass::Dependent;
         switch (kind) {
         case NameKind::TypeName:
         /* a class template's name alone: its injected-class-name in its
@@ -481,9 +488,9 @@ VPRIV bool is_simple_type_keyword(StandardKeyword k)
 }
 
 NameClass Parser::classify_name(unsigned ahead, unsigned *length,
-                                bool template_ids)
+                                bool template_ids, bool in_expression)
 {
-    return classify(*this, ahead, length, template_ids);
+    return classify(*this, ahead, length, template_ids, in_expression);
 }
 
 /* whether a decl-specifier-seq starts at the current token (for
@@ -925,9 +932,8 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                         "dcl.type", position);
                 /* (enum E : T { ... } with T undeclared: the analysis reports
                    T, and goes on with the enumerators) */
-                if (tokens.files.behavior.sema2 && facts.enum_base &&
-                    !facts.has_defining_type_specifier && length == 1 &&
-                    at_identifier() &&
+                if (facts.enum_base && !facts.has_defining_type_specifier &&
+                    length == 1 && at_identifier() &&
                     (at(PreprocessingOpOrPunc::LeftBrace, 1) ||
                      at(PreprocessingOpOrPunc::Semicolon, 1)) &&
                     undeclared_for_certain(tokens.identifier(position), false,
@@ -972,8 +978,7 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                        clang's "unknown type name" */
                     /* [impl.clang]: `const n;` declares n, without a type
                        (the analysis says so) */
-                    if (tokens.files.behavior.sema2 && facts.count != 0 &&
-                        length == 1 && at_identifier() &&
+                    if (facts.count != 0 && length == 1 && at_identifier() &&
                         !facts.type_specifier_seq && !type_specifiers_only &&
                         ends_declarator_id(1) &&
                         undeclared_for_certain(tokens.identifier(position),
@@ -981,9 +986,8 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                         break;
                     /* (`T x`, `T *x`: the analysis reports T, and goes on
                        with what follows) */
-                    if (tokens.files.behavior.sema2 && length == 1 &&
-                        at_identifier() && !facts.type_specifier_seq &&
-                        !type_specifiers_only &&
+                    if (length == 1 && at_identifier() &&
+                        !facts.type_specifier_seq && !type_specifiers_only &&
                         (at_identifier(1) ||
                          at(PreprocessingOpOrPunc::Star, 1) ||
                          at(PreprocessingOpOrPunc::Ampersand, 1) ||
@@ -1004,17 +1008,12 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                             "an undeclared name",
                             "basic.lookup.unqual", position);
                     /* [temp.names]/2: N::B<int> with N::B no template */
-                    if (tokens.files.behavior.sema2 && length > 1 &&
-                        at(PreprocessingOpOrPunc::Less, length))
+                    if (length > 1 && at(PreprocessingOpOrPunc::Less, length))
                         return violates("a declarator after a type-name that "
                                         "names no template",
                                         "temp.names", position + length);
                     return beyond_this_step();
                 }
-                /* in an expression's type-id (a cast, new T[n]), what
-                   follows is read by what the name is */
-                if (facts.type_specifier_seq)
-                    unknown_name = true;
                 break;
             } else {
                 break; /* a declarator-id, or a constructor's */
@@ -1051,8 +1050,6 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                     "the placeholder auto, not C++03's storage-class-"
                     "specifier auto, outside a block or parameter",
                     "dcl.spec.auto", specifier);
-            if (has_auto && !tokens.files.behavior.sema2)
-                return beyond_this_step();
             if (has_auto) {
                 has_auto = false;
                 count = TypeSpecifierCount();
@@ -1395,11 +1392,13 @@ NodeIndex Parser::elaborated_or_class_specifier(DeclSpecifierFacts &facts)
         /* [temp.expl.spec]/7, [temp.class.spec.mfunc]/1: an explicit or a
            partial specialization has its own members, which a member
            defined outside it (a mem-initializer's names) finds */
-        if (template_id && primary)
+        if (template_id && primary) {
             specialization_regions.append({.primary = primary,
                                            .region = region,
                                            .first = template_id_first,
                                            .end = template_id_end});
+            names.add_specialization(primary, region);
+        }
         class_body(name, region, template_id);
         if (failed())
             return 0;
@@ -1444,12 +1443,10 @@ NodeIndex Parser::elaborated_or_class_specifier(DeclSpecifierFacts &facts)
     bool alone = !facts.type_specifier_seq && facts.count == 0 &&
                  at(PreprocessingOpOrPunc::Semicolon);
     /* (a template-declaration's in a scope with a using-directive too:
-       harfbuzz's AAT::Lookup beside OT::Lookup.  Elsewhere the old analysis
-       keeps the outer one: refused where used) */
+       harfbuzz's AAT::Lookup beside OT::Lookup) */
     bool hides = alone && !names.declares_itself(name) &&
                  (names.declaring_scope() == names.current() ||
-                  names.searches_other_scopes() ||
-                  (tokens.files.behavior.sema2 && !facts.friend_));
+                  names.searches_other_scopes() || !facts.friend_);
     /* [ext.microsoft] friend class X; of no declared X declares it, visible,
        in the innermost enclosing namespace (not a friend class template's:
        its own template-head makes it no class) */

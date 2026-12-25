@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2 T6: arrays refused until a later step */
 int x[2];
 int a[0];                      /* [ext:gnu_zero_length_array] */
@@ -8,4 +8,4 @@ struct S {
     int tail[];                /* a flexible array member */
 };
 int i[3'000'000'000];          /* not an int literal */
-typedef float l __attribute__((swift_error(2, 2)));   /* [ext:gnu_attributes] */
+typedef float l __attribute__((objc_gc(2, 2)));   /* [ext:gnu_attributes] */

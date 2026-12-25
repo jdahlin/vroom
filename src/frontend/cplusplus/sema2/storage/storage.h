@@ -528,10 +528,10 @@ struct Storage {
                what comes before the dependent type) */
             WrittenQualifier written;
             /* DependentScopeName: the alias that names the qualifier
-               (WrittenAlias), a name, or a template-id with so many names
-               written after it */
-            static constexpr uint8_t NoTemplateId = 0xff;
-            uint8_t alias_members = NoTemplateId;
+               (WrittenAlias), a name or a template-id, and how many names
+               are written after it */
+            uint8_t alias_members : 7 = 0;
+            uint8_t alias_template : 1 = 0;
             union {
                 Name alias{0};
                 SpecializationIndex alias_id;
@@ -646,6 +646,8 @@ struct Storage {
             Assigning assignment;
             TypeTraitValue type_trait;
             NoexceptResult noexcept_;
+            /* Assigned */
+            CoroutineValue coroutine;
             Measured measured;
             MemberOf member;
         } payload;
@@ -888,7 +890,8 @@ struct Storage {
         /* [class.bit]/2: the last of its unnamed bit-fields, a ring in
            declaration order through UnnamedBitFieldRecord::next */
         Optional<UnnamedBitFieldIndex> last_unnamed_bit_field;
-        uint32_t required_alignment = 1;
+        /* LaidOutClass's */
+        uint32_t largest_empty = 0;
         /* [temp.inst]/2: its definition, instantiated (a specialization's) */
         Instantiation instantiation{};
         Explicitly explicitly{};
@@ -941,6 +944,9 @@ struct Storage {
         bool flexible_array : 1 = false;
         /* [abi:class-types]: its primary base class is a (nearly empty)
            virtual one */
+        /* before C++20: none of its constructors is user-provided,
+           explicit or inherited */
+        bool aggregate_despite_constructors : 1 = false;
         bool primary_virtual : 1 = false;
         /* [class.dtor]/16: Class::deallocation's (`deallocation`, below) */
         UsualParameters deallocation_parameters;
@@ -948,6 +954,8 @@ struct Storage {
         bool overlapping_members : 1 = false;
         /* Context::mark_virtual_bases_asked */
         bool virtual_bases_asked : 1 = false;
+        /* log2 of Class::required_alignment */
+        uint8_t required_alignment = 0;
         /* [class.ctor]: how many constructors it declares, and its default
            constructor among them ([class.default.ctor]/1: "a constructor
            for which each parameter that is not a function parameter pack
@@ -980,7 +988,6 @@ struct Storage {
         /* [abi:class-types]: "POD for the purpose of layout" (C++03's
            POD); its data size, dsize (its size when a POD) */
         bool pod_for_layout : 1 = false;
-        bool holds_empty : 1 = false;
         /* LaidOutClass's, of Microsoft's layout */
         bool ends_with_empty : 1 = false;
         bool leads_with_empty : 1 = false;

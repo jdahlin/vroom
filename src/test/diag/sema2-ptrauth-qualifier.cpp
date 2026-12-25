@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 --target=aarch64-linux-gnu */
+/* diag-vxx-flags: -std=c++20 --target=aarch64-linux-gnu */
 /* [ext:clang_ptrauth_qualifier]: checked, and then not supported without
    clang's -fptrauth-intrinsics; the type goes on without the qualifier */
 #define SIGNED __ptrauth(1, 1, 50)

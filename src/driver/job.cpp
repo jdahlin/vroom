@@ -138,28 +138,6 @@ static void source_assemble(driver::Job *job, const driver::Environment *env)
     job_assemble_buffer(job, env, t, static_cast<size_t>(got));
 }
 
-/* whether sema2 analyses this C++ unit, or the old analysis: the last of
-   -fsema2 and -fno-sema2, else sema2, but the old one for what sema2 does not
-   have (doc/PLAN-sema2-migration.md, "Switching"): editions before C++20, a
-   prefix, the claims and trees of -fcxx-dump=, and the Windows and Apple
-   targets */
-static bool uses_sema2(const driver::Job *job)
-{
-    /* (98 and 3 are the oldest editions) */
-    bool chosen = job->cxx >= 20 && job->cxx < 98 && !job->target_msvc &&
-                  !job->target_win64 && !job->darwin;
-    const auto arguments =
-        common::vspan(job->cxx_arguments, job->cxx_argument_count);
-
-    for (const char *a : arguments)
-        if (!strncmp(a, "-fcxx-prefix=", 13) || !strncmp(a, "-fcxx-dump=", 11))
-            chosen = false;
-    for (const char *a : arguments)
-        if (!strcmp(a, "-fsema2") || !strcmp(a, "-fno-sema2"))
-            chosen = a[2] == 's';
-    return chosen;
-}
-
 /* the first half of pp_opts: the directories' lists, the language switches, the epoch */
 static void job_pp_options_prepare(driver::Job *job,
                                    const driver::Environment *env)
@@ -217,47 +195,35 @@ static void job_pp_options_finish(driver::Job *job,
     if (job->target_win64 &&
         job->unicode) /* clang's driver: -municode is -DUNICODE, before the user's -D */
         driver::buffer_append_string(&job->predefines, "#define UNICODE 1\n");
-    if (job->command_line_defines.length)
+    size_t before_header = job->command_line_defines.length;
+    if (job->pch_header[0])
+        before_header = job->pch_defines_length;
+    if (before_header)
         driver::buffer_append(&job->predefines, job->command_line_defines.data,
-                              job->command_line_defines.length);
+                              before_header);
     job->pp_options.predef_incl = static_cast<unsigned>(job->predefines.length);
+    if (job->pch_header[0]) { /* -include-pch: first of all (clang) */
+        driver::buffer_append_string(&job->predefines, job->pch_header.data());
+        size_t length = 0;
+        char *own = driver::pch_own_defines(job, &length);
+        driver::buffer_append(&job->predefines, own, length);
+        free(own);
+    }
     if (job->include_macros_text.length)
         driver::buffer_append(&job->predefines, job->include_macros_text.data,
                               job->include_macros_text.length);
-    if (job->pch_header[0]) { /* -include-pch: first of all (clang) */
-        driver::buffer_append_string(&job->predefines, job->pch_header.data());
-    }
     if (job->include_text.length)
         driver::buffer_append(&job->predefines, job->include_text.data,
                               job->include_text.length);
     job->pp_options.imacros = job->include_macros_text.length != 0;
-    /* -fcxx-prefix=P: the C preprocessor reads P as an -include and pauses
-       before the main file (main_enter) */
-    bool prefix_read = false;
-    bool c_preprocessor = job->cxx;
-    job->pp_options.no_header_cache =
-        c_preprocessor && !job->preprocess_explicit;
-    if (c_preprocessor) {
+    job->pp_options.no_header_cache = job->cxx && !job->preprocess_explicit;
+    if (job->cxx) {
         cplusplus_feature_checks(&job->pp_options, !job->strict_standard,
-                                 uses_sema2(job), job->cxx_arguments,
-                                 job->cxx_argument_count);
+                                 job->cxx_arguments, job->cxx_argument_count);
         if (job->no_exceptions)
             job->pp_options.cxx_dialect |= pp::CxxDialectNoExceptions;
         if (job->no_rtti)
             job->pp_options.cxx_dialect |= pp::CxxDialectNoRtti;
-
-        const char *prefix =
-            cplusplus_prefix(job->cxx_arguments, job->cxx_argument_count);
-
-        /* (-E prints the main file: nothing would enter it after P) */
-        /* (a unit sharing an in-process prefix takes its state, and reads
-           P no more) */
-        prefix_read = *prefix != 0 && (job->syntax_only || env->cxx_prefix);
-        if (prefix_read && !env->cxx_prefix) {
-            driver::buffer_append_string(&job->predefines, "#include \"");
-            driver::buffer_append_string(&job->predefines, prefix);
-            driver::buffer_append_string(&job->predefines, "\"\n");
-        }
     }
     driver::buffer_append(&job->predefines, "", 1);
     job->pp_options.predef = job->predefines.data;
@@ -270,20 +236,6 @@ static void job_pp_options_finish(driver::Job *job,
     }
     job->pp_options.main_src = job->stdin_src,
     job->pp_options.main_len = job->stdin_len;
-    if (prefix_read) {
-        job->pp_options.main_src = "";
-        job->pp_options.main_len = 0;
-    }
-    if (job->cxx && job->syntax_only && !c_preprocessor) {
-        /* a C++ compile: the C++ front end reads the file and the
-           predefines itself (driver_job_compile_cplusplus); C's
-           preprocessor only reports the code generator's diagnostics, so it
-           reads neither (a C rule must not end the C++ job); unless it
-           parses this preprocessor's tokens */
-        job->pp_options.predef = "";
-        job->pp_options.main_src = "";
-        job->pp_options.main_len = 0;
-    }
     if (job->rust) {
         /* (it only reports the code generator's diagnostics) */
         job->pp_options.predef = "";
@@ -315,6 +267,12 @@ static void job_pp_options_finish(driver::Job *job,
     job->pp_options.wargs = job->warning_arguments,
     job->pp_options.nwargs = job->warning_argument_count;
     job->pp_options.asm_mode = job->asm_mode;
+    job->pp_options.split_dollars = job->asm_mode;
+    for (int i = 0; i < job->cxx_argument_count; i++)
+        if (!strcmp(job->cxx_arguments[i], "-fdollars-in-identifiers"))
+            job->pp_options.split_dollars = 0;
+        else if (!strcmp(job->cxx_arguments[i], "-fno-dollars-in-identifiers"))
+            job->pp_options.split_dollars = job->asm_mode;
     if (job->prefix_map) {
         char *eq = strchr(job->prefix_map, '=');
 
@@ -354,122 +312,6 @@ static void job_defaults(driver::Job *job)
     }
 }
 
-#ifdef __cplusplus
-struct CxxBoundary {
-    driver::Job *job;
-    const driver::Environment *env;
-    pp::Context *p;
-    int delta_argc;
-    char **delta_argv;
-    cc::Options
-        *options; /* the code generator's, whose -g file name is the unit's */
-    /* the unit's own command line parsed again (cxx_delta), until the
-       translation unit is compiled */
-    driver::Job *delta_job;
-    port::JobRegion *delta_regions;
-    char *defines; /* the macros of the delta (cxx_delta) */
-    static constexpr size_t defines_capacity = 1 << 16;
-};
-
-static void cxx_delta_release(driver::CxxBoundary *b)
-{
-    if (!b->delta_regions)
-        return;
-    driver::Job *j = b->delta_job;
-    if (j) {
-        free(j->warning_arguments);
-        free(j->cxx_arguments);
-        driver::buffer_free(&j->predefines);
-        driver::buffer_free(&j->command_line_defines);
-        driver::buffer_free(&j->include_text);
-        driver::buffer_free(&j->include_macros_text);
-        driver::buffer_free(&j->rust_configuration);
-        driver::buffer_free(&j->rust_externals);
-        free(j);
-    }
-    free(b->defines);
-    b->defines = nullptr;
-    port::job_region_pool_give(&driver::buffer_pool, b->delta_regions);
-    b->delta_job = nullptr;
-    b->delta_regions = nullptr;
-}
-
-/* the unit's own command line after a precompiled header's prefix: the job
-   it describes is parsed once more, checked against the PCH as at the start
-   of any use, and gives the include path, warnings and the macros the prefix
-   did not have (CplusplusDelta) */
-static int cxx_delta(void *context, CplusplusDelta *out)
-{
-    auto *b = static_cast<driver::CxxBoundary *>(context);
-    if (!b->delta_argc)
-        return 1;
-    driver::cxx_delta_release(b); /* (once per unit) */
-    /* the job lives until the unit is compiled (the path and arguments
-       given out are in it): cxx_delta_release, after cplusplus_compile */
-    auto *j = static_cast<driver::Job *>(calloc(1, sizeof(driver::Job)));
-    b->delta_regions = port::job_region_pool_take(&driver::buffer_pool);
-    b->delta_job = j;
-    b->defines = static_cast<char *>(malloc(b->defines_capacity));
-    if (!j || !b->defines) {
-        dprintf(b->job->errfd, "vcc: error: out of memory\n");
-        return 0;
-    }
-    driver::job_init(j, b->delta_regions, b->env);
-    j->pch_cwd = b->env->cwd;
-    driver::searchpath_alloc(j, b->delta_argc, b->env);
-    if (driver::cmdline_parse(j, b->delta_argc, b->delta_argv) ||
-        driver::cmdline_check(j, b->env->outfd))
-        return 0;
-    driver::job_defaults(j);
-    driver::pch_implicit(j);
-    if (j->pch_path && driver::pch_use(j))
-        return 0;
-    driver::searchpath_build(j, b->env);
-    driver::job_pp_options_prepare(j, b->env);
-    out->search = &j->pp_options;
-    out->arguments = j->cxx_arguments;
-    out->argument_count = j->cxx_argument_count;
-    /* what the unit's command line defines that the prefix's does not,
-       whole lines (a macro's last) in the order given */
-    size_t n = defines_delta(
-        b->job->command_line_defines.data, b->job->command_line_defines.length,
-        j->command_line_defines.data, j->command_line_defines.length,
-        b->defines, b->defines_capacity);
-    if (n == SIZE_MAX) {
-        dprintf(b->job->errfd,
-                "vcc: error: the macros of the command line are more than %zu "
-                "bytes\n",
-                b->defines_capacity);
-        return 0;
-    }
-    out->defines = b->defines;
-    out->defines_length = n;
-    return 1;
-}
-
-static void cxx_boundary_reached(void *context, const char **path)
-{
-    auto *b = static_cast<driver::CxxBoundary *>(context);
-
-    driver::Files f = {.main_file = b->job->main_file,
-                       .output_file = b->job->output_file,
-                       .depfile = b->job->depfile,
-                       .depfile_target = b->job->depfile_target};
-
-    b->env->cxx_boundary(b->env->cxx_boundary_context, &f);
-    b->delta_argc = f.delta_argc;
-    b->delta_argv = f.delta_argv;
-    if (strcmp(f.main_file, b->job->main_file))
-        pp::dependency_main_set(b->p, f.main_file);
-    b->job->main_file = f.main_file;
-    b->options->dbg_name = f.main_file;
-    b->job->output_file = f.output_file;
-    b->job->depfile = f.depfile;
-    b->job->depfile_target = f.depfile_target;
-    *path = f.main_file;
-}
-#endif
-
 /* a C++ translation unit (frontend/cplusplus):
    the predefines and search path the driver resolved, the code generator's
    options C has; the C preprocessor p only reports the code generator's
@@ -491,7 +333,6 @@ static int job_compile_cplusplus(driver::Job *job, pp::Context *p,
     o.directory = env->cwd;
     o.edition = job->cxx;
     o.gnu = !job->strict_standard;
-    o.sema2 = uses_sema2(job);
     o.predefines = job->predefines.data;
     o.predefines_length = job->predefines.length - 1; /* (its '\0') */
     o.search = &job->pp_options;
@@ -505,28 +346,8 @@ static int job_compile_cplusplus(driver::Job *job, pp::Context *p,
         o.preprocessed_input = (l > 2 && !strcmp(main + l - 2, ".i")) ||
                                (l > 3 && !strcmp(main + l - 3, ".ii"));
     }
-    driver::CxxBoundary boundary = {
-        .job = job, .env = env, .p = p, .options = co};
-    o.probe = env->cxx_probe;
-    o.probe_context = env->cxx_probe_context;
-    if (env->cxx_boundary) {
-        o.boundary = driver::cxx_boundary_reached;
-        o.boundary_context = &boundary;
-        o.delta = driver::cxx_delta;
-        o.delta_context = &boundary;
-    }
-    int failed = 0;
-    if (env->cxx_prefix_out) {
-        *env->cxx_prefix_out = cplusplus_prefix_build(&o, p, co);
-        failed = (*env->cxx_prefix_out == nullptr) || pp::error_count(p);
-    } else if (env->cxx_prefix) {
-        failed = cplusplus_compile_with_prefix(env->cxx_prefix, &o, p, co) ||
-                 pp::error_count(p);
-    } else {
-        failed = cplusplus::compile_pipeline(&o, p, co) || pp::error_count(p);
-    }
+    int failed = cplusplus::compile_pipeline(&o, p, co) || pp::error_count(p);
     pp::options_restore(p, &job->pp_options);
-    driver::cxx_delta_release(&boundary);
     return failed;
 #else
     (void)job, (void)p, (void)env, (void)co;
@@ -550,6 +371,7 @@ static int job_compile_rust(const driver::Job *job, pp::Context *p,
     o.is_msvc = job->target_msvc;
     o.errfd = job->errfd;
     o.is_library = job->rust_library;
+    o.is_test = job->rust_test;
     if (job->rust_configuration.length)
         o.configuration = {job->rust_configuration.data,
                            job->rust_configuration.length};
@@ -846,16 +668,6 @@ static VNOINLINE int job_run_one(int argc, char **argv,
 static void job_cleanup(driver::Job *job, port::JobRegion *br);
 
 /* (--explain apart: a call at the top of driver_job_run_one costs its token loop registers) */
-/* a unit of a precompiled header, here: the prefix path with the unit's
-   own command line as the delta (what a worker's child does) */
-static void pch_boundary(void *context, driver::Files *files)
-{
-    auto *given = static_cast<driver::Files *>(context);
-
-    files->delta_argc = given->delta_argc;
-    files->delta_argv = given->delta_argv;
-}
-
 /* more than one job may be asked for: several arguments look like inputs (an
    option's value may be among them), or an -x comes after one */
 static bool several_inputs_possible(int argc, char **argv)
@@ -982,25 +794,6 @@ int job_run(int argc, char **argv, const driver::Environment *env)
 
     if (x < 0 && driver::job_run_several(argc, argv, env, &x))
         return x;
-
-    if (x < 0 && !env->cxx_boundary) {
-        driver::PchPrefix prefix = {};
-        std::array<char, 4096> here;
-        const char *cwd = env->cwd;
-
-        if (!cwd && port::path_current_directory(here.data(), here.size()))
-            cwd = here.data();
-        if (cwd && driver::pch_prefix_open(cwd, argc, argv, &prefix)) {
-            driver::Environment e = *env;
-            driver::Files unit = {.delta_argc = argc, .delta_argv = argv};
-
-            e.cxx_boundary = driver::pch_boundary;
-            e.cxx_boundary_context = &unit;
-            x = driver::job_run_one(prefix.argc, prefix.argv, &e);
-            driver::pch_prefix_close(&prefix);
-            return x;
-        }
-    }
 
     if (x >= 0) {
         return x;
@@ -1229,12 +1022,10 @@ static VNOINLINE int job_run_one(int argc, char **argv,
     {
         /* pp_open lexes the main file: a full identifier table ends the job. */
         static thread_local jmp_buf jo;
-        const void *saved_cxx_binding = cplusplus_analysis_binding_save();
         const int held = port::mutexes_held();
         if (setjmp(jo)) {
             port::mutexes_release(held);
             common::job_jb = nullptr;
-            cplusplus_analysis_binding_restore(saved_cxx_binding);
             job->status = common::job_failure_status();
             job_cleanup(job, br);
             return job->status;
@@ -1242,7 +1033,6 @@ static VNOINLINE int job_run_one(int argc, char **argv,
         common::job_jb = &jo;
         p = pp::pp_open(&job->pp_options);
         common::job_jb = nullptr;
-        VCHECK(cplusplus_analysis_binding_save() == saved_cxx_binding);
     }
     if (!p) {
         job->status = 1;
@@ -1250,19 +1040,12 @@ static VNOINLINE int job_run_one(int argc, char **argv,
         return job->status;
     }
 
-    if (job->cxx &&
-        (env->cxx_prefix_out ||
-         cplusplus_prefix_checked(job->cxx_arguments, job->cxx_argument_count)))
-        pp::prefix_track(p);
-
     jmp_buf jb;
     pp::fatal_jump_set(p, &jb);
-    const void *saved_cxx_binding = cplusplus_analysis_binding_save();
     const int held = port::mutexes_held();
     if (setjmp(jb)) {
         port::mutexes_release(held);
         common::job_jb = nullptr;
-        cplusplus_analysis_binding_restore(saved_cxx_binding);
         job->status = common::job_failure_status();
         if (job->output_temporary_fd >= 0) {
             port::file_close(job->output_temporary_fd);
@@ -1272,17 +1055,13 @@ static VNOINLINE int job_run_one(int argc, char **argv,
     } else {
         common::job_jb = &jb;
         job_execute(job, p, env, argc, argv);
-        VCHECK(cplusplus_analysis_binding_save() == saved_cxx_binding);
     }
 
     common::job_jb = nullptr;
     if (common::job_internal_error)
         job->status = common::job_failure_status();
     pp::diag_summary_print(p);
-    if (env->cxx_prefix_out && *env->cxx_prefix_out)
-        cplusplus_prefix_keep_context(*env->cxx_prefix_out, &job->pp_options);
-    else
-        pp::pp_close(p);
+    pp::pp_close(p);
     job_cleanup(job, br);
     return job->status;
 }

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [ext:clang_builtin_functions] __builtin_os_log_format and _buffer_size: the
    buffer clang writes, byte for byte (test/vcc/builtin_os_log.c's cases), the
    size as a constant expression, and in a template */

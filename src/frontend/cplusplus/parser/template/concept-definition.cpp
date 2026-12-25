@@ -38,14 +38,14 @@ NodeIndex Parser::concept_definition()
         return expected("a concept-name", "temp.concept");
     uint32_t name = tokens.identifier(position);
     /* ([temp.param]/14: its head is in error, and it declares nothing) */
-    bool declares = !pack_not_last || !tokens.files.behavior.sema2;
+    bool declares = !pack_not_last;
     add_token();
     attribute_specifier_seq();
     if (failed())
         return 0;
     /* ([impl.clang]: a concept without its definition is one in error, that
        constrains nothing) */
-    if (tokens.files.behavior.sema2 && at(PreprocessingOpOrPunc::Semicolon)) {
+    if (at(PreprocessingOpOrPunc::Semicolon)) {
         violation("expected '=' after the concept-name", "temp.concept",
                   position);
         if (declares) {

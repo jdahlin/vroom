@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -w */
+/* cxx-run-flags: -std=c++20  -w */
 /* sema2: [impl.clang]: a built-in function named in an expression of a
    signature is mangled L_Z<name>E, of any spelling, a declared library
    function by its name */

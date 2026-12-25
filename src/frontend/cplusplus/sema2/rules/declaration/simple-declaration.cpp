@@ -7,6 +7,7 @@
  *         attribute-specifier-seq decl-specifier-seq init-declarator-list ;
  *         attribute-specifier-seq_opt decl-specifier-seq ref-qualifier_opt [ identifier-list ] initializer ;
  */
+#include "../class/deferred-members.h"
 #include "../template/unexpanded-packs.h"
 #include "../basic/linkage.h"
 #include "x86-header-functions.h"
@@ -275,11 +276,10 @@ Checked DeclarationRules::typedef_name(SyntaxElement written, Type type,
             !divides)
             return divides;
     } else if (own.bytes && !type.is_dependent()) {
+        /* (nothing asked, of a class that is complete: naming one
+           instantiates none) */
         auto natural = context.layout(type);
-        if (!natural)
-            return no_effects(context, meaning->effects);
-        /* (nothing asked) */
-        if (natural->alignment == own.bytes)
+        if (natural && natural->alignment == own.bytes)
             alias = {};
     }
     carry_alias(type, specifiers.alias);
@@ -738,6 +738,9 @@ Checked DeclarationRules::variable_effects(Variable variable,
         return context.ill_formed(effects.at, "ext:gnu_asm_labels",
                                   "unknown register name '{}' in asm",
                                   *asked.asm_label);
+    /* (its register, where it is an operand of an asm) */
+    if (automatic)
+        of_symbol.asm_label = none_value;
     if (automatic && !(of_symbol == SymbolAttributes()))
         return no_effects(context, effects);
     if (asked.asks_alignment()) {
@@ -1496,14 +1499,9 @@ Checked DeclarationRules::same_exception_specification(SyntaxElement id,
     TemplateRules templates(context);
     /* (a friend's, which waits for the class it is in) */
     if (later.exception_state() == ExceptionState::Unparsed &&
-        pending_exceptions)
-        for (DeferredException &pending : *pending_exceptions)
-            if (pending.specification == *later.declared().exception) {
-                pending.id = id;
-                pending.earlier = earlier;
-                pending.later = later.declared();
-                return done;
-            }
+        deferred_members &&
+        deferred_members->redeclares(id, earlier, later.declared()))
+        return done;
     if (Checked known = templates.exception_needed(earlier); !known)
         return known.failure();
     ParameterList first = earlier.parameters();
@@ -2398,6 +2396,11 @@ Checked DeclarationRules::initialized_in_its_class(Location at, Type type)
         return context.ill_formed(at, "class.static.data",
                                   "non-const static data member must be "
                                   "initialized out of line");
+    /* (before C++11 any const one of integral type, and by
+       [ext:gnu_static_float_init] of floating-point type) */
+    if (!context.has(LanguageFeature::GeneralizedConstantExpressions) &&
+        type.is_arithmetic())
+        return done;
     if (type.is_volatile())
         return context.ill_formed(at, "class.static.data",
                                   "static const volatile data member must be "
@@ -2545,9 +2548,10 @@ DeclarationRules::variable_redeclaration(SyntaxElement id, Variable earlier,
                                   "redefinition of a variable");
     if (defines) {
         /* [dcl.constexpr]/1: a static data member any declaration of which
-           is constexpr is inline */
-        bool member =
-            earlier.scope().owner() && earlier.scope().owner()->as_class();
+           is constexpr is inline, since C++17 */
+        bool member = context.has(LanguageFeature::InlineVariables) &&
+                      earlier.scope().owner() &&
+                      earlier.scope().owner()->as_class();
         context.define_variable(earlier, context.location(id),
                                 member && constexpr_);
     }

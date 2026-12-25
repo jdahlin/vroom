@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [ext:gnu_attributes]: which function of a set with enable_if conditions has
    an address, alone or by a target's type, and what a condition reads */
 #include <stdio.h>

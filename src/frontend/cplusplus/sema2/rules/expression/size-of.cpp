@@ -62,7 +62,24 @@ Analysed<Expression> ExpressionRules::size_or_alignment(UnaryOperation written)
     /* [impl.clang]: __alignof__ is mangled apart from alignof */
     bool vendor = alignof_ && context.spells(keyword, "__alignof__");
     AliasAlignment alias;
-    if (type_written) {
+    SyntaxElement in_parentheses;
+    /* /1: the parenthesized name of a type, which the parser may not know of
+       a member (one of an alias template's specialization) */
+    if (expression_written && !expression_written.is_token() &&
+        ParenthesizedOrThis::accepts(expression_written.kind()))
+        if (auto inner =
+                ParenthesizedOrThis(expression_written).parenthesized())
+            in_parentheses = inner.expression();
+    if (in_parentheses) {
+        auto named =
+            DeclarationRules(context).member_type_named(in_parentheses);
+        if (!named)
+            return named.failure();
+        operand = *named;
+    }
+    if (operand) {
+        at = expression_written;
+    } else if (type_written) {
         auto type =
             DeclarationRules(context).type_id(type_written, false, alias);
         if (!type)

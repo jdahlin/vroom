@@ -19,10 +19,9 @@
 namespace cplusplus
 {
 
-/* (sema2's: the default analysis has no such type) */
 bool Parser::at_ptrauth_qualifier()
 {
-    return tokens.files.behavior.sema2 && at(ExtensionKeyword::Ptrauth);
+    return at(ExtensionKeyword::Ptrauth);
 }
 
 NodeIndex Parser::clang_ptrauth_qualifier()

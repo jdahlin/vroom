@@ -1,4 +1,3 @@
-vcc: note: -fsema2: analysed what parsed, after syntax errors
 sema2-syntax-recovery.cpp:5:1: error: a type-name that lookup finds declared, not an undeclared name ([basic.lookup.unqual])
     5 | unknown, class Open {
       | ^

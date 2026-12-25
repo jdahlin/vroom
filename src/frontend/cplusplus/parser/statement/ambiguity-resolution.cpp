@@ -86,11 +86,10 @@ Parser::Reading Parser::reading_at(unsigned ahead)
         NameClass named = classify_name(ahead, &length, false);
         /* [stmt.ambig]: X::~X() and X::X(a), no declaration in a block
            ([dcl.meaning]/1) */
-        if (tokens.files.behavior.sema2 &&
-            (named == NameClass::Constructor ||
-             at(PreprocessingOpOrPunc::Tilde, ahead + length) ||
-             (length > 1 &&
-              at(PreprocessingOpOrPunc::Tilde, ahead + length - 1))))
+        if (named == NameClass::Constructor ||
+            at(PreprocessingOpOrPunc::Tilde, ahead + length) ||
+            (length > 1 &&
+             at(PreprocessingOpOrPunc::Tilde, ahead + length - 1)))
             return Reading::Expression;
         switch (named) {
         case NameClass::Type:
@@ -137,8 +136,7 @@ Parser::Reading Parser::reading_at(unsigned ahead)
                 return Reading::Expression;
             }
             /* (N::f(); of an undeclared N, in a template too) */
-            if (tokens.files.behavior.sema2 && length == 1 &&
-                at_identifier(ahead) &&
+            if (length == 1 && at_identifier(ahead) &&
                 at(PreprocessingOpOrPunc::ColonColon, ahead + 1) &&
                 at_identifier(ahead + 2) &&
                 at(PreprocessingOpOrPunc::LeftParenthesis, ahead + 3) &&
@@ -195,7 +193,7 @@ bool Parser::call_of_undeclared_template_id(unsigned ahead)
     for (uint32_t declared : friend_names)
         if (declared == name)
             return true;
-    return undeclared_for_certain(name, true);
+    return undeclared_before_less(name);
 }
 
 /*

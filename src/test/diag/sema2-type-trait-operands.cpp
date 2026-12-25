@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [ext:clang_type_traits]: the operands a trait does not take */
 struct Later;
 void variable(int n)

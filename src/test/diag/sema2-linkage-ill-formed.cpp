@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [basic.stc.dynamic.deallocation]: destroying operator delete's
    parameters; [dcl.stc]/8: mutable's */
 namespace std

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* cxx-run-requires: os!=windows */
 /* [ext:clang_builtin_functions]: each __builtin_elementwise_ math builtin
    of a float vector and of a double is the library's function of each lane */

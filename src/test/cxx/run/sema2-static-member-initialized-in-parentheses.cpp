@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [class.static.data]/3, [dcl.ambig.res]/1: Init<S>::value(S::value) defines the
    static data member with its initializer: S::value is no type and value no
    function */

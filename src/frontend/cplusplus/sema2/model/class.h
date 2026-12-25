@@ -49,8 +49,9 @@ struct LaidOutClass {
     uint32_t natural_alignment = 1;
     uint64_t data_size = 0;
     bool pod_for_layout = false;
-    /* an empty class subobject in it (itself included) */
-    bool holds_empty = false;
+    /* the size of the largest empty class subobject in it (itself included),
+       0 of none */
+    uint32_t largest_empty = 0;
     /* nvsize(C), nvalign(C): without its virtual bases */
     uint64_t nonvirtual_size = 0;
     uint32_t nonvirtual_alignment = 0;
@@ -237,6 +238,10 @@ class Class : public Declaration
     /* [class.default.ctor]/3: its default constructor is trivial: no
        default member initializer, in it or in a member of class type */
     bool has_trivial_default_constructor() const;
+    /* [class.prop]/2: a trivial class "has one or more eligible default
+       constructors ..., all of which are trivial" ([ext:clang_type_traits] a
+       deleted one too) */
+    bool has_trivial_default() const;
     /* [class.derived]/2: its direct base classes */
     BaseList bases() const;
     /* [temp.dep.type]: a class template pattern's bases of dependent
@@ -288,6 +293,7 @@ class Class : public Declaration
        constructor, [class.default.ctor]/1) */
     /* (inherited ones too, [class.inhctor.init]) */
     bool has_constructors() const;
+    bool inherits_constructors() const;
     /* [class.default.ctor]/1: its declared default constructor */
     Optional<Function> default_constructor() const;
     /* [over.match]: it declares more than one: which is called, if any, is
@@ -355,6 +361,16 @@ class Class : public Declaration
     /* (after an error) a base or a data member of it, or of one of them, is
        of an incomplete type: what initializes it is not known */
     bool lacks_subobject() const;
+    /* [temp.inst]: made from a template: a specialization, or a class
+       within one; `how`: what an explicit instantiation says of it, its own
+       ([temp.explicit]/4 can name a member class) or else that of the class
+       around it */
+    bool is_instantiated(Explicitly &how) const;
+    /* [abi:vague-vtable]: the key function, "the first non-pure virtual
+       function that is not inline at the point of class definition" (Apple's
+       arm64, `later_counts`: nor declared inline after it); an
+       instantiation has none */
+    Optional<Function> key_function(bool later_counts = false) const;
     void mark_lacking(Context &context);
     /* [dcl.constexpr]/5, [class.dtor]/9: its destructor is constexpr:
        declared so, or defaulted or implicit where those it calls are; and
@@ -395,8 +411,6 @@ class Class : public Declaration
        empty virtual one */
     Optional<Class> primary_base() const;
     bool primary_base_is_virtual() const;
-    /* ... the virtual base class its chain of primary bases ends in */
-    Optional<Class> primary_virtual_base() const;
     /* [class.temporary]/3 ([abi:non-trivial-parameters]): not trivial for the
        purposes of calls: passed and returned through memory; none: its
        copy and move members were not looked at */
@@ -437,14 +451,20 @@ class Class : public Declaration
        subobject, its virtual bases being the most derived class's */
     uint64_t nonvirtual_size() const;
     uint32_t nonvirtual_alignment() const;
-    /* [abi:class-types]: an empty class subobject in it, itself included
-       (once laid out) */
-    bool holds_empty() const;
+    /* [abi:class-types]: the size of the largest empty class subobject in it,
+       itself included (once laid out), 0 of none */
+    uint32_t largest_empty() const;
+    bool holds_empty() const
+    {
+        return largest_empty() != 0;
+    }
     /* [abi:class-types]: its layout recorded once ClassLayout has placed
        its subobjects (context/class.cpp) */
     void record_layout(Context &context, const LaidOutClass &laid_out);
     /* ... what the language says of it, once it is complete */
     void record_properties(Context &context, const ClassProperties &found);
+    /* is_aggregate before C++20 (rules/class/class-completion.cpp) */
+    void mark_aggregate_despite_constructors(Context &context);
     void instantiate_from(Context &context, Class pattern,
                           Optional<Specialization> arguments);
     /* [temp.expl.spec]/5: the class-key of an explicit specialization's

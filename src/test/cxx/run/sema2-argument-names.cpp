@@ -1,4 +1,4 @@
-/* cxx-run-flags: -fsema2 -w */
+/* cxx-run-flags: -w */
 /* [impl.clang] __PRETTY_FUNCTION__: template arguments as clang prints them:
    characters, enumerators, an argument's type where the parameter has a
    placeholder type or the template is a function's, a pack's ellipsis after its

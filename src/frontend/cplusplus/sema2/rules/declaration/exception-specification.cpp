@@ -10,6 +10,7 @@
  * (C++20 has no dynamic-exception-specification; [diff.cpp17.except]/1
  * removed throw ( ), which clang still takes as noexcept(true) [impl.clang])
  */
+#include "../class/deferred-members.h"
 #include "../template/unexpanded-packs.h"
 #include "declarations.h"
 #include "../expression/expressions.h"
@@ -50,6 +51,13 @@ void DeclarationRules::dynamic_exceptions(SyntaxElement written,
                 LogicalExpression(one.type, true, *thrown, potentially);
         thrown = potentially;
     }
+    /* (a potentially throwing function: its definition, which calls
+       std::unexpected, is refused by unexpected_exceptions) */
+    if (context.has(LanguageFeature::DynamicExceptionSpecifications)) {
+        list.noexcept_written = true;
+        list.dynamic_exceptions = true;
+        return;
+    }
     if (thrown)
         list.exception =
             context.exception_specification({.state = ExceptionState::Dependent,
@@ -57,6 +65,18 @@ void DeclarationRules::dynamic_exceptions(SyntaxElement written,
     context.ill_formed(written, "diff.cpp14.except",
                        "ISO C++17 does not allow dynamic exception "
                        "specifications");
+}
+
+/* [diff.cpp14.except]/1: before C++17 a function calls std::unexpected for
+   an exception its dynamic-exception-specification does not allow */
+Checked DeclarationRules::unexpected_exceptions(Location at,
+                                                const FunctionParameters &list)
+{
+    if (!list.dynamic_exceptions)
+        return done;
+    return context.not_yet(at, "except.spec",
+                           "a definition with a dynamic exception "
+                           "specification that names types");
 }
 
 /* [except.spec]/2: "The noexcept-specifier noexcept without a
@@ -81,15 +101,15 @@ Checked DeclarationRules::noexcept_specifier(SyntaxElement written,
         object = declarator_object(list);
     if (declares && declarator_of != DeclaratorOf::Other &&
         declarator_of != DeclaratorOf::Parameter &&
-        declarator_of != DeclaratorOf::Typedef && pending_exceptions) {
+        declarator_of != DeclaratorOf::Typedef && deferred_members) {
         list.exception = context.exception_specification({});
-        pending_exceptions->append({.specification = *list.exception,
-                                    .argument = argument,
-                                    .parameters = region,
-                                    .object = object,
-                                    .id = {},
-                                    .earlier = none_value,
-                                    .later = {}});
+        deferred_members->await({.specification = *list.exception,
+                                 .argument = argument,
+                                 .parameters = region,
+                                 .object = object,
+                                 .id = {},
+                                 .earlier = none_value,
+                                 .later = {}});
         return done;
     }
     DeclaratorScope in(context, region, object);
@@ -188,25 +208,6 @@ void DeclarationRules::declared_explicit(Function declared,
         declared.explicit_if(context, *specifiers.explicit_condition);
     else if (specifiers.explicit_ && !specifiers.explicit_false)
         declared.mark_explicit(context);
-}
-
-/* [class.mem]/6: each a recovery point, as the members' bodies */
-void DeclarationRules::deferred_exceptions(
-    const OwnedArray<DeferredException> &deferred)
-{
-    for (const DeferredException &pending : deferred) {
-        DeclaratorScope in(context, pending.parameters, pending.object);
-        ExceptionSpecification known;
-        if (auto found = exception_specification(pending.argument))
-            known = *found;
-        else
-            known.state = failed_exception(found.failure());
-        context.set_exception_specification(pending.specification, known);
-        if (pending.earlier)
-            (void)same_exception_specification(
-                pending.id, *pending.earlier,
-                context.parameter_list(pending.later));
-    }
 }
 
 ExceptionState failed_exception(Failed failed)

@@ -1,4 +1,3 @@
-vcc: note: -fsema2: analysed what parsed, after syntax errors
 lex.name.extended-characters.cpp:6:33: error: ')' closes nothing: there is no '(' before it
     6 | int undeclared = opened\N{LOTUS});
       |                                 ^

@@ -219,8 +219,7 @@ void Mangler::condition(Expression converted)
     /* (a call of a built-in function as another) */
     case ExpressionKind::ConstantProbe:
         writer.write(itanium::OperatorName::ClCall);
-        writer.write(itanium::Terminal::LExprPrimary);
-        writer.write(itanium::Terminal::UnderscoreZMangledName);
+        writer.write(itanium::Terminal::LZExternalName);
         writer.source_name("__builtin_constant_p");
         writer.write(itanium::Terminal::EEnd);
         condition(e.operand());

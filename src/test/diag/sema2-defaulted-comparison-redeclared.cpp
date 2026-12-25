@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsyntax-only -fsema2 */
+/* diag-vxx-flags: -std=c++20 -fsyntax-only */
 /* [class.compare.default], [dcl.fct.def.default]/5: a comparison defaulted in its class and declared again
    after it is defined (clang 23 takes the last declaration for its only one) */
 struct A {

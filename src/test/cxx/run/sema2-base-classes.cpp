@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [class.derived] non-virtual base classes: the Itanium layout of
    bases (an empty one at offset zero, a POD's whole size, another's data
    size: its tail padding reused), members of bases found by

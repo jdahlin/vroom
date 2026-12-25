@@ -179,11 +179,6 @@ inline bool is_identifier(const PreprocessingToken &t)
 {
     return t.kind == PreprocessingTokenKind::Identifier;
 }
-/* the end of a directive's line, as preprocessor::directive_token gives it */
-inline bool is_end(const PreprocessingToken &t)
-{
-    return t.kind == PreprocessingTokenKind::EndOfFile;
-}
 /* where tokens[i] is, or `otherwise` when there are not that many */
 inline SourceLocation location_of(const PreprocessingToken *tokens,
                                   size_t count, size_t i,
@@ -202,9 +197,6 @@ inline bool is_string_literal(const PreprocessingToken &t)
 /* whether a token is the identifier word */
 VPRIV bool spelled_as(const SourceFiles &files, const PreprocessingToken &t,
                       const char *word);
-VPRIV DirectiveKind find_directive(const ImplementationDefinedBehavior &b,
-                                   const char *spelling, size_t n);
-
 /* a spelling's identifier, the hash the table keys on */
 VPRIV uint32_t hash_spelling(const char *s, size_t n);
 
@@ -212,8 +204,6 @@ VPRIV uint32_t hash_spelling(const char *s, size_t n);
 VPRIV int64_t cpp_attribute_value(const ImplementationDefinedBehavior &b,
                                   const char *scope, size_t scope_length,
                                   const char *name, size_t name_length);
-/* a string literal of s's characters, " and \ escaped */
-VPRIV void string_literal_of(const char *s, common::Buffer *out);
 /* [ext.clang]: clang's __has_feature (extension false) and __has_extension */
 VPRIV bool has_feature(const ImplementationDefinedBehavior &b, const char *name,
                        size_t length, bool extension);
@@ -238,27 +228,18 @@ VPRIV bool clang_has_builtin(const ImplementationDefinedBehavior &b,
 
 /* ---- parse ------------------------------------------------------------- */
 
-/* [ext.gnu] the attribute-specifier-seq at n is GCC's __attribute__ alone */
-/* ... of a GNU or clang attribute (ext/gnu/attribute.cpp; the name with or
-   without its __ before and after) */
-VPRIV AttributeRule gnu_attribute_rule_named(const char *name, size_t length);
-
-/* a GNU attribute name the standard syntax's rules take as having no
-   effect (declaration/attribute-specifier.cpp) */
-VPRIV bool gnu_attribute_without_effect(const char *name);
+/* whether the attribute of this spelling (with or without its __) has a
+   meaning, and whether that is more than the standard syntax's rules give
+   (ext/gnu/attribute-rules.cpp) */
 VPRIV bool gnu_attribute_has_rule(const char *name, size_t length);
 VPRIV bool gnu_attribute_rule_has_effect(const char *name, size_t length);
+/* [ext.gnu] the attribute-specifier-seq at n is GCC's __attribute__ alone */
 VPRIV bool only_gnu_attributes(const SyntaxTree &tree, NodeIndex n);
 /* ... has one of GCC's */
 VPRIV bool has_gnu_attribute(const SyntaxTree &tree, NodeIndex n);
 
 /* [dcl.type.simple]: the simple-type-specifiers that are one keyword */
 VPRIV bool is_simple_type_keyword(StandardKeyword k);
-
-/* tokens [first, end) of a statement that did not parse use grammar a
-   later step of doc/PLAN-cxx-parse.md writes (simple-declaration.cpp) */
-VPRIV bool statement_uses_later_grammar(Parser &p, TokenIndex first,
-                                        TokenIndex end);
 
 /* what is between the '(' just consumed and its ')' outside other
    brackets: how many ';' (an init-statement ends with one), and whether a
@@ -371,39 +352,6 @@ inline bool is_closing_bracket(const Token &t)
     return is_operator(t, PreprocessingOpOrPunc::RightParenthesis) ||
            is_operator(t, PreprocessingOpOrPunc::RightBracket) ||
            is_operator(t, PreprocessingOpOrPunc::RightBrace);
-}
-
-VPRIV bool is_comparison(PreprocessingOpOrPunc op);
-
-/* [expr.ass]/6: the binary operator of a compound assignment op=, or
-   count for = */
-inline PreprocessingOpOrPunc
-compound_assignment_operator(PreprocessingOpOrPunc o)
-{
-    switch (o) {
-    case PreprocessingOpOrPunc::PlusEqual:
-        return PreprocessingOpOrPunc::Plus;
-    case PreprocessingOpOrPunc::MinusEqual:
-        return PreprocessingOpOrPunc::Minus;
-    case PreprocessingOpOrPunc::StarEqual:
-        return PreprocessingOpOrPunc::Star;
-    case PreprocessingOpOrPunc::SlashEqual:
-        return PreprocessingOpOrPunc::Slash;
-    case PreprocessingOpOrPunc::PercentEqual:
-        return PreprocessingOpOrPunc::Percent;
-    case PreprocessingOpOrPunc::LessLessEqual:
-        return PreprocessingOpOrPunc::LessLess;
-    case PreprocessingOpOrPunc::GreaterGreaterEqual:
-        return PreprocessingOpOrPunc::GreaterGreater;
-    case PreprocessingOpOrPunc::AmpersandEqual:
-        return PreprocessingOpOrPunc::Ampersand;
-    case PreprocessingOpOrPunc::CaretEqual:
-        return PreprocessingOpOrPunc::Caret;
-    case PreprocessingOpOrPunc::BarEqual:
-        return PreprocessingOpOrPunc::Bar;
-    default:
-        return PreprocessingOpOrPunc::Count;
-    }
 }
 
 /* [expr.ass]: assignment-operator, one of = *= /= %= += -= >>= <<= &= ^= |= */

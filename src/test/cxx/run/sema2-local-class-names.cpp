@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -fno-rtti */
+/* cxx-run-flags: -std=c++20  -fno-rtti */
 /* [abi:mangling-scope]: the names of the members of classes of blocks
    (.symbols has them): the function's encoding, a number for each class of
    one name, the unnamed ones' own, and the linkage of the function */

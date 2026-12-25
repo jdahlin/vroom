@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [ext:gnu_vector_size]: the attribute after the parenthesis of a declarator;
    a pseudo-destructor of a vector; a class that converts to a vector as the
    operand of a unary and a conditional operator; scalars whose value is a

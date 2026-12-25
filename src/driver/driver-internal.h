@@ -97,6 +97,8 @@ struct Job {
         *pch_cwd; /* pch_cwd: the job's directory (NULL: the process's) */
     std::array<char, 8192>
         pch_header; /* #include lines of the PCH's header and its parents */
+    size_t
+        pch_defines_length; /* the PCH's part of command_line_defines, first */
     int pch_build, pch_emit, pch_no_validate, pch_ignore, pch_content,
         include_file_count; /* pch_emit: -emit-pch (pch_build: also a header language) */
     const char *
@@ -114,6 +116,7 @@ struct Job {
     const char *sysroot;               /* --sysroot= */
     int rust_edition;                  /* --edition=, or 0 */
     int rust_library;                  /* --crate-type=lib */
+    int rust_test;                     /* --test */
     driver::Buffer rust_externals;     /* CompileOptions::externals */
     driver::Buffer rust_configuration; /* --cfg, each with its NUL */
     const char *
@@ -271,6 +274,7 @@ VPRIV int pch_use(Job *job);
 VPRIV size_t defines_delta(const char *prefix, size_t prefix_length,
                            const char *unit, size_t unit_length, char *out,
                            size_t cap);
+VPRIV char *pch_own_defines(const Job *job, size_t *length);
 VPRIV void pch_implicit(Job *job);
 VPRIV bool optimization_option(driver::Job *job, const char *a);
 VPRIV cc::Optimizations optimization_resolve(const struct driver::Job *job);

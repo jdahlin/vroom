@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2: [expr.ref] what E1.E2 and E1->E2 may not be, and [expr.ass]/1 an
    assignment to a member of a const object, as clang diagnoses them */
 struct S { int x; };

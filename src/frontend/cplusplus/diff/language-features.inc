@@ -73,6 +73,8 @@ LANGUAGE_FEATURE(ParenthesizedAggregateInitialization, "parenthesized_aggregate_
                  "P0960R3: an aggregate (an array too) initialized from a "
                  "parenthesized expression-list")
 /* [dcl.struct.bind], [dcl.fct.spec] */
+LANGUAGE_FEATURE(InlineVariables, "inline_variables", Cplusplus17, Never,
+                 "P0386R2: inline variables, a constexpr static data member one")
 LANGUAGE_FEATURE(StructuredBindings, "structured_bindings", Cplusplus17, Never, "P0217R3: structured bindings")
 LANGUAGE_FEATURE(AggregatesWithBases, "aggregates_with_bases", Cplusplus17, Never,
                  "[diff.cpp14.dcl.dcl]/4: an aggregate may have base classes")

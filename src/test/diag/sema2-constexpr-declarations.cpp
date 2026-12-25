@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [dcl.constexpr]: declarations that disagree, and functions and variables
    whose error is reported once */
 struct Q { Q() = default; Q(const Q &) = default; Q(int); ~Q(); };

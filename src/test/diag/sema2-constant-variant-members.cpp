@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [class.union]/6: which expressions change the active member of a union */
 struct A { int n; };
 union As { A a, b; };

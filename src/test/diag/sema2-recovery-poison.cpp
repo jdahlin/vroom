@@ -1,7 +1,7 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* sema2 recovery (doc/PLAN-sema2-recovery.md): the operands of an operator
    are all analysed */
-#define REFUSED ({ typedef float M __attribute__((swift_error(2, 2))); 1; })
+#define REFUSED ({ typedef float M __attribute__((objc_gc(2, 2))); 1; })
 
 /* both operands, of each operator converted to poison */
 void operands(int a)
@@ -26,10 +26,10 @@ int result = probe<int>(0);
 /* SR4: what a refused declaration lost is not reported again */
 #define REFUSED_VALUE                                                          \
     ({                                                                         \
-        typedef __attribute__((swift_error(2, 2))) float M;                    \
+        typedef __attribute__((objc_gc(2, 2))) float M;                    \
         0;                                                                     \
     })
-typedef __attribute__((swift_error(2, 2))) float Matrix;
+typedef __attribute__((objc_gc(2, 2))) float Matrix;
 struct Holds {
     Matrix bad;
 };

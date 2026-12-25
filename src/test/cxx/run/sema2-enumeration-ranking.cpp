@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [conv.prom]/4, [over.ics.rank]/4.2: an enumeration of a fixed underlying
    type, bool or unsigned char, promotes to it, and the overload of that
    type wins; the conversions apply the same classification */

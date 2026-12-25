@@ -250,8 +250,7 @@ ExpressionRules::dependent_call(Location at, Expression callee,
    instantiation, or a type made from it, "a compound type constructed from
    any dependent type", makes a call's name dependent, [temp.dep]/2: its
    associated entities are the specialization's */
-static bool associates_current_instantiation(Type type,
-                                             OwnedArray<Type> &functions)
+static bool associates_instantiation(Type type, OwnedArray<Type> &functions)
 {
     Type t = type.without_reference();
     for (;;) {
@@ -263,10 +262,8 @@ static bool associates_current_instantiation(Type type,
             break;
     }
     if (auto member = t.as_member_pointer())
-        return associates_current_instantiation(member->class_type(),
-                                                functions) ||
-               associates_current_instantiation(member->member_type(),
-                                                functions);
+        return associates_instantiation(member->class_type(), functions) ||
+               associates_instantiation(member->member_type(), functions);
     if (auto function = t.as_function_type()) {
         /* (a function type may name another twice, to any depth: each is
            asked once) */
@@ -274,20 +271,20 @@ static bool associates_current_instantiation(Type type,
             if (known == t)
                 return false;
         functions.append(t);
-        bool associates = associates_current_instantiation(
-            function->return_type(), functions);
+        bool associates =
+            associates_instantiation(function->return_type(), functions);
         for (Type parameter : function->parameter_types())
-            associates = associates ||
-                         associates_current_instantiation(parameter, functions);
+            associates =
+                associates || associates_instantiation(parameter, functions);
         return associates;
     }
     return ExpressionRules::of_current_instantiation(t);
 }
 
-static bool associates_current_instantiation(Type type)
+bool ExpressionRules::associates_current_instantiation(Type type)
 {
     OwnedArray<Type> functions;
-    return associates_current_instantiation(type, functions);
+    return associates_instantiation(type, functions);
 }
 
 /* the templated function of `t`, a member of the current instantiation */
@@ -571,11 +568,13 @@ bool ExpressionRules::converts_at_instantiation(Type source, Type destination)
         auto other = to->pointee().as_class();
         return other && !(*other == *from) && !from->derives_from(*other);
     }
+    /* (and to the current instantiation, whose constructors may take what is
+       known only there: `iterator end() const { return 0; }`) */
     auto c = source.as_class();
-    if (!c || !c->is_pattern())
-        return false;
     auto target = destination.without_reference().as_class();
-    return !target || (!(*target == *c) && !c->derives_from(*target));
+    if (!(c && c->is_pattern()) && !(target && target->is_pattern()))
+        return false;
+    return !target || !c || (!(*target == *c) && !c->derives_from(*target));
 }
 
 Analysed<Expression> ExpressionRules::implicit_conversion_call(
@@ -698,15 +697,17 @@ Analysed<Expression> ExpressionRules::template_id_call(
     if (written_id.arguments)
         template_argument_items(written_id.arguments, &items);
     ScratchFrame<TemplateArgument> given(context.scratch);
-    ExplicitEnds ends{};
+    ExplicitEnds ends;
     /* (asked where one template alone is found: its arguments are errors) */
     uint32_t templates = 0;
     for (Declaration d : found)
         templates += static_cast<uint32_t>(d.as_template().has_value());
-    bool others = argument_dependent && !dependent && templates == 1 &&
-                  ArgumentDependentLookup(context, name, found, arguments)
-                      .next()
-                      .has_value();
+    /* (what a dependent argument's type has is known at instantiation) */
+    bool others =
+        argument_dependent && templates == 1 &&
+        (dependent || ArgumentDependentLookup(context, name, found, arguments)
+                          .next()
+                          .has_value());
     if (Checked checked = explicit_arguments(context.location(id), template_id,
                                              found, items, given, ends, others);
         !checked)
@@ -715,10 +716,17 @@ Analysed<Expression> ExpressionRules::template_id_call(
         dependent = dependent || context.is_dependent(argument);
     for (Declaration d : found)
         dependent = dependent || instantiation_decides(d.as_template());
-    /* /2.3: of no template found, the arguments are kept as they are
-       written, for the ones argument-dependent lookup finds */
+    /* /2.3: of no template found, or of one that does not take them, the
+       arguments are kept as they are written, for the ones
+       argument-dependent lookup finds */
+    bool refused = !first;
+    bool taken = false;
+    for (uint32_t end : ends) {
+        refused = refused || (end & invalid_arguments);
+        taken = taken || !(end & invalid_arguments);
+    }
     Optional<Type> unfound;
-    if (!first) {
+    if (!first || !taken || (!dependent && refused)) {
         auto written_name = DeclarationRules(context).written_member_name(
             Type::placeholder(), syntax::unqualified_name(template_id));
         if (!written_name)
@@ -734,7 +742,7 @@ Analysed<Expression> ExpressionRules::template_id_call(
         Type unresolved_id = Type::placeholder();
         /* (of the first template that takes them: `true` is no argument
            of one whose parameter is a type) */
-        if (first) {
+        if (first && taken) {
             /* [temp.arg.explicit]: kept as written, each candidate of the
                instantiation converting them by itself */
             Optional<Template> takes;
@@ -862,6 +870,16 @@ Analysed<Expression> ExpressionRules::member_call(const WrittenCall &call,
     return call_through(call.written, *target, call.arguments, call.items);
 }
 
+/* [temp.names]/8: a template-id of one names an object, called through */
+static bool names_variable_template(const LookupResult &found)
+{
+    auto first = found.first();
+    if (!first)
+        return false;
+    auto t = first->as_template();
+    return t && t->templated() == DeclarationKind::Variable;
+}
+
 /* [temp.arg.explicit]/2: "Template arguments can be specified when
    referring to a function template specialization that is not a
    specialization of a constructor template by qualifying the function
@@ -880,11 +898,8 @@ ExpressionRules::template_name_call(const WrittenCall &call)
         context.builtin_template(context.name(id), context.location(id)))
         return type_conversion(call.written.node, call.written.callee(),
                                call.written.arguments());
-    /* [temp.names]/8: a variable template's, an object called through */
-    if (auto first = looked_up->first())
-        if (auto t = first->as_template();
-            t && t->templated() == DeclarationKind::Variable)
-            return call_through(call);
+    if (names_variable_template(*looked_up))
+        return call_through(call);
     return template_id_call(call.written, call.name, *looked_up,
                             !call.parenthesized, context.scope(),
                             call.arguments, call.items);
@@ -1207,6 +1222,8 @@ Analysed<Expression> ExpressionRules::qualified_call(const WrittenCall &call)
                 return found.failure();
             if (found->empty() && !of_class)
                 return not_found_in(context, id, region, "member");
+            if (names_variable_template(*found))
+                return call_through(call);
             /* ([class.static]/1: a class's static member function templates,
                too, called without an object; the others through (*this)) */
             if (!found->empty() && (!of_class || names_functions(*found)))
@@ -1341,10 +1358,6 @@ Failed ExpressionRules::also_items(Failed failed, SyntaxElement list)
     return also_each(failed, items);
 }
 
-/* [temp.arg.explicit]/3: a template-id's arguments `specified` read for
-   each template of `found` in order, into `given`, each one's end in
-   `ends` (`items`, the arguments as written, and `given` the caller's
-   frames, opened in that order: the scratch frames are a stack) */
 /* [temp.res]/8: explicit arguments that `t` alone does not take
    and that depend on a template parameter: the instantiation's deduction
    fails with them, as written in `kept` */
@@ -1375,6 +1388,10 @@ bool ExpressionRules::misfits_at_instantiation(
     return false;
 }
 
+/* [temp.arg.explicit]/3: a template-id's arguments `specified` read for
+   each template of `found` in order, into `given`, each one's end in
+   `ends` (`items`, the arguments as written, and `given` the caller's
+   frames, opened in that order: the scratch frames are a stack) */
 Checked ExpressionRules::explicit_arguments(
     Location place, Optional<SyntaxElement> specified,
     const LookupResult &found, const ScratchFrame<SyntaxElement> &items,
@@ -1382,7 +1399,6 @@ Checked ExpressionRules::explicit_arguments(
 {
     if (!specified)
         return done;
-    uint32_t templates_given = 0;
     uint32_t overloads = 0;
     for (Declaration d : found)
         overloads += static_cast<uint32_t>(static_cast<bool>(d.as_template()));
@@ -1390,10 +1406,6 @@ Checked ExpressionRules::explicit_arguments(
         auto t = d.as_template();
         if (!t)
             continue;
-        if (templates_given == ends.size())
-            return context.not_yet(place, "temp.arg.explicit",
-                                   "explicit arguments of this many "
-                                   "templates");
         /* [temp.deduct]/2: arguments of too many or of another kind than
            the template's fail its deduction alone (of the only template
            they are errors) */
@@ -1402,7 +1414,7 @@ Checked ExpressionRules::explicit_arguments(
             misfits_at_instantiation(*t, items, *specified, made)) {
             for (const TemplateArgument &argument : made)
                 given.append(argument);
-            ends[templates_given++] = given.size();
+            ends.append(given.size());
             continue;
         }
         {
@@ -1420,7 +1432,7 @@ Checked ExpressionRules::explicit_arguments(
                 if (!checked && checked.failure().why == Failure::Unsupported)
                     return checked.failure();
                 if (!checked) {
-                    ends[templates_given++] = invalid_arguments | given.size();
+                    ends.append(invalid_arguments | given.size());
                     continue;
                 }
             }
@@ -1429,7 +1441,7 @@ Checked ExpressionRules::explicit_arguments(
         }
         for (const TemplateArgument &argument : made)
             given.append(argument);
-        ends[templates_given++] = given.size();
+        ends.append(given.size());
     }
     return done;
 }
@@ -1524,9 +1536,10 @@ Checked ExpressionRules::consider_found(
             candidate = candidates.of_written(*t, all, resolution.where());
         } else {
             uint32_t i = next++;
-            if (specified->ends[i] & invalid_arguments)
+            if ((*specified->ends)[i] & invalid_arguments)
                 continue;
-            candidate = candidates.of(*t, explicit_of(all, specified->ends, i));
+            candidate =
+                candidates.of(*t, explicit_of(all, *specified->ends, i));
         }
         if (!candidate)
             return candidate.failure();
@@ -1731,7 +1744,7 @@ Analysed<Expression> ExpressionRules::member_function_call(
         if (SyntaxElement list = syntax::unqualified_name(*specified).arguments)
             template_argument_items(list, &items);
     ScratchFrame<TemplateArgument> given(context.scratch);
-    ExplicitEnds ends{};
+    ExplicitEnds ends;
     if (Checked checked =
             explicit_arguments(place, specified, found, items, given, ends);
         !checked)
@@ -1854,7 +1867,8 @@ Analysed<Expression> ExpressionRules::member_function_call(
         return checked.failure();
     /* [class.copy.assign]/9: a trivial one named copies the bytes */
     if (best->is_defaulted() && best->is_trivial() && !best->is_virtual() &&
-        SpecialMemberRules::is_copy_member(*best)) {
+        SpecialMemberRules::is_copy_member(*best) &&
+        !InitializationRules(context).call_measured(*best)) {
         auto made = trivial_assignment(place, object, arguments[0],
                                        (*best->parameters().begin()).type);
         if (made && made->kind() == ExpressionKind::Assignment)
@@ -2207,9 +2221,11 @@ static Analysed<Expression> used_default(Context &context, Location at,
                                          Parameter parameter,
                                          Analysed<Expression> made)
 {
-    if (made && !context.within.unevaluated)
+    if (made && !context.within.unevaluated) {
+        context.default_argument_used(*made);
         if (auto c = parameter.type.as_class())
             context.mark_constructed(*c, at);
+    }
     return made;
 }
 

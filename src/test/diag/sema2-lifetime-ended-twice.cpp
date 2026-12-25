@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [basic.life]/9: an object whose lifetime ended before its scope does */
 typedef int I;
 struct A { int n = 0; constexpr A() {} constexpr ~A() {} };

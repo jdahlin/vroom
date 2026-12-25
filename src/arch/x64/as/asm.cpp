@@ -5,6 +5,7 @@
  * assembler relaxes (as/variable-items.cpp: as_variable_item_branch_add).
  */
 #include <array>
+#include <string_view>
 #include "x64as.h"
 #include "common/bytes.h"
 #include "common/span.h"
@@ -1655,8 +1656,37 @@ static int x64_float_compare_alias(as::Context *a, const char *mn, as::XOp *o,
     return as::X64Next;
 }
 
+/* MC's aliases pclmul{l,h}q{l,h}qdq and vpclmul...: (v)pclmulqdq with the
+   quadwords in the immediate, the first operand's in bit 0 and the second's in
+   bit 4 (SDM order: %xmm2 is pclmulqdq %xmm1, %xmm2's first); X64Next for
+   another mnemonic */
+static int x64_carryless_alias(as::Context *a, const char *mn, as::XOp *o,
+                               int nops)
+{
+    std::string_view name = mn;
+    bool vex = name.starts_with('v');
+    if (vex)
+        name.remove_prefix(1);
+    if (name.size() != 12 || !name.starts_with("pclmul") ||
+        !name.ends_with("qdq") || name[7] != 'q' ||
+        (name[6] != 'l' && name[6] != 'h') ||
+        (name[8] != 'l' && name[8] != 'h') || nops != 2 + int{vex} ||
+        o[0].kind == as::XkImm)
+        return as::X64Next;
+    std::array<as::XOp, 4> operands = {};
+    operands[0].kind = as::XkImm;
+    operands[0].v.c = int{name[6] == 'h'} | int{name[8] == 'h'} << 4;
+    for (int i = 0; i < nops; i++)
+        operands[static_cast<size_t>(i + 1)] = o[i];
+    std::array<char, 11> whole = {"vpclmulqdq"};
+    return x64_insn(a, whole.data() + int{!vex}, operands.data(), nops + 1);
+}
+
 int x64_insn(as::Context *a, char *mn, as::XOp *o, int nops)
 {
+    const int carryless = x64_carryless_alias(a, mn, o, nops);
+    if (carryless != as::X64Next)
+        return carryless;
     const int compared = x64_float_compare_alias(a, mn, o, nops);
     if (compared != as::X64Next)
         return compared;

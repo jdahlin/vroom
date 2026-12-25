@@ -1,10 +1,11 @@
-cxx_explicit_spec_redefinition.cpp:7:1: error: an explicit specialization shall not be defined twice ([basic.def.odr])
+cxx_explicit_spec_redefinition.cpp:7:17: error: redefinition of 'f' [basic.def.odr]
     7 | template <> int f<int>() { return 1; }
-      | ^
-cxx_explicit_spec_redefinition.cpp:9:1: error: an explicit instantiation shall not use the inline, constexpr, or consteval specifiers ([temp.explicit])
+      |                 ^
+cxx_explicit_spec_redefinition.cpp:9:10: error: an explicit instantiation with a storage class, inline or consteval specifier [temp.explicit]
     9 | template inline void g<int>();
-      | ^
-cxx_explicit_spec_redefinition.cpp:12:13: error: an explicit specialization shall not be defined twice ([basic.def.odr])
+      |          ^
+cxx_explicit_spec_redefinition.cpp:12:20: error: redefinition of 'A' [basic.def.odr]
    12 | template <> struct A<int> {};
-      |             ^
+      |                    ^
 3 errors generated.
+vcc: note: vcc's C++ analysis has the rules of C++20 and later only; an older -std= is analysed by C++20's

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [ext:clang_float16] __fp16: a type of _Float16's format whose arithmetic
    is float's, and which is passed to an ellipsis as a double. */
 #include <stdarg.h>

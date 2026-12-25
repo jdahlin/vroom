@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -Wno-unused-value */
+/* diag-vxx-flags: -std=c++20 -Wno-unused-value */
 /* [impl.clang]: conditional and unary operators of classes that convert to
    vector types, and the common type of two vectors.  The lines are clang's. */
 typedef char v16c __attribute__((vector_size(16)));

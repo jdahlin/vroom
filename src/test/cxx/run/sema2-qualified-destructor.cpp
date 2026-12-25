@@ -1,6 +1,5 @@
-/* [class.dtor]/14, [namespace.udecl] with -fsema2: X::~X() in a member
+/* [class.dtor]/14, [namespace.udecl]: X::~X() in a member
    function, and attributes before a using-declaration */
-/* cxx-run-flags: -fsema2 */
 extern "C" int printf(const char *, ...);
 
 struct Base {

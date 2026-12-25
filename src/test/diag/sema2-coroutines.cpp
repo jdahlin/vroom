@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fexceptions -fsyntax-only */
+/* diag-vxx-flags: -std=c++20  -fexceptions -fsyntax-only */
 /* sema2: what [dcl.fct.def.coroutine], [expr.await], [expr.yield] and
    [stmt.return.coroutine] accept (namespaces ok_*) and refuse (bad_*) */
 namespace std {

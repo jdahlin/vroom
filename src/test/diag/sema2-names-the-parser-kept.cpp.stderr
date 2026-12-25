@@ -1,4 +1,3 @@
-vcc: note: -fsema2: analysed what parsed, after syntax errors
 sema2-names-the-parser-kept.cpp:41:6: error: '::' after a namespace-name in a nested-name-specifier, not ':' ([expr.prim.id.qual])
    41 | foo<A:C> colon;
       |      ^

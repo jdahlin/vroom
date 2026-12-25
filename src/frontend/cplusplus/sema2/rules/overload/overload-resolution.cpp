@@ -536,6 +536,9 @@ void OverloadResolution::disabled_note(const Candidate &c)
 void OverloadResolution::candidate_note(Function f)
 {
     if (BetterFunction::template_of(f)) {
+        /* (an inherited constructor is its base's) */
+        if (f.is_constructor())
+            f = f.original_constructor();
         context.note(f.where(), "candidate {} [with {}]", candidate_kind(),
                      TemplateBindings{*f.specialization()});
         return;
@@ -921,11 +924,11 @@ void OverloadResolution::name_closures_early(TemplateArgument argument)
     }
 }
 
-Analysed<bool> OverloadResolution::built_in_is_better(
-    Function best, const ScratchFrame<ConversionSequence> &sequences)
+Analysed<OverloadResolution::BuiltIn>
+OverloadResolution::built_in_against(const Attempt &attempt, uint32_t row)
 {
     if ((*built_in_types)[0].is_void())
-        return false;
+        return BuiltIn::Worse;
     bool best_better = false;
     bool other_better = false;
     for (uint32_t i = 0; i < arguments.size(); i++) {
@@ -933,25 +936,25 @@ Analysed<bool> OverloadResolution::built_in_is_better(
         if (!converted)
             return converted.failure();
         if (converted->form == ConversionSequence::Form::Bad)
-            return false;
-        int c = ranking.compare(sequences[i], *converted);
+            return BuiltIn::Worse;
+        int c =
+            ranking.compare(attempt.sequences[row * width() + i], *converted);
         best_better = best_better || c < 0;
         other_better = other_better || c > 0;
     }
     if (best_better && other_better)
-        return context.ill_formed(
-            at, "over.match.oper",
-            "use of overloaded operator '{}' is ambiguous (with operand types "
-            "'{}' and '{}')",
-            preprocessing_op_or_punc_spelling(name.operator_token()),
-            arguments[0].type(), arguments[1].type());
-    if (best_better || other_better)
-        return other_better;
+        return BuiltIn::Ambiguous;
+    if (best_better)
+        return BuiltIn::Worse;
+    if (other_better)
+        return BuiltIn::Better;
     /* [over.match.oper]/3.3.4: a built-in candidate is not one that "has the
        same parameter-type-list as any non-member candidate that is not a
        function template specialization"; [over.match.best]/2.4: of
        another, the function that is no specialization is better */
-    return static_cast<bool>(BetterFunction::template_of(best));
+    if (BetterFunction::template_of(candidate_at(attempt, row).function))
+        return BuiltIn::Better;
+    return BuiltIn::Worse;
 }
 
 bool OverloadResolution::takes_listed(Type parameter) const
@@ -974,7 +977,8 @@ OverloadResolution::to_parameter(Expression argument, Type parameter,
                                  bool first)
 {
     Restore<bool> considered(ranking.user_defined,
-                             !(first && takes_listed(parameter)));
+                             converts_by_user &&
+                                 !(first && takes_listed(parameter)));
     return ranking.implicit(argument, parameter);
 }
 
@@ -1163,19 +1167,26 @@ Analysed<Optional<Function>> OverloadResolution::choose(Attempt &attempt)
     if (!best)
         return this->none_viable(none_viable, attempt);
     bool unique = choice->unique;
-    /* (chosen only when it is better than the built-in one) */
-    if (unique && built_in_types) {
-        uint32_t width = this->width();
-        ScratchFrame<ConversionSequence> row(context.scratch);
-        for (uint32_t i = 0; i < width; i++)
-            row.append(attempt.sequences[*best * width + i]);
-        auto other =
-            built_in_is_better(candidate_at(attempt, *best).function, row);
-        if (!other)
-            return other.failure();
-        if (*other)
-            return Optional<Function>();
+    /* (the built-in one is chosen when it is better than the best, or than
+       each of those none of which is) */
+    bool built_in = built_in_types.has_value();
+    for (uint32_t row = 0; built_in && row < viable_count; row++) {
+        if (!order.candidate(row) || (unique && row != *best))
+            continue;
+        auto against = built_in_against(attempt, row);
+        if (!against)
+            return against.failure();
+        built_in = *against == BuiltIn::Better;
+        if (unique && *against == BuiltIn::Ambiguous)
+            return context.ill_formed(
+                at, "over.match.oper",
+                "use of overloaded operator '{}' is ambiguous (with operand "
+                "types '{}' and '{}')",
+                preprocessing_op_or_punc_spelling(name.operator_token()),
+                arguments[0].type(), arguments[1].type());
     }
+    if (built_in)
+        return Optional<Function>();
     if (unique && operator_form)
         warn_ambiguous_reversed(*best, attempt);
     if (unique && candidate_at(attempt, *best).function.is_deleted())

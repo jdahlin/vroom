@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [impl.clang]: what memcmp, memchr, strlen and memcpy read and copy in
    constant expressions, the notes on what they do not, and the values a failed
    static_assert shows: no address but a null one */

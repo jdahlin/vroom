@@ -6,6 +6,8 @@
 
 #include <stdio.h>
 
+#include <algorithm>
+
 #include "intrinsics.h"
 
 namespace rust
@@ -325,15 +327,180 @@ Symbol CrateLowering::closure_symbol(Type *closure)
     return closure->symbol;
 }
 
+/* the crate's tests, by their names, which these are: a::b::f */
+void CrateLowering::find_tests(OwnedArray<Function *> &out)
+{
+    for (Function *f : program.unit.functions)
+        if (f->test)
+            out.append(f);
+    OwnedArray<char> x, y;
+    std::sort(out.data(), out.data() + out.size(),
+              [&](const Function *a, const Function *b) {
+                  x.resize(0);
+                  y.resize(0);
+                  name_test(*a, x);
+                  name_test(*b, y);
+                  return std::string_view(x.data(), x.size()) <
+                         std::string_view(y.data(), y.size());
+              });
+}
+
+void CrateLowering::name_test(const Function &f, OwnedArray<char> &out) const
+{
+    OwnedArray<Name> path;
+    path.append(f.name);
+    for (const Module *m = f.module; m->parent; m = m->parent)
+        path.append(m->name);
+    for (size_t i = path.size(); i-- > 0;) {
+        program.types.write(out, path[i]);
+        if (i)
+            for (const char c : {':', ':'})
+                out.append(c);
+    }
+}
+
+/* the arguments of __add_test */
+struct TestCall {
+    TestCall(FunctionBuilder &builder, ObjectUnit &of) : b(builder), object(of)
+    {
+    }
+    void address(Symbol symbol)
+    {
+        signature.parameter(Scalar::Ptr, false);
+        given.append(b.symbol_address(symbol));
+    }
+    void text(List<uint8_t> t)
+    {
+        address(object.string(t));
+        signature.parameter(Scalar::U64, false);
+        given.append(b.integer(vir::Type::I64, static_cast<int64_t>(t.count)));
+    }
+    void flag(bool holds)
+    {
+        signature.parameter(Scalar::Bool, false);
+        given.append(
+            b.to_piece(b.integer(vir::Type::I32, holds), Scalar::Bool));
+    }
+
+    FunctionBuilder &b;
+    ObjectUnit &object;
+    Signature signature;
+    OwnedArray<Value> given;
+};
+
+void CrateLowering::list_test(FunctionBuilder &b, Function &f)
+{
+    Unit &unit = program.unit;
+    if (!f.generics.empty() || !f.parameters.empty()) {
+        const char *what = "non-lifetime generic parameters";
+        if (f.generics.empty())
+            what = "arguments";
+        unit.error(f.at, nullptr, "functions used as tests can not have any %s",
+                   what);
+        return;
+    }
+    if (f.is_unsafe) {
+        unit.error(f.at, nullptr, "unsafe functions cannot be used for tests");
+        return;
+    }
+    Type *definition = program.types.definition(&f, {});
+    Type *returned = program.lowered_signature(definition).result;
+    if (f.test->panics && !returned->is_unit()) {
+        unit.error(f.at, nullptr,
+                   "functions using `#[should_panic]` must return `()`");
+        return;
+    }
+    Function *call = program.prelude_function("__call_plain_test");
+    List<Type *> arguments;
+    if (!returned->is_unit()) {
+        const Definitions *d = nullptr;
+        if (unit.standard)
+            d = unit.definitions(unit.standard, unit.intern("__call_test"));
+        if (!d) {
+            unit.unsupported(f.at, "a test that returns a value");
+            return;
+        }
+        call = d->function;
+        arguments = {.items = &returned, .count = 1};
+        Unmet missing;
+        if (program.fails(call->generics, 0,
+                          {.inner = call->generics,
+                           .arguments = arguments,
+                           .module = call->module},
+                          missing)) {
+            Spelled spelled(program.types, returned);
+            unit.error(f.at, "E0277", "a test has invalid return type `%s`",
+                       spelled.c_str());
+            return;
+        }
+    }
+    OwnedArray<char> name;
+    name_test(f, name);
+    OwnedArray<uint8_t> bytes;
+    for (const char c : name)
+        bytes.append(static_cast<uint8_t>(c));
+    TestCall adds(b, object);
+    adds.text(unit.pool.list(bytes));
+    const Place at = unit.place_of(f.at);
+    std::array<char, 1024> place{};
+    snprintf(place.data(), place.size(), "%s:%u:%u", at.source->path, at.line,
+             at.column);
+    bytes.resize(0);
+    for (size_t i = 0; place[i]; i++)
+        bytes.append(static_cast<uint8_t>(place[i]));
+    adds.text(unit.pool.list(bytes));
+    for (Type *t : {program.types.definition(call, arguments), definition}) {
+        adds.address(function_symbol(t));
+    }
+    adds.flag(f.test->panics);
+    adds.text(f.test->expected);
+    adds.flag(f.test->is_ignored);
+    adds.text(f.test->reason);
+    b.call(b.symbol_address(function_symbol(program.types.definition(
+               program.prelude_function("__add_test"), {}))),
+           adds.signature, adds.given.data(), adds.given.size(), Scalar::I32,
+           false);
+}
+
+/* C's main tells testing.cpp's functions of each test */
+void CrateLowering::list_tests(FunctionBuilder &b,
+                               const OwnedArray<Function *> &tests, Value count,
+                               Value texts)
+{
+    const std::array<Value, 3> given{
+        b.integer(vir::Type::I64, static_cast<int64_t>(tests.size())),
+        b.convert(b.from_piece(count, Scalar::I32), Scalar::I32, Scalar::I64),
+        texts};
+    Signature begins;
+    for (const Scalar s : {Scalar::U64, Scalar::U64, Scalar::Ptr})
+        begins.parameter(s, false);
+    b.call(b.symbol_address(function_symbol(program.types.definition(
+               program.prelude_function("__tests_begin"), {}))),
+           begins, given.data(), given.size(), Scalar::I32, false);
+    for (Function *f : tests)
+        list_test(b, *f);
+}
+
 /* C's main, which calls the crate's: int main(void) */
 void CrateLowering::lower_main()
 {
     Unit &unit = program.unit;
-    if (unit.is_library)
+    if (unit.is_library && !unit.is_test)
         return;
     Function *main = nullptr;
-    if (const Definitions *d = unit.definitions(unit.root, unit.intern("main")))
+    OwnedArray<Function *> tests;
+    if (unit.is_test) {
+        if (object.is_windows()) {
+            unit.error({.at = unit.sources[unit.main_source].base}, nullptr,
+                       "--test is not supported for this target");
+            return;
+        }
+        find_tests(tests);
+        main = program.prelude_function("__run_tests");
+    } else if (const Definitions *d =
+                   unit.definitions(unit.root, unit.intern("main"))) {
         main = d->function;
+    }
     if (!main) {
         /* (at the end of its root file) */
         const SourceText &file = unit.sources[unit.main_source];
@@ -342,7 +509,7 @@ void CrateLowering::lower_main()
                        "`main` function not found in crate");
         return;
     }
-    if (unit.no_main || main->link_name)
+    if (!unit.is_test && (unit.no_main || main->link_name))
         return;
     if (main->features)
         unit.error(main->at, nullptr,
@@ -388,7 +555,7 @@ void CrateLowering::lower_main()
     Symbol symbol = object.define_function(name, true);
     vir::Function built{};
     Signature signature, of_called;
-    if (start)
+    if (start || unit.is_test)
         for (Scalar s : {Scalar::I32, Scalar::Ptr})
             signature.parameter(s, false);
     signature.result(Scalar::I32);
@@ -396,10 +563,14 @@ void CrateLowering::lower_main()
                       object.is_windows());
     if (object.is_windows())
         of_called.microsoft();
-    Value code;
+    Value code, count, texts;
+    if (start || unit.is_test) {
+        count = b.parameter(0, Scalar::I32);
+        texts = b.parameter(1, Scalar::Ptr);
+    }
+    if (unit.is_test)
+        list_tests(b, tests, count, texts);
     if (start) {
-        const Value count = b.parameter(0, Scalar::I32);
-        const Value texts = b.parameter(1, Scalar::Ptr);
         for (Scalar s : {Scalar::Ptr, Scalar::I64, Scalar::Ptr})
             of_called.parameter(s, false);
         of_called.result(Scalar::I64);

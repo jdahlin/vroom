@@ -17,10 +17,10 @@ sema2-review.cpp:19:19: error: function declared '[[noreturn]]' after its first 
 sema2-review.cpp:21:18: error: assigning to 'E' from incompatible type 'int' [expr.ass]
    21 | void g(E &v) { v |= e; }
       |                  ^
-sema2-review.cpp:22:28: error: vcc does not analyse the attribute 'swift_error' yet [dcl.attr.grammar]
-   22 | typedef int __attribute__((swift_error(2, 2))) v4;
+sema2-review.cpp:22:28: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+   22 | typedef int __attribute__((objc_gc(2, 2))) v4;
       |                            ^
-sema2-review.cpp:23:18: error: use of undeclared identifier 'swift_error' [basic.lookup.unqual]
-   23 | int h() { return swift_error; }
+sema2-review.cpp:23:18: error: use of undeclared identifier 'objc_gc' [basic.lookup.unqual]
+   23 | int h() { return objc_gc; }
       |                  ^
 7 errors generated.

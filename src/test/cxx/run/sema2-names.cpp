@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [expr.prim.id.unqual] names read: a local variable from its
    slot, a global from its symbol, a constexpr variable as its value, an
    inner block's variable hiding an outer one; a function's parameters are

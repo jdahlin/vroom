@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [ext:ext_vector_type]: a lane of the condition chooses by its sign bit, whatever its signedness; of a
    GNU vector by being not zero */
 #define TYPES(name, lane, count)                                                                   \

@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -ferror-limit=0 */
+/* diag-vxx-flags: -std=c++20 -ferror-limit=0 */
 /* [dcl.meaning]/3.4: a qualified declarator-id of a variable (template) names
    a member declared before */
 template <class> struct A {};

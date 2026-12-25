@@ -547,6 +547,16 @@ Evaluator::condition(Expression condition, Optional<Scope> scope,
     return result;
 }
 
+EvaluationResult
+Evaluator::diagnosed(Expression condition, Optional<Scope> scope,
+                     ParameterList parameters,
+                     CheckedSpan<const Optional<Expression>> arguments,
+                     Optional<Expression> object)
+{
+    Restore<bool> dynamic(dynamic_initializer, true);
+    return this->condition(condition, scope, parameters, arguments, object);
+}
+
 /* [expr.const]/2: "A variable or temporary object o is
    constant-initialized if ... the full-expression of its initialization is
    a constant expression when interpreted as a constant-expression, except

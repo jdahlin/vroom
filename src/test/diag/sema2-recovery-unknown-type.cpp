@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -ferror-limit=0 */
+/* diag-vxx-flags: -std=c++20 -ferror-limit=0 */
 /* [impl.clang]: what is declared with a type that no lookup finds is analysed
    as of int, for its other errors; a variable's or parameter's name has no
    more of them. */

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [namespace.udecl]/20: `typename Box<B>::unit`, of the class template
    itself, is the type its member `using typename B::unit` names: a member
    defined outside the class is the one declared with `unit` */

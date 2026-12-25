@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -target aarch64-linux-gnu */
+/* diag-vxx-flags: -std=c++20 -target aarch64-linux-gnu */
 /* what a class template's name, a template's parameter and a class named in
    one stand for where they are written */
 template <typename T> struct A { };

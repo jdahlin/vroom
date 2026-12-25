@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 -fms-compatibility */
+/* diag-vxx-flags: -std=c++20 -fms-compatibility */
 /* [temp.dep]/3, [impl.clang]: with -fms-compatibility an undeclared name in
    a class template with dependent bases is looked up in them, with a warning */
 void taken(int, int);

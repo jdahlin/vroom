@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -fexceptions */
+/* cxx-run-flags: -std=c++20  -fexceptions */
 /* cxx-run-requires: os!=windows */
 /* [basic.fundamental]/12 long double, x87's 80 bits, binary128 or double by
    target: constants, static objects, operators, conversions, the calling

@@ -154,6 +154,25 @@ static const pp::Ptok *cxx_touching(pp::Context *p, const pp::Ptok *t)
     return &p->cxx_ahead;
 }
 
+/* [cpp.concat]/3: whether the token ahead is the ud-suffix written at the end
+   of the literal t with an operand of ## after it: ""_a ## b is one literal */
+static bool cxx_suffix_pasted_on(const pp::Context *p, const pp::Ptok *t)
+{
+    const pp::Ptok &n = p->cxx_ahead;
+    const char *suffix = t->s + t->len;
+    uint32_t length = 0;
+
+    while (
+        pp::character_is_identifier(static_cast<unsigned char>(suffix[length])))
+        length++;
+    /* (a pasted spelling is padded, that of a macro's replacement goes on) */
+    return n.kind == lex::LexTokenIdentifier && n.loc == t->loc &&
+           !n.s[n.len] &&
+           !(n.flags &
+             (lex::LexTokenFlagSpaceBefore | lex::LexTokenFlagLineStart)) &&
+           n.len >= length && !memcmp(n.s, suffix, length);
+}
+
 /* "::" with the padding every spelling has */
 static constexpr std::array<char, 32> colon_colon{"::"};
 
@@ -391,7 +410,10 @@ void cxx_token_next(pp::Context *p, pp::CxxToken *t)
     int cxx = p->options->cxx;
     t->reserved_suffix = touched && cxx >= 11 && cxx < 98 &&
                          !pp::cxx_replayed(p) && (*end < '0' || *end > '9');
-    if (!(n = pp::cxx_touching(p, k)) || n->kind != lex::LexTokenIdentifier)
+    n = pp::cxx_touching(p, k);
+    if (!n && touched && pp::cxx_suffix_pasted_on(p, k))
+        n = &p->cxx_ahead;
+    if (!n || n->kind != lex::LexTokenIdentifier)
         return;
     t->reserved_suffix = false;
     if (!pp::literal_suffix(cxx, k->kind, n->s, n->len)) {

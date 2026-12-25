@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [class.bit]/1: a width that is no constant expression but folds to one is
    taken with a warning ([impl.clang]) */
 struct A { int n; }; constexpr A a{16};

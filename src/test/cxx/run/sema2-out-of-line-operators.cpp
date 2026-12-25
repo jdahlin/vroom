@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 // [temp.mem.func], [over.oper]: operator functions of class templates defined
 // outside them, the allocation and deallocation functions among them
 namespace operators {

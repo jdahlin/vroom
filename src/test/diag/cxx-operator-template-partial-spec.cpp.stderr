@@ -1,4 +1,5 @@
-cxx-operator-template-partial-spec.cpp:5:27: error: a template-id shall not be the name of a primary function template's declaration ([temp.decls])
+cxx-operator-template-partial-spec.cpp:5:27: error: function template partial specialization is not allowed [temp.class.spec]
     5 | template<typename T> void operator+<T*>(S, T*) {}
       |                           ^
 1 error generated.
+vcc: note: vcc's C++ analysis has the rules of C++20 and later only; an older -std= is analysed by C++20's

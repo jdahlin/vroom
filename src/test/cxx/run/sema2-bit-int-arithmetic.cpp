@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [ext:clang_bit_int]: the operators of _BitInt of widths no machine
    integer has, narrow and wide, computed at run time on values read from a
    volatile and compared with the same operators' constant evaluation */

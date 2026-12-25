@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [expr.cast]/4, [impl.clang]: which C-style casts of a pointer to data member to another class's adjust its offset (a const_cast and a static_cast), and which keep it (a reinterpret_cast) */
 struct A {
     int first[4];

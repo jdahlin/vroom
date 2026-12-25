@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [temp.expl.spec]/5, /16: the template-heads of a member defined outside a
    class template's specialization */
 template <class T> struct A {

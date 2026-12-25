@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [ext:clang_builtin_functions] calls of the os_log() format builtins that are
    errors, and one that is not */
 struct N { ~N(); };

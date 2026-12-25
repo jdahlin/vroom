@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.dep.expr]/3, [dcl.spec.auto]/12: in a member of the current
    instantiation a subscript of *this waits for an operator[] of a deduced
    return type, a template's too; [temp.dep]/1: member templates of one

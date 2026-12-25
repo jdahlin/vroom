@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [ext:gnu_compound_literals]: an array's outside any function is an object of
    static storage duration, of constant elements.  The lines are clang's. */
 typedef int *unbound[];

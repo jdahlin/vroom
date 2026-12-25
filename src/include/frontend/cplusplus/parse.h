@@ -581,6 +581,7 @@ class DeclaredNames
             base.template_parameters_in_effect);
         complete_contexts = base.complete_contexts;
         record_lookups = base.record_lookups;
+        dependent_bases_last = base.dependent_bases_last;
         lookups.clone_from(base.lookups);
         journal.clone_from(base.journal);
         missed.clone_from(base.missed);
@@ -704,6 +705,17 @@ class DeclaredNames
     /* [basic.scope.pdecl]/7: "the smallest namespace or block scope that
        contains the declaration" */
     ScopeIndex nearest_namespace_or_block() const;
+    /* [temp.param]: which parameter name is of the template-heads around
+       region: the head, counted from the outermost, and its position there */
+    struct ParameterPosition {
+        uint32_t head = 0, index = 0;
+    };
+    Optional<ParameterPosition> template_parameter(ScopeIndex region,
+                                                   uint32_t name) const;
+    ScopeIndex enclosing_region(ScopeIndex region) const
+    {
+        return scopes[region].enclosing;
+    }
     /* [temp.pre]/1: the current region is inside a template-declaration's
        (a template-parameter scope encloses it) */
     bool within_template() const;
@@ -717,7 +729,8 @@ class DeclaredNames
     }
     /* [class.derived]/2, [class.member.lookup]: the members of a base class
        are found by lookup in the derived class's region, after its own */
-    void add_base(ScopeIndex derived, ScopeIndex base, bool concrete = false);
+    void add_base(ScopeIndex derived, ScopeIndex base, bool concrete = false,
+                  bool dependent = false);
     /* a class template that derives from a dependent base the parser does
        not know (its parameter, template <class B> struct M : B): a
        specialization's members may be its arguments' */
@@ -732,6 +745,13 @@ class DeclaredNames
     void set_unknown_base(ScopeIndex region)
     {
         scopes[region].unknown_base = true;
+    }
+    /* region is that of a specialization of the class template whose region
+       is primary */
+    void add_specialization(ScopeIndex primary, ScopeIndex region)
+    {
+        scopes[primary].specializations.append(region);
+        epoch++;
     }
     /* whether region has a base that is, or derives from, a class template's
        dependent base: the specialization's own arguments may name where its
@@ -826,6 +846,9 @@ class DeclaredNames
     /* every lookup, for the parser's self-test only: the array grows by
        16 bytes per lookup, 8 MB for a TU with the standard headers */
     bool record_lookups = false;
+    /* [impl.clang] -fms-compatibility: unqualified lookup examines the
+       dependent base classes when nothing else has the name */
+    bool dependent_bases_last = false;
     OwnedArray<RecordedLookup> lookups;
 
     /* what a tentative parse puts back: the declarations made since a mark */
@@ -881,10 +904,14 @@ class DeclaredNames
         struct Searched {
             ScopeIndex region;
             bool concrete = false;
+            /* a dependent base class: not examined by unqualified lookup */
+            bool dependent = false;
         };
         /* inline and unnamed namespaces of this one, and the namespaces
            using-directives nominated in it: searched with it */
         OwnedArray<Searched> searched_with;
+        /* a class template's: the regions of its specializations */
+        OwnedArray<ScopeIndex> specializations;
         /* a class's region with all its members ([class.mem]/6), 0 when
            there is none yet */
         ScopeIndex complete = 0;
@@ -948,6 +975,17 @@ class DeclaredNames
     Optional<const Declaration &>
     find_uncached(ScopeIndex in, uint32_t name, unsigned depth,
                   Optional<bool &> concrete) const;
+    /* [temp.class.spec.match]/1: the members of a specialization of a
+       template only declared are one of its specializations'; the parser does
+       not match the arguments.  A name is a member of such a base when all of
+       them declare it, as the same; one found nowhere else is what those that
+       have it agree it is. */
+    Optional<const Declaration &> agreed_member(ScopeIndex of, uint32_t name,
+                                                bool every,
+                                                unsigned depth) const;
+    Optional<const Declaration &>
+    find_in_specializations(ScopeIndex in, uint32_t name,
+                            unsigned depth = 0) const;
     /* find's memo of one lookup: per region, the depth at which a search
        of it found nothing (stamped with missed_lookup).  Using-directives
        can form cycles and diamonds, which the depth bound alone searches
@@ -956,11 +994,15 @@ class DeclaredNames
     struct MissedRegion {
         uint32_t lookup = 0;
         uint32_t depth = 0;
+        bool ignoring_bases = false;
     };
     mutable OwnedArray<MissedRegion> missed;
     mutable uint32_t missed_lookup = 0;
     /* find skips the names of no type (lookup_elaborated) */
     bool ignoring_non_types = false;
+    /* [temp.dep]/4: "the scope of a dependent base class is not examined
+       during unqualified name lookup" */
+    mutable bool ignoring_dependent_bases = false;
     /* lookup_unqualified_nested: also keeps namespace-names */
     bool ignoring_non_scopes = false;
 
@@ -993,13 +1035,6 @@ enum class StandardKeyword : uint8_t {
        an extension's (__attribute__, _Atomic, __int128, ...) */
     Extension,
 };
-
-/* [class.pre]/1: class-key: class, struct or union */
-inline bool is_class_key(StandardKeyword k)
-{
-    return k == StandardKeyword::Class || k == StandardKeyword::Struct ||
-           k == StandardKeyword::Union;
-}
 
 /* the keywords of an extension's own grammar (ext/extension-keywords.inc),
    when the extension is on */
@@ -1165,34 +1200,6 @@ struct DeclSpecifierFacts {
 
 /* what an attribute-specifier-seq holds that the rules on its context
    check */
-/* [dcl.attr.grammar]/5: "Each attribute-specifier-seq is said to
-   appertain to some entity or statement": what each attribute may appertain
-   to, one bit each */
-enum class AttributeSubject : uint16_t {
-    Variable = 1,
-    Function = 2,
-    Class = 4,
-    Enumeration = 8,
-    DataMember = 16,
-    Statement = 32,
-    Other = 64,
-};
-template <> inline constexpr bool is_flag_enum<AttributeSubject> = true;
-/* a set of them */
-using AttributeSubjects = Flags<AttributeSubject>;
-
-/* the GNU attributes analysis has rules for (its flags are in sema.h) */
-enum class GnuFlag : uint64_t;
-
-/* what analysis knows of an attribute by its name: whether it has a rule,
-   what it may appertain to, the subclause saying so, and the GNU flag that
-   records it (none: changes nothing vcc generates) */
-struct AttributeRule {
-    bool known = false;
-    AttributeSubjects subjects;
-    const char *subclause = "ext.gnu";
-    Flags<GnuFlag> flag;
-};
 struct AttributeFacts {
     /* [dcl.attr.likelihood]: the attribute-tokens likely and unlikely */
     bool likely = false, unlikely = false;
@@ -1274,7 +1281,6 @@ class Parser
         enclosing_braces = base.enclosing_braces;
         debug_fallbacks = base.debug_fallbacks;
         unparsed_reasons.clone_from(base.unparsed_reasons);
-        unknown_name = base.unknown_name;
         unknown_names_are_types = base.unknown_names_are_types;
         extension_diagnosed_at = base.extension_diagnosed_at;
         nesting = base.nesting;
@@ -1393,15 +1399,6 @@ class Parser
             static_cast<size_t>(t.keyword) >= extension_kinds.size())
             return ExtensionKeyword::None;
         ExtensionKeyword k = extension_kinds[static_cast<size_t>(t.keyword)];
-        /* (the old analysis has no __fp16: <f16cintrin.h> only casts bits
-           to it, where _Float16 gives the same value, so only a system
-           header has it) */
-        if (k == ExtensionKeyword::Fp16 && !tokens.files.behavior.sema2)
-            [[unlikely]] {
-            if (!tokens.files.in_system_header(t.location))
-                return ExtensionKeyword::None;
-            return ExtensionKeyword::Float16;
-        }
         return k;
     }
     bool at(ExtensionKeyword k, unsigned ahead = 0)
@@ -1447,11 +1444,6 @@ class Parser
         bool later_step = false;
     };
     OwnedArray<UnparsedReason> unparsed_reasons;
-    /* an expression of the current declaration named something
-       declared_names does not know (a template, a class's member, a name
-       declared in a part kept as tokens): if the declaration then does not
-       parse, that may be for what the name is, so it is kept as tokens */
-    bool unknown_name = false;
     /* [dcl.ambig.res]/2's second reading (ambiguity-resolution.cpp): a name the
        parser cannot classify is taken for a type-name, to see whether the
        tokens could be a type-id at all */
@@ -1779,9 +1771,12 @@ class Parser
                                  bool type_specifiers_only);
     /* the name at tokens[ahead ...]: ::_opt (identifier ::)* identifier,
        looked up; *length is how many tokens it has.  With template_ids, a
-       name followed by < is unknown (a template-id is P7's) */
+       name followed by < is unknown (a template-id is P7's);
+       in_expression: a member of a dependent specialization is no type
+       ([temp.res]/6) */
     NameClass classify_name(unsigned ahead, unsigned *length,
-                            bool template_ids = true);
+                            bool template_ids = true,
+                            bool in_expression = false);
     NodeIndex simple_type_specifier_with_name();
     ScopeIndex last_type_region = 0;
     NodeIndex elaborated_or_class_specifier(DeclSpecifierFacts &facts);
@@ -1868,6 +1863,7 @@ class Parser
     bool is_reserved(TokenIndex identifier) const;
     bool undeclared_for_certain(uint32_t name, bool in_template = false,
                                 bool type_name = false);
+    bool undeclared_before_less(uint32_t name);
     /* [impl.clang]: with -fms-compatibility the undeclared name, in a member
        of a class template, is taken for a member of a dependent base (the
        analysis says whether there is one) */
@@ -1953,7 +1949,6 @@ class Parser
     NodeIndex designated_initializer_list();
     /* the declarator is the function-definition's: its parameters' scope
        goes on through the body ([basic.scope.param]/1) */
-    void defaultable_declarator(const DeclaratorFacts &declarator, bool member);
     NodeIndex function_body(const DeclaratorFacts &declarator,
                             bool member = false);
 
@@ -1965,8 +1960,7 @@ class Parser
        than the enclosing statement's or declaration's is open: inside one,
        the statement's failure is the reading's. */
     NodeIndex statement();
-    Optional<NodeIndex> statement_attempt(FailureState &failed_with,
-                                          bool &unknown);
+    Optional<NodeIndex> statement_attempt(FailureState &failed_with);
     /* the statement without recovery */
     NodeIndex statement_alternative();
     /* the tokens of the statement at the current token, to its ';' or the
@@ -2156,8 +2150,10 @@ class Parser
         TokenIndex end;
     };
     OwnedArray<SpecializationRegion> specialization_regions;
-    bool same_template_id(TokenIndex a, TokenIndex b, uint32_t length);
-    bool same_unqualified_template_id(TokenIndex a, uint32_t length_a,
+    bool same_template_id_token(const SpecializationRegion &r, TokenIndex a,
+                                TokenIndex b);
+    bool same_template_id(const SpecializationRegion &r, TokenIndex b);
+    bool same_unqualified_template_id(const SpecializationRegion &r,
                                       TokenIndex b, uint32_t length_b);
     /* a name in a class template, else in one of its explicit or partial
        specializations: what C<args>::name may name before the parser knows

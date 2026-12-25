@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* C11's _Generic, clang's extension in C++: chosen by the operand's type,
    in a template once it is known; and GNU's __auto_type */
 template <class T> constexpr int kind(T value)

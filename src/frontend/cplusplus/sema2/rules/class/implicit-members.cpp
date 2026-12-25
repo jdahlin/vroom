@@ -16,6 +16,7 @@
 #include "../initialization/initialization.h"
 #include "access.h"
 #include "special-members.h"
+#include "../template/templates.h"
 
 namespace cplusplus::sema2
 {
@@ -117,8 +118,18 @@ bool SpecialMemberRules::is_plain(Class c)
     for (BaseClass base : c.bases())
         plain = plain && is_plain(base.base);
     for (Declaration d : c.members()) {
+        if (!plain)
+            break;
+        /* (a member defaulted with an exception specification of its own that
+           may throw is asked for it) */
+        if (auto f = d.as_function(); f && f->is_defaulted()) {
+            ParameterList parameters = f->parameters();
+            plain = !parameters.noexcept_written() ||
+                    (parameters.exception_state() == ExceptionState::Known &&
+                     parameters.non_throwing());
+        }
         auto member = d.as_data_member();
-        if (!member || !plain)
+        if (!member)
             continue;
         Type element = member->element_type();
         auto inner = element.as_class();
@@ -161,7 +172,8 @@ SpecialMemberRules::selected(Class of, Class inner, CopyMember kind,
                 argument, false, base_of);
         InitializedEntity entity{.kind = InitializedEntity::Kind::Return,
                                  .written = {},
-                                 .place = at};
+                                 .place = at,
+                                 .copied_subobject = true};
         if (base)
             entity.kind = InitializedEntity::Kind::Base;
         ScratchFrame<Expression> arguments(context.scratch);
@@ -956,6 +968,9 @@ Checked SpecialMemberRules::define_addressed(Function f)
 
 Checked SpecialMemberRules::define_memberwise(Function f, CopyMember kind)
 {
+    /* [except.spec]/13.4: needed where the function is defined */
+    if (Checked known = TemplateRules(context).exception_needed(f); !known)
+        return known;
     Class of = *f.object_class();
     Location at = f.where();
     Parameter parameter = *f.parameters().begin();
@@ -963,6 +978,7 @@ Checked SpecialMemberRules::define_memberwise(Function f, CopyMember kind)
     FunctionParameters named = context.parameters_start();
     named.non_throwing = declared.non_throwing;
     named.noexcept_written = declared.noexcept_written;
+    named.exception = declared.exception;
     named.object_cv = declared.object_cv;
     context.add_parameter(
         named,

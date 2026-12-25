@@ -1,8 +1,7 @@
-cxx-refused-by-default-analysis.cpp:3:32: error: vcc does not analyse the attribute 'swift_error' yet [dcl.attr.grammar]
-    3 | typedef float a __attribute__((swift_error(2, 2)));
+cxx-refused-by-default-analysis.cpp:3:32: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+    3 | typedef float a __attribute__((objc_gc(2, 2)));
       |                                ^
-cxx-refused-by-default-analysis.cpp:4:32: error: vcc does not analyse the attribute 'swift_error' yet [dcl.attr.grammar]
-    4 | typedef float b __attribute__((swift_error(3, 3)));
+cxx-refused-by-default-analysis.cpp:4:32: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+    4 | typedef float b __attribute__((objc_gc(3, 3)));
       |                                ^
 2 errors generated.
-vcc: note: -fno-sema2 selects vcc's previous C++ analysis, which may or may not take this code

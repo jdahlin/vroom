@@ -521,8 +521,10 @@ struct AssignmentExpression : ExpressionNode {
    a trait's hypothetical expression has ([meta.unary.prop]/8) */
 struct DeclaredValue : ExpressionNode {
     template <class At>
-    DeclaredValue(At at, Type result, ValueCategory category)
-        : ExpressionNode(at, result, category, ExpressionKind::Assigned, {})
+    DeclaredValue(At at, Type result, ValueCategory category,
+                  CoroutineValue which = {})
+        : ExpressionNode(at, result, category, ExpressionKind::Assigned,
+                         {.coroutine = which})
     {
     }
 };
@@ -532,7 +534,7 @@ struct AssignedValue : ExpressionNode {
     template <class At>
     AssignedValue(At at, Type result)
         : ExpressionNode(at, result, ValueCategory::Prvalue,
-                         ExpressionKind::Assigned, {})
+                         ExpressionKind::Assigned, {.coroutine = {}})
     {
     }
 };
@@ -909,7 +911,9 @@ struct BracedListNode : ExpressionNode {
 };
 
 /* [expr.await]/4: "The await-expression has the same type and value
-   category as the await-resume expression.", the last of `parts` */
+   category as the await-resume expression.", `parts`: o, await-ready,
+   await-suspend and await-resume, then the address of the handle
+   await-suspend returns, if it does (it contains await-suspend) */
 struct AwaitNode : ExpressionNode {
     AwaitNode(Location at, const ScratchFrame<Expression> &parts)
         : ExpressionNode(at, parts[3].type(), parts[3].category(),
@@ -1140,9 +1144,10 @@ struct DependentScopeNameNode : ExpressionNode {
                                      .written = written,
                                      .alias = alias.name}})
     {
+        record.payload.scoped.alias_members = alias.members;
         if (alias.template_id) {
             record.payload.scoped.alias_id = *alias.template_id;
-            record.payload.scoped.alias_members = alias.members;
+            record.payload.scoped.alias_template = true;
         }
         typed(made_in().dependent_type());
     }
@@ -1150,8 +1155,8 @@ struct DependentScopeNameNode : ExpressionNode {
        and nothing else (Expression::only_function) */
     template <class At>
     DependentScopeNameNode(At at, Type named, WrittenQualifier written,
-                           Optional<Function> only)
-        : DependentScopeNameNode(at, named, written)
+                           Optional<Function> only, WrittenAlias alias = {})
+        : DependentScopeNameNode(at, named, written, alias)
     {
         if (only)
             record.payload.scoped.only = only->index();

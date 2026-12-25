@@ -5,4 +5,3 @@ cxx-template-argument-list-closed-by-assignment-statement.cpp:13:5: error: vcc d
    13 |     vm<L<int>>=8;
       |     ^
 2 errors generated.
-vcc: note: -fno-sema2 selects vcc's previous C++ analysis, which may or may not take this code

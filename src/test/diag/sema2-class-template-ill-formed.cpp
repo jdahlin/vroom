@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [temp.class], [temp.param], [temp.local]: what a class template may not
    do */
 template <class T> struct A {

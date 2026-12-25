@@ -549,6 +549,10 @@ void Lowering::initialize_unextended(Expression initializer, Value at,
         discarded(initializer.left(), b);
         initialize_object(initializer.right(), at, false, b, base, overlapping);
         return;
+    case ExpressionKind::Await:
+        initialize_object(await(initializer, b), at, false, b, base,
+                          overlapping);
+        return;
     case ExpressionKind::Conditional:
         initialize_conditional(initializer, at, b, base, overlapping);
         return;

@@ -438,7 +438,7 @@ Checked EnableIfRules::judged(Location at, Function f,
         Expression e = context.expression(asked.condition);
         EvaluationResult result =
             Evaluator(context, EvaluationPurpose::Language)
-                .condition(e, scope, list, arguments, object);
+                .diagnosed(e, scope, list, arguments, object);
         if (result.status == EvaluationStatus::Unsupported)
             return context.not_yet(result.unsupported_at.value_or(e.where()),
                                    result.subclause, result.what);

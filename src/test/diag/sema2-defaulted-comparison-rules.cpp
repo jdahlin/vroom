@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20  */
 /* [class.compare.default]: what a defaulted comparison may not be, and the use
    of a deleted one */
 struct Qualified {

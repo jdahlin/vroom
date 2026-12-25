@@ -137,6 +137,25 @@ VPRIV size_t defines_delta(const char *prefix, size_t prefix_length,
     return n;
 }
 
+/* the macro lines the unit adds to those of the precompiled header, in *length
+   bytes that the caller frees: they follow its #include, whose contents they
+   must not change */
+VPRIV char *pch_own_defines(const Job *job, size_t *length)
+{
+    const Buffer &all = job->command_line_defines;
+    size_t own = all.length - job->pch_defines_length;
+    size_t cap = own + 1;
+    char *text = static_cast<char *>(malloc(cap));
+    if (!text)
+        common::out_of_memory();
+    *length = 0;
+    if (own)
+        *length =
+            defines_delta(all.data, job->pch_defines_length,
+                          all.data + job->pch_defines_length, own, text, cap);
+    return text;
+}
+
 /* The file's text up to its end, or nullptr */
 static char *file_read(const char *path, size_t *length)
 {
@@ -247,24 +266,32 @@ VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
     driver::buffer_append_string(&b, text.data());
     /* the build's own -include files, after a chained parent's text: the
        header the TU includes may be the main file's alone (CMake) */
-    size_t pre = strlen(job->pch_header.data()) + job->include_text.length +
-                 job->include_macros_text.length;
+    size_t defines_length = job->command_line_defines.length;
+    size_t own_length = 0;
+    char *own = nullptr;
+    if (job->pch_header[0]) {
+        /* (the parent is read again with its macros alone) */
+        defines_length = job->pch_defines_length;
+        own = driver::pch_own_defines(job, &own_length);
+    }
+    size_t pre = strlen(job->pch_header.data()) + own_length +
+                 job->include_text.length + job->include_macros_text.length;
     if (pre) {
         snprintf(text.data(), text.size(), "parent %zu\n", pre);
         driver::buffer_append_string(&b, text.data());
-        driver::buffer_append(&b, macros, macros_length);
         driver::buffer_append_string(&b, job->pch_header.data());
+        driver::buffer_append(&b, own, own_length);
+        driver::buffer_append(&b, macros, macros_length);
         driver::buffer_append(&b, job->include_text.data,
                               job->include_text.length);
     }
+    free(own);
     driver::buffer_append_string(&b, "header ");
     driver::buffer_append_string(&b, real.data());
     driver::buffer_append_string(&b, "\n");
-    snprintf(text.data(), text.size(), "defines %zu\n",
-             job->command_line_defines.length);
+    snprintf(text.data(), text.size(), "defines %zu\n", defines_length);
     driver::buffer_append_string(&b, text.data());
-    driver::buffer_append(&b, job->command_line_defines.data,
-                          job->command_line_defines.length);
+    driver::buffer_append(&b, job->command_line_defines.data, defines_length);
     for (size_t i = 0; i < n; i++) {
         port::FileStat st;
         std::array<char, 4096> path;
@@ -591,8 +618,8 @@ VPRIV int pch_use(Job *job)
                  "%s#include \"%.*s\"\n", parents.data(),
                  static_cast<int>(header_length), header);
     if (!status && recipe_defines_length) {
-        /* the PCH's -D come before the unit's own, as on the command line it
-           was built with (the C replay includes the header in this job) */
+        /* the PCH's -D come before the header, the unit's own after it
+           (pch_own_defines) */
         Buffer &c = job->command_line_defines;
         size_t own = c.length;
         char *saved = nullptr;
@@ -606,6 +633,7 @@ VPRIV int pch_use(Job *job)
         if (saved)
             driver::buffer_append(&c, saved, own);
         free(saved);
+        job->pch_defines_length = recipe_defines_length;
     }
     free(s);
     return status;
@@ -676,257 +704,6 @@ VPRIV void pch_implicit(Job *job)
         memmove(job->include_text.data, nl + 1, job->include_text.length - cut);
         job->include_text.length -= cut;
     }
-}
-
-} // namespace driver
-
-namespace driver
-{
-/* ---- a precompiled header's recipe (pch.cpp) -------------------------- */
-
-struct PchRecipe {
-    char *text;
-    size_t length;
-    std::array<char, 24> hash;
-    std::array<char, 4096> header;
-    std::array<char *, 512> arguments;
-    int argument_count;
-    std::array<char *, 16> includes;
-    int include_count;
-    std::array<char *, 16> imacros;
-    int imacros_count;
-};
-
-static bool pch_recipe_read(const char *path, const char *cwd, PchRecipe *r)
-{
-    std::array<char, 4096> full;
-    port::FileStat st;
-
-    memset(r, 0, sizeof *r);
-    if (port::path_is_absolute(path))
-        snprintf(full.data(), full.size(), "%s", path);
-    else
-        snprintf(full.data(), full.size(), "%s/%s", cwd, path);
-    int fd = port::file_open_read(full.data());
-
-    if (fd < 0 || port::file_stat(fd, &st) || st.st_size < 16 ||
-        st.st_size > (1 << 24)) {
-        if (fd >= 0)
-            port::file_close(fd);
-        return false;
-    }
-    r->length = static_cast<size_t>(st.st_size);
-    r->text = static_cast<char *>(malloc(r->length + 1));
-    if (!r->text ||
-        port::file_read_bytes(fd, r->text, r->length) != st.st_size) {
-        port::file_close(fd);
-        return false;
-    }
-    port::file_close(fd);
-    r->text[r->length] = 0;
-    snprintf(r->hash.data(), r->hash.size(), "%llx",
-             static_cast<unsigned long long>(
-                 common::digest_xxh3(r->text, r->length)));
-    char *q = r->text;
-    bool cplusplus = false, header = false, ended = false;
-
-    if (strncmp(q, "VCCPCH 1\n", 9))
-        return false;
-    while (*q) {
-        char *e = strchr(q, 0x0a);
-
-        if (!e)
-            return false;
-        *e = 0;
-        if (!strncmp(q, "lang ", 5)) {
-            cplusplus = atoi(q + 5) != 0;
-        } else if (!strncmp(q, "header ", 7)) {
-            snprintf(r->header.data(), r->header.size(), "%s", q + 7);
-            header = true;
-        } else if (!strcmp(q, "end")) {
-            ended = true;
-        } else if (!strncmp(q, "arg ", 4)) {
-            if (r->argument_count >= 511)
-                return false;
-            r->arguments[static_cast<size_t>(r->argument_count++)] = q + 4;
-        } else if (!strncmp(q, "parent ", 7) || !strncmp(q, "defines ", 8)) {
-            /* a block of N bytes after the line */
-            size_t n = strtoull(strchr(q, 0x20) + 1, nullptr, 10);
-            char *block = e + 1;
-
-            if (n > strlen(block))
-                return false;
-            if (q[0] == 'p') {
-                char *t = block;
-                char *end = block + n;
-
-                while (t < end) {
-                    char *f = static_cast<char *>(
-                        memchr(t, 0x0a, static_cast<size_t>(end - t)));
-
-                    if (!f)
-                        return false;
-                    *f = 0;
-                    if (!strcmp(t, "##")) { /* -imacros: where its tokens end */
-                        t = f + 1;
-                        continue;
-                    }
-                    bool macros = !strncmp(t, "#__include_macros \"", 19);
-                    if ((!macros && strncmp(t, "#include \"", 10)) ||
-                        f[-1] != 0x22 || r->include_count >= 16 ||
-                        r->imacros_count >= 16)
-                        return false;
-                    f[-1] = 0;
-                    if (macros)
-                        r->imacros[static_cast<size_t>(r->imacros_count++)] =
-                            t + 19;
-                    else
-                        r->includes[static_cast<size_t>(r->include_count++)] =
-                            t + 10;
-                    t = f + 1;
-                }
-            }
-            q = block + n;
-            continue;
-        }
-        q = e + 1;
-    }
-    return cplusplus && header && ended;
-}
-
-/* the line the worker analyses the prefix with: the recipe's options and
-   includes, the unit's own other than those a PCH's use changes (include
-   path, warnings, macros, -include of the recipe's own files, -include-pch)
-   and -fcxx-prefix= the recipe's header */
-static bool pch_prefix_line(int argc, char **argv, const PchRecipe *r,
-                            int *argc2, char ***argv2)
-{
-    char **v = static_cast<char **>(
-        calloc(static_cast<size_t>(argc + r->argument_count +
-                                   2 * (r->include_count + r->imacros_count)) +
-                   4,
-               sizeof *v));
-    int n = 0;
-
-    if (!v)
-        return false;
-    v[n++] = argv[0];
-    for (int i = 0; i < r->argument_count; i++)
-        v[n++] = r->arguments[static_cast<size_t>(i)];
-    for (int i = 0; i < r->imacros_count; i++) {
-        v[n++] = const_cast<char *>("-imacros");
-        v[n++] = r->imacros[static_cast<size_t>(i)];
-    }
-    for (int i = 0; i < r->include_count; i++) {
-        v[n++] = const_cast<char *>("-include");
-        v[n++] = r->includes[static_cast<size_t>(i)];
-    }
-    for (int i = 1; i < argc; i++) {
-        const char *a = argv[i];
-        bool value = !strcmp(a, "-I") || !strcmp(a, "-isystem") ||
-                     !strcmp(a, "-iquote") || !strcmp(a, "-idirafter") ||
-                     !strcmp(a, "-D") || !strcmp(a, "-U") ||
-                     !strcmp(a, "-include-pch");
-
-        if (!strcmp(a, "-imacros") && i + 1 < argc) {
-            bool known = false;
-
-            for (int k = 0; k < r->imacros_count; k++)
-                known |=
-                    !strcmp(argv[i + 1], r->imacros[static_cast<size_t>(k)]);
-            if (!known) {
-                free(v);
-                return false; /* a file the prefix does not have: not ours */
-            }
-            i++;
-            continue;
-        }
-        if (!strcmp(a, "-include") && i + 1 < argc) {
-            bool known = false;
-
-            for (int k = 0; k < r->include_count; k++)
-                known |=
-                    !strcmp(argv[i + 1], r->includes[static_cast<size_t>(k)]);
-            if (!known) {
-                free(v);
-                return false; /* a file the prefix does not have: not ours */
-            }
-            i++;
-            continue;
-        }
-        if (value) {
-            i++;
-            continue;
-        }
-        if (!strncmp(a, "-I", 2) || !strncmp(a, "-isystem", 8) ||
-            !strncmp(a, "-iquote", 7) || !strncmp(a, "-idirafter", 10) ||
-            !strncmp(a, "-D", 2) || !strncmp(a, "-U", 2) ||
-            (a[0] == 0x2d && a[1] == 0x57) || !strcmp(a, "-pedantic") ||
-            !strcmp(a, "-pedantic-errors") || !strncmp(a, "-include-pch", 12))
-            continue;
-        v[n++] = argv[i];
-    }
-    static thread_local std::array<char, 4200> prefix;
-
-    snprintf(prefix.data(), prefix.size(), "-fcxx-prefix=%s", r->header.data());
-    v[n++] = prefix.data();
-    *argc2 = n;
-    *argv2 = v;
-    return true;
-}
-
-bool pch_prefix_open(const char *cwd, int argc, char **wrapped, PchPrefix *out)
-{
-    PchRecipe recipe = {};
-    /* -Xclang X is X (CMake passes its PCH options so) */
-    char **argv = static_cast<char **>(
-        calloc(static_cast<size_t>(argc) + 1, sizeof *argv));
-    int kept = 0;
-
-    if (!argv)
-        return false;
-    for (int i = 0; i < argc; i++)
-        if (!i || strcmp(wrapped[i], "-Xclang") || i + 1 >= argc)
-            argv[kept++] = wrapped[i];
-    argc = kept;
-    const char *pch = nullptr;
-    bool compile = false;
-
-    for (int i = 1; i < argc; i++) {
-        const char *a = argv[i];
-
-        if (!strcmp(a, "-include-pch") && i + 1 < argc)
-            pch = argv[++i];
-        else if (!strcmp(a, "-ignore-pch")) {
-            free(argv);
-            return false; /* clang: the PCH is not used */
-        } else if (!strcmp(a, "-c") || !strcmp(a, "-S") ||
-                   !strcmp(a, "-fsyntax-only"))
-            compile = true;
-        else if (!strcmp(a, "-E") || !strncmp(a, "-fcxx-", 6) ||
-                 !strcmp(a, "-")) {
-            free(argv);
-            return false;
-        }
-    }
-    if (!pch || !compile || !pch_recipe_read(pch, cwd, &recipe) ||
-        !pch_prefix_line(argc, argv, &recipe, &out->argc, &out->argv)) {
-        free(recipe.text);
-        free(argv);
-        return false;
-    }
-    free(argv);
-    out->hash = recipe.hash;
-    out->text = recipe.text; /* the lines of argv point into it */
-    return true;
-}
-
-void pch_prefix_close(PchPrefix *p)
-{
-    free(p->text);
-    free(p->argv);
-    p->text = nullptr;
-    p->argv = nullptr;
 }
 
 } // namespace driver

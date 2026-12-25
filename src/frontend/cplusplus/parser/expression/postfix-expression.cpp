@@ -25,7 +25,6 @@
  *         typeid ( type-id )
  */
 #include "../../cplusplus-internal.h"
-#include "frontend/cplusplus/builtin-registry.h"
 
 namespace cplusplus
 {
@@ -142,14 +141,13 @@ NodeIndex Parser::postfix_expression()
         if (is_simple_type_keyword(k) || extension_type) {
             add_token();
             type = true;
-        } else if (tokens.files.behavior.sema2 && pack_index_follows() &&
-                   initializer_after_pack_index()) {
+        } else if (pack_index_follows() && initializer_after_pack_index()) {
             /* [ext:clang_pack_indexing] a simple-type-specifier */
             clang_pack_index(SyntaxKind::ClangPackIndexSpecifier);
             type = true;
         } else if (at_identifier() || at(PreprocessingOpOrPunc::ColonColon)) {
             unsigned length = 0;
-            const NameClass c = classify_name(0, &length, false);
+            const NameClass c = classify_name(0, &length, false, true);
             no_type = c == NameClass::NotAType && length == 1;
             if (c == NameClass::Type &&
                 !at(PreprocessingOpOrPunc::ColonColon, length)) {
@@ -160,6 +158,13 @@ NodeIndex Parser::postfix_expression()
                     simple_type_specifier_with_name();
                     type = true;
                 }
+            } else if ((c == NameClass::Dependent || c == NameClass::Unknown) &&
+                       length > 1 &&
+                       at(PreprocessingOpOrPunc::LeftBrace, length)) {
+                /* (no { follows an id-expression: a member of a class whose
+                   members the parser does not know, A<int>::type::B{x}) */
+                simple_type_specifier_with_name();
+                type = true;
             }
         }
         break;
@@ -215,9 +220,8 @@ NodeIndex Parser::postfix_expression_suffixes(size_t mark, TokenIndex first,
             } else if (at(PreprocessingOpOrPunc::LeftBrace)) {
                 if (!list_initialization_missing())
                     braced_init_list();
-            } else if (!tokens.files.behavior.sema2 ||
-                       !at(PreprocessingOpOrPunc::RightBracket)) {
-                /* (sema2 reports the subscript of nothing, with the operand's
+            } else if (!at(PreprocessingOpOrPunc::RightBracket)) {
+                /* (analysis reports the subscript of nothing, with the operand's
                    own errors) */
                 expression();
             }

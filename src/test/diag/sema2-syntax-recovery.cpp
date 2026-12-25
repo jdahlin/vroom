@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [intro.compliance]/2.2: what no declaration starts with is an error of its
    own beside a bracket left open after it, and a '}' that closes nothing ends
    the declaration before it: the next is analysed ([impl.clang]) */

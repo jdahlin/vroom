@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [temp.concept]/1: a concept without its constraint-expression constrains
    nothing; one whose head is in error is not declared */
 template <class T> concept Empty;

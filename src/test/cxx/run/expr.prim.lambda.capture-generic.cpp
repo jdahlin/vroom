@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /*
  * [expr.prim.lambda.capture]/7: what a generic lambda-expression captures of
  * the constants and of the object that its body names in expressions that

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* sema2: [stmt.switch] the matching case label, else default, else past
    the statement; fallthrough to the next label, break out of the
    switch, continue of an enclosing loop, case values converted to the

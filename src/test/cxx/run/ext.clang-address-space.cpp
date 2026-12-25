@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [ext:clang_address_space] address_space(N) is a qualifier of a type: of
    the pointee of a pointer, of an object of static storage duration.  On
    these targets every space is the same memory. */

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [lex.charset]/2, [lex.name]: an identifier's characters by their names and
    numbers, and as themselves, are one identifier; also one pasted together */
 int \N{LATIN SMALL LETTER E WITH ACUTE}t\u{e9} = 3;

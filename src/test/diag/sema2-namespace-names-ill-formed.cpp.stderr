@@ -1,4 +1,3 @@
-vcc: note: -fsema2: analysed what parsed, after syntax errors
 sema2-namespace-names-ill-formed.cpp:7:17: error: a nested-name-specifier's first name that lookup finds ([basic.lookup.qual])
     7 | using namespace A::B;
       |                 ^

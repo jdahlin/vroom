@@ -78,8 +78,11 @@ Checked InitializationRules::object_made(Location at, Class c)
        the class is, as one named in no T()) */
     bool member = entity.default_member ||
                   (entity.destination && entity.destination->as_class() == c);
+    ObjectUse use = ObjectUse::MadeAndDestroyed;
+    if (allocated)
+        use = ObjectUse::Made;
     if (!context.within.unevaluated && !elsewhere && !member)
-        context.mark_constructed(c, at, !allocated);
+        context.mark_constructed(c, at, use);
     /* [class.dtor]/15: a temporary's destructor is accessible and not
        deleted, of one that the member is too; that one's is not used here */
     if (entity.kind == InitializedEntity::Kind::Temporary) {
@@ -219,7 +222,8 @@ Analysed<Expression> InitializationRules::construct_implicitly(
         (from_list || (arguments[0].type().as_class() &&
                        derived_to_base(arguments[0].type(), type))))
         return copy_initialize(type, arguments[0]);
-    if (c.is_aggregate())
+    if (c.is_aggregate() &&
+        context.has(LanguageFeature::ParenthesizedAggregateInitialization))
         return parenthesized_aggregate(c, at, arguments);
     return context.ill_formed(at, "over.match.viable",
                               "no matching constructor for initialization "
@@ -316,6 +320,7 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
     /* [dcl.init]/17.6.2.2: where no constructor takes a volatile object, an
        aggregate's first member may be made from it by a conversion function */
     if (direct && arguments.size() == 1 && c.is_aggregate() &&
+        context.has(LanguageFeature::ParenthesizedAggregateInitialization) &&
         arguments[0].type().is_volatile() &&
         (of_class(arguments[0].type(), c) ||
          derived_to_base(arguments[0].type(), type)) &&
@@ -349,6 +354,8 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
     if (list_arguments && arguments.size() == 1 &&
         arguments[0].kind() == ExpressionKind::BracedList)
         resolution.nested_list_for(c);
+    if (entity.copied_subobject)
+        resolution.no_user_conversions();
     if (Checked found = consider_constructors(resolution, at, c, arguments);
         !found)
         return found.failure();
@@ -412,7 +419,7 @@ Analysed<Expression> InitializationRules::constructor_call(
     /* [class.copy.ctor]/11, /14: a trivial copy or move constructor (the
        default constructor's is handled above) copies the object's bytes */
     if (constructor.is_defaulted() && constructor.is_trivial() &&
-        !arguments.empty()) {
+        !arguments.empty() && !call_measured(constructor)) {
         Type parameter = (*constructor.parameters().begin()).type;
         InitializationRules binding(context, entity);
         /* ([over.ics.list]: a list makes the temporary bound) */
@@ -523,12 +530,21 @@ Analysed<Expression> InitializationRules::constructor_call(
 
 Checked InitializationRules::use_constructor(Function constructor, Location at)
 {
+    /* ([temp.inst]/8: an unevaluated operand needs no definition) */
+    if (context.within.unevaluated && !constructor.inherited_from())
+        return TemplateRules(context).exception_needed(constructor);
     if (constructor.inherited_from())
         return SpecialMemberRules(context).define_inherited(constructor);
-    /* ([temp.inst]/5: no definition is needed where nothing is evaluated;
-       a constant evaluation there asks for it) */
-    if (context.within.unevaluated)
-        return TemplateRules(context).exception_needed(constructor);
+    /* [temp.point]/7: at the end of the unit, but one a constant expression
+       may evaluate */
+    if (constructor.constexpr_kind() == ConstexprKind::None) {
+        if (!context.scope().is_templated())
+            return TemplateRules(context).use(constructor, at);
+        /* (a subobject's, which is used once for every object of its class:
+           a template's body may hold the first) */
+        TemplateRules(context).define_later(constructor, at);
+        return done;
+    }
     return TemplateRules(context).define_at(constructor, at);
 }
 
@@ -881,7 +897,8 @@ Checked InitializationRules::one_argument_constructors(
         if (!candidate || candidate->parameters().required() > 1 ||
             takes_itself_by_value(*candidate, c))
             continue;
-        if (which == OneArgument::Converting && candidate->is_explicit())
+        if ((which == OneArgument::Converting || converting) &&
+            candidate->is_explicit())
             continue;
         /* [over.match.viable]/3 */
         auto satisfied = templates.satisfies(*candidate, argument.where());
@@ -1121,7 +1138,9 @@ InitializationRules::class_list_initialize(Class c, Expression list, bool copy)
         return made;
     /* /1: "In copy-list-initialization, if an explicit constructor is
        chosen, the initialization is ill-formed." */
-    if (copy && made->called().is_explicit()) {
+    bool elided =
+        !from_list->function && arguments.size() == 1 && *made == arguments[0];
+    if (copy && !elided && made->called().is_explicit()) {
         Failed failed = context.ill_formed(at, "over.match.list",
                                            "chosen constructor is explicit in "
                                            "copy-initialization");

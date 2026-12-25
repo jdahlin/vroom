@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [ext:clang_matrix_type]: without -fenable-matrix; the attribute makes no
    type, a template's calls are looked at when it is instantiated. */
 using Matrix = int __attribute__((matrix_type(3, 3)));

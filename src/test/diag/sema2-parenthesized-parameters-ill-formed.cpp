@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [temp.deduct.type]/8: `(N)` is no `N`: not deduced */
 template <int N> struct S {};
 template <int N> int s(S<(N)>);

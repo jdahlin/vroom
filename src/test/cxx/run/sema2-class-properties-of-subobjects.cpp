@@ -3,7 +3,7 @@
    destructor), [except.spec]/8 (a provided destructor's exception
    specification), [basic.types]/10.5 (a defaulted default constructor that
    is not constexpr) */
-/* cxx-run-flags: -std=c++20 -fsema2 -Wno-deprecated-builtins */
+/* cxx-run-flags: -std=c++20  -Wno-deprecated-builtins */
 struct A {
     int x;
     constexpr ~A() {}

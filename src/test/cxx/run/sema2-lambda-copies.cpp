@@ -1,4 +1,3 @@
-/* cxx-run-flags: -fsema2 */
 /* [expr.prim.id.unqual]/2: decltype((n)) in a lambda that would copy n is
    const; [temp.deduct.type]/9: a trailing pack expansion ignored where partial
    specializations are ordered */
