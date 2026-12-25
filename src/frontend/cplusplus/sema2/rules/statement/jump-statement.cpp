@@ -56,12 +56,8 @@ Analysed<Statement> StatementRules::return_statement(syntax::Jump written)
         return context.ill_formed(written, "except.handle",
                                   "return in the catch of a function try "
                                   "block of a constructor is illegal");
-    /* [stmt.return.coroutine]/1: "A coroutine shall not enclose a return
-       statement ([stmt.return])." */
-    if (context.coroutine.promise || context.coroutine.templated)
-        return context.ill_formed(written, "stmt.return.coroutine",
-                                  "return statement not allowed in "
-                                  "coroutine; did you mean 'co_return'?");
+    /* (reported once the body is known to be a coroutine's or not,
+       CoroutineRules::finish) */
     if (!context.coroutine.returns)
         context.coroutine.returns = context.location(written);
     uint32_t binaries = context.binary_count();

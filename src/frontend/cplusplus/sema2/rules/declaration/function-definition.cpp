@@ -920,6 +920,7 @@ Analysed<Statement> FunctionDefinitionRules::function_body_statement(
     /* [basic.scope.param]/1: the body is in the function parameter scope */
     FunctionScope scope(context, return_type,
                         context.parameter_list(parameters), defined);
+    context.coroutine.definition = at;
     Scope parameter_scope = context.scope();
     /* [class.base.init]/9: what the ctor-initializer does not name is
        default-initialized, which must be possible */
@@ -969,6 +970,8 @@ Analysed<Statement> FunctionDefinitionRules::function_body_statement(
         returns = static_cast<bool>(constexpr_result(
             Function(*defined), body && parsed,
             !body && !body.unsupported() && !uninitialized && parsed));
+    if (!body && defined && !body.unsupported())
+        (void)CoroutineRules::finish(context, Function(*defined), false);
     /* [dcl.fct.def.general]: the definition gives the function its body,
        and its parameters' names */
     if (body && defined) {
@@ -977,7 +980,8 @@ Analysed<Statement> FunctionDefinitionRules::function_body_statement(
                 PlaceholderRules(context).finish_return_deduction(f);
             !deduced)
             return deduced.failure();
-        if (Checked checked = CoroutineRules::finish(context, f); !checked)
+        if (Checked checked = CoroutineRules::finish(context, f, true);
+            !checked)
             return checked.failure();
         SpecialMemberRules(context).prepare_calls(f);
         if (Checked checked = LocalClassRules(context).definition(f, *body);

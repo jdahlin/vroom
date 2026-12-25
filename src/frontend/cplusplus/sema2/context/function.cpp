@@ -325,6 +325,11 @@ void Function::body_failed(Context &context)
     mutable_record(context).body_failed = true;
 }
 
+void Function::mark_failed_coroutine(Context &context)
+{
+    mutable_record(context).failed_coroutine = true;
+}
+
 void Function::mark_defaulted_later(Context &context)
 {
     mutable_record(context).defaulted_later = true;

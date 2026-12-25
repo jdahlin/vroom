@@ -281,7 +281,7 @@ Substitution::dependent(Expression pattern,
         Optional<Expression> operand;
         if (!operands.empty())
             operand = operands[0];
-        return CoroutineRules(context, at)
+        return CoroutineRules(context, at, pattern.operator_lookup_point())
             .instantiated(
                 static_cast<CoroutineKeyword>(pattern.dependent_operator()),
                 operand);
