@@ -938,10 +938,9 @@ struct SyntaxPatternItem {
    consecutive but distinct > tokens, the first of which is taken as the end of
    the template-argument-list": the token is whole, and what is left of it
    behind that > is told by what the parser made of it */
-inline PreprocessingOpOrPunc syntax_operator(SyntaxKind of, SyntaxElement op)
+constexpr PreprocessingOpOrPunc syntax_operator(SyntaxKind of,
+                                                PreprocessingOpOrPunc whole)
 {
-    PreprocessingOpOrPunc whole = preprocessing_op_or_punc_primary(
-        syntax_ambient->tokens[op.token()].op_or_punc);
     bool relational = of == SyntaxKind::RelationalExpression;
     if (relational && whole == PreprocessingOpOrPunc::GreaterGreater)
         return PreprocessingOpOrPunc::Greater;
@@ -951,6 +950,13 @@ inline PreprocessingOpOrPunc syntax_operator(SyntaxKind of, SyntaxElement op)
         whole == PreprocessingOpOrPunc::GreaterEqual)
         return PreprocessingOpOrPunc::Equal;
     return whole;
+}
+
+inline PreprocessingOpOrPunc syntax_operator(SyntaxKind of, SyntaxElement op)
+{
+    return syntax_operator(of,
+                           preprocessing_op_or_punc_primary(
+                               syntax_ambient->tokens[op.token()].op_or_punc));
 }
 
 inline bool syntax_pattern_item_matches(const SyntaxPatternItem &p,

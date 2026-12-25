@@ -2699,6 +2699,7 @@ sema2-destructors	compiles
 sema2-diagnose-if-warning-group	compiles
 sema2-discarded-uses-nothing	compiles
 sema2-dump-struct	compiles
+sema2-dynamic-cast-rvalue-base	compiles
 sema2-elementwise-builtins-of-long-double	compiles
 sema2-elementwise-math	compiles
 sema2-ellipsis-constructors	compiles
@@ -2985,6 +2986,7 @@ sema2-static-local-main	compiles
 sema2-static-member-definitions	compiles
 sema2-static-member-initialized-in-parentheses	compiles
 sema2-static-member-odr-use	compiles
+sema2-static-member-specialized-value	compiles
 sema2-static-member-type-access	compiles
 sema2-static-members-where-needed	compiles
 sema2-static-members	compiles
