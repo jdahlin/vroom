@@ -1,8 +1,8 @@
 /*
  * parser.h: the recursive descent parser of one source text
  * (reference.items, .statements, .expressions, .patterns, .types), in
- * parse-items.cpp, parse-expressions.cpp, parse-types.cpp, parse-macros.cpp
- * and parse-builtin-macros.cpp.
+ * parse-items.cpp, parse-expressions.cpp, parse-assignments.cpp,
+ * parse-types.cpp, parse-macros.cpp and parse-builtin-macros.cpp.
  *
  * The first syntax error ends the parse: fail() reports it and goes to the
  * last token, End, at which every loop here stops.  So each function returns
@@ -217,6 +217,11 @@ class Parser
     Expression *path_expression();
     Expression *try_block();
     Expression *struct_literal(Path *of);
+    /* (a, b) = e (parse-assignments.cpp) */
+    Expression *assignment(Expression *e);
+    Pattern *assigned_pattern(Expression *e, OwnedArray<Statement> &out);
+    void assigned_fields(Pattern *p, List<Expression *> operands,
+                         OwnedArray<Statement> &out);
     Expression *parenthesized();
     Expression *array();
     void match_of_if(Expression &e);
