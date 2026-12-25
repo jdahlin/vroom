@@ -937,7 +937,8 @@ SubstitutedByKind Substitution::of_kind(Expression pattern)
             return made.failure();
         if (!pattern.delete_form().dependent &&
             made->type() == pattern.operand().type())
-            return new (context) DeleteNode(at, *made, pattern.delete_form(),
+            return new (context) DeleteNode(at, *made, pattern.deleted_type(),
+                                            pattern.delete_form(),
                                             pattern.deallocation_function());
         return ExpressionRules(context).delete_value(
             at, pattern.delete_form().global, pattern.delete_form().array,

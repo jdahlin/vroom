@@ -193,10 +193,22 @@ bool address_offsets_run(vir::Function *f, vir::PassContext *ctx);
 bool address_sink_run(vir::Function *f, vir::PassContext *ctx);
 bool slot_halves_run(vir::Function *f, vir::PassContext *ctx);
 bool float_extremes_run(vir::Function *f, vir::PassContext *ctx);
+/* a store to a slot's bytes that no path reads (vir/pass/unread-stores.cpp) */
+bool unread_stores_run(vir::Function *f, vir::PassContext *ctx);
+/* two floats that a loop carries and computes alike are two lanes (vir/pass/loop-pairs.cpp) */
+bool loop_pairs_run(vir::Function *f, vir::PassContext *ctx);
+/* two floats computed alike and stored side by side are two lanes (vir/pass/float-pairs.cpp) */
+bool float_pairs_run(vir::Function *f, vir::PassContext *ctx);
+/* two chained compares of floats side by side in memory are one of two lanes
+   (vir/pass/pair-compares.cpp) */
+bool pair_compares_run(vir::Function *f, vir::PassContext *ctx);
 /* a block from which every path traps is marked cold, which puts it behind the others
    (vir/pass/cold-blocks.cpp) */
 bool cold_blocks_run(vir::Function *f, vir::PassContext *ctx);
 bool step_compare_run(vir::Function *f, vir::PassContext *ctx);
+/* a number that a branch found equal to a constant is that behind it
+   (vir/pass/tested-values.cpp) */
+bool tested_values_run(vir::Function *f, vir::PassContext *ctx);
 bool null_checks_run(vir::Function *f, vir::PassContext *ctx);
 bool load_sink_run(vir::Function *f, vir::PassContext *ctx);
 bool rotate_form_run(vir::Function *f, vir::PassContext *ctx);
@@ -222,6 +234,10 @@ bool hoist_loop_values_run(vir::Function *f, vir::PassContext *ctx);
 bool hoist_loop_addresses_run(vir::Function *f, vir::PassContext *ctx);
 bool hoist_loop_constants_run(vir::Function *f, vir::PassContext *ctx);
 bool increment_sink_run(vir::Function *f, vir::PassContext *ctx);
+/* a counter that only its loop's test reads counts down to zero */
+bool count_down_run(vir::Function *f, vir::PassContext *ctx);
+/* a value that only one way out of a branch reads, made on that way */
+bool branch_sink_run(vir::Function *f, vir::PassContext *ctx);
 bool induction_offsets_run(vir::Function *f, vir::PassContext *ctx);
 bool pointer_inductions_run(vir::Function *f, vir::PassContext *ctx);
 bool unroll_two_run(vir::Function *f, vir::PassContext *ctx);

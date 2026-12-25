@@ -1,0 +1,63 @@
+_GLOBAL__sub_I_temp.inst_unneeded_static_members.cpp local
+_Z8variableIiE weak comdat
+_ZGV8variableIiE weak
+_ZGVN5Plain6unusedE weak
+_ZGVN5Plain8constantE weak
+_ZGVN7MembersIiE10in_virtualE weak
+_ZGVN7MembersIiE11by_argumentE weak
+_ZGVN7MembersIiE11in_functionE weak
+_ZGVN7MembersIiE4usedE weak
+_ZGVN7MembersIiE5firstE weak
+_ZGVN7MembersIiE6Nested4usedE weak
+_ZGVN7MembersIiE6objectE weak
+_ZGVN7MembersIiE6secondE weak
+_ZGVN7MembersIiE7outsideE weak
+_ZGVN7MembersIiE8constantE weak
+_ZGVN7MembersIiE9in_calledE weak
+_ZGVN8ExplicitIiE6unusedE weak
+_ZGVN8ExplicitIlE6Nested6unusedE weak
+_ZGVN8ExplicitIlE6unusedE weak
+_ZL4nextPKc local
+_ZN5Plain6unusedE weak comdat
+_ZN5Plain8constantE weak comdat
+_ZN6ObjectC2EPKc weak comdat
+_ZN6ObjectD2Ev weak comdat
+_ZN7MembersIiE10in_virtualE weak comdat
+_ZN7MembersIiE11by_argumentE weak comdat
+_ZN7MembersIiE11in_functionE weak comdat
+_ZN7MembersIiE4usedE weak comdat
+_ZN7MembersIiE5firstE weak comdat
+_ZN7MembersIiE6Nested4usedE weak comdat
+_ZN7MembersIiE6calledEv weak comdat
+_ZN7MembersIiE6objectE weak comdat
+_ZN7MembersIiE6secondE weak comdat
+_ZN7MembersIiE7outsideE weak comdat
+_ZN7MembersIiE8constantE weak comdat
+_ZN7MembersIiE8functionEv weak comdat
+_ZN7MembersIiE9in_calledE weak comdat
+_ZN7MembersIiEC2Ev weak comdat
+_ZN8ArgumentIXadL_ZN7MembersIiE11by_argumentEEEE3getEv weak comdat
+_ZN8ExplicitIiE6unusedE weak comdat
+_ZN8ExplicitIlE6Nested6unusedE weak comdat
+_ZN8ExplicitIlE6unusedE weak comdat
+_ZTV7MembersIiE weak comdat
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+__cxx_global_var_init.10 local
+__cxx_global_var_init.11 local
+__cxx_global_var_init.12 local
+__cxx_global_var_init.13 local
+__cxx_global_var_init.14 local
+__cxx_global_var_init.15 local
+__cxx_global_var_init.16 local
+__cxx_global_var_init.2 local
+__cxx_global_var_init.3 local
+__cxx_global_var_init.4 local
+__cxx_global_var_init.5 local
+__cxx_global_var_init.6 local
+__cxx_global_var_init.7 local
+__cxx_global_var_init.8 local
+__cxx_global_var_init.9 local
+main global
+nested_in_specialization global
+specialization global

@@ -37,6 +37,14 @@ failed with a new "we accept" at `instantiation-depth.cpp:21`: vcc accepted
 the program, which the crash hid.  vcc now refuses this self-growing shape
 ([temp.inst]/15's deferred specifications are still not instantiated).
 
+## 3. asm goto with outputs: a spilled output is stored on the fall-through only
+
+Found 2026-12-25, clang 23.1.6, x86-64, `-O1` to `-O3` (`-O0` is right, as is GCC).  An
+output of an `asm goto` that the register allocator spills is stored to its slot behind the
+asm where it falls through; the blocks at the labels reload the slot, which nothing wrote on
+their way (`addl %r13d, 4(%rsp)` at the label, with the value of before the asm in it).
+Reproducer: `src/test/cxx/run/asm-goto-outputs-on-every-way.cpp`, which exits 2.
+
 ## Related: warning analysis
 
 `vtest cxx-sema` also notes that clang 23's `-Wthread-safety` crashes on
