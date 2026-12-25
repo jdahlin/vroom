@@ -12,8 +12,9 @@ namespace cplusplus::sema2
 class FunctionDefinitionRules
 {
   public:
-    explicit FunctionDefinitionRules(DeclarationRules &rules)
-        : rules(rules), context(rules.context)
+    explicit FunctionDefinitionRules(DeclarationRules &rules,
+                                     const DeclarationPlace &place = {})
+        : rules(rules), context(rules.context), place(place)
     {
     }
     /* [dcl.fct.def.general]/2: neither the return type nor a parameter's of
@@ -24,10 +25,7 @@ class FunctionDefinitionRules
     static Checked literal_signature(Context &context, Function defined,
                                      ParameterList parameters);
     /* [dcl.fct.def.general] */
-    /* `head`: of a class template's member outside it, the template-heads
-       (`heads`) all its class's ([temp.mem.func]/1) */
-    Analysed<Function> function_definition(syntax::FunctionDefinition written,
-                                           bool head = false);
+    Analysed<Function> function_definition(syntax::FunctionDefinition written);
     /* [dcl.fct.def.general]/2: a definition's parameters are complete */
     Checked parameters_complete(Function function);
     /* [dcl.fct.def.delete]/1: `function` defined as deleted */
@@ -55,7 +53,7 @@ class FunctionDefinitionRules
     Optional<Failed> misplaced_specifiers(DeclSpecifiers &specifiers,
                                           bool qualified);
     Analysed<Function> function_defined(syntax::FunctionDefinition written,
-                                        bool head, QualifiedId qualified_id,
+                                        QualifiedId qualified_id,
                                         DeclSpecifiers &specifiers,
                                         Type return_type,
                                         DeferredAccessCheck &access);
@@ -74,6 +72,7 @@ class FunctionDefinitionRules
                                 FunctionParameters parameters, Location at);
     DeclarationRules &rules;
     Context &context;
+    const DeclarationPlace place;
 };
 
 } // namespace cplusplus::sema2

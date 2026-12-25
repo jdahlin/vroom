@@ -11,8 +11,10 @@ namespace cplusplus::sema2
 class MemberRules
 {
   public:
-    explicit MemberRules(DeclarationRules &rules)
-        : rules(rules), context(rules.context)
+    /* `deferred`: DeclarationPlace::deferred, of a class being defined */
+    explicit MemberRules(DeclarationRules &rules,
+                         Optional<DeferredMembers &> deferred = {})
+        : rules(rules), context(rules.context), deferred(deferred)
     {
     }
     /* [class.mem] */
@@ -57,6 +59,7 @@ class MemberRules
                                      bool mutable_);
     DeclarationRules &rules;
     Context &context;
+    const Optional<DeferredMembers &> deferred;
 };
 
 } // namespace cplusplus::sema2

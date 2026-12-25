@@ -29,7 +29,8 @@ class DeferredAccessCheck
     DeferredAccessCheck &operator=(const DeferredAccessCheck &) = delete;
     ~DeferredAccessCheck();
     void collected();
-    /* ... not checked at all ([temp.spec]/6) */
+    /* ... not checked at all ([temp.spec]/6): a template-head's before it
+       are */
     void waived();
     /* no use was deferred */
     bool empty() const;
@@ -38,7 +39,9 @@ class DeferredAccessCheck
     Context &context;
     Restore<Context::UsedBy> used_by;
     Restore<bool> deferring;
+    /* the first kept, with the template-head's; the first of its own */
     uint32_t first;
+    uint32_t own;
 };
 
 /* a class's members and an instantiation made while a declaration's names

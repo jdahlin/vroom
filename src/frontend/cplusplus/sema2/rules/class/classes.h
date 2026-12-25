@@ -12,8 +12,9 @@ namespace cplusplus::sema2
 class ClassRules
 {
   public:
-    explicit ClassRules(DeclarationRules &rules)
-        : rules(rules), context(rules.context)
+    explicit ClassRules(DeclarationRules &rules,
+                        const DeclarationPlace &place = {})
+        : rules(rules), context(rules.context), place(place)
     {
     }
     /* what a class's layout has no rules for refused, before it is laid
@@ -57,6 +58,7 @@ class ClassRules
                            uint32_t &written_before);
     DeclarationRules &rules;
     Context &context;
+    const DeclarationPlace place;
 };
 
 } // namespace cplusplus::sema2

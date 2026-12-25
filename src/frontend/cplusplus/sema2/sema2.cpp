@@ -8,9 +8,8 @@
 #include <stdio.h>
 #include "lower/back-end.h"
 #include "lower/lowering.h"
-#include "rules/basic/translation-unit.h"
 #include "rules/class/special-members.h"
-#include "rules/declaration/declarations.h"
+#include "rules/basic/translation-unit.h"
 #include "rules/expression/lambda-escape.h"
 #include "rules/template/templates.h"
 
@@ -19,14 +18,12 @@ namespace cplusplus::sema2
 
 struct Analysis::State {
     State(const Parser &parser, DiagnosticSink &sink, Options options)
-        : parser(parser), options(options), context(parser.tokens, sink),
-          declarations(context)
+        : parser(parser), options(options), context(parser.tokens, sink)
     {
     }
     const Parser &parser;
     Options options;
     Context context;
-    DeclarationRules declarations;
 };
 
 /* Context::define_function */
@@ -78,8 +75,8 @@ void Analysis::translation_unit()
     SyntaxScope views(syntax);
     Measurement analysis(s.options.statistics);
     context.translation_unit = SyntaxRef(s.parser.tree.root);
-    s.declarations.translation_unit(
-        syntax::TranslationUnit(context.translation_unit));
+    analyse_translation_unit(context,
+                             syntax::TranslationUnit(context.translation_unit));
     end_of_translation_unit(context);
     for (TokenIndex unread : s.parser.unread_attributes)
         context.ill_formed(SyntaxElement::from_token(unread),

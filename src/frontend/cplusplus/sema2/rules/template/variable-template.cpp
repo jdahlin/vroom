@@ -70,10 +70,8 @@ Checked VariableTemplateRules::variable_template(
     const DeclaratorMeaning &meaning, const DeclSpecifiers &specifiers,
     SyntaxElement initializer,
     const ScratchFrame<TemplateParameter> &parameters,
-    const TemplateConstraints &constraints)
+    const TemplateConstraints &constraints, bool member)
 {
-    Restore<bool> none(rules.instantiating, false);
-    bool member = rules.static_member_declaration;
     bool static_ = specifiers.storage.kind == StorageClass::Static;
     SyntaxElement name_written = meaning.id;
     if (syntax::is_template_id(meaning.id))
@@ -89,12 +87,14 @@ Checked VariableTemplateRules::variable_template(
         return checked;
     if (Checked checked = rules.not_mutable(specifiers, meaning.id); !checked)
         return checked;
-    if (rules.specializing_member_template)
-        TemplateDeclarationRules(rules).storage_of_specialization(specifiers);
+    if (place.specializes_member_template)
+        TemplateDeclarationRules(rules, place)
+            .storage_of_specialization(specifiers);
     if (auto owner = context.scope().enclosing()->owner();
-        owner && owner->as_class() && rules.qualified_declarator) {
-        TemplateDeclarationRules(rules).storage_outside_class(
-            specifiers, *owner->as_class(), DeclarationKind::Variable);
+        owner && owner->as_class() && meaning.place.qualified) {
+        TemplateDeclarationRules(rules, place)
+            .storage_outside_class(specifiers, *owner->as_class(),
+                                   DeclarationKind::Variable);
         static_ = false;
     }
     bool constexpr_ = specifiers.constexpr_.kind != ConstexprKind::None;
@@ -115,7 +115,7 @@ Checked VariableTemplateRules::variable_template(
     /* [depr.static.constexpr]/1: "a constexpr static data member may be
        redundantly redeclared outside the class with no initializer" */
     Optional<Variable> in_class;
-    if (!member && !initializer && rules.qualified_declarator)
+    if (!member && !initializer && meaning.place.qualified)
         in_class = initialized_member(*context.scope().enclosing(), name);
     bool redundant = in_class && in_class->is_constexpr();
     defines = defines && !redundant;
@@ -140,8 +140,9 @@ Checked VariableTemplateRules::variable_template(
         typed.type = deduced->completed;
     } else if (type.as_deduced_class()) {
         DeclSpecifiers deducing = specifiers;
-        auto deduced = VariableRules(rules).deduced_class_variable(
-            meaning.id, type, deducing, initializer);
+        auto deduced = VariableRules(rules, {.in_class = member})
+                           .deduced_class_variable(meaning.id, type, deducing,
+                                                   initializer);
         if (!deduced)
             return deduced.failure();
         deducing_from = deduced->initial;
@@ -155,8 +156,10 @@ Checked VariableTemplateRules::variable_template(
         !checked)
         return checked;
     if (!inline_)
-        if (Checked checked = VariableRules(rules).in_class_initializer(
-                meaning.id, type, specifiers.constexpr_, initializer);
+        if (Checked checked =
+                VariableRules(rules, {.in_class = member})
+                    .in_class_initializer(meaning.id, type,
+                                          specifiers.constexpr_, initializer);
             !checked)
             return checked;
     if (defines && !initializer && !member && !in_class) {
@@ -173,16 +176,17 @@ Checked VariableTemplateRules::variable_template(
     Analysed<Template> declared = Failed{Failure::Diagnosed};
     if (syntax::is_template_id(meaning.id)) {
         SimpleTemplateId id(meaning.id);
-        auto of = SpecializationRules(rules).specialized_template(
-            id, DeclarationKind::Variable);
+        auto of = SpecializationRules(rules, place)
+                      .specialized_template(id, DeclarationKind::Variable);
         if (!of)
             return of.failure();
-        declared = SpecializationRules(rules).partial_specialization(
-            *of, id, parameters, constraints);
+        declared =
+            SpecializationRules(rules, place)
+                .partial_specialization(*of, id, parameters, constraints);
     } else {
-        declared = TemplateDeclarationRules(rules).template_named(
-            meaning.id, DeclarationKind::Variable, parameters, constraints,
-            defines);
+        declared = TemplateDeclarationRules(rules, place)
+                       .template_named(meaning.id, DeclarationKind::Variable,
+                                       parameters, constraints, defines);
     }
     if (!declared)
         return declared.failure();
@@ -190,7 +194,8 @@ Checked VariableTemplateRules::variable_template(
     Optional<Variable> pattern;
     if (auto earlier = declared->pattern();
         earlier &&
-        !(defines && SpecializationRules(rules).respecializes(*declared))) {
+        !(defines &&
+          SpecializationRules(rules, place).respecializes(*declared))) {
         pattern = earlier->as_variable();
         Equivalence same =
             TemplateRules(context).equivalent(pattern->type(), type);
@@ -299,43 +304,47 @@ Checked VariableTemplateRules::explicit_variable_specialization(
     const DeclaratorMeaning &meaning, const DeclSpecifiers &specifiers,
     SyntaxElement initializer)
 {
-    Restore<bool> none(rules.instantiating, false);
+
     if (!syntax::is_template_id(meaning.id))
         return context.not_yet(meaning.id, "temp.expl.spec",
                                "this explicit-specialization");
     SimpleTemplateId id(meaning.id);
-    auto of = SpecializationRules(rules).specialized_template(
-        id, DeclarationKind::Variable);
+    auto of = SpecializationRules(rules, place)
+                  .specialized_template(id, DeclarationKind::Variable);
     if (!of)
         return of.failure();
-    if (Checked counted =
-            SpecializationRules(rules).template_headers(of->scope(), true, id);
+    if (Checked counted = SpecializationRules(rules, place)
+                              .template_headers(of->scope(), true, id);
         !counted)
         return counted;
-    if (Checked checked = SpecializationRules(rules).specialized_in_scope(
-            *of, id.template_id().name());
+    if (Checked checked =
+            SpecializationRules(rules, place)
+                .specialized_in_scope(*of, id.template_id().name());
         !checked)
         return checked;
-    TemplateDeclarationRules(rules).storage_of_specialization(specifiers);
+    TemplateDeclarationRules(rules, place)
+        .storage_of_specialization(specifiers);
     if (auto owner = of->scope().owner();
-        owner && owner->as_class() && rules.qualified_declarator)
-        TemplateDeclarationRules(rules).storage_outside_class(
-            specifiers, *owner->as_class(), DeclarationKind::Variable);
-    if (SpecializationRules(rules).kept_by_class_template(*of)) {
+        owner && owner->as_class() && meaning.place.qualified)
+        TemplateDeclarationRules(rules, place)
+            .storage_outside_class(specifiers, *owner->as_class(),
+                                   DeclarationKind::Variable);
+    if (SpecializationRules(rules, place).kept_by_class_template(*of)) {
         ScratchFrame<TemplateParameter> none_written(context.scratch);
         EnteredScope head(context,
                           context.template_parameter_scope(none_written));
-        Restore<bool> member(rules.static_member_declaration, true);
+
         return variable_template(meaning, specifiers, initializer, none_written,
-                                 {});
+                                 {}, true);
     }
     ScratchFrame<TemplateArgument> arguments(context.scratch);
     {
         ScratchFrame<SyntaxElement> items(context.scratch);
         template_argument_items(id.template_id().arguments(), &items);
         ScratchFrame<TemplateArgument> given(context.scratch);
-        if (Checked checked = SpecializationRules(rules).specialized_arguments(
-                *of, items, id, &given);
+        if (Checked checked =
+                SpecializationRules(rules, place)
+                    .specialized_arguments(*of, items, id, &given);
             !checked)
             return checked;
         for (TemplateArgument argument : given)
@@ -484,15 +493,16 @@ Checked VariableTemplateRules::explicitly_instantiated_variable(
     const DeclaratorMeaning &meaning, bool definition)
 {
     SimpleTemplateId id(meaning.id);
-    auto of = SpecializationRules(rules).specialized_template(
-        id, DeclarationKind::Variable);
+    auto of = SpecializationRules(rules, place)
+                  .specialized_template(id, DeclarationKind::Variable);
     if (!of)
         return of.failure();
     ScratchFrame<SyntaxElement> items(context.scratch);
     template_argument_items(id.template_id().arguments(), &items);
     ScratchFrame<TemplateArgument> arguments(context.scratch);
-    if (Checked checked = SpecializationRules(rules).specialized_arguments(
-            *of, items, id, &arguments);
+    if (Checked checked =
+            SpecializationRules(rules, place)
+                .specialized_arguments(*of, items, id, &arguments);
         !checked)
         return checked;
     auto made = TemplateRules(context).variable_specialization(
@@ -511,9 +521,9 @@ Checked VariableTemplateRules::explicitly_instantiated_variable(
     Explicitly wanted = Explicitly::InstantiatedElsewhere;
     if (definition)
         wanted = Explicitly::Instantiated;
-    if (Checked may = TemplateDeclarationRules(rules).may_instantiate(
-            id, *made, made->explicitly(), rules.qualified_declarator,
-            definition);
+    if (Checked may = TemplateDeclarationRules(rules, place)
+                          .may_instantiate(id, *made, made->explicitly(),
+                                           meaning.place.qualified, definition);
         !may)
         return may;
     if (made->explicitly() == Explicitly::Specialized)

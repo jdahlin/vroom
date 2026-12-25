@@ -373,7 +373,8 @@ Analysed<Class> ClassRules::class_specifier(syntax::ClassSpecifier written,
                  .class_name;
     /* [temp.expl.spec]/16: a member class template's own definition, for
        one specialization of the class template */
-    if (pattern_of && SpecializationRules(rules).respecializes(*pattern_of)) {
+    if (pattern_of &&
+        SpecializationRules(rules, place).respecializes(*pattern_of)) {
         Class made = context.declare_hidden_class(
             pattern_of->scope(), context.location(id), context.name(id), *key);
         context.enclose_members(made, context.scope());
@@ -456,8 +457,9 @@ ClassRules::member_class_definition(syntax::ClassSpecifier written,
     SyntaxElement id = qualified.class_name;
     SyntaxElement head = written.class_head().class_head_name();
     /* (`template class X<int> {}`: clang's words) */
-    if (rules.instantiating && (SimpleTemplateId::accepts(head.kind()) ||
-                                (id && syntax::is_template_id(id))))
+    if (place.explicit_instantiation &&
+        (SimpleTemplateId::accepts(head.kind()) ||
+         (id && syntax::is_template_id(id))))
         return context.ill_formed(id, "temp.expl.spec",
                                   "explicit template instantiation cannot "
                                   "have a definition; if this definition is "
@@ -552,8 +554,8 @@ ClassRules::member_class_definition(syntax::ClassSpecifier written,
     Scope around = declared->scope();
     /* [temp.mem.class]/1: the names of its template-heads are its class
        template's parameters' */
-    if (rules.heads) {
-        around = TemplateDeclarationRules(rules).head_scope(around);
+    if (place.heads) {
+        around = TemplateDeclarationRules(rules, place).head_scope(around);
         context.enclose_members(*declared, around);
     }
     EnteredScope in(context, around);
@@ -578,9 +580,7 @@ static void constexpr_defaulted(Context &context, Class of)
 Analysed<Class> ClassRules::class_body(syntax::ClassSpecifier written,
                                        Class defined)
 {
-    Restore<Optional<const TemplateHeads &>> outside(rules.heads, none_value);
-    /* (a member template of a class that is a specialization is none) */
-    Restore<bool> members(rules.specializing_member_template, false);
+
     if (auto key = class_key(syntax::class_key(written.class_head())))
         context.defined_with_key(defined, *key);
     ImmediateAccess immediate(context);
@@ -616,18 +616,14 @@ Analysed<Class> ClassRules::class_body(syntax::ClassSpecifier written,
        initializers and bodies of a nested class are complete-class contexts
        of the enclosing class too: they wait for the outermost class */
     DeferredMembers own;
-    bool nested = rules.deferred_members.has_value();
-    Optional<DeferredMembers &> outermost = rules.deferred_members;
+    bool nested = place.deferred.has_value();
+    Optional<DeferredMembers &> outermost = place.deferred;
     if (!nested)
         outermost = own;
     DeferredMembers::OfClass initializers(*outermost);
-    {
-        Restore<Optional<DeferredMembers &>> waiting(rules.deferred_members,
-                                                     outermost);
-        if (written.member_specification())
-            MemberRules(rules).member_specification(
-                written.member_specification(), &bodies);
-    }
+    if (written.member_specification())
+        MemberRules(rules, outermost)
+            .member_specification(written.member_specification(), &bodies);
     if (Checked equality =
             ComparisonRules(context, defined).declare_equality(defined);
         !equality)
@@ -672,7 +668,7 @@ Analysed<Class> ClassRules::class_body(syntax::ClassSpecifier written,
         return compared.failure();
     if (nested) {
         for (MemberFunctionBody deferred : bodies)
-            rules.deferred_members->await(deferred);
+            place.deferred->await(deferred);
         return defined;
     }
     /* [class.mem]/6: a function body is a complete-class context: analysed
@@ -735,7 +731,7 @@ ClassRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
     /* [temp.explicit]/4: "If the explicit instantiation is for a class or
        member class, the elaborated-type-specifier in the declaration
        shall include a simple-template-id" */
-    if (key && rules.instantiating && written.simple_template_id() &&
+    if (key && place.explicit_instantiation && written.simple_template_id() &&
         !written.nested_name_specifier()) {
         AttributeEffects effects;
         if (Checked checked =
@@ -782,7 +778,7 @@ ClassRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
        one of the following forms: class-key attribute-specifier-seq_opt
        identifier ;" (clang's words) */
     if (declaration_alone && written.nested_name_specifier() &&
-        !rules.instantiating)
+        !place.explicit_instantiation)
         return context.ill_formed(written, "dcl.type.elab",
                                   "forward declaration of {} cannot have a "
                                   "nested name specifier",
@@ -818,7 +814,7 @@ ClassRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
     if (*found) {
         /* ([ext:gnu_attributes]: an explicit instantiation's) */
         auto named = (*found)->as_class();
-        if (rules.instantiating && named &&
+        if (place.explicit_instantiation && named &&
             !(effects.symbol == SymbolAttributes()))
             named->add_symbol_attributes(context, effects.symbol);
         return **found;

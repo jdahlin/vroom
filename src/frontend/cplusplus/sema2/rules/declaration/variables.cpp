@@ -479,7 +479,7 @@ VariableRules::deduced_variable(SyntaxElement id, Type type,
     Restore<Optional<Context::Deducing>> deducing(
         context.deducing,
         Context::Deducing{.name = context.name(id), .scope = context.scope()});
-    EnteredScope in_head(context, rules.member_head.value_or(context.scope()));
+    EnteredScope in_head(context, place.head.value_or(context.scope()));
     auto initial = PlaceholderRules(context).placeholder_initializer(
         id, specifiers.placeholder, initializer);
     if (!initial)
@@ -543,7 +543,7 @@ VariableRules::ObjectDeclaration VariableRules::object_declaration(
        member in its class definition is not a definition" (a constexpr
        one is inline, [dcl.constexpr]/1) */
     object.defines = !object.extern_ || initializer;
-    if (rules.static_member_declaration)
+    if (place.in_class)
         object.defines = object.has_constexpr() || object.inline_;
     return object;
 }
@@ -628,7 +628,7 @@ Analysed<Type> VariableRules::variable_bound(const ObjectDeclaration &object,
 Checked VariableRules::object_type(const ObjectDeclaration &object, Type type)
 {
     SyntaxElement id = object.id;
-    if (object.class_member && !rules.static_member_declaration)
+    if (object.class_member && !place.in_class)
         TemplateDeclarationRules(rules).storage_outside_class(
             object.specifiers, *context.scope().owner()->as_class(),
             DeclarationKind::Variable);
@@ -671,8 +671,8 @@ Checked VariableRules::object_type(const ObjectDeclaration &object, Type type)
        initializer ... except when the declaration contains an explicit
        extern specifier ..., is a class member ... declaration within a
        class definition" */
-    bool excepted = object.extern_ || (rules.static_member_declaration &&
-                                       !object.has_constexpr());
+    bool excepted =
+        object.extern_ || (place.in_class && !object.has_constexpr());
     return reference_initialized(id, type, object.initializer || excepted);
 }
 
@@ -685,8 +685,7 @@ Analysed<Optional<Variable>>
 VariableRules::redundant_redeclaration(const ObjectDeclaration &object,
                                        Type type)
 {
-    if (!object.class_member || rules.static_member_declaration ||
-        object.initializer)
+    if (!object.class_member || place.in_class || object.initializer)
         return Optional<Variable>();
     auto previous = context.scope().find(object.name);
     if (!previous)
@@ -781,7 +780,7 @@ VariableRules::earlier_variable(const ObjectDeclaration &object)
         return redefinition(context, id, earlier->where());
     /* [class.static.data]/3: a static data member is declared once in
        its class ([class.mem]/5), defined once out of it */
-    if (rules.static_member_declaration)
+    if (place.in_class)
         return context.ill_formed(id, "class.mem", "a member declared twice");
     return earlier;
 }
@@ -950,8 +949,7 @@ Checked VariableRules::initialized_variable(const ObjectDeclaration &object,
     /* (a deduced variable's initializer is analysed already: the forms
        deduction takes, = E and (E), copy-initialize it here) */
     Analysed<Expression> value = [&] {
-        EnteredScope in_head(context,
-                             rules.member_head.value_or(context.scope()));
+        EnteredScope in_head(context, place.head.value_or(context.scope()));
         return initial_value(initialization, type, deduced, object.initializer);
     }();
     if (!value) {
@@ -1010,7 +1008,7 @@ Analysed<Variable> VariableRules::destroyed(SyntaxElement id, Variable defined,
 bool VariableRules::initialized_in_class(SyntaxElement id)
 {
     Optional<Declaration> owner = context.scope().owner();
-    if (!owner || !owner->as_class() || rules.static_member_declaration)
+    if (!owner || !owner->as_class() || place.in_class)
         return false;
     auto previous = context.scope().find(context.name(id));
     if (!previous)
@@ -1027,7 +1025,7 @@ Checked VariableRules::in_class_initializer(SyntaxElement id, Type type,
                                             ConstexprSpecifier constexpr_,
                                             SyntaxElement initializer)
 {
-    if (!rules.static_member_declaration || !initializer ||
+    if (!place.in_class || !initializer ||
         constexpr_.kind != ConstexprKind::None)
         return done;
     return initialized_in_its_class(context.location(id), type);

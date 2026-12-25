@@ -113,13 +113,13 @@ void MemberRules::member_specification(syntax::MemberSpecification written,
                                 syntax_kind_name(d.kind()));
             },
             [&](MemberSimpleDeclaration d) {
-                if (!TemplateDeclarationRules(rules)
+                if (!TemplateDeclarationRules(rules, {.deferred = deferred})
                          .abbreviated_template(d)
                          .declared)
                     member_declaration(d);
             },
             [&](ClangFriendTypeDeclaration d) {
-                FriendRules(rules).friend_types(d);
+                FriendRules(rules, {.deferred = deferred}).friend_types(d);
             },
             /* [dcl.pre]/7: "An empty-declaration has no effect." */
             [&](EmptyDeclaration) {},
@@ -128,7 +128,9 @@ void MemberRules::member_specification(syntax::MemberSpecification written,
             },
             /* [class.mem]/3: a member alias-declaration declares a member
                typedef-name */
-            [&](AliasDeclaration d) { (void)rules.alias_declaration(d); },
+            [&](AliasDeclaration d) {
+                (void)rules.alias_declaration(d, deferred);
+            },
             /* [class.mem]/1: an opaque-enum-declaration is a
                member-declaration */
             [&](OpaqueEnumDeclaration d) {
@@ -149,11 +151,13 @@ void MemberRules::member_specification(syntax::MemberSpecification written,
             /* [temp.deduct.guide]/3: "for a member class template" */
             [&](DeductionGuide d) {
                 ScratchFrame<TemplateParameter> none(context.scratch);
-                TemplateDeclarationRules(rules).deduction_guide(d, none, {});
+                TemplateDeclarationRules(rules, {.deferred = deferred})
+                    .deduction_guide(d, none, {});
             },
             [&](FunctionDefinition d) {
                 TemplateDeclarationRules::AbbreviatedTemplate template_ =
-                    TemplateDeclarationRules(rules).abbreviated_template(d);
+                    TemplateDeclarationRules(rules, {.deferred = deferred})
+                        .abbreviated_template(d);
                 if (template_.body)
                     bodies->append(*template_.body);
                 if (!template_.declared)
@@ -162,9 +166,9 @@ void MemberRules::member_specification(syntax::MemberSpecification written,
             /* [temp.expl.spec]/3: in the class that declares the template */
             [&](ExplicitSpecialization d) {
                 Optional<MemberFunctionBody> body;
-                Restore<uint32_t> own(rules.specialization_heads, 0);
-                (void)SpecializationRules(rules).explicit_specialization(d,
-                                                                         body);
+
+                (void)SpecializationRules(rules, {.deferred = deferred})
+                    .explicit_specialization(d, body);
                 if (body)
                     bodies->append(*body);
             },
@@ -178,7 +182,8 @@ void MemberRules::member_specification(syntax::MemberSpecification written,
                     return;
                 }
                 if (auto body =
-                        TemplateDeclarationRules(rules).member_template(d))
+                        TemplateDeclarationRules(rules, {.deferred = deferred})
+                            .member_template(d))
                     bodies->append(*body);
             },
         });
@@ -239,7 +244,8 @@ void MemberRules::member_declaration(syntax::MemberSimpleDeclaration written)
                          .thread_allowed = true,
                          .anonymous_allowed = true};
     auto type = rules.decl_specifier_seq(written.decl_specifier_seq(),
-                                         !declarators.empty(), flags);
+                                         !declarators.empty(), flags,
+                                         {.deferred = deferred});
     if (!type) {
         Class of = *context.scope().owner()->as_class();
         context.lose_member(of);
@@ -288,8 +294,8 @@ void MemberRules::member_declaration(syntax::MemberSimpleDeclaration written)
                                "requires clause must be a definition");
             return;
         }
-        FriendRules(rules).friend_declaration(written, *type, flags,
-                                              declarators);
+        FriendRules(rules, {.deferred = deferred})
+            .friend_declaration(written, *type, flags, declarators);
         return;
     }
     if (flags.anonymous) {
@@ -371,9 +377,9 @@ void MemberRules::static_member_declarator(
             context.location(meaning.id), rules.declared_name(meaning), in,
             class_key_spelling(in.key())))
         return;
-    Restore<bool> in_class(rules.static_member_declaration, true);
-    auto variable = VariableRules(rules).variable_definition(
-        meaning.id, type, flags, parts.initializer);
+    auto variable =
+        VariableRules(rules, {.in_class = true})
+            .variable_definition(meaning.id, type, flags, parts.initializer);
     if (variable)
         (void)VariableRules(rules).variable_effects(*variable, meaning.effects);
 }
@@ -437,15 +443,15 @@ void MemberRules::data_member_declarator(
         member_declared->mark_overlapping(context);
     /* (clang's thread-safety attributes: the locks are members too) */
     if (member_declared && meaning.effects.locks)
-        rules.deferred_members->await({.member = *member_declared,
-                                       .initializer = {},
-                                       .locks = meaning.effects.locks});
+        deferred->await({.member = *member_declared,
+                         .initializer = {},
+                         .locks = meaning.effects.locks});
     /* [class.mem]/10: "A brace-or-equal-initializer shall appear only in
        the declaration of a data member" (it is its default member
        initializer), analysed once the class is complete */
     if (member_declared && parts.initializer) {
         context.await_member_initializer(*member_declared);
-        rules.deferred_members->await(
+        deferred->await(
             {.member = *member_declared, .initializer = parts.initializer});
     }
 }
@@ -510,12 +516,13 @@ void MemberRules::member_declarator(SyntaxElement member,
     /* (a recovery point, as each member declarator below: its failure is
        reported, and the next member is analysed) */
     if (flags.typedef_ && !parts.initializer) {
-        (void)rules.typedef_name(parts.declarator, type, flags);
+        (void)rules.typedef_name(parts.declarator, type, flags, deferred);
         return;
     }
-    Restore<DeclaratorOf> of(rules.declarator_of,
-                             rules.declarator_of_member(flags));
-    auto meaning = rules.declarator(parts.declarator, type);
+    auto meaning = rules.declarator(parts.declarator, type,
+                                    {.of = rules.declarator_of_member(flags),
+                                     .specifiers = flags.written,
+                                     .deferred = deferred});
     if (!meaning)
         return;
     meaning = FunctionRules(rules).through_function_type(*meaning);
@@ -833,7 +840,7 @@ Checked MemberRules::bit_field(const syntax::MemberDeclaratorParts &parts,
     /* [class.mem]/10: a bit-field may have a default member initializer */
     if (parts.initializer) {
         context.await_member_initializer(*declared);
-        rules.deferred_members->await(
+        deferred->await(
             {.member = *declared, .initializer = parts.initializer});
     }
     return done;
@@ -851,14 +858,16 @@ void MemberRules::member_function_definition(
                               .placeholder_allowed = true};
     Analysed<Type> return_type = Type::fundamental(FundamentalType::Void);
     if (written.decl_specifier_seq())
-        return_type = rules.decl_specifier_seq(written.decl_specifier_seq(),
-                                               true, specifiers);
+        return_type =
+            rules.decl_specifier_seq(written.decl_specifier_seq(), true,
+                                     specifiers, {.deferred = deferred});
     if (!return_type)
         return;
-    Restore<DeclaratorOf> of(rules.declarator_of,
-                             rules.declarator_of_member(specifiers));
     auto meaning =
-        rules.declarator(syntax::function_declarator(written), *return_type);
+        rules.declarator(syntax::function_declarator(written), *return_type,
+                         {.of = rules.declarator_of_member(specifiers),
+                          .specifiers = specifiers.written,
+                          .deferred = deferred});
     if (!meaning)
         return;
     /* [class.spaceship]/2: a defaulted <=> may return auto, deduced once
@@ -918,8 +927,10 @@ void MemberRules::member_function_definition(
                             "storage-class-specifier or virtual");
             return;
         }
-        auto befriended = FriendRules(rules).friend_function(
-            *meaning, *context.scope().owner()->as_class(), specifiers, true);
+        auto befriended =
+            FriendRules(rules, {.deferred = deferred})
+                .friend_function(*meaning, *context.scope().owner()->as_class(),
+                                 specifiers, true);
         if (!befriended)
             return;
         Function(*befriended)
@@ -1048,7 +1059,8 @@ MemberRules::member_function(const DeclaratorMeaning &meaning, Type returns,
        deallocation function */
     static_ = static_ || context.name(id).is_allocation();
     if (!meaning.names_constructor &&
-        TemplateDeclarationRules(rules).names_class(id)) {
+        TemplateDeclarationRules(rules, {.deferred = deferred})
+            .names_class(id)) {
         context.drop_parameters(meaning.parameters);
         return context.ill_formed(id, "class.ctor",
                                   "constructor cannot have a return type");
@@ -1168,9 +1180,8 @@ MemberRules::member_function(const DeclaratorMeaning &meaning, Type returns,
     LinkageRules(context).declared(declared);
     if (meaning.conversion_return && returns.has_placeholder())
         declared.know_return_type(context, *meaning.conversion_return);
-    if (rules.deferred_members)
-        rules.deferred_members->declared(declared, meaning.parameters,
-                                         context.scope());
+    if (deferred)
+        deferred->declared(declared, meaning.parameters, context.scope());
     /* (reported: the member is declared all the same) */
     (void)defaults_to_the_end(context, parameters);
     if (static_)
@@ -1252,8 +1263,6 @@ void MemberRules::constructor_declaration(
                 syntax::list_items(many, &declarators);
             },
         });
-    Restore<DeclaratorOf> of(rules.declarator_of,
-                             DeclaratorOf::NonStaticMember);
     for (SyntaxElement member : declarators) {
         SyntaxElement requires_clause = syntax::member_requires_clause(written);
         /* (a destructor's virt-specifiers: ~C() override) */
@@ -1282,7 +1291,8 @@ void MemberRules::constructor_declaration(
             written_declarator = parts.declarator;
         }
         auto meaning = rules.declarator(
-            written_declarator, Type::fundamental(FundamentalType::Void));
+            written_declarator, Type::fundamental(FundamentalType::Void),
+            {.of = DeclaratorOf::NonStaticMember, .deferred = deferred});
         if (!meaning)
             continue;
         if (!rules.names_typeless(true, *meaning)) {
