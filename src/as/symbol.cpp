@@ -263,8 +263,8 @@ VPRIV void symver_finish(as::Context *a)
             !memcmp(at, "@@@", 3)) {
             /* name@@@v: @@ when defined here, @ otherwise */
             auto k = static_cast<size_t>(at - t->name);
-            char *n =
-                static_cast<char *>(as::region_alloc(&a->definitions, t->len));
+            char *n = static_cast<char *>(
+                common::region_push(&a->definitions, t->len, 8));
             memcpy(n, t->name, k + 1);
             if (def) {
                 memcpy(n + k + 1, at + 2, t->len - k - 2);

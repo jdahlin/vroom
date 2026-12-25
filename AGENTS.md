@@ -191,6 +191,9 @@ argument in the thread.
   banned; `std::sort` gets a comparator (libc++ keeps the plain one in its
   dylib); `std::atomic` only of lock-free sizes.  Reasons and measurements:
   `doc/RESEARCH-std-freestanding.md`; CI runs the check.
+- **Two bump allocators**: `common/block-arena.h` (`BlockArena`, takes blocks as it fills) and
+  `common/region.h` (`Region`, over reserved address space).  Write no other:
+  `vtest --check arenas` (CI, and the pre-commit hook).
 - **One growable array: `common/vector.h`** (`vector`, with `std::vector`'s names; the C++
   front end's is `OwnedArray`).  Call no `realloc` and double no capacity of your own.
   `vtest --check arrays` (CI, and the pre-commit hook) refuses it; an exception is a row

@@ -88,10 +88,10 @@ VPRIV int directive_file(as::Context *a, const char *p, const char *e)
         a->dwarf_files.clear();
         a->dwarf_directories.clear();
     }
-    char *b1 = static_cast<char *>(
-             as::region_alloc(&a->definitions, static_cast<size_t>(e - p) + 1)),
-         *b2 = static_cast<char *>(
-             as::region_alloc(&a->definitions, static_cast<size_t>(e - p) + 1));
+    char *b1 = static_cast<char *>(common::region_push(
+             &a->definitions, static_cast<size_t>(e - p) + 1, 8)),
+         *b2 = static_cast<char *>(common::region_push(
+             &a->definitions, static_cast<size_t>(e - p) + 1, 8));
     size_t l1, l2 = 0;
     if (as::string_parse(a, &p, e, b1, &l1))
         return -1;
@@ -194,7 +194,7 @@ VPRIV int directive_file(as::Context *a, const char *p, const char *e)
                                 (uint32_t)strlen(a->debug_directory));
             } else {
                 char *cwd = static_cast<char *>(
-                    as::region_alloc(&a->definitions, 4096));
+                    common::region_push(&a->definitions, 4096, 8));
                 if (!port::path_current_directory(cwd, 4096))
                     cwd[0] = 0;
                 d = VCC_LITERAL(as::Text, cwd, (uint32_t)strlen(cwd));
@@ -465,13 +465,14 @@ VPRIV void dwarf_line_program_finish(as::Context *a)
         for (uint32_t i = 1; i < a->dwarf_files.size(); i++)
             cap += a->dwarf_files[i].name.length;
     }
-    as::ByteSpan b = {
-        .p = static_cast<uint8_t *>(as::region_alloc(&a->definitions, cap)),
-        .n = 0};
-    auto *sfix = static_cast<uint32_t *>(as::region_alloc(
+    as::ByteSpan b = {.p = static_cast<uint8_t *>(
+                          common::region_push(&a->definitions, cap, 8)),
+                      .n = 0};
+    auto *sfix = static_cast<uint32_t *>(common::region_push(
         &a->definitions,
         sizeof(uint32_t) * 2 *
-            (a->dwarf_files.size() + a->dwarf_directories.size() + 1)));
+            (a->dwarf_files.size() + a->dwarf_directories.size() + 1),
+        8));
     uint32_t nsfix = 0;
     /* DWARF5 6.2.4: unit_length (patched below), version */
     b.n = 4;
@@ -559,11 +560,11 @@ program:;
     /* 6.2.5: the program; sequences: one per section, in order of first row.  A register is
        set only when it changes; discriminator returns to 0 after every row (6.2.5.1) */
     as::fragment_offsets_cache(o);
-    auto *afix = static_cast<uint32_t *>(as::region_alloc(
-        &a->definitions, sizeof(uint32_t) * 2 * (a->dwarf_rows.size() + 1)));
+    auto *afix = static_cast<uint32_t *>(common::region_push(
+        &a->definitions, sizeof(uint32_t) * 2 * (a->dwarf_rows.size() + 1), 8));
     uint32_t nafix = 0;
     auto *done = static_cast<uint8_t *>(
-        as::region_alloc(&a->definitions, a->dwarf_rows.size() + 1));
+        common::region_push(&a->definitions, a->dwarf_rows.size() + 1, 8));
     memset(done, 0, a->dwarf_rows.size() + 1);
     for (uint32_t s = 0; s < a->dwarf_rows.size(); s++) {
         if (done[s])
@@ -760,7 +761,7 @@ static void gen_file_register(as::Context *a, uint32_t n, const char *dir,
 {
     size_t dl = dir ? strlen(dir) : 0, nl = strlen(name);
     char *t = static_cast<char *>(
-             as::region_alloc(&a->definitions, 2 * (dl + nl) + 96)),
+             common::region_push(&a->definitions, 2 * (dl + nl) + 96, 8)),
          *q = t;
     q += sprintf(q, "%u ", n);
     for (int k = 0; k < 2; k++) {
@@ -1084,13 +1085,14 @@ VPRIV void gen_dwarf_finish(as::Context *a)
     size_t cap = 256 + 64 * static_cast<size_t>(ns) +
                  32 * static_cast<size_t>(a->gen_labels.size()) + name_len +
                  strlen(producer) + strlen(cdir) + root->name.length + dl;
-    as::ByteSpan b = {
-        .p = static_cast<uint8_t *>(as::region_alloc(&a->definitions, cap)),
-        .n = 0};
-    auto *fx = static_cast<as::GenFixup *>(as::region_alloc(
+    as::ByteSpan b = {.p = static_cast<uint8_t *>(
+                          common::region_push(&a->definitions, cap, 8)),
+                      .n = 0};
+    auto *fx = static_cast<as::GenFixup *>(common::region_push(
         &a->definitions,
         sizeof(as::GenFixup) *
-            (8 + 2 * static_cast<size_t>(ns) + a->gen_labels.size())));
+            (8 + 2 * static_cast<size_t>(ns) + a->gen_labels.size()),
+        8));
     uint32_t nfx = 0;
     /* .debug_aranges: version 2, the unit's offset, address size 8, padded to 16; (start, length) per section */
     as::gen_put(&b, 0, 4);

@@ -164,7 +164,7 @@ static void cxx_join(pp::Context *p, pp::Ptok *t)
         /* replayed: each spelling apart, so the joined one is made */
         uint32_t len = t->len + p->cxx_ahead.len;
         char *s = static_cast<char *>(
-            common::arena_alloc(&p->permanent_region, len + 17));
+            common::region_alloc(&p->permanent_region, len + 17));
 
         memcpy(s, t->s, t->len);
         memcpy(s + t->len, p->cxx_ahead.s, p->cxx_ahead.len);

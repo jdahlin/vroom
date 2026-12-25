@@ -93,7 +93,8 @@ static ld::PePartial *pe_partial_get(const char *name, uint32_t chars)
         else
             lo = mid + 1;
     }
-    auto *p = static_cast<ld::PePartial *>(pe_alloc(sizeof(ld::PePartial)));
+    auto *p = static_cast<ld::PePartial *>(
+        pe_memory.allocate_zeroed(sizeof(ld::PePartial)));
     p->name = name;
     p->chars = chars;
     pe_partials.insert(pe_partials.begin() + lo, p);
@@ -124,7 +125,8 @@ static ld::PeOutput *pe_output_get(const char *name, uint32_t chars)
     for (auto &pe_output : pe_outputs)
         if (!strcmp(pe_output->name, name) && pe_output->chars == chars)
             return pe_output;
-    auto *o = static_cast<ld::PeOutput *>(pe_alloc(sizeof(ld::PeOutput)));
+    auto *o = static_cast<ld::PeOutput *>(
+        pe_memory.allocate_zeroed(sizeof(ld::PeOutput)));
     o->name = name;
     o->chars = chars;
     pe_outputs.push_back(o);
@@ -204,9 +206,7 @@ static bool pe_idata_create()
             dlls.push_back(f->dll_name);
     }
     auto **group = static_cast<ld::PeFile **>(
-        malloc((pe_imports.size() + 1) * sizeof(ld::PeFile *)));
-    if (!group)
-        pe_oom();
+        pe_memory.allocate((pe_imports.size() + 1) * sizeof(ld::PeFile *)));
     for (auto &dll : dlls) {
         uint32_t n = 0;
         for (auto *f : pe_imports) {
@@ -264,7 +264,6 @@ static bool pe_idata_create()
     ld::PeChunk *term = pe_synth(ld::PeChunkNull, PeImportDirectorySize, 4);
     term->has_data = false;
     pe_idata_dirs.push_back(term);
-    free(group);
     bool any = !dlls.empty();
     dlls.release();
     return any;
@@ -434,9 +433,7 @@ static void pe_create_sections()
     }
     /* discardable sections last, .debug_* after the others, .rsrc before them */
     auto **sorted = static_cast<ld::PeOutput **>(
-        malloc(pe_outputs.size() * sizeof(ld::PeOutput *)));
-    if (!sorted)
-        pe_oom();
+        pe_memory.allocate(pe_outputs.size() * sizeof(ld::PeOutput *)));
     uint32_t n = 0;
     for (int cls = 0; cls < 4; cls++)
         for (auto *o : pe_outputs) {
@@ -456,7 +453,6 @@ static void pe_create_sections()
                 sorted[n++] = o;
         }
     memcpy(pe_outputs.data(), sorted, n * sizeof *sorted);
-    free(sorted);
 }
 
 static void pe_append_import_thunks()
@@ -553,7 +549,7 @@ static void pe_runtime_pseudo_relocs()
     ld::PeChunk *table = pe_synth(ld::PeChunkPseudoRelocTable, size, 4);
     if (n) {
         /* (into the arena: the table lives as long as the link) */
-        table->aux = pe_alloc(n * sizeof(PePseudoReloc));
+        table->aux = pe_memory.allocate_zeroed(n * sizeof(PePseudoReloc));
         memcpy(table->aux, rels.data(), n * sizeof(PePseudoReloc));
     }
     rels.release();
@@ -662,7 +658,7 @@ static void pe_export_table()
     ld::PeChunk *dir =
         pe_synth(ld::PeChunkExportDirectory, PeExportDirectorySize, 4);
     auto **strs = static_cast<ld::PeChunk **>(
-        pe_alloc((nnames + 1) * sizeof(ld::PeChunk *)));
+        pe_memory.allocate_zeroed((nnames + 1) * sizeof(ld::PeChunk *)));
     uint32_t k = 0;
     for (auto &i : cfg.exports)
         if (!i.no_name) {
@@ -796,7 +792,7 @@ static void pe_baserel_blocks(PeBaserel *v, uint32_t n)
             j++;
         auto size = static_cast<uint32_t>(pe_align_up((j - i) * 2 + 8, 4));
         ld::PeChunk *c = pe_synth(ld::PeChunkBaserelBlock, size, 4);
-        c->bytes = static_cast<uint8_t *>(pe_alloc(size));
+        c->bytes = static_cast<uint8_t *>(pe_memory.allocate_zeroed(size));
         pe_wr32(c->bytes, page);
         pe_wr32(c->bytes + 4, size);
         for (uint32_t k = i; k < j; k++)

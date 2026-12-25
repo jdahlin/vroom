@@ -123,7 +123,7 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
     size_t commas = 0;
     bool cxx = called_as_cxx(argv[0]);
     /* an @file's words go through the same -Wl, and input handling */
-    common::ResponseMemory *response_memory = nullptr;
+    common::Owned<common::BlockArena<>> response_memory;
     common::response_files_expand(&argc, &argv, port::CURRENT_DIR,
                                   &response_memory);
     int errfd = 2;
@@ -208,7 +208,6 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
         dprintf(errfd, "vcc: error: no GCC installation with crtbeginS.o and "
                        "no libc start files (crt1.o) found; "
                        "-nostdlib links without them\n");
-        common::response_files_free(response_memory);
         return 1;
     }
     if (nostdlib || nostartfiles) { /* the directories, when there are any */
@@ -233,7 +232,6 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
         free(compile);
         free(made);
         free(objects);
-        common::response_files_free(response_memory);
         return 1;
     }
     /* a string made here, kept until the end: printf-style */
@@ -492,7 +490,6 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
     free(compile);
     free(made);
     free(objects);
-    common::response_files_free(response_memory);
     return status;
 }
 

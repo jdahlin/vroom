@@ -861,8 +861,8 @@ static void parse_asm_declaration(vir::ParseState *p)
         vir::parse_punctuation_expect(p, ')');
         *cnt[static_cast<size_t>(k)] = l.size();
         *lst[static_cast<size_t>(k)] =
-            static_cast<const char **>(vir::unit_alloc(
-                p->unit, static_cast<size_t>(l.size()) * sizeof(char *)));
+            static_cast<const char **>(p->unit->memory.allocate(
+                static_cast<size_t>(l.size()) * sizeof(char *)));
         if (!l.empty())
             memcpy(static_cast<void *>(*lst[static_cast<size_t>(k)]), l.data(),
                    static_cast<size_t>(l.size()) * sizeof(char *));

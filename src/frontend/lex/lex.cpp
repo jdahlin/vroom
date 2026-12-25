@@ -29,6 +29,7 @@
 #include <time.h>
 
 #include "common/intern.h"
+#include "common/region.h"
 #include "frontend/lex/lex.h"
 
 namespace lex
@@ -1912,38 +1913,31 @@ size_t token_spell(const char *s, const lex::Token *t, char *buf)
 
 /* ---- token cache ---------------------------------------------------- */
 
-/* per-thread bump arena: virtual reservations, pages faulted on use */
-static thread_local char *region_cursor, *region_end;
+/* this thread's files and tokens, never given back: the reservation in use, whose
+   pages fault as they are written */
+static thread_local common::Region region;
 
 static void *region_allocate(size_t n)
 {
-    char *p = nullptr;
-
     n = (n + 63) & ~static_cast<size_t>(63);
-    if (static_cast<size_t>(lex::region_end - lex::region_cursor) < n) {
-        size_t sz = 0;
-        if (n > (64u << 20)) {
-            sz = n;
-        } else {
-            sz = (64u << 20);
-        }
-
-        p = static_cast<char *>(port::vaddress_reserve(sz));
+    if (lex::region.cap - lex::region.used < n) {
+        size_t size = std::max(size_t{64} << 20, n);
+        void *p = port::vaddress_reserve(size);
         if (!p)
             common::job_fail_errno("cannot reserve the lexer's memory");
-        lex::region_cursor = p;
-        lex::region_end = p + sz;
+        common::region_init(&lex::region, p, size,
+                            "the lexer's memory is full");
     }
-    p = lex::region_cursor;
-    lex::region_cursor += n;
-    return p;
+    return common::region_push(&lex::region, n, 64);
 }
 
-/* give back the unused tail of the last lex_region_allocate() allocation */
+/* give back the unused tail of the last region_allocate() allocation */
 static void region_trim(void *p, size_t used)
 {
-    lex::region_cursor =
-        static_cast<char *>(p) + ((used + 63) & ~static_cast<size_t>(63));
+    auto start =
+        static_cast<size_t>(static_cast<uint8_t *>(p) - lex::region.base);
+    vregion_truncate(&lex::region,
+                     start + ((used + 63) & ~static_cast<size_t>(63)));
 }
 
 static thread_local void *scratch;

@@ -389,7 +389,7 @@ struct PrefixFile {
 };
 /* in the context's permanent region */
 template <typename T>
-using PermanentVector = common::vector<T, common::ArenaAllocator>;
+using PermanentVector = common::vector<T, common::RegionAllocator>;
 struct PrefixState {
     pp::PermanentVector<pp::PrefixFile> files;
     pp::PermanentVector<pp::PrefixLink> links;
@@ -416,7 +416,7 @@ struct Context {
     uint32_t cxx_spelling_file; /* the file entry that spelled the last one */
     pp::PpContext *contexts;
     int context_depth, file_context_count;
-    common::Arena permanent_region, temporary_region;
+    common::Region permanent_region, temporary_region;
     bool
         temporary_held; /* the consumer holds earlier tokens: tmp is not reset (pp_temporary_hold) */
     pp::Ptok *scratch_tokens; /* scratch token stack */
@@ -929,7 +929,7 @@ static inline pp::MacroEntry *macro_table_slot(pp::Context *p, uint32_t id)
     pp::MacroEntry **pg = &p->macro_directory[id >> PP_MACRO_PAGE_BITS];
 
     if (!*pg) [[unlikely]] {
-        *pg = static_cast<pp::MacroEntry *>(common::arena_alloc(
+        *pg = static_cast<pp::MacroEntry *>(common::region_alloc(
             &p->permanent_region, PP_MACRO_PAGE_SIZE * sizeof(pp::MacroEntry)));
         memset(static_cast<void *>(*pg), 0,
                PP_MACRO_PAGE_SIZE * sizeof(pp::MacroEntry));

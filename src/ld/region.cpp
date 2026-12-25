@@ -4,25 +4,35 @@
 #include "port/sync.h"
 #include "common/asan.h"
 #include "common/attributes.h"
+#include "common/block-arena.h"
 #include "ld-internal.h"
 #include "common/fail.h"
 
 /* ---------------- arenas ---------------- */
 
-constexpr auto LD_REGION_BLOCK_SIZE = 8u << 20;
-
 namespace ld
 {
-struct RegionBlock {
-    ld::RegionBlock *next;
-    size_t size;
+/* where the arenas' blocks come from: mappings, zero until they are written */
+struct RegionBlocks {
+    static constexpr bool zeroed = true;
+    static void *allocate(size_t bytes)
+    {
+        return ld::region_large_alloc(bytes);
+    }
+    static void release(void *p, size_t bytes)
+    {
+        ld::region_unmap(p, bytes);
+    }
 };
-static ld::RegionBlock *region_blocks; /* all blocks, freed after the link */
-static port::Mutex region_blocks_lock = PORT_MUTEX_INIT;
-static thread_local uint8_t *region_current, *region_end;
+using RegionArena = common::BlockArena<size_t{8} << 20, ld::RegionBlocks>;
+
+/* the arenas of the threads that allocated in this link, freed after it */
+static common::vector<ld::RegionArena *> region_arenas;
+static port::Mutex region_arenas_lock = PORT_MUTEX_INIT;
 static std::atomic<unsigned>
     region_generation; /* bumped when all arenas are freed */
-static thread_local unsigned region_thread_generation;
+static thread_local ld::RegionArena *region_arena; /* this thread's, of ... */
+static thread_local unsigned region_thread_generation; /* ... this one */
 
 /* set by main for the last link of the process: exit tears the mappings down
  * in bulk, cheaper than ~900 munmap calls */
@@ -38,14 +48,14 @@ static common::vector<ld::FileMap> file_maps;
 
 VPRIV void file_map_record(const void *p, size_t n)
 {
-    VLOCK(ld::region_blocks_lock);
+    VLOCK(ld::region_arenas_lock);
     ld::file_maps.push_back({.p = p, .n = n});
 }
 
 VPRIV void region_unmap(const void *p, size_t n)
 {
     {
-        VLOCK(ld::region_blocks_lock);
+        VLOCK(ld::region_arenas_lock);
         for (ld::FileMap &map : ld::file_maps)
             if (map.p == p)
                 map.p = nullptr; /* done: not again at the end */
@@ -70,51 +80,33 @@ void *RegionAllocator::allocate_zeroed(size_t bytes)
     return ld::region_alloc(bytes);
 }
 
+static void region_arena_start()
+{
+    ld::region_arena = static_cast<ld::RegionArena *>(
+        common::HeapAllocator::allocate(sizeof(ld::RegionArena)));
+    *ld::region_arena = {};
+    ld::region_thread_generation = ld::region_generation;
+    VLOCK(ld::region_arenas_lock);
+    ld::region_arenas.push_back(ld::region_arena);
+}
+
 /* zeroed memory from this thread's arena */
 VPRIV void *region_alloc(size_t n)
 {
-    size_t asked = n;
-
-    n = (n + 15) & ~static_cast<size_t>(15);
-    if (ld::region_thread_generation !=
-        std::atomic_load_explicit(&ld::region_generation,
-                                  std::memory_order_relaxed)) {
-        ld::region_current = ld::region_end = nullptr;
-        ld::region_thread_generation = ld::region_generation;
-    }
-    if (static_cast<size_t>(ld::region_end - ld::region_current) < n) {
-        size_t bs = 0;
-        if (n + sizeof(ld::RegionBlock) + 16 > LD_REGION_BLOCK_SIZE) {
-            bs = n + sizeof(ld::RegionBlock) + 16;
-        } else {
-            bs = LD_REGION_BLOCK_SIZE;
-        }
-        auto *b = static_cast<ld::RegionBlock *>(ld::region_large_alloc(bs));
-        b->size = bs;
-        {
-            VLOCK(ld::region_blocks_lock);
-            b->next = ld::region_blocks;
-            ld::region_blocks = b;
-        }
-        ld::region_current = reinterpret_cast<uint8_t *>(b) + 32;
-        ld::region_end = reinterpret_cast<uint8_t *>(b) + bs;
-        /* ASan: what the block has not handed out yet is poisoned */
-        common::asan_poison(ld::region_current, bs - 32);
-    }
-    void *p = ld::region_current;
-    ld::region_current += n;
-    common::asan_unpoison(p, asked);
-    (void)asked;
-    return p;
+    if (!ld::region_arena ||
+        ld::region_thread_generation !=
+            std::atomic_load_explicit(&ld::region_generation,
+                                      std::memory_order_relaxed)) [[unlikely]]
+        ld::region_arena_start();
+    return ld::region_arena->allocate_zeroed(n);
 }
 VPRIV void regions_free()
 {
-    /* Every thread's current block is in the list; drop all of them. */
-    for (ld::RegionBlock *b = ld::region_blocks, *n = nullptr; b; b = n) {
-        n = b->next;
-        ld::region_unmap(b, b->size);
+    for (ld::RegionArena *arena : ld::region_arenas) {
+        arena->release();
+        common::HeapAllocator::release(arena);
     }
-    ld::region_blocks = nullptr;
+    ld::region_arenas.clear();
     for (const ld::FileMap &map : ld::file_maps)
         if (map.p)
             ld::region_unmap(map.p, map.n);

@@ -80,7 +80,7 @@ static bool macro_arguments_collect_inner(pp::Context *p, const pp::Macro *m,
     a->variadic_elided = false;
     /* pre, then st, ln, preln, then prest: one allocation */
     {
-        char *b = static_cast<char *>(common::arena_alloc(
+        char *b = static_cast<char *>(common::region_alloc(
             &p->temporary_region,
             slots * (sizeof(*a->preexpanded) + 3 * sizeof(uint32_t) + 1)));
 
@@ -445,14 +445,14 @@ static void macro_argument_stringify(pp::Context *p, const pp::Ptok *t,
     /* one spelling buffer for every string literal: a VALLOCA per token would
        keep all of them on the stack until the function returns */
     char *spelling = static_cast<char *>(
-        common::arena_alloc(&p->temporary_region, longest + 1));
+        common::region_alloc(&p->temporary_region, longest + 1));
     /* __COUNTER__ digit runs, in order: (run, its offset in the result) */
     std::array<uint16_t, 64> runs;
     std::array<uint32_t, 64> roff;
     uint32_t nr = 0;
 
     b = w = static_cast<char *>(
-        common::arena_alloc(&p->temporary_region, cap + 16));
+        common::region_alloc(&p->temporary_region, cap + 16));
     *w++ = '"';
     for (uint32_t i = 0; i < n; i++) {
         uint16_t rc = t[i].ctr && p->recording.on ? t[i].ctr : 0;
@@ -727,7 +727,7 @@ static pp::Ptok paste_tokens(pp::Context *p, uint32_t eloc, const pp::Ptok *l,
                              const pp::Ptok *r)
 {
     char *b = static_cast<char *>(
-             common::arena_alloc(&p->temporary_region, l->len + r->len + 24)),
+             common::region_alloc(&p->temporary_region, l->len + r->len + 24)),
          *w;
     pp::Ptok t = *l;
     int k;
@@ -1160,7 +1160,7 @@ static void macro_body_substitute_simple(pp::Context *p, const pp::Macro *m,
         return;
     }
     r = w = static_cast<pp::Ptok *>(
-        common::arena_alloc(&p->temporary_region, n * sizeof(pp::Ptok)));
+        common::region_alloc(&p->temporary_region, n * sizeof(pp::Ptok)));
     for (uint32_t i = 0; i < nb; i++) {
         const lex::Token *cur = &body[i];
         uint32_t k;

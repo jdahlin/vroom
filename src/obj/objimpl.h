@@ -29,21 +29,12 @@
 namespace obj
 {
 
-template <typename T> using Vector = common::vector<T, obj::ArenaAllocator>;
+template <typename T> using Vector = common::vector<T, common::RegionAllocator>;
 
 static inline void *reserve(size_t n)
 {
     return port::vreserve(n, "vcc: elf: mmap");
 }
-static inline void *rpush(common::Region *r, size_t n, size_t al)
-{
-    size_t u = (r->used + al - 1) & ~(al - 1);
-    if (u + n > r->cap || u + n < u)
-        common::job_fail(
-            "object too large (an output section or table is full)");
-    return common::region_take(r, u, n);
-}
-
 static inline uint64_t symoff(obj::ElfObj *o, obj::ElfSym *y)
 {
     return obj::elf_frag(o, y->frag)->base + y->value;

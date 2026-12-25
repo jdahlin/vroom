@@ -82,8 +82,8 @@ VPRIV obj::CoffState *coff_state(obj::ElfObj *o)
 {
     if (!o->coff) {
         o->coff = static_cast<obj::CoffState *>(
-            obj::rpush(&o->arena, sizeof *o->coff, 8));
-        obj::ArenaAllocator arena = {&o->arena};
+            common::region_push(&o->arena, sizeof *o->coff, 8));
+        common::RegionAllocator arena = {&o->arena};
         *o->coff = obj::CoffState{};
         o->coff->files = decltype(o->coff->files)(arena);
         o->coff->frames = decltype(o->coff->frames)(arena);
@@ -160,7 +160,7 @@ void coff_section_late(obj::ElfObj *o, uint32_t sec)
 void coff_file_name(obj::ElfObj *o, const char *name, uint32_t len)
 {
     obj::CoffState *c = obj::coff_state(o);
-    char *p = static_cast<char *>(obj::rpush(&o->arena, len + 1, 1));
+    char *p = static_cast<char *>(common::region_push(&o->arena, len + 1, 1));
     memcpy(p, name, len);
     p[len] = 0;
     c->files.push_back({.name = p, .length = len});
@@ -388,7 +388,7 @@ static void coff_strings(obj::ElfObj *o, CoffOut *w, common::StringRef *v,
                          uint32_t n)
 {
     uint32_t size = common::string_table_layout(v, n, 4);
-    auto *t = static_cast<uint8_t *>(obj::rpush(&o->arena, size, 8));
+    auto *t = static_cast<uint8_t *>(common::region_push(&o->arena, size, 8));
 
     obj::put(t, size, 4);
     common::string_table_fill(t, v, n, 0);
@@ -401,7 +401,7 @@ static void coff_symbols(obj::ElfObj *o, CoffOut *w)
     uint32_t ns = o->nsec;
     obj::CoffState *cs = o->coff;
     w->entry_of = static_cast<uint32_t *>(
-        obj::rpush(&o->arena, sizeof(uint32_t) * o->nsym, 8));
+        common::region_push(&o->arena, sizeof(uint32_t) * o->nsym, 8));
     memset(w->entry_of, 0, sizeof(uint32_t) * o->nsym);
     /* sections, each with its COMDAT symbol */
     for (uint32_t i = 1; i < ns; i++) {
@@ -488,8 +488,8 @@ static void coff_symbols(obj::ElfObj *o, CoffOut *w)
             cls = obj::CoffClassStatic;
         }
         if (e->kind == obj::CoffEntryWeakDefault) {
-            char *n =
-                static_cast<char *>(obj::rpush(&o->arena, y->len + 16, 1));
+            char *n = static_cast<char *>(
+                common::region_push(&o->arena, y->len + 16, 1));
             memcpy(n, ".weak.", 6);
             memcpy(n + 6, y->name, y->len);
             memcpy(n + 6 + y->len, ".default", 9);
@@ -544,8 +544,8 @@ static void coff_symbols(obj::ElfObj *o, CoffOut *w)
                 CoffEntry *e = &entry;
                 if (e->kind != obj::CoffEntryWeakDefault)
                     continue;
-                char *n = static_cast<char *>(
-                    obj::rpush(&o->arena, e->length + unique->length + 2, 1));
+                char *n = static_cast<char *>(common::region_push(
+                    &o->arena, e->length + unique->length + 2, 1));
                 memcpy(n, e->name, e->length);
                 n[e->length] = '.';
                 memcpy(n + e->length + 1, unique->name, unique->length);
@@ -569,7 +569,7 @@ static void coff_symbols(obj::ElfObj *o, CoffOut *w)
     }
     w->symbol_count = index;
     /* the string table: long section names, then long symbol names */
-    auto *sv = static_cast<common::StringRef *>(obj::rpush(
+    auto *sv = static_cast<common::StringRef *>(common::region_push(
         &o->arena, sizeof(common::StringRef) * (ns + w->entries.size() + 1),
         8));
     uint32_t n = 0;
@@ -612,9 +612,10 @@ static void coff_uleb(uint8_t *p, uint32_t *n, uint32_t v)
 
 size_t coff_finish(obj::ElfObj *o)
 {
-    auto *w = static_cast<CoffOut *>(obj::rpush(&o->arena, sizeof(CoffOut), 8));
+    auto *w = static_cast<CoffOut *>(
+        common::region_push(&o->arena, sizeof(CoffOut), 8));
     *w = CoffOut{};
-    w->entries = decltype(w->entries)(obj::ArenaAllocator{&o->arena});
+    w->entries = decltype(w->entries)(common::RegionAllocator{&o->arena});
     o->fin = w;
     if (o->machine != obj::EmX8664) {
         obj::elf_error(o, "COFF objects are written for x86-64 only");
@@ -629,7 +630,7 @@ size_t coff_finish(obj::ElfObj *o)
                                        obj::CoffScnLnkRemove, 0, 0);
     uint32_t ns = o->nsec;
     w->creation = static_cast<uint32_t *>(
-        obj::rpush(&o->arena, sizeof(uint32_t) * ns, 8));
+        common::region_push(&o->arena, sizeof(uint32_t) * ns, 8));
     uint32_t late = o->coff ? o->coff->late_count : 0, k = 1;
     /* (no COFF state: no late section, and no member to read) */
     const uint32_t *late_list = nullptr;
@@ -654,7 +655,7 @@ size_t coff_finish(obj::ElfObj *o)
     obj::elf_layout(o);
     /* section numbers: associative COMDAT sections after the others (MC, for link.exe) */
     w->section_number = static_cast<uint32_t *>(
-        obj::rpush(&o->arena, sizeof(uint32_t) * ns * 4, 8));
+        common::region_push(&o->arena, sizeof(uint32_t) * ns * 4, 8));
     w->section_order = w->section_number + ns;
     w->section_entry = w->section_number + 2 * ns;
     w->section_string = w->section_number + 3 * ns;
@@ -685,7 +686,7 @@ size_t coff_finish(obj::ElfObj *o)
         se->nfix_reloc = 0;
     }
     w->is_comdat_key =
-        static_cast<uint8_t *>(obj::rpush(&o->arena, o->nsym + 1, 8));
+        static_cast<uint8_t *>(common::region_push(&o->arena, o->nsym + 1, 8));
     memset(w->is_comdat_key, 0, o->nsym + 1);
     for (uint32_t s = 1; s < ns;
          s++) /* (MC: a relocation names a temporary COMDAT symbol itself) */
@@ -693,17 +694,17 @@ size_t coff_finish(obj::ElfObj *o)
             obj::elf_sec(o, s)->comdat != obj::CoffSelectAssociative)
             w->is_comdat_key[obj::elf_sec(o, s)->group] = 1;
     /* fixups, in layout order */
-    w->relocations = static_cast<CoffRelocation *>(
-        obj::rpush(&o->arena, sizeof(CoffRelocation) * (o->nfix + 1), 8));
+    w->relocations = static_cast<CoffRelocation *>(common::region_push(
+        &o->arena, sizeof(CoffRelocation) * (o->nfix + 1), 8));
     w->symidx = static_cast<uint32_t *>(
-        obj::rpush(&o->arena, sizeof(uint32_t) * (o->nfix + 1), 8));
+        common::region_push(&o->arena, sizeof(uint32_t) * (o->nfix + 1), 8));
     auto *fx = reinterpret_cast<obj::ElfFix *>(o->fixes.base);
     ELF_EACH_FIXUP_IN_LAYOUT(o, fx, i)
     coff_resolve(o, w, &fx[i]);
     if (o->has_err)
         return 0;
     w->relocation_first = static_cast<uint32_t *>(
-        obj::rpush(&o->arena, sizeof(uint32_t) * (ns + 1), 8));
+        common::region_push(&o->arena, sizeof(uint32_t) * (ns + 1), 8));
     for (uint32_t s = 1, k2 = 0; s <= ns; s++) {
         w->relocation_first[s] = k2;
         if (s < ns)
@@ -726,8 +727,8 @@ size_t coff_finish(obj::ElfObj *o)
         obj::put(x->p, index, 4);
     }
     if (w->addrsig) { /* the symbols' indices (a temporary: its section's), registered ones only */
-        auto *b = static_cast<uint8_t *>(
-            obj::rpush(&o->arena, 5 * static_cast<size_t>(o->naddrsig) + 1, 1));
+        auto *b = static_cast<uint8_t *>(common::region_push(
+            &o->arena, 5 * static_cast<size_t>(o->naddrsig) + 1, 1));
         uint32_t n = 0;
         for (uint32_t i = 0; i < o->naddrsig; i++) {
             obj::ElfSym *y = obj::elf_symp(o, o->addrsig[i]);
@@ -751,7 +752,7 @@ size_t coff_finish(obj::ElfObj *o)
         return 0;
     /* file offsets: each section's data, then its relocations */
     w->raw_offset = static_cast<uint64_t *>(
-        obj::rpush(&o->arena, sizeof(uint64_t) * ns * 2, 8));
+        common::region_push(&o->arena, sizeof(uint64_t) * ns * 2, 8));
     w->relocation_offset = w->raw_offset + ns;
     uint64_t off = 20 + 40 * static_cast<uint64_t>(ns - 1);
     for (uint32_t i = 1; i < ns; i++) {
@@ -826,7 +827,7 @@ void coff_emit(obj::ElfObj *o, uint8_t *b)
     obj::put(b + 8, w->symbol_offset, 4);
     obj::put(b + 12, w->symbol_count, 4);
     auto *crc = static_cast<uint32_t *>(
-        obj::rpush(&o->arena, sizeof(uint32_t) * ns, 8));
+        common::region_push(&o->arena, sizeof(uint32_t) * ns, 8));
     for (uint32_t s = 1; s < ns; s++) {
         obj::ElfSec *se = obj::elf_sec(o, s);
         uint32_t n = se->nfix_reloc, c = 0;

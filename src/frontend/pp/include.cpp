@@ -46,7 +46,7 @@ static inline const char *include_answer_key(const struct pp::IncludeAnswer *p)
 VPRIV char *string_copy(pp::Context *p, const char *s, size_t n)
 {
     char *d =
-        static_cast<char *>(common::arena_alloc(&p->permanent_region, n + 1));
+        static_cast<char *>(common::region_alloc(&p->permanent_region, n + 1));
 
     memcpy(d, s, n);
     d[n] = 0;
@@ -511,7 +511,7 @@ static void file_entry_add(pp::Context *p, pp::PpContext *c, const lex::File *f,
         }
         size_t fl = strlen(from), tl = strlen(to);
         char *d = static_cast<char *>(
-            common::arena_alloc(&p->permanent_region, tl + nl - fl + 1));
+            common::region_alloc(&p->permanent_region, tl + nl - fl + 1));
 
         memcpy(d, to, tl);
         memcpy(d + tl, name + fl, nl - fl + 1);

@@ -80,7 +80,6 @@ VPRIV uint32_t constant_find(const vir::Context *x, const vir::Function *f,
 VPRIV void constant_enter(vir::Context *x, const vir::Insn &k, uint32_t v);
 VPRIV const char *unit_string_copy(vir::Unit *u, const char *s,
                                    size_t n); /* a copy owned by the unit */
-VPRIV void *unit_alloc(vir::Unit *u, size_t n);
 
 /* a printf into a vbuffer, and a one-line error for the verifier and the parser */
 #define VIR_FORMAT_PRINTF VFORMAT(2, 3)

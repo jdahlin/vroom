@@ -92,13 +92,13 @@ static void header_cache_tokens_collect(pp::Context *p,
             p, (nc ? nc : 1) * sizeof(pp::HeaderCacheCounterRun)));
     uint32_t ci = level->counter_positions_at_start;
     pp::HeaderCacheToken *tk;
-    common::vector<pp::Ptok, common::ArenaAllocator> escaped(
-        common::ArenaAllocator{&p->temporary_region});
+    common::vector<pp::Ptok, common::RegionAllocator> escaped(
+        common::RegionAllocator{&p->temporary_region});
     const char *sb = pp::shared_base();
 
     for (uint32_t i = level->segments_at_start; i < r->segment_count; i++)
         own -= r->segments[i].end - r->segments[i].start;
-    tk = static_cast<pp::HeaderCacheToken *>(common::arena_alloc(
+    tk = static_cast<pp::HeaderCacheToken *>(common::region_alloc(
         &p->temporary_region, (own ? own : 1) * sizeof(pp::HeaderCacheToken)));
     for (uint32_t i = level->segments_at_start; i <= r->segment_count; i++) {
         size_t to;
@@ -291,13 +291,13 @@ header_cache_entry_publish(pp::Context *p, const pp::HeaderCacheLevel *level,
         ndl += (t->flags & pp::PpHeaderCacheTouchOwn) != 0;
     }
     /* scratch in tmp: the stored form is the shared chunks */
-    rg = static_cast<pp::HeaderCacheRead *>(common::arena_alloc(
+    rg = static_cast<pp::HeaderCacheRead *>(common::region_alloc(
         &p->temporary_region, (nrg ? nrg : 1) * sizeof(*rg)));
-    ru = static_cast<uint32_t *>(common::arena_alloc(
+    ru = static_cast<uint32_t *>(common::region_alloc(
         &p->temporary_region, (nru ? nru : 1) * sizeof(*ru)));
-    rv = static_cast<pp::HeaderCacheRead *>(common::arena_alloc(
+    rv = static_cast<pp::HeaderCacheRead *>(common::region_alloc(
         &p->temporary_region, (nrv ? nrv : 1) * sizeof(*rv)));
-    dl = static_cast<pp::HeaderCacheRead *>(common::arena_alloc(
+    dl = static_cast<pp::HeaderCacheRead *>(common::region_alloc(
         &p->temporary_region, (ndl ? ndl : 1) * sizeof(*dl)));
     nrg = nru = nrv = ndl = 0;
     for (uint32_t i = level->touches_at_start; i < r->touch_count; i++) {
@@ -461,7 +461,7 @@ header_cache_entry_publish(pp::Context *p, const pp::HeaderCacheLevel *level,
         for (uint32_t i = level->segments_at_start; i < r->segment_count; i++)
             own -= r->segments[i].end - r->segments[i].start;
         t = static_cast<char *>(
-            common::arena_alloc(&p->temporary_region, own + 1));
+            common::region_alloc(&p->temporary_region, own + 1));
         for (uint32_t i = level->segments_at_start; i <= r->segment_count;
              i++) {
             size_t to;

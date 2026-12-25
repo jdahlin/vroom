@@ -276,7 +276,7 @@ static uint32_t coff_xdata_pdata_section(obj::ElfObj *o, uint32_t text,
         } else {
             k = 0;
         }
-        char *n = static_cast<char *>(obj::rpush(&o->arena, 8 + k, 1));
+        char *n = static_cast<char *>(common::region_push(&o->arena, 8 + k, 1));
         memcpy(n, base, 6);
         n[6] = '$';
         if (k)

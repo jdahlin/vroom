@@ -137,6 +137,9 @@ A target's code in a shared module carries both: `a64_as_`, `x64_ld_`.
   its methods' names and its template parameters' order (`common::unordered_map`),
   so that code can move from one to the other; what differs is written down
   where it is defined.  `vtest --check type-names` lists the names.
+- Memory given back all at once comes from a `common::BlockArena`
+  (`common/block-arena.h`), or from a `common::Region` where address space is
+  reserved for it (`common/region.h`).  `vtest --check arenas` refuses another.
 - A growable array is `common/vector.h`'s `vector`, with an allocator where its
   memory is a region's, and `Owned<vector<T>>` where the scope's end frees it.
   `vtest --check arrays` refuses one grown by hand, as below.
@@ -190,7 +193,8 @@ For code that runs per character, token, node, type or entity:
 
 | Word | Means only | Was also |
 |---|---|---|
-| region | a bump allocator over reserved address space (`vregion`) | arena (five things) |
+| region | a bump allocator over reserved address space (`common::Region`) | arena |
+| arena | a bump allocator that takes blocks as it fills (`common::BlockArena`) | pool, zone |
 | buffer | growable bytes (`vbuffer`); `text_buffer` for the emitter's fixed one | buf (ten types) |
 | append | add bytes at the end of a buffer | put, add, push, s |
 | store / load | write / read a value at a pointer, by width and byte order | put, wr, rd, p32 |

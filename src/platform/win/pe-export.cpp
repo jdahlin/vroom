@@ -384,7 +384,8 @@ static bool pe_implib_write(const char *path)
         mem = {};
         mem.name = dll;
         size_t dn = strlen(dll) + 1;
-        auto *name = static_cast<uint8_t *>(pe_alloc(dn + (dn & 1)));
+        auto *name =
+            static_cast<uint8_t *>(pe_memory.allocate_zeroed(dn + (dn & 1)));
         memcpy(name, dll, dn);
         static constexpr uint8_t dir[20] = {0};
         PeMiniSection secs[2] = {
@@ -438,7 +439,8 @@ static bool pe_implib_write(const char *path)
              .sclass = ImageSymClassExternal},
         };
         pe_mini_object(&mem.body, secs, 2, syms, 7);
-        mem.syms = static_cast<const char **>(pe_alloc(sizeof(char *)));
+        mem.syms = static_cast<const char **>(
+            pe_memory.allocate_zeroed(sizeof(char *)));
         mem.syms[0] = syms[0].name;
         mem.nsyms = 1;
         m.push_back(mem);
@@ -462,7 +464,8 @@ static bool pe_implib_write(const char *path)
                                  .sec = 1,
                                  .sclass = ImageSymClassExternal}};
         pe_mini_object(&mem.body, secs, 1, syms, 1);
-        mem.syms = static_cast<const char **>(pe_alloc(sizeof(char *)));
+        mem.syms = static_cast<const char **>(
+            pe_memory.allocate_zeroed(sizeof(char *)));
         mem.syms[0] = "__NULL_IMPORT_DESCRIPTOR";
         mem.nsyms = 1;
         m.push_back(mem);
@@ -496,7 +499,8 @@ static bool pe_implib_write(const char *path)
              .sec = 1,
              .sclass = ImageSymClassExternal}};
         pe_mini_object(&mem.body, secs, 2, syms, 1);
-        mem.syms = static_cast<const char **>(pe_alloc(sizeof(char *)));
+        mem.syms = static_cast<const char **>(
+            pe_memory.allocate_zeroed(sizeof(char *)));
         mem.syms[0] = syms[0].name;
         mem.nsyms = 1;
         m.push_back(mem);
@@ -533,7 +537,8 @@ static bool pe_implib_write(const char *path)
         pe_bytes_u16(&mem.body, static_cast<uint16_t>(type | name_type << 2));
         pe_bytes_put(&mem.body, e->name, ln + 1);
         pe_bytes_put(&mem.body, dll, dn + 1);
-        mem.syms = static_cast<const char **>(pe_alloc(2 * sizeof(char *)));
+        mem.syms = static_cast<const char **>(
+            pe_memory.allocate_zeroed(2 * sizeof(char *)));
         mem.syms[0] = pe_format("__imp_%s", e->name);
         mem.nsyms = 1;
         if (type == ImportCode)
@@ -544,15 +549,8 @@ static bool pe_implib_write(const char *path)
     uint32_t nsym = 0;
     for (auto &i : m)
         nsym += i.nsyms;
-    size_t __nmemb = 0;
-    if (nsym) {
-        __nmemb = nsym;
-    } else {
-        __nmemb = 1;
-    }
-    auto *as = static_cast<PeArSym *>(calloc(__nmemb, sizeof(PeArSym)));
-    if (!as)
-        pe_oom();
+    auto *as = static_cast<PeArSym *>(
+        pe_memory.allocate_zeroed(nsym * sizeof(PeArSym)));
     uint32_t k = 0;
     size_t names_size = 0;
     for (uint32_t i = 0; i < m.size(); i++)
@@ -562,8 +560,8 @@ static bool pe_implib_write(const char *path)
             names_size += strlen(m[i].syms[j]) + 1;
         }
     PeBytes longnames;
-    const char **hdrname =
-        static_cast<const char **>(pe_alloc(m.size() * sizeof *hdrname));
+    const char **hdrname = static_cast<const char **>(
+        pe_memory.allocate_zeroed(m.size() * sizeof *hdrname));
     if (strlen(dll) + 1 > 15) {
         pe_bytes_put(&longnames, dll, strlen(dll));
         pe_bytes_put(&longnames, "/\n", 2);
@@ -582,8 +580,8 @@ static bool pe_implib_write(const char *path)
                  (second_size & 1);
     if (!longnames.empty())
         off += 60 + longnames.size() + (longnames.size() & 1);
-    auto *member_off =
-        static_cast<uint32_t *>(pe_alloc(m.size() * sizeof(uint32_t)));
+    auto *member_off = static_cast<uint32_t *>(
+        pe_memory.allocate_zeroed(m.size() * sizeof(uint32_t)));
     for (uint32_t i = 0; i < m.size(); i++) {
         member_off[i] = static_cast<uint32_t>(off);
         off += 60 + m[i].body.size() + (m[i].body.size() & 1);
@@ -624,7 +622,6 @@ static bool pe_implib_write(const char *path)
         m[i].body.release();
     }
     m.release();
-    free(as);
     longnames.release();
     bool ok = true;
     int fd = port::file_create_at(pe_dirfd, path, 0644);

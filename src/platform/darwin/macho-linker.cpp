@@ -27,7 +27,9 @@
 #include "common/keep-extremum.h"
 #include <array>
 #include "common/attributes.h"
+#include "common/block-arena.h"
 #include "port/fd.h"
+#include "port/file.h"
 #include "common/literal.h"
 #include "ld/ld.h"
 #include "common/digest.h"
@@ -136,7 +138,6 @@ struct MachoObject {
     uint32_t
         *global_ids; /* per symbol: global id (external ones) or MACHO_NONE */
     uint32_t minimum_os_version;
-    bool borrowed; /* an archive member: file_bytes belongs to the archive */
 };
 
 enum { SegText, SegDataConst, SegData, SegLinkedit, MachoSegmentCount };
@@ -175,13 +176,11 @@ struct MachoFixup {
 struct MachoContext {
     ld::Diagnostics
         diagnostics; /* at most 20 errors, without lld's announcement */
+    common::BlockArena<size_t{1} << 20> memory;
     MachoObject *objects;
     uint32_t object_count;
     uint32_t
         object_capacity; /* (the inputs and the members all the archives may add) */
-    std::array<uint8_t *, 8>
-        archive_bytes; /* the loaded archives (their members borrow) */
-    uint32_t archive_count;
     common::vector<MachoOutputSection> output_sections;
     uint32_t text_section, stubs_section,
         got_section; /* output sections, or MACHO_NONE */
@@ -207,22 +206,6 @@ static void macho_error_report(MachoContext *ctx, const char *fmt, ...)
     va_start(ap, fmt);
     ld::diagnostic_report(&ctx->diagnostics, "error", fmt, ap);
     va_end(ap);
-}
-
-static void *macho_alloc(MachoContext *ctx, size_t n)
-{
-    size_t __size = 0;
-    if (n) {
-        __size = n;
-    } else {
-        __size = 1;
-    }
-    void *p = calloc(1, __size);
-    if (!p) {
-        fputs("vld: out of memory\n", ctx->diagnostics.error_stream);
-        exit(1);
-    }
-    return p;
 }
 
 static inline uint32_t macho_u32_load(const void *p)
@@ -328,33 +311,6 @@ static char *macho_libsystem_text; /* libSystem.B.tbd, NUL-terminated */
 static common::unordered_set<common::StringKey> macho_exports;
 static uint32_t macho_sdk_version; /* SDKSettings "Version", xxxx.yy.zz */
 
-static char *macho_file_read(MachoContext *ctx, const char *path, size_t *n)
-{
-    int fd = port::file_open_read(path);
-    if (fd < 0)
-        return nullptr;
-    port::FileStat st{};
-    if (port::file_stat(fd, &st)) {
-        port::file_close(fd);
-        return nullptr;
-    }
-    char *b = static_cast<char *>(
-        macho_alloc(ctx, static_cast<size_t>(st.st_size) + 1));
-    size_t got = 0;
-    while (got < static_cast<size_t>(st.st_size)) {
-        ptrdiff_t r = port::file_read_bytes(
-            fd, b + got, static_cast<size_t>(st.st_size) - got);
-        if (r <= 0)
-            break;
-        got += static_cast<size_t>(r);
-    }
-    port::file_close(fd);
-    b[got] = 0;
-    if (n)
-        *n = got;
-    return b;
-}
-
 static uint32_t macho_version_parse(const char *s)
 {
     char *end = nullptr;
@@ -379,14 +335,17 @@ static bool macho_libsystem_read(MachoContext *ctx)
     snprintf(path.data(), sizeof path, "%s/usr/lib/libSystem.B.tbd",
              macho_sdk_root_find());
     size_t n = 0;
-    if (!(macho_libsystem_text = macho_file_read(ctx, path.data(), &n))) {
+    if (!(macho_libsystem_text = static_cast<char *>(
+              port::file_read(port::CURRENT_DIR, path.data(), &n)))) {
         macho_error_report(ctx, "cannot read %s: %s", path.data(),
                            strerror(errno));
         return false;
     }
     snprintf(path.data(), sizeof path, "%s/SDKSettings.json",
              macho_sdk_root_find());
-    char *js = macho_file_read(ctx, path.data(), nullptr);
+    size_t js_size = 0;
+    char *js = static_cast<char *>(
+        port::file_read(port::CURRENT_DIR, path.data(), &js_size));
     const char *v = nullptr;
     if (js) {
         v = strstr(js, R"("Version":")");
@@ -537,7 +496,7 @@ static bool macho_object_read(MachoContext *ctx, MachoObject *o)
                 return false;
             }
             o->sections = static_cast<MachoSectionHeader *>(
-                macho_alloc(ctx, ns * sizeof(MachoSectionHeader)));
+                ctx->memory.allocate_zeroed(ns * sizeof(MachoSectionHeader)));
             memcpy(o->sections, lc + 72, ns * sizeof(MachoSectionHeader));
             o->section_count = ns;
         } else if (cmd == ld::LcSymtab) {
@@ -1007,18 +966,6 @@ struct MachoOutputSymbol {
 /* the end of a link: the context and everything it owns */
 static void macho_context_destroy(MachoContext *ctx)
 {
-    for (const auto &object : common::vspan(ctx->objects, ctx->object_count)) {
-        if (!object.borrowed)
-            free(object.file_bytes);
-        free(object.sections);
-        free(object.output_sections);
-        free(object.section_offsets);
-        free(object.global_ids);
-    }
-    for (uint8_t *bytes :
-         common::vspan(ctx->archive_bytes.data(), ctx->archive_count))
-        free(bytes);
-    free(ctx->objects);
     ctx->output_sections.release();
     ctx->globals.release();
     ctx->global_ids.release();
@@ -1026,6 +973,7 @@ static void macho_context_destroy(MachoContext *ctx)
     ctx->imports.release();
     ctx->got_globals.release();
     ctx->stub_globals.release();
+    ctx->memory.release();
     free(ctx);
 }
 
@@ -1039,9 +987,8 @@ static uint32_t macho_section_index_find(uint32_t osi, const uint32_t *order,
 }
 
 /* one link; the state is the link's own (struct macho_context), so several can run at once; only the libSystem export table is shared (macho_libsystem_load) */
-static int macho_link_finish(MachoContext *ctx, const char **inputs, int status)
+static int macho_link_finish(MachoContext *ctx, int status)
 {
-    free(inputs);
     macho_context_destroy(ctx);
     return status;
 }
@@ -1063,7 +1010,7 @@ static bool macho_file_load(MachoContext *ctx, port::Dir dirfd,
         return false;
     }
     *size = static_cast<size_t>(st.st_size);
-    *bytes = static_cast<uint8_t *>(macho_alloc(ctx, *size + 8));
+    *bytes = static_cast<uint8_t *>(ctx->memory.allocate_zeroed(*size + 8));
     size_t got = 0;
     while (got < *size) {
         ptrdiff_t r = port::file_read_bytes(fd, *bytes + got, *size - got);
@@ -1113,14 +1060,12 @@ static bool macho_member_needed(MachoContext *ctx, const MachoObject *m)
 static void macho_archive_load(MachoContext *ctx, const char *path,
                                const uint8_t *bytes, size_t size)
 {
-    auto *member = static_cast<MachoObject *>(
-        macho_alloc(ctx, MachoArchiveMembersMax * sizeof(MachoObject)));
+    auto *member = static_cast<MachoObject *>(ctx->memory.allocate_zeroed(
+        MachoArchiveMembersMax * sizeof(MachoObject)));
     bool *taken = static_cast<bool *>(
-        macho_alloc(ctx, MachoArchiveMembersMax * sizeof(bool)));
+        ctx->memory.allocate_zeroed(MachoArchiveMembersMax * sizeof(bool)));
     uint32_t count = 0;
     common::ArchiveCursor cursor{};
-    if (ctx->archive_count < 8)
-        ctx->archive_bytes[ctx->archive_count++] = const_cast<uint8_t *>(bytes);
     common::ArchiveMember m{};
 
     common::archive_cursor_init(&cursor, bytes, size);
@@ -1134,7 +1079,6 @@ static void macho_archive_load(MachoContext *ctx, const char *path,
         o->path = path;
         o->file_bytes = const_cast<uint8_t *>(m.data);
         o->size = static_cast<size_t>(m.size);
-        o->borrowed = true;
         if (!macho_object_read(ctx, o))
             continue;
         count++;
@@ -1147,7 +1091,7 @@ static void macho_archive_load(MachoContext *ctx, const char *path,
                 continue;
             if (ctx->object_count >= ctx->object_capacity) {
                 macho_error_report(ctx, "%s: too many archive members", path);
-                full = true; /* (the members not taken are freed below) */
+                full = true;
                 break;
             }
             taken[i] = true;
@@ -1155,16 +1099,6 @@ static void macho_archive_load(MachoContext *ctx, const char *path,
             ctx->objects[ctx->object_count++] = member[i];
         }
     }
-    for (uint32_t i = 0; i < count; i++) {
-        if (taken[i])
-            continue;
-        free(member[i].sections);
-        free(member[i].output_sections);
-        free(member[i].section_offsets);
-        free(member[i].global_ids);
-    }
-    free(member);
-    free(taken);
 }
 
 /* libvcc.a beside the running tool: the helpers libSystem lacks, linked into every program */
@@ -1178,7 +1112,7 @@ static const char *macho_runtime_archive(MachoContext *ctx)
         return nullptr;
     *slash = 0;
     size_t n = strlen(self.data()) + 16;
-    char *path = static_cast<char *>(macho_alloc(ctx, n));
+    char *path = static_cast<char *>(ctx->memory.allocate_zeroed(n));
     snprintf(path, n, "%s/libvcc.a", self.data());
     if (access(path, R_OK))
         return nullptr;
@@ -1195,8 +1129,9 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
     ctx->diagnostics.reset(err, "vld", 20);
     ctx->text_section = ctx->stubs_section = ctx->got_section = MACHO_NONE;
     const char *out = "a.out";
-    const char **inputs = static_cast<const char **>(
-        macho_alloc(ctx, static_cast<size_t>(argc) * sizeof(char *)));
+    const char **inputs =
+        static_cast<const char **>(ctx->memory.allocate_zeroed(
+            static_cast<size_t>(argc) * sizeof(char *)));
     uint32_t ninputs = 0;
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
@@ -1245,15 +1180,15 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
     if (!ninputs)
         macho_error_report(ctx, "no input files");
     if (std::atomic_load(&ctx->diagnostics.error_count))
-        return macho_link_finish(ctx, inputs, 1);
+        return macho_link_finish(ctx, 1);
 
     /* read inputs: objects first, then archives (and libvcc.a) for what they leave undefined */
     const char *runtime = macho_runtime_archive(ctx);
     ctx->object_capacity = ninputs + MachoArchiveMembersMax;
-    ctx->objects = static_cast<MachoObject *>(
-        macho_alloc(ctx, ctx->object_capacity * sizeof(MachoObject)));
+    ctx->objects = static_cast<MachoObject *>(ctx->memory.allocate_zeroed(
+        ctx->object_capacity * sizeof(MachoObject)));
     const char **archives = static_cast<const char **>(
-        macho_alloc(ctx, (ninputs + 1) * sizeof(char *)));
+        ctx->memory.allocate_zeroed((ninputs + 1) * sizeof(char *)));
     uint32_t narchives = 0;
     for (const auto *input : common::vspan(inputs, ninputs)) {
         MachoObject *o = &ctx->objects[ctx->object_count];
@@ -1283,9 +1218,8 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
         else
             macho_archive_load(ctx, archive, bytes, size);
     }
-    free(archives);
     if (std::atomic_load(&ctx->diagnostics.error_count))
-        return macho_link_finish(ctx, inputs, 1);
+        return macho_link_finish(ctx, 1);
 
     /* output sections: __text and __stubs first in __TEXT, __got alone in __DATA_CONST */
     ctx->text_section = macho_output_section_get(ctx, "__TEXT", "__text",
@@ -1303,10 +1237,12 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
     for (uint32_t oi = 0; oi < ctx->object_count; oi++) {
         MachoObject *o = &ctx->objects[oi];
         common::keep_max(minos, o->minimum_os_version);
-        o->output_sections = static_cast<uint32_t *>(
-            macho_alloc(ctx, (o->section_count + 1) * sizeof(uint32_t)));
-        o->section_offsets = static_cast<uint64_t *>(
-            macho_alloc(ctx, (o->section_count + 1) * sizeof(uint64_t)));
+        o->output_sections =
+            static_cast<uint32_t *>(ctx->memory.allocate_zeroed(
+                (o->section_count + 1) * sizeof(uint32_t)));
+        o->section_offsets =
+            static_cast<uint64_t *>(ctx->memory.allocate_zeroed(
+                (o->section_count + 1) * sizeof(uint64_t)));
         for (uint32_t s = 0; s < o->section_count; s++) {
             MachoSectionHeader *x = &o->sections[s];
             o->output_sections[s] = MACHO_NONE;
@@ -1343,8 +1279,8 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
     /* symbols */
     for (uint32_t oi = 0; oi < ctx->object_count; oi++) {
         MachoObject *o = &ctx->objects[oi];
-        o->global_ids = static_cast<uint32_t *>(
-            macho_alloc(ctx, (o->symbol_count + 1) * sizeof(uint32_t)));
+        o->global_ids = static_cast<uint32_t *>(ctx->memory.allocate_zeroed(
+            (o->symbol_count + 1) * sizeof(uint32_t)));
         for (uint32_t i = 0; i < o->symbol_count; i++) {
             const MachoNlist *n = &o->symbols[i];
             o->global_ids[i] = MACHO_NONE;
@@ -1413,7 +1349,7 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
         if (global.object == MACHO_NONE && !global.common)
             need_sys = true;
     if (need_sys && !macho_libsystem_load(ctx))
-        return macho_link_finish(ctx, inputs, 1);
+        return macho_link_finish(ctx, 1);
     if (!macho_sdk_version)
         macho_libsystem_load(ctx);
     for (uint32_t g = 0; g < ctx->globals.size(); g++) {
@@ -1444,21 +1380,21 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
     if (gmain == MACHO_NONE || ctx->globals[gmain].object == MACHO_NONE)
         macho_error_report(ctx, "undefined symbol: _main");
     if (std::atomic_load(&ctx->diagnostics.error_count))
-        return macho_link_finish(ctx, inputs, 1);
+        return macho_link_finish(ctx, 1);
 
     /* scan relocations: stubs, GOT slots, pointer fixups (addresses come later) */
     /* (pass 0 needs no addresses except for fixups, which are redone after layout) */
     macho_relocations_process(ctx, 0, nullptr);
     if (std::atomic_load(&ctx->diagnostics.error_count))
-        return macho_link_finish(ctx, inputs, 1);
+        return macho_link_finish(ctx, 1);
     ctx->output_sections[ctx->stubs_section].size =
         12ull * ctx->stub_globals.size();
     ctx->output_sections[ctx->got_section].size =
         8ull * ctx->got_globals.size();
 
     /* output order: per segment, __text/__stubs first, zerofill last */
-    uint32_t *order = static_cast<uint32_t *>(macho_alloc(
-                 ctx, (ctx->output_sections.size() + 1) * sizeof(uint32_t))),
+    uint32_t *order = static_cast<uint32_t *>(ctx->memory.allocate_zeroed(
+                 (ctx->output_sections.size() + 1) * sizeof(uint32_t))),
              nord = 0;
     /* __thread_data ends the file-backed sections and __thread_bss starts the
      * zerofill ones, so the two are adjacent: the TLV template is one range */
@@ -1626,7 +1562,7 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
                 static_cast<unsigned long long>(ctx->fixups[k].value));
     }
     if (std::atomic_load(&ctx->diagnostics.error_count))
-        return macho_link_finish(ctx, inputs, 1);
+        return macho_link_finish(ctx, 1);
 
     /* ---- __LINKEDIT ---- */
     MachoBuffer le;
@@ -1737,8 +1673,8 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
     /* symbol table: locals, external definitions, imports */
     common::vector<MachoOutputSymbol> syms;
     uint32_t nlocal = 0, nextdef = 0, nundef = 0;
-    uint32_t *sorted = static_cast<uint32_t *>(macho_alloc(
-                 ctx, (ctx->globals.size() + 1) * sizeof(uint32_t))),
+    uint32_t *sorted = static_cast<uint32_t *>(ctx->memory.allocate_zeroed(
+                 (ctx->globals.size() + 1) * sizeof(uint32_t))),
              ns = 0;
     for (uint32_t oi = 0; oi < ctx->object_count; oi++) {
         MachoObject *o = &ctx->objects[oi];
@@ -1865,7 +1801,7 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
     uint64_t filesize = segfile[ld::SegLinkedit] + le_size;
 
     /* ---- the image ---- */
-    auto *img = static_cast<uint8_t *>(macho_alloc(ctx, filesize));
+    auto *img = static_cast<uint8_t *>(ctx->memory.allocate_zeroed(filesize));
     MachoBuffer lc;
     uint32_t header_flags = 0x1 | 0x4 | 0x80 | 0x200000;
     if (ctx->has_tlv)
@@ -2187,12 +2123,9 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
             common::digest_sha256(img + b, n, h + 32 * p);
         }
     }
-    free(order);
     syms.release();
-    free(sorted);
     if (std::atomic_load(&ctx->diagnostics.error_count)) {
-        free(img);
-        return macho_link_finish(ctx, inputs, 1);
+        return macho_link_finish(ctx, 1);
     }
 
     /* write: a fresh file (a running binary must not be overwritten in place) */
@@ -2204,8 +2137,7 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
         if (fd < 0) {
             macho_error_report(ctx, "cannot create %s: %s", tmp.data(),
                                strerror(errno));
-            free(img);
-            return macho_link_finish(ctx, inputs, 1);
+            return macho_link_finish(ctx, 1);
         }
         size_t done = 0;
         while (done < filesize) {
@@ -2219,16 +2151,15 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
             done += static_cast<size_t>(w);
         }
         port::file_close(fd);
-        free(img);
         if (done != filesize || port::path_rename_at(dirfd, tmp.data(), out)) {
             if (done == filesize)
                 macho_error_report(ctx, "cannot rename to %s: %s", out,
                                    strerror(errno));
             port::path_remove_at(dirfd, tmp.data());
-            return macho_link_finish(ctx, inputs, 1);
+            return macho_link_finish(ctx, 1);
         }
     }
-    return macho_link_finish(ctx, inputs, 0);
+    return macho_link_finish(ctx, 0);
 }
 
 } // namespace ld

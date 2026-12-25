@@ -44,8 +44,9 @@ The layout follows PostgreSQL's: generic code in the component directories, code
 - `common/`: the shared library, portable C (headers in `include/common/`;
   `include/common/common.h` is its overview and invariants; unit tests in
   `test/common/`, `vtest --tests -R unit-common`).  One failure path (`fail.h`:
-  `vjob_fail`, `vout_of_memory`, `VBUG`); regions (`region.h`), the byte
-  buffer `vbuffer` (`buffer.h`) and the emitter's text buffer
+  `vjob_fail`, `vout_of_memory`, `VBUG`); regions over reserved
+  address space (`region.h`), arenas (`block-arena.h`), the byte buffer
+  `vbuffer` (`buffer.h`) and the emitter's text buffer
   (`text-buffer.h`), growable arrays (`vector.h`), tail-merged string tables
   (`string-table.h`: ELF, COFF and PE), the hash tables
   (`hash-table.h`, the only ones) and the hashes (`hash.h`), the identifier table (`intern.cpp`), `bytes.h`,

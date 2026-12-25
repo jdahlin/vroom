@@ -277,8 +277,8 @@ static void pe_def_file_read(const char *path)
             port::file_close(fd);
         return;
     }
-    char *text =
-        static_cast<char *>(pe_alloc(static_cast<size_t>(st.st_size) + 1));
+    char *text = static_cast<char *>(
+        pe_memory.allocate_zeroed(static_cast<size_t>(st.st_size) + 1));
     ptrdiff_t got =
         port::file_read_bytes(fd, text, static_cast<size_t>(st.st_size));
     port::file_close(fd);

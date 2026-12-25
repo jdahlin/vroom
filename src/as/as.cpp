@@ -19,7 +19,8 @@ namespace as
 
 VPRIV as::Text text_duplicate(as::Context *a, const char *s, size_t n)
 {
-    char *p = static_cast<char *>(as::region_alloc(&a->definitions, n + 1));
+    char *p =
+        static_cast<char *>(common::region_push(&a->definitions, n + 1, 8));
     memcpy(p, s, n);
     p[n] = 0;
     return VCC_LITERAL(as::Text, p, (uint32_t)n);
@@ -128,8 +129,8 @@ static inline const char *statement_stop_find_x64(const char *p, const char *e)
 static VNOINLINE size_t statement_next_copy(as::Context *a, as::Frame *f)
 {
     const char *p = f->cursor, *e = f->end;
-    char *o = reinterpret_cast<char *>(a->statement_buffer.base);
-    size_t n = 0, cap = a->statement_buffer.cap - 1;
+    char *o = a->statement_buffer;
+    size_t n = 0, cap = as::Context::StatementBytes - 1;
     for (;;) {
         if (p >= e)
             break;
@@ -295,7 +296,7 @@ static inline VALWAYS_INLINE size_t statement_next_here(as::Context *a,
     *s = p;
     return static_cast<size_t>(q - p);
 slow:
-    *s = reinterpret_cast<const char *>(a->statement_buffer.base);
+    *s = a->statement_buffer;
     return as::statement_next_copy(a, f);
 }
 
@@ -1029,18 +1030,15 @@ as::Context *as_new()
 {
     auto *a =
         static_cast<as::Context *>(as::region_reserve(sizeof(as::Context)));
-    a->expansion_text.base = static_cast<uint8_t *>(
-        as::region_reserve(static_cast<size_t>(1) << 32));
-    a->expansion_text.cap = static_cast<size_t>(1) << 32;
-    a->definitions.base = static_cast<uint8_t *>(
-        as::region_reserve(static_cast<size_t>(1) << 30));
-    a->definitions.cap = static_cast<size_t>(1) << 30;
-    common::region_asan_start(
-        &a->expansion_text); /* (used: 0, a fresh mapping) */
-    common::region_asan_start(&a->definitions);
-    a->statement_buffer.base = static_cast<uint8_t *>(
-        as::region_reserve(static_cast<size_t>(1) << 24));
-    a->statement_buffer.cap = static_cast<size_t>(1) << 24;
+    constexpr const char *full =
+        "assembly too large (expansion or statement buffer full)";
+    auto reserve = [](common::Region *region, size_t bytes) {
+        common::region_init(region, as::region_reserve(bytes), bytes, full);
+    };
+    reserve(&a->expansion_text, size_t{1} << 32);
+    reserve(&a->definitions, size_t{1} << 30);
+    a->statement_buffer =
+        static_cast<char *>(as::region_reserve(as::Context::StatementBytes));
     return a;
 }
 
@@ -1124,7 +1122,7 @@ void as_begin(as::Context *a, obj::ElfObj *o, const char *name)
     a->dwarf_row_pending.flags = 1;
     /* (what the tables held was in the definitions region, truncated above) */
     auto clear = [&]<typename... Tables>(Tables &...tables) {
-        ((tables = Tables(as::RegionAllocator{&a->definitions})), ...);
+        ((tables = Tables(common::RegionAllocator{&a->definitions})), ...);
     };
     clear(a->macros, a->numeric_labels, a->aliases, a->alias_index,
           a->variables, a->variable_index, a->literal_pools,

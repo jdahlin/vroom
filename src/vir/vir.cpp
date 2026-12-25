@@ -1102,34 +1102,13 @@ void unit_init(vir::Unit *u)
     memset(u, 0, sizeof(*u));
 }
 
-VPRIV void *unit_alloc(vir::Unit *u, size_t n)
-{
-    size_t __size = 0;
-    if (n) {
-        __size = n;
-    } else {
-        __size = 1;
-    }
-    void *p = malloc(__size);
-
-    if (!p)
-        common::out_of_memory();
-    u->heap.push_back(p);
-    return p;
-}
-
 VPRIV const char *unit_string_copy(vir::Unit *u, const char *s, size_t n)
 {
-    char *p = static_cast<char *>(vir::unit_alloc(u, n + 1));
+    char *p = static_cast<char *>(u->memory.allocate(n + 1));
 
     memcpy(p, s, n);
     p[n] = 0;
     return p;
-}
-
-void *unit_allocate(vir::Unit *u, size_t n)
-{
-    return vir::unit_alloc(u, n);
 }
 
 void unit_free(vir::Unit *u)
@@ -1142,9 +1121,7 @@ void unit_free(vir::Unit *u)
         free(function.locations);
         free(function.debug_values);
     }
-    for (auto *entry : u->heap)
-        free(entry);
-    u->heap.release();
+    u->memory.release();
     u->symbols.release();
     u->signatures.release();
     u->signature_words.release();

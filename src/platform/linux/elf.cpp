@@ -109,7 +109,7 @@ static void build_strtab(obj::ElfObj *o, Out *w, common::StringRef *v,
                          uint32_t n)
 {
     uint32_t size = common::string_table_layout(v, n, 1);
-    auto *t = static_cast<uint8_t *>(obj::rpush(&o->arena, size, 8));
+    auto *t = static_cast<uint8_t *>(common::region_push(&o->arena, size, 8));
 
     t[0] = 0;
     common::string_table_fill(t, v, n, 0);
@@ -130,13 +130,13 @@ size_t elf_finish(obj::ElfObj *o)
 {
     if (o->format == obj::ObjCoff)
         return obj::coff_finish(o);
-    Out *w = static_cast<Out *>(obj::rpush(&o->arena, sizeof *w, 8));
+    Out *w = static_cast<Out *>(common::region_push(&o->arena, sizeof *w, 8));
     *w = out_of(o);
     o->fin = w;
     obj::elf_layout(o);
     /* fixups, in layout order */
     w->rel = static_cast<Rel *>(
-        obj::rpush(&o->arena, sizeof(Rel) * (o->nfix + 1), 8));
+        common::region_push(&o->arena, sizeof(Rel) * (o->nfix + 1), 8));
     auto *fx = reinterpret_cast<obj::ElfFix *>(o->fixes.base);
     ELF_EACH_FIXUP_IN_LAYOUT(o, fx, i)
     obj::elf_resolve(o, w, &fx[i]);
@@ -150,7 +150,7 @@ static size_t elf_finish_tail(obj::ElfObj *o, Out *w)
         return 0;
     /* relocations are already grouped by section (sections processed in order) */
     w->relbeg = static_cast<uint32_t *>(
-        obj::rpush(&o->arena, sizeof(uint32_t) * (ns + 1), 8));
+        common::region_push(&o->arena, sizeof(uint32_t) * (ns + 1), 8));
     {
         uint32_t k = 0;
         for (uint32_t s = 1; s < ns; s++) {
@@ -181,7 +181,7 @@ static size_t elf_finish_tail(obj::ElfObj *o, Out *w)
     }
     /* symbol table: locals then globals, creation order */
     w->symtab = static_cast<uint32_t *>(
-        obj::rpush(&o->arena, sizeof(uint32_t) * o->nsym * 2, 8));
+        common::region_push(&o->arena, sizeof(uint32_t) * o->nsym * 2, 8));
     uint32_t *glob = w->symtab + o->nsym;
     uint32_t nl = 0, ng = 0;
     auto *rl = reinterpret_cast<uint32_t *>(o->regs.base);
@@ -241,8 +241,8 @@ static size_t elf_finish_tail(obj::ElfObj *o, Out *w)
     w->symtab_idx = idx++;
     w->nshdr = idx;
     if (w->as_idx) { /* ULEB128 symbol indices of the listed symbols in the symbol table */
-        w->as_data = static_cast<uint8_t *>(
-            obj::rpush(&o->arena, 5 * static_cast<size_t>(o->naddrsig) + 1, 1));
+        w->as_data = static_cast<uint8_t *>(common::region_push(
+            &o->arena, 5 * static_cast<size_t>(o->naddrsig) + 1, 1));
         uint32_t n = 0;
         for (uint32_t i = 0; i < o->naddrsig; i++) {
             uint32_t id = o->addrsig[i];
@@ -269,19 +269,19 @@ static size_t elf_finish_tail(obj::ElfObj *o, Out *w)
     /* strings */
     uint32_t nstr = 0, cap = w->nsymtab + 2 * ns + 4;
     auto *sv = static_cast<common::StringRef *>(
-        obj::rpush(&o->arena, sizeof(common::StringRef) * cap, 8));
+        common::region_push(&o->arena, sizeof(common::StringRef) * cap, 8));
     w->secname = static_cast<uint32_t *>(
-        obj::rpush(&o->arena, sizeof(uint32_t) * ns * 2, 8));
+        common::region_push(&o->arena, sizeof(uint32_t) * ns * 2, 8));
     w->relaname = w->secname + ns;
     auto *symname = static_cast<uint32_t *>(
-        obj::rpush(&o->arena, sizeof(uint32_t) * (w->nsymtab + 1), 8));
+        common::region_push(&o->arena, sizeof(uint32_t) * (w->nsymtab + 1), 8));
     for (uint32_t s = 1; s < ns; s++) {
         obj::ElfSec *se = obj::elf_sec(o, s);
         sv[nstr++] =
             VCC_LITERAL(common::StringRef, se->name, se->len, &w->secname[s]);
         if (se->rela_idx) {
-            char *rn =
-                static_cast<char *>(obj::rpush(&o->arena, se->len + 6, 1));
+            char *rn = static_cast<char *>(
+                common::region_push(&o->arena, se->len + 6, 1));
             memcpy(rn, ".rela", 5);
             memcpy(rn + 5, se->name, se->len);
             rn[se->len + 5] = 0;
@@ -316,7 +316,7 @@ static size_t elf_finish_tail(obj::ElfObj *o, Out *w)
             symname[k]; /* reuse: name offset */
     /* file offsets */
     w->secoff = static_cast<uint64_t *>(
-        obj::rpush(&o->arena, sizeof(uint64_t) * ns * 3, 8));
+        common::region_push(&o->arena, sizeof(uint64_t) * ns * 3, 8));
     w->relaoff = w->secoff + ns;
     w->goff = w->secoff + 2 * ns;
     uint64_t off = 64;
@@ -557,7 +557,7 @@ int elf_write_file(obj::ElfObj *o, const char *path)
     size_t n = obj::elf_finish(o);
     if (!n)
         return -1;
-    auto *b = static_cast<uint8_t *>(obj::rpush(&o->arena, n, 16));
+    auto *b = static_cast<uint8_t *>(common::region_push(&o->arena, n, 16));
     obj::elf_emit(o, b);
     int fd = port::file_create(path, 0644);
     if (fd < 0) {

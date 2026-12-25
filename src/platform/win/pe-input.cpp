@@ -24,10 +24,8 @@ static void pe_input_reset()
     for (auto &pe_mapping : pe_mappings)
         port::file_unmap_read(pe_mapping.base, pe_mapping.size);
     pe_mappings.release();
-    for (auto &pe_archive : pe_archives) {
+    for (auto &pe_archive : pe_archives)
         pe_archive->seen.release();
-        free(pe_archive->symbols);
-    }
     pe_archives.release();
     pe_inputs.release();
     pe_search_dirs.release();
@@ -104,7 +102,8 @@ static ld::PeSymbol *pe_sym_insert(const char *name, size_t n, bool *inserted)
     *inserted = added;
     if (!added)
         return pe_globals[at];
-    auto *s = static_cast<ld::PeSymbol *>(pe_alloc(sizeof(ld::PeSymbol)));
+    auto *s = static_cast<ld::PeSymbol *>(
+        pe_memory.allocate_zeroed(sizeof(ld::PeSymbol)));
     s->name = pe_strndup(name, n);
     s->name_len = static_cast<uint32_t>(n);
     s->kind = ld::PeSymUndefined;
@@ -319,7 +318,8 @@ static void pe_file_chunk_add(ld::PeFile *f, ld::PeChunk *c)
 
 static ld::PeChunk *pe_chunk_new(uint8_t kind)
 {
-    auto *c = static_cast<ld::PeChunk *>(pe_alloc(sizeof(ld::PeChunk)));
+    auto *c = static_cast<ld::PeChunk *>(
+        pe_memory.allocate_zeroed(sizeof(ld::PeChunk)));
     c->kind = kind;
     c->live = true;
     c->has_data = true;
@@ -450,9 +450,9 @@ static bool pe_obj_validate(ld::PeFile *f)
         f->strtab = empty;
         f->strtab_size = 4;
     }
-    f->sections = static_cast<CoffSectionHeader *>(pe_alloc(
+    f->sections = static_cast<CoffSectionHeader *>(pe_memory.allocate_zeroed(
         (static_cast<size_t>(f->nsections) + 1) * sizeof *f->sections));
-    f->secnames = static_cast<const char **>(pe_alloc(
+    f->secnames = static_cast<const char **>(pe_memory.allocate_zeroed(
         (static_cast<size_t>(f->nsections) + 1) * sizeof *f->secnames));
     for (uint32_t i = 1; i <= f->nsections; i++) {
         const uint8_t *s =
@@ -547,7 +547,8 @@ static bool pe_obj_validate(ld::PeFile *f)
 static ld::PeSymbol *pe_local_new(ld::PeFile *f, const uint8_t *cs,
                                   uint8_t kind)
 {
-    auto *s = static_cast<ld::PeSymbol *>(pe_alloc(sizeof(ld::PeSymbol)));
+    auto *s = static_cast<ld::PeSymbol *>(
+        pe_memory.allocate_zeroed(sizeof(ld::PeSymbol)));
     size_t n = 0;
     const char *name = pe_obj_symbol_name(f, cs, &n);
     s->name =
@@ -628,8 +629,8 @@ static bool pe_obj_parse(ld::PeFile *f)
 {
     if (!pe_obj_validate(f))
         return false;
-    f->sparse = static_cast<ld::PeChunk **>(
-        pe_alloc((static_cast<size_t>(f->nsections) + 1) * sizeof *f->sparse));
+    f->sparse = static_cast<ld::PeChunk **>(pe_memory.allocate_zeroed(
+        (static_cast<size_t>(f->nsections) + 1) * sizeof *f->sparse));
     for (uint32_t i = 1; i <= f->nsections; i++) {
         if (f->sections[i].characteristics & ImageScnLnkComdat)
             f->sparse[i] = PE_PENDING_COMDAT;
@@ -637,27 +638,29 @@ static bool pe_obj_parse(ld::PeFile *f)
             f->sparse[i] = pe_section_read(f, i, false);
         }
     }
-    f->syms = static_cast<ld::PeSymbol **>(
-        pe_alloc((static_cast<size_t>(f->nsyms) + 1) * sizeof *f->syms));
-    const auto **comdat_defs = static_cast<const uint8_t **>(pe_alloc(
-        (static_cast<size_t>(f->nsections) + 1) * sizeof(const uint8_t *)));
-    auto *pending = static_cast<uint32_t *>(
-        pe_alloc((static_cast<size_t>(f->nsyms) + 1) * sizeof(uint32_t)));
+    f->syms = static_cast<ld::PeSymbol **>(pe_memory.allocate_zeroed(
+        (static_cast<size_t>(f->nsyms) + 1) * sizeof *f->syms));
+    const auto **comdat_defs =
+        static_cast<const uint8_t **>(pe_memory.allocate_zeroed(
+            (static_cast<size_t>(f->nsections) + 1) * sizeof(const uint8_t *)));
+    auto *pending = static_cast<uint32_t *>(pe_memory.allocate_zeroed(
+        (static_cast<size_t>(f->nsyms) + 1) * sizeof(uint32_t)));
     uint32_t npending = 0;
     struct {
         ld::PeSymbol *sym;
         uint32_t tag;
         uint32_t characteristics;
-    } *weak = static_cast<decltype(weak)>(
-        pe_alloc((static_cast<size_t>(f->nsyms) + 1) * sizeof *weak));
+    } *weak = static_cast<decltype(weak)>(pe_memory.allocate_zeroed(
+        (static_cast<size_t>(f->nsyms) + 1) * sizeof *weak));
     uint32_t nweak = 0;
     const char *fn = pe_file_name(f);
     struct {
         const char *s;
         size_t n;
         uint32_t sec;
-    } *prevailing_names = static_cast<decltype(prevailing_names)>(pe_alloc(
-        (static_cast<size_t>(f->nsections) + 1) * sizeof *prevailing_names));
+    } *prevailing_names = static_cast<decltype(prevailing_names)>(
+        pe_memory.allocate_zeroed((static_cast<size_t>(f->nsections) + 1) *
+                                  sizeof *prevailing_names));
     uint32_t nprevailing = 0;
 
     for (uint32_t i = 0; i < f->nsyms; i++) {
@@ -1148,7 +1151,8 @@ static bool pe_archive_member(ld::PeArchive *a, uint32_t off,
 static ld::PeArchive *pe_archive_open(const char *path, const uint8_t *data,
                                       size_t size)
 {
-    auto *a = static_cast<ld::PeArchive *>(pe_alloc(sizeof(ld::PeArchive)));
+    auto *a = static_cast<ld::PeArchive *>(
+        pe_memory.allocate_zeroed(sizeof(ld::PeArchive)));
     a->path = path;
     a->data = data;
     a->size = size;
@@ -1200,16 +1204,8 @@ static ld::PeArchive *pe_archive_open(const char *path, const uint8_t *data,
         const char *names = reinterpret_cast<const char *>(idx) +
                             static_cast<size_t>(n) * 2,
                    *nend = reinterpret_cast<const char *>(second) + second_size;
-        size_t __nmemb = 0;
-        if (n) {
-            __nmemb = n;
-        } else {
-            __nmemb = 1;
-        }
         a->symbols = static_cast<decltype(a->symbols)>(
-            calloc(__nmemb, sizeof *a->symbols));
-        if (!a->symbols)
-            pe_oom();
+            pe_memory.allocate_zeroed(n * sizeof *a->symbols));
         for (uint32_t i = 0; i < n; i++) {
             const void *selected = nullptr;
             if (names < nend) {
@@ -1237,16 +1233,8 @@ static ld::PeArchive *pe_archive_open(const char *path, const uint8_t *data,
         const char *names = reinterpret_cast<const char *>(first) + 4 +
                             static_cast<size_t>(n) * 4,
                    *nend = reinterpret_cast<const char *>(first) + first_size;
-        size_t __nmemb_2 = 0;
-        if (n) {
-            __nmemb_2 = n;
-        } else {
-            __nmemb_2 = 1;
-        }
         a->symbols = static_cast<decltype(a->symbols)>(
-            calloc(__nmemb_2, sizeof *a->symbols));
-        if (!a->symbols)
-            pe_oom();
+            pe_memory.allocate_zeroed(n * sizeof *a->symbols));
         for (uint32_t i = 0; i < n; i++) {
             const void *selected_2 = nullptr;
             if (names < nend) {

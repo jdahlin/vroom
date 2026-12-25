@@ -19,6 +19,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "common/attributes.h"
+#include "common/span.h"
 #include "suite.h"
 
 namespace vtest_check
@@ -123,6 +124,30 @@ struct LineCounter {
     int line = 1;
     int at(size_t p);
 };
+
+/*
+ * What the tree has one of, in common/: the places where src/'s code (tests,
+ * headers for users, the runtime and third-party code left out) writes it by
+ * hand.  A file that has to is an Exception: with more places than its row says
+ * they are refused, with fewer the row is.
+ */
+struct Exception {
+    const char *path;
+    int places;
+    const char *why;
+};
+struct ForbiddenCode {
+    const char *name = nullptr;   /* the check's */
+    const char *source = nullptr; /* the file of its rows */
+    const char *header = nullptr; /* the one place that may */
+    const char *what = nullptr;   /* "3 WHAT: INSTEAD" ends the report */
+    const char *instead = nullptr;
+    common::VspanRange<const Exception> exceptions;
+    /* the places in the code [text, end), comments and literals blank */
+    void (*find)(const char *text, const char *end,
+                 common::vector<size_t> *places) = nullptr;
+};
+int refuse_code(Context &c, const ForbiddenCode &rule);
 
 int check_main(int argc, char **argv);
 

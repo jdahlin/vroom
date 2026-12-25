@@ -14,6 +14,7 @@
 #include <string.h>
 
 #include "codegen/gen.h"
+#include "common/block-arena.h"
 #include "common/int128.h"
 #include "frontend/cplusplus/hash-table.h"
 #include "frontend/cplusplus/owned.h"
@@ -70,16 +71,12 @@ template <class T> struct List {
 };
 
 /* memory for the nodes, given back all at once */
-class Pool
-{
-  public:
-    Pool() = default;
-    Pool(const Pool &) = delete;
-    Pool &operator=(const Pool &) = delete;
-    ~Pool();
+struct Pool
+    : public common::Owned<
+          common::BlockArena<size_t{64} * 1024, cplusplus::TableAllocator>> {
     template <class T> T *make()
     {
-        T *made = static_cast<T *>(take(sizeof(T)));
+        T *made = static_cast<T *>(allocate(sizeof(T)));
         *made = T{};
         return made;
     }
@@ -88,7 +85,7 @@ class Pool
         List<T> made;
         if (!count)
             return made;
-        made.items = static_cast<T *>(take(sizeof(T) * count));
+        made.items = static_cast<T *>(allocate(sizeof(T) * count));
         made.count = count;
         for (uint32_t i = 0; i < count; i++)
             made.items[i] = from[i];
@@ -101,14 +98,6 @@ class Pool
     /* a, b and c in one, ended by a NUL */
     const char *text(const char *a, size_t a_length, const char *b,
                      size_t b_length, const char *c);
-    void *take(size_t bytes);
-
-  private:
-    struct Chunk {
-        Chunk *before;
-    };
-    Chunk *last = nullptr;
-    size_t used = 0, room = 0;
 };
 
 /* ---- tokens ---- */

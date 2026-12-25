@@ -304,9 +304,9 @@ VPRIV void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b,
            and allocates them shared */
         bool shared = site || p->options->cxx;
         auto *n = static_cast<pp::Macro *>(
-            shared
-                ? pp::shared_allocate(sizeof(pp::Macro))
-                : common::arena_alloc(&p->permanent_region, sizeof(pp::Macro)));
+            shared ? pp::shared_allocate(sizeof(pp::Macro))
+                   : common::region_alloc(&p->permanent_region,
+                                          sizeof(pp::Macro)));
 
         void *(*selected)(void *, size_t);
         if (shared) {

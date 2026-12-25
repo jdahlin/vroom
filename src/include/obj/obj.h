@@ -188,25 +188,15 @@ struct ElfFix {
     obj::ElfVal v;
 };
 
-/* a table's memory from ElfObj::arena */
-struct ArenaAllocator {
-    common::Region *arena;
-    void *allocate(size_t bytes) const;
-    void *allocate_zeroed(size_t bytes) const;
-    static void release(void *)
-    {
-    }
-};
-
 struct CoffState;
 struct ElfObj {
     common::Region arena{}; /* chunks, names, hash tables */
     common::Region secs{}, frags{}, syms{}, fixes{}, regs{};
     uint32_t nsec{}, nfrag{}, nsym{}, nfix{}, nreg{};
-    common::BasicHashIndex<common::IndexSlot, obj::ArenaAllocator>
+    common::BasicHashIndex<common::IndexSlot, common::RegionAllocator>
         symbols_by_name;
     /* the newest section of each name and group; ElfSec::older has the rest */
-    common::BasicHashIndex<common::IndexSlot, obj::ArenaAllocator>
+    common::BasicHashIndex<common::IndexSlot, common::RegionAllocator>
         sections_by_name;
     void *fin{}; /* elf_finish() results for elf_emit() */
     struct ElfExpr *expr{},

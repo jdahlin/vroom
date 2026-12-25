@@ -91,7 +91,7 @@ static common::vector<char *> pe_directive_tokens(const char *s, size_t n)
             i++;
         if (i >= n)
             break;
-        char *tok = static_cast<char *>(pe_alloc(n - i + 1));
+        char *tok = static_cast<char *>(pe_memory.allocate_zeroed(n - i + 1));
         size_t k = 0;
         bool quoted = false;
         while (i < n) {
@@ -332,7 +332,8 @@ static bool pe_is_short_import(const uint8_t *d, size_t n)
 static void pe_buffer_add(const char *path, const char *parent,
                           const uint8_t *d, size_t n)
 {
-    auto *f = static_cast<ld::PeFile *>(pe_alloc(sizeof(ld::PeFile)));
+    auto *f = static_cast<ld::PeFile *>(
+        pe_memory.allocate_zeroed(sizeof(ld::PeFile)));
     f->path = path;
     f->parent = parent;
     f->data = d;
@@ -562,7 +563,8 @@ static void pe_undefined_locations(ld::PeFile *f, uint32_t symindex, char **out,
                 loc = pe_format("\n>>> referenced by %s", pe_file_name(f));
             }
             size_t ln = strlen(loc);
-            char *nb = static_cast<char *>(pe_alloc(*len + ln + 1));
+            char *nb =
+                static_cast<char *>(pe_memory.allocate_zeroed(*len + ln + 1));
             memcpy(nb, *out, *len);
             memcpy(nb + *len, loc, ln + 1);
             *out = nb;

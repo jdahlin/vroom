@@ -37,6 +37,7 @@
 #include "port/fd.h"
 #include "common/buffer.h"
 #include "common/span.h"
+#include "common/block-arena.h"
 #include "common/vector.h"
 
 namespace vir
@@ -1173,9 +1174,8 @@ struct Unit {
     common::vector<vir::Function>
         functions; /* saved copies; vir_function_load puts one into the thread's context */
     common::vector<uint32_t>
-        function_symbols; /* per function: its unit symbol */
-    common::vector<void *>
-        heap; /* what the unit owns, freed by vir_unit_free */
+        function_symbols;            /* per function: its unit symbol */
+    common::BlockArena<4096> memory; /* names and arrays of the unit */
 };
 void unit_init(vir::Unit *u);
 void unit_free(vir::Unit *u);
@@ -1205,13 +1205,12 @@ bool parse(vir::Unit *u, const char *src, size_t n,
 struct UnitNamer {
     void *context;
     void (*symbol)(void *context, uint32_t reference, char *buffer, size_t n);
-    /* the asm template of id (strings that live while printing; arrays from unit_allocate) */
+    /* the asm template of id (strings that live while printing; arrays from Unit::memory) */
     void (*asm_template)(void *context, uint32_t id, vir::Unit *u,
                          vir::UnitAsm *out);
 };
 void print_function_unit(common::Buffer *b, vir::Target target,
                          const vir::Function *f, const vir::UnitNamer *name);
-void *unit_allocate(vir::Unit *u, size_t n); /* freed by unit_free */
 void print_function(common::Buffer *b, const vir::Unit *u,
                     const vir::Function *f);
 void print_unit(

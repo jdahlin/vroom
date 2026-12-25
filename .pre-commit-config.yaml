@@ -45,6 +45,15 @@ repos:
         entry: build/linux/src/vtest --check syntax-audit
         files: ^src/frontend/cplusplus/.*\.cpp$
         require_serial: true
+      # Two bump allocators, common/region.h and block-arena.h (vtest --check arenas, CI's arenas
+      # step): none written by hand beside them.
+      - id: arenas
+        name: no bump allocator but common/'s two
+        language: system
+        entry: .github/ci/pre-commit-vtest-check.sh arenas
+        files: ^src/.*\.(cpp|h|inc)$
+        exclude: ^src/(test|headers|runtime)/
+        pass_filenames: false
       # One growable array, common/vector.h (vtest --check arrays, CI's arrays
       # step): none grown by hand beside it.
       - id: arrays

@@ -13,6 +13,13 @@ namespace cplusplus
 {
 
 struct TableAllocator {
+    static void *allocate(size_t bytes)
+    {
+        void *p = heap_malloc(bytes);
+        if (!p)
+            common::out_of_memory();
+        return p;
+    }
     static void *allocate_zeroed(size_t bytes)
     {
         void *p = heap_calloc(1, bytes);

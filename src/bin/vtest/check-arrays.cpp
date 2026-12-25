@@ -19,11 +19,6 @@ namespace vtest_check
 namespace
 {
 
-struct Exception {
-    const char *path;
-    int places;
-    const char *why;
-};
 constexpr std::array exceptions = {
     Exception{.path = "src/driver/job-buffer.cpp",
               .places = 1,
@@ -72,11 +67,6 @@ constexpr std::array exceptions = {
               .places = 1,
               .why = "a queue: grows into a ring in its order"},
 };
-
-constexpr std::array<const char *, 5> skipped = {
-    "src/test/", "src/headers/", "src/runtime/", "src/third_party/",
-    "src/include/common/vector.h"};
-constexpr std::array<const char *, 3> suffixes = {".cpp", ".h", ".inc"};
 
 bool is_capacity(std::string_view name)
 {
@@ -133,67 +123,25 @@ bool is_doubling(const char *text, const char *p, const char *end)
     return name_after(p, end) == "2";
 }
 
-const Exception *exception_of(const char *path)
+void find(const char *text, const char *end, common::vector<size_t> *places)
 {
-    for (const Exception &e : exceptions)
-        if (!strcmp(e.path, path))
-            return &e;
-    return nullptr;
-}
-
-void print_line(Context &c, const SourceFile &f, size_t position, int line)
-{
-    const char *first = f.text + position, *last = first;
-    while (first > f.text && first[-1] != '\n')
-        first--;
-    while (*last && *last != '\n')
-        last++;
-    first = skip_space(first, last);
-    c.print("%s:%d: %.*s", f.path, line, static_cast<int>(last - first), first);
+    for (const char *p = text; p < end; p++)
+        if ((*p == '*' && is_doubling(text, p, end)) ||
+            (*p == '(' && is_reallocation(word_before(text, p))))
+            places->push_back(static_cast<size_t>(p - text));
 }
 
 int run_arrays(Context &c)
 {
-    Selection s{.prefix = "src/",
-                .suffixes = suffixes.data(),
-                .suffix_count = suffixes.size(),
-                .skips = skipped.data(),
-                .skip_count = skipped.size()};
-    int found = 0;
-    bool outdated = false;
-    for (const SourceFile &f : c.tree) {
-        if (!selected(s, f.path))
-            continue;
-        common::vector<size_t> places;
-        char *code = mask_code(f.text, f.size, ' ', 1, false);
-        const char *end = code + f.size;
-        for (const char *p = code; p < end; p++)
-            if ((*p == '*' && is_doubling(code, p, end)) ||
-                (*p == '(' && is_reallocation(word_before(code, p))))
-                places.push_back(static_cast<size_t>(p - code));
-        free(code);
-        int allowed = 0;
-        if (const Exception *e = exception_of(f.path))
-            allowed = e->places;
-        if (std::ssize(places) == allowed)
-            continue;
-        if (std::ssize(places) < allowed) {
-            c.print("%s: %d places, its row in check-arrays.cpp says %d",
-                    f.path, static_cast<int>(places.size()), allowed);
-            outdated = true;
-            continue;
-        }
-        LineCounter lines = {.text = f.text};
-        for (size_t place : places)
-            print_line(c, f, place, lines.at(place));
-        found += static_cast<int>(places.size()) - allowed;
-    }
-    const char *instead = "";
-    if (found)
-        instead = ": use common/vector.h (vector, Owned<vector>), for text "
-                  "common/buffer.h";
-    c.print("arrays: %d grown by hand%s", found, instead);
-    return verdict(found || outdated);
+    return refuse_code(
+        c, {.name = "arrays",
+            .source = "check-arrays.cpp",
+            .header = "src/include/common/vector.h",
+            .what = "grown by hand",
+            .instead = "use common/vector.h (vector, Owned<vector>), for text "
+                       "common/buffer.h",
+            .exceptions = common::vspan(exceptions.data(), exceptions.size()),
+            .find = find});
 }
 
 Check arrays = {.name = "arrays",

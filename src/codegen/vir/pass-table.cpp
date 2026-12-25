@@ -1183,8 +1183,8 @@ static void virbuild_asm_template(void *context, uint32_t id, vir::Unit *u,
         return "";
     };
     auto strings = [&](uint32_t n) {
-        return static_cast<const char **>(vir::unit_allocate(
-            u, (static_cast<size_t>(n) + 1) * sizeof(char *)));
+        return static_cast<const char **>(
+            u->memory.allocate((static_cast<size_t>(n) + 1) * sizeof(char *)));
     };
 
     out->asm_template = string(a->tmpl);

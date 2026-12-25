@@ -267,8 +267,8 @@ VPRIV int directive_cfi(as::Context *a, as::Text w, const char *p,
         return 0;
     }
     if (AS_CFI_DIRECTIVE_IS("cfi_escape")) {
-        auto *b = static_cast<uint8_t *>(
-            as::region_alloc(&a->definitions, static_cast<size_t>(e - p) + 1));
+        auto *b = static_cast<uint8_t *>(common::region_push(
+            &a->definitions, static_cast<size_t>(e - p) + 1, 8));
         uint32_t n = 0;
         while (p < e) {
             int64_t v;
@@ -394,10 +394,11 @@ VPRIV void eh_frame_emit(as::Context *a)
     struct {
         size_t off;
         as::Value v;
-    } *ptrs = static_cast<decltype(ptrs)>(as::region_alloc(
+    } *ptrs = static_cast<decltype(ptrs)>(common::region_push(
         &a->definitions,
         sizeof *ptrs *
-            (2 * static_cast<size_t>(a->frame_descriptions.size()) + 8)));
+            (2 * static_cast<size_t>(a->frame_descriptions.size()) + 8),
+        8));
     uint32_t nptrs = 0;
     size_t cap = 64;
     for (uint32_t i = 0; i < a->frame_descriptions.size(); i++) {
@@ -413,13 +414,13 @@ VPRIV void eh_frame_emit(as::Context *a)
     for (const auto &cfi_instruction : a->cfi_instructions)
         if (cfi_instruction.operation == as::AsCfiEscape)
             cap += static_cast<size_t>(cfi_instruction.offset);
-    as::ByteSpan b = {
-        .p = static_cast<uint8_t *>(as::region_alloc(&a->definitions, cap)),
-        .n = 0};
-    auto *pcbs = static_cast<size_t *>(as::region_alloc(
-        &a->definitions, sizeof(size_t) * a->frame_descriptions.size()));
-    auto *fde_cie = static_cast<uint32_t *>(as::region_alloc(
-        &a->definitions, sizeof(uint32_t) * a->frame_descriptions.size()));
+    as::ByteSpan b = {.p = static_cast<uint8_t *>(
+                          common::region_push(&a->definitions, cap, 8)),
+                      .n = 0};
+    auto *pcbs = static_cast<size_t *>(common::region_push(
+        &a->definitions, sizeof(size_t) * a->frame_descriptions.size(), 8));
+    auto *fde_cie = static_cast<uint32_t *>(common::region_push(
+        &a->definitions, sizeof(uint32_t) * a->frame_descriptions.size(), 8));
     /* MC pads to the pointer size in .debug_frame */
     uint32_t cie_alignment_mask = 3;
     if (dbg)
@@ -428,10 +429,10 @@ VPRIV void eh_frame_emit(as::Context *a)
        encoding, the LSDA's encoding, signal frame, simple, RA column, B key.
        MC orders two personalities by symbol address; here they keep the
        order they first appear in */
-    auto *ord = static_cast<uint32_t *>(as::region_alloc(
-        &a->definitions, sizeof(uint32_t) * a->frame_descriptions.size()));
-    auto *rank = static_cast<uint64_t *>(as::region_alloc(
-        &a->definitions, sizeof(uint64_t) * a->frame_descriptions.size()));
+    auto *ord = static_cast<uint32_t *>(common::region_push(
+        &a->definitions, sizeof(uint32_t) * a->frame_descriptions.size(), 8));
+    auto *rank = static_cast<uint64_t *>(common::region_push(
+        &a->definitions, sizeof(uint64_t) * a->frame_descriptions.size(), 8));
     decltype(a->frame_descriptions[0].personality.add) personalities[8];
     uint32_t npersonalities = 0;
     for (uint32_t i = 0; i < a->frame_descriptions.size(); i++) {
@@ -777,8 +778,8 @@ VPRIV void eh_frame_emit(as::Context *a)
             size_t off;
             uint32_t type;
             as::Value v;
-        } *fix = static_cast<decltype(fix)>(
-              as::region_alloc(&a->definitions, sizeof *fix * (nfix + 1))),
+        } *fix = static_cast<decltype(fix)>(common::region_push(
+              &a->definitions, sizeof *fix * (nfix + 1), 8)),
           t;
 
         for (uint32_t i = 0; i < a->frame_descriptions.size(); i++) {

@@ -116,7 +116,7 @@ static bool embed_tokens_read(pp::Context *p, const pp::EmbedParameters *m,
         }
         tokens.push_back(t);
     }
-    auto *kept = static_cast<pp::Ptok *>(common::arena_alloc(
+    auto *kept = static_cast<pp::Ptok *>(common::region_alloc(
         &p->temporary_region, (tokens.size() + 1) * sizeof(pp::Ptok)));
     std::copy(tokens.begin(), tokens.end(), kept);
     *out = kept;
@@ -521,7 +521,7 @@ VPRIV void embed_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
             return;
         }
         o = w = static_cast<pp::Ptok *>(
-            common::arena_alloc(&p->temporary_region, nt * sizeof(pp::Ptok)));
+            common::region_alloc(&p->temporary_region, nt * sizeof(pp::Ptok)));
         if (on) {
             if (m.prefix_count) /* no prefix: m.pre is NULL, and memcpy's arguments are nonnull */
                 memcpy(w, m.prefix, m.prefix_count * sizeof(pp::Ptok)),

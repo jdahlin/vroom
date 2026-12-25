@@ -195,8 +195,8 @@ static int macro_argument_parse(as::Context *a, const char **pp, const char *e,
                                 int vararg, as::Text *out)
 {
     const char *p = *pp;
-    char *buf = static_cast<char *>(
-        as::region_alloc(&a->expansion_text, static_cast<size_t>(e - p) + 1));
+    char *buf = static_cast<char *>(common::region_push(
+        &a->expansion_text, static_cast<size_t>(e - p) + 1, 8));
     size_t n = 0;
     if (vararg) {
         p = as::whitespace_skip(p, e);
@@ -299,7 +299,7 @@ template_compile(as::Context *a, common::Region *r, as::Text body,
         nbs++;
     as::Template t = {
         .pieces = static_cast<as::TemplatePiece *>(
-            as::region_alloc(r, sizeof(as::TemplatePiece) * (nbs + 1))),
+            common::region_push(r, sizeof(as::TemplatePiece) * (nbs + 1), 8)),
         .count = 0};
     size_t lit = 0, i = 0;
     while (i < n) {
@@ -355,7 +355,7 @@ template_compile_altmacro(common::Region *r, as::Text body,
     size_t n = body.length;
     as::Template t = {
         .pieces = static_cast<as::TemplatePiece *>(
-            as::region_alloc(r, sizeof(as::TemplatePiece) * (n / 2 + 2))),
+            common::region_push(r, sizeof(as::TemplatePiece) * (n / 2 + 2), 8)),
         .count = 0};
     size_t lit = 0, i = 0;
     while (i < n) {
@@ -409,8 +409,8 @@ static int macro_argument_parse_altmacro(as::Context *a, const char **pp,
             snprintf(buf.data(), sizeof buf, "%lld", static_cast<long long>(v));
         *out = as::text_duplicate(a, buf.data(), static_cast<size_t>(k));
     } else {
-        char *o = static_cast<char *>(
-            as::region_alloc(&a->definitions, static_cast<size_t>(e - p) + 1));
+        char *o = static_cast<char *>(common::region_push(
+            &a->definitions, static_cast<size_t>(e - p) + 1, 8));
         size_t n = 0;
         for (p++; p < e && *p != '>'; p++) {
             if (*p == '!' && p + 1 < e)
@@ -488,11 +488,9 @@ VPRIV int directive_macro(as::Context *a, const char *p, const char *e)
 {
     as::Text name;
     /* names from file text (not a->statement_buffer) stay valid; others are copied */
-    int keep =
-        a->frames[a->frame_count - 1].kind == as::AsFrameFile &&
-        !(reinterpret_cast<const uint8_t *>(p) >= a->statement_buffer.base &&
-          reinterpret_cast<const uint8_t *>(p) <
-              a->statement_buffer.base + a->statement_buffer.cap);
+    int keep = a->frames[a->frame_count - 1].kind == as::AsFrameFile &&
+               !(p >= a->statement_buffer &&
+                 p < a->statement_buffer + as::Context::StatementBytes);
     p = as::whitespace_skip(p, e);
     const char *s = p;
     while (p < e && as::char_is_identifier(static_cast<unsigned char>(*p)))
@@ -552,10 +550,10 @@ VPRIV int directive_macro(as::Context *a, const char *p, const char *e)
     if (as::macro_body_collect(a, 1, &body))
         return -1;
     auto *m = static_cast<as::Macro *>(
-        as::region_alloc(&a->definitions, sizeof(as::Macro)));
+        common::region_push(&a->definitions, sizeof(as::Macro), 8));
     m->name = name;
-    m->params = static_cast<as::MacroParameter *>(as::region_alloc(
-        &a->definitions, sizeof(as::MacroParameter) * (np ? np : 1)));
+    m->params = static_cast<as::MacroParameter *>(common::region_push(
+        &a->definitions, sizeof(as::MacroParameter) * (np ? np : 1), 8));
     memcpy(m->params, ps.data(), sizeof(as::MacroParameter) * np);
     m->parameter_count = np;
     /* file text outlives the macro (as_snippet_assemble's contract); expansions do not */
@@ -682,9 +680,9 @@ VPRIV int macro_invoke(as::Context *a, as::Macro *m, const char *p,
                 a, &a->definitions, m->body, common::vspan(m->params, np), 1);
         tt = m->asm_template;
     }
-    char *o = static_cast<char *>(as::region_alloc(
+    char *o = static_cast<char *>(common::region_push(
         &a->expansion_text,
-        as::template_expand_bound(m->body, common::vspan(args.data(), np))));
+        as::template_expand_bound(m->body, common::vspan(args.data(), np)), 8));
     size_t n = as::template_expand(a, o, m->body.text, tt, args.data(),
                                    m->invocation_count);
     vregion_truncate(&a->expansion_text,
@@ -712,9 +710,11 @@ VPRIV int directive_rept(as::Context *a, const char *p, const char *e)
         return -1;
     size_t mark = a->expansion_text.used;
     as::Template t = as::template_compile(a, &a->expansion_text, body, {}, 0);
-    char *o = static_cast<char *>(as::region_alloc(
-        &a->expansion_text, as::template_expand_bound(body, {}) *
-                                static_cast<size_t>(cnt ? cnt : 1)));
+    char *o = static_cast<char *>(
+        common::region_push(&a->expansion_text,
+                            as::template_expand_bound(body, {}) *
+                                static_cast<size_t>(cnt ? cnt : 1),
+                            8));
     size_t n = 0;
     for (int64_t i = 0; i < cnt; i++)
         n += as::template_expand(a, o + n, body.text, t, nullptr, 0);
@@ -779,8 +779,8 @@ VPRIV int directive_irp(as::Context *a, const char *p, const char *e, int chars)
         tot += as::template_expand_bound(body, common::vspan(&val, 1));
     as::Template t = as::template_compile(a, &a->expansion_text, body,
                                           common::vspan(&par, 1), 1);
-    char *o =
-        static_cast<char *>(as::region_alloc(&a->expansion_text, tot + 1));
+    char *o = static_cast<char *>(
+        common::region_push(&a->expansion_text, tot + 1, 8));
     size_t n = 0;
     for (const auto &val : common::vspan(vals.data(), nv))
         n += as::template_expand(a, o + n, body.text, t, &val, 0);

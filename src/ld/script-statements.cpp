@@ -105,7 +105,7 @@ static void script_input_parse(ld::Context *ctx, ld::OutputSection *os,
         if ((!strcmp(w, "SORT") || !strcmp(w, "SORT_BY_NAME") ||
              !strcmp(w, "SORT_BY_ALIGNMENT")) &&
             ld::script_character_peek(ctx, '(')) {
-            if (w[5] == 'B' && w[8] == 'A') {
+            if (!strcmp(w, "SORT_BY_ALIGNMENT")) {
                 p.sort = ld::LdSortAlignment;
             } else {
                 p.sort = ld::LdSortName;

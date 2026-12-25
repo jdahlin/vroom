@@ -33,7 +33,6 @@ static void pe_write_reset()
 {
     pe_out_symbols.release();
     pe_strings.release();
-    free(pe_strtab);
     pe_strtab = nullptr;
     pe_strtab_size = 0;
     pe_symtab_offset = 0;
@@ -53,9 +52,7 @@ static size_t pe_strtab_group(uint32_t from, uint32_t to, size_t size)
     if (from >= to)
         return size;
     auto *v = static_cast<common::StringRef *>(
-        malloc((to - from) * sizeof(common::StringRef)));
-    if (!v)
-        pe_oom();
+        pe_memory.allocate((to - from) * sizeof(common::StringRef)));
     for (uint32_t i = from; i < to; i++)
         v[i - from] = VCC_LITERAL(common::StringRef, pe_strings[i].s,
                                   pe_strings[i].n, &pe_strings[i].offset);
@@ -63,7 +60,6 @@ static size_t pe_strtab_group(uint32_t from, uint32_t to, size_t size)
         common::string_table_layout(v, to - from, static_cast<uint32_t>(size));
     common::string_table_fill(reinterpret_cast<uint8_t *>(pe_strtab), v,
                               to - from, 4);
-    free(v);
     return size;
 }
 
@@ -74,9 +70,7 @@ static void pe_strtab_finalize()
     size_t total = 0;
     for (auto &pe_string : pe_strings)
         total += pe_string.n + 1;
-    pe_strtab = static_cast<char *>(malloc(total + 1));
-    if (!pe_strtab)
-        pe_oom();
+    pe_strtab = static_cast<char *>(pe_memory.allocate(total + 1));
     size_t size = pe_strtab_group(0, pe_section_string_count, 4);
     size = pe_strtab_group(pe_section_string_count, pe_strings.size(), size);
     pe_strtab_size = size - 4;
@@ -679,15 +673,7 @@ static bool pe_write_run()
             static_cast<unsigned long long>(pe_file_size));
         return false;
     }
-    uint64_t __size = 0;
-    if (pe_file_size) {
-        __size = pe_file_size;
-    } else {
-        __size = 1;
-    }
-    auto *img = static_cast<uint8_t *>(calloc(1, __size));
-    if (!img)
-        pe_oom();
+    auto *img = static_cast<uint8_t *>(pe_memory.allocate_zeroed(pe_file_size));
     /* sections: code gaps are int3 */
     for (auto *o : pe_outputs) {
         uint8_t *sb = img + o->file_offset;
@@ -713,7 +699,8 @@ static bool pe_write_run()
                copy of the image's bytes */
             using Row = std::array<uint8_t, 12>;
             size_t n = static_cast<size_t>(e - b) / 12;
-            auto *rows = static_cast<Row *>(pe_alloc(n * sizeof(Row)));
+            auto *rows =
+                static_cast<Row *>(pe_memory.allocate_zeroed(n * sizeof(Row)));
             memcpy(rows, b, n * sizeof(Row));
             std::sort(rows, rows + n, [](const Row &x, const Row &y) {
                 return pe_rd32(x.data()) < pe_rd32(y.data());
@@ -778,10 +765,8 @@ static bool pe_write_run()
     if (pe_debug_directory && !pe_debug_directory->os->removed)
         pe_wr32(pe_chunk_buffer(img, pe_debug_directory) + 4, timestamp);
     pe_wr32(img + PeDosHeaderSize + sizeof pe_dos_program + 4 + 4, timestamp);
-    if (pe_error_count) {
-        free(img);
+    if (pe_error_count)
         return false;
-    }
     int fd = port::file_create_at(pe_dirfd, cfg.output, 0755);
     bool ok = fd >= 0;
     size_t done = 0;
@@ -797,7 +782,6 @@ static bool pe_write_run()
         pe_error("cannot write %s: %s", cfg.output, strerror(errno));
     if (fd >= 0)
         port::file_close(fd);
-    free(img);
     if (cfg.map_file)
         pe_map_write();
     return ok;

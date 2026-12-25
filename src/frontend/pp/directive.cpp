@@ -271,7 +271,7 @@ VPRIV const char *define_parse(const lex::Token *vt, uint32_t b, uint32_t e,
 
 VPRIV void *memory_permanent_allocate(void *a, size_t n)
 {
-    return common::arena_alloc(static_cast<common::Arena *>(a), n);
+    return common::region_alloc(static_cast<common::Region *>(a), n);
 }
 VPRIV void *memory_shared_allocate(void *a, size_t n)
 {
@@ -605,7 +605,7 @@ static void line_directive_run(pp::Context *p, pp::PpContext *c, uint32_t b,
         const char *s = pp::token_spell(&f, tmp, &l);
 
         w = static_cast<char *>(
-            common::arena_alloc(&p->permanent_region, l + 1));
+            common::region_alloc(&p->permanent_region, l + 1));
         m->name = w;
         for (size_t i = 1; i + 1 < l; i++) {
             if (s[i] == '\\' && i + 2 < l)
@@ -887,7 +887,7 @@ pass:
             size_t n = 0,
                    cap = static_cast<size_t>(l->off + l->len - f->off) + 2;
             char *s = static_cast<char *>(
-                common::arena_alloc(&p->temporary_region, cap + 16));
+                common::region_alloc(&p->temporary_region, cap + 16));
             const char *q = c->source + l->off + l->len;
 
             for (uint32_t i = b; i < e; i++) {

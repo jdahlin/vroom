@@ -30,6 +30,7 @@
 #include <bit>
 #include <array>
 #include "common/attributes.h"
+#include "common/block-arena.h"
 #include "port/fd.h"
 #include "common/literal.h"
 #include "ld/ld.h"
@@ -73,55 +74,11 @@ static uint32_t pe_chunk_order;
 
 /* ---------------- memory: one arena per link ---------------- */
 
-struct PeArenaBlock {
-    PeArenaBlock *next;
-    size_t used, cap;
-};
-static PeArenaBlock *pe_arena;
-
-static VNORETURN void pe_oom()
-{
-    fputs("vlink: out of memory\n", stderr);
-    exit(1);
-}
-
-static void *pe_alloc(size_t n)
-{
-    n = (n + 15) & ~static_cast<size_t>(15);
-    if (!pe_arena || pe_arena->used + n > pe_arena->cap) {
-        size_t cap = 0;
-        if (n > (1u << 20)) {
-            cap = n;
-        } else {
-            cap = (1u << 20);
-        }
-        auto *b = static_cast<PeArenaBlock *>(
-            malloc(sizeof(PeArenaBlock) + 16 + cap));
-        if (!b)
-            pe_oom();
-        b->next = pe_arena;
-        b->used = 0;
-        b->cap = cap;
-        pe_arena = b;
-    }
-    void *p = reinterpret_cast<char *>(pe_arena + 1) + 16 + pe_arena->used;
-    pe_arena->used += n;
-    memset(p, 0, n);
-    return p;
-}
-
-static void pe_arena_free()
-{
-    while (pe_arena) {
-        PeArenaBlock *n = pe_arena->next;
-        free(pe_arena);
-        pe_arena = n;
-    }
-}
+static common::BlockArena<size_t{1} << 20> pe_memory;
 
 static char *pe_strndup(const char *s, size_t n)
 {
-    char *p = static_cast<char *>(pe_alloc(n + 1));
+    char *p = static_cast<char *>(pe_memory.allocate_zeroed(n + 1));
     memcpy(p, s, n);
     p[n] = 0;
     return p;
@@ -140,7 +97,8 @@ static char *pe_format(const char *fmt, ...)
     va_copy(aq, ap);
     int n = vsnprintf(nullptr, 0, fmt, ap);
     va_end(ap);
-    char *p = static_cast<char *>(pe_alloc(static_cast<size_t>(n) + 1));
+    char *p = static_cast<char *>(
+        pe_memory.allocate_zeroed(static_cast<size_t>(n) + 1));
     vsnprintf(p, static_cast<size_t>(n) + 1, fmt, aq);
     va_end(aq);
     return p;
@@ -269,7 +227,7 @@ static void pe_state_reset()
     pe_resolve_reset();
     pe_layout_reset();
     pe_write_reset();
-    pe_arena_free();
+    pe_memory.release();
     cfg = {};
 }
 

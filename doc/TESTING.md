@@ -248,6 +248,7 @@ build/linux/src/vtest cxx-spec [--bless] [-k PAT] # vcc against the standard's o
 vtest --gen spec-examples [--draft D]; src/tools/gen-spec-examples.py [--draft D] [--check]   # work/spec/cxx-spec's examples (the first writes the tests, no clang; the second chooses wrappings with clang++-23): manifest.tsv/UNEXTRACTED.md in src/test/cxx/spec/D (clang++-23 picks only the wrapping, ~45 s); --render: the tests into work/spec/conformance-examples (no clang; fetch-testsuites.sh spec does it)
 vtest --check cxx-spec-anchors --check   # no new analysis function of 40+ lines without a [label], no comment on clang's behaviour without [ext:]/[impl.]; today's in src/scripts/cxx-spec-anchors.baseline (--bless) (<1 s)
 build/linux/src/vtest --check cxx-layering   # no C++ parser file (parser/, lexer/, preprocessor/, intro/) includes sema.h or sema/*.h; sema2's directories include only the layers below them (doc/PLAN-sema2.md "Layers") (<1 s)
+build/linux/src/vtest --check arenas   # no bump allocator written by hand (the linked header of its blocks): common/region.h (over reserved address space) and common/block-arena.h (takes blocks as it fills); exceptions in src/bin/vtest/check-arenas.cpp (<1 s)
 build/linux/src/vtest --check arrays   # no array grown by hand (realloc, a capacity that doubles): common/vector.h has the only one; the exceptions, each with how many and why, are in src/bin/vtest/check-arrays.cpp (<1 s)
 build/linux/src/vtest --check hash-tables   # no hash table written by hand (a probe's step, a slot or bucket chosen by a hash): common/hash-table.h has the only ones; the exceptions, each with how many and why, are in src/bin/vtest/check-hash-tables.cpp (<1 s)
 build/linux/src/vtest --check cxx-nullptr [--check]   # no nullptr in the C++ front end, generated .inc files included (only optional.h, owned.h, stable-array.h and the nullptr type excepted): absence is Optional, an empty run CheckedSpan, an absent string "" (<1 s)
@@ -326,9 +327,10 @@ region, 4 GB arenas, all MAP_NORESERVE) need no special handling; on Linux
 default there; vcc exits with its arenas mapped) and the default 8 MB stack
 (`ulimit -s unlimited` leaves `vstack_guard_low()` without a stack bottom).  A TSan batch takes
 65-100 s (15-20x the normal build), an ASan suite 12-25 s.  The bump arenas are
-poisoned in ASan builds (`include/common/asan.h`): vregion/varena
-(`region.h`: preprocessor, assembler, object writer), the C front end's heap,
-vlink's regions and the C++ front end's type and entity tables
+poisoned in ASan builds (`include/common/asan.h`): `Region`
+(`region.h`: lexer, preprocessor, assembler, object writer), the C front end's
+heap, `BlockArena` (`block-arena.h`: vlink, VIR units, the Rust front end) and the
+C++ front end's type and entity tables
 (`stable-array.h`) keep a 1 MB window past the allocation point poisoned and
 unpoison each allocation as it goes out; a reset or mark goes through
 `vregion_truncate`, and a released job region is unpoisoned.  Not poisoned:

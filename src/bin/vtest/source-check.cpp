@@ -406,4 +406,60 @@ int check_main(int argc, char **argv)
     return verdict(failed > 0);
 }
 
+static void print_line(Context &c, const SourceFile &f, size_t position,
+                       int line)
+{
+    const char *first = f.text + position, *last = first;
+    while (first > f.text && first[-1] != '\n')
+        first--;
+    while (*last && *last != '\n')
+        last++;
+    first = skip_space(first, last);
+    c.print("%s:%d: %.*s", f.path, line, static_cast<int>(last - first), first);
+}
+
+int refuse_code(Context &c, const ForbiddenCode &rule)
+{
+    const std::array skipped = {"src/test/", "src/headers/", "src/runtime/",
+                                "src/third_party/", rule.header};
+    constexpr std::array<const char *, 3> suffixes = {".cpp", ".h", ".inc"};
+    Selection s{.prefix = "src/",
+                .suffixes = suffixes.data(),
+                .suffix_count = suffixes.size(),
+                .skips = skipped.data(),
+                .skip_count = skipped.size()};
+    int found = 0;
+    bool outdated = false;
+    common::Owned<common::vector<size_t>> places;
+    for (const SourceFile &f : c.tree) {
+        if (!selected(s, f.path))
+            continue;
+        places.clear();
+        char *code = mask_code(f.text, f.size, ' ', 1, false);
+        rule.find(code, code + f.size, &places);
+        free(code);
+        int allowed = 0;
+        for (const Exception &e : rule.exceptions)
+            if (!strcmp(e.path, f.path))
+                allowed = e.places;
+        auto count = static_cast<int>(places.size());
+        if (count < allowed) {
+            c.print("%s: %d places, its row in %s says %d", f.path, count,
+                    rule.source, allowed);
+            outdated = true;
+        }
+        if (count <= allowed)
+            continue;
+        LineCounter lines = {.text = f.text};
+        for (size_t place : places)
+            print_line(c, f, place, lines.at(place));
+        found += count - allowed;
+    }
+    if (found)
+        c.print("%s: %d %s: %s", rule.name, found, rule.what, rule.instead);
+    else
+        c.print("%s: 0 %s", rule.name, rule.what);
+    return verdict(found || outdated);
+}
+
 } // namespace vtest_check

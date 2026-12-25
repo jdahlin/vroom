@@ -1142,7 +1142,7 @@ void print_function_unit(common::Buffer *b, vir::Target target,
         if (!t[0])
             snprintf(t.data(), t.size(), "s%u", y.references[i]);
         len = strlen(t.data());
-        nm = static_cast<char *>(vir::unit_alloc(&u, len + 16));
+        nm = static_cast<char *>(u.memory.allocate(len + 16));
         memcpy(nm, t.data(), len + 1);
         /* names must be distinct: a suffix until no earlier name is this one (the reference, so
            that it is the same after a pass that dropped another symbol) */

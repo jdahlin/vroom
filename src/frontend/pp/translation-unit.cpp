@@ -93,8 +93,8 @@ static VNOINLINE VCOLD const lex::File *stdin_file_lex(pp::Context *p,
     size_t ml = o->main_len;
     char *ms = static_cast<char *>(pp::shared_allocate(ml + 129));
     auto *f = static_cast<lex::File *>(
-        common::arena_alloc(&p->permanent_region, sizeof(lex::File)));
-    auto *mt = static_cast<lex::Token *>(common::arena_alloc(
+        common::region_alloc(&p->permanent_region, sizeof(lex::File)));
+    auto *mt = static_cast<lex::Token *>(common::region_alloc(
         &p->permanent_region, (ml + 2) * sizeof(lex::Token)));
     void *lex_scratch =
         port::job_region_acquire(&pp::translation_unit_regions[7],
@@ -119,7 +119,7 @@ static void text_file_lex(pp::Context *p, lex::File *f, const char *name,
                           const char *text, size_t n)
 {
     char *src = static_cast<char *>(pp::shared_allocate(n + 129));
-    auto *tok = static_cast<lex::Token *>(common::arena_alloc(
+    auto *tok = static_cast<lex::Token *>(common::region_alloc(
         &p->permanent_region, (n + 2) * sizeof(lex::Token)));
     void *lex_scratch =
         port::job_region_acquire(&pp::translation_unit_regions[7],
@@ -183,13 +183,13 @@ pp::Context *pp_open(const pp::Opts *o)
         &p->permanent_region,
         port::job_region_acquire(&pp::translation_unit_regions[2], 1ull << 30,
                                  "pp.perm"),
-        1ull << 30);
+        1ull << 30, "preprocessor arena full");
     common::region_init(
         &p->temporary_region,
         port::job_region_acquire(&pp::translation_unit_regions[3], 1ull << 32,
                                  "pp.tmp"),
-        1ull << 32);
-    p->search_path_signatures = static_cast<uint32_t *>(common::arena_alloc(
+        1ull << 32, "preprocessor arena full");
+    p->search_path_signatures = static_cast<uint32_t *>(common::region_alloc(
         &p->permanent_region,
         (static_cast<size_t>(o->ndirs) + 1) * sizeof(uint32_t)));
     if (!pp::header_cache_signatures_get(o, &p->options_signature,
@@ -202,13 +202,13 @@ pp::Context *pp_open(const pp::Opts *o)
     p->files = static_cast<pp::FileEntry *>(
         port::job_region_acquire(&pp::translation_unit_regions[5],
                                  (1u << 20) * sizeof(pp::FileEntry), "pp.fe"));
-    common::ArenaAllocator permanent = {&p->permanent_region};
+    common::RegionAllocator permanent = {&p->permanent_region};
     p->unused_macros = decltype(p->unused_macros)(permanent);
     p->macro_definition_sites = decltype(p->macro_definition_sites)(permanent);
     p->once_files = decltype(p->once_files)(permanent);
     p->once_files.reserve(256);
     p->pushed_macros =
-        static_cast<decltype(p->pushed_macros)>(common::arena_alloc(
+        static_cast<decltype(p->pushed_macros)>(common::region_alloc(
             &p->permanent_region, 4096 * sizeof(*p->pushed_macros)));
     p->line_marks = static_cast<pp::LineMark *>(
         port::job_region_acquire(&pp::translation_unit_regions[6],
@@ -238,7 +238,7 @@ pp::Context *pp_open(const pp::Opts *o)
         /* the caller's string is unpadded; lex_file_get hashes by words (ASan) */
         size_t ml = strlen(o->main);
         char *mp = static_cast<char *>(
-            common::arena_alloc(&p->permanent_region, ml + 16));
+            common::region_alloc(&p->permanent_region, ml + 16));
 
         memcpy(mp, o->main, ml);
         memset(mp + ml, 0, 16);
@@ -315,7 +315,7 @@ static void search_path_set(pp::Context *p, const pp::Opts *from)
     /* the unit's options with from's search path and warnings: from may be a
        command line only partly resolved (cxx_delta) */
     auto *o = static_cast<pp::Opts *>(
-        common::arena_alloc(&p->permanent_region, sizeof(pp::Opts)));
+        common::region_alloc(&p->permanent_region, sizeof(pp::Opts)));
 
     *o = *p->options;
     o->dirs = from->dirs, o->ndirs = from->ndirs, o->nquote = from->nquote;
@@ -326,7 +326,7 @@ static void search_path_set(pp::Context *p, const pp::Opts *from)
     o->cwd = from->cwd;
     p->options = o;
     p->warning_cache_options = nullptr;
-    p->search_path_signatures = static_cast<uint32_t *>(common::arena_alloc(
+    p->search_path_signatures = static_cast<uint32_t *>(common::region_alloc(
         &p->permanent_region,
         (static_cast<size_t>(o->ndirs) + 1) * sizeof(uint32_t)));
     if (!pp::header_cache_signatures_get(o, &p->options_signature,
@@ -351,7 +351,7 @@ bool main_enter(pp::Context *p, const pp::LaterMain &main)
     const pp::Opts *o = p->options;
     size_t n = strlen(main.path);
     char *name =
-        static_cast<char *>(common::arena_alloc(&p->permanent_region, n + 16));
+        static_cast<char *>(common::region_alloc(&p->permanent_region, n + 16));
     const lex::File *mf = nullptr;
     jmp_buf jb;
 
@@ -359,7 +359,7 @@ bool main_enter(pp::Context *p, const pp::LaterMain &main)
     memset(name + n, 0, 16);
     if (main.text) {
         auto *f = static_cast<lex::File *>(
-            common::arena_alloc(&p->permanent_region, sizeof(lex::File)));
+            common::region_alloc(&p->permanent_region, sizeof(lex::File)));
 
         memset(f, 0, sizeof(*f));
         pp::text_file_lex(p, f, name, main.text, main.text_length);
@@ -385,7 +385,7 @@ bool main_enter(pp::Context *p, const pp::LaterMain &main)
     p->base_file_name_length = p->files[p->main_file_index].name_length;
     if (main.definitions_length) {
         auto *f = static_cast<lex::File *>(
-            common::arena_alloc(&p->permanent_region, sizeof(lex::File)));
+            common::region_alloc(&p->permanent_region, sizeof(lex::File)));
 
         memset(f, 0, sizeof(*f));
         pp::text_file_lex(p, f, "<command line>", main.definitions,
@@ -632,8 +632,8 @@ VPRIV void prefix_macro_used(pp::Context *p, uint32_t id)
 void prefix_track(pp::Context *p)
 {
     p->prefix = static_cast<pp::PrefixState *>(
-        common::arena_alloc(&p->permanent_region, sizeof(pp::PrefixState)));
-    common::ArenaAllocator permanent = {&p->permanent_region};
+        common::region_alloc(&p->permanent_region, sizeof(pp::PrefixState)));
+    common::RegionAllocator permanent = {&p->permanent_region};
     *p->prefix = pp::PrefixState{};
     p->prefix->files = decltype(p->prefix->files)(permanent);
     p->prefix->links = decltype(p->prefix->links)(permanent);
@@ -647,7 +647,7 @@ static T *prefix_copy(pp::Context *p, const T *from, size_t count,
     if (!from)
         return nullptr;
     auto *to = static_cast<T *>(
-        common::arena_alloc(&p->permanent_region, capacity * sizeof(T)));
+        common::region_alloc(&p->permanent_region, capacity * sizeof(T)));
 
     if (count)
         memcpy(static_cast<void *>(to), from, count * sizeof(T));
@@ -697,7 +697,7 @@ void prefix_share(pp::Context *p, const pp::Context *from)
         *p->prefix = *from->prefix;
         /* (the links are read only: this one hides, it does not record) */
         p->prefix->files = decltype(p->prefix->files)(
-            common::ArenaAllocator{&p->permanent_region});
+            common::RegionAllocator{&p->permanent_region});
         p->prefix->files.append_range(from->prefix->files);
     }
 }
@@ -710,7 +710,7 @@ void prefix_hide(pp::Context *p)
     s->hidden_ids = common::intern_count() + 1;
     size_t words = (s->hidden_ids + 63) / 64;
     s->hidden_macros = static_cast<uint64_t *>(
-        common::arena_alloc(&p->permanent_region, words * sizeof(uint64_t)));
+        common::region_alloc(&p->permanent_region, words * sizeof(uint64_t)));
     memset(s->hidden_macros, 0, words * sizeof(uint64_t));
     for (uint32_t i = 0; i < s->files.size(); i++)
         pp::prefix_file_mark(p, i, true);

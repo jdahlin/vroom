@@ -90,16 +90,7 @@ struct Condition {
     uint8_t kind, is_met, is_ignored;
 }; /* kind: 1 if, 2 elseif, 3 else */
 
-/* the memory of the tables that live as long as Context::definitions */
-struct RegionAllocator {
-    common::Region *region;
-    void *allocate(size_t bytes) const;
-    void *allocate_zeroed(size_t bytes) const;
-    static void release(void *)
-    {
-    }
-};
-template <typename T> using Vector = common::vector<T, as::RegionAllocator>;
+template <typename T> using Vector = common::vector<T, common::RegionAllocator>;
 
 /* .symver: symbol, its versioned name, and whether the plain one goes */
 struct SymbolVersion {
@@ -197,23 +188,24 @@ struct Context {
         uint32_t cur, prev;
     } section_stack[AS_SECTION_STACK_MAX];
     int section_stack_count;
-    common::Region expansion_text;   /* expansion text stack */
-    common::Region definitions;      /* macro definitions etc. (per run) */
-    common::Region statement_buffer; /* current statement */
+    common::Region expansion_text; /* expansion text stack */
+    common::Region definitions;    /* macro definitions etc. (per run) */
+    static constexpr size_t StatementBytes = size_t{1} << 24;
+    char *statement_buffer; /* the current statement, StatementBytes */
     common::unordered_map<
         common::StringKey, as::Macro *, common::hash<common::StringKey>,
-        common::equal_to<common::StringKey>, as::RegionAllocator>
+        common::equal_to<common::StringKey>, common::RegionAllocator>
         macros;
     /* by its number */
     common::unordered_map<uint32_t, as::NumericLabel, common::hash<uint32_t>,
-                          common::equal_to<uint32_t>, as::RegionAllocator>
+                          common::equal_to<uint32_t>, common::RegionAllocator>
         numeric_labels;
     as::Vector<as::RegisterAlias> aliases;
-    common::BasicHashIndex<common::IndexSlot, as::RegionAllocator>
+    common::BasicHashIndex<common::IndexSlot, common::RegionAllocator>
         alias_index; /* the newest .req of each name, in any case */
     /* in the order they were first set, and by symbol */
     as::Vector<as::Variable> variables;
-    common::BasicHashIndex<common::IndexSlot, as::RegionAllocator>
+    common::BasicHashIndex<common::IndexSlot, common::RegionAllocator>
         variable_index;
     as::Vector<struct PoolS> literal_pools;
     uint32_t macro_instance_count; /* \@ */
@@ -285,30 +277,6 @@ static inline void *region_reserve(size_t n)
 {
     return port::vreserve(n, "vcc: as: mmap");
 }
-static inline void *region_alloc(common::Region *r, size_t n)
-{
-    size_t u = (r->used + 7) & ~static_cast<size_t>(7);
-    if (u + n > r->cap || u + n < u)
-        common::job_fail(
-            "assembly too large (expansion or statement buffer full)");
-    r->used = u + n;
-#if VCC_ASAN
-    (void)common::region_take(r, u, n);
-#endif
-    return r->base + u;
-}
-
-inline void *RegionAllocator::allocate(size_t bytes) const
-{
-    return as::region_alloc(region, bytes);
-}
-inline void *RegionAllocator::allocate_zeroed(size_t bytes) const
-{
-    void *p = as::region_alloc(region, bytes);
-    memset(p, 0, bytes);
-    return p;
-}
-
 /* ASCII classes without libc's locale lookups (hot in the scanner) */
 enum {
     AsCharDigit = 1,

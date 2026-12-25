@@ -255,11 +255,11 @@ VPRIV void variable_items_finish(as::Context *a)
         o->nsec + static_cast<uint32_t>(o->frags.cap / sizeof(obj::ElfFrag)) -
         1 - o->nfrag;
     a->variable_rank = static_cast<uint32_t *>(
-        as::region_alloc(&a->definitions, sizeof(uint32_t) * count));
+        common::region_push(&a->definitions, sizeof(uint32_t) * count, 8));
     a->variable_size_tree = static_cast<uint64_t *>(
-        as::region_alloc(&a->definitions, sizeof(uint64_t) * count));
+        common::region_push(&a->definitions, sizeof(uint64_t) * count, 8));
     a->variable_offsets_previous = static_cast<uint64_t *>(
-        as::region_alloc(&a->definitions, sizeof(uint64_t) * count));
+        common::region_push(&a->definitions, sizeof(uint64_t) * count, 8));
     memset(a->variable_size_tree, 0, sizeof(uint64_t) * count);
     a->variable_rank_count = count - 1;
     uint32_t rank = 0;
@@ -273,8 +273,8 @@ VPRIV void variable_items_finish(as::Context *a)
                                ? a->variable_items[p->aux - 1].size
                                : 0));
         }
-    auto *prev = static_cast<uint64_t *>(as::region_alloc(
-        &a->definitions, sizeof(uint64_t) * (a->variable_items.size() + 1)));
+    auto *prev = static_cast<uint64_t *>(common::region_push(
+        &a->definitions, sizeof(uint64_t) * (a->variable_items.size() + 1), 8));
     /* pass -1 lays out the items with every jump short (MC's first layout); then each pass
 	   relaxes the jumps against the previous pass's layout and lays the rest out again */
     for (int it = -1;; it++) {
