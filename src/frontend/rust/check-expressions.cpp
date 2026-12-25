@@ -729,13 +729,6 @@ void Checker::coerce_cast(Expression *value, Type *to)
 
 /* ---- parts of values ---- */
 
-static bool names_field(const Variant &v, uint32_t i, const Expression &e)
-{
-    if (v.shape == Variant::Shape::Tuple)
-        return !e.name && e.value == i;
-    return v.fields[i].name == e.name;
-}
-
 /* whether t itself has the field that e names, and it may be named there */
 bool Checker::has_field(const Type &t, const Expression &e) const
 {
@@ -779,14 +772,7 @@ Type *Checker::check_field(Expression *e)
         unit.error(e->at, "E0282", "type annotations needed");
         return types.unknown();
     }
-    Spelled spelled(types, t);
-    if (e->name)
-        unit.error(e->at, "E0609", "no field `%.*s` on type `%s`",
-                   unit.length_of(e->name), unit.text_of(e->name),
-                   spelled.c_str());
-    else
-        unit.error(e->at, "E0609", "no field `%llu` on type `%s`",
-                   static_cast<unsigned long long>(e->value), spelled.c_str());
+    program.no_field(*e, t);
     return types.unknown();
 }
 
@@ -1098,6 +1084,18 @@ Type *Checker::check_try(Expression *e)
             return t->arguments[0];
         return types.unknown();
     }
+    if (unit.has_newer_library) {
+        /* match e.branch() { Continue(v) => v,
+                              Break(r) => return from_residual(r) } */
+        e->callee =
+            instance(program.method_named(*program.try_trait, "branch", t));
+        const Type *flow = settled(program.signature_of(e->callee).result);
+        const Trait *residual = program.library_item("FromResidual").trait;
+        const std::array<Type *, 2> of = {returned, flow->arguments[0]};
+        e->helpers[1] = instance(types.definition(
+            residual->functions[0], unit.pool.list(of.data(), 2)));
+        return flow->arguments[1];
+    }
     /* match e.into_result() { Ok(v) => v,
                                Err(e) => return from_error(from(e)) } */
     e->callee =
@@ -1183,6 +1181,10 @@ Type *Checker::check_kind(Expression *e, Type *expected)
 {
     switch (e->kind) {
     case Expression::Kind::Integer:
+        if (e->offset) {
+            e->value = program.offset_of(*e->offset, environment);
+            return types.usize;
+        }
         return check_integer(e, expected);
     case Expression::Kind::Float: {
         Type *t = types.unknown(Type::Unknown::Float);

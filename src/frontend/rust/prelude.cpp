@@ -2008,6 +2008,23 @@ impl<T, const N: usize> IntoIterator for [T; N] {
 
 /* the same for the library since 1.97, whose num, prelude and error differ */
 static constexpr std::string_view newer_core_modules = R"rust(
+/* Arguments::new, which is unsafe and of each number of bytes */
+pub const fn __format<'a, T>(template: &'a [u8], args: &'a [T]) -> Arguments<'a> {
+    unsafe { Arguments::new::<0, 0>(&*(template.as_ptr() as *const _), &*(args.as_ptr() as *const _)) }
+}
+/* what core's panics call */
+unsafe fn panic_impl(info: &crate::panic::PanicInfo<'_>) -> ! {
+    let mut to = __open_panic("the library");
+    let _ = Display::fmt(&info.message(), &mut Formatter::new(&mut to, crate::fmt::FormattingOptions::new()));
+    let _ = to.write_str("\n");
+    exit(101)
+}
+/* (cfg(miri) is what leaves out the assembler) */
+unsafe fn miri_promise_symbolic_alignment(_: *const (), _: usize) {}
+pub fn __no_location() -> &'static crate::panic::Location<'static> {
+    static NONE: (&'static str, u32, u32) = ("the library", 1, 1);
+    unsafe { &*(&NONE as *const _ as *const crate::panic::Location) }
+}
 pub use crate::marker::{Sized, Send, Sync, Copy, Unpin, PhantomData};
 pub use crate::clone::Clone;
 pub use crate::default::Default;
@@ -2017,6 +2034,8 @@ pub use crate::option::Option::{self, Some, None};
 pub use crate::result::Result::{self, Ok, Err};
 pub use crate::iter::{Iterator, DoubleEndedIterator, ExactSizeIterator, IntoIterator};
 pub use crate::mem::drop;
+pub use crate::convert::{TryFrom, TryInto};
+pub use crate::iter::FromIterator;
 }
 #[macro_use]
 mod internal_macros;

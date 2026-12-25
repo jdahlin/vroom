@@ -351,6 +351,7 @@ Path *Parser::library_path(std::string_view text, Location where)
     p->at = where;
     p->scope = scope;
     p->macro_crate = unit.core;
+    p->is_made = true;
     OwnedArray<PathSegment> segments;
     segments.append({.name = unit.intern("crate"), .at = where});
     while (!text.empty()) {
@@ -466,6 +467,126 @@ class FormatSpecs
     Location at;
 };
 
+/* what fmt::Arguments has of a format since 1.93: each text with its length
+   before it, each `{...}` as a byte of what it says and that (fmt/mod.rs) */
+class FormatTemplate
+{
+  public:
+    void text(List<uint8_t> s)
+    {
+        constexpr uint32_t most_in_byte = 0x7f, most = 0xffff;
+        constexpr uint8_t long_text = 0x80;
+        uint32_t from = 0;
+        while (from < s.count) {
+            uint32_t n = std::min(s.count - from, most);
+            /* (not in the middle of a character) */
+            while (from + n < s.count && is_inside(s[from + n]))
+                n--;
+            if (n > most_in_byte) {
+                bytes.append(long_text);
+                number(n, 2);
+            } else {
+                bytes.append(static_cast<uint8_t>(n));
+            }
+            for (uint32_t i = 0; i < n; i++)
+                bytes.append(s[from + i]);
+            from += n;
+        }
+    }
+    /* position: the argument's; next: the one after the last one's */
+    void piece(const FormatPiece &p, uint32_t position, uint32_t next,
+               const OwnedArray<uint32_t> &counts)
+    {
+        const bool has_width = p.width.kind != FormatCount::Kind::Implied;
+        const bool has_precision =
+            p.precision.kind != FormatCount::Kind::Implied;
+        const uint32_t unknown = align_of("Unknown");
+        const uint32_t flags =
+            p.fill | p.flags << 21 | static_cast<uint32_t>(has_width) << 27 |
+            static_cast<uint32_t>(has_precision) << 28 | align_of(p.align);
+        const size_t first = bytes.size();
+        uint8_t has = 0xc0;
+        bytes.append(has);
+        if (flags != (' ' | unknown)) {
+            has |= 1;
+            number(flags, 4);
+        }
+        if (has_width)
+            has |= count(p.width, counts, 2, 16);
+        if (has_precision)
+            has |= count(p.precision, counts, 4, 32);
+        if (position != next) {
+            has |= 8;
+            number(position, 2);
+        }
+        bytes[first] = has;
+    }
+    void end()
+    {
+        bytes.append(uint8_t{0});
+    }
+    OwnedArray<uint8_t> bytes;
+
+  private:
+    static bool is_inside(uint8_t c)
+    {
+        return (c & 0xc0) == 0x80;
+    }
+    static uint32_t align_of(std::string_view name)
+    {
+        constexpr uint32_t shift = 29;
+        uint32_t align = 3;
+        if (name == "Left")
+            align = 0;
+        else if (name == "Right")
+            align = 1;
+        else if (name == "Center")
+            align = 2;
+        return align << shift;
+    }
+    void number(uint32_t n, uint32_t size)
+    {
+        constexpr uint32_t bits = 8;
+        for (uint32_t i = 0; i < size; i++)
+            bytes.append(static_cast<uint8_t>(n >> i * bits));
+    }
+    /* the bits that say it is there and, if so, that it is an argument's */
+    uint8_t count(const FormatCount &n, const OwnedArray<uint32_t> &counts,
+                  uint8_t present, uint8_t indirect)
+    {
+        if (n.kind == FormatCount::Kind::Is) {
+            number(n.value, 2);
+            return present;
+        }
+        number(counts[n.value], 2);
+        return present | indirect;
+    }
+};
+
+/* what makes an Argument that is written by the trait */
+static const char *argument_maker(std::string_view trait)
+{
+    struct Row {
+        const char *trait, *maker;
+    };
+    static constexpr auto rows = std::to_array<Row>(
+        {{.trait = "Display", .maker = "fmt::rt::Argument::new_display"},
+         {.trait = "Debug", .maker = "fmt::rt::Argument::new_debug"},
+         {.trait = "Octal", .maker = "fmt::rt::Argument::new_octal"},
+         {.trait = "LowerHex", .maker = "fmt::rt::Argument::new_lower_hex"},
+         {.trait = "UpperHex", .maker = "fmt::rt::Argument::new_upper_hex"},
+         {.trait = "Pointer", .maker = "fmt::rt::Argument::new_pointer"},
+         {.trait = "Binary", .maker = "fmt::rt::Argument::new_binary"},
+         {.trait = "LowerExp", .maker = "fmt::rt::Argument::new_lower_exp"},
+         {.trait = "UpperExp", .maker = "fmt::rt::Argument::new_upper_exp"}});
+    const char *maker = nullptr;
+    for (const Row &row : rows)
+        if (trait == row.trait)
+            maker = row.maker;
+    VCHECK(maker);
+    return maker;
+}
+
 /* "format", arguments: Arguments::new_v1(&["a", "b"],
                                           &[ArgumentV1::new(&x, Trait::fmt)]).
    An argument used more than once, or not in its order, is the variable's of
@@ -559,8 +680,14 @@ Expression *Parser::format_arguments(Location call, bool ends_line)
             items.append(field);
         }
         if (!w.trait) {
-            values.append(
-                library_call("fmt::ArgumentV1::from_usize", where, items));
+            const char *maker = "fmt::ArgumentV1::from_usize";
+            if (unit.has_newer_library)
+                maker = "fmt::rt::Argument::from_usize";
+            values.append(library_call(maker, where, items));
+            continue;
+        }
+        if (unit.has_newer_library) {
+            values.append(library_call(argument_maker(w.trait), where, items));
             continue;
         }
         std::array<char, 32> name{};
@@ -571,10 +698,30 @@ Expression *Parser::format_arguments(Location call, bool ends_line)
         values.append(library_call("fmt::ArgumentV1::new", where, items));
     }
     OwnedArray<Expression *> parts;
-    parts.append(borrowed_array(texts, call));
-    parts.append(borrowed_array(values, call));
     const char *maker = "fmt::Arguments::new_v1";
-    if (!is_plain) {
+    if (unit.has_newer_library && format.pieces.empty()) {
+        maker = "fmt::Arguments::from_str";
+        parts.append(string_expression(unit.pool.list(format.text), string.at));
+    } else if (unit.has_newer_library) {
+        maker = "__library::__format";
+        FormatTemplate all;
+        uint32_t next = 0;
+        for (uint32_t i = 0; i < format.pieces.size(); i++) {
+            all.text(format.pieces[i].text);
+            all.piece(format.pieces[i], positions[i], next, counts);
+            next = positions[i] + 1;
+        }
+        all.text(unit.pool.list(format.text));
+        all.end();
+        Expression *bytes = make(Expression::Kind::ByteString, call);
+        bytes->text = unit.pool.list(all.bytes);
+        parts.append(bytes);
+        parts.append(borrowed_array(values, call));
+    } else {
+        parts.append(borrowed_array(texts, call));
+        parts.append(borrowed_array(values, call));
+    }
+    if (!is_plain && !unit.has_newer_library) {
         maker = "fmt::Arguments::new_v1_formatted";
         OwnedArray<Expression *> specs;
         for (uint32_t i = 0; i < format.pieces.size(); i++)

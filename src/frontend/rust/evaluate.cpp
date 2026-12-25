@@ -41,6 +41,7 @@ const vir::Function *run_function(void *context, uint32_t symbol)
         run.destroyed = dropped;
         return nullptr;
     }
+    symbol = run.crate.symbol_in_constant(symbol);
     run.crate.make_now(symbol);
     return run.crate.object.function(symbol);
 }
@@ -84,6 +85,26 @@ bool run_finish(void *context, const vir::RunMemory &memory)
 }
 
 } // namespace
+
+/* a run calls `in_constant` where the program calls f: core's
+   const_eval_select */
+void CrateLowering::has_other_in_constant(Type *f, Type *in_constant)
+{
+    const Symbol symbol = function_symbol(f);
+    in_constant = TypeTable::known(in_constant);
+    if (!in_constant->is(Type::Kind::Definition))
+        return;
+    while (others_in_constant.size() <= symbol)
+        others_in_constant.append(nullptr);
+    others_in_constant[symbol] = in_constant;
+}
+
+Symbol CrateLowering::symbol_in_constant(Symbol symbol)
+{
+    if (symbol < others_in_constant.size() && others_in_constant[symbol])
+        return function_symbol(others_in_constant[symbol]);
+    return symbol;
+}
 
 /* the function a run asks for, which waits to be made */
 void CrateLowering::make_now(Symbol symbol)

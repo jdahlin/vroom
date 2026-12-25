@@ -119,6 +119,9 @@ class CrateLowering;
    writes the second in terms of it */
 bool may_have_twin(const Impl &i);
 
+/* whether e, a field of something, is v's field i */
+bool names_field(const Variant &v, uint32_t i, const Expression &e);
+
 class Program
 {
   public:
@@ -150,6 +153,7 @@ class Program
     const Definitions &library_item(const char *name) const;
     /* core's item by its #[lang] or #[rustc_diagnostic_item], or null */
     Trait *lang_trait(const char *name) const;
+    Type *metadata_of(Type *t);
     /* the library's trait of the name, or null */
     Trait *core_trait(const char *name) const;
     /* ... which it has */
@@ -210,6 +214,9 @@ class Program
     static Environment environment_of_adt(Type *adt);
     Type *field_type(Type *adt, const Variant &v, uint32_t i);
     const Layout &layout_of(Type *t);
+    void no_field(const Expression &e, Type *t);
+    /* what offset_of! is; what is wrong with it is reported */
+    uint64_t offset_of(const FieldOffset &e, const Environment &in);
     /* a type without a finite size was reported: layouts are not to be used */
     bool has_infinite_type = false;
     /* layout_of was asked for a packed type (see
@@ -370,9 +377,9 @@ class Program
     /* null: the library has none */
     Trait *into_iterator_trait = nullptr, *try_trait = nullptr,
           *from_trait = nullptr, *discriminant_trait = nullptr,
-          *dereference_trait = nullptr, *dereference_mutable_trait = nullptr,
-          *drop_trait = nullptr, *index_trait = nullptr,
-          *index_mutable_trait = nullptr;
+          *pointee_trait = nullptr, *dereference_trait = nullptr,
+          *dereference_mutable_trait = nullptr, *drop_trait = nullptr,
+          *index_trait = nullptr, *index_mutable_trait = nullptr;
     /* the trait of an operator, by Operator, and of the one that assigns */
     static constexpr size_t operator_count = 10;
     std::array<Trait *, operator_count> operators{}, assigning{};

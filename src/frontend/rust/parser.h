@@ -271,6 +271,7 @@ class Parser
     Expression *built_in_macro(Path *name);
     Expression *token_macro(Name macro, TokenKind end, Expression *call);
     Expression *concatenated(Expression *call, TokenKind end);
+    Expression *field_offset(Expression *call, TokenKind end);
     void unknown_macro(const Path &name);
 
     /* ---- format_args! (parse-format.cpp) ---- */
@@ -297,7 +298,10 @@ class Parser
     void go_to(uint32_t place);
     void skip_tree();
     void macro_definition(const Attributes &given);
-    MacroRule macro_rule();
+    MacroRule macro_rule(bool has_arrow);
+    void item_macro();
+    void macro_expression_of_variables(MacroNodes &out,
+                                       const MacroNode &dollar);
     void macro_nodes(MacroNodes &out, uint32_t end);
     void macro_repetition(MacroNodes &out, Location dollar);
     bool macro_variable(MacroNodes &out, Location dollar, Name name);
@@ -314,7 +318,11 @@ class Parser
     bool expand(const MacroRules &called, const Path &name, Stream &outside);
     void leave(const Stream &outside);
     const MacroRules *called_macro(const Path &name);
+    bool is_selection(const Path &name) const;
+    bool enter_selection(const Path &name, Stream &outside);
+    bool enter_call(const Path &name, Stream &outside);
     Expression *macro_expression(Path *name);
+    TypeSyntax *pattern_type();
     TypeSyntax *macro_type(Path *name);
     Pattern *macro_pattern(Path *name);
     bool macro_statement(OwnedArray<Statement> &out, Expression *&tail);
@@ -349,6 +357,8 @@ class Parser
     /* the calls this is in what they became of */
     uint32_t expansions = 0;
     /* the body being read is a function's of core: Block::refused */
+    /* a pattern_type! that is never 0 was read */
+    bool has_nonzero = false;
     Block *lenient = nullptr;
     /* an item of core is being read: one that uses what is not supported yet
        is left out */

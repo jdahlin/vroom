@@ -354,6 +354,8 @@ Evaluation Program::evaluate(const Expression &e, Type *type,
     case Expression::Kind::Character:
         bits = e.value;
         done = Evaluation::Done;
+        if (e.offset)
+            bits = offset_of(*e.offset, in);
         if (type->is(Type::Kind::Integer) && e.may_overflow)
             bits = integer_wrapped(bits, *type);
         else if (type->is(Type::Kind::Integer) &&
@@ -569,6 +571,16 @@ Type *Program::constant_of(Expression &e, Type *of, const Environment &in)
     while (named->kind == Expression::Kind::Block &&
            named->block->statements.empty() && named->block->tail)
         named = named->block->tail;
+    /* (core has parameters that are of an enum: a variant's number) */
+    if (of->is(Type::Kind::Adt) && of->adt->is_enum &&
+        named->kind == Expression::Kind::Path) {
+        const Path &path = *named->path;
+        if (path.segments.count > 1 &&
+            type_of_path(path, path.segments.count - 1, in) == of)
+            for (uint32_t i = 0; i < of->adt->variants.count; i++)
+                if (of->adt->variants[i].name == path.last().name)
+                    return types.constant(of, i);
+    }
     Type *stated = stated_type(*named, in);
     if (stated && stated != of) {
         Spelled wanted(types, of), given(types, stated);

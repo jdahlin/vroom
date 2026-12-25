@@ -496,7 +496,10 @@ Expression *Parser::try_block()
     f->path->at = e->at;
     f->path->scope = scope;
     OwnedArray<PathSegment> segments;
-    for (const char *name : {"crate", "ops", "Try", "from_ok"}) {
+    const char *maker = "from_ok";
+    if (unit.has_newer_library)
+        maker = "from_output";
+    for (const char *name : {"crate", "ops", "Try", maker}) {
         PathSegment s;
         s.name = unit.intern(name);
         s.at = e->at;

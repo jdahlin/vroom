@@ -23,8 +23,9 @@ pub use core::{assert_eq, assert_ne, dbg, debug_assert, debug_assert_eq, debug_a
 pub use ::alloc::{borrow, boxed, collections, fmt, format, rc, slice, str, string, vec};
 pub mod sync { pub use core::sync::*; pub use ::alloc::sync::*; }
 pub mod prelude {
-    pub use core::prelude::*;
     pub use core::prelude::v1::*;
+    pub use core::convert::{TryFrom, TryInto};
+    pub use core::iter::FromIterator;
     pub use ::alloc::prelude::v1::*;
 }
 pub mod alloc { pub use core::alloc::*; pub use ::alloc::alloc::*; }

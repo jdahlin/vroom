@@ -601,6 +601,17 @@ TraitRef Program::trait_declaring(const PathSegment &s, Name name,
     return found;
 }
 
+/* <t as Pointee>::Metadata: what a pointer to a t has beside its address */
+Type *Program::metadata_of(Type *t)
+{
+    Type *tail = unsized_tail(t);
+    if (!tail)
+        return types.unit_type;
+    if (!tail->is(Type::Kind::Object))
+        return types.usize;
+    return types.adt(lang_adt("dyn_metadata"), {.items = &tail, .count = 1});
+}
+
 Match Program::project(const TraitRef &from, Name name, Type *&result)
 {
     result = nullptr;
@@ -624,9 +635,21 @@ Match Program::project(const TraitRef &from, Name name, Type *&result)
         if (result)
             return Match::One;
     }
-    /* (repr(isize), as an enum without a representation says) */
     if (from.trait == discriminant_trait) {
+        const Type *t = TypeTable::known(from.self());
+        if (t->is_open())
+            return Match::Several;
+        /* (repr(isize), as an enum without a representation says) */
         result = types.isize;
+        if (t->is(Type::Kind::Adt) && t->adt->is_enum &&
+            t->adt->representation.number)
+            result = types.named(t->adt->representation.number);
+        return Match::One;
+    }
+    if (from.trait == pointee_trait) {
+        if (TypeTable::known(from.self())->is_open())
+            return Match::Several;
+        result = metadata_of(from.self());
         return Match::One;
     }
     FoundImpl found;
@@ -1113,6 +1136,10 @@ Match Program::satisfies(const TraitRef &wanted, bool commits)
         return find_impl(wanted, commits, found);
     case Marker::Callable:
         return is_callable(wanted, commits);
+    case Marker::Tuple:
+        return match_if(t->is(Type::Kind::Tuple));
+    case Marker::FunctionPointer:
+        return match_if(t->is(Type::Kind::Function));
     case Marker::Integer:
         return match_if(t->is_integral());
     case Marker::Signed:

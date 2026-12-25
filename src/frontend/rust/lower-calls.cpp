@@ -474,6 +474,34 @@ Value FunctionLowering::overflowing(Binary op, Type *definition,
     return into;
 }
 
+/* core's rotate_left(x, n), whose n is a u32 since 1.80 */
+Value FunctionLowering::rotated(const char *name, Type *definition,
+                                const Value *arguments)
+{
+    Type *t = definition->arguments[0];
+    const std::array<Value, 2> given = {
+        arguments[0],
+        convert_number(arguments[1],
+                       program.signature_of(definition).parameters[1], t)};
+    return call_generic(name, definition, given.data(), {});
+}
+
+/* |x| of a float, without its sign's bit */
+Value FunctionLowering::absolute(Type *t, Value x)
+{
+    constexpr uint32_t single = 32;
+    Scalar s = Scalar::U64;
+    int64_t mask = INT64_MAX;
+    if (t->bits == single) {
+        s = Scalar::U32;
+        mask = INT32_MAX;
+    }
+    const Value at = spill(t, x);
+    const Value bits = load_scalar(s, at);
+    store_scalar(s, at, combine(Binary::And, bits, b.integer(bits.type, mask)));
+    return load(t, at);
+}
+
 Value FunctionLowering::swap_bytes(Type *t, Value x)
 {
     if (t->is_wide())
@@ -563,6 +591,49 @@ Value FunctionLowering::instruction(const Type &definition,
     return into;
 }
 
+/* C's memcmp */
+Value FunctionLowering::compare_bytes(Value x, Value y, Value size)
+{
+    Signature signature;
+    signature.result(Scalar::I32);
+    signature.parameter(Scalar::Ptr);
+    signature.parameter(Scalar::Ptr);
+    signature.parameter(Scalar::U64);
+    if (crate.object.is_windows())
+        signature.microsoft();
+    const std::array<Value, 3> pieces = {x, y, size};
+    return b.call(b.symbol_address(crate.c_function("memcmp")), signature,
+                  pieces.data(), 3, Scalar::I32, true);
+}
+
+/* core's intrinsics that take a pointer apart, or make one */
+Value FunctionLowering::pointer_parts(Type *definition, const Value *arguments,
+                                      Value into)
+{
+    Type *t = definition->arguments[0];
+    Type *made = program.signature_of(definition).result;
+    if (definition->function->intrinsic == Intrinsic::Metadata) {
+        if (!program.unsized_tail(t))
+            return {};
+        if (!into.id)
+            into = slot_of(made);
+        store_scalar(Scalar::U64, into, open_fat(arguments[0]).length);
+        return load(made, into);
+    }
+    if (definition->function->intrinsic == Intrinsic::JoinPointer) {
+        if (!program.unsized_tail(t->element))
+            return arguments[0];
+        return make_fat(arguments[0],
+                        load_scalar(Scalar::U64, spill(definition->arguments[2],
+                                                       arguments[1])),
+                        into);
+    }
+    const Value bytes =
+        combine(Binary::Mul, arguments[1],
+                size_constant(program.layout_of(t->element).size));
+    return b.offset(open_fat(arguments[0]).address, bytes);
+}
+
 Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
                                   Value into)
 {
@@ -570,6 +641,7 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
     if (!definition->arguments.empty())
         t = definition->arguments[0];
     const Layout &layout = program.layout_of(t);
+    const SignatureTypes signature_types = program.signature_of(definition);
     switch (definition->function->intrinsic) {
     case Intrinsic::WrappingAdd:
         return integer_arithmetic(Binary::Add, t, arguments[0], arguments[1],
@@ -621,19 +693,19 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
         return integer_arithmetic(Binary::Rem, t, arguments[0], arguments[1],
                                   nullptr);
     case Intrinsic::ShiftLeft:
-        return shift(Operator::ShiftLeft, t, arguments[0], arguments[1], t,
-                     definition->function->at);
+        return shift(Operator::ShiftLeft, t, arguments[0], arguments[1],
+                     signature_types.parameters[1], definition->function->at);
     case Intrinsic::ShiftRight:
-        return shift(Operator::ShiftRight, t, arguments[0], arguments[1], t,
-                     definition->function->at);
+        return shift(Operator::ShiftRight, t, arguments[0], arguments[1],
+                     signature_types.parameters[1], definition->function->at);
     case Intrinsic::Convert:
         return convert_number(arguments[0], t, definition->arguments[1]);
     case Intrinsic::SwapBytes:
         return swap_bytes(t, arguments[0]);
     case Intrinsic::RotateLeft:
-        return call_generic("__rotate_left", definition, arguments, into);
+        return rotated("__rotate_left", definition, arguments);
     case Intrinsic::RotateRight:
-        return call_generic("__rotate_right", definition, arguments, into);
+        return rotated("__rotate_right", definition, arguments);
     case Intrinsic::SaturatingAdd:
         return call_generic("__saturating_add", definition, arguments, into);
     case Intrinsic::SaturatingSubtract:
@@ -673,8 +745,12 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
         return load(to, spill(t, arguments[0]));
     }
     case Intrinsic::Offset: {
-        Value bytes = b.binary(Binary::Mul, arguments[1],
-                               size_constant(layout.size), false, false);
+        /* (offset<Ptr, Delta> since 1.71) */
+        uint64_t size = layout.size;
+        if (definition->arguments.count > 1)
+            size = program.layout_of(t->element).size;
+        Value bytes = b.binary(Binary::Mul, arguments[1], size_constant(size),
+                               false, false);
         return b.offset(arguments[0], bytes);
     }
     case Intrinsic::EqualParts:
@@ -702,15 +778,79 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
             return extent.size;
         return extent.align;
     }
+    case Intrinsic::TableSize:
+        return table_word(Scalar::U64, arguments[0], 1);
+    case Intrinsic::TableAlign:
+        return table_word(Scalar::U64, arguments[0], 2);
+    case Intrinsic::Metadata:
+    case Intrinsic::JoinPointer:
+    case Intrinsic::ElementPointer:
+        return pointer_parts(definition, arguments, into);
+    case Intrinsic::Select: {
+        Type *chosen = TypeTable::known(definition->arguments[2]);
+        if (chosen->is(Type::Kind::Definition)) {
+            OwnedArray<Value> fields;
+            const List<FieldLayout> &parts = layout.variants[0];
+            for (const FieldLayout &part : parts)
+                fields.append(load(
+                    part.type,
+                    b.offset(arguments[0], static_cast<int64_t>(part.offset))));
+            crate.has_other_in_constant(chosen, definition->arguments[1]);
+            return call_function(chosen, fields.data(), into);
+        }
+        const std::array<Type *, 2> of = {definition->arguments[2], t};
+        Type *called = program.implementation_of(types.definition(
+            program.call_trait->functions[0], unit.pool.list(of.data(), 2)));
+        VCHECK(called);
+        const std::array<Value, 2> given = {arguments[2], arguments[0]};
+        return call_function(called, given.data(), into);
+    }
+    case Intrinsic::CompareBytes:
+        return compare_bytes(arguments[0], arguments[1], arguments[2]);
+    case Intrinsic::BytesEqual:
+        return b.compare(Compare::Eq,
+                         compare_bytes(arguments[0], arguments[1],
+                                       size_constant(layout.size)),
+                         b.integer(vir::Type::I32, 0), false);
+    case Intrinsic::ThreeWay: {
+        /* (Less is -1, Equal 0, Greater 1) */
+        Type *ordering = program.signature_of(definition).result;
+        if (!into.id)
+            into = slot_of(ordering);
+        const Value above =
+            compare_numbers(Compare::Gt, t, arguments[0], arguments[1]);
+        const Value below =
+            compare_numbers(Compare::Lt, t, arguments[0], arguments[1]);
+        store_scalar(Scalar::I8, into, combine(Binary::Sub, above, below));
+        return load(ordering, into);
+    }
+    case Intrinsic::CallerLocation:
+        return call_function(
+            types.definition(program.prelude_function("__no_location"), {}),
+            nullptr, into);
+    case Intrinsic::ChecksOn:
+        return b.integer(vir::Type::I32,
+                         static_cast<int64_t>(unit.has_debug_assertions));
     case Intrinsic::DropInPlace:
         drop_at(t, arguments[0]);
         return {};
     case Intrinsic::NeedsDrop:
         return b.integer(vir::Type::I32,
                          static_cast<int64_t>(program.needs_drop(t)));
-    case Intrinsic::TypeNumber:
-        return b.integer(vir::Type::I64,
-                         std::bit_cast<int64_t>(type_number(program, t)));
+    case Intrinsic::Absolute:
+        return absolute(t, arguments[0]);
+    case Intrinsic::TypeNumber: {
+        const Value number = b.integer(
+            vir::Type::I64, std::bit_cast<int64_t>(type_number(program, t)));
+        /* (1.97's is a struct of 128 bits) */
+        if (!signature_types.result->is(Type::Kind::Adt))
+            return number;
+        if (!into.id)
+            into = slot_of(signature_types.result);
+        store_scalar(Scalar::U64, into, number);
+        store_scalar(Scalar::U64, b.offset(into, int64_t{8}), number);
+        return load(signature_types.result, into);
+    }
     case Intrinsic::Distance:
         return b.binary(Binary::Div, b.difference(arguments[0], arguments[1]),
                         size_constant(std::max<uint64_t>(layout.size, 1)), true,
@@ -755,12 +895,12 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
         if (t->is_wide())
             return convert_number(
                 count_bits(Intrinsic::TrailingZeros, t, arguments[0]),
-                types.u32, t);
+                types.u32, signature_types.result);
         Scalar s = scalar_of(*t);
         return b.convert(b.bits(vir::Op::Ctz,
                                 b.convert(arguments[0], s, Scalar::U64),
                                 vir::VirInsnFlagNz),
-                         Scalar::U64, s);
+                         Scalar::U64, scalar_of(*signature_types.result));
     }
     case Intrinsic::Same:
         return arguments[0];
@@ -768,7 +908,8 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
         b.trap();
         return {};
     case Intrinsic::Discriminant:
-        return discriminant(t, arguments[0]);
+        return b.convert(discriminant(t, arguments[0]), Scalar::I64,
+                         scalar_of(*signature_types.result));
     case Intrinsic::Nothing:
     case Intrinsic::None:
         break;

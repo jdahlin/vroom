@@ -51,15 +51,31 @@ static constexpr auto intrinsic_names = std::to_array<IntrinsicRow>({
     /* core's own (intrinsics.rs) */
     {.name = "size_of", .is = Intrinsic::SizeOf},
     {.name = "min_align_of", .is = Intrinsic::AlignOf},
+    {.name = "align_of", .is = Intrinsic::AlignOf},
     {.name = "pref_align_of", .is = Intrinsic::AlignOf},
     {.name = "size_of_val", .is = Intrinsic::SizeOfValue},
     {.name = "min_align_of_val", .is = Intrinsic::AlignOfValue},
+    {.name = "align_of_val", .is = Intrinsic::AlignOfValue},
+    {.name = "vtable_size", .is = Intrinsic::TableSize},
+    {.name = "vtable_align", .is = Intrinsic::TableAlign},
+    {.name = "ptr_metadata", .is = Intrinsic::Metadata},
+    {.name = "aggregate_raw_ptr", .is = Intrinsic::JoinPointer},
+    {.name = "slice_get_unchecked", .is = Intrinsic::ElementPointer},
+    {.name = "const_eval_select", .is = Intrinsic::Select},
+    {.name = "compare_bytes", .is = Intrinsic::CompareBytes},
+    {.name = "raw_eq", .is = Intrinsic::BytesEqual},
+    {.name = "three_way_compare", .is = Intrinsic::ThreeWay},
+    {.name = "caller_location", .is = Intrinsic::CallerLocation},
+    {.name = "ub_checks", .is = Intrinsic::ChecksOn},
+    {.name = "overflow_checks", .is = Intrinsic::ChecksOn},
     {.name = "needs_drop", .is = Intrinsic::NeedsDrop},
     {.name = "type_id", .is = Intrinsic::TypeNumber},
     {.name = "transmute", .is = Intrinsic::Transmute},
+    {.name = "transmute_unchecked", .is = Intrinsic::Transmute},
     {.name = "offset", .is = Intrinsic::Offset},
     {.name = "arith_offset", .is = Intrinsic::Offset},
     {.name = "ptr_offset_from", .is = Intrinsic::Distance},
+    {.name = "ptr_offset_from_unsigned", .is = Intrinsic::Distance},
     {.name = "ptr_guaranteed_eq", .is = Intrinsic::PointersEqual},
     {.name = "ptr_guaranteed_ne", .is = Intrinsic::PointersDiffer},
     {.name = "copy", .is = Intrinsic::Move},
@@ -67,6 +83,8 @@ static constexpr auto intrinsic_names = std::to_array<IntrinsicRow>({
     {.name = "write_bytes", .is = Intrinsic::Fill},
     {.name = "volatile_load", .is = Intrinsic::Load},
     {.name = "volatile_store", .is = Intrinsic::Store},
+    {.name = "read_via_copy", .is = Intrinsic::Load},
+    {.name = "write_via_move", .is = Intrinsic::Store},
     {.name = "move_val_init", .is = Intrinsic::Store},
     {.name = "wrapping_add", .is = Intrinsic::WrappingAdd},
     {.name = "wrapping_sub", .is = Intrinsic::WrappingSubtract},
@@ -99,6 +117,7 @@ static constexpr auto intrinsic_names = std::to_array<IntrinsicRow>({
     {.name = "maxnumf32", .is = Intrinsic::Greater},
     {.name = "maxnumf64", .is = Intrinsic::Greater},
     {.name = "forget", .is = Intrinsic::Nothing},
+    {.name = "fabs", .is = Intrinsic::Absolute},
     {.name = "sqrtf32", .is = Intrinsic::SquareRoot},
     {.name = "sqrtf64", .is = Intrinsic::SquareRoot},
     {.name = "discriminant_value", .is = Intrinsic::Discriminant},
@@ -106,6 +125,9 @@ static constexpr auto intrinsic_names = std::to_array<IntrinsicRow>({
     {.name = "assert_inhabited", .is = Intrinsic::Nothing},
     {.name = "assert_zero_valid", .is = Intrinsic::Nothing},
     {.name = "assert_uninit_valid", .is = Intrinsic::Nothing},
+    {.name = "assert_mem_uninitialized_valid", .is = Intrinsic::Nothing},
+    {.name = "cold_path", .is = Intrinsic::Nothing},
+    {.name = "black_box", .is = Intrinsic::Same},
     {.name = "likely", .is = Intrinsic::Same},
     {.name = "unlikely", .is = Intrinsic::Same},
     {.name = "unreachable", .is = Intrinsic::Trap},
@@ -142,6 +164,10 @@ static std::string_view library_function(std::string_view intrinsic,
         return "__powisf2";
     if (intrinsic == "powif64")
         return "__powidf2";
+    if (intrinsic == "round_ties_even_f32")
+        return "rintf";
+    if (intrinsic == "round_ties_even_f64")
+        return "rint";
     constexpr size_t digits = 3;
     if (intrinsic.size() <= digits)
         return {};
@@ -755,6 +781,10 @@ bool Parser::configuration()
             return target_has(unit, unit.intern("target_family"), "unix");
         if (unit.is_named(name, "windows"))
             return target_has(unit, unit.intern("target_family"), "windows");
+        /* (whether it has any) */
+        if (unit.is_named(name, "target_has_atomic") ||
+            unit.is_named(name, "target_has_atomic_load_store"))
+            return true;
         if (scope->in_core)
             return library_has(unit, name, {});
         return is_given(*scope->root(), name, {}, false);
@@ -946,6 +976,13 @@ void Parser::bounds(List<Path *> &out, bool &may_be_unsized)
             break;
         if (at(TokenKind::Use)) {
             captured_generics();
+            continue;
+        }
+        /* (what need not have a size known now, or none ever) */
+        if (scope->in_core &&
+            (at_word("PointeeSized") || at_word("MetaSized"))) {
+            path(false);
+            may_be_unsized = true;
             continue;
         }
         bool is_wrapped = take(TokenKind::LeftParenthesis);
@@ -1370,7 +1407,9 @@ void Parser::structure(Visibility visible, const Attributes &given,
     Variant v{.name = a->name, .at = a->at};
     v.adt = a;
     bool braces = at(TokenKind::LeftBrace);
+    has_nonzero = false;
     variant_fields(v);
+    a->is_never_null = a->is_never_null || has_nonzero;
     if (!braces) {
         where_clause(a->generics);
         expect(TokenKind::Semicolon);
@@ -2248,14 +2287,8 @@ void Parser::known_item(const Attributes &given)
          after == TokenKind::Unsafe ||
          (after == TokenKind::Identifier && ahead(2).kind == TokenKind::Trait)))
         advance();
-    /* pub macro Copy($item:item) { }: what `derive` is, for one */
     if (scope->in_core && at_word("macro")) {
-        advance();
-        identifier();
-        /* (one of several rules has no pattern here) */
-        if (at(TokenKind::LeftParenthesis))
-            skip_tree();
-        skip_tree();
+        item_macro();
         return;
     }
     bool is_unsafe = false;

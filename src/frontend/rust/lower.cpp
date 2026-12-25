@@ -211,10 +211,12 @@ Symbol CrateLowering::function_symbol(Type *definition)
     if (definition->symbol)
         return definition->symbol;
     const Function &f = *definition->function;
-    /* (what alloc leaves to the program: std has it) */
+    /* (what core and alloc leave to the program: std has it) */
     if (!f.body && !f.trait && f.module->in_core && program.unit.standard)
         for (Function *own : program.unit.functions)
-            if (own->body && own->module == program.unit.standard &&
+            if (own->body &&
+                (own->module == program.unit.standard ||
+                 own->module == program.unit.library) &&
                 own->name == f.name) {
                 definition->symbol =
                     function_symbol(program.types.definition(own, {}));

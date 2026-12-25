@@ -33,6 +33,18 @@ enum class Intrinsic : uint8_t {
     /* core's */
     SizeOfValue,
     AlignOfValue,
+    TableSize, /* what a vtable says */
+    TableAlign,
+    Metadata,       /* what a pointer has beside its address */
+    JoinPointer,    /* one of the two */
+    ElementPointer, /* a slice's, by its number */
+    Select,         /* the call for a run, not the one for a constant */
+    CompareBytes,
+    BytesEqual, /* of two values */
+    ThreeWay,   /* an Ordering */
+    ChecksOn,
+    Absolute, /* of a float */
+    CallerLocation,
     NeedsDrop,
     TypeNumber,
     DropInPlace,

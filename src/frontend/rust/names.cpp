@@ -157,6 +157,15 @@ static Namespace namespace_at(uint32_t i, uint32_t segments, Namespace n)
     return Namespace::Type;
 }
 
+/* the module of the `macro` that wrote the path, or null */
+static const Module *written_in(const Unit &unit, const Path &path)
+{
+    const uint32_t in = path.segments[0].at.expansion;
+    if (!in || !unit.expansions[in].macro->is_item)
+        return nullptr;
+    return unit.expansions[in].macro->scope;
+}
+
 Resolved Unit::resolve(const Path &path, uint32_t segments, Namespace n,
                        bool reports)
 {
@@ -197,6 +206,9 @@ Resolved Unit::resolve(const Path &path, uint32_t segments, Namespace n,
         r.in = path.scope->nearest();
     } else {
         r.found = look_up(path.scope, first, namespace_at(0, segments, n));
+        const Module *writer = written_in(*this, path);
+        if (!r.found && writer)
+            r.found = look_up(writer, first, namespace_at(0, segments, n));
         if (!r.found)
             return r;
         if (reports &&
@@ -228,7 +240,7 @@ Resolved Unit::resolve(const Path &path, uint32_t segments, Namespace n,
             return r;
         }
         const Binding &binding = d->binding(of);
-        if (reports && !sees(path.scope, binding.visibility))
+        if (reports && !path.is_made && !sees(path.scope, binding.visibility))
             error(s.at, "E0603", "`%.*s` is private", length_of(s.name),
                   text_of(s.name));
         if (reports && binding.is_ambiguous)
@@ -605,6 +617,10 @@ void Collector::report(Import &i)
 {
     const Path &path = *i.path;
     uint32_t segments = path.segments.count;
+    /* (the library is right, and what of it is not read is an error where the
+       name is used) */
+    if (i.in->in_core)
+        return;
     if (i.is_resolved) {
         /* (what is private on the way to it) */
         Namespace n = Namespace::Type;
@@ -619,9 +635,11 @@ void Collector::report(Import &i)
             unit.length_of(path.last().name), unit.text_of(path.last().name));
         return;
     }
-    /* (of a file of core that is not there yet: an error where the name is
-       used) */
-    if (imports_macro(unit, i) || i.in->in_core)
+    if (imports_macro(unit, i))
+        return;
+    /* (one that no module here defines) */
+    if (unit.is_named(path.last().name, "offset_of") &&
+        may_be_built_in(unit, path))
         return;
     Resolved r = unit.resolve(path, segments, Namespace::Type, true);
     uint32_t at = r.next;

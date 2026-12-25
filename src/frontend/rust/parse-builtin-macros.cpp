@@ -92,6 +92,46 @@ Expression *Parser::concatenated(Expression *call, TokenKind end)
     return call;
 }
 
+/* offset_of!(T, a.0.b): a usize whose value the checker finds */
+Expression *Parser::field_offset(Expression *call, TokenKind end)
+{
+    call->kind = Expression::Kind::Integer;
+    auto *offset = unit.pool.make<FieldOffset>();
+    call->offset = offset;
+    offset->of = type();
+    expect(TokenKind::Comma);
+    OwnedArray<Expression *> parts;
+    do {
+        Expression *part = make(Expression::Kind::Field, current.at);
+        parts.append(part);
+        if (at(TokenKind::Integer)) {
+            part->value = current.value;
+            advance();
+        } else if (at(TokenKind::Float)) {
+            /* 0.1: lexed as a number */
+            for (const char c : unit.text_at(current)) {
+                if (c == '.') {
+                    part = make(Expression::Kind::Field, current.at);
+                    parts.append(part);
+                } else if (c >= '0' && c <= '9') {
+                    part->value =
+                        part->value * 10 + static_cast<unsigned char>(c - '0');
+                } else {
+                    fail("a field's name");
+                    break;
+                }
+            }
+            advance();
+        } else {
+            part->name = identifier();
+        }
+    } while (take(TokenKind::Dot));
+    take(TokenKind::Comma);
+    expect(end);
+    offset->parts = unit.pool.list(parts);
+    return call;
+}
+
 /* the macros that are a literal; null: it is none of them */
 Expression *Parser::token_macro(Name macro, TokenKind end, Expression *call)
 {
@@ -120,6 +160,8 @@ Expression *Parser::token_macro(Name macro, TokenKind end, Expression *call)
                                     static_cast<uint32_t>(name.size()));
         return call;
     }
+    if (unit.is_named(macro, "offset_of"))
+        return field_offset(call, end);
     if (unit.is_named(macro, "concat_idents") && scope->in_core) {
         OwnedArray<char> joined;
         while (at(TokenKind::Identifier) && !failed) {

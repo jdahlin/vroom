@@ -339,6 +339,7 @@ static bool read_crates(Unit &unit, const CompileOptions &options)
         define_crate(unit, among, "core", unit.core);
         define_crate(unit, among, "std", standard);
     }
+    unit.has_newer_library = sources.is_newer;
     const std::string_view text =
         prelude_source(sources.has_core, sources.is_newer);
     parse_crate(unit, unit.add_source(path, text.data(), text.size()),

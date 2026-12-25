@@ -381,6 +381,8 @@ struct Path {
     bool is_global = false;
     /* an `extern crate`'s: only a crate's name, or `self` */
     bool is_crate = false;
+    /* the compiler's own, to an item that may be private */
+    bool is_made = false;
     /* what a first segment `crate` is, if it was $crate: the macro's crate */
     Module *macro_crate = nullptr;
     /* <T>::f: the segments follow this type */
@@ -577,9 +579,15 @@ struct Parameter {
 /* how a closure uses a variable of the function around it, the least first */
 enum class Use : uint8_t { Read, Write, Move };
 
+/* offset_of!(of, a.b): each part a Field without a left */
+struct FieldOffset {
+    TypeSyntax *of = nullptr;
+    List<Expression *> parts;
+};
+
 struct Expression {
     enum class Kind : uint8_t {
-        Integer,
+        Integer, /* or an offset_of! */
         Float,
         Bool,
         Character,
@@ -648,6 +656,7 @@ struct Expression {
     Path *path = nullptr;
     PathSegment *method = nullptr;
     TypeSyntax *annotation = nullptr;
+    FieldOffset *offset = nullptr;
     Pattern *pattern = nullptr;
     Block *block = nullptr;
     List<Arm> arms;
@@ -894,6 +903,8 @@ enum class Marker : uint8_t {
     Sized,
     Copy,
     Callable, /* Fn, FnMut, FnOnce */
+    Tuple,
+    FunctionPointer,
     Integer,
     Signed,
     Unsigned,

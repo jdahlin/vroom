@@ -156,6 +156,55 @@ bool Parser::macro_variable(MacroNodes &out, Location dollar, Name name)
     return true;
 }
 
+/* ${count($a)}, ${index()} and so on, which only core may write */
+void Parser::macro_expression_of_variables(MacroNodes &out,
+                                           const MacroNode &dollar)
+{
+    advance();
+    MacroNode made = dollar;
+    if (at_word("ignore"))
+        made.kind = MacroNode::Kind::Ignored;
+    else if (at_word("index"))
+        made.kind = MacroNode::Kind::RoundNumber;
+    else if (at_word("len"))
+        made.kind = MacroNode::Kind::RoundCount;
+    else if (at_word("count"))
+        made.kind = MacroNode::Kind::TimesCount;
+    else if (at_word("concat"))
+        made.kind = MacroNode::Kind::Joined;
+    else
+        unsupported("a macro metavariable expression");
+    if (failed)
+        return;
+    advance();
+    const uint32_t end = closing(position);
+    expect(TokenKind::LeftParenthesis);
+    MacroNodes written;
+    for (const Name name : out.variables)
+        written.variables.append(name);
+    macro_nodes(written, end);
+    if (failed)
+        return;
+    OwnedArray<MacroNode> parts;
+    for (const MacroNode &n : written.nodes)
+        if (n.kind == MacroNode::Kind::Variable ||
+            n.token.kind != TokenKind::Comma)
+            parts.append(n);
+    made.parts = unit.pool.list(parts);
+    if (made.kind == MacroNode::Kind::Ignored ||
+        made.kind == MacroNode::Kind::TimesCount) {
+        if (parts.size() != 1 || parts[0].kind != MacroNode::Kind::Variable) {
+            unsupported("a macro metavariable expression");
+            return;
+        }
+        made.variable = parts[0].variable;
+        made.token = parts[0].token;
+    }
+    advance();
+    expect(TokenKind::RightBrace);
+    out.nodes.append(made);
+}
+
 /* the tokens up to `end` as nodes */
 void Parser::macro_nodes(MacroNodes &out, uint32_t end)
 {
@@ -182,6 +231,10 @@ void Parser::macro_nodes(MacroNodes &out, uint32_t end)
             out.nodes.append(token);
             continue;
         }
+        if (at(TokenKind::LeftBrace) && scope->in_core && !out.is_matcher) {
+            macro_expression_of_variables(out, token);
+            continue;
+        }
         if (at(TokenKind::Dollar) || at(TokenKind::LeftBrace)) {
             unsupported("a macro metavariable expression");
             return;
@@ -197,8 +250,8 @@ void Parser::macro_nodes(MacroNodes &out, uint32_t end)
     }
 }
 
-/* (matcher) => { what it becomes } */
-MacroRule Parser::macro_rule()
+/* (matcher) => { what it becomes }; item_macro()'s only rule has no => */
+MacroRule Parser::macro_rule(bool has_arrow)
 {
     MacroRule rule;
     MacroNodes nodes;
@@ -216,7 +269,7 @@ MacroRule Parser::macro_rule()
             return rule;
         advance();
         *of = unit.pool.list(nodes.nodes);
-        if (nodes.is_matcher)
+        if (nodes.is_matcher && has_arrow)
             expect(TokenKind::FatArrow);
     }
     rule.variables = nodes.variables.size();
@@ -242,7 +295,7 @@ void Parser::macro_definition(const Attributes &given)
     advance();
     OwnedArray<MacroRule> rules;
     while (position < end && !failed) {
-        rules.append(macro_rule());
+        rules.append(macro_rule(true));
         if (position < end)
             expect(TokenKind::Semicolon);
     }
@@ -260,6 +313,49 @@ void Parser::macro_definition(const Attributes &given)
         unit.error(m->at, "E0428", "the name `%.*s` is defined multiple times",
                    unit.length_of(m->name), unit.text_of(m->name));
     d->macro = m;
+}
+
+/* core's own: `macro name(matcher) { body }`, or `macro name { rules }` with a
+   comma between them.  An item of its module, and what it writes may name what
+   is there */
+void Parser::item_macro()
+{
+    advance(); /* macro */
+    auto *m = unit.pool.make<MacroRules>();
+    m->at = current.at;
+    m->scope = scope;
+    m->is_item = true;
+    m->name = identifier();
+    /* (`{ builtin # name(...) }`: the compiler's own, found as one that nothing
+       defines) */
+    uint32_t body = position;
+    if (at(TokenKind::LeftParenthesis))
+        body = closing(position) + 1;
+    const uint32_t body_end = closing(body);
+    for (uint32_t i = body; i < body_end; i++)
+        if (tokens[i].kind == TokenKind::Hash &&
+            unit.is_named(tokens[i - 1].name, "builtin")) {
+            go_to(body_end);
+            advance();
+            return;
+        }
+    OwnedArray<MacroRule> rules;
+    if (at(TokenKind::LeftParenthesis)) {
+        rules.append(macro_rule(false));
+    } else {
+        const uint32_t end = closing(position);
+        expect(TokenKind::LeftBrace);
+        while (position < end && !failed) {
+            rules.append(macro_rule(true));
+            if (!take(TokenKind::Comma))
+                take(TokenKind::Semicolon);
+        }
+        advance();
+    }
+    if (failed)
+        return;
+    m->rules = unit.pool.list(rules);
+    unit.define(scope, m->name)->macro = m;
 }
 
 /* ---- matching ---- */
@@ -620,6 +716,12 @@ bool Parser::match_rule(const MacroRule &rule, uint32_t end,
                      .last = event_after(unit, entered, Kind::Iteration)});
                 break;
             }
+            case MacroNode::Kind::Ignored:
+            case MacroNode::Kind::RoundNumber:
+            case MacroNode::Kind::RoundCount:
+            case MacroNode::Kind::TimesCount:
+            case MacroNode::Kind::Joined:
+                break; /* (no matcher has one) */
             case MacroNode::Kind::RepeatEnd: {
                 const MacroNode &start = nodes[n.other];
                 now.append({.node = t.node + 1,
@@ -707,6 +809,79 @@ void Parser::go_back(const Stream &to)
     current = to.current;
     if (failed)
         stop();
+}
+
+/* at the delimiter of cfg_select! { a => { ... } _ => { ... } }: at the first
+   token of what the first predicate that holds has.  outside: as expand()'s */
+bool Parser::enter_selection(const Path &name, Stream &outside)
+{
+    const uint32_t end = closing(position);
+    advance();
+    uint32_t from = 0, to = 0;
+    while (position < end && !failed) {
+        bool holds = true;
+        if (at_word("_"))
+            advance();
+        else
+            holds = configuration();
+        expect(TokenKind::FatArrow);
+        const uint32_t start = position;
+        if (at(TokenKind::LeftBrace)) {
+            skip_tree();
+            if (holds && !from) {
+                from = start + 1;
+                to = position - 1;
+            }
+            take(TokenKind::Comma);
+            continue;
+        }
+        while (position < end && !at(TokenKind::Comma))
+            skip_tree();
+        if (holds && !from) {
+            from = start;
+            to = position;
+        }
+        if (!take(TokenKind::Comma))
+            break;
+    }
+    if (!from && !failed)
+        unit.error(name.at, nullptr,
+                   "none of the predicates in this `cfg_select` evaluated to "
+                   "true");
+    if (!from || failed) {
+        stop();
+        return false;
+    }
+    OwnedArray<Token> made;
+    for (uint32_t i = from; i < to; i++)
+        made.append(tokens[i]);
+    Token after = tokens[end];
+    after.kind = TokenKind::End;
+    made.append(after);
+    go_to(end);
+    advance();
+    outside = here();
+    tokens = unit.pool.list(made);
+    go_to(0);
+    expansions++;
+    return true;
+}
+
+bool Parser::is_selection(const Path &name) const
+{
+    return unit.is_named(name.last().name, "cfg_select") &&
+           may_be_built_in(unit, name);
+}
+
+/* a call of a macro that a rule or a predicate says what becomes of */
+bool Parser::enter_call(const Path &name, Stream &outside)
+{
+    const MacroRules *m = find_macro(unit, name, textual);
+    if (!m && is_selection(name))
+        return enter_selection(name, outside);
+    if (!m)
+        m = called_macro(name);
+    return m && expand(*m, name, outside);
 }
 
 /* at the delimiter of a call of m: at the first token it becomes.  outside:
@@ -806,17 +981,53 @@ Expression *Parser::macro_expression(Path *name)
         skip_tree();
         return made;
     }
-    const MacroRules *m = find_macro(unit, *name, textual);
-    if (!m)
+    if (!find_macro(unit, *name, textual) && !is_selection(*name))
         return built_in_macro(name);
     Stream outside;
-    if (!expand(*m, *name, outside))
+    if (!enter_call(*name, outside))
         return made;
     made = expression();
     /* (`m!()` of a macro that writes `e;`) */
     take(TokenKind::Semicolon);
     leave(outside);
     made->is_parenthesized = true;
+    return made;
+}
+
+/* whether what p matches is never 0, of the ranges that core's types have */
+static bool excludes_zero(const Pattern &p)
+{
+    if (p.kind == Pattern::Kind::Or) {
+        bool excludes = true;
+        for (const Pattern *one : p.alternatives)
+            excludes = excludes && excludes_zero(*one);
+        return excludes;
+    }
+    if (p.kind != Pattern::Kind::Range)
+        return false;
+    if (p.first)
+        return p.first->kind == Expression::Kind::Integer && p.first->value > 0;
+    return p.excludes_last && p.last->kind == Expression::Kind::Integer &&
+           p.last->value == 0;
+}
+
+/* core's own: pattern_type!(T is 1..), pattern_type!(T is !null): a T here, and
+   the struct around it is one that is never 0 */
+TypeSyntax *Parser::pattern_type()
+{
+    const TokenKind end = tokens[closing(position)].kind;
+    advance();
+    TypeSyntax *made = type();
+    if (!at_word("is"))
+        fail("is");
+    advance();
+    if (take(TokenKind::Not)) {
+        identifier(); /* null */
+        has_nonzero = true;
+    } else {
+        has_nonzero = excludes_zero(*pattern()) || has_nonzero;
+    }
+    expect(end);
     return made;
 }
 
@@ -829,9 +1040,10 @@ TypeSyntax *Parser::macro_type(Path *name)
         skip_tree();
         return made;
     }
-    const MacroRules *m = called_macro(*name);
+    if (scope->in_core && unit.is_named(name->last().name, "pattern_type"))
+        return pattern_type();
     Stream outside;
-    if (!m || !expand(*m, *name, outside))
+    if (!enter_call(*name, outside))
         return made;
     made = type();
     leave(outside);
@@ -847,9 +1059,8 @@ Pattern *Parser::macro_pattern(Path *name)
         skip_tree();
         return made;
     }
-    const MacroRules *m = called_macro(*name);
     Stream outside;
-    if (!m || !expand(*m, *name, outside))
+    if (!enter_call(*name, outside))
         return made;
     made = pattern();
     leave(outside);
@@ -878,14 +1089,15 @@ bool Parser::macro_statement(OwnedArray<Statement> &out, Expression *&tail)
         skip_tree();
         return true;
     }
-    const MacroRules *m = find_macro(unit, *name, textual);
-    if (matching || !is_statement || (!m && !braces)) {
+    const bool becomes_tokens =
+        find_macro(unit, *name, textual) || is_selection(*name);
+    if (matching || !is_statement || (!becomes_tokens && !braces)) {
         go_back(before);
         return false;
     }
-    if (m) {
+    if (becomes_tokens) {
         Stream outside;
-        if (!expand(*m, *name, outside))
+        if (!enter_call(*name, outside))
             return true;
         while (!at(TokenKind::End))
             statement(out, s.value);
@@ -918,8 +1130,7 @@ bool Parser::enter_item_macro(ItemMacro &call)
         built_in_macro(name);
         return false;
     }
-    const MacroRules *m = called_macro(*name);
-    return m && expand(*m, *name, call.outside);
+    return enter_call(*name, call.outside);
 }
 
 void Parser::leave_item_macro(const ItemMacro &call)

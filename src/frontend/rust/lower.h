@@ -105,6 +105,8 @@ class CrateLowering
     void refuse_destructor(Type *t, Location at);
     /* the type that the function of that symbol drops, or null */
     Type *dropped_by(Symbol symbol) const;
+    void has_other_in_constant(Type *f, Type *in_constant);
+    Symbol symbol_in_constant(Symbol symbol);
     /* where a constant's value is, a run's result */
     Symbol constant_symbol(Constant &c);
     OwnedArray<Type *> drops;           /* by their symbols */
@@ -196,6 +198,8 @@ class CrateLowering
     /* of constants: their trees keep what was found */
     OwnedArray<Type *> pending_closures;
     OwnedArray<Type *> pending_drops;
+    /* by a function's symbol: what a run has in its place, or null */
+    OwnedArray<Type *> others_in_constant;
     const Type *instance = nullptr; /* the one being made */
     bool is_too_deep = false;       /* the limit of it was reported */
     struct Table {
@@ -558,6 +562,10 @@ class FunctionLowering
     Value call_closure(Expression *e, Value into);
     Value evaluate_closure(Expression *e, Value into);
     Value evaluate_method_call(Expression *e, Value into);
+    Value rotated(const char *name, Type *definition, const Value *arguments);
+    Value absolute(Type *t, Value x);
+    Value compare_bytes(Value x, Value y, Value size);
+    Value pointer_parts(Type *definition, const Value *arguments, Value into);
     Value intrinsic(Type *definition, const Value *arguments, Value into);
     Value instruction(const Type &definition, const Value *arguments,
                       Value into);

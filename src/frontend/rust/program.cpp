@@ -20,6 +20,11 @@ static constexpr auto lang_markers = std::to_array<MarkerRow>({
     {.name = "sized", .marker = Marker::Sized},
     {.name = "send_trait", .marker = Marker::Always},
     {.name = "sync", .marker = Marker::Always},
+    {.name = "freeze", .marker = Marker::Always},
+    {.name = "destruct", .marker = Marker::Always},
+    {.name = "pointee_trait", .marker = Marker::Always},
+    {.name = "tuple_trait", .marker = Marker::Tuple},
+    {.name = "fn_ptr_trait", .marker = Marker::FunctionPointer},
     {.name = "copy", .marker = Marker::Copy},
     {.name = "discriminant_kind", .marker = Marker::Always},
     {.name = "fn", .marker = Marker::Callable},
@@ -65,11 +70,34 @@ const Definitions &Program::library_item(const char *name) const
     return *d;
 }
 
+/* what 1.97 calls some of 1.49's */
+struct NewerName {
+    const char *name, *newer;
+};
+static constexpr auto newer_names = std::to_array<NewerName>({
+    {.name = "option_type", .newer = "Option"},
+    {.name = "result_type", .newer = "Result"},
+    {.name = "debug_trait", .newer = "Debug"},
+    {.name = "send_trait", .newer = "Send"},
+    {.name = "try", .newer = "Try"},
+});
+
+static bool is_item_called(const Unit &unit, const LangItem &item,
+                           const char *name)
+{
+    if (unit.is_named(item.name, name))
+        return true;
+    for (const NewerName &row : newer_names)
+        if (!strcmp(row.name, name))
+            return unit.is_named(item.name, row.newer);
+    return false;
+}
+
 Trait *Program::lang_trait(const char *name) const
 {
     Trait *found = nullptr;
     for (const LangItem &item : unit.lang_items)
-        if (unit.is_named(item.name, name))
+        if (is_item_called(unit, item, name) && item.trait)
             found = item.trait;
     return found;
 }
@@ -113,7 +141,7 @@ Adt *Program::lang_adt(const char *name) const
 {
     Adt *found = nullptr;
     for (const LangItem &item : unit.lang_items)
-        if (unit.is_named(item.name, name))
+        if (is_item_called(unit, item, name) && item.adt)
             found = item.adt;
     VCHECK(found);
     return found;
@@ -153,6 +181,7 @@ Program::Program(Unit &crate_unit) : unit(crate_unit), types(crate_unit, *this)
     compare_trait = lang_trait("partial_ord");
     clone_trait = lang_trait("clone");
     debug_trait = lang_trait("debug_trait");
+    pointee_trait = lang_trait("pointee_trait");
     static_assert(operator_names.size() == operator_count);
     for (size_t i = 0; i < operator_count; i++) {
         operators[i] = lang_trait(operator_names[i].name);

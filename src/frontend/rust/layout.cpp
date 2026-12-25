@@ -352,4 +352,70 @@ const Layout &Program::layout_of(Type *t)
     return *t->layout;
 }
 
+bool names_field(const Variant &v, uint32_t i, const Expression &e)
+{
+    if (v.shape == Variant::Shape::Tuple)
+        return !e.name && e.value == i;
+    return v.fields[i].name == e.name;
+}
+
+/* e names none of t's */
+void Program::no_field(const Expression &e, Type *t)
+{
+    Spelled spelled(types, t);
+    if (e.name)
+        unit.error(e.at, "E0609", "no field `%.*s` on type `%s`",
+                   unit.length_of(e.name), unit.text_of(e.name),
+                   spelled.c_str());
+    else
+        unit.error(e.at, "E0609", "no field `%llu` on type `%s`",
+                   static_cast<unsigned long long>(e.value), spelled.c_str());
+}
+
+/* core::mem::offset_of: a field of a field..., an enum's behind its variant */
+uint64_t Program::offset_of(const FieldOffset &e, const Environment &in)
+{
+    Type *t = types.resolve(convert(*e.of, in), false);
+    uint64_t offset = 0;
+    for (uint32_t i = 0; i < e.parts.count; i++) {
+        const Expression *part = e.parts[i];
+        const bool is_enum = t->is(Type::Kind::Adt) && t->adt->is_enum;
+        uint32_t variant = 0, field = 0;
+        if (is_enum) {
+            const List<Variant> &variants = t->adt->variants;
+            while (variant < variants.count &&
+                   variants[variant].name != part->name)
+                variant++;
+            if (variant < variants.count && i + 1 < e.parts.count)
+                part = e.parts[++i];
+            else
+                variant = variants.count;
+        }
+        const Variant *v = nullptr;
+        if (t->is(Type::Kind::Adt) && variant < t->adt->variants.count)
+            v = &t->adt->variants[variant];
+        const bool is_tuple = t->is(Type::Kind::Tuple) && !part->name;
+        uint32_t count = 0;
+        if (is_tuple)
+            count = t->arguments.count;
+        else if (v)
+            count = v->fields.count;
+        while (field < count && ((is_tuple && field != part->value) ||
+                                 (v && !names_field(*v, field, *part))))
+            field++;
+        if (field == count) {
+            no_field(*part, t);
+            return 0;
+        }
+        /* (a constant's own check has its module) */
+        if (v && in.module && !sees(in.module, v->fields[field].visibility))
+            unit.error(part->at, "E0616", "field `%.*s` is private",
+                       unit.length_of(part->name), unit.text_of(part->name));
+        const FieldLayout &at = layout_of(t).variants[variant][field];
+        offset += at.offset;
+        t = types.resolve(at.type, false);
+    }
+    return offset;
+}
+
 } // namespace rust

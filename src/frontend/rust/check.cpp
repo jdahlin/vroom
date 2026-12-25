@@ -706,6 +706,12 @@ void Checker::finish_call(Expression *e)
         unit.error(e->at, "E0015",
                    "cannot call non-const function `%.*s` in a constant",
                    unit.length_of(f.name), unit.text_of(f.name));
+    /* (a panic's place is written by its macro; core's own have none) */
+    if (unit.has_newer_library && f.module->in_core &&
+        !environment.module->in_core && f.impl &&
+        unit.is_named(f.name, "caller") && f.module->name &&
+        unit.is_named(f.module->name, "location"))
+        unit.unsupported(e->at, "`Location::caller`");
     switch (f.intrinsic) {
     case Intrinsic::EqualParts:
         check_parts(e->callee->arguments[0], *program.equal_trait);

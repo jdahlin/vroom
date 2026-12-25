@@ -162,6 +162,8 @@ class Unit
     int target = 0; /* pp::PpLinuxX8664, ... */
     bool has_debug_assertions = false;
     bool is_msvc = false;
+    /* the library is 1.97's, not 1.49's or the stand-in */
+    bool has_newer_library = false;
     int errfd = 2;
     uint32_t errors = 0;
 

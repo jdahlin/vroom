@@ -178,6 +178,8 @@ class Transcriber
     void write(uint32_t from, uint32_t to, List<Match> values);
     void repeat(const MacroNode &start, uint32_t from, List<Match> values);
     void append(const Token &t);
+    void number(const MacroNode &n, uint32_t value);
+    void join(const MacroNode &n, List<Match> values);
     uint32_t context(uint32_t outside);
     Location written(Location at);
     List<Match> no_values();
@@ -190,6 +192,8 @@ class Transcriber
     /* the match's events in their order, and the next */
     OwnedArray<const MatchEvent *> events;
     uint32_t next = 0;
+    /* of the innermost repetition */
+    uint32_t round = 0, rounds = 0;
     /* this call's expansions: by the one that wrote the macro's token */
     OwnedArray<uint32_t> contexts;
     bool failed = false;
@@ -216,17 +220,17 @@ void Transcriber::gather(uint32_t from, uint32_t to, List<Match> values)
         if (n.kind != MacroNode::Kind::Repeat)
             continue;
         next++; /* Enter */
-        OwnedArray<List<Match>> rounds;
+        OwnedArray<List<Match>> gone_through;
         while (events[next]->kind == MatchEvent::Kind::Iteration) {
             next++;
-            rounds.append(no_values());
-            gather(i + 1, n.other, rounds[rounds.size() - 1]);
+            gone_through.append(no_values());
+            gather(i + 1, n.other, gone_through[gone_through.size() - 1]);
         }
         next++; /* Leave */
         for (uint32_t v = n.variable; v < n.variable + n.variables; v++) {
             OwnedArray<Match> each;
-            for (const List<Match> &round : rounds)
-                each.append(round[v]);
+            for (const List<Match> &one : gone_through)
+                each.append(one[v]);
             values[v].each = unit.pool.list(each);
             values[v].repeats = true;
         }
@@ -268,28 +272,34 @@ void Transcriber::append(const Token &t)
     out.append(t);
 }
 
+static bool names_variable(const MacroNode &n)
+{
+    return n.kind == MacroNode::Kind::Variable ||
+           n.kind == MacroNode::Kind::Ignored;
+}
+
 void Transcriber::repeat(const MacroNode &start, uint32_t from,
                          List<Match> values)
 {
     const MacroNode *first = nullptr;
-    uint32_t rounds = 0;
+    uint32_t times = 0;
     for (uint32_t i = from + 1; i < start.other && !failed; i++) {
         const MacroNode &n = rule.body[i];
-        if (n.kind != MacroNode::Kind::Variable || !values[n.variable].repeats)
+        if (!names_variable(n) || !values[n.variable].repeats)
             continue;
         uint32_t count = values[n.variable].each.count;
-        if (first && count != rounds) {
+        if (first && count != times) {
             unit.error(written(n.at), nullptr,
                        "meta-variable `%.*s` repeats %u times, but `%.*s` "
                        "repeats %u times",
                        unit.length_of(first->token.name),
-                       unit.text_of(first->token.name), rounds,
+                       unit.text_of(first->token.name), times,
                        unit.length_of(n.token.name), unit.text_of(n.token.name),
                        count);
             failed = true;
         }
         first = &n;
-        rounds = count;
+        times = count;
     }
     if (!first && !failed) {
         unit.error(written(start.at), nullptr,
@@ -297,7 +307,9 @@ void Transcriber::repeat(const MacroNode &start, uint32_t from,
                    "variables matched as repeating at this depth");
         failed = true;
     }
-    for (uint32_t round = 0; round < rounds && !failed; round++) {
+    const uint32_t outer_round = round, outer_rounds = rounds;
+    rounds = times;
+    for (round = 0; round < times && !failed; round++) {
         if (round && start.has_separator) {
             Token separator = start.token;
             separator.at = written(separator.at);
@@ -306,12 +318,44 @@ void Transcriber::repeat(const MacroNode &start, uint32_t from,
         List<Match> inside = unit.pool.list(values.items, values.count);
         for (uint32_t i = from + 1; i < start.other; i++) {
             const MacroNode &n = rule.body[i];
-            if (n.kind == MacroNode::Kind::Variable &&
-                values[n.variable].repeats)
+            if (names_variable(n) && values[n.variable].repeats)
                 inside[n.variable] = values[n.variable].each[round];
         }
         write(from + 1, start.other, inside);
     }
+    round = outer_round;
+    rounds = outer_rounds;
+}
+
+/* a usize */
+void Transcriber::number(const MacroNode &n, uint32_t value)
+{
+    Token t = n.token;
+    t.kind = TokenKind::Integer;
+    t.name = {};
+    t.value = value;
+    t.at = written(n.at);
+    append(t);
+}
+
+/* ${concat(a, $b)} */
+void Transcriber::join(const MacroNode &n, List<Match> values)
+{
+    OwnedArray<char> joined;
+    for (const MacroNode &part : n.parts) {
+        List<Token> tokens = unit.pool.list(&part.token, 1);
+        if (part.kind == MacroNode::Kind::Variable)
+            tokens = values[part.variable].tokens;
+        for (const Token &t : tokens)
+            if (t.name)
+                for (int i = 0; i < unit.length_of(t.name); i++)
+                    joined.append(unit.text_of(t.name)[i]);
+    }
+    Token t = n.token;
+    t.kind = TokenKind::Identifier;
+    t.name = unit.intern(joined.data(), joined.size());
+    t.at = written(n.at);
+    append(t);
 }
 
 void Transcriber::write(uint32_t from, uint32_t to, List<Match> values)
@@ -325,6 +369,16 @@ void Transcriber::write(uint32_t from, uint32_t to, List<Match> values)
             Token t = n.token;
             t.at = written(t.at);
             append(t);
+        } else if (n.kind == MacroNode::Kind::Ignored) {
+            continue;
+        } else if (n.kind == MacroNode::Kind::RoundNumber) {
+            number(n, round);
+        } else if (n.kind == MacroNode::Kind::RoundCount) {
+            number(n, rounds);
+        } else if (n.kind == MacroNode::Kind::TimesCount) {
+            number(n, values[n.variable].each.count);
+        } else if (n.kind == MacroNode::Kind::Joined) {
+            join(n, values);
         } else if (values[n.variable].repeats) {
             unit.error(written(n.at), nullptr,
                        "variable `%.*s` is still repeating at this depth",
@@ -461,6 +515,13 @@ const Module *MacroSearch::submodule(const Module *m, Name name)
     for (const Import *i : unit.imports)
         if (!found && i->in == m && !i->all && i->name == name && !gives_up())
             found = module(*i->path, i->path->segments.count);
+    for (const Import *i : unit.imports) {
+        if (found || i->in != m || !i->all || gives_up())
+            continue;
+        const Module *of = module(*i->path, i->path->segments.count);
+        if (of && of != m)
+            found = submodule(of, name);
+    }
     depth--;
     return found;
 }

@@ -41,7 +41,17 @@ enum class Fragment : uint8_t {
 /* a rule's matcher or what it becomes, in a row: a repetition is its Repeat,
    the nodes in it and its RepeatEnd */
 struct MacroNode {
-    enum class Kind : uint8_t { Token, Variable, Repeat, RepeatEnd };
+    enum class Kind : uint8_t {
+        Token,
+        Variable,
+        Repeat,
+        RepeatEnd,
+        Ignored,     /* ${ignore($a)}: only that its repetition is $a's */
+        RoundNumber, /* ${index()} */
+        RoundCount,  /* ${len()} */
+        TimesCount,  /* ${count($a)} */
+        Joined,      /* ${concat(a, $b)}: parts */
+    };
     Kind kind = Kind::Token;
     Fragment fragment = Fragment::TokenTree;
     /* a Repeat's: Star, Plus or Question */
@@ -55,6 +65,8 @@ struct MacroNode {
     uint32_t variable = 0, variables = 0;
     /* a Repeat's RepeatEnd, and back */
     uint32_t other = 0;
+    /* tokens and variables */
+    List<MacroNode> parts;
 };
 
 struct MacroRule {
@@ -72,6 +84,7 @@ struct MacroRules {
     const MacroRules *before = nullptr;
     List<MacroRule> rules;
     bool is_exported = false;
+    bool is_item = false; /* `macro name`, and no macro_rules! */
 };
 
 /* #[macro_use] extern crate: the macros that the crate exports are known by
