@@ -308,8 +308,12 @@ Found by a review of the first version, not fixed yet:
   nested in ways core does not use, have few tests with destructors.
 - `pub use t::T as _` is lost through a glob import; next to `use x::*`, a
   `pub use x::*` leaves the names private.
-- `cfg` on a parameter, an array's element, or a field in a struct expression
-  or pattern is refused.
+- `cfg` on a parameter or an array's element is refused.
+- A reference to a temporary that a function returns is accepted, and points to
+  its dead frame, where rustc refuses it (E0515): `&(A.n + 1)` of an `A` with a
+  destructor, `&f(1)`, `&if b { 1 } else { 2 }`, `&mut [1]`, `&(1 / 0)`.  A check
+  that a borrowed temporary is never the value returned would find these, and
+  make an error of a constant that is wrongly not shared.
 - `S { a: 5, ..base }` with a private field in `base`, `cfg(not(a, b))`, two
   `#[no_mangle]` functions of one name, and a source text that is not UTF-8
   are accepted; one that begins with a byte order mark is refused.
