@@ -225,18 +225,17 @@ DeclarationRules::member_enumeration_definition(EnumSpecifier written)
                                "this template-declaration of an enumeration");
     EnumHeadName qualified(head.name);
     Name name = context.name(qualified.identifier());
-    uint32_t written_heads = 0;
-    for (auto own = heads; own; own = own->outer)
-        written_heads++;
     Restore<Optional<Declaration>> member(context.nesting.member_defined,
                                           context.nesting.member_defined);
     auto region = member_region(qualified.nested_name_specifier());
     if (!region)
         return region.failure();
     Scope members = region->members();
-    if (written_heads > members.template_levels())
+    if (heads_written(members) > members.template_levels())
         return context.ill_formed(head.key, "temp.pre",
                                   "enumeration cannot be a template");
+    if (Checked counted = template_headers(members, false, head.name); !counted)
+        return counted.failure();
     /* [namespace.def]/7: of the one namespace of the inline namespace set
        that declares it */
     if (region->kind() != QualifiedRegion::Kind::Class) {
@@ -537,6 +536,7 @@ EnumerationDefinition::declare(Location id, Name name,
                                   "of symbol",
                                   name);
     }
+    redeclared_parameter(context, context.location(id), name);
     Enumerator declared = context.declare_enumerator(id, name, enumeration,
                                                      value.type, value.value);
     previous = value;
@@ -1018,6 +1018,7 @@ DeclarationRules::enumeration_head(const syntax::EnumHeadParts &head,
         return made;
     }
     Name name = context.name(head.name);
+    redeclared_parameter(context, context.location(head.name), name);
     if (Checked own = type_after_using(context, head.name, name); !own)
         return own.failure();
     auto previous = context.scope().find(name);

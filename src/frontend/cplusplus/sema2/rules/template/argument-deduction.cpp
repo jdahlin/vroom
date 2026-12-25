@@ -1157,7 +1157,7 @@ bool TemplateRules::deduce_value(Expression parameter, TemplateArgument found,
                                  bool array_bound,
                                  ScratchFrame<Deduced> &deduced)
 {
-    if (parameter.kind() != ExpressionKind::TemplateParameterValue ||
+    if (!parameter.is_parameter_alone() ||
         parameter.template_parameter().depth != depth)
         return true;
     Type own = parameter.type();
@@ -1531,8 +1531,7 @@ bool TemplateRules::deduce_function_type(FunctionType function, Type argument,
     if (expected.dependent_noexcept) {
         Expression condition =
             context.expression(function.dependent_exception());
-        if (!actual.dependent_noexcept &&
-            condition.kind() == ExpressionKind::TemplateParameterValue) {
+        if (!actual.dependent_noexcept && condition.is_parameter_alone()) {
             TemplateArgument found =
                 context.value_argument(Type::fundamental(FundamentalType::Bool),
                                        ConstantValue::of(actual.non_throwing));

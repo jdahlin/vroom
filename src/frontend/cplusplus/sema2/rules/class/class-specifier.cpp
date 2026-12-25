@@ -101,8 +101,14 @@ Checked DeclarationRules::class_attributes(syntax::ClassSpecifier written,
             !checked)
             return checked;
     }
+    if (effects.signs_vtable_again)
+        context.ill_formed(name, "ext:clang_ptrauth_vtable_pointer",
+                           "multiple vtable pointer authentication policies "
+                           "on '{}'",
+                           context.name(name));
     SymbolAttributes rest =
         effects.symbol.without_alignment().without_visibility();
+    rest.signs_vtable = none_value;
     rest.trivial_abi = false;
     rest.coroutine_return_type = false;
     rest.nullable = false;
@@ -402,13 +408,7 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written,
         return same.failure();
     defined->add_symbol_attributes(context, effects.symbol);
     defined->add_pragma_visibility(context, context.location(id));
-    auto body = class_body(written, *defined);
-    if (body && effects.signs_vtable)
-        if (Checked checked = vtable_signed(
-                context, context.location(effects.signs_vtable), *defined);
-            !checked)
-            return checked.failure();
-    return body;
+    return class_body(written, *defined);
 }
 
 /* [dcl.align]/6: "every defining declaration of that entity shall specify
@@ -496,6 +496,11 @@ DeclarationRules::member_class_definition(syntax::ClassSpecifier written,
            namespace itself, not of a base class or a nominated namespace */
         if (declared && !declares_itself(context, *region, name, *found))
             return not_found_in(context, id, *region, class_key_spelling(key));
+        if (declared && specialization_heads == 0 && !heads)
+            if (Checked counted =
+                    template_headers(declared->scope(), false, id);
+                !counted)
+                return counted.failure();
         if (declared)
             context.used_by.region = declared->scope();
     }
@@ -825,6 +830,7 @@ DeclarationRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
         effects.symbol.without_visibility().without_alignment();
     others.trivial_abi = false;
     others.nullable = false;
+    others.signs_vtable = none_value;
     if (!(others == SymbolAttributes()))
         if (Checked checked = no_effects(context, effects); !checked)
             return checked.failure();
@@ -1000,18 +1006,23 @@ Failed tag_mismatch(Context &context, syntax::ElaboratedClassSpecifier written,
 
 /* [temp.local]/6: "The name of a template-parameter shall not be redeclared
    within its scope (including nested scopes)" (clang's words) */
-Checked no_template_parameter(Context &context, SyntaxElement id)
+static bool is_template_parameter(Declaration d)
 {
-    Name name = context.name(id);
+    auto own = d.as_template();
+    return d.as_template_parameter() || (own && own->parameter_position());
+}
+
+static Checked no_template_parameter(Context &context, Location at, Name name)
+{
     for (Optional<Scope> around = context.scope().enclosing(); around;
          around = around->enclosing()) {
         if (!around->is_template_parameters())
             continue;
         auto outer = around->find(name);
-        if (!outer || !outer->as_template_parameter())
+        if (!outer || !is_template_parameter(*outer))
             continue;
         Failed failed = context.ill_formed(
-            id, "temp.local", "declaration of '{}' shadows template parameter",
+            at, "temp.local", "declaration of '{}' shadows template parameter",
             name);
         context.note(outer->where(), "template parameter is declared here");
         return failed;
@@ -1019,13 +1030,35 @@ Checked no_template_parameter(Context &context, SyntaxElement id)
     return done;
 }
 
+Checked no_template_parameter(Context &context, SyntaxElement id)
+{
+    return no_template_parameter(context, context.location(id),
+                                 context.name(id));
+}
+
+void redeclared_parameter(Context &context, Location at, Name name)
+{
+    if (!context.scope().is_templated())
+        return;
+    /* (one an inner declaration hides was redeclared by that) */
+    for (Optional<Scope> around = context.scope();
+         around && around->kind() != ScopeKind::Namespace;
+         around = around->enclosing()) {
+        auto found = around->find(name);
+        if (!found)
+            continue;
+        if (is_template_parameter(*found))
+            (void)no_template_parameter(context, at, name);
+        return;
+    }
+}
+
 static Analysed<Class> class_named(Context &context, SyntaxElement key_at,
                                    SyntaxElement id, ClassKey key,
                                    bool definition)
 {
     Name name = context.name(id);
-    if (Checked checked = no_template_parameter(context, id); !checked)
-        return checked.failure();
+    redeclared_parameter(context, context.location(id), name);
     if (Checked own = type_after_using(context, id, name); !own)
         return own.failure();
     auto previous = context.scope().find(name);
@@ -1665,6 +1698,9 @@ void DeclarationRules::member_bit_field(
         return;
     }
     own.symbol.alias_alignment = flags.alias.bytes;
+    if (parts.declarator)
+        redeclared_parameter(context, context.location(parts.declarator),
+                             context.name(parts.declarator));
     (void)bit_field(parts, type, flags, own.symbol);
 }
 

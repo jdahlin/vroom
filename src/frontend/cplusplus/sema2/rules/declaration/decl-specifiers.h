@@ -74,6 +74,9 @@ struct DeclSpecifiers {
     bool register_allowed = false;
     SyntaxElement register_;
     SyntaxElement placeholder;
+    /* [diff.cpp03.dcl.dcl]/1: C++03's storage-class-specifier auto, beside a
+       type-specifier (clang's extension) */
+    SyntaxElement auto_storage;
     /* [dcl.type.auto.deduct]/6: its type-constraint, if any */
     SyntaxElement type_constraint;
     /* ... the type the specifiers name carries the type-constraint (not a

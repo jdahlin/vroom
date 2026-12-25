@@ -11,7 +11,10 @@ sema2-access-from-declaration.cpp:8:38: error: 'S' is a private member of 'G' [c
   ...
     8 | template <class T> class Dependent : public T::S {};
       |                                      ^
+    9 | Dependent<G> dependent;
+      |              - in instantiation of template class 'Dependent<G>' requested here
 sema2-access-from-declaration.cpp:4:11: note: implicitly declared private here
+sema2-access-from-declaration.cpp:9:14: note: in instantiation of template class 'Dependent<G>' requested here
 sema2-access-from-declaration.cpp:11:43: error: 'p' is a private member of 'G' [class.access]
    11 |     template <class T> void f(T, int = T::p) {}
       |                                           ^

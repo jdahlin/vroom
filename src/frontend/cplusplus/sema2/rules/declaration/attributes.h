@@ -124,8 +124,8 @@ struct AttributeEffects {
     SymbolAttributes symbol;
     /* mode(NAME)'s NAME */
     SyntaxElement mode;
-    /* ptrauth_vtable_pointer's name, of a class ({}: not given) */
-    SyntaxElement signs_vtable;
+    /* ptrauth_vtable_pointer more than once, of a class */
+    bool signs_vtable_again = false;
     /* using_if_exists: a using-declarator's (elsewhere it is refused by
        `at`) */
     bool if_exists = false;

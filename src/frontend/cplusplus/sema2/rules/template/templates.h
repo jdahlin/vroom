@@ -420,6 +420,7 @@ class TemplateRules
                             Optional<SpecializationDeclared> own = {});
     /* [over.oper]/7: that of an operator function's template */
     Checked operator_specialization(Function made);
+    void note_class_requested(Class made);
     /* its initializer checked and kept, or its default-initialization
        ([dcl.init]/12) */
     Checked initialized(Variable made, Expression value, Location at);

@@ -141,7 +141,7 @@ Analysed<SyntaxElement>
 DeclarationRules::abbreviated_clause(SyntaxElement declaration)
 {
     if (!declaration.has(SyntaxFact::PlaceholderParameter))
-        return SyntaxElement();
+        return SyntaxElement{};
     ScratchFrame<SyntaxElement> declarators(context.scratch);
     declarators_of(declaration, &declarators);
     SyntaxElement found;
@@ -174,19 +174,19 @@ static NestedNameSpecifier declared_qualifier(Context &context,
     if (!declarators.empty()) {
         QualifiedId id = syntax::qualified_declarator_id(declarators[0]);
         if (!id)
-            return NestedNameSpecifier();
+            return {};
         return id.nested_name_specifier();
     }
     if (OpaqueEnumDeclaration::accepts(declaration.kind()))
         return syntax::declared_type_qualifier(declaration);
     if (!SimpleDeclaration::accepts(declaration.kind()))
-        return NestedNameSpecifier();
+        return {};
     for (SyntaxElement specifier : syntax::decl_specifiers(
              SimpleDeclaration(declaration).decl_specifier_seq()))
         if (specifier.is_node())
             if (auto found = syntax::declared_type_qualifier(specifier))
                 return found;
-    return NestedNameSpecifier();
+    return {};
 }
 
 /* [temp.pre]/6: "A template, a template explicit specialization, or a class
@@ -230,10 +230,8 @@ Analysed<bool> DeclarationRules::heads_of_classes(
     auto region = member_region(qualifier);
     if (!region)
         return region.failure();
-    uint32_t written = 0;
-    for (auto head = heads; head; head = head->outer)
-        written++;
-    return written <= region->members().template_levels();
+    return heads_written(region->members()) <=
+           region->members().template_levels();
 }
 
 /* [temp.mem]/1: a template-declaration of several template-heads, the first

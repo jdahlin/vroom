@@ -137,15 +137,24 @@ Checked DeclarationRules::template_headers(Scope member_of, bool templated,
     uint32_t needed = 0;
     if (templated)
         needed = 1;
+    Optional<Class> implicit;
     for (Optional<Scope> around = member_of;
          around && around->kind() == ScopeKind::Class;) {
         Class c = *around->owner()->as_class();
         if (c.explicitly() == Explicitly::Specialized)
             break;
-        if (c.specialization())
+        if (c.specialization()) {
             needed++;
+            implicit = c;
+        }
         around = c.scope();
     }
+    if (specialization_heads < needed && heads && implicit)
+        return context.ill_formed(at, "temp.expl.spec",
+                                  "template parameter list matching the "
+                                  "non-templated nested type '{}' should be "
+                                  "empty ('template<>')",
+                                  Type::of_class(*implicit));
     if (specialization_heads < needed)
         return context.ill_formed(at, "temp.expl.spec",
                                   "template specialization requires "
@@ -907,6 +916,11 @@ DeclarationRules::specialized_static_member(const DeclaratorMeaning &meaning,
     Optional<Variable> member;
     if (auto found = context.scope().find(name))
         member = found->as_variable();
+    if (member && !member->instantiated_from())
+        if (Checked counted =
+                template_headers(context.scope(), false, meaning.id);
+            !counted)
+            return counted;
     if (!member || !member->instantiated_from())
         return context.not_yet(meaning.id, "temp.expl.spec",
                                "this explicit-specialization");
@@ -1071,6 +1085,8 @@ DeclarationRules::named_specialization(
                 given.append(argument);
         } else if (specified) {
             Diagnostics::Trap trap(context);
+            EnteredScope in(context,
+                            friend_arguments_scope.value_or(context.scope()));
             Checked checked = done;
             if (instantiating)
                 checked =

@@ -1253,8 +1253,11 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
             return effect(context, a, r, *effects);
         break;
     case AttributeMeaning::VtableSigning:
-        if (effects && subject == AttributeSubject::Class)
-            effects->signs_vtable = a.name;
+        if (effects && subject == AttributeSubject::Class) {
+            effects->signs_vtable_again =
+                static_cast<bool>(effects->symbol.signs_vtable);
+            effects->symbol.signs_vtable = context.location(a.name);
+        }
         return vtable_signing(context, a);
     /* (Microsoft's calls destroy every parameter where they are defined) */
     case AttributeMeaning::TrivialAbi:

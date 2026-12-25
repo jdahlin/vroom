@@ -1273,7 +1273,11 @@ static Scope default_argument_scope(Context &context, uint32_t i,
                                     const ScratchFrame<TemplateParameter> &all)
 {
     Scope region = context.scope();
-    if (!given || !all[i].name || !names(context, given, *all[i].name))
+    bool named = false;
+    for (TemplateParameter later : std::views::drop(all, i))
+        named = named ||
+                (given && later.name && names(context, given, *later.name));
+    if (!named)
         return region;
     ScratchFrame<TemplateParameter> earlier(context.scratch);
     for (uint32_t k = 0; k < i; k++)
@@ -1386,7 +1390,18 @@ DeclarationRules::default_arguments(TemplateParameterList written,
         });
         /* (the other default arguments all the same) */
         if (!analysed) {
-            failed.add(analysed);
+            Failed failure = analysed.failure();
+            /* (ill-formed, or naming what is: no refusal is its origin) */
+            bool in_error = failure.why == Failure::Diagnosed ||
+                            failure.origin == 0 ||
+                            context.failure_record(failure.origin).why ==
+                                Failure::Diagnosed;
+            if (in_error && !context.is_trapping()) {
+                parameter.default_refused = true;
+                parameters->set(i, parameter);
+            } else {
+                failed.add(analysed);
+            }
             i++;
             continue;
         }
@@ -1520,7 +1535,7 @@ Checked DeclarationRules::non_type_parameter(
                                   .class_template_allowed = true,
                                   .constrains = false};
         type =
-            decl_specifier_seq(written.decl_specifier_seq(), false, specifiers);
+            decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
         /* [temp.param]/8: "A storage class shall not be specified in a
            template-parameter declaration." */
         if (type && (specifiers.storage.kind != StorageClass::None ||
@@ -1537,6 +1552,11 @@ Checked DeclarationRules::non_type_parameter(
             if (Checked checked = not_constinit(specifiers); !checked)
                 return checked;
     }
+    /* ([impl.clang]: one whose type is in error is an int, and the template
+       is declared) */
+    if (!type && type.failure().why == Failure::Diagnosed &&
+        !context.is_trapping())
+        type = Type::fundamental(FundamentalType::Int);
     if (!type)
         return type.failure();
     TemplateParameter parameter{.kind = TemplateParameterKind::NonType,
@@ -2572,6 +2592,9 @@ Analysed<Template> DeclarationRules::template_named(
     Scope around = *context.scope().enclosing();
     {
         EnteredScope in(context, around);
+        if (templated == DeclarationKind::Class ||
+            templated == DeclarationKind::TypeAlias)
+            redeclared_parameter(context, context.location(id), name);
         if (Checked own = type_after_using(context, id, name); !own)
             return own.failure();
     }

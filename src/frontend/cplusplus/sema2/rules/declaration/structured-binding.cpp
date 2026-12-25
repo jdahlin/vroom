@@ -408,6 +408,7 @@ void DeclarationRules::declare_binding(BoundName name, Type type,
                                        Expression lvalue,
                                        const VariableSpecifics &specifics)
 {
+    redeclared_parameter(context, name.where, name.name);
     Variable binding =
         context.declare_variable(name.where, name.name, type, specifics);
     context.bind_variable(binding, lvalue);

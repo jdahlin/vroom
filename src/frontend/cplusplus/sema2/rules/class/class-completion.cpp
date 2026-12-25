@@ -4,6 +4,7 @@
  */
 #include "class-completion.h"
 #include "special-members.h"
+#include "../declaration/attributes.h"
 #include "../../context/overriders.h"
 #include "../expression/expressions.h"
 #include "../expression/literal-type.h"
@@ -428,6 +429,8 @@ void ClassCompletion::complete(Class defined)
     found.undestroyable_subobject =
         found.restricted_destructor && undestroyable_subobject(defined);
     defined.record_properties(context, found);
+    if (auto at = Declaration(defined).symbol_attributes().signs_vtable)
+        (void)vtable_signed(context, *at, defined);
 }
 
 } // namespace cplusplus::sema2

@@ -989,13 +989,14 @@ ExpressionRules::made_dependent(Location at, DependentForm form, uint8_t op,
 Expression ExpressionRules::variable_name(Expression name, Variable variable)
 {
     auto array = variable.type().as_array();
-    if (!array || array->has_bound())
+    if (!array || (array->has_bound() && !variable.is_completed_array()))
         return name;
     auto initializer = variable.initializer();
     Optional<Class> member_of;
     if (auto owner = variable.scope().owner())
         member_of = owner->as_class();
-    if ((!initializer || initializer->kind() != ExpressionKind::Dependent) &&
+    if ((array->has_bound() || !initializer ||
+         initializer->kind() != ExpressionKind::Dependent) &&
         !(member_of && member_of->is_pattern()))
         return name;
     return context.rebuilt(name, {}, context.dependent_type(), variable);

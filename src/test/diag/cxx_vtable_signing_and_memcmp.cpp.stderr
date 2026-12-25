@@ -34,6 +34,12 @@ cxx_vtable_signing_and_memcmp.cpp:19:53: error: 'clang::ptrauth_vtable_pointer' 
 cxx_vtable_signing_and_memcmp.cpp:20:93: error: cannot set vtable pointer authentication on monomorphic type 'C1' [ext:clang_ptrauth_vtable_pointer]
    20 | template <class T> struct V(process_independent, address_discrimination, type_discrimination) C1 { };
       |                                                                                             ^
+cxx_vtable_signing_and_memcmp.cpp:20:93: error: cannot set vtable pointer authentication on monomorphic type 'C1' [ext:clang_ptrauth_vtable_pointer]
+   20 | template <class T> struct V(process_independent, address_discrimination, type_discrimination) C1 { };
+      |                                                                                             ^
+   21 | C1<int> c1;
+      |         - in instantiation of template class 'C1<int>' requested here
+cxx_vtable_signing_and_memcmp.cpp:21:9: note: in instantiation of template class 'C1<int>' requested here
 cxx_vtable_signing_and_memcmp.cpp:28:15: error: static assertion expression is not an integral constant expression [dcl.pre]
    28 | static_assert(__builtin_memcmp(b, b, 8) == 0);
       |               ^ only arrays of narrow character types can be read as bytes in a constant expression
@@ -62,4 +68,4 @@ cxx_vtable_signing_and_memcmp.cpp:37:15: error: static assertion expression is n
    37 | static_assert(__builtin_bcmp(ca, b, 1) == 0);
       |               ^ only arrays of narrow character types can be read as bytes in a constant expression
 cxx_vtable_signing_and_memcmp.cpp:37:15: note: only arrays of narrow character types can be read as bytes in a constant expression
-19 errors generated.
+20 errors generated.

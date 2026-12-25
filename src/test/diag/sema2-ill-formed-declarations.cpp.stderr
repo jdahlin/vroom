@@ -2,21 +2,6 @@ vcc: note: -fsema2: analysed what parsed, after syntax errors
 sema2-ill-formed-declarations.cpp:128:8: error: an enum-base in the opaque-enum-declaration of an unscoped enumeration ([dcl.enum])
   128 | enum E2;
       |        ^
-sema2-ill-formed-declarations.cpp:237:7: error: a type-name that lookup finds declared, not an undeclared name ([basic.lookup.unqual])
-  237 | const f(int);
-      |       ^
-sema2-ill-formed-declarations.cpp:241:7: error: a type-name that lookup finds declared, not an undeclared name ([basic.lookup.unqual])
-  241 | const x;
-      |       ^
-sema2-ill-formed-declarations.cpp:242:8: error: a type-name that lookup finds declared, not an undeclared name ([basic.lookup.unqual])
-  242 | inline y;
-      |        ^
-sema2-ill-formed-declarations.cpp:246:18: error: a type-name that lookup finds declared, not an undeclared name ([basic.lookup.unqual])
-  246 | struct S { const f(); explicit g(); };
-      |                  ^
-sema2-ill-formed-declarations.cpp:246:32: error: a type-name that lookup finds declared, not an undeclared name ([basic.lookup.unqual])
-  246 | struct S { const f(); explicit g(); };
-      |                                ^
 sema2-ill-formed-declarations.cpp:266:18: error: expected a type-name or decltype-specifier after '~' ([expr.prim.id.unqual])
   266 | void f(A a) { a.~auto(); }
       |                  ^
@@ -227,6 +212,21 @@ sema2-ill-formed-declarations.cpp:228:48: error: function template partial speci
 sema2-ill-formed-declarations.cpp:233:27: error: function template partial specialization is not allowed [temp.class.spec]
   233 | template<class T> void N::f<T*>() {}
       |                           ^
+sema2-ill-formed-declarations.cpp:237:1: error: a type specifier is required for all declarations [dcl.type]
+  237 | const f(int);
+      | ^
+sema2-ill-formed-declarations.cpp:241:1: error: a type specifier is required for all declarations [dcl.type]
+  241 | const x;
+      | ^
+sema2-ill-formed-declarations.cpp:242:1: error: a type specifier is required for all declarations [dcl.type]
+  242 | inline y;
+      | ^
+sema2-ill-formed-declarations.cpp:246:18: error: a type specifier is required for all declarations [dcl.type]
+  246 | struct S { const f(); explicit g(); };
+      |                  ^
+sema2-ill-formed-declarations.cpp:246:23: error: 'explicit' can only appear on non-static member functions [dcl.fct.spec]
+  246 | struct S { const f(); explicit g(); };
+      |                       ^
 sema2-ill-formed-declarations.cpp:251:8: error: nested name specifier 'n48::E' for declaration does not refer into a class, class template or class template partial specialization [dcl.meaning]
   251 | int E::a;
       |        ^

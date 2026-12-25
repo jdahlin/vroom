@@ -78,7 +78,7 @@ static void deducible(const Context &context, Type type, uint16_t depth,
         deducible(context, function->return_type(), depth, used);
         if (function->qualifiers().dependent_noexcept) {
             Expression of = context.expression(function->dependent_exception());
-            if (of.kind() == ExpressionKind::TemplateParameterValue)
+            if (of.is_parameter_alone())
                 deducible(of.template_parameter(), depth, used);
         }
         /* [temp.deduct.type]/5.7: a function parameter pack that is not the
@@ -102,7 +102,7 @@ static void deducible(const Context &context, Type type, uint16_t depth,
         Expression bound = context.expression(array->dependent_bound());
         /* [temp.deduct.type]/14: "The type of N in the type T[N] is
            std::size_t", which the parameter's type is deduced from */
-        if (bound.kind() == ExpressionKind::TemplateParameterValue) {
+        if (bound.is_parameter_alone()) {
             deducible(bound.template_parameter(), depth, used);
             deducible(context, bound.type(), depth, used);
         }
@@ -112,7 +112,7 @@ static void deducible(const Context &context, Type type, uint16_t depth,
        vector_size T alone ([impl.clang]) */
     if (type.is_dependent_bit_int()) {
         Expression width = context.expression(type.bit_int_width_expression());
-        if (width.kind() == ExpressionKind::TemplateParameterValue)
+        if (width.is_parameter_alone())
             deducible(width.template_parameter(), depth, used);
         return;
     }
@@ -121,7 +121,7 @@ static void deducible(const Context &context, Type type, uint16_t depth,
         if (!vector->has_dependent_size() || !vector->is_extended())
             return;
         Expression lanes = context.expression(vector->dependent_size());
-        if (lanes.kind() == ExpressionKind::TemplateParameterValue &&
+        if (lanes.is_parameter_alone() &&
             lanes.template_parameter().depth == depth &&
             lanes.template_parameter().index < used.size())
             used[lanes.template_parameter().index] = true;
@@ -167,7 +167,7 @@ static void deducible(const Context &context, const TemplateArgument &argument,
     case TemplateArgumentKind::Expression: {
         /* ([temp.deduct.type]/13: the parameter's own type too) */
         Expression e = context.expression(*argument.dependent);
-        if (e.kind() != ExpressionKind::TemplateParameterValue)
+        if (!e.is_parameter_alone())
             return;
         deducible(e.template_parameter(), depth, used);
         deducible(context, e.type(), depth, used);

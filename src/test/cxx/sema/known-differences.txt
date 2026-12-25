@@ -130,3 +130,9 @@ CXX/temp/temp.spec/temp.expl.spec/p7.cpp:282 as CXX/temp/temp.constr/temp.constr
 CXX/temp/temp.spec/temp.expl.spec/p7.cpp:284 as CXX/temp/temp.constr/temp.constr.decl/p4.cpp:103
 CXX/temp/temp.spec/temp.expl.spec/p7.cpp:286 as CXX/temp/temp.constr/temp.constr.decl/p4.cpp:103
 SemaTemplate/temp_arg_template_p0522.cpp:254 a template template-parameter's own parameter, an lvalue of the class type referred to, is given to itself; the test expects no error, clang 23 has it const
+CXX/drs/cwg3xx.cpp:197 [class.dtor], [basic.lookup.classref]/3: `~R<char>` names the class of x, an alias template's; the test's comment calls it valid, clang 23 looks no alias template up
+CXX/drs/cwg3xx.cpp:1236 [class.access.base]: deriving from A gives access to A::B in the base-clause; the test's comment calls it valid, clang 23 checks it as if there were no base
+CXX/drs/cwg3xx.cpp:1248 as CXX/drs/cwg3xx.cpp:1236
+CXX/drs/cwg5xx.cpp:1078 [class.access]: a private typedef of another nested class; the test's comment says that clang takes it by mistake
+CXX/drs/cwg4xx.cpp:400 [dcl.fct.default]/9: a default argument of a redeclaration after the using-declaration is known through it; the test's comment says that clang does not implement CWG418
+CXX/drs/cwg4xx.cpp:1442 [basic.lookup.unqual]/10: T, in the declarator and no template-argument of the declarator-id, is looked up in A first; the test's comment says that the declaration is valid

@@ -20,6 +20,7 @@
 #include "../expression/expressions.h"
 #include "../../context/expression-nodes.h"
 #include "../template/templates.h"
+#include "../../context/specializations.h"
 #include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
 #include "../class/access.h"
@@ -584,6 +585,15 @@ Checked DeclarationRules::specifiers_combine(SyntaxRef written,
 Analysed<Type> DeclarationRules::specified_type(SpecifiersSoFar &seq)
 {
     Optional<DeclSpecifiers &> specifiers = seq.specifiers;
+    if (specifiers && specifiers->placeholder.is(StandardKeyword::Auto) &&
+        !seq.restrict_ && (seq.named || seq.keywords.type())) {
+        context.extension_warning(
+            context.location(specifiers->placeholder), "auto-storage-class",
+            "'auto' storage class specifier is not permitted in C++11, and "
+            "will not be supported in future releases");
+        specifiers->auto_storage = specifiers->placeholder;
+        specifiers->placeholder = {};
+    }
     bool placeholder = specifiers && specifiers->placeholder;
     /* [dcl.ref]/1: "Cv-qualified references are ill-formed except when
        the cv-qualifiers are introduced through the use of a typedef-name
@@ -645,9 +655,15 @@ Analysed<Type> DeclarationRules::specified_type(SpecifiersSoFar &seq)
         specifiers->only_qualifiers = true;
         return Type::fundamental(FundamentalType::Void);
     }
+    if (!type && seq.keywords.none())
+        type_missing = true;
+    if (!type && seq.keywords.none())
+        return context.ill_formed(seq.written, "dcl.type",
+                                  "a type specifier is required for all "
+                                  "declarations");
     if (!type)
-        return context.not_yet(seq.written, "dcl.spec.auto",
-                               "a declaration without a type-specifier");
+        return context.not_yet(seq.written, "dcl.type",
+                               "this combination of type-specifiers");
     Type fundamental = Type::fundamental(*type);
     if (!seq.keywords.is_complex())
         return fundamental.qualified(seq.cv);
@@ -1160,6 +1176,14 @@ Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier,
             AccessRules(context).injected_unambiguous(identifier, *looked_up);
         !one)
         return one.failure();
+    /* [class.pre]/2: the injected-class-name is the class's once its `{` is
+       seen: before it, in the base-clause, the name is the template's */
+    if (auto c = found->as_class(); c && !looked_up->is_injected() &&
+                                    context.instantiation_depth == 0 &&
+                                    found->scope().is_template_parameters() &&
+                                    !c->members().encloses(context.scope()))
+        if (auto of = Specializations(context).template_of(*c))
+            return template_as_type(identifier, *of);
     if (found->as_class())
         if (Checked usable =
                 available(context, context.location(identifier), *found);

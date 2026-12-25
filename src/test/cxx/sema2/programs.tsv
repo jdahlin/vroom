@@ -1869,6 +1869,7 @@ namespace.udecl.own-after-member-templates	compiles
 namespace.udir-block-directive-in-template	compiles
 namespace.udir-call-several-namespaces	compiles
 namespace.udir-function-beside-templates-of-two-namespaces	compiles
+namespace.udir-in-a-member-function	compiles
 namespace.udir-namespace-only-lookup	compiles
 namespace.udir-nominated-overloads-beside-own-templates	compiles
 namespace.udir-template-id-call-overloads-unnamed-namespace	compiles
@@ -3319,6 +3320,7 @@ temp.expl.spec-member-operator-template	compiles
 temp.expl.spec-member-operator	compiles
 temp.expl.spec-member-trailing-return	compiles
 temp.expl.spec-member-variable-partial	compiles
+temp.expl.spec-members-of-a-member-template	compiles
 temp.expl.spec-members-of-each-kind	compiles
 temp.expl.spec-members-out-of-class	compiles
 temp.expl.spec-namespace-qualified-function	compiles
@@ -3407,6 +3409,7 @@ temp.inst.member-classes-and-enumerations	compiles
 temp.inst.nested-member-class-argument	compiles
 temp.inst.nested-same-template	compiles
 temp.inst.unused-ill-formed-default-argument	compiles
+temp.local-own-parameter-before-members	compiles
 temp.local.renamed-class-parameters	compiles
 temp.mem-definition-renames-parameter-after-use	compiles
 temp.mem-definition-renames-parameter-before-use	compiles

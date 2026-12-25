@@ -1515,6 +1515,8 @@ TemplateRules::argument_found(Template of, uint32_t i, const Deduced &deduced,
     /* [temp.arg.explicit]/3 */
     if (of.parameter(i).pack)
         return Optional<TemplateArgument>(Specializations(context).pack({}));
+    if (of.parameter(i).default_refused)
+        return Optional<TemplateArgument>();
     /* [temp.deduct]/8: invalid with the arguments before it, a failure of
        the deduction */
     Diagnostics::Trap trap(context);
@@ -1534,6 +1536,8 @@ TemplateRules::default_argument(Template of, uint32_t i,
     TemplateParameter parameter = of.parameter(i);
     if (!parameter.default_argument)
         return Optional<TemplateArgument>();
+    if (parameter.default_refused)
+        return context.refused_quietly();
     /* [temp.deduct]/8: what the aliases written in it require of their
        arguments comes before what they stand for, which an invalid one of
        may not be formed */
@@ -2292,6 +2296,13 @@ Checked TemplateRules::instantiate_bases(Substitution &substitution,
     return done;
 }
 
+void TemplateRules::note_class_requested(Class made)
+{
+    context.note(*needed_at,
+                 "in instantiation of template class '{}' requested here",
+                 Type::of_class(made));
+}
+
 /* [temp.inst]/3: "The implicit instantiation of a class template
    specialization causes the implicit instantiation of the declarations, but
    not of the definitions, ... of the class member functions, member classes,
@@ -2322,20 +2333,14 @@ Checked TemplateRules::instantiate_members(Substitution &substitution,
         Checked checked = instantiate_member(substitution, made, member);
         /* (a member enumeration's, whose redeclaration differs) */
         if (checked && context.errors() != errors && needed_at)
-            context.note(*needed_at,
-                         "in instantiation of template class '{}' requested "
-                         "here",
-                         Type::of_class(made));
+            note_class_requested(made);
         if (!checked) {
             /* ([impl.clang]: a member function whose type is invalid is
                no member, and its class is complete without it) */
             if (member.as_function() && !context.is_trapping() &&
                 checked.failure().why == Failure::Diagnosed) {
                 if (needed_at)
-                    context.note(*needed_at,
-                                 "in instantiation of template class "
-                                 "'{}' requested here",
-                                 Type::of_class(made));
+                    note_class_requested(made);
                 continue;
             }
             failed.add(checked);
@@ -2397,7 +2402,11 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
     OwnedArray<InstantiatedBase> bases;
     /* (each base-specifier's errors are its own) */
     Failures failed_bases;
+    uint32_t errors = context.errors();
     failed_bases.add(instantiate_bases(substitution, pattern, made, bases));
+    /* (an access that is not allowed, and no failure) */
+    if (!failed_bases && context.errors() != errors && needed_at)
+        note_class_requested(made);
     if (Checked aligned = instantiate_alignment(substitution, pattern, made,
                                                 Type::of_class(made));
         !aligned)
@@ -2444,7 +2453,10 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
         !laid_out)
         return laid_out.failure();
     keep_default_initializers(made);
+    uint32_t before = context.errors();
     ClassCompletion(context).complete(made);
+    if (context.errors() != before && needed_at)
+        note_class_requested(made);
     AllocationRules(context).completed_class_deallocation(made);
     DeclarationRules::completed_overriders(context, made);
     if (Checked aligned =
@@ -2591,9 +2603,11 @@ Checked TemplateRules::instantiate_alignment(Substitution &substitution,
                                              Declaration made, Type type)
 {
     SymbolAttributes of_pattern = pattern.symbol_attributes();
-    if (!of_pattern.asks_alignment() && !of_pattern.trivial_abi)
+    if (!of_pattern.asks_alignment() && !of_pattern.trivial_abi &&
+        !of_pattern.signs_vtable)
         return done;
     SymbolAttributes asked;
+    asked.signs_vtable = of_pattern.signs_vtable;
     asked.trivial_abi = of_pattern.trivial_abi;
     asked.alignas_ = of_pattern.alignas_;
     asked.alignment = of_pattern.alignment;

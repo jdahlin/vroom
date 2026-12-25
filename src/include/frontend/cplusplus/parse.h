@@ -584,6 +584,7 @@ class DeclaredNames
         missed_lookup = base.missed_lookup;
         ignoring_non_types = base.ignoring_non_types;
         ignoring_non_scopes = base.ignoring_non_scopes;
+        namespaces_only = base.namespaces_only;
     }
 
     /* [basic.scope.namespace]/1: a namespace-definition's region; a
@@ -871,6 +872,8 @@ class DeclaredNames
         /* its ByName, counted from 1 (0: none yet; few regions are large) */
         mutable uint32_t by_name = 0;
         ScopeIndex enclosing;
+        /* the template-heads in effect where it was first entered */
+        uint32_t heads = 0;
         OwnedArray<Declaration> declarations;
         struct Searched {
             ScopeIndex region;
@@ -935,6 +938,10 @@ class DeclaredNames
     Optional<const Declaration &> find(ScopeIndex in, uint32_t name,
                                        unsigned depth = 0,
                                        Optional<bool &> concrete = {}) const;
+    Optional<const Declaration &> own_parameter(ScopeIndex in,
+                                                uint32_t name) const;
+    Optional<const Declaration &> nominated_within(ScopeIndex in,
+                                                   uint32_t name) const;
     Optional<const Declaration &>
     find_uncached(ScopeIndex in, uint32_t name, unsigned depth,
                   Optional<bool &> concrete) const;
@@ -953,6 +960,13 @@ class DeclaredNames
     bool ignoring_non_types = false;
     /* lookup_unqualified_nested: also keeps namespace-names */
     bool ignoring_non_scopes = false;
+
+  public:
+    /* [basic.lookup.udir]/1: "In a using-directive or
+       namespace-alias-definition, during the lookup for a namespace-name or
+       for a name in a nested-name-specifier only namespace names are
+       considered" */
+    bool namespaces_only = false;
 };
 
 /* ---- the parser ---------------------------------------------------------- */
@@ -1730,6 +1744,7 @@ class Parser
     /* ---- [dcl.spec], [dcl.type], [dcl.type.simple], [dcl.type.elab] */
     /* unknown_names: a name the parser cannot classify counts as one */
     bool at_decl_specifier(bool unknown_names);
+    bool ends_declarator_id(unsigned ahead);
     NodeIndex decl_specifier_seq(DeclSpecifierFacts &facts,
                                  bool type_specifiers_only);
     /* the name at tokens[ahead ...]: ::_opt (identifier ::)* identifier,
@@ -1820,6 +1835,7 @@ class Parser
        step's (in_template: also in a template that is no class template's
        member, where only the parser's diagnostic reports it; type_name: a
        type-name of a decl-specifier, in any template or class) */
+    bool is_reserved(TokenIndex identifier) const;
     bool undeclared_for_certain(uint32_t name, bool in_template = false,
                                 bool type_name = false);
     /* whether a declaration kept as tokens may declare the name: one of

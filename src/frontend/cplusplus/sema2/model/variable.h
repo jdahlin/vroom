@@ -94,6 +94,8 @@ class Variable : public Declaration
     /* [temp.static]/1: a static data member of a class template, defined
        outside it, and initialized there (what an instantiation of the class
        does not have: [temp.inst]/3) */
+    /* declared as an array of unknown bound, completed since */
+    bool is_completed_array() const;
     bool is_defined_outside() const;
     bool is_initialized_outside() const;
     /* [temp.inst]/3: the definition of a static data member of a class

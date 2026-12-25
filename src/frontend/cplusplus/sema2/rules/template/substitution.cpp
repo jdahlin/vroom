@@ -544,6 +544,19 @@ Analysed<Optional<Expression>> Substitution::named(Expression pattern)
     return Optional<Expression>();
 }
 
+/* whether `c` is a specialization whose first arguments are `given` */
+static bool specialized_with(Class c, CheckedSpan<const TemplateArgument> given)
+{
+    auto of = c.specialization();
+    if (!of || given.size() > of->argument_count())
+        return false;
+    uint32_t i = 0;
+    for (const TemplateArgument &one : given)
+        if (!(of->argument(i++) == one))
+            return false;
+    return true;
+}
+
 /* [class.dtor], [expr.prim.id.dtor]: a dependent destructor call, analysed
    again of the substituted object */
 Analysed<Expression> Substitution::destroyed(Expression pattern)
@@ -558,6 +571,14 @@ Analysed<Expression> Substitution::destroyed(Expression pattern)
         unfound && unfound->qualifier.is_placeholder()) {
         auto c = made->type().as_class();
         bool named_it = c && Declaration(*c).name() == unfound->name;
+        if (named_it && unfound->arguments) {
+            ScratchFrame<TemplateArgument> given(context.scratch);
+            auto valid =
+                substituted_written_arguments(*unfound->arguments, given);
+            if (!valid)
+                return valid.failure();
+            named_it = *valid && specialized_with(*c, given.span());
+        }
         if (c && !named_it)
             for (Declaration d : context.lookup_in(c->members(), unfound->name))
                 if (auto alias = d.as_type_alias())

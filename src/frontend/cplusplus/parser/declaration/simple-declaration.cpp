@@ -50,16 +50,8 @@ bool uses_later_grammar(Parser &p, TokenIndex first, TokenIndex end,
            unknown_name */
         if (!statement && is_operator(t, PreprocessingOpOrPunc::Less))
             return true;
-        if (t.kind == TokenKind::Identifier) {
-            /* the reserved identifiers ([lex.name]/3) the implementations
-               use for their extensions: __attribute__, __builtin_va_list */
-            OwnedBuffer spelling;
-            p.tokens.spelling(i, spelling.get());
-            const char *s = spelling.data();
-            if (spelling.size() >= 2 && s[0] == '_' &&
-                (s[1] == '_' || (s[1] >= 'A' && s[1] <= 'Z')))
-                return true;
-        }
+        if (t.kind == TokenKind::Identifier && p.is_reserved(i))
+            return true;
     }
     return false;
 }

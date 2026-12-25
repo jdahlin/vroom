@@ -55,6 +55,9 @@ struct VirtualSpecifiers {
    keyword) */
 Optional<ClassKey> class_key(SyntaxElement keyword);
 Checked no_template_parameter(Context &context, SyntaxElement id);
+/* ... which the declaration of `name` in the current scope would redeclare:
+   reported, and declared all the same */
+void redeclared_parameter(Context &context, Location at, Name name);
 Failed tag_mismatch(Context &context, syntax::ElaboratedClassSpecifier written,
                     Class named);
 
@@ -1583,6 +1586,7 @@ class DeclarationRules
                                DeclarationKind kind);
     void storage_of_specialization(const DeclSpecifiers &specifiers);
     Scope head_scope(Scope target);
+    uint32_t heads_written(Scope members) const;
     void
     qualified_class_template(syntax::ClassSpecifier written, ClassHeadName name,
                              syntax::DeclSpecifierSeq specifiers,
@@ -1695,6 +1699,10 @@ class DeclarationRules
     /* [temp.expl.spec]/17: the "template <>" of the explicit specialization
        being analysed (none: an explicit instantiation) */
     uint32_t specialization_heads = 0;
+    /* the last decl-specifiers without a type, which was reported
+       ([impl.clang]: a function's definition and a parameter are analysed
+       as of int) */
+    bool type_missing = false;
     /* [temp.res]/5: the specifiers analysed are in no context where a
        dependent qualified name is taken for a type */
     bool needs_typename = false;
@@ -1703,6 +1711,10 @@ class DeclarationRules
     /* ... and a member template of a class template's specialization is
        being declared by it */
     bool specializing_member_template = false;
+    /* [basic.lookup.unqual]/10: of a friend's template-id: the class granting
+       friendship, whose names its template-arguments are, not those of the
+       region the friend is in */
+    Optional<Scope> friend_arguments_scope;
     /* [temp.friend]/5: the first of the template-heads before the one of the
        member template being analysed (none: it is the only one) */
     SyntaxElement first_member_head;

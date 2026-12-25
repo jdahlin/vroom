@@ -138,6 +138,9 @@ DeclarationRules::exception_declaration(syntax::ExceptionDeclaration written)
         }
         made = {.type = meaning->type, .id = meaning->id};
     }
+    if (made.id)
+        redeclared_parameter(context, context.location(made.id),
+                             context.name(made.id));
     if (Checked checked = expanded(context, made.type,
                                    context.location(written), "exception type");
         !checked)

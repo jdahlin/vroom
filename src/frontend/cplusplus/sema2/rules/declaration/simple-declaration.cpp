@@ -103,8 +103,9 @@ Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
                                   "'explicit' can only be specified inside "
                                   "the class definition");
     if (specifiers.typeless)
-        return context.not_yet(written, "dcl.type",
-                               "a declaration without a type-specifier");
+        return context.ill_formed(written, "dcl.type",
+                                  "a type specifier is required for all "
+                                  "declarations");
     if (specifiers.virtual_)
         return context.ill_formed(specifiers.virtual_, "dcl.fct.spec",
                                   "'virtual' can only appear on non-static "
@@ -282,7 +283,9 @@ Checked DeclarationRules::alias_declaration(syntax::AliasDeclaration written)
     auto type = alias_type(written, alias);
     if (!type)
         return type.failure();
-    return declare_typedef_name(context, written.identifier(), *type, alias);
+    SyntaxElement id = written.identifier();
+    redeclared_parameter(context, context.location(id), context.name(id));
+    return declare_typedef_name(context, id, *type, alias);
 }
 
 /* [dcl.typedef]/2: the type an alias-declaration's defining-type-id
@@ -1239,6 +1242,9 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
                                   const DeclSpecifiers &specifiers)
 {
     SyntaxElement id = meaning.id;
+    if (specifiers.auto_storage)
+        return context.ill_formed(specifiers.auto_storage, "dcl.stc",
+                                  "illegal storage class on function");
     bool static_ = specifiers.storage.kind == StorageClass::Static;
     if (Checked checked = not_thread_local(specifiers); !checked)
         return checked.failure();
@@ -2151,8 +2157,12 @@ DeclarationRules::first_declared(const ObjectDeclaration &object, Type type)
          .inline_ = object.inline_,
          .constinit_ = static_cast<bool>(specifiers.constinit_),
          .thread_ = specifiers.thread_storage()});
-    if (shared)
+    if (shared) {
+        /* (reported: the variable is declared all the same) */
+        if (object.defines)
+            (void)LinkageRules(context).c_redefinition(object.id, made);
         LinkageRules(context).c_declared(made);
+    }
     return made;
 }
 

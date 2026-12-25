@@ -134,6 +134,25 @@ NodeIndex Parser::namespace_definition()
     return finish_node(kind, mark, first);
 }
 
+/* the lookups of a using-directive or a namespace-alias-definition */
+class NamespacesOnly
+{
+  public:
+    explicit NamespacesOnly(DeclaredNames &names) : names(names)
+    {
+        names.namespaces_only = true;
+    }
+    ~NamespacesOnly()
+    {
+        names.namespaces_only = false;
+    }
+    NamespacesOnly(const NamespacesOnly &) = delete;
+    NamespacesOnly &operator=(const NamespacesOnly &) = delete;
+
+  private:
+    DeclaredNames &names;
+};
+
 /*
  * [namespace.alias]:
  *
@@ -159,6 +178,7 @@ NodeIndex Parser::namespace_alias_definition()
     TokenIndex specifier_first = position;
     ScopeIndex scope = 0;
     bool known = false;
+    NamespacesOnly lookup(names);
     NodeIndex qualifier = nested_name_specifier(&scope, &known);
     if (failed())
         return 0;
@@ -171,6 +191,8 @@ NodeIndex Parser::namespace_alias_definition()
                                       nominated);
     else
         kind = names.lookup_unqualified(tokens.identifier(position), nominated);
+    if (kind != NameKind::NamespaceName && tokens.files.behavior.sema2)
+        return expected("a namespace-name", "namespace.alias");
     if (kind != NameKind::NamespaceName)
         /* [namespace.alias]/1: a namespace-name is required; a name the
            parser does not know may be a later step's */
@@ -207,6 +229,7 @@ NodeIndex Parser::using_directive()
     add_token(); /* namespace */
     ScopeIndex scope = 0;
     bool known = false;
+    NamespacesOnly lookup(names);
     NodeIndex qualifier = nested_name_specifier(&scope, &known);
     if (failed())
         return 0;
@@ -224,6 +247,8 @@ NodeIndex Parser::using_directive()
     else
         kind = names.lookup_unqualified_nested(tokens.identifier(position),
                                                nominated);
+    if (kind != NameKind::NamespaceName && tokens.files.behavior.sema2)
+        return expected("a namespace-name", "namespace.udir");
     if (kind != NameKind::NamespaceName)
         return beyond_this_step();
     add_token();

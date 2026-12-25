@@ -516,6 +516,18 @@ bool Parser::at_decl_specifier(bool unknown_names)
     return c == NameClass::Type || (unknown_names && c == NameClass::Unknown);
 }
 
+/* whether the token at `ahead` can follow a declarator-id */
+bool Parser::ends_declarator_id(unsigned ahead)
+{
+    return at(PreprocessingOpOrPunc::Equal, ahead) ||
+           at(PreprocessingOpOrPunc::Semicolon, ahead) ||
+           at(PreprocessingOpOrPunc::Comma, ahead) ||
+           at(PreprocessingOpOrPunc::LeftParenthesis, ahead) ||
+           at(PreprocessingOpOrPunc::RightParenthesis, ahead) ||
+           at(PreprocessingOpOrPunc::LeftBracket, ahead) ||
+           at(PreprocessingOpOrPunc::Colon, ahead);
+}
+
 /*
  * decl-specifier-seq, or with type_specifiers_only a
  * defining-type-specifier-seq ([dcl.type]/1):
@@ -911,6 +923,31 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                     /* [dcl.type.simple]/2: a type-name is a name lookup
                        finds declared as a type; one declared nowhere is
                        clang's "unknown type name" */
+                    /* [impl.clang]: `const n;` declares n, without a type
+                       (the analysis says so) */
+                    if (tokens.files.behavior.sema2 && facts.count != 0 &&
+                        length == 1 && at_identifier() &&
+                        !facts.type_specifier_seq && !type_specifiers_only &&
+                        ends_declarator_id(1) &&
+                        undeclared_for_certain(tokens.identifier(position),
+                                               false, true))
+                        break;
+                    /* (`T x`, `T *x`: the analysis reports T, and goes on
+                       with what follows) */
+                    if (tokens.files.behavior.sema2 && length == 1 &&
+                        at_identifier() && !facts.type_specifier_seq &&
+                        !type_specifiers_only &&
+                        (at_identifier(1) ||
+                         at(PreprocessingOpOrPunc::Star, 1) ||
+                         at(PreprocessingOpOrPunc::Ampersand, 1)) &&
+                        !is_reserved(position) &&
+                        undeclared_for_certain(tokens.identifier(position),
+                                               false, true)) {
+                        add_token();
+                        facts.has_defining_type_specifier = true;
+                        facts.count++;
+                        continue;
+                    }
                     if ((length == 1 || at(PreprocessingOpOrPunc::Less, 1)) &&
                         at_identifier() &&
                         undeclared_for_certain(tokens.identifier(position),
@@ -967,8 +1004,14 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                     "the placeholder auto, not C++03's storage-class-"
                     "specifier auto, outside a block or parameter",
                     "dcl.spec.auto", specifier);
-            if (has_auto)
+            if (has_auto && !tokens.files.behavior.sema2)
                 return beyond_this_step();
+            if (has_auto) {
+                has_auto = false;
+                count = TypeSpecifierCount();
+                count.add(k, extension_keyword_of(tokens[specifier]));
+                continue;
+            }
             return violates("at most one defining-type-specifier, except "
                             "the combinations [dcl.type]/2 lists",
                             "dcl.type", specifier);

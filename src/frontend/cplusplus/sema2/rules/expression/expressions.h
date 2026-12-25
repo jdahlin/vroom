@@ -751,6 +751,7 @@ class ExpressionRules
                                                     Expression glvalue);
     /* [expr.prim.id.dtor] (destructor-call.cpp): none when `access` names
        no destructor */
+    Analysed<Optional<Type>> destroyed_later(syntax::DestructorName name);
     Analysed<Optional<Expression>>
     destructor_call(PostfixOperationCall written,
                     PostfixOperationMemberAccess access);

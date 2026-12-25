@@ -329,6 +329,17 @@ bool Parser::undeclared_for_certain(uint32_t name, bool in_template,
            NameKind::NotDeclared;
 }
 
+/* the reserved identifiers ([lex.name]/3) the implementations use for their
+   extensions: __attribute__, __builtin_va_list */
+bool Parser::is_reserved(TokenIndex identifier) const
+{
+    OwnedBuffer spelling;
+    tokens.spelling(identifier, spelling.get());
+    const char *s = spelling.data();
+    return spelling.size() >= 2 && s[0] == '_' &&
+           (s[1] == '_' || (s[1] >= 'A' && s[1] <= 'Z'));
+}
+
 bool Parser::unparsed_may_declare(uint32_t name) const
 {
     /* (a few, as an erroneous translation unit has: each is looked

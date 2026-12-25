@@ -2637,6 +2637,11 @@ Optional<Class> Scope::hidden_class(Name name) const
     return none_value;
 }
 
+bool Variable::is_completed_array() const
+{
+    return record().completed_array;
+}
+
 bool Variable::is_defined_outside() const
 {
     return record().defined_outside;

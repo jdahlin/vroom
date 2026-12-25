@@ -257,6 +257,9 @@ struct SymbolAttributes {
     /* [ext:gnu_attributes] trivial_abi: a class's, passed by its bytes
        whatever its copies and destructor do */
     bool trivial_abi = false;
+    /* [ext:clang_ptrauth_vtable_pointer]: where a class asks for its virtual
+       table pointers to be signed */
+    Optional<Location> signs_vtable;
     /* [impl.clang] coro_return_type: a class's, that a function returning it
        is a coroutine or has coro_wrapper */
     bool coroutine_return_type = false;
@@ -362,6 +365,8 @@ struct SymbolAttributes {
             alignment_limit = other.alignment_limit;
         no_unique_address = no_unique_address || other.no_unique_address;
         trivial_abi = trivial_abi || other.trivial_abi;
+        if (other.signs_vtable)
+            signs_vtable = other.signs_vtable;
         coroutine_return_type =
             coroutine_return_type || other.coroutine_return_type;
         coroutine_wrapper = coroutine_wrapper || other.coroutine_wrapper;

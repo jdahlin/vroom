@@ -157,13 +157,13 @@ type, `clang::musttail`, `clang::code_align`, register variables.
 
 ## Where it stands (2026-12-25)
 
-- **Results**, x86-64 Linux: `vtest sema2` 977 of 1,017 agree, 31 not yet, 9 not
-  parsed, 0 wrong, 0 crash, 244 refusals; all 3,878 programs compile, and
+- **Results**, x86-64 Linux: `vtest sema2` 981 of 1,017 agree, 29 not yet, 7 not
+  parsed, 0 wrong, 0 crash, 242 refusals; all 3,881 programs compile, and
   `sema2-run` passes at `-O 0`, which also compares symbols with clang's, and
   `-O 2`; `sema2-claims`: 0 differ.
 - **The refusals** by subclause: [expr.const] 75, [ext:gnu_vector_size] 55,
   [dcl.attr.grammar] 16, [ext:gnu_attributes] 12, [ext:clang_vla] 8,
-  [namespace.udecl] 8, [over.over] 8.
+  [namespace.udecl] 9, [over.over] 8.
 - **Whole features missing**: compiled module interfaces, so every import, and code for
   module units; code for coroutines (they are analysed);
   function multiversioning; `_BitInt` over 128 bits; blocks; structured exception

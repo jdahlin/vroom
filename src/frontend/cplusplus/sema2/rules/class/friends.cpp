@@ -187,8 +187,8 @@ void DeclarationRules::friend_declaration(
         return;
     }
     if (flags.explicit_) {
-        context.not_yet(written, "class.friend",
-                        "a friend declaration without a type-specifier");
+        context.ill_formed(flags.explicit_, "class.friend",
+                           "'explicit' is invalid in friend declarations");
         return;
     }
     if (flags.virtual_) {
@@ -421,8 +421,12 @@ void DeclarationRules::friend_member(SyntaxElement written, SyntaxElement id,
             return;
         }
     }
-    auto chosen = befriend_named(befriending, *region, of_region, *meaning, id,
-                                 none_value);
+    auto chosen = [&] {
+        Restore<Optional<Scope>> arguments(friend_arguments_scope,
+                                           context.scope());
+        return befriend_named(befriending, *region, of_region, *meaning, id,
+                              none_value);
+    }();
     context.drop_parameters(meaning->parameters);
     if (!chosen)
         return;

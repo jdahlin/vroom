@@ -1313,6 +1313,8 @@ struct Storage {
            initialized there */
         bool defined_outside = false;
         bool initialized_outside = false;
+        /* [temp.dep.expr]/3: declared as an array of unknown bound */
+        bool completed_array = false;
         /* [temp.inst]/3: such a member's definition, instantiated */
         Instantiation instantiation{};
         Explicitly explicitly{};

@@ -179,17 +179,17 @@ void LinkageRules::c_declared(Declaration made)
         context.namespaced_c.append(made.index());
 }
 
-Checked LinkageRules::c_redefinition(SyntaxElement id, Function defined)
+Checked LinkageRules::c_redefinition(SyntaxElement id, Declaration made)
 {
-    Declaration made(defined);
     if (!made.has_c_language_linkage() || made.has_internal_linkage())
         return done;
+    bool function = made.as_function().has_value();
     ScratchFrame<Declaration> found(context.scratch);
     c_candidates(context, made.name(), found);
     for (Declaration d : found) {
-        auto other = d.as_function();
-        if (!other || !d.has_c_language_linkage() || d.has_internal_linkage() ||
-            !other->is_defined())
+        if (d.as_function().has_value() != function ||
+            !d.has_c_language_linkage() || d.has_internal_linkage() ||
+            !d.is_defined())
             continue;
         Failed failed = context.ill_formed(id, "basic.def.odr",
                                            "redefinition of '{}'", made.name());

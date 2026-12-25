@@ -716,6 +716,13 @@ class Expression : public Handle<ExpressionIndex>
     ConstantValue constant() const;
     /* [expr.prim.paren]: how many parentheses it is written in */
     uint32_t parentheses() const;
+    /* [temp.deduct.type]/8: a non-type template parameter's name alone, `i`,
+       which its value is deduced from ([impl.clang]: `(i)` is not) */
+    bool is_parameter_alone() const
+    {
+        return kind() == ExpressionKind::TemplateParameterValue &&
+               parentheses() == 0;
+    }
     /* a TypeTrait's keyword (TypeTraitKeyword's spelling) and the types
        it asks about, one or two */
     TypeTraitKind trait() const;

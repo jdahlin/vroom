@@ -1403,10 +1403,11 @@ void Context::deduce_return_type(Function function, Type deduced)
 
 void Context::complete_variable_type(Variable variable, Type completed)
 {
-    storage
-        .variables[storage.declarations[variable.index()]
-                       .detail.variable_record()]
-        .type = completed.stored();
+    Storage::VariableRecord &record =
+        storage.variables[storage.declarations[variable.index()]
+                              .detail.variable_record()];
+    record.type = completed.stored();
+    record.completed_array = true;
 }
 
 Template

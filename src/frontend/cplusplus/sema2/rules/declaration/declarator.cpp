@@ -448,6 +448,10 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
         written = wrapped.function;
     }
     auto meaning = composed_declarator(written, specified, false);
+    if (meaning && meaning->id.is_identifier() && !context.friend_declarator &&
+        declarator_of != DeclaratorOf::Friend)
+        redeclared_parameter(context, context.location(meaning->id),
+                             context.name(meaning->id));
     if (!meaning || !context.pack_named)
         return meaning;
     const char *what = "declaration type";
@@ -2232,6 +2236,7 @@ void DeclarationRules::name_parameter(WrittenParameter &p,
     names.append(name);
     p.made.where = context.location(p.id);
     p.made.name = name;
+    redeclared_parameter(context, p.made.where, name);
     Variable declared =
         context.declare_variable(p.made.where, name, p.made.type,
                                  {.duration = StorageDuration::Automatic,
@@ -2316,6 +2321,7 @@ Analysed<bool> DeclarationRules::parameter_declaration(
     specifiers.constrains = false;
     bool folded_before = std::exchange(context.alias_folded, false);
     Restore<const char *> place(placeholder_place, "in function prototype");
+    type_missing = false;
     if (generic || syntax::has_trailing_return(written))
         type = decl_specifier_seq(written.decl_specifier_seq(), true,
                                   specifiers, alias);
@@ -2324,6 +2330,8 @@ Analysed<bool> DeclarationRules::parameter_declaration(
                                   none_value, alias);
     if (generic)
         taken.merge(specifiers.effects);
+    if (!type && type_missing)
+        type = Type::fundamental(FundamentalType::Int);
     if (!type)
         return type.failure();
     WrittenParameter p{.written = written,

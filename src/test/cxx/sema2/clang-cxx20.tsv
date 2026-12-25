@@ -99,19 +99,19 @@ CXX/drs/cwg31xx.cpp	agree
 CXX/drs/cwg329.cpp	agree
 CXX/drs/cwg390.cpp	agree
 CXX/drs/cwg392.cpp	agree
-CXX/drs/cwg3xx.cpp	not-parsed
+CXX/drs/cwg3xx.cpp	agree
 CXX/drs/cwg412.cpp	agree
 CXX/drs/cwg438.cpp	agree
 CXX/drs/cwg439.cpp	agree
 CXX/drs/cwg441.cpp	agree
 CXX/drs/cwg462.cpp	agree
 CXX/drs/cwg492.cpp	agree
-CXX/drs/cwg4xx.cpp	not-yet	class.friend
+CXX/drs/cwg4xx.cpp	agree
 CXX/drs/cwg519.cpp	agree
 CXX/drs/cwg563.cpp	agree
 CXX/drs/cwg571.cpp	agree
 CXX/drs/cwg593.cpp	agree
-CXX/drs/cwg5xx.cpp	not-yet	temp.expl.spec
+CXX/drs/cwg5xx.cpp	agree
 CXX/drs/cwg6.cpp	agree
 CXX/drs/cwg605.cpp	agree
 CXX/drs/cwg650.cpp	agree
@@ -505,7 +505,7 @@ SemaCXX/using-if-exists.cpp	not-yet	namespace.udecl
 SemaCXX/vector.cpp	not-yet	ext:gnu_vector_size
 SemaCXX/verbose-trap.cpp	agree
 SemaCXX/void-lambda-return-init.cpp	agree
-SemaCXX/vtable_pointer_authentication_attribute.cpp	not-parsed
+SemaCXX/vtable_pointer_authentication_attribute.cpp	agree
 SemaCXX/warn-array-comparion.cpp	agree
 SemaCXX/warn-array-comparion.cpp#2	agree
 SemaCXX/warn-assignment-condition.cpp	agree

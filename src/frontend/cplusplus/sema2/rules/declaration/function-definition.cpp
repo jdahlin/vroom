@@ -52,9 +52,13 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
     DeclSpecifiers specifiers{.typeless = !written.decl_specifier_seq(),
                               .placeholder_allowed = true};
     Analysed<Type> return_type = Type::fundamental(FundamentalType::Void);
+    type_missing = false;
     if (written.decl_specifier_seq())
         return_type =
             decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
+    bool missing = !return_type && type_missing;
+    if (missing)
+        return_type = Type::fundamental(FundamentalType::Int);
     if (!return_type)
         return return_type.failure();
     /* (the declaration analysed without a misplaced specifier) */
@@ -62,6 +66,8 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
         misplaced_specifiers(specifiers, static_cast<bool>(qualified_id));
     auto defined = function_defined(written, head, qualified_id, specifiers,
                                     *return_type, access);
+    if (missing && defined)
+        return Failed{Failure::Diagnosed};
     if (misplaced && (defined || defined.failure().why == Failure::Diagnosed))
         return *misplaced;
     return defined;
@@ -158,10 +164,9 @@ Analysed<Function> DeclarationRules::function_defined(
                                   "expected the class name after '~' to "
                                   "name a destructor");
     if (!names_typeless(specifiers.typeless, *meaning))
-        return context.not_yet(written, "class.ctor",
-                               "a function definition without "
-                               "decl-specifiers that declares no "
-                               "constructor");
+        return context.ill_formed(written, "dcl.type",
+                                  "a type specifier is required for all "
+                                  "declarations");
     if (Checked checked = not_constinit(specifiers); !checked)
         return checked.failure();
     /* [dcl.typedef]/1: not "in the decl-specifier-seq of a
