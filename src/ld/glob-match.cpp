@@ -69,4 +69,40 @@ VPRIV bool pattern_match(const ld::Pattern *p, const char *name)
     return false;
 }
 
+/* ---------------- names of version scripts and dynamic lists ------------- */
+
+VPRIV void pattern_subject_set(ld::PatternSubject *subject, const char *name)
+{
+    subject->name = name;
+    subject->demangled = false;
+}
+
+VPRIV void pattern_subject_free(ld::PatternSubject *subject)
+{
+    free(subject->cxx_name.p);
+    common::itanium_demangler_free(subject->demangler);
+}
+
+VPRIV bool name_pattern_match(const ld::NamePattern &pattern,
+                              ld::PatternSubject *subject)
+{
+    const char *name = subject->name;
+    if (pattern.cxx) {
+        if (!subject->demangled) {
+            if (!subject->demangler)
+                subject->demangler = common::itanium_demangler_new();
+            subject->demangled = true;
+            subject->cxx_name.n = 0;
+            /* (a name that is not C++'s is matched as it is) */
+            if (!common::itanium_demangle(subject->demangler, name,
+                                          &subject->cxx_name))
+                common::buffer_string_append(&subject->cxx_name, name);
+        }
+        name = subject->cxx_name.p;
+    }
+    if (pattern.exact)
+        return !strcmp(pattern.text, name);
+    return ld::glob_match(pattern.text, name);
+}
+
 } // namespace ld

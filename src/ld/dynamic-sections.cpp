@@ -45,15 +45,17 @@ static uint32_t dynamic_string_add(ld::Context *ctx, const char *str)
 /* VERSION: local patterns first, then each node's globals override (lld scanVersionScript) */
 VPRIV void symbol_versions_assign(ld::Context *ctx)
 {
+    ld::PatternSubject subject{};
     for (uint32_t i = 0; i < ctx->symbols.order.n; i++) {
         ld::GlobalSymbol *s = &ctx->symbols.globals[ctx->symbols.order.v[i]];
         s->version = 1;
         if (!ctx->script.version_nodes.n ||
             s->state == ld::LdSymbolStateUndefined)
             continue;
-        const char *n = ld::global_name(ctx, ctx->symbols.order.v[i]);
-        for (const auto *version_local : ctx->script.version_locals)
-            if (ld::glob_match(version_local, n)) {
+        ld::pattern_subject_set(&subject,
+                                ld::global_name(ctx, ctx->symbols.order.v[i]));
+        for (const auto &version_local : ctx->script.version_locals)
+            if (ld::name_pattern_match(version_local, &subject)) {
                 s->version = 0;
                 break;
             }
@@ -61,8 +63,8 @@ VPRIV void symbol_versions_assign(ld::Context *ctx)
         for (auto &version_node : ctx->script.version_nodes) {
             ld::VersionNode *vn = &version_node;
             bool hit = false;
-            for (uint32_t k = 0; k < vn->globs.n && !hit; k++)
-                hit = ld::glob_match(vn->globs.v[k], n);
+            for (uint32_t k = 0; k < vn->patterns.n && !hit; k++)
+                hit = ld::name_pattern_match(vn->patterns.v[k], &subject);
             if (hit) {
                 if (*vn->name) {
                     s->version = named;
@@ -74,6 +76,7 @@ VPRIV void symbol_versions_assign(ld::Context *ctx)
                 named++;
         }
     }
+    ld::pattern_subject_free(&subject);
 }
 
 VPRIV bool input_section_is_live(ld::Context *ctx, uint32_t isec)

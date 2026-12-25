@@ -27,6 +27,7 @@
 #include "arch/x64/reloc.h"
 #include "common/archive-reader.h"
 #include "common/buffer.h"
+#include "common/itanium-demangle.h"
 #include "common/scoped-cleanup.h"
 #include "common/checked-arithmetic.h"
 #include "common/vector.h"
@@ -402,10 +403,26 @@ struct ScriptSegment {
     bool file_header, program_headers;
 };
 
+/* a name of a version script or dynamic list, which is a glob unless exact */
+struct NamePattern {
+    const char *text;
+    bool exact; /* a quoted name in an extern block */
+    bool cxx;   /* in extern "C++" { ... }: of the demangled name */
+};
+
+/* what the patterns are matched against: a symbol's name and, once a pattern
+   asks, its demangled one */
+struct PatternSubject {
+    const char *name;
+    bool demangled;
+    common::Buffer cxx_name;
+    common::ItaniumDemangler *demangler;
+};
+
 /* VERSION: named nodes get version indices 2.. in order (1 is the file) */
 struct VersionNode {
     const char *name; /* "" for an anonymous node */
-    VVEC(const char *) globs;
+    VVEC(ld::NamePattern) patterns;
 };
 
 /* names referenced by expressions, in parse order (lld referencedSymbols) */
@@ -664,7 +681,7 @@ struct Script {
     VVEC(ld::ScriptSegment) segments; /* PHDRS */
     bool has_phdrs;
     VVEC(ld::VersionNode) version_nodes;
-    VVEC(const char *) version_locals;
+    VVEC(ld::NamePattern) version_locals;
     uint32_t dynamic_list_first; /* version nodes from here: --dynamic-list's */
     uint32_t version_definition_count; /* named nodes */
     VVEC(uint32_t)
@@ -870,6 +887,10 @@ VPRIV void dynamic_list_parse(ld::Context *ctx, const char *text, size_t len);
 VPRIV void script_parse(ld::Context *ctx, const char *text, size_t len);
 /* glob-match.c */
 VPRIV bool glob_match(const char *p, const char *s);
+VPRIV void pattern_subject_set(ld::PatternSubject *subject, const char *name);
+VPRIV void pattern_subject_free(ld::PatternSubject *subject);
+VPRIV bool name_pattern_match(const ld::NamePattern &pattern,
+                              ld::PatternSubject *subject);
 VPRIV bool pattern_match(const ld::Pattern *p, const char *name);
 /* input-mapping.c */
 VPRIV uint8_t *file_map(ld::Context *ctx, const char *path, size_t *size);

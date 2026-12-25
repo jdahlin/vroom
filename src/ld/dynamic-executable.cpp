@@ -829,6 +829,7 @@ VPRIV void dyn_after_scan(ld::Context *ctx)
             }
     }
     /* --dynamic-list: the definitions its names (globs) match */
+    ld::PatternSubject subject{};
     for (uint32_t v = ctx->script.dynamic_list_first;
          v < ctx->script.version_nodes.n; v++)
         for (auto entry : ctx->symbols.order) {
@@ -836,12 +837,14 @@ VPRIV void dyn_after_scan(ld::Context *ctx)
 
             if (ctx->symbols.globals[g].state != ld::LdSymbolStateObject)
                 continue;
-            for (const char *glob : ctx->script.version_nodes.v[v].globs)
-                if (ld::glob_match(glob, ld::global_name(ctx, g))) {
+            ld::pattern_subject_set(&subject, ld::global_name(ctx, g));
+            for (const auto &pattern : ctx->script.version_nodes.v[v].patterns)
+                if (ld::name_pattern_match(pattern, &subject)) {
                     ctx->dyn.xexport[g] = 1;
                     break;
                 }
         }
+    ld::pattern_subject_free(&subject);
     /* .dynsym: imported (undefined), then the hashed definitions by .gnu.hash bucket */
     ctx->dyn.xdsyms.n = 0;
     uint32_t nund = 0;

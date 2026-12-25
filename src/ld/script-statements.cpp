@@ -436,6 +436,65 @@ static void script_program_headers_parse(ld::Context *ctx)
     ld::script_character_expect(ctx, '}');
 }
 
+static bool script_version_error(ld::Context *ctx, const char *message)
+{
+    ld::script_error_report(ctx, message);
+    ctx->script.cursor = ctx->script.end;
+    return false;
+}
+
+/* a name without quotes in an extern block: engine::*, which has colons */
+static const char *script_extern_name_parse(ld::Context *ctx)
+{
+    ld::script_whitespace_skip(ctx);
+    const char *begin = ctx->script.cursor;
+    while (ctx->script.cursor < ctx->script.end &&
+           !strchr(" \t\r\n;{}", *ctx->script.cursor))
+        ctx->script.cursor++;
+    return ld::script_text_duplicate(begin, ctx->script.cursor);
+}
+
+/* "NAME;", in an extern block of the language or outside one; false after an
+   error */
+static bool script_version_name_parse(ld::Context *ctx, ld::VersionNode *node,
+                                      bool local, bool external, bool cxx)
+{
+    bool exact = external && ld::script_character_peek(ctx, '"');
+    ld::NamePattern pattern = {.text = nullptr, .exact = exact, .cxx = cxx};
+    if (external && !exact)
+        pattern.text = script_extern_name_parse(ctx);
+    else
+        pattern.text = ld::script_name_parse(ctx);
+    if (!*pattern.text)
+        return script_version_error(ctx, "unexpected token in VERSION");
+    if (local)
+        VVEC_PUSH(ctx->script.version_locals, pattern, ld::region_alloc);
+    else
+        VVEC_PUSH(node->patterns, pattern, ld::region_alloc);
+    /* (the last one needs no ;) */
+    if (!ld::script_character_peek(ctx, '}'))
+        ld::script_character_expect(ctx, ';');
+    return true;
+}
+
+/* after extern: "LANGUAGE { NAME; ... };" */
+static bool script_version_extern_parse(ld::Context *ctx, ld::VersionNode *node,
+                                        bool local)
+{
+    const char *language = ld::script_name_parse(ctx);
+    bool cxx = !strcmp(language, "C++");
+    if (!cxx && strcmp(language, "C"))
+        return script_version_error(ctx, "unknown language in VERSION extern");
+    ld::script_character_expect(ctx, '{');
+    while (!ld::script_is_at_end(ctx) && !ld::script_character_peek(ctx, '}'))
+        if (!script_version_name_parse(ctx, node, local, true, cxx))
+            return false;
+    ld::script_character_expect(ctx, '}');
+    if (!ld::script_character_peek(ctx, '}'))
+        ld::script_character_expect(ctx, ';');
+    return true;
+}
+
 /* one node, "NAME { global: ...; local: ...; } DEPS;"; false after an error */
 static bool script_version_node_parse(ld::Context *ctx)
 {
@@ -458,30 +517,18 @@ static bool script_version_node_parse(ld::Context *ctx)
             continue;
         }
         if (ld::script_word_consume(ctx, "extern")) {
-            ld::script_error_report(ctx, "VERSION extern not supported");
-            ctx->script.cursor = ctx->script.end;
-            return false;
+            if (!script_version_extern_parse(ctx, &v, local))
+                return false;
+            continue;
         }
-        char *n = ld::script_name_parse(ctx);
-        if (!*n) {
-            ld::script_error_report(ctx, "unexpected token in VERSION");
-            ctx->script.cursor = ctx->script.end;
+        if (!script_version_name_parse(ctx, &v, local, false, false))
             return false;
-        }
-        if (local)
-            VVEC_PUSH(ctx->script.version_locals, n, ld::region_alloc);
-        else
-            VVEC_PUSH(v.globs, n, ld::region_alloc);
-        ld::script_character_expect(ctx, ';');
     }
     ld::script_character_expect(ctx, '}');
     while (!ld::script_is_at_end(ctx) &&
            !ld::script_character_peek(ctx, ';')) /* dependencies */
-        if (!*ld::script_name_parse(ctx)) {
-            ld::script_error_report(ctx, "unexpected token in VERSION");
-            ctx->script.cursor = ctx->script.end;
-            return false;
-        }
+        if (!*ld::script_name_parse(ctx))
+            return script_version_error(ctx, "unexpected token in VERSION");
     ld::script_character_expect(ctx, ';');
     if (*v.name)
         ctx->script.version_definition_count++;
