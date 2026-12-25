@@ -52,6 +52,9 @@ struct CompileOptions {
     bool is_library = false;
     /* --test: a program that runs the crate's #[test] functions */
     bool is_test = false;
+    bool panic_aborts = false; /* -Cpanic=abort */
+    /* cfg!(debug_assertions), and whether arithmetic panics on overflow */
+    bool has_debug_assertions = false, checks_overflow = false;
     bool is_msvc = false; /* cfg(target_env = "msvc") */
     int errfd = 2;
 };

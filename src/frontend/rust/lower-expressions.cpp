@@ -420,6 +420,8 @@ void FunctionLowering::set_tag(Type *t, const Variant &v, Value address)
     if (!t->adt->is_enum)
         return;
     const Layout &layout = program.layout_of(t);
+    if (layout.is_single)
+        return;
     if (layout.is_tagless) {
         if (v.index == layout.largest)
             return;

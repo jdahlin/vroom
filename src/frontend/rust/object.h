@@ -36,7 +36,6 @@ class ObjectUnit
     vir::Target target() const;
     bool is_windows() const;
     /* -O0: overflow is checked, as rustc's debug builds do */
-    bool is_unoptimized() const;
 
     Symbol define_function(const OwnedArray<char> &name, bool is_global);
     /* the instructions that the function may have, by C's names (x86-64) */

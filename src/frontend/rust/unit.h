@@ -161,12 +161,14 @@ class Unit
     const char *directory = nullptr;
     /* what cfg() asks of the target */
     int target = 0; /* pp::PpLinuxX8664, ... */
-    bool has_debug_assertions = false;
+    bool has_debug_assertions = false, checks_overflow = false;
     bool is_msvc = false;
     /* the library is 1.97's, not 1.49's or the stand-in */
     bool has_newer_library = false;
     /* a panic runs the destructors on its way: with std's own files */
     bool unwinds = false;
+    /* where the library's files are; null: there are none */
+    const char *library_directory = nullptr;
     Constant *allocator = nullptr; /* #[global_allocator] */
     Function *main = nullptr; /* #[rustc_main]; null: the one of the name */
     int errfd = 2;
@@ -322,6 +324,9 @@ void tokenize(Unit &unit, const SourceText &source, OwnedArray<Token> &out);
 void append_utf8(OwnedArray<uint8_t> &bytes, uint32_t c);
 /* a crate from its root file's text on, its modules' files too */
 void parse_crate(Unit &unit, uint32_t source, Module *root);
+/* a crate of the library that a program names by `extern crate`; null: the
+   library has none of the name */
+Module *crate_on_demand(Unit &unit, Name name);
 /* every module's names bound to items, impls to their traits */
 void collect_items(Unit &unit);
 

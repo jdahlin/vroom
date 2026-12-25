@@ -242,7 +242,7 @@ static constexpr auto own_hints =
                                  "rustc_allow_const_fn_unstable",
                                  "rustc_allow_incoherent_impl",
                                  "rustc_has_incoherent_inherent_impls",
-                                 "rustc_inherit_overflow_checks",
+
                                  "rustc_conversion_suggestion",
                                  "rustc_layout_scalar_valid_range_start",
                                  "rustc_layout_scalar_valid_range_end",
@@ -515,6 +515,8 @@ void Parser::attribute(Attributes &given)
     } else if (unit.is_named(name, "rustc_std_internal_symbol")) {
         given.is_internal = scope->in_core;
         given.keeps_name = !scope->in_core;
+    } else if (unit.is_named(name, "rustc_inherit_overflow_checks")) {
+        given.inherits_overflow = true;
     } else if (unit.is_named(name, "rustc_nounwind")) {
         given.never_panics = true;
     } else if (unit.is_named(name, "no_mangle")) {
@@ -880,6 +882,11 @@ bool Parser::configuration()
     }
     if (!at(TokenKind::LeftParenthesis)) {
         if (unit.is_named(name, "debug_assertions"))
+            return unit.has_debug_assertions &&
+                   (!scope->in_core || !unit.has_newer_library);
+        if (unit.is_named(name, "overflow_checks"))
+            return unit.checks_overflow;
+        if (unit.is_named(name, "ub_checks") && !scope->in_core)
             return unit.has_debug_assertions;
         if (unit.is_named(name, "unix"))
             return target_has(unit, unit.intern("target_family"), "unix",
@@ -1826,6 +1833,9 @@ void Parser::external_crate(Visibility visible, const Attributes &given)
         named.name = unit.intern("self");
     else
         i->name = identifier();
+    if (!scope->in_core && !unit.definitions(unit.externs, named.name))
+        if (Module *known = crate_on_demand(unit, named.name))
+            unit.define(unit.externs, named.name)->submodule = known;
     if (take(TokenKind::As)) {
         i->name = {};
         if (at_word("_"))
@@ -2240,6 +2250,7 @@ void Parser::trait_members(Trait *t, Members &out)
         f->never_panics = given.never_panics;
         f->placement = given.placement;
         f->was_safe = given.was_safe;
+        f->inherits_overflow = given.inherits_overflow;
         if (given.is_main)
             unit.main = f;
         f->is_internal = given.is_internal;
@@ -2366,6 +2377,7 @@ void Parser::implementation_members(Impl *i, Members &out)
         f->never_panics = given.never_panics;
         f->placement = given.placement;
         f->was_safe = given.was_safe;
+        f->inherits_overflow = given.inherits_overflow;
         if (given.is_main)
             unit.main = f;
         f->is_internal = given.is_internal;
@@ -2547,6 +2559,7 @@ void Parser::known_item(const Attributes &given)
         f->never_panics = given.never_panics;
         f->placement = given.placement;
         f->was_safe = given.was_safe;
+        f->inherits_overflow = given.inherits_overflow;
         if (given.is_main)
             unit.main = f;
         f->is_internal = given.is_internal;

@@ -988,13 +988,16 @@ Value FunctionLowering::equal_parts(Type *t, Value x, Value y)
     if (t->is(Type::Kind::Adt) && t->adt->is_enum) {
         if (!layout.size)
             return b.integer(vir::Type::I32, 1);
-        tag = load_tag(t, x);
+        if (!layout.is_single)
+            tag = load_tag(t, x);
+    }
+    if (tag.id) {
         test(b.compare(Compare::Eq, tag, load_tag(t, y), false), differs);
     }
     Label equal = b.label();
     for (uint32_t n = 0; n < layout.variants.count; n++) {
         const List<FieldLayout> &fields = layout.variants[n];
-        if (tag.id && fields.empty())
+        if ((tag.id && fields.empty()) || !layout.may_be(n))
             continue;
         Label next = b.label();
         if (tag.id)
@@ -1041,11 +1044,11 @@ Value FunctionLowering::order_parts(const Trait &trait, Type *made, Type *t,
     test(equals(made, load(made, found), equal), end);
     const Layout &layout = program.layout_of(t);
     Value tag;
-    if (t->is(Type::Kind::Adt) && t->adt->is_enum && layout.size)
+    if (t->is(Type::Kind::Adt) && t->adt->is_enum && !layout.is_single)
         tag = load_tag(t, x);
     for (uint32_t n = 0; n < layout.variants.count; n++) {
         const List<FieldLayout> &fields = layout.variants[n];
-        if (tag.id && fields.empty())
+        if ((tag.id && fields.empty()) || !layout.may_be(n))
             continue;
         Label next = b.label();
         if (tag.id)
@@ -1090,7 +1093,7 @@ void FunctionLowering::clone_parts(Type *t, Value from, Value into)
     }
     const Layout &layout = program.layout_of(t);
     Value tag;
-    if (t->is(Type::Kind::Adt) && t->adt->is_enum && layout.size)
+    if (t->is(Type::Kind::Adt) && t->adt->is_enum && !layout.is_single)
         tag = load_tag(t, from);
     for (uint32_t n = 0; n < layout.variants.count; n++) {
         Label next = b.label();
@@ -1100,7 +1103,7 @@ void FunctionLowering::clone_parts(Type *t, Value from, Value into)
                            false),
                  next);
         for (const FieldLayout &field : layout.variants[n]) {
-            if (program.is_copy(field.type))
+            if (program.is_copy(field.type) || !layout.may_be(n))
                 continue;
             auto offset = static_cast<int64_t>(field.offset);
             Value x = b.offset(from, offset), to = b.offset(into, offset);
@@ -1127,12 +1130,14 @@ Value FunctionLowering::format_parts(Type *t, Value x, Value formatter,
                                program.prelude_function("__debug_parts"), {}))
                            .result);
     Value tag;
-    if (t->adt->is_enum && layout.size)
+    if (t->adt->is_enum && !layout.is_single)
         tag = load_tag(t, x);
     constexpr uint32_t word = 8, reference = 2 * word;
     for (uint32_t n = 0; n < layout.variants.count; n++) {
         const List<FieldLayout> &fields = layout.variants[n];
         const Variant &v = t->adt->variants[n];
+        if (!layout.may_be(n))
+            continue;
         OwnedArray<uint8_t> name;
         append_name(v.name, name);
         Label next = b.label();

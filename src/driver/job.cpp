@@ -551,6 +551,13 @@ static int job_compile_rust(const driver::Job *job, pp::Context *p,
     o.errfd = job->errfd;
     o.is_library = job->rust_library;
     o.is_test = job->rust_test;
+    o.panic_aborts = job->rust_panic_aborts;
+    o.has_debug_assertions = !co.opt;
+    if (job->rust_debug_assertions)
+        o.has_debug_assertions = job->rust_debug_assertions == 1;
+    o.checks_overflow = o.has_debug_assertions;
+    if (job->rust_overflow_checks)
+        o.checks_overflow = job->rust_overflow_checks == 1;
     if (job->rust_configuration.length)
         o.configuration = {job->rust_configuration.data,
                            job->rust_configuration.length};

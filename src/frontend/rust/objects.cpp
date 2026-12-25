@@ -514,6 +514,13 @@ Value FunctionLowering::rounded_up(Value n, Value align)
                    combine(Binary::Sub, size_constant(0), align));
 }
 
+/* the smaller of an alignment and what a packed type has */
+Value FunctionLowering::no_more_than(Value align, uint32_t packed)
+{
+    return b.select(b.compare(Compare::Gt, align, size_constant(packed), false),
+                    size_constant(packed), align);
+}
+
 /* the size and alignment of a t, whose pointers have `length` beside the
    address if it has no size itself */
 Extent FunctionLowering::extent_of(Type *t, Value length)
@@ -534,7 +541,9 @@ Extent FunctionLowering::extent_of(Type *t, Value length)
                 .align = table_word(Scalar::U64, length, 2)};
     const List<FieldLayout> &fields = layout.variants[0];
     const FieldLayout &last = fields[fields.count - 1];
-    const Extent end = extent_of(last.type, length);
+    Extent end = extent_of(last.type, length);
+    if (layout.packed)
+        end.align = no_more_than(end.align, layout.packed);
     const Value size =
         combine(Binary::Add, rounded_up(size_constant(last.offset), end.align),
                 end.size);
@@ -557,7 +566,9 @@ Reached FunctionLowering::field_of(Type *t, const Reached &whole,
         return {.address =
                     b.offset(whole.address, static_cast<int64_t>(field.offset)),
                 .length = whole.length};
-    const Value align = extent_of(field.type, whole.length).align;
+    Value align = extent_of(field.type, whole.length).align;
+    if (const uint32_t packed = program.layout_of(t).packed)
+        align = no_more_than(align, packed);
     return {.address = b.offset(whole.address,
                                 rounded_up(size_constant(field.offset), align)),
             .length = whole.length};

@@ -37,6 +37,7 @@ static constexpr auto vendored = std::to_array<Vendored>({
     {.name = "hashbrown", .path = "vendor/hashbrown/src/lib.rs"},
 });
 
+static constexpr const char *unwinding = "panic_unwind";
 static constexpr auto newer_vendored = std::to_array<Vendored>({
     {.name = "libc",
      .path = "library/vendor/libc-0.2.185/src/lib.rs",
@@ -45,9 +46,20 @@ static constexpr auto newer_vendored = std::to_array<Vendored>({
      .path = "library/vendor/hashbrown-0.17.1/src/lib.rs",
      .edition = 2024},
     {.name = "unwind", .path = "library/unwind/src/lib.rs", .edition = 2021},
-    {.name = "panic_unwind",
+    {.name = unwinding,
      .path = "library/panic_unwind/src/lib.rs",
      .edition = 2021},
+});
+/* ... in its place with -Cpanic=abort */
+static constexpr Vendored aborting = {.name = "panic_abort",
+                                      .path = "library/panic_abort/src/lib.rs",
+                                      .edition = 2021};
+/* those that are read if the program names them, each after what it uses */
+static constexpr auto on_demand = std::to_array<Vendored>({
+    {.name = "getopts",
+     .path = "library/vendor/getopts-0.2.24/src/lib.rs",
+     .edition = 2021},
+    {.name = "test", .path = "library/test/src/lib.rs", .edition = 2024},
 });
 
 static common::VspanRange<const Vendored> crates_of(const Sources &sources)
@@ -164,7 +176,9 @@ static bool read_library(Unit &unit, const CompileOptions &options,
         return false;
     read_newer(unit, sources, unit.alloc);
     if (sources.has_standard)
-        for (const Vendored &crate : crates_of(sources)) {
+        for (Vendored crate : crates_of(sources)) {
+            if (options.panic_aborts && crate.name == unwinding)
+                crate = aborting;
             Module *root = library_crate(unit, crate.edition);
             define_crate(unit, unit.library_externs, crate.name, root);
             if (!parse_file(unit, options, file_of(unit, sources, crate.path),
@@ -181,6 +195,33 @@ static bool read_library(Unit &unit, const CompileOptions &options,
                                 text.data(), text.size()),
                 unit.standard);
     return true;
+}
+
+Module *crate_on_demand(Unit &unit, Name name)
+{
+    const Definitions *known = unit.definitions(unit.library_externs, name);
+    if (known)
+        return known->submodule;
+    bool is_listed = false;
+    for (const Vendored &crate : on_demand)
+        is_listed = is_listed || unit.is_named(name, crate.name);
+    if (!is_listed || !unit.library_directory)
+        return nullptr;
+    const Sources sources{.directory = unit.library_directory};
+    for (const Vendored &crate : on_demand) {
+        const Name own = unit.intern(crate.name);
+        if (!unit.definitions(unit.library_externs, own)) {
+            Module *root = library_crate(unit, crate.edition);
+            define_crate(unit, unit.library_externs, crate.name, root);
+            uint32_t source = 0;
+            if (!unit.load(file_of(unit, sources, crate.path), source))
+                return nullptr;
+            parse_crate(unit, source, root);
+        }
+        if (own == name)
+            break;
+    }
+    return unit.definitions(unit.library_externs, name)->submodule;
 }
 
 /* the words of one --cfg, read as Rust: an identifier, which = and a string may
@@ -365,7 +406,10 @@ static bool read_crates(Unit &unit, const CompileOptions &options)
         define_crate(unit, among, "std", standard);
     }
     unit.has_newer_library = sources.is_newer;
-    unit.unwinds = sources.is_newer && sources.has_standard;
+    unit.unwinds =
+        sources.is_newer && sources.has_standard && !options.panic_aborts;
+    if (unit.has_newer_library)
+        unit.library_directory = sources.directory;
     const std::string_view text =
         prelude_source(sources.has_core, sources.is_newer);
     parse_crate(unit, unit.add_source(path, text.data(), text.size()),
@@ -425,7 +469,8 @@ int compile(const CompileOptions &options, pp::Context *p,
     unit.is_msvc = options.is_msvc;
     unit.is_library = options.is_library;
     unit.is_test = options.is_test;
-    unit.has_debug_assertions = !code->opt;
+    unit.has_debug_assertions = options.has_debug_assertions;
+    unit.checks_overflow = options.checks_overflow;
     unit.errfd = options.errfd;
     bool is_read = read_crates(unit, options);
     /* (-MD: its modules' files; the root is the job's main file) */

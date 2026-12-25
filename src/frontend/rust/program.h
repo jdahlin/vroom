@@ -441,7 +441,12 @@ class Program
     bool fill_niche(Type *t, Layout &made,
                     OwnedArray<List<FieldLayout>> &variants);
     void place_fields(OwnedArray<FieldLayout> &fields, uint64_t from,
-                      Layout &in, uint32_t packed);
+                      Layout &in, FieldOrder order);
+    void order_fields(const OwnedArray<FieldLayout> &fields, FieldOrder order,
+                      OwnedArray<uint32_t> &out);
+    bool is_uninhabited(Type *t, uint32_t level);
+    bool is_single(Type *t, uint32_t &present);
+    static bool may_lose_size(const Adt &a);
     Type *stated_type(const Expression &e, const Environment &in);
     Type *stated_by_kind(const Expression &e, const Environment &in);
     class Suspended;

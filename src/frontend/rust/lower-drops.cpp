@@ -747,8 +747,7 @@ void FunctionLowering::drop_parts(Type *t, Value address, Owned *place)
     }
     const Layout &layout = program.layout_of(t);
     Value tag;
-    if (t->is(Type::Kind::Adt) && t->adt->is_enum && layout.size &&
-        layout.variants.count > 1)
+    if (t->is(Type::Kind::Adt) && t->adt->is_enum && !layout.is_single)
         tag = load_tag(t, address);
     Label end = b.label();
     for (uint32_t n = 0; n < layout.variants.count; n++) {
@@ -756,7 +755,7 @@ void FunctionLowering::drop_parts(Type *t, Value address, Owned *place)
         bool is_needed = false;
         for (const FieldLayout &field : fields)
             is_needed = is_needed || program.needs_drop(field.type);
-        if (!is_needed)
+        if (!is_needed || !layout.may_be(n))
             continue;
         Label next = b.label();
         if (tag.id)

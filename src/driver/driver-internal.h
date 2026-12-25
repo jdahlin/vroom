@@ -115,6 +115,9 @@ struct Job {
     int rust_edition;                  /* --edition=, or 0 */
     int rust_library;                  /* --crate-type=lib */
     int rust_test;                     /* --test */
+    int rust_panic_aborts;             /* -Cpanic=abort */
+    int rust_overflow_checks; /* -Coverflow-checks=: 1 on, 2 off; 0: by -O */
+    int rust_debug_assertions; /* -Cdebug-assertions=, likewise */
     driver::Buffer rust_externals;     /* CompileOptions::externals */
     driver::Buffer rust_configuration; /* --cfg, each with its NUL */
     const char *

@@ -54,6 +54,14 @@ struct Niche {
     }
 };
 
+/* in which order fields are placed */
+enum class FieldOrder : uint8_t {
+    Declared,
+    AlignedFirst, /* the least padding: behind nothing */
+    AlignedLast,  /* ... behind a tag */
+    KeepsLast,    /* AlignedFirst, but for the last: it may have no size */
+};
+
 struct Layout {
     uint64_t size = 0;
     uint32_t align = 1;
@@ -67,10 +75,18 @@ struct Layout {
        never some values, and those are the other variants, from first_empty
        on */
     bool is_tagless = false;
+    /* an enum that is its variant `largest` alone, without a tag: no value of
+       another one can be made */
+    bool is_single = false;
     Niche tag;
     uint64_t first_value = 0;
     uint32_t largest = 0, first_empty = 0, empty_count = 0;
 
+    /* the enum may be its n-th variant, as far as its size says */
+    bool may_be(uint32_t n) const
+    {
+        return !is_single || n == largest;
+    }
     /* what tag is in a variant that is not the largest */
     uint64_t value_of(uint32_t variant) const
     {
@@ -79,6 +95,8 @@ struct Layout {
     /* the variant whose tag is value */
     uint32_t variant_at(uint64_t value) const
     {
+        if (is_single)
+            return largest;
         const uint64_t number = (value - first_value) & tag.mask();
         if (number < empty_count)
             return first_empty + static_cast<uint32_t>(number);

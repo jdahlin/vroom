@@ -57,6 +57,8 @@ void CrateLowering::write_tag(StaticData &out, uint64_t at, Type *t,
     if (!t->adt->is_enum)
         return;
     const Layout &layout = program.layout_of(t);
+    if (layout.is_single)
+        return;
     if (!layout.is_tagless)
         write_bytes(out, at, static_cast<uint64_t>(v.value),
                     codegen::gen::scalar_size(t->adt->tag));

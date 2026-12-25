@@ -155,6 +155,8 @@ static uint64_t number_at(const uint8_t *bytes, uint64_t at, uint64_t size)
 static uint32_t variant_of(const Type &t, const Layout &layout, uint64_t at,
                            const uint8_t *data)
 {
+    if (layout.is_single)
+        return layout.largest;
     if (layout.is_tagless) {
         const uint64_t size = codegen::gen::scalar_size(layout.tag.scalar);
         uint64_t value = number_at(data, at + layout.tag.offset, size);

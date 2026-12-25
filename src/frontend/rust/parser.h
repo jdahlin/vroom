@@ -35,6 +35,7 @@ struct Attributes {
     bool is_allocator = false; /* #[global_allocator] */
     /* #[rustc_deprecated_safe_2024]: unsafe since then */
     bool was_safe = false;
+    bool inherits_overflow = false;
     bool is_main = false;     /* #[rustc_main] */
     bool no_prelude = false;  /* #[no_implicit_prelude] */
     bool may_overlap = false; /* #[marker] */

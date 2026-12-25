@@ -351,10 +351,21 @@ class FunctionLowering
                      FunctionBuilder &builder)
         : crate(of), program(of.program), unit(of.program.unit),
           types(of.program.types), instance(definition), self(symbol),
-          b(builder), checks_overflow(of.object.is_unoptimized() ||
+          b(builder), checks_overflow(may_overflow(definition) ||
                                       is_of_constant(definition))
     {
         unwinds = unit.unwinds;
+    }
+    /* whether arithmetic that overflows is to panic in it: the library's own
+       is as it is without checks */
+    bool may_overflow(const Type *definition) const
+    {
+        const Function *f = nullptr;
+        if (definition && definition->is(Type::Kind::Definition))
+            f = definition->function;
+        return unit.checks_overflow &&
+               (!f || !f->module->in_core || !unit.has_newer_library ||
+                f->inherits_overflow);
     }
     void run(const SignatureTypes &signature);
     void run_closure(const SignatureTypes &signature);
@@ -646,6 +657,7 @@ class FunctionLowering
     Value call_dispatched(Type *definition, const Value *arguments, Value into);
     Value table_part(Scalar s, Value object, uint32_t part);
     Value table_word(Scalar s, Value table, uint32_t part);
+    Value no_more_than(Value align, uint32_t packed);
     Value rounded_up(Value n, Value align);
     Extent extent_of(Type *t, Value length);
     Reached field_of(Type *t, const Reached &whole, uint32_t index);

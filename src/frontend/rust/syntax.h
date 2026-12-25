@@ -818,6 +818,8 @@ struct Function {
     }
     Placement placement;
     bool was_safe = false; /* until edition 2024 */
+    /* the library's: as the program says, not without checks */
+    bool inherits_overflow = false;
     /* its symbol, where that is not made of its path: #[no_mangle] */
     Name link_name;
     /* #[track_caller], its own or that of the trait's function it is for

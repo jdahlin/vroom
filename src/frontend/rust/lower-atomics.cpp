@@ -108,7 +108,7 @@ Value FunctionLowering::atomic(Type *definition, const Value *arguments,
         Type *pair = program.signature_of(definition).result;
         if (!into.id)
             into = slot_of(pair);
-        store(t, into, b.convert(old, s, own));
+        store(t, b.offset(into, offset_in(pair, 0, 0)), b.convert(old, s, own));
         store(types.boolean, b.offset(into, offset_in(pair, 0, 1)),
               b.compare(Compare::Eq, old, given, false));
         return into;

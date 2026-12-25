@@ -19,6 +19,9 @@ void FunctionLowering::test(Value condition, Label no)
 Value FunctionLowering::load_tag(Type *t, Value address)
 {
     const Layout &layout = program.layout_of(t);
+    if (layout.is_single)
+        return b.integer(codegen::gen::scalar_type(t->adt->tag),
+                         t->adt->variants[layout.largest].value);
     if (!layout.is_tagless)
         return load_scalar(t->adt->tag, address);
     const Scalar scalar = layout.tag.scalar;
@@ -56,10 +59,12 @@ Value FunctionLowering::discriminant(Type *t, Value address)
 {
     if (!t->is(Type::Kind::Adt) || !t->adt->is_enum || t->adt->variants.empty())
         return size_constant(0);
-    if (!program.layout_of(t).size)
-        return size_constant(static_cast<uint64_t>(t->adt->variants[0].value));
+    const Layout &layout = program.layout_of(t);
+    if (layout.is_single)
+        return size_constant(
+            static_cast<uint64_t>(t->adt->variants[layout.largest].value));
     Scalar tag = t->adt->tag;
-    if (program.layout_of(t).is_tagless)
+    if (layout.is_tagless)
         tag = Scalar::I32;
     return b.convert(load_tag(t, address), tag, Scalar::I64);
 }

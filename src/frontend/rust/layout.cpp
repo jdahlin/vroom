@@ -28,18 +28,54 @@ static uint64_t rounded_up(uint64_t size, uint64_t align)
 /* the largest object: past it a size computed from it might wrap */
 constexpr uint64_t largest_size = uint64_t{1} << 40;
 
+/* the fields' numbers in the order that `order` asks for, of those that are
+   aligned as much the one with the most values left first, so that an enum
+   around them has room behind it */
+void Program::order_fields(const OwnedArray<FieldLayout> &fields,
+                           FieldOrder order, OwnedArray<uint32_t> &out)
+{
+    for (uint32_t i = 0; i < fields.size(); i++)
+        out.append(i);
+    if (order == FieldOrder::Declared)
+        return;
+    size_t count = out.size();
+    if (order == FieldOrder::KeepsLast && count)
+        count--;
+    for (size_t i = 1; i < count; i++) {
+        const uint32_t moved = out[i];
+        const Layout &own = layout_of(fields[moved].type);
+        size_t to = i;
+        while (to > 0) {
+            const Layout &other = layout_of(fields[out[to - 1]].type);
+            bool goes_before = other.align < own.align;
+            if (order == FieldOrder::AlignedLast)
+                goes_before = other.align > own.align;
+            if (other.align == own.align)
+                goes_before = other.niche.count() < own.niche.count();
+            if (!goes_before)
+                break;
+            out[to] = out[to - 1];
+            to--;
+        }
+        out[to] = moved;
+    }
+}
+
 void Program::place_fields(OwnedArray<FieldLayout> &fields, uint64_t from,
-                           Layout &in, uint32_t packed)
+                           Layout &in, FieldOrder order)
 {
     /* (reported: only its shape is wanted) */
     if (has_infinite_type)
         return;
     uint64_t at = from;
-    for (FieldLayout &field : fields) {
+    OwnedArray<uint32_t> placed;
+    order_fields(fields, order, placed);
+    for (const uint32_t number : placed) {
+        FieldLayout &field = fields[number];
         const Layout &of = layout_of(field.type);
         uint32_t align = of.align;
-        if (packed)
-            align = std::min(align, packed);
+        if (in.packed)
+            align = std::min(align, in.packed);
         field.offset = rounded_up(at, align);
         at = field.offset + of.size;
         in.align = std::max(in.align, align);
@@ -234,6 +270,8 @@ Niche Program::niche_of(Type *t, const Layout &layout)
         return niche_of_scalar(a, types.known(field_type(t, a.variants[0], 0)));
     if (!a.is_enum)
         return niche_among(layout.variants[0]);
+    if (layout.is_single)
+        return niche_among(layout.variants[layout.largest]);
     if (layout.is_tagless) {
         Niche left = layout.tag;
         /* (before the first, or behind the last) */
@@ -256,6 +294,65 @@ Niche Program::niche_of(Type *t, const Layout &layout)
     return tag;
 }
 
+/* no value of t can be made: one of its parts is `!` or an enum without
+   variants */
+bool Program::is_uninhabited(Type *t, uint32_t level)
+{
+    constexpr uint32_t deepest = 20;
+    t = TypeTable::known(t);
+    if (t->is(Type::Kind::Never))
+        return true;
+    if (level > deepest)
+        return false;
+    bool found = false;
+    if (t->is(Type::Kind::Tuple)) {
+        for (Type *element : t->arguments)
+            found = found || is_uninhabited(element, level + 1);
+    } else if (t->is(Type::Kind::Array)) {
+        found = t->length && is_uninhabited(t->element, level + 1);
+    } else if (t->is(Type::Kind::Adt) && !t->adt->is_union) {
+        found = true;
+        for (const Variant &v : t->adt->variants) {
+            bool is_absent = false;
+            for (uint32_t i = 0; i < v.fields.count && !is_absent; i++)
+                is_absent = is_uninhabited(field_type(t, v, i), level + 1);
+            found = found && is_absent;
+        }
+    }
+    return found;
+}
+
+/* all variants of the enum t but the one called present have no size and no
+   value */
+bool Program::is_single(Type *t, uint32_t &present)
+{
+    const Adt &a = *t->adt;
+    if (a.representation.is_c || a.representation.number)
+        return false;
+    uint32_t count = 0;
+    for (const Variant &v : a.variants) {
+        bool is_absent = false;
+        for (uint32_t i = 0; i < v.fields.count && !is_absent; i++)
+            is_absent = is_uninhabited(field_type(t, v, i), 0);
+        for (uint32_t i = 0; i < v.fields.count && is_absent; i++)
+            is_absent = !layout_of(field_type(t, v, i)).size;
+        if (is_absent)
+            continue;
+        present = v.index;
+        count++;
+    }
+    return count < 2;
+}
+
+/* the last field of the struct a may be of a type without a size */
+bool Program::may_lose_size(const Adt &a)
+{
+    bool found = false;
+    for (const Generic &g : a.generics)
+        found = found || g.may_be_unsized;
+    return found;
+}
+
 /* the enum t without a tag, if it is smaller so; its variants' fields */
 bool Program::fill_niche(Type *t, Layout &made,
                          OwnedArray<List<FieldLayout>> &variants)
@@ -273,9 +370,10 @@ bool Program::fill_niche(Type *t, Layout &made,
         OwnedArray<FieldLayout> fields;
         for (uint32_t i = 0; i < v.fields.count; i++)
             fields.append({.type = field_type(t, v, i)});
-        place_fields(fields, codegen::gen::scalar_size(a.tag), tagged, 0);
+        place_fields(fields, codegen::gen::scalar_size(a.tag), tagged,
+                     FieldOrder::AlignedLast);
         Layout part;
-        place_fields(fields, 0, part, 0);
+        place_fields(fields, 0, part, FieldOrder::AlignedFirst);
         part.size = rounded_up(part.size, part.align);
         if (parts.empty() || part.size >= parts[made.largest].size)
             made.largest = v.index;
@@ -378,13 +476,13 @@ Layout *Program::laid_out(Type *t)
     case Type::Kind::Tuple:
         for (Type *element : t->arguments)
             fields.append({.type = element});
-        place_fields(fields, 0, *made, 0);
+        place_fields(fields, 0, *made, FieldOrder::AlignedFirst);
         variants.append(unit.pool.list(fields));
         break;
     case Type::Kind::Closure:
         for (const Capture &c : t->closure->captures)
             fields.append({.type = c.type});
-        place_fields(fields, 0, *made, 0);
+        place_fields(fields, 0, *made, FieldOrder::AlignedFirst);
         variants.append(unit.pool.list(fields));
         break;
     case Type::Kind::Adt: {
@@ -392,15 +490,29 @@ Layout *Program::laid_out(Type *t)
         made->packed = t->adt->representation.packed;
         if (t->adt->is_enum && !t->adt->variants.empty()) {
             number_variants(*t->adt);
-            if (fill_niche(t, *made, variants))
+            made->is_single = is_single(t, made->largest);
+            if (!made->is_single && fill_niche(t, *made, variants))
                 break;
-            *made = {.packed = made->packed};
+            const Layout begun = *made;
+            *made = {.packed = begun.packed, .is_single = begun.is_single};
+            if (made->is_single)
+                made->largest = begun.largest;
             variants.resize(0);
-            tag_size = codegen::gen::scalar_size(t->adt->tag);
+            if (!made->is_single)
+                tag_size = codegen::gen::scalar_size(t->adt->tag);
             made->align =
                 static_cast<uint32_t>(std::max<uint64_t>(tag_size, 1));
             made->size = tag_size;
         }
+        FieldOrder order = FieldOrder::AlignedFirst;
+        if (t->adt->representation.is_c ||
+            (t->adt->is_enum && t->adt->representation.number))
+            order = FieldOrder::Declared;
+        else if (tag_size)
+            order = FieldOrder::AlignedLast;
+        else if (!t->adt->is_enum &&
+                 (unsized_tail(t) || may_lose_size(*t->adt)))
+            order = FieldOrder::KeepsLast;
         if (t->adt->is_enum && t->adt->representation.is_c) {
             for (const Variant &v : t->adt->variants)
                 for (uint32_t i = 0; i < v.fields.count; i++) {
@@ -427,7 +539,7 @@ Layout *Program::laid_out(Type *t)
                     made->align = std::max(made->align, align);
                 }
             } else {
-                place_fields(fields, tag_size, *made, made->packed);
+                place_fields(fields, tag_size, *made, order);
             }
             variants.append(unit.pool.list(fields));
         }

@@ -438,6 +438,37 @@ bool handle_crate_type(Job *job, const char *a, const char *val)
     return false;
 }
 
+/* 1: on, 2: off, 0: neither */
+int on_or_off(std::string_view text)
+{
+    if (text.empty() || text == "=on" || text == "=yes" || text == "=true" ||
+        text == "=y")
+        return 1;
+    if (text == "=off" || text == "=no" || text == "=false" || text == "=n")
+        return 2;
+    return 0;
+}
+
+/* rustc's -C options for what a program does */
+bool handle_rust_codegen(Job *job, const char *a, const char *val)
+{
+    std::string_view value = val;
+    bool is_known = false;
+    if (std::string_view(a).starts_with("-Cpanic")) {
+        job->rust_panic_aborts = value == "=abort";
+        is_known = value == "=abort" || value == "=unwind";
+    } else {
+        int *into = &job->rust_overflow_checks;
+        if (std::string_view(a).starts_with("-Cdebug"))
+            into = &job->rust_debug_assertions;
+        *into = on_or_off(value);
+        is_known = *into != 0;
+    }
+    if (!is_known)
+        dprintf(job->errfd, "error: invalid value in '%s'\n", a);
+    return is_known;
+}
+
 bool handle_configuration(Job *job, const char *a, const char *val)
 {
     driver::buffer_append(&job->rust_configuration, val, strlen(val) + 1);
@@ -1055,6 +1086,15 @@ constexpr auto option_defs = std::to_array<OptionDef>({
     opt_flag(OptionGroup::Language, "--test",
              "Make a program that runs a Rust crate's #[test] functions.",
              &Job::rust_test, 1),
+    opt_fn(OptionGroup::Language, "-Cpanic", "=abort|=unwind",
+           "What a Rust program's panic does: unwind (default) or abort.",
+           ArgKind::Prefix, handle_rust_codegen),
+    opt_fn(OptionGroup::Language, "-Coverflow-checks", "=on|=off",
+           "Whether an overflow panics in a Rust program (default: at -O0).",
+           ArgKind::Prefix, handle_rust_codegen),
+    opt_fn(OptionGroup::Language, "-Cdebug-assertions", "=on|=off",
+           "Whether a Rust program has its debug_assert! (default: at -O0).",
+           ArgKind::Prefix, handle_rust_codegen),
     opt_fn(OptionGroup::Language, "--cfg", "SPEC",
            "Set a condition of a Rust crate's #[cfg]: name or name=\"value\".",
            ArgKind::EqualsOrSeparate, handle_configuration),

@@ -155,18 +155,23 @@ variables and labels, what `$crate` means, and how a panic or an error finds
 the call.  Function bodies are read after the crate's items, so that they may
 call by path a macro defined further down.
 
-- Structs are laid out in declaration order, enums as a tag and the fields.  An
+- Fields are laid out by alignment, the largest first (behind an enum's tag, the
+  smallest), and of those with the same the one with the largest niche first;
+  the last field stays last where it may have no size.  `repr(C)` keeps the
+  declared order.  Sizes tried against rustc's were all the same.  An
   enum has no tag where its largest variant has a scalar that is never some
   values (a reference, `NonZeroU32`, a `bool`, another enum's tag), enough for
   the other variants, whose fields lie before or behind it: `Option<&T>` is a
-  pointer in memory and in an `extern "C"` call.  Such a scalar is not moved to
-  a struct's start or end, as rustc does (`Cow<str>` is 32 bytes, rustc's 24).
-  `repr(C)`
+  pointer in memory and in an `extern "C"` call.  A variant that no value can be
+  made of (`Err` of `Result<T, !>`) takes no room.  `repr(C)`
   enums have an `int` tag and a union behind it.
 - A generic function that instantiates itself ends in an error after 128, a type or
   expression nested past a fixed depth in "not supported yet".
 - Overflow panics at `-O0` and wraps from `-O1`, as rustc's debug and release
-  builds.  Bounds and division are always checked.  Without 1.97's std a
+  builds; `-Coverflow-checks=on|off`, `-Cdebug-assertions=on|off` and
+  `-Cpanic=abort|unwind` are rustc's options.  1.97's library is compiled as its
+  release build is.  `extern crate libc;`, `test` and the others that are beside
+  the library are found there.  Bounds and division are always checked.  Without 1.97's std a
   panic writes its message to stderr and exits with 101, without unwinding.
 - Symbols are mangled by the v0 scheme, without back references or a crate
   hash.
@@ -514,9 +519,7 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
      name is parsed, bodies apart, which are read where they are used, and
      `core`'s names bind.  Programs that need only `core` and `alloc` run with
      it, formatting, collections and constants included: every one of the
-     suite's, 121 (by hand, at `-O0`).  An enum has no tag where rustc's has none,
-     but for a variant that can not be (`Result<u8, !>`), and a struct's fields
-     are not reordered.  `std` is read too, with its `libc`, `hashbrown`
+     suite's, 121 (by hand, at `-O0`).  `std` is read too, with its `libc`, `hashbrown`
      and `backtrace` (`std_detect` is ours, in `arch.cpp`; its root is `newer_full_modules` in
      `standard.cpp`): the
      suite's 23 programs that need it run, files, processes and the test harness
