@@ -37,6 +37,23 @@ struct Owner {
     Owner owner(page);
     return special.trace(nullptr) + owner.controller.trace(nullptr);
 }
+/* a class constructed by another unit, whose implicit destructor is defined here and does something */
+struct Destroyed {
+    ~Destroyed() {}
+};
+struct Popup : Holder<Page> {
+    explicit Popup(Page &page);
+    int trace(Visitor *) const override;
+    Destroyed member;
+};
+[[maybe_unused]] static int popup(Page &page)
+{
+    struct Local final : Popup {
+        explicit Local(Page &page) : Popup(page) {}
+    };
+    Local local(page);
+    return local.trace(nullptr);
+}
 /* one that is complete has its virtual functions */
 class Book
 {
