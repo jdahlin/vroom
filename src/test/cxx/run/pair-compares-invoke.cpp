@@ -1,3 +1,4 @@
+//% flags -fexceptions
 // Two values compared as lanes in a loop are joined in front of it: one of them may be what a call
 // that may throw returns, behind which its block has no place.
 extern "C" int printf(const char *, ...);

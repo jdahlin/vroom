@@ -1464,6 +1464,7 @@ functional-cast-braced-constructor-template	compiles
 functional-cast-overload-target	compiles
 functional-cast-reference	compiles
 functional-cast-through-conversion-function	compiles
+gather-unread	compiles
 gathers-by-mask	compiles
 generic-lambda-auto-pack	compiles
 generic-lambda-default-argument-in-specialization	compiles
@@ -1659,6 +1660,7 @@ landing-pad-callee-saved	compiles
 lane-division	compiles
 lane-extremes	compiles
 lane-moves	compiles
+lane-twice-and-zeros	compiles
 late-associated-function	compiles
 late-function-nondependent-call	compiles
 late-overload-after-template	compiles
@@ -1712,6 +1714,7 @@ loop-bound-reload-fold	compiles
 loop-counters	compiles
 loop-loads	compiles
 loop-memory-own-frame	compiles
+loop-pairs-behind-store	compiles
 loop-values-hoisted	compiles
 loops-count-down	compiles
 make-integer-seq-dependent-length-expression	compiles
@@ -2341,6 +2344,7 @@ pack-return-types	compiles
 packed-bases	compiles
 packed-bit-fields	compiles
 packed-non-pod-layout	compiles
+pair-compares-invoke	compiles
 parameter-decltype-qualified-type	compiles
 parameter-pack-expansion-not-last	compiles
 parameter-pack-in-parentheses	compiles
@@ -3065,6 +3069,7 @@ sizeof-flexible-array	compiles
 sizeof-member-of-opaque-alias	not-yet	expr.prim.id.qual
 sizeof-templates	compiles
 sizeof-types	compiles
+slot-halves-read-on-one-path	compiles
 slot-lanes-interleaved	compiles
 slot-mixed-width-fields	compiles
 slot-stores-read-on-one-path	compiles

@@ -1274,6 +1274,9 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
 - [ ] **Spills of vectors**: `lowp::evenly_spaced_gradient` spills 11 on its short way, clang 8.
 - [ ] **thread-branches moves no way that ends in a switch, an invoke or an asm goto**
   (`vir/thread-branches/keep-todo-way-is-a-switch`).
+- [ ] **The search for a loop to peel is quadratic** (`vir/pass/unroll-branches.cpp`): it asks `loop_contents`, which reads
+  every block of the function, before the cheap `loop_peels`; with 2,000 loops that is 34 of 53 G instructions.
+  `delete_loops_run` likewise.  Validated by the time of a function with 1,000 and with 2,000 loops.
 
 ## Inline asm limits (found by vtest asm-random, 2026-12-15)
 
