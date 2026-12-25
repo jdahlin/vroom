@@ -630,6 +630,7 @@ class.temporary.self-pointing-built-in-place	compiles
 class.union-assignment-begins-lifetime	compiles
 class.union-nested-class-initializers	compiles
 class.virtual-functions-of-complete-variant-table	compiles
+class.virtual-known-overrider-called-directly	compiles
 class_template_requires	compiles
 class_template_type_constraint	compiles
 classes	compiles

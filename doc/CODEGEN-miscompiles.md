@@ -1407,3 +1407,13 @@ Template:
   offsets.
 - **Class**: ABI layout.
 - **Structure**: none known; random class layouts compared with clang's by hand found the second one.
+
+### 2026-12-25 A final function called through a destroyed object's table (sema2)
+- **Symptom**: WebKit's UI process jumps to address 0 when its first web process object is deleted.
+- **Reduced**: `cxx/run/class.virtual-known-overrider-called-directly.cpp`: a destroying `operator delete` of a final class runs the
+  destructor, then calls a function of the object, whose table is by then a base class's with a pure function in it.
+- **Root cause**: every unqualified call of a virtual function went through the table.  clang calls the function directly, at -O0 too,
+  where it or the object's class is final, or the object is named as a variable or member or is a prvalue.
+- **Why nothing caught it**: the difference shows only in an object outside its lifetime, which the standard leaves undefined.
+- **Fix and test**: `is_known_overrider` in `lower/lowering.cpp`; the test above.
+- **Class**: an extension's behaviour programs rely on.

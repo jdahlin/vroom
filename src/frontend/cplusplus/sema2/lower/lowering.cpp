@@ -1766,6 +1766,51 @@ Optional<Value> Lowering::library_copy(Expression e, FunctionBuilder &b)
     return to;
 }
 
+/* [impl.clang] whether the virtual function `f` a call names is known to be
+   the final overrider, at every level: `f` or the class of the object
+   expression is final, or that names a variable or member, or is a prvalue.
+   A program may see it: WebKit's operator delete destroys the object of a
+   final class, and calls a function of it after that */
+static bool is_known_overrider(Expression call, Function f)
+{
+    if (f.is_pure())
+        return false;
+    if (f.is_final())
+        return true;
+    Expression object = call.object_pointer();
+    while (object.kind() == ExpressionKind::AddressOf ||
+           (object.kind() == ExpressionKind::Conversion &&
+            object.conversion() == ConversionKind::DerivedToBase))
+        object = object.operand();
+    auto of = object.type().as_class();
+    if (auto pointer = object.type().as_pointer())
+        of = pointer->pointee().as_class();
+    if (!of)
+        return false;
+    bool known = of->is_final() || object.kind() == ExpressionKind::Materialize;
+    if (auto destructor = of->destructor())
+        known = known || destructor->is_final();
+    if (object.kind() == ExpressionKind::Name)
+        if (auto variable = object.named().as_variable())
+            known = known || variable->type().as_class();
+    if (object.kind() == ExpressionKind::Member)
+        known = known || object.accessed_member().type().as_class();
+    Class declared = *f.object_class();
+    Class::BaseSubobjects place{.count = 1};
+    if (Declaration(*of) != Declaration(declared))
+        place = of->find_base(declared);
+    if (!known || place.count != 1 || place.virtual_base)
+        return false;
+    VirtualMember last =
+        final_overrider(*of, {.function = f,
+                              .destructor = f.name().is_destructor(),
+                              .slot = f.vtable_slot(),
+                              .at = {.of = declared,
+                                     .in = none_value,
+                                     .within = place.first_offset}});
+    return last.function && Declaration(*last.function) == Declaration(f);
+}
+
 /* [expr.call]/1: the address `e` calls: `named`'s, the final overrider's of a
    virtual one, or what the postfix-expression has; `object_pointer` is set
    from a pointer to member's object.  `complete`: a constructor's object is
@@ -1774,7 +1819,8 @@ Value Lowering::callee_of(Expression e, Optional<Function> named, bool complete,
                           Optional<Value> &object_pointer, FunctionBuilder &b)
 {
     if (named && named->is_virtual() &&
-        e.kind() == ExpressionKind::MemberCall && !e.is_qualified_call())
+        e.kind() == ExpressionKind::MemberCall && !e.is_qualified_call() &&
+        !is_known_overrider(e, *named))
         return virtual_callee(*named, *object_pointer, b);
     if (named && e.kind() == ExpressionKind::Construct)
         return b.symbol_address(
