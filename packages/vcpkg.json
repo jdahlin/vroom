@@ -15,6 +15,7 @@
     "postgresql",
     "skia",
     "v8",
-    "webkit-jsc"
+    "webkit-jsc",
+    "webkit-wpe"
   ]
 }
