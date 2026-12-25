@@ -495,10 +495,20 @@ Six standard headers: 1,873 -> 1,821 M; `<ranges>`: 1,470 -> 1,407 M.
 Semantic availability is kept apart from semantic scheduling: sema2 can
 be there when the parser needs it, and is idle while the parser parses.
 The parser runs on its own lookup (`DeclaredNames`, which answers what a
-name is from the syntax alone); the driver makes a `sema2::Analysis`
-once the parse is complete, and `finish` analyses the translation unit's
-declarations in one traversal, then lowers.  An ordinary compilation
+name is from the syntax alone); the driver makes a `sema2::Analysis` of
+the `Parser` once the parse is complete, whose `translation_unit`
+analyses the declarations in one traversal and whose `lower` then makes
+the code (`sema2.h` shows the three calls).  An ordinary compilation
 analyses once.
+
+The hand-off is kept ready for the other order, where the two talk during
+the parse (2026-12-25): `Analysis` reads nothing of the tree when it is
+made, each step makes its own `SyntaxContext` of the tree as it is then,
+and what waits for the end of the translation unit
+(`end_of_translation_unit`) is apart from the walk over
+its declarations.  Not there yet: an entry that takes the declarations
+completed so far (the cursor below), and an interface in `parse.h` the
+parser asks through (it may not include `sema2.h`: `cxx-layering`).
 
 Analysing each declaration as the parser finishes it was built and
 measured (#1503, 2026-12-20) and rejected: on 60,000 generated

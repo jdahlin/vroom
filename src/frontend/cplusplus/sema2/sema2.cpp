@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include "lower/back-end.h"
 #include "lower/lowering.h"
+#include "rules/basic/translation-unit.h"
 #include "rules/class/special-members.h"
 #include "rules/declaration/declarations.h"
 #include "rules/expression/lambda-escape.h"
@@ -17,21 +18,13 @@ namespace cplusplus::sema2
 {
 
 struct Analysis::State {
-    State(const SyntaxTree &tree, TokenStream &tokens, const Parser &parser,
-          DiagnosticSink &sink, int errfd, bool statistics)
-        : tree(tree), tokens(tokens), parser(parser),
-          syntax(tree, tokens, parser), errfd(errfd), statistics(statistics),
-          context(tokens, sink), declarations(context)
+    State(const Parser &parser, DiagnosticSink &sink, Options options)
+        : parser(parser), options(options), context(parser.tokens, sink),
+          declarations(context)
     {
     }
-    const SyntaxTree &tree;
-    TokenStream &tokens;
     const Parser &parser;
-    /* the tree is complete when the analysis is made: its arrays no
-       longer move */
-    SyntaxContext syntax;
-    int errfd;
-    bool statistics;
+    Options options;
     Context context;
     DeclarationRules declarations;
 };
@@ -48,15 +41,14 @@ static Checked define_initializer(Context &context, Variable variable)
     return TemplateRules(context).define(variable);
 }
 
-Analysis::Analysis(const SyntaxTree &tree, TokenStream &tokens,
-                   const Parser &parser, DiagnosticConsumer &diagnostics,
-                   DiagnosticSink &sink, int errfd, bool statistics)
-    : state(tree, tokens, parser, sink, errfd, statistics)
+Analysis::Analysis(const Parser &parser, DiagnosticSink &sink, Options options)
+    : state(parser, sink, options)
 {
-    (*state).context.define_function = define_function;
-    (*state).context.define_initializer = define_initializer;
-    (*state).context.severities_from(diagnostics);
-    (*state).context.after_syntax_errors = diagnostics.error_count != 0;
+    Context &context = (*state).context;
+    context.define_function = define_function;
+    context.define_initializer = define_initializer;
+    context.severities_from(parser.diagnostics);
+    context.after_syntax_errors = parser.diagnostics.error_count != 0;
 }
 
 Analysis::~Analysis() = default;
@@ -76,40 +68,55 @@ static void settle_class_passing(Context &context)
     }
 }
 
-uint32_t Analysis::finish(Optional<cc::Context &> unit, const char *main_path)
+void Analysis::translation_unit()
 {
     State &s = *state;
-    SyntaxScope views(s.syntax);
-    Measurement analysis(s.statistics);
-    s.context.translation_unit = SyntaxRef(s.tree.root);
+    Context &context = s.context;
+    /* the views read the tree as it is now: its arrays must not move while
+       this step runs */
+    const SyntaxContext syntax(s.parser.tree, s.parser.tokens, s.parser);
+    SyntaxScope views(syntax);
+    Measurement analysis(s.options.statistics);
+    context.translation_unit = SyntaxRef(s.parser.tree.root);
     s.declarations.translation_unit(
-        syntax::TranslationUnit(SyntaxRef(s.tree.root)));
+        syntax::TranslationUnit(context.translation_unit));
+    end_of_translation_unit(context);
     for (TokenIndex unread : s.parser.unread_attributes)
-        s.context.ill_formed(SyntaxElement::from_token(unread),
-                             "ext:gnu_attributes",
-                             "'clang::unsafe_buffer_usage' attribute takes no "
-                             "arguments");
-    LambdaEscapes(s.context).unit();
+        context.ill_formed(SyntaxElement::from_token(unread),
+                           "ext:gnu_attributes",
+                           "'clang::unsafe_buffer_usage' attribute takes no "
+                           "arguments");
+    LambdaEscapes(context).unit();
     analysis.stop();
-    if (s.statistics)
-        s.context.print_statistics(s.errfd, analysis);
-    if (s.context.errors() || !unit)
-        return s.context.errors();
+    if (s.options.statistics)
+        context.print_statistics(s.options.errfd, analysis);
+}
+
+void Analysis::lower(cc::Context &unit, const char *main_path)
+{
+    State &s = *state;
+    Context &context = s.context;
+    const SyntaxContext syntax(s.parser.tree, s.parser.tokens, s.parser);
+    SyntaxScope views(syntax);
     /* [impl.sema2]: the names of a module unit's entities carry its module's
        (clang's W1X in _ZW1X1fv), and it has an initializer of its own */
-    if (s.context.module_name()) {
-        s.context.not_yet(s.context.translation_unit, "module.unit",
-                          "the code of a module unit");
-        return s.context.errors();
+    if (context.module_name()) {
+        context.not_yet(context.translation_unit, "module.unit",
+                        "the code of a module unit");
+        return;
     }
-    settle_class_passing(s.context);
-    BackEnd back_end(*unit);
-    Lowering lowering(s.context, back_end);
+    settle_class_passing(context);
+    BackEnd back_end(unit);
+    Lowering lowering(context, back_end);
     lowering.translation_unit(main_path);
-    if (s.statistics)
-        dprintf(s.errfd, "analysis-statistics: constant-visits\t%llu\n",
+    if (s.options.statistics)
+        dprintf(s.options.errfd, "analysis-statistics: constant-visits\t%llu\n",
                 static_cast<unsigned long long>(lowering.constant_visits()));
-    return s.context.errors();
+}
+
+uint32_t Analysis::errors() const
+{
+    return (*state).context.errors();
 }
 
 uint32_t Analysis::refusals() const
