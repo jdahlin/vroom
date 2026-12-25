@@ -133,6 +133,32 @@ A target's code in a shared module carries both: `a64_as_`, `x64_ld_`.
   lock-free sizes.
 - What replaces them is ours, in `common/`; the C++ front end's owning
   pointer is `include/frontend/cplusplus/owned.h`.
+- A type of ours that does what one of the standard library's does has its name,
+  its methods' names and its template parameters' order (`common::unordered_map`),
+  so that code can move from one to the other; what differs is written down
+  where it is defined.  `vtest --check type-names` lists the names.
+- Memory given back all at once comes from a `common::BlockArena`
+  (`common/block-arena.h`), or from a `common::Region` where address space is
+  reserved for it (`common/region.h`).  `vtest --check arenas` refuses another.
+- A growable array is `common/vector.h`'s `vector`, with an allocator where its
+  memory is a region's, and `Owned<vector<T>>` where the scope's end frees it.
+  `vtest --check arrays` refuses one grown by hand, as below.
+- Bytes or text that grow are a `common::Buffer` (`common/buffer.h`; the C++
+  front end's owner of one is `OwnedBuffer`, the code generator's fast appends to
+  one are `common/text-buffer.h`), written out by `port::file_write_all`.
+  `vtest --check buffers` refuses another.
+- A hash table is one of `common/hash-table.h`'s, used directly:
+  `unordered_map` and `unordered_set`, or `HashIndex`, which finds an entry of an
+  array by its hash.  `vtest --check hash-tables` refuses one written by hand;
+  its list of exceptions gives the reason for each.
+- A hash is one of `common/hash.h`'s functions: `hash_bytes` for text, `hash_u64`
+  for a key of one word, `hash_combine` for one of several, `hash_fnv1a` where the
+  value is printed, stored or stands for the text.  `vtest --check hashes`
+  refuses another.
+- Bytes are loaded, stored and aligned by `common/bytes.h`, LEB128 is
+  `common/leb128.h`'s, a hexadecimal digit's value `common/format.h`'s
+  `hex_digit_value`, and an object file's string table `common/string-table.h`'s.
+  `vtest --check bytes` refuses the first two written by hand.
 - Third-party code is vendored and pinned, builds under our flags, allocates
   through our allocator or not at all, and has a compatible licence.
 
@@ -179,7 +205,8 @@ For code that runs per character, token, node, type or entity:
 
 | Word | Means only | Was also |
 |---|---|---|
-| region | a bump allocator over reserved address space (`vregion`) | arena (five things) |
+| region | a bump allocator over reserved address space (`common::Region`) | arena |
+| arena | a bump allocator that takes blocks as it fills (`common::BlockArena`) | pool, zone |
 | buffer | growable bytes (`vbuffer`); `text_buffer` for the emitter's fixed one | buf (ten types) |
 | append | add bytes at the end of a buffer | put, add, push, s |
 | store / load | write / read a value at a pointer, by width and byte order | put, wr, rd, p32 |

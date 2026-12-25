@@ -32,5 +32,18 @@ int main(void)
 	CHECK(valign_skew(0x1234, 0x1000, 0x234) == 0x1234);
 	CHECK(valign_skew(0x1235, 0x1000, 0x234) == 0x2234);
 	CHECK(valign_skew(0x1235, 0x1000, 0x1234) == 0x2234);	/* skew is taken modulo a */
+	CHECK(common::align_up_power(0u, 8) == 0 && common::align_up_power(9u, 8) == 16 && common::align_up_power(-9, 8) == -8);
+	CHECK(common::align_up_power(~(uint64_t)0 - 15, 16) == ~(uint64_t)0 - 15);
+
+	uint8_t stored[18];
+	memset(stored, 0xee, sizeof stored);
+	common::bytes_store(stored, (uint64_t)0x1122334455667788, 3);
+	CHECK(stored[0] == 0x88 && stored[1] == 0x77 && stored[2] == 0x66 && stored[3] == 0xee);
+	common::bytes_store(stored, (uint64_t)0x8000000000000001, 16);	/* zeros past the value */
+	CHECK(vbytes_load_u64(stored) == 0x8000000000000001 && vbytes_load_u64(stored + 8) == 0 && stored[16] == 0xee);
+#ifdef __SIZEOF_INT128__
+	common::bytes_store(stored, (unsigned __int128)7 << 64 | 9, 16);
+	CHECK(vbytes_load_u64(stored) == 9 && vbytes_load_u64(stored + 8) == 7);
+#endif
 	return check_failures;
 }

@@ -68,10 +68,10 @@ bool known_id(const Context *c, const char *id)
         return true;
     static constexpr std::array<const char *, 2> suffixes = {".c", ".cpp"};
     char *dir = text_format("%s/src/frontend/c", c->root);
-    Array<char *> files;
+    common::vector<char *> files;
     files_below(dir, suffixes.data(), 2, &files);
     char *quoted = text_format("\"%s\"", id);
-    for (int i = 0; i < files.n; i++) {
+    for (int i = 0; i < std::ssize(files); i++) {
         size_t n = 0;
         char *text = file_text(text_format("%s/%s", dir, files[i]), &n);
         bool found = text && strstr(text, quoted);
@@ -120,7 +120,7 @@ char *judge(void *, const Instance &instance)
     char *why = nullptr;
     if (!known_id(c, id))
         why = text_dup("not an id vcc gives");
-    Array<char *> flags;
+    common::vector<char *> flags;
     const char *f = strstr(page, "<!--");
     if (f) {
         f += 4;
@@ -133,7 +133,7 @@ char *judge(void *, const Instance &instance)
                     text_format("%.*s", static_cast<int>(close - f - 6), f + 6);
                 for (char *w = strtok(list, " \t\n"); w;
                      w = strtok(nullptr, " \t\n"))
-                    flags.add() = text_dup(w);
+                    flags.push_back(text_dup(w));
             }
         }
     }
@@ -154,16 +154,17 @@ char *judge(void *, const Instance &instance)
             return text_dup("cannot write the example");
         fputs(body, out);
         fclose(out);
-        Array<char *> a;
-        a.add() = text_dup("--target=aarch64-linux-gnu");
-        a.add() = text_dup("-fsyntax-only");
-        a.add() = text_dup("-fno-color-diagnostics");
-        a.add() = text_dup("-fdiagnostics-show-id");
-        for (int i = 0; i < flags.n; i++)
-            a.add() = flags[i];
-        a.add() = source;
+        common::vector<char *> a;
+        a.push_back(text_dup("--target=aarch64-linux-gnu"));
+        a.push_back(text_dup("-fsyntax-only"));
+        a.push_back(text_dup("-fno-color-diagnostics"));
+        a.push_back(text_dup("-fdiagnostics-show-id"));
+        for (int i = 0; i < std::ssize(flags); i++)
+            a.push_back(flags[i]);
+        a.push_back(source);
         char *err = nullptr;
-        compile_capture(c->work, a.v, a.n, &err, nullptr);
+        compile_capture(c->work, a.data(), static_cast<int>(a.size()), &err,
+                        nullptr);
         bool has = shows_id(text_or_empty(err), id);
         if (!strcmp(kind, "wrong") && !has)
             why = text_format("%sthe wrong example does not give it; ",
@@ -178,11 +179,12 @@ char *judge(void *, const Instance &instance)
                                   text_or_empty(why));
         }
     }
-    Array<char *> a;
-    a.add() = text_dup("--explain");
-    a.add() = text_dup(id);
+    common::vector<char *> a;
+    a.push_back(text_dup("--explain"));
+    a.push_back(text_dup(id));
     char *err = nullptr, *printed = nullptr;
-    int status = compile_capture(c->work, a.v, a.n, &err, &printed);
+    int status = compile_capture(c->work, a.data(), static_cast<int>(a.size()),
+                                 &err, &printed);
     if (status || !printed || strcmp(printed, page))
         why = text_format("%svpp --explain does not print it (run "
                           "src/tools/gen-explain.py); ",
@@ -198,9 +200,9 @@ int run_suite(const Host &h, const Options &o)
                                                                 FixtureSuite);
     char *dir = text_format("%s/doc/diag", h.source_root);
     static constexpr std::array<const char *, 1> suffixes = {".md"};
-    Array<char *> pages;
+    common::vector<char *> pages;
     files_below(dir, suffixes.data(), 1, &pages);
-    for (int i = 0; i < pages.n; i++) {
+    for (int i = 0; i < std::ssize(pages); i++) {
         char *name = pages[i];
         size_t n = strlen(name);
         if (n < 4 || strchr(name, '/') ||

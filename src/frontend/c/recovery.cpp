@@ -105,7 +105,7 @@ CC_PRIVATE void report_delayed_bug_check(cc::Context *c)
 CC_PRIVATE void recovery_save(cc::Context *c, cc::RecoveryPoint *r)
 {
     r->prev = c->rec;
-    r->depth = c->depth, r->ndops = c->ndops, r->ncase = c->ncase,
+    r->depth = c->depth, r->ndops = c->ndops, r->ncase = c->cases.size(),
     r->case_base = c->case_base;
     r->dead = c->dead, r->fn = c->fn, r->constexpr_init = c->constexpr_init;
     r->in_loop = c->in_loop, r->in_switch = c->in_switch,
@@ -220,7 +220,7 @@ CC_PRIVATE void recovery_restore(cc::Context *c, cc::RecoveryPoint *r, int mode)
 
     while (c->depth > r->depth)
         cc::scope_close(c);
-    c->ndops = r->ndops, c->ncase = r->ncase, c->case_base = r->case_base;
+    c->ndops = r->ndops, c->cases.resize(r->ncase), c->case_base = r->case_base;
     c->dead = r->dead, c->fn = r->fn, c->constexpr_init = r->constexpr_init;
     c->in_loop = r->in_loop, c->in_switch = r->in_switch,
     c->in_stmtexpr = r->in_stmtexpr;

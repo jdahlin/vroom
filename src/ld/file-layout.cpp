@@ -30,14 +30,14 @@ VPRIV uint32_t output_section_segment_flags(ld::OutputSection *os)
 
 VPRIV void segment_section_add(ld::Context *ctx, int ph, uint32_t oi)
 {
-    ld::SegmentSections *p = &ctx->layout.program_header_sections.v[ph];
+    ld::SegmentSections *p = &ctx->layout.program_header_sections[ph];
     if (p->first_output_section < 0)
         p->first_output_section = static_cast<int>(oi);
     p->last_output_section = static_cast<int>(oi);
-    ld::OutputSection *os = &ctx->script.sections.v[oi];
-    ctx->layout.program_headers.v[ph].p_align = std::max<uint64_t>(
-        os->address_alignment, ctx->layout.program_headers.v[ph].p_align);
-    if (ctx->layout.program_headers.v[ph].p_type == ld::PtLoad)
+    ld::OutputSection *os = &ctx->script.sections[oi];
+    ctx->layout.program_headers[ph].p_align = std::max<uint64_t>(
+        os->address_alignment, ctx->layout.program_headers[ph].p_align);
+    if (ctx->layout.program_headers[ph].p_type == ld::PtLoad)
         os->load_segment = ph;
 }
 VPRIV int segment_create(ld::Context *ctx, uint32_t type, uint32_t flags)
@@ -50,25 +50,24 @@ VPRIV int segment_create(ld::Context *ctx, uint32_t type, uint32_t flags)
     }
     ld::ElfProgramHeader p = {
         .p_type = type, .p_flags = flags, .p_align = selected};
-    VVEC_PUSH(ctx->layout.program_headers, p, ld::region_alloc);
-    VVEC_PUSH(ctx->layout.program_header_sections,
-              (VCC_LITERAL(ld::SegmentSections, .first_output_section = -1,
-                           .last_output_section = -1)),
-              ld::region_alloc);
-    return static_cast<int>(ctx->layout.program_headers.n - 1);
+    ctx->layout.program_headers.push_back(p);
+    ctx->layout.program_header_sections.push_back(
+        (VCC_LITERAL(ld::SegmentSections, .first_output_section = -1,
+                     .last_output_section = -1)));
+    return static_cast<int>(ctx->layout.program_headers.size() - 1);
 }
 
 VPRIV void file_offsets_assign(ld::Context *ctx)
 {
     uint64_t off = sizeof(ld::ElfFileHeader) +
-                   static_cast<uint64_t>(ctx->layout.program_headers.n) *
+                   static_cast<uint64_t>(ctx->layout.program_headers.size()) *
                        sizeof(ld::ElfProgramHeader);
     for (auto output_section : ctx->layout.output_sections) {
-        ld::OutputSection *os = &ctx->script.sections.v[output_section];
+        ld::OutputSection *os = &ctx->script.sections[output_section];
         if (!(os->flags & ld::ShfAlloc))
             continue;
         if (os->load_segment >= 0 &&
-            ctx->layout.program_header_sections.v[os->load_segment]
+            ctx->layout.program_header_sections[os->load_segment]
                 .includes_headers &&
             os->type != ld::ShtNobits)
             off =
@@ -76,21 +75,22 @@ VPRIV void file_offsets_assign(ld::Context *ctx)
                 ctx->layout
                     .file_header_address; /* the ELF header is the segment's first "section" */
         else if (os->load_segment >= 0 &&
-                 ctx->layout.program_header_sections.v[os->load_segment]
+                 ctx->layout.program_header_sections[os->load_segment]
                          .first_output_section ==
                      static_cast<int>(output_section))
-            off = ld::value_align_skew(
-                off, ctx->layout.program_headers.v[os->load_segment].p_align,
+            off = valign_skew(
+                off, ctx->layout.program_headers[os->load_segment].p_align,
                 os->address);
         else if (os->type == ld::ShtNobits)
             ;
         else if (os->load_segment < 0)
-            off = ld::value_align_up(off, os->address_alignment);
+            off = valign_up(off, os->address_alignment);
         else {
             ld::OutputSection *f =
-                &ctx->script.sections
-                     .v[ctx->layout.program_header_sections.v[os->load_segment]
-                            .first_output_section];
+                &ctx->script
+                     .sections[ctx->layout
+                                   .program_header_sections[os->load_segment]
+                                   .first_output_section];
             off = f->offset + os->address - f->address;
         }
         os->offset = off;
@@ -98,29 +98,30 @@ VPRIV void file_offsets_assign(ld::Context *ctx)
             off += os->size;
     }
     for (auto output_section : ctx->layout.output_sections) {
-        ld::OutputSection *os = &ctx->script.sections.v[output_section];
+        ld::OutputSection *os = &ctx->script.sections[output_section];
         if (os->flags & ld::ShfAlloc)
             continue;
-        os->offset = ld::value_align_up(off, os->address_alignment);
+        os->offset = valign_up(off, os->address_alignment);
         off = os->offset + os->size;
     }
-    ctx->layout.section_header_offset = ld::value_align_up(off, 8);
+    ctx->layout.section_header_offset = valign_up(off, 8);
     ctx->layout.file_size =
         ctx->layout.section_header_offset +
-        static_cast<uint64_t>(ctx->layout.output_sections.n + 1) *
+        static_cast<uint64_t>(ctx->layout.output_sections.size() + 1) *
             sizeof(ld::ElfSectionHeader);
-    for (uint32_t i = 0; i < ctx->layout.program_headers.n; i++) {
-        ld::ElfProgramHeader *p = &ctx->layout.program_headers.v[i];
-        ld::SegmentSections *s = &ctx->layout.program_header_sections.v[i];
-        uint64_t hs = sizeof(ld::ElfFileHeader) +
-                      static_cast<uint64_t>(ctx->layout.program_headers.n) *
-                          sizeof(ld::ElfProgramHeader);
+    for (uint32_t i = 0; i < ctx->layout.program_headers.size(); i++) {
+        ld::ElfProgramHeader *p = &ctx->layout.program_headers[i];
+        ld::SegmentSections *s = &ctx->layout.program_header_sections[i];
+        uint64_t hs =
+            sizeof(ld::ElfFileHeader) +
+            static_cast<uint64_t>(ctx->layout.program_headers.size()) *
+                sizeof(ld::ElfProgramHeader);
         if (p->p_type == ld::PtPhdr && ctx->layout.headers_loaded) {
             p->p_offset = sizeof(ld::ElfFileHeader);
             p->p_vaddr = p->p_paddr =
                 ctx->layout.file_header_address + sizeof(ld::ElfFileHeader);
             p->p_filesz = p->p_memsz =
-                static_cast<uint64_t>(ctx->layout.program_headers.n) *
+                static_cast<uint64_t>(ctx->layout.program_headers.size()) *
                 sizeof(ld::ElfProgramHeader);
             p->p_align = 8;
             continue;
@@ -133,8 +134,8 @@ VPRIV void file_offsets_assign(ld::Context *ctx)
         }
         if (s->first_output_section < 0)
             continue;
-        ld::OutputSection *f = &ctx->script.sections.v[s->first_output_section],
-                          *l = &ctx->script.sections.v[s->last_output_section];
+        ld::OutputSection *f = &ctx->script.sections[s->first_output_section],
+                          *l = &ctx->script.sections[s->last_output_section];
         uint64_t foff = s->includes_headers ? 0 : f->offset,
                  fva = s->includes_headers ? ctx->layout.file_header_address
                                            : f->address;
@@ -150,12 +151,11 @@ VPRIV void file_offsets_assign(ld::Context *ctx)
             } else {
                 a = 1;
             }
-            ctx->layout.tls_thread_pointer =
-                p->p_vaddr - ld::value_align_up(16, a);
+            ctx->layout.tls_thread_pointer = p->p_vaddr - valign_up(16, a);
             if (ctx->inputs
                     .x86) /* variant 2: the thread pointer at the block's end */
                 ctx->layout.tls_thread_pointer =
-                    p->p_vaddr + ld::value_align_up(p->p_memsz, a);
+                    p->p_vaddr + valign_up(p->p_memsz, a);
             ctx->layout.tls_start = p->p_vaddr;
             ctx->layout.has_tls = true;
         }

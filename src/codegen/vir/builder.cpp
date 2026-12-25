@@ -135,9 +135,7 @@ static uint32_t virbuild_slot_final(CodegenContext *e, uint32_t s)
             vir::slot_add(&context->f, k.size, k.align, flags, k.off);
         if (k.final_slot == VIRBUILD_BLOCK_NONE)
             virbuild_fail(e, VIRBUILD_FAILURE(build_failed));
-        context->slot_of = static_cast<uint32_t *>(
-            common::vector_reserve(context->slot_of, &context->slot_of_capacity,
-                                   k.final_slot + 1, sizeof *context->slot_of));
+        context->slot_of.resize_for_overwrite(k.final_slot + 1);
         context->slot_of[k.final_slot] = s;
     }
     return k.final_slot;
@@ -147,9 +145,7 @@ VPRIV void virbuild_slots_note(CodegenContext *e, uint32_t first)
 {
     VirbuildContext *context = e->vir_builder;
 
-    context->slot_of = static_cast<uint32_t *>(common::vector_reserve(
-        context->slot_of, &context->slot_of_capacity, context->f.slot_count + 1,
-        sizeof *context->slot_of));
+    context->slot_of.resize_for_overwrite(context->f.slot_count + 1);
     for (uint32_t s = first; s < context->f.slot_count; s++)
         context->slot_of[s] = VIRBUILD_BLOCK_NONE;
 }
@@ -236,24 +232,10 @@ VPRIV uint32_t virbuild_label_block(CodegenContext *e, uint32_t l)
 {
     VirbuildContext *context = e->vir_builder;
 
-    if (l >= context->label_capacity) {
-        uint32_t nc = 0;
-        if (context->label_capacity) {
-            nc = context->label_capacity;
-        } else {
-            nc = 256;
-        }
-
-        while (nc <= l)
-            nc *= 2;
-        context->labels = static_cast<uint32_t *>(
-            realloc(context->labels, nc * sizeof *context->labels));
-        if (!context->labels)
-            virbuild_fail(e, VIRBUILD_FAILURE(out_of_memory));
-        memset(context->labels + context->label_capacity, 0xff,
-               (nc - context->label_capacity) * sizeof *context->labels);
-        context->label_capacity = nc;
-    }
+    if (l >= context->labels.size())
+        context->labels.resize(
+            std::max(size_t{256}, std::bit_ceil(size_t{l} + 1)),
+            VIRBUILD_BLOCK_NONE);
     if (l >= context->label_high)
         context->label_high = l + 1;
     if (context->labels[l] == VIRBUILD_BLOCK_NONE)

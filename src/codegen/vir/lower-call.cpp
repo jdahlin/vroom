@@ -1128,7 +1128,7 @@ VPRIV CodegenValue virbuild_wide_helper_call(CodegenContext *e, int helper,
 {
     std::array<WalkArgument, 2> args;
     WalkArgument result;
-    virbuild_classify(e, operand_type, &args[0], false);
+    virbuild_classify(e, operand_type, args.data(), false);
     args[1] = args[0];
     virbuild_classify(e, result_type, &result, false);
     uint32_t rpc = 0, sig = virbuild_call_signature_make(
@@ -2038,44 +2038,33 @@ VPRIV void virbuild_begin(CodegenContext *e, uint32_t s)
     (void)s;
     context->failure_detail[0] = 0; /* (a detail is the failing function's) */
     context->indirect_dispatch = VIRBUILD_BLOCK_NONE;
-    context->indirect_count = 0;
+    context->indirect_targets.clear();
     virbuild_function_start(e);
     context->pad_slot = 0;
-    context->slot_count = context->active_slot_count = context->location_count =
-        0;
-    context->debug_memory_record_count = 0;
+    context->slots.clear();
+    context->active_slots.clear();
+    context->locations.clear();
+    context->variable_types.clear();
+    context->variable_is_signed.clear();
+    context->debug_memory_records.clear();
     context->live_names[0] = context->live_names[1] = context->live_names[2] =
         0;
     context->live_float_names = 0;
     memset(context->float_products, 0, sizeof context->float_products);
     memset(context->register_types, 0, sizeof context->register_types);
-    context->variable_entry_count = 0;
-    virbuild_variable_table_clear(context);
-    if (context->variable_entry_allocated < VIRBUILD_VARIABLE_TABLE_INITIAL) {
-        context->variable_entry_capacity = context->variable_entry_allocated;
-    } else {
-        context->variable_entry_capacity =
-            static_cast<uint32_t>(VIRBUILD_VARIABLE_TABLE_INITIAL);
-    }
-    if (context->local_hash_capacity)
-        memset(context->local_hash, 0,
-               context->local_hash_capacity * sizeof *context->local_hash);
-    if (context->local_hash_allocated < 256) {
-        context->local_hash_capacity = context->local_hash_allocated;
-    } else {
-        context->local_hash_capacity = 256;
-    }
-    if (context->label_high) /* (only the labels the last function used) */
-        memset(context->labels, 0xff,
-               context->label_high * sizeof *context->labels);
+    context->variable_definitions.clear();
+    context->location_index.clear();
+    /* (only the labels the last function used) */
+    std::fill_n(context->labels.begin(), context->label_high,
+                VIRBUILD_BLOCK_NONE);
     context->label_high = 0;
-    context->join_count = 0;
+    context->joins.clear();
     context->failure_reason =
         nullptr; /* (one function's reason is not the next one's) */
     context->result_type = vir::Type::Void;
     context->parameter_count = 0;
     context->current_block = virbuild_block_new(e);
-    e->debug_row_count = 0;
+    e->debug_rows.clear();
 }
 
 VPRIV void virbuild_finish(CodegenContext *e, uint32_t s)
@@ -2113,10 +2102,9 @@ VPRIV void virbuild_finish(CodegenContext *e, uint32_t s)
 	 * their SSA values before the indirect jump, so each public label has
 	 * exactly one incoming allocator state from indirect control flow. */
     if (context->indirect_dispatch != VIRBUILD_BLOCK_NONE) {
-        uint32_t targets =
-            virbuild_extra_append(e, &context->indirect_count, 1);
-        for (const auto &indirect_target :
-             common::vspan(context->indirect_targets, context->indirect_count))
+        uint32_t count = context->indirect_targets.size();
+        uint32_t targets = virbuild_extra_append(e, &count, 1);
+        for (const auto &indirect_target : context->indirect_targets)
             virbuild_extra_append(e, &indirect_target.block, 1);
         uint32_t dispatch = context->indirect_dispatch;
         uint32_t addr = virbuild_variable_read(e, VIRBUILD_JUMP_VARIABLE,
@@ -2140,27 +2128,27 @@ VPRIV void virbuild_ecx_free(CodegenContext *e)
     if (!context)
         return;
     common::vscratch_destroy(&context->pass_scratch);
-    free(context->joins);
-    free(context->indirect_targets);
-    free(context->slot_of), free(context->stores),
-        free(context->variable_entries), free(context->local_hash),
-        free(context->labels), free(context->slots),
-        free(context->active_slots);
-    free(context->debug_memory_records);
+    context->variable_definitions.release();
+    context->location_index.release();
+    context->joins.release();
+    context->indirect_targets.release();
+    context->slot_of.release(), context->stores.release(),
+        context->labels.release(), context->slots.release(),
+        context->active_slots.release();
+    context->debug_memory_records.release();
     vir::debug_locations_free(&context->debug_locations);
-    free(context->debug_points);
-    free(context->debug_point_done);
-    free(context->debug_folded);
-    free(context->locations), free(context->variable_types),
-        free(context->variable_is_signed),
-
-        free(context->block_map);
-    free(context->lowering_slots), free(context->lowering_spills),
-        free(context->lowering_labels), free(context->lowering_uses),
-        free(context->lowering_edge_labels), free(context->lowering_layout);
-    free(context->lowering_parameters);
-    free(context->eh_pad_blocks), free(context->eh_node_slots),
-        free(context->eh_run_blocks);
+    context->debug_points.release();
+    context->debug_point_done.release();
+    context->debug_folded.release();
+    context->locations.release(), context->variable_types.release(),
+        context->variable_is_signed.release();
+    context->lowering_slots.release(), context->lowering_spills.release(),
+        context->lowering_labels.release(), context->lowering_uses.release(),
+        context->lowering_edge_labels.release(),
+        context->lowering_layout.release();
+    context->lowering_parameters.release();
+    context->eh_pad_blocks.release(), context->eh_node_slots.release(),
+        context->eh_run_blocks.release();
     free(context);
     e->vir_builder = nullptr;
 }

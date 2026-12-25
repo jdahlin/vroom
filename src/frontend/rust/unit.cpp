@@ -18,71 +18,28 @@
 namespace rust
 {
 
-Pool::~Pool()
-{
-    while (last) {
-        Chunk *before = last->before;
-        cplusplus::heap_free(last);
-        last = before;
-    }
-}
-
-void *Pool::take(size_t bytes)
-{
-    constexpr size_t chunk_bytes = size_t{64} * 1024;
-    constexpr size_t granule = 16;
-    bytes = (bytes + granule - 1) / granule * granule;
-    if (used + bytes > room) {
-        size_t size = std::max(chunk_bytes, bytes + granule);
-        auto *chunk = static_cast<Chunk *>(cplusplus::heap_malloc(size));
-        if (!chunk)
-            common::out_of_memory();
-        chunk->before = last;
-        last = chunk;
-        used = granule;
-        room = size;
-    }
-    char *at = static_cast<char *>(static_cast<void *>(last)) + used;
-    used += bytes;
-    return at;
-}
-
 const char *Pool::text(const char *a, size_t a_length, const char *b,
                        size_t b_length, const char *c)
 {
     size_t c_length = strlen(c);
-    auto *made = static_cast<char *>(take(a_length + b_length + c_length + 1));
+    auto *made =
+        static_cast<char *>(allocate(a_length + b_length + c_length + 1));
     memcpy(made, a, a_length);
     memcpy(made + a_length, b, b_length);
     memcpy(made + a_length + b_length, c, c_length + 1);
     return made;
 }
 
-Unit::~Unit()
-{
-    common::string_index_free(&index);
-}
-
-static const char *entry_text(const void *entries, uint32_t i, uint32_t *length)
-{
-    const NameEntry &entry = static_cast<const NameEntry *>(entries)[i];
-    *length = entry.length;
-    return entry.text;
-}
-
 Name Unit::intern(const char *text, uint32_t length)
 {
     if (names.empty())
         names.append({.text = ""}); /* (Name 0: none) */
-    uint32_t found = common::string_index_find(&index, names.data(), entry_text,
-                                               text, length);
-    if (found != VSTRING_INDEX_NONE)
-        return {found};
-    auto made = names.size();
     /* (a name's text is a slice of a source text or a literal: it stays) */
-    names.append({.text = text, .length = length});
-    common::string_index_add(&index, names.data(), entry_text, made);
-    return {made};
+    auto [at, added] =
+        index.try_emplace(common::string_key(text, length), names.size());
+    if (added)
+        names.append({.text = text, .length = length});
+    return {at->second};
 }
 
 Name Unit::intern(const char *text)
@@ -145,7 +102,7 @@ bool Unit::load(const char *path, uint32_t &source)
     if (!read)
         return false;
     /* (names are slices of it) */
-    auto *kept = static_cast<char *>(pool.take(length + 1));
+    auto *kept = static_cast<char *>(pool.allocate(length + 1));
     memcpy(kept, read, length + 1);
     free(read);
     source = add_source(path, kept, length);

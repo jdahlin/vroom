@@ -26,25 +26,16 @@ VPRIV int depfile_write(const pp::Context *p, const char *cwd,
                         int outfd, int errfd)
 {
     /* (not kept between jobs: vbuild's job threads end without freeing) */
-    common::AutoFree<const char *> names = nullptr;
-    size_t cap = 0;
-    size_t n, col;
+    common::Owned<common::vector<const char *>> names;
+    size_t col;
 
-    /* grown until every file fits (a full table may have been cut short) */
-    while (!names || (n = pp::file_names(p, names, cap, nosys)) == cap) {
-        free(names);
-        if (cap) {
-            cap = 2 * cap;
-        } else {
-            cap = 4096;
-        }
-        names = static_cast<const char **>(malloc(cap * sizeof(*names)));
-    }
-    driver::Buffer d = {.region = &driver::buffer_region[3]};
+    pp::file_names(p, &names, nosys);
+    size_t n = names.size();
+    common::Buffer d = {};
     int r;
 
-    driver::buffer_append_string(&d, target);
-    driver::buffer_append_string(&d, ":");
+    common::buffer_string_append(&d, target);
+    common::buffer_string_append(&d, ":");
     col = strlen(target) + 1;
     for (size_t i = first ? static_cast<size_t>(-1) : 0; i + 1 < n + 1;
          i++) { /* first: Darwin's SDKSettings.json */
@@ -62,14 +53,14 @@ VPRIV int depfile_write(const pp::Context *p, const char *cwd,
             f += 2;
         l = strlen(f);
         if (col + l + 3 > 75) { /* room for a trailing " \\" */
-            driver::buffer_append_string(&d, " \\\n ");
+            common::buffer_string_append(&d, " \\\n ");
             col = 2;
         }
-        driver::buffer_append_string(&d, " ");
-        driver::buffer_append_string(&d, f);
+        common::buffer_string_append(&d, " ");
+        common::buffer_string_append(&d, f);
         col += l + 1;
     }
-    driver::buffer_append_string(&d, "\n");
+    common::buffer_string_append(&d, "\n");
     if (phony)
         for (size_t i = first ? static_cast<size_t>(-1) : 1; i + 1 < n + 1;
              i += i == static_cast<size_t>(-1)
@@ -84,15 +75,15 @@ VPRIV int depfile_write(const pp::Context *p, const char *cwd,
 
             while (f[0] == '.' && f[1] == '/')
                 f += 2;
-            driver::buffer_append_string(&d, f);
-            driver::buffer_append_string(&d, ":\n");
+            common::buffer_string_append(&d, f);
+            common::buffer_string_append(&d, ":\n");
         }
     if (depfile) {
-        r = driver::output_file_write(cwd, depfile, d.data, d.length, errfd);
+        r = driver::output_file_write(cwd, depfile, d.p, d.n, errfd);
     } else {
-        r = driver::output_write(cwd, out, outfd, d.data, d.length, errfd);
+        r = driver::output_write(cwd, out, outfd, d.p, d.n, errfd);
     }
-    driver::buffer_free(&d);
+    common::buffer_release(&d);
     return r;
 }
 

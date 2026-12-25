@@ -26,8 +26,8 @@ uint32_t vector_convert_node(cc::Context *c, cc::AstQualifiedType rt,
     if (widened)
         return widened;
     cc::IdList args;
-    cc::id_list_init(&args);
-    cc::id_list_append(c, &args, a);
+    cc::id_list_init(c, &args);
+    cc::id_list_append(&args, a);
     return cc::builtin_node_new(c, cc::CcBuiltinConvertvector, rt, loc, &args);
 }
 
@@ -126,7 +126,7 @@ CC_PRIVATE uint32_t builtin_vector_build(cc::Context *c, bool shuffle,
     uint32_t a = 0, b = 0;
     cc::AstQualifiedType at = 0, rt = 0;
 
-    cc::id_list_init(&args);
+    cc::id_list_init(c, &args);
     cc::token_expect(c, lex::LexTokenLeftParen, "'('");
     a = cc::node_rvalue(c, cc::assignment_parse(c));
     at = AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(a)->ty);
@@ -148,8 +148,8 @@ CC_PRIVATE uint32_t builtin_vector_build(cc::Context *c, bool shuffle,
         return cc::vector_convert_node(c, rt, a, loc);
     }
     b = cc::node_rvalue(c, cc::assignment_parse(c));
-    cc::id_list_append(c, &args, a);
-    cc::id_list_append(c, &args, b);
+    cc::id_list_append(&args, a);
+    cc::id_list_append(&args, b);
     if (cc::token_accept(c, lex::LexTokenRightParen)) {
         return builtin_vector_mask_shuffle(c, a, b, loc);
     }
@@ -180,10 +180,9 @@ CC_PRIVATE uint32_t builtin_vector_build(cc::Context *c, bool shuffle,
                 cc::report_error(c, AST_NODE(ix)->loc,
                                  "index for __builtin_shufflevector must be a "
                                  "constant integer in range");
-            cc::id_list_append(
-                c, &args,
-                cc::node_integer_new(c, v, cc::type_basic(cc::AstTypeInt),
-                                     AST_NODE(ix)->loc));
+            cc::id_list_append(&args, cc::node_integer_new(
+                                          c, v, cc::type_basic(cc::AstTypeInt),
+                                          AST_NODE(ix)->loc));
             k++;
         }
         cc::token_expect_here(c, lex::LexTokenRightParen, "')'");
@@ -294,8 +293,8 @@ static uint32_t builtin_elementwise_abs_lane(cc::Context *c, uint32_t a,
     uint32_t fn = cc::node_new(c, cc::AstNodeVariable, ft, loc);
     AST_NODE(fn)->a = sym;
     cc::IdList args;
-    cc::id_list_init(&args);
-    cc::id_list_append(c, &args, a);
+    cc::id_list_init(c, &args);
+    cc::id_list_append(&args, a);
     uint32_t n = cc::node_new(c, cc::AstNodeCall, et, loc);
     AST_NODE(n)->a = cc::conversion_decay(c, fn);
     AST_NODE(n)->b = cc::id_list_freeze(c, &args);
@@ -482,12 +481,12 @@ CC_PRIVATE uint32_t builtin_elementwise_abs_build(cc::Context *c,
 {
     cc::IdList args;
     cc::builtin_arguments_parse(c, &args);
-    if (args.n != 1) {
+    if (args.size() != 1) {
         cc::builtin_arity_check(c, loc, 1, &args);
         return cc::node_error_new(c, loc);
     }
     (void)b;
-    return cc::vector_abs(c, cc::conversion_decay(c, args.v[0]), loc);
+    return cc::vector_abs(c, cc::conversion_decay(c, args[0]), loc);
 }
 
 static uint32_t scalar_elementwise(cc::Context *c, int what, uint32_t a,
@@ -636,14 +635,14 @@ CC_PRIVATE uint32_t builtin_elementwise_minmax_build(cc::Context *c,
 {
     cc::IdList args;
     cc::builtin_arguments_parse(c, &args);
-    if (args.n != 2) {
+    if (args.size() != 2) {
         cc::builtin_arity_check(c, loc, 2, &args);
         return cc::node_error_new(c, loc);
     }
     if (CC_X86_64(c) && (b->id == cc::CcBuiltinElementwiseMin ||
                          b->id == cc::CcBuiltinElementwiseMax)) {
-        uint32_t values[2] = {cc::conversion_decay(c, args.v[0]),
-                              cc::conversion_decay(c, args.v[1])};
+        uint32_t values[2] = {cc::conversion_decay(c, args[0]),
+                              cc::conversion_decay(c, args[1])};
         cc::AstQualifiedType t = AST_NODE(values[0])->ty;
         if (cc::type_is_vector(c, t))
             t = AST_TYPE(c, t)->base;
@@ -653,11 +652,11 @@ CC_PRIVATE uint32_t builtin_elementwise_minmax_build(cc::Context *c,
     if (b->id == cc::CcBuiltinElementwiseAddSat ||
         b->id == cc::CcBuiltinElementwiseSubSat)
         return cc::vector_saturate(c, b->id == cc::CcBuiltinElementwiseSubSat,
-                                   cc::conversion_decay(c, args.v[0]),
-                                   cc::conversion_decay(c, args.v[1]), loc);
+                                   cc::conversion_decay(c, args[0]),
+                                   cc::conversion_decay(c, args[1]), loc);
     return cc::vector_minmax(c, b->id == cc::CcBuiltinElementwiseMax,
-                             cc::conversion_decay(c, args.v[0]),
-                             cc::conversion_decay(c, args.v[1]), loc);
+                             cc::conversion_decay(c, args[0]),
+                             cc::conversion_decay(c, args[1]), loc);
 }
 
 /* ---- vector helpers of the builtins below, in the AST's vector operations */
@@ -693,13 +692,13 @@ static uint32_t vector_pick(cc::Context *c, cc::AstQualifiedType rt, uint32_t a,
                             uint32_t loc)
 {
     cc::IdList list;
-    cc::id_list_init(&list);
-    cc::id_list_append(c, &list, a);
-    cc::id_list_append(c, &list, b);
+    cc::id_list_init(c, &list);
+    cc::id_list_append(&list, a);
+    cc::id_list_append(&list, b);
     for (auto indice : indices)
-        cc::id_list_append(c, &list,
-                           cc::node_integer_new(
-                               c, indice, cc::type_basic(cc::AstTypeInt), loc));
+        cc::id_list_append(
+            &list, cc::node_integer_new(c, indice,
+                                        cc::type_basic(cc::AstTypeInt), loc));
     return cc::builtin_node_new(c, cc::CcBuiltinShufflevector, rt, loc, &list);
 }
 
@@ -993,7 +992,7 @@ CC_PRIVATE bool builtin_x86_sse2_build(cc::Context *c, const char *name,
     if (!strcmp(name, "minps") || !strcmp(name, "maxps")) {
         /* a < b (a > b) ? a : b per lane, as the instruction (b when either is
            a NaN): a vector compare's mask selects a's bits, b ^ ((a ^ b) & m) */
-        if (args->n != 2) {
+        if (args->size() != 2) {
             *out = cc::node_error_new(c, loc);
             return true;
         }
@@ -1003,12 +1002,12 @@ CC_PRIVATE bool builtin_x86_sse2_build(cc::Context *c, const char *name,
         uint32_t pre = 0;
         uint32_t a =
             cc::vector_hold(c,
-                            cc::cast_insert(c, cc::node_rvalue(c, args->v[0]),
+                            cc::cast_insert(c, cc::node_rvalue(c, (*args)[0]),
                                             ft, cc::AstCastNop),
                             ft, &pre, loc);
         uint32_t b =
             cc::vector_hold(c,
-                            cc::cast_insert(c, cc::node_rvalue(c, args->v[1]),
+                            cc::cast_insert(c, cc::node_rvalue(c, (*args)[1]),
                                             ft, cc::AstCastNop),
                             ft, &pre, loc);
         int op = lex::LexTokenLess;
@@ -1044,7 +1043,8 @@ CC_PRIVATE bool builtin_x86_sse2_build(cc::Context *c, const char *name,
     }
     if (!strcmp(name, "pshufd") || !strcmp(name, "pshuflw") ||
         !strcmp(name, "pshufhw")) {
-        if (args->n != 2 || !cc::x86_constant(c, args->v[1], name, loc, &imm)) {
+        if (args->size() != 2 ||
+            !cc::x86_constant(c, (*args)[1], name, loc, &imm)) {
             *out = cc::node_error_new(c, loc);
             return true;
         }
@@ -1059,7 +1059,7 @@ CC_PRIVATE bool builtin_x86_sse2_build(cc::Context *c, const char *name,
                 idx[i] = static_cast<int>(4 + pick);
         }
         uint32_t pre = 0;
-        uint32_t v = cc::vector_hold(c, args->v[0], rt, &pre, loc);
+        uint32_t v = cc::vector_hold(c, (*args)[0], rt, &pre, loc);
         *out = cc::lowering_sequence(
             c, pre,
             cc::vector_pick(c, rt, cc::node_rvalue(c, v), cc::node_rvalue(c, v),
@@ -1068,7 +1068,8 @@ CC_PRIVATE bool builtin_x86_sse2_build(cc::Context *c, const char *name,
     }
     if (!strcmp(name, "pslldqi128_byteshift") ||
         !strcmp(name, "psrldqi128_byteshift")) {
-        if (args->n != 2 || !cc::x86_constant(c, args->v[1], name, loc, &imm)) {
+        if (args->size() != 2 ||
+            !cc::x86_constant(c, (*args)[1], name, loc, &imm)) {
             *out = cc::node_error_new(c, loc);
             return true;
         }
@@ -1096,7 +1097,7 @@ CC_PRIVATE bool builtin_x86_sse2_build(cc::Context *c, const char *name,
         uint32_t pre = 0;
         uint32_t v =
             cc::vector_hold(c,
-                            cc::cast_insert(c, cc::node_rvalue(c, args->v[0]),
+                            cc::cast_insert(c, cc::node_rvalue(c, (*args)[0]),
                                             bytes, cc::AstCastNop),
                             bytes, &pre, loc);
         uint32_t zero =
@@ -1111,8 +1112,8 @@ CC_PRIVATE bool builtin_x86_sse2_build(cc::Context *c, const char *name,
     }
     if (!strcmp(name, "cvttps2dq")) {
         cc::IdList one;
-        cc::id_list_init(&one);
-        cc::id_list_append(c, &one, args->v[0]);
+        cc::id_list_init(c, &one);
+        cc::id_list_append(&one, (*args)[0]);
         *out =
             cc::builtin_node_new(c, cc::CcBuiltinConvertvector, rt, loc, &one);
         return true;
@@ -1120,8 +1121,8 @@ CC_PRIVATE bool builtin_x86_sse2_build(cc::Context *c, const char *name,
     if (!strcmp(name, "cvttpd2dq")) {
         cc::AstQualifiedType pair = cc::type_vector(c, it, 8);
         cc::IdList one;
-        cc::id_list_init(&one);
-        cc::id_list_append(c, &one, args->v[0]);
+        cc::id_list_init(c, &one);
+        cc::id_list_append(&one, (*args)[0]);
         uint32_t pre = 0;
         uint32_t narrowed =
             cc::vector_hold(c,
@@ -1147,19 +1148,19 @@ CC_PRIVATE bool builtin_x86_sse2_build(cc::Context *c, const char *name,
         } else {
             selected = 1;
         }
-        uint32_t index = args->v[selected];
+        uint32_t index = (*args)[selected];
         cc::AstQualifiedType vt =
-            AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(args->v[0])->ty);
+            AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE((*args)[0])->ty);
         cc::AstQualifiedType et = AST_TYPE(c, vt)->base;
         /* clang takes the lane modulo the lanes' number */
-        if (args->n != (set ? 3u : 2u) ||
+        if (args->size() != (set ? 3u : 2u) ||
             !cc::x86_constant(c, index, name, loc, &imm)) {
             *out = cc::node_error_new(c, loc);
             return true;
         }
         imm &= 16 / cc::type_size(c, et) - 1;
         uint32_t pre = 0;
-        uint32_t v = cc::vector_hold(c, args->v[0], vt, &pre, loc);
+        uint32_t v = cc::vector_hold(c, (*args)[0], vt, &pre, loc);
         if (!set) {
             *out = cc::lowering_sequence(
                 c, pre,
@@ -1171,7 +1172,7 @@ CC_PRIVATE bool builtin_x86_sse2_build(cc::Context *c, const char *name,
         uint32_t store = cc::node_new_operands(
             c, cc::AstNodeAssign, et, loc,
             cc::builtin_vector_lane(c, v, et, static_cast<unsigned>(imm), loc),
-            args->v[1]);
+            (*args)[1]);
         *out = cc::lowering_sequence(
             c, pre, cc::lowering_sequence(c, store, cc::node_rvalue(c, v)));
         return true;
@@ -1183,13 +1184,14 @@ CC_PRIVATE bool builtin_x86_sse2_build(cc::Context *c, const char *name,
         !strcmp(name + 5, "i128") && (name[2] == 'l' || name[2] == 'r') &&
         (name[3] == 'l' || name[3] == 'a')) {
         char width = name[4];
-        if (args->n != 2 || (width != 'w' && width != 'd' && width != 'q')) {
+        if (args->size() != 2 ||
+            (width != 'w' && width != 'd' && width != 'q')) {
             *out = cc::node_error_new(c, loc);
             return true;
         }
         bool left = name[2] == 'l', arithmetic = name[3] == 'a';
         cc::AstQualifiedType vt =
-            AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(args->v[0])->ty);
+            AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE((*args)[0])->ty);
         cc::AstQualifiedType et = AST_TYPE(c, vt)->base;
         cc::AstQualifiedType work = vt;
         if (!arithmetic)
@@ -1205,11 +1207,11 @@ CC_PRIVATE bool builtin_x86_sse2_build(cc::Context *c, const char *name,
         uint32_t pre = 0;
         uint32_t v =
             cc::vector_hold(c,
-                            cc::cast_insert(c, cc::node_rvalue(c, args->v[0]),
+                            cc::cast_insert(c, cc::node_rvalue(c, (*args)[0]),
                                             work, cc::AstCastNop),
                             work, &pre, loc);
         uint32_t count =
-            cc::conversion_apply(c, cc::node_rvalue(c, args->v[1]),
+            cc::conversion_apply(c, cc::node_rvalue(c, (*args)[1]),
                                  cc::type_basic(cc::AstTypeUnsignedInt));
         uint32_t held = cc::vector_hold(
             c, count, cc::type_basic(cc::AstTypeUnsignedInt), &pre, loc);

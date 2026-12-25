@@ -15,50 +15,6 @@ namespace ld
  * undefined non-weak reference already seen.  Only links with a non-whole
  * archive run this sequential pass. */
 
-static ld::LazySymbol *lazy_symbol_find(ld::Context *ctx, const char *name)
-{
-    uint32_t len = static_cast<uint32_t>(strlen(name)),
-             h = ld::name_hash(name, len);
-
-    if (!ctx->inputs.lazy_symbols.v ||
-        (ctx->inputs.lazy_symbols.n + 1) * 2 > ctx->inputs.lazy_symbols.mask) {
-        uint32_t m = 0;
-        if (ctx->inputs.lazy_symbols.v) {
-            m = (ctx->inputs.lazy_symbols.mask + 1) * 2;
-        } else {
-            m = 4096;
-        }
-        auto *nv =
-            static_cast<ld::LazySymbol *>(calloc(m, sizeof(ld::LazySymbol)));
-
-        for (uint32_t k = 0;
-             ctx->inputs.lazy_symbols.v && k <= ctx->inputs.lazy_symbols.mask;
-             k++)
-            if (ctx->inputs.lazy_symbols.v[k].name) {
-                uint32_t j = ctx->inputs.lazy_symbols.v[k].hash & (m - 1);
-
-                while (nv[j].name)
-                    j = (j + 1) & (m - 1);
-                nv[j] = ctx->inputs.lazy_symbols.v[k];
-            }
-        free(ctx->inputs.lazy_symbols.v);
-        ctx->inputs.lazy_symbols.v = nv;
-        ctx->inputs.lazy_symbols.mask = m - 1;
-    }
-    uint32_t j = h & ctx->inputs.lazy_symbols.mask;
-
-    for (; ctx->inputs.lazy_symbols.v[j].name;
-         j = (j + 1) & ctx->inputs.lazy_symbols.mask)
-        if (ctx->inputs.lazy_symbols.v[j].hash == h &&
-            ctx->inputs.lazy_symbols.v[j].length == len &&
-            !memcmp(ctx->inputs.lazy_symbols.v[j].name, name, len))
-            return &ctx->inputs.lazy_symbols.v[j];
-    ctx->inputs.lazy_symbols.n++;
-    ctx->inputs.lazy_symbols.v[j] =
-        VCC_LITERAL(ld::LazySymbol, .name = name, .length = len, .hash = h);
-    return &ctx->inputs.lazy_symbols.v[j];
-}
-
 /* the global symbols of a pending object (mapped and aligned here; NULL: not
  * a valid object, left to ld_object_parse to report) */
 static const ld::ElfSymbol *lazy_object_globals(ld::Context *ctx,
@@ -112,13 +68,14 @@ VPRIV void lazy_object_add(ld::Context *ctx, ld::PendingMember p)
 {
     uint32_t n = 0;
     const char *str = nullptr;
-    VVEC_PUSH(ctx->inputs.lazy_order, p, ld::region_alloc);
+    ctx->inputs.lazy_order.push_back(p);
     ld::PendingMember *q =
-        &ctx->inputs.lazy_order.v[ctx->inputs.lazy_order.n - 1];
+        &ctx->inputs.lazy_order[ctx->inputs.lazy_order.size() - 1];
     const ld::ElfSymbol *y = ld::lazy_object_globals(ctx, q, &n, &str);
 
     for (uint32_t k = 0; y && k < n; k++) {
-        ld::LazySymbol *l = ld::lazy_symbol_find(ctx, str + y[k].st_name);
+        ld::LazySymbol *l =
+            &ctx->inputs.lazy_symbols[ld::name_key(str + y[k].st_name)];
         bool weak = y[k].st_info >> 4 == ld::StbWeak;
 
         if (y[k].st_shndx != ld::ShnUndef)
@@ -141,10 +98,10 @@ VPRIV void lazy_object_add(ld::Context *ctx, ld::PendingMember p)
 
 static void lazy_member_extract(ld::Context *ctx, uint32_t c)
 {
-    if (ctx->inputs.lazy_taken.v[c])
+    if (ctx->inputs.lazy_taken[c])
         return;
-    ctx->inputs.lazy_taken.v[c] = 1;
-    ld::lazy_object_add(ctx, ctx->inputs.lazy_candidates.v[c]);
+    ctx->inputs.lazy_taken[c] = 1;
+    ld::lazy_object_add(ctx, ctx->inputs.lazy_candidates[c]);
 }
 
 VPRIV void lazy_archive_process(ld::Context *ctx, uint32_t c0, uint32_t c1)
@@ -153,12 +110,13 @@ VPRIV void lazy_archive_process(ld::Context *ctx, uint32_t c0, uint32_t c1)
         uint32_t n = 0;
         const char *str = nullptr;
         const ld::ElfSymbol *y = ld::lazy_object_globals(
-            ctx, &ctx->inputs.lazy_candidates.v[c], &n, &str);
+            ctx, &ctx->inputs.lazy_candidates[c], &n, &str);
 
-        for (uint32_t k = 0; y && k < n && !ctx->inputs.lazy_taken.v[c]; k++) {
+        for (uint32_t k = 0; y && k < n && !ctx->inputs.lazy_taken[c]; k++) {
             if (y[k].st_shndx == ld::ShnUndef)
                 continue;
-            ld::LazySymbol *l = ld::lazy_symbol_find(ctx, str + y[k].st_name);
+            ld::LazySymbol *l =
+                &ctx->inputs.lazy_symbols[ld::name_key(str + y[k].st_name)];
 
             if (l->state == ld::LdLazySymbolUndefined)
                 ld::lazy_member_extract(ctx, c);
@@ -173,11 +131,11 @@ VPRIV void lazy_archive_process(ld::Context *ctx, uint32_t c0, uint32_t c1)
 
 VPRIV void lazy_dso_add(ld::Context *ctx, uint32_t d)
 {
-    const ld::Dso *so = ctx->dso.dsos.v[d];
+    const ld::Dso *so = ctx->dso.dsos[d];
     for (uint32_t k = 1; k < so->ndsym; k++)
         if (ld::dso_sym_def(so, k)) {
-            ld::LazySymbol *l =
-                ld::lazy_symbol_find(ctx, so->dstr + so->dsym[k].st_name);
+            ld::LazySymbol *l = &ctx->inputs.lazy_symbols[ld::name_key(
+                so->dstr + so->dsym[k].st_name)];
             if (l->state != ld::LdLazySymbolLazy)
                 l->state = ld::LdLazySymbolDefined;
         }

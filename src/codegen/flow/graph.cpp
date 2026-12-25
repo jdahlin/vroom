@@ -33,30 +33,8 @@ VPRIV bool em_flow_build(EmFlowGraph *g, uint32_t blocks,
     for (const auto &edge : common::vspan(edges, count))
         if (edge.from >= blocks || edge.to >= blocks)
             return false;
-    if (words > g->capacity) {
-        uint32_t capacity = 0;
-        if (g->capacity) {
-            capacity = g->capacity;
-        } else {
-            capacity = 64;
-        }
-        while (capacity < words) {
-            if (capacity > UINT32_MAX / 2) {
-                capacity = static_cast<uint32_t>(words);
-            } else {
-                capacity = capacity * 2;
-            }
-        }
-        if (static_cast<uint64_t>(capacity) > SIZE_MAX / sizeof(uint32_t))
-            capacity = static_cast<uint32_t>(words);
-        auto *p = static_cast<uint32_t *>(realloc(
-            g->storage, static_cast<size_t>(capacity) * sizeof(uint32_t)));
-        if (!p)
-            return false;
-        g->storage = p;
-        g->capacity = capacity;
-    }
-    g->succ_off = g->storage;
+    g->storage.resize_for_overwrite(words);
+    g->succ_off = g->storage.data();
     g->succ = g->succ_off + blocks + 1;
     if (predecessors) {
         g->pred_off = g->succ + count;
@@ -107,7 +85,7 @@ VPRIV bool em_flow_build(EmFlowGraph *g, uint32_t blocks,
 
 VPRIV void em_flow_graph_free(EmFlowGraph *g)
 {
-    free(g->storage);
-    memset(g, 0, sizeof(*g));
+    g->storage.release();
+    *g = {};
 }
 } // namespace codegen

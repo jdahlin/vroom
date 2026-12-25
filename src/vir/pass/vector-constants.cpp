@@ -19,6 +19,7 @@
  */
 #include <array>
 
+#include "common/bytes.h"
 #include "../vir-internal.h"
 #include "vir/alias.h"
 #include "vir/edit.h"
@@ -57,9 +58,9 @@ bool constant_bytes(const vir::Function *f, uint32_t v, KnownBytes *out,
     case vir::Op::Fconst:
         if (size > 8)
             return false;
-        for (uint32_t i = 0; i < size; i++)
-            out->bytes[i] = static_cast<uint8_t>(
-                (in.b | static_cast<uint64_t>(in.c) << 32) >> (8 * i));
+        common::bytes_store(&out->bytes[0],
+                            in.b | static_cast<uint64_t>(in.c) << 32,
+                            static_cast<int>(size));
         return true;
     case vir::Op::Vconst:
         for (uint32_t i = 0; i < size; i++)

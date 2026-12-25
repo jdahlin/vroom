@@ -27,8 +27,8 @@ struct Verdict {
 
 struct Pool {
     CheckCases *cases = nullptr;
-    Array<int> picked;
-    Array<Verdict> verdicts;
+    common::vector<int> picked;
+    common::vector<Verdict> verdicts;
     /* the archive while the cases run in this process (not forked): each verdict is committed as it is made, and the
        cases in flight are listed so that a fatal signal can attribute them */
     RunRecord *live = nullptr;
@@ -43,7 +43,7 @@ struct Pool {
     {
         if (deadline_override >= 0)
             return deadline_override;
-        if (cases->timeouts.n) {
+        if (!cases->timeouts.empty()) {
             int marked = cases->timeouts[picked[slot]];
             if (marked > 0)
                 return marked;

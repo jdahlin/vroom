@@ -492,9 +492,9 @@ void collect_asm_clang(const Host &h, const Options &o, Collected *out)
                 test.probe_argument("-x");
                 test.probe_argument(
                     choose_text(!strcmp(suffix, ".cpp"), "c++", "c"));
-                Array<char *> given_flags;
+                common::vector<char *> given_flags;
                 dg_flags_add(source, &given_flags);
-                for (int k = 0; k < given_flags.n; k++) {
+                for (int k = 0; k < std::ssize(given_flags); k++) {
                     const char *f = given_flags[k];
                     if (!strncmp(f, "-D", 2) || !strncmp(f, "-std=", 5) ||
                         !strcmp(f, "-fexceptions") || !strcmp(f, "-fno-pic"))

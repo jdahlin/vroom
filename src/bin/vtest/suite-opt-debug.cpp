@@ -99,17 +99,18 @@ bool text_section(const char *image, size_t size, const char **bytes,
 char *compile(const Context *c, int level, bool debug, const char *mode,
               const char *output)
 {
-    Array<char *> a;
-    a.add() = text_dup("--target=x86_64-linux-gnu");
-    a.add() = text_format("-O%d", level);
+    common::vector<char *> a;
+    a.push_back(text_dup("--target=x86_64-linux-gnu"));
+    a.push_back(text_format("-O%d", level));
     if (debug)
-        a.add() = text_dup("-g");
-    a.add() = text_dup(mode);
-    a.add() = text_format("%s/src/test/opt-debug/flow.c", c->root);
-    a.add() = text_dup("-o");
-    a.add() = text_dup(output);
+        a.push_back(text_dup("-g"));
+    a.push_back(text_dup(mode));
+    a.push_back(text_format("%s/src/test/opt-debug/flow.c", c->root));
+    a.push_back(text_dup("-o"));
+    a.push_back(text_dup(output));
     char *err = nullptr;
-    if (compile_capture(c->root, a.v, a.n, &err, nullptr))
+    if (compile_capture(c->root, a.data(), static_cast<int>(a.size()), &err,
+                        nullptr))
         return text_format("%s: %.300s", mode, text_or_empty(err));
     return nullptr;
 }

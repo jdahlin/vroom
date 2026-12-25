@@ -25,7 +25,7 @@ namespace
 
 struct Directive {
     char *kind = nullptr;
-    Array<char *> names;
+    common::vector<char *> names;
     int number = 0;
     char *argument = nullptr;
 };
@@ -33,14 +33,14 @@ struct Directive {
 struct Section {
     char *file = nullptr, *label = nullptr;
     bool only_o3 = false;
-    Array<char *> flags;
-    Array<Directive> directives;
+    common::vector<char *> flags;
+    common::vector<Directive> directives;
 };
 
 struct Context {
     Host host = {};
     char *root = nullptr, *work = nullptr;
-    Array<Section> sections;
+    common::vector<Section> sections;
     int fixed = 0; /* the cases after the sections */
 };
 
@@ -50,10 +50,10 @@ FixtureRef<Context> workspace;
 const std::array<const char *, 4> aids = {
     "-fvir-verify", "-fvir-report", "-fvir-check", "-fvir-vectorize-report"};
 
-void split_names(char *list, Array<char *> *out)
+void split_names(char *list, common::vector<char *> *out)
 {
     while (char *n = strsep(&list, ","))
-        out->add() = n;
+        out->push_back(n);
 }
 
 void parse(Context *c)
@@ -67,7 +67,7 @@ void parse(Context *c)
         if (line[0] == '#' || !line[0])
             continue;
         if (line[0] == '@') {
-            section = &c->sections.add();
+            section = &c->sections.emplace_back();
             char *copy = text_dup(line + 2);
             section->file = strsep(&copy, " ");
             while (char *w = strsep(&copy, " ")) {
@@ -76,16 +76,16 @@ void parse(Context *c)
                 else if (!strncmp(w, "label=", 6))
                     section->label = w + 6;
                 else
-                    section->flags.add() = w;
+                    section->flags.push_back(w);
             }
             continue;
         }
-        Directive &d = section->directives.add();
+        Directive &d = section->directives.emplace_back();
         char *rest = text_dup(line);
         d.kind = strsep(&rest, " ");
         if (!strcmp(d.kind, "lowered") || !strcmp(d.kind, "vectorized")) {
             while (char *w = strsep(&rest, " "))
-                d.names.add() = w;
+                d.names.push_back(w);
             continue;
         }
         split_names(strsep(&rest, " "), &d.names);
@@ -97,46 +97,47 @@ void parse(Context *c)
 }
 
 /* the arguments common to every compile of a probe */
-void common_flags(const Context *c, Array<char *> *a)
+void common_flags(const Context *c, common::vector<char *> *a)
 {
-    a->add() = text_dup("--target=x86_64-linux-gnu");
-    a->add() = text_dup("-ffp-contract=off");
-    a->add() = text_dup("-fno-pie");
-    a->add() = text_dup("-isystem");
-    a->add() = text_dup(c->host.headers);
-    a->add() = text_dup("-isystem");
-    a->add() = text_dup("/usr/include/x86_64-linux-gnu");
-    a->add() = text_dup("-isystem");
-    a->add() = text_dup("/usr/include");
+    a->push_back(text_dup("--target=x86_64-linux-gnu"));
+    a->push_back(text_dup("-ffp-contract=off"));
+    a->push_back(text_dup("-fno-pie"));
+    a->push_back(text_dup("-isystem"));
+    a->push_back(text_dup(c->host.headers));
+    a->push_back(text_dup("-isystem"));
+    a->push_back(text_dup("/usr/include/x86_64-linux-gnu"));
+    a->push_back(text_dup("-isystem"));
+    a->push_back(text_dup("/usr/include"));
 }
 
 /* one compile; the dump and the diagnostics in *report; the output to path, or (path null) to *out text */
 char *build(const Context *c, const Section *s, int level, const char *mode,
             bool with_aids, const char *source, const char *path,
-            Array<char *> *more, char **report, char **out)
+            common::vector<char *> *more, char **report, char **out)
 {
-    Array<char *> a;
+    common::vector<char *> a;
     common_flags(c, &a);
-    a.add() = text_format("-O%d", level);
+    a.push_back(text_format("-O%d", level));
     if (with_aids)
         for (const char *x : aids)
-            a.add() = text_dup(x);
+            a.push_back(text_dup(x));
     if (s)
-        for (int i = 0; i < s->flags.n; i++)
-            a.add() = s->flags[i];
+        for (int i = 0; i < std::ssize(s->flags); i++)
+            a.push_back(s->flags[i]);
     if (more)
-        for (int i = 0; i < more->n; i++)
-            a.add() = (*more)[i];
-    a.add() = text_dup(mode);
-    a.add() = text_dup(source);
+        for (int i = 0; i < std::ssize(*more); i++)
+            a.push_back((*more)[i]);
+    a.push_back(text_dup(mode));
+    a.push_back(text_dup(source));
     if (path) {
-        a.add() = text_dup("-o");
-        a.add() = text_dup(path);
+        a.push_back(text_dup("-o"));
+        a.push_back(text_dup(path));
     }
     Capture cap;
     capture_begin(&cap);
     char *err = nullptr;
-    int status = compile_capture(c->root, a.v, a.n, &err, out);
+    int status = compile_capture(c->root, a.data(), static_cast<int>(a.size()),
+                                 &err, out);
     char *dump = nullptr, *dump_out = nullptr;
     size_t dn = 0, don = 0;
     capture_end(&cap, &dump_out, &don, &dump, &dn);
@@ -177,16 +178,16 @@ char *run_object(const Context *c, const char *tag, const char *object,
 char *expand(const char *pattern)
 {
     const char *transfer = R"(\b(?:call\w*|jmp(?=\s+[A-Za-z_]))\s+)";
-    Array<char> out;
+    common::vector<char> out;
     for (const char *p = pattern; *p;) {
         if (!strncmp(p, "@T@", 3)) {
             for (const char *q = transfer; *q; q++)
-                out.add() = *q;
+                out.push_back(*q);
             p += 3;
         } else
-            out.add() = *p++;
+            out.push_back(*p++);
     }
-    out.add() = 0;
+    out.push_back(0);
     return text_dup(&out[0]);
 }
 
@@ -202,14 +203,14 @@ char *check_directive(const Directive &d, const char *assembly,
                       const char *report)
 {
     if (!strcmp(d.kind, "lowered")) {
-        for (int i = 0; i < d.names.n; i++)
+        for (int i = 0; i < std::ssize(d.names); i++)
             if (!name_lowered(report, d.names[i]))
                 return text_format("not lowered: %s\n%.600s", d.names[i],
                                    report);
         return nullptr;
     }
     if (!strcmp(d.kind, "vectorized")) {
-        for (int i = 0; i < d.names.n; i++) {
+        for (int i = 0; i < std::ssize(d.names); i++) {
             char *p =
                 text_format("vec: %s: loop b\\d+: vectorized", d.names[i]);
             if (!regex_search(regex_compile(p, nullptr), report,
@@ -218,7 +219,7 @@ char *check_directive(const Directive &d, const char *assembly,
         }
         return nullptr;
     }
-    for (int i = 0; i < d.names.n; i++) {
+    for (int i = 0; i < std::ssize(d.names); i++) {
         char *body = asm_function_body(assembly, d.names[i]);
         if (!body)
             return text_format("missing function %s", d.names[i]);
@@ -295,13 +296,13 @@ char *judge_section(Context *c, int index)
             return text_dup("assembly differs with six emitter threads");
         size_t n = 0;
         char *assembly = file_text(asm1, &n);
-        for (int i = 0; i < s.directives.n; i++) {
+        for (int i = 0; i < std::ssize(s.directives); i++) {
             why = check_directive(s.directives[i], assembly, report);
             if (why)
                 return text_format("-O%d: %s", level, why);
         }
         /* the program from the assembly and from v++'s own object */
-        Array<char *> none;
+        common::vector<char *> none;
         char *obj_a = text_format("%s/s%d-%d-a.o", c->work, index, level);
         char *obj_o = text_format("%s/s%d-%d-o.o", c->work, index, level);
         if ((why = build(c, nullptr, level, "-c", false, asm1, obj_a, &none,
@@ -338,13 +339,14 @@ char *judge_diagnostics(Context *c)
     if (why)
         return why;
     for (const char *mode : {"filtered", "map", "probe"}) {
-        Array<char *> flags;
-        flags.add() = text_dup("-fvir-map");
-        flags.add() = text_format(
-            "-fvir-probe=%s", choose_text(!strcmp(mode, "probe"), "255", "0"));
-        flags.add() = text_format("-fvir-map-function=%s",
-                                  choose_text(!strcmp(mode, "filtered"),
-                                              "absent_function", "vx_stack"));
+        common::vector<char *> flags;
+        flags.push_back(text_dup("-fvir-map"));
+        flags.push_back(text_format(
+            "-fvir-probe=%s", choose_text(!strcmp(mode, "probe"), "255", "0")));
+        flags.push_back(
+            text_format("-fvir-map-function=%s",
+                        choose_text(!strcmp(mode, "filtered"),
+                                    "absent_function", "vx_stack")));
         char *s = text_format("%s/d-%s.s", c->work, mode);
         char *o = text_format("%s/d-%s.o", c->work, mode);
         char *diagnostic = nullptr;
@@ -363,7 +365,7 @@ char *judge_diagnostics(Context *c)
             return text_dup("missing allocator site/decision mapping");
         }
         char *obj_s = text_format("%s/d-%s-s.o", c->work, mode);
-        Array<char *> none;
+        common::vector<char *> none;
         if ((why = build(c, nullptr, 2, "-c", false, s, obj_s, &none, &report,
                          nullptr)))
             return why;
@@ -388,9 +390,9 @@ char *judge_low_levels(Context *c)
                           nullptr, &report, &plain);
         if (why)
             return why;
-        Array<char *> flags;
-        flags.add() = text_dup("-fvir");
-        flags.add() = text_dup("-fvectorize");
+        common::vector<char *> flags;
+        flags.push_back(text_dup("-fvir"));
+        flags.push_back(text_dup("-fvectorize"));
         if ((why = build(c, nullptr, level, "-S", true, source, nullptr, &flags,
                          &report, &more)))
             return why;
@@ -401,31 +403,32 @@ char *judge_low_levels(Context *c)
 }
 
 /* the C++ direct builder (src/test/cxx/vir-direct) */
-void cxx_flags(Array<char *> *a)
+void cxx_flags(common::vector<char *> *a)
 {
     for (const char *f :
          {"-x", "c++", "-std=c++20", "-w", "-fvir-cxx=only", "-fvir-report",
           "-fvir-verify", "-fvir-check", "--target=x86_64-linux-gnu",
           "-fno-pie", "-fexceptions", "-fno-builtin-memcpy"})
-        a->add() = text_dup(f);
+        a->push_back(text_dup(f));
 }
 
-char *cxx_compile(const Context *c, Array<char *> *extra, const char *source,
-                  const char *mode, const char *path, int *status,
-                  char **report)
+char *cxx_compile(const Context *c, common::vector<char *> *extra,
+                  const char *source, const char *mode, const char *path,
+                  int *status, char **report)
 {
-    Array<char *> a;
+    common::vector<char *> a;
     cxx_flags(&a);
-    for (int i = 0; i < extra->n; i++)
-        a.add() = (*extra)[i];
-    a.add() = text_dup(mode);
-    a.add() = text_format("%s/src/test/cxx/vir-direct/%s", c->root, source);
-    a.add() = text_dup("-o");
-    a.add() = text_dup(path);
+    for (int i = 0; i < std::ssize(*extra); i++)
+        a.push_back((*extra)[i]);
+    a.push_back(text_dup(mode));
+    a.push_back(text_format("%s/src/test/cxx/vir-direct/%s", c->root, source));
+    a.push_back(text_dup("-o"));
+    a.push_back(text_dup(path));
     Capture cap;
     capture_begin(&cap);
     char *err = nullptr, *out = nullptr;
-    *status = compile_capture(c->root, a.v, a.n, &err, &out);
+    *status = compile_capture(c->root, a.data(), static_cast<int>(a.size()),
+                              &err, &out);
     char *dump = nullptr, *dump_out = nullptr;
     size_t dn = 0, don = 0;
     capture_end(&cap, &dump_out, &don, &dump, &dn);
@@ -438,16 +441,16 @@ char *judge_cxx_direct(Context *c)
     int status = 0;
     char *report = nullptr;
     for (const char *level : {"-O0", "-O2"}) {
-        Array<char *> extra;
-        extra.add() = text_dup(level);
+        common::vector<char *> extra;
+        extra.push_back(text_dup(level));
         char *run_o = text_format("%s/cxx-run.o", c->work);
         cxx_compile(c, &extra, "run.cpp", "-c", run_o, &status, &report);
         if (status || strstr(report, "not prebuilt") ||
             !strstr(report, "prebuilt by the front end"))
             return text_format("run.cpp %s: not all built directly\n%.600s",
                                level, report);
-        Array<char *> more;
-        more.add() = text_dup("-O0");
+        common::vector<char *> more;
+        more.push_back(text_dup("-O0"));
         char *other_o = text_format("%s/cxx-other.o", c->work);
         cxx_compile(c, &more, "other.cpp", "-c", other_o, &status, &report);
         if (status)
@@ -470,42 +473,45 @@ char *judge_cxx_direct(Context *c)
     for (const Refusal &f :
          {Refusal{.file = "refused.cpp", .text = "a vector output of asm goto"},
           Refusal{.file = "polymorphic.cpp", .text = "trivially-copyable"}}) {
-        Array<char *> none;
+        common::vector<char *> none;
         cxx_compile(c, &none, f.file, "-c",
                     text_format("%s/refusal.o", c->work), &status, &report);
         if (status != 1 || !strstr(report, f.text))
             return text_format("%s: not refused as '%s'\n%.400s", f.file,
                                f.text, report);
     }
-    Array<char *> none;
+    common::vector<char *> none;
     cxx_compile(c, &none, "own-function.cpp", "-c",
                 text_format("%s/own.o", c->work), &status, &report);
     if (status)
         return text_format("own-function.cpp (x86-64): %.400s", report);
     /* the arm64 half: the same without the x86 flags */
-    Array<char *> a;
+    common::vector<char *> a;
     for (const char *f :
          {"-x", "c++", "-std=c++20", "-w", "-fvir-cxx=only", "-fvir-verify",
           "-fvir-check", "--target=aarch64-linux-gnu", "-c"})
-        a.add() = text_dup(f);
-    a.add() =
-        text_format("%s/src/test/cxx/vir-direct/own-function.cpp", c->root);
-    a.add() = text_dup("-o");
-    a.add() = text_format("%s/own-a64.o", c->work);
+        a.push_back(text_dup(f));
+    a.push_back(
+        text_format("%s/src/test/cxx/vir-direct/own-function.cpp", c->root));
+    a.push_back(text_dup("-o"));
+    a.push_back(text_format("%s/own-a64.o", c->work));
     char *err = nullptr;
-    if (compile_capture(c->root, a.v, a.n, &err, nullptr))
+    if (compile_capture(c->root, a.data(), static_cast<int>(a.size()), &err,
+                        nullptr))
         return text_format("own-function.cpp (arm64): %.400s",
                            text_or_empty(err));
-    Array<char *> b;
+    common::vector<char *> b;
     for (const char *f :
          {"-x", "c++", "-std=c++20", "-w", "-fvir-cxx=only", "-fvir-verify",
           "-fvir-check", "--target=aarch64-linux-gnu", "-O2", "-S"})
-        b.add() = text_dup(f);
-    b.add() = text_format("%s/src/test/cxx/vir-direct/separator.cpp", c->root);
-    b.add() = text_dup("-o");
-    b.add() = text_dup("-");
+        b.push_back(text_dup(f));
+    b.push_back(
+        text_format("%s/src/test/cxx/vir-direct/separator.cpp", c->root));
+    b.push_back(text_dup("-o"));
+    b.push_back(text_dup("-"));
     char *out = nullptr;
-    if (compile_capture(c->root, b.v, b.n, &err, &out))
+    if (compile_capture(c->root, b.data(), static_cast<int>(b.size()), &err,
+                        &out))
         return text_format("separator.cpp: %.400s", text_or_empty(err));
     if (!regex_search(regex_compile("\\bldrb\\b", nullptr), out, strlen(out)) ||
         !regex_search(regex_compile("\\bstrb\\b", nullptr), out, strlen(out)))
@@ -517,18 +523,19 @@ char *judge_cxx_direct(Context *c)
 char *options_function(const Context *c, const char *option, const char *level,
                        const char *name, char **why)
 {
-    Array<char *> a;
+    common::vector<char *> a;
     cxx_flags(&a);
-    a.add() = text_dup(option);
-    a.add() = text_dup(level);
-    a.add() = text_dup("-S");
-    a.add() = text_format("%s/src/test/cxx/vir-direct/options.cpp", c->root);
-    a.add() = text_dup("-o");
-    a.add() = text_dup("-");
+    a.push_back(text_dup(option));
+    a.push_back(text_dup(level));
+    a.push_back(text_dup("-S"));
+    a.push_back(text_format("%s/src/test/cxx/vir-direct/options.cpp", c->root));
+    a.push_back(text_dup("-o"));
+    a.push_back(text_dup("-"));
     char *err = nullptr, *out = nullptr;
     Capture cap;
     capture_begin(&cap);
-    int status = compile_capture(c->root, a.v, a.n, &err, &out);
+    int status = compile_capture(c->root, a.data(), static_cast<int>(a.size()),
+                                 &err, &out);
     char *x = nullptr, *y = nullptr;
     size_t xn = 0, yn = 0;
     capture_end(&cap, &x, &xn, &y, &yn);
@@ -612,9 +619,9 @@ char *judge(void *, const Instance &instance)
 {
     Context *c = &instance.get(workspace);
     int index = instance.index;
-    if (index < c->sections.n)
+    if (index < std::ssize(c->sections))
         return judge_section(c, index);
-    switch (index - c->sections.n) {
+    switch (index - static_cast<int>(c->sections.size())) {
     case 0:
         return judge_diagnostics(c);
     case 1:
@@ -651,7 +658,7 @@ int run_suite(const Host &h, const Options &o)
         names; /* (the sections name the cases: read here, and again by the fixture) */
     names.root = text_dup(h.source_root);
     parse(&names);
-    for (int i = 0; i < names.sections.n; i++) {
+    for (int i = 0; i < std::ssize(names.sections); i++) {
         Section &s = names.sections[i];
         if (s.label)
             collector.test(text_format("%s:%s", s.file, s.label))

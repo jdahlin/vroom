@@ -26,13 +26,13 @@ namespace vtest_suite
 namespace
 {
 
-void words_push(Array<char *> *flags, const char *text)
+void words_push(common::vector<char *> *flags, const char *text)
 {
     char *copy = text_dup(text);
     char *rest = copy;
     for (char *w = nullptr; (w = strsep(&rest, " \t\n"));)
         if (*w)
-            flags->add() = text_dup(w);
+            flags->push_back(text_dup(w));
     free(copy);
 }
 
@@ -54,17 +54,17 @@ void collect_diag(const Host &h, const Options &o, Collected *out)
         char *path = text_format("%s/%s", dir, file);
         size_t length = 0;
         char *source = file_text(path, &length);
-        Array<char *> flags;
-        flags.add() = text_dup("v++");
-        flags.add() = text_dup("--target=aarch64-linux-gnu");
+        common::vector<char *> flags;
+        flags.push_back(text_dup("v++"));
+        flags.push_back(text_dup("--target=aarch64-linux-gnu"));
         char *mode = directive_text(source, "diag-mode");
         if (mode && strstr(mode, "-c")) {
-            flags.add() = text_dup("-c");
-            flags.add() = text_dup("-o");
-            flags.add() = text_dup(port::NULL_DEVICE);
+            flags.push_back(text_dup("-c"));
+            flags.push_back(text_dup("-o"));
+            flags.push_back(text_dup(port::NULL_DEVICE));
         } else
-            flags.add() = text_dup("-fsyntax-only");
-        flags.add() = text_dup("-fno-color-diagnostics");
+            flags.push_back(text_dup("-fsyntax-only"));
+        flags.push_back(text_dup("-fno-color-diagnostics"));
         if (char *extra = directive_text(source, "diag-flags"))
             words_push(&flags, extra);
         if (char *extra = directive_text(source, "diag-vxx-flags"))
@@ -88,7 +88,7 @@ void collect_diag(const Host &h, const Options &o, Collected *out)
             want_fix |= !strcmp(tag, "fix");
         }
         directive_row_flags(spec, 0, &flags);
-        flags.add() = text_dup(file);
+        flags.push_back(text_dup(file));
         Test &test = collector.test(file).source(path);
         for (char *tag : spec.tags)
             test.tag(tag);
@@ -110,10 +110,10 @@ void collect_diag(const Host &h, const Options &o, Collected *out)
                 test.probe(
                     {.argv = {},
                      .expectation = text_format("%s.%s", path, suffixes[k])});
-                test.probe_argument(flags.v[0]);
+                test.probe_argument(flags[0]);
                 test.probe_argument(names[k]);
-                for (int a = 1; a < flags.n; a++)
-                    test.probe_argument(flags.v[a]);
+                for (int a = 1; a < std::ssize(flags); a++)
+                    test.probe_argument(flags[a]);
             }
         }
         if (!cplusplus && want_fix) {

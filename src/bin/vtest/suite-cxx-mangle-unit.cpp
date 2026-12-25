@@ -60,25 +60,26 @@ char *judge_mangle(void *, const Instance &instance)
     char *text = file_text(source, &length);
     if (!text)
         return text_format("cannot read %s", source);
-    Array<char *> args;
+    common::vector<char *> args;
     for (const char *f :
          std::array<const char *, 7>{"--target=aarch64-linux-gnu", "-nostdinc",
                                      "-O0", "-w", "-c", "-x", "c++"})
-        args.add() = text_dup(f);
+        args.push_back(text_dup(f));
     if (ends_with(name, ".c")) {
-        free(args.v[6]);
-        args.v[6] = text_dup("c");
-        args.add() = text_dup("-std=c11");
+        free(args[6]);
+        args[6] = text_dup("c");
+        args.push_back(text_dup("-std=c11"));
     } else {
-        args.add() = text_dup("-std=c++20");
-        args.add() = text_dup("-fno-exceptions");
+        args.push_back(text_dup("-std=c++20"));
+        args.push_back(text_dup("-fno-exceptions"));
     }
-    args.add() = source;
-    args.add() = text_dup("-o");
-    args.add() = object;
+    args.push_back(source);
+    args.push_back(text_dup("-o"));
+    args.push_back(object);
     char *diagnostics = nullptr;
-    int status = compile_capture(mangle.directory, args.v, args.n, &diagnostics,
-                                 nullptr);
+    int status =
+        compile_capture(mangle.directory, args.data(),
+                        static_cast<int>(args.size()), &diagnostics, nullptr);
     char *problems = nullptr;
     char *have = nullptr;
     if (status) {
@@ -152,7 +153,7 @@ int run_mangle(const Host &h, const Options &o)
         "workspace", FixtureSuite);
     char *directory = text_format("%s/src/test/cxx/mangle", h.source_root);
     const std::array<const char *, 2> suffixes = {".cpp", ".c"};
-    Array<char *> files;
+    common::vector<char *> files;
     files_below(directory, suffixes.data(), 2, &files);
     for (char *file : files)
         collector.test(file).uses({workspace});

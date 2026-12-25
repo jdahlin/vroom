@@ -204,34 +204,16 @@ static void macro_definition_index_update(pp::Context *p)
                   q[k - 2].kind == lex::LexTokenHash &&
                   (q[k - 2].flags & lex::LexTokenFlagLineStart)))
                 continue;
-            if (p->macro_definition_site_count ==
-                p->macro_definition_site_capacity) {
-                uint32_t c;
-                if (p->macro_definition_site_capacity) {
-                    c = p->macro_definition_site_capacity * 2;
-                } else {
-                    c = 1024;
-                }
-                auto *n = static_cast<struct pp::MacroDefineRecord *>(
-                    common::arena_alloc(
-                        &p->permanent_region,
-                        c * sizeof(struct pp::MacroDefineRecord)));
-
-                if (p->macro_definition_site_count)
-                    memcpy(n, p->macro_definition_sites,
-                           p->macro_definition_site_count * sizeof(*n));
-                p->macro_definition_sites = n,
-                p->macro_definition_site_capacity = c;
-            }
-            p->macro_definition_sites[p->macro_definition_site_count++] =
-                VCC_LITERAL(struct pp::MacroDefineRecord, q[k].id,
-                            p->files[i].location_base + q[k].off, i, k);
+            p->macro_definition_sites.push_back(
+                {.name = q[k].id,
+                 .loc = p->files[i].location_base + q[k].off,
+                 .fe = i,
+                 .k = k});
         }
     }
     p->macro_definition_site_files = p->file_count;
-    std::sort(p->macro_definition_sites,
-              p->macro_definition_sites + p->macro_definition_site_count,
-              pp::macro_definition_before);
+    std::sort(p->macro_definition_sites.begin(),
+              p->macro_definition_sites.end(), pp::macro_definition_before);
 }
 
 /* m's body in the source: the file tokens of the last #define of its name whose tokens are
@@ -243,7 +225,7 @@ static const lex::Token *macro_definition_body(pp::Context *p,
     size_t lo = 0, hi;
 
     pp::macro_definition_index_update(p);
-    hi = p->macro_definition_site_count;
+    hi = p->macro_definition_sites.size();
     while (lo < hi) {
         size_t mid = (lo + hi) / 2;
 

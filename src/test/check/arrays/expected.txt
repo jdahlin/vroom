@@ -1,0 +1,9 @@
+exit 1
+src/frontend/lex/lex.cpp: 0 places, its row in check-arrays.cpp says 1
+src/ld/a.cpp:6: x->capacity = x->capacity ? x->capacity * 2 : 8;
+src/ld/a.cpp:7: x->p = static_cast<int *>(realloc (x->p, x->capacity * sizeof(int)));
+src/ld/a.cpp:9: size_t cap = 2 * x->capacity, ncap = 2 * lists::first.cap;
+src/ld/a.cpp:9: size_t cap = 2 * x->capacity, ncap = 2 * lists::first.cap;
+src/ld/a.cpp:11: cap *= 2;
+src/ld/a.cpp:13: * 2;
+arrays: 6 grown by hand: use common/vector.h (vector, Owned<vector>), for text common/buffer.h

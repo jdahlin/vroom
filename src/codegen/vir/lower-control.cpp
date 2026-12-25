@@ -673,10 +673,7 @@ VPRIV void virbuild_jumpr(CodegenContext *e, int r)
 VPRIV void indirect_target_add(CodegenContext *e, uint32_t ref, uint32_t block)
 {
     VirbuildContext *context = e->vir_builder;
-    VIRBUILD_ARRAY_GROW(context->indirect_targets, context->indirect_count,
-                        context->indirect_capacity, 1);
-    context->indirect_targets[context->indirect_count].reference = ref;
-    context->indirect_targets[context->indirect_count++].block = block;
+    context->indirect_targets.push_back({.reference = ref, .block = block});
 }
 
 VPRIV void virbuild_named(CodegenContext *e, uint32_t ref)

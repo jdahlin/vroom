@@ -40,20 +40,21 @@ FixtureRef<Stub> stub;
 const char *const base_flags = "--target=x86_64-linux-gnu";
 
 /* v++ with these flags and one input; mode "-S" returns the text (*assembly), "-c" writes OUT */
-char *vxx(const Context *c, Array<char *> *flags, const char *mode,
+char *vxx(const Context *c, common::vector<char *> *flags, const char *mode,
           const char *input, const char *output, char **assembly)
 {
-    Array<char *> a;
-    a.add() = text_dup(base_flags);
-    a.add() = text_dup("-fasynchronous-unwind-tables");
-    for (int i = 0; i < flags->n; i++)
-        a.add() = (*flags)[i];
-    a.add() = text_dup(mode);
-    a.add() = text_dup(input);
-    a.add() = text_dup("-o");
-    a.add() = text_dup(output);
+    common::vector<char *> a;
+    a.push_back(text_dup(base_flags));
+    a.push_back(text_dup("-fasynchronous-unwind-tables"));
+    for (int i = 0; i < std::ssize(*flags); i++)
+        a.push_back((*flags)[i]);
+    a.push_back(text_dup(mode));
+    a.push_back(text_dup(input));
+    a.push_back(text_dup("-o"));
+    a.push_back(text_dup(output));
     char *err = nullptr;
-    if (compile_capture(c->root, a.v, a.n, &err, nullptr))
+    if (compile_capture(c->root, a.data(), static_cast<int>(a.size()), &err,
+                        nullptr))
         return text_format("%s %s: %.600s", mode, input, text_or_empty(err));
     if (assembly) {
         size_t n = 0;
@@ -75,10 +76,10 @@ char *write_file(const Context *c, const char *name, const char *text)
 
 /* compile SOURCE (-S then assemble, or -c) and link with the stubs; the program must exit 0 */
 char *build_and_run(const Context *c, const char *entry_o, const char *tag,
-                    Array<char *> *flags, const char *source, bool via_assembly,
-                    char **assembly, const char *thunk)
+                    common::vector<char *> *flags, const char *source,
+                    bool via_assembly, char **assembly, const char *thunk)
 {
-    Array<char *> none;
+    common::vector<char *> none;
     char *why = nullptr;
     char *obj = text_format("%s/%s.o", c->work, tag);
     if (via_assembly) {
@@ -90,9 +91,9 @@ char *build_and_run(const Context *c, const char *entry_o, const char *tag,
         why = vxx(c, flags, "-c", source, obj, nullptr);
     if (why)
         return why;
-    Array<char *> objects;
-    objects.add() = obj;
-    objects.add() = text_dup(entry_o);
+    common::vector<char *> objects;
+    objects.push_back(obj);
+    objects.push_back(text_dup(entry_o));
     if (thunk) {
         char *t = write_file(c, text_format("%s-thunk.S", tag),
                              ".text\n.globl __x86_return_thunk\n"
@@ -102,10 +103,11 @@ char *build_and_run(const Context *c, const char *entry_o, const char *tag,
         why = vxx(c, &none, "-c", t, to, nullptr);
         if (why)
             return why;
-        objects.add() = to;
+        objects.push_back(to);
     }
-    NativeResult r = native_link_and_run(c->host, c->work, tag, objects.v,
-                                         objects.n, nullptr, 0, false);
+    NativeResult r = native_link_and_run(c->host, c->work, tag, objects.data(),
+                                         static_cast<int>(objects.size()),
+                                         nullptr, 0, false);
     if (r.why)
         return r.why;
     if (r.exit_code)
@@ -115,17 +117,17 @@ char *build_and_run(const Context *c, const char *entry_o, const char *tag,
 
 char *replace_all(const char *text, const char *from, const char *to)
 {
-    Array<char> out;
+    common::vector<char> out;
     size_t n = strlen(from);
     for (const char *p = text; *p;) {
         if (!strncmp(p, from, n)) {
             for (const char *q = to; *q; q++)
-                out.add() = *q;
+                out.push_back(*q);
             p += n;
         } else
-            out.add() = *p++;
+            out.push_back(*p++);
     }
-    out.add() = 0;
+    out.push_back(0);
     return text_dup(&out[0]);
 }
 
@@ -169,7 +171,7 @@ const char *stub_up(FixtureFrame &frame, Stub &s)
     const Context &c = frame.get(workspace);
     s.object = text_format("%s/entry.o", c.work);
     char *entry = text_format("%s/src/test/interrupt/entry.S", c.root);
-    Array<char *> none;
+    common::vector<char *> none;
     /* in a process of its own: the workers are forked from this one, and a compiler that has already run here is not a
        clean start for them */
     pid_t child = fork();
@@ -213,14 +215,14 @@ char *judge(void *, const Instance &instance)
     const char *test = instance.test;
     char *tag = text_format("t%d", index);
     char *ret = text_format("%s/src/test/interrupt/return.c", c->root);
-    Array<char *> flags;
+    common::vector<char *> flags;
     char *assembly = nullptr;
     if (!strcmp(test, "return")) {
         /* return[level=O1,state=gregs,mode=s] */
-        flags.add() = text_format("-%s", instance.value("level"));
+        flags.push_back(text_format("-%s", instance.value("level")));
         if (!strcmp(instance.value("state"), "gregs")) {
-            flags.add() = flag("-mgeneral-regs-only");
-            flags.add() = flag("-DGREGS");
+            flags.push_back(flag("-mgeneral-regs-only"));
+            flags.push_back(flag("-DGREGS"));
         }
         return build_and_run(c, entry_o, tag, &flags, ret,
                              !strcmp(instance.value("mode"), "s"), nullptr,
@@ -238,8 +240,8 @@ char *judge(void *, const Instance &instance)
                 text_format("__attribute__((target(\"sse2\"))) %s", d));
         /* (a file per case: they run at once) */
         char *src = write_file(c, text_format("local-fp%d.c", index), text);
-        flags.add() = flag(instance.value("flag"));
-        flags.add() = flag("-O2");
+        flags.push_back(flag(instance.value("flag")));
+        flags.push_back(flag("-O2"));
         return build_and_run(c, entry_o, tag, &flags, src, false, nullptr,
                              nullptr);
     }
@@ -248,8 +250,8 @@ char *judge(void *, const Instance &instance)
             "-O2", "-fcf-protection=branch", "-fpatchable-function-entry=3,1",
             "-mfunction-return=thunk-extern", "-mindirect-branch-cs-prefix"};
         for (const char *f : h)
-            flags.add() = flag(f);
-        flags.add() = flag("-fstack-protector-all");
+            flags.push_back(flag(f));
+        flags.push_back(flag("-fstack-protector-all"));
         char *why = build_and_run(c, entry_o, tag, &flags, ret,
                                   !strcmp(instance.value("mode"), "s"),
                                   &assembly, "thunk");
@@ -264,13 +266,14 @@ char *judge(void *, const Instance &instance)
         auto which = static_cast<size_t>(atoi(instance.value("declaration")));
         char *src =
             write_file(c, text_format("invalid%d.c", index), invalid[which]);
-        flags.add() = flag("-fsyntax-only");
-        Array<char *> a;
-        a.add() = text_dup(base_flags);
-        a.add() = text_dup("-fsyntax-only");
-        a.add() = src;
+        flags.push_back(flag("-fsyntax-only"));
+        common::vector<char *> a;
+        a.push_back(text_dup(base_flags));
+        a.push_back(text_dup("-fsyntax-only"));
+        a.push_back(src);
         char *err = nullptr;
-        if (!compile_capture(c->root, a.v, a.n, &err, nullptr))
+        if (!compile_capture(c->root, a.data(), static_cast<int>(a.size()),
+                             &err, nullptr))
             return text_format("accepted invalid interrupt declaration: %s",
                                invalid[which]);
         return nullptr;
@@ -288,8 +291,8 @@ char *judge(void *, const Instance &instance)
         text = text_format(
             "%s\n__attribute__((interrupt)) void ordinary(void *p) {}\n", text);
     } else
-        flags.add() = flag("-muintr");
-    flags.add() = flag("-mgeneral-regs-only");
+        flags.push_back(flag("-muintr"));
+    flags.push_back(flag("-mgeneral-regs-only"));
     char *src = write_file(c, text_format("%s-uintr.c", tag), text);
     char *s = text_format("%s/%s.s", c->work, tag);
     char *why = vxx(c, &flags, "-S", src, s, &assembly);
@@ -299,7 +302,7 @@ char *judge(void *, const Instance &instance)
         return text_dup("missing UIRET encoding");
     if (local && !strstr(assembly, "0x48, 0xcf"))
         return text_dup("function-local UIRET selection leaked or was ignored");
-    Array<char *> none;
+    common::vector<char *> none;
     char *obj = text_format("%s/%s.o", c->work, tag);
     why = vxx(c, &none, "-c", s, obj, nullptr);
     if (why)

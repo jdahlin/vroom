@@ -51,7 +51,8 @@ template <typename T, typename Index = size_t> class StableArray
         set = port::job_region_pool_take(&stable_array_regions);
         void *base =
             port::job_region_acquire(set, STABLE_ARRAY_BYTES, "stable array");
-        common::region_init(&region, base, STABLE_ARRAY_BYTES);
+        common::region_init(&region, base, STABLE_ARRAY_BYTES,
+                            "too many records in one translation unit");
         elements = static_cast<T *>(base);
     }
     ~StableArray()
@@ -83,9 +84,7 @@ template <typename T, typename Index = size_t> class StableArray
     }
     T &append(const T &value)
     {
-        void *at =
-            common::region_push(&region, sizeof(T), alignof(T),
-                                "too many records in one translation unit");
+        void *at = common::region_push(&region, sizeof(T), alignof(T));
         count++;
         return *new (OwnedPlacement{}, at) T(value);
     }
@@ -123,9 +122,7 @@ template <typename T, typename Index = size_t> class StableArray
             count = other.count;
             return;
         }
-        void *at =
-            common::region_push(&region, bytes, alignof(T),
-                                "too many records in one translation unit");
+        void *at = common::region_push(&region, bytes, alignof(T));
         memcpy(at, other.elements, bytes);
         count = other.count;
     }

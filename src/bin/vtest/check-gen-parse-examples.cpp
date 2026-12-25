@@ -59,7 +59,7 @@ struct Edit {
 
 struct TableEntry {
     char *key = nullptr;
-    Array<Edit> edits;
+    common::vector<Edit> edits;
 };
 
 struct State {
@@ -67,9 +67,9 @@ struct State {
     char *spec = nullptr;  /* cxx-spec */
     char *out = nullptr;   /* parse-examples */
     char *table = nullptr; /* the annotations */
-    Array<TableEntry> entries;
-    Array<char *> cache_labels;
-    Array<Array<Rendered>> cache;
+    common::vector<TableEntry> entries;
+    common::vector<char *> cache_labels;
+    common::vector<common::vector<Rendered>> cache;
 };
 
 State state;
@@ -88,30 +88,30 @@ char *dup_n(const char *s, size_t n)
 }
 
 /* text.split('\n') */
-Array<char *> split_nl(const char *text)
+common::vector<char *> split_nl(const char *text)
 {
-    Array<char *> out;
+    common::vector<char *> out;
     const char *p = text;
     for (;;) {
         const char *e = strchr(p, '\n');
         if (!e) {
-            out.add() = vtest_suite::text_dup(p);
+            out.push_back(vtest_suite::text_dup(p));
             break;
         }
-        out.add() = dup_n(p, static_cast<size_t>(e - p));
+        out.push_back(dup_n(p, static_cast<size_t>(e - p)));
         p = e + 1;
     }
     return out;
 }
 
-char *join_nl(Array<char *> lines)
+char *join_nl(common::vector<char *> lines)
 {
     size_t total = 1;
-    for (int i = 0; i < lines.n; i++)
+    for (int i = 0; i < std::ssize(lines); i++)
         total += strlen(lines[i]) + 1;
     char *r = static_cast<char *>(malloc(total));
     size_t at = 0;
-    for (int i = 0; i < lines.n; i++) {
+    for (int i = 0; i < std::ssize(lines); i++) {
         if (i)
             r[at++] = '\n';
         size_t l = strlen(lines[i]);
@@ -162,9 +162,9 @@ void remove_tree(const char *path)
     rmdir(path);
 }
 
-Array<char *> list_dir(const char *dir, bool directories)
+common::vector<char *> list_dir(const char *dir, bool directories)
 {
-    Array<char *> names;
+    common::vector<char *> names;
     port::DirList entries(dir);
     if (!entries)
         return names;
@@ -175,17 +175,17 @@ Array<char *> list_dir(const char *dir, bool directories)
         struct stat st = {};
         bool is_dir = stat(path, &st) == 0 && S_ISDIR(st.st_mode);
         if (is_dir == directories)
-            names.add() = vtest_suite::text_dup(name);
+            names.push_back(vtest_suite::text_dup(name));
     }
-    std::sort(names.v, names.v + names.n, string_less);
+    std::sort(names.begin(), names.end(), string_less);
     return names;
 }
 
 /* SPEC/DIR/LABEL.md for the first directory that has it */
 char *subclause_path(Context &c, const char *label)
 {
-    Array<char *> dirs = list_dir(state.spec, true);
-    for (int i = 0; i < dirs.n; i++) {
+    common::vector<char *> dirs = list_dir(state.spec, true);
+    for (int i = 0; i < std::ssize(dirs); i++) {
         char *path =
             vtest_suite::text_format("%s/%s/%s.md", state.spec, dirs[i], label);
         if (access(path, 0) == 0)
@@ -196,18 +196,18 @@ char *subclause_path(Context &c, const char *label)
     return nullptr;
 }
 
-Array<Example> examples(const char *path)
+common::vector<Example> examples(const char *path)
 {
-    Array<Example> out;
+    common::vector<Example> out;
     size_t length = 0;
     char *text = vtest_suite::file_text(path, &length);
     if (!text)
         return out;
-    Array<char *> lines = split_nl(text);
+    common::vector<char *> lines = split_nl(text);
     int paragraph = 0, number = 0;
     bool in_example = false;
     int i = 0;
-    while (i < lines.n) {
+    while (i < std::ssize(lines)) {
         const char *line = lines[i];
         if (line[0] == '*' && line[1] == '*' && line[2] >= '0' &&
             line[2] <= '9') {
@@ -249,12 +249,12 @@ Array<Example> examples(const char *path)
         }
         if (starts_with(line, "```cpp") && in_example) {
             int j = i + 1;
-            Array<char *> code;
-            while (j < lines.n && !starts_with(lines[j], "```")) {
-                code.add() = lines[j];
+            common::vector<char *> code;
+            while (j < std::ssize(lines) && !starts_with(lines[j], "```")) {
+                code.push_back(lines[j]);
                 j++;
             }
-            Example &e = out.add();
+            Example &e = out.emplace_back();
             e.number = number;
             e.paragraph = paragraph;
             e.code = join_nl(code);
@@ -299,8 +299,8 @@ char *render(const char *label, const char *path, int number, int paragraph,
     if (part)
         name = vtest_suite::text_format("%s, part %d", name, part);
     const char *status = "// status: well-formed (as far as the example says)";
-    Array<char *> lines = split_nl(code);
-    for (int i = 0; i < lines.n; i++)
+    common::vector<char *> lines = split_nl(code);
+    for (int i = 0; i < std::ssize(lines); i++)
         if (has_error_comment(lines[i]))
             status = "// status: unannotated (mark each error line // "
                      "syntax-error or // semantic)";
@@ -311,29 +311,29 @@ char *render(const char *label, const char *path, int number, int paragraph,
 }
 
 /* the examples of a subclause, as the standard has them; null if there is no such subclause */
-Array<Rendered> *rendered(Context &c, const char *label)
+common::vector<Rendered> *rendered(Context &c, const char *label)
 {
-    for (int i = 0; i < state.cache_labels.n; i++)
+    for (int i = 0; i < std::ssize(state.cache_labels); i++)
         if (!strcmp(state.cache_labels[i], label))
-            return &state.cache.v[i];
+            return &state.cache[i];
     char *path = subclause_path(c, label);
     if (!path)
         return nullptr;
-    Array<Example> list = examples(path);
-    Array<int> seen_numbers;
-    Array<int> seen_counts;
-    Array<Rendered> out;
-    for (int i = 0; i < list.n; i++) {
+    common::vector<Example> list = examples(path);
+    common::vector<int> seen_numbers;
+    common::vector<int> seen_counts;
+    common::vector<Rendered> out;
+    for (int i = 0; i < std::ssize(list); i++) {
         int slot = -1;
-        for (int k = 0; k < seen_numbers.n; k++)
+        for (int k = 0; k < std::ssize(seen_numbers); k++)
             if (seen_numbers[k] == list[i].number)
                 slot = k;
         if (slot < 0) {
-            seen_numbers.add() = list[i].number;
-            seen_counts.add() = 0;
-            slot = seen_numbers.n - 1;
+            seen_numbers.push_back(list[i].number);
+            seen_counts.push_back(0);
+            slot = static_cast<int>(seen_numbers.size()) - 1;
         }
-        int part = ++seen_counts.v[slot];
+        int part = ++seen_counts[slot];
         char *name = nullptr;
         if (part > 1)
             name = vtest_suite::text_format("%d.%d.cpp", list[i].number, part);
@@ -343,22 +343,22 @@ Array<Rendered> *rendered(Context &c, const char *label)
         if (part > 1)
             shown = part;
         Rendered *existing = nullptr;
-        for (int k = 0; k < out.n; k++)
+        for (int k = 0; k < std::ssize(out); k++)
             if (!strcmp(out[k].name, name))
-                existing = &out.v[k];
+                existing = &out[k];
         char *text = render(label, path, list[i].number, list[i].paragraph,
                             list[i].code, shown);
         if (existing) {
             existing->text = text;
         } else {
-            Rendered &r = out.add();
+            Rendered &r = out.emplace_back();
             r.name = name;
             r.text = text;
         }
     }
-    state.cache_labels.add() = vtest_suite::text_dup(label);
-    state.cache.add() = out;
-    return &state.cache.v[state.cache.n - 1];
+    state.cache_labels.push_back(vtest_suite::text_dup(label));
+    state.cache.push_back(out);
+    return &state.cache.back();
 }
 
 /* the example of a table key "LABEL/N.cpp": null (and a message) if there is none */
@@ -371,12 +371,12 @@ char *base_of(Context &c, const char *key)
         return nullptr;
     }
     char *label = dup_n(key, static_cast<size_t>(slash - key));
-    Array<Rendered> *list = rendered(c, label);
+    common::vector<Rendered> *list = rendered(c, label);
     if (!list)
         return nullptr;
-    for (int i = 0; i < list->n; i++)
-        if (!strcmp(list->v[i].name, slash + 1))
-            return list->v[i].text;
+    for (int i = 0; i < std::ssize(*list); i++)
+        if (!strcmp((*list)[i].name, slash + 1))
+            return (*list)[i].text;
     c.print("src/test/cxx/parse/spec-annotations.tsv: %s is no example of [%s]",
             key, label);
     return nullptr;
@@ -384,14 +384,14 @@ char *base_of(Context &c, const char *key)
 
 TableEntry *entry_for(const char *key, bool create)
 {
-    for (int i = 0; i < state.entries.n; i++)
+    for (int i = 0; i < std::ssize(state.entries); i++)
         if (!strcmp(state.entries[i].key, key))
-            return &state.entries.v[i];
+            return &state.entries[i];
     if (!create)
         return nullptr;
-    TableEntry &e = state.entries.add();
+    TableEntry &e = state.entries.emplace_back();
     e.key = vtest_suite::text_dup(key);
-    return &state.entries.v[state.entries.n - 1];
+    return &state.entries.back();
 }
 
 bool read_table(Context &c)
@@ -400,8 +400,8 @@ bool read_table(Context &c)
     char *text = vtest_suite::file_text(state.table, &length);
     if (!text)
         return true;
-    Array<char *> lines = split_nl(text);
-    for (int n = 0; n < lines.n; n++) {
+    common::vector<char *> lines = split_nl(text);
+    for (int n = 0; n < std::ssize(lines); n++) {
         char *line = lines[n];
         if (!*line || *line == '#')
             continue;
@@ -430,7 +430,7 @@ bool read_table(Context &c)
         e.line = atoi(t1 + 1);
         e.op = t2 + 1;
         e.text = t3 + 1;
-        entry_for(line, true)->edits.add() = e;
+        entry_for(line, true)->edits.push_back(e);
     }
     return true;
 }
@@ -438,41 +438,41 @@ bool read_table(Context &c)
 /* base with the table's edits; null (and a message) on a bad one */
 char *apply(Context &c, const char *base, const TableEntry &entry)
 {
-    Array<char *> lines = split_nl(base);
-    Array<Edit> inserts;
+    common::vector<char *> lines = split_nl(base);
+    common::vector<Edit> inserts;
     TableEntry copy = entry;
-    for (int i = 0; i < copy.edits.n; i++) {
+    for (int i = 0; i < std::ssize(copy.edits); i++) {
         Edit e = copy.edits[i];
         if (!strcmp(e.op, "needs")) {
-            lines.v[1] = vtest_suite::text_format("// needs: %s", e.text);
+            lines[1] = vtest_suite::text_format("// needs: %s", e.text);
         } else if (!strcmp(e.op, "status")) {
-            lines.v[2] = vtest_suite::text_format("// status: %s", e.text);
+            lines[2] = vtest_suite::text_format("// status: %s", e.text);
         } else if (!strcmp(e.op, "append")) {
-            if (e.line < 1 || e.line > lines.n) {
+            if (e.line < 1 || e.line > std::ssize(lines)) {
                 c.print("%s: line %d is outside the example", entry.key,
                         e.line);
                 return nullptr;
             }
-            lines.v[e.line - 1] =
+            lines[e.line - 1] =
                 vtest_suite::text_format("%s%s", lines[e.line - 1], e.text);
         } else if (!strcmp(e.op, "blank")) {
-            if (e.line < 1 || e.line > lines.n ||
+            if (e.line < 1 || e.line > std::ssize(lines) ||
                 !blank_line(lines[e.line - 1])) {
                 c.print("%s: line %d is not blank in the standard's example",
                         entry.key, e.line);
                 return nullptr;
             }
-            lines.v[e.line - 1] = e.text;
+            lines[e.line - 1] = e.text;
         } else {
-            inserts.add() = e;
+            inserts.push_back(e);
         }
     }
-    Array<char *> out;
-    for (int i = 0; i < lines.n; i++) {
-        for (int k = 0; k < inserts.n; k++)
+    common::vector<char *> out;
+    for (int i = 0; i < std::ssize(lines); i++) {
+        for (int k = 0; k < std::ssize(inserts); k++)
             if (inserts[k].line == i + 1)
-                out.add() = inserts[k].text;
-        out.add() = lines[i];
+                out.push_back(inserts[k].text);
+        out.push_back(lines[i]);
     }
     return join_nl(out);
 }
@@ -500,21 +500,21 @@ char *py_repr(const char *s)
 
 /* the table's edits that turn base into mine; false (and a message) on an edit of the standard's lines */
 bool diff(Context &c, const char *base, const char *mine, const char *where,
-          Array<Edit> *edits)
+          common::vector<Edit> *edits)
 {
-    Array<char *> a = split_nl(base), b = split_nl(mine);
-    if (b.n < 3) {
+    common::vector<char *> a = split_nl(base), b = split_nl(mine);
+    if (std::ssize(b) < 3) {
         c.print("%s: the first three lines are not the header", where);
         return false;
     }
     if (starts_with(b[1], "// needs: ")) {
-        Edit &e = edits->add();
+        Edit &e = edits->emplace_back();
         e.line = 2;
         e.op = vtest_suite::text_dup("needs");
         e.text = b[1] + strlen("// needs: ");
     }
     if (starts_with(b[2], "// status: ") && strcmp(b[2], a[2])) {
-        Edit &e = edits->add();
+        Edit &e = edits->emplace_back();
         e.line = 3;
         e.op = vtest_suite::text_dup("status");
         e.text = b[2] + strlen("// status: ");
@@ -525,25 +525,25 @@ bool diff(Context &c, const char *base, const char *mine, const char *where,
         return false;
     }
     int j = 3;
-    for (int i = 3; i < a.n; i++) {
+    for (int i = 3; i < std::ssize(a); i++) {
         const char *x = a[i];
-        if (i == a.n - 1) {
-            while (j < b.n - 1) {
-                Edit &e = edits->add();
+        if (i == std::ssize(a) - 1) {
+            while (j < std::ssize(b) - 1) {
+                Edit &e = edits->emplace_back();
                 e.line = i + 1;
                 e.op = vtest_suite::text_dup("insert");
                 e.text = b[j];
                 j++;
             }
-            if (!(j == b.n - 1 && !*b[j])) {
+            if (!(j == std::ssize(b) - 1 && !*b[j])) {
                 c.print("%s: does not end in a newline", where);
                 return false;
             }
             break;
         }
         if (blank_line(x)) {
-            if (j < b.n && strcmp(b[j], x)) {
-                Edit &e = edits->add();
+            if (j < std::ssize(b) && strcmp(b[j], x)) {
+                Edit &e = edits->emplace_back();
                 e.line = i + 1;
                 e.op = vtest_suite::text_dup("blank");
                 e.text = b[j];
@@ -551,19 +551,19 @@ bool diff(Context &c, const char *base, const char *mine, const char *where,
             j++;
             continue;
         }
-        while (j < b.n && !starts_with(b[j], x)) {
-            Edit &e = edits->add();
+        while (j < std::ssize(b) && !starts_with(b[j], x)) {
+            Edit &e = edits->emplace_back();
             e.line = i + 1;
             e.op = vtest_suite::text_dup("insert");
             e.text = b[j];
             j++;
         }
-        if (j == b.n) {
+        if (j == std::ssize(b)) {
             c.print("%s: the standard's line %s is missing", where, py_repr(x));
             return false;
         }
         if (strcmp(b[j], x)) {
-            Edit &e = edits->add();
+            Edit &e = edits->emplace_back();
             e.line = i + 1;
             e.op = vtest_suite::text_dup("append");
             e.text = b[j] + strlen(x);
@@ -601,9 +601,9 @@ bool key_less(const TableEntry &x, const TableEntry &y)
     }
 }
 
-void write_table(Context &c, Array<TableEntry> entries)
+void write_table(Context &c, common::vector<TableEntry> entries)
 {
-    std::sort(entries.v, entries.v + entries.n, key_less);
+    std::sort(entries.begin(), entries.end(), key_less);
     FILE *f = fopen(state.table, "w");
     if (!f) {
         c.print("%s: cannot write", state.table);
@@ -614,8 +614,8 @@ void write_table(Context &c, Array<TableEntry> entries)
           "# vtest --gen parse-examples to the text work/spec/cxx-spec gives.\n"
           "# FILE\tLINE\tOP\tTEXT (OP: needs, status, append, insert, blank)\n",
           f);
-    for (int i = 0; i < entries.n; i++)
-        for (int k = 0; k < entries[i].edits.n; k++)
+    for (int i = 0; i < std::ssize(entries); i++)
+        for (int k = 0; k < std::ssize(entries[i].edits); k++)
             fprintf(f, "%s\t%d\t%s\t%s\n", entries[i].key,
                     entries[i].edits[k].line, entries[i].edits[k].op,
                     entries[i].edits[k].text);
@@ -633,16 +633,17 @@ int run_parse_examples(Context &c)
     bool extract = false;
     bool list = c.list;
     const char *list_clause = "";
-    Array<char *> add;
-    for (int i = 0; i < c.files.n; i++) {
+    common::vector<char *> add;
+    for (int i = 0; i < std::ssize(c.files); i++) {
         const char *a = c.files[i];
         if (!strcmp(a, "--extract")) {
             extract = true;
-        } else if (c.list && strncmp(a, "--", 2) && !add.n) {
+        } else if (c.list && strncmp(a, "--", 2) && add.empty()) {
             list_clause = a;
         } else if (!strcmp(a, "--add")) {
-            while (i + 1 < c.files.n && strncmp(c.files[i + 1], "--", 2))
-                add.add() = c.files[++i];
+            while (i + 1 < std::ssize(c.files) &&
+                   strncmp(c.files[i + 1], "--", 2))
+                add.push_back(c.files[++i]);
         }
     }
     const char *env = getenv("VCC_SPEC");
@@ -664,24 +665,24 @@ int run_parse_examples(Context &c)
     }
     if (list) {
         int total = 0;
-        Array<char *> paths;
-        Array<char *> dirs = list_dir(state.spec, true);
-        for (int i = 0; i < dirs.n; i++) {
+        common::vector<char *> paths;
+        common::vector<char *> dirs = list_dir(state.spec, true);
+        for (int i = 0; i < std::ssize(dirs); i++) {
             if (*list_clause && strcmp(list_clause, dirs[i]))
                 continue;
             char *dir = vtest_suite::text_format("%s/%s", state.spec, dirs[i]);
-            Array<char *> names = list_dir(dir, false);
-            for (int k = 0; k < names.n; k++)
+            common::vector<char *> names = list_dir(dir, false);
+            for (int k = 0; k < std::ssize(names); k++)
                 if (ends_with(names[k], ".md"))
-                    paths.add() =
-                        vtest_suite::text_format("%s/%s", dir, names[k]);
+                    paths.push_back(
+                        vtest_suite::text_format("%s/%s", dir, names[k]));
         }
-        std::sort(paths.v, paths.v + paths.n, string_less);
-        for (int i = 0; i < paths.n; i++) {
+        std::sort(paths.begin(), paths.end(), string_less);
+        for (int i = 0; i < std::ssize(paths); i++) {
             const char *rel = paths[i] + strlen(state.spec) + 1;
             if (starts_with(rel, "gram") || starts_with(rel, "lib"))
                 continue;
-            int n = examples(paths[i]).n;
+            int n = static_cast<int>(examples(paths[i]).size());
             if (n) {
                 total += n;
                 const char *base = strrchr(paths[i], '/') + 1;
@@ -694,24 +695,24 @@ int run_parse_examples(Context &c)
     }
     if (!read_table(c))
         return 1;
-    if (add.n) {
-        for (int i = 0; i < add.n; i++) {
-            Array<Rendered> *list_of = rendered(c, add[i]);
+    if (!add.empty()) {
+        for (int i = 0; i < std::ssize(add); i++) {
+            common::vector<Rendered> *list_of = rendered(c, add[i]);
             if (!list_of)
                 return 1;
-            for (int k = 0; k < list_of->n; k++) {
+            for (int k = 0; k < std::ssize(*list_of); k++) {
                 char *key = vtest_suite::text_format("%s/%s", add[i],
-                                                     list_of->v[k].name);
+                                                     (*list_of)[k].name);
                 if (entry_for(key, false))
                     continue;
                 TableEntry *e = entry_for(key, true);
-                Edit &needs = e->edits.add();
+                Edit &needs = e->edits.emplace_back();
                 needs.line = 2;
                 needs.op = vtest_suite::text_dup("needs");
                 needs.text =
                     vtest_suite::text_dup("(the step whose grammar parses it)");
-                Array<char *> lines = split_nl(list_of->v[k].text);
-                Edit &status = e->edits.add();
+                common::vector<char *> lines = split_nl((*list_of)[k].text);
+                Edit &status = e->edits.emplace_back();
                 status.line = 3;
                 status.op = vtest_suite::text_dup("status");
                 status.text = lines[2] + strlen("// status: ");
@@ -722,12 +723,12 @@ int run_parse_examples(Context &c)
         extract = false;
     }
     if (extract) {
-        Array<TableEntry> fresh;
-        Array<char *> labels = list_dir(state.out, true);
-        for (int i = 0; i < labels.n; i++) {
+        common::vector<TableEntry> fresh;
+        common::vector<char *> labels = list_dir(state.out, true);
+        for (int i = 0; i < std::ssize(labels); i++) {
             char *dir = vtest_suite::text_format("%s/%s", state.out, labels[i]);
-            Array<char *> names = list_dir(dir, false);
-            for (int k = 0; k < names.n; k++) {
+            common::vector<char *> names = list_dir(dir, false);
+            for (int k = 0; k < std::ssize(names); k++) {
                 if (!ends_with(names[k], ".cpp"))
                     continue;
                 char *path = vtest_suite::text_format("%s/%s", dir, names[k]);
@@ -743,17 +744,18 @@ int run_parse_examples(Context &c)
                 e.key = key;
                 if (!diff(c, base, mine, path, &e.edits))
                     return 1;
-                fresh.add() = e;
+                fresh.push_back(e);
             }
         }
         write_table(c, fresh);
-        c.print("src/test/cxx/parse/spec-annotations.tsv: %d files", fresh.n);
+        c.print("src/test/cxx/parse/spec-annotations.tsv: %d files",
+                static_cast<int>(fresh.size()));
         return 0;
     }
     int status = 0;
     if (!c.check)
         remove_tree(state.out);
-    for (int i = 0; i < state.entries.n; i++) {
+    for (int i = 0; i < std::ssize(state.entries); i++) {
         TableEntry entry = state.entries[i];
         char *base = base_of(c, entry.key);
         if (!base)
@@ -780,8 +782,8 @@ int run_parse_examples(Context &c)
         fclose(f);
     }
     if (!c.check)
-        c.print("cxx-spec-examples: %d files -> %s", state.entries.n,
-                state.out);
+        c.print("cxx-spec-examples: %d files -> %s",
+                static_cast<int>(state.entries.size()), state.out);
     return status;
 }
 

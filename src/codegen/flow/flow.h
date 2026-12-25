@@ -15,11 +15,11 @@ struct EmFlowEdge {
 };
 
 struct EmFlowGraph {
-    uint32_t blocks, edges;
-    uint32_t *succ_off, *succ, *pred_off, *pred;
-    uint32_t *storage;
-    uint32_t capacity;
-    bool valid, has_pred;
+    uint32_t blocks = 0, edges = 0;
+    uint32_t *succ_off = nullptr, *succ = nullptr, *pred_off = nullptr,
+             *pred = nullptr; /* in storage */
+    common::vector<uint32_t> storage;
+    bool valid = false, has_pred = false;
 };
 
 struct EmFlowTransfer {
@@ -27,12 +27,11 @@ struct EmFlowTransfer {
 };
 
 struct EmFlowLive {
-    uint64_t *in, *out;
-    uint32_t *queue;
-    uint8_t *queued;
-    uint32_t capacity;
-    uint64_t work;
-    bool valid;
+    common::vector<uint64_t> in, out;
+    common::vector<uint32_t> queue;
+    common::vector<uint8_t> queued;
+    uint64_t work = 0;
+    bool valid = false;
 };
 
 /* IDs are dense [0,blocks). Duplicates and self edges are legal. Failure

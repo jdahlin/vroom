@@ -1,0 +1,22 @@
+status 0
+image sha256 d169741dc0277a1cbe0a3853a7a73f6a06a004aa1ab2cd3fb0377b9232678257 160
+phdr LOAD 10000 40080000 40080000 58 58 4 10000
+phdr LOAD 10058 40080058 40080058 44 44 5 10000
+phdr LOAD 1009c 4008009c 4008009c 4 4 6 10000
+phdr GNU_STACK 0 0 0 0 0 6 0
+section '' type 0 address 0 size 0
+section '.eh_frame' type 1 address 40080000 size 88
+section '.text' type 1 address 40080058 size 68
+section '.init_array' type 1 address 4008009c size 0
+section '.fini_array' type 1 address 4008009c size 0
+section '.data' type 1 address 4008009c size 4
+section '.tdata' type 1 address 400800a0 size 0
+section '.symtab' type 2 address 0 size 336
+section '.shstrtab' type 3 address 0 size 95
+section '.strtab' type 3 address 0 size 124
+section '.added' type 1 address 0 size 19
+"a b.o" @inner.rsp
+
+section '.added2' type 1 address 0 size 10
+-e _start
+

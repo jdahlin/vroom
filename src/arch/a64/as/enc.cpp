@@ -14,6 +14,7 @@
 #include <string.h>
 #include "port/strings.h"
 #include "port/sync.h"
+#include "common/hash-table.h"
 #include "common/span.h"
 
 struct SysReg {
@@ -62,40 +63,26 @@ static int cinum(const char *s, size_t n, int max)
     return -1;
 }
 
-/* case-insensitive FNV-1a, for the lookup tables built once below */
-static uint32_t lc_hash(const char *s, size_t n)
-{
-    uint32_t h = 2166136261u;
-    for (auto entry : common::vspan(s, n))
-        h = (h ^ (static_cast<uint8_t>(entry) | 32)) * 16777619u;
-    return h ^ h >> 15;
-}
+static common::FixedHashIndex<4096> sysreg_index; /* sysregs by name */
+static port::Once sysreg_index_once = PORT_ONCE_INIT;
 
-constexpr auto SRH = 4096;
-static std::array<uint16_t, SRH> srh; /* sysregs index + 1, 0 = empty */
-static port::Once srh_once = PORT_ONCE_INIT;
-
-static void srh_build()
+static void sysreg_index_build()
 {
-    for (size_t i = 0; i < std::size(sysregs); i++) {
-        uint32_t j =
-            lc_hash(sysregs[i].name, strlen(sysregs[i].name)) & (SRH - 1);
-        while (srh[j])
-            j = (j + 1) & (SRH - 1);
-        srh[j] = static_cast<uint16_t>(i + 1);
-    }
+    for (uint32_t i = 0; i < std::size(sysregs); i++)
+        sysreg_index.insert(common::hash_spelling_caseless(
+                                sysregs[i].name, strlen(sysregs[i].name)),
+                            i);
 }
 
 int a64_sysreg(const char *name, size_t len, int write)
 {
     (void)write;
-    port::once(&srh_once, srh_build);
-    for (uint32_t j = lc_hash(name, len) & (SRH - 1); srh[j];
-         j = (j + 1) & (SRH - 1)) {
-        const SysReg *r = &sysregs[srh[j] - 1];
-        if (!lc_cmp(name, len, r->name))
-            return r->enc;
-    }
+    port::once(&sysreg_index_once, sysreg_index_build);
+    uint32_t at = sysreg_index.find(
+        common::hash_spelling_caseless(name, len),
+        [&](uint32_t i) { return !lc_cmp(name, len, sysregs[i].name); });
+    if (at != common::no_index)
+        return sysregs[at].enc;
     /* generic S<op0>_<op1>_C<n>_C<m>_<op2> */
     if (len >= 11 && (name[0] == 's' || name[0] == 'S')) {
         std::array<int, 5> f;
@@ -823,32 +810,25 @@ static const auto mns = std::to_array<const Mn>({
     {.name = "zip2", .k = KVperm, .base = 0x0e007800, .x = 0},
 });
 
-/* case-insensitive hash table over mns (built once) */
-constexpr auto MNH = 1024;
-static std::array<uint16_t, MNH> mnh; /* index + 1, 0 = empty */
-static port::Once mnh_once = PORT_ONCE_INIT;
+static common::FixedHashIndex<1024> mnemonic_index; /* mns by name */
+static port::Once mnemonic_index_once = PORT_ONCE_INIT;
 
-#define mn_hash lc_hash
-
-static void mnh_build()
+static void mnemonic_index_build()
 {
-    for (size_t i = 0; i < std::size(mns); i++) {
-        uint32_t j = mn_hash(mns[i].name, strlen(mns[i].name)) & (MNH - 1);
-        while (mnh[j])
-            j = (j + 1) & (MNH - 1);
-        mnh[j] = static_cast<uint16_t>(i + 1);
-    }
+    for (uint32_t i = 0; i < std::size(mns); i++)
+        mnemonic_index.insert(
+            common::hash_spelling_caseless(mns[i].name, strlen(mns[i].name)),
+            i);
 }
 
 static const Mn *lookup(const char *s, size_t n)
 {
-    port::once(&mnh_once, mnh_build);
-    for (uint32_t j = mn_hash(s, n) & (MNH - 1); mnh[j];
-         j = (j + 1) & (MNH - 1)) {
-        const Mn *m = &mns[mnh[j] - 1];
-        if (!lc_cmp(s, n, m->name))
-            return m;
-    }
+    port::once(&mnemonic_index_once, mnemonic_index_build);
+    uint32_t at = mnemonic_index.find(
+        common::hash_spelling_caseless(s, n),
+        [&](uint32_t i) { return !lc_cmp(s, n, mns[i].name); });
+    if (at != common::no_index)
+        return &mns[at];
     return nullptr;
 }
 

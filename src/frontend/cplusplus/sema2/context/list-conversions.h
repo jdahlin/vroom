@@ -8,7 +8,6 @@
 #pragma once
 
 #include "../model/function.h"
-#include "../model/index-map.h"
 
 namespace cplusplus::sema2
 {
@@ -48,8 +47,7 @@ class ListConversions
     Optional<Found> find(ExpressionIndex list, StoredType to,
                          ScopeIndex scope) const
     {
-        for (uint32_t at = newest.find(list).value_or(0); at;
-             at = entries[at - 1].before)
+        for (uint32_t at = newest_of(list); at; at = entries[at - 1].before)
             if (entries[at - 1].to == to && entries[at - 1].scope == scope)
                 return entries[at - 1].found;
         return none_value;
@@ -63,11 +61,18 @@ class ListConversions
         entries.append({.to = to,
                         .scope = scope,
                         .found = found,
-                        .before = newest.find(list).value_or(0)});
-        newest.replace(list, entries.size());
+                        .before = newest_of(list)});
+        newest.insert_or_assign(list, entries.size());
     }
 
   private:
+    uint32_t newest_of(ExpressionIndex list) const
+    {
+        auto known = newest.find(list);
+        if (known == newest.end())
+            return 0;
+        return known->second;
+    }
     struct Entry {
         StoredType to;
         ScopeIndex scope;
@@ -81,7 +86,8 @@ class ListConversions
         newest.clear();
     }
     OwnedArray<Entry> entries;
-    IndexMap<uint32_t> newest;
+    /* the position plus one of the last entry of each list */
+    unordered_map<ExpressionIndex, uint32_t> newest;
     uint32_t depth = 0;
 };
 
