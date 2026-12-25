@@ -768,12 +768,14 @@ inline constexpr bool signature_is_ms(uint32_t w)
     ((uint32_t)(size) | ((uint32_t)(lalign) << 28))
 
 /* ---- 18: limits ---- */
-#define VIR_MAX_INS ((uint32_t)1 << 28)
-#define VIR_MAX_BLK ((uint32_t)1 << 24)
-#define VIR_MAX_SLOT ((uint32_t)1 << 24)
-#define VIR_MAX_EXTRA ((uint32_t)1 << 28)
-#define VIR_MAX_LOC ((uint32_t)1 << 26)
-#define VIR_MAX_DEBUG_VALUE ((uint32_t)1 << 24)
+/* (each thread reserves tables for the largest function: the code generators take
+   2^22 records and labels on x86-64, 2^24 records on arm64) */
+#define VIR_MAX_INS ((uint32_t)1 << 24)
+#define VIR_MAX_BLK ((uint32_t)1 << 21)
+#define VIR_MAX_SLOT ((uint32_t)1 << 22)
+#define VIR_MAX_EXTRA ((uint32_t)1 << 25)
+#define VIR_MAX_LOC ((uint32_t)1 << 24)
+#define VIR_MAX_DEBUG_VALUE ((uint32_t)1 << 22)
 #define VIR_MAX_CONST                                                          \
     ((uint32_t)1 << 23) /* the constant table has 2^24 entries */
 #define VIR_MAX_SWITCH ((uint32_t)1 << 20)

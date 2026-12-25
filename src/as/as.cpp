@@ -1035,7 +1035,7 @@ as::Context *as_new()
     auto reserve = [](common::Region *region, size_t bytes) {
         common::region_init(region, as::region_reserve(bytes), bytes, full);
     };
-    reserve(&a->expansion_text, size_t{1} << 32);
+    reserve(&a->expansion_text, size_t{1} << 31);
     reserve(&a->definitions, size_t{1} << 30);
     a->statement_buffer =
         static_cast<char *>(as::region_reserve(as::Context::StatementBytes));

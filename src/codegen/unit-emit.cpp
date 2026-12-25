@@ -125,13 +125,13 @@ static void codegen_context_init(CodegenContext *e, CodegenUnit *unit,
     memset(static_cast<void *>(e), 0, sizeof(*e));
     e->unit = unit;
     e->compile_context = c;
-    e->record_capacity = 1u << 24;
+    e->record_capacity = CODEGEN_RECORD_CAPACITY;
     e->records = static_cast<A64Record *>(port::job_region_acquire(
         &r[0], static_cast<size_t>(e->record_capacity) * sizeof(A64Record),
         "emit.in"));
     common::vtext_region_init(&e->raw, &r[1], static_cast<size_t>(1) << 28,
                               "emit.raw");
-    common::vtext_region_init(&e->out, &r[2], static_cast<size_t>(1) << 32,
+    common::vtext_region_init(&e->out, &r[2], static_cast<size_t>(1) << 31,
                               "emit.out");
     common::vtext_region_init(&e->data, &r[3], static_cast<size_t>(1) << 28,
                               "emit.data");
@@ -146,7 +146,7 @@ static void codegen_context_init(CodegenContext *e, CodegenUnit *unit,
     e->case_labels = static_cast<uint32_t *>(port::job_region_acquire(
         &r[7], static_cast<size_t>(c->nnode) * sizeof(uint32_t) + 4096,
         "emit.caselbl"));
-    e->label_capacity = 1u << 22;
+    e->label_capacity = CODEGEN_LABEL_CAPACITY;
     e->label_reference_counts =
         static_cast<uint32_t *>(port::job_region_acquire(
             &r[8], static_cast<size_t>(e->label_capacity) * sizeof(uint32_t),
@@ -531,9 +531,10 @@ static int codegen_chunks_commit(cc::Context *c, const cc::Options *o,
     uint32_t *cache = nullptr;
     int r = 0;
 
-    context.label_word_offsets = static_cast<uint32_t *>(
-        port::job_region_acquire(&rr[0], static_cast<size_t>(1) << 32,
-                                 "emit.loff")); /* labels of one function */
+    context.label_word_offsets =
+        static_cast<uint32_t *>(port::job_region_acquire(
+            &rr[0], CODEGEN_LABEL_CAPACITY * sizeof(uint32_t),
+            "emit.loff")); /* labels of one function */
     common::vtext_region_init(&context.name_buffer, &rr[1], 1 << 20, "emit.nb");
     cache = static_cast<uint32_t *>(port::job_region_acquire(
         &rr[2], need * sizeof(uint32_t), "emit.rcache"));
@@ -541,20 +542,21 @@ static int codegen_chunks_commit(cc::Context *c, const cc::Options *o,
     context.string_cache = cache + codegen_symbol_count(c) + 64;
     context.label_cache = context.string_cache + c->nstr + 64;
     if (!wb) {
-        wb = static_cast<uint32_t *>(codegen_memory_reserve(
-            static_cast<size_t>(1)
-            << 32)); /* words of one function (<= 6 per record) */
+        /* (a word more than six per record, one fixup, one branch) */
+        constexpr size_t records = CODEGEN_RECORD_CAPACITY;
+        constexpr size_t labels = CODEGEN_LABEL_CAPACITY;
+        wb = static_cast<uint32_t *>(
+            codegen_memory_reserve(8 * records * sizeof *wb));
         lsym = static_cast<uint32_t *>(
-            codegen_memory_reserve(static_cast<size_t>(1) << 32));
+            codegen_memory_reserve(labels * sizeof *lsym));
         lser = static_cast<uint32_t *>(
-            codegen_memory_reserve(static_cast<size_t>(1) << 32));
-        lab = static_cast<CodegenCommitLabel *>(codegen_memory_reserve(
-            static_cast<size_t>(1) << 34)); /* per label */
-        pend = static_cast<CodegenCommitPendingBranch *>(codegen_memory_reserve(
-            static_cast<size_t>(1) << 34)); /* per branch record */
-        pt = static_cast<CodegenCommitPatch *>(codegen_memory_reserve(
-            static_cast<size_t>(1)
-            << 34)); /* fixups of one function (<= 1 per record) */
+            codegen_memory_reserve(labels * sizeof *lser));
+        lab = static_cast<CodegenCommitLabel *>(
+            codegen_memory_reserve(labels * sizeof *lab));
+        pend = static_cast<CodegenCommitPendingBranch *>(
+            codegen_memory_reserve(records * sizeof *pend));
+        pt = static_cast<CodegenCommitPatch *>(
+            codegen_memory_reserve(records * sizeof *pt));
     }
     context.word_buffer = wb;
     context.label_symbols = lsym;

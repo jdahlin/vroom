@@ -14,7 +14,7 @@
 constexpr auto FRAG_CAP =
     1u << 23; /* frag ids: sections grow up, subsections down (address space
                  only: it is mapped where touched) */
-#define ARENA_CAP ((size_t)1 << 32)
+#define ARENA_CAP ((size_t)1 << 31)
 #define SYMS_CAP ((size_t)256 << 20)
 #define FIX_CAP ((size_t)1 << 30)
 #define SEC_CAP ((size_t)64 << 20)

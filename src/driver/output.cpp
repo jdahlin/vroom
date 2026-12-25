@@ -2,7 +2,7 @@
  * output.c: everything a job writes: files, the per-thread object state, and the object itself.
  *
  * Files are written to a temporary next to the target and renamed over it, so an interrupted or failed
- * job leaves the old file or none, never a torn one (a device or fifo is written in place).    The object state (assembler, ElfObj, 4 GB reserved output
+ * job leaves the old file or none, never a torn one (a device or fifo is written in place).    The object state (assembler, ElfObj, 2 GB reserved output
  * buffer) is expensive to build, so a thread takes one from a locked free list at the start of a -c
  * job (driver_object_state_acquire) and returns it at the end (driver_object_state_release); driver_assembler, driver_object and driver_object_buffer are valid in
  * between only.  driver_object_write lays out the object (ELF, or Mach-O for Darwin targets) and writes it
@@ -111,7 +111,7 @@ VPRIV unsigned long long clock_nanoseconds()
 thread_local as::Context *assembler;
 thread_local obj::ElfObj *object;
 thread_local uint8_t *object_buffer;
-#define DRIVER_OBJECT_BUFFER_CAPACITY ((size_t)1 << 32)
+#define DRIVER_OBJECT_BUFFER_CAPACITY ((size_t)1 << 31)
 
 struct ObjectState;
 static struct ObjectState {

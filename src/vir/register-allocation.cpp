@@ -116,6 +116,11 @@ static thread_local struct Actx {
             TargetFirst)]; /* per opcode: bits 0-2 the value fields a, b, c; 8: a list (vir_operand_iterator) */
 } alloc_thread_arrays_instance;
 
+/* every operand of the function at once: three in an instruction, or a list */
+constexpr size_t operands_most = size_t{4} * VIR_MAX_INS + VIR_MAX_EXTRA;
+/* the edits, and the moves on edges, of one function */
+constexpr uint32_t edits_most = uint32_t{1} << 26;
+
 #define R(p, n, sz)                                                            \
     p = static_cast<decltype(p)>(                                              \
         port::vreserve(static_cast<size_t>(n) * (sz), "vir: alloc"))
@@ -162,8 +167,8 @@ static void alloc_thread_arrays_init()
     R(vir::alloc_thread_arrays_instance.epst, nv, 1);
     R(vir::alloc_thread_arrays_instance.sst, nv, 4);
     R(vir::alloc_thread_arrays_instance.tmk, nv, 4);
-    R(vir::alloc_thread_arrays_instance.stk, (size_t)1 << 30, 4);
-    R(vir::alloc_thread_arrays_instance.ostk, (size_t)1 << 30, 4);
+    R(vir::alloc_thread_arrays_instance.stk, operands_most, 4);
+    R(vir::alloc_thread_arrays_instance.ostk, operands_most, 4);
     R(vir::alloc_thread_arrays_instance.nop, nv, 2);
     R(vir::alloc_thread_arrays_instance.pool, nv, 4);
     R(vir::alloc_thread_arrays_instance.lin_off, VIR_MAX_BLK, 4);
@@ -195,16 +200,15 @@ static void alloc_thread_arrays_init()
     R(vir::alloc_thread_arrays_instance.pv, (size_t)VIR_MAX_BLK * 256, 4);
     R(vir::alloc_thread_arrays_instance.pr, (size_t)VIR_MAX_BLK * 256, 1);
     R(vir::alloc_thread_arrays_instance.ps, (size_t)VIR_MAX_BLK * 256, 1);
-    R(vir::alloc_thread_arrays_instance.opr, (size_t)1 << 32, 1);
+    R(vir::alloc_thread_arrays_instance.opr, 2 * operands_most, 1);
     R(vir::alloc_thread_arrays_instance.ssz, nv, 1);
     R(vir::alloc_thread_arrays_instance.boff, 2 * (size_t)VIR_MAX_BLK + 2, 4);
     R(vir::alloc_thread_arrays_instance.eidx, VIR_MAX_EXTRA, 4);
     R(vir::alloc_thread_arrays_instance.send, nv, 4);
-    R(vir::alloc_thread_arrays_instance.edit, (size_t)1 << 30,
-      sizeof(vir::Edit));
+    R(vir::alloc_thread_arrays_instance.edit, edits_most, sizeof(vir::Edit));
     R(vir::alloc_thread_arrays_instance.edge, VIR_MAX_EXTRA,
       sizeof(vir::AllocEdge));
-    R(vir::alloc_thread_arrays_instance.move, (size_t)1 << 30,
+    R(vir::alloc_thread_arrays_instance.move, edits_most,
       sizeof(vir::EdgeMove));
     R(vir::alloc_thread_arrays_instance.pm, (size_t)VIR_MAX_EXTRA,
       sizeof(vir::AllocParallelMove));
@@ -1088,6 +1092,8 @@ static inline void alloc_register_clear(vir::Allocator *a, uint32_t r)
 static void alloc_edit_add(vir::Allocator *a, uint32_t pos, uint32_t kind,
                            uint32_t dst, uint32_t src, uint32_t v)
 {
+    if (a->edit_count == edits_most)
+        common::job_fail("function too large");
     vir::Edit *e = &ax.edit[a->edit_count++];
 
     e->pos = pos;
@@ -1599,6 +1605,8 @@ static inline uint32_t alloc_location_index(uint32_t l)
 static void alloc_move_add(vir::Allocator *a, uint32_t kind, uint32_t dst,
                            uint32_t src, uint32_t v)
 {
+    if (a->move_count == edits_most)
+        common::job_fail("function too large");
     vir::EdgeMove *m = &ax.move[a->move_count++];
     vir::AllocStatistics *s = &a->out->statistics;
 

@@ -186,9 +186,9 @@ pp::Context *pp_open(const pp::Opts *o)
         1ull << 30, "preprocessor arena full");
     common::region_init(
         &p->temporary_region,
-        port::job_region_acquire(&pp::translation_unit_regions[3], 1ull << 32,
+        port::job_region_acquire(&pp::translation_unit_regions[3], 1ull << 31,
                                  "pp.tmp"),
-        1ull << 32, "preprocessor arena full");
+        1ull << 31, "preprocessor arena full");
     p->search_path_signatures = static_cast<uint32_t *>(common::region_alloc(
         &p->permanent_region,
         (static_cast<size_t>(o->ndirs) + 1) * sizeof(uint32_t)));

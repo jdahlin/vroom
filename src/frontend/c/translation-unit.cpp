@@ -109,7 +109,7 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
     c->tlasm = static_cast<uint32_t *>(port::job_region_acquire(
         &cc::regions[14], static_cast<size_t>(1) << 24, "cc.tlasm"));
     c->heap = c->hp = static_cast<char *>(port::job_region_acquire(
-        &cc::regions[15], static_cast<size_t>(1) << 32, "cc.heap"));
+        &cc::regions[15], static_cast<size_t>(1) << 31, "cc.heap"));
     c->ptrc = static_cast<uint32_t *>(port::job_region_acquire(
         &cc::regions[16], static_cast<size_t>(1) << 30, "cc.ptrc"));
     c->span = static_cast<pp::DiagSpan *>(port::job_region_acquire(
@@ -122,7 +122,7 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
         &cc::regions[20], static_cast<size_t>(1) << 31, "cc.lzs"));
     c->paren = static_cast<cc::NodeParentheses *>(port::job_region_acquire(
         &cc::regions[21], static_cast<size_t>(1) << 30, "cc.paren"));
-    c->hend = c->heap + (static_cast<size_t>(1) << 32);
+    c->hend = c->heap + (static_cast<size_t>(1) << 31);
 #if VCC_ASAN
     c->heap_poisoned = c->heap;
 #endif

@@ -1002,6 +1002,9 @@ static inline void codegen_lvalue_advance(CodegenLvalue *l, uint64_t bytes)
             static_cast<uint32_t>(std::min<uint64_t>(l->align, bytes & -bytes));
 }
 
+/* of one function; one with more is refused */
+#define CODEGEN_RECORD_CAPACITY (1u << 24)
+#define CODEGEN_LABEL_CAPACITY (1u << 22)
 #define CODEGEN_LOG_CAPACITY ((size_t)1 << 28)
 
 /* ---------------- calls ---------------- */
