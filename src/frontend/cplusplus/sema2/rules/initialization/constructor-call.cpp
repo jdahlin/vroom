@@ -645,8 +645,15 @@ Checked InitializationRules::define_default_constructor(Class c, Location at)
     InitializationRules initialization(context,
                                        {.kind = InitializedEntity::Kind::Base});
     initialization.access_checked = true;
+    uint32_t errors = context.errors();
     auto call = initialization.constructor_call(
         SyntaxElement(), at, c, *constructor, none, unranked, false);
+    /* (a default argument reported where it is written: the constructor of
+       the class around is what it was, one that is not constant) */
+    if (call.diagnosed() && context.errors() == errors) {
+        context.refuse_default_construction(c);
+        return done;
+    }
     if (!call)
         return call.failure();
     context.set_default_construction(c, *call);

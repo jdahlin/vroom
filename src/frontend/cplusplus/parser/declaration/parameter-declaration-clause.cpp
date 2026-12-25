@@ -279,7 +279,13 @@ NodeIndex Parser::parameter_declaration(Optional<bool &> placeholder)
         FlagSet implicit(parameters_implicit_typename, false);
         if (list_initialization_missing())
             return 0;
-        if (collecting_members) {
+        if (at(PreprocessingOpOrPunc::RightParenthesis) ||
+            at(PreprocessingOpOrPunc::Comma)) {
+            /* (a recovery point: the function is declared all the same; of a
+               class read in two passes the second says it) */
+            if (!collecting_members || deferring)
+                violation("expected an expression", "expr.prim", position);
+        } else if (collecting_members) {
             /* a default argument is a complete-class context
                ([class.mem]/6): not read in the first pass over the
                member-specification (member-declaration.cpp) */

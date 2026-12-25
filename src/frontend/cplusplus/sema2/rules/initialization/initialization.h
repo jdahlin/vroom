@@ -289,6 +289,11 @@ class InitializationRules
     {
         return conversion_refused;
     }
+    /* [impl.clang]: `variable` has no constant initializer when that of an
+       array's omitted elements is ill-formed and was reported where it is
+       written (a default argument, a default member initializer); of the
+       clauses there are, their own error is the only one */
+    void check_omitted_elements(Variable variable, Location constinit_at);
     /* [intro.execution]/5: the warnings of clang's on the operations of a
        full-expression whose operands are known: a division by zero, a
        shift count out of range, an overflow ([expr.pre]/4) */
@@ -543,6 +548,10 @@ class InitializationRules
     Context &context;
     ConstantExpressionRules constants;
     bool conversion_refused = false;
+    /* check_omitted_elements */
+    bool omitted_refused = false;
+    Failed not_constant(Location at, Variable variable);
+    Failed not_constinit(Location at, Location specifier);
     /* `value` gives the flexible array member of type `member` elements */
     static bool fills_flexible(Type member, Expression value);
     /* a constant's narrowing was diagnosed ([dcl.init.list]/7) */

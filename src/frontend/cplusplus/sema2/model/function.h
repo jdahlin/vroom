@@ -51,6 +51,8 @@ struct Parameter {
        once analysed (a member's: when its class is complete), converted
        where a call uses it (/5) */
     bool has_default = false;
+    /* (a syntax error, reported, is all there is after its =) */
+    bool default_refused = false;
     Optional<Expression> default_argument;
     /* [ext:gnu_attributes]: the object size of its argument is
        passed after it (0: none) */

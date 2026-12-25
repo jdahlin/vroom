@@ -312,6 +312,8 @@ class Class : public Declaration
        ([dcl.fct.default]); none: no use of it was, or it does what the
        implicit one does */
     Optional<Expression> default_construction() const;
+    /* whether it has none for an ill-formed default argument, reported */
+    bool default_construction_refused() const;
     /* [class.base.init]/9: ... of its base `base` by `constructor` of this
        class (none: the implicit default one), when the call's default
        arguments name the constructor's place */

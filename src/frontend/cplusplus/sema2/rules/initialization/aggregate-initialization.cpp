@@ -848,8 +848,11 @@ InitializationRules::aggregate_array(Type type, ListCursor &cursor, bool elided)
     for (Given element_given : given)
         hole = hole || !element_given.value;
     Analysed<Expression> omitted(cursor.list);
+    uint32_t errors = context.errors();
     if (hole)
         omitted = omitted_value(element, at);
+    if (omitted.diagnosed() && context.errors() == errors)
+        omitted_refused = true;
     if (!omitted)
         return omitted.failure();
     ScratchFrame<Expression> listed(context.scratch);

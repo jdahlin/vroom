@@ -1,0 +1,49 @@
+sema2-omitted-elements-ill-formed-default.cpp:8:25: error: use of undeclared identifier 'nope' [basic.lookup.unqual]
+    8 |     constexpr Y(int k = nope) : n(k) {}
+      |                         ^
+sema2-omitted-elements-ill-formed-default.cpp:13:30: error: use of undeclared identifier 'nope' [basic.lookup.unqual]
+   13 | struct Initialized { int n = nope; };
+      |                              ^
+sema2-omitted-elements-ill-formed-default.cpp:24:13: error: constexpr variable 'omitted' must be initialized by a constant expression [dcl.constexpr]
+   24 | constexpr Y omitted[2] = {};
+      |             ^
+sema2-omitted-elements-ill-formed-default.cpp:25:13: error: constexpr variable 'direct' must be initialized by a constant expression [dcl.constexpr]
+   25 | constexpr Y direct[2]{};
+      |             ^
+sema2-omitted-elements-ill-formed-default.cpp:26:13: error: constexpr variable 'some' must be initialized by a constant expression [dcl.constexpr]
+   26 | constexpr Y some[2] = {Y(1)};
+      |             ^
+sema2-omitted-elements-ill-formed-default.cpp:27:13: error: constexpr variable 'nested' must be initialized by a constant expression [dcl.constexpr]
+   27 | constexpr Y nested[2][2] = {};
+      |             ^
+sema2-omitted-elements-ill-formed-default.cpp:28:17: error: constexpr variable 'in_class' must be initialized by a constant expression [dcl.constexpr]
+   28 | constexpr Array in_class = {};
+      |                 ^
+sema2-omitted-elements-ill-formed-default.cpp:29:13: error: variable does not have a constant initializer [dcl.constinit]
+   29 | constinit Y constant[2] = {};
+      | -           ^
+      | |
+      | required by 'constinit' specifier here
+sema2-omitted-elements-ill-formed-default.cpp:29:1: note: required by 'constinit' specifier here
+sema2-omitted-elements-ill-formed-default.cpp:30:23: error: constexpr variable 'member_initializer' must be initialized by a constant expression [dcl.constexpr]
+   30 | constexpr Initialized member_initializer[2] = {};
+      |                       ^
+sema2-omitted-elements-ill-formed-default.cpp:33:18: error: constexpr variable 'member' must be initialized by a constant expression [dcl.constexpr]
+   33 | constexpr Member member;
+      |                  ^
+sema2-omitted-elements-ill-formed-default.cpp:34:18: error: constexpr variable 'member_again' must be initialized by a constant expression [dcl.constexpr]
+   34 | constexpr Member member_again;
+      |                  ^
+sema2-omitted-elements-ill-formed-default.cpp:35:16: error: constexpr variable 'base' must be initialized by a constant expression [dcl.constexpr]
+   35 | constexpr Base base;
+      |                ^
+sema2-omitted-elements-ill-formed-default.cpp:36:17: error: constexpr variable 'array_member' must be initialized by a constant expression [dcl.constexpr]
+   36 | constexpr Array array_member;
+      |                 ^
+sema2-omitted-elements-ill-formed-default.cpp:40:17: error: constexpr variable 'l' must be initialized by a constant expression [dcl.constexpr]
+   40 |     constexpr Y l[2] = {};
+      |                 ^
+sema2-omitted-elements-ill-formed-default.cpp:41:24: error: constexpr variable 's' must be initialized by a constant expression [dcl.constexpr]
+   41 |     static constexpr Y s[2] = {};
+      |                        ^
+15 errors generated.

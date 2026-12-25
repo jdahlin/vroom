@@ -207,6 +207,11 @@ bool Context::mark_virtual_bases_asked(Class c)
     return !known;
 }
 
+void Context::refuse_default_construction(Class c)
+{
+    get_record(c).default_construction_refused = true;
+}
+
 void Context::set_default_construction(Class c, Expression call)
 {
     get_record(c).default_construction = call.index();

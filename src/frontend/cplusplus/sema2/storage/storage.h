@@ -186,6 +186,7 @@ struct ParameterRecord {
     Location where;
     Optional<Name> name;
     bool has_default = false;
+    bool default_refused = false;
     Optional<ExpressionIndex> default_argument;
     uint8_t object_size = 0;
     uint32_t alias_alignment = 0;
@@ -1037,6 +1038,8 @@ struct Storage {
         /* [class.default.ctor]/4: its default constructor's call for a
            subobject was analysed, and the call when it has parameters */
         bool default_constructed : 1 = false;
+        /* (a default argument of its default constructor is ill-formed) */
+        bool default_construction_refused : 1 = false;
         /* [over.match]: it declares several constructors callable without
            arguments: overload resolution chooses, or finds none */
         bool several_default_constructors : 1 = false;

@@ -436,6 +436,8 @@ bool Evaluator::default_initialize(ConstantAddress place, Type type,
         return static_cast<bool>(violated(Violation::None, at));
     if (!c->default_constructor_is_implicit()) {
         auto construction = c->default_construction();
+        if (c->default_construction_refused())
+            return static_cast<bool>(violated(Violation::None, at));
         if (!construction) {
             (void)unsupported(at, "this default-initialization");
             return false;

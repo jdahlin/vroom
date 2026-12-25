@@ -2300,6 +2300,8 @@ ExpressionRules::instantiated_default_argument(Function called, uint32_t i,
                             called, called.parameters().size() - i,
                             *written.default_argument));
         /* (its analysis failed, and was reported) */
+        if (parameter.default_refused)
+            return Failed{Failure::Diagnosed};
         Optional<Class> of;
         if (auto owner = called.scope().owner())
             of = owner->as_class();

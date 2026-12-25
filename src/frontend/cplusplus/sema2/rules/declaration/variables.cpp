@@ -912,10 +912,17 @@ Checked VariableRules::constant_enough(InitializationRules &initialization,
             context.location(object.id), variable, value);
         !checked)
         return checked;
-    Location required = variable.where();
+    return initialization.check_constinit(constinit_place(object, variable),
+                                          variable, value);
+}
+
+/* where the declaration's constinit is */
+Location VariableRules::constinit_place(const ObjectDeclaration &object,
+                                        Variable variable)
+{
     if (object.specifiers.constinit_)
-        required = context.location(object.specifiers.constinit_);
-    return initialization.check_constinit(required, variable, value);
+        return context.location(object.specifiers.constinit_);
+    return variable.where();
 }
 
 /* [dcl.init]/12: "If no initializer is specified for an object, the
@@ -985,6 +992,9 @@ Checked VariableRules::initialized_variable(const ObjectDeclaration &object,
         if (value.diagnosed() && !type.as_reference() &&
             initialization.refused_conversion())
             context.refuse_constant(variable);
+        if (value.diagnosed())
+            initialization.check_omitted_elements(
+                variable, constinit_place(object, variable));
         return value.failure();
     }
     if (Checked checked =

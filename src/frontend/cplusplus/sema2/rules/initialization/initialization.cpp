@@ -1961,12 +1961,37 @@ Checked InitializationRules::check_constexpr(Location at, Variable variable,
         explain_not_constant(initializer, variable.type());
         return failed;
     }
-    Failed failed = context.ill_formed(
-        constants.variable_size().value_or(at), "dcl.constexpr",
-        "constexpr variable '{}' must be initialized by a constant expression",
-        variable.name());
+    Failed failed =
+        not_constant(constants.variable_size().value_or(at), variable);
     explain_not_constant(initializer, variable.type());
     return failed;
+}
+
+Failed InitializationRules::not_constant(Location at, Variable variable)
+{
+    return context.ill_formed(
+        at, "dcl.constexpr",
+        "constexpr variable '{}' must be initialized by a constant expression",
+        variable.name());
+}
+
+Failed InitializationRules::not_constinit(Location at, Location specifier)
+{
+    Failed failed = context.ill_formed(
+        at, "dcl.constinit", "variable does not have a constant initializer");
+    context.note(specifier, "required by 'constinit' specifier here");
+    return failed;
+}
+
+void InitializationRules::check_omitted_elements(Variable variable,
+                                                 Location constinit_at)
+{
+    if (!omitted_refused)
+        return;
+    if (variable.is_constexpr())
+        (void)not_constant(variable.where(), variable);
+    else if (variable.is_constinit())
+        (void)not_constinit(variable.where(), constinit_at);
 }
 
 Checked InitializationRules::fold_static_member(Variable member,
@@ -2018,10 +2043,7 @@ Checked InitializationRules::check_constinit(Location at, Variable variable,
         explain_not_constant(initializer, variable.type());
         return failed;
     }
-    Failed failed = context.ill_formed(
-        reported.value_or(initializer.where()), "dcl.constinit",
-        "variable does not have a constant initializer");
-    context.note(at, "required by 'constinit' specifier here");
+    Failed failed = not_constinit(reported.value_or(initializer.where()), at);
     explain_not_constant(initializer, variable.type());
     return failed;
 }

@@ -1391,6 +1391,7 @@ class Context : public Diagnostics
     uint32_t constructed_count() const;
     /* its default constructor is called for a subobject; false: known */
     bool mark_default_constructed(Class c);
+    void refuse_default_construction(Class c);
     /* the access of its virtual bases is asked for; false: it was before */
     bool mark_virtual_bases_asked(Class c);
     void set_default_construction(Class c, Expression call);

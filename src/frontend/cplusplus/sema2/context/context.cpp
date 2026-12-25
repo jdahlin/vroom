@@ -801,6 +801,7 @@ void Context::add_parameter(FunctionParameters &list, Parameter parameter)
                            .where = parameter.where,
                            .name = parameter.name,
                            .has_default = parameter.has_default,
+                           .default_refused = parameter.default_refused,
                            .object_size = parameter.object_size,
                            .alias_alignment = parameter.alias_alignment,
                            .written_by_alias = parameter.written_by_alias,

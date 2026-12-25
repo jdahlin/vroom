@@ -1344,6 +1344,7 @@ Parameter ParameterList::Iterator::operator*() const
                         .where = stored.where,
                         .name = stored.name,
                         .has_default = stored.has_default,
+                        .default_refused = stored.default_refused,
                         .object_size = stored.object_size,
                         .alias_alignment = stored.alias_alignment,
                         .written_by_alias = stored.written_by_alias,
@@ -3188,6 +3189,11 @@ Optional<Function> Class::selected_default_constructor() const
 {
     return handle<Function>(
         *home, kept_in(home->selected_default_constructors, index()));
+}
+
+bool Class::default_construction_refused() const
+{
+    return record().default_construction_refused;
 }
 
 Optional<Expression> Class::default_construction() const

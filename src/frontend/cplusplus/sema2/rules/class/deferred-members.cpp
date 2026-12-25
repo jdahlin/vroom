@@ -25,7 +25,8 @@ void DeferredMembers::declared(Function function,
         return;
     uint32_t left = 0;
     for (Parameter parameter : function.parameters())
-        if (parameter.has_default && !parameter.default_argument)
+        if (parameter.has_default && !parameter.default_argument &&
+            !parameter.default_refused)
             left++;
     /* (the last ones recorded, but for those of a lambda-expression or a
        class in the parameters' types) */
