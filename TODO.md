@@ -163,6 +163,9 @@ by its effect, whoever found it and however sure it is.
 - [ ] **R24-152 [R] An allocation that fails is used unchecked** in about fifty places left: `malloc`, `calloc` or
   `realloc` without `common::allocated` (`frontend/c/replay.cpp`, `frontend/pp/macro-dump.cpp`, `driver/`, `diag/`,
   `arch/*/codegen`).  The stress case `cxx-address-space-every` meets those of an ordinary compile only.
+- [ ] **R24-160 [R] A debugger cannot read a coroutine's variables**: they are in the coroutine's frame, which no location in
+  `CodegenDebugLocal` describes; `.resume` names them without a place, and has neither the parameters nor `this`.  Validated by:
+  a `debug-values` program stopped in a coroutine after a suspension.
 - [ ] **R24-140 [P, read only] C++, first analysis: `unit_local` answers "no" for an entity while it is asking about it**, to end a
   cycle; another entity of the cycle may keep an answer that rests on that.  *Validate:* a program whose symbols show it.
 - [ ] **R24-141 [R] C++, first analysis: which static members a program needs is not always found.**  `-fsema2` has all three right.
