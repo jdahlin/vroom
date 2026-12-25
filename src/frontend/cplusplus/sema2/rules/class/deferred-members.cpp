@@ -134,12 +134,10 @@ uint32_t DeferredMembers::function_arguments(DeclarationRules &rules,
         Restore<Optional<Context::DefaultArgumentOf>> analysed(
             context.argument_of,
             Context::DefaultArgumentOf{.function = function, .parameter = i});
-        Restore<bool> consteval_(rules.immediate_arguments,
-                                 function.constexpr_kind() ==
-                                     ConstexprKind::Consteval);
         /* (a recovery point) */
-        if (auto value = rules.default_argument(pending[next].initializer,
-                                                parameter.type))
+        if (auto value = rules.default_argument(
+                pending[next].initializer, parameter.type,
+                function.constexpr_kind() == ConstexprKind::Consteval))
             context.set_default_argument(function, i, *value);
         context.closures_written_in(closures, function,
                                     function.parameters().size() - i);

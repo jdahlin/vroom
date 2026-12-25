@@ -60,7 +60,7 @@ FunctionRules::function_declarator(const DeclaratorMeaning &meaning,
     if (!declared)
         return declared.failure();
     context.used_by.entity = *declared;
-    if (rules.qualified_declarator &&
+    if (meaning.place.qualified &&
         declared->where() == context.location(meaning.id))
         return rules.no_previous_declaration(meaning, true, false);
     /* (its first declaration: where it was declared) */
@@ -644,9 +644,8 @@ Checked FunctionRules::same_exception_specification(SyntaxElement id,
 {
     TemplateRules templates(context);
     /* (a friend's, which waits for the class it is in) */
-    if (later.exception_state() == ExceptionState::Unparsed &&
-        rules.deferred_members &&
-        rules.deferred_members->redeclares(id, earlier, later.declared()))
+    if (later.exception_state() == ExceptionState::Unparsed && deferred &&
+        deferred->redeclares(id, earlier, later.declared()))
         return done;
     if (Checked known = templates.exception_needed(earlier); !known)
         return known.failure();

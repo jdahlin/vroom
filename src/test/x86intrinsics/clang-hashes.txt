@@ -1267,6 +1267,7 @@ __builtin_ia32_tilemovrow	-	-mamx-avx512 -mavx10.2
 __builtin_ia32_tilemovrowi	-	-mamx-avx512 -mavx10.2
 __builtin_ia32_tilerelease	-	-mamx-tile
 __builtin_ia32_tilestored64	-	-mamx-tile
+__builtin_ia32_tilezero	-	-mamx-tile
 __builtin_ia32_tpause	-	-mwaitpkg
 __builtin_ia32_tzcnt_u16	a0198024e00cc80c	
 __builtin_ia32_tzcnt_u32	e389cc4c335c2378	

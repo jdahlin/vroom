@@ -12,8 +12,9 @@ namespace cplusplus::sema2
 class EnumerationRules
 {
   public:
-    explicit EnumerationRules(DeclarationRules &rules)
-        : rules(rules), context(rules.context)
+    explicit EnumerationRules(DeclarationRules &rules,
+                              const DeclarationPlace &place = {})
+        : rules(rules), context(rules.context), place(place)
     {
     }
     /* ... and its enumerator-list's */
@@ -41,6 +42,7 @@ class EnumerationRules
                                            bool defining);
     DeclarationRules &rules;
     Context &context;
+    const DeclarationPlace place;
 };
 
 } // namespace cplusplus::sema2

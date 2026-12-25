@@ -22,6 +22,7 @@
 #include "declarations.h"
 #include "enumerations.h"
 #include "function-definition.h"
+#include "../module/modules.h"
 #include "static-assert.h"
 #include "symbol-pragmas.h"
 #include "../template/specializations.h"
@@ -49,7 +50,7 @@ static bool holds_declarations(SyntaxKind kind)
 
 void DeclarationRules::declaration(syntax::Declaration written)
 {
-    if (module_missing)
+    if (context.lost_module())
         return;
     /* after syntax errors, a declaration the parser did not finish is
        reported already; a use of what it declares is no second error */
@@ -77,7 +78,7 @@ void DeclarationRules::declaration(syntax::Declaration written)
     /* (what __extension__ is before is looked at as a declaration itself) */
     if (context.exports() &&
         written.kind() != SyntaxKind::GnuExtensionDeclaration)
-        exported_names(last);
+        ModuleRules(context).exported_names(last);
 }
 
 void DeclarationRules::analyse_declaration(syntax::Declaration written)
@@ -156,8 +157,12 @@ void DeclarationRules::analyse_declaration(syntax::Declaration written)
             ScratchFrame<TemplateParameter> none(context.scratch);
             TemplateDeclarationRules(*this).deduction_guide(d, none, {});
         },
-        [&](ExportDeclaration d) { export_declaration(d); },
-        [&](ModuleImportDeclaration d) { module_import(d); },
+        [&](ExportDeclaration d) {
+            ModuleRules(context).export_declaration(d);
+        },
+        [&](ModuleImportDeclaration d) {
+            ModuleRules(context).import_declaration(d);
+        },
         [&](GnuExtensionDeclaration d) {
             /* [ext:gnu_extension_keyword]: it silences warnings of
                extensions, else the declaration alone */
