@@ -994,6 +994,16 @@ bool exception_handling_symbol(const char *s)
            !strncmp(s, "GCC_except_table", 16);
 }
 
+/* clang's functions for the parts of a coroutine: await_suspend's call, and the frame's release where the caller
+   destroys the coroutine */
+bool coroutine_part(const char *s)
+{
+    if (strstr(s, ".__await_suspend_wrapper__"))
+        return true;
+    const char *dot = strrchr(s, '.');
+    return dot && !strcmp(dot, ".cleanup");
+}
+
 /* the functions that initialize variables before main, whose numbers count what clang made before them, and the
    functions that call them.  [basic.start.static]/3 permits an implementation to initialize a variable of dynamic
    initialization statically: one of fewer initializers than clang's is right, one of more is not */
@@ -1066,6 +1076,7 @@ void lowering_check(const SemaRun &r, int index, const char *dir,
     if (!text)
         return;
     Array<char *> made, expected;
+    bool coroutines = false;
     for (char *line = text; line && *line;) {
         char *eol = strchr(line, '\n');
         char *next = nullptr;
@@ -1081,6 +1092,10 @@ void lowering_check(const SemaRun &r, int index, const char *dir,
         const char *s = r.symbols.v[i];
         if (s[0] == '$' || !strncmp(s, ".L", 2))
             continue;
+        if (coroutine_part(s)) {
+            coroutines = true;
+            continue;
+        }
         expected.add() = text_dup(s);
     }
     Array<char *> all_made = made;
@@ -1108,8 +1123,9 @@ void lowering_check(const SemaRun &r, int index, const char *dir,
             !exception_handling_symbol(expected.v[i]))
             kept.add() = expected.v[i];
     Array<char *> extra, missing;
+    /* (clang splits a coroutine by a pass that drops code not reached, -O0 or not, and what only it uses) */
     for (int i = 0; i < made.n; i++)
-        if (!in_list(kept, made.v[i]))
+        if (!coroutines && !in_list(kept, made.v[i]))
             extra.add() = made.v[i];
     for (int i = 0; i < kept.n; i++)
         if (!in_list(made, kept.v[i]))

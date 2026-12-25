@@ -634,6 +634,8 @@ struct Storage {
             Assigning assignment;
             TypeTraitValue type_trait;
             NoexceptResult noexcept_;
+            /* Assigned */
+            CoroutineValue coroutine;
             Measured measured;
             MemberOf member;
         } payload;

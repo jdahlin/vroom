@@ -248,6 +248,8 @@ Value Lowering::extended_address(Expression e, FunctionBuilder &b)
     case ExpressionKind::Comma:
         discarded(e.left(), b);
         return extended_address(e.right(), b);
+    case ExpressionKind::Await:
+        return extended_address(await(e, b), b);
     case ExpressionKind::Conditional:
         if (e.is_lvalue())
             break;

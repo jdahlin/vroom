@@ -4,13 +4,16 @@
  * a coroutine, and what its replaced body (/5) calls on the promise.
  *
  * The body itself is not rebuilt: a function marked a coroutine keeps the
- * statements written, and lowering refuses it.  A template's coroutine has
- * no promise: each instantiation looks its own up.
+ * statements written, and what is evaluated around them is kept beside it
+ * (Context::CoroutineParts).  A template's coroutine has no promise: each
+ * instantiation looks its own up.
  */
 #include "coroutine-definition.h"
 
 #include "../../context/exception-specification.h"
 #include "../../context/expression-nodes.h"
+#include "../../context/statement-nodes.h"
+#include "../basic/allocation-functions.h"
 #include "../basic/usual-deallocation.h"
 #include "../basic/qualified-lookup.h"
 #include "../class/member-lookup.h"
@@ -32,6 +35,9 @@ Checked CoroutineRules::start()
         return done;
     if (coroutine.failed)
         return *coroutine.failed;
+    /* (/5 evaluates what the promise is asked, wherever the keyword is) */
+    Restore<bool> discarded(context.nesting.discarded, false);
+    Restore<uint32_t> unevaluated(context.within.unevaluated, 0);
     Checked made = make(*context.enclosing_function());
     if (!made) {
         coroutine.promise = none_value;
@@ -249,11 +255,13 @@ void CoroutineRules::parameter_values(Function function,
     if (auto of = function.object_class())
         out->append(new (context) DeclaredValue(
             at, Type::of_class(*of).qualified(function.object_qualifiers()),
-            ValueCategory::Lvalue));
+            ValueCategory::Lvalue, {.kind = CoroutineValue::Kind::This}));
+    uint32_t number = 0;
     for (Parameter parameter : function.parameters()) {
         Type type = parameter.type.without_reference();
-        out->append(new (context)
-                        DeclaredValue(at, type, ValueCategory::Lvalue));
+        out->append(new (context) DeclaredValue(
+            at, type, ValueCategory::Lvalue,
+            {.kind = CoroutineValue::Kind::Parameter, .number = number++}));
     }
 }
 
@@ -261,23 +269,29 @@ void CoroutineRules::parameter_values(Function function,
    with automatic storage duration that is direct-initialized from an xvalue
    of type T referring to the parameter."; /5: the promise constructed from
    p1 ... pn, "If a viable constructor is found", else from nothing */
-Checked CoroutineRules::promise_constructed(Function function, Class promise)
+Analysed<Expression> CoroutineRules::promise_constructed(Function function,
+                                                         Class promise)
 {
     Location where = function.where();
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Temporary,
                   .written = {},
                   .place = where});
+    uint32_t number = 0;
     for (Parameter parameter : function.parameters()) {
+        context.coroutine_copies.append(none_value);
+        CoroutineValue which{.kind = CoroutineValue::Kind::Parameter,
+                             .number = number++};
         auto c = parameter.type.as_class();
         if (!c)
             continue;
         ScratchFrame<Expression> moved(context.scratch);
         moved.append(new (context) DeclaredValue(
-            at, parameter.type.unqualified(), ValueCategory::Xvalue));
+            at, parameter.type.unqualified(), ValueCategory::Xvalue, which));
         auto copy = initialization.construct(SyntaxElement(), where, *c, moved);
         if (!copy)
             return copy.failure();
+        context.coroutine_copies[context.coroutine_copies.size() - 1] = *copy;
     }
     ScratchFrame<Expression> values(context.scratch);
     parameter_values(function, &values);
@@ -289,7 +303,7 @@ Checked CoroutineRules::promise_constructed(Function function, Class promise)
         for (Declaration d : context.lookup_in(promise.members(), constructor))
             if (Checked considered = candidates.consider(resolution, d);
                 !considered)
-                return considered;
+                return considered.failure();
         if (resolution.has_candidates()) {
             OverloadResolution::Attempt attempt(resolution);
             auto any = resolution.any_viable(attempt);
@@ -299,15 +313,10 @@ Checked CoroutineRules::promise_constructed(Function function, Class promise)
         }
     }
     ScratchFrame<Expression> none(context.scratch);
-    Analysed<Expression> made = Failed{Failure::Diagnosed};
     if (viable)
-        made =
-            initialization.construct(SyntaxElement(), where, promise, values);
-    else
-        made = initialization.value_initialize(Type::of_class(promise), where);
-    if (!made)
-        return made.failure();
-    return done;
+        return initialization.construct(SyntaxElement(), where, promise,
+                                        values);
+    return initialization.value_initialize(Type::of_class(promise), where);
 }
 
 /* /9, /12: the promise's own operator new or operator delete, called with
@@ -388,13 +397,18 @@ bool CoroutineRules::nothrow_allocation_declared()
    function call created by passing just the amount of space required"; /12:
    the usual deallocation function "with both a pointer parameter and a size
    parameter", else "with only a pointer parameter" */
-Checked CoroutineRules::allocation(Class promise)
+Checked CoroutineRules::allocation(Class promise, Allocation *out)
 {
     Function function = *context.enclosing_function();
+    ExpressionRules expressions(context);
+    ScratchFrame<SyntaxElement> no_syntax(context.scratch);
+    Name new_ = Name::allocation(false, false);
     Expression size = new (context) DeclaredValue(
-        at, allocation_types(context).size, ValueCategory::Prvalue);
+        at, allocation_types(context).size, ValueCategory::Prvalue,
+        {.kind = CoroutineValue::Kind::Size});
     Optional<Function> allocated;
     {
+        AllocationRules(context).implicit_declarations(at);
         ScratchFrame<Expression> alone(context.scratch);
         alone.append(size);
         ScratchFrame<Expression> placed(context.scratch);
@@ -404,7 +418,21 @@ Checked CoroutineRules::allocation(Class promise)
                 storage_function(promise, false, placed, alone, &allocated);
             !found)
             return found;
+        if (allocated) {
+            const ScratchFrame<Expression> *given = &placed;
+            if (allocated->parameters().size() == 1 &&
+                !allocated->parameters().variadic())
+                given = &alone;
+            auto called = expressions.named_call(
+                SyntaxElement(), at, new_,
+                context.lookup_in(promise.members(), new_), false, *given,
+                no_syntax);
+            if (!called)
+                return called.failure();
+            out->allocated = *called;
+        }
     }
+    Optional<Variable> without_exceptions;
     /* /10: "if a global allocation function is selected, the ::operator
        new(size_t, nothrow_t) form is used.  The allocation function used in
        this case shall have a non-throwing noexcept-specification."; the
@@ -434,6 +462,22 @@ Checked CoroutineRules::allocation(Class promise)
             if (!called)
                 return called.failure();
         }
+        auto returned = expressions.named_call(
+            SyntaxElement(), at,
+            context.name_of("get_return_object_on_allocation_failure"),
+            on_failure->found, false, none, no_syntax);
+        if (!returned)
+            return returned.failure();
+        if (!function.return_type().is_void()) {
+            returned = InitializationRules(
+                           context, {.kind = InitializedEntity::Kind::Return,
+                                     .written = {},
+                                     .place = function.where()})
+                           .copy_initialize(function.return_type(), *returned);
+            if (!returned)
+                return returned.failure();
+        }
+        out->not_allocated = Statement(new (context) ReturnNode(at, *returned));
         if (allocated && !non_throwing(*allocated)) {
             Failed failed = context.ill_formed(
                 allocated->where(), "dcl.fct.def.coroutine",
@@ -461,6 +505,22 @@ Checked CoroutineRules::allocation(Class promise)
                 "unable to find '::operator new(size_t, nothrow_t)' for "
                 "'{}'",
                 Declaration(function).name());
+        if (!allocated)
+            without_exceptions = (**nothrow).as_variable();
+    }
+    if (!allocated) {
+        ScratchFrame<Expression> requested(context.scratch);
+        requested.append(size);
+        if (without_exceptions)
+            requested.append(new (context)
+                                 VariableName(at, *without_exceptions));
+        auto called = expressions.named_call(
+            SyntaxElement(), at, new_,
+            context.lookup_in(context.global_scope(), new_), false, requested,
+            no_syntax);
+        if (!called)
+            return called.failure();
+        out->allocated = *called;
     }
     ScratchFrame<Expression> pointer(context.scratch);
     pointer.append(new (context) DeclaredValue(
@@ -469,8 +529,20 @@ Checked CoroutineRules::allocation(Class promise)
     ScratchFrame<Expression> sized(context.scratch);
     sized.append(pointer[0]);
     sized.append(size);
-    Optional<Function> released;
-    return storage_function(promise, true, sized, pointer, &released);
+    if (Checked found =
+            storage_function(promise, true, sized, pointer, &out->released);
+        !found)
+        return found;
+    if (!out->released) {
+        auto usual = AllocationRules(context).usual({.sized = true}, at);
+        if (!usual)
+            return usual.failure();
+        out->released = *usual;
+    } else if (Checked defined = TemplateRules(context).define(*out->released);
+               !defined)
+        return defined;
+    out->released_by.sized = out->released->parameters().size() == 2;
+    return done;
 }
 
 /* /15: "The expression co_await promise.final_suspend() shall not be
@@ -482,6 +554,9 @@ Checked CoroutineRules::final_suspend_throws(Function function,
     bool throws = false;
     uint32_t part = 0;
     for (Expression e : awaited.operands()) {
+        /* (the handle's address: of the call seen before) */
+        if (part == 4)
+            break;
         Optional<Function> suspends;
         if (part++ == 2 && (e.kind() == ExpressionKind::Call ||
                             e.kind() == ExpressionKind::MemberCall))
@@ -524,12 +599,14 @@ Checked CoroutineRules::make(Function function)
     auto handle = handle_type(*promise);
     if (!handle)
         return handle.failure();
-    if (Checked constructed = promise_constructed(function, *promise);
-        !constructed)
-        return constructed;
+    uint32_t first_copy = context.coroutine_copies.size();
+    auto constructed = promise_constructed(function, *promise);
+    if (!constructed)
+        return constructed.failure();
     context.coroutine.promise = *promise;
     context.coroutine.handle = *handle;
-    if (Checked allocated = allocation(*promise); !allocated)
+    Allocation storage;
+    if (Checked allocated = allocation(*promise, &storage); !allocated)
         return allocated;
     /* /6: "The unqualified-ids return_void and return_value are looked up
        in the scope of the promise type.  If both are found, the program is
@@ -560,13 +637,28 @@ Checked CoroutineRules::make(Function function)
                                        {.kind = InitializedEntity::Kind::Return,
                                         .written = {},
                                         .place = function.where()});
-    if (!function.return_type().is_void()) {
-        auto result =
-            initialization.copy_initialize(function.return_type(), *object);
+    Expression returned = *object;
+    Optional<Statement> converted;
+    if (Type returns = function.return_type(); !returns.is_void()) {
+        /* ([impl.clang]: an object of another type is kept, and converted
+           once the coroutine is first suspended) */
+        bool kept = object->is_prvalue() && !object->type().is_void() &&
+                    !(object->type().unqualified() == returns.unqualified());
+        Expression from = *object;
+        if (kept)
+            from = new (context)
+                DeclaredValue(at, object->type(), ValueCategory::Xvalue,
+                              {.kind = CoroutineValue::Kind::ReturnObject});
+        auto result = initialization.copy_initialize(returns, from);
         if (!result)
             return result.failure();
+        if (kept)
+            converted = Statement(new (context) ReturnNode(at, *result));
+        else
+            returned = *result;
     }
     /* /5: the initial and the final suspend point */
+    Optional<Expression> initial, final;
     for (const char *point : std::array{"initial_suspend", "final_suspend"}) {
         auto suspended = required_call(promise_object(), point, none,
                                        "dcl.fct.def.coroutine");
@@ -579,8 +671,12 @@ Checked CoroutineRules::make(Function function)
             if (Checked checked = final_suspend_throws(function, *made);
                 !checked)
                 return checked;
+        if (!initial)
+            initial = *made;
+        final = *made;
     }
     /* /5: promise.unhandled_exception() in its handler */
+    Optional<Expression> unhandled;
     if (context.exceptions()) {
         auto handled =
             member_call(promise_object(), "unhandled_exception", none);
@@ -591,7 +687,29 @@ Checked CoroutineRules::make(Function function)
                                       "'{}' is required to declare the member "
                                       "'unhandled_exception()'",
                                       Type::of_class(*promise));
+        unhandled = **handled;
     }
+    Optional<Expression> flows_off;
+    if (found[0]) {
+        auto called = member_call(promise_object(), "return_void", none);
+        if (!called)
+            return called.failure();
+        flows_off = *called;
+    }
+    context.coroutines.append({.of = function,
+                               .promise = *promise,
+                               .constructed = *constructed,
+                               .first_copy = first_copy,
+                               .allocated = *storage.allocated,
+                               .released = *storage.released,
+                               .released_by = storage.released_by,
+                               .not_allocated = storage.not_allocated,
+                               .return_object = returned,
+                               .converted = converted,
+                               .initial = *initial,
+                               .final = *final,
+                               .unhandled_exception = unhandled,
+                               .flows_off = flows_off});
     function.mark_coroutine(context);
     return done;
 }

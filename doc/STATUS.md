@@ -83,7 +83,7 @@ compile and run (`static-local-of-uncalled-function` is refused).  It does not s
 C++20.  The list is in
 [PLAN-sema2-migration.md](PLAN-sema2-migration.md), "Switching".
 
-**In neither analysis:** importing a module or header unit and code for a module unit (sema2 parses and checks a module unit, the default analysis refuses it), code for coroutines, contracts, reflection.
+**In neither analysis:** importing a module or header unit and code for a module unit (sema2 parses and checks a module unit, the default analysis refuses it), contracts, reflection.
 `std::format` and `std::println` compile with `sema2` only.
 
 ## Optimization

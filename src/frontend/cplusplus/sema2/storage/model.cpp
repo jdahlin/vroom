@@ -289,6 +289,11 @@ Expression Expression::argument(uint32_t i) const
     return {*home, home->expression_lists[arguments.first.after(i)]};
 }
 
+CoroutineValue Expression::coroutine_value() const
+{
+    return home->expressions[slot].of(ExpressionKind::Assigned).coroutine;
+}
+
 DesignatedElement Expression::designator() const
 {
     return home->expressions[slot]

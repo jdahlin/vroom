@@ -254,6 +254,9 @@ void Lowering::member_function_pointer(Expression e, Value at,
         discarded(e.left(), b);
         member_function_pointer(e.right(), at, b);
         return;
+    case ExpressionKind::Await:
+        member_function_pointer(await(e, b), at, b);
+        return;
     case ExpressionKind::Conditional: {
         Restore<Optional<CommonState>> restore(common, common);
         share_common(e, b);

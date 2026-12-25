@@ -454,6 +454,34 @@ class Context : public Diagnostics
         uint32_t first_label_address = 0;
     };
     Coroutine coroutine;
+    /* [dcl.fct.def.coroutine]/5: what the code of coroutine `of` evaluates
+       around its body */
+    struct CoroutineParts {
+        Function of;
+        /* the promise object, and what initializes it */
+        Class promise;
+        Expression constructed;
+        /* the parameters' copies' initializers (/13; none: not of class
+           type), coroutine_copies[first_copy ...] */
+        uint32_t first_copy = 0;
+        /* /9, /12 */
+        Expression allocated;
+        Function released;
+        UsualParameters released_by;
+        /* /10: `return get_return_object_on_allocation_failure();` */
+        Optional<Statement> not_allocated;
+        /* /7: get_return_object(), and when the result is of another type,
+           the return of that made from it */
+        Expression return_object;
+        Optional<Statement> converted;
+        Expression initial, final;
+        Optional<Expression> unhandled_exception;
+        /* [stmt.return.coroutine]/3: return_void(), at the body's end */
+        Optional<Expression> flows_off;
+    };
+    OwnedArray<CoroutineParts> coroutines;
+    OwnedArray<Optional<Expression>> coroutine_copies;
+    const CoroutineParts &coroutine_parts(Function of) const;
     /* [ext:clang_vla] the variably sized types written since a collector
        began: their bounds are evaluated where the types are written */
     struct WrittenBounds {

@@ -202,7 +202,7 @@ by its effect, whoever found it and however sure it is.
   `#pragma diagnostic` state is lost after 4,096 changes.
 - [ ] **R24-34 C++ syntax errors reported as unsupported**: `int x = a<3> 4;` gives "does not handle a declaration the
   parser kept as tokens yet" (`parser/declaration/simple-declaration.cpp`, left over from the first steps).
-- [ ] **R24-37 Modules, coroutine code generation, contracts and reflection** are missing.  sema2 parses and checks a
+- [ ] **R24-37 Modules, contracts and reflection** are missing.  sema2 parses and checks a
   module unit but makes no code for it, and no compiled module interface is written or read, so every import fails.
 - [ ] **R24-38 The C++ prefix path** ignores `-fsema2` and `-fcxx-dump` and bypasses the normal diagnostics output
   (`driver/compile.cpp`); found by reading.

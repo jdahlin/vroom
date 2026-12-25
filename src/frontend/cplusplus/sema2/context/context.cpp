@@ -1153,6 +1153,14 @@ void BoundsCollector::refuse_dependent()
     written.resize(mark);
 }
 
+const Context::CoroutineParts &Context::coroutine_parts(Function of) const
+{
+    for (uint32_t i = coroutines.size(); i-- > 0;)
+        if (coroutines[i].of == of)
+            return coroutines[i];
+    VBUG("a coroutine without its parts");
+}
+
 void Context::set_written_bounds(Variable variable, Expression bounds)
 {
     storage.variable_bounds.append(

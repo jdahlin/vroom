@@ -361,6 +361,25 @@ enum class DependentForm : uint8_t {
 
 enum class CoroutineKeyword : uint8_t { Await, Yield, Return };
 
+/* [dcl.fct.def.coroutine], [expr.await]/3: what a DeclaredValue stands for in
+   the calls a coroutine makes: the promise p, the awaiter e, the address of
+   the coroutine's frame (h's) and its size, *this and the parameter
+   `number` or its copy, and the result of get_return_object() */
+struct CoroutineValue {
+    enum class Kind : uint8_t {
+        None,
+        Promise,
+        Awaiter,
+        Frame,
+        Size,
+        This,
+        Parameter,
+        ReturnObject
+    };
+    Kind kind = Kind::None;
+    uint32_t number = 0;
+};
+
 /* [expr.prim.fold]/1: a fold-operator, the operation of `form` and `op`,
    and whether the fold is a left one ((... op pattern)) */
 struct FoldOperator {
@@ -667,6 +686,8 @@ class Expression : public Handle<ExpressionIndex>
        nothing to do); [expr.new]/12: the allocation function, and with
        Delete the deallocation function, where the form has one */
     NewForm new_form() const;
+    /* Assigned */
+    CoroutineValue coroutine_value() const;
     Optional<Expression> element_count() const;
     Optional<Expression> object_initializer() const;
     /* the number of operands before the new-placement's */

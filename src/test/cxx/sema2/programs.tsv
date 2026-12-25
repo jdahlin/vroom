@@ -905,6 +905,8 @@ dcl.examples-accepted	compiles
 dcl.fct-abbreviated-friend	compiles
 dcl.fct-abbreviated-template-parameter-pack	compiles
 dcl.fct.abbreviated-nested	compiles
+dcl.fct.def.coroutine-body	compiles
+dcl.fct.def.coroutine-exceptions	compiles
 dcl.fct.def.default-out-of-class-member-template-subobject	compiles
 dcl.fct.def.default-ref-qualified-assignment	compiles
 dcl.fct.def.default-restricted-assignment	compiles

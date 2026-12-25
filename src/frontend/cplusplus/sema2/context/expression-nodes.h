@@ -521,8 +521,10 @@ struct AssignmentExpression : ExpressionNode {
    a trait's hypothetical expression has ([meta.unary.prop]/8) */
 struct DeclaredValue : ExpressionNode {
     template <class At>
-    DeclaredValue(At at, Type result, ValueCategory category)
-        : ExpressionNode(at, result, category, ExpressionKind::Assigned, {})
+    DeclaredValue(At at, Type result, ValueCategory category,
+                  CoroutineValue which = {})
+        : ExpressionNode(at, result, category, ExpressionKind::Assigned,
+                         {.coroutine = which})
     {
     }
 };
@@ -532,7 +534,7 @@ struct AssignedValue : ExpressionNode {
     template <class At>
     AssignedValue(At at, Type result)
         : ExpressionNode(at, result, ValueCategory::Prvalue,
-                         ExpressionKind::Assigned, {})
+                         ExpressionKind::Assigned, {.coroutine = {}})
     {
     }
 };
@@ -895,7 +897,9 @@ struct BracedListNode : ExpressionNode {
 };
 
 /* [expr.await]/4: "The await-expression has the same type and value
-   category as the await-resume expression.", the last of `parts` */
+   category as the await-resume expression.", `parts`: o, await-ready,
+   await-suspend and await-resume, then the address of the handle
+   await-suspend returns, if it does (it contains await-suspend) */
 struct AwaitNode : ExpressionNode {
     AwaitNode(Location at, const ScratchFrame<Expression> &parts)
         : ExpressionNode(at, parts[3].type(), parts[3].category(),

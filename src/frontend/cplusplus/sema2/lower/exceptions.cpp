@@ -161,6 +161,8 @@ Optional<BlockLabel> Lowering::unwind_pad(FunctionBuilder &b)
         exception_symbols = back_end.exception_symbols();
     b.personality(exception_symbols->personality.reference());
     if (!exception_slot) {
+        /* (a coroutine is not suspended while it unwinds) */
+        Restore<bool> on_stack(b.on_stack, true);
         exception_slot = b.slot(8, 8);
         selector_slot = b.slot(4, 4);
     }
@@ -368,6 +370,12 @@ void Lowering::clean_up(const LiveObject &entry, FunctionBuilder &b)
         break;
     case LiveObject::Kind::Cleanup:
         run_cleanup(entry, b);
+        break;
+    case LiveObject::Kind::Coroutine:
+        call_coroutine(suspending.destroy, entry.at, b);
+        break;
+    case LiveObject::Kind::Body:
+        finally_suspended(b);
         break;
     case LiveObject::Kind::Try:
     case LiveObject::Kind::Done:
