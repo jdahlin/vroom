@@ -12,6 +12,7 @@
  */
 #include <array>
 #include "../codegen-internal.h"
+#include "common/hash-table.h"
 #include "common/span.h"
 namespace codegen
 {
@@ -474,52 +475,16 @@ static bool em_borrow_definition_is_final(const cc::Sym *y)
 namespace
 {
 struct BorrowAnswer {
-    uint64_t key; /* 0: empty */
     bool borrows, returned;
 };
-thread_local BorrowAnswer *em_borrow_answers;
-thread_local size_t em_borrow_answer_capacity, em_borrow_answer_count;
+thread_local common::HashMap<uint64_t, BorrowAnswer> em_borrow_answers;
 thread_local uint64_t em_borrow_answer_serial;
 
 uint64_t em_borrow_answer_key(uint32_t fn, uint32_t i, int depth,
                               bool with_returns)
 {
-    return (uint64_t{fn} << 32 | uint64_t{i & 0xffffff} << 8 |
-            static_cast<uint64_t>(depth) << 1 | uint64_t{with_returns}) +
-           1;
-}
-
-BorrowAnswer *em_borrow_answer_slot(uint64_t key)
-{
-    size_t mask = em_borrow_answer_capacity - 1;
-    size_t at = static_cast<size_t>((key * 0x9e3779b97f4a7c15ULL) >> 20) & mask;
-    while (em_borrow_answers[at].key && em_borrow_answers[at].key != key)
-        at = (at + 1) & mask;
-    return &em_borrow_answers[at];
-}
-
-void em_borrow_answer_keep(uint64_t key, bool borrows, bool returned)
-{
-    if (2 * (em_borrow_answer_count + 1) > em_borrow_answer_capacity) {
-        BorrowAnswer *old = em_borrow_answers;
-        size_t old_capacity = em_borrow_answer_capacity;
-        size_t selected = 1024;
-        if (old_capacity)
-            selected = 2 * old_capacity;
-        em_borrow_answers = static_cast<BorrowAnswer *>(
-            calloc(selected, sizeof *em_borrow_answers));
-        if (!em_borrow_answers)
-            common::out_of_memory();
-        em_borrow_answer_capacity = selected;
-        for (size_t j = 0; j < old_capacity; j++)
-            if (old[j].key)
-                *em_borrow_answer_slot(old[j].key) = old[j];
-        free(old);
-    }
-    BorrowAnswer *slot = em_borrow_answer_slot(key);
-    if (!slot->key)
-        em_borrow_answer_count++;
-    *slot = BorrowAnswer{.key = key, .borrows = borrows, .returned = returned};
+    return uint64_t{fn} << 32 | uint64_t{i & 0xffffff} << 8 |
+           static_cast<uint64_t>(depth) << 1 | uint64_t{with_returns};
 }
 
 bool em_parameter_borrows_proof(cc::Context *c, uint32_t fn, uint32_t i,
@@ -532,20 +497,19 @@ static bool em_parameter_borrows(cc::Context *c, uint32_t fn, uint32_t i,
                                  int depth, bool *returns)
 {
     uint64_t key = em_borrow_answer_key(fn, i, depth, returns != nullptr);
-    if (em_borrow_answer_capacity) {
-        const BorrowAnswer *known = em_borrow_answer_slot(key);
-        if (known->key == key) {
-            if (returns && known->returned)
-                *returns = true;
-            return known->borrows;
-        }
+    auto known = em_borrow_answers.find(key);
+    if (known != em_borrow_answers.end()) {
+        if (returns && known->second.returned)
+            *returns = true;
+        return known->second.borrows;
     }
     bool returned = false;
     bool *into = nullptr;
     if (returns)
         into = &returned;
     bool borrows = em_parameter_borrows_proof(c, fn, i, depth, into);
-    em_borrow_answer_keep(key, borrows, returned);
+    em_borrow_answers.insert_or_assign(
+        key, {.borrows = borrows, .returned = returned});
     if (returns && returned)
         *returns = true;
     return borrows;
@@ -594,10 +558,7 @@ VPRIV uint32_t em_argument_borrowed(cc::Context *c, uint64_t serial,
     /* (another round's answers are of another AST) */
     if (em_borrow_answer_serial != serial) {
         em_borrow_answer_serial = serial;
-        if (em_borrow_answer_capacity)
-            memset(em_borrow_answers, 0,
-                   em_borrow_answer_capacity * sizeof *em_borrow_answers);
-        em_borrow_answer_count = 0;
+        em_borrow_answers.clear();
     }
 
     while (N(n)->op == cc::AstNodeCast &&

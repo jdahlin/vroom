@@ -225,7 +225,7 @@ there.  Measured: `ExpressionRecord` 40 -> 28 bytes, `StatementRecord`
 `LookupResult` (`model/lookup.h`): the declarations of the name in the one
 scope where lookup stopped ([basic.lookup]/1), a range in declaration
 order, with `empty()` and `first()`.  It is answered by a name index
-(`storage/name-index.h`): one hash table for the translation unit, keyed
+(`Storage::names`): one hash table for the translation unit, keyed
 by scope and name, giving the first declaration of the name there; the
 others follow through `same_name` in their records.  A lookup is a probe
 per enclosing scope, not a walk of each scope's members (vtest

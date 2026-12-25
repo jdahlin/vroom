@@ -94,16 +94,11 @@ static void merge_shard_deduplicate(void *arg, size_t job_i)
     uint32_t total = 0;
     for (auto member : mg->members)
         total += ctx->inputs.merge_inputs.v[member].piece_count;
-    uint32_t cap = 16;
-    while (cap < total / 16 + 16)
-        cap *= 2;
-    /* table of (mergein, piece) packed in u64; key compare by content */
-    auto *tab = static_cast<uint64_t *>(
-        ld::region_alloc(static_cast<uint64_t>(cap) * 8));
-    memset(tab, 0xff, static_cast<uint64_t>(cap) * 8);
-    auto *thash = static_cast<uint32_t *>(
-        ld::region_alloc(static_cast<uint64_t>(cap) * 4));
-    uint32_t used = 0;
+    /* the distinct pieces, by content: indexes of mg->unique_pieces[shard],
+       each (merge input, piece) packed in 64 bits */
+    auto &unique = mg->unique_pieces[shard];
+    ld::RegionIndex pieces;
+    pieces.reserve(total / 32 + 8);
     uint64_t size = 0;
     for (auto member : mg->members) {
         uint32_t mid = member;
@@ -114,53 +109,27 @@ static void merge_shard_deduplicate(void *arg, size_t job_i)
             if ((h >> 26) != shard)
                 continue;
             uint64_t len = ld::merge_piece_length(ctx, m, p);
-            if ((used + 1) * 2 > cap) {
-                /* grow */
-                uint32_t nc = cap * 2;
-                auto *nt = static_cast<uint64_t *>(
-                    ld::region_alloc(static_cast<uint64_t>(nc) * 8));
-                auto *nh = static_cast<uint32_t *>(
-                    ld::region_alloc(static_cast<uint64_t>(nc) * 4));
-                memset(nt, 0xff, static_cast<uint64_t>(nc) * 8);
-                for (uint32_t j = 0; j < cap; j++)
-                    if (tab[j] != UINT64_MAX) {
-                        uint32_t x = (thash[j] * 0x9E3779B1u) & (nc - 1);
-                        while (nt[x] != UINT64_MAX)
-                            x = (x + 1) & (nc - 1);
-                        nt[x] = tab[j];
-                        nh[x] = thash[j];
-                    }
-                tab = nt;
-                thash = nh;
-                cap = nc;
+            auto [at, added] = pieces.try_emplace(h, unique.n, [&](uint32_t i) {
+                const ld::MergeInput *m2 =
+                    &ctx->inputs.merge_inputs.v[unique.v[i] >> 32];
+                auto p2 = static_cast<uint32_t>(unique.v[i]);
+                return ld::merge_piece_length(ctx, m2, p2) == len &&
+                       !memcmp(ctx->inputs.sections.v[m2->input_section].data +
+                                   m2->input_offsets[p2],
+                               d + m->input_offsets[p], len);
+            });
+            if (added) {
+                size = ld::value_align_up(size, mg->alignment);
+                m->output_offsets[p] = static_cast<uint32_t>(size);
+                size += len;
+                uint64_t piece = common::pair_key(mid, p);
+                VVEC_PUSH(unique, piece, ld::region_alloc);
+                continue;
             }
-            uint32_t x = (h * 0x9E3779B1u) & (cap - 1);
-            for (;;) {
-                if (tab[x] == UINT64_MAX) {
-                    size = ld::value_align_up(size, mg->alignment);
-                    m->output_offsets[p] = static_cast<uint32_t>(size);
-                    size += len;
-                    tab[x] = static_cast<uint64_t>(mid) << 32 | p;
-                    thash[x] = h;
-                    used++;
-                    VVEC_PUSH(mg->unique_pieces[shard], tab[x],
-                              ld::region_alloc);
-                    break;
-                }
-                if (thash[x] == h) {
-                    ld::MergeInput *m2 =
-                        &ctx->inputs.merge_inputs.v[tab[x] >> 32];
-                    auto p2 = static_cast<uint32_t>(tab[x]);
-                    if (ld::merge_piece_length(ctx, m2, p2) == len &&
-                        !memcmp(ctx->inputs.sections.v[m2->input_section].data +
-                                    m2->input_offsets[p2],
-                                d + m->input_offsets[p], len)) {
-                        m->output_offsets[p] = m2->output_offsets[p2];
-                        break;
-                    }
-                }
-                x = (x + 1) & (cap - 1);
-            }
+            uint64_t first = unique.v[at];
+            m->output_offsets[p] =
+                ctx->inputs.merge_inputs.v[first >> 32]
+                    .output_offsets[static_cast<uint32_t>(first)];
         }
     }
     mg->shard_sizes[shard] = size;

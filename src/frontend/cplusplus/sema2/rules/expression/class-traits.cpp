@@ -207,11 +207,11 @@ Analysed<ExpressionRules::UniqueExtent>
 ExpressionRules::unique_extent(Location at, Class c, bool check_copyable,
                                UniqueBits &known)
 {
-    if (auto bits = known.find(c.index()))
+    if (auto bits = kept_in(known, c.index()))
         return UniqueExtent{.unique = true, .bits = *bits};
     auto found = unique_pieces(at, c, check_copyable, known);
     if (found && found->unique)
-        known.replace(c.index(), found->bits);
+        known.insert_or_assign(c.index(), found->bits);
     return found;
 }
 

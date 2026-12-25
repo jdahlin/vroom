@@ -14,6 +14,7 @@
 #include <errno.h>
 #include <setjmp.h>
 
+#include "common/hash-table.h"
 #include "common/attributes.h"
 #include "vir-internal.h"
 #include "common/span.h"
@@ -50,93 +51,48 @@ namespace vir
 
 struct ParseNameEntry {
     const char *string;
-    uint32_t name_length, hash;
+    uint32_t name_length;
     uint32_t state;        /* 0 not defined, 1 defined */
     uint32_t id;           /* what it names */
     uint32_t line, column; /* first mention */
 };
 struct ParseNames {
-    uint32_t *table, capacity;
+    common::ClearableHashIndex index; /* of entries, by name */
     PV(vir::ParseNameEntry) entries;
 };
-
-static uint32_t parse_name_hash(const char *s, uint32_t n)
-{
-    uint32_t h = 2166136261u;
-
-    for (auto entry : common::vspan(s, n))
-        h = (h ^ static_cast<unsigned char>(entry)) * 16777619u;
-    return h;
-}
 
 /* the entry for a name; *isnew when it was created (id and st 0) */
 static uint32_t parse_name_get(vir::ParseNames *m, const char *s, uint32_t n,
                                bool *isnew)
 {
-    uint32_t h = vir::parse_name_hash(s, n);
-
-    if (m->entries.n * 2 >= m->capacity) {
-        uint32_t nc = 0;
-        if (m->capacity) {
-            nc = m->capacity * 2;
-        } else {
-            nc = 64;
-        }
-
-        free(m->table);
-        m->table = static_cast<uint32_t *>(calloc(nc, 4));
-        if (!m->table)
-            common::out_of_memory();
-        m->capacity = nc;
-        for (uint32_t i = 0; i < m->entries.n; i++) {
-            uint32_t j = m->entries.v[i].hash & (nc - 1);
-
-            while (m->table[j])
-                j = (j + 1) & (nc - 1);
-            m->table[j] = i + 1;
-        }
-    }
-    for (uint32_t j = h & (m->capacity - 1); m->table[j];
-         j = (j + 1) & (m->capacity - 1)) {
-        vir::ParseNameEntry *e = &m->entries.v[m->table[j] - 1];
-
-        if (e->hash == h && e->name_length == n && !memcmp(e->string, s, n)) {
-            *isnew = false;
-            return m->table[j] - 1;
-        }
-    }
-    {
+    auto [at, added] = m->index.try_emplace(
+        common::hash_bytes(s, n), m->entries.n, [&](uint32_t i) {
+            const vir::ParseNameEntry *e = &m->entries.v[i];
+            return e->name_length == n && !memcmp(e->string, s, n);
+        });
+    *isnew = added;
+    if (added) {
         vir::ParseNameEntry e = {.string = s,
                                  .name_length = n,
-                                 .hash = h,
                                  .state = 0,
                                  .id = 0,
                                  .line = 0,
                                  .column = 0};
-        uint32_t j = h & (m->capacity - 1);
-
-        while (m->table[j])
-            j = (j + 1) & (m->capacity - 1);
         VIR_PARSE_VECTOR_PUSH(m->entries, e);
-        m->table[j] = m->entries.n;
-        *isnew = true;
-        return m->entries.n - 1;
     }
+    return at;
 }
 
 static void parse_names_reset(vir::ParseNames *m)
 {
     m->entries.n = 0;
-    if (m->table)
-        memset(m->table, 0, static_cast<size_t>(m->capacity) * 4);
+    m->index.clear();
 }
 
 static void parse_names_free(vir::ParseNames *m)
 {
-    free(m->table);
+    m->index.release();
     VIR_PARSE_VECTOR_FREE(m->entries);
-    m->table = nullptr;
-    m->capacity = 0;
 }
 
 /* ---------------- tokens ---------------- */

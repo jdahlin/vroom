@@ -28,39 +28,14 @@ VPRIV uint64_t headers_size(ld::Context *ctx)
 
 /* ---------------- section assignment ---------------- */
 
-/* the input-section-name cache (ld_layout.name_cache): grown at half full, an
-   -ffunction-sections link has about as many names as sections */
-static void name_cache_grow(ld::Context *ctx)
-{
-    uint32_t ncap = (ctx->layout.name_cache_mask + 1) * 2;
-    auto *nc = static_cast<ld::NameCacheEntry *>(
-        ld::region_alloc(ncap * sizeof(ld::NameCacheEntry)));
-
-    memset(nc, 0, ncap * sizeof *nc);
-    for (uint32_t i = 0; i <= ctx->layout.name_cache_mask; i++)
-        if (ctx->layout.name_cache[i].name) {
-            uint32_t j = ctx->layout.name_cache[i].hash & (ncap - 1);
-
-            while (nc[j].name)
-                j = (j + 1) & (ncap - 1);
-            nc[j] = ctx->layout.name_cache[i];
-        }
-    ctx->layout.name_cache = nc;
-    ctx->layout.name_cache_mask = ncap - 1;
-}
-
 VPRIV uint32_t input_section_description_match(ld::Context *ctx,
                                                const char *name)
 {
-    size_t n = strlen(name);
-    uint32_t h = ld::name_hash(name, n);
-    uint32_t j = h & ctx->layout.name_cache_mask;
-    while (ctx->layout.name_cache[j].name) {
-        if (ctx->layout.name_cache[j].hash == h &&
-            !strcmp(ctx->layout.name_cache[j].name, name))
-            return ctx->layout.name_cache[j].input_description;
-        j = (j + 1) & ctx->layout.name_cache_mask;
-    }
+    /* (-ffunction-sections has about as many names as sections) */
+    auto [cached, added] =
+        ctx->layout.name_cache.try_emplace(ld::name_key(name), LD_NONE);
+    if (!added)
+        return cached->second;
     uint32_t res = LD_NONE;
     for (uint32_t i = 0; i < ctx->script.commands.n && res == LD_NONE; i++) {
         ld::Command *c = &ctx->script.commands.v[i];
@@ -81,10 +56,7 @@ VPRIV uint32_t input_section_description_match(ld::Context *ctx,
                 }
         }
     }
-    ctx->layout.name_cache[j] = VCC_LITERAL(
-        ld::NameCacheEntry, .name = name, .hash = h, .input_description = res);
-    if (++ctx->layout.name_cache_count * 2 > ctx->layout.name_cache_mask + 1)
-        ld::name_cache_grow(ctx);
+    cached->second = res;
     return res;
 }
 
@@ -251,20 +223,6 @@ VPRIV int output_section_rank(ld::Context *ctx, uint32_t oi)
                                    : is->name);
         }
     return -1;
-}
-
-VPRIV void name_cache_init(ld::Context *ctx)
-{
-    if (ctx->layout.name_cache)
-        return;
-    uint32_t ncap = 1024;
-    while (ncap < ctx->inputs.sections.n / 4)
-        ncap *= 2;
-    ctx->layout.name_cache = static_cast<ld::NameCacheEntry *>(
-        ld::region_alloc(ncap * sizeof *ctx->layout.name_cache));
-    memset(ctx->layout.name_cache, 0, ncap * sizeof *ctx->layout.name_cache);
-    ctx->layout.name_cache_mask = ncap - 1;
-    ctx->layout.name_cache_count = 0;
 }
 
 /* __start_NAME / __stop_NAME with NAME a C identifier: the NAME, else NULL */

@@ -26,18 +26,15 @@ namespace ld
 static uint32_t relocatable_section_find(ld::Context *ctx, const char *name)
 {
     uint32_t h = ld::name_hash(name, strlen(name));
-    uint32_t j = h & ctx->relocatable.section_map_mask;
-    while (ctx->relocatable.section_map[j] != LD_NONE) {
-        ld::RelocatableSection *r =
-            &ctx->relocatable.sections.v[ctx->relocatable.section_map[j]];
-        if (r->hash == h && !strcmp(r->name, name))
-            return ctx->relocatable.section_map[j];
-        j = (j + 1) & ctx->relocatable.section_map_mask;
-    }
+    auto [at, added] = ctx->relocatable.section_map.try_emplace(
+        h, ctx->relocatable.sections.n, [&](uint32_t i) {
+            return !strcmp(ctx->relocatable.sections.v[i].name, name);
+        });
+    if (!added)
+        return at;
     ld::RelocatableSection r = {.name = name, .hash = h, .alignment = 1};
     VVEC_PUSH(ctx->relocatable.sections, r, ld::region_alloc);
-    ctx->relocatable.section_map[j] = ctx->relocatable.sections.n - 1;
-    return ctx->relocatable.sections.n - 1;
+    return at;
 }
 
 /* an output section of its own (groups and their members, as lld -r) */
@@ -225,13 +222,6 @@ VPRIV int relocatable_link(ld::Context *ctx)
     ld::parallel_for(ctx->symbols.order.n, ld::global_symbol_finish_task, ctx);
 
     /* output sections by name, first appearance */
-    uint32_t cap = 1024;
-    while (cap < ctx->inputs.sections.n)
-        cap *= 2;
-    ctx->relocatable.section_map =
-        static_cast<uint32_t *>(ld::region_alloc(cap * sizeof(uint32_t)));
-    memset(ctx->relocatable.section_map, 0xff, cap * sizeof(uint32_t));
-    ctx->relocatable.section_map_mask = cap - 1;
     for (uint32_t i = 0; i < ctx->inputs.sections.n; i++) {
         ld::InputSection *is = &ctx->inputs.sections.v[i];
         const ld::Object *io = nullptr;

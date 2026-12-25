@@ -30,56 +30,18 @@ namespace ld
 static void dso_tab_put(ld::Context *ctx, const char *name, uint32_t d,
                         uint32_t idx)
 {
-    uint32_t len = static_cast<uint32_t>(strlen(name)),
-             h = ld::name_hash(name, len);
-
-    if (!ctx->dso.symbols.v ||
-        (ctx->dso.symbols.n + 1) * 2 > ctx->dso.symbols.mask) {
-        uint32_t m = 0;
-        if (ctx->dso.symbols.v) {
-            m = (ctx->dso.symbols.mask + 1) * 2;
-        } else {
-            m = 4096;
-        }
-        auto *nv = static_cast<ld::DsoSym *>(
-            ld::region_alloc(static_cast<size_t>(m) * sizeof(ld::DsoSym)));
-        memset(nv, 0, static_cast<size_t>(m) * sizeof(ld::DsoSym));
-
-        for (uint32_t k = 0; ctx->dso.symbols.v && k <= ctx->dso.symbols.mask;
-             k++)
-            if (ctx->dso.symbols.v[k].name) {
-                uint32_t j = ctx->dso.symbols.v[k].h & (m - 1);
-
-                while (nv[j].name)
-                    j = (j + 1) & (m - 1);
-                nv[j] = ctx->dso.symbols.v[k];
-            }
-        ctx->dso.symbols.v = nv;
-        ctx->dso.symbols.mask = m - 1;
-    }
-    uint32_t j = h & ctx->dso.symbols.mask;
-
-    for (; ctx->dso.symbols.v[j].name; j = (j + 1) & ctx->dso.symbols.mask)
-        if (ctx->dso.symbols.v[j].h == h && ctx->dso.symbols.v[j].len == len &&
-            !memcmp(ctx->dso.symbols.v[j].name, name, len))
-            return; /* an earlier object's definition wins */
-    ctx->dso.symbols.n++;
-    ctx->dso.symbols.v[j] = VCC_LITERAL(ld::DsoSym, .name = name, .len = len,
-                                        .h = h, .dso = d, .idx = idx);
+    /* (an earlier object's definition wins) */
+    ctx->dso.symbols.try_emplace(ld::name_key(name), {.dso = d, .idx = idx});
 }
 
 VPRIV const ld::DsoSym *dso_lookup(ld::Context *ctx, const char *name)
 {
-    if (!ctx->dso.symbols.v)
+    if (ctx->dso.symbols.empty())
         return nullptr;
-    uint32_t len = static_cast<uint32_t>(strlen(name)),
-             h = ld::name_hash(name, len), j = h & ctx->dso.symbols.mask;
-
-    for (; ctx->dso.symbols.v[j].name; j = (j + 1) & ctx->dso.symbols.mask)
-        if (ctx->dso.symbols.v[j].h == h && ctx->dso.symbols.v[j].len == len &&
-            !memcmp(ctx->dso.symbols.v[j].name, name, len))
-            return &ctx->dso.symbols.v[j];
-    return nullptr;
+    auto at = ctx->dso.symbols.find(ld::name_key(name));
+    if (at == ctx->dso.symbols.end())
+        return nullptr;
+    return &at->second;
 }
 
 /* a defined, exported .dynsym entry of its default version */

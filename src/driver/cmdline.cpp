@@ -10,6 +10,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <unistd.h>
+#include "common/hash-table.h"
 #include "common/attributes.h"
 #include "common/cmdlib.h"
 #include "frontend/cplusplus/compile.h"
@@ -1489,48 +1490,40 @@ constexpr auto option_defs = std::to_array<OptionDef>({
              "Insert probe NOPs after allocator edits matching MASK.", true),
 });
 
-/* -------------------------------------------------------------------------
- * O(1) hash table for exact-match Flag / Separate options
- * ------------------------------------------------------------------------- */
+/* the exact-match Flag and Separate options, by spelling */
 
-constexpr size_t ExactTableSize = 512; /* power of 2, > 3x exact options */
-
-constexpr uint32_t fnv1a(const char *s)
+constexpr size_t spelling_length(const char *s)
 {
-    uint32_t h = 2166136261u;
-    for (; *s; s++)
-        h = (h ^ static_cast<unsigned char>(*s)) * 16777619u;
-    return h;
+    size_t n = 0;
+    while (s[n])
+        n++;
+    return n;
 }
 
-struct ExactIndex {
-    std::array<const OptionDef *, ExactTableSize> slots{};
-
-    constexpr ExactIndex()
-    {
-        for (const auto &opt : option_defs) {
-            if (opt.arg != ArgKind::Flag && opt.arg != ArgKind::Separate)
-                continue;
-            uint32_t idx = fnv1a(opt.spelling) & (ExactTableSize - 1);
-            while (slots[idx])
-                idx = (idx + 1) & (ExactTableSize - 1);
-            slots[idx] = &opt;
-        }
+constexpr common::FixedHashIndex<512> make_exact_index()
+{
+    common::FixedHashIndex<512> index;
+    for (uint32_t i = 0; i < option_defs.size(); i++) {
+        const OptionDef &opt = option_defs[i];
+        if (opt.arg == ArgKind::Flag || opt.arg == ArgKind::Separate)
+            index.insert(common::hash_spelling(opt.spelling,
+                                               spelling_length(opt.spelling)),
+                         i);
     }
+    return index;
+}
 
-    const OptionDef *find(const char *arg) const
-    {
-        uint32_t idx = fnv1a(arg) & (ExactTableSize - 1);
-        while (slots[idx]) {
-            if (!strcmp(slots[idx]->spelling, arg))
-                return slots[idx];
-            idx = (idx + 1) & (ExactTableSize - 1);
-        }
+constexpr auto exact_index = make_exact_index();
+
+const OptionDef *exact_option_find(const char *arg)
+{
+    uint32_t at = exact_index.find(
+        common::hash_spelling(arg, strlen(arg)),
+        [&](uint32_t i) { return !strcmp(option_defs[i].spelling, arg); });
+    if (at == common::no_index)
         return nullptr;
-    }
-};
-
-constexpr ExactIndex exact_table{};
+    return &option_defs[at];
+}
 
 /* Apply a matched OptionDef to job.  Returns false on error (job->status set). */
 bool apply_option(Job *job, const OptionDef &opt, const char *arg,
@@ -1999,7 +1992,7 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
         }
 
         /* 1. O(1) exact-match table lookup (Flag & Separate). */
-        if (const OptionDef *opt = exact_table.find(a)) {
+        if (const OptionDef *opt = exact_option_find(a)) {
             const char *val = nullptr;
             if (opt->arg == ArgKind::Separate) {
                 if (i + 1 < argc)

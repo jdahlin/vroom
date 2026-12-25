@@ -28,7 +28,6 @@ VPRIV void sections_garbage_collect(ld::Context *ctx, const char *entry)
         }                                                                      \
     } while (0)
 
-    ld::name_cache_init(ctx);
     for (uint32_t i = 0; i < ctx->inputs.sections.n; i++) {
         ld::InputSection *is = &ctx->inputs.sections.v[i];
 

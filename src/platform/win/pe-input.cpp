@@ -29,7 +29,7 @@ static void pe_input_reset()
     pe_mappings = nullptr;
     pe_mapping_count = pe_mapping_capacity = 0;
     for (uint32_t i = 0; i < pe_archive_count; i++) {
-        free(pe_archives[i]->seen);
+        pe_archives[i]->seen.release();
         free(pe_archives[i]->symbols);
     }
     free(pe_archives);
@@ -80,25 +80,24 @@ static const uint8_t *pe_file_map(const char *path, size_t *size)
 
 static void pe_symbols_init()
 {
-    pe_hash_mask = (1u << 14) - 1;
-    pe_hash =
-        static_cast<ld::PeSymbol **>(calloc(pe_hash_mask + 1, sizeof *pe_hash));
-    if (!pe_hash)
-        pe_oom();
+    pe_global_index.reserve(8192);
 }
 
-static uint32_t pe_name_hash(const char *s, size_t n)
+static bool pe_global_is_named(uint32_t i, const char *name, size_t n)
 {
-    return common::hash_string(s, static_cast<uint32_t>(n));
+    const ld::PeSymbol *s = pe_globals[i];
+    return s->name_len == n && !memcmp(s->name, name, n);
 }
 
 static ld::PeSymbol *pe_sym_find_n(const char *name, size_t n)
 {
-    for (ld::PeSymbol *s = pe_hash[pe_name_hash(name, n) & pe_hash_mask]; s;
-         s = s->hash_next)
-        if (s->name_len == n && !memcmp(s->name, name, n))
-            return s;
-    return nullptr;
+    uint32_t at =
+        pe_global_index.find(common::hash_bytes(name, n), [&](uint32_t i) {
+            return pe_global_is_named(i, name, n);
+        });
+    if (at == common::no_index)
+        return nullptr;
+    return pe_globals[at];
 }
 
 static ld::PeSymbol *pe_sym_find(const char *name)
@@ -106,44 +105,21 @@ static ld::PeSymbol *pe_sym_find(const char *name)
     return pe_sym_find_n(name, strlen(name));
 }
 
-static void pe_hash_grow()
-{
-    uint32_t nmask = pe_hash_mask * 2 + 1;
-    auto **nh =
-        static_cast<ld::PeSymbol **>(calloc(nmask + 1, sizeof(ld::PeSymbol *)));
-    if (!nh)
-        pe_oom();
-    for (uint32_t i = 0; i < pe_global_count; i++) {
-        ld::PeSymbol *s = pe_globals[i];
-        uint32_t b = pe_name_hash(s->name, s->name_len) & nmask;
-        s->hash_next = nh[b];
-        nh[b] = s;
-    }
-    free(pe_hash);
-    pe_hash = nh;
-    pe_hash_mask = nmask;
-}
-
 /* lld SymbolTable::insert: the symbol, created Undefined when new */
 static ld::PeSymbol *pe_sym_insert(const char *name, size_t n, bool *inserted)
 {
-    ld::PeSymbol *s = pe_sym_find_n(name, n);
-    if (s) {
-        *inserted = false;
-        return s;
-    }
-    if (pe_global_count >= pe_hash_mask)
-        pe_hash_grow();
-    s = static_cast<ld::PeSymbol *>(pe_alloc(sizeof *s));
+    auto [at, added] = pe_global_index.try_emplace(
+        common::hash_bytes(name, n), pe_global_count,
+        [&](uint32_t i) { return pe_global_is_named(i, name, n); });
+    *inserted = added;
+    if (!added)
+        return pe_globals[at];
+    auto *s = static_cast<ld::PeSymbol *>(pe_alloc(sizeof(ld::PeSymbol)));
     s->name = pe_strndup(name, n);
     s->name_len = static_cast<uint32_t>(n);
     s->kind = ld::PeSymUndefined;
     s->external = true;
-    uint32_t b = pe_name_hash(name, n) & pe_hash_mask;
-    s->hash_next = pe_hash[b];
-    pe_hash[b] = s;
     PE_PUSH(pe_globals, pe_global_count, pe_global_capacity, s);
-    *inserted = true;
     return s;
 }
 
@@ -157,7 +133,6 @@ static void pe_sym_replace(ld::PeSymbol *s, uint8_t kind, ld::PeFile *f)
 {
     bool used = s->used_in_regular, root = s->gc_root,
          pending = s->pending_load, written = s->written;
-    ld::PeSymbol *next = s->hash_next;
     const char *name = s->name;
     uint32_t n = s->name_len;
     bool ext = s->external;
@@ -165,7 +140,6 @@ static void pe_sym_replace(ld::PeSymbol *s, uint8_t kind, ld::PeFile *f)
     s->name = name;
     s->name_len = n;
     s->external = ext;
-    s->hash_next = next;
     s->used_in_regular = used;
     s->gc_root = root;
     s->pending_load = pending;
@@ -1308,39 +1282,4 @@ bad:
 }
 
 /* lld ArchiveFile::addMember's "seen" set: true the first time */
-static bool pe_archive_seen_insert(ld::PeArchive *a, uint32_t off)
-{
-    uint32_t key = off + 1;
-    if (a->seen_count * 2 >= a->seen_capacity) {
-        uint32_t ncap = 0;
-        if (a->seen_capacity) {
-            ncap = a->seen_capacity * 2;
-        } else {
-            ncap = 64;
-        }
-        auto *ns = static_cast<uint32_t *>(calloc(ncap, sizeof(uint32_t)));
-        if (!ns)
-            pe_oom();
-        for (uint32_t i = 0; i < a->seen_capacity; i++)
-            if (a->seen[i]) {
-                uint32_t h = (a->seen[i] * 2654435761u) & (ncap - 1);
-                while (ns[h])
-                    h = (h + 1) & (ncap - 1);
-                ns[h] = a->seen[i];
-            }
-        free(a->seen);
-        a->seen = ns;
-        a->seen_capacity = ncap;
-    }
-    uint32_t h = (key * 2654435761u) & (a->seen_capacity - 1);
-    while (a->seen[h]) {
-        if (a->seen[h] == key)
-            return false;
-        h = (h + 1) & (a->seen_capacity - 1);
-    }
-    a->seen[h] = key;
-    a->seen_count++;
-    return true;
-}
-
 } // namespace ld

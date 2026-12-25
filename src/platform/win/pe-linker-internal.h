@@ -134,7 +134,6 @@ struct PeSymbol {
     ld::PeArchive *archive;   /* lazy: where */
     uint32_t member_offset;
     ld::PeSymbol *wrapped; /* import thunk: the __imp_ symbol */
-    ld::PeSymbol *hash_next;
 };
 
 /* ---------------- files ---------------- */
@@ -195,8 +194,7 @@ struct PeArchive {
     size_t size;
     const char *longnames;
     size_t longnames_size;
-    uint32_t *seen; /* member offsets loaded (open hash, 0 = empty) */
-    uint32_t seen_capacity, seen_count;
+    common::HashSet<uint32_t> seen; /* member offsets loaded */
     struct {
         const char *name;
         uint32_t offset;

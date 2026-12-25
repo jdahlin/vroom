@@ -346,7 +346,7 @@ void Context::enter_block()
 Optional<Label> Context::find_label(Name name) const
 {
     for (Optional<Scope> s = current; s; s = s->enclosing()) {
-        if (auto found = storage.label_names.first(s->index(), name))
+        if (auto found = kept_in(storage.label_names, {s->index(), name}))
             return Label(storage, *found);
         if (s->kind() != ScopeKind::Block)
             return none_value;
@@ -364,7 +364,7 @@ Label Context::make_label(Name name, Location at, bool local)
                                                .where = at,
                                                .scope = none_value,
                                                .before = none_value}));
-    storage.label_names.add(region.index(), name, made.index());
+    storage.label_names.try_emplace({region.index(), name}, made.index());
     function_labels.append(made);
     return made;
 }
@@ -486,10 +486,7 @@ void Context::hide(DeclarationIndex made)
     record.hidden = true;
     record.next = here.hidden;
     here.hidden = made;
-    if (storage.hidden_names.first(record.scope, record.name))
-        storage.hidden_names.replace(record.scope, record.name, made);
-    else
-        storage.hidden_names.add(record.scope, record.name, made);
+    storage.hidden_names.insert_or_assign({record.scope, record.name}, made);
 }
 
 DeclarationIndex Context::declare(Name name, Location at, Declared declared)
@@ -521,13 +518,14 @@ bool Context::hides_types(DeclarationIndex introduction) const
 void Context::record_initializer_check(Expression initializer, Expression held)
 {
     check_element(initializer.stored_in(storage) && held.stored_in(storage));
-    storage.initializer_checks.replace(initializer.index(), held.index());
+    storage.initializer_checks.insert_or_assign(initializer.index(),
+                                                held.index());
 }
 
 Optional<Expression> Context::initializer_check(Expression initializer) const
 {
     check_element(initializer.stored_in(storage));
-    if (auto held = storage.initializer_checks.find(initializer.index()))
+    if (auto held = kept_in(storage.initializer_checks, initializer.index()))
         return expression(*held);
     return none_value;
 }
@@ -537,9 +535,9 @@ void Context::record_local_instance(Variable pattern, Variable instance)
     check_element(Declaration(pattern).stored_in(storage) &&
                   Declaration(instance).stored_in(storage));
     if (auto function = instance.scope().function())
-        storage.local_instances.add(Declaration(pattern).index(),
-                                    Declaration(*function).index(),
-                                    Declaration(instance).index());
+        storage.local_instances.try_emplace(
+            {Declaration(pattern).index(), Declaration(*function).index()},
+            Declaration(instance).index());
 }
 
 Optional<Variable> Context::local_instance(Variable pattern,
@@ -547,8 +545,9 @@ Optional<Variable> Context::local_instance(Variable pattern,
 {
     check_element(Declaration(pattern).stored_in(storage) &&
                   Declaration(function).stored_in(storage));
-    if (auto found = storage.local_instances.find(
-            Declaration(pattern).index(), Declaration(function).index()))
+    if (auto found =
+            kept_in(storage.local_instances, {Declaration(pattern).index(),
+                                              Declaration(function).index()}))
         return Declaration(storage, *found).as_variable();
     return none_value;
 }
@@ -571,7 +570,7 @@ void Context::chain_name(ScopeIndex in, Name name, DeclarationIndex made)
             if (names_type(*same) && hides_types(made)) {
                 storage.declarations[*same].same_name = here.hidden_types;
                 here.hidden_types = *same;
-                storage.names.replace(in, name, made);
+                storage.names.insert_or_assign({in, name}, made);
                 return;
             }
         }
@@ -951,7 +950,7 @@ Declaration Context::next_friend(Optional<FriendIndex> &cursor) const
 Optional<Function> Context::hidden_friend(Scope target, Name name,
                                           ParameterList parameters) const
 {
-    if (!storage.hidden_names.first(target.index(), name))
+    if (!storage.hidden_names.contains({target.index(), name}))
         return none_value;
     for (Optional<DeclarationIndex> d = storage.scopes[target.index()].hidden;
          d; d = storage.declarations[*d].next) {
@@ -973,7 +972,7 @@ Optional<Function> Context::hidden_friend(Scope target, Name name,
 
 Optional<Template> Context::hidden_template(Scope target, Name name) const
 {
-    if (!storage.hidden_names.first(target.index(), name))
+    if (!storage.hidden_names.contains({target.index(), name}))
         return none_value;
     for (Optional<DeclarationIndex> d = storage.scopes[target.index()].hidden;
          d; d = storage.declarations[*d].next) {
@@ -988,7 +987,7 @@ Optional<Template> Context::hidden_template(Scope target, Name name) const
 
 Optional<Variable> Context::hidden_variable(Scope target, Name name) const
 {
-    if (!storage.hidden_names.first(target.index(), name))
+    if (!storage.hidden_names.contains({target.index(), name}))
         return none_value;
     for (Optional<DeclarationIndex> d = storage.scopes[target.index()].hidden;
          d; d = storage.declarations[*d].next) {

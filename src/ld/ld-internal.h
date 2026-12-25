@@ -21,6 +21,7 @@
 /* a function or object one part defines and another uses */
 #define VPRIV
 
+#include "common/hash-table.h"
 #include "common/indexed-table.h"
 #include "common/attributes.h"
 #include "ld/ld.h"
@@ -52,6 +53,19 @@ inline constexpr auto LD_NONE = 0xffffffffu;
 
 namespace ld
 {
+
+/* the tables whose memory is the link's (region.cpp), never given back alone */
+struct RegionAllocator {
+    static void *allocate_zeroed(size_t bytes);
+    static void release(void *)
+    {
+    }
+};
+template <typename Key, typename Value>
+using RegionMap =
+    common::HashMap<Key, Value, common::Hash<Key>, ld::RegionAllocator>;
+using RegionIndex =
+    common::BasicHashIndex<common::IndexSlot, ld::RegionAllocator>;
 
 /* ---- the command line (option-parse.c) ---- */
 struct InputArgument {
@@ -241,14 +255,8 @@ enum {
     LdLazySymbolLazy
 };
 struct LazySymbol {
-    const char *name;
-    uint32_t length, hash;
     uint8_t state;
     uint32_t candidate;
-};
-struct LazySymbolTable {
-    ld::LazySymbol *v;
-    uint32_t mask, n;
 };
 
 /* ---- symbols (global-symbols.c) ---- */
@@ -421,13 +429,6 @@ struct SegmentSections {
     bool load_address_set, includes_headers;
 };
 
-/* an entry of the input-section-name cache: name -> its ld_input_section_description or LD_NONE */
-struct NameCacheEntry {
-    const char *name;
-    uint32_t hash;
-    uint32_t input_description;
-};
-
 /* the VLD_TIME=1 phase timer (the diagnostics, struct ld_diagnostics, are in ld/ld.h) */
 struct PhaseTiming {
     bool enabled;      /* VLD_TIME is set */
@@ -448,9 +449,8 @@ struct Layout {
         tbss_offset; /* lld: .tbss takes no address space; consecutive ones stack from here */
 
     /* matching input section names to the script */
-    ld::NameCacheEntry
-        *name_cache; /* open addressing, grown at half full; in the arena */
-    uint32_t name_cache_mask, name_cache_count;
+    /* name -> its input section description or LD_NONE */
+    ld::RegionMap<common::StringKey, uint32_t> name_cache;
     VVEC(uint32_t) orphans; /* input sections no script rule placed */
 
     /* program headers and file offsets */
@@ -536,17 +536,14 @@ struct Relocations {
     /* arm64 range-extension thunks */
     VVEC(ld::A64LdThunk) thunks;
     VVEC(ld::A64LdThunkSection) thunk_sections;
-    /* thunk redirection: (input section, relocation index) -> thunk; open hash in the arena */
-    uint64_t *thunk_redirect_keys;
-    uint32_t *thunk_redirect_values;
-    uint32_t thunk_redirect_mask, thunk_redirect_count;
+    /* thunk redirection: (input section, relocation index) -> thunk */
+    ld::RegionMap<uint64_t, uint32_t> thunk_redirects;
 };
 
 /* ld -r: the relocatable output (relocatable-link.c) */
 struct Relocatable {
     VVEC(ld::RelocatableSection) sections;
-    uint32_t *section_map; /* name hash table -> sections */
-    uint32_t section_map_mask;
+    ld::RegionIndex section_map; /* name -> sections */
     uint32_t **local_symbol_map; /* per object: local symbol -> output index */
     uint8_t *image;              /* the output file */
     uint64_t symtab_offset, strtab_offset, shstrtab_offset, shstrtab_size;
@@ -631,7 +628,7 @@ struct Inputs {
     ld::PendingMemberVector pending; /* archive members and objects to load */
     bool quiet; /* the sequential lazy-archive pass: no messages */
     /* the lazy-archive pass (its vectors are in the arena; the table is malloc'ed) */
-    ld::LazySymbolTable lazy_symbols;
+    common::HashMap<common::StringKey, ld::LazySymbol> lazy_symbols;
     ld::PendingMemberVector lazy_candidates, lazy_order;
     VVEC(uint8_t) lazy_taken;
 };
@@ -931,7 +928,6 @@ VPRIV int orphan_section_rank(ld::Context *ctx, uint64_t flags, uint32_t type,
 VPRIV uint64_t orphan_section_key(ld::Context *ctx, const ld::InputSection *is);
 VPRIV int rank_proximity(int a, int b);
 VPRIV int output_section_rank(ld::Context *ctx, uint32_t oi);
-VPRIV void name_cache_init(ld::Context *ctx);
 VPRIV const char *start_stop_section_name(const char *n);
 /* section-gc.c */
 VPRIV void sections_garbage_collect(ld::Context *ctx, const char *entry);
@@ -1100,6 +1096,14 @@ static inline uint64_t value_align_skew(uint64_t v, uint64_t a, uint64_t skew)
 static inline uint32_t name_hash(const char *s, size_t n)
 {
     return static_cast<uint32_t>(common::digest_xxh3(s, n));
+}
+
+static inline common::StringKey name_key(const char *s)
+{
+    size_t n = strlen(s);
+    return {.text = s,
+            .length = static_cast<uint32_t>(n),
+            .hash = ld::name_hash(s, n)};
 }
 
 static inline uint64_t key_load(std::atomic<uint64_t> *p)

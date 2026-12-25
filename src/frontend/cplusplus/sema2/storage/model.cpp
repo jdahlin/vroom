@@ -2628,7 +2628,7 @@ Optional<Template> Class::class_template() const
 
 Optional<Class> Scope::hidden_class(Name name) const
 {
-    if (!home->hidden_names.first(slot, name))
+    if (!home->hidden_names.contains({slot, name}))
         return none_value;
     for (Optional<DeclarationIndex> d = home->scopes[slot].hidden; d;
          d = home->declarations[*d].next) {
@@ -3102,8 +3102,8 @@ Optional<Function> Class::default_constructor() const
 
 Optional<Function> Class::selected_default_constructor() const
 {
-    return handle<Function>(*home,
-                            home->selected_default_constructors.find(index()));
+    return handle<Function>(
+        *home, kept_in(home->selected_default_constructors, index()));
 }
 
 Optional<Expression> Class::default_construction() const
@@ -3616,11 +3616,10 @@ Optional<Expression> DataMember::default_initializer() const
 Optional<Expression>
 DataMember::initializer_in(Optional<Function> constructor) const
 {
-    Optional<ExpressionIndex> bound;
+    DeclarationIndex in;
     if (constructor)
-        bound = home->bound_initializers.find(index(), constructor->index());
-    else
-        bound = home->bound_initializers.find(index());
+        in = constructor->index();
+    auto bound = kept_in(home->bound_initializers, {index(), in});
     if (bound)
         return Expression(*home, *bound);
     return default_initializer();

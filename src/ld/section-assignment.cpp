@@ -79,7 +79,6 @@ static void orphans_sort(ld::Context *ctx)
 
 VPRIV void input_sections_assign(ld::Context *ctx)
 {
-    ld::name_cache_init(ctx);
     for (uint32_t i = 0; i < ctx->inputs.sections.n; i++) {
         ld::InputSection *is = &ctx->inputs.sections.v[i];
         if (is->kind == ld::LdSectionKindNone)

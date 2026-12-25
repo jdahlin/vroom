@@ -40,64 +40,36 @@ VPRIV uint32_t label_temporary_define(as::Context *a)
     return y;
 }
 
-VPRIV as::NumericLabel *numeric_label_find(as::Context *a, uint32_t num)
-{
-    if (a->numeric_label_count * 2 >= a->numeric_label_mask) {
-        uint32_t nm = a->numeric_label_mask * 2 + 1;
-        auto *t = static_cast<as::NumericLabel *>(as::region_alloc(
-            &a->definitions, sizeof(as::NumericLabel) * (nm + 1)));
-        memset(t, 0, sizeof *t * (nm + 1));
-        for (uint32_t i = 0; i <= a->numeric_label_mask; i++) {
-            if (!a->numeric_labels[i].current && !a->numeric_labels[i].forward)
-                continue;
-            uint32_t j = (a->numeric_labels[i].number * 2654435761u) & nm;
-            while (t[j].current || t[j].forward)
-                j = (j + 1) & nm;
-            t[j] = a->numeric_labels[i];
-        }
-        a->numeric_labels = t;
-        a->numeric_label_mask = nm;
-    }
-    uint32_t j = (num * 2654435761u) & a->numeric_label_mask;
-    while (a->numeric_labels[j].current || a->numeric_labels[j].forward) {
-        if (a->numeric_labels[j].number == num)
-            return &a->numeric_labels[j];
-        j = (j + 1) & a->numeric_label_mask;
-    }
-    a->numeric_labels[j].number = num;
-    a->numeric_label_count++;
-    return &a->numeric_labels[j];
-}
-
 VPRIV as::Variable *variable_slot_find(as::Context *a, uint32_t y, int create)
 {
-    if (create && a->variable_count * 2 >= a->variable_mask) {
-        uint32_t nm = a->variable_mask * 2 + 1;
-        auto *t = static_cast<as::Variable *>(
-            as::region_alloc(&a->definitions, sizeof(as::Variable) * (nm + 1)));
-        memset(t, 0, sizeof *t * (nm + 1));
-        for (uint32_t i = 0; i <= a->variable_mask; i++) {
-            if (!a->variables[i].symbol)
-                continue;
-            uint32_t j = (a->variables[i].symbol * 2654435761u) & nm;
-            while (t[j].symbol)
-                j = (j + 1) & nm;
-            t[j] = a->variables[i];
-        }
-        a->variables = t;
-        a->variable_mask = nm;
+    uint32_t hash = common::hash_u64(y);
+    auto same = [&](uint32_t i) { return a->variables[i].symbol == y; };
+
+    if (!create) {
+        uint32_t at = a->variable_index.find(hash, same);
+        if (at == common::no_index)
+            return nullptr;
+        return &a->variables[at];
     }
-    uint32_t j = (y * 2654435761u) & a->variable_mask;
-    while (a->variables[j].symbol) {
-        if (a->variables[j].symbol == y)
-            return &a->variables[j];
-        j = (j + 1) & a->variable_mask;
+    auto [at, added] =
+        a->variable_index.try_emplace(hash, a->variable_count, same);
+    if (!added)
+        return &a->variables[at];
+    if (a->variable_count == a->variable_capacity) {
+        uint32_t capacity = a->variable_capacity * 2;
+        if (!capacity)
+            capacity = 32;
+        auto *moved = static_cast<as::Variable *>(
+            as::region_alloc(&a->definitions, sizeof(as::Variable) * capacity));
+        if (a->variable_count)
+            memcpy(moved, a->variables, sizeof(as::Variable) * at);
+        a->variables = moved;
+        a->variable_capacity = capacity;
     }
-    if (!create)
-        return nullptr;
-    a->variables[j].symbol = y;
+    a->variables[at] = {};
+    a->variables[at].symbol = y;
     a->variable_count++;
-    return &a->variables[j];
+    return &a->variables[at];
 }
 
 /* ---------------------------------------------------------------- symbols directives */

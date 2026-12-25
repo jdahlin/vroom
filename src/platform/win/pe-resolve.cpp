@@ -63,7 +63,7 @@ static void pe_resolve_reset()
 
 static void pe_queue_member(ld::PeArchive *a, uint32_t offset, const char *why)
 {
-    if (!pe_archive_seen_insert(a, offset))
+    if (!a->seen.insert(offset).second)
         return;
     PeTask t = {.path = nullptr,
                 .whole = false,
@@ -458,7 +458,7 @@ static void pe_task_run(PeTask *t)
                 const uint8_t *h = d + off;
                 bool special = h[0] == '/' &&
                                (h[1] == ' ' || (h[1] == '/' && h[2] == ' '));
-                if (!special && pe_archive_seen_insert(a, off))
+                if (!special && a->seen.insert(off).second)
                     pe_buffer_add(name, t->path, body, sz);
                 off += 60 + static_cast<uint32_t>(sz);
                 off += off & 1;
@@ -502,12 +502,10 @@ static void pe_resolve_weak(ld::PeSymbol *s)
     if (!a || !pe_sym_is_defined(a))
         return;
     /* lld replaceKeepingName: the definition copied over the undefined symbol, which keeps its name */
-    ld::PeSymbol *next = s->hash_next;
     const char *name = s->name;
     uint32_t n = s->name_len;
     bool root = s->gc_root;
     *s = *a;
-    s->hash_next = next;
     s->name = name;
     s->name_len = n;
     s->gc_root = root || a->gc_root;
@@ -527,12 +525,10 @@ static bool pe_auto_import(ld::PeSymbol *s)
         pe_log("Automatically importing %s from %s", s->name,
                pe_file_name(imp->file));
     /* replaceKeepingName: the IAT slot, marked for a pseudo relocation per reference */
-    ld::PeSymbol *next = s->hash_next;
     const char *name = s->name;
     uint32_t n = s->name_len;
     bool root = s->gc_root, used = s->used_in_regular;
     *s = *imp;
-    s->hash_next = next;
     s->name = name;
     s->name_len = n;
     s->gc_root = root;
@@ -549,12 +545,10 @@ static bool pe_auto_import(ld::PeSymbol *s)
         if (ix < rc->file->nsyms && rc->file->syms[ix] == s) {
             pe_log("Replacing .refptr.%s with %s", name, imp->name);
             rc->live = false;
-            ld::PeSymbol *rn = refptr->hash_next;
             const char *rname = refptr->name;
             uint32_t rl = refptr->name_len;
             bool rroot = refptr->gc_root, rused = refptr->used_in_regular;
             *refptr = *imp;
-            refptr->hash_next = rn;
             refptr->name = rname;
             refptr->name_len = rl;
             refptr->gc_root = rroot;

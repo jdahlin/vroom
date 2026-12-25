@@ -22,7 +22,8 @@
  *                     without a lock
  *   OwnedTable<T>     a T that gives its memory back at the end of its scope
  *
- * A string is a key through StringIndex (string-index.h).
+ * A string is a key as a StringKey, which keeps its hash, or through StringIndex
+ * (string-index.h) when the entries have the names.
  *
  * What differs from the standard library's: the entries are in one array, open
  * addressing with linear probing, doubled at 3/4 full, so inserting moves them
@@ -74,16 +75,43 @@ struct HeapAllocator {
     }
 };
 
-/* an integer's, an enumerator's or a pointer's hash */
+/* an integer's, an enumerator's or a pointer's hash, or that of a class that
+   says what to hash (`hashed()`, equal for equal keys) */
 template <typename Key> struct Hash {
     uint32_t operator()(const Key &key) const
     {
         if constexpr (std::is_pointer_v<Key>)
             return common::hash_u64(reinterpret_cast<uintptr_t>(key));
+        else if constexpr (requires { key.hashed(); })
+            return common::hash_u64(key.hashed());
         else
             return common::hash_u64(static_cast<uint64_t>(key));
     }
 };
+
+/* a string as a key: its bytes stay the caller's, its hash is taken once */
+struct StringKey {
+    const char *text;
+    uint32_t length;
+    uint32_t hash;
+    friend bool operator==(const StringKey &a, const StringKey &b)
+    {
+        return a.hash == b.hash && a.length == b.length &&
+               !memcmp(a.text, b.text, a.length);
+    }
+};
+template <> struct Hash<StringKey> {
+    uint32_t operator()(const StringKey &key) const
+    {
+        return key.hash;
+    }
+};
+inline StringKey string_key(const char *text, uint32_t length)
+{
+    return {.text = text,
+            .length = length,
+            .hash = common::hash_bytes(text, length)};
+}
 
 /*
  * What the tables share: the slots, the probe and the growth.  Slot says
@@ -112,6 +140,10 @@ template <typename Slot, typename Allocator> class ProbeTable : Allocator
     uint32_t capacity() const
     {
         return slot_count;
+    }
+    static constexpr size_t slot_size()
+    {
+        return sizeof(Slot);
     }
     /* room for n entries in all without growing */
     void reserve(uint32_t n)
@@ -340,36 +372,36 @@ class KeyedTable : public ProbeTable<Slot, Allocator>
 
   public:
     using Base::Base;
-    using iterator = TableIterator<Slot>;
-    using const_iterator = TableIterator<const Slot>;
+    using Iterator = TableIterator<Slot>;
+    using ConstIterator = TableIterator<const Slot>;
 
-    const_iterator begin() const
+    ConstIterator begin() const
     {
-        const_iterator i = at(this->slots);
+        ConstIterator i = at(this->slots);
         i.skip();
         return i;
     }
-    const_iterator end() const
+    ConstIterator end() const
     {
         return at(this->slots + this->slot_count);
     }
-    iterator begin()
+    Iterator begin()
     {
-        iterator i = at(this->slots);
+        Iterator i = at(this->slots);
         i.skip();
         return i;
     }
-    iterator end()
+    Iterator end()
     {
         return at(this->slots + this->slot_count);
     }
-    iterator find(const Key &key)
+    Iterator find(const Key &key)
     {
         if (Slot *slot = slot_of(key))
             return at(slot);
         return end();
     }
-    const_iterator find(const Key &key) const
+    ConstIterator find(const Key &key) const
     {
         if (const Slot *slot = slot_of(key))
             return at(slot);
@@ -398,11 +430,11 @@ class KeyedTable : public ProbeTable<Slot, Allocator>
         this->used++;
         return {slot, true};
     }
-    iterator at(Slot *slot)
+    Iterator at(Slot *slot)
     {
         return {slot, this->slots + this->slot_count, this->generation};
     }
-    const_iterator at(const Slot *slot) const
+    ConstIterator at(const Slot *slot) const
     {
         return {slot, this->slots + this->slot_count, this->generation};
     }
@@ -418,11 +450,11 @@ class HashMap
 
   public:
     using Base::Base;
-    using typename Base::iterator;
+    using typename Base::Iterator;
 
     /* the key's entry, made with the value when there is none; whether it
        was made */
-    std::pair<iterator, bool> try_emplace(const Key &key,
+    std::pair<Iterator, bool> try_emplace(const Key &key,
                                           const Value &value = Value())
     {
         Value kept = value; /* (it may be in this table, which moves) */
@@ -431,7 +463,7 @@ class HashMap
             slot->second = kept;
         return {this->at(slot), added};
     }
-    std::pair<iterator, bool> insert_or_assign(const Key &key,
+    std::pair<Iterator, bool> insert_or_assign(const Key &key,
                                                const Value &value)
     {
         Value kept = value;
@@ -454,10 +486,10 @@ class HashSet : public KeyedTable<SetSlot<Key, Hasher>, Key, Hasher, Allocator>
 
   public:
     using Base::Base;
-    using typename Base::iterator;
+    using typename Base::Iterator;
 
     /* the key's entry; whether it was not there before */
-    std::pair<iterator, bool> insert(const Key &key)
+    std::pair<Iterator, bool> insert(const Key &key)
     {
         auto [slot, added] = this->slot_made(key);
         return {this->at(slot), added};

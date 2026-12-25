@@ -34,7 +34,7 @@
 #include "common/literal.h"
 #include "ld/ld.h"
 #include "common/digest.h"
-#include "common/hash.h"
+#include "common/hash-table.h"
 #include "common/leb128.h"
 #include "common/string-table.h"
 #include "common/vector.h"
@@ -70,8 +70,7 @@ static ld::PeFile **pe_imports; /* lld's importFileInstances */
 static uint32_t pe_import_count, pe_import_capacity;
 static ld::PeSymbol **pe_globals; /* every global, in insertion order */
 static uint32_t pe_global_count, pe_global_capacity;
-static ld::PeSymbol **pe_hash;
-static uint32_t pe_hash_mask;
+static common::HashIndex pe_global_index; /* of pe_globals, by name */
 static uint32_t pe_chunk_order;
 
 /* ---------------- memory: one arena per link ---------------- */
@@ -268,14 +267,13 @@ static void pe_state_reset()
     free(pe_objects);
     free(pe_imports);
     free(pe_globals);
-    free(pe_hash);
+    pe_global_index.release();
     pe_objects = nullptr;
     pe_imports = nullptr;
     pe_globals = nullptr;
-    pe_hash = nullptr;
     pe_object_count = pe_object_capacity = pe_import_count =
         pe_import_capacity = 0;
-    pe_global_count = pe_global_capacity = pe_hash_mask = 0;
+    pe_global_count = pe_global_capacity = 0;
     pe_chunk_order = 0;
     pe_error_count = pe_warning_count = 0;
     pe_input_reset();

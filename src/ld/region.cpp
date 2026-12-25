@@ -73,6 +73,11 @@ VPRIV void *region_large_alloc(size_t n)
     return p;
 }
 
+void *RegionAllocator::allocate_zeroed(size_t bytes)
+{
+    return ld::region_alloc(bytes);
+}
+
 /* zeroed memory from this thread's arena */
 VPRIV void *region_alloc(size_t n)
 {

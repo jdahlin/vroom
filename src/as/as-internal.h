@@ -17,7 +17,7 @@
 #include "common/attributes.h"
 #include "as/as.h"
 #include "port/job-regions.h"
-#include "common/hash.h"
+#include "common/hash-table.h"
 #include "common/region.h"
 #include "arch/a64/a64.h"
 #include <stdarg.h>
@@ -90,8 +90,17 @@ struct Condition {
     uint8_t kind, is_met, is_ignored;
 }; /* kind: 1 if, 2 elseif, 3 else */
 
+/* the memory of the tables that live as long as Context::definitions */
+struct RegionAllocator {
+    common::Region *region;
+    void *allocate_zeroed(size_t bytes) const;
+    static void release(void *)
+    {
+    }
+};
+
 struct NumericLabel {
-    uint32_t number, current, forward;
+    uint32_t current, forward;
 };
 
 struct RegisterAlias {
@@ -183,14 +192,19 @@ struct Context {
     common::Region statement_buffer; /* current statement */
     as::Macro **macro_table;
     uint32_t macro_mask, macro_count;
-    as::NumericLabel *numeric_labels;
-    uint32_t numeric_label_mask, numeric_label_count;
+    /* by its number */
+    common::HashMap<uint32_t, as::NumericLabel, common::Hash<uint32_t>,
+                    as::RegionAllocator>
+        numeric_labels;
     as::RegisterAlias *aliases;
     uint32_t alias_count, alias_capacity;
     uint32_t alias_buckets
         [AS_ALIAS_BUCKETS]; /* .req buckets: newest entry, index + 1 */
+    /* in the order they were first set, and by symbol */
     as::Variable *variables;
-    uint32_t variable_mask, variable_count;
+    uint32_t variable_count, variable_capacity;
+    common::BasicHashIndex<common::IndexSlot, as::RegionAllocator>
+        variable_index;
     struct PoolS *literal_pools;
     uint32_t literal_pool_count, literal_pool_capacity;
     uint32_t macro_instance_count; /* \@ */
@@ -290,6 +304,13 @@ static inline void *region_alloc(common::Region *r, size_t n)
     (void)common::region_take(r, u, n);
 #endif
     return r->base + u;
+}
+
+inline void *RegionAllocator::allocate_zeroed(size_t bytes) const
+{
+    void *p = as::region_alloc(region, bytes);
+    memset(p, 0, bytes);
+    return p;
 }
 
 /* ASCII classes without libc's locale lookups (hot in the scanner) */
@@ -574,7 +595,6 @@ VPRIV int directive_symbol_attribute(as::Context *a, const char *p,
 VPRIV int directive_symver(as::Context *a, const char *p, const char *e);
 VPRIV int directive_type(as::Context *a, const char *p, const char *e);
 VPRIV uint32_t label_temporary_define(as::Context *a);
-VPRIV as::NumericLabel *numeric_label_find(as::Context *a, uint32_t num);
 VPRIV uint32_t symbol_intern(as::Context *a, const char *s, size_t n);
 VPRIV void symver_finish(as::Context *a);
 VPRIV as::Variable *variable_slot_find(as::Context *a, uint32_t y, int create);

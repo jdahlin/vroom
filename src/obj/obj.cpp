@@ -88,11 +88,9 @@ void elf_reset(obj::ElfObj *o)
     memset(o->secs.base, 0, sizeof(obj::ElfSec));
     memset(o->syms.base, 0, sizeof(obj::ElfSym));
     memset(o->fixes.base, 0, sizeof(obj::ElfFix));
-    o->hmask = 1023;
-    o->hcount = 0;
-    o->htab =
-        static_cast<uint32_t *>(obj::rpush(&o->arena, (o->hmask + 1) * 4, 64));
-    memset(o->htab, 0, (o->hmask + 1) * 4);
+    o->symbols_by_name =
+        decltype(o->symbols_by_name)(obj::ArenaAllocator{&o->arena});
+    o->symbols_by_name.reserve(512);
     o->shmask = 63;
     o->shead =
         static_cast<uint32_t *>(obj::rpush(&o->arena, (o->shmask + 1) * 4, 64));
@@ -127,52 +125,40 @@ static uint32_t newsym(obj::ElfObj *o, const char *name, uint32_t len,
     return o->nsym++;
 }
 
-static void hgrow(obj::ElfObj *o)
+void *ArenaAllocator::allocate_zeroed(size_t bytes) const
 {
-    uint32_t nm = o->hmask * 2 + 1;
-    auto *t = static_cast<uint32_t *>(obj::rpush(&o->arena, (nm + 1) * 4, 64));
-    memset(t, 0, (nm + 1) * 4);
-    for (uint32_t i = 0; i <= o->hmask; i++) {
-        uint32_t s = o->htab[i];
-        if (!s)
-            continue;
-        uint32_t j = obj::elf_symp(o, s)->hash & nm;
-        while (t[j])
-            j = (j + 1) & nm;
-        t[j] = s;
-    }
-    o->htab = t;
-    o->hmask = nm;
+    void *p = obj::rpush(arena, bytes, 64);
+    memset(p, 0, bytes);
+    return p;
+}
+
+/* whether symbol s, whose hash is the name's, has the name */
+static bool symbol_is_named(obj::ElfObj *o, uint32_t s, const char *name,
+                            uint32_t len)
+{
+    const obj::ElfSym *y = obj::elf_symp(o, s);
+    return y->len == len && !memcmp(y->name, name, len);
 }
 
 uint32_t elf_sym_lookup(obj::ElfObj *o, const char *name, uint32_t len)
 {
-    uint32_t h = common::hash_string(name, len);
-    for (uint32_t i = h & o->hmask;; i = (i + 1) & o->hmask) {
-        uint32_t s = o->htab[i];
-        if (!s)
-            return 0;
-        obj::ElfSym *y = obj::elf_symp(o, s);
-        if (y->hash == h && y->len == len && !memcmp(y->name, name, len))
-            return s;
-    }
+    uint32_t s = o->symbols_by_name.find(
+        common::hash_string(name, len),
+        [&](uint32_t at) { return symbol_is_named(o, at, name, len); });
+    if (s == common::no_index)
+        return 0;
+    return s;
 }
 
 uint32_t elf_sym(obj::ElfObj *o, const char *name, uint32_t len)
 {
-    uint32_t h = common::hash_string(name, len), i;
-    for (i = h & o->hmask;; i = (i + 1) & o->hmask) {
-        uint32_t s = o->htab[i];
-        if (!s)
-            break;
-        obj::ElfSym *y = obj::elf_symp(o, s);
-        if (y->hash == h && y->len == len && !memcmp(y->name, name, len))
-            return s;
-    }
-    uint32_t s = newsym(o, name, len, h);
-    o->htab[i] = s;
-    if (++o->hcount * 2 > o->hmask)
-        hgrow(o);
+    uint32_t h = common::hash_string(name, len);
+    auto [s, added] =
+        o->symbols_by_name.try_emplace(h, o->nsym, [&](uint32_t at) {
+            return symbol_is_named(o, at, name, len);
+        });
+    if (added)
+        newsym(o, name, len, h);
     return s;
 }
 

@@ -26,7 +26,7 @@
 
 #include "common/attributes.h"
 #include "common/fail.h"
-#include "common/hash.h"
+#include "common/hash-table.h"
 #include "common/vector.h"
 
 namespace
@@ -280,8 +280,7 @@ class Machine
     /* the slot of each number (slot_number's inverse); slot_count: none */
     uint32_t *slot_of_number_ = nullptr;
     uint32_t slot_number_count_ = 0;
-    Page **pages_ = nullptr; /* open addressing on the page number */
-    uint32_t page_capacity_ = 0, page_count_ = 0;
+    common::HashMap<uint64_t, Page *> pages_; /* by their first address */
     uint32_t block_ = 0, at_ = 0; /* the instruction being run, for reports */
     uint64_t calls_ = 0;
     /* where pointers were stored: a load of those bytes as anything else reads an address as
@@ -358,9 +357,9 @@ class Machine
 
 Machine::~Machine()
 {
-    for (uint32_t i = 0; i < page_capacity_; i++)
-        free(pages_[i]);
-    free(pages_);
+    for (const auto &page : pages_)
+        free(page.second);
+    pages_.release();
     free(values_);
     free(pool_);
     free(slot_of_number_);
@@ -387,41 +386,11 @@ void Machine::fail(vir::RunStatus s, const char *fmt, ...)
 
 Page *Machine::page(uint64_t base, bool create)
 {
-    if (!page_capacity_) {
-        if (!create)
-            return nullptr;
-        page_capacity_ = 64;
-        pages_ =
-            interpret_checked<Page *>(calloc(page_capacity_, sizeof *pages_));
-    }
-    uint32_t mask = page_capacity_ - 1;
-    for (uint32_t i = static_cast<uint32_t>(mix(base)) & mask;;
-         i = (i + 1) & mask) {
-        if (!pages_[i])
-            break;
-        if (pages_[i]->base == base)
-            return pages_[i];
-    }
+    auto known = pages_.find(base);
+    if (known != pages_.end())
+        return known->second;
     if (!create)
         return nullptr;
-    if (2 * (page_count_ + 1) > page_capacity_) {
-        Page **old = pages_;
-        uint32_t old_capacity = page_capacity_;
-
-        page_capacity_ *= 2;
-        pages_ =
-            interpret_checked<Page *>(calloc(page_capacity_, sizeof *pages_));
-        mask = page_capacity_ - 1;
-        for (uint32_t k = 0; k < old_capacity; k++) {
-            if (!old[k])
-                continue;
-            uint32_t i = static_cast<uint32_t>(mix(old[k]->base)) & mask;
-            while (pages_[i])
-                i = (i + 1) & mask;
-            pages_[i] = old[k];
-        }
-        free(old);
-    }
     Page *p = interpret_checked<Page>(malloc(sizeof(Page)));
     p->base = base;
     p->written = {};
@@ -430,11 +399,7 @@ Page *Machine::page(uint64_t base, bool create)
         uint64_t h = unwritten_word(options_.seed, base + k);
         memcpy(p->bytes.data() + k, &h, 8);
     }
-    uint32_t i = static_cast<uint32_t>(mix(base)) & mask;
-    while (pages_[i])
-        i = (i + 1) & mask;
-    pages_[i] = p;
-    page_count_++;
+    pages_.try_emplace(base, p);
     return p;
 }
 
@@ -2077,14 +2042,12 @@ bool Machine::byte_changed(const Page &p, uint64_t o) const
 void Machine::memory_log()
 {
     Page **outside =
-        interpret_checked<Page *>(malloc((page_count_ + 1) * sizeof(Page *)));
+        interpret_checked<Page *>(malloc((pages_.size() + 1) * sizeof(Page *)));
     uint32_t n = 0;
 
-    for (uint32_t i = 0; i < page_capacity_; i++) {
-        Page *p = pages_[i];
-        if (p && !in_frame(p->base))
-            outside[n++] = p;
-    }
+    for (const auto &page : pages_)
+        if (!in_frame(page.first))
+            outside[n++] = page.second;
     std::sort(outside, outside + n,
               [](const Page *x, const Page *y) { return x->base < y->base; });
     for (uint32_t i = 0; i < n; i++) {

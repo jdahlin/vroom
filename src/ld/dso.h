@@ -25,15 +25,11 @@ struct Dso {
 
 /* name -> first default-version definition among the shared objects */
 struct DsoSym {
-    const char *name;
-    uint32_t len, h, dso, idx;
+    uint32_t dso, idx;
 };
 struct DsoState {
     VVEC(ld::Dso *) dsos;
-    struct {
-        ld::DsoSym *v;
-        uint32_t mask, n;
-    } symbols;
+    ld::RegionMap<common::StringKey, ld::DsoSym> symbols;
 };
 
 using InputVector = VVEC(ld::InputArgument);

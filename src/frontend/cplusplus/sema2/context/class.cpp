@@ -36,11 +36,11 @@ void DataMember::bind_initializer(Context &context,
                                   Expression value) const
 {
     check_element(home == &context.storage);
+    DeclarationIndex in;
     if (constructor)
-        context.storage.bound_initializers.replace(index(), *constructor,
-                                                   value.index());
-    else
-        context.storage.bound_initializers.replace(index(), value.index());
+        in = *constructor;
+    context.storage.bound_initializers.insert_or_assign({index(), in},
+                                                        value.index());
 }
 
 void DataMember::mark_overlapping(Context &context) const
@@ -146,7 +146,8 @@ void Context::set_default_construction(Class c, Expression call)
 
 void Context::set_selected_default_constructor(Class c, Function selected)
 {
-    storage.selected_default_constructors.replace(c.index(), selected.index());
+    storage.selected_default_constructors.insert_or_assign(c.index(),
+                                                           selected.index());
 }
 
 void Context::set_deallocation(Class c, const DestructorDeallocation &chosen)

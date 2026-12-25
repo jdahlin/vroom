@@ -122,7 +122,7 @@ static int number_parse(as::ExpressionReader *l, as::Value *v)
             uint32_t num = 0;
             for (const char *q = s; q < p; q++)
                 num = num * 10 + static_cast<uint32_t>(*q - '0');
-            as::NumericLabel *nl = as::numeric_label_find(l->context, num);
+            as::NumericLabel *nl = &l->context->numeric_labels[num];
             uint32_t y;
             if (*p == 'b') {
                 if (!nl->current)

@@ -32,7 +32,7 @@
 #include "common/literal.h"
 #include "ld/ld.h"
 #include "common/archive-reader.h"
-#include "common/hash.h"
+#include "common/hash-table.h"
 #include "common/scoped-cleanup.h"
 #include "port/file.h"
 #include "common/checked-arithmetic.h"
@@ -258,93 +258,53 @@ struct ObjcopyStringEntry {
 struct ObjcopyStringTable {
     ObjcopyStringEntry *entries;
     uint32_t count, capacity;
-    uint32_t *hash_table; /* dedup hash: index+1 */
-    uint32_t hash_mask;
+    common::HashIndex index; /* of entries, by string */
     uint64_t size;
 };
 
-static void objcopy_string_table_grow(ObjcopyStringTable *t)
-{
-    uint32_t nm = 0;
-    if (t->hash_table) {
-        nm = (t->hash_mask + 1) * 2;
-    } else {
-        nm = 1024;
-    }
-    auto *nt = static_cast<uint32_t *>(objcopy_zeroed_alloc(nm, 4));
-    for (uint32_t i = 0; i < t->count; i++) {
-        uint32_t j = t->entries[i].hash & (nm - 1);
-        while (nt[j])
-            j = (j + 1) & (nm - 1);
-        nt[j] = i + 1;
-    }
-    free(t->hash_table);
-    t->hash_table = nt;
-    t->hash_mask = nm - 1;
-}
 static void objcopy_string_table_reserve(ObjcopyStringTable *t, uint32_t n)
 {
-    uint32_t m = 1024;
-    while (m < n * 2 + 2)
-        m *= 2;
-    if (t->hash_table && t->hash_mask + 1 >= m)
-        return;
-    uint32_t selected = 0;
     if (n > t->capacity) {
-        selected = n;
-    } else {
-        selected = t->capacity;
+        t->capacity = n;
+        t->entries = static_cast<ObjcopyStringEntry *>(
+            realloc(t->entries, n * sizeof(ObjcopyStringEntry)));
+        if (!t->entries)
+            common::out_of_memory();
     }
-    t->entries = static_cast<ObjcopyStringEntry *>(realloc(
-        t->entries, (t->capacity = selected) * sizeof(ObjcopyStringEntry)));
-    t->hash_mask = m / 2 - 1; /* objcopy_string_table_grow doubles */
-    uint32_t *old = t->hash_table;
-    t->hash_table = static_cast<uint32_t *>(objcopy_zeroed_alloc(1, 4));
-    objcopy_string_table_grow(t);
-    free(old);
+    t->index.reserve(n);
+}
+static bool objcopy_string_is(const ObjcopyStringEntry *e, const char *s,
+                              uint32_t len)
+{
+    return e->length == len && !memcmp(e->string, s, len);
 }
 static uint32_t objcopy_string_table_add(ObjcopyStringTable *t, const char *s)
 {
     uint32_t len = static_cast<uint32_t>(strlen(s)),
              h = common::hash_string(s, len);
-    if (!t->hash_table || (t->count + 1) * 2 > t->hash_mask)
-        objcopy_string_table_grow(t);
-    uint32_t j = h & t->hash_mask;
-    while (t->hash_table[j]) {
-        ObjcopyStringEntry *e = &t->entries[t->hash_table[j] - 1];
-        if (e->hash == h && e->length == len && !memcmp(e->string, s, len))
-            return t->hash_table[j] - 1;
-        j = (j + 1) & t->hash_mask;
-    }
-    if (t->count == t->capacity) {
-        if (t->capacity) {
-            t->capacity = t->capacity * 2;
-        } else {
-            t->capacity = 256;
-        }
-        t->entries = static_cast<ObjcopyStringEntry *>(
-            realloc(t->entries, t->capacity * sizeof(ObjcopyStringEntry)));
-    }
-    t->entries[t->count] =
+    auto [at, added] = t->index.try_emplace(h, t->count, [&](uint32_t i) {
+        return objcopy_string_is(&t->entries[i], s, len);
+    });
+    if (!added)
+        return at;
+    if (t->count == t->capacity)
+        objcopy_string_table_reserve(t, t->capacity ? t->capacity * 2 : 256);
+    t->entries[t->count++] =
         VCC_LITERAL(ObjcopyStringEntry, .string = s, .length = len, .hash = h);
-    t->hash_table[j] = ++t->count;
-    return t->count - 1;
+    return at;
 }
 static uint64_t objcopy_string_table_find(const ObjcopyStringTable *t,
                                           const char *s)
 {
-    uint32_t len = static_cast<uint32_t>(strlen(s)),
-             h = common::hash_string(s, len);
+    uint32_t len = static_cast<uint32_t>(strlen(s));
     if (!len)
         return 0;
-    uint32_t j = h & t->hash_mask;
-    while (t->hash_table[j]) {
-        const ObjcopyStringEntry *e = &t->entries[t->hash_table[j] - 1];
-        if (e->hash == h && e->length == len && !memcmp(e->string, s, len))
-            return e->offset;
-        j = (j + 1) & t->hash_mask;
-    }
-    return 0;
+    uint32_t at = t->index.find(common::hash_string(s, len), [&](uint32_t i) {
+        return objcopy_string_is(&t->entries[i], s, len);
+    });
+    if (at == common::no_index)
+        return 0;
+    return t->entries[at].offset;
 }
 /* multikeySort order: by characters from the end, larger first, a string
    before its own suffixes; a total order on distinct strings.  That is
@@ -445,7 +405,7 @@ static void objcopy_string_table_write(const ObjcopyStringTable *t,
 static void objcopy_string_table_free(ObjcopyStringTable *t)
 {
     free(t->entries);
-    free(t->hash_table);
+    t->index.release();
 }
 
 /* ---------------- objcopy model ---------------- */

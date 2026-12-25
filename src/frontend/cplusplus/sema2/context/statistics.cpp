@@ -38,15 +38,16 @@ void table(int fd, const char *name, const Table<I, R> &t)
             t.size(), t.room(), sizeof(R), growths);
 }
 
-/* a name index: its slots, 12 bytes each (name-index.h) */
-static void name_index(int fd, const char *name, const NameIndex &names)
+/* a name index: its slots */
+static void name_index(int fd, const char *name,
+                       const Storage::NameIndex &names)
 {
-    uint32_t room = names.room();
+    uint32_t room = names.capacity();
     uint32_t growths = 0;
     if (room)
-        growths = static_cast<uint32_t>(std::bit_width(room / 64));
+        growths = static_cast<uint32_t>(std::bit_width(room / 16));
     dprintf(fd, "sema2-statistics: table\t%s\t%u\t%u\t%zu\t%u\n", name,
-            names.size(), room, size_t{12}, growths);
+            names.size(), room, names.slot_size(), growths);
 }
 
 /* temporary growths: the scratch's allocations, apart from the tables'
@@ -128,7 +129,7 @@ void Context::print_statistics(int fd, const Measurement &analysis) const
         uint32_t room = storage.compound_types.room();
         uint32_t growths = 0;
         if (room)
-            growths = static_cast<uint32_t>(std::bit_width(room / 64));
+            growths = static_cast<uint32_t>(std::bit_width(room / 16));
         dprintf(
             fd,
             "sema2-statistics: table\tcompound_type_index\t%u\t%u\t%zu\t%u\n",

@@ -314,7 +314,7 @@ static int label_define(as::Context *a, const char *s, size_t n)
         uint32_t num = 0;
         for (auto entry : common::vspan(s, n))
             num = num * 10 + static_cast<uint32_t>(entry - '0');
-        as::NumericLabel *nl = as::numeric_label_find(a, num);
+        as::NumericLabel *nl = &a->numeric_labels[num];
         uint32_t y;
         if (nl->forward) {
             y = nl->forward;
@@ -1207,18 +1207,11 @@ void as_begin(as::Context *a, obj::ElfObj *o, const char *name)
     a->literal_pool_count = 0;
     a->literal_pool_capacity = 0;
     a->literal_pools = nullptr;
-    a->variable_mask = 63;
-    a->variable_count = 0;
-    a->variables = static_cast<as::Variable *>(as::region_alloc(
-        &a->definitions, sizeof(as::Variable) * (a->variable_mask + 1)));
-    memset(a->variables, 0, sizeof(as::Variable) * (a->variable_mask + 1));
-    a->numeric_label_mask = 255;
-    a->numeric_label_count = 0;
-    a->numeric_labels = static_cast<as::NumericLabel *>(
-        as::region_alloc(&a->definitions, sizeof(as::NumericLabel) *
-                                              (a->numeric_label_mask + 1)));
-    memset(a->numeric_labels, 0,
-           sizeof(as::NumericLabel) * (a->numeric_label_mask + 1));
+    as::RegionAllocator definitions = {&a->definitions};
+    a->variables = nullptr;
+    a->variable_count = a->variable_capacity = 0;
+    a->variable_index = decltype(a->variable_index)(definitions);
+    a->numeric_labels = decltype(a->numeric_labels)(definitions);
     obj::elf_reset(o);
     uint32_t text_sec = as::section_standard_find(a, ".text");
     obj::elf_sec(o, text_sec)->align = 2;
@@ -1310,18 +1303,18 @@ int as_end(as::Context *a)
         as::a64_as_pools_flush(a);
     if (!a->failed) {
         /* undefined numeric forward references */
-        for (uint32_t i = 0; i <= a->numeric_label_mask; i++)
-            if (a->numeric_labels[i].forward &&
-                !(obj::elf_symp(o, a->numeric_labels[i].forward)->flags &
+        for (const auto &label : a->numeric_labels)
+            if (label.second.forward &&
+                !(obj::elf_symp(o, label.second.forward)->flags &
                   obj::EsymDefined)) {
                 as::error_report(a, "directional label undefined");
                 break;
             }
     }
-    if (!a->failed && a->variable_count) {
-        for (uint32_t i = 0; i <= a->variable_mask; i++) {
+    if (!a->failed) {
+        for (uint32_t i = 0; i < a->variable_count; i++) {
             as::Variable *vr = &a->variables[i];
-            if (!vr->symbol || vr->value.add == static_cast<uint32_t>(-1))
+            if (vr->value.add == static_cast<uint32_t>(-1))
                 continue;
             obj::ElfSym *s = obj::elf_symp(o, vr->symbol);
             if (s->flags & obj::EsymTemp)

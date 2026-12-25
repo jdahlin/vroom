@@ -20,8 +20,6 @@ template <typename Tag> inline constexpr bool made_in_runs = false;
 
 template <typename I, typename Record> class Table;
 class DeclarationDetail;
-template <typename Declared> class RegionNames;
-template <typename Value> class IndexMap;
 class TypeInterner;
 struct TemplateArgument;
 class ConstantAddress;
@@ -65,8 +63,6 @@ template <typename Tag> class Index
        declaration's detail (storage.h) */
     template <typename I, typename Record> friend class Table;
     friend class DeclarationDetail;
-    template <typename Declared> friend class RegionNames;
-    template <typename Value> friend class IndexMap;
     friend class TypeInterner;
     friend class SpecializationKeys;
     friend struct TemplateArgument;
@@ -150,6 +146,18 @@ template <typename Element> struct Run {
     ListIndex<Element> first;
     uint32_t count = 0;
 };
+
+/* two records together, as a HashMap's key */
+template <typename A, typename B> struct IndexPair {
+    A first;
+    B second;
+    friend constexpr bool operator==(IndexPair, IndexPair) = default;
+    constexpr uint64_t hashed() const
+    {
+        return uint64_t{first.hashed()} << 32 | second.hashed();
+    }
+};
+template <typename A, typename B> IndexPair(A, B) -> IndexPair<A, B>;
 
 } // namespace cplusplus::sema2
 

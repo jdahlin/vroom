@@ -34,6 +34,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "common/hash-table.h"
 #include "common/attributes.h"
 #include "port/job-regions.h"
 #include "common/region.h"
@@ -186,13 +187,22 @@ struct ElfFix {
     obj::ElfVal v;
 };
 
+/* a table's memory from ElfObj::arena */
+struct ArenaAllocator {
+    common::Region *arena;
+    void *allocate_zeroed(size_t bytes) const;
+    static void release(void *)
+    {
+    }
+};
+
 struct CoffState;
 struct ElfObj {
     common::Region arena; /* chunks, names, hash tables */
     common::Region secs, frags, syms, fixes, regs;
     uint32_t nsec, nfrag, nsym, nfix, nreg;
-    uint32_t *htab;
-    uint32_t hmask, hcount; /* name -> symbol */
+    common::BasicHashIndex<common::IndexSlot, obj::ArenaAllocator>
+        symbols_by_name;
     /* (name, group) -> sections: shmask + 1 chains through ElfSec::hnext */
     uint32_t *shead, shmask;
     void *fin; /* elf_finish() results for elf_emit() */
