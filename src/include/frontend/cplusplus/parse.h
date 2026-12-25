@@ -619,11 +619,6 @@ class DeclaredNames
     {
         return latest_named(scopes[declaring_scope()], name) != 0;
     }
-    /* whether lookup in the declaring scope searches namespaces beside it */
-    bool searches_other_scopes() const
-    {
-        return !scopes[declaring_scope()].searched_with.empty();
-    }
     /* [basic.scope.declarative]/1: the name is introduced into the current
        declarative region; a class-name with the region of its
        member-specification ([class.pre]/1), when it has one */

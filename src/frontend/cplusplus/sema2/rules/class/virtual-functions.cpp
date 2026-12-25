@@ -160,13 +160,16 @@ static Checked return_type_overrides(Context &context, Function f, Class of,
        "shall be complete at the point of declaration of D::f or shall be
        the class type D" */
     if (Declaration(from->class_) != Declaration(to->class_)) {
+        /* ([impl.clang]: "the class type D" is any class being defined, so
+           one that `of` is nested in; its bases are known) */
+        bool being_defined = from->class_.members().encloses(of.members());
         /* ([temp.inst]/1: a specialization, a member class of one) */
-        if (!(from->class_ == of))
+        if (!being_defined)
             if (Checked complete =
                     TemplateRules(context).complete(from->class_);
                 !complete)
                 return complete;
-        if (!(from->class_ == of) && !from->class_.is_defined()) {
+        if (!being_defined && !from->class_.is_defined()) {
             failed = context.ill_formed(
                 f.where(), "class.virtual",
                 "return type of virtual function '{}' is not covariant with "
