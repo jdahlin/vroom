@@ -1273,6 +1273,7 @@ struct Storage {
         /* (its definition was looked at and had errors: it has no body, or
            a specialization's is what was left of it) */
         bool body_failed : 1 = false;
+        bool failed_coroutine : 1 = false;
         bool diagnosed_body : 1 = false;
         /* [special]/1: implicitly declared (and defaulted); what the
            defaulted copy or move member is, once its class's subobjects

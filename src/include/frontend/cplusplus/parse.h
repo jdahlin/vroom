@@ -2110,6 +2110,7 @@ class Parser
     unsigned angle_group_end(unsigned ahead);
     /* angle_group_end of the current token, then a ( or a :: */
     bool angle_group_follows_call();
+    bool angle_group_compares();
     bool angle_group_follows_call_with_arguments();
     /* the token ahead is a , ) ] } or ; (no operand continues after it) */
     bool ends_expression_at(unsigned ahead);

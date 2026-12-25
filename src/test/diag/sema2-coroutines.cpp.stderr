@@ -1,6 +1,10 @@
-sema2-coroutines.cpp:134:11: error: return type of 'await_suspend' is required to be 'void' or 'bool' (have 'int') [expr.await]
+sema2-coroutines.cpp:131:5: error: return type of 'await_suspend' is required to be 'void' or 'bool' (have 'int') [expr.await]
+  131 | int await_suspend(std::coroutine_handle<>);
+      |     ^
+  ...
   134 | task f(){ co_await B{};
-      |           ^
+      |           - call to 'await_suspend' implicitly required by coroutine function here
+sema2-coroutines.cpp:134:11: note: call to 'await_suspend' implicitly required by coroutine function here
 sema2-coroutines.cpp:138:11: error: member reference base type 'int' is not a structure or union [expr.await]
   138 | task f(){ co_await 3;
       |           ^
