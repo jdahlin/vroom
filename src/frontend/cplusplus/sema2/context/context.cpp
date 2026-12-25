@@ -709,6 +709,7 @@ void Context::add_parameter(FunctionParameters &list, Parameter parameter)
                            .object_size = parameter.object_size,
                            .alias_alignment = parameter.alias_alignment,
                            .written_by_alias = parameter.written_by_alias,
+                           .adjustment = parameter.adjustment,
                            .explicit_object = parameter.explicit_object};
     if (parameter.default_argument)
         record.default_argument = parameter.default_argument->index();
@@ -1014,7 +1015,8 @@ Class Context::declare_hidden_class(Scope target, Location at, Name name,
         {.detail = DeclarationDetail::class_type(storage.classes.next())},
         target);
     if (target.is_block())
-        local_types.append(target.function(), {.type = declared});
+        local_types.append(target.function(),
+                           {.type = declared, .block = blocks.current});
     /* (its region is enclosed by the namespace's) */
     Scope outer = current;
     current = target;
@@ -1220,20 +1222,39 @@ Variable Context::declare_variable(Location at, Name name, Type type,
                                     .internal = specifics.internal}));
     if (specifics.defined && specifics.duration != StorageDuration::Automatic &&
         made.scope().is_block())
-        local_statics.append(made.scope().function(), made.index());
+        local_statics.append(
+            made.scope().function(),
+            {.variable = made.index(), .block = blocks.current});
     return made;
 }
 
 uint32_t Context::local_static_number(Variable local) const
 {
     uint32_t number = 0;
-    for (DeclarationIndex at : local_statics.of(local.scope().function())) {
-        if (at == local.index())
+    for (LocalStatic at : local_statics.of(local.scope().function())) {
+        if (at.variable == local.index())
             break;
-        if (same_symbol_name(Declaration(storage, at), local))
+        if (same_symbol_name(Declaration(storage, at.variable), local))
             number++;
     }
     return number;
+}
+
+uint32_t Context::block_number(Declaration local) const
+{
+    if (auto from = local.instantiated_from())
+        return block_number(*from);
+    auto function = local.scope().function();
+    if (local.as_variable()) {
+        for (LocalStatic at : local_statics.of(function))
+            if (at.variable == local.index())
+                return at.block;
+        return 0;
+    }
+    for (BlockType at : local_types.of(function))
+        if (at.type == local.index())
+            return at.block;
+    return 0;
 }
 
 Variable Context::declare_hidden_variable(Scope target, Location at, Name name,
@@ -1763,7 +1784,8 @@ Class Context::declare_class(Location at, Name name, ClassKey key)
          .defined = false,
          .internal = false});
     if (current.is_block())
-        local_types.append(current.function(), {.type = declared});
+        local_types.append(current.function(),
+                           {.type = declared, .block = blocks.current});
     storage.classes.append(
         Storage::ClassRecord{.members = region(declared, ScopeKind::Class),
                              .key = key,
@@ -1782,7 +1804,8 @@ Enumeration Context::declare_enumeration(Location at, Name name, bool scoped,
          .defined = false,
          .internal = false});
     if (current.is_block())
-        local_types.append(current.function(), {.type = declared});
+        local_types.append(current.function(),
+                           {.type = declared, .block = blocks.current});
     storage.enumerations.append(
         {.members = region(declared, ScopeKind::Enumeration),
          .first = none_value,
@@ -1925,6 +1948,27 @@ void Context::declare_unnamed_bit_field(Class of, const UnnamedBitField &field)
 void Context::name_for_linkage(Declaration unnamed, Name name)
 {
     storage.declarations[unnamed.index()].name = name;
+}
+
+void Context::declarator_names(Type declared, Name name)
+{
+    Optional<Declaration> unnamed;
+    if (auto c = declared.as_class())
+        unnamed = *c;
+    if (auto enumeration = declared.as_enumeration())
+        unnamed = *enumeration;
+    if (unnamed && unnamed->name() == Name(0) && !(name == Name(0)))
+        declarator_named.try_emplace(unnamed->index(), name);
+}
+
+Optional<Name> Context::named_after(Declaration unnamed) const
+{
+    if (auto found = declarator_named.find(unnamed.index());
+        found != declarator_named.end())
+        return found->second;
+    if (auto from = unnamed.instantiated_from())
+        return named_after(*from);
+    return none_value;
 }
 
 uint32_t Context::unit_number(Declaration unnamed) const
@@ -2427,7 +2471,7 @@ bool Context::vector_bits_convert(Type from, Type to) const
 
 /* [impl.clang] Microsoft's inheritance model of a class without virtual
    bases: multiple where an adjustment of `this` may be needed */
-static bool multiple_inheritance_model(Class c)
+bool Context::multiple_inheritance_model(Class c)
 {
     Class at = c;
     while (!at.bases().empty()) {

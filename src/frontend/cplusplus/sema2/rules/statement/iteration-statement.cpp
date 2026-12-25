@@ -113,13 +113,14 @@ Statement StatementRules::after(Location at, Optional<Statement> init,
 
 /* [stmt.iter]/2: "The substatement in an iteration-statement implicitly
    defines a block scope"; break and continue in it are the loop's */
-Analysed<Statement> StatementRules::loop_body(SyntaxElement written)
+Analysed<Statement> StatementRules::loop_body(SyntaxElement written,
+                                              BlockNumber number)
 {
     Context::Nesting inner = context.nesting;
     inner.loops++;
     inner.breakable++;
     Restore<Context::Nesting> nesting(context.nesting, inner);
-    auto body = substatement(written);
+    auto body = substatement(written, ScopeEntry::Free, number);
     if (!body)
         return body.failure();
     if (Checked checked = fallthrough_not_last(*body); !checked)
@@ -186,7 +187,7 @@ StatementRules::iteration_statement(IterationStatement written)
     if (parts.keyword == StandardKeyword::Do) {
         /* (its own scope, empty: the body's is not the enclosing
            block's outermost, [basic.scope.block]/3) */
-        BlockScope block(context);
+        BlockScope block(context, BlockNumber::Enclosing);
         auto body = loop_body(parts.body);
         if (!body)
             return worse(body.failure(), bool_condition(parts.condition));
@@ -247,7 +248,7 @@ StatementRules::iteration_statement(IterationStatement written)
             failed.add(analysed);
         }
     }
-    auto body = loop_body(parts.body);
+    auto body = loop_body(parts.body, BlockNumber::Enclosing);
     if (failed) {
         failed.add(body);
         return failed.failed();
@@ -317,14 +318,14 @@ StatementRules::range_for_statement(IterationStatement written,
                               .constexpr_ = d.constexpr_};
     /* [temp.res]/8: what it is equivalent to waits for the range's type */
     if (*waits) {
-        BlockScope iteration(context);
+        BlockScope iteration(context, BlockNumber::Enclosing);
         auto unknown = declarations.initialized_variable(
             variable,
             new (context) DeclaredValue(variable.at, context.dependent_type(),
                                         ValueCategory::Lvalue));
         if (!unknown)
             return unknown.failure();
-        auto body = loop_body(parts.body);
+        auto body = loop_body(parts.body, BlockNumber::Enclosing);
         if (!body)
             return body.failure();
         return after(at, init,
@@ -336,11 +337,11 @@ StatementRules::range_for_statement(IterationStatement written,
     }
     if (Checked begun = loop.begin(*range); !begun)
         return without_range(declaration, parts.body, begun.failure());
-    BlockScope iteration(context);
+    BlockScope iteration(context, BlockNumber::Enclosing);
     auto element = loop.element(variable);
     if (!element)
         return without_range(declaration, parts.body, element.failure());
-    auto body = loop_body(parts.body);
+    auto body = loop_body(parts.body, BlockNumber::Enclosing);
     if (!body)
         return body.failure();
     return loop.statement(at, init, *body);
@@ -375,7 +376,7 @@ StatementRules::bound_range_for(Location at, Optional<Statement> init,
         context.location(syntax::structured_binding_bracket(declaration));
     /* [temp.res]/8: what it is equivalent to waits for the range's type */
     if (*waits) {
-        BlockScope iteration(context);
+        BlockScope iteration(context, BlockNumber::Enclosing);
         if (Checked bound = declarations.bind(
                 place, *type,
                 new (context) DeclaredValue(place, context.dependent_type(),
@@ -391,7 +392,7 @@ StatementRules::bound_range_for(Location at, Optional<Statement> init,
         for (Declaration member : context.scope().members_after(none_value))
             if (!held)
                 held = member.as_variable();
-        auto body = loop_body(parts.body);
+        auto body = loop_body(parts.body, BlockNumber::Enclosing);
         if (!body)
             return body.failure();
         return after(at, init,
@@ -403,10 +404,10 @@ StatementRules::bound_range_for(Location at, Optional<Statement> init,
     }
     if (Checked begun = loop.begin(*range); !begun)
         return without_range(declaration, parts.body, begun.failure());
-    BlockScope iteration(context);
+    BlockScope iteration(context, BlockNumber::Enclosing);
     if (Checked bound = loop.bindings(place, *type, names); !bound)
         return without_range(declaration, parts.body, bound.failure());
-    auto body = loop_body(parts.body);
+    auto body = loop_body(parts.body, BlockNumber::Enclosing);
     if (!body)
         return body.failure();
     return loop.statement(at, init, *body);
@@ -523,13 +524,15 @@ StatementRules::switch_statement(SelectionStatement written,
            unchecked) */
         Restore<Context::Nesting> nesting(
             context.nesting, switch_nesting(context.dependent_type()));
-        failed.add(substatement(parts.then));
+        failed.add(
+            substatement(parts.then, ScopeEntry::Free, BlockNumber::Enclosing));
         return failed.failed();
     }
     Type type = promoted->type().unqualified();
     Restore<Context::Nesting> nesting(context.nesting, switch_nesting(type));
     uint32_t ill_formed = context.ill_formed_cases;
-    auto body = substatement(parts.then);
+    auto body =
+        substatement(parts.then, ScopeEntry::Free, BlockNumber::Enclosing);
     if (!body)
         return body.failure();
     if (Checked distinct = distinct_cases(*body, type); !distinct)

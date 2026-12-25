@@ -9,7 +9,7 @@
  */
 #include "lowering.h"
 #include "linkage.h"
-#include "mangling.h"
+#include "symbol-name.h"
 #include "../model/class.h"
 #include "../context/exception-specification.h"
 #include "../context/restore.h"
@@ -218,7 +218,7 @@ bool Lowering::initialized_without_effects(Variable v)
 void Lowering::namespace_object(Variable v)
 {
     OwnedBuffer name;
-    Mangler(context, name.get()).symbol(v);
+    SymbolName(context, name.get()).symbol(v);
     ObjectLinkage linkage = object_linkage(v);
     /* [impl.clang]: Apple's object is the unit's own: other units reach it
        by its wrapper only, which has the variable's linkage */
@@ -394,7 +394,7 @@ void Lowering::dynamic_initializer(uint32_t i)
     FunctionBuilder b = body_builder(built, own);
     debug.place(d.of.definition_where(), b);
     OwnedBuffer own_name;
-    Mangler(context, own_name.get()).symbol(d.of);
+    SymbolName(context, own_name.get()).symbol(d.of);
     Restore<Optional<const OwnedBuffer &>> named(naming);
     Restore<uint32_t> counted(naming_count, 0);
     naming = own_name;
@@ -552,7 +552,7 @@ void Lowering::static_local(Variable v, FunctionBuilder &b)
     }
     uint32_t earlier = context.local_static_number(v);
     OwnedBuffer name;
-    Mangler mangler(context, name.get());
+    SymbolName mangler(context, name.get());
     if (lowered)
         mangler.local_symbol(*lowered, v, earlier);
     /* ([abi:vague]: an inline function's or a specialization's is one
@@ -696,7 +696,7 @@ Optional<Symbol> Lowering::variable_symbol(Variable v)
             return none_value;
         }
         OwnedBuffer name;
-        Mangler(context, name.get()).symbol(v);
+        SymbolName(context, name.get()).symbol(v);
         named_locals.append(v);
         return back_end.declared_bytes(name.data(), name.size(), layout->size,
                                        layout->alignment, false);
@@ -722,7 +722,7 @@ Optional<Symbol> Lowering::variable_symbol(Variable v)
             alignment = layout->alignment;
         }
         OwnedBuffer name;
-        Mangler(context, name.get()).symbol(v);
+        SymbolName(context, name.get()).symbol(v);
         symbols[v.index()] = back_end.declared_bytes(
             name.data(), name.size(), size, alignment, v.is_thread_local());
         symbol_attributes(v, *symbols[v.index()]);

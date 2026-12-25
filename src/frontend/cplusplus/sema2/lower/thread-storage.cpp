@@ -7,7 +7,7 @@
  * and vir-build/synthesized.cpp.
  */
 #include "lowering.h"
-#include "mangling.h"
+#include "symbol-name.h"
 #include "../context/restore.h"
 
 namespace cplusplus::sema2
@@ -89,7 +89,7 @@ bool Lowering::declare_thread_variable(Variable v, ObjectLinkage linkage,
     bool defined =
         v.is_defined() && v.explicitly() != Explicitly::InstantiatedElsewhere;
     OwnedBuffer name;
-    Mangler(context, name.get()).symbol(v);
+    SymbolName(context, name.get()).symbol(v);
     bool internal = linkage == ObjectLinkage::InternalThread;
     ThreadVariable made{.of = v,
                         .object = *symbols[v.index()],

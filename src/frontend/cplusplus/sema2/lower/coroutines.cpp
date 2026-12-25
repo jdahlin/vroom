@@ -15,7 +15,7 @@
 #include <string.h>
 
 #include "lowering.h"
-#include "mangling.h"
+#include "symbol-name.h"
 
 namespace cplusplus::sema2
 {
@@ -113,7 +113,7 @@ bool Lowering::coroutine_body(Function f, CoroutineLowering &out)
     out.fields =
         static_cast<uint32_t>((out.promise + promise.size + 7) & ~7ULL);
     OwnedBuffer name;
-    Mangler mangler(context, name.get());
+    SymbolName mangler(context, name.get());
     mangler.symbol(f);
     size_t length = name.size();
     common::buffer_append(name.get(), ".resume", 7);

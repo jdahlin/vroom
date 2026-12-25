@@ -190,6 +190,7 @@ struct ParameterRecord {
     uint8_t object_size = 0;
     uint32_t alias_alignment = 0;
     bool written_by_alias = false;
+    ParameterAdjustment adjustment = ParameterAdjustment::None;
     bool explicit_object = false;
 };
 

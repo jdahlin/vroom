@@ -22,7 +22,7 @@ set(as_SRC as/as.cpp as/symbol.cpp as/expression.cpp as/section.cpp as/data-dire
   arch/x64/as/x87.cpp arch/x64/as/sse.cpp arch/x64/as/avx.cpp arch/x64/as/intel.cpp)
 set(common_SRC common/archive-reader.cpp common/constant-arithmetic.cpp
   common/fail.cpp common/response-files.cpp
-  common/intern.cpp common/digest-xxh3.cpp common/digest-blake3.cpp common/digest-sha256.cpp
+  common/intern.cpp common/digest-xxh3.cpp common/digest-blake3.cpp common/digest-md5.cpp common/digest-sha256.cpp
   common/itanium-demangle.cpp)
 set(port_SRC port/reserve.cpp port/page-snapshot.cpp port/crc32c.cpp port/stack-guard.cpp port/fault.cpp port/job-regions.cpp port/task.cpp port/pure-virtual.cpp port/msvc-toolchain.cpp)
 if(CMAKE_HOST_WIN32)

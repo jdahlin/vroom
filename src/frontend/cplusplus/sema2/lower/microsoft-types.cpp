@@ -1,0 +1,390 @@
+/*
+ * microsoft-types.cpp: types in Microsoft's decorated names
+ * ([msvc.fundamental], [msvc.named], [msvc.cv], microsoft-mangling.h).
+ */
+#include "microsoft-mangling.h"
+
+#include "frontend/cplusplus/print.h"
+
+namespace cplusplus::sema2
+{
+
+/* [msvc.cv]: A to D by const and volatile, of what a pointer to member
+   designates Q to T */
+void MicrosoftMangler::qualifiers(CvQualifiers cv, bool member)
+{
+    std::string_view letters = "ABCD";
+    if (member)
+        letters = "QRST";
+    text(letters.substr(size_t{cv.const_} | size_t{cv.volatile_} << 1, 1));
+}
+
+/* [msvc.cv]: a pointer's letter, by its own const and volatile */
+void MicrosoftMangler::pointer_letter(CvQualifiers cv)
+{
+    constexpr std::string_view letters = "PQRS";
+    text(letters.substr(size_t{cv.const_} | size_t{cv.volatile_} << 1, 1));
+}
+
+/* E of a 64-bit pointer (none before a function), I of a restrict one, F
+   where __unaligned is */
+void MicrosoftMangler::pointer_extension(CvQualifiers cv,
+                                         Optional<Type> pointee)
+{
+    if (!pointee || !pointee->as_function_type())
+        text("E");
+    if (cv.restrict_)
+        text("I");
+    if (cv.unaligned_ || (pointee && pointee->qualifiers().unaligned_))
+        text("F");
+}
+
+void MicrosoftMangler::number(common::UInt128 magnitude, bool negative)
+{
+    if (negative)
+        text("?");
+    if (magnitude == 0) {
+        text("A@");
+        return;
+    }
+    if (magnitude <= 10) {
+        print(out, static_cast<char>('0' + static_cast<int>(magnitude) - 1));
+        return;
+    }
+    std::array<char, 32> digits;
+    size_t count = 0;
+    for (; magnitude != 0; magnitude >>= 4)
+        digits[digits.size() - ++count] =
+            static_cast<char>('A' + static_cast<int>(magnitude & 15));
+    print(out, Text{digits.end() - count, count}, '@');
+}
+
+void MicrosoftMangler::type(Type written, Qualified qualified)
+{
+    CvQualifiers cv = written.qualifiers();
+    if (auto array = written.as_array()) {
+        if (qualified == Qualified::Keep)
+            text("A");
+        else if (qualified != Qualified::Drop)
+            text("$$B");
+        array_type(*array);
+        return;
+    }
+    auto function = written.as_function_type();
+    if (function && qualified == Qualified::Keep) {
+        text("6");
+        function_type(*function);
+        return;
+    }
+    bool pointer = written.as_pointer() || written.as_reference() ||
+                   written.as_member_pointer() || written.as_block_pointer();
+    bool qualified_value = !pointer && (cv.const_ || cv.volatile_);
+    bool named =
+        written.as_class() || written.is_enumeration() || written.as_vector();
+    if (qualified == Qualified::Keep) {
+        qualifiers(cv, false);
+    } else if (qualified == Qualified::Escape && qualified_value) {
+        text("$$C");
+        qualifiers(cv, false);
+    } else if (qualified == Qualified::Result && (qualified_value || named)) {
+        text("?");
+        qualifiers(cv, false);
+    }
+    if (auto c = written.as_class())
+        class_type(*c);
+    else if (auto enumeration = written.as_enumeration())
+        class_type(*enumeration);
+    else if (written.fundamental_type() != FundamentalType::None)
+        fundamental_type(written.fundamental_type());
+    else
+        compound_type(written);
+}
+
+/* [msvc.named] */
+void MicrosoftMangler::class_type(Declaration named)
+{
+    if (named.as_enumeration()) {
+        text("W4");
+    } else {
+        switch (named.as_class()->key()) {
+        case ClassKey::Union:
+            text("T");
+            break;
+        case ClassKey::Struct:
+            text("U");
+            break;
+        case ClassKey::Class:
+            text("V");
+            break;
+        }
+    }
+    name(named);
+}
+
+void MicrosoftMangler::artificial_type(std::string_view letter,
+                                       std::string_view name, bool in_clang)
+{
+    text(letter);
+    source_name(name);
+    if (in_clang)
+        source_name("__clang");
+    text("@");
+}
+
+/* [msvc.fundamental] */
+void MicrosoftMangler::fundamental_type(FundamentalType of)
+{
+    if (is_bit_int(of)) {
+        OwnedBuffer made;
+        {
+            Restore<common::Buffer *> apart(out, made.get());
+            Restore<References> own(references, References{});
+            if (context.is_signed(of))
+                text("?$_BitInt@$0");
+            else
+                text("?$_UBitInt@$0");
+            number(bit_int_width(of));
+        }
+        artificial_type("U", {made.data(), made.size()}, true);
+        return;
+    }
+    switch (of) {
+    case FundamentalType::Void:
+        return text("X");
+    case FundamentalType::SignedChar:
+        return text("C");
+    case FundamentalType::Char:
+        return text("D");
+    case FundamentalType::UnsignedChar:
+        return text("E");
+    case FundamentalType::ShortInt:
+        return text("F");
+    case FundamentalType::UnsignedShortInt:
+        return text("G");
+    case FundamentalType::Int:
+        return text("H");
+    case FundamentalType::UnsignedInt:
+        return text("I");
+    case FundamentalType::LongInt:
+        return text("J");
+    case FundamentalType::UnsignedLongInt:
+        return text("K");
+    case FundamentalType::Float:
+        return text("M");
+    case FundamentalType::Double:
+        return text("N");
+    case FundamentalType::LongDouble:
+        return text("O");
+    case FundamentalType::LongLongInt:
+        return text("_J");
+    case FundamentalType::UnsignedLongLongInt:
+        return text("_K");
+    case FundamentalType::Int128:
+        return text("_L");
+    case FundamentalType::UnsignedInt128:
+        return text("_M");
+    case FundamentalType::Bool:
+        return text("_N");
+    case FundamentalType::Char8T:
+        return text("_Q");
+    case FundamentalType::Char16T:
+        return text("_S");
+    case FundamentalType::Char32T:
+        return text("_U");
+    case FundamentalType::WcharT:
+        return text("_W");
+    case FundamentalType::StdNullptrT:
+        return text("$$T");
+    case FundamentalType::Float16:
+        return artificial_type("U", "_Float16", true);
+    case FundamentalType::Bfloat16:
+        return artificial_type("U", "__bf16", true);
+    /* (Windows' va_list is a char *) */
+    case FundamentalType::BuiltinVaList:
+        return text("PEAD");
+    case FundamentalType::None:
+    case FundamentalType::BitPreciseInt:
+    case FundamentalType::UnsignedBitPreciseInt:
+    case FundamentalType::Float128:
+    case FundamentalType::BuiltinVaListTag:
+    case FundamentalType::Count:
+        break;
+    }
+    refuse("msvc.fundamental", "this fundamental type in a Microsoft name");
+}
+
+void MicrosoftMangler::compound_type(Type written)
+{
+    CvQualifiers cv = written.qualifiers();
+    if (auto pointer = written.as_pointer()) {
+        pointer_letter(cv);
+        pointer_extension(cv, pointer->pointee());
+        type(pointer->pointee(), Qualified::Keep);
+        return;
+    }
+    if (auto reference = written.as_reference()) {
+        if (reference->is_lvalue())
+            text("A");
+        else
+            text("$$Q");
+        pointer_extension(cv, reference->referred());
+        type(reference->referred(), Qualified::Keep);
+        return;
+    }
+    if (auto member = written.as_member_pointer()) {
+        Type designated = member->member_type();
+        pointer_letter(cv);
+        pointer_extension(cv, designated);
+        if (auto function = designated.as_function_type()) {
+            text("8");
+            name(*member->class_type().as_class());
+            function_type(*function, true);
+            return;
+        }
+        qualifiers(designated.qualifiers(), true);
+        name(*member->class_type().as_class());
+        type(designated, Qualified::Drop);
+        return;
+    }
+    if (auto block = written.as_block_pointer()) {
+        pointer_letter(cv);
+        text("_E");
+        function_type(*block->as_function_type());
+        return;
+    }
+    if (auto function = written.as_function_type()) {
+        bool member = function->qualifiers().of_object();
+        if (member)
+            text("$$A8@@");
+        else
+            text("$$A6");
+        function_type(*function, member);
+        return;
+    }
+    if (auto vector = written.as_vector()) {
+        vector_type(*vector);
+        return;
+    }
+    /* [ext:clang_complex], [ext:clang_atomic]: templates of clang's own */
+    Optional<Type> element;
+    std::string_view of = "?$_Complex@";
+    if (auto complex = written.as_complex())
+        element = complex->part();
+    if (auto atomic = written.as_atomic()) {
+        element = atomic->value();
+        of = "?$_Atomic@";
+    }
+    if (!element) {
+        refuse("msvc.named", "this type in a Microsoft name");
+        return;
+    }
+    OwnedBuffer made;
+    {
+        Restore<common::Buffer *> apart(out, made.get());
+        Restore<References> own(references, References{});
+        text("?$");
+        source_name(of.substr(2, of.size() - 3));
+        type(*element, Qualified::Escape);
+    }
+    artificial_type("U", {made.data(), made.size()}, true);
+}
+
+/* [msvc.cv]: Y, the number of dimensions, each, and the element */
+void MicrosoftMangler::array_type(ArrayType array)
+{
+    uint32_t dimensions = 0;
+    Type element = array.type();
+    for (auto of = element.as_array(); of; of = element.as_array()) {
+        if (of->is_variable() || of->has_dependent_bound()) {
+            refuse("msvc.cv", "an array of variable bound in a Microsoft name");
+            return;
+        }
+        dimensions++;
+        element = of->element();
+    }
+    text("Y");
+    number(dimensions);
+    Type inner = array.type();
+    for (auto of = inner.as_array(); of; of = inner.as_array()) {
+        if (of->has_bound())
+            number(of->bound());
+        else
+            number(0);
+        inner = of->element();
+    }
+    type(element, Qualified::Escape);
+}
+
+/* [msvc.named]: the types of Intel's vectors by their names, another a
+   template of clang's */
+void MicrosoftMangler::vector_type(VectorType vector)
+{
+    Type element = vector.element().unqualified();
+    FundamentalType of = element.fundamental_type();
+    uint64_t bits = context.layout(vector.type())->size * 8;
+    OwnedBuffer made;
+    if (!vector.is_extended() && (bits == 64 || bits >= 128)) {
+        if (bits == 64 && of == FundamentalType::LongLongInt)
+            return artificial_type("T", "__m64", false);
+        print(made.get(), "__m", bits);
+        std::string_view letter = "T";
+        bool intel = bits >= 128;
+        if (of == FundamentalType::LongLongInt) {
+            print(made.get(), 'i');
+        } else if (of == FundamentalType::Double) {
+            print(made.get(), 'd');
+            letter = "U";
+        } else if (of != FundamentalType::Float) {
+            intel = false;
+        }
+        if (intel)
+            return artificial_type(letter, {made.data(), made.size()}, false);
+        made.get()->n = 0;
+    }
+    {
+        Restore<common::Buffer *> apart(out, made.get());
+        Restore<References> own(references, References{});
+        text("?$");
+        source_name("__vector");
+        type(element, Qualified::Escape);
+        text("$0");
+        number(vector.lanes());
+    }
+    artificial_type("T", {made.data(), made.size()}, true);
+}
+
+/* [msvc.function]: a function type, `member` with the qualifiers of the
+   object it is called on */
+void MicrosoftMangler::function_type(FunctionType function, bool member,
+                                     Optional<Function> returns)
+{
+    FunctionQualifiers of = function.qualifiers();
+    if (member)
+        this_qualifiers(of);
+    convention(of.convention);
+    Type returned = function.return_type();
+    if (returned.is_void())
+        returned = returned.unqualified();
+    if (returns)
+        returned = returns->declared_return_type();
+    if (returned.has_placeholder())
+        placeholder_return(returned, Qualified::Result);
+    else
+        type(returned, Qualified::Result);
+    if (function.parameter_types().empty() && !of.variadic) {
+        text("X");
+    } else {
+        for (Type p : function.parameter_types())
+            parameter(p, ParameterAdjustment::None);
+        if (of.variadic)
+            text("Z");
+        else
+            text("@");
+    }
+    if (function.is_noexcept())
+        text("_E");
+    else
+        text("Z");
+}
+
+} // namespace cplusplus::sema2

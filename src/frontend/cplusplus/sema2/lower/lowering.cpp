@@ -9,7 +9,7 @@
 #include "complex.h"
 #include "../context/exception-specification.h"
 #include "linkage.h"
-#include "mangling.h"
+#include "symbol-name.h"
 
 #include <array>
 #include <bit>
@@ -152,6 +152,7 @@ bool Lowering::made_where_used(Function f)
 
 void Lowering::translation_unit(const char *main_path)
 {
+    context.main_path = main_path;
     /* (the analysis is done: every declaration is made) */
     symbols.resize_zeroed(context.next_declaration());
     /* [temp.explicit]/2: an explicit instantiation definition's
@@ -276,14 +277,12 @@ Symbol Lowering::implicit_member(Class c, bool destructor, bool complete)
         if (made.of == c && made.destructor == destructor &&
             made.complete == complete)
             return made.symbol;
-    itanium::Terminal variant = itanium::Terminal::C2BaseConstructor;
-    if (destructor)
-        variant = itanium::Terminal::D2BaseDestructor;
-    else if (complete)
-        variant = itanium::Terminal::C1CompleteConstructor;
+    StructorSymbol variant = StructorSymbol::Base;
+    if (complete)
+        variant = StructorSymbol::Complete;
     OwnedBuffer name;
-    Mangler mangler(context, name.get());
-    mangler.implicit_member_symbol(c, variant);
+    SymbolName mangler(context, name.get());
+    mangler.implicit_member_symbol(c, destructor, variant);
     Symbol made = back_end.inline_function(name.data(), name.size(),
                                            unit_local(c, mangler));
     variant_visibility(made, none_value, c);
@@ -314,11 +313,12 @@ void Lowering::implicit_member_body(const ImplicitMember &member)
     if (member.destructor)
         throws = destruction_throws(member.of);
     begin_function(member.symbol, !throws);
-    abi_signature({.member = true, .structor = true, .vtt = vtt}, abi);
+    bool returns = structor_returns_object(member.destructor);
+    abi_signature({.member = true, .returns_object = returns, .vtt = vtt}, abi);
     vir::Function built{};
     FunctionBuilder b = body_builder(built, abi.signature);
     this_value = b.parameter(object_group, Scalar::Ptr);
-    if (structors_return_object())
+    if (returns)
         returned_object = this_value;
     if (vtt)
         vtt_value = b.parameter(vtt_group, Scalar::Ptr);
@@ -516,7 +516,7 @@ void Lowering::function(Function f, Optional<Symbol> as)
     bool member = of.has_value();
     CallShape shape{.returns = returns,
                     .member = member,
-                    .structor = structor,
+                    .returns_object = returns_object(f),
                     .vtt = structor && takes_vtt(*of, complete),
                     .variadic = parameters.variadic()};
     shape.declare(parameters);
@@ -561,7 +561,7 @@ void Lowering::function(Function f, Optional<Symbol> as)
     incoming_pieces(abi, incoming, b);
     if (member)
         this_value = incoming[object_group];
-    if (structor && structors_return_object())
+    if (shape.returns_object)
         returned_object = this_value;
     if (shape.vtt)
         vtt_value = incoming[vtt_group];
@@ -651,7 +651,9 @@ void Lowering::function(Function f, Optional<Symbol> as)
        constructor's (C2) body ([impl.clang]: an alias of it; another copy
        here, the back end making no alias); an inline one's C1 is made where
        it is used, which calls only C2 */
-    if (structor && !of->has_virtual_bases()) {
+    if (structor && context.microsoft_layout()) {
+        /* (a class without virtual bases has the one symbol) */
+    } else if (structor && !of->has_virtual_bases()) {
         if (f.is_constructor())
             function(f, complete_constructor(f));
         else
@@ -1301,8 +1303,8 @@ void Lowering::default_initialize(Class c, Value at, FunctionBuilder &b,
     }
     if (c.default_constructor_is_implicit()) {
         if (!c.has_trivial_default_constructor())
-            call_constructor(implicit_member(c, false, !base), at, b,
-                             default_construction_throws(c), base);
+            call_structor(implicit_member(c, false, !base), false, at, b,
+                          default_construction_throws(c), base);
         return;
     }
     if (!construction) {
@@ -1322,8 +1324,8 @@ void Lowering::destroy(Class c, Value at, FunctionBuilder &b,
                        Optional<BaseSubobject> base)
 {
     if (c.has_nontrivial_destructor())
-        call_constructor(destructor_symbol(c, !base), at, b,
-                         destruction_throws(c), base);
+        call_structor(destructor_symbol(c, !base), true, at, b,
+                      destruction_throws(c), base);
 }
 
 void Lowering::leave(FunctionBuilder &b, bool result_made)
@@ -1373,9 +1375,9 @@ void Lowering::destroy_subobjects(Class c, Value at, FunctionBuilder &b)
 
 /* a call of a constructor without parameters, or a destructor, for the
    object at `at` */
-void Lowering::call_constructor(Symbol constructor, Value at,
-                                FunctionBuilder &b, bool may_throw,
-                                Optional<BaseSubobject> base)
+void Lowering::call_structor(Symbol structor, bool destructor, Value at,
+                             FunctionBuilder &b, bool may_throw,
+                             Optional<BaseSubobject> base)
 {
     bool vtt = base && base->vtt;
     std::array<Value, 2> arguments = {b.to_piece(at, Scalar::Ptr), Value{}};
@@ -1383,8 +1385,11 @@ void Lowering::call_constructor(Symbol constructor, Value at,
     if (vtt)
         arguments[count++] = b.to_piece(*base->vtt, Scalar::Ptr);
     AbiSignature abi;
-    abi_signature({.member = true, .structor = true, .vtt = vtt}, abi);
-    Value callee = b.symbol_address(constructor.reference());
+    abi_signature({.member = true,
+                   .returns_object = structor_returns_object(destructor),
+                   .vtt = vtt},
+                  abi);
+    Value callee = b.symbol_address(structor.reference());
     before_call(may_throw, b);
     (void)b.call(callee, abi.signature, arguments.data(), count,
                  abi.result.scalar, abi.has_result);
@@ -1928,7 +1933,7 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
         check_inlined_features(f, e.where());
         shape.returns = f.return_type();
         shape.variadic = f.parameters().variadic();
-        shape.structor = f.is_constructor() || f.name().is_destructor();
+        shape.returns_object = returns_object(f);
         shape.vtt = base && base->vtt;
         shape.declare(f.parameters());
     } else {
@@ -2272,7 +2277,7 @@ void Lowering::explicit_instantiation(Function f)
     if (symbols[f.index()] || !f.body())
         return;
     OwnedBuffer name;
-    Mangler mangler(context, name.get());
+    SymbolName mangler(context, name.get());
     mangler.symbol(f);
     bool local = unit_local(f, mangler);
     /* [temp.explicit]/2, [abi:vague]: an explicit instantiation's
@@ -2295,7 +2300,7 @@ void Lowering::explicit_instantiation(Function f)
 
 /* an entity of this unit alone, itself or by what its name says (an argument
    of a specialization around it) */
-bool Lowering::unit_local(Declaration entity, const Mangler &name)
+bool Lowering::unit_local(Declaration entity, const SymbolName &name)
 {
     return name.unit_local() || has_local_symbol(entity);
 }
@@ -2313,7 +2318,7 @@ Symbol Lowering::function_symbol(Function f)
         return made;
     }
     OwnedBuffer name;
-    Mangler mangler(context, name.get());
+    SymbolName mangler(context, name.get());
     mangler.symbol(f);
     bool emitted = false;
     Symbol made = variant_symbol(f, unit_local(f, mangler), name, emitted);
@@ -2359,10 +2364,11 @@ Symbol Lowering::variant_symbol(Optional<Function> f, bool local,
    without virtual bases is made or destroyed by the C1 or D1 symbol.  Where
    the body is made where it is used, C1 is an alias this unit does not need
    ([impl.clang]); another unit need export no C2 (a library's may be C1
-   alone) */
+   alone).  Microsoft's ABI has one symbol for both */
 bool Lowering::complete_variant_elsewhere(Function f)
 {
-    if (f.is_defaulted() && !f.is_defaulted_later())
+    if (context.microsoft_layout() ||
+        (f.is_defaulted() && !f.is_defaulted_later()))
         return false;
     /* (another unit's instantiation, but for an always_inline one, whose
        body is made here) */
@@ -2386,8 +2392,8 @@ Symbol Lowering::complete_constructor(Function f)
         if (made.function == f)
             return made.symbol;
     OwnedBuffer name;
-    Mangler mangler(context, name.get());
-    mangler.complete_constructor_symbol(f);
+    SymbolName mangler(context, name.get());
+    mangler.structor_symbol(f, StructorSymbol::Complete);
     bool emitted = false;
     Symbol symbol = variant_symbol(f, unit_local(f, mangler), name, emitted);
     back_end.preserve(symbol, f.parameters().declared().convention);

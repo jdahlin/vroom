@@ -29,7 +29,7 @@ codegen::gen::Value constant_value(codegen::gen::Scalar scalar, int64_t value,
                                    codegen::gen::FunctionBuilder &b);
 /* a pointer to member function's type: an object of two words, or one */
 bool points_to_member_function(Type type);
-class Mangler;
+class SymbolName;
 class TypeInfoName;
 /* a type's value VIR has no scalar of, held as an object of 16 bytes, or
    (_Float16 and __bf16) of 2 */
@@ -248,8 +248,8 @@ class Lowering
         };
         Type returns = Type::fundamental(FundamentalType::Void);
         bool member = false;
-        /* a constructor or destructor, but no deleting destructor */
-        bool structor = false;
+        /* a constructor or destructor that returns its object's address */
+        bool returns_object = false;
         bool vtt = false;
         bool variadic = false;
         OwnedArray<Taken> parameters;
@@ -289,8 +289,13 @@ class Lowering
     static uint32_t piece_count(const Passed &p);
     void abi_signature(const CallShape &shape, AbiSignature &out) const;
     /* Apple's arm64 ABI ("C++ ABI: Constructors and destructors ... return
-       this"): of every one but a deleting destructor */
-    bool structors_return_object() const;
+       this"): every one but a deleting destructor; Microsoft's: a
+       constructor */
+    bool structor_returns_object(bool destructor) const;
+    bool returns_object(Function f) const;
+    /* true, and refused, where the ABI is Microsoft's: what is lowered as
+       the Itanium ABI says alone */
+    bool itanium_alone(Location at, const char *subclause, const char *what);
     /* a definition's or thunk's incoming pieces, all groups', appended */
     static void incoming_pieces(const AbiSignature &abi,
                                 OwnedArray<codegen::gen::Value> &out,
@@ -899,7 +904,7 @@ class Lowering
     codegen::gen::Value call(Expression e, codegen::gen::FunctionBuilder &b,
                              Optional<codegen::gen::Value> into = none_value,
                              Optional<BaseSubobject> base = none_value);
-    static bool unit_local(Declaration entity, const Mangler &name);
+    static bool unit_local(Declaration entity, const SymbolName &name);
     Symbol function_symbol(Function f);
     /* another symbol `name` for a variant of `f` (or, none, of an
        implicitly-defined member), linked as `f` is; `emitted`: its body is
@@ -1054,7 +1059,7 @@ class Lowering
     /* [class.this]/1: of a member function, its object pointer */
     Optional<codegen::gen::Value> this_value;
     /* the object this constructor or destructor returns, where the target's
-       do (structors_return_object) */
+       do (structor_returns_object) */
     Optional<codegen::gen::Value> returned_object;
     /* [dcl.inline]/6: inline functions used and not lowered yet (each is
        emitted where it is used, after the unit's own functions) */
@@ -1339,10 +1344,9 @@ class Lowering
                             codegen::gen::FunctionBuilder &b);
     /* before a return: the live objects, then a destructor's subobjects */
     void leave(codegen::gen::FunctionBuilder &b, bool result_made = false);
-    void call_constructor(Symbol constructor, codegen::gen::Value at,
-                          codegen::gen::FunctionBuilder &b,
-                          bool may_throw = true,
-                          Optional<BaseSubobject> base = none_value);
+    void call_structor(Symbol structor, bool destructor, codegen::gen::Value at,
+                       codegen::gen::FunctionBuilder &b, bool may_throw = true,
+                       Optional<BaseSubobject> base = none_value);
     /* the parameters every variant of a constructor or destructor of class
        `c` begins with, but the object: its VTT, of a base object one */
     static bool takes_vtt(Class c, bool complete);
@@ -1525,6 +1529,8 @@ class Lowering
     bool stack_object = false;
     /* [except.terminate]/1.1, /1.5: what is lowered runs while an exception
        is handled: one it throws calls std::terminate */
+    /* Microsoft's exceptions: a call here needs a landing pad */
+    bool pad_missing = false;
     bool cleaning_up = false;
     /* the live entries around what is lowered, when not all of them */
     Optional<uint32_t> unwinding_depth;

@@ -1581,9 +1581,12 @@ void DeclarationRules::member_declaration(
                         "a declaration without declarators");
         return;
     }
-    for (SyntaxElement member : declarators)
+    for (SyntaxElement member : declarators) {
+        if (SyntaxElement id = syntax::member_declarator_id(member))
+            context.declarator_names(*type, context.name(id));
         member_declarator(member, syntax::member_requires_clause(written),
                           *type, flags);
+    }
 }
 
 void DeclarationRules::member_bit_field(

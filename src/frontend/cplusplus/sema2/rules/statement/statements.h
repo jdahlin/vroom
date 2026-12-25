@@ -135,7 +135,8 @@ class StatementRules
     /* [stmt.select] */
     Analysed<Statement> selection_statement(SelectionStatement written);
     Analysed<Statement> substatement(SyntaxElement written,
-                                     ScopeEntry entry = ScopeEntry::Free);
+                                     ScopeEntry entry = ScopeEntry::Free,
+                                     BlockNumber number = BlockNumber::Next);
     Analysed<Statement> consteval_if(SelectionStatement written,
                                      const syntax::SelectionParts &parts);
     Analysed<Statement> switch_statement(SelectionStatement written,
@@ -150,7 +151,8 @@ class StatementRules
     Checked case_fits(Location at, Expression value, Type switch_type);
     /* [stmt.iter] */
     Analysed<Statement> iteration_statement(IterationStatement written);
-    Analysed<Statement> loop_body(SyntaxElement written);
+    Analysed<Statement> loop_body(SyntaxElement written,
+                                  BlockNumber number = BlockNumber::Next);
     Failed without_condition(SyntaxElement condition, SyntaxElement body,
                              Failed failed);
     Failed without_range(ForRangeDeclaration declaration, SyntaxElement body,

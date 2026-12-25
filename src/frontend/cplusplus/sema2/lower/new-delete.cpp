@@ -426,6 +426,9 @@ Value Lowering::new_expression(Expression e, FunctionBuilder &b)
 void Lowering::destroy_virtually(Class c, bool deleting, Value at,
                                  FunctionBuilder &b)
 {
+    if (itanium_alone(c.where(), "class.dtor",
+                      "a virtual destructor of Microsoft's ABI"))
+        return;
     uint32_t place =
         *c.virtual_destructor_slot() + static_cast<uint32_t>(deleting);
     Value entry = b.offset(b.load(pointer_at(at)), int64_t{8} * place);
@@ -437,7 +440,8 @@ void Lowering::call_destructor(Value callee, bool deleting, Value at,
                                bool may_throw, FunctionBuilder &b)
 {
     AbiSignature abi;
-    abi_signature({.member = true, .structor = !deleting}, abi);
+    bool returns = !deleting && structor_returns_object(true);
+    abi_signature({.member = true, .returns_object = returns}, abi);
     Value object = b.to_piece(at, Scalar::Ptr);
     before_call(may_throw, b);
     (void)b.call(callee, abi.signature, &object, 1, abi.result.scalar,
@@ -566,11 +570,12 @@ void Lowering::destructor_body(const DestructorBody &body)
     Class c = body.of;
     begin_function(body.symbol, !destruction_throws(c));
     AbiSignature abi;
-    abi_signature({.member = true, .structor = !body.deleting}, abi);
+    bool returns = !body.deleting && structor_returns_object(true);
+    abi_signature({.member = true, .returns_object = returns}, abi);
     vir::Function built{};
     FunctionBuilder b = body_builder(built, abi.signature);
     Value object = b.parameter(object_group, Scalar::Ptr);
-    if (!body.deleting && structors_return_object())
+    if (returns)
         returned_object = object;
     if (auto declared = c.destructor())
         lowered = *declared;
@@ -599,8 +604,8 @@ void Lowering::destroy_complete_object(Class c, Value object,
     /* [except.ctor]/3: the ones left are destroyed when one throws */
     Restore<Optional<uint32_t>> depth(unwinding_depth, live.size());
     Value vtt = b.symbol_address(vtt_symbol(c).reference());
-    call_constructor(destructor_symbol(c, false), object, b,
-                     destruction_throws(c), BaseSubobject{.vtt = vtt});
+    call_structor(destructor_symbol(c, false), true, object, b,
+                  destruction_throws(c), BaseSubobject{.vtt = vtt});
     for (Class base : std::views::reverse(order)) {
         if (!base.has_nontrivial_destructor())
             continue;
@@ -644,8 +649,8 @@ void Lowering::free_object(Class c, Value object, FunctionBuilder &b)
                 freed.storage = base_address(object, c, of, b);
         } else {
             guard_storage(freed);
-            call_constructor(destructor_symbol(c, true), object, b,
-                             destruction_throws(c));
+            call_structor(destructor_symbol(c, true), true, object, b,
+                          destruction_throws(c));
             live.resize(0);
         }
         deallocate(freed, b);
@@ -654,7 +659,7 @@ void Lowering::free_object(Class c, Value object, FunctionBuilder &b)
     if (destruction_throws(c) && back_end.exceptions())
         refuse(c.where(), "expr.delete",
                "a deleting destructor of a destructor that may throw");
-    call_constructor(destructor_symbol(c, true), object, b, false);
+    call_structor(destructor_symbol(c, true), true, object, b, false);
     std::array<Value, 3> given = {object, word(layout.size, b),
                                   word(layout.alignment, b)};
     runtime_call("_ZdlPvmSt11align_val_t", {given.data(), given.size()},

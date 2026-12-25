@@ -54,6 +54,13 @@ static bool names_incomplete_class(Type type)
 Symbol Lowering::type_info(Type type)
 {
     type = context.unqualified(type);
+    if (context.microsoft_layout()) {
+        Location at = context.location(context.translation_unit);
+        if (lowered)
+            at = lowered->where();
+        refuse(at, "expr.typeid", "a type_info of Microsoft's ABI");
+        return library_function("__cxa_bad_typeid");
+    }
     if (auto c = type.as_class(); c && type.is_complete())
         return typeinfo_symbol(*c);
     for (const TypeInfoSymbol &made : type_infos)
@@ -259,6 +266,9 @@ Value Lowering::type_information(Expression e, FunctionBuilder &b)
     auto object = e.identified_object();
     if (!object || !e.identifies_dynamic_type())
         return b.symbol_address(type_info(e.identified_type()).reference());
+    if (itanium_alone(e.where(), "expr.typeid",
+                      "the dynamic type of an object by Microsoft's ABI"))
+        return b.integer(vir::Type::Ptr, 0);
     Value at = address(*object, b);
     if (object->kind() == ExpressionKind::Indirection) {
         BlockLabel null = b.label();
@@ -283,6 +293,9 @@ Value Lowering::type_information(Expression e, FunctionBuilder &b)
    __cxa_bad_cast where it finds no object */
 Value Lowering::dynamic_cast_value(Expression e, FunctionBuilder &b)
 {
+    if (itanium_alone(e.where(), "expr.dynamic.cast",
+                      "a dynamic_cast by Microsoft's ABI"))
+        return b.integer(vir::Type::Ptr, 0);
     bool reference = !e.is_prvalue();
     Expression operand = e.operand();
     Type source = operand.type();

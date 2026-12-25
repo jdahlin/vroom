@@ -267,9 +267,26 @@ void Lowering::AbiSignature::add(const Passed &passed, bool unnamed)
         signature.parameter(passed.scalar, unnamed);
 }
 
-bool Lowering::structors_return_object() const
+bool Lowering::structor_returns_object(bool destructor) const
 {
-    return back_end.target() == vir::Target::A64Darwin;
+    return back_end.target() == vir::Target::A64Darwin ||
+           (context.microsoft_layout() && !destructor);
+}
+
+bool Lowering::returns_object(Function f) const
+{
+    bool destructor = f.name().is_destructor();
+    return (destructor || f.is_constructor()) &&
+           structor_returns_object(destructor);
+}
+
+bool Lowering::itanium_alone(Location at, const char *subclause,
+                             const char *what)
+{
+    if (!context.microsoft_layout())
+        return false;
+    refuse(at, subclause, what);
+    return true;
 }
 
 void Lowering::abi_signature(const CallShape &shape, AbiSignature &out) const
@@ -279,7 +296,7 @@ void Lowering::abi_signature(const CallShape &shape, AbiSignature &out) const
         out.described = Described::Nothing;
         return;
     }
-    if (shape.structor && structors_return_object()) {
+    if (shape.returns_object) {
         out.has_result = true;
         out.result = {.scalar = Scalar::Ptr};
     }

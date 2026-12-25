@@ -2152,6 +2152,7 @@ Checked DeclarationRules::parameter_adjusted(WrittenParameter &p,
         !checked)
         return checked;
     Type before_adjustment = p.made.type;
+    p.made.adjustment = Context::adjustment_of(p.made.type);
     p.made.type = context.adjusted_parameter(p.made.type);
     /* [dcl.fct]/21: "A declarator-id or abstract-declarator containing an
        ellipsis shall only be used in a parameter-declaration.  When it is
