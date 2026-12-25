@@ -607,6 +607,9 @@ Checked InitializationRules::define_default_constructor(Class c, Location at)
         return done;
     if (Checked defined = use_constructor(*constructor, at); !defined)
         return defined;
+    /* (its default arguments are passed, and no overload resolution chose
+       it) */
+    SpecialMemberRules(context).prepare_calls(*constructor);
     if (constructor->is_defaulted()) {
         if (Checked made = default_initialize_subobjects(
                 c, {}, at, SubobjectsOf::Implicit, *constructor);

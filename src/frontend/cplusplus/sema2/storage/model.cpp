@@ -3361,6 +3361,10 @@ Optional<bool> Class::is_nontrivial_for_calls() const
     case ClassCalls::Unsettled:
         break;
     }
+    /* (no answer, which lowering refuses: one that asked for trivial_abi is
+       not passed as its copies and destructor say) */
+    if (Declaration(*this).symbol_attributes().trivial_abi)
+        return none_value;
     return is_nontrivially_copied();
 }
 
