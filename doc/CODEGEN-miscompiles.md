@@ -63,6 +63,33 @@ Template:
 
 ## Entries
 
+### 2026-12-25 C++: a virtual table without what its implicit virtual destructor destroys
+- **Symptom**: a link error, `undefined symbol` of the destructor of a class template's member (a `std::map` in the Vulkan
+  validation layers), every level and target.
+- **Reduced**: `cxx/run/virtual-table-inline-key-function.cpp`: a class with an implicit virtual destructor, a constructor
+  defined elsewhere, and its key function defined here.
+- **Root cause**: 1677 told apart objects that are made and objects that are destroyed; the definition of a key function
+  counted as "made" alone, though the virtual table it emits names the virtual destructor, which is then defined.
+- **Why nothing caught it**: the tests that define a key function define the constructor in the same file, which marks the
+  subobjects itself.
+- **Fix and test**: the commit that adds this entry; the test does not link without it.
+- **Class**: a use split in two kinds with one of the users given the wrong one.
+- **Structure**: none; each user of `ObjectUse` was read again.
+
+### 2026-12-25 C++: a virtual table without the functions of a base made by a defaulted constructor
+- **Symptom**: a link error, `undefined symbol` of a virtual member function of a class template (SwiftShader's
+  `OptionValueBase<HelpPrinter>::compare`), every level and target.
+- **Reduced**: `cxx/run/virtual-table-defaulted-constructor.cpp`: `struct Holder { Value<N> held; };`, where `Value` has
+  `Value() = default;`, `Value(int)` and a base with a virtual function.
+- **Root cause**: what is constructed was marked in two walks: a class that declares a constructor stops the walk over
+  subobjects, since that constructor marks its own; that its defaulted one is used was marked only for the class itself,
+  not for a member or base of one with an implicit constructor.
+- **Why nothing caught it**: the incremental build of Chromium kept an object file of an older compiler; the tests had the
+  two constructors only in a class that is made by itself.
+- **Fix and test**: the commit that adds this entry; the test does not link without it.
+- **Class**: two walks over the same structure that disagree on who goes on.
+- **Structure**: one walk follows the constructors that are used; done for defaulted ones.
+
 ### 2026-12-25 memcpy between whole arrays copies their first element alone in a constant expression (sema2)
 - **Symptom**: `__builtin_memcpy(&b, &a, sizeof a)` of `int a[4]` gave `b` the values 1, 2, 0, 0 for 1, 2, 3, 4 in a constant; the
   same function called at run time was right.  Every level and target.  Found by clang's `SemaCXX/constexpr-string.cpp`.
