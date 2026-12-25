@@ -167,12 +167,23 @@ VPRIV void section_commit(ld::Context *ctx, ld::OutputSection *os,
  * leading bits (lld getRankProximity) */
 enum {
     LdOrphanRankWrite = 1 << 14,
+    LdOrphanRankExecuteWrite = 1 << 13,
     LdOrphanRankExecute = 1 << 12,
     LdOrphanRankReadOnlyData = 1 << 11,
     LdOrphanRankNotRelro = 1 << 9,
     LdOrphanRankNotTls = 1 << 8,
     LdOrphanRankBss = 1 << 7
 };
+/* lld isRelroSection's names (an array's too: of mixed types, it is PROGBITS) */
+VPRIV bool section_name_is_relro(const char *name)
+{
+    return !strcmp(name, ".data.rel.ro") || !strcmp(name, ".bss.rel.ro") ||
+           !strcmp(name, ".ctors") || !strcmp(name, ".dtors") ||
+           !strcmp(name, ".jcr") || !strcmp(name, ".eh_frame") ||
+           !strcmp(name, ".fini_array") || !strcmp(name, ".init_array") ||
+           !strcmp(name, ".preinit_array");
+}
+
 VPRIV int orphan_section_rank(ld::Context *ctx, uint64_t flags, uint32_t type,
                               const char *name)
 {
@@ -180,20 +191,19 @@ VPRIV int orphan_section_rank(ld::Context *ctx, uint64_t flags, uint32_t type,
 
     if (!(flags & ld::ShfAlloc))
         return -1;
-    if ((flags & ld::ShfWrite)) {
-        r = ld::LdOrphanRankWrite;
-    } else if ((flags & ld::ShfExecinstr)) {
+    if ((flags & ld::ShfExecinstr)) {
         r = ld::LdOrphanRankExecute;
+        if (flags & ld::ShfWrite)
+            r = ld::LdOrphanRankExecuteWrite;
+    } else if ((flags & ld::ShfWrite)) {
+        r = ld::LdOrphanRankWrite;
     } else {
         r = ld::LdOrphanRankReadOnlyData;
     }
     bool relro = (flags & ld::ShfWrite) &&
                  ((flags & ld::ShfTls) || type == ld::ShtInitArray ||
                   type == ld::ShtFiniArray || type == ld::ShtPreinitArray ||
-                  !strcmp(name, ".got") || !strcmp(name, ".data.rel.ro") ||
-                  !strcmp(name, ".bss.rel.ro") || !strcmp(name, ".ctors") ||
-                  !strcmp(name, ".dtors") || !strcmp(name, ".jcr") ||
-                  !strcmp(name, ".eh_frame") ||
+                  !strcmp(name, ".got") || ld::section_name_is_relro(name) ||
                   (ctx->dyn.dynexe && !strcmp(name, ".dynamic")));
     if (!relro)
         r |= ld::LdOrphanRankNotRelro;

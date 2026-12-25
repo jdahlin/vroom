@@ -278,52 +278,6 @@ VPRIV VNOINLINE VCOLD void unused_macros_report(pp::Context *p)
         pp::unused_macro_warn(p, p->unused_macros[i].loc);
 }
 
-static bool dollar_starts_name(const char *source, const lex::Token &t)
-{
-    return t.kind == lex::LexTokenIdentifier && t.len > 1 &&
-           !(t.flags & lex::LexTokenFlagSpliced) && source[t.off] == '$' &&
-           source[t.off + 1] != '$' &&
-           !(source[t.off + 1] >= '0' && source[t.off + 1] <= '9');
-}
-
-/*
- * assembler-with-cpp: a body's "$name" as '$' and name (dollar_split, for the
- * names that are parameters or pasted).  Returns the tokens [0, *e], [*b, *e)
- * the definition, or vt where no token is split.
- */
-static VNOINLINE const lex::Token *
-macro_body_dollars_split(pp::Context *p, const char *source,
-                         const lex::Token *vt, uint32_t *b, uint32_t *e)
-{
-    uint32_t split = 0;
-    for (uint32_t i = *b + 1; i < *e; i++)
-        split += uint32_t{dollar_starts_name(source, vt[i])};
-    if (!split)
-        return vt;
-    auto *out = static_cast<lex::Token *>(common::arena_alloc(
-        &p->permanent_region, (*e - *b + split + 1) * sizeof(lex::Token)));
-    uint32_t n = 0;
-    for (uint32_t i = *b; i <= *e; i++) {
-        lex::Token t = vt[i];
-        if (i > *b && i < *e && dollar_starts_name(source, t)) {
-            lex::Token dollar = t;
-            dollar.len = 1;
-            dollar.id = 0;
-            dollar.kind = lex::LexTokenUnknown;
-            out[n++] = dollar;
-            t.off++;
-            t.len--;
-            t.id = common::intern_copy(source + t.off, t.len);
-            t.flags &= static_cast<uint8_t>(
-                ~(lex::LexTokenFlagLineStart | lex::LexTokenFlagSpaceBefore));
-        }
-        out[n++] = t;
-    }
-    *b = 0;
-    *e = n - 1;
-    return out;
-}
-
 VPRIV void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b,
                         uint32_t e)
 {
@@ -353,16 +307,6 @@ VPRIV void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b,
     }
     if (pp::alternative_token_macro_name(p, vt[b].id, c->location + vt[b].off))
         return;
-    if (p->options->asm_mode) {
-        const lex::Token *split =
-            pp::macro_body_dollars_split(p, c->source, vt, &b, &e);
-        if (split != vt) {
-            /* (C's definition at this place has other tokens) */
-            site = false;
-            slot = nullptr;
-            vt = split;
-        }
-    }
     if (slot) {
         m = std::atomic_load_explicit(slot, std::memory_order_acquire);
     } else {

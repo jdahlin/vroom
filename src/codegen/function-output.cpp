@@ -214,6 +214,12 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Tbuf *b,
         const char *type = "@progbits";
         if (bss && !fn)
             type = "@nobits";
+        else if (!fn && !strncmp(sn, ".init_array", 11))
+            type = "@init_array";
+        else if (!fn && !strncmp(sn, ".fini_array", 11))
+            type = "@fini_array";
+        else if (!fn && !strncmp(sn, ".preinit_array", 14))
+            type = "@preinit_array";
         const char *group = "";
         if (grouped)
             group = "G";

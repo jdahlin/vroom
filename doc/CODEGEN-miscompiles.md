@@ -62,18 +62,6 @@ Template:
 
 ## Entries
 
-### 2026-12-25 One specialization for every `this + x` of a template (sema2)
-- **Symptom**: HarfBuzz does not assemble ("invalid symbol redefinition"): `operator+<gvar_GVAR<T, T0> const *>`, a template's own
-  parameters in the symbol, once per use; internal error where the operator's body uses the type.
-- **Reduced**: `template <int N> struct O { template <class B> friend int operator+(const B &, const O &) { return N; } };` and
-  `this + o` in a member of `template <class A> struct G { O<1> o; ... };`.
-- **Root cause**: an operator waited for the instantiation when an operand is an object of the class being defined, not when it is
-  a pointer to one, as `this` is; the overload was chosen for `G<A> *` itself.
-- **Why nothing caught it**: the tests' operators of the current instantiation take objects.
-- **Fix and test**: `ExpressionRules::dependent_operation` asks for any type naming the current instantiation where an operand's class
-  may overload.  `cxx/run/temp.dep-operator-of-this-pointer.cpp`.
-- **Class**: a pattern's expression used for the instance's own.
-
 ### 2026-12-25 Too few rounds of a loop that steps its counter as a byte on one way and an int on another
 - **Symptom**: a loop ends too early, `-O1` and up, x86-64 and arm64.  Found by review.
 - **Reduced**: with `s` all 0 but `s[2] = 'a'` this is 259 rounds, and was 3:
@@ -160,6 +148,18 @@ Template:
 - **Fix and test**: the declared type with every argument in it must be the value's.
   `cxx/run/sema2-partial-specialization-enclosing-type.cpp`: a program without the fix returns 2.
 - **Structure**: none.
+
+### 2026-12-25 One specialization for every `this + x` of a template (sema2)
+- **Symptom**: HarfBuzz does not assemble ("invalid symbol redefinition"): `operator+<gvar_GVAR<T, T0> const *>`, a template's own
+  parameters in the symbol, once per use; internal error where the operator's body uses the type.
+- **Reduced**: `template <int N> struct O { template <class B> friend int operator+(const B &, const O &) { return N; } };` and
+  `this + o` in a member of `template <class A> struct G { O<1> o; ... };`.
+- **Root cause**: an operator waited for the instantiation when an operand is an object of the class being defined, not when it is
+  a pointer to one, as `this` is; the overload was chosen for `G<A> *` itself.
+- **Why nothing caught it**: the tests' operators of the current instantiation take objects.
+- **Fix and test**: `ExpressionRules::dependent_operation` asks for any type naming the current instantiation where an operand's class
+  may overload.  `cxx/run/temp.dep-operator-of-this-pointer.cpp`.
+- **Class**: a pattern's expression used for the instance's own.
 
 ### 2026-12-25 `vm<int>>1` shifted (both C++ analyses)
 - **Symptom**: found in review: `vm<int>>1`, `vm` a variable template, was `vm<int> >> 1`; at every level and target, also in constant

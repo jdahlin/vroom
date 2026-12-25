@@ -179,6 +179,14 @@ by its effect, whoever found it and however sure it is.
 - [ ] **R24-153 [R] as: `.section NAME,FLAGS,TYPE,unique,N` is the section NAME, not one of its own.**  Its contents and flags are
   joined with the others' (`.section .data.rel.ro,"a",@progbits,unique,1` before a writable one makes that read-only).
   Validated by: a `vas-obj` case with two unique sections of a name, clang's object.
+- [ ] **R24-154 [R] C: gaps of `_Countof`.**  `_Countof(int[n()][n()])` calls the inner `n()` once, clang twice; `__has_extension(c_countof)`
+  and `__has_feature(c_countof)` are 0; `void` gives "incomplete type"; an error in `_Static_assert` has a second one behind it.
+  Validated by: `vcc/countof.c` and `diag/countof_operand.c` with these.
+- [ ] **R24-155 [R] as: carry-less multiplication takes operands that do not fit.**  `pclmulqdq $0,%ymm1,%ymm2`, `vpclmulqdq` of mixed widths
+  or with a mask.  Validated by: `vas-obj` error cases, clang's diagnostics.
+- [ ] **R24-156 [R] sema2: `(const T &)c` where two bases' conversion functions are ambiguous is refused**; clang takes the object as a T.
+  Validated by: `cxx/run/expr.cast-reference-of-converting-class.cpp` with it.
+- [ ] **R24-157 [R] vlink: `-static-pie` fails on `_DYNAMIC`.**  Validated by: a `vlink-dyn` mode.
 - [ ] **R24-128 [R] sema2: a trailing-return-type does not see the closure's copies**: `[x]() -> decltype((x))` returns
   `int &` for `const int &` ([expr.prim.id.unqual]/2).  The first analysis is right.  *Validate:* a `cxx/run` program under `-fsema2`.
 - [ ] **R24-127 [R] C++, first analysis: an unnamed pack of a variadic class template in a lambda is C's ellipsis**:

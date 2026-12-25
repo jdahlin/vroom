@@ -116,6 +116,8 @@ VPRIV const lex::File *path_try(const pp::Opts *o, const char *path, size_t len)
         f = lex::file_c89_convert(f);
     if (f && o->no_digraphs)
         f = lex::file_without_digraphs(f);
+    if (f && o->split_dollars)
+        f = lex::file_dollars_split(f);
     if (f && pp::digit_separators(o)) {
         return lex::file_digit_separators_join(f);
     }

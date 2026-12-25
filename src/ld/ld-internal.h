@@ -937,6 +937,7 @@ VPRIV void section_commit(ld::Context *ctx, ld::OutputSection *os,
                           ld::InputSection *is);
 VPRIV const char *default_output_section_name(const char *n);
 VPRIV bool dynamic_synthetic(ld::Context *ctx, const ld::InputSection *is);
+VPRIV bool section_name_is_relro(const char *name);
 VPRIV int orphan_section_rank(ld::Context *ctx, uint64_t flags, uint32_t type,
                               const char *name);
 VPRIV uint64_t orphan_section_key(ld::Context *ctx, const ld::InputSection *is,
