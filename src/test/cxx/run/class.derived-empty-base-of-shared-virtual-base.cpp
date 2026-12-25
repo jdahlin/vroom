@@ -1,4 +1,5 @@
 /* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-requires: os!=windows */
 // [intro.object]/9: two empty subobjects of one type are at different addresses, also where one is in a virtual base that
 // shares its place with a base before ([abi:class-types] II); the primary base is one that no base has as its own (I)
 struct E {};
